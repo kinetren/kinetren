@@ -2999,3 +2999,32 @@ Rule kept from 2026-11-09: diagnose from his trace, no benches or bisects offere
    что-то, улучшать по спекам. подготавливать архитектурные вещи - спеки. но не выполнять их. выполняют
    только трое." — free executors get work at once; two more sessions only study and prepare
    architecture and specs (proposals, designs, feature notes), never code; three sessions execute.
+
+## 2026-11-20 — the project's YouTube channel (`kkt-26.11.20-channel`)
+
+His messages of 31.10 and 20.11 about a channel with videos about the program (none made yet).
+
+1. "мне бы на ютуб канал по проекту надо подготовить какие-то видео … и нужно чем-то заинтересовать
+   людей" — the channel is for editors and users, in English; voice, music and titles, but "сам
+   озвучивать я не хочу".
+2. "Суть в том что эти самые ролики сделаны в этом же редакторе... а ты это упустил" — DECISION: every
+   video of the channel is made entirely inside Kinetren, from the written script to the file. Taken as:
+   a production tool that is missing is a feature of the program, never an outside service; the channel
+   is the proof that the program works. He had to say it twice — the first plan kept "edited in
+   Kinetren" as a footnote and planned outside tools.
+3. "ну очевидно что tts должен быть в самой программе сделан... вот буквально второй раз на ту же
+   проблему тебе указываю" — DECISION: text-to-speech lives in the program. Taken as: the model and its
+   runtime are downloaded on a click and pinned, as FFmpeg on Windows and the recognizer of
+   `subtitles-and-text-editing`; nothing is linked or shipped in the release. A voice made by the program
+   brings its own words and times, so captions and the Text panel need no recognition for it
+   (`speech-voiceover`).
+4. "запись собственного окна программы пока отменяем" — recording the program's own window for UI
+   footage is cancelled for now; not designed.
+5. "всё остальное - делай спеки" — design-only changes: `speech-voiceover`, `loudness-target`
+   (a chosen target instead of the fixed −23 and normalization on export), `save-frame` (a frame as a
+   picture for the thumbnail), `chapters-from-markers`, `edit-versions`. His questions are rows in
+   `docs/owner-checks.md`; code starts on his word per change.
+6. "хотел бы их же но еще и с озвучкой. типо короткие рилсы ютуба и расширенная версия ролика" — every
+   video exists twice, both narrated: a short reel (9:16, under a minute) and an extended version.
+   Taken as: both come out of ONE project, so the pair is not double work (`edit-versions`, with the
+   9:16 framing of `frame-format-variants`); the content plan lists every video as a pair.
