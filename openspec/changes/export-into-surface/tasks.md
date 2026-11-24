@@ -16,8 +16,8 @@
 
 ## 1. The pass (kt-gpu)
 
-- [ ] 1.1 `fs_y`, `fs_uv` in `yuv.wgsl`; `Pipe::YuvY`, `Pipe::YuvUv` with `R8Uint`/`Rg8Uint` targets, compiled on ask; t4125
-- [ ] 1.2 t3313 green as it is; clippy; commit
+- [x] 1.1 `fs_y`, `fs_uv` in `yuv.wgsl`; `Pipe::YuvY`, `Pipe::YuvUv` with `R8Uint`/`Rg8Uint` targets, compiled on ask; t4125
+- [x] 1.2 t3313 green as it is; clippy; commit
 
 ## 2. The pool (kt-ffmpeg, the fake driver)
 

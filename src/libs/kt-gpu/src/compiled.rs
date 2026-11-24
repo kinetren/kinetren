@@ -122,6 +122,8 @@ pub(crate) struct Compiled {
     geom_pipe_layout: wgpu::PipelineLayout,
     pub geom_pipe: wgpu::RenderPipeline,
     pub display_pipe: wgpu::RenderPipeline,
+    /// The planes' pipes of an encoder's surface, when an export first asks (export-into-surface D3).
+    plane_pipes: std::sync::OnceLock<[wgpu::RenderPipeline; 2]>,
     cache: Option<crate::pipeline_cache::DiskCache>,
     kit: Kit,
     /// Warm flags by slot: the fixed pipes, the plugin pipes, `display`, `geom_fused`.
@@ -394,6 +396,7 @@ impl Compiled {
             geom_pipe_layout,
             geom_pipe,
             display_pipe,
+            plane_pipes: std::sync::OnceLock::new(),
             cache,
             kit,
             warm: (0..slots).map(|_| AtomicBool::new(false)).collect(),
@@ -448,6 +451,10 @@ impl Compiled {
             return None;
         }
         Compiled::compile(&ctx.device, &ctx.queue, i, false, crate::errors::role::HEADLESS).ok()
+    }
+
+    pub(crate) fn plane_pipes(&self) -> &[wgpu::RenderPipeline; 2] {
+        self.plane_pipes.get_or_init(|| crate::surface::pipes(&self.device, &self.layout))
     }
 
     fn index(&self, s: Slot) -> usize {

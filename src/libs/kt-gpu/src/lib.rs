@@ -21,6 +21,7 @@ mod held;
 mod engine;
 mod pipeline_cache;
 mod pool;
+pub mod surface;
 pub mod runs;
 pub mod seeds;
 mod warm;

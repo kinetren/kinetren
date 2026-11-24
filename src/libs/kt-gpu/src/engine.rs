@@ -97,7 +97,21 @@ struct InFlight {
     out_h: u32,
     /// A frame read back as an encoder's planes: their layout (export-host-copy D3).
     planes: Option<kt_engine::yuv::YuvLayout>,
+    /// A frame drawn into an encoder's surface: nothing is read back, the device says when it is done
+    /// (export-into-surface D4).
+    drawn: Option<Arc<std::sync::atomic::AtomicBool>>,
 }
+
+/// Where a submitted frame goes.
+#[derive(Clone, Copy)]
+enum Out<'a> {
+    Rgba,
+    Planes(&'a kt_engine::yuv::YuvLayout),
+    Surface(&'a kt_engine::yuv::YuvLayout, &'a crate::surface::Surface),
+}
+
+/// Frames drawn into surfaces and not yet handed to the encoder, at most (export-into-surface D4).
+pub(crate) const SURFACE_RING: usize = 8;
 
 /// Uniform of all passes: 2×vec4<u32> + 2×vec4<f32> + mat4 (see common.wgsl).
 #[derive(Default, Clone, Copy)]
@@ -2143,7 +2157,24 @@ impl VideoGpuExec for GpuFxEngine {
         self.yield_to_display();
         let _hold = crate::holds::within(self.role(), "submit");
         let _gate = self.compiled.gl_gate();
-        self.locked().guarded(|g| g.submit_as(plan, Some(layout)))
+        self.locked().guarded(|g| g.submit_as(plan, Out::Planes(layout)))
+    }
+
+    fn surface_depth(&self) -> usize {
+        SURFACE_RING
+    }
+
+    fn submit_surface(&self, plan: &FramePlan<'_>, layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported) -> Result<u64, GpuExecError> {
+        let Some(s) = surface.downcast_ref::<crate::surface::Surface>() else {
+            return Err(GpuExecError::Unsupported("another executor's surface"));
+        };
+        if layout.pix != kt_engine::yuv::YuvPix::Nv12 {
+            return Err(GpuExecError::Unsupported("a surface that is not NV12"));
+        }
+        self.yield_to_display();
+        let _hold = crate::holds::within(self.role(), "submit");
+        let _gate = self.compiled.gl_gate();
+        self.locked().guarded(|g| g.submit_as(plan, Out::Surface(layout, s)))
     }
 
     /// A frame worker's or the serial export's frame as planes made on this device (export-host-copy
@@ -2188,6 +2219,15 @@ impl VideoGpuExec for GpuFxEngine {
         let _hold = crate::holds::within(self.role(), "collect");
         let _gate = self.compiled.gl_gate();
         self.locked().guarded(|g| g.collect(ticket, out))
+    }
+}
+
+impl GpuFxEngine {
+    /// Run `f` on this engine's device, past its gate (tests, the proof of a surface).
+    pub(crate) fn with_device<R>(&self, f: impl FnOnce(&wgpu::Device, &wgpu::Queue) -> R) -> R {
+        let _gate = self.compiled.gl_gate();
+        let (d, q) = { let g = self.locked(); (g.device.clone(), g.queue.clone()) };
+        f(&d, &q)
     }
 }
 
@@ -2236,19 +2276,28 @@ impl Inner {
     /// readback memo is neither asked nor filled: an export composes every moment once, and the
     /// memo's copy of each 1080p frame (8 MB) was pure cost.
     fn submit(&mut self, plan: &FramePlan<'_>) -> Result<u64, GpuExecError> {
-        self.submit_as(plan, None)
+        self.submit_as(plan, Out::Rgba)
     }
 
     /// `submit`, the frame read back as RGBA or, with `planes`, converted on the device after the
-    /// composite and read back as the layout's packed planes (export-host-copy D3).
-    fn submit_as(&mut self, plan: &FramePlan<'_>, planes: Option<&kt_engine::yuv::YuvLayout>) -> Result<u64, GpuExecError> {
+    /// composite and read back as the layout's packed planes (export-host-copy D3), or drawn into an
+    /// encoder's surface and not read back at all (export-into-surface D3).
+    fn submit_as(&mut self, plan: &FramePlan<'_>, to: Out<'_>) -> Result<u64, GpuExecError> {
         let (ow, oh) = (plan.out_w, plan.out_h);
+        let planes = match to {
+            Out::Planes(l) => Some(l),
+            _ => None,
+        };
         if ow > self.max_dim || oh > self.max_dim {
             return Err(GpuExecError::TooLarge { w: ow, h: oh });
         }
-        let depth = match planes {
-            Some(l) => ring_depth_bytes(l.frame_bytes(ow, oh) as u64),
-            None => ring_depth(ow, oh),
+        let depth = match to {
+            Out::Planes(l) => ring_depth_bytes(l.frame_bytes(ow, oh) as u64),
+            Out::Surface(_, s) if (s.w, s.h) != (ow, oh) => {
+                return Err(GpuExecError::Validation(format!("a surface of {}×{} for a frame of {ow}×{oh}", s.w, s.h)));
+            }
+            Out::Surface(..) => SURFACE_RING,
+            Out::Rgba => ring_depth(ow, oh),
         };
         if self.in_flight.len() >= depth {
             return Err(GpuExecError::Validation("readback ring full: collect before submitting".into()));
@@ -2272,7 +2321,8 @@ impl Inner {
         for j in &jobs {
             self.last_cost.add(j.cost());
         }
-        if jobs.is_empty() {
+        // an empty plan is a black frame: nothing to run where nothing is drawn into
+        if jobs.is_empty() && !matches!(to, Out::Surface(..)) {
             self.in_flight.push_back(InFlight {
                 ticket,
                 slot: usize::MAX,
@@ -2281,11 +2331,12 @@ impl Inner {
                 out_w: ow,
                 out_h: oh,
                 planes: planes.copied(),
+                drawn: None,
             });
             return Ok(ticket);
         }
         // the conversion pass takes one uniform slot
-        let total: u32 = jobs.iter().map(|j| j.slot_units()).sum::<u32>() + planes.is_some() as u32;
+        let total: u32 = jobs.iter().map(|j| j.slot_units()).sum::<u32>() + !matches!(to, Out::Rgba) as u32;
         if total > self.arena_slots {
             let slots = total.next_power_of_two();
             crate::created();
@@ -2305,6 +2356,9 @@ impl Inner {
         self.piece = Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(Role::Export)));
         let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
         let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
+        if let Out::Surface(l, s) = to {
+            return Ok(self.submit_surface_frame(enc, result, l, s, ticket, complete, meta, (mark, upload_before)));
+        }
         // the encoder's planes made here, after the composite (export-host-copy D3): a word texture
         // of the packed bytes, copied into the slot instead of the composite
         let words = planes.map(|l| {
@@ -2384,8 +2438,81 @@ impl Inner {
         if let Some(t) = words {
             self.pool.release(t);
         }
-        self.in_flight.push_back(InFlight { ticket, slot: i, complete, gpu: Some(sub), out_w: ow, out_h: oh, planes: planes.copied() });
+        self.in_flight.push_back(InFlight { ticket, slot: i, complete, gpu: Some(sub), out_w: ow, out_h: oh, planes: planes.copied(), drawn: None });
         Ok(ticket)
+    }
+
+    /// The end of a frame drawn into an encoder's surface: luma, chroma, one submission.
+    #[allow(clippy::too_many_arguments)]
+    fn submit_surface_frame(
+        &mut self,
+        mut enc: wgpu::CommandEncoder,
+        result: Tex,
+        l: &kt_engine::yuv::YuvLayout,
+        s: &crate::surface::Surface,
+        ticket: u64,
+        complete: bool,
+        meta: crate::pass_time::FrameMeta,
+        (mark, upload_before): (Instant, (u64, u64)),
+    ) -> u64 {
+        self.plane_passes(&mut enc, &result.view, l, s);
+        self.timer.end(&mut enc, Role::Export, meta);
+        kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
+        self.staged.flush(&self.queue, &self.arena);
+        let submit = Instant::now();
+        let sub = {
+            let _h = crate::holds::hold(self.role(), "submit");
+            self.queue.submit([enc.finish()])
+        };
+        self.last_stages.submit_ns = submit.elapsed().as_nanos() as u64;
+        if let Some(p) = self.piece.take() {
+            p.end(&self.device, &self.queue, sub.clone(), self.surface);
+        }
+        self.timer.submitted(&self.queue, Role::Export, meta);
+        self.last_stages.upload_ns = self.upload.spent_ns - upload_before.0;
+        self.last_stages.upload_bytes = self.upload.spent_bytes - upload_before.1;
+        self.last_stages.encode_ns = (mark.elapsed().as_nanos() as u64).saturating_sub(self.last_stages.upload_ns);
+        let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let tell = done.clone();
+        self.queue.on_submitted_work_done(move || tell.store(true, std::sync::atomic::Ordering::Release));
+        self.pool.release(result);
+        let (out_w, out_h) = (s.w, s.h);
+        self.in_flight.push_back(InFlight { ticket, slot: usize::MAX, complete, gpu: Some(sub), out_w, out_h, planes: None, drawn: Some(done) });
+        ticket
+    }
+
+    /// The composite `src` as luma and chroma of `s`. No cut point inside: the two draws and what stands
+    /// around them are one submission.
+    fn plane_passes(&mut self, enc: &mut wgpu::CommandEncoder, src: &wgpu::TextureView, l: &kt_engine::yuv::YuvLayout, s: &crate::surface::Surface) {
+        let offset = self.slot as u64 * SLOT;
+        debug_assert!(self.slot < self.arena_slots, "uniform arena overflow");
+        self.slot += 1;
+        self.stage(offset, &yuv_uniform(l, s.w, s.h).bytes());
+        let dummy = self.dummy.view.clone();
+        let bg = self.bind_main(src, &dummy, &dummy);
+        let pipes = self.c.plane_pipes();
+        for (pipe, target) in pipes.iter().zip([&s.y, &s.uv]) {
+            let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: None,
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        // SAFETY: the fullscreen triangle of `vs` writes every pixel of the target
+                        load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: self.timer.pass(PassLabel::Fixed("yuv")),
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            rp.set_pipeline(pipe);
+            rp.set_bind_group(0, &bg, &[offset as u32]);
+            rp.draw(0..3, 0..1);
+        }
     }
 
     /// Has the device finished `ticket` (export-readback D1)? A non-blocking poll, then its map's
@@ -2394,6 +2521,14 @@ impl Inner {
         let Some(f) = self.in_flight.iter().find(|f| f.ticket == ticket) else { return true };
         if f.gpu.is_none() {
             return true;
+        }
+        if let Some(d) = f.drawn.clone() {
+            let done = || d.load(std::sync::atomic::Ordering::Acquire);
+            if !done() {
+                let _h = crate::holds::hold(self.role(), "poll");
+                let _ = self.device.poll(wgpu::PollType::Poll);
+            }
+            return done();
         }
         let slot = f.slot;
         let Some(r) = self.ring[slot].as_ref() else { return true };
@@ -2434,6 +2569,12 @@ impl Inner {
         };
         waited.map_err(|_| GpuExecError::DeviceLost)?;
         self.last_stages.wait_ns = mark.elapsed().as_nanos() as u64;
+        // drawn into an encoder's surface: there is nothing to copy
+        if f.drawn.is_some() {
+            out.clear();
+            self.harvest();
+            return Ok(f.complete);
+        }
         let mark = Instant::now();
         let slot = self.ring[f.slot].as_ref().ok_or(GpuExecError::DeviceLost)?;
         if *slot.mapped.lock().unwrap() != Some(true) {

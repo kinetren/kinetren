@@ -243,3 +243,15 @@ fn chain_plan<'a>(fx: &'a [FxInstance], frame: Frame, ctx: &VideoFxCtx) -> Frame
     let layers = vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }];
     FramePlan { t: Tick(ctx.burst_index), out_w: ctx.out_w, out_h: ctx.out_h, layers }
 }
+
+/// Two ordinary textures as an encoder's surface (export-into-surface): what a test draws into instead of
+/// an imported one.
+pub fn plain_surface(e: &GpuFxEngine, w: u32, h: u32) -> kt_engine::surface::Imported {
+    Arc::new(e.with_device(|d, _| crate::surface::Surface::plain(d, w, h)))
+}
+
+/// The NV12 planes of a `plain_surface`, packed, waiting for the device.
+pub fn read_surface(e: &GpuFxEngine, s: &kt_engine::surface::Imported) -> Vec<u8> {
+    let s = s.downcast_ref::<crate::surface::Surface>().expect("a plain surface");
+    e.with_device(|d, q| s.read(d, q))
+}
