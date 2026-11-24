@@ -4580,7 +4580,6 @@ impl KtApp {
     /// Take the project (item 352). A second copy is not forbidden — it degrades
     /// honestly: a warning with the number of the other process, its own
     /// recovery, its own temporary file and a question at the first save.
-
     ///
     /// Claimed on the media lane (scheduler-followups D3, found-defects 911): the lock file opens and is
     /// written there, and its state lands in `take_media`; a Save As waits for it (`LOCK_WAIT`).
