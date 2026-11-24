@@ -477,6 +477,11 @@ pub struct KtApp {
     /// Lock on the project file (item 352). `None` — the project is unnamed or
     /// busy with another copy: then `lock_holder` carries its process number.
     pub project_lock: Option<crate::project_lock::ProjectLock>,
+    /// The lock is asked and not answered yet; a save waits for it (ui-disk-calls).
+    pub(crate) lock_asked: Option<std::time::Instant>,
+    pub(crate) save_after_lock: bool,
+    /// Disk calls on their way (`disk.rs`).
+    pub(crate) disk_asks: Vec<crate::disk::DiskAsk>,
     /// Process number of the holder, if the project is busy not by us.
     pub lock_holder: Option<Option<u32>>,
     /// The question “the project is busy — save anyway?” is asked ONCE per
@@ -1111,6 +1116,9 @@ impl KtApp {
             saved_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             recovery_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             project_lock: None,
+            lock_asked: None,
+            save_after_lock: false,
+            disk_asks: Vec::new(),
             lock_holder: None,
             lock_override: false,
             ask: None,
@@ -1461,6 +1469,9 @@ impl KtApp {
             saved_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             recovery_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             project_lock: None,
+            lock_asked: None,
+            save_after_lock: false,
+            disk_asks: Vec::new(),
             lock_holder: None,
             lock_override: false,
             ask: None,
@@ -2229,6 +2240,9 @@ impl KtApp {
         self.take_camera();
         self.take_saved(std::time::Duration::ZERO);
         self.take_media(std::time::Duration::ZERO);
+        self.take_disk(std::time::Duration::ZERO);
+        self.poll_small_files();
+        self.bound_lock();
         self.take_opening(std::time::Duration::ZERO);
         if let Some((snap_rev, rx)) = &self.autosave_rx
             && let Ok(res) = rx.try_recv()
@@ -3615,13 +3629,19 @@ impl KtApp {
 
     /// Dump the playback “black box” to a file next to the project
     /// (an unnamed project — into the working directory). R.28, item 10.
-    pub(crate) fn save_flight_log(&self) -> std::io::Result<String> {
+    pub(crate) fn save_flight_log(&mut self) {
         let path = match &self.project_path {
             Some(p) => p.with_extension("ktflight.log"),
             None => std::path::PathBuf::from("kt-flight.log"),
         };
-        std::fs::write(&path, self.player.flight.dump())?;
-        Ok(path.display().to_string())
+        let text = self.player.flight.dump();
+        self.disk(
+            move || std::fs::write(&path, text).map(|()| path.display().to_string()),
+            |app, done| match done {
+                Ok(path) => app.note(crate::tf!(k::msg::FLIGHT_SAVED, path)),
+                Err(e) => app.warn(e.to_string()),
+            },
+        );
     }
 
     pub fn note(&mut self, msg: impl Into<String>) {
@@ -3679,8 +3699,11 @@ impl KtApp {
     /// from the menu item: the mechanism must work AGAIN (rule 14), not
     /// only once at launch.
     pub fn offer_recovery(&mut self, quiet: bool) {
-        let list = recovery_candidates(self.project_path.as_deref());
-        self.offer_recovery_list(list, quiet);
+        let project = self.project_path.clone();
+        self.disk(
+            move || recovery_candidates(project.as_deref()),
+            move |app, list| app.offer_recovery_list(list, quiet),
+        );
     }
 
     pub(crate) fn offer_recovery_list(&mut self, list: Vec<RecoveryCandidate>, quiet: bool) {
@@ -3754,7 +3777,13 @@ impl KtApp {
             return;
         }
         let c = self.recovery_offer.remove(i);
-        let _ = std::fs::remove_file(&c.path);
+        self.disk(
+            {
+                let p = c.path.clone();
+                move || std::fs::remove_file(p)
+            },
+            |_, _| {},
+        );
         if self.recovery_written.as_deref() == Some(c.path.as_path()) {
             self.recovery_written = None;
         }
@@ -4551,17 +4580,15 @@ impl KtApp {
     /// Take the project (item 352). A second copy is not forbidden — it degrades
     /// honestly: a warning with the number of the other process, its own
     /// recovery, its own temporary file and a question at the first save.
-    pub(crate) fn claim_project(&mut self, path: &Path) {
+
+    ///
+    /// Claimed on the media lane (scheduler-followups D3, found-defects 911): the lock file opens and is
+    /// written there, and its state lands in `take_media`; a Save As waits for it (`LOCK_WAIT`).
+    pub(crate) fn claim_project_later(&mut self, path: &Path) {
         // the old lock is released BEFORE taking the new one: otherwise “Save as…”
         // to the same file would refuse against itself
         self.project_lock = None;
-        self.take_lock(crate::project_lock::acquire(path));
-    }
-
-    /// Claim the project's lock on the media lane (an open, scheduler-followups D3): the lock file
-    /// opens and is written there, and its state lands in `take_media`.
-    pub(crate) fn claim_project_later(&mut self, path: &Path) {
-        self.project_lock = None;
+        self.lock_asked = Some(std::time::Instant::now());
         let p = path.to_path_buf();
         let (answer, reply) = kt_time::sched::Answer::new();
         media_lane().post(move |_| {
@@ -4573,6 +4600,7 @@ impl KtApp {
     }
 
     fn take_lock(&mut self, state: crate::project_lock::LockState) {
+        self.lock_asked = None;
         self.project_lock = None;
         self.lock_holder = None;
         self.lock_override = false;
@@ -4588,6 +4616,22 @@ impl KtApp {
             // failing to take the lock at all — silently behave as the owner:
             // refusing to work because the data directory is missing is not allowed
             crate::project_lock::LockState::Unavailable => {}
+        }
+        if std::mem::take(&mut self.save_after_lock) {
+            self.save();
+        }
+    }
+
+    /// A lock asked and not answered within its bound is one that cannot be taken: the person works as the
+    /// owner (a late answer is dropped, and its lock with it).
+    fn bound_lock(&mut self) {
+        let Some(since) = self.lock_asked else { return };
+        let left = LOCK_WAIT.saturating_sub(since.elapsed());
+        if left.is_zero() {
+            self.media_asks.retain(|a| !matches!(a.then, MediaThen::Lock));
+            self.take_lock(crate::project_lock::LockState::Unavailable);
+        } else if self.save_after_lock {
+            crate::wake::later(left);
         }
     }
 
@@ -4614,7 +4658,7 @@ impl KtApp {
     /// Remove the recovery file written by THIS copy.
     pub(crate) fn drop_own_recovery(&mut self) {
         if let Some(p) = self.recovery_written.take() {
-            let _ = std::fs::remove_file(p);
+            self.remove_recovery(p);
         }
     }
 
@@ -4973,10 +5017,19 @@ impl KtApp {
         if self.font_warned.contains(family) {
             return;
         }
-        if let Some(warn) = crate::gen_ui::font_warning(kind) {
-            self.font_warned.insert(family.clone());
-            self.note(warn);
-        }
+        let kt_model::GeneratorKind::Text { bold, .. } = kind else { return };
+        let (family, bold) = (family.clone(), *bold);
+        self.disk(
+            {
+                let family = family.clone();
+                move || kt_text::resolve_family(&family, bold)
+            },
+            move |app, found| {
+                if found == kt_text::FontResolve::MissingFallback && app.font_warned.insert(family.clone()) {
+                    app.note(crate::tf!(k::titlew::FONT_MISSING, family));
+                }
+            },
+        );
     }
 
     /// GENERATOR VALUES reach the live sources (R.59, stage 2).
@@ -5060,6 +5113,10 @@ impl KtApp {
         let Some(mut kind) = self.model.clip(clip).and_then(|c| c.r#gen.clone()) else { return };
         let before = kind.clone();
         let (iw, ih) = (img.width().max(1.0) as u32, img.height().max(1.0) as u32);
+        // the family's file is read beside the window (ui-disk-calls)
+        if !crate::fonts::ready(&kind) {
+            return;
+        }
         let Some(info) = kt_media::generator::title_layout(&kind, iw, ih) else { return };
         let b = info.block;
         let frame = egui::Rect::from_min_size(
@@ -6333,6 +6390,10 @@ impl KtApp {
     pub(crate) fn replace_with(&mut self, mut app: KtApp) {
         self.queue_poster();
         std::mem::swap(&mut app.start, &mut self.start);
+        // read at the program's start; a new project reads no file for them (found-defects 911)
+        std::mem::swap(&mut app.presets, &mut self.presets);
+        std::mem::swap(&mut app.render_setup.presets, &mut self.render_setup.presets);
+        app.disk_asks.append(&mut self.disk_asks);
         // the switch came with the store: the load above had none yet
         if !cfg!(test) && app.cache_mode() != Default::default() {
             app.set_persistent_cache();
@@ -6440,7 +6501,7 @@ impl KtApp {
                     p
                 };
                 self.project_path = Some(p.clone());
-                self.claim_project(&p);
+                self.claim_project_later(&p);
                 // the index DB and thumbnails can now live next to the project
                 // the caches follow the project (project-cache-folder D4, D6): the lanes and the preview
                 // go to the new folder now, what lies in the old one is carried on the index lane
@@ -6465,6 +6526,12 @@ impl KtApp {
                 p
             }
         };
+        // whose file it is is not known yet: the save goes on when the lock answers, and says it waits
+        if self.lock_asked.is_some() {
+            self.save_after_lock = true;
+            self.note(tr(k::msg::WAITING_FOR_LOCK));
+            return;
+        }
         // The project is occupied by another copy — we ask ONCE per session (item 352).
         // We do not forbid it: a second copy is legitimate, and its work lies in its own
         // recovery file. But the program has no right to silently overwrite someone else’s Ctrl+S.
@@ -8491,10 +8558,7 @@ impl KtApp {
             let btn = ui.button(tr(k::perf::FLIGHT_SAVE));
             let btn = self.hint(btn, tr(k::hint::FLIGHT));
             if btn.clicked() {
-                match self.save_flight_log() {
-                    Ok(path) => self.note(crate::tf!(k::msg::FLIGHT_SAVED, path)),
-                    Err(e) => self.warn(e.to_string()),
-                }
+                self.save_flight_log();
             }
             if stalls > 0 {
                 ui.colored_label(
@@ -10767,6 +10831,10 @@ pub struct Saving {
     answer: kt_time::sched::Answer<std::io::Result<SaveOutcome>>,
 }
 
+/// A project's lock is waited for this long (a Save As on a disk that stands), then taken as one that
+/// cannot be had.
+pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// How long the UI thread waits for a job's answer inside the frame that asked (one-scheduler):
 /// a small save lands in the same frame, a slow disk in a later one. The harness waits the
 /// test's bound, so a test reads the file right after `save()` (as `COMPOSE_GRACE` composes in
@@ -11167,10 +11235,7 @@ impl KtApp {
         let r = self.hint(r, tr(k::perf::TRACE_FOLDER_HINT));
         if r.clicked() {
             let dir = crate::journal::data_dir().join("trace");
-            let _ = std::fs::create_dir_all(&dir);
-            if let Err(e) = crate::util::open_in_file_manager(&dir) {
-                self.warn(e);
-            }
+            self.open_outside(&dir, true);
         }
     }
 
@@ -11246,10 +11311,8 @@ impl KtApp {
             let o = ui.button(tr(k::perf::OPEN_FOLDER));
             crate::widgets::field_probe::note("diag.open_folder", o.rect);
             let o = self.hint(o, tr(k::hint::OPEN_FOLDER));
-            if o.clicked()
-                && let Err(e) = crate::util::open_in_file_manager(&crate::journal::data_dir())
-            {
-                self.warn(e);
+            if o.clicked() {
+                self.open_outside(&crate::journal::data_dir(), false);
             }
             if ui.button(tr(k::perf::LOG_CLEAR)).clicked() {
                 self.perf.journal_cleared = crate::tele_journal::current().map_or(i64::MAX, |j| j.now().unix_ms);
@@ -11634,6 +11697,12 @@ impl eframe::App for KtApp {
             let ended = rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok();
             record("autosave", since, ended);
         }
+        // what a gesture asked of the disk just before lands, within the close's bound
+        if !self.disk_asks.is_empty() {
+            let since = std::time::Instant::now();
+            self.take_disk(CLOSE_WAIT);
+            record("disk", since, self.disk_asks.is_empty());
+        }
         // a Ctrl+S still writing finishes first: its outcome decides the asterisk below. What
         // waited for it (an open, a lesson) has no window to happen in any more
         self.after_save = None;
@@ -11904,7 +11973,7 @@ pub fn run() -> eframe::Result {
             let mut app = match restored {
                 Some(path) => {
                     let mut a = KtApp::open(&path).unwrap_or_else(|e| KtApp::new_empty(Some(e)));
-                    a.claim_project(&path);
+                    a.claim_project_later(&path);
                     a
                 }
                 // the welcome window says what to do; the status-line instruction is for the
@@ -11913,6 +11982,9 @@ pub fn run() -> eframe::Result {
                 None => KtApp::new_empty(Some(tr(k::msg::OPEN_A_PROJECT).to_string())),
             };
             app.start.store = store;
+            // the person's presets are read now, not by the first window that shows them (found-defects 911)
+            app.presets.load();
+            app.render_setup.presets.load();
             if app.cache_mode() != Default::default() {
                 app.set_persistent_cache();
             }
@@ -12234,10 +12306,14 @@ impl KtApp {
     /// The export body by path — for the menu item and for the live scenario.
     pub(crate) fn export_otio_to(&mut self, dst: &Path) {
         let out = kt_otio::save_project(&self.model.document(), &self.retained, dst.parent());
-        match write_project_atomic(dst, &out) {
-            Ok(()) => self.note(crate::tf!(k::msg::EXPORTED, dst.display().to_string())),
-            Err(e) => self.warn(crate::tf!(k::msg::SAVE_FAILED, e)),
-        }
+        let dst = dst.to_path_buf();
+        self.disk(
+            move || write_project_atomic(&dst, &out).map(|()| dst.display().to_string()),
+            |app, done| match done {
+                Ok(p) => app.note(crate::tf!(k::msg::EXPORTED, p)),
+                Err(e) => app.warn(crate::tf!(k::msg::SAVE_FAILED, e)),
+            },
+        );
     }
 
 }

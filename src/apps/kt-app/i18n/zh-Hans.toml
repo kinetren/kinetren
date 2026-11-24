@@ -1041,6 +1041,8 @@ video_fx_gpu_lost = "GPU 视频渲染器已丢失（{0}）— 重启前没有画
 
 # Titles of system file dialogs.
 flight_saved = "播放日志已保存：{0}"
+file_not_written = "未保存：{0}"
+waiting_for_lock = "等待项目锁响应后保存…"
 moment_marked = "已在遥测日志中标记此刻：{0}"
 stall_at = "播放在 {0} 处卡住：画面或声音未及时到达"
 audio_device = "声音设备：{0}"
@@ -1411,6 +1413,7 @@ hint_text = "字幕文字；回车换行"
 order = "绘制顺序："
 family = "字体"
 font_missing = "本机没有字体“{0}”——已改用 Noto Sans"
+fonts_reading = "正在读取字体…"
 bold = "粗体"
 anchor = "锚点"
 fill = "填充"
@@ -1685,6 +1688,7 @@ env_off = "已被 KINETREN_UPDATE_CHECK 关闭。"
 
 # FFmpeg 窗口 (change windows-build)
 [ffmpeg]
+searching = "正在查找…"
 title = "FFmpeg"
 loaded = "FFmpeg {0}（avcodec {1}）— {2}"
 not_found = "未找到 FFmpeg — 媒体显示为占位符。文件 / 首选项… / FFmpeg… 会说明原因及获取方法。"

@@ -477,6 +477,18 @@ pub fn media_fingerprint(p: &Project, base: Option<&std::path::Path>) -> u64 {
             Err(_) => h.update(b"missing"),
         }
     }
+    // a title's frame is also the face its family came to here (found-defects 837): a strip drawn with the
+    // substitute is not the one of the font installed since. The vendored face adds nothing
+    for clips in std::iter::once(&p.clips).chain(p.sequences.iter().map(|s| &s.clips)) {
+        for c in clips {
+            if let Some(kt_model::GeneratorKind::Text { family, bold, .. }) = &c.r#gen {
+                match kt_text::face_key(family, *bold) {
+                    0 => {}
+                    key => h.update(&key.to_le_bytes()),
+                }
+            }
+        }
+    }
     h.digest()
 }
 

@@ -260,8 +260,52 @@ pub fn system_families() -> &'static [String] {
             .collect();
         out.sort();
         out.dedup();
+        FAMILIES_READY.store(true, std::sync::atomic::Ordering::Release);
         out
     })
+}
+
+/// Whether the system's families are known already: `system_families` answers from memory then. Before
+/// that it reads the font folders — not a drawing thread's work (found-defects 911).
+pub fn families_ready() -> bool {
+    FAMILIES_READY.load(std::sync::atomic::Ordering::Acquire)
+}
+
+static FAMILIES_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `resolve_family` from memory: `None` — this family was not asked yet, and asking reads the disk.
+pub fn peek_family(family: &str, bold: bool) -> Option<FontResolve> {
+    if family.is_empty() || family == VENDORED_FAMILY {
+        return Some(FontResolve::Vendored);
+    }
+    let cache = system_cache().lock().unwrap_or_else(|e| e.into_inner());
+    cache.get(&(family.to_string(), bold)).map(|f| match f {
+        Some(f) => FontResolve::System(f.path.clone()),
+        None => FontResolve::MissingFallback,
+    })
+}
+
+/// What a frame drawn with this family IS, beside its parameters (found-defects 837): 0 — the vendored
+/// face; the bytes of the system's file and the face's place in it; its own value for a substitution. A
+/// frame drawn with the substitute is not the frame of the family once it is installed. The file is hashed
+/// once, when it is first drawn with.
+pub fn face_key(family: &str, bold: bool) -> u64 {
+    if family.is_empty() || family == VENDORED_FAMILY {
+        return 0;
+    }
+    system_face(family, bold).map_or(MISSING_KEY, |f| f.key)
+}
+
+const MISSING_KEY: u64 = 1;
+
+/// FNV-1a: an identity, not a signature.
+fn file_key(bytes: &[u8], index: u32) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for b in bytes.iter().chain(&index.to_le_bytes()) {
+        h = (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3);
+    }
+    // the two reserved values are no file's
+    if h <= MISSING_KEY { h + 2 } else { h }
 }
 
 /// What is actually drawn with the given family on THIS machine.
@@ -270,24 +314,32 @@ pub fn resolve_family(family: &str, bold: bool) -> FontResolve {
         return FontResolve::Vendored;
     }
     match system_face(family, bold) {
-        Some((_, path)) => FontResolve::System(path),
+        Some(f) => FontResolve::System(f.path),
         None => FontResolve::MissingFallback,
     }
+}
+
+/// A loaded system face and what its file is.
+#[derive(Clone)]
+struct SystemFace {
+    face: &'static Face,
+    path: std::path::PathBuf,
+    key: u64,
+}
+
+type SystemCache = std::sync::Mutex<std::collections::HashMap<(String, bool), Option<SystemFace>>>;
+
+fn system_cache() -> &'static SystemCache {
+    static CACHE: OnceLock<SystemCache> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
 }
 
 /// Loaded system faces. The bytes leak ONCE per
 /// (family, style): there are a few fonts in the project, and `Face` holds a
 /// `FontRef<'static>`.
-#[allow(clippy::type_complexity)]
-fn system_face(family: &str, bold: bool) -> Option<(&'static Face, std::path::PathBuf)> {
-    use std::collections::HashMap;
-    use std::sync::Mutex;
-    static CACHE: OnceLock<
-        Mutex<HashMap<(String, bool), Option<(&'static Face, std::path::PathBuf)>>>,
-    > = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+fn system_face(family: &str, bold: bool) -> Option<SystemFace> {
     let key = (family.to_string(), bold);
-    if let Some(hit) = cache.lock().unwrap().get(&key) {
+    if let Some(hit) = system_cache().lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
         return hit.clone();
     }
     let db = font_db();
@@ -306,11 +358,11 @@ fn system_face(family: &str, bold: bool) -> Option<(&'static Face, std::path::Pa
             let leaked: &'static [u8] = Box::leak(bytes.to_vec().into_boxed_slice());
             build_face(leaked, index).map(|f| {
                 let face: &'static Face = Box::leak(Box::new(f));
-                (face, path.clone())
+                SystemFace { face, path: path.clone(), key: file_key(leaked, index) }
             })
         })?
     });
-    cache.lock().unwrap().insert(key, loaded.clone());
+    system_cache().lock().unwrap_or_else(|e| e.into_inner()).insert(key, loaded.clone());
     loaded
 }
 
@@ -321,7 +373,7 @@ fn resolve_face(p: &TextParams) -> &'static Face {
     // family not found — substitution by the vendored one (the notice is the window's concern,
     // `resolve_family`); found — we draw with it
     match system_face(&p.family, matches!(p.style, FaceStyle::Bold)) {
-        Some((f, _)) => f,
+        Some(f) => f.face,
         None => face(p.style),
     }
 }
@@ -1162,5 +1214,31 @@ mod tests {
         // and the quanta add up exactly: 64 steps of 1/64 give exactly 1 px
         let step = mk(1.0 / 64.0).block.x - mk(0.0).block.x;
         assert_eq!(step * 64.0, 1.0, "quantum is not exact in f64");
+    }
+
+    /// t3733 (found-defects 837): what a family came to is told apart — the vendored face, the
+    /// substitution, a system file by its bytes; asked once it is answered from memory.
+    #[test]
+    fn t3733_the_face_key_knows_the_file() {
+        assert_eq!(face_key("", false), 0);
+        assert_eq!((face_key(VENDORED_FAMILY, false), face_key(VENDORED_FAMILY, true)), (0, 0));
+        let gone = "Kinetren No Such Family";
+        assert_eq!(peek_family(gone, false), None, "nobody asked");
+        assert_eq!(face_key(gone, false), MISSING_KEY);
+        assert_eq!(peek_family(gone, false), Some(FontResolve::MissingFallback));
+        assert_eq!(peek_family(VENDORED_FAMILY, true), Some(FontResolve::Vendored));
+        let (a, b) = (file_key(b"one font", 0), file_key(b"another font", 0));
+        assert!(a != b && a != file_key(b"one font", 1) && a > MISSING_KEY, "the bytes and the face's place in them");
+        // a machine with a system font (a bare container has none)
+        for f in system_families() {
+            if let FontResolve::System(path) = resolve_family(f, false) {
+                let bytes = std::fs::read(&path).unwrap();
+                let keys: Vec<u64> = (0..16).map(|i| file_key(&bytes, i)).collect();
+                assert!(keys.contains(&face_key(f, false)), "{f}: the key is not the file's");
+                assert_eq!(peek_family(f, false), Some(FontResolve::System(path)));
+                break;
+            }
+        }
+        assert!(families_ready());
     }
 }

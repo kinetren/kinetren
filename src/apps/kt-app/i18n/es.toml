@@ -1041,6 +1041,8 @@ video_fx_gpu_lost = "Se perdió el renderizador de vídeo en GPU ({0}) — sin i
 
 # Titles of system file dialogs.
 flight_saved = "Registro de reproducción guardado: {0}"
+file_not_written = "No guardado: {0}"
+waiting_for_lock = "Se guardará cuando responda el bloqueo del proyecto…"
 moment_marked = "Momento marcado en el diario de telemetría: {0}"
 stall_at = "La reproducción se detuvo en {0}: la imagen o el sonido no llegaron a tiempo"
 audio_device = "Dispositivo de sonido: {0}"
@@ -1411,6 +1413,7 @@ hint_text = "Texto del rótulo; Enter inicia una línea nueva"
 order = "Orden de capas:"
 family = "Fuente"
 font_missing = "La fuente «{0}» no está en esta máquina: se usa Noto Sans"
+fonts_reading = "Leyendo las fuentes…"
 bold = "Negrita"
 anchor = "Ancla"
 fill = "Relleno"
@@ -1685,6 +1688,7 @@ env_off = "Desactivado por KINETREN_UPDATE_CHECK."
 
 # Ventana de FFmpeg (change windows-build)
 [ffmpeg]
+searching = "Buscando…"
 title = "FFmpeg"
 loaded = "FFmpeg {0} (avcodec {1}) — {2}"
 not_found = "No se encontró FFmpeg: los medios se muestran como marcadores. Archivo / Preferencias… / FFmpeg… explica por qué y cómo obtenerlo."

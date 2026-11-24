@@ -16,6 +16,7 @@ The main difference from harness tests: here it is the real binary, a real X and
 a real wgpu. The main difference from a manual check: the scenario checks itself
 and prints what exactly diverged.
 """
+import atexit
 import importlib.util
 import json
 import os
@@ -290,6 +291,22 @@ def poll_step(seconds=0.25):
 
 # the Live inside whose `with` a scenario runs: `poll_step` waits for its frames
 _CURRENT = [None]
+
+
+# What any check of this process printed as a FAILURE. A process that printed one does not end with 0
+# (found-defects 907): `done()` gives the code to its caller, and a scenario whose last line dropped it was
+# counted green beside its own printed FAILURE.
+FAILED = []
+
+
+def _verdict_of_the_process():
+    if FAILED:
+        sys.stdout.flush()
+        print("   the process printed a FAILURE: its code is 1", file=sys.stderr, flush=True)
+        os._exit(1)
+
+
+atexit.register(_verdict_of_the_process)
 
 
 class Live:
@@ -1843,6 +1860,7 @@ class Live:
         print(f"   {'ok  ' if ok else 'FAILURE'} {what}")
         if not ok:
             self.problems.append(what)
+            FAILED.append(what)
 
     def near(self, got, want, tol, what):
         self.expect(abs(got - want) <= tol, f"{what}: {got} ≈ {want} (±{tol})")

@@ -1041,6 +1041,8 @@ video_fx_gpu_lost = "فُقد مُصيِّر الفيديو على GPU ({0}) —
 
 # Titles of system file dialogs.
 flight_saved = "تم حفظ سجل التشغيل: {0}"
+file_not_written = "لم يُحفظ: {0}"
+waiting_for_lock = "سيُحفظ عند استجابة قفل المشروع…"
 moment_marked = "عُلّمت اللحظة في سجل القياس عن بعد: {0}"
 stall_at = "توقف التشغيل عند {0}: لم تصل الصورة أو الصوت في الوقت المناسب"
 audio_device = "جهاز الصوت: {0}"
@@ -1411,6 +1413,7 @@ hint_text = "نص العنوان؛ Enter يبدأ سطرًا جديدًا"
 order = "ترتيب الرسم:"
 family = "الخط"
 font_missing = "الخط «{0}» غير موجود على هذا الجهاز — استُخدم Noto Sans بدلاً منه"
+fonts_reading = "جارٍ قراءة الخطوط…"
 bold = "عريض"
 anchor = "مرساة"
 fill = "تعبئة"
@@ -1685,6 +1688,7 @@ env_off = "أوقفه KINETREN_UPDATE_CHECK."
 
 # نافذة FFmpeg (change windows-build)
 [ffmpeg]
+searching = "جارٍ البحث…"
 title = "FFmpeg"
 loaded = "FFmpeg {0} (avcodec {1}) — {2}"
 not_found = "لم يُعثر على FFmpeg — تُعرض الوسائط كعناصر نائبة. ملف / التفضيلات… / FFmpeg… يبيّن السبب وطريقة الحصول عليه."

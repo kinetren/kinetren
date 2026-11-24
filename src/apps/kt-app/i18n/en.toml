@@ -1041,6 +1041,8 @@ video_fx_gpu_lost = "GPU video renderer lost ({0}) — the picture is off until 
 
 # Titles of system file dialogs.
 flight_saved = "Playback journal saved: {0}"
+file_not_written = "Not saved: {0}"
+waiting_for_lock = "Saving when the project's lock answers…"
 moment_marked = "Moment marked in the telemetry journal: {0}"
 stall_at = "Playback froze at {0}: picture or sound did not arrive in time"
 audio_device = "Sound device: {0}"
@@ -1411,6 +1413,7 @@ hint_text = "Title text; Enter starts a new line"
 order = "Draw order:"
 family = "Font"
 font_missing = "Font “{0}” is not on this machine — Noto Sans is used instead"
+fonts_reading = "Reading the fonts…"
 bold = "Bold"
 anchor = "Anchor"
 fill = "Fill"
@@ -1689,6 +1692,7 @@ env_off = "Switched off by KINETREN_UPDATE_CHECK."
 # FFmpeg window (change windows-build): where the codec library was found, why other
 # folders were not used, and how to get it (Download on Windows, Locate, Rescan).
 [ffmpeg]
+searching = "Searching…"
 title = "FFmpeg"
 loaded = "FFmpeg {0} (avcodec {1}) — {2}"
 not_found = "FFmpeg not found — media shows placeholders. File / Preferences… / FFmpeg… shows why and how to get it."

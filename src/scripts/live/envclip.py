@@ -90,7 +90,8 @@ def main(out):
             set(before).issubset(set(after)),
             f"the round trip through the system buffer lost curves: was {before}, became {after}",
         )
+        return app.done()
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "target/live-out/envclip")
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "target/live-out/envclip"))

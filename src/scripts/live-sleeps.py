@@ -242,6 +242,23 @@ def gesture_faults(tree):
     return bad
 
 
+def dropped_verdicts(tree):
+    """Lines of the `__main__` block that call `main(…)` and drop its code (found-defects 907): `app.done()`
+    hands the verdict to its caller, and the process then ends with 0 beside its own printed FAILURE."""
+    out = []
+    for node in tree.body:
+        named = isinstance(node, ast.If) and any(isinstance(n, ast.Name) and n.id == "__name__" for n in ast.walk(node.test))
+        for stmt in node.body if named else []:
+            if (
+                isinstance(stmt, ast.Expr)
+                and isinstance(stmt.value, ast.Call)
+                and isinstance(stmt.value.func, ast.Name)
+                and stmt.value.func.id == "main"
+            ):
+                out.append(stmt.lineno)
+    return out
+
+
 def check():
     bad = []
     declared = []
@@ -264,6 +281,8 @@ def check():
                     f"{rel}:{line}: raw `time.sleep` in a scenario — it must wait for "
                     "the program (`wait_frame`/`wait_seen`/`settle`), not the clock"
                 )
+        for line in dropped_verdicts(tree):
+            bad.append(f"{rel}:{line}: the scenario drops its verdict — `sys.exit(main(…))`")
         for line, reason in pause_calls(tree):
             if reason is None:
                 bad.append(f"{rel}:{line}: `pause(...)` without a reason in words")

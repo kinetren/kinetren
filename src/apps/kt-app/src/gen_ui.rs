@@ -299,7 +299,7 @@ fn plugin_color_groups(
 /// substitution by the vendored one + a visible notice”).
 pub fn font_warning(kind: &GeneratorKind) -> Option<String> {
     let GeneratorKind::Text { family, bold, .. } = kind else { return None };
-    match kt_text::resolve_family(family, *bold) {
+    match crate::fonts::resolved(family, *bold)? {
         kt_text::FontResolve::MissingFallback => {
             Some(crate::tf!(k::titlew::FONT_MISSING, family.clone()))
         }
@@ -337,6 +337,11 @@ impl GenWarn {
     fn refresh(&mut self, kind: &GeneratorKind) {
         let key = kt_model::format_gen_path(kind);
         if self.key.as_deref() == Some(key.as_str()) {
+            return;
+        }
+        // the family is on its way from the disk: asked again by the next frame, nothing said meanwhile
+        if !crate::fonts::ready(kind) {
+            *self = GenWarn::default();
             return;
         }
         self.missing = title_warning(kind);
@@ -992,7 +997,11 @@ fn draw_title_extras(ui: &mut egui::Ui, id: kt_model::ClipId, g: &mut GeneratorK
                         changed = true;
                     }
                     ui.separator();
-                    for f in kt_text::system_families() {
+                    let Some(families) = crate::fonts::families() else {
+                        ui.weak(tr(k::titlew::FONTS_READING));
+                        return;
+                    };
+                    for f in families {
                         if ui.selectable_label(family == f, f).clicked() && family != f {
                             family.clone_from(f);
                             changed = true;

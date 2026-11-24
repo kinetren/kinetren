@@ -3918,6 +3918,44 @@ fn t802_workers_are_isolated() {
     );
 }
 
+/// t3735 (found-defects 907): a live scenario cannot end green beside a FAILURE it printed. The guard refuses
+/// a scenario that drops `main`'s code, and a process whose rig printed a FAILURE ends with 1 whatever
+/// its last line did.
+#[test]
+fn t3735_a_scenario_cannot_drop_its_verdict() {
+    if cfg!(windows) {
+        eprintln!("t3735 skipped on Windows: a repository guard run by python3; it runs in the Linux job");
+        return;
+    }
+    let root = workspace_root();
+    let sandbox = std::env::temp_dir().join(format!("kt-t3735-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&sandbox);
+    std::fs::create_dir_all(sandbox.join("live")).unwrap();
+    std::fs::copy(root.join("scripts/live/kt_live.py"), sandbox.join("live/kt_live.py")).unwrap();
+    std::fs::copy(root.join("scripts/ui-probe.py"), sandbox.join("ui-probe.py")).unwrap();
+    let py = |args: &[&std::ffi::OsStr]| {
+        let o = std::process::Command::new("python3").args(args).current_dir(&root).output().expect("python3");
+        let said = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+        (o.status.code(), said)
+    };
+    let guard = |last: &str| {
+        let text = format!("import sys\n\n\ndef main(out):\n    return 1\n\n\nif __name__ == \"__main__\":\n    {last}\n");
+        std::fs::write(sandbox.join("live/_t3735.py"), text).unwrap();
+        py(&[root.join("scripts/live-sleeps.py").as_os_str(), "--check".as_ref(), "--scripts".as_ref(), sandbox.as_os_str()])
+    };
+    let (code, said) = guard("main(sys.argv[1])");
+    assert!(code != Some(0) && said.contains("_t3735.py:9: the scenario drops its verdict"), "{said}");
+    let (_, said) = guard("sys.exit(main(sys.argv[1]))");
+    assert!(!said.contains("drops its verdict"), "{said}");
+    let rig = |then: &str| {
+        let code = format!("import sys\nsys.path.insert(0, r'{}')\nimport kt_live\n{then}", root.join("scripts/live").display());
+        py(&["-c".as_ref(), code.as_ref()]).0
+    };
+    assert_eq!(rig("sys.exit(0)"), Some(0));
+    assert_eq!(rig("kt_live.FAILED.append('the red is not green')\nsys.exit(0)"), Some(1));
+    let _ = std::fs::remove_dir_all(&sandbox);
+}
+
 /// t803 (R.68): live scenarios wait for the PROGRAM, not for the clock.
 ///
 /// Measurement of the round: 96% of a live run’s time is unconditional sleep (`nestparam`:

@@ -1041,6 +1041,8 @@ video_fx_gpu_lost = "GPU-рендер видео потерян ({0}) — кар
 
 # Titles of system file dialogs.
 flight_saved = "Журнал воспроизведения сохранён: {0}"
+file_not_written = "Не сохранено: {0}"
+waiting_for_lock = "Сохраню, когда ответит замок проекта…"
 moment_marked = "Момент отмечен в журнале телеметрии: {0}"
 stall_at = "Воспроизведение замерло на {0}: картинка или звук не успели"
 audio_device = "Звуковое устройство: {0}"
@@ -1411,6 +1413,7 @@ hint_text = "Текст титра; Enter — новая строка"
 order = "Порядок слоёв:"
 family = "Шрифт"
 font_missing = "Шрифта «{0}» нет на этой машине — подставлен Noto Sans"
+fonts_reading = "Читаю шрифты…"
 bold = "Жирный"
 anchor = "Якорь"
 fill = "Заливка"
@@ -1685,6 +1688,7 @@ env_off = "Выключено переменной KINETREN_UPDATE_CHECK."
 
 # Окно FFmpeg (change windows-build)
 [ffmpeg]
+searching = "Поиск…"
 title = "FFmpeg"
 loaded = "FFmpeg {0} (avcodec {1}) — {2}"
 not_found = "FFmpeg не найден — медиа показаны заглушками. Файл / Настройки программы… / FFmpeg… покажет, почему, и как его получить."

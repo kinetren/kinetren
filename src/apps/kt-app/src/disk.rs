@@ -1,0 +1,105 @@
+//! Disk calls a gesture asks for, off the UI thread (ui-disk-calls, found-defects 911, 1002): the job runs
+//! on a lane of its own, and what it answers lands within the frame when the disk is quick, in a later
+//! frame when it is not. A window that asked the disk in its frame stood with it.
+//!
+//! The guard is t3730: a disk call in kt-app stands in its list with the reason it is not on the UI
+//! thread, or in a job given here.
+
+use crate::app::{KtApp, media_grace};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+type Land = Box<dyn FnOnce(&mut KtApp) + Send>;
+
+/// An answer on its way: `Some` — it came; `None` with the flag — it never will.
+pub(crate) struct DiskAsk(Box<dyn FnMut(Duration) -> Option<Land> + Send>, Box<dyn Fn() -> bool + Send>);
+
+/// One lane, in order: a folder made and then opened, a file removed and written again.
+fn lane() -> &'static kt_time::sched::LaneRef {
+    static L: std::sync::OnceLock<kt_time::sched::LaneRef> = std::sync::OnceLock::new();
+    L.get_or_init(|| kt_time::sched::Lane::open("ui-disk", kt_time::sched::Class::Answer))
+}
+
+impl KtApp {
+    /// Run `job` on the disk lane; `land` gets its answer on the UI thread.
+    pub(crate) fn disk<T: Send + 'static>(
+        &mut self,
+        job: impl FnOnce() -> T + Send + 'static,
+        land: impl FnOnce(&mut KtApp, T) + Send + 'static,
+    ) {
+        let (answer, reply) = kt_time::sched::Answer::new();
+        lane().post(move |_| {
+            reply.send(job());
+            crate::wake::now();
+        });
+        let answer = std::sync::Arc::new(answer);
+        let (gone, mut land) = (answer.clone(), Some(land));
+        self.disk_asks.push(DiskAsk(
+            Box::new(move |grace| {
+                let t = answer.take_within(grace)?;
+                let land = land.take()?;
+                Some(Box::new(move |app: &mut KtApp| land(app, t)) as Land)
+            }),
+            Box::new(move || gone.abandoned()),
+        ));
+        self.take_disk(media_grace());
+    }
+
+    /// The answers that came within `grace`, landed.
+    pub(crate) fn take_disk(&mut self, grace: Duration) {
+        if self.disk_asks.is_empty() {
+            return;
+        }
+        let mut left = Vec::new();
+        for mut ask in std::mem::take(&mut self.disk_asks) {
+            match (ask.0)(grace) {
+                Some(land) => land(self),
+                None if (ask.1)() => {}
+                None => left.push(ask),
+            }
+        }
+        left.append(&mut self.disk_asks);
+        self.disk_asks = left;
+    }
+
+    /// Show a folder or a file in the system's file manager (`make`: a folder of ours, created when it is
+    /// not there); a failure is said.
+    pub(crate) fn open_outside(&mut self, path: &Path, make: bool) {
+        let p = path.to_path_buf();
+        self.disk(
+            move || {
+                if make {
+                    let _ = std::fs::create_dir_all(&p);
+                }
+                crate::util::open_in_file_manager(&p)
+            },
+            |app, done| {
+                if let Err(e) = done {
+                    app.warn(e);
+                }
+            },
+        );
+    }
+
+    /// Remove a recovery file of this copy's: under the recovery's own guard, and not one written of a
+    /// newer state while the removal waited for the disk.
+    pub(crate) fn remove_recovery(&mut self, path: PathBuf) {
+        let (guard, rev) = (self.recovery_rev.clone(), self.model_rev);
+        self.disk(
+            move || {
+                let last = guard.lock().unwrap_or_else(|e| e.into_inner());
+                if *last <= rev {
+                    let _ = std::fs::remove_file(&path);
+                }
+            },
+            |_, ()| {},
+        );
+    }
+
+    /// What the person saved and did not land (`later::failures`), said.
+    pub(crate) fn poll_small_files(&mut self) {
+        for e in crate::later::failures() {
+            self.warn(crate::tf!(crate::i18n::k::msg::FILE_NOT_WRITTEN, e));
+        }
+    }
+}

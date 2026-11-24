@@ -87,7 +87,8 @@ def main(out):
         text = app.saved_text()
         app.step("gen-picked", "the generator is a checker")
         app.expect("gen:checker" in text, "the generator in the saved project is a checker")
+        return app.done()
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    sys.exit(main(sys.argv[1]))

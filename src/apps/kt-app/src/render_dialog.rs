@@ -16,6 +16,8 @@ use kt_time::Tick;
 pub enum RenderMsg {
     Engine(kt_engine::export::ExportEvent),
     Backend(BackendLine),
+    /// The finished file's size, read on the job's thread (ui-disk-calls).
+    Size(u64),
 }
 
 /// The video backend of the run: the GPU with the adapter's name, or why there is none.
@@ -359,6 +361,7 @@ impl RenderJob {
     pub fn on_msg(&mut self, m: RenderMsg) {
         use kt_engine::export::ExportEvent;
         match m {
+            RenderMsg::Size(n) => self.final_size = Some(n),
             RenderMsg::Engine(ExportEvent::Opened(r)) => {
                 self.push_log(LogLine::Opened(r.encoder.clone()));
                 self.report = Some(r);
@@ -405,7 +408,10 @@ impl RenderJob {
                 if let Some(c) = &self.cost {
                     crate::tele_journal::record(crate::tele_journal::Kind::Note, &c.journal_line(self.elapsed()));
                 }
-                self.final_size = std::fs::metadata(&self.out_path).ok().map(|m| m.len());
+                // a test's script has no job to read it
+                if cfg!(test) && self.final_size.is_none() {
+                    self.final_size = std::fs::metadata(&self.out_path).ok().map(|m| m.len());
+                }
                 // both pairs always: what was announced and what was written (render-result-check D2)
                 crate::tele_journal::record(crate::tele_journal::Kind::Note, &format!("render done: {}", stats.totals()));
                 // a value outside its norm is a line of the log too, not only a colour (loudness-norms D9)
@@ -770,7 +776,10 @@ impl KtApp {
             return;
         }
         let base = self.project_path.as_deref().and_then(|p| p.parent());
-        self.render_setup.missing = missing_sources(&self.model.document(), base);
+        // every source's file is asked of the disk beside the window; until it answers nothing is missing
+        self.render_setup.missing = Vec::new();
+        let (doc, base) = (self.model.doc_arc(), base.map(|b| b.to_path_buf()));
+        self.disk(move || missing_sources(&doc, base.as_deref()), |app, missing| app.render_setup.missing = missing);
         // what this FFmpeg can write, asked once per opening (render-settings D2)
         self.render_setup.avail = kt_media::muxer::availability();
         self.render_setup.preset_rows = self.render_setup.presets.rows();
@@ -819,15 +828,20 @@ impl KtApp {
         // AN EXISTING FILE IS ASKED ABOUT FIRST (D8): the muxer would truncate it at once, and a
         // cancelled or failed render would then delete it. Asked always — the native dialog's own
         // question is not guaranteed (the `KT_FILE_PICK` seam, portals that do not confirm).
-        if let Ok(m) = std::fs::metadata(&path) {
-            // read once: the question is drawn every frame (gpu-waits-named)
-            let date = m.modified().map(|t| crate::journal::stamp_of(t)[..16].to_string()).unwrap_or_default();
-            self.render_setup.replaces = Some((m.len(), date));
-            self.render_setup.open = false;
-            self.ask = Some(crate::app::Ask::OverwriteRender { path });
-            return;
-        }
-        self.start_render_to(path);
+        let p = path.clone();
+        self.disk(
+            move || std::fs::metadata(&p).ok().map(|m| (m.len(), m.modified().ok())),
+            move |app, there| match there {
+                Some((len, at)) => {
+                    // read once: the question is drawn every frame (gpu-waits-named)
+                    let date = at.map(|t| crate::journal::stamp_of(t)[..16].to_string()).unwrap_or_default();
+                    app.render_setup.replaces = Some((len, date));
+                    app.render_setup.open = false;
+                    app.ask = Some(crate::app::Ask::OverwriteRender { path });
+                }
+                None => app.start_render_to(path),
+            },
+        );
     }
 
     /// Start the render into `path` (asked about already, or new).
@@ -905,6 +919,7 @@ impl KtApp {
             };
             let video_gpu = (!engines.is_empty()).then(|| engines.remove(0));
             let backends = kt_engine::ExportBackends { video_gpu, video_gpu_more: engines, ..Default::default() };
+            let sizes = send.clone();
             kt_engine::export::export_mp4_with_backends(
                 &project,
                 a,
@@ -917,6 +932,11 @@ impl KtApp {
                 ctl.pause_flag(),
                 move |e| send.send(RenderMsg::Engine(e)),
             )
+            .inspect(|_| {
+                if let Ok(m) = std::fs::metadata(&out_path_thread) {
+                    sizes.send(RenderMsg::Size(m.len()));
+                }
+            })
             .map_err(|e| e.to_string())
         });
         let cost = self.render_cost();
@@ -1867,9 +1887,14 @@ impl KtApp {
             rec.push(p);
             return;
         }
-        if crate::util::open_in_file_manager(&p).is_err() {
-            self.warn(crate::tf!(k::render::OPEN_FAILED, p.display()));
-        }
+        self.disk(
+            move || crate::util::open_in_file_manager(&p).map_err(|_| p),
+            |app, done| {
+                if let Err(p) = done {
+                    app.warn(crate::tf!(k::render::OPEN_FAILED, p.display()));
+                }
+            },
+        );
     }
 }
 

@@ -29,6 +29,9 @@ mod ctx_menu;
 mod controls_tests;
 #[cfg(test)]
 mod diag_tests;
+mod disk;
+#[cfg(test)]
+mod disk_tests;
 #[cfg(test)]
 mod idle_tests;
 #[cfg(test)]
@@ -44,6 +47,7 @@ mod eq_graph;
 mod ffmpeg_setup;
 #[cfg(test)]
 mod font_tests;
+mod fonts;
 mod fx_editor;
 mod fx_registry;
 mod frame_cost;
