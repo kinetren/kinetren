@@ -108,28 +108,28 @@ fn crash_report(args: &[String]) -> i32 {
 // (R.52). A second, case-SENSITIVE copy of `synth_pattern` lived here, and
 // the copies were already drifting apart (footnote of item 211).
 
-/// The arms of an event's graph (fx-graph-dag): a line per slot with what its inputs read (a slot
+/// The arms of an event's or a track's graph (fx-graph-dag): a line per slot with what its inputs read (a slot
 /// that reaches no Output is marked), and a line per read the layer makes beyond its own.
-fn graph_lines(c: &kt_model::ClipEvent) -> Vec<String> {
+fn graph_lines(fx: &[kt_model::FxInstance], fx_in: &[kt_model::fx_graph::SlotInputs]) -> Vec<String> {
     use kt_model::fx_graph::{self, Node, Socket};
     let name = |n: Node| match n {
         Node::Source => "source".to_string(),
-        Node::Slot(j) => format!("{j}:{}", c.fx[j].tag()),
+        Node::Slot(j) => format!("{j}:{}", fx[j].tag()),
     };
-    let live = fx_graph::reaches_output(&c.fx_in, c.fx.len());
-    let mut out: Vec<String> = (0..c.fx.len())
+    let live = fx_graph::reaches_output(fx_in, fx.len());
+    let mut out: Vec<String> = (0..fx.len())
         .map(|i| {
-            let ins: Vec<String> = fx_graph::reads_of(&c.fx_in, i)
+            let ins: Vec<String> = fx_graph::reads_of(fx_in, i)
                 .map(|(n, s)| match s {
                     Socket::Main => name(n),
                     Socket::Second => format!("foreground {}", name(n)),
                     Socket::Matte => format!("matte {}", name(n)),
                 })
                 .collect();
-            format!("graph {i}:{} <- {}{}", c.fx[i].tag(), ins.join(", "), if live[i] { "" } else { "  (dangles)" })
+            format!("graph {i}:{} <- {}{}", fx[i].tag(), ins.join(", "), if live[i] { "" } else { "  (dangles)" })
         })
         .collect();
-    out.extend(fx_graph::reads(&c.fx, &c.fx_in).iter().map(|r| format!("second read opened by {}:{}", r.slot, c.fx[r.slot].tag())));
+    out.extend(fx_graph::reads(fx, fx_in).iter().map(|r| format!("second read opened by {}:{}", r.slot, fx[r.slot].tag())));
     out
 }
 
@@ -209,6 +209,11 @@ fn probe_range(
             fx,
             stage
         );
+        if !t.fx_in.is_empty() {
+            for line in graph_lines(&t.fx, &t.fx_in) {
+                println!("      {line}");
+            }
+        }
     }
     // SOLO — on a separate line: “one track is audible” is worked out by it, and not
     // by listing the switches on every row.
@@ -297,7 +302,7 @@ fn probe_range(
         );
         // a chain that branches (fx-graph-dag): what every slot reads, and the reads beyond its own
         if !c.fx_in.is_empty() {
-            for line in graph_lines(c) {
+            for line in graph_lines(&c.fx, &c.fx_in) {
                 println!("      {line}");
             }
         }
@@ -2399,7 +2404,7 @@ mod graph_tests {
         let src = SlotInputs { main: FxIn::Source, ..Default::default() };
         c.fx_in = vec![SlotInputs::default(), src, src, SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None }];
         assert_eq!(
-            super::graph_lines(c),
+            super::graph_lines(&c.fx, &c.fx_in),
             [
                 "graph 0:slowed_reverb <- source",
                 "graph 1:glow <- source  (dangles)",

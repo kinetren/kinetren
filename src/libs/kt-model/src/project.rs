@@ -1858,12 +1858,14 @@ impl MorphPatch {
         // the other half of each simulated device is a slot of the patch itself (fx-graph D2): a
         // layer's VHS Tape sound is in `audio_fx`, with its own bypass
         if kind == ClipKind::Video {
+            // a warp in an arm of the sound's graph is that arm's, not the layer's speed
+            let own = |i: usize| crate::fx_graph::is_whole(&self.audio_in, self.audio_fx.len(), i);
             out.extend(
                 self.audio_fx
                     .iter()
                     .enumerate()
                     .filter(|(i, f)| {
-                        f.warps_time() && !self.audio_bypass.get(*i).copied().unwrap_or(false)
+                        f.warps_time() && !self.audio_bypass.get(*i).copied().unwrap_or(false) && own(*i)
                     })
                     .map(|(_, f)| f.clone()),
             );
@@ -1911,12 +1913,14 @@ impl MorphPatch {
             .map(|(i, _)| pick(i))
             .collect();
         if kind == ClipKind::Video {
+            // a warp in an arm of the sound's graph is that arm's, not the layer's speed
+            let own = |i: usize| crate::fx_graph::is_whole(&self.audio_in, self.audio_fx.len(), i);
             out.extend(
                 self.audio_fx
                     .iter()
                     .enumerate()
                     .filter(|(i, f)| {
-                        f.warps_time() && !self.audio_bypass.get(*i).copied().unwrap_or(false)
+                        f.warps_time() && !self.audio_bypass.get(*i).copied().unwrap_or(false) && own(*i)
                     })
                     .map(|(i, _)| self.audio_auto.get(i).cloned().unwrap_or_default()),
             );
@@ -2694,12 +2698,22 @@ pub fn frame_hold_piece(c: &ClipEvent, w: TickRange, id: ClipId) -> ClipEvent {
     let shift = frame - s.source_in;
     shift_curves(&mut s, shift);
     s.source_in = frame;
+    // an arm's warp is its own read's (fx-graph-dag D2): the piece stands whole, the arm with it
+    let own = |s: &ClipEvent, i: &usize| crate::fx_graph::is_whole(&s.fx_in, s.fx.len(), *i);
+    while let Some(i) = (0..s.fx.len()).find(|i| s.fx[*i].warps_time() && !own(&s, i)) {
+        crate::fx_graph::remove_slot(&mut s.fx_in, s.fx.len(), i);
+        s.fx.remove(i);
+        if i < s.fx_auto.len() {
+            s.fx_auto.remove(i);
+        }
+        if i < s.fx_bypass.len() {
+            s.fx_bypass.remove(i);
+        }
+        s.slot_gone(i);
+    }
     let slot = match s.fx.iter().position(|f| f.warps_time()) {
         Some(i) => Some(i),
-        None => FxInstance::plugin("slowed_reverb").map(|f| {
-            s.fx.push(f);
-            s.fx.len() - 1
-        }),
+        None => FxInstance::plugin("slowed_reverb").map(|f| s.add_time_slot(f)),
     };
     if let Some(i) = slot {
         s.fx[i].set_warp_rate(0.0);
@@ -4053,6 +4067,44 @@ impl ClipEvent {
             .filter(|(i, f)| !self.fx_bypass.get(*i).copied().unwrap_or(false) && !f.is_inert())
             .map(|(i, _)| self.fx_auto.get(i).cloned().unwrap_or_default())
             .collect()
+    }
+
+    /// The MODEL adds a time kind to the event: at the end of a line, at the end of the trunk of a chain
+    /// that branches (its read is a line, and the speed is the whole event's). The place it took.
+    pub(crate) fn add_time_slot(&mut self, f: FxInstance) -> usize {
+        let n = self.fx.len();
+        let at = crate::fx_graph::trunk_len(&self.fx_in, n);
+        crate::fx_graph::insert_lead(&mut self.fx_in, n, at);
+        self.fx.insert(at, f);
+        if at < self.fx_auto.len() {
+            self.fx_auto.insert(at, Vec::new());
+        }
+        if at < self.fx_bypass.len() {
+            self.fx_bypass.insert(at, false);
+        }
+        self.slot_came(at);
+        at
+    }
+
+    /// What of the event follows a slot the MODEL inserted: the slot masks (the leading Geometry node
+    /// keeps its place: a slot joins at the trunk's end, never before it; the curves and the switch are
+    /// the inserter's).
+    pub(crate) fn slot_came(&mut self, at: usize) {
+        if at < self.masks.slots.len() {
+            self.masks.slots.insert(at, Vec::new());
+        }
+    }
+
+    /// What of the event follows a slot the MODEL removed from its chain: the slot's masks and the leading
+    /// Geometry node's place (its curves, switch and wires are the remover's).
+    pub(crate) fn slot_gone(&mut self, i: usize) {
+        if i < self.masks.slots.len() {
+            self.masks.slots.remove(i);
+        }
+        self.masks.canonicalize();
+        if self.geometry_pos > i {
+            self.geometry_pos -= 1;
+        }
     }
 
     /// The wiring aligned with `active_fx()` (fx-graph-dag D1): a dropped slot's readers read its
@@ -7428,7 +7480,7 @@ impl Project {
         // Mirror and resampler are applied to the ASSEMBLED material: expanding them
         // by pieces we would compute something else — the same argument as for
         // law G for the level (t438). Such a nested item remains an event.
-        if inst.reversed || crate::chain_warps_time(&inst.active_fx(), &inst.active_fx_auto()) {
+        if inst.reversed || crate::clip_warps_time(inst) {
             out.push(inst.clone());
             return;
         }

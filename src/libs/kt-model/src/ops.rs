@@ -1568,7 +1568,7 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
         chain_dropped: !inst.fx.is_empty(),
         level_dropped: inst.opacity != 1.0 || inst.gain_db != 0.0,
         reverse_dropped: inst.reversed,
-        warp_dropped: crate::chain_warps_time(&inst.active_fx(), &inst.active_fx_auto()),
+        warp_dropped: crate::clip_warps_time(inst),
         lanes_inserted: 0,
         overrides_baked: inst
             .overrides

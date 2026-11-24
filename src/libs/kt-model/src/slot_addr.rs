@@ -33,6 +33,11 @@ pub fn without(old: usize, i: usize) -> SlotMap {
     }).collect()
 }
 
+/// The map of an insertion at `i` into `old` slots.
+pub fn with(old: usize, i: usize) -> SlotMap {
+    (0..old).map(|k| Some(if k < i { k } else { k + 1 })).collect()
+}
+
 /// Whether a map moves anything that stood.
 pub fn is_identity(to: &SlotMap) -> bool {
     to.iter().enumerate().all(|(i, t)| *t == Some(i))

@@ -36,6 +36,8 @@ struct VideoTrackStage {
     id: kt_model::TrackId,
     lane: u32,
     fx: Vec<kt_model::FxInstance>,
+    /// The chain's wiring aligned with `fx` (fx-graph-dag); empty — a line.
+    fx_in: Vec<kt_model::SlotInputs>,
     opacity: f64,
     blend: kt_model::BlendMode,
     /// The track's masks (shape-masks): static, canvas space, after the track's chain.
@@ -1373,8 +1375,12 @@ impl VideoRenderer {
                     h.update(format!("{:?}", t.active_fx()).as_bytes());
                     h.update(&t.opacity.to_le_bytes());
                     h.update(&[t.blend as u8]);
-                    // masks join the revision only when present: the keys of maskless
-                    // stages do not move
+                    // the wiring and the masks join the revision only when present: the keys of a
+                    // line without masks do not move
+                    let fx_in = t.active_fx_in();
+                    if !fx_in.is_empty() {
+                        h.update(format!("{fx_in:?}").as_bytes());
+                    }
                     if !t.masks.is_empty() {
                         h.update(format!("{:?}", t.masks).as_bytes());
                     }
@@ -1382,6 +1388,7 @@ impl VideoRenderer {
                         id: t.id,
                         lane,
                         fx: t.active_fx(),
+                        fx_in,
                         opacity: t.opacity,
                         blend: t.blend,
                         masks: t.masks.clone(),
@@ -1463,7 +1470,7 @@ impl VideoRenderer {
                 // the reads' lines, taken before the chain moves into the layer
                 #[allow(clippy::type_complexity)]
                 let read_lines: Vec<(usize, Vec<usize>, Vec<kt_model::FxInstance>, Vec<Vec<kt_model::ParamCurve>>)> =
-                    kt_model::fx_graph::reads(&fx, &fx_in)
+                    kt_model::fx_graph::line_reads(&fx, &fx_in)
                         .into_iter()
                         .map(|r| {
                             let lf = r.keep.iter().map(|&i| fx[i].clone()).collect();
@@ -1471,17 +1478,12 @@ impl VideoRenderer {
                             (r.slot, r.keep, lf, la)
                         })
                         .collect();
-                // the layer READS by its trunk (fx-graph-dag D2): the warp and the stream stage are
-                // those before the first branch; a time kind in an arm is a read of its own
+                // the layer READS by the slots on every path (fx-graph-dag D2): its stream stage stands
+                // before the first branch, its warp there or past the join; a time kind in an arm is a
+                // read of its own
                 let trunk = kt_model::fx_graph::trunk_len(&fx_in, fx.len());
                 let stream = StreamStage::of(&fx[..trunk], &auto[..trunk.min(auto.len())]).map(Box::new);
-                let warp = kt_model::clip_warp_of(
-                    &fx[..trunk],
-                    &auto[..trunk.min(auto.len())],
-                    c.source_in,
-                    c.duration,
-                    c.reversed,
-                );
+                let warp = kt_model::clip_warp_in(&fx, &auto, &fx_in, c.source_in, c.duration, c.reversed);
                 let content = nest.map(|(_, h)| h).unwrap_or(0);
                 let fx_hash = fx_chain_hash(
                     &fx,
@@ -1578,7 +1580,8 @@ impl VideoRenderer {
                     .into_iter()
                     .map(|(slot, keep, lf, la)| {
                         let mut r = base.clone();
-                        r.warp = kt_model::clip_warp_of(&lf, &la, c.source_in, c.duration, c.reversed);
+                        // a warp past the join slows every read of the layer
+                        r.warp = kt_model::clip_warp_of(&lf, &la, c.source_in, c.duration, c.reversed).or(base.warp.clone());
                         r.stream = if nest.is_none() { StreamStage::of(&lf, &la).map(Box::new) } else { None };
                         r.fx_hash = fx_chain_hash(&lf, &la, c.start, c.start + c.duration, c.source_in, c.reversed, grid.frame_step(), content);
                         r.auto_plan = kt_model::AutoPlan::compile(&lf, &la);
@@ -2866,7 +2869,7 @@ fn track_stage_layer<'a>(
                 project_h: ctx.project_size.1.max(1) as f64,
             }]
         },
-        fx_in: &[],
+        fx_in: &st.fx_in,
         reads: Vec::new(),
     };
     // track level — the composite alpha; mode — a separate axis

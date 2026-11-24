@@ -174,8 +174,8 @@ fn sync_warp_to_link_group(p: &mut Project, id: ClipId) {
     // [Gain, Slowed], video [Blur, Slowed, Mirror]
     let warp_slot = |c: &ClipEvent| c.fx.iter().position(|f| f.warps_time());
     // a warp inside an ARM is that arm's read (fx-graph-dag D2), not the speed at which the event
-    // consumes its source: the pair's one speed is the trunk's, and an arm's is its own
-    let in_arm = |c: &ClipEvent, i: usize| i >= crate::fx_graph::trunk_len(&c.fx_in, c.fx.len());
+    // consumes its source: the pair's one speed is the event's own (`own_warp`), an arm's is its own
+    let in_arm = |c: &ClipEvent, i: usize| !crate::fx_graph::is_whole(&c.fx_in, c.fx.len(), i);
     // …so an arm's warp counts as none: moving the warp into an arm takes the partner's off
     let mine = warp_slot(src).filter(|i| !in_arm(src, *i));
     let (tmpl, rate_curve) = match mine {
@@ -213,16 +213,11 @@ fn sync_warp_to_link_group(p: &mut Project, id: ClipId) {
             // it appeared on one — we create it on the partner (one addition puts the
             // instance on BOTH events of the pair)
             (None, Some(t)) => {
-                c.fx.push(t.clone());
-                let mut curves = Vec::new();
-                if let Some(rc) = &rate_curve {
-                    curves.push(rc.clone());
-                }
+                let n = c.fx.len();
+                let at = c.add_time_slot(t.clone());
                 c.fx_auto.resize(c.fx.len(), Vec::new());
-                // the slot has just been added — last_mut exists by construction
-                if let Some(slot) = c.fx_auto.last_mut() {
-                    *slot = curves;
-                }
+                c.fx_auto[at].extend(rate_curve.clone());
+                crate::slot_addr::remap(p, pid, &crate::slot_addr::with(n, at));
             }
             // it disappeared from one — we remove it from the partner along with its curves
             (Some(j), None) => {
@@ -235,23 +230,11 @@ fn sync_warp_to_link_group(p: &mut Project, id: ClipId) {
                 if j < c.fx_bypass.len() {
                     c.fx_bypass.remove(j);
                 }
-                slot_gone(c, j);
+                c.slot_gone(j);
                 crate::slot_addr::remap(p, pid, &crate::slot_addr::without(n, j));
             }
             (None, None) => {}
         }
-    }
-}
-
-/// What of an event follows a slot the MODEL removed from its chain: the slot's masks and the leading
-/// Geometry node's place (its curves, switch and wires are the remover's).
-fn slot_gone(c: &mut ClipEvent, i: usize) {
-    if i < c.masks.slots.len() {
-        c.masks.slots.remove(i);
-    }
-    c.masks.canonicalize();
-    if c.geometry_pos > i {
-        c.geometry_pos -= 1;
     }
 }
 
@@ -283,13 +266,20 @@ fn sync_pairs_to_link_group(p: &mut Project, id: ClipId) {
     for pid in partners {
         let Some(c) = p.clips.iter_mut().find(|c| c.id == pid) else { continue };
         let mut n = c.fx.len();
-        let removed = mirror_halves(&mine, &mut c.fx, &mut c.fx_auto, &mut c.fx_bypass, &mut c.fx_in);
+        let (removed, came) = mirror_halves(&mine, &mut c.fx, &mut c.fx_auto, &mut c.fx_bypass, &mut c.fx_in);
         for i in &removed {
-            slot_gone(c, *i);
+            c.slot_gone(*i);
+        }
+        for i in &came {
+            c.slot_came(*i);
         }
         for i in removed {
             crate::slot_addr::remap(p, pid, &crate::slot_addr::without(n, i));
             n -= 1;
+        }
+        for i in came {
+            crate::slot_addr::remap(p, pid, &crate::slot_addr::with(n, i));
+            n += 1;
         }
     }
 }
@@ -388,16 +378,17 @@ fn paired_halves(fx: &[FxInstance], auto: &[Vec<ParamCurve>]) -> Vec<(String, Ve
 
 /// The one rule of a device's two halves (sim-audio-pairs, fx-graph D2): the n-th paired slot of
 /// the leading chain (`mine`, from `paired_halves`) matches the n-th slot of its counterpart in the
-/// other chain — values and curves copied, a missing one appended at the end, an extra one removed.
-/// The other chain's bypass is left as it is: each half's switch is its own. Returns the removed
-/// indices, last first, for an owner that keeps more lists parallel to the chain (masks).
+/// other chain — values and curves copied, a missing one appended at the end (a stream stage of a chain
+/// that branches at its trunk's end: its front is a line), an extra one removed. The other chain's
+/// bypass is left as it is: each half's switch is its own. Returns the removed indices, last first, and
+/// the added ones in order, for an owner that keeps more lists parallel to the chain (masks).
 fn mirror_halves(
     mine: &[(String, Vec<f64>, Vec<ParamCurve>)],
     fx: &mut Vec<FxInstance>,
     auto: &mut Vec<Vec<ParamCurve>>,
     bypass: &mut Vec<bool>,
     fx_in: &mut Vec<crate::fx_graph::SlotInputs>,
-) -> Vec<usize> {
+) -> (Vec<usize>, Vec<usize>) {
     mirror_halves_where(mine, fx, auto, bypass, fx_in, |_| true)
 }
 
@@ -410,7 +401,7 @@ fn mirror_halves_where(
     bypass: &mut Vec<bool>,
     fx_in: &mut Vec<crate::fx_graph::SlotInputs>,
     takes: impl Fn(&str) -> bool,
-) -> Vec<usize> {
+) -> (Vec<usize>, Vec<usize>) {
     let reg = crate::plugin_slot::registry();
     // the other chain's slots of a paired kind
     let theirs: Vec<(usize, String)> = fx
@@ -456,19 +447,27 @@ fn mirror_halves_where(
         }
         removed.push(*i);
     }
+    let mut came = Vec::new();
     for (other, values, curves) in add {
         let Some(mut slot) = crate::plugin_slot::PluginSlot::new(kt_plugin_api::Family::Fx, &other) else { continue };
         slot.values = values;
-        fx.push(FxInstance::Plugin(slot));
-        auto.resize(fx.len(), Vec::new());
-        if let Some(last) = auto.last_mut() {
-            *last = curves;
+        let (f, n) = (FxInstance::Plugin(slot), fx.len());
+        let at = if f.is_stream() { crate::fx_graph::trunk_len(fx_in, n) } else { n };
+        if at < n {
+            crate::fx_graph::insert_lead(fx_in, n, at);
         }
+        fx.insert(at, f);
+        auto.resize(auto.len().max(at), Vec::new());
+        auto.insert(at, curves);
+        if at < bypass.len() {
+            bypass.insert(at, false);
+        }
+        came.push(at);
     }
     while auto.last().is_some_and(|v| v.is_empty()) {
         auto.pop();
     }
-    removed
+    (removed, came)
 }
 
 /// A device's halves held by a morpher patch (fx-graph D2): the patch's picture and sound chains
