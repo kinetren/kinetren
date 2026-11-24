@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.11
 
+- **No click waits for a slow disk any more.** Saving a preset, Save As, exporting OpenTimelineIO, opening the render settings, finding FFmpeg, the list of fonts: on a disk that stands the window goes on drawing, and what the disk answers comes when it does. A save that waits for the project's lock says so. A title drawn while its font was missing is drawn anew once the font is there, instead of keeping the old picture.
 - **Heavy files play from lighter copies on disk.** A 4K file, or one that decodes too slowly, gets a smaller copy by itself while the program rests, at the size the preview plays; pick a better quality and a better copy is made. The card in the bin shows it; "Use a camera's copy…" in the card's menu takes the small file a camera wrote beside the big one. The switch beside the preview quality, Persistent cache, sets the size or turns copies and prepared moments off. A render always reads the originals. Copies need a hardware video encoder.
 - **What was prepared stays bright after an edit beside it.** Moving a title used to leave the prepared heavy range next to it dim until the next Play or pause; now the bars find it at once.
 - **A changed preview quality is prepared as the former one was.** After you changed the quality, the bars could stay bright over moments prepared at the old one, and the program did not prepare them again at the new; now it does, at rest and ahead of the playhead.

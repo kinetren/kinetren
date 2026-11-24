@@ -108,7 +108,6 @@ fn the() -> &'static Arc<Later> {
 
 /// The file itself: tmp + rename, with `sync` by the project's own atomic write.
 fn put(path: &Path, text: &str, how: How) -> std::io::Result<()> {
-    let _w = kt_time::block::wait(kt_time::block::kind::WRITE);
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d)?;
     }
