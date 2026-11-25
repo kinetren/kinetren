@@ -49,7 +49,7 @@
       `model.rs`, `project.rs`, `ops.rs`) becomes `edit(i)` / `edit_where` / `edit_if`, so only written events copy; the
       row shifts (`insert_track`, `merge_reel`, `unmerge_reel`, `set_lane_order`) use `edit_if` (D1a, D2); loaders and
       test builders that write every event use `edit_all`
-- [ ] 3.4 green before going on: `cargo test -p kt-model -p kt-otio -p kt-engine`, t148, t811, t822, t2004 and
+- [x] 3.4 green before going on: `cargo test -p kt-model -p kt-otio -p kt-engine`, t148, t811, t822, t2004 and
       the goldens (`GOLDEN_*`) unchanged; clippy; commit "shared-events 3: event vectors are shared cells"
 
 ## 4. The model's copies become pointer copies (D2)
@@ -71,7 +71,7 @@
       text); `resolve_derived` and `apply_overrides` edit what they change
 - [x] 5.2 `resolve_reel` (`project.rs:7150`) and `effective_clips`: an event no layer, link or override
       reaches is pushed as the same cell (`Events::push_shared`); the reach test is the existing index
-- [ ] 5.3 t3371, t3372 (`kt-engine/tests/build_cost.rs`), t3373 (`kt-engine/tests/shared_build.rs`),
+- [x] 5.3 t3371, t3372 (`kt-engine/tests/build_cost.rs`), t3373 (`kt-engine/tests/shared_build.rs`),
       t3374 (`kt-cli/tests/cli.rs`: `edit-cost` prints `EventClone` and `EventHash` per edit);
       `cargo test -p kt-engine -p kt-cli`; clippy; commit "shared-events 5: builds hash the events that changed"
 
