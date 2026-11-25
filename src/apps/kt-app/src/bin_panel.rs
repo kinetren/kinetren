@@ -107,6 +107,18 @@ pub(crate) enum ReelVerb {
     Remove,
 }
 
+/// What a file whose pictures are mapped into SDR is, in words (hdr-sources-to-sdr D6).
+fn colour_line(c: kt_media::ColourPath) -> &'static str {
+    use kt_media::ColourPath as P;
+    match c {
+        P::Pq => tr(k::bin::HDR_PQ),
+        P::Hlg => tr(k::bin::HDR_HLG),
+        P::Wide2020 => tr(k::bin::WIDE_2020),
+        P::WideP3 => tr(k::bin::WIDE_P3),
+        P::Sdr => "",
+    }
+}
+
 impl KtApp {
     /// Index of the group the card belongs to.
     pub fn bin_group_of(&self, id: MediaId) -> Option<usize> {
@@ -1214,7 +1226,8 @@ impl KtApp {
                 None => tr(k::bin::LOUDNESS_PENDING).to_string(),
             };
             let copy = self.copy_hint(id).map_or(String::new(), |c| format!("\n{c}"));
-            self.hint(resp.clone(), &format!("{path}\n{loud}{copy}"));
+            let colour = self.thumbs.colour(id).map_or(String::new(), |c| format!("\n{}", colour_line(c)));
+            self.hint(resp.clone(), &format!("{path}\n{loud}{colour}{copy}"));
         }
         resp
     }

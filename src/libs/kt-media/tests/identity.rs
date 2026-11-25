@@ -106,3 +106,62 @@ fn t4111_a_file_is_its_name_size_and_time_as_it_was_opened() {
     assert_eq!(src.read_video_frame(t, q).unwrap().rgba, old.read_video_frame(t, q).unwrap().rgba, "the new file's frame");
     assert_eq!(src.decoders(), 1, "a decoder of the new file was kept");
 }
+
+/// t4143 (hdr-sources-to-sdr D5): only a mapped source is renamed; what lies under its path is still compared by
+/// the file; a copy made of unmapped pictures is none of its copies.
+#[cfg(feature = "ffmpeg")]
+#[test]
+fn t4143_only_a_mapped_source_is_renamed() {
+    use kt_media::copy::CopyMaker;
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    let Ok(st) = std::process::Command::new("bash").arg(dir.join("gen.sh")).stdout(std::process::Stdio::null()).status() else {
+        return;
+    };
+    let hlg = dir.join("out/hdr_hlg.mp4");
+    if !st.success() || !hlg.exists() {
+        return;
+    }
+    let open = |p: &std::path::Path| kt_media::ffmpeg::FfmpegSource::open(&p.to_string_lossy()).unwrap();
+    let plain = |p: &std::path::Path| {
+        let md = std::fs::metadata(p).unwrap();
+        let t = md.modified().unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        SourceIdent::of(&format!("file|{}|{}|{t}", p.file_name().unwrap().to_string_lossy(), md.len()))
+    };
+    let sdr = dir.join("out/hdr_sdr709.mp4");
+    assert_eq!(open(&sdr).identity(), Some(plain(&sdr)), "an SDR file's is the file's");
+    let named = open(&hlg).identity().unwrap();
+    assert_ne!(named, plain(&hlg), "a mapped one's is not");
+    let version = kt_ffmpeg::hdr::HDR_MAP_VERSION;
+    assert_eq!(named, SourceIdent::of(&format!("map{version}|{:x}", plain(&hlg).key)), "it carries the map's version");
+
+    // a second decoder of a replaced file is refused by the file's identity
+    let tmp = tempfile::tempdir().unwrap();
+    let b = tmp.path().join("b.mp4");
+    std::fs::copy(dir.join("out/hdr_pq_late.mp4"), &b).unwrap();
+    let q = Some(kt_media::Quality { width: 64, height: 16 });
+    let mut src = open(&b);
+    src.read_video_frame(Tick(7 * 9000), q).unwrap();
+    src.read_video_frame(Tick(0), q).unwrap();
+    assert_eq!(src.decoders(), 2, "the same file takes another decoder");
+    let mut src = open(&b);
+    src.read_video_frame(Tick(7 * 9000), q).unwrap();
+    std::fs::copy(&hlg, tmp.path().join("new.mp4")).unwrap();
+    std::fs::rename(tmp.path().join("new.mp4"), &b).unwrap();
+    src.read_video_frame(Tick(0), q).unwrap();
+    assert_eq!(src.decoders(), 1, "a decoder of the new file was kept");
+
+    let folder = kt_media::cache_folder::Folder::open(&tmp.path().join("kinetren-cache")).unwrap();
+    let facts = |p: &std::path::Path| kt_media::copy::ffmpeg::FfmpegCopies { forced: None }.facts(&folder, p).unwrap();
+    let (f, s) = (facts(&hlg), facts(&sdr));
+    assert!(f.mapped && !s.mapped);
+    for (id, name) in [(f.id, "copy-64x32.mov"), (s.id, "copy-128x32.mov"), (s.id, "copy-64x16.m1.mov")] {
+        let at = folder.root().join(format!("media/{id}"));
+        std::fs::create_dir_all(&at).unwrap();
+        std::fs::write(at.join(name), b"x").unwrap();
+    }
+    assert_eq!(f.copies(&folder), [], "a copy of the pictures as they were");
+    assert_eq!(s.copies(&folder), [(128, 32)]);
+    assert_eq!(f.copy_rel((64, 32)), format!("media/{}/copy-64x32.m1.mov", f.id));
+    std::fs::write(folder.root().join(f.copy_rel((64, 32))), b"x").unwrap();
+    assert_eq!(f.copies(&folder), [(64, 32)]);
+}

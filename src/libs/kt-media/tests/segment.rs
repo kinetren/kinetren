@@ -386,6 +386,40 @@ fn t3300_the_device_decode_equals_the_processors() {
     assert!(dev.device_pictures().0 >= 12 && cpu.device_pictures().0 == 0);
 }
 
+/// Test t3807 (hdr-sources-to-sdr D7): the same file tagged PQ and HLG is mapped from the device's pictures as it is
+/// from the processor's, byte for byte.
+#[test]
+fn t3807_the_device_maps_as_the_processor_does() {
+    if on_fake_device("t3807_the_device_maps_as_the_processor_does", &[]).is_some() {
+        return;
+    }
+    let Some(path) = device_file("a.mkv", 6) else { return };
+    use kt_media::{MediaSource, Quality};
+    for (transfer, said) in [(16, "HDR PQ → SDR, peak 1000 (not stated)"), (18, "HDR HLG → SDR")] {
+        let tagged = path.with_file_name(format!("t{transfer}.mkv"));
+        let bsf = format!("h264_metadata=colour_primaries=9:transfer_characteristics={transfer}:matrix_coefficients=9");
+        let st = std::process::Command::new("ffmpeg")
+            .env_remove("LD_PRELOAD")
+            .args(["-v", "error", "-y", "-i"])
+            .arg(&path)
+            .args(["-c", "copy", "-bsf:v", &bsf])
+            .arg(&tagged)
+            .status()
+            .unwrap();
+        assert!(st.success());
+        let (mut dev, mut cpu) = (on_device(&tagged), software(&tagged));
+        assert_eq!(cpu.colour().unwrap().said(), said);
+        for q in [None, Some(Quality { width: 160, height: 90 })] {
+            for i in [4u32, 1, 2, 5] {
+                let (a, b) = (read(&mut dev, i, q), read(&mut cpu, i, q));
+                assert!(a == b, "frame {i} at {q:?}");
+            }
+        }
+        assert!(matches!(dev.video_decode(), kt_ffmpeg::VideoDecode::Hardware(_)), "{:?}", dev.video_decode());
+        assert!(read(&mut cpu, 2, None) != read(&mut software(&path), 2, None), "it was not mapped");
+    }
+}
+
 /// Test t3303 (D2): a driver whose decode changes one sample of a picture is caught by the proof: every decoder of
 /// the file decodes on the processor, the report names it, and the frames are the processor's.
 #[test]

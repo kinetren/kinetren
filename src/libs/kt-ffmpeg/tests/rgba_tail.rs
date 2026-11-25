@@ -17,14 +17,14 @@ fn t1450_rgba_conversion_overrun_fits_the_tail_pad() {
         cases.push(((w, 36), (w, 36)));
         cases.push(((w * 3, 72), (w, 36)));
     }
-    for (src, dst) in cases {
-        let over = kt_ffmpeg::rgba_conversion_overrun(src, dst).expect("FFmpeg loaded").expect("conversion");
+    for (src, dst, deep) in cases.iter().flat_map(|&(s, d)| [(s, d, false), (s, d, true)]) {
+        let over = kt_ffmpeg::rgba_conversion_overrun(src, dst, deep).expect("FFmpeg loaded").expect("conversion");
         if over > worst.0 {
             worst = (over, src, dst);
         }
         assert!(
             over <= kt_ffmpeg::RGBA_TAIL_PAD,
-            "{src:?} → {dst:?}: the conversion writes {over} bytes past the frame, the pad is {}",
+            "{src:?} → {dst:?} (16-bit: {deep}): the conversion writes {over} bytes past the frame, the pad is {}",
             kt_ffmpeg::RGBA_TAIL_PAD
         );
     }

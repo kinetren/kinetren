@@ -235,6 +235,10 @@ empty = "فارغ — أفلت ملفات الوسائط على النافذة"
 group_name = "اسم المجموعة"
 loudness = "{0} LUFS، الذروة {1} dBTP"
 loudness_pending = "لم تُقَس الجهارة بعد"
+hdr_pq = "HDR (PQ)، يُعرض بنطاق SDR"
+hdr_hlg = "HDR (HLG)، يُعرض بنطاق SDR"
+wide_2020 = "ألوان واسعة (BT.2020)، تُعرض بنطاق BT.709"
+wide_p3 = "ألوان واسعة (P3)، تُعرض بنطاق BT.709"
 
 # Media bin: context menus for card and group.
 [bin.menu]

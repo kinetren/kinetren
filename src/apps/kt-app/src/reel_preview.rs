@@ -485,8 +485,8 @@ pub fn media_fingerprint(p: &Project, base: Option<&std::path::Path>) -> u64 {
 /// (reel, edit, media) never moves for them. A row written under another version is a miss, rendered
 /// again once. Move it whenever what a strip's cell holds changes for the same edit and media.
 /// 3: the decode converts with the source's own colour matrix (source-colour-matrix). 4: the last columns of
-/// a decoded picture (found-defects 4).
-pub const STRIP_ROW_VERSION: u64 = 4;
+/// a decoded picture (found-defects 4). 5: HDR and wide-gamut media mapped into SDR (hdr-sources-to-sdr).
+pub const STRIP_ROW_VERSION: u64 = 5;
 
 /// The third part of a strip row's key: the media fingerprint and the row version.
 pub fn strip_key(p: &Project, base: Option<&std::path::Path>) -> u64 {

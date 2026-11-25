@@ -639,6 +639,8 @@ pub mod decode_open {
     pub const PROCESSOR: u32 = 2;
     /// The file's source ended: `a` the pictures the device gave, `b` the rest, `c` the former's way to memory, ns.
     pub const CLOSED: u32 = 3;
+    /// A video file was opened (hdr-sources-to-sdr D6): `a` a PQ one's peak, cd/m², `b` how its colour is taken.
+    pub const COLOUR: u32 = 4;
 }
 
 /// `ExportStage.aux`: the stages of `kt_engine::export::ExportProfile`, in its report's order.

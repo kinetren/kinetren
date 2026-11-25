@@ -6,6 +6,7 @@
 pub const MATRIX_UNSPECIFIED: u32 = 2;
 pub const RANGE_UNSPECIFIED: u32 = 0;
 pub const PRIMARIES_UNSPECIFIED: u32 = 2;
+pub const TRANSFER_UNSPECIFIED: u32 = 2;
 
 /// A stream's or a picture's colour tags as libavutil numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,12 +14,67 @@ pub struct ColourTags {
     pub matrix: u32,
     pub range: u32,
     pub primaries: u32,
+    pub transfer: u32,
 }
 
 impl Default for ColourTags {
     fn default() -> ColourTags {
-        ColourTags { matrix: MATRIX_UNSPECIFIED, range: RANGE_UNSPECIFIED, primaries: PRIMARIES_UNSPECIFIED }
+        ColourTags {
+            matrix: MATRIX_UNSPECIFIED,
+            range: RANGE_UNSPECIFIED,
+            primaries: PRIMARIES_UNSPECIFIED,
+            transfer: TRANSFER_UNSPECIFIED,
+        }
     }
+}
+
+/// What a picture's samples are: grey and palette ones are neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Yuv,
+    Rgb,
+}
+
+/// The primaries a wide SDR picture is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gamut {
+    Bt2020,
+    P3,
+}
+
+/// The curve of an SDR picture: the same one encodes it again, so a neutral pixel keeps its code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Curve {
+    Video,
+    Srgb,
+}
+
+/// How a picture reaches the 8-bit working space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Path {
+    /// swscale's conversion, as ever.
+    Sdr,
+    /// ST 2084 with its content's peak, cd/m².
+    Pq { peak: u32 },
+    Hlg,
+    /// An SDR curve over wide primaries.
+    Wide { curve: Curve, from: Gamut },
+}
+
+/// What states a PQ stream's peak.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PeakFrom {
+    MaxCll,
+    Mastering,
+    Default,
+}
+
+/// A PQ stream's peak when it states none.
+pub const PEAK_DEFAULT: u32 = 1000;
+
+/// A peak a tone map can start from; what is not above SDR white needs none.
+pub fn clamp_peak(p: u32) -> u32 {
+    p.clamp(203, 10000)
 }
 
 /// The YUV→RGB matrices swscale knows.
@@ -76,7 +132,30 @@ impl ColourTags {
             matrix: if self.matrix == MATRIX_UNSPECIFIED { stream.matrix } else { self.matrix },
             range: if self.range == RANGE_UNSPECIFIED { stream.range } else { self.range },
             primaries: if self.primaries == PRIMARIES_UNSPECIFIED { stream.primaries } else { self.primaries },
+            transfer: if self.transfer == TRANSFER_UNSPECIFIED { stream.transfer } else { self.transfer },
         }
+    }
+
+    /// What the picture has to be mapped from (hdr-sources-to-sdr D1). `peak` — the PQ stream's, cd/m². Grey and
+    /// palette pictures (`kind` `None`) and every curve not named here stay as they are.
+    pub fn path(self, kind: Option<Kind>, peak: u32) -> Path {
+        if kind.is_none() {
+            return Path::Sdr;
+        }
+        match (self.transfer, self.primaries) {
+            (16, _) => Path::Pq { peak: clamp_peak(peak) },
+            (18, _) => Path::Hlg,
+            (1 | 6 | 14 | 15 | TRANSFER_UNSPECIFIED, 9) => Path::Wide { curve: Curve::Video, from: Gamut::Bt2020 },
+            (1 | 6 | 14 | 15 | TRANSFER_UNSPECIFIED, 12) => Path::Wide { curve: Curve::Video, from: Gamut::P3 },
+            (13, 9) => Path::Wide { curve: Curve::Srgb, from: Gamut::Bt2020 },
+            (13, 12) => Path::Wide { curve: Curve::Srgb, from: Gamut::P3 },
+            _ => Path::Sdr,
+        }
+    }
+
+    /// Is the transfer one the table of D1 knows?
+    pub fn transfer_known(self) -> bool {
+        matches!(self.transfer, 1 | 6 | 13 | 14 | 15 | 16 | 18 | TRANSFER_UNSPECIFIED)
     }
 
     /// The matrix and range for a `width`×`height` picture. A tag swscale cannot convert
@@ -110,7 +189,7 @@ mod tests {
     /// or the `yuvj` format; a picture's unspecified tag takes the stream's.
     #[test]
     fn t2890_resolve_rule() {
-        let t = |m, r| ColourTags { matrix: m, range: r, primaries: PRIMARIES_UNSPECIFIED };
+        let t = |m, r| ColourTags { matrix: m, range: r, ..Default::default() };
         let un = ColourTags::default();
         assert_eq!(un.resolve(1920, 1080, false).matrix, SourceMatrix::Bt709);
         assert_eq!(un.resolve(1280, 720, false).matrix, SourceMatrix::Bt709);
@@ -130,12 +209,71 @@ mod tests {
         assert!(c.matrix_tagged && c.range_tagged);
         let c = un.resolve(1920, 1080, false);
         assert!(!c.matrix_tagged && !c.range_tagged);
-        let stream = ColourTags { matrix: 1, range: 2, primaries: 1 };
+        let stream = ColourTags { matrix: 1, range: 2, primaries: 1, transfer: 16 };
         assert_eq!(un.or(stream), stream);
-        assert_eq!(t(6, 1).or(stream), ColourTags { matrix: 6, range: 1, primaries: 1 });
+        assert_eq!(t(6, 1).or(stream), ColourTags { matrix: 6, range: 1, primaries: 1, transfer: 16 });
+        let own = ColourTags { transfer: 18, ..Default::default() };
+        assert_eq!(own.or(stream).transfer, 18, "a picture's own transfer wins");
         assert_eq!(SourceColour::swscale_default(false), (SourceMatrix::Bt601, false));
         assert_eq!(SourceMatrix::Bt601.sws_cs(), 5);
         assert_eq!(SourceMatrix::Bt709.sws_cs(), 1);
+    }
+
+    /// t3801: the path by the tags.
+    #[test]
+    fn t3801_the_path_is_resolved_by_the_tags() {
+        let path = |transfer, primaries| {
+            let t = ColourTags { transfer, primaries, ..Default::default() };
+            (t.path(Some(Kind::Yuv), 400), t.path(Some(Kind::Rgb), 400), t.path(None, 400), t.transfer_known())
+        };
+        for transfer in 0..=20 {
+            for primaries in [0, 1, 2, 5, 6, 9, 11, 12, 22] {
+                let want = match (transfer, primaries) {
+                    (16, _) => Path::Pq { peak: 400 },
+                    (18, _) => Path::Hlg,
+                    (1 | 2 | 6 | 14 | 15, 9) => Path::Wide { curve: Curve::Video, from: Gamut::Bt2020 },
+                    (1 | 2 | 6 | 14 | 15, 12) => Path::Wide { curve: Curve::Video, from: Gamut::P3 },
+                    (13, 9) => Path::Wide { curve: Curve::Srgb, from: Gamut::Bt2020 },
+                    (13, 12) => Path::Wide { curve: Curve::Srgb, from: Gamut::P3 },
+                    _ => Path::Sdr,
+                };
+                let known = [1, 2, 6, 13, 14, 15, 16, 18].contains(&transfer);
+                assert_eq!(path(transfer, primaries), (want, want, Path::Sdr, known), "transfer {transfer} primaries {primaries}");
+            }
+        }
+        let pq = ColourTags { transfer: 16, ..Default::default() };
+        assert_eq!(pq.path(Some(Kind::Yuv), 0), Path::Pq { peak: 203 });
+        assert_eq!(pq.path(Some(Kind::Yuv), 60_000), Path::Pq { peak: 10000 });
+    }
+
+    /// t3805: a colour outside BT.709 comes in with its hue, and is not what clipping a channel gives.
+    #[test]
+    fn t3805_a_colour_outside_keeps_its_hue() {
+        for (from, rgb, m) in [
+            (Gamut::Bt2020, [0u16, 65535, 0], crate::hdr::FROM_2020),
+            (Gamut::Bt2020, [65535, 0, 0], crate::hdr::FROM_2020),
+            (Gamut::P3, [65535, 0, 0], crate::hdr::FROM_P3),
+            (Gamut::P3, [0, 65535, 6000], crate::hdr::FROM_P3),
+        ] {
+            let map = crate::hdr::Map::of(Path::Wide { curve: Curve::Video, from });
+            let out = map.rgb(rgb);
+            let lin = |v: f64| v.powf(2.4);
+            let src = rgb.map(|v| lin(v as f64 / 65535.0));
+            let c = m.map(|r| (0..3).map(|i| r[i] as f64 / 16384.0 * src[i]).sum::<f64>());
+            let o = out.map(|v| lin(v as f64 / 255.0));
+            // the difference from the luminance
+            let chroma = |c: [f64; 3]| {
+                let y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+                c.map(|v| v - y)
+            };
+            let (a, b) = (chroma(c), chroma(o));
+            let dot = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
+            let cos = dot(a, b) / (dot(a, a) * dot(b, b)).sqrt();
+            let angle = cos.min(1.0).acos().to_degrees();
+            assert!(angle < 3.0, "{from:?} {rgb:?} → {out:?}: the hue turned {angle:.2}°");
+            let clipped = c.map(|v| (v.clamp(0.0, 1.0).powf(1.0 / 2.4) * 255.0).round() as u8);
+            assert_ne!(out, clipped, "{from:?} {rgb:?}");
+        }
     }
 
     /// t2891: the numbers above are libavutil's on every major's headers.
@@ -156,6 +294,17 @@ mod tests {
                 assert_eq!(f::AVCOL_SPC_SMPTE240M as u32, 7);
                 assert_eq!(f::AVCOL_SPC_BT2020_NCL as u32, 9);
                 assert_eq!(f::AVCOL_SPC_BT2020_CL as u32, 10);
+                assert_eq!(f::AVCOL_TRC_UNSPECIFIED as u32, TRANSFER_UNSPECIFIED);
+                assert_eq!(f::AVCOL_TRC_BT709 as u32, 1);
+                assert_eq!(f::AVCOL_TRC_SMPTE170M as u32, 6);
+                assert_eq!(f::AVCOL_TRC_IEC61966_2_1 as u32, 13);
+                assert_eq!(f::AVCOL_TRC_BT2020_10 as u32, 14);
+                assert_eq!(f::AVCOL_TRC_BT2020_12 as u32, 15);
+                assert_eq!(f::AVCOL_TRC_SMPTE2084 as u32, 16);
+                assert_eq!(f::AVCOL_TRC_ARIB_STD_B67 as u32, 18);
+                assert_eq!(f::AVCOL_PRI_BT2020 as u32, 9);
+                assert_eq!(f::AVCOL_PRI_SMPTE431 as u32, 11);
+                assert_eq!(f::AVCOL_PRI_SMPTE432 as u32, 12);
             }};
         }
         check!(v6);

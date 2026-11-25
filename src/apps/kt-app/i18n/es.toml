@@ -235,6 +235,10 @@ empty = "vacío — arrastra archivos multimedia a la ventana"
 group_name = "nombre del grupo"
 loudness = "{0} LUFS, pico {1} dBTP"
 loudness_pending = "sonoridad aún no medida"
+hdr_pq = "HDR (PQ), mostrado en SDR"
+hdr_hlg = "HDR (HLG), mostrado en SDR"
+wide_2020 = "Gama amplia (BT.2020), mostrada en BT.709"
+wide_p3 = "Gama amplia (P3), mostrada en BT.709"
 
 # Media bin: context menus for card and group.
 [bin.menu]

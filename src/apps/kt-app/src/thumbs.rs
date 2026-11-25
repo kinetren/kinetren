@@ -272,6 +272,8 @@ struct Shared {
     poster_jobs: Mutex<std::collections::VecDeque<MediaId>>,
     /// Whether the media has video/audio (published by the worker's probe branch).
     kinds: Mutex<HashMap<MediaId, (bool, bool)>>,
+    /// What a file whose pictures are mapped into SDR is (hdr-sources-to-sdr D6).
+    colours: Mutex<HashMap<MediaId, kt_media::ColourPath>>,
     /// The LIVE media map: it is filled when files are added (item 3 — previously the
     /// map was frozen at start and new media got no thumbs).
     media: Mutex<HashMap<MediaId, String>>,
@@ -311,6 +313,7 @@ impl ThumbService {
             posters: Mutex::new(HashMap::new()),
             poster_jobs: Mutex::new(std::collections::VecDeque::new()),
             kinds: Mutex::new(HashMap::new()),
+            colours: Mutex::new(HashMap::new()),
             media: Mutex::new(HashMap::new()),
             drop_sources: Mutex::new(HashSet::new()),
             cache: Mutex::new(None),
@@ -391,6 +394,7 @@ impl ThumbService {
         self.shared.order.lock().unwrap().retain(|k| k.media != id);
         self.shared.posters.lock().unwrap().remove(&id);
         self.shared.kinds.lock().unwrap().remove(&id);
+        self.shared.colours.lock().unwrap().remove(&id);
         self.shared.drop_sources.lock().unwrap().insert(id);
         self.invalidate_media(id);
         self.lane.kick();
@@ -456,6 +460,10 @@ impl ThumbService {
 
     /// Whether the media has video and audio (for the bin card: audio is drawn as
     /// a waveform, rather than running the thumb path in vain).
+    pub fn colour(&self, id: MediaId) -> Option<kt_media::ColourPath> {
+        self.shared.colours.lock().unwrap().get(&id).copied()
+    }
+
     pub fn kinds(&self, id: MediaId) -> Option<(bool, bool)> {
         self.shared.kinds.lock().unwrap().get(&id).copied()
     }
@@ -476,6 +484,13 @@ impl ThumbService {
             self.lane.kick();
         }
         None
+    }
+}
+
+/// A mapped file's facts, free where its source is open.
+fn remember_colour(shared: &Shared, id: MediaId, src: &dyn kt_media::MediaSource) {
+    if let Some(c) = src.colour().filter(|c| c.mapped()) {
+        shared.colours.lock().unwrap().insert(id, c.path);
     }
 }
 
@@ -577,6 +592,7 @@ fn pump(shared: &Shared, st: &mut WorkerState, ctx: &kt_time::sched::Ctx) -> kt_
                     let info = src.info();
                     // media look is obtained for free: the source is already open
                     shared.kinds.lock().unwrap().insert(pid, (info.has_video, info.has_audio));
+                    remember_colour(shared, pid, &*src);
                     info.duration
                 })
             });
@@ -673,6 +689,7 @@ fn pump(shared: &Shared, st: &mut WorkerState, ctx: &kt_time::sched::Ctx) -> kt_
                 .lock()
                 .unwrap()
                 .insert(key.media, (src.info().has_video, src.info().has_audio));
+            remember_colour(shared, key.media, &**src);
             let mut ok = false;
             let tq = thumb_quality(src.info().view_size());
             if let Ok(frame) = src.read_video_frame(Tick(key.t), Some(tq))

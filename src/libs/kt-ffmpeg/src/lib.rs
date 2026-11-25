@@ -12,6 +12,7 @@ pub mod api;
 pub mod colour;
 pub mod encoders;
 pub mod format;
+pub mod hdr;
 pub mod hw_trial;
 pub mod layout;
 pub mod surface;
@@ -221,6 +222,10 @@ pub struct Probe {
     /// stream-level answer; a picture's own tags, when it carries them, win at the conversion.
     pub colour_tags: colour::ColourTags,
     pub colour: colour::SourceColour,
+    /// How the stream's pictures reach the working space (hdr-sources-to-sdr D1).
+    pub path: colour::Path,
+    /// A PQ stream's peak and what states it (D2).
+    pub peak: Option<(u32, colour::PeakFrom)>,
 }
 
 /// Export configuration.
@@ -285,6 +290,8 @@ pub struct EncoderChoice {
 pub struct PrebuiltIndex {
     pub audio_pts: Vec<i64>,
     pub video_keyframes: Vec<i64>,
+    /// The peak another decoder of the file read (hdr-sources-to-sdr D2); `None` — not read yet.
+    pub hdr_peak: Option<(u32, colour::PeakFrom)>,
 }
 
 /// Frame in RGBA.
@@ -797,13 +804,13 @@ pub const RGBA_BLOCK: usize = 16;
 pub const RGBA_TAIL_PAD: usize = 256;
 
 /// How far past the frame the decode's RGBA conversion of a `src` YUV420P picture to `dst` writes,
-/// in bytes (t1450); `None` — FFmpeg is not loaded.
-pub fn rgba_conversion_overrun(src: (u32, u32), dst: (u32, u32)) -> Option<Result<usize, FfError>> {
+/// in bytes (t1450), or `deep` — the 16-bit one past a plane; `None` — FFmpeg is not loaded.
+pub fn rgba_conversion_overrun(src: (u32, u32), dst: (u32, u32), deep: bool) -> Option<Result<usize, FfError>> {
     match init() {
-        Ok((Backend::V6(api), _)) => Some(v6::rgba_conversion_overrun(api, src, dst)),
-        Ok((Backend::V7(api), _)) => Some(v7::rgba_conversion_overrun(api, src, dst)),
-        Ok((Backend::V8(api), _)) => Some(v8::rgba_conversion_overrun(api, src, dst)),
-        Ok((Backend::V9(api), _)) => Some(v9::rgba_conversion_overrun(api, src, dst)),
+        Ok((Backend::V6(api), _)) => Some(v6::rgba_conversion_overrun(api, src, dst, deep)),
+        Ok((Backend::V7(api), _)) => Some(v7::rgba_conversion_overrun(api, src, dst, deep)),
+        Ok((Backend::V8(api), _)) => Some(v8::rgba_conversion_overrun(api, src, dst, deep)),
+        Ok((Backend::V9(api), _)) => Some(v9::rgba_conversion_overrun(api, src, dst, deep)),
         Err(_) => None,
     }
 }
