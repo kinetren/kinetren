@@ -525,18 +525,19 @@ impl BarrierKernel for Greenscreen {
         }
         let soften = p[9].clamp(0.0, MATTE_PX).round() as u32;
         if soften > 0 {
-            // two deviations at the radius: the steps double, scaled so their variances (d²/2) add up to it
+            // two deviations at the radius. The steps double from one, so the kernel has no holes, and every
+            // pass has the same outer weight `w` (in 256ths): the variances, 2·(w/256)·d², add up to it
             let want = (soften as f64 * g.res_scale as f64 / 2.0).powi(2);
-            let mut n = 1;
-            while 2.0 * (4f64.powi(n) - 1.0) / 3.0 < want {
+            let (mut n, mut squares) = (1, 1.0);
+            while squares / 2.0 < want {
+                squares += 4f64.powi(n);
                 n += 1;
             }
-            let have = (4f64.powi(n) - 1.0) / 6.0;
-            let f = (want / have).sqrt();
+            let w = (256.0 * want / (2.0 * squares)).round().clamp(1.0, 64.0) as u32;
             for i in 0..n {
-                let d = (2f64.powi(i) * f).round().max(1.0) as u32;
+                let d = 1u32 << i;
                 for (dx, dy) in [(d, 0), (0, d)] {
-                    out.push(pass(1, prev, [dx, dy, 2, 0, 0, 0, 0, 0], [0.0; 8]));
+                    out.push(pass(1, prev, [dx, dy, 2, w, 0, 0, 0, 0], [0.0; 8]));
                 }
             }
         }

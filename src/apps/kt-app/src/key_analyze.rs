@@ -35,9 +35,11 @@ fn before(fx_in: &[SlotInputs], slot: usize) -> Vec<usize> {
     }
 }
 
-/// The project whose picture is what the key receives: the owner's chain cut before the slot, what
-/// comes after it (a track's chain, other layers, transitions at the event's edges) taken off. `None` —
-/// the owner or the slot is not in it.
+/// The project whose picture is what the key receives: the owner's chain cut before the slot, and what
+/// comes after it taken off — behind an event's the layers' patches, its track's stage and the transitions
+/// at its edges; behind a layer's the layers above it and the tracks' stages. A track's stage runs after
+/// the layers (they are spliced into the events' chains), so its key keeps them; a camera moves the 3D
+/// nodes of a chain, so it stays. `None` — the owner or the slot is not in it.
 pub(crate) fn key_input(project: &Project, owner: KeyOwner) -> Option<Project> {
     let mut p = project.clone();
     match owner {
@@ -54,33 +56,48 @@ pub(crate) fn key_input(project: &Project, owner: KeyOwner) -> Option<Project> {
                 })
             };
             let alone = |ts: &mut Vec<kt_model::TransitionEvent>| ts.retain(|t| t.a != Some(id) && t.b != Some(id));
-            let plain = |ms: &mut Vec<kt_model::MorpherEvent>| {
-                for m in ms {
-                    m.patch.video_fx.clear();
-                    m.patch.video_bypass.clear();
-                    m.patch.video_auto.clear();
-                    m.patch.video_in.clear();
-                }
-            };
+            let plain = |ms: &mut Vec<kt_model::MorpherEvent>| ms.iter_mut().for_each(no_patch);
             if let Some(c) = p.clips.iter_mut().find(|c| c.id == id) {
                 let lane = cut(c)?;
                 alone(&mut p.transitions);
                 plain(&mut p.morphers);
-                p.cameras.clear();
                 let i = kt_model::track_index(&p.tracks, LaneKind::Video, lane)?;
                 bare(&mut p.tracks[i]);
+                p.tracks[i].mute = false;
                 crate::fx_thumbs::solo_video(&mut p, lane);
             } else {
-                // an event of a reel (an expanded band): the frame as it is around it
+                // an event of a reel (an expanded band): alone in its reel; what the root lays over the
+                // reel's instance stays, for its picture is asked through it
                 let s = p.sequences.iter_mut().find(|s| s.clips.iter().any(|c| c.id == id))?;
-                cut(s.clips.iter_mut().find(|c| c.id == id)?)?;
+                let lane = cut(s.clips.iter_mut().find(|c| c.id == id)?)?;
                 alone(&mut s.transitions);
                 plain(&mut s.morphers);
+                if let Some(i) = kt_model::track_index(&s.tracks, LaneKind::Video, lane) {
+                    bare(&mut s.tracks[i]);
+                    for (j, t) in s.tracks.iter_mut().enumerate().filter(|(_, t)| t.kind == LaneKind::Video) {
+                        t.solo = j == i;
+                    }
+                }
             }
         }
         KeyOwner::Morph(id, slot) => {
-            let m = p.morphers.iter_mut().chain(p.sequences.iter_mut().flat_map(|s| s.morphers.iter_mut())).find(|m| m.id == id)?;
-            let pt = &mut m.patch;
+            let root = p.morphers.iter().any(|m| m.id == id);
+            let rows = p.rows();
+            let (morphers, tracks, rows) = if root {
+                (&mut p.morphers, &mut p.tracks, rows)
+            } else {
+                let s = p.sequences.iter_mut().find(|s| s.morphers.iter().any(|m| m.id == id))?;
+                let rows = s.rows();
+                (&mut s.morphers, &mut s.tracks, rows)
+            };
+            // the order the layers are spliced in, as `morph_pass` sorts them
+            let order = |m: &kt_model::MorpherEvent| (std::cmp::Reverse(m.row_in(&rows)), m.id);
+            let own = morphers.iter().find(|m| m.id == id).map(order)?;
+            for m in morphers.iter_mut().filter(|m| order(m) > own) {
+                no_patch(m);
+            }
+            tracks.iter_mut().filter(|t| t.kind == LaneKind::Video).for_each(bare);
+            let pt = &mut morphers.iter_mut().find(|m| m.id == id)?.patch;
             if slot >= pt.video_fx.len() {
                 return None;
             }
@@ -116,13 +133,20 @@ pub(crate) fn key_input(project: &Project, owner: KeyOwner) -> Option<Project> {
     Some(p)
 }
 
-/// The track of an event looked at alone: its own stage off.
+/// A layer that adds no effects; a source it replaces it still does.
+fn no_patch(m: &mut kt_model::MorpherEvent) {
+    m.patch.video_fx.clear();
+    m.patch.video_bypass.clear();
+    m.patch.video_auto.clear();
+    m.patch.video_in.clear();
+}
+
+/// A track with its own stage off.
 fn bare(t: &mut kt_model::Track) {
     t.fx.clear();
     t.fx_bypass.clear();
     t.fx_in.clear();
     t.masks.clear();
-    t.mute = false;
     t.opacity = 1.0;
     t.blend = Default::default();
 }
@@ -245,6 +269,13 @@ impl KtApp {
             let rows: Vec<String> =
                 stay.iter().map(|s| crate::widgets::param_label(s).trim_end_matches([':', '：']).to_string()).collect();
             line = format!("{line}. {}", crate::tf!(k::fx::key::STAYS, rows.join(", ")));
+        }
+        // the event of an expanded reel is seen through its instance, under what the root lays over it
+        if let KeyOwner::Clip(id, _) = owner
+            && self.model.editing().is_none()
+            && !self.model.doc().clips.iter().any(|c| c.id == id)
+        {
+            line = format!("{line}. {}", tr(k::fx::key::THROUGH_REEL));
         }
         self.note(line);
     }

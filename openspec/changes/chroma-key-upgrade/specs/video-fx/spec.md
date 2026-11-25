@@ -36,8 +36,8 @@ pass of its own, and a key with neither SHALL stay a tap inside it.
 Why: one plan (invariant 7); a neighbourhood is not point-wise.
 
 #### Scenario: Choke and soften at K 1 and K 2
-- **WHEN** a keyed disc is choked by 5 and by −5 px and softened by 4 px, at K 1 and K 2
-- **THEN** the half-alpha radius moves by 5 px inward and outward within half a pixel at both K, the colour channels equal the unsoftened frame's, and the two K agree within the class's tolerance
+- **WHEN** a keyed disc is choked by 5 and by −5 px and softened by 1, 2, 4 and 6 px, at K 1 and K 2
+- **THEN** the half-alpha radius moves by 5 px inward and outward within half a pixel at both K, the softened edge's deviation is half the radius within a fifth at both K with no plateau in its ramp, the colour channels equal the unsoftened frame's, and the edges of the two K lie within 1.5 output pixels
 - **TEST** t3560 (`src/libs/kt-gpu/tests/chroma_key.rs`)
 
 #### Scenario: A key inside a geometry series

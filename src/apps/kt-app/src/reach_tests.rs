@@ -8748,8 +8748,42 @@ fn t3564_analyze_says_why_it_cannot() {
     assert!(app.apply(Command::AddMorpher(m)));
     app.analyze_key(KeyOwner::Morph(kt_model::MorphId(70), 1));
     analysis_ends(&mut h);
-    let m = h.state().model.project().morphers[0].patch.video_fx[1].clone();
-    assert!((m.get_param("key_g").unwrap() - 178.0).abs() <= 2.0, "the patch's key was not set: {m:?}");
+    let found = |h: &egui_kittest::Harness<'static, crate::app::KtApp>, id: u64| {
+        let ms = &h.state().model.project().morphers;
+        let m = ms.iter().find(|m| m.id == kt_model::MorphId(id)).unwrap();
+        let f = m.patch.video_fx.iter().find(|f| f.tag() == "greenscreen").unwrap();
+        f.get_param("key_g").unwrap()
+    };
+    assert!((found(&h, 70) - 178.0).abs() <= 2.0, "the patch's key was not set: {}", found(&h, 70));
+    // a layer above this one and the track's stage come after its key: neither is what it receives
+    let mut above = h.state().model.project().morphers[0].clone();
+    above.id = kt_model::MorphId(71);
+    let duotone = || FxInstance::builtin("duotone");
+    above.patch.video_fx = vec![duotone()];
+    let mut own = h.state().model.project().morphers[0].clone();
+    for f in &mut own.patch.video_fx {
+        f.set_param("key_g", 9.0);
+    }
+    assert!(h.state_mut().apply_batch(vec![
+        Command::AddMorpher(above),
+        Command::SetMorpher(own),
+        Command::SetTrackFx { id: v1, fx: vec![duotone()], bypass: vec![] },
+    ]));
+    h.state_mut().analyze_key(KeyOwner::Morph(kt_model::MorphId(70), 1));
+    analysis_ends(&mut h);
+    assert!((found(&h, 70) - 178.0).abs() <= 2.0, "a stage after the layer was looked through: {}", found(&h, 70));
+
+    // an event placed small: the black around it is no picture
+    assert!(h.state_mut().apply_batch(vec![
+        Command::RemoveMorpher { id: kt_model::MorphId(70) },
+        Command::RemoveMorpher { id: kt_model::MorphId(71) },
+        Command::SetTrackFx { id: v1, fx: vec![], bypass: vec![] },
+        Command::SetFx { id: ClipId(1), fx: vec![FxInstance::geometry_zoom(0.15), key()] },
+    ]));
+    h.state_mut().analyze_key(KeyOwner::Clip(ClipId(1), 1));
+    analysis_ends(&mut h);
+    let k = h.state().model.clip(ClipId(1)).unwrap().fx[1].clone();
+    assert!((k.get_param("key_g").unwrap() - 178.0).abs() <= 4.0, "a small picture's screen was not found: {k:?}");
 }
 
 /// t3566 (chroma-key-upgrade D6): the stage that draws a matte is nowhere to be picked — not in the

@@ -35,8 +35,9 @@ fn screen_hue(cb: i32, cr: i32) -> bool {
 }
 
 fn seen(f: &Frame) -> impl Iterator<Item = &[u8]> {
-    // a margin of the layer is no picture
-    f.rgba.chunks_exact(4).filter(|p| p[3] >= 128)
+    // a margin is no picture: transparent in a layer, black in a composite over nothing (a letterbox, a
+    // picture in picture); a black of the subject says nothing the rest of it does not
+    f.rgba.chunks_exact(4).filter(|p| p[3] >= 128 && p[..3] != [0, 0, 0])
 }
 
 /// The least value the share `q` of the counted values does not pass (`n` values in 1024 steps of 0..1).

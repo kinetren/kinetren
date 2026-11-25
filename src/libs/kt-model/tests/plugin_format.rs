@@ -939,6 +939,17 @@ fn t2977_a_new_datamosh_is_sharp_an_old_one_keeps_its_look() {
     assert_eq!(s.get("sharp"), Some(1.0));
 }
 
+/// A one-second video event with `fx`.
+fn one_clip(fx: Vec<FxInstance>) -> ClipEvent {
+    let v = serde_json::json!({
+        "id": 1, "kind": "video", "lane": 0, "start": 0, "duration": 90_000, "source_in": 0, "media": 1, "gain_db": 0.0,
+        "fx": []
+    });
+    let mut c: ClipEvent = serde_json::from_value(v).expect("an event");
+    c.fx = fx;
+    c
+}
+
 /// t3561 (chroma-key-upgrade): an old key keeps its text and its format, a curve on `tolerance` still drives
 /// it; a row of the new model or a number past the former range raises the file to
 /// format 10, which a reader of less refuses by its number.
@@ -982,6 +993,43 @@ fn t3561_the_key_model_is_written_by_content() {
     for (name, v) in [("tolerance", 200.0), ("softness", 100.0)] {
         assert_eq!(project_file::version_for(&with(name, v)), 1, "{name} {v} is a number the older build has");
     }
+    // a curve on an event's key: within the older build's numbers the file keeps its format and the curve,
+    // past them, or where the number is not known, it is the new one
+    let drive = |vals: [f64; 2], source: CurveSource| {
+        let mut q = p.clone();
+        q.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut c = one_clip(q.track_at(LaneKind::Video, 0).unwrap().fx.clone());
+        c.media = MediaId(1);
+        let keys = AutoKey::linear(vec![AutoKey::at(Tick(0), vals[0]), AutoKey::at(Tick(45_000), vals[1])]);
+        c.fx_auto = vec![vec![ParamCurve { param: "tolerance".into(), keys, source }]];
+        q.clips = vec![c];
+        q
+    };
+    for (vals, want) in [([40.0, 200.0], 1), ([40.0, 201.0], project_file::PROJECT_FILE_VERSION_KEY)] {
+        let q = drive(vals, CurveSource::Keys);
+        assert_eq!(project_file::version_for(&q), want, "a curve over {vals:?}");
+        assert_eq!(project_file::from_text(&text(&q)).unwrap().project.clips, q.clips, "the curve is kept");
+    }
+    let f = drive([1.0, 2.0], CurveSource::Formula { expr: "k * 300".into() });
+    assert_eq!(project_file::version_for(&f), project_file::PROJECT_FILE_VERSION_KEY, "a formula");
+    // a published row of a key inside a reel, and what its instance sets it to
+    let reel = |param: &str, over: Option<f64>| {
+        let mut q = p.clone();
+        let mut s = Sequence::new(MediaId(9), "reel");
+        let inner = one_clip(q.track_at(LaneKind::Video, 0).unwrap().fx.clone());
+        let target = ParamAddr::new(inner.id, ParamOwner::FxSlot { slot: 0 }, param);
+        s.clips = vec![inner];
+        s.published = vec![PublishedParam { id: PubId(1), name: "p".into(), target, ty: ParamType::Num, range: Default::default() }];
+        q.sequences = vec![s];
+        let mut c = one_clip(Vec::new());
+        (c.id, c.media) = (ClipId(2), MediaId(9));
+        c.overrides = over.map(|v| Override::value(PubId(1), ParamValue::Num(v))).into_iter().collect();
+        q.clips = vec![c];
+        project_file::version_for(&q)
+    };
+    assert_eq!(reel("choke", None), project_file::PROJECT_FILE_VERSION_KEY, "a published new row");
+    assert_eq!(reel("tolerance", Some(250.0)), project_file::PROJECT_FILE_VERSION_KEY, "an instance past the old range");
+    assert_eq!((reel("tolerance", Some(150.0)), reel("tolerance", None)), (1, 1), "an instance within it");
     let above = project_file::PROJECT_FILE_READS + 1;
     let t = text(&with("choke", 2.0)).replacen("\": 10", &format!("\": {above}"), 1);
     let refused = format!("{:?}", project_file::from_text(&t).expect_err("a newer format is refused"));

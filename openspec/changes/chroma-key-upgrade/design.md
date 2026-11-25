@@ -165,8 +165,9 @@ check runs with the Viewer on a key on a paused frame.
 1. **The choke is an octagon, not a square** (D4.2): a square of half-side `s` and a diamond of `2t` (two diagonals), `t`
    ≈ 0.29 of the reach. A square alone moves a corner 1.4 times as far, and t3560's disc by more than half a pixel. One
    shader `matte` takes a step and a rule (least, largest, mean); steps grow 1, 3, 9, 27.
-2. **The soften is that same pass with the (1, 2, 1) mean at doubling steps** (D4.3), scaled so that the variances add up to
-   the radius: no `Save`, no `Resample`, no `join`, the colour rides along untouched.
+2. **The soften is that same pass at steps doubling from one** (D4.3), every pass with one outer weight chosen so that the
+   variances add up to the radius: no `Save`, no `Resample`, no `join`, the colour rides along untouched. Steps scaled instead
+   rounded: a soften of 1 and of 2 were one picture at K 1, and even steps alone left plateaus.
 3. **`matte_view` is NOT in `FxInstance::all()`** (D6): that list is what the picker's, the presets' and the parity tests'
    walks take for "every kind a person can have", and each would need its exception. It is in `BUILTIN_IDS` and fuses (t2195);
    its picture is t3568.
@@ -175,9 +176,14 @@ check runs with the Viewer on a key on a paused frame.
 5. **The envelope of an exchange file is v20**, the project file's format by content 10 (D8).
 6. **The track window drew no form of the selected effect** (D7 said it does): a node's three main rows were all a track's
    effect had. It draws the same form now, under the graph (found-defects 1004), without curves (a track has none).
-7. **`key_input` also takes off what stands AFTER the key** where the event is at the root: the track's own stage, the patches
-   of layers, the cameras, the transitions at its edges, its opacity. A layer's key sees the whole frame (it acts on many
-   layers); a track's, its track alone.
+7. **`key_input` takes off what stands AFTER the key**: behind an event's the layers' patches, the track's own stage, the
+   transitions at its edges, its opacity; behind a layer's the layers above it and the tracks' stages. A track's stage runs
+   after the layers (they are spliced into the events' chains), so a track's key keeps them; cameras stay: they move the 3D
+   nodes of the chain in front of the key. An event of an expanded reel stands alone in its reel, under what the root lays
+   over the instance: its picture is asked through it.
+7a. **Pure black is no picture for Analyze**: a composite over nothing is opaque, and the margin of a letterboxed or small
+   event counted in the 3 % share and as the subject.
+7b. **The Screen view takes the BASE key colour's excess**: with a curve on the colour it is the axis of the base value.
 8. **The revision is carried by the result** (`AnalysisOut::Key.rev`): `Analysis` keeps one number for a queue of jobs.
 
 ## Rejected

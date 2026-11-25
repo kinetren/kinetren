@@ -584,6 +584,28 @@ fn t306_chain_plan_segmentation() {
     assert!(matches!(p7.ops[1], PlanOp::Run { i: 6, j: 7, .. }));
 }
 
+/// t3565 (chroma-key-upgrade D3): a key that needs neighbours (a choke, a soften) ends the series and runs
+/// as the barrier it already is; without one it is a tap of the one fused run.
+#[test]
+fn t3565_a_key_inside_a_geometry_series() {
+    kt_plugins_builtin::install();
+    use kt_fx::plan::{PlanOp, plan_chain};
+    let grid = FxInstance::plugin_with("event_grid", &[2.0, 2.0, 0.0]).unwrap();
+    let (gs, zoom2) = (FxInstance::greenscreen([0, 255, 0], 70, 25), FxInstance::geometry_zoom(2.0));
+    for (row, v, want) in [
+        ("choke", 0.0, vec![false]),
+        ("choke", 2.0, vec![false, true, false]),
+        ("choke", -2.0, vec![false, true, false]),
+        ("soften", 3.0, vec![false, true, false]),
+    ] {
+        let mut k = gs.clone();
+        assert!(k.set_param(row, v));
+        let p = plan_chain(&[grid.clone(), k, zoom2.clone()], W, H, 1, W, H, 0.5, None, 90_000, &[]);
+        let shape: Vec<bool> = p.ops.iter().map(|o| matches!(o, PlanOp::Barrier { .. })).collect();
+        assert_eq!(shape, want, "{row} {v}: which steps are barriers");
+    }
+}
+
 /// Test 305 (item 312, R.45): per-pixel Greenscreen/Noise INSIDE a geo series
 /// no longer break the fusion. (a) grid → greenscreen → zoom: the key works
 /// (the green is cut out), and the sharpness of the checkerboard is not lost — before R.45 the barrier
@@ -609,16 +631,6 @@ fn t305_pointwise_inside_run() {
     let lead = vec![gs.clone(), zoom2.clone()];
     let pl = plan_chain(&lead, W, H, 1, W, H, 0.5, None, 90_000, &[]);
     assert!(matches!(pl.ops[0], PlanOp::Barrier { idx: 0, .. }));
-
-    // t3565 (chroma-key-upgrade D3): a key that needs neighbours (a choke, a soften) ends the series and runs
-    // as the barrier it already is; without one it is the tap above
-    for (row, v) in [("choke", 2.0), ("choke", -2.0), ("soften", 3.0)] {
-        let mut k = gs.clone();
-        assert!(k.set_param(row, v));
-        let p = plan_chain(&[grid.clone(), k, zoom2.clone()], W, H, 1, W, H, 0.5, None, 90_000, &[]);
-        let shape: Vec<bool> = p.ops.iter().map(|o| matches!(o, PlanOp::Barrier { .. })).collect();
-        assert_eq!(shape, [false, true, false], "{row} {v}: run, barrier, run");
-    }
 
     // (a) checkerboard with green: the key cuts out the green cells, the sharpness
     // of the rest is kept (net unit grid ×0.5 → zoom ×2)

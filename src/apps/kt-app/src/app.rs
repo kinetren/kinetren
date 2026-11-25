@@ -7972,6 +7972,7 @@ impl KtApp {
                 let at = img_rect.left_top() + egui::vec2(10.0, 14.0);
                 let galley = painter.layout_no_wrap(text, egui::FontId::proportional(14.0), egui::Color32::from_gray(240));
                 painter.rect_filled(egui::Rect::from_min_size(at, galley.size()).expand(4.0), 3.0, crate::theme::ACCENT);
+                let (left, mut y) = (at.x, at.y);
                 let mut x = at.x + galley.size().x + 12.0;
                 painter.galley(at, galley, egui::Color32::from_gray(240));
                 crate::widgets::field_probe::note("preview.viewer", img_rect);
@@ -7980,11 +7981,15 @@ impl KtApp {
                 for mode in views {
                     let grey = egui::Color32::from_gray(240);
                     let text = painter.layout_no_wrap(mode.label().to_string(), egui::FontId::proportional(13.0), grey);
-                    let rect = egui::Rect::from_min_size(egui::pos2(x, at.y), text.size()).expand2(egui::vec2(6.0, 4.0));
+                    // a narrow preview takes the rest to the next row
+                    if x + text.size().x + 6.0 > img_rect.right() && x > left {
+                        (x, y) = (left, y + text.size().y + 14.0);
+                    }
+                    let rect = egui::Rect::from_min_size(egui::pos2(x, y), text.size()).expand2(egui::vec2(6.0, 4.0));
                     let r = ui.interact(rect, egui::Id::new(("viewer-view", mode.probe())), egui::Sense::click());
                     let fill = if *mode == on { crate::theme::ACCENT } else { egui::Color32::from_black_alpha(if r.hovered() { 220 } else { 170 }) };
                     painter.rect_filled(rect, 3.0, fill);
-                    painter.galley(egui::pos2(x, at.y), text, grey);
+                    painter.galley(egui::pos2(x, y), text, grey);
                     crate::widgets::field_probe::note(mode.probe(), rect);
                     if r.clicked() {
                         view_pick = Some(*mode);

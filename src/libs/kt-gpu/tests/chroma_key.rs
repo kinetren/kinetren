@@ -197,6 +197,27 @@ fn t3560_choke_and_soften_at_both_scales() {
             assert_eq!(px(&soft, x, 48)[..3], px(&hard, x, 48)[..3], "{what}: the colour moved at {x}");
         }
     }
+    // the soften is its radius at every size and scale: its deviation is half of it, and no plateau stands in
+    // the ramp (a kernel with holes)
+    let spread = |f: &Frame| {
+        let row: Vec<f64> = (80..W).map(|x| px(f, x, 48)[3] as f64).collect();
+        let d: Vec<f64> = row.windows(2).map(|w| w[0] - w[1]).collect();
+        let all: f64 = d.iter().sum();
+        let mean = d.iter().enumerate().map(|(i, v)| i as f64 * v).sum::<f64>() / all;
+        d.iter().enumerate().map(|(i, v)| (i as f64 - mean).powi(2) * v).sum::<f64>() / all
+    };
+    for (what, unit, run) in runs {
+        let hard = spread(&run(&[]));
+        for r in [1.0, 2.0, 4.0, 6.0] {
+            let soft = run(&[("soften", r)]);
+            let sigma = (spread(&soft) - hard).max(0.0).sqrt() / unit;
+            assert!((sigma / (r / 2.0) - 1.0).abs() <= 0.2, "{what}: a soften of {r} is {sigma:.2}, not {:.2}", r / 2.0);
+            if unit == 1.0 {
+                let ramp: Vec<u8> = (80..W).map(|x| px(&soft, x, 48)[3]).filter(|a| (40..215).contains(a)).collect();
+                assert!(ramp.windows(2).all(|w| w[0] > w[1]), "{what}: a plateau in the ramp of {r}: {ramp:?}");
+            }
+        }
+    }
     let more = [("choke", 5.0), ("soften", 4.0)];
     let (a, b) = (edge(&zoomed(1, &more)), edge(&zoomed(2, &more)));
     assert!((a - b).abs() <= 1.5, "K 1 and 2: {a:.2} and {b:.2}");

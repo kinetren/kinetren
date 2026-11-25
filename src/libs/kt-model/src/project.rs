@@ -5287,8 +5287,6 @@ impl FxInstance {
         matches!(self, FxInstance::LayerMix { .. })
     }
 
-    /// A STREAM source stage (datamosh-codec-path, D1/D2): the engine runs it on the event's source
-    /// in the plan's common code; the chain planner passes it through like an audio slot.
     /// A stage the host uses for itself (`UiDecl.internal`): no project holds one.
     pub fn is_internal(&self) -> bool {
         matches!(self, FxInstance::Plugin(p) if p.manifest().ui.internal)
@@ -6589,6 +6587,8 @@ impl Project {
     /// model off its default, a number past the former range, a curve on a new row — the file's format 10.
     pub fn has_key_model(&self) -> bool {
         const ROWS: &[&str] = &["balance_auto", "balance", "choke", "soften", "despill", "repl_r", "repl_g", "repl_b"];
+        // rows whose range grew, and where it ended
+        const WIDER: &[(&str, f64)] = &[("tolerance", 200.0), ("softness", 100.0)];
         let key = |f: &FxInstance| match f {
             FxInstance::Plugin(p) if p.id == "greenscreen" => {
                 let m = p.manifest();
@@ -6597,14 +6597,37 @@ impl Project {
                     i.is_some_and(|i| p.values.get(i).is_some_and(|v| *v != m.row(i).store.cast(m.passport[i].default)))
                 };
                 ROWS.iter().any(|r| off(r))
-                    || p.get("tolerance").is_some_and(|v| v > 200.0)
-                    || p.get("softness").is_some_and(|v| v > 100.0)
+                    || WIDER.iter().any(|(row, most)| p.get(row).is_some_and(|v| v > *most))
             }
             _ => false,
         };
-        let curved = |fx: &[FxInstance], auto: &[Vec<ParamCurve>]| {
-            fx.iter().zip(auto).any(|(f, c)| f.tag() == "greenscreen" && c.iter().any(|c| ROWS.contains(&c.param.as_str())))
+        // what drives a row past the number the older build holds it to; a formula's and a link's are not
+        // known here
+        let beyond = |c: &ParamCurve, most: f64| !c.source.is_keys() || c.keys.iter().any(|k| k.v > most);
+        let of_key = |c: &ParamCurve| {
+            ROWS.contains(&c.param.as_str()) || WIDER.iter().any(|(row, most)| c.param == *row && beyond(c, *most))
         };
+        let curved = |fx: &[FxInstance], auto: &[Vec<ParamCurve>]| {
+            fx.iter().zip(auto).any(|(f, c)| f.tag() == "greenscreen" && c.iter().any(of_key))
+        };
+        // a published row, and what the instances of its reel set it to
+        let published = |seq: &Sequence| {
+            seq.published.iter().any(|p| {
+                let ParamOwner::FxSlot { slot } = p.target.owner else { return false };
+                let of = seq.clips.iter().find(|c| c.id == p.target.clip).and_then(|c| c.fx.get(slot));
+                if of.is_none_or(|f| f.tag() != "greenscreen") {
+                    return false;
+                }
+                let row = p.target.param.as_str();
+                let Some((_, most)) = WIDER.iter().find(|(r, _)| *r == row) else { return ROWS.contains(&row) };
+                self.reels().flat_map(|(_, r)| r.clips()).filter(|c| c.media == seq.id).flat_map(|c| &c.overrides).any(|o| {
+                    o.pub_id == p.id && (o.value.as_num().is_some_and(|v| v > *most) || o.curves.iter().any(|c| beyond(c, *most)))
+                })
+            })
+        };
+        if self.sequences.iter().any(published) {
+            return true;
+        }
         self.reels().any(|(_, reel)| {
             reel.clips().iter().any(|c| c.fx.iter().any(key) || curved(&c.fx, &c.fx_auto))
                 || reel.tracks().iter().any(|t| t.fx.iter().any(key) || curved(&t.fx, &t.fx_auto))
