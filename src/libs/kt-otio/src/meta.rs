@@ -15,7 +15,7 @@ pub const KT_NS: &str = "kt";
 /// it is v=1, byte-stable, and opens in old builds.
 /// One Pan3d does NOT bump the version: an unknown effect
 /// degrades into foreign-passthrough.
-pub const KT_META_VERSION: u32 = 19;
+pub const KT_META_VERSION: u32 = 20;
 pub const KT_META_V1: u32 = 1;
 /// Cameras and camera tracks (R.29).
 pub const KT_META_V2: u32 = 2;
@@ -102,6 +102,8 @@ pub const KT_META_V18: u32 = 18;
 /// The document's loudness target and program stage (loudness-norms). An old build would drop the stage
 /// on its next export and play another mix.
 pub const KT_META_V19: u32 = 19;
+/// chroma-key-upgrade: a greenscreen's rows of the new model. An old build would drop them.
+pub const KT_META_V20: u32 = 20;
 
 // ---- typed metadata.kt envelopes (otio-types approach) -----------------
 // Structurally small things get OWN types (model evolution does not silently move the file schema);

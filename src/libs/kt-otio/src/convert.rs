@@ -449,8 +449,11 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 });
             // v14 (shape-masks): masks on an event, a slot or a track
             let has_v14 = p.has_masks();
+            // v20 (chroma-key-upgrade): a greenscreen's rows of the new model
+            if p.has_key_model() {
+                crate::meta::KT_META_V20
             // v19 (loudness-norms): the document's loudness target or program stage
-            if p.has_program_loudness() {
+            } else if p.has_program_loudness() {
                 crate::meta::KT_META_V19
             // v18 (fx-graph-dag D7): a chain branches or holds a Merge
             } else if p.has_fx_graph() {

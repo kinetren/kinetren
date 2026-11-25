@@ -6578,6 +6578,33 @@ impl Project {
         self.tracks.iter().chain(self.sequences.iter().flat_map(|s| s.tracks.iter())).any(|t| t.sound.is_some())
     }
 
+    /// A greenscreen says something an older build does not know (chroma-key-upgrade): a row of the new
+    /// model off its default, a number past the former range, a curve on a new row — the file's format 10.
+    pub fn has_key_model(&self) -> bool {
+        const ROWS: &[&str] = &["balance_auto", "balance", "choke", "soften", "despill", "repl_r", "repl_g", "repl_b"];
+        let key = |f: &FxInstance| match f {
+            FxInstance::Plugin(p) if p.id == "greenscreen" => {
+                let m = p.manifest();
+                let off = |row: &str| {
+                    let i = m.passport.iter().position(|s| s.name == row);
+                    i.is_some_and(|i| p.values.get(i).is_some_and(|v| *v != m.row(i).store.cast(m.passport[i].default)))
+                };
+                ROWS.iter().any(|r| off(r))
+                    || p.get("tolerance").is_some_and(|v| v > 200.0)
+                    || p.get("softness").is_some_and(|v| v > 100.0)
+            }
+            _ => false,
+        };
+        let curved = |fx: &[FxInstance], auto: &[Vec<ParamCurve>]| {
+            fx.iter().zip(auto).any(|(f, c)| f.tag() == "greenscreen" && c.iter().any(|c| ROWS.contains(&c.param.as_str())))
+        };
+        self.reels().any(|(_, reel)| {
+            reel.clips().iter().any(|c| c.fx.iter().any(key) || curved(&c.fx, &c.fx_auto))
+                || reel.tracks().iter().any(|t| t.fx.iter().any(key) || curved(&t.fx, &t.fx_auto))
+                || reel.morphers().iter().any(|m| m.patch.video_fx.iter().any(key) || curved(&m.patch.video_fx, &m.patch.video_auto))
+        })
+    }
+
     /// Whether the document names a loudness target or has a program stage (loudness-norms): the file
     /// is then format 9.
     pub fn has_program_loudness(&self) -> bool {

@@ -102,12 +102,19 @@ pub const PROJECT_FILE_VERSION_FX_GRAPH: u32 = 8;
 /// is told the version and refuses.
 pub const PROJECT_FILE_VERSION_LOUDNESS: u32 = 9;
 
+/// The version a file is written with WHEN a greenscreen uses the rows of the new key model
+/// (chroma-key-upgrade). An older build would drop them on its next save and key another matte — so it is
+/// told the version and refuses.
+pub const PROJECT_FILE_VERSION_KEY: u32 = 10;
+
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_LOUDNESS;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_KEY;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_program_loudness() {
+    if project.has_key_model() {
+        PROJECT_FILE_VERSION_KEY
+    } else if project.has_program_loudness() {
         PROJECT_FILE_VERSION_LOUDNESS
     } else if project.has_fx_graph() {
         PROJECT_FILE_VERSION_FX_GRAPH

@@ -938,3 +938,52 @@ fn t2977_a_new_datamosh_is_sharp_an_old_one_keeps_its_look() {
     let FxInstance::Plugin(s) = FxInstance::builtin("datamosh_sound") else { panic!("a plugin slot") };
     assert_eq!(s.get("sharp"), Some(1.0));
 }
+
+/// t3561 (chroma-key-upgrade): an old key keeps its text and its format, a curve on `tolerance` still drives
+/// it; a row of the new model or a number past the former range raises the file to
+/// format 10, which a reader of less refuses by its number.
+#[test]
+fn t3561_the_key_model_is_written_by_content() {
+    use kt_model::*;
+    kt_plugins_builtin::install();
+    let mut p = Project::new(ProjectSettings {
+        fps: 30,
+        width: 320,
+        height: 180,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.ensure_tracks(LaneKind::Video, 1);
+    let key = FxInstance::plugin_with("greenscreen", &[0.0, 255.0, 0.0, 70.0, 25.0, 0.5]).unwrap();
+    p.track_at_mut(LaneKind::Video, 0).unwrap().fx = vec![key];
+    p.normalize();
+    p.validate().unwrap();
+    let text = |p: &Project| project_file::to_text(p, None);
+    assert_eq!(project_file::version_for(&p), 1, "an old key keeps format 1");
+    let old = text(&p);
+    for row in ["balance", "choke", "soften", "despill", "repl_"] {
+        assert!(!old.contains(row), "a default row is written: {old}");
+    }
+    assert_eq!(text(&project_file::from_text(&old).unwrap().project), old);
+    let with = |name: &str, v: f64| {
+        let mut q = p.clone();
+        assert!(q.track_at_mut(LaneKind::Video, 0).unwrap().fx[0].set_param(name, v), "{name}");
+        q
+    };
+    for (name, v) in [("choke", 2.0), ("soften", 3.0), ("balance_auto", 0.0), ("despill", 2.0), ("repl_r", 9.0), ("tolerance", 220.0)] {
+        let q = with(name, v);
+        assert_eq!(project_file::version_for(&q), project_file::PROJECT_FILE_VERSION_KEY, "{name}");
+        let back = project_file::from_text(&text(&q)).unwrap().project;
+        assert_eq!(back.tracks, q.tracks, "{name}: the round trip");
+    }
+    for (name, v) in [("tolerance", 200.0), ("softness", 100.0)] {
+        assert_eq!(project_file::version_for(&with(name, v)), 1, "{name} {v} is a number the older build has");
+    }
+    let above = project_file::PROJECT_FILE_READS + 1;
+    let t = text(&with("choke", 2.0)).replacen("\": 10", &format!("\": {above}"), 1);
+    let refused = format!("{:?}", project_file::from_text(&t).expect_err("a newer format is refused"));
+    assert!(refused.contains(&above.to_string()), "{refused}");
+}
