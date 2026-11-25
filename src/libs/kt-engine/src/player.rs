@@ -2272,7 +2272,14 @@ fn pin_loop_head(cache: &BurstCache, renderer: &AudioRenderer, s: i64) {
 /// and still depend on the machine's speed. Zero in the product.
 static BUILD_HOLD_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Hold every later engine build of this process by `ms` (tests only).
+fn hold_for_tests() {
+    let hold = BUILD_HOLD_MS.load(std::sync::atomic::Ordering::Relaxed);
+    if hold > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(hold));
+    }
+}
+
+/// Hold every later engine build, and a generator's resync, of this process by `ms` (tests only).
 #[doc(hidden)]
 pub fn hold_builds_for_tests(ms: u64) {
     BUILD_HOLD_MS.store(ms, std::sync::atomic::Ordering::Relaxed);
@@ -2580,6 +2587,7 @@ fn build_loop(ctx: BuildCtx) {
         // a generator value edit's other addresses (found-defects 190): resynced here, not on the
         // UI thread; a source that had to be replaced asks a build of its own (`refresh`)
         if let Some((p, stale)) = builds.take_gen_resync() {
+            hold_for_tests();
             let wanted = crate::gen_sources(&p);
             drop(p);
             let _g = media.gen_lock.lock().unwrap();
@@ -2597,10 +2605,7 @@ fn build_loop(ctx: BuildCtx) {
         };
         let built = build_version(&media, &cache, &project, version, seq, &mut memo, Some(&builds));
         drop(project);
-        let hold = BUILD_HOLD_MS.load(std::sync::atomic::Ordering::Relaxed);
-        if hold > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(hold));
-        }
+        hold_for_tests();
         let audio = built.audio.clone();
         builds.publish(built);
         sync_probe(&probe, &audio, version);

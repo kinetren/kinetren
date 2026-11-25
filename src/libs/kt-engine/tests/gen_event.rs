@@ -345,12 +345,8 @@ fn t3274_a_value_edit_does_not_drop_the_formula() {
         }
     };
     shown(&|b| b[0] == 200 && b[1] == 220, "the opening");
-    // the builder is busy for a while: the resync comes behind it
+    // the builder's resync comes late: what the edit itself set into the source is on screen meanwhile
     kt_engine::hold_builds_for_tests(700);
-    let mut q = p.clone();
-    q.clips.edit_all().for_each(|c| c.opacity = 0.999);
-    player.set_project(std::sync::Arc::new(q));
-    std::thread::sleep(std::time::Duration::from_millis(100));
     assert!(player.update_gen(ClipId(1), GeneratorKind::solid(220, 40, 220), vec![cur]));
     shown(&|b| b[0] == 200 && b[1] == 40, "the edit");
     kt_engine::hold_builds_for_tests(0);
