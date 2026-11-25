@@ -183,6 +183,15 @@ pub fn probe_output(api: &'static Api, path: &str) -> Result<crate::format::Outp
     result.map(|_| out)
 }
 
+/// The surfaces of an encoder's pool: what it may hold itself, and what is drawn ahead of it where its
+/// surfaces are handed out (export-into-surface D4).
+fn pool_size() -> usize {
+    if !crate::surfaces_wanted() {
+        return 20;
+    }
+    crate::hw_seam::get().surfaces.unwrap_or(20 + DRAWN_AHEAD)
+}
+
 /// The hardware table of this major, or why the device candidates are skipped (D5); the test
 /// seam can report it absent.
 fn hw_api() -> Result<&'static HwApi, String> {
@@ -518,7 +527,7 @@ impl Muxer {
                     (*fc).sw_format = av_pix(pix);
                     (*fc).width = fw as c_int;
                     (*fc).height = fh as c_int;
-                    (*fc).initial_pool_size = 20;
+                    (*fc).initial_pool_size = pool_size() as c_int;
                     (hw.av_hwframe_ctx_init)(frames)
                 };
                 if r < 0 {

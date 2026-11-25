@@ -21,12 +21,12 @@
 
 ## 2. The pool (kt-ffmpeg, the fake driver)
 
-- [ ] 2.1 `hwcontext_drm.h` in build.rs; the optional table of `av_hwframe_map` (t961's rule for it); `SurfacePool`, `Surface`, `DmaBuf`; the frames
+- [x] 2.1 `hwcontext_drm.h` in build.rs; the optional table of `av_hwframe_map` (t961's rule for it); `SurfacePool`, `Surface`, `DmaBuf`; the frames
       context's size; `Muxer::write_surface`
-- [ ] 2.2 the fake driver: surfaces in memfds, `vaExportSurfaceHandle` in its vtable place (libva 2.x `va_backend.h`), DRM_PRIME_2 separate layers;
+- [x] 2.2 the fake driver: surfaces in memfds, `vaExportSurfaceHandle` in its vtable place (libva 2.x `va_backend.h`), DRM_PRIME_2 separate layers;
       modes `export-refuse`, `export-composed` (one layer, two planes), `export-stale` (another memfd than the surface's),
       `export-abort`; `KT_FAKE_VA_LOG` "mapped N"; t1551–t1556 and t3129 green as they are
-- [ ] 2.3 the descriptor's reading and refusals; t4126; `cargo test -p kt-ffmpeg`; commit
+- [x] 2.3 the descriptor's reading and refusals; t4126; `cargo test -p kt-ffmpeg`; commit
 
 ## 3. Import, proof, trial (kt-gpu, kt-ffmpeg)
 

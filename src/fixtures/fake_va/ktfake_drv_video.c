@@ -17,17 +17,25 @@
 //
 //   KT_FAKE_VA          init-abort, init-refuse, surfaces-refuse, context-refuse, context-abort,
 //                       context-hang, frame-refuse, frame-abort, frame-refuse-after-N, frame-empty
-//   KT_FAKE_VA_LOG      a file: one line per process that finished, "frames N" (encoded) and
-//                       "decoded N" (pictures decoded, when any)
+//                       export-refuse, export-composed (one layer of two planes), export-stale (the
+//                       memory of nobody's surface), export-abort
+//   KT_FAKE_VA_LOG      a file: one line per process that finished, "frames N" (encoded), "decoded N"
+//                       (pictures decoded, when any) and "mapped N" (surfaces exported, when any)
+//
+// A surface lies in a memfd, so it can be exported (vaExportSurfaceHandle, export-into-surface): what is
+// written into the exported memory is what the encoder then encodes. It is no dma-buf: a Vulkan device
+// cannot import it, and a test copies a finished picture into it instead.
 //
 // The same library is LD_PRELOADed for `drmGetNodeTypeFromFd`: libva refuses a file that is not a
 // DRM node, and a CI runner has none. The test's "render node" is a regular file.
 
+#define _GNU_SOURCE
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 enum {
@@ -97,7 +105,9 @@ enum {
     V_SetSubpictureChromakey, V_SetSubpictureGlobalAlpha, V_AssociateSubpicture,
     V_DeassociateSubpicture, V_QueryDisplayAttributes, V_GetDisplayAttributes,
     V_SetDisplayAttributes, V_BufferInfo, V_LockSurface, V_UnlockSurface, V_GetSurfaceAttributes,
-    V_CreateSurfaces2, V_QuerySurfaceAttributes, V_COUNT,
+    V_CreateSurfaces2, V_QuerySurfaceAttributes, V_AcquireBufferHandle, V_ReleaseBufferHandle,
+    V_CreateMFContext, V_MFAddContext, V_MFReleaseContext, V_MFSubmit, V_CreateBuffer2,
+    V_QueryProcessingRate, V_ExportSurfaceHandle, V_COUNT,
 };
 
 // the head of VADriverContext; libva owns the structure
@@ -119,6 +129,7 @@ typedef struct {
     int used;
     unsigned w, h;
     uint8_t *mem;
+    int fd;
 } Surface;
 
 typedef struct {
@@ -144,6 +155,7 @@ static struct {
     uint8_t type;
 } dec_slice;
 static long decoded;
+static long mapped;
 // the packed headers of the picture, in the order they came
 static struct {
     uint32_t type, bits;
@@ -244,11 +256,12 @@ static void write_macroblock(Bits *b, const Surface *s, unsigned mbx, unsigned m
 static int terminate(void *ctx) {
     const char *log = getenv("KT_FAKE_VA_LOG");
     (void)ctx;
-    if (log && (frames > 0 || decoded > 0)) {
+    if (log && (frames > 0 || decoded > 0 || mapped > 0)) {
         FILE *f = fopen(log, "a");
         if (f) {
             if (frames > 0) fprintf(f, "frames %ld\n", frames);
             if (decoded > 0) fprintf(f, "decoded %ld\n", decoded);
+            if (mapped > 0) fprintf(f, "mapped %ld\n", mapped);
             fclose(f);
         }
     }
@@ -306,7 +319,10 @@ static int create_surfaces2(void *ctx, unsigned format, unsigned w, unsigned h, 
         surfaces[id].used = 1;
         surfaces[id].w = w;
         surfaces[id].h = h;
-        surfaces[id].mem = calloc(1, w * h * 3 / 2);
+        surfaces[id].fd = memfd_create("ktfake surface", MFD_CLOEXEC);
+        if (surfaces[id].fd < 0 || ftruncate(surfaces[id].fd, w * h * 3 / 2) != 0) return VA_ERR_ALLOCATION_FAILED;
+        surfaces[id].mem = mmap(NULL, w * h * 3 / 2, PROT_READ | PROT_WRITE, MAP_SHARED, surfaces[id].fd, 0);
+        if (surfaces[id].mem == MAP_FAILED) return VA_ERR_ALLOCATION_FAILED;
         out[i] = id;
     }
     return VA_OK;
@@ -319,8 +335,12 @@ static int create_surfaces(void *ctx, int w, int h, int format, int n, uint32_t 
 static int destroy_surfaces(void *ctx, uint32_t *list, int n) {
     (void)ctx;
     for (int i = 0; i < n; i++) {
-        free(surfaces[list[i]].mem);
-        surfaces[list[i]].mem = NULL;
+        Surface *s = &surfaces[list[i]];
+        if (s->mem) {
+            munmap(s->mem, s->w * s->h * 3 / 2);
+            close(s->fd);
+        }
+        s->mem = NULL;
         surfaces[list[i]].used = 0;
     }
     return VA_OK;
@@ -655,6 +675,54 @@ static int query_surface_attributes(void *ctx, uint32_t config, SurfaceAttrib *l
     return VA_OK;
 }
 
+// VADRMPRIMESurfaceDescriptor
+typedef struct {
+    uint32_t fourcc, width, height, num_objects;
+    struct {
+        int fd;
+        uint32_t size;
+        uint64_t modifier;
+    } objects[4];
+    uint32_t num_layers;
+    struct {
+        uint32_t drm_format, num_planes, object_index[4], offset[4], pitch[4];
+    } layers[4];
+} PrimeDescriptor;
+
+static int export_surface(void *ctx, uint32_t surface, uint32_t mem_type, uint32_t flags, void *out) {
+    (void)ctx, (void)flags;
+    if (is_mode("export-abort")) abort();
+    if (is_mode("export-refuse")) return VA_ERR_UNIMPLEMENTED;
+    Surface *s = &surfaces[surface];
+    if (mem_type != 0x40000000 || !s->used) return VA_ERR_OPERATION_FAILED;
+    PrimeDescriptor *d = out;
+    memset(d, 0, sizeof *d);
+    d->fourcc = FOURCC_NV12;
+    d->width = s->w;
+    d->height = s->h;
+    d->num_objects = 1;
+    d->objects[0].fd = is_mode("export-stale") ? memfd_create("ktfake other", MFD_CLOEXEC) : dup(s->fd);
+    if (is_mode("export-stale") && ftruncate(d->objects[0].fd, s->w * s->h * 3 / 2) != 0) return VA_ERR_OPERATION_FAILED;
+    d->objects[0].size = s->w * s->h * 3 / 2;
+    d->objects[0].modifier = 0; // linear
+    if (is_mode("export-composed")) {
+        d->num_layers = 1;
+        d->layers[0].drm_format = FOURCC_NV12;
+        d->layers[0].num_planes = 2;
+        d->layers[0].offset[1] = s->w * s->h;
+        d->layers[0].pitch[0] = d->layers[0].pitch[1] = s->w;
+    } else {
+        d->num_layers = 2;
+        d->layers[0].drm_format = 0x20203852; // R8
+        d->layers[1].drm_format = 0x38385247; // GR88
+        d->layers[0].num_planes = d->layers[1].num_planes = 1;
+        d->layers[1].offset[0] = s->w * s->h;
+        d->layers[0].pitch[0] = d->layers[1].pitch[0] = s->w;
+    }
+    mapped++;
+    return VA_OK;
+}
+
 int __vaDriverInit_1_0(Ctx *ctx) {
     if (is_mode("init-abort")) abort();
     if (is_mode("init-refuse")) return VA_ERR_OPERATION_FAILED;
@@ -693,6 +761,7 @@ int __vaDriverInit_1_0(Ctx *ctx) {
     ctx->vtable[V_GetImage] = (Fn)get_image;
     ctx->vtable[V_DestroyImage] = (Fn)destroy_image;
     ctx->vtable[V_QuerySurfaceAttributes] = (Fn)query_surface_attributes;
+    ctx->vtable[V_ExportSurfaceHandle] = (Fn)export_surface;
     return VA_OK;
 }
 

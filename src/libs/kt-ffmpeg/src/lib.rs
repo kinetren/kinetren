@@ -13,6 +13,7 @@ pub mod colour;
 pub mod encoders;
 pub mod format;
 pub mod hw_trial;
+pub mod surface;
 pub mod loader;
 pub mod search;
 
@@ -290,8 +291,11 @@ macro_rules! version_module {
             /// The hardware table of this major, resolved when it loads (hw-encode-context D5):
             /// `Err` names the first missing function.
             pub static HW: std::sync::OnceLock<Result<HwApi, String>> = std::sync::OnceLock::new();
+            /// The table that hands surfaces out (export-into-surface D2), the same way.
+            pub static MAP: std::sync::OnceLock<Result<MapApi, String>> = std::sync::OnceLock::new();
             include!("source_impl.rs");
             include!("muxer_impl.rs");
+            include!("surface_impl.rs");
         }
     };
 }
@@ -398,21 +402,25 @@ pub fn rescan_with(env: &dyn search::Env) -> Result<BackendInfo, String> {
                 9 => {
                     let api = v9::Api::load(libs).map_err(|e| e.to_string())?;
                     let _ = v9::HW.set(v9::HwApi::load(libs));
+                    let _ = v9::MAP.set(v9::MapApi::load(libs));
                     Backend::V9(Box::leak(Box::new(api)))
                 }
                 8 => {
                     let api = v8::Api::load(libs).map_err(|e| e.to_string())?;
                     let _ = v8::HW.set(v8::HwApi::load(libs));
+                    let _ = v8::MAP.set(v8::MapApi::load(libs));
                     Backend::V8(Box::leak(Box::new(api)))
                 }
                 7 => {
                     let api = v7::Api::load(libs).map_err(|e| e.to_string())?;
                     let _ = v7::HW.set(v7::HwApi::load(libs));
+                    let _ = v7::MAP.set(v7::MapApi::load(libs));
                     Backend::V7(Box::leak(Box::new(api)))
                 }
                 6 => {
                     let api = v6::Api::load(libs).map_err(|e| e.to_string())?;
                     let _ = v6::HW.set(v6::HwApi::load(libs));
+                    let _ = v6::MAP.set(v6::MapApi::load(libs));
                     Backend::V6(Box::leak(Box::new(api)))
                 }
                 // ffmpeg-9 (design D2): never bind one major's struct layouts to another
@@ -515,6 +523,8 @@ pub mod hw_seam {
         pub dri_dir: Option<String>,
         /// Report the hardware table as absent, naming this function.
         pub missing: Option<String>,
+        /// How many surfaces a pool handed out is made with, instead of its own count.
+        pub surfaces: Option<usize>,
     }
 
     thread_local! {
@@ -1143,4 +1153,144 @@ impl Source {
             Source::V9(s) => s.keyframe_before(pts),
         }
     }
+}
+
+// ---- an encoder's own surfaces (export-into-surface) ---------------------------------------------
+
+/// The surfaces of an opened muxer's device encoder, handed out to be drawn into.
+pub enum SurfacePool {
+    V6(v6::SurfacePool),
+    V7(v7::SurfacePool),
+    V8(v8::SurfacePool),
+    V9(v9::SurfacePool),
+}
+
+/// One of them, held until it is written or dropped.
+pub enum Surface {
+    V6(v6::Surface),
+    V7(v7::Surface),
+    V8(v8::Surface),
+    V9(v9::Surface),
+}
+
+impl SurfacePool {
+    /// A free surface; `None` — the encoder holds all it may.
+    pub fn acquire(&self) -> Result<Option<Surface>, FfError> {
+        Ok(match self {
+            SurfacePool::V6(p) => p.acquire()?.map(Surface::V6),
+            SurfacePool::V7(p) => p.acquire()?.map(Surface::V7),
+            SurfacePool::V8(p) => p.acquire()?.map(Surface::V8),
+            SurfacePool::V9(p) => p.acquire()?.map(Surface::V9),
+        })
+    }
+
+    /// What the driver exports of it, with file descriptors of the caller's own; `Err` — in words.
+    pub fn describe(&self, s: &Surface) -> Result<surface::DmaBuf, String> {
+        match (self, s) {
+            (SurfacePool::V6(p), Surface::V6(s)) => p.describe(s),
+            (SurfacePool::V7(p), Surface::V7(s)) => p.describe(s),
+            (SurfacePool::V8(p), Surface::V8(s)) => p.describe(s),
+            (SurfacePool::V9(p), Surface::V9(s)) => p.describe(s),
+            _ => Err("a surface of another FFmpeg".into()),
+        }
+    }
+
+    /// What the surface holds, read by the driver: packed NV12 of the picture.
+    pub fn read_back(&self, s: &Surface) -> Result<Vec<u8>, FfError> {
+        match (self, s) {
+            (SurfacePool::V6(p), Surface::V6(s)) => p.read_back(s),
+            (SurfacePool::V7(p), Surface::V7(s)) => p.read_back(s),
+            (SurfacePool::V8(p), Surface::V8(s)) => p.read_back(s),
+            (SurfacePool::V9(p), Surface::V9(s)) => p.read_back(s),
+            _ => Err(FfError::Av("a surface of another FFmpeg".into())),
+        }
+    }
+
+    /// The picture's size.
+    pub fn size(&self) -> (u32, u32) {
+        match self {
+            SurfacePool::V6(p) => p.size(),
+            SurfacePool::V7(p) => p.size(),
+            SurfacePool::V8(p) => p.size(),
+            SurfacePool::V9(p) => p.size(),
+        }
+    }
+
+    /// The surfaces' number and the bytes of all of them.
+    pub fn bytes(&self) -> (usize, u64) {
+        match self {
+            SurfacePool::V6(p) => p.bytes(),
+            SurfacePool::V7(p) => p.bytes(),
+            SurfacePool::V8(p) => p.bytes(),
+            SurfacePool::V9(p) => p.bytes(),
+        }
+    }
+
+    /// The render node the encoder's device opened.
+    pub fn node(&self) -> &str {
+        match self {
+            SurfacePool::V6(p) => &p.node,
+            SurfacePool::V7(p) => &p.node,
+            SurfacePool::V8(p) => &p.node,
+            SurfacePool::V9(p) => &p.node,
+        }
+    }
+}
+
+impl Surface {
+    /// The encoder's number of it: the pool hands the same ones out again.
+    pub fn id(&self) -> u64 {
+        match self {
+            Surface::V6(s) => s.id(),
+            Surface::V7(s) => s.id(),
+            Surface::V8(s) => s.id(),
+            Surface::V9(s) => s.id(),
+        }
+    }
+}
+
+impl Muxer {
+    /// The encoder's surfaces, to be drawn into (export-into-surface D2): a VAAPI encoder of NV12 opened
+    /// inside [`with_surfaces`]; `Err` — in words, empty where there is nothing to say (no device encoder).
+    pub fn surfaces(&self) -> Result<SurfacePool, String> {
+        match self {
+            Muxer::V6(m) => m.surfaces().map(SurfacePool::V6),
+            Muxer::V7(m) => m.surfaces().map(SurfacePool::V7),
+            Muxer::V8(m) => m.surfaces().map(SurfacePool::V8),
+            Muxer::V9(m) => m.surfaces().map(SurfacePool::V9),
+        }
+    }
+
+    /// A drawn surface to the encoder, in order; its submission has finished.
+    pub fn write_surface(&mut self, s: Surface) -> Result<(), FfError> {
+        match (self, s) {
+            (Muxer::V6(m), Surface::V6(s)) => m.write_surface(s),
+            (Muxer::V7(m), Surface::V7(s)) => m.write_surface(s),
+            (Muxer::V8(m), Surface::V8(s)) => m.write_surface(s),
+            (Muxer::V9(m), Surface::V9(s)) => m.write_surface(s),
+            _ => Err(FfError::Av("a surface of another FFmpeg".into())),
+        }
+    }
+}
+
+thread_local! {
+    static SURFACES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Open the muxers inside `f` with surfaces to hand out: a pool larger by what is drawn ahead.
+pub fn with_surfaces<R>(f: impl FnOnce() -> R) -> R {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            SURFACES.with(|s| s.set(self.0));
+        }
+    }
+    let _back = Back(SURFACES.with(|s| s.replace(true)));
+    f()
+}
+
+/// A muxer opened now on this thread makes surfaces to hand out: asked for, and not switched off
+/// (`KT_EXPORT_SURFACE=off`, an A/B of the same file).
+pub(crate) fn surfaces_wanted() -> bool {
+    SURFACES.with(|s| s.get()) && std::env::var("KT_EXPORT_SURFACE").as_deref() != Ok("off")
 }
