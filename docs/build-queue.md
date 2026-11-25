@@ -99,6 +99,7 @@ A row here needs nothing unmerged except what the last column names. ★ = the o
 | `hdr-sources-to-sdr`, 8-bit stages 1–4 | M | nothing unmerged; not beside `device-decode-sources` 1–2 | DECODE (`colour.rs`, new `hdr.rs`, `source_impl.rs`, `kt-media/ffmpeg.rs`) | answered; implementation-ready 2026-11-24; his check C13 | t3800–t3807, t3810, t3811, t4142, t4143 |
 | `hdr-sources-to-sdr`, 16-bit stage 5 **v+** | XL (six sessions) | its 1–4, `shared-events`, `device-decode-sources`, `export-into-surface`, `track-stream-stage`, `scopes`, `chroma-key-upgrade` (it doubles what they write) | all core; runs with UI-only work beside it; 5.5b vendors egui-wgpu | answered B4; implementation-ready 2026-11-25 | t3877–t3899, t4155, t4156 |
 | `simulated-elements` **v+** | XL (five sessions) | `motion-driven-params`, `shared-events`; better after `track-stream-stage` 1.2 | new `kt-sim`, the plan (`video.rs`), GPU (a sprite op), MODEL (`SetSets`), PLAYER (a thread), SHELL | answered (D3); implementation-ready 2026-11-25 | t3968–t3973, t3983–t3992, t4107 |
+| `cpu-second-executor`, the measurement alone (kkt-26.11.17 S6) | S | 1.1 nothing; 1.2 `device-decode-sources`, `export-into-surface`, a machine with a card (S7) | kt-gpu `context.rs`, `lib.rs` (`export_engines`), kt-cli | answered (S6); below the threshold (30 % of the card, and the pair a fifth faster) it closes with its numbers | t4173 |
 | ★ `export-into-surface` (A13, the dma-buf half of `export-host-copy`) | L | nothing (runs); not beside `device-decode-sources` 1 (`fake_va`, `mem.rs`) | EXPORT, GPU (`surface.rs`, `engine.rs`, `yuv.wgsl`), kt-ffmpeg muxer, `hw_trial`; CACHE in section 5 | answered A13; his check C11 | t4125–t4136 |
 
 ### The model and the interface
@@ -198,7 +199,7 @@ Not a branch: 105, 112, 133, 161, 162, 254, 255, 684, 685, 769, 816, 818 (a proo
 | 2026-11-07 answer 8 (`.ktren`) | `project-extension-ktren` |
 | kkt-26.10.27 K7, waves W1–W7 | the seven changes above |
 | kkt-26.11.10b K9 (Datamosh keyframes by hand) | `datamosh-hand-keyframes`, his "на будущее" |
-| kkt-26.11.17 S6 (`cpu-second-executor`) | due, not closed by 2026-11-04 (that deleted the processor's copies; S6 is the same passes on a software adapter). First a measurement (review R4's gate, ~30 % of his card per effect), after `device-decode-sources` and `export-into-surface`; the design only above it: a frame's device by event run between cuts, a stream's history on one device, and the surface path (one composing device) to be kept for the card's frames |
+| kkt-26.11.17 S6 | `cpu-second-executor`: one task, the measurement (review R4's threshold); the design only above it |
 | v26.10 K1 (correlator), K2 (auto-blurring), FUT (MIDI, optical flow, object detection, MCP, links to videos), R2 (tracker dump) | his question marks or "future": no design without his word; K2's blur is `point-tracker` + a blur |
 | W5 `luma` by a user's image, W3's per-word | a media row in a transition (F-CMP-002) / `title-word-effects` |
 | 23.976, 29.97 and 59.94 as the project's rate (F-SPD-005) | Q81, text ready (29.97 is whole in ticks, the other two are not) |
@@ -214,4 +215,4 @@ Third block t4100–t4199: device-decode-sources t4100–t4102, track-stage-prer
 persistent-cache t4106, simulated-elements t4107, durable-moment-key t4108–t4116, rest-is-said t4117–t4124,
 export-into-surface t4125–t4136, track-stream-stage t4137, cached-final-render t4138–t4141, hdr-sources-to-sdr t4142–t4143, t4155–t4156,
 rest-is-said t4144, durable-history-and-mix t4145, motion-driven-params t4146–t4147, real-3d-groups t4148–t4150, wasm-plugin-host t4151–t4152, t4157–t4158,
-openfx-host t4153–t4154. the small fixes t4159–t4172. The next free is t4173.
+openfx-host t4153–t4154. the small fixes t4159–t4172, cpu-second-executor t4173. The next free is t4174.
