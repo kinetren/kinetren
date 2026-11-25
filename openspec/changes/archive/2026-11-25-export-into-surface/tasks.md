@@ -11,7 +11,7 @@
 - [x] 0.1 proposal, design (D1–D14, class walk D13), deltas `export`, `video-plan`, `telemetry`
 - [x] 0.2 `export-host-copy` closed and archived: 0.2 is his A13; its 3.2, the idle check while the prerender
       writes and after, is 5.1's here
-- [ ] 0.3 the F-EXP note of hardware encoding (`docs/features/export/pipeline/hardware-encoder-selection.md`) gains what others do with
+- [x] 0.3 the F-EXP note of hardware encoding (`docs/features/export/pipeline/hardware-encoder-selection.md`) gains what others do with
       the encoder's surface (Resolve, OBS's dma-buf path, FFmpeg's hwmap) and this design's verdict
 
 ## 1. The pass (kt-gpu)
@@ -41,7 +41,7 @@
 - [x] 4.1 `VideoGpuExec::{import_surface, submit_surface, surface_depth}`, `ExportSink::{surfaces, write_surface}`, `Job::Surface`, the serial export; the waits of D4
 - [x] 4.2 `KT_EXPORT_SURFACE`; D7's fallbacks, the empty pool of D4 (the fake driver keeps every surface until the next frame: mode `keep`); t4127, t4128, t4131, t4132; t1451, t1556, t3998,
       t963 green, t963 prints the way; every one of them compares written with announced
-- [ ] 4.3 `cargo test -p kt-engine -p kt-gpu -p kt-media -p kt-cli`; clippy; commit
+- [x] 4.3 `cargo test -p kt-engine -p kt-gpu -p kt-media -p kt-cli`; clippy; commit
 
 ## 5. The prerender
 
@@ -50,6 +50,6 @@
 
 ## 6. Said
 
-- [ ] 6.1 `ExportStage` kind, `trace … export`; `ExportLog::Surface`, i18n ×5; t4134; t4136 (live `hwencode`, the log's line read)
-- [ ] 6.2 C11's text to the orchestrator (D12); What's new ("a render on an Intel or AMD card hands its frames to the encoder
+- [x] 6.1 `ExportStage` kind, `trace … export`; `ExportLog::Surface`, i18n ×5; t4134; t4136 (live `hwencode`, the log's line read)
+- [x] 6.2 C11's text to the orchestrator (D12); What's new ("a render on an Intel or AMD card hands its frames to the encoder
       without copying them through memory"); found-defects 741 closed; registry A13; the report's "Найдено, не исправлено"

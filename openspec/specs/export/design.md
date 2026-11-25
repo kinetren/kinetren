@@ -461,3 +461,14 @@ chosen target stays with F-AUD-005. The progress window opens at 600 (was 520, a
 the table's last row is above the fold. Class walk: the bin card's loudness hint is about a source (no
 delivery norm applies), the render prediction and the meters already carry their reference, the
 Diagnostics numbers their thresholds; only the render result lacked norms.
+
+## A device encoder's frame stays on the card (export-into-surface, 2026-11-25)
+
+The full record is the archived change `2026-11-25-export-into-surface` (D1–D14, the class walk, what was found while building).
+In short: the ENCODER's surface is imported by the composing device and drawn into (its layout is its driver's choice for its
+encoder; our image wrapped for VA would have to guess one both accept). Integer targets, because the conversion is exact.
+Two raw barriers in buffers of their own hand the memory over, all three buffers in one submit; the processor waits for the
+submission before the surface goes on. It is used only where it was proved: the same card, a throwaway process first (the
+driver's export is the driver's call, so it stands before our first look), two pictures read back by the driver. What cannot
+be proved without a card is that the encoder's engine sees the writes: C11. An upload takes a surface from the same pool, so two of
+it are never handed out. Rejected: our image exported to VA, FFmpeg's Vulkan encoders, a linear storage surface, a semaphore.

@@ -40,7 +40,7 @@ of a layout the device does not support is undefined behaviour, not an error (ex
 #### Scenario: What the driver exports decides
 - **WHEN** descriptors of two one-plane layers, one two-plane layer, an unknown modifier, a third layer and no objects are read; and a device without the feature, on another PCI address, and on software workers are asked
 - **THEN** the first is taken with its offsets and pitches, each other one is refused in its own words
-- **TEST** t4126 (`src/libs/kt-ffmpeg/tests/surface_desc.rs`)
+- **TEST** t4126 (`src/libs/kt-ffmpeg/tests/surface_desc.rs`, `src/libs/kt-gpu/tests/surface_import.rs`)
 
 #### Scenario: A surface that does not hold what was drawn is not used
 - **WHEN** the fake driver exports other memory than the surface's, and an export runs
