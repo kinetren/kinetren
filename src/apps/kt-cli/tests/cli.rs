@@ -1466,6 +1466,40 @@ fn t4130_a_driver_that_faults_in_the_export_of_a_surface_ends_the_trial_only() {
     assert!(all.contains("handed to the encoder on the card: 0 of 30") && all.contains(" takes no dma-buf)"), "{all}");
 }
 
+/// Test t3311 (device-decode-sources D7): `probe --decode-check` over a file the fake driver decodes counts no
+/// differing picture; with the driver changing samples past a decoder's first picture, which the proof cannot
+/// see, it counts those after the keyframe.
+#[test]
+fn t3311_the_decode_check_counts_differing_pictures() {
+    let Some(fake) = FakeVa::new("t3311") else { return };
+    let made = fake.out("source.mp4");
+    let r = fake.run("", &["export", &fake.project(), &made, "h264_vaapi"]);
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let mut p = owner_grid_case();
+    p.morphers.clear();
+    p.media[0].path = made.clone();
+    p.clips.truncate(1);
+    p.clips[0].duration = kt_time::Tick(90_000);
+    p.clips[0].kind = kt_model::ClipKind::Video;
+    p.clips[0].link_group = None;
+    p.clips[0].fx.clear();
+    p.validate().unwrap();
+    let project = fake.out("check.kt");
+    std::fs::write(&project, kt_model::project_file::to_text(&p, None)).unwrap();
+    let check = |mode: &str| {
+        let r = fake.run(mode, &["probe", &project, "0", "1", "--decode-check"]);
+        (r.status.code(), format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr)))
+    };
+    let (code, all) = check("");
+    assert_eq!(code, Some(0), "{all}");
+    assert!(all.contains("decode check: 0 differing pictures") && all.contains(" on vaapi ") && all.contains("differing: 0"), "{all}");
+    let (code, all) = check("perturb-after-1");
+    assert_eq!(code, Some(1), "{all}");
+    let n: usize = all.split("decode check: ").nth(1).and_then(|t| t.split_whitespace().next()).unwrap().parse().unwrap();
+    let of: usize = all.split(" pictures, ").next().and_then(|t| t.split_whitespace().last()).unwrap().parse().unwrap();
+    assert!(n == of - 1 && n > 5, "{all}");
+}
+
 /// t1603 (export-pipeline-determinism D5): at the same encoder thread count the pipelined file's
 /// streams are the serial file's, packet by packet. The FILES differ, and rightly: the serial
 /// export writes the audio after the video, so their interleave is not the same.

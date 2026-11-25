@@ -512,6 +512,36 @@ fn is(r: &Rec, e: Ev) -> bool {
     r.ev == e as u16
 }
 
+/// Who decoded the pictures (device-decode-sources D7): the card's and their way to memory, the processor's and
+/// why, file by file.
+fn decoders(run: &Run) -> String {
+    use kt_time::trace::decode_open as d;
+    let mut o = String::new();
+    let mut way: Vec<u64> = run.recs.iter().filter(|r| is(r, Ev::Decoded) && r.aux == 1).map(|r| r.dur).collect();
+    // a sound's burst has no size
+    let on_cpu = run.recs.iter().filter(|r| is(r, Ev::Decoded) && r.aux == 0 && r.c > 0).count();
+    let opens: Vec<&Rec> = run.recs.iter().filter(|r| is(r, Ev::DecodeOpen)).collect();
+    if way.is_empty() && opens.is_empty() {
+        return o;
+    }
+    way.sort_unstable();
+    let p50 = way.get(way.len() / 2).copied().unwrap_or(0);
+    let _ = writeln!(o, "decode: {} pictures on the device (transfer p50 {}), {on_cpu} on the processor", way.len(), ms(p50));
+    let mut why: BTreeMap<(String, String), u64> = BTreeMap::new();
+    for r in opens {
+        let said = match r.aux {
+            d::DEVICE => format!("{} ({} MB of surfaces)", run.name_of(r.b as u32), r.a >> 20),
+            d::PROCESSOR => format!("the processor: {}", run.name_of(r.b as u32)),
+            _ => continue,
+        };
+        *why.entry((run.name_of(r.id as u32).to_string(), said)).or_default() += 1;
+    }
+    for ((file, said), n) in why {
+        let _ = writeln!(o, "  {file}: {said}{}", if n > 1 { format!(" ×{n}") } else { String::new() });
+    }
+    o
+}
+
 pub fn summary(run: &Run) -> String {
     let mut o = String::new();
     let first = run.recs.first().map_or(0, |r| r.t);
@@ -531,6 +561,7 @@ pub fn summary(run: &Run) -> String {
             let _ = writeln!(o, "  {name:<18} {n:>8}");
         }
     }
+    o.push_str(&decoders(run));
     let lost: u64 = run.recs.iter().filter(|r| is(r, Ev::Dropped)).map(|r| r.a).sum();
     if lost > 0 {
         let _ = writeln!(o, "  LOST {lost} records to a full ring");

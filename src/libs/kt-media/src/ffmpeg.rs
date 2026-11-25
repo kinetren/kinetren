@@ -35,6 +35,58 @@ pub struct FfmpegSource {
     asked: bool,
     /// The settings it was opened with: its later decoders open under them (found-defects 1064).
     settings: kt_ffmpeg::DecodeSettings,
+    /// Its entry of [`decoding_now`], once a device was asked for it.
+    live: Option<Live>,
+}
+
+type Decoding = std::collections::BTreeMap<u64, (String, Result<String, String>)>;
+static DECODING: std::sync::Mutex<Decoding> = std::sync::Mutex::new(Decoding::new());
+
+/// The open sources a device was asked for, by file name, and what decodes each: the device's name, or why
+/// the processor (Diagnostics).
+pub fn decoding_now() -> Vec<(String, Result<String, String>)> {
+    let mut v: Vec<_> = DECODING.lock().unwrap().values().cloned().collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// A source's entry of [`decoding_now`].
+struct Live {
+    id: u64,
+    by: kt_ffmpeg::VideoDecode,
+}
+
+impl Live {
+    fn new(path: &str, by: kt_ffmpeg::VideoDecode) -> Live {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = std::path::Path::new(path).file_name().map_or_else(|| path.to_string(), |n| n.to_string_lossy().into());
+        DECODING.lock().unwrap().insert(id, (name, said(&by)));
+        Live { id, by }
+    }
+
+    fn now(&mut self, by: kt_ffmpeg::VideoDecode) {
+        if self.by != by {
+            if let Some(e) = DECODING.lock().unwrap().get_mut(&self.id) {
+                e.1 = said(&by);
+            }
+            self.by = by;
+        }
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        DECODING.lock().unwrap().remove(&self.id);
+    }
+}
+
+fn said(d: &kt_ffmpeg::VideoDecode) -> Result<String, String> {
+    match d {
+        kt_ffmpeg::VideoDecode::Hardware(d) => Ok(d.clone()),
+        kt_ffmpeg::VideoDecode::Software(why) => Err(why.clone()),
+    }
 }
 
 /// A file as it lies now: its NAME (the store lies in the project's folder and must still hit after that
@@ -154,6 +206,7 @@ impl FfmpegSource {
             remember(self.ident, proof);
         }
         trace_open(&self.path, &self.inner);
+        self.live = Some(Live::new(&self.path, self.inner.video_decode()));
         Ok(())
     }
 
@@ -236,6 +289,7 @@ impl FfmpegSource {
             hw: false,
             asked: false,
             settings: kt_ffmpeg::opening_settings(),
+            live: None,
         })
     }
 
@@ -383,10 +437,7 @@ impl MediaSource for FfmpegSource {
 
     fn decode_stats(&self) -> crate::DecodeStats {
         let (device, transfer_ns) = self.device_pictures();
-        let by = (self.info.has_video && self.decode_debug_stats().1 > 0).then(|| match self.video_decode() {
-            kt_ffmpeg::VideoDecode::Hardware(d) => Ok(d),
-            kt_ffmpeg::VideoDecode::Software(why) => Err(why),
-        });
+        let by = (self.info.has_video && self.decode_debug_stats().1 > 0).then(|| said(&self.video_decode()));
         crate::DecodeStats { device, transfer_ns, processor: self.decode_debug_stats().1.saturating_sub(device), by }
     }
 
@@ -451,6 +502,11 @@ impl FfmpegSource {
                 crate::handing_over(from, || emit(k, size, frame))
             })?;
             i = j;
+        }
+        // a fault, or room that came
+        if self.live.is_some() {
+            let by = self.video_decode();
+            self.live.as_mut().expect("just seen").now(by);
         }
         Ok(())
     }

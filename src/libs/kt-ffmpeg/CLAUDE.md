@@ -79,6 +79,12 @@ with libav*"), `export` (the encoder cascade).
   `KINETREN_VAAPI_DEVICE`/`KT_DRI_DIR` would steer all of them. Processes (kt-cli tests) use the
   variables. The proof on hardware is opt-in and loud: `KT_EXPECT_HW=vaapi` (`make hw-test`) makes
   t963 fail unless VAAPI opens.
+- **A device's picture is the processor's** (device-decode-sources D1, D2): `layout.rs` copies NV12/P010 into the layout the
+  processor's decoder gives for this stream, and no key names the decoder. **A new device format gets its exact layout or
+  stays on the processor.** A file is proven by its first keyframe on both (`prove`), once per (identity, device);
+  a fault mid-stream (`to_processor`) goes on on the processor from the picture after the last given and refuses the file
+  for the process. One device per process (`DECODE_DEVICES`, its reference never released), surfaces reserved per decoder
+  (`Surfaces::reserve`), AV1 through FFmpeg's own decoder (`NameApi`: libdav1d is first by id). t3301–t3304, t3306.
 - **A decoder on the device is asked for, never assumed** (hw-segment-decode): `Source::open_hw`
   opens the video decoder with VAAPI / D3D11VA and a `get_format` that takes the device's format
   when offered; `download` carries each picture to NV12 before the usual conversion, and

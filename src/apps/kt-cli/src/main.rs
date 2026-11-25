@@ -138,6 +138,61 @@ fn graph_lines(c: &kt_model::ClipEvent) -> Vec<String> {
 /// It prints TWO things, and a mismatch between them is by itself a diagnosis:
 /// the effective events (after the morpher layers) and the prefetch order — that very
 /// list of `(media, bursts)` by which the cache warms and the source is read.
+/// The range's pictures decoded on this machine's device and on its processor, and those that differ
+/// (device-decode-sources D2: the proof of a file is its first keyframe, this is the rest).
+fn decode_check(project: &Project, from: f64, to: f64) -> i32 {
+    use kt_media::MediaSource;
+    let video = kt_engine::VideoRenderer::new(project);
+    let q = kt_media::Quality { width: project.settings.width.max(2), height: project.settings.height.max(2) };
+    let at = |s: f64| Tick((s * kt_time::TICK_HZ as f64) as i64);
+    let mut keys: std::collections::BTreeMap<u64, std::collections::BTreeSet<Tick>> = Default::default();
+    for (m, pts, _) in video.wanted_frames(kt_time::TickRange::new(at(from), at(to)), q) {
+        keys.entry(m.0).or_default().insert(pts);
+    }
+    let mut differing = 0;
+    for m in &project.media {
+        let Some(keys) = keys.get(&m.id.0) else { continue };
+        if kt_model::is_pseudo_path(&m.path) {
+            continue;
+        }
+        let open = |device: bool| match device {
+            true => kt_media::ffmpeg::FfmpegSource::open_for_device(&m.path, None),
+            false => kt_media::ffmpeg::FfmpegSource::open(&m.path),
+        };
+        let (mut dev, mut cpu) = match (open(true), open(false)) {
+            (Ok(d), Ok(c)) => (d, c),
+            (Err(e), _) | (_, Err(e)) => {
+                println!("{}: {e}", m.path);
+                continue;
+            }
+        };
+        let (mut n, mut wrong) = (0, Vec::new());
+        for k in keys {
+            match (dev.read_video_frame(*k, None), cpu.read_video_frame(*k, None)) {
+                (Ok(a), Ok(b)) => {
+                    n += 1;
+                    if a.rgba != b.rgba {
+                        wrong.push(*k);
+                    }
+                }
+                (Err(_), Err(_)) => {}
+                _ => wrong.push(*k),
+            }
+        }
+        let on = dev.decode_stats();
+        let by = match on.by {
+            Some(Ok(d)) => d,
+            Some(Err(why)) => format!("the processor ({why})"),
+            None => "nothing".into(),
+        };
+        let first = wrong.first().map_or(String::new(), |t| format!(", the first at {:.3} s", t.0 as f64 / kt_time::TICK_HZ as f64));
+        println!("{}: {n} pictures, {} on {by}; differing: {}{first}", m.path, on.device, wrong.len());
+        differing += wrong.len();
+    }
+    println!("decode check: {differing} differing pictures");
+    (differing > 0) as i32
+}
+
 fn probe_range(
     project: &Project,
     project_path: Option<&str>,
@@ -1860,7 +1915,7 @@ fn run(args: &[String]) -> i32 {
         Some("probe") => {
             let (Some(input), Some(from), Some(to)) = (args.get(1), args.get(2), args.get(3))
             else {
-                eprintln!("usage: kt-cli probe <in.kt> <from_s> <to_s> [--time]");
+                eprintln!("usage: kt-cli probe <in.kt> <from_s> <to_s> [--time] [--decode-check]");
                 return 2;
             };
             let (Ok(from), Ok(to)) = (from.parse::<f64>(), to.parse::<f64>()) else {
@@ -1871,6 +1926,9 @@ fn run(args: &[String]) -> i32 {
                 Ok(p) => p,
                 Err(code) => return code,
             };
+            if args.iter().any(|a| a == "--decode-check") {
+                return decode_check(&project, from, to);
+            }
             let timed = args.iter().any(|a| a == "--time");
             // We measure the MATERIAL LENGTHS ourselves (R.63 item 2): in projects prior to this
             // round they are not in the file, and it is precisely by them that probe answers the

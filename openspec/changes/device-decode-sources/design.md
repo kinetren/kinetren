@@ -266,6 +266,21 @@ It stays the next step if the owner's trace shows the transfer, not the decode, 
    opens for preview/export, thumbs stay software; t3129 tightened. Tests t3305, t3307, t3309, t3310.
 3. Trace and report (D7), `probe --decode-check`; Diagnostics line per Q2. Tests t3308, t3311.
 
+## Found while building
+
+- **The device is asked at the first picture read**, not in the open (D2, D6): a project of a hundred files would have proven
+  each at its opening (a second open, two keyframes), and the sound's sources of a render, which read no picture, would
+  have held surfaces. `FfmpegSource::ask_device` runs on the thread that reads; `open_hw` (segments) asks at once.
+- **AV1**: the first decoder by id is libdav1d, which no device decodes through; FFmpeg's own is asked by name
+  (`avcodec_find_decoder_by_name`, an optional table of its own).
+- **A copy's making and reading** go the same way (`raw_on_device`, the factory).
+- **Posters and the effect cells** compose one picture: `Purpose::Facts`, beside the thumbnails.
+- **Diagnostics' line** stands in the cache row: a row of its own made the window taller than it opens (t918, t1147).
+- **A picture's kind reaches the trace by the thread that hands it over** (`picture_from_device`): the conversion's threads are
+  others, but a frame is emitted in order on the reader's.
+- **The fake driver** counts pictures per decoder and logs a decoder's end: the process's display is never closed.
+- **Toggling the box re-decodes nothing that is kept**: the identity is the same and so are the pictures (t4100 asks at a new size).
+
 ## Risks
 
 - **Transfer cost on integrated chips**: `av_hwframe_transfer_data` on VAAPI maps the surface

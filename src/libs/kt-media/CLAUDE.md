@@ -8,6 +8,12 @@ Media sources: the trait `MediaSource`, `SyntheticSource` (tests), `FfmpegSource
 - All audio going out — **48 kHz stereo f32 interleaved**, exactly 1024 frames per burst. Format conversion (swr) happens INSIDE the source. No consumer sees the sample rate of the file (defect a — the hiccups of slowed&reverb in the old code).
 - `read_audio_burst(idx)` is sample-accurate: burst idx covers the samples [idx·1024, (idx+1)·1024) from the start of the audio stream. Checked by the conformance test 10 (== decoding from scratch).
 - An instance of `MediaSource` is owned by one thread (`&mut self`) — the scheduler of kt-engine, not the crate itself, guarantees exclusivity.
+- **Who reads a source's pictures decides what may decode them** (device-decode-sources D6): everything opens through
+  `factory::open_source(path, store, Purpose)`; `Facts` (facts, sound, one picture: thumbnails, posters, cells, stills) never
+  asks a device. The device is asked at the FIRST PICTURE READ (`ask_device`), so a project's open proves no file and a
+  sound's source holds no surfaces. The proof is remembered only after the file under the path was seen to be the one
+  opened. Later decoders open under the settings the source was opened with. `picture_from_device()` is how the trace
+  learns of a picture being handed over on this thread. t3300–t3310, t4101, t4102.
 - `SyntheticSource` lives in the main crate (not under cfg(test)) and counts the calls (`audio_reads`/`video_reads`) — the regressions "zero decodes" (tests 13, 15) are built on this.
 - **A burst dispatches on its pattern ONCE, not per sample** (slowed-reverb-bimodal-cost). A
   per-sample `match` over an enum with float payloads lets the compiler hoist one arm's pure math

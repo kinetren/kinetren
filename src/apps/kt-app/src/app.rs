@@ -5433,6 +5433,38 @@ impl KtApp {
         self.media_asks.push(MediaAsk { answer, then: MediaThen::Returned });
     }
 
+    /// "Decode video on the card" was ticked or unticked (device-decode-sources D11): the sources opened from
+    /// now on follow it, and the player's are opened anew. No frame changes.
+    pub(crate) fn decode_choice_changed(&mut self) {
+        kt_ffmpeg::set_decode_device(self.start.store.start.decode_on_card);
+        let base = self.project_path.as_deref().and_then(|p| p.parent().map(|b| b.to_path_buf()));
+        let db = self.cache_folder();
+        let files: Vec<(MediaId, String)> = self
+            .model
+            .doc()
+            .media
+            .iter()
+            .filter(|m| !self.placeholder_media.contains(&m.id) && !kt_model::is_pseudo_path(&m.path))
+            .map(|m| (m.id, resolve_media_path(base.as_deref(), &m.path)))
+            .collect();
+        if files.is_empty() {
+            return;
+        }
+        let sources = self.player.sources();
+        let (answer, reply) = kt_time::sched::Answer::new();
+        media_lane().post(move |_| {
+            for (id, path) in files {
+                // one that does not open now goes on as it is
+                if let Ok(src) = crate::util::open_source_for(&path, db.as_deref(), crate::util::Purpose::Preview) {
+                    sources.replace_media(id, src);
+                }
+            }
+            reply.send(MediaDone::Synced(Vec::new()));
+            crate::wake::now();
+        });
+        self.media_asks.push(MediaAsk { answer, then: MediaThen::Sync });
+    }
+
     /// Region by a range marker + selection of its events (R.33 item 8): ONE
     /// body for a double click on the reel and any future menu item.
     pub fn region_from_marked_range(&mut self, marker_start: i64) {
@@ -10729,6 +10761,25 @@ enum MediaThen {
 }
 
 /// What the media lane answers.
+/// "Decoding on the card: 3 files; on the processor: 1 (why)".
+pub(crate) fn decoding_line(now: &[(String, Result<String, String>)]) -> String {
+    if !kt_media::ffmpeg::decode_device() {
+        return match kt_media::ffmpeg::decode_device_env() {
+            Some(false) => tr(k::perf::DECODING_OFF_ENV).to_string(),
+            _ => tr(k::perf::DECODING_OFF).to_string(),
+        };
+    }
+    let mut why: Vec<&str> = now.iter().filter_map(|(_, by)| by.as_ref().err().map(String::as_str)).collect();
+    let cpu = why.len();
+    let card = now.len() - cpu;
+    why.sort_unstable();
+    why.dedup();
+    match cpu {
+        0 => crate::tf!(k::perf::DECODING_CARD, card),
+        _ => crate::tf!(k::perf::DECODING, card, cpu, why.join("; ")),
+    }
+}
+
 enum MediaDone {
     Synced(Vec<(MediaId, Option<Tick>, Option<String>)>),
     Opened(Result<Box<dyn kt_media::MediaSource>, String>),
@@ -11377,6 +11428,11 @@ impl KtApp {
                         ));
                         let cache = self.player.cache.stats();
                         ui.weak(crate::tf!(k::perf::NO_READ_DROPS, cache.unused_evictions));
+                        // who decodes the open files (device-decode-sources D11), in what the row has left: a
+                        // row of its own made the window taller than it opens (t918, t1147); the rest on hover
+                        let line = decoding_line(&kt_media::ffmpeg::decoding_now());
+                        let r = ui.add(egui::Label::new(egui::RichText::new(line).weak()).truncate());
+                        crate::widgets::field_probe::note("diag.decoding", r.rect);
                     });
                     self.draw_load_section(ui);
                     let (bar, _) = ui.allocate_exact_size(
@@ -11401,7 +11457,7 @@ impl KtApp {
                         use kt_time::mem::Tenant;
                         let m = kt_time::mem::snapshot();
                         let mb = |b: u64| format!("{}", b >> 20);
-                        let device: u64 = [Tenant::Upload, Tenant::Readback, Tenant::Transient, Tenant::Compute]
+                        let device: u64 = [Tenant::Upload, Tenant::Readback, Tenant::Transient, Tenant::Compute, Tenant::Surfaces]
                             .iter()
                             .map(|t| m.used(*t))
                             .sum();
@@ -11924,6 +11980,8 @@ pub fn run() -> eframe::Result {
             // decision. The between-projects records live in the user store; the former single
             // `last_project` seeds the recent list once.
             let last = cc.storage.and_then(|s| s.get_string("last_project"));
+            // before the first source opens (device-decode-sources D11)
+            kt_ffmpeg::set_decode_device(store.start.decode_on_card);
             let plan = crate::welcome::plan_start(
                 &mut store,
                 last.as_deref(),

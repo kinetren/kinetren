@@ -672,6 +672,8 @@ pub struct StartChoice {
     /// Economy UI (30 fps while playing) — a program preference (welcome-window-and-settings D8):
     /// it lives here, not in the app File → New rebuilds.
     pub economy_ui: bool,
+    /// "Decode video on the card" (device-decode-sources D11).
+    pub decode_on_card: bool,
     /// Which copies the preview plays from (persistent-cache); `None` — as in the preview.
     pub persistent_cache: Option<String>,
     /// The language choice code (`auto`, `ru`, …); `None` — never chosen through this record (the
@@ -697,6 +699,7 @@ impl Default for StartChoice {
             seeded: false,
             started_before: false,
             economy_ui: false,
+            decode_on_card: true,
             persistent_cache: None,
             lang: None,
             controls: None,
@@ -844,6 +847,7 @@ impl StartStore {
                 seeded: v.get("seeded").and_then(|x| x.as_bool()).unwrap_or(false),
                 started_before: v.get("started_before").and_then(|x| x.as_bool()).unwrap_or(true),
                 economy_ui: v.get("economy_ui").and_then(|x| x.as_bool()).unwrap_or(false),
+                decode_on_card: v.get("decode_on_card").and_then(|x| x.as_bool()).unwrap_or(true),
                 persistent_cache: v.get("persistent_cache").and_then(|x| x.as_str()).map(str::to_string),
                 lang: v.get("lang").and_then(|x| x.as_str()).map(str::to_string),
                 controls: v.get("controls").and_then(|x| x.as_str()).map(str::to_string),
@@ -954,6 +958,7 @@ impl StartStore {
             "seeded": self.start.seeded,
             "started_before": self.start.started_before,
             "economy_ui": self.start.economy_ui,
+            "decode_on_card": self.start.decode_on_card,
         });
         if let Some(m) = &self.start.persistent_cache {
             v["persistent_cache"] = serde_json::json!(m);
@@ -1073,6 +1078,13 @@ impl StartStore {
     pub fn set_economy_ui(&mut self, on: bool) {
         if self.start.economy_ui != on {
             self.start.economy_ui = on;
+            self.save_start();
+        }
+    }
+
+    pub fn set_decode_on_card(&mut self, on: bool) {
+        if self.start.decode_on_card != on {
+            self.start.decode_on_card = on;
             self.save_start();
         }
     }

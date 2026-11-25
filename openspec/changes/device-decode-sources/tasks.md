@@ -62,20 +62,20 @@ What exists (keep it): `Source::open_hw` (`lib.rs:1080` → `source_impl.rs:726`
       scenario in `openspec/specs/video-plan/spec.md`; t3300
 - [x] 2.5 the export's stage profile: pictures per kind and the transfer time in `ExportStage`
       (`export_pipeline.rs:132–171`, `decode_chunk` `:1226`); t3307 (`kt-engine/tests/export_options.rs`)
-- [ ] 2.6 `cargo test -p kt-media -p kt-time -p kt-engine`; clippy; commit "device-decode-sources 2: sources
+- [x] 2.6 `cargo test -p kt-media -p kt-time -p kt-engine`; clippy; commit "device-decode-sources 2: sources
       open through one factory call and decode on the card"
 
 ## 3. Trace, Preferences, Diagnostics
 
 - [x] 3.1 `Ev::Decoded` (`kt-time/src/trace.rs:78`, emitted at `kt-engine/src/worker.rs:313`) gets the kind
       as aux; an open/refusal record with the reason; transfer per source
-- [ ] 3.2 `kt-cli trace summary` (`trace_query.rs:503`) prints the decode line; t3308 (`trace_query/tests.rs`)
-- [ ] 3.3 `kt-cli probe … --decode-check` (`main.rs:1795`, beside the arms v2d 2.7 prints); t3311 (`kt-cli/tests/cli.rs`)
-- [ ] 3.4 D11: `StartChoice.decode_on_card` (`user_store.rs`, beside `economy_ui` `:681`), its setter in t1294's
+- [x] 3.2 `kt-cli trace summary` (`trace_query.rs:503`) prints the decode line; t3308 (`trace_query/tests.rs`)
+- [x] 3.3 `kt-cli probe … --decode-check` (`main.rs:1795`, beside the arms v2d 2.7 prints); t3311 (`kt-cli/tests/cli.rs`)
+- [x] 3.4 D11: `StartChoice.decode_on_card` (`user_store.rs`, beside `economy_ui` `:681`), its setter in t1294's
       writer list (`welcome_prefs_tests.rs:350`), the checkbox in `prefs_window.rs`'s FFmpeg section (`:556`, after the Economy pattern `:494–500`), the bit set at start and on toggle, the player's sources reopened
       on toggle; the Diagnostics line in `draw_diagnostics` (`app.rs:11244`); i18n in every catalog;
       `reach_tests`, `layout_tests`, font tests; t4100, t4101
-- [ ] 3.5 kt-media and kt-ffmpeg `CLAUDE.md`: "a new device format gets its exact layout or stays on the
+- [x] 3.5 kt-media and kt-ffmpeg `CLAUDE.md`: "a new device format gets its exact layout or stays on the
       processor"; What's new line ("video decodes on the card where it can, with the same picture; a
       checkbox in Preferences turns it off"); found-defects 775's follow-up closed
 - [ ] 3.6 the idle check on the heavy showcase (pause, the mouse over a static place, an effects window
