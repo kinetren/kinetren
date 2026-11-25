@@ -737,6 +737,10 @@ what the model holds costs nothing. A new mutation path that writes the canon mu
   list (t3296). A Merge's class and lane are its MODE's (`MergeMode::is_sound`, t3298).
 - The file is format 8 by content (`has_fx_graph`). Tests t3209–t3210, t3222–t3224.
 
+- **A rule about "the event's curves" asks `ClipEvent::curves()`/`curves_mut()`** (found-defects 838: the slots',
+  the generator's, the Geometry node's and the masks' lists; each rule forgot one, t3258, t3259).
+- **The event's speed is `fx_graph::own_warp`'s slot**, never the first warp of the list: one in an arm is that
+  arm's read. The slot the MODEL adds to a branched chain joins its trunk (`add_time_slot`, t3255, t3256).
 - **An edit that moves an event's effect slots sends `MapFxSlots` in its batch** (found-defects 906,
   `slot_addr.rs`): published parameters and links address a slot by number. Last in the batch when the
   lists beside it were taken before the move, first when they are an earlier state's own (Cancel). A model
