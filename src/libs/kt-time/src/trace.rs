@@ -220,7 +220,9 @@ pub enum Ev {
     RenderCache = 121,
     /// A primary click as the UI read it (found-defects 817): `a` egui's count (1–3), `b` the count
     /// the program kept (`clicks::effective`: a triple only after a double), `c` µs since the click
-    /// before, `aux` egui's double-click window then, ms. Only frames that read a click record it.
+    /// before, `aux` egui's double-click window then, ms, `id` the widget it went to (0 — none took it),
+    /// `cause` where: the order of the layer on top there + 1, then x and y in points, 16 bits each
+    /// (found-defects 924). Only frames that read a click record it.
     Click = 122,
     /// A stream stage's picture crossed the bus to be composed (stream-picture-stays D1): a span
     /// over the processor's conversion. `a` bytes read back from the device, `b` bytes handed to the
