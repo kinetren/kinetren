@@ -251,9 +251,10 @@ struct Inner {
     /// unchanged source holds the same bytes (invariant 11), so it takes the serial it had, and
     /// what is keyed by the serial — the executor's kept composites — survives the eviction.
     /// `invalidate_source` forgets a source's (new bytes at the old address get a new serial,
-    /// item 409). Bounded, oldest first.
-    past: HashMap<BurstKey, u64>,
-    past_order: std::collections::VecDeque<BurstKey>,
+    /// item 409). Bounded, oldest first: (the serial, the number of the eviction that remembered it).
+    past: HashMap<BurstKey, (u64, u64)>,
+    /// Every eviction in order; one whose number `past` no longer holds for its key is stale (found-defects 335).
+    past_order: std::collections::VecDeque<(BurstKey, u64)>,
     /// What each live source decodes (durable-moment-key D1): every entry of a source that has one was
     /// decoded from it.
     idents: HashMap<SourceId, SourceIdent>,
@@ -269,18 +270,27 @@ struct Inner {
 /// the look-ahead's — `video_prefetch_wants` cuts its window at half the video bound.
 const WINDOW_DIV: usize = 2;
 
-/// Evicted serials remembered (`Inner::past`): 24 bytes each.
+/// Evicted serials remembered (`Inner::past`).
 const PAST_SERIALS: usize = 1 << 16;
 
 impl Inner {
     fn remember(&mut self, key: BurstKey, serial: u64) {
-        if self.past.insert(key, serial).is_none() {
-            self.past_order.push_back(key);
-            while self.past_order.len() > PAST_SERIALS {
-                if let Some(k) = self.past_order.pop_front() {
-                    self.past.remove(&k);
-                }
+        self.recency_counter += 1;
+        let n = self.recency_counter;
+        self.past.insert(key, (serial, n));
+        self.past_order.push_back((key, n));
+        let past = &mut self.past;
+        let lives = |past: &HashMap<BurstKey, (u64, u64)>, (k, n): &(BurstKey, u64)| past.get(k).is_some_and(|p| p.1 == *n);
+        while past.len() > PAST_SERIALS
+            && let Some(e) = self.past_order.pop_front()
+        {
+            if lives(past, &e) {
+                past.remove(&e.0);
             }
+        }
+        // an entry in and out leaves a stale copy each time
+        if self.past_order.len() > 2 * PAST_SERIALS {
+            self.past_order.retain(|e| lives(past, e));
         }
     }
 }
@@ -763,7 +773,7 @@ impl BurstCache {
         // an overwrite keeps the holds of the entry it replaces; its bytes are new (a new serial).
         // An entry evicted and decoded again takes the serial it had (`Inner::past`)
         let mut holds = holds_added;
-        let mut kept_serial = inner.past.remove(&key);
+        let mut kept_serial = inner.past.remove(&key).map(|p| p.0);
         if let Some(old) = inner.map.remove(&key) {
             kept_serial = None;
             holds += old.holds;
@@ -1032,7 +1042,7 @@ impl BurstCache {
         self.stats.invalidate_scan_steps.fetch_add(keys.len() as u64, Ordering::Relaxed);
         kt_time::trace::ev(kt_time::trace::Ev::CacheInvalidate).a(source.0).b(keys.len() as u64).emit();
         inner.past.retain(|k, _| k.source != source || !gone(k));
-        inner.past_order.retain(|k| k.source != source || !gone(k));
+        inner.past_order.retain(|(k, _)| k.source != source || !gone(k));
         for key in keys {
             let entry = inner.map.remove(&key).unwrap();
             inner.lru.remove(&entry.recency);
@@ -1493,6 +1503,44 @@ mod serial_tests {
         c.insert_video(s, q, 0, frame());
         let after = c.get_video_stamped(s, q, 0).unwrap().1;
         assert!(after != first && after != over, "after the source changed the address is new bytes");
+    }
+
+    /// t4162 (found-defects 335): a serial remembered a second time stands behind the second eviction, not the
+    /// first one's place in the queue: an entry decoded again after the cache turned over takes back the
+    /// serial it had. What is remembered stays bounded.
+    #[test]
+    fn t4162_a_serial_is_forgotten_by_its_last_eviction() {
+        let c = BurstCache::new(CacheConfig { max_audio_bytes: 1 << 20, max_video_bytes: 64 * 2 });
+        let (s, q) = (SourceId(5), Some(Quality { width: 4, height: 4 }));
+        let f = frame();
+        let mut next = 1;
+        let mut turn = |n: usize| {
+            for _ in 0..n {
+                c.insert_video(s, q, next, f.clone());
+                next += 1;
+            }
+        };
+        c.insert_video(s, q, 0, frame());
+        let first = c.get_video_stamped(s, q, 0).unwrap().1;
+        turn(1000);
+        c.insert_video(s, q, 0, frame());
+        assert_eq!(c.get_video_stamped(s, q, 0).unwrap().1, first);
+        // the first eviction's place in the queue comes to its end, the second's does not
+        turn(PAST_SERIALS - 500);
+        c.insert_video(s, q, 0, frame());
+        assert_eq!(c.get_video_stamped(s, q, 0).unwrap().1, first, "the serial was forgotten by the older eviction");
+        turn(PAST_SERIALS + 10);
+        c.insert_video(s, q, 0, frame());
+        assert_ne!(c.get_video_stamped(s, q, 0).unwrap().1, first, "the oldest go");
+
+        // one entry in and out, over and over: the queue holds no more of it than the bound
+        for _ in 0..3 * PAST_SERIALS {
+            for idx in [0, 1, 2] {
+                c.insert_video(s, q, idx, f.clone());
+            }
+        }
+        let inner = c.inner.lock().unwrap();
+        assert!(inner.past.len() <= PAST_SERIALS && inner.past_order.len() <= 2 * PAST_SERIALS, "{} {}", inner.past.len(), inner.past_order.len());
     }
 
     /// t4110 (durable-moment-key D1): the identity and the entries move together. The same identity keeps
