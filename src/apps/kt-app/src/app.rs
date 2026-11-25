@@ -5996,6 +5996,7 @@ impl KtApp {
             }
             (_, O::Program(found)) => self.on_program_matched(found),
             (_, O::Clips { matched, sound }) => self.on_clips_matched(matched, sound),
+            (_, O::Key { owner, found, rev }) => self.on_key_found(owner, found, rev),
         }
     }
 

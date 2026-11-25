@@ -37,6 +37,8 @@ pub enum AnalysisKind {
     Program,
     /// "Match loudness" of chosen events.
     Clips,
+    /// "Analyze" of a chroma key (chroma-key-upgrade D7).
+    Key(crate::key_analyze::KeyOwner),
 }
 
 impl AnalysisKind {
@@ -47,6 +49,8 @@ impl AnalysisKind {
             AnalysisKind::Loudness(m) => vec![m],
             // their staleness is the sound's own fingerprint, carried by the result
             AnalysisKind::Program | AnalysisKind::Clips => Vec::new(),
+            // the revision it was asked at, carried by the result
+            AnalysisKind::Key(_) => Vec::new(),
         }
     }
 }
@@ -66,6 +70,13 @@ pub enum AnalysisOut {
         matched: kt_engine::program::Matched,
         /// What was heard when it was asked.
         sound: u64,
+    },
+    /// `None` — no screen in the picture.
+    Key {
+        owner: crate::key_analyze::KeyOwner,
+        found: Option<kt_fx::key_analyze::KeyFound>,
+        /// The model's revision when it was asked.
+        rev: u64,
     },
 }
 
@@ -359,7 +370,7 @@ mod sidechain_tests {
         let k = AnalysisKind::Loudness(MediaId(1));
         match k {
             AnalysisKind::Loudness(m) => assert_eq!(m, MediaId(1)),
-            AnalysisKind::Program | AnalysisKind::Clips => unreachable!(),
+            AnalysisKind::Program | AnalysisKind::Clips | AnalysisKind::Key(_) => unreachable!(),
         }
         assert_eq!(k.media(), vec![MediaId(1)], "volume still names its own media");
 

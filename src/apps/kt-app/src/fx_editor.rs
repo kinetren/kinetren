@@ -361,6 +361,8 @@ impl KtApp {
         let mut lead_refused = false;
         // a gesture the graph refused, in words (fx-graph-dag D8)
         let mut graph_refused: Option<String> = None;
+        // the key whose "Analyze" was pressed (chroma-key-upgrade D7)
+        let mut analyze: Option<crate::key_analyze::KeyOwner> = None;
         // the mask lists' requests (shape-masks): applied after the window, under its gesture
         let mut mask_ops: Vec<(crate::maskctl::MaskOwner, Option<Vec<kt_model::Mask>>, crate::masks::ListOut)> =
             Vec::new();
@@ -1065,6 +1067,11 @@ impl KtApp {
                                 ) {
                                     params_changed |= ch;
                                 }
+                                if params_changed.analyze
+                                    && let Some(i) = sel_slot.fx()
+                                {
+                                    analyze = Some(crate::key_analyze::KeyOwner::Clip(*id, i));
+                                }
                                 // MASKS (shape-masks): the picture's in the Geometry node (crop →
                                 // mask → placement), a VIDEO slot's under its parameters
                                 let mask_owner = if clip.kind != ClipKind::Video {
@@ -1615,6 +1622,10 @@ impl KtApp {
                 self.apply_batch(cmds);
             }
         }
+        // after the frame's edits: the analysis reads the project they left
+        if let Some(o) = analyze {
+            self.analyze_key(o);
+        }
         // the slot masks moved with their slots (after `SetFx`, which trimmed them)
         for (id, ms) in slot_masks {
             let Some(c) = self.model.clip(id) else { continue };
@@ -1911,7 +1922,13 @@ pub(crate) fn draw_video_fx_params(
     let mut ch = crate::widgets::ParamsChanged::default();
     // a key color is more convenient with an eyedropper than with three numbers
     let skip: &[&str] = match f {
-        FxInstance::Plugin(p) if p.id == "greenscreen" => &["key_r", "key_g", "key_b"],
+        // the automatic balance has no number to set; the replacement colour has its button
+        FxInstance::Plugin(p) if p.id == "greenscreen" && p.get("balance_auto") == Some(0.0) => {
+            &["key_r", "key_g", "key_b", "repl_r", "repl_g", "repl_b"]
+        }
+        FxInstance::Plugin(p) if p.id == "greenscreen" => {
+            &["key_r", "key_g", "key_b", "repl_r", "repl_g", "repl_b", "balance"]
+        }
         // the outline line color and the glow tint — also with an eyedropper (R.33 S5)
         FxInstance::Plugin(p) if p.id == "edges" => &["color_r", "color_g", "color_b"],
         // the glow and shadow tints (plugin slots since plugin-api-barriers)
@@ -2052,6 +2069,40 @@ pub(crate) fn draw_video_fx_params(
                 ui.label(tr(k::fx::KEY_COLOR));
                 if crate::widgets::rgb_button(ui, &mut col, "key", Some("fx.key.pick")) {
                     ch.base |= write_rgb8(p, key, col);
+                }
+                let r = ui.button(tr(k::fx::key::ANALYZE));
+                crate::widgets::field_probe::note("fx.key.analyze", r.rect);
+                ch.analyze |= r.clicked();
+                crate::app::hint_into(hover, r, tr(k::fx::key::ANALYZE_HINT));
+            });
+            ui.horizontal(|ui| {
+                let mut on = p.get("balance_auto") != Some(0.0);
+                let r = ui.checkbox(&mut on, tr(k::fx::key::BALANCE_AUTO));
+                crate::widgets::field_probe::note("fx.key.balance_auto", r.rect);
+                if r.changed() {
+                    p.set("balance_auto", if on { 1.0 } else { 0.0 });
+                    ch.base = true;
+                }
+            });
+            ui.horizontal(|ui| {
+                let labels = [tr(k::fx::key::RESTORE), tr(k::fx::key::REPLACE), tr(k::fx::key::SUBTRACT)];
+                let mut mode = (p.get("despill").unwrap_or(0.0) as usize).min(2);
+                ui.label(tr(k::fx::key::DESPILL));
+                let r = egui::ComboBox::from_id_salt("despill").selected_text(labels[mode]).show_ui(ui, |ui| {
+                    for (i, l) in labels.iter().enumerate() {
+                        if ui.selectable_value(&mut mode, i, *l).changed() {
+                            p.set("despill", i as f64);
+                            ch.base = true;
+                        }
+                    }
+                });
+                crate::widgets::field_probe::note("fx.key.despill", r.response.rect);
+                if mode == 1 {
+                    let repl = ["repl_r", "repl_g", "repl_b"];
+                    let mut col = repl.map(|n| p.get(n).unwrap_or(0.0) as f32 / 255.0);
+                    if crate::widgets::rgb_button(ui, &mut col, "repl", None) {
+                        ch.base |= write_rgb8(p, repl, col);
+                    }
                 }
             });
         }
