@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.11
 
+- **The right edge of a video is no longer transparent.** A video, a preview quality or a thumbnail whose width is not a multiple of 16 could lose its last few columns: what lay under it showed through, in the preview and in a render. Thumbnails are made again once.
 - **A generator that comes back shows its picture.** Undo the delete of a title or a colour, or step into a composition and out again, and its picture could stand on Loading until you changed one of its values. It plays at once now.
 - **Moments prepared on disk show their own picture.** Except at 25 and 50 frames a second, a heavy moment played from the disk could show the picture of the frame before it; now it shows its own. MKV and WebM renders also state their exact frame rate, so a 30 fps file is no longer read as 30.3.
 - **A render never shows another project's pictures.** Rendering a Datamosh with an effect in front of it after another project in the same session could show the other project's footage; and an audio-reactive generator hears a file that came back while the program runs.
