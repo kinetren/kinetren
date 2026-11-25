@@ -666,6 +666,14 @@ pub(crate) fn open_all(
     (out, missing)
 }
 
+/// The project with every media path its file.
+pub(crate) fn resolved(mut project: Project, base: Option<&std::path::Path>) -> Project {
+    for m in &mut project.media {
+        m.path = resolve_media_path(base, &m.path);
+    }
+    project
+}
+
 /// Unavailable project sources — for the warning BEFORE the render starts.
 pub(crate) fn missing_sources(project: &Project, base: Option<&std::path::Path>) -> Vec<String> {
     project
@@ -837,7 +845,8 @@ impl KtApp {
         }
         let out_path = path.to_string_lossy().to_string();
         crate::tele_journal::project_act("export started", Some(&path));
-        let project = self.model.document();
+        // its media by their files: another project may be open while it renders (found-defects 978)
+        let project = resolved(self.model.document(), self.project_path.as_deref().and_then(|p| p.parent()));
         let proj_res = (project.settings.width, project.settings.height);
         let proj_fps = project.settings.fps;
         let loudness = project.loudness;
@@ -881,7 +890,7 @@ impl KtApp {
             // what the audio-reactive generators hear, before their sources are raised
             // (gen-audio-reactive): the file never depends on whether the background job finished
             let mut db = db_path.as_ref().and_then(|p| kt_media::index::MediaStore::open(p).ok());
-            kt_engine::listen::ensure(
+            let _heard = kt_engine::listen::ensure(
                 &project,
                 &|path| resolve_media_path(base.as_deref(), path),
                 &|f| crate::util::open_source(f).ok(),

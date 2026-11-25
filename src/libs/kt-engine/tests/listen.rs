@@ -75,11 +75,18 @@ fn feed(p: &Project) -> GenFeed {
         .expect("the waveform's source")
 }
 
+/// The registry and its resolver are the process's: one test at a time.
+fn alone() -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ONE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Test 3715 (gen-audio-reactive): a waveform hearing audio track 1 gets the music event's piece of
 /// series, in its own material time (2..6 s, heard at the file's 1..5 s); no series known — nothing;
 /// moving the event moves the piece; another track hears nothing; the feed's key moves with it.
 #[test]
 fn t3715_the_feed_follows_the_track_it_hears() {
+    let _alone = alone();
     let p = project(1.0);
     assert!(feed(&p).0.is_empty(), "no series known yet: silence");
     let bytes = vec![7u8; kt_plugin_api::audio_series::REC * 400];
@@ -104,6 +111,7 @@ fn t3715_the_feed_follows_the_track_it_hears() {
 /// second preparation opens nothing; a stopped one keeps nothing; a file that does not open is silence.
 #[test]
 fn t3719_a_render_computes_what_its_generators_hear_first() {
+    let _alone = alone();
     use std::cell::Cell;
     struct Mem(Option<AudioSeries>);
     impl kt_media::listen::SeriesStore for Mem {
@@ -120,16 +128,51 @@ fn t3719_a_render_computes_what_its_generators_hear_first() {
     let opened = Cell::new(0);
     let p = project_with(1.0, "t3719-music.wav");
     // stopped: nothing kept
-    kt_engine::listen::ensure(&p, &|k| k.to_string(), &|_| sine(), None, &|| true);
+    let _ = kt_engine::listen::ensure(&p, &|k| k.to_string(), &|_| sine(), None, &|| true);
     assert!(kt_engine::listen::get("t3719-music.wav").is_none() && feed(&p).0.is_empty(), "a stopped preparation keeps nothing");
     let mut store = Mem(None);
-    kt_engine::listen::ensure(&p, &|k| format!("/abs/{k}"), &|f| { assert_eq!(f, "/abs/t3719-music.wav"); opened.set(opened.get() + 1); sine() }, Some(&mut store), &|| false);
+    let _ = kt_engine::listen::ensure(&p, &|k| format!("/abs/{k}"), &|f| { assert_eq!(f, "/abs/t3719-music.wav"); opened.set(opened.get() + 1); sine() }, Some(&mut store), &|| false);
     assert_eq!(opened.get(), 1, "the file is read once");
     assert!(store.0.is_some(), "the store keeps it");
     assert_eq!(feed(&p).0.len(), 1, "the generator hears it");
-    kt_engine::listen::ensure(&p, &|k| k.to_string(), &|_| { opened.set(opened.get() + 1); sine() }, Some(&mut store), &|| false);
+    let _ = kt_engine::listen::ensure(&p, &|k| k.to_string(), &|_| { opened.set(opened.get() + 1); sine() }, Some(&mut store), &|| false);
     assert_eq!(opened.get(), 1, "known: nothing is opened again");
     let lost = project_with(1.0, "t3719-missing.wav");
-    kt_engine::listen::ensure(&lost, &|k| k.to_string(), &|_| None, None, &|| false);
+    let _ = kt_engine::listen::ensure(&lost, &|k| k.to_string(), &|_| None, None, &|| false);
     assert!(feed(&lost).0.is_empty(), "a file that does not open is silence");
+}
+
+/// Test t3619 (gen-audio-reactive, found-defects 978): two projects name `t3619.wav` by the same relative path in two
+/// folders. A series that comes late, for the first project's file, is not heard by the second; what a render
+/// of the first prepared stays known while it runs, whatever opens meanwhile, and goes after it.
+#[test]
+fn t3619_a_relative_path_is_its_own_projects_file() {
+    let _alone = alone();
+    use kt_engine::listen;
+    let series = |n: u8| Arc::new(AudioSeries::from_bytes(vec![n; kt_plugin_api::audio_series::REC * 400]).unwrap());
+    let sine = || -> Option<Box<dyn kt_media::MediaSource>> {
+        Some(Box::new(kt_media::synthetic::SyntheticSource::new(Tick(6 * SEC), kt_media::synthetic::AudioPattern::Sine { hz: 500.0 })))
+    };
+    let at = |base: &'static str| move |p: &str| if p.starts_with('/') { p.to_string() } else { format!("{base}/{p}") };
+    let p = project_with(1.0, "t3619.wav");
+    listen::set_files(at("/one"));
+    listen::put("t3619.wav", series(1));
+    assert_eq!(feed(&p).0.len(), 1);
+    // the first project's render, by its files
+    let mut render = p.clone();
+    render.media[1].path = "/one/t3619-render.wav".into();
+    let prepared = listen::ensure(&render, &|k| k.to_string(), &|_| sine(), None, &|| false);
+    // another project opens
+    listen::set_files(at("/two"));
+    listen::clear();
+    assert!(feed(&p).0.is_empty(), "the second project hears the first one's file");
+    listen::put("/one/t3619.wav", series(1));
+    assert!(feed(&p).0.is_empty(), "a late series of the first project's file");
+    assert_eq!(feed(&render).0.len(), 1, "the render lost what it prepared");
+    listen::put("t3619.wav", series(2));
+    assert_eq!(feed(&p).0.len(), 1);
+    drop(prepared);
+    listen::clear();
+    assert!(feed(&render).0.is_empty(), "kept after the render");
+    listen::set_files(|p| p.to_string());
 }

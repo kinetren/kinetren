@@ -1610,13 +1610,14 @@ fn load_project_resolved(input: &str) -> Result<Project, i32> {
     // what the audio-reactive generators hear, before any of them is raised (gen-audio-reactive): a
     // render never depends on a background job; the sidecar keeps the series between runs
     let mut db = media_store(input);
-    kt_engine::listen::ensure(
+    // one project a run: what it hears is kept to the end
+    std::mem::forget(kt_engine::listen::ensure(
         &p,
         &|path| path.to_string(),
         &|f| kt_media::factory::open_indexed(f, None).ok(),
         db.as_mut().map(|d| d as &mut dyn kt_media::listen::SeriesStore),
         &|| false,
-    );
+    ));
     Ok(p)
 }
 

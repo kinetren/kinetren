@@ -997,6 +997,7 @@ impl KtApp {
         crate::telemetry::signal(crate::telemetry::Signal::ProjectOpened(OpenHow::New, &project));
         crate::tele_journal::project_act("project new", None);
         let project2 = project.clone();
+        listen_from(None);
         let (player, audio) = Self::build_player(&project);
         let peaks: Arc<Mutex<HashMap<MediaId, Peaks>>> = Arc::new(Mutex::new(HashMap::new()));
         let loudness_map: Arc<Mutex<crate::util::LoudnessMap>> =
@@ -1339,6 +1340,8 @@ impl KtApp {
     ) -> Result<KtApp, String> {
         crate::plugins::install();
         let base = path.parent();
+        // before its first build hears anything
+        listen_from(Some(path));
         let (player, audio) = Self::build_player(&project);
         let (offline, watchdog) = spawn_media_watchdog(&project, base);
         let thumbs_svc = crate::thumbs::ThumbService::start(&project, Some(path.to_path_buf()));
@@ -5152,15 +5155,13 @@ impl KtApp {
     /// Ask the series of the files the audio-reactive generators hear (gen-audio-reactive): after an
     /// edit and at the first sync of an opening; nothing when no generator listens.
     fn ask_listened(&self) {
+        listen_from(self.project_path.as_deref());
         let heard = kt_engine::listen::heard_paths(self.model.doc());
         if heard.is_empty() {
             return;
         }
         let base = self.project_path.as_deref().and_then(|p| p.parent());
-        let files = heard.into_iter().map(|k| {
-            let f = resolve_media_path(base, &k);
-            (k, f)
-        });
+        let files = heard.into_iter().map(|k| resolve_media_path(base, &k));
         crate::listen::service().ask(self.cache_folder(), files.collect());
     }
 
@@ -7257,7 +7258,8 @@ impl KtApp {
                     // (found-defects 976, 977)
                     for (id, _) in &index {
                         if let Some(m) = self.model.doc().media.iter().find(|m| m.id == *id) {
-                            crate::listen::service().forget(&m.path);
+                            let base = self.project_path.as_deref().and_then(|p| p.parent());
+                            crate::listen::service().forget(&resolve_media_path(base, &m.path));
                         }
                     }
                     self.ask_listened();
@@ -9706,6 +9708,12 @@ pub fn repaint_delay(animating: bool, economy: bool) -> Option<std::time::Durati
 
 /// The files' key and the answer of the thread finding the largest source.
 pub type MaxSrcJob = (u64, std::sync::mpsc::Receiver<Option<(u32, u32)>>);
+
+/// The files the generators of the project at `path` hear, by its media paths (found-defects 978).
+fn listen_from(path: Option<&Path>) {
+    let base = path.and_then(|p| p.parent()).map(Path::to_path_buf);
+    kt_engine::listen::set_files(move |p| resolve_media_path(base.as_deref(), p));
+}
 
 /// What a preview ask was for: (tick, size, content version, project version).
 pub type PreviewAsk = (i64, (u32, u32), u64, u64);
