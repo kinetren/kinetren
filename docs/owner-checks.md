@@ -59,6 +59,7 @@ Asked in chat together, his items quoted whole. Numbers start at Q66: the branch
 | Q77 | 2026-11-25 | `download-library` Q4: where the signed list of downloads lives and who keeps its key (holds stage 5 only) | `openspec/changes/download-library/proposal.md` |
 | Q78 | 2026-11-25 | `ripple-and-trim-modes` Q2: do markers and named areas move with the "track" mode (A9 answered Q1 only) | `openspec/changes/ripple-and-trim-modes/proposal.md` |
 | Q79 | 2026-11-25 | `ripple-and-trim-modes` Q3: does dragging an event ripple while the mode is on | the same |
+| Q81 | 2026-11-25 | The project's own frame rate (23.976, 29.97, 59.94): four options with what each does to the tick invariant, to his `.kt` files and to the picture; the text to put to him is verbatim there | `docs/features/time/retiming/frame-rate-conform.md`, "The project's own rate"; found-defects 823 |
 
 ## Answered
 

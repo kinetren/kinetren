@@ -211,7 +211,7 @@ are asked of the orchestrator. Rows run with `audit 2026-11-25` text are confirm
 
 Not a branch: 105, 112, 133, 161, 162, 254, 255, 684, 685, 769, 816, 818 (a proof plan each, in the row: a red must print a named thing first),
 752/780/900/958 (`rest-is-said`), 580 (codec, with `track-stream-stage`), 23/44/192/441/641/837/838 (a change: `preview-canvas-and-gizmos`,
-`arm-build`, `shared-events`, `memory-breakdown`, features-slow), 823 (the owner or spec-engine: a tick is not a whole number at 23.976 fps),
+`arm-build`, `shared-events`, `memory-breakdown`, features-slow), 823 (Q81),
 19, 395, 400, 671, 672, 680 (by design), 91, 92 (guide text and other programs' keys: with `controls-vegas-tile`).
 
 ## Claims of his that nothing covered until 2026-11-25 (oldest first)
@@ -227,7 +227,7 @@ Not a branch: 105, 112, 133, 161, 162, 254, 255, 684, 685, 769, 816, 818 (a proo
 | kkt-26.11.17 S6 (`cpu-second-executor`) | **still none: spec-engine's** (the processor as a second executor of the frame) |
 | v26.10 K1 (correlator), K2 (auto-blurring), FUT (MIDI, optical flow, object detection, MCP, links to videos), R2 (tracker dump) | his question marks or "future": no design without his word; K2's blur is `point-tracker` + a blur |
 | W5 `luma` by a user's image, W3's per-word | a media row in a transition (F-CMP-002) / `title-word-effects` |
-| 23.976 and 29.97 as the project's rate (F-SPD-005) | a decision on ticks first |
+| 23.976, 29.97 and 59.94 as the project's rate (F-SPD-005) | Q81, text ready (29.97 is whole in ticks, the other two are not) |
 
 ## Tests of spec-features (this round)
 
