@@ -103,6 +103,36 @@ impl SourceIdent {
     }
 }
 
+/// What decoded a source's pictures.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DecodeStats {
+    /// Pictures a device gave, and their way to memory, ns.
+    pub device: u64,
+    pub transfer_ns: u64,
+    /// Pictures the processor decoded.
+    pub processor: u64,
+    /// What decodes now: the device's name, or why the processor; `None` — nothing was read yet, or it is
+    /// no video file.
+    pub by: Option<Result<String, String>>,
+}
+
+thread_local! {
+    static PICTURE: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// The picture a source is handing over on this thread came from a device: its way to memory, ns.
+pub fn picture_from_device() -> Option<u64> {
+    PICTURE.with(|p| p.get())
+}
+
+/// Hand a picture over inside `f`, saying where it came from.
+pub(crate) fn handing_over<R>(from_device: Option<u64>, f: impl FnOnce() -> R) -> R {
+    PICTURE.with(|p| p.set(from_device));
+    let r = f();
+    PICTURE.with(|p| p.set(None));
+    r
+}
+
 pub trait MediaSource: Send {
     fn info(&self) -> &MediaInfo;
     /// What it decodes NOW: asked when it is opened and after each applied retune, on the thread that
@@ -119,6 +149,11 @@ pub trait MediaSource: Send {
         quality: Option<Quality>,
     ) -> Result<VideoFrame, MediaError>;
     fn keyframe_before(&self, pts: Tick) -> Option<Tick>;
+
+    /// What decoded its pictures so far (device-decode-sources D7).
+    fn decode_stats(&self) -> DecodeStats {
+        DecodeStats::default()
+    }
 
     /// Accept NEW parameters WITHOUT recreating the source (R.53, item 410).
     ///

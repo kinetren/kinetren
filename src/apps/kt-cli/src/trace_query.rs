@@ -296,7 +296,8 @@ pub fn export(run: &Run) -> String {
         let ring = stages.iter().find(|s| s.aux == st::RING).copied();
         let back = stages.iter().find(|s| s.aux == st::LATENCY).copied();
         let way = stages.iter().find(|s| s.aux == st::SURFACE).copied();
-        stages.retain(|s| ![st::RING, st::LATENCY, st::SURFACE].contains(&s.aux));
+        let pictures = stages.iter().find(|s| s.aux == st::PICTURES).copied();
+        stages.retain(|s| ![st::RING, st::LATENCY, st::SURFACE, st::PICTURES].contains(&s.aux));
         let _ = writeln!(
             o,
             "export {n}: {frames} frames, {:.2} s of the timeline in {:.2} s — {:.2}× real time ({})",
@@ -316,6 +317,9 @@ pub fn export(run: &Run) -> String {
             per(st::SURFACE_UPLOAD),
             per(st::ENCODE)
         );
+        if let Some(p) = pictures.filter(|p| p.a + p.b > 0) {
+            let _ = writeln!(o, "  decoded: {} pictures on the card ({:.2} ms each to memory), {} on the processor", p.a, p.c as f64 / p.a.max(1) as f64 / 1e6, p.b);
+        }
         // which way the frames went to a device encoder (export-into-surface D11)
         if let Some(w) = way {
             let _ = writeln!(o, "  {}", kt_engine::export::surface_line(w.a, w.b, &run.name_of(w.id as u32)));

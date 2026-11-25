@@ -87,6 +87,11 @@ pub struct ExportProfile {
     pub latency_frames: AtomicU64,
     /// A device encoder's frames: by its own surfaces, by upload, and why (export-into-surface D11).
     pub surfaces: Mutex<Option<(u64, u64, String)>>,
+    /// What the sources decoded: pictures on a device, on the processor, the former's way to memory, ns
+    /// (device-decode-sources D6).
+    pub device_pictures: AtomicU64,
+    pub processor_pictures: AtomicU64,
+    pub transfer_ns: AtomicU64,
 }
 
 /// The most devices the profile counts frames for; more are counted with the last.
@@ -106,6 +111,16 @@ impl ExportProfile {
             let all = since.elapsed().as_nanos() as u64;
             p.encode_ns.fetch_add(all.saturating_sub(upload), Ordering::Relaxed);
             p.surface_upload_ns.fetch_add(upload.min(all), Ordering::Relaxed);
+        }
+    }
+
+    /// The sources end: what decoded their pictures.
+    pub(crate) fn decoded<'a>(prof: Option<&ExportProfile>, sources: impl Iterator<Item = &'a Box<dyn MediaSource>>) {
+        let Some(p) = prof else { return };
+        for s in sources.map(|s| s.decode_stats()) {
+            p.device_pictures.fetch_add(s.device, Ordering::Relaxed);
+            p.processor_pictures.fetch_add(s.processor, Ordering::Relaxed);
+            p.transfer_ns.fetch_add(s.transfer_ns, Ordering::Relaxed);
         }
     }
 
@@ -178,6 +193,13 @@ impl ExportProfile {
                 .b(*by_upload)
                 .emit();
         }
+        kt_time::trace::ev(Ev::ExportStage)
+            .id(workers)
+            .aux(export_stage::PICTURES)
+            .a(self.device_pictures.load(Ordering::Relaxed))
+            .b(self.processor_pictures.load(Ordering::Relaxed))
+            .c(self.transfer_ns.load(Ordering::Relaxed))
+            .emit();
         kt_time::trace::ev(Ev::ExportStage).id(workers).aux(export_stage::WALL).a(wall).b(timeline_ns).c(frames).emit();
     }
 
@@ -888,6 +910,7 @@ pub(crate) fn run<S: ExportSink>(
                     break;
                 }
             }
+            ExportProfile::decoded(prof, src.values());
             Ok(())
         });
 

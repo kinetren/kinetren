@@ -337,7 +337,15 @@ fn trace_decoded(source: SourceId, kind: kt_cache::BurstKind, idx: i64) {
         return;
     }
     let (w, h) = kind.trace_size();
-    trace::ev(Ev::Decoded).id(kt_cache::trace_id(source, kind, idx)).a(source.0).b(idx as u64).c(trace::size(w, h)).emit();
+    let from_device = kt_media::picture_from_device();
+    trace::ev(Ev::Decoded)
+        .id(kt_cache::trace_id(source, kind, idx))
+        .a(source.0)
+        .b(idx as u64)
+        .c(trace::size(w, h))
+        .aux(from_device.is_some() as u32)
+        .lasted(from_device.unwrap_or(0))
+        .emit();
 }
 
 fn worker_loop(

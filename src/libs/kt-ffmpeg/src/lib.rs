@@ -293,6 +293,8 @@ pub struct RgbaFrame {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+    /// A device decoded it: its way to memory, ns. `None` — the processor did.
+    pub from_device: Option<u64>,
 }
 
 /// Decoder implementation shared by all versions (included into each
@@ -1224,6 +1226,37 @@ impl Source {
             Backend::V7(api) => v7::Source::open_hw(api, path, prebuilt, file_key).map(Source::V7),
             Backend::V8(api) => v8::Source::open_hw(api, path, prebuilt, file_key).map(Source::V8),
             Backend::V9(api) => v9::Source::open_hw(api, path, prebuilt, file_key).map(Source::V9),
+        }
+    }
+
+    /// [`Source::open_hw`] of a source opened for the processor, before its first picture is read: its file is
+    /// asked of the device only when it is (device-decode-sources D2).
+    pub fn use_device(&mut self, path: &str, file_key: u64) -> Result<(), FfError> {
+        match self {
+            Source::V6(s) => s.use_device(path, file_key),
+            Source::V7(s) => s.use_device(path, file_key),
+            Source::V8(s) => s.use_device(path, file_key),
+            Source::V9(s) => s.use_device(path, file_key),
+        }
+    }
+
+    /// The `threads` its decoder was opened with (tests).
+    pub fn threads(&self) -> String {
+        match self {
+            Source::V6(s) => s.threads(),
+            Source::V7(s) => s.threads(),
+            Source::V8(s) => s.threads(),
+            Source::V9(s) => s.threads(),
+        }
+    }
+
+    /// The bytes of its decoder's surfaces on the device (0 — it decodes on the processor).
+    pub fn surface_bytes(&self) -> u64 {
+        match self {
+            Source::V6(s) => s.surface_bytes(),
+            Source::V7(s) => s.surface_bytes(),
+            Source::V8(s) => s.surface_bytes(),
+            Source::V9(s) => s.surface_bytes(),
         }
     }
 

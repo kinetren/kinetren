@@ -1,6 +1,7 @@
 //! Auxiliary: sources, paths, the background index worker.
 
 use kt_media::MediaSource;
+pub use kt_media::factory::Purpose;
 use kt_model::MediaId;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -24,6 +25,15 @@ pub fn open_source_indexed(
     path: &str,
     db_path: Option<&Path>,
 ) -> Result<Box<dyn MediaSource>, String> {
+    open_source_for(path, db_path, Purpose::Facts)
+}
+
+/// `open_source_indexed` for who reads its pictures (device-decode-sources D6).
+pub fn open_source_for(
+    path: &str,
+    db_path: Option<&Path>,
+    purpose: Purpose,
+) -> Result<Box<dyn MediaSource>, String> {
     // A pseudo-path is cut off BEFORE the cache folder (R.53, item 413): looking there
     // for a source that has no file is pure waste, and this is called on every edit of generator parameters and on every placement
     // of a clip.
@@ -33,7 +43,7 @@ pub fn open_source_indexed(
     // a file: FFmpeg's probe and the sidecar — never on the UI thread (one-scheduler, row 148)
     let _w = kt_time::block::wait(kt_time::block::kind::FILE_OPEN);
     let mut db = db_path.and_then(|p| kt_media::index::MediaStore::open(p).ok());
-    kt_media::factory::open_indexed(path, db.as_mut())
+    kt_media::factory::open_source(path, db.as_mut(), purpose)
 }
 
 /// Source or a PLACEHOLDER in its place (R.33 item 10): an unavailable file must not
@@ -48,8 +58,9 @@ pub fn open_source_or_placeholder(
     path: &str,
     db_path: Option<&Path>,
     label: &str,
+    purpose: Purpose,
 ) -> (Box<dyn MediaSource>, Option<String>) {
-    match open_source_indexed(path, db_path) {
+    match open_source_for(path, db_path, purpose) {
         Ok(s) => (s, None),
         Err(e) => (Box::new(kt_media::placeholder::PlaceholderSource::new(label)), Some(e)),
     }

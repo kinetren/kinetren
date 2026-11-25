@@ -51,23 +51,23 @@ What exists (keep it): `Source::open_hw` (`lib.rs:1080` → `source_impl.rs:726`
 - [x] 2.1 `kt-time/src/mem.rs`: append `Tenant::Surfaces = 8` (the file's rule: a new kind is appended),
       `KINDS = 9`, add it to `ALL` and `name`, NOT to `GROWING` (D4); `surfaces_bound(available)`; `mem.rs`'s own
       tests: a live claim leaves the bound as it is (part of t3305)
-- [ ] 2.2 `FfmpegSource` (`kt-media/src/ffmpeg.rs:11`): its `hw: bool` field becomes the kind chosen per decoder by eligibility, the bit and the `Surfaces` bound; it
+- [x] 2.2 `FfmpegSource` (`kt-media/src/ffmpeg.rs:11`): its `hw: bool` field becomes the kind chosen per decoder by eligibility, the bit and the `Surfaces` bound; it
       keeps the `DecodeSettings` it was opened with and `cursor_for` (`:149`, the open at `:167`) opens its cursors under
       them (found-defects 1064) and keep its identity check after the open (row 1065); `remember_proof` after it; released on drop; t3305
-- [ ] 2.3 D6: `factory::open_source(path, store, Purpose)` in `kt-media/src/factory.rs` (beside `open_indexed`, `:103`); route
+- [x] 2.3 D6: `factory::open_source(path, store, Purpose)` in `kt-media/src/factory.rs` (beside `open_indexed`, `:103`); route
       the openers through it: `kt-app/src/util.rs:36`, `render_dialog.rs` `open_all` (`:616`, today
       `FfmpegSource::open` with no index), kt-cli export (`main.rs:2056`), `open_sources` (`:1344`), `preview` (`:1130`), `pause-scan` (`:1007`);
       `copy.rs`'s `copy` and `make` (persistent-cache, once merged); thumbnails, filmstrip and stills stay software; t4102, t3309, t3310
-- [ ] 2.4 t3129 (`kt-media/tests/segment.rs:105`): "within swscale's rounding" becomes "equal"; edit its
+- [x] 2.4 t3129 (`kt-media/tests/segment.rs:105`): "within swscale's rounding" becomes "equal"; edit its
       scenario in `openspec/specs/video-plan/spec.md`; t3300
-- [ ] 2.5 the export's stage profile: pictures per kind and the transfer time in `ExportStage`
+- [x] 2.5 the export's stage profile: pictures per kind and the transfer time in `ExportStage`
       (`export_pipeline.rs:132–171`, `decode_chunk` `:1226`); t3307 (`kt-engine/tests/export_options.rs`)
 - [ ] 2.6 `cargo test -p kt-media -p kt-time -p kt-engine`; clippy; commit "device-decode-sources 2: sources
       open through one factory call and decode on the card"
 
 ## 3. Trace, Preferences, Diagnostics
 
-- [ ] 3.1 `Ev::Decoded` (`kt-time/src/trace.rs:78`, emitted at `kt-engine/src/worker.rs:313`) gets the kind
+- [x] 3.1 `Ev::Decoded` (`kt-time/src/trace.rs:78`, emitted at `kt-engine/src/worker.rs:313`) gets the kind
       as aux; an open/refusal record with the reason; transfer per source
 - [ ] 3.2 `kt-cli trace summary` (`trace_query.rs:503`) prints the decode line; t3308 (`trace_query/tests.rs`)
 - [ ] 3.3 `kt-cli probe … --decode-check` (`main.rs:1795`, beside the arms v2d 2.7 prints); t3311 (`kt-cli/tests/cli.rs`)

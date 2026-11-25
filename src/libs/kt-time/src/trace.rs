@@ -74,7 +74,8 @@ pub enum Ev {
     DecWithdraw = 11,
     /// A decoder read a span (a span). `a` source, `b` first index, `c` keys asked, `aux` pictures.
     DecSpan = 12,
-    /// A decoded entry went into the cache. `id` key, `a` source, `b` index, `c` size.
+    /// A decoded entry went into the cache. `id` key, `a` source, `b` index, `c` size, `aux` 1 — a device
+    /// decoded it, and then the span is its way to memory.
     Decoded = 13,
     /// The cache evicted an entry. `id` key, `a` source, `b` index, `c` size, `aux` [`evict`] flags,
     /// `cause` the key whose insert pushed it out.
@@ -237,6 +238,8 @@ pub enum Ev {
     /// device, 2 — a lock or a turn somebody else held, 3 — a file, `b` the device's role (a [`name`]; 0 —
     /// not a device's).
     GpuWait = 126,
+    /// A file's decoder and a device (device-decode-sources D7): `id` the file's [`name`], `aux` [`decode_open`].
+    DecodeOpen = 127,
 }
 
 /// The shortest wait a [`Ev::GpuWait`] is written for: shorter ones are the call itself.
@@ -270,7 +273,7 @@ pub mod cross {
 }
 
 impl Ev {
-    pub const ALL: [Ev; 61] = [
+    pub const ALL: [Ev; 62] = [
         Ev::FrameAsk,
         Ev::FrameLayer,
         Ev::FrameDrop,
@@ -332,6 +335,7 @@ impl Ev {
         Ev::StreamHeld,
         Ev::CacheFolder,
         Ev::GpuWait,
+        Ev::DecodeOpen,
     ];
 
     pub fn from_u16(v: u16) -> Option<Ev> {
@@ -401,6 +405,7 @@ impl Ev {
             Ev::StreamHeld => "stream_held",
             Ev::CacheFolder => "cache_folder",
             Ev::GpuWait => "gpu_wait",
+            Ev::DecodeOpen => "decode_open",
         }
     }
 }
@@ -626,6 +631,16 @@ pub mod job {
     pub const PRERENDER: u32 = 14;
 }
 
+/// `DecodeOpen.aux` (device-decode-sources D7).
+pub mod decode_open {
+    /// A decoder opened on the device: `a` its surfaces' bytes, `b` the device's [`super::name`].
+    pub const DEVICE: u32 = 1;
+    /// It decodes on the processor: `b` why (a [`super::name`]).
+    pub const PROCESSOR: u32 = 2;
+    /// The file's source ended: `a` the pictures the device gave, `b` the rest, `c` the former's way to memory, ns.
+    pub const CLOSED: u32 = 3;
+}
+
 /// `ExportStage.aux`: the stages of `kt_engine::export::ExportProfile`, in its report's order.
 pub mod export_stage {
     pub const DECODE: u32 = 1;
@@ -658,7 +673,10 @@ pub mod export_stage {
     /// How the frames reached a device encoder (export-into-surface D11): `a` drawn into its own surfaces
     /// on the card, `b` uploaded, `id` why those (a [`name`]). Not a stage; absent for another encoder.
     pub const SURFACE: u32 = 21;
-    pub const NAMES: [&str; 21] = [
+    /// What the export's sources decoded (device-decode-sources D6): `a` pictures on the device, `b` on the
+    /// processor, `c` the device's way to memory, ns. Not a stage.
+    pub const PICTURES: u32 = 22;
+    pub const NAMES: [&str; 22] = [
         "decode",
         "compose",
         "readback",
@@ -680,6 +698,7 @@ pub mod export_stage {
         "latency",
         "surface upload",
         "surface",
+        "pictures",
     ];
     /// The stage's name (`?` — a stage this build does not know).
     pub fn name(aux: u32) -> &'static str {

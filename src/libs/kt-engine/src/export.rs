@@ -533,6 +533,7 @@ fn render_raw_video_planes(
             t = Tick(t.0 + step);
         }
     }
+    ExportProfile::decoded(profile, src.values());
     Ok(stats)
 }
 

@@ -835,7 +835,8 @@ impl SceneCtx {
             let s = if let Some(r) = self.project.media.iter().find(|r| r.id == m) {
                 let path = crate::util::resolve_media_path(scene.base.as_deref(), &r.path);
                 // a missing file is its placeholder, as in the editor (catch-up-shows-loading D6)
-                crate::util::open_source_or_placeholder(&path, scene.index_db.as_deref(), &crate::util::media_label(&path)).0
+                // one picture: the processor
+                crate::util::open_source_or_placeholder(&path, scene.index_db.as_deref(), &crate::util::media_label(&path), crate::util::Purpose::Facts).0
             } else if let Some((_, st)) = self.gens.iter().find(|(a, _)| *a == m) {
                 kt_media::factory::open_gen(st)
             } else {

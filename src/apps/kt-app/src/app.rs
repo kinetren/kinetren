@@ -971,7 +971,7 @@ impl KtApp {
             kt_ffmpeg::set_rgba_threads(kt_gpu::memory::rgba_threads(available, w, h));
             let mut done = Vec::new();
             for (id, resolved, label) in media {
-                let (src, err) = crate::util::open_source_or_placeholder(&resolved, db.as_deref(), &label);
+                let (src, err) = crate::util::open_source_or_placeholder(&resolved, db.as_deref(), &label, crate::util::Purpose::Preview);
                 // MEDIA LENGTHS (R.63 item 2): only the one who opened the source knows them
                 let len = src.info().duration;
                 sources.add_media(id, src);
@@ -5227,7 +5227,7 @@ impl KtApp {
             media_lane().post(move |_| {
                 let mut done = Vec::new();
                 for (id, resolved, label, known) in opens {
-                    let (src, err) = crate::util::open_source_or_placeholder(&resolved, db.as_deref(), &label);
+                    let (src, err) = crate::util::open_source_or_placeholder(&resolved, db.as_deref(), &label, crate::util::Purpose::Preview);
                     // MATERIAL LENGTH — comes from whoever opened the source (R.63 item 2).
                     // A placeholder does not know its own length — its passport is empty.
                     let len = if err.is_none() { Some(src.info().duration).filter(|d| d.0 > 0) } else { None };
@@ -5422,7 +5422,7 @@ impl KtApp {
             let mut ok = Vec::new();
             for (id, label, path) in back {
                 // did not open again — the placeholder stays, there is nothing to complain about
-                if let Ok(src) = open_source_indexed(&path, db.as_deref()) {
+                if let Ok(src) = crate::util::open_source_for(&path, db.as_deref(), crate::util::Purpose::Preview) {
                     sources.replace_media(id, src);
                     ok.push((id, label, path));
                 }
@@ -7137,7 +7137,7 @@ impl KtApp {
         let (answer, reply) = kt_time::sched::Answer::new();
         let r = resolved.clone();
         media_lane().post(move |_| {
-            reply.send(MediaDone::Opened(open_source_indexed(&r, db.as_deref())));
+            reply.send(MediaDone::Opened(crate::util::open_source_for(&r, db.as_deref(), crate::util::Purpose::Preview)));
             crate::wake::now();
         });
         self.media_asks.push(MediaAsk { answer, then: MediaThen::AddClip { path, resolved, at, lane_hint } });

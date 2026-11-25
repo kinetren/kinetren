@@ -997,13 +997,27 @@ impl Source {
         file_key: u64,
     ) -> Result<Source, FfError> {
         let mut s = Self::open_with_index(api, path, prebuilt)?;
-        let still = s.probe.still;
-        if let Some(v) = &mut s.video
+        s.use_device(path, file_key)?;
+        Ok(s)
+    }
+
+    pub fn use_device(&mut self, path: &str, file_key: u64) -> Result<(), FfError> {
+        let still = self.probe.still;
+        if let Some(v) = &mut self.video
             && !still
         {
-            s.proof = v.use_hw(api, path, file_key)?;
+            self.proof = v.use_hw(self.api, path, file_key)?;
         }
-        Ok(s)
+        Ok(())
+    }
+
+    pub fn threads(&self) -> String {
+        self.video.as_ref().map_or_else(String::new, |v| v.threads.clone())
+    }
+
+    pub fn surface_bytes(&self) -> u64 {
+        let hw = self.video.as_ref().and_then(|v| v.hw.as_ref());
+        hw.and_then(|h| h.proof).map_or(0, |p| p.pool)
     }
 
     pub fn take_proof(&mut self) -> Option<(String, crate::Verdict)> {
@@ -1422,8 +1436,11 @@ impl VideoPath {
         let mut f = frame;
         unsafe { (api.av_frame_free)(&mut f) };
         let laid = laid?;
+        let ns = since.elapsed().as_nanos() as u64;
         self.from_device.0 += 1;
-        self.from_device.1 += since.elapsed().as_nanos() as u64;
+        self.from_device.1 += ns;
+        // told with the picture, to whoever converts it
+        unsafe { (*laid).opaque = (ns as usize + 1) as *mut c_void };
         Ok(laid)
     }
 
@@ -1925,7 +1942,8 @@ impl Rgba {
         let rel = pts - start_time;
         let pts_tick =
             Tick(unsafe { (api.av_rescale_q)(rel, time_base, tb(1, TICK_HZ as i32)) });
-        Ok(RgbaFrame { pts: pts_tick, width: dst_w as u32, height: dst_h as u32, rgba })
+        let from_device = (f.opaque as usize as u64).checked_sub(1);
+        Ok(RgbaFrame { pts: pts_tick, width: dst_w as u32, height: dst_h as u32, rgba, from_device })
     }
 }
 

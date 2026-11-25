@@ -644,6 +644,8 @@ pub(crate) type Sources = Vec<(MediaId, Box<dyn MediaSource>)>;
 pub(crate) fn open_all(
     project: &Project,
     base: Option<&std::path::Path>,
+    mut db: Option<&mut kt_media::index::MediaStore>,
+    purpose: crate::util::Purpose,
 ) -> (Sources, Vec<String>) {
     let mut out = Vec::new();
     let mut missing = Vec::new();
@@ -660,8 +662,8 @@ pub(crate) fn open_all(
             }
             None => {
                 let resolved = resolve_media_path(base, &m.path);
-                match kt_media::ffmpeg::FfmpegSource::open(&resolved) {
-                    Ok(s) => Box::new(s),
+                match kt_media::factory::open_source(&resolved, db.as_deref_mut(), purpose) {
+                    Ok(s) => s,
                     Err(e) => {
                         let label = crate::util::media_label(&m.path);
                         missing.push(format!("{label}: {e}"));
@@ -886,6 +888,7 @@ impl KtApp {
             let settings = kt_ffmpeg::DecodeSettings {
                 decode_threads: kt_gpu::memory::decode_threads(free, rw, rh),
                 rgba_threads: kt_gpu::memory::rgba_threads(free, rw, rh),
+                device: kt_ffmpeg::decode_device(),
             };
             // what the audio-reactive generators hear, before their sources are raised
             // (gen-audio-reactive): the file never depends on whether the background job finished
@@ -898,7 +901,11 @@ impl KtApp {
                 &|| ctl.should_stop(),
             );
             let ((a, _), (v, _)) = kt_ffmpeg::with_decode_settings(settings, || {
-                (open_all(&project, base.as_deref()), open_all(&project, base.as_deref()))
+                // the sound's sources read no picture
+                (
+                    open_all(&project, base.as_deref(), db.as_mut(), crate::util::Purpose::Facts),
+                    open_all(&project, base.as_deref(), db.as_mut(), crate::util::Purpose::Export),
+                )
             });
             // R.29: its own headless devices per job (the UI queue does not share time with the
             // export); with no engine the export fails, and the window says why (D4)

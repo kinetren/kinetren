@@ -4307,7 +4307,7 @@ fn t210_render_with_missing_sources_warns_and_runs() {
     assert_eq!(warn, vec!["gone.mp4".to_string()], "the list for the warning is wrong: {warn:?}");
 
     // the sources for the render are ALL collected: the export starts
-    let (sources, missing) = open_all(&p, Some(dir.as_path()));
+    let (sources, missing) = open_all(&p, Some(dir.as_path()), None, crate::util::Purpose::Export);
     assert_eq!(sources.len(), 2, "the render must get a source for every media");
     assert_eq!(missing.len(), 1, "the placeholder must be named");
     assert!(missing[0].contains("gone.mp4"), "the list has no file name: {missing:?}");
