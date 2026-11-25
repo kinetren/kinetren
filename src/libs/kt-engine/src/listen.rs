@@ -13,6 +13,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, RwLock};
 
+use kt_model::shared::Events;
 use kt_model::{ClipEvent, ClipKind, FeedPiece, GenFeed, MediaId, Project};
 use kt_time::Tick;
 use kt_plugin_api::audio_series::AudioSeries;
@@ -62,7 +63,7 @@ fn is_file(path: &str) -> bool {
 
 /// The FILE events a listening generator `g` hears among `clips` (its reel's clips): the plain audio
 /// events on its track, overlapping it in time.
-fn heard<'a, 'p>(clips: &'a [ClipEvent], g: &ClipEvent, media_path: &dyn Fn(MediaId) -> Option<&'p str>) -> Vec<(&'a ClipEvent, &'p str)> {
+fn heard<'a, 'p>(clips: &'a Events<ClipEvent>, g: &ClipEvent, media_path: &dyn Fn(MediaId) -> Option<&'p str>) -> Vec<(&'a ClipEvent, &'p str)> {
     let Some(lane) = g.r#gen.as_ref().and_then(|k| k.listen_lane()) else { return Vec::new() };
     let (g0, g1) = (g.start.0, g.start.0 + g.duration.0);
     let mut out: Vec<(&'a ClipEvent, &'p str)> = clips
@@ -77,7 +78,7 @@ fn heard<'a, 'p>(clips: &'a [ClipEvent], g: &ClipEvent, media_path: &dyn Fn(Medi
 
 /// The feed of generator `g` among `clips`, with the series the registry knows; pieces whose series
 /// is not known yet are silence. Overlapping events: the earlier one is heard.
-pub fn feed_for<'p>(clips: &[ClipEvent], g: &ClipEvent, media_path: &dyn Fn(MediaId) -> Option<&'p str>) -> GenFeed {
+pub fn feed_for<'p>(clips: &Events<ClipEvent>, g: &ClipEvent, media_path: &dyn Fn(MediaId) -> Option<&'p str>) -> GenFeed {
     let mut pieces: Vec<FeedPiece> = Vec::new();
     let mut taken = i64::MIN;
     let base = g.source_in.0 - g.start.0;
@@ -99,8 +100,8 @@ pub fn feed_for<'p>(clips: &[ClipEvent], g: &ClipEvent, media_path: &dyn Fn(Medi
 pub fn heard_paths(project: &Project) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let path = |id: MediaId| project.media.iter().find(|m| m.id == id).map(|m| m.path.as_str());
-    let mut reels: Vec<&[ClipEvent]> = vec![&project.clips];
-    reels.extend(project.sequences.iter().map(|s| s.clips.as_slice()));
+    let mut reels: Vec<&Events<ClipEvent>> = vec![&project.clips];
+    reels.extend(project.sequences.iter().map(|s| &s.clips));
     for clips in reels {
         for g in clips.iter().filter(|c| c.r#gen.as_ref().is_some_and(|k| k.listen_lane().is_some())) {
             for (_, p) in heard(clips, g, &path) {

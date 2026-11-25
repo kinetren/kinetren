@@ -5,6 +5,7 @@ use kt_time::{Tick, TickRange};
 use serde::{Deserialize, Serialize};
 
 use crate::loudness::{LoudnessTarget, ProgramStage};
+use crate::shared::Events;
 use crate::published::{Override, ParamAddr, ParamOwner, PubId, PublishedParam, ResolvedReel};
 
 pub const FORMAT_VERSION: u32 = 1;
@@ -399,8 +400,8 @@ impl TransitionEvent {
 /// `t.joint(project)` continue to compile verbatim, while the new path
 /// simply passes `&Sequence`.
 pub trait Reel {
-    fn clips(&self) -> &[ClipEvent];
-    fn transitions(&self) -> &[TransitionEvent];
+    fn clips(&self) -> &Events<ClipEvent>;
+    fn transitions(&self) -> &Events<TransitionEvent>;
     /// Rows top to bottom. The only way to know what is “below”, and —
     /// since R.56 — what the NUMBER of the track must correspond to.
     fn rows(&self) -> Vec<(LaneKind, u32)>;
@@ -408,14 +409,17 @@ pub trait Reel {
     fn tracks(&self) -> &[Track];
     /// The rest of the content of the reel. The defaults are empty: the implementer
     /// must override only what it has.
-    fn morphers(&self) -> &[MorpherEvent] {
-        &[]
+    fn morphers(&self) -> &Events<MorpherEvent> {
+        static EMPTY: Events<MorpherEvent> = Events::new();
+        &EMPTY
     }
-    fn cameras(&self) -> &[CameraEvent] {
-        &[]
+    fn cameras(&self) -> &Events<CameraEvent> {
+        static EMPTY: Events<CameraEvent> = Events::new();
+        &EMPTY
     }
-    fn foreign(&self) -> &[ForeignEvent] {
-        &[]
+    fn foreign(&self) -> &Events<ForeignEvent> {
+        static EMPTY: Events<ForeignEvent> = Events::new();
+        &EMPTY
     }
     fn overlaps_allowed(&self) -> bool {
         true
@@ -459,7 +463,7 @@ pub struct LaneSpans {
 type LaneSpan = (Vec<(i64, i64, usize, ClipId)>, Vec<i64>);
 
 impl LaneSpans {
-    pub fn of(clips: &[ClipEvent]) -> LaneSpans {
+    pub fn of(clips: &Events<ClipEvent>) -> LaneSpans {
         let mut by_lane: std::collections::HashMap<(ClipKind, u32), LaneSpan> = Default::default();
         for (i, c) in clips.iter().enumerate() {
             by_lane.entry((c.kind, c.lane)).or_default().0.push((c.start.0, (c.start + c.duration).0, i, c.id));
@@ -520,10 +524,10 @@ impl<'a> Indexed<'a> {
 }
 
 impl Reel for Indexed<'_> {
-    fn clips(&self) -> &[ClipEvent] {
+    fn clips(&self) -> &Events<ClipEvent> {
         self.reel.clips()
     }
-    fn transitions(&self) -> &[TransitionEvent] {
+    fn transitions(&self) -> &Events<TransitionEvent> {
         self.reel.transitions()
     }
     fn rows(&self) -> Vec<(LaneKind, u32)> {
@@ -532,13 +536,13 @@ impl Reel for Indexed<'_> {
     fn tracks(&self) -> &[Track] {
         self.reel.tracks()
     }
-    fn morphers(&self) -> &[MorpherEvent] {
+    fn morphers(&self) -> &Events<MorpherEvent> {
         self.reel.morphers()
     }
-    fn cameras(&self) -> &[CameraEvent] {
+    fn cameras(&self) -> &Events<CameraEvent> {
         self.reel.cameras()
     }
-    fn foreign(&self) -> &[ForeignEvent] {
+    fn foreign(&self) -> &Events<ForeignEvent> {
         self.reel.foreign()
     }
     fn overlaps_allowed(&self) -> bool {
@@ -553,7 +557,8 @@ impl Reel for Indexed<'_> {
             _ if matches!(self.by_id, std::borrow::Cow::Borrowed(_)) => self.reel.clip(id),
             _ => None,
         }
-    }    fn lane_busy(&self, kind: ClipKind, lane: u32, w: TickRange, a: ClipId, b: ClipId) -> Option<ClipId> {
+    }
+    fn lane_busy(&self, kind: ClipKind, lane: u32, w: TickRange, a: ClipId, b: ClipId) -> Option<ClipId> {
         self.lanes.get_or_init(|| LaneSpans::of(self.reel.clips())).busy(kind, lane, w, a, b)
     }
 }
@@ -814,32 +819,21 @@ impl Project {
         // number = rank, and the block lands between
         let shift =
             |k: LaneKind, lane: u32| if lane >= b.base.get(k) { lane + b.len.get(k) } else { lane };
-        for c in &mut self.clips {
-            c.lane = shift(lane_key(c).0, c.lane);
-        }
-        for m in &mut self.morphers {
-            m.lane = shift(LaneKind::Morph, m.lane);
-        }
-        for c in &mut self.cameras {
-            c.lane = shift(LaneKind::Camera, c.lane);
-        }
-        for f in &mut self.foreign {
-            f.lane = shift(lane_key_of(f.kind), f.lane);
-        }
+        self.move_lanes(shift);
         for a in &mut self.areas {
             for e in a.lanes.iter_mut() {
                 e.1 = shift(e.0, e.1);
             }
         }
-        for c in &mut clips {
+        for c in clips.edit_all() {
             c.start = c.start + b.dt;
             c.lane += b.base.get(lane_key(c).0);
         }
-        for m in &mut morphs {
+        for m in morphs.edit_all() {
             m.start = m.start + b.dt;
             m.lane += b.base.morph;
         }
-        for c in &mut cams {
+        for c in cams.edit_all() {
             c.start = c.start + b.dt;
             c.lane += b.base.camera;
         }
@@ -874,50 +868,41 @@ impl Project {
             return Ok(()); // the reel no longer exists (undo) — there is nothing to unmerge
         }
         let mine_clip = |c: &ClipEvent| b.owns(lane_key(c).0, c.lane);
-        let (mut inner, root): (Vec<ClipEvent>, Vec<ClipEvent>) =
-            std::mem::take(&mut self.clips).into_iter().partition(mine_clip);
+        let (mut inner, root) = std::mem::take(&mut self.clips).partition(mine_clip);
         self.clips = root;
         // The INSTANCE must remain in the root: drag it inside — the reel
         // would come to contain itself
         if inner.iter().any(|c| c.id == b.inst) {
             return Err(ProjectError::BandEscape(b.inst));
         }
-        let (mut morphs, root_m): (Vec<MorpherEvent>, Vec<MorpherEvent>) =
-            std::mem::take(&mut self.morphers)
-                .into_iter()
-                .partition(|m| b.owns(LaneKind::Morph, m.lane));
+        let (mut morphs, root_m) =
+            std::mem::take(&mut self.morphers).partition(|m| b.owns(LaneKind::Morph, m.lane));
         self.morphers = root_m;
-        let (mut cams, root_c): (Vec<CameraEvent>, Vec<CameraEvent>) =
-            std::mem::take(&mut self.cameras)
-                .into_iter()
-                .partition(|c| b.owns(LaneKind::Camera, c.lane));
+        let (mut cams, root_c) =
+            std::mem::take(&mut self.cameras).partition(|c| b.owns(LaneKind::Camera, c.lane));
         self.cameras = root_c;
         // A TRANSITION is either entirely in the band or in the root: an end on one side of
         // the boundary is a transition across the boundary of reels, which does not occur in the
         // model (R.50, t425)
         let inner_ids: std::collections::HashSet<ClipId> = inner.iter().map(|c| c.id).collect();
-        let mut trans = Vec::new();
-        let mut root_t = Vec::new();
-        for t in std::mem::take(&mut self.transitions) {
-            let side = |id: Option<ClipId>| id.map(|i| inner_ids.contains(&i));
-            match (side(t.a), side(t.b)) {
-                (Some(true), Some(false)) | (Some(false), Some(true)) => {
-                    return Err(ProjectError::BandEscape(t.a.or(t.b).unwrap_or(b.inst)));
-                }
-                (Some(true), _) | (_, Some(true)) => trans.push(t),
-                _ => root_t.push(t),
+        let side = |id: Option<ClipId>| id.map(|i| inner_ids.contains(&i));
+        for t in &self.transitions {
+            if let (Some(true), Some(false)) | (Some(false), Some(true)) = (side(t.a), side(t.b)) {
+                return Err(ProjectError::BandEscape(t.a.or(t.b).unwrap_or(b.inst)));
             }
         }
+        let (trans, root_t) = std::mem::take(&mut self.transitions)
+            .partition(|t| side(t.a) == Some(true) || side(t.b) == Some(true));
         self.transitions = root_t;
-        for c in &mut inner {
+        for c in inner.edit_all() {
             c.start = c.start - b.dt;
             c.lane -= b.base.get(lane_key(c).0);
         }
-        for m in &mut morphs {
+        for m in morphs.edit_all() {
             m.start = m.start - b.dt;
             m.lane -= b.base.morph;
         }
-        for c in &mut cams {
+        for c in cams.edit_all() {
             c.start = c.start - b.dt;
             c.lane -= b.base.camera;
         }
@@ -925,18 +910,7 @@ impl Project {
         let unshift = |k: LaneKind, lane: u32| {
             if lane >= b.base.get(k) + b.len.get(k) { lane - b.len.get(k) } else { lane }
         };
-        for c in &mut self.clips {
-            c.lane = unshift(lane_key(c).0, c.lane);
-        }
-        for m in &mut self.morphers {
-            m.lane = unshift(LaneKind::Morph, m.lane);
-        }
-        for c in &mut self.cameras {
-            c.lane = unshift(LaneKind::Camera, c.lane);
-        }
-        for f in &mut self.foreign {
-            f.lane = unshift(lane_key_of(f.kind), f.lane);
-        }
+        self.move_lanes(unshift);
         for a in &mut self.areas {
             for e in a.lanes.iter_mut() {
                 e.1 = unshift(e.0, e.1);
@@ -1082,13 +1056,13 @@ pub struct Sequence {
     /// Label in the bin and `Stack.name` in the file. Non-empty (otherwise a card in the bin would have no label),
     /// but NOT required to be unique.
     pub name: String,
-    pub clips: Vec<ClipEvent>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub transitions: Vec<TransitionEvent>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub morphers: Vec<MorpherEvent>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub cameras: Vec<CameraEvent>,
+    pub clips: Events<ClipEvent>,
+    #[serde(default, skip_serializing_if = "Events::is_empty")]
+    pub transitions: Events<TransitionEvent>,
+    #[serde(default, skip_serializing_if = "Events::is_empty")]
+    pub morphers: Events<MorpherEvent>,
+    #[serde(default, skip_serializing_if = "Events::is_empty")]
+    pub cameras: Events<CameraEvent>,
     /// The reel's tracks are the same objects as the root's (R.62).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tracks: Vec<Track>,
@@ -1125,10 +1099,10 @@ impl Sequence {
         Sequence {
             id,
             name: name.into(),
-            clips: Vec::new(),
-            transitions: Vec::new(),
-            morphers: Vec::new(),
-            cameras: Vec::new(),
+            clips: Events::new(),
+            transitions: Events::new(),
+            morphers: Events::new(),
+            cameras: Events::new(),
             // ids are assigned by `Project::assign_track_ids`: a reel has no access to
             // the document's id space
             tracks: vec![
@@ -1261,22 +1235,17 @@ impl Sequence {
             .filter_map(|&(k, l)| track_index(&old, k, l).map(|i| old[i].clone()))
             .collect();
         if !perm.is_identity() {
-            for c in &mut self.clips {
-                c.lane = perm.map_clip(c.kind, c.lane);
-            }
-            for m in &mut self.morphers {
-                m.lane = perm.map(LaneKind::Morph, m.lane);
-            }
-            for c in &mut self.cameras {
-                c.lane = perm.map(LaneKind::Camera, c.lane);
-            }
+            let to = |k: LaneKind, lane: u32| perm.map(k, lane);
+            self.clips.edit_if(|c| to(lane_key(c).0, c.lane) != c.lane, |c| c.lane = to(lane_key(c).0, c.lane));
+            self.morphers.edit_if(|m| to(LaneKind::Morph, m.lane) != m.lane, |m| m.lane = to(LaneKind::Morph, m.lane));
+            self.cameras.edit_if(|c| to(LaneKind::Camera, c.lane) != c.lane, |c| c.lane = to(LaneKind::Camera, c.lane));
         }
         perm
     }
 }
 
 impl Reel for Project {
-    fn clips(&self) -> &[ClipEvent] {
+    fn clips(&self) -> &Events<ClipEvent> {
         &self.clips
     }
     fn rows(&self) -> Vec<(LaneKind, u32)> {
@@ -1285,16 +1254,16 @@ impl Reel for Project {
     fn tracks(&self) -> &[Track] {
         &self.tracks
     }
-    fn transitions(&self) -> &[TransitionEvent] {
+    fn transitions(&self) -> &Events<TransitionEvent> {
         &self.transitions
     }
-    fn morphers(&self) -> &[MorpherEvent] {
+    fn morphers(&self) -> &Events<MorpherEvent> {
         &self.morphers
     }
-    fn cameras(&self) -> &[CameraEvent] {
+    fn cameras(&self) -> &Events<CameraEvent> {
         &self.cameras
     }
-    fn foreign(&self) -> &[ForeignEvent] {
+    fn foreign(&self) -> &Events<ForeignEvent> {
         &self.foreign
     }
     fn overlaps_allowed(&self) -> bool {
@@ -1306,7 +1275,7 @@ impl Reel for Project {
 }
 
 impl Reel for Sequence {
-    fn clips(&self) -> &[ClipEvent] {
+    fn clips(&self) -> &Events<ClipEvent> {
         &self.clips
     }
     fn rows(&self) -> Vec<(LaneKind, u32)> {
@@ -1315,13 +1284,13 @@ impl Reel for Sequence {
     fn tracks(&self) -> &[Track] {
         &self.tracks
     }
-    fn transitions(&self) -> &[TransitionEvent] {
+    fn transitions(&self) -> &Events<TransitionEvent> {
         &self.transitions
     }
-    fn morphers(&self) -> &[MorpherEvent] {
+    fn morphers(&self) -> &Events<MorpherEvent> {
         &self.morphers
     }
-    fn cameras(&self) -> &[CameraEvent] {
+    fn cameras(&self) -> &Events<CameraEvent> {
         &self.cameras
     }
     fn overlaps_allowed(&self) -> bool {
@@ -1359,7 +1328,7 @@ pub struct Project {
     pub format_version: u32,
     pub settings: ProjectSettings,
     pub media: Vec<MediaRef>,
-    pub clips: Vec<ClipEvent>,
+    pub clips: Events<ClipEvent>,
     /// Markers (sorted by time, no duplicates). A marker may have a
     /// name (item 1 of round 10); old projects with an array of numbers are read as they are.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1387,15 +1356,15 @@ pub struct Project {
     #[serde(default, rename = "lane_order", skip_serializing)]
     pub legacy_lane_order: Vec<(LaneKind, u32)>,
     /// Morph events. Applied to clips in `effective_clips()`.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub morphers: Vec<MorpherEvent>,
+    #[serde(default, skip_serializing_if = "Events::is_empty")]
+    pub morphers: Events<MorpherEvent>,
     /// Transitions at clip joins (R.24: a crossfade is an explicit object, not an
     /// overlap).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub transitions: Vec<TransitionEvent>,
+    #[serde(default, skip_serializing_if = "Events::is_empty")]
+    pub transitions: Events<TransitionEvent>,
     /// Placeholders for foreign OTIO constructs (they appear only from import).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub foreign: Vec<ForeignEvent>,
+    #[serde(default, skip_serializing_if = "Events::is_empty")]
+    pub foreign: Events<ForeignEvent>,
     /// Nested reels (R.50, item 378). Empty — the project is flat, and ALL
     /// fast paths (validate, effective_clips, the format writer)
     /// remain exactly as before: GOLDEN and byte-level stability
@@ -1436,8 +1405,8 @@ pub struct Project {
     #[serde(default, rename = "camera_lanes", skip_serializing)]
     pub legacy_camera_lanes: u32,
     /// Camera events. The active one at time t is chosen by `active_camera_at`.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub cameras: Vec<CameraEvent>,
+    #[serde(default, skip_serializing_if = "Events::is_empty")]
+    pub cameras: Events<CameraEvent>,
     /// Named areas “time × tracks” (R.35 item 2): a selection frame
     /// saved under a name. The morpher refers to them BY NAME.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -6002,7 +5971,7 @@ impl CameraEvent {
 
 /// Active camera from the list (R.29 rule — see Project::active_camera_at;
 /// pub function, so that the engine applies THE SAME rule to its snapshot).
-pub fn active_camera_in(cameras: &[CameraEvent], t: Tick) -> Option<&CameraEvent> {
+pub fn active_camera_in(cameras: &Events<CameraEvent>, t: Tick) -> Option<&CameraEvent> {
     cameras
         .iter()
         .filter(|c| c.start.0 <= t.0 && t.0 < (c.start + c.duration).0)
@@ -6639,7 +6608,7 @@ impl Project {
     /// then format 8.
     pub fn has_fx_graph(&self) -> bool {
         let merge = |fx: &[FxInstance]| fx.iter().any(FxInstance::is_merge);
-        let reel = |clips: &[ClipEvent], tracks: &[Track], morphers: &[MorpherEvent]| {
+        let reel = |clips: &Events<ClipEvent>, tracks: &[Track], morphers: &Events<MorpherEvent>| {
             clips.iter().any(|c| !c.fx_in.is_empty() || merge(&c.fx))
                 || tracks.iter().any(|t| !t.fx_in.is_empty() || merge(&t.fx))
                 || morphers.iter().any(|m| {
@@ -6667,7 +6636,7 @@ impl Project {
             settings,
             published: Vec::new(),
             media: Vec::new(),
-            clips: Vec::new(),
+            clips: Events::new(),
             markers: Vec::new(),
             region: None,
             loop_enabled: false,
@@ -6679,16 +6648,16 @@ impl Project {
             legacy_audio_lanes: 0,
             legacy_morph_lanes: 0,
             legacy_lane_order: Vec::new(),
-            morphers: Vec::new(),
-            transitions: Vec::new(),
-            foreign: Vec::new(),
+            morphers: Events::new(),
+            transitions: Events::new(),
+            foreign: Events::new(),
             sequences: Vec::new(),
             ui: None,
             overlap_layers: true,
             trim_stretches_auto: false,
             timeline_end: None,
             legacy_camera_lanes: 0,
-            cameras: Vec::new(),
+            cameras: Events::new(),
             areas: Vec::new(),
             loudness: LoudnessTarget::default(),
             program: None,
@@ -6775,31 +6744,21 @@ impl Project {
         }
     }
 
+    /// Every event of the root on lane `(kind, lane)` goes to lane `to(kind, lane)`; one that stays is not
+    /// written (shared-events D2: a row shift copies what it moves).
+    fn move_lanes(&mut self, to: impl Fn(LaneKind, u32) -> u32) {
+        self.clips.edit_if(|c| to(lane_key(c).0, c.lane) != c.lane, |c| c.lane = to(lane_key(c).0, c.lane));
+        self.morphers.edit_if(|m| to(LaneKind::Morph, m.lane) != m.lane, |m| m.lane = to(LaneKind::Morph, m.lane));
+        self.cameras.edit_if(|c| to(LaneKind::Camera, c.lane) != c.lane, |c| c.lane = to(LaneKind::Camera, c.lane));
+        self.foreign.edit_if(|f| to(lane_key_of(f.kind), f.lane) != f.lane, |f| f.lane = to(lane_key_of(f.kind), f.lane));
+    }
+
     /// Insert a track of kind `kind` with rank `at` (the row goes right above the former
     /// `at`; if there is no `at`, at the end); content of the kind with
     /// number ≥ at shifts by +1. Returns the id of the new track.
     pub fn insert_track(&mut self, kind: LaneKind, at: u32) -> TrackId {
         let at = at.min(self.lanes(kind));
-        for c in &mut self.clips {
-            if lane_key(c).0 == kind && c.lane >= at {
-                c.lane += 1;
-            }
-        }
-        for m in &mut self.morphers {
-            if kind == LaneKind::Morph && m.lane >= at {
-                m.lane += 1;
-            }
-        }
-        for c in &mut self.cameras {
-            if kind == LaneKind::Camera && c.lane >= at {
-                c.lane += 1;
-            }
-        }
-        for f in &mut self.foreign {
-            if lane_key_of(f.kind) == kind && f.lane >= at {
-                f.lane += 1;
-            }
-        }
+        self.move_lanes(|k, lane| if k == kind && lane >= at { lane + 1 } else { lane });
         for a in &mut self.areas {
             for e in a.lanes.iter_mut() {
                 if e.0 == kind && e.1 >= at {
@@ -6835,26 +6794,7 @@ impl Project {
             LaneKind::Morph => self.morphers.retain(|m| m.lane != at),
             LaneKind::Camera => self.cameras.retain(|c| c.lane != at),
         }
-        for c in &mut self.clips {
-            if lane_key(c).0 == kind && c.lane > at {
-                c.lane -= 1;
-            }
-        }
-        for m in &mut self.morphers {
-            if kind == LaneKind::Morph && m.lane > at {
-                m.lane -= 1;
-            }
-        }
-        for c in &mut self.cameras {
-            if kind == LaneKind::Camera && c.lane > at {
-                c.lane -= 1;
-            }
-        }
-        for f in &mut self.foreign {
-            if lane_key_of(f.kind) == kind && f.lane > at {
-                f.lane -= 1;
-            }
-        }
+        self.move_lanes(|k, lane| if k == kind && lane > at { lane - 1 } else { lane });
         for a in &mut self.areas {
             a.lanes.retain(|&(k, l)| !(k == kind && l == at));
             for e in a.lanes.iter_mut() {
@@ -6964,18 +6904,7 @@ impl Project {
             .filter_map(|&(k, l)| track_index(&old, k, l).map(|i| old[i].clone()))
             .collect();
         if !perm.is_identity() {
-            for c in &mut self.clips {
-                c.lane = perm.map_clip(c.kind, c.lane);
-            }
-            for m in &mut self.morphers {
-                m.lane = perm.map(LaneKind::Morph, m.lane);
-            }
-            for c in &mut self.cameras {
-                c.lane = perm.map(LaneKind::Camera, c.lane);
-            }
-            for f in &mut self.foreign {
-                f.lane = perm.map_clip(f.kind, f.lane);
-            }
+            self.move_lanes(|k, lane| perm.map(k, lane));
             // a region is addressed by SEMANTIC track keys — so it travels with the renumbering,
             // otherwise “the layer on these tracks” would move onto someone else's tracks
             for a in &mut self.areas {
@@ -7045,7 +6974,7 @@ impl Project {
     /// by ascending MorphId (creation order; in v1 the order of the vector was
     /// implicit — defect D11 of the reconnaissance). Several morphers on one clip
     /// are applied cumulatively.
-    pub fn effective_clips(&self) -> Vec<ClipEvent> {
+    pub fn effective_clips(&self) -> Events<ClipEvent> {
         // fast path: GOLDEN relies on it
         if self.morphers.is_empty() && self.sequences.is_empty() {
             return self.clips.clone();
@@ -7060,7 +6989,7 @@ impl Project {
     /// Morpher layers of ONE reel. Moved out of `effective_clips` (R.50):
     /// one can put everything inside a nested reel, including layers, — so this pass too
     /// must be able to work on a reel, not only on the root.
-    fn morph_pass(&self, reel: &dyn Reel, rows: &[(LaneKind, u32)]) -> Vec<ClipEvent> {
+    fn morph_pass(&self, reel: &dyn Reel, rows: &[(LaneKind, u32)]) -> Events<ClipEvent> {
         // Derived sources are resolved HERE — at the only door through which the reel's content
         // exits to the engine (R.61). A reel without links and formulas passes BORROWED:
         // no graph is built at all,
@@ -7077,11 +7006,17 @@ impl Project {
         // Composition order is BOTTOM TO TOP (the lowest layer first, like an
         // adjustment layer in AE); within a row, the former rule by id applies.
         ms.sort_by_key(|m| (std::cmp::Reverse(m.row_in(rows)), m.id));
-        let mut out = Vec::with_capacity(resolved.len());
+        let mut out = Events::new();
         let zones = ZoneIndex::new(reel);
-        for c in resolved.iter() {
+        for cell in resolved.cells() {
+            let c: &ClipEvent = cell;
             let wins: Vec<Vec<TickRange>> =
                 ms.iter().map(|m| m.windows_on(c, self, &zones, rows)).collect();
+            // no layer reaches it: the same cell goes on (shared-events D4)
+            if wins.iter().all(Vec::is_empty) {
+                out.push_shared(cell.clone());
+                continue;
+            }
             let body = TickRange::new(c.start, c.start + c.duration);
             // CUT POINTS ARE NOT GIVEN BY ALL LAYERS (R.55, stage 2). Only those whose
             // contribution cannot be switched off by a strength curve cut: source substitution and
@@ -7192,7 +7127,7 @@ impl Project {
     /// become expressible. The expansion
     /// (`effective_clips`) remains the reference oracle: with it, the finished subtree
     /// is checked byte for byte (the law E).
-    pub fn effective_reel(&self, seq: Option<MediaId>) -> Vec<ClipEvent> {
+    pub fn effective_reel(&self, seq: Option<MediaId>) -> Events<ClipEvent> {
         self.resolve_reel(seq, &[]).clips
     }
 
@@ -7212,9 +7147,9 @@ impl Project {
                 Some(s) => s,
                 None => {
                     return ResolvedReel {
-                        clips: Vec::new(),
-                        transitions: std::borrow::Cow::Borrowed(&[]),
-                        cameras: std::borrow::Cow::Borrowed(&[]),
+                        clips: Events::new(),
+                        transitions: std::borrow::Cow::Owned(Events::new()),
+                        cameras: std::borrow::Cow::Owned(Events::new()),
                     };
                 }
             },
@@ -7429,7 +7364,7 @@ impl Project {
     /// allow them on a nested item (rule 16). The level and gain
     /// are multiplied: on non-overlapping content this is the same thing, and
     /// overlap is already the business of the real subtree.
-    fn inline_pass(&self, clips: Vec<ClipEvent>) -> Vec<ClipEvent> {
+    fn inline_pass(&self, clips: Events<ClipEvent>) -> Events<ClipEvent> {
         // Free piece numbers: the morpher pass may already have cut the instance itself,
         // and new pieces must take numbers ABOVE its numbers —
         // otherwise two different pieces would get one address.
@@ -7441,7 +7376,7 @@ impl Project {
                 *e = (*e).max(idx + 1);
             }
         }
-        let mut out = Vec::with_capacity(clips.len());
+        let mut out = Events::new();
         for c in &clips {
             self.inline_one(c, 0, &mut next, &mut out);
         }
@@ -7453,7 +7388,7 @@ impl Project {
         inst: &ClipEvent,
         depth: usize,
         next: &mut std::collections::HashMap<ClipId, u32>,
-        out: &mut Vec<ClipEvent>,
+        out: &mut Events<ClipEvent>,
     ) {
         let Some(seq) = self.sequence(inst.media) else {
             out.push(inst.clone());
@@ -7543,19 +7478,16 @@ impl Project {
         if per_media.is_empty() {
             return;
         }
-        let fill = |clips: &mut Vec<ClipEvent>| {
-            for c in clips {
-                if c.r#gen.is_some() {
-                    continue;
-                }
-                let Some(k) = per_media.get(&c.media) else { continue };
+        let fill = |clips: &mut Events<ClipEvent>| {
+            clips.edit_if(|c| c.r#gen.is_none() && per_media.contains_key(&c.media), |c| {
+                let Some(k) = per_media.get(&c.media) else { return };
                 c.r#gen = Some(k.clone());
                 if c.gen_auto.is_empty()
                     && let Some(curves) = legacy.get(&c.media)
                 {
                     c.gen_auto = curves.clone();
                 }
-            }
+            });
         };
         fill(&mut self.clips);
         for s in &mut self.sequences {
@@ -7582,15 +7514,15 @@ impl Project {
         self.migrate_gen_to_events();
         // a device's halves are slots of a morpher patch (fx-graph D2): fixed on READ, because files
         // before it held one half and the render derived the other
-        for m in self.morphers.iter_mut().chain(self.sequences.iter_mut().flat_map(|q| q.morphers.iter_mut())) {
+        for m in self.morphers.edit_all().chain(self.sequences.iter_mut().flat_map(|q| q.morphers.edit_all())) {
             m.patch.materialize_pairs();
             crate::fx_graph::canonical(&mut m.patch.video_in, m.patch.video_fx.len());
             crate::fx_graph::canonical(&mut m.patch.audio_in, m.patch.audio_fx.len());
         }
         // a chain's wiring is canonical (fx-graph-dag D1): a line is the empty list, so a file that
         // wrote a line's entries by hand reads, hashes and writes as the line
-        for c in self.clips.iter_mut().chain(self.sequences.iter_mut().flat_map(|q| q.clips.iter_mut())) {
-            crate::fx_graph::canonical(&mut c.fx_in, c.fx.len());
+        for clips in std::iter::once(&mut self.clips).chain(self.sequences.iter_mut().map(|q| &mut q.clips)) {
+            clips.edit_if(|c| !c.fx_in.is_empty(), |c| crate::fx_graph::canonical(&mut c.fx_in, c.fx.len()));
         }
         for t in self.tracks.iter_mut().chain(self.sequences.iter_mut().flat_map(|q| q.tracks.iter_mut())) {
             crate::fx_graph::canonical(&mut t.fx_in, t.fx.len());
@@ -8200,7 +8132,7 @@ impl Project {
     /// VEGAS: “on a timeline clip you cannot SEE how many more places will change
     /// together with it”. It is counted by recomputation; there is no separate bookkeeping.
     pub fn sequence_uses(&self, id: MediaId) -> usize {
-        let count = |cs: &[ClipEvent]| cs.iter().filter(|c| c.media == id).count();
+        let count = |cs: &Events<ClipEvent>| cs.iter().filter(|c| c.media == id).count();
         count(&self.clips) + self.sequences.iter().map(|s| count(&s.clips)).sum::<usize>()
     }
 

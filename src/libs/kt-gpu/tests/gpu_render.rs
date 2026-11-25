@@ -65,7 +65,7 @@ fn project() -> Project {
     p.clips = vec![
         clip(1, 0, 0, 2 * sec, 1, 1.0),
         clip(2, 1, sec / 2, sec, 2, 0.75), // the top layer with a level
-    ];
+    ].into();
     p.normalize(); // tracks for the content (R.62)
     p.validate().unwrap();
     p
@@ -255,12 +255,12 @@ fn nested_project(outer_fx: Vec<FxInstance>, outer_opacity: f32) -> Project {
         fx_in: Vec::new(),
     };
     let mut s = Sequence::new(MediaId(100), "Piece");
-    s.clips = vec![ev(2, 1, 0, 2 * sec, 1, 1.0), ev(3, 0, sec / 2, sec, 2, 0.5)];
+    s.clips = vec![ev(2, 1, 0, 2 * sec, 1, 1.0), ev(3, 0, sec / 2, sec, 2, 0.5)].into();
     s.ensure_tracks(kt_model::LaneKind::Video, 2);
     p.sequences.push(s);
     let mut inst = ev(10, 0, 0, 2 * sec, 100, outer_opacity);
     inst.fx = outer_fx;
-    p.clips = vec![inst];
+    p.clips = vec![inst].into();
     p.validate().unwrap();
     p
 }
@@ -785,7 +785,7 @@ fn t938_both_backends_place_a_still_by_the_rule() {
         p.clips[1].lane = 1;
         p.clips[1].start = Tick(0);
         p.clips[1].opacity = 1.0;
-        for c in &mut p.clips {
+        for c in p.clips.edit_all() {
             c.fx.clear();
             c.fx_bypass.clear();
         }

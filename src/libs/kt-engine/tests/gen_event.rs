@@ -79,7 +79,7 @@ fn two_titles() -> Project {
     if let Some(GeneratorKind::Text { pos_y, .. }) = &mut b.r#gen {
         *pos_y = 0.8;
     }
-    p.clips = vec![a, b];
+    p.clips = vec![a, b].into();
     p.normalize(); // tracks fitted to the content (R.62)
     p.validate().expect("two titles on one view are legal");
     p
@@ -180,7 +180,7 @@ fn t659_a_curve_on_a_generator_parameter_moves_the_bytes() {
     text_anim_values(&mut k, TextAnim::Typewriter);
     c.r#gen = Some(k);
     c.gen_auto = text_anim_curves(TextAnim::Typewriter, 1.0, 2.0);
-    p.clips = vec![c];
+    p.clips = vec![c].into();
     p.validate().expect("generator curve is legal");
 
     let shot = |t: Tick| compose(&p, t).0;
@@ -226,9 +226,9 @@ fn t663_a_reel_does_not_serve_a_stale_frame_after_a_retune() {
     let mut s = Sequence::new(MediaId(100), "reel");
     let mut inner = clip(1, 0, 0, 90_000, 1);
     inner.r#gen = Some(dark);
-    s.clips = vec![inner];
+    s.clips = vec![inner].into();
     p.sequences.push(s);
-    p.clips = vec![clip(10, 0, 0, 90_000, 100)];
+    p.clips = vec![clip(10, 0, 0, 90_000, 100)].into();
     p.validate().expect("a generator inside a reel is legal");
 
     let (player, _consumer) = Player::new(p, vec![]);
@@ -320,7 +320,7 @@ fn t2669_a_value_edit_resolves_nothing_on_the_ui_thread() {
     let mut s = Sequence::new(MediaId(100), "reel");
     let mut inner = clip(1, 0, 0, 90_000, 1);
     inner.r#gen = Some(dark);
-    s.clips = vec![inner];
+    s.clips = vec![inner].into();
     p.sequences.push(s);
     p.clips = (0..8).map(|i| clip(10 + i, 0, i as i64 * 90_000, 90_000, 100)).collect();
     p.validate().expect("a generator inside a reel is legal");

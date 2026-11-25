@@ -577,26 +577,26 @@ fn hash_reel(
     memo: &mut std::collections::HashMap<MediaId, u64>,
 ) -> u64 {
     use xxhash_rust::xxh3::Xxh3;
-    let mut h = Xxh3::new();
-    let Some(s) = project.sequence(seq) else { return h.digest() };
-    if depth > kt_model::MAX_NEST_DEPTH {
-        return h.digest();
-    }
-    kt_time::cost::add(kt_time::cost::Cost::ReelHash, s.clips.len() as u64);
-    h.update(&[s.overlap_layers as u8]);
-    // TRACKS of the reel (R.62) — the whole revision: the row order, switches,
-    // level, blend mode and track chain change the picture and the sound
-    h.update(format!("{:?}", s.tracks).as_bytes());
-    h.update(format!("{:?}", s.clips).as_bytes());
-    h.update(format!("{:?}", s.transitions).as_bytes());
-    h.update(format!("{:?}", s.morphers).as_bytes());
-    h.update(format!("{:?}", s.cameras).as_bytes());
-    // the declared set of handles is also the CONTENT of the reel: narrowing a limit
-    // changes what is drawn for an instance with overrides
-    h.update(format!("{:?}", s.published).as_bytes());
-    // its own raster and fps (R.62) — a revision: another canvas or another grid —
-    // another frame; the memo keys and reel previews must see this
-    h.update(format!("{:?}{:?}", s.raster, s.fps).as_bytes());
+    let Some(s) = project.sequence(seq).filter(|_| depth <= kt_model::MAX_NEST_DEPTH) else { return Xxh3::new().digest() };
+    let mut h = crate::incremental::reel_part(s, || {
+        let mut h = Xxh3::new();
+        kt_time::cost::add(kt_time::cost::Cost::ReelHash, s.clips.len() as u64);
+        h.update(&[s.overlap_layers as u8]);
+        // TRACKS of the reel (R.62) — the whole revision: the row order, switches,
+        // level, blend mode and track chain change the picture and the sound
+        h.update(format!("{:?}", s.tracks).as_bytes());
+        h.update(format!("{:?}", s.clips).as_bytes());
+        h.update(format!("{:?}", s.transitions).as_bytes());
+        h.update(format!("{:?}", s.morphers).as_bytes());
+        h.update(format!("{:?}", s.cameras).as_bytes());
+        // the declared set of handles is also the CONTENT of the reel: narrowing a limit
+        // changes what is drawn for an instance with overrides
+        h.update(format!("{:?}", s.published).as_bytes());
+        // its own raster and fps (R.62) — a revision: another canvas or another grid —
+        // another frame; the memo keys and reel previews must see this
+        h.update(format!("{:?}{:?}", s.raster, s.fps).as_bytes());
+        h
+    });
     for c in &s.clips {
         if project.sequence(c.media).is_some() {
             let inner = match memo.get(&c.media) {
@@ -738,7 +738,7 @@ pub struct VideoRenderer {
     pub grid: FpsGrid,
     /// Snapshot of the project cameras (R.29): the active/pinned Pan3d camera
     /// is resolved when the plan is built, by the same rule as in the model.
-    cameras: Vec<kt_model::CameraEvent>,
+    cameras: kt_model::shared::Events<kt_model::CameraEvent>,
     /// Each camera's curves compiled to its rows (frame-work-by-edit, row 169).
     cam_rows: Vec<kt_model::RowCurves>,
     /// Project size in px — the world coordinate system of 3D effects.
@@ -1100,7 +1100,7 @@ fn clip_head_zoom(
     source_in: Tick,
     reversed: bool,
     grid: &FpsGrid,
-    cameras: &[kt_model::CameraEvent],
+    cameras: &kt_model::shared::Events<kt_model::CameraEvent>,
     project_size: (u32, u32),
     lead: Option<kt_fx::conform::LeadCtx>,
 ) -> f64 {
@@ -1340,7 +1340,7 @@ impl VideoRenderer {
         // and the instance's chain input are compared with each other
         // (`clip_chain_scale`). Different camera sets would pull them apart
         // on their own, on Pan3d inside a reel with its own cameras.
-        let cams: &[kt_model::CameraEvent] = &resolved.cameras;
+        let cams: &kt_model::shared::Events<kt_model::CameraEvent> = &resolved.cameras;
         // The LOGICAL raster of this composite, in which "as is" counts its pixels: the reel's
         // own raster, else the project's (still-image-frame-rule). A reel without its own raster
         // nested in a reel that has one is taken at the project's raster, as `nest_scales` does.
@@ -1415,9 +1415,11 @@ impl VideoRenderer {
         // the cameras enter every layer's decode zoom: hashed once per reel, into each layer's key
         let cams_key = crate::incremental::hash_debug(&cams);
         let mut clips: Vec<VideoClip> = effective
+            .cells()
             .iter()
             .filter(|c| c.kind == ClipKind::Video)
-            .map(|c| {
+            .map(|cell| {
+                let c: &kt_model::ClipEvent = cell;
                 let addr = clip_source_addr_in(c, salt);
                 // conform context: the source kind and the event rule allowed by the project.
                 // The kind is ONE fact (`lead_view`): a reel's own raster (law E — without one
@@ -1458,7 +1460,7 @@ impl VideoRenderer {
                 // copied (edit-without-rebuild)
                 let key = crate::incremental::hash_fmt(format_args!(
                     "{} {} {procedural} {lead:?} {nest:?} {nest_fps:?} {nest_scale} {native:?} {material_end:?} {silent} {cams_key} {raster:?} {heard} {} {} {}",
-                    crate::incremental::hash_debug(c),
+                    cell.fp(),
                     addr.0,
                     project.settings.width,
                     project.settings.height,
@@ -1736,7 +1738,7 @@ impl VideoRenderer {
             grid,
             // cameras are OWN to each reel: cameras may be placed inside a nesting,
             // and the active-camera rule is computed from its own reel
-            cameras: resolved.cameras.to_vec(),
+            cameras: (*resolved.cameras).clone(),
             cam_rows: resolved.cameras.iter().map(|c| kt_model::RowCurves::compile(&c.cam, &c.auto)).collect(),
             project_size: (project.settings.width, project.settings.height),
             nests,
@@ -2506,7 +2508,7 @@ thread_local! {
 /// Plan-building context: the grid, cameras and the project's world size.
 struct PlanCtx<'a> {
     grid: &'a FpsGrid,
-    cameras: &'a [kt_model::CameraEvent],
+    cameras: &'a kt_model::shared::Events<kt_model::CameraEvent>,
     cam_rows: &'a [kt_model::RowCurves],
     project_size: (u32, u32),
     /// Renderers of nested reels — sub-plans are built from them (R.50).
@@ -2546,7 +2548,7 @@ struct PlanCtx<'a> {
 /// so the target scale goes into it, not into the camera itself.
 pub fn resolve_cam3d(
     fx: &[kt_model::FxInstance],
-    cameras: &[kt_model::CameraEvent],
+    cameras: &kt_model::shared::Events<kt_model::CameraEvent>,
     t: Tick,
     out_w: u32,
     project_w: u32,
@@ -2558,7 +2560,7 @@ pub fn resolve_cam3d(
 /// path reads them by row (frame-work-by-edit, row 169), the same bits.
 fn resolve_cam3d_in(
     fx: &[kt_model::FxInstance],
-    cameras: &[kt_model::CameraEvent],
+    cameras: &kt_model::shared::Events<kt_model::CameraEvent>,
     rows: Option<&[kt_model::RowCurves]>,
     t: Tick,
     out_w: u32,
@@ -3069,7 +3071,7 @@ fn gen_sources_in(project: &Project) -> Vec<(MediaId, kt_model::GenState)> {
     //    the preview service counts it, and its sources must not be lost.
     // what a listening kind hears is a fact of its reel's clips (gen-audio-reactive)
     let path = |id: MediaId| project.media.iter().find(|m| m.id == id).map(|m| m.path.as_str());
-    let state = |c: &kt_model::ClipEvent, k: &kt_model::GeneratorKind, clips: &[kt_model::ClipEvent]| {
+    let state = |c: &kt_model::ClipEvent, k: &kt_model::GeneratorKind, clips: &kt_model::shared::Events<kt_model::ClipEvent>| {
         let mut st = kt_model::GenState::of(k.clone(), c.gen_auto.clone());
         if k.listen_lane().is_some() {
             st.feed = crate::listen::feed_for(clips, c, &path);

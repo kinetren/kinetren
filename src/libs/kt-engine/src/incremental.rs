@@ -43,6 +43,9 @@ pub(crate) fn count_renderer_build() {
 pub struct BuildMemo {
     audio: HashMap<u64, (u64, crate::audio::AudioClip)>,
     video: HashMap<u64, (u64, crate::video::VideoClip)>,
+    /// A reel as it was when its own part of the revision was hashed, and the hasher after that part
+    /// (shared-events D3): a reel nobody edited is the same cells, and its text is not made again.
+    reels: HashMap<MediaId, (u64, kt_model::Sequence, xxhash_rust::xxh3::Xxh3)>,
     stamp: u64,
 }
 
@@ -81,12 +84,46 @@ pub fn with_memo<R>(memo: &mut BuildMemo, f: impl FnOnce() -> R) -> R {
                 let stamp = m.stamp;
                 m.audio.retain(|_, (s, _)| *s == stamp);
                 m.video.retain(|_, (s, _)| *s == stamp);
+                m.reels.retain(|_, (s, ..)| *s == stamp);
                 *self.0 = m;
             }
         }
     }
     let _back = Back(memo);
     f()
+}
+
+/// The hasher after the reel's own part of its revision (`video::hash_reel`): `make`'s, or the last build's
+/// while the reel is the same cells and the rest of it is equal.
+pub(crate) fn reel_part(s: &kt_model::Sequence, make: impl FnOnce() -> xxhash_rust::xxh3::Xxh3) -> xxhash_rust::xxh3::Xxh3 {
+    use kt_model::shared::Events;
+    let same = |o: &kt_model::Sequence| {
+        Events::same(&o.clips, &s.clips)
+            && Events::same(&o.transitions, &s.transitions)
+            && Events::same(&o.morphers, &s.morphers)
+            && Events::same(&o.cameras, &s.cameras)
+            && o.tracks == s.tracks
+            && o.published == s.published
+            && (o.raster, o.fps, o.overlap_layers) == (s.raster, s.fps, s.overlap_layers)
+    };
+    let hit = MEMO.with(|slot| {
+        let mut slot = slot.borrow_mut();
+        let m = slot.as_mut()?;
+        let stamp = m.stamp;
+        m.reels.get_mut(&s.id).filter(|(_, o, _)| same(o)).map(|(at, _, h)| {
+            *at = stamp;
+            h.clone()
+        })
+    });
+    hit.unwrap_or_else(|| {
+        let h = make();
+        MEMO.with(|slot| {
+            if let Some(m) = slot.borrow_mut().as_mut() {
+                m.reels.insert(s.id, (m.stamp, s.clone(), h.clone()));
+            }
+        });
+        h
+    })
 }
 
 pub(crate) fn audio_clip(key: u64, derive: impl FnOnce() -> crate::audio::AudioClip) -> crate::audio::AudioClip {

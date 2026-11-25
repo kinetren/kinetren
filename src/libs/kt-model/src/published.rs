@@ -30,6 +30,7 @@
 use kt_time::Tick;
 use serde::{Deserialize, Serialize};
 
+use crate::shared::Events;
 use crate::genmedia::GeneratorKind;
 use crate::project::{
     CameraEvent, CameraId, ClipEvent, ClipId, HasParams, MediaId, ParamCurve, ParamKind, ParamSpec,
@@ -195,9 +196,9 @@ impl Override {
 /// equal to the previous one — and the previous path cloned nothing (t673/t676).
 #[derive(Debug, Clone)]
 pub struct ResolvedReel<'a> {
-    pub clips: Vec<ClipEvent>,
-    pub transitions: std::borrow::Cow<'a, [TransitionEvent]>,
-    pub cameras: std::borrow::Cow<'a, [CameraEvent]>,
+    pub clips: Events<ClipEvent>,
+    pub transitions: std::borrow::Cow<'a, Events<TransitionEvent>>,
+    pub cameras: std::borrow::Cow<'a, Events<CameraEvent>>,
 }
 
 /// Can the handle of this carrier carry a CURVE.
@@ -252,9 +253,9 @@ fn put_curves(slot: &mut Vec<ParamCurve>, curves: Vec<ParamCurve>) {
 pub fn apply_overrides(
     published: &[PublishedParam],
     overrides: &[Override],
-    clips: &mut [ClipEvent],
-    transitions: &mut [TransitionEvent],
-    cameras: &mut [CameraEvent],
+    clips: &mut Events<ClipEvent>,
+    transitions: &mut Events<TransitionEvent>,
+    cameras: &mut Events<CameraEvent>,
     frame_step: i64,
     default_gen: &dyn Fn(MediaId) -> Option<GeneratorKind>,
 ) {
@@ -267,7 +268,7 @@ pub fn apply_overrides(
         // (R.67): a formula typed on the instance's axis sounds on it too.
         // Zero cost without sources — the set is cloned only then.
         if ov.curves.iter().any(ParamCurve::needs_resolve) {
-            let snapshot = clips.to_vec();
+            let snapshot = clips.clone();
             let end = clips.iter().map(|c| c.start.0 + c.duration.0).max().unwrap_or(0);
             let me = crate::links::LinkCtx {
                 source_in: Tick::ZERO,
@@ -290,9 +291,9 @@ pub fn apply_overrides(
 fn apply_one(
     p: &PublishedParam,
     ov: &Override,
-    clips: &mut [ClipEvent],
-    transitions: &mut [TransitionEvent],
-    cameras: &mut [CameraEvent],
+    clips: &mut Events<ClipEvent>,
+    transitions: &mut Events<TransitionEvent>,
+    cameras: &mut Events<CameraEvent>,
     frame_step: i64,
     default_gen: &dyn Fn(MediaId) -> Option<GeneratorKind>,
 ) {
@@ -305,20 +306,20 @@ fn apply_one(
     let name = p.target.param.as_str();
     match &p.target.owner {
         ParamOwner::Transition { id } => {
-            if let Some(t) = transitions.iter_mut().find(|t| t.id == *id) {
+            if let Some(t) = transitions.edit_where(|t| t.id == *id) {
                 t.kind.set_value(name, &value);
             }
             return;
         }
         ParamOwner::Camera { id } => {
-            if let Some(c) = cameras.iter_mut().find(|c| c.id == *id) {
+            if let Some(c) = cameras.edit_where(|c| c.id == *id) {
                 c.cam.set_value(name, &value);
             }
             return;
         }
         _ => {}
     }
-    let Some(c) = clips.iter_mut().find(|c| c.id == p.target.clip) else { return };
+    let Some(c) = clips.edit_where(|c| c.id == p.target.clip) else { return };
     match &p.target.owner {
         ParamOwner::FxSlot { slot } => {
             let Some(fx) = c.fx.get_mut(*slot) else { return };

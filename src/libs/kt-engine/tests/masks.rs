@@ -59,7 +59,7 @@ fn two_layers() -> Project {
     p.media.push(MediaRef::new(MediaId(1), "synth:silence"));
     let mut top = clip(1, 0);
     top.source_in = Tick(TOP_IN);
-    p.clips = vec![top, clip(2, 1)];
+    p.clips = vec![top, clip(2, 1)].into();
     p.normalize();
     p.validate().unwrap();
     p

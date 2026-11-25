@@ -174,10 +174,7 @@ pub fn remap(p: &mut Project, id: ClipId, to: &SlotMap) {
         let own = sets.iter().find(|(i, _)| *i == m).map(|(_, s)| s.as_slice()).unwrap_or(&[]);
         own.iter().chain(root.iter().filter(|r| !own.iter().any(|o| o.id == r.id))).cloned().collect()
     };
-    for c in p.clips.iter_mut().chain(p.sequences.iter_mut().flat_map(|s| s.clips.iter_mut())) {
-        if event_touched(c, &set, id, to) {
-            let of = set(c.media);
-            event(c, &of, id, to);
-        }
+    for clips in std::iter::once(&mut p.clips).chain(p.sequences.iter_mut().map(|s| &mut s.clips)) {
+        clips.edit_if(|c| event_touched(c, &set, id, to), |c| event(c, &set(c.media), id, to));
     }
 }

@@ -2394,7 +2394,7 @@ mod graph_tests {
         kt_plugins_builtin::install();
         let fx = |id: &str| kt_model::FxInstance::plugin(id).unwrap();
         let mut p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Synth);
-        let c = p.clips.iter_mut().find(|c| c.kind == kt_model::ClipKind::Video).expect("a video event");
+        let c = p.clips.edit_where(|c| c.kind == kt_model::ClipKind::Video).expect("a video event");
         c.fx = vec![
             kt_model::FxInstance::slowed_reverb(0.5, 0.35, 100.0),
             fx("glow"),

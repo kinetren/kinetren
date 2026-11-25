@@ -198,7 +198,7 @@ fn t290_probe_reports_what_layers_changed() {
             .find(|c| pr.sequence(c.media).is_some() && c.kind == kt_model::ClipKind::Video)
             .map(|c| c.id)
             .expect("reel instance is present");
-        let c = pr.clips.iter_mut().find(|c| c.id == id).unwrap();
+        let c = pr.clips.edit_where(|c| c.id == id).unwrap();
         c.reversed = true;
         c.fx.push(kt_model::FxInstance::slowed_reverb(0.5, 0.0, 85.0));
         pr.validate().expect("a mirrored slowed instance is legal");
@@ -1709,5 +1709,27 @@ fn t3722_a_run_of_ours_writes_nothing_into_the_persons_directory() {
             assert!(!text.contains("kt_dirs::data_dir("), "{:?} names the person's directory", e.path());
         }
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Test t3374 (shared-events; capability `transport`): `edit-cost` prints the events an edit copies and the
+/// fingerprints its build computes beside the times, and neither grows with the project.
+#[test]
+fn t3374_edit_cost_prints_the_copies_of_an_edit() {
+    let dir = std::env::temp_dir().join(format!("kt-cli-t3374-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("demo.kt");
+    let st = cli().args(["demo", path.to_str().unwrap()]).output().unwrap();
+    assert!(st.status.success(), "{}", String::from_utf8_lossy(&st.stderr));
+    let line = |far: &str| {
+        let out = cli().args(["edit-cost", path.to_str().unwrap(), "--steps", "3", "--far", far]).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        text.lines().find(|l| l.contains("events copied by each edit")).unwrap_or_else(|| panic!("{text}")).to_string()
+    };
+    let small = line("20");
+    assert_eq!(small, line("2000"));
+    // the edited event, and the two the demo's layer reaches: those are new cells in every build
+    assert!(small.contains("copied by each edit: [1, 1, 1]; fingerprints by its build: [3, 3, 3]"), "{small}");
     let _ = std::fs::remove_dir_all(&dir);
 }

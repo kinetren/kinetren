@@ -192,7 +192,7 @@ fn template() -> Project {
 }
 
 fn set_override(p: &mut Project, id: ClipId, ov: Override) {
-    let c = p.clips.iter_mut().find(|c| c.id == id).expect("the instance is in place");
+    let c = p.clips.edit_where(|c| c.id == id).expect("the instance is in place");
     c.overrides.retain(|x| x.pub_id != ov.pub_id);
     c.overrides.push(ov);
     p.validate().expect("a project with an override is legal");
@@ -337,7 +337,7 @@ fn t674_an_override_curve_lands_on_the_same_material_frame() {
         }],
     };
     for id in [INST_A, INST_B] {
-        p.clips.iter_mut().find(|c| c.id == id).unwrap().overrides = vec![ov.clone()];
+        p.clips.edit_where(|c| c.id == id).unwrap().overrides = vec![ov.clone()];
     }
     p.validate().expect("a project with an override curve is legal");
 
@@ -756,7 +756,7 @@ fn t752a_a_published_lead_geometry_changes_the_instance_frame() {
         // The TARGET is the title, not the backdrop: the backdrop is synthetic and uniform in the frame,
         // and the zoom of a uniform spot changes nothing — the test would be
         // green on nothing
-        let title = s.clips.iter_mut().find(|c| c.id == TITLE).expect("title");
+        let title = s.clips.edit_where(|c| c.id == TITLE).expect("title");
         title.geometry.zoom = 1.0;
         s.published.push(PublishedParam {
             id: GEO,
@@ -824,7 +824,7 @@ fn t755_a_published_effect_knob_changes_the_instance_frame() {
         let s = p.sequences.iter_mut().find(|s| s.id == SEQ).expect("reel");
         // a blur on the TITLE: the backdrop is synthetic and uniform, there is nothing to blur
         // in it — the test would be green on nothing
-        let title = s.clips.iter_mut().find(|c| c.id == TITLE).expect("title");
+        let title = s.clips.edit_where(|c| c.id == TITLE).expect("title");
         title.fx = vec![FxInstance::builtin("radial_blur")];
         title.fx_bypass = vec![false];
         s.published.push(PublishedParam {

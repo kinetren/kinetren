@@ -17,6 +17,7 @@
 //! its extreme value is taken.
 
 use crate::project::*;
+use crate::shared::Events;
 use crate::published::ParamOwner;
 use kt_time::Tick;
 
@@ -218,7 +219,7 @@ fn collect(
     c: &ClipEvent,
     owner: &ParamOwner,
     cur: &ParamCurve,
-    clips: &[ClipEvent],
+    clips: &Events<ClipEvent>,
     edges: &mut Vec<(String, String)>,
 ) -> Result<(), LinkError> {
     let Some(text) = cur.source.link_path() else {
@@ -317,9 +318,9 @@ pub enum LinkError {
 /// the same grid on which any other curve is read:
 /// a human key cannot be placed any finer than that either.
 pub fn resolve_derived<'a>(
-    clips: &'a [ClipEvent],
+    clips: &'a Events<ClipEvent>,
     frame_step: i64,
-) -> std::borrow::Cow<'a, [ClipEvent]> {
+) -> std::borrow::Cow<'a, Events<ClipEvent>> {
     // what `resolve_curve` would change: a speed curve without a link is left to
     // `rate_profile_keys`, so it alone neither clones the reel nor an event
     let pending = |x: &ParamCurve| x.needs_resolve() && !(x.param == "rate" && x.source.link_path().is_none());
@@ -327,7 +328,7 @@ pub fn resolve_derived<'a>(
     if !clips.iter().any(derived) {
         return std::borrow::Cow::Borrowed(clips);
     }
-    let mut out = clips.to_vec();
+    let mut out = clips.clone();
     // The events by id (`same_clip`: the event or a piece of it, the first), and the order
     // LEADERS FIRST (builder-cost-guard): the former passes went over every event in file order
     // and resolved one more link of a chain per pass, so a chain of n links cost n passes over
@@ -356,7 +357,7 @@ pub fn resolve_derived<'a>(
             // the event's curves are taken out while it resolves against the reel; a link to its
             // own other curve reads the event as it was before this step, as the former pass
             // snapshot gave it
-            let own = out[i].clone();
+            let own = out.cells()[i].clone();
             let mut fx_auto = std::mem::take(&mut out[i].fx_auto);
             let mut gen_auto = std::mem::take(&mut out[i].gen_auto);
             let mut geometry_auto = std::mem::take(&mut out[i].geometry_auto);
@@ -384,7 +385,7 @@ pub fn resolve_derived<'a>(
 
 /// The events of a reel and their index by id, for the leaders' lookups.
 struct Leaders<'a> {
-    clips: &'a [ClipEvent],
+    clips: &'a Events<ClipEvent>,
     by_id: &'a std::collections::HashMap<ClipId, usize>,
     /// the event being resolved, as it was before its step
     own: (usize, &'a ClipEvent),
@@ -392,7 +393,7 @@ struct Leaders<'a> {
 
 /// The event indices with every link's leader before its follower (a depth-first post-order
 /// over the links; a cycle, already rejected by validation, is cut where it closes).
-fn leaders_first(clips: &[ClipEvent], by_id: &std::collections::HashMap<ClipId, usize>) -> Vec<usize> {
+fn leaders_first(clips: &Events<ClipEvent>, by_id: &std::collections::HashMap<ClipId, usize>) -> Vec<usize> {
     let leads = |i: usize| -> Vec<usize> {
         let c = &clips[i];
         c.curves()
@@ -475,7 +476,7 @@ pub fn formula_preview(
 /// What a derived curve of `c` gives at ONE material moment, as `resolve_derived` gives it (the frame over
 /// the picture reads the Geometry node per drawn frame). `None` — a keys-only curve, or one whose leader
 /// is derived itself.
-pub fn derived_at(clips: &[ClipEvent], c: &ClipEvent, cur: &ParamCurve, frame_step: i64, at: Tick) -> Option<f64> {
+pub fn derived_at(clips: &Events<ClipEvent>, c: &ClipEvent, cur: &ParamCurve, frame_step: i64, at: Tick) -> Option<f64> {
     if !cur.needs_resolve() {
         return None;
     }
@@ -489,7 +490,7 @@ pub fn derived_at(clips: &[ClipEvent], c: &ClipEvent, cur: &ParamCurve, frame_st
 /// — `me` describes the reel as material (`source_in` 0, the reel's length), and
 /// `clips` is its content, by which the links are read.
 pub fn resolve_curve_in(
-    clips: &[ClipEvent],
+    clips: &Events<ClipEvent>,
     cur: &mut ParamCurve,
     me: &LinkCtx,
     me_id: ClipId,
@@ -500,7 +501,7 @@ pub fn resolve_curve_in(
 
 /// Resolve ONE curve. `true` — something changed.
 fn resolve_one(
-    clips: &[ClipEvent],
+    clips: &Events<ClipEvent>,
     cur: &mut ParamCurve,
     me: &LinkCtx,
     me_id: ClipId,
@@ -614,7 +615,7 @@ fn resolve_span<'a>(
 
 /// The leader of a link in a slice of events (the reel is already parsed), or `None` while it
 /// is itself not yet resolved.
-fn link_leader<'a>(clips: &'a [ClipEvent], path: &LinkPath) -> Option<&'a ClipEvent> {
+fn link_leader<'a>(clips: &'a Events<ClipEvent>, path: &LinkPath) -> Option<&'a ClipEvent> {
     let want = path.clip?;
     let at = clips.iter().position(|c| crate::same_clip(c.id, want));
     kt_time::cost::add(kt_time::cost::Cost::ClipSearch, at.map_or(clips.len(), |i| i + 1) as u64);

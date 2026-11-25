@@ -565,7 +565,7 @@ fn t3254_every_carrier_of_a_chain_runs_its_graph() {
     // a composition of the plain event, its instance carrying the graph
     let mut p = project(vec![clip(1, 0, fx.clone(), wires.clone(), BlendMode::Normal)]);
     let mut reel = Sequence::new(MediaId(77), "reel".to_string());
-    reel.clips = vec![clip(10, 0, vec![], vec![], BlendMode::Normal).0];
+    reel.clips = vec![clip(10, 0, vec![], vec![], BlendMode::Normal).0].into();
     p.sequences.push(reel);
     p.clips[0].media = MediaId(77);
     p.normalize();

@@ -335,12 +335,13 @@ fn t705_derived_sources_cost_nothing_when_unused() {
         c.fx_auto[0].push(driver("radius", 1.0, 9.0, 0, SEC));
         plain.push(c);
     }
+    let plain: shared::Events<ClipEvent> = plain.into();
     let got = resolve_derived(&plain, FRAME);
     assert!(
         matches!(got, std::borrow::Cow::Borrowed(_)),
         "a reel without links and formulas was copied — there must be no graph at all"
     );
-    assert_eq!(&got[..], &plain[..], "the borrowed reel changed");
+    assert_eq!(*got, plain, "the borrowed reel changed");
 
     // --- ONE link among many: neighbours byte-for-byte as before -----------------
     let mut mixed = plain.clone();
@@ -415,6 +416,7 @@ fn t705_derived_sources_cost_nothing_when_unused() {
             stops: Vec::new(),
         },
     });
+    let chain: shared::Events<ClipEvent> = chain.into();
     let out = resolve_derived(&chain, FRAME);
     for (i, want) in [(1usize, 3.0), (2usize, 4.0)] {
         let c = &out[i].fx_auto[0][0];
@@ -445,6 +447,7 @@ fn t707_a_formula_is_a_curve_without_keys() {
     let mut c = clip(1, 0, 2 * SEC, 0);
     c.fx_auto[0].push(formula("t * 10"));
     let only = vec![c.clone()];
+    let only: shared::Events<ClipEvent> = only.into();
     let out = resolve_derived(&only, FRAME);
     let got = &out[0].fx_auto[0][0];
     assert!(got.source.is_keys(), "formula did not resolve: {:?}", got.source);
@@ -475,6 +478,7 @@ fn t707_a_formula_is_a_curve_without_keys() {
         },
     });
     let pair = vec![lead, follow];
+    let pair: shared::Events<ClipEvent> = pair.into();
     let out = resolve_derived(&pair, FRAME);
     let sq = &out[1].fx_auto[0][0];
     assert!(sq.source.is_keys(), "link with an expression did not resolve");
@@ -529,7 +533,7 @@ fn t3258_a_geometry_row_follows_its_formula_and_its_link() {
     f.param = "pos_x".into();
     l.param = "pos_y".into();
     c.geometry_auto = vec![f, l];
-    p.clips = vec![lead, c];
+    p.clips = vec![lead, c].into();
     p.ensure_tracks(LaneKind::Video, 2);
     p.validate().unwrap();
     let out = resolve_derived(&p.clips, FRAME);
@@ -582,7 +586,7 @@ fn t3259_what_moves_an_events_curves_moves_all_of_them() {
     stretch_auto_span(&mut c, Tick(0), 4 * SEC, 2 * SEC);
     assert_eq!(same(&c, "the stretch by a trim"), SEC / 2);
     let mut p = base();
-    p.clips = vec![ClipEvent { gen_auto: Vec::new(), ..event(0) }];
+    p.clips = vec![ClipEvent { gen_auto: Vec::new(), ..event(0) }].into();
     p.morphers.push(MorpherEvent {
         id: MorphId(1),
         lane: 0,

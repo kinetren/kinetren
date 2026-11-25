@@ -63,7 +63,7 @@ fn t377_born_clip_keeps_media_start_timecode() {
     // round: saved and read back
     let out = save_project(m.project(), &b.retained, None);
     let back = load_project(&out, None).expect("own output is readable");
-    let mut got: Vec<_> = back.project.clips.clone();
+    let mut got: Vec<_> = back.project.clips.to_vec();
     got.sort_by_key(|c| c.start.0);
     assert_eq!(got.len(), 2);
     assert_eq!(got[0].source_in, src.source_in, "left half shifted");

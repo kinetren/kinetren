@@ -404,7 +404,7 @@ fn t30_magnetize_desynced_pair_converges() {
     // a drifted, but linked pair; neighbour 12 removed — the shifted
     // clip 11 would now honestly catch ClipOverlap (invariant of R.24)
     p.clips.retain(|c| c.id != ClipId(12));
-    p.clips.iter_mut().find(|c| c.id == ClipId(11)).unwrap().start = Tick(15_000);
+    p.clips.edit_where(|c| c.id == ClipId(11)).unwrap().start = Tick(15_000);
     p.normalize();
     p.validate().unwrap();
     let mut m = TimelineModel::new(p);

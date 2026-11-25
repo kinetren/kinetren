@@ -65,7 +65,7 @@ fn base() -> Project {
 /// A reel with one event inside.
 fn seq(id: u64, name: &str, inner: Vec<ClipEvent>) -> Sequence {
     let mut s = Sequence::new(MediaId(id), name);
-    s.clips = inner;
+    s.clips = inner.into();
     s
 }
 
@@ -915,7 +915,7 @@ fn expandable() -> Project {
     p.ensure_tracks(LaneKind::Audio, 1);
 
     let mut s = Sequence::new(MediaId(100), "Piece");
-    s.clips = vec![clip(11, 1, Tick::ZERO, LEN), clip(12, 1, LEN, LEN)];
+    s.clips = vec![clip(11, 1, Tick::ZERO, LEN), clip(12, 1, LEN, LEN)].into();
     s.clips[1].lane = 1;
     s.ensure_tracks(LaneKind::Video, 2);
     s.ensure_tracks(LaneKind::Audio, 1);
@@ -1024,7 +1024,7 @@ fn t567_an_event_cannot_change_reels_inside_a_band() {
     // an event of the BAND was dragged onto a root track
     let mut p = p0.clone();
     p.merge_reel(&b);
-    if let Some(c) = p.clips.iter_mut().find(|c| c.id == ClipId(11)) {
+    if let Some(c) = p.clips.edit_where(|c| c.id == ClipId(11)) {
         c.lane = 0;
     }
     let mut q = p.clone();
@@ -1040,7 +1040,7 @@ fn t567_an_event_cannot_change_reels_inside_a_band() {
     // but an INSTANCE inside its own reel — never
     let mut p = p0.clone();
     p.merge_reel(&b);
-    if let Some(c) = p.clips.iter_mut().find(|c| c.id == ClipId(20)) {
+    if let Some(c) = p.clips.edit_where(|c| c.id == ClipId(20)) {
         c.lane = 1;
     }
     assert!(
@@ -1170,7 +1170,7 @@ fn foreign() -> Project {
     // RECOGNIZED, not arrive as a second instance
     p.media.push(MediaRef::new(MediaId(2), "foreign:only"));
     let mut inner = Sequence::new(MediaId(50), "Nested foreign");
-    inner.clips = vec![clip(90, 1, Tick::ZERO, LEN)];
+    inner.clips = vec![clip(90, 1, Tick::ZERO, LEN)].into();
     p.sequences.push(inner);
     p.clips.push(clip(1, 1, Tick::ZERO, LEN));
     p.clips.push(clip(2, 2, LEN, LEN));
@@ -1411,7 +1411,7 @@ fn t635_a_band_inside_an_entered_reel_counts_from_that_reel() {
     p.ensure_tracks(LaneKind::Audio, 1);
     // Y — the grandchild reel
     let mut y = Sequence::new(MediaId(101), "Grandchild");
-    y.clips = vec![clip(31, 1, Tick::ZERO, LEN), clip(32, 1, LEN, LEN)];
+    y.clips = vec![clip(31, 1, Tick::ZERO, LEN), clip(32, 1, LEN, LEN)].into();
     y.ensure_tracks(LaneKind::Video, 1);
     y.ensure_tracks(LaneKind::Audio, 1);
     // X — a reel with an instance of Y on the SECOND track: the bases must come out

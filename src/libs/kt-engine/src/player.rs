@@ -1000,17 +1000,18 @@ impl Player {
                         w.project.clone()
                     } else {
                     let p = Arc::make_mut(&mut w.project);
-                    let put = |cs: &mut Vec<kt_model::ClipEvent>| {
-                        for c in cs.iter_mut().filter(|c| c.id == clip) {
-                            c.r#gen = Some(state.kind.clone());
-                            c.gen_auto = state.auto.clone();
-                        }
+                    let put = |cs: &mut kt_model::shared::Events<kt_model::ClipEvent>| {
+                        cs.edit_if(
+                            |c| c.id == clip,
+                            |c| {
+                                c.r#gen = Some(state.kind.clone());
+                                c.gen_auto = state.auto.clone();
+                            },
+                        );
                     };
                     put(&mut p.clips);
-                    for i in 0..p.sequences.len() {
-                        let mut cs = std::mem::take(&mut p.sequences[i].clips);
-                        put(&mut cs);
-                        p.sequences[i].clips = cs;
+                    for s in &mut p.sequences {
+                        put(&mut s.clips);
                     }
                     w.project.clone()
                     }

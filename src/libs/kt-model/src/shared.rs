@@ -201,6 +201,11 @@ impl<T> Events<T> {
         &self.0
     }
 
+    /// Whether two vectors are the same cells in the same order (no value is looked at).
+    pub fn same(a: &Events<T>, b: &Events<T>) -> bool {
+        a.len() == b.len() && a.0.iter().zip(&b.0).all(|(x, y)| Shared::same(x, y))
+    }
+
     pub fn len(&self) -> usize {
         self.0.len()
     }
@@ -246,6 +251,37 @@ impl<T> Events<T> {
         self.0.clear();
     }
 
+    /// Keep, replace or drop every event by what `f` says of it: `None` — gone, `Some(None)` — as it is (the
+    /// same cell), `Some(Some(v))` — written.
+    pub fn retain_as(&mut self, mut f: impl FnMut(&T) -> Option<Option<T>>) {
+        self.0.retain_mut(|c| match f(c) {
+            None => false,
+            Some(None) => true,
+            Some(Some(v)) => {
+                kt_time::cost::add(kt_time::cost::Cost::EventClone, 1);
+                *c = Shared::new(v);
+                true
+            }
+        });
+    }
+
+    /// Where an event equals the one at its place in `was`, take that cell back: a value that went out and
+    /// came back (an open band's shift and its reverse) is the version it was.
+    pub fn adopt(&mut self, was: &Events<T>)
+    where
+        T: PartialEq,
+    {
+        let mut at = 0;
+        for c in &mut self.0 {
+            // the same place, or the one after it when an event before it is gone
+            let hit = (at..at + 2).find(|k| was.0.get(*k).is_some_and(|old| old == c));
+            if let Some(k) = hit {
+                *c = was.0[k].clone();
+            }
+            at = hit.unwrap_or(at) + 1;
+        }
+    }
+
     pub fn swap(&mut self, a: usize, b: usize) {
         self.0.swap(a, b);
     }
@@ -256,6 +292,12 @@ impl<T> Events<T> {
 
     pub fn sort_by(&mut self, mut cmp: impl FnMut(&T, &T) -> std::cmp::Ordering) {
         self.0.sort_by(|a, b| cmp(a, b));
+    }
+
+    /// The events the test takes and the others, in order (no value is copied).
+    pub fn partition(self, mut take: impl FnMut(&T) -> bool) -> (Events<T>, Events<T>) {
+        let (a, b) = self.0.into_iter().partition(|c| take(c));
+        (Events(a), Events(b))
     }
 
     /// Append another vector's cells, emptying it (no value is copied).

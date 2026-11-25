@@ -9,6 +9,7 @@ use crate::genmedia::GeneratorKind;
 use crate::loudness::{LoudnessTarget, ProgramStage};
 use crate::project::*;
 use crate::published::*;
+use crate::shared::Events;
 use kt_time::{Tick, TickRange};
 
 pub const MAX_UNDO: usize = 80;
@@ -45,16 +46,17 @@ fn sync_gen_to_link_group(p: &mut Project, id: ClipId) {
     let Some(src) = p.clips.iter().find(|c| c.id == id) else { return };
     let Some(group) = src.link_group else { return };
     let (media, kind, auto) = (src.media, src.r#gen.clone(), src.gen_auto.clone());
-    for c in &mut p.clips {
-        if c.id != id && c.link_group == Some(group) && c.media == media {
+    p.clips.edit_if(
+        |c| c.id != id && c.link_group == Some(group) && c.media == media,
+        |c| {
             c.r#gen = kind.clone();
             c.gen_auto = auto.clone();
-        }
-    }
+        },
+    );
 }
 
 /// The sound events paired with a generator's picture event: the same media and link group.
-fn gen_sound_of(clips: &[ClipEvent], v: &ClipEvent) -> Vec<ClipId> {
+fn gen_sound_of(clips: &Events<ClipEvent>, v: &ClipEvent) -> Vec<ClipId> {
     if v.kind != ClipKind::Video || v.link_group.is_none() {
         return Vec::new();
     }
@@ -78,9 +80,9 @@ struct GenSoundIds {
 
 /// `Command::SetGenSound` in one reel.
 fn set_gen_sound(
-    clips: &mut Vec<ClipEvent>,
-    morphers: &mut [MorpherEvent],
-    transitions: &mut Vec<TransitionEvent>,
+    clips: &mut Events<ClipEvent>,
+    morphers: &mut Events<MorpherEvent>,
+    transitions: &mut Events<TransitionEvent>,
     (media, only, sounds, strips): (MediaId, Option<ClipId>, bool, &[(u32, u32, u32)]),
     ids: &mut GenSoundIds,
 ) {
@@ -104,7 +106,7 @@ fn set_gen_sound(
             ids.group += 1;
             GroupId(ids.group - 1)
         });
-        if let Some(c) = clips.iter_mut().find(|c| c.id == id) {
+        if let Some(c) = clips.edit_where(|c| c.id == id) {
             c.link_group = Some(group);
         }
         ids.clip += 1;
@@ -132,11 +134,14 @@ fn set_gen_sound(
     }
     clips.retain(|c| !gone.contains(&c.id));
     transitions.retain(|t| ![t.a, t.b].into_iter().flatten().any(|id| gone.contains(&id)));
-    for m in morphers {
-        if let Some(t) = m.targets.clip_ids_mut() {
-            t.retain(|id| !gone.contains(id));
-        }
-    }
+    morphers.edit_if(
+        |m| m.targets.clip_ids().iter().any(|id| gone.contains(id)),
+        |m| {
+            if let Some(t) = m.targets.clip_ids_mut() {
+                t.retain(|id| !gone.contains(id));
+            }
+        },
+    );
 }
 
 /// Bring the generator's values into agreement with the event's MEDIA (R.59).
@@ -192,7 +197,8 @@ fn sync_warp_to_link_group(p: &mut Project, id: ClipId) {
         .map(|c| c.id)
         .collect();
     for pid in partners {
-        let Some(c) = p.clips.iter_mut().find(|c| c.id == pid) else { continue };
+        let Some(i) = p.clips.iter().position(|c| c.id == pid) else { continue };
+        let c = p.clips.edit(i);
         if warp_slot(c).is_some_and(|i| in_arm(c, i)) {
             continue;
         }
@@ -264,7 +270,8 @@ fn sync_pairs_to_link_group(p: &mut Project, id: ClipId) {
         .map(|c| c.id)
         .collect();
     for pid in partners {
-        let Some(c) = p.clips.iter_mut().find(|c| c.id == pid) else { continue };
+        let Some(i) = p.clips.iter().position(|c| c.id == pid) else { continue };
+        let c = p.clips.edit(i);
         let mut n = c.fx.len();
         let (removed, came) = mirror_halves(&mine, &mut c.fx, &mut c.fx_auto, &mut c.fx_bypass, &mut c.fx_in);
         for i in &removed {
@@ -1765,6 +1772,20 @@ impl TimelineModel {
         for b in bands.iter().rev() {
             scratch.unmerge_reel(b).map_err(CommandError::InvalidLayout)?;
         }
+        // the bands' events, and the root's on the rows below them, went out and came back (a shift and its
+        // reverse): the ones nobody wrote are the canon's cells again (shared-events D2)
+        if !bands.is_empty() {
+            let was = &self.project;
+            scratch.clips.adopt(&was.clips);
+            scratch.morphers.adopt(&was.morphers);
+            scratch.cameras.adopt(&was.cameras);
+            for s in &mut scratch.sequences {
+                let Some(was) = was.sequence(s.id).filter(|_| bands.iter().any(|b| b.seq == s.id)) else { continue };
+                s.clips.adopt(&was.clips);
+                s.morphers.adopt(&was.morphers);
+                s.cameras.adopt(&was.cameras);
+            }
+        }
         // The fate of publications — by the SAME history step and on the same pattern
         // as for transitions: the target has disappeared — the handle disappears too,
         // and all its overrides in all instances of the tree. Otherwise a handle remains
@@ -2632,16 +2653,12 @@ impl TimelineModel {
                 if let Some(m) = p.media.iter_mut().find(|m| m.id == id) {
                     m.path = canon;
                 }
-                let mut touched: Vec<ClipEvent> = std::mem::take(&mut p.clips);
-                for c in touched.iter_mut().filter(|c| c.media == id) {
-                    fit_gen_to_media(p, c);
-                }
+                let mut touched = std::mem::take(&mut p.clips);
+                touched.edit_if(|c| c.media == id, |c| fit_gen_to_media(p, c));
                 p.clips = touched;
                 for i in 0..p.sequences.len() {
                     let mut cs = std::mem::take(&mut p.sequences[i].clips);
-                    for c in cs.iter_mut().filter(|c| c.media == id) {
-                        fit_gen_to_media(p, c);
-                    }
+                    cs.edit_if(|c| c.media == id, |c| fit_gen_to_media(p, c));
                     p.sequences[i].clips = cs;
                 }
             }
@@ -2653,11 +2670,14 @@ impl TimelineModel {
             Command::RemoveClip { id } => {
                 p.clips.retain(|c| c.id != id);
                 // D5 (v1): we clean the ids out of the frozen targets of the morphers
-                for m in &mut p.morphers {
-                    if let Some(ids) = m.targets.clip_ids_mut() {
-                        ids.retain(|t| *t != id);
-                    }
-                }
+                p.morphers.edit_if(
+                    |m| m.targets.clip_ids().contains(&id),
+                    |m| {
+                        if let Some(ids) = m.targets.clip_ids_mut() {
+                            ids.retain(|t| *t != id);
+                        }
+                    },
+                );
             }
             Command::MoveClip { id, new_start, new_lane } => {
                 let (group, delta, kind) = {
@@ -2665,15 +2685,18 @@ impl TimelineModel {
                     (c.link_group, new_start - c.start, c.kind)
                 };
                 p.ensure_tracks(lane_key_of(kind), new_lane + 1);
-                for c in &mut p.clips {
-                    if c.id == id {
-                        c.start = new_start;
-                        c.lane = new_lane;
-                    } else if group.is_some() && c.link_group == group {
-                        // A/V link partners move by the same offset
-                        c.start = c.start + delta;
-                    }
-                }
+                p.clips.edit_if(
+                    |c| c.id == id || (group.is_some() && c.link_group == group),
+                    |c| {
+                        if c.id == id {
+                            c.start = new_start;
+                            c.lane = new_lane;
+                        } else {
+                            // A/V link partners move by the same offset
+                            c.start = c.start + delta;
+                        }
+                    },
+                );
             }
             // Trims are applied to the WHOLE link group (v1; item 6 “the magnet falls apart”: a trim of a video edge
             // left the audio partner at its former length).
@@ -2685,10 +2708,7 @@ impl TimelineModel {
                 // OFF by default — the key stays on its frame
                 let stretch = p.trim_stretches_auto;
                 let group = p.clips.iter().find(|c| c.id == id).and_then(|c| c.link_group);
-                for c in &mut p.clips {
-                    if c.id != id && (group.is_none() || c.link_group != group) {
-                        continue;
-                    }
+                p.clips.edit_if(|c| c.id == id || (group.is_some() && c.link_group == group), |c| {
                     let max_start = c.start + c.duration - MIN_CLIP_DURATION;
                     let ns = Tick(new_start.0.clamp(trim_min_start(c).0, max_start.0));
                     // geometry and material — by ONE rule (R.39):
@@ -2700,7 +2720,7 @@ impl TimelineModel {
                         let span_new = crate::clip_material_span(c);
                         crate::stretch_auto_span(c, anchor_old, span_old, span_new);
                     }
-                }
+                });
             }
             Command::TrimEnd { id, new_end } => {
                 let stretch = p.trim_stretches_auto;
@@ -2713,10 +2733,7 @@ impl TimelineModel {
                     .filter(|c| c.id == id || (group.is_some() && c.link_group == group))
                     .map(|c| (c.id, p.media_duration(c.media)))
                     .collect();
-                for c in &mut p.clips {
-                    if c.id != id && (group.is_none() || c.link_group != group) {
-                        continue;
-                    }
+                p.clips.edit_if(|c| c.id == id || (group.is_some() && c.link_group == group), |c| {
                     let media_len =
                         lens.iter().find(|(cid, _)| *cid == c.id).and_then(|(_, l)| *l);
                     let min_end = c.start + MIN_CLIP_DURATION;
@@ -2735,7 +2752,7 @@ impl TimelineModel {
                         let span_new = crate::clip_material_span(c);
                         crate::stretch_auto_span(c, anchor_old, span_old, span_new);
                     }
-                }
+                });
             }
             Command::Split { id, at, new_id, new_group } => {
                 // the pieces rule is ONE for the whole project — `clip_slice`
@@ -2845,13 +2862,14 @@ impl TimelineModel {
                 sync_gen_to_link_group(p, id);
             }
             Command::ApplyGenToAll { media, kind, auto } => {
-                let apply = |clips: &mut Vec<ClipEvent>| {
-                    for c in clips {
-                        if c.media == media {
+                let apply = |clips: &mut Events<ClipEvent>| {
+                    clips.edit_if(
+                        |c| c.media == media,
+                        |c| {
                             c.r#gen = Some(kind.clone());
                             c.gen_auto = auto.clone();
-                        }
-                    }
+                        },
+                    );
                 };
                 apply(&mut p.clips);
                 for s in &mut p.sequences {
@@ -2870,17 +2888,13 @@ impl TimelineModel {
                 p.assign_track_ids();
             }
             Command::LinkClips { ids, group } => {
-                for c in &mut p.clips {
-                    if ids.contains(&c.id) {
-                        c.link_group = Some(group);
-                    }
-                }
+                p.clips.edit_if(|c| ids.contains(&c.id), |c| c.link_group = Some(group));
             }
             Command::UnlinkClip { id } => Self::clip_mut_on(p, id).link_group = None,
             Command::AddTransition(t) => p.transitions.push(t),
             Command::RemoveTransition { id } => p.transitions.retain(|t| t.id != id),
             Command::SetTransition(t) => {
-                if let Some(slot) = p.transitions.iter_mut().find(|x| x.id == t.id) {
+                if let Some(slot) = p.transitions.edit_where(|x| x.id == t.id) {
                     *slot = t;
                 }
             }
@@ -3022,7 +3036,7 @@ impl TimelineModel {
             }
             Command::SetMorpher(mut m) => {
                 p.ensure_tracks(LaneKind::Morph, m.lane + 1);
-                if let Some(slot) = p.morphers.iter_mut().find(|x| x.id == m.id) {
+                if let Some(slot) = p.morphers.edit_where(|x| x.id == m.id) {
                     sync_pairs_in_patch(&mut m.patch, Some(&slot.patch));
                     *slot = m;
                 }
@@ -3033,7 +3047,7 @@ impl TimelineModel {
                 // “bake == what was drawn” — so the CUT is materialized too. We count exactly
                 // this morpher: the others
                 // remain alive and keep cutting as before.
-                let baked = {
+                let mut baked = {
                     let mut q = p.clone();
                     // Attachments are NOT expanded on bake (R.50): the morpher
                     // materializes its cut over the clips of THIS reel, and
@@ -3050,40 +3064,42 @@ impl TimelineModel {
                 let mut next = p.clips.iter().map(|c| c.id.0).max().unwrap_or(0) + 1;
                 // (original, new id, end of the piece) — for re-hanging
                 let mut born: Vec<(ClipId, ClipId, Tick)> = Vec::new();
-                let mut clips = Vec::with_capacity(baked.len());
-                for mut c in baked {
-                    if let Some(origin) = slice_origin(c.id) {
+                baked.edit_if(
+                    |c| slice_origin(c.id).is_some(),
+                    |c| {
+                        let Some(origin) = slice_origin(c.id) else { return };
                         c.id = ClipId(next);
                         next += 1;
                         born.push((origin, c.id, c.start + c.duration));
-                    }
-                    clips.push(c);
-                }
+                    },
+                );
                 let ends: Vec<(ClipId, Tick)> =
                     p.clips.iter().map(|c| (c.id, c.start + c.duration)).collect();
-                p.clips = clips;
+                p.clips = baked;
                 if born.is_empty() {
                     return;
                 }
                 // a transition where the cut clip was OUTGOING moves to the
                 // piece that got the joint (the former END of the body)
-                for t in &mut p.transitions {
-                    let Some(a) = t.a else { continue };
-                    let Some(&(_, end)) = ends.iter().find(|(i, _)| *i == a) else { continue };
-                    if let Some(&(_, new, _)) = born.iter().find(|(o, _, e)| *o == a && *e == end) {
-                        t.a = Some(new);
-                    }
-                }
+                let moved = |t: &TransitionEvent| {
+                    let a = t.a?;
+                    let &(_, end) = ends.iter().find(|(i, _)| *i == a)?;
+                    born.iter().find(|(o, _, e)| *o == a && *e == end).map(|(_, new, _)| *new)
+                };
+                p.transitions.edit_if(|t| moved(t).is_some(), |t| t.a = moved(t));
                 // the pieces inherit the targeting of the OTHER morphers (D5 v1)
-                for m in &mut p.morphers {
-                    if let Some(ids) = m.targets.clip_ids_mut() {
-                        for (origin, new, _) in &born {
-                            if ids.contains(origin) {
-                                ids.push(*new);
+                p.morphers.edit_if(
+                    |m| born.iter().any(|(origin, ..)| m.targets.clip_ids().contains(origin)),
+                    |m| {
+                        if let Some(ids) = m.targets.clip_ids_mut() {
+                            for (origin, new, _) in &born {
+                                if ids.contains(origin) {
+                                    ids.push(*new);
+                                }
                             }
                         }
-                    }
-                }
+                    },
+                );
             }
             Command::AddArea(a) => p.areas.push(a),
             Command::RemoveArea { name } => {
@@ -3096,13 +3112,16 @@ impl TimelineModel {
                 if let Some(a) = p.areas.iter_mut().find(|a| a.name == from) {
                     a.name = to.clone();
                 }
-                for m in &mut p.morphers {
-                    if let MorphTargets::Areas { names } = &mut m.targets {
-                        for n in names.iter_mut().filter(|n| **n == from) {
-                            *n = to.clone();
+                p.morphers.edit_if(
+                    |m| matches!(&m.targets, MorphTargets::Areas { names } if names.contains(&from)),
+                    |m| {
+                        if let MorphTargets::Areas { names } = &mut m.targets {
+                            for n in names.iter_mut().filter(|n| **n == from) {
+                                *n = to.clone();
+                            }
                         }
-                    }
-                }
+                    },
+                );
             }
             Command::SetAreaRange { name, start, duration } => {
                 if let Some(a) = p.areas.iter_mut().find(|a| a.name == name) {
@@ -3123,7 +3142,7 @@ impl TimelineModel {
                 p.cameras.push(c);
             }
             Command::SetCamera(c) => {
-                if let Some(x) = p.cameras.iter_mut().find(|x| x.id == c.id) {
+                if let Some(x) = p.cameras.edit_where(|x| x.id == c.id) {
                     *x = c;
                 }
             }
@@ -3222,23 +3241,20 @@ impl TimelineModel {
         for s in &p.sequences {
             sets.entry(s.id).or_insert_with(|| s.published.iter().map(|x| x.id).collect());
         }
+        let stale = |c: &ClipEvent| match sets.get(&c.media) {
+            Some(ids) => c.overrides.iter().any(|o| !ids.contains(&o.pub_id)),
+            None => !c.overrides.is_empty(),
+        };
         let prune = |c: &mut ClipEvent| {
-            if c.overrides.is_empty() {
-                return;
-            }
             match sets.get(&c.media) {
                 Some(ids) => c.overrides.retain(|o| ids.contains(&o.pub_id)),
                 // the event moved to a file — there is nothing left to override
                 None => c.overrides.clear(),
             }
         };
-        for c in &mut p.clips {
-            prune(c);
-        }
+        p.clips.edit_if(stale, prune);
         for s in &mut p.sequences {
-            for c in &mut s.clips {
-                prune(c);
-            }
+            s.clips.edit_if(stale, prune);
         }
         removed
     }
@@ -3248,22 +3264,19 @@ impl TimelineModel {
     /// former END) moves to the last piece; the incoming joint (the start) stays with the left
     /// one — it kept the id.
     fn after_cut(p: &mut Project, id: ClipId, born: &[ClipId], last: ClipId) {
-        for m in &mut p.morphers {
-            if let Some(ids) = m.targets.clip_ids_mut()
-                && ids.contains(&id)
-            {
-                ids.extend_from_slice(born);
-            }
-        }
-        for t in &mut p.transitions {
-            if t.a == Some(id) {
-                t.a = Some(last);
-            }
-        }
+        p.morphers.edit_if(
+            |m| m.targets.clip_ids().contains(&id),
+            |m| {
+                if let Some(ids) = m.targets.clip_ids_mut() {
+                    ids.extend_from_slice(born);
+                }
+            },
+        );
+        p.transitions.edit_if(|t| t.a == Some(id), |t| t.a = Some(last));
     }
 
     fn clip_mut_on(p: &mut Project, id: ClipId) -> &mut ClipEvent {
-        p.clips.iter_mut().find(|c| c.id == id).unwrap()
+        p.clips.edit_where(|c| c.id == id).unwrap()
     }
 }
 
@@ -3273,7 +3286,7 @@ fn max_publish_cascade() -> usize {
     crate::MAX_NEST_DEPTH
 }
 
-fn reconcile_reel(clips: &[ClipEvent], transitions: &mut Vec<TransitionEvent>) {
+fn reconcile_reel(clips: &Events<ClipEvent>, transitions: &mut Events<TransitionEvent>) {
     // the ends by id (the first, as the scan found it): a scan per transition made every batch
     // quadratic in the reel's events (builder-cost-guard)
     let mut by_id: std::collections::HashMap<ClipId, &ClipEvent> = std::collections::HashMap::new();
@@ -3283,7 +3296,14 @@ fn reconcile_reel(clips: &[ClipEvent], transitions: &mut Vec<TransitionEvent>) {
         }
     }
     let lanes: std::cell::OnceCell<crate::LaneSpans> = std::cell::OnceCell::new();
-    transitions.retain_mut(|t| {
+    let written = |t: &TransitionEvent, swap: bool, in_offset: Tick, out_offset: Tick| {
+        (swap || (in_offset, out_offset) != (t.in_offset, t.out_offset)).then(|| {
+            let (a, b) = if swap { (t.b, t.a) } else { (t.a, t.b) };
+            TransitionEvent { a, b, in_offset, out_offset, ..t.clone() }
+        })
+    };
+    transitions.retain_as(|t| {
+        let (mut swap, mut in_offset, mut out_offset) = (false, t.in_offset, t.out_offset);
         let side = |id: Option<ClipId>| match id {
             // the empty side of a fade (R.25) is legal and stays empty
             None => Some(None),
@@ -3291,20 +3311,20 @@ fn reconcile_reel(clips: &[ClipEvent], transitions: &mut Vec<TransitionEvent>) {
             // are set explicitly, not left over from a deletion)
             Some(id) => by_id.get(&id).copied().map(Some),
         };
-        let (Some(mut a), Some(mut b)) = (side(t.a), side(t.b)) else { return false };
+        let (Some(mut a), Some(mut b)) = (side(t.a), side(t.b)) else { return None };
         if let (Some(ca), Some(cb)) = (a, b) {
             // canonicalization of roles (R.51, item 399): Split and moves could have changed
             // the order of the pair — “a” is always the earlier one. The directed view is
             // mirrored together with the roles; the death of the transition would be worse
             // (rule 20)
             if cb.start < ca.start {
-                std::mem::swap(&mut t.a, &mut t.b);
+                swap = true;
                 std::mem::swap(&mut a, &mut b);
             }
             let (ca, cb) = (a.unwrap(), b.unwrap());
             let (a_end, b_end) = (ca.start + ca.duration, cb.start + cb.duration);
             if ca.kind != cb.kind || ca.lane != cb.lane {
-                return false;
+                return None;
             }
             if a_end != cb.start {
                 // not joined: it lives only as an OVERLAPPED transition (R.51) —
@@ -3313,7 +3333,7 @@ fn reconcile_reel(clips: &[ClipEvent], transitions: &mut Vec<TransitionEvent>) {
                 // the transition dies, the batch does not fall — the precedent of a broken joint)
                 let stag = ca.start < cb.start && cb.start < a_end && a_end < b_end;
                 if !stag || a_end - cb.start < MIN_TRANSITION_DURATION {
-                    return false;
+                    return None;
                 }
                 // the lanes laid out once per batch, on the first overlapped pair (row 156)
                 let busy = lanes
@@ -3322,15 +3342,15 @@ fn reconcile_reel(clips: &[ClipEvent], transitions: &mut Vec<TransitionEvent>) {
                     .is_some();
                 // the offsets of an overlapped one are not clamped — they are dead weight and
                 // come back to life when the pair is joined again
-                return !busy;
+                return (!busy).then(|| written(t, swap, in_offset, out_offset));
             }
         }
         if let Some(a) = a {
-            t.in_offset = t.in_offset.min(a.duration);
+            in_offset = in_offset.min(a.duration);
         }
         if let Some(b) = b {
-            t.out_offset = t.out_offset.min(b.duration);
+            out_offset = out_offset.min(b.duration);
         }
-        t.in_offset + t.out_offset >= MIN_TRANSITION_DURATION
+        (in_offset + out_offset >= MIN_TRANSITION_DURATION).then(|| written(t, swap, in_offset, out_offset))
     });
 }

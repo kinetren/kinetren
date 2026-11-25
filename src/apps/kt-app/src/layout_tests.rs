@@ -2058,7 +2058,7 @@ fn t139_move_plan_crossfade_and_clamp() {
     // the behavior of R.24/R.26 lives in the mode WITHOUT layering (R.28)
     p.overlap_layers = false;
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips = vec![clip(1, 0, 0, 90_000), clip(2, 0, 200_000, 90_000), clip(3, 0, 400_000, 90_000)];
+    p.clips = vec![clip(1, 0, 0, 90_000), clip(2, 0, 200_000, 90_000), clip(3, 0, 400_000, 90_000)].into();
     p.validate().unwrap();
 
     // without collisions
@@ -2367,7 +2367,7 @@ fn t163_overlap_drag_changes_nothing_but_position() {
     h.step();
     let g = h.state().tl_geom.clone().expect("no timeline geometry");
     let y = g.lane_y(ClipKind::Video, 0, 0.5);
-    let before: Vec<ClipEvent> = h.state().model.project().clips.clone();
+    let before: Vec<ClipEvent> = h.state().model.project().clips.to_vec();
 
     // we overlap with a third clip onto the first (overlap 40,000 ticks)
     let from = g.tick_to_x(200_000 + 45_000);
@@ -4604,7 +4604,7 @@ fn t204_multi_drag_moves_the_whole_block() {
         fx_off: false,
         fx_in: Vec::new(),
     };
-    p.clips = vec![clip(1, 0), clip(2, 100_000), clip(3, 400_000)];
+    p.clips = vec![clip(1, 0), clip(2, 100_000), clip(3, 400_000)].into();
     p.overlap_layers = false; // layering-free mode: the stop is real
     let moving = [ClipId(1), ClipId(2)];
     // the block [0..50k]+[100k..150k] moves right toward an obstacle at 400k:

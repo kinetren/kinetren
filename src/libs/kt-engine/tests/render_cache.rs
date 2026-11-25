@@ -76,7 +76,7 @@ fn scene(file: &std::path::Path, text: &str, gain: f64) -> Project {
     a.r#gen = Some(title(text));
     let mut b = clip(2, 0, 2);
     b.fx = vec![FxInstance::geometry_at(0.01, 0.0, gain)];
-    p.clips = vec![a, b];
+    p.clips = vec![a, b].into();
     p.normalize();
     p.validate().expect("a title over a file is legal");
     p
@@ -369,7 +369,7 @@ fn player_by(root: &std::path::Path, opacity: f32, codec: std::sync::Arc<dyn kt_
     kt_plugins_builtin::install();
     let gpu = kt_gpu::test_engine()?;
     let mut p = demo_project(DemoSources::Synth);
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.opacity = opacity; // a picture no other test presents on the shared engine
     }
     let sources: Vec<(MediaId, Box<dyn MediaSource>)> =
@@ -674,7 +674,7 @@ fn t2985_the_bars_draw_what_the_disk_holds_for_this_state() {
     assert_eq!(b.render_cache().counts().1, 0, "the scan restored nothing: no device work");
     // an edit of the events: the disk's moments are of another state
     let mut p = (*b.project()).clone();
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.opacity = 0.72;
     }
     b.set_project(p);

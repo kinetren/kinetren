@@ -15,7 +15,7 @@ fn player(opacity: f32) -> Option<(Player, Vec<Tick>)> {
     kt_plugins_builtin::install();
     let gpu = kt_gpu::test_engine()?;
     let mut p = demo_project(DemoSources::Synth);
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.opacity = opacity; // a picture no other test presents on the shared engine
     }
     let sources: Vec<(kt_model::MediaId, Box<dyn MediaSource>)> = p

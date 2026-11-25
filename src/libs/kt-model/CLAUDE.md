@@ -745,3 +745,14 @@ what the model holds costs nothing. A new mutation path that writes the canon mu
   `slot_addr.rs`): published parameters and links address a slot by number. Last in the batch when the
   lists beside it were taken before the move, first when they are an earlier state's own (Cancel). A model
   function that removes a slot calls `slot_addr::remap` and `slot_gone`.
+
+## Events are shared cells (shared-events)
+
+- **An event is written only through its cell**: `events[i].x = …` (IndexMut), `edit(i)`, `edit_where`, `edit_if`
+  copy the one cell when another version holds it. There is no `iter_mut`: a loop over every event that writes two
+  copies two. `edit_if(test, f)` is for a rule that usually changes nothing: the test reads, only a hit writes.
+  `edit_all` is for loaders and builders of a whole list. Guards: t3367, t3369, t3375 (`tests/shared_events.rs`).
+- **A list made anew from an old one keeps its cells**: `push_shared`, `retain_as`, `partition`, and `adopt` after a
+  pass that rebuilt equal events (`simulate` after the bands unmerge). `collect()` of cloned values makes new cells:
+  the next build hashes every one.
+- The key of an event is `Shared::fp()` (`hash_debug` of the value, once per version), never `hash_debug(&*c)`.

@@ -197,8 +197,8 @@ pub struct PasteSkipped {
 }
 
 /// The length of the block by clips (the window in which regions and markers are caught).
-fn block_len(clips: &[ClipEvent]) -> Tick {
-    clips.iter().map(|c| c.start + c.duration).max().unwrap_or(Tick::ZERO)
+fn block_len<'a>(clips: impl IntoIterator<Item = &'a ClipEvent>) -> Tick {
+    clips.into_iter().map(|c| c.start + c.duration).max().unwrap_or(Tick::ZERO)
 }
 
 /// Morphers, regions and markers that fell into the block (R.35 item 4, verbatim: “When selecting
@@ -870,14 +870,14 @@ pub fn upgrade_legacy(p: &mut Project) -> UpgradeReport {
 
     // keyframes of slowed&reverb of the old kind — into the common mechanism (R.33):
     // the legacy project certainly carries them in its own domain
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         crate::project::migrate_legacy_slowed(c);
         crate::project::migrate_legacy_cammotion(c);
     }
 
     // morphers of the old kind — the former semantics (a patch on the whole target,
     // outside time): they do not become a layer by themselves (R.35)
-    for m in &mut p.morphers {
+    for m in p.morphers.edit_all() {
         crate::project::migrate_legacy_morpher(m);
     }
 
@@ -902,12 +902,11 @@ pub fn upgrade_legacy(p: &mut Project) -> UpgradeReport {
             (a0.start + MIN_CLIP_DURATION).0,
             (b0.start + b0.duration - MIN_CLIP_DURATION).0,
         ));
-        for c in p.clips.iter_mut() {
-            if c.id == a_id {
-                raw_trim_end(c, joint);
-            } else if c.id == b_id {
-                raw_trim_start(c, joint);
-            }
+        if let Some(c) = p.clips.edit_where(|c| c.id == a_id) {
+            raw_trim_end(c, joint);
+        }
+        if let Some(c) = p.clips.edit_where(|c| c.id == b_id) {
+            raw_trim_start(c, joint);
         }
         let id = p.transitions.iter().map(|t| t.id.0).max().unwrap_or(0) + 1;
         p.transitions.push(TransitionEvent {
@@ -932,7 +931,7 @@ pub fn upgrade_legacy(p: &mut Project) -> UpgradeReport {
         // the track counter is bumped AT ONCE: otherwise the next mover counts
         // the added track as nonexistent and flies onto it too (an endless loop)
         p.ensure_tracks(LaneKind::Audio, lane + 1);
-        if let Some(c) = p.clips.iter_mut().find(|c| c.id == mover) {
+        if let Some(c) = p.clips.edit_where(|c| c.id == mover) {
             c.lane = lane;
         }
         report.audio_moved += 1;
@@ -943,12 +942,8 @@ pub fn upgrade_legacy(p: &mut Project) -> UpgradeReport {
     //    is kept byte for byte
     while let Some(mover) = find_overlap_mover(p, ClipKind::Video) {
         let keeper_lane = p.clips.iter().find(|c| c.id == mover).map(|c| c.lane).unwrap_or(0);
-        for c in p.clips.iter_mut() {
-            if c.kind == ClipKind::Video && c.lane > keeper_lane {
-                c.lane += 1;
-            }
-        }
-        if let Some(c) = p.clips.iter_mut().find(|c| c.id == mover) {
+        p.clips.edit_if(|c| c.kind == ClipKind::Video && c.lane > keeper_lane, |c| c.lane += 1);
+        if let Some(c) = p.clips.edit_where(|c| c.id == mover) {
             c.lane = keeper_lane + 1;
         }
         report.video_moved += 1;
@@ -1344,8 +1339,8 @@ pub fn collapse_into_sequence(
     // STAY IN THE ROOT: this is navigation through the project, the person placed them there, and
     // dragging them inside would mean “cutting off the very thing” (rule 20).
     let mut content = Sequence::new(seq_id, name);
-    content.clips = block.clips.clone();
-    content.transitions = block.transitions.clone();
+    content.clips = block.clips.clone().into();
+    content.transitions = block.transitions.clone().into();
     // A layer by REGION or MARKER does not move inside: `validate_reel` forbids such
     // inside a reel (`MorphRefInsideSequence`), and a dragged
     // layer would bring down the WHOLE batch — folding the selection under a reference layer
@@ -1354,7 +1349,7 @@ pub fn collapse_into_sequence(
         matches!(m.targets, MorphTargets::Areas { .. } | MorphTargets::Marks { .. })
     };
     content.morphers = block.morphers.iter().filter(|m| !refs_stay(m)).cloned().collect();
-    content.cameras = block.cameras.clone();
+    content.cameras = block.cameras.clone().into();
     // The TRACKS of the reel — those root tracks that the content needs, IN THE ORDER
     // OF THE ROWS of the root (R.55, C3; R.62 — objects). Without the order the reel’s
     // morph rows would go last, and the layer “everything below” would drift inside
@@ -1518,8 +1513,8 @@ pub fn collapse_into_sequence(
     (cmds, report)
 }
 
-fn lanes_needed(clips: &[ClipEvent], k: ClipKind) -> u32 {
-    clips.iter().filter(|c| c.kind == k).map(|c| c.lane + 1).max().unwrap_or(1)
+fn lanes_needed<'a>(clips: impl IntoIterator<Item = &'a ClipEvent>, k: ClipKind) -> u32 {
+    clips.into_iter().filter(|c| c.kind == k).map(|c| c.lane + 1).max().unwrap_or(1)
 }
 
 /// What the unfolding did beyond moving the events.
@@ -1688,19 +1683,19 @@ pub fn make_independent(p: &Project, id: ClipId, name: &str, n: NestIds<'_>) -> 
     // document, otherwise the `Retained` maps in kt-otio would silently exchange material between
     // reels.
     let mut map: std::collections::HashMap<ClipId, ClipId> = std::collections::HashMap::new();
-    for c in &mut copy.clips {
+    for c in copy.clips.edit_all() {
         let fresh = ClipId(*n.clip);
         *n.clip += 1;
         map.insert(c.id, fresh);
         c.id = fresh;
     }
-    for t in &mut copy.transitions {
+    for t in copy.transitions.edit_all() {
         t.id = TransitionId(*n.transition);
         *n.transition += 1;
         t.a = t.a.map(|x| map[&x]);
         t.b = t.b.map(|x| map[&x]);
     }
-    for m in &mut copy.morphers {
+    for m in copy.morphers.edit_all() {
         m.id = MorphId(*n.morph);
         *n.morph += 1;
         if let MorphTargets::Clips { ids } = &mut m.targets {

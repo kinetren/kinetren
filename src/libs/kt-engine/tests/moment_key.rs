@@ -132,9 +132,9 @@ fn t4108_one_key_before_during_and_after_the_decode() {
     moshed.fx = vec![mosh];
     let mut inner = clip(10, 0, 1);
     inner.source_in = Tick(30_000);
-    p.clips = vec![clip(1, 0, 1), moshed, titled];
+    p.clips = vec![clip(1, 0, 1), moshed, titled].into();
     let mut reel = Sequence::new(MediaId(77), "reel".to_string());
-    reel.clips = vec![inner];
+    reel.clips = vec![inner].into();
     p.sequences.push(reel);
     let mut nested = clip(4, 3, 77);
     nested.opacity = 0.5;
@@ -176,7 +176,7 @@ fn t4108_one_key_before_during_and_after_the_decode() {
     let (a, b) = (kt_cache::BurstCache::new(Default::default()), kt_cache::BurstCache::new(Default::default()));
     let mut one = project();
     one.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    one.clips = vec![clip(1, 0, 1)];
+    one.clips = vec![clip(1, 0, 1)].into();
     one.normalize();
     let mut srcs = sources(&one);
     let video = VideoRenderer::new(&one);
@@ -201,7 +201,7 @@ fn t4109_an_old_picture_is_never_kept_under_new_values() {
         let mut c = clip(1, 0, 1);
         c.r#gen = Some(title(text));
         c.opacity = 0.77;
-        p.clips = vec![c];
+        p.clips = vec![c].into();
         p.normalize();
         p
     };
@@ -319,7 +319,7 @@ fn t4116_a_relinked_file_starts_a_new_history() {
         let mut a = clip(1, 0, 1);
         a.duration = Tick(30_000);
         a.opacity = 1.0;
-        p.clips = vec![a, b];
+        p.clips = vec![a, b].into();
         if second {
             let mut c = clip(3, 1, 3);
             c.opacity = 1.0;
@@ -371,7 +371,7 @@ fn t4116_a_relinked_file_starts_a_new_history() {
 fn loop_player(opacity: f32) -> Option<(Player, Project, Vec<Tick>)> {
     let exec = gpu()?;
     let mut p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Synth);
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.opacity = opacity;
     }
     let srcs = sources(&p);
@@ -488,14 +488,14 @@ fn t4113_an_edit_elsewhere_asks_no_decode_an_edit_here_asks_its_own() {
     // an event wholly outside the loop
     let (a, b) = (moments[0], moments[39]);
     let mut q = p.clone();
-    let far = q.clips.iter_mut().find(|c| c.kind == ClipKind::Video && (c.start > b || c.start + c.duration <= a)).expect("scene guard: an event outside the loop");
+    let far = q.clips.edit_where(|c| c.kind == ClipKind::Video && (c.start > b || c.start + c.duration <= a)).expect("scene guard: an event outside the loop");
     far.opacity = 0.11;
     player.set_project(q.clone());
     wait("the moments were never confirmed", || kept(&player, &moments) == moments.len() && !player.final_video_runs().1);
     assert_eq!(decodes(), d0, "an edit elsewhere decoded the loop's sources");
 
     // an event of the loop
-    let here = q.clips.iter_mut().find(|c| c.kind == ClipKind::Video && c.start <= a && c.start + c.duration > a).expect("scene guard: an event in the loop");
+    let here = q.clips.edit_where(|c| c.kind == ClipKind::Video && c.start <= a && c.start + c.duration > a).expect("scene guard: an event in the loop");
     here.opacity = 0.23;
     player.set_project(q);
     wait("the edited moment never came", || matches!(player.present_preview(a, SHOW), Some((_, true))));
