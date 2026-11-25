@@ -477,6 +477,8 @@ pub struct KtApp {
     /// Lock on the project file (item 352). `None` — the project is unnamed or
     /// busy with another copy: then `lock_holder` carries its process number.
     pub project_lock: Option<crate::project_lock::ProjectLock>,
+    /// Disk calls on their way (`disk.rs`).
+    pub(crate) disk_asks: Vec<crate::disk::DiskAsk>,
     /// Process number of the holder, if the project is busy not by us.
     pub lock_holder: Option<Option<u32>>,
     /// The question “the project is busy — save anyway?” is asked ONCE per
@@ -742,6 +744,9 @@ pub struct KtApp {
     pub last_compose_retry: std::time::Instant,
     /// The ask on its way to the preview's thread: its number and (tick, size, content, project).
     pub preview_asked: Option<(u64, PreviewAsk)>,
+    /// The picture drawn in this frame is the one this frame asks for: its moment, size and state, whole
+    /// (the dump's `compose.current`: a scenario reads no pixel of the picture before it).
+    pub(crate) preview_current: bool,
     /// How long a frame waits for its composite, so that a fast one shows in this very frame.
     /// A bound and nothing more: past it the frame goes on with the old picture.
     pub compose_grace: std::time::Duration,
@@ -809,6 +814,8 @@ pub struct KtApp {
     /// The start, the Guide and the tour (welcome-window-and-tour): the state that lives
     /// BETWEEN projects. `replace_with` carries it across the in-place rebuild of File → New/Open.
     pub start: crate::welcome::Start,
+    /// Files that came back under a media with no edit of the model (`scene_rev`).
+    media_swaps: u64,
     /// The persistent cache of the preview on the interface's side.
     pub(crate) copies_ui: crate::copies_ui::CopiesUi,
 }
@@ -1111,6 +1118,7 @@ impl KtApp {
             saved_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             recovery_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             project_lock: None,
+            disk_asks: Vec::new(),
             lock_holder: None,
             lock_override: false,
             ask: None,
@@ -1220,6 +1228,7 @@ impl KtApp {
             preview_catching_up: 0,
             last_compose_retry: std::time::Instant::now(),
             preview_asked: None,
+            preview_current: false,
             compose_grace: COMPOSE_GRACE,
             compose_retry_epoch: 0,
             compose_retry_gap: COMPOSE_RETRY_MIN,
@@ -1240,6 +1249,7 @@ impl KtApp {
             complete_composites: 0,
             reel_hash_cache: (None, Arc::new(HashMap::new())),
             start: Default::default(),
+            media_swaps: 0,
             copies_ui: Default::default(),
         };
         // failure to open a file at startup is an ERROR, not a line for five
@@ -1461,6 +1471,7 @@ impl KtApp {
             saved_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             recovery_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             project_lock: None,
+            disk_asks: Vec::new(),
             lock_holder: None,
             lock_override: false,
             ask: None,
@@ -1570,6 +1581,7 @@ impl KtApp {
             preview_catching_up: 0,
             last_compose_retry: std::time::Instant::now(),
             preview_asked: None,
+            preview_current: false,
             compose_grace: COMPOSE_GRACE,
             compose_retry_epoch: 0,
             compose_retry_gap: COMPOSE_RETRY_MIN,
@@ -1590,6 +1602,7 @@ impl KtApp {
             complete_composites: 0,
             reel_hash_cache: (None, Arc::new(HashMap::new())),
             start: Default::default(),
+            media_swaps: 0,
             copies_ui: Default::default(),
         };
         // loop region of a loaded project — into the player at once (previously
@@ -2229,6 +2242,7 @@ impl KtApp {
         self.take_camera();
         self.take_saved(std::time::Duration::ZERO);
         self.take_media(std::time::Duration::ZERO);
+        self.take_disk(std::time::Duration::ZERO);
         self.take_opening(std::time::Duration::ZERO);
         if let Some((snap_rev, rx)) = &self.autosave_rx
             && let Ok(res) = rx.try_recv()
@@ -3344,7 +3358,14 @@ impl KtApp {
     /// revision and the place being edited.
     pub(crate) fn scene_rev(&self) -> u64 {
         let place = self.model.editing().map_or(0, |m| m.0.wrapping_add(1));
-        self.model.revision().wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ place
+        (self.model.revision().wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ place).wrapping_add(self.media_swaps.rotate_left(17))
+    }
+
+    /// A media's file came back with no edit: the effect cells' scene is another one, and its sources
+    /// are opened again.
+    fn media_swapped(&mut self) {
+        self.media_swaps += 1;
+        self.fx_thumbs.forget_scene();
     }
 
     /// The cache folder of the current project: beside it, an untitled one's under the user's data
@@ -6340,6 +6361,7 @@ impl KtApp {
     pub(crate) fn replace_with(&mut self, mut app: KtApp) {
         self.queue_poster();
         std::mem::swap(&mut app.start, &mut self.start);
+        app.disk_asks.append(&mut self.disk_asks);
         // the switch came with the store: the load above had none yet
         if !cfg!(test) && app.cache_mode() != Default::default() {
             app.set_persistent_cache();
@@ -7236,6 +7258,15 @@ impl KtApp {
                         index.push((id, path));
                         self.note(crate::tf!(k::msg::MEDIA_ONLINE, label));
                     }
+                    // what an audio-reactive generator hears of it, and the effect cells that show it
+                    // (found-defects 976, 977)
+                    for (id, _) in &index {
+                        if let Some(m) = self.model.doc().media.iter().find(|m| m.id == *id) {
+                            crate::listen::service().forget(&m.path);
+                        }
+                    }
+                    self.ask_listened();
+                    self.media_swapped();
                     self.index.enqueue(self.cache_folder(), index);
                 }
                 _ => {}
@@ -7703,6 +7734,7 @@ impl KtApp {
             let old = std::mem::replace(&mut self.preview_buf, rgba);
             self.player.give_back_preview_buffer(old);
         }
+        self.preview_current = self.preview_asked.is_none() && self.preview_key == Some((key_now.0, key_now.1, true));
         if complete {
             self.incomplete_since = None;
         } else {
@@ -11634,6 +11666,12 @@ impl eframe::App for KtApp {
             let ended = rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok();
             record("autosave", since, ended);
         }
+        // what a gesture asked of the disk just before (an export) is waited for, within a bound
+        if !self.disk_asks.is_empty() {
+            let since = std::time::Instant::now();
+            self.take_disk(CLOSE_RECOVERY_WAIT);
+            record("disk", since, self.disk_asks.is_empty());
+        }
         // a Ctrl+S still writing finishes first: its outcome decides the asterisk below. What
         // waited for it (an open, a lesson) has no window to happen in any more
         self.after_save = None;
@@ -11734,7 +11772,15 @@ impl eframe::App for KtApp {
         crate::journal::flush(std::time::Duration::from_secs(1));
         // what the close did is in the file before the drops join threads (a clean exit flushed
         // nothing, and the owner's trace ended a second before his close)
-        kt_time::trace::flush();
+        note_trace_flush();
+    }
+}
+
+/// The trace's tail is in its file, or the journal says it is not (found-defects 918).
+fn note_trace_flush() {
+    if !kt_time::trace::flush() {
+        crate::journal::log("TRACE", "the last records are not written: the disk did not take them in time");
+        crate::journal::flush(std::time::Duration::from_millis(300));
     }
 }
 
@@ -11955,7 +12001,7 @@ pub fn run() -> eframe::Result {
     // the app and its threads are dropped (each join bounded): the drops' records reach the file
     // before the C exit hooks run (close-while-busy)
     kt_time::shutdown::mark(kt_time::trace::shutdown::RETURNED, "eframe");
-    kt_time::trace::flush();
+    note_trace_flush();
     // a window that never opened says why in the journal, and nothing else flushes it
     crate::journal::flush(std::time::Duration::from_secs(1));
     ran
@@ -12234,10 +12280,15 @@ impl KtApp {
     /// The export body by path — for the menu item and for the live scenario.
     pub(crate) fn export_otio_to(&mut self, dst: &Path) {
         let out = kt_otio::save_project(&self.model.document(), &self.retained, dst.parent());
-        match write_project_atomic(dst, &out) {
-            Ok(()) => self.note(crate::tf!(k::msg::EXPORTED, dst.display().to_string())),
-            Err(e) => self.warn(crate::tf!(k::msg::SAVE_FAILED, e)),
-        }
+        // two fsyncs: off the UI thread, the notice when it is done (found-defects 840)
+        let dst = dst.to_path_buf();
+        self.disk(
+            move || write_project_atomic(&dst, &out).map(|()| dst.display().to_string()),
+            |app, done| match done {
+                Ok(p) => app.note(crate::tf!(k::msg::EXPORTED, p)),
+                Err(e) => app.warn(crate::tf!(k::msg::SAVE_FAILED, e)),
+            },
+        );
     }
 
 }
