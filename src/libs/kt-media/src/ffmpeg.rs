@@ -504,9 +504,9 @@ impl FfmpegSource {
             i = j;
         }
         // a fault, or room that came
-        if self.live.is_some() {
-            let by = self.video_decode();
-            self.live.as_mut().expect("just seen").now(by);
+        let by = self.live.as_ref().map(|_| self.video_decode());
+        if let (Some(live), Some(by)) = (&mut self.live, by) {
+            live.now(by);
         }
         Ok(())
     }
