@@ -11758,9 +11758,10 @@ impl eframe::App for KtApp {
             let ended = rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok();
             record("autosave", since, ended);
         }
-        // what the person asked to be written just before (an export) is waited for, within a bound;
-        // a question has no window to answer in any more
-        self.close_disk();
+        // one moment for all that is still on its way: the lanes run beside each other, so the waits do too
+        // (a dead share behind an export is not added to a save's bound)
+        let until = std::time::Instant::now() + CLOSE_RECOVERY_WAIT;
+        let left = || until.saturating_duration_since(std::time::Instant::now());
         // a Ctrl+S still writing finishes first: its outcome decides the asterisk below. What
         // waited for it (an open, a lesson) has no window to happen in any more
         self.after_save = None;
@@ -11768,20 +11769,23 @@ impl eframe::App for KtApp {
         // another copy holds is not written over, there is nobody to ask
         if self.save_after_lock {
             let since = std::time::Instant::now();
-            self.take_lock(LOCK_WAIT);
+            self.take_lock(LOCK_WAIT.min(left()));
             if self.save_after_lock {
                 self.waive_lock();
             }
             record("lock", since, self.lock_ask.is_none());
-            if self.saving.is_none() {
+            if self.lock_holder.is_some() && !self.lock_override {
                 crate::journal::log("WARN", "the project was not saved: another copy holds it");
             }
         }
         if self.saving.is_some() {
             let since = std::time::Instant::now();
-            self.take_saved(std::time::Duration::from_secs(30));
+            self.take_saved(left());
             record("save", since, self.saving.is_none());
         }
+        // what the person asked to be written (an export, the recovery file the save above made stale); a
+        // question has no window to answer in any more
+        self.close_disk(until);
         // R.49 item 351: exit is NOT the moment to silently rewrite the user's project.
         // Unsaved work goes to the recovery file; saved work carries its own recovery file
         // away with it, so that the next start does not offer
@@ -11819,7 +11823,8 @@ impl eframe::App for KtApp {
         // still did not land is in the journal (found-defects 1002)
         if crate::later::kept_waiting() {
             let since = std::time::Instant::now();
-            let ended = crate::later::flush_kept(CLOSE_RECOVERY_WAIT);
+            // it was on its way beside the rest
+            let ended = crate::later::flush_kept(left().max(CLOSE_WAIT));
             record("presets", since, ended);
         }
         for e in crate::later::failures() {

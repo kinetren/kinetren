@@ -45,4 +45,15 @@ Why: found-defects 911, 1002; the owner, 2026-11-07 — "No interface action wai
 #### Scenario: What the person saved is tried again at the close
 - **WHEN** a kept write fails and another waits on a standing disk at the close; an unreadable file's first write fails before it was moved aside
 - **THEN** the first is written again and named when it fails again, the second is named when the bound runs out; the next write moves the unreadable file aside
-- **TEST** t3728, t3741 (`src/apps/kt-app/src/later.rs`)
+- **TEST** t3728, t3741, t3743 (`src/apps/kt-app/src/later.rs`)
+
+#### Scenario: A render starts once and from its window
+- **WHEN** Render is pressed twice while the disk has not said whether the chosen file is there, and the settings are cancelled; then Render is pressed again with the disk answering
+- **THEN** one question was asked and said; the answer of the cancelled window starts nothing; the second press starts one render, and the file it makes is not asked about
+- **PATH** File → Render… → Render → a file on a disk that stands → "Looking whether the file is there…" → Cancel → the disk answers → nothing starts
+- **TEST** t3744 (`src/apps/kt-app/src/disk_tests.rs`)
+
+#### Scenario: A save at the close takes its recovery away
+- **WHEN** a save is writing as the program closes and the disk lane holds the removal of the recovery file it made stale
+- **THEN** the project is saved and its recovery file is gone before the close ends
+- **TEST** t3745 (`src/apps/kt-app/src/disk_tests.rs`)

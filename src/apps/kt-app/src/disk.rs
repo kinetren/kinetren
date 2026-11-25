@@ -152,14 +152,14 @@ impl KtApp {
         self.disk_asks = left;
     }
 
-    /// The close: what the person asked to be written, within the bound; a question is dropped.
-    pub(crate) fn close_disk(&mut self) {
+    /// The close: what the person asked to be written, until the close's moment; a question is dropped.
+    pub(crate) fn close_disk(&mut self, until: std::time::Instant) {
         self.disk_asks.retain(|a| a.whose == Whose::Write);
         if self.disk_asks.is_empty() {
             return;
         }
         let since = std::time::Instant::now();
-        self.take_disk(crate::app::CLOSE_RECOVERY_WAIT);
+        self.take_disk(until.saturating_duration_since(since));
         kt_time::shutdown::record("disk", since, self.disk_asks.is_empty());
     }
 

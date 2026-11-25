@@ -70,7 +70,10 @@ impl Later {
                     match done {
                         Ok(()) => {
                             st.aside.remove(&path);
+                            st.lost.retain(|l| l.0 != path);
                         }
+                        // a newer text of the file stands in the queue: this one is nobody's any more
+                        Err(_) if how.told && st.queue.iter().any(|q| q.0 == path) => {}
                         Err(e) if how.told => {
                             st.failed.push(format!("{}: {e}", path.display()));
                             st.lost.push((path, text, how));
@@ -292,6 +295,39 @@ mod tests {
         *disk.0.lock().unwrap() = true;
         disk.1.notify_all();
         assert!(l.flush(kt_time::TEST_WAIT));
+    }
+
+    /// Test 3743 (review of ui-disk-calls): a write that failed after a newer text of its file was asked is
+    /// nobody's: nothing is said of it, the close does not write it over the newer one.
+    #[test]
+    fn t3743_a_failed_write_is_not_tried_over_a_newer_text() {
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let wrote = Arc::new(Mutex::new(Vec::<String>::new()));
+        let l = {
+            let (gate, wrote) = (gate.clone(), wrote.clone());
+            Later::start(Box::new(move |_, t, _| {
+                let mut free = gate.0.lock().unwrap();
+                while !*free {
+                    free = gate.1.wait(free).unwrap();
+                }
+                wrote.lock().unwrap().push(t.to_string());
+                if t == "A" { Err(std::io::Error::other("full")) } else { Ok(()) }
+            }))
+        };
+        let p = Path::new("p.json");
+        l.push(p, "A".into(), How::KEPT);
+        let deadline = kt_time::test_deadline();
+        while l.st.lock().unwrap().at.is_none() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        l.push(p, "B".into(), How::KEPT);
+        *gate.0.lock().unwrap() = true;
+        gate.1.notify_all();
+        assert!(l.flush(kt_time::TEST_WAIT));
+        assert!(!l.kept_waiting() && l.failures().is_empty(), "a file that is saved is said not to be");
+        assert!(l.flush_kept(kt_time::TEST_WAIT));
+        assert_eq!(wrote.lock().unwrap().last().map(String::as_str), Some("B"), "the older text was written over the newer");
     }
 
     /// Test 3741 (review of ui-disk-calls): an unreadable file is moved aside by the first write that gets to

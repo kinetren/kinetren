@@ -448,7 +448,7 @@ fn t3739_an_answer_lands_where_it_was_asked() {
     let _dead = Held::on(crate::disk::ask_lane());
     h.state_mut().disk_project(|| (), |a, ()| a.note("a render started in the close"));
     h.state_mut().disk_write(|| (), |a, ()| a.note("written at the close"));
-    h.state_mut().close_disk();
+    h.state_mut().close_disk(kt_time::test_deadline());
     assert!(h.state().disk_asks.is_empty(), "the close keeps a question");
     assert!(said(&h, "written at the close") && !said(&h, "a render started in the close"));
     crate::app::set_media_grace(None);
@@ -479,6 +479,81 @@ fn t3740_a_late_removal_takes_no_newer_recovery() {
         crate::layout_tests::step_until(&mut h, "the removal", |a| a.disk_asks.is_empty());
         assert_eq!(file.exists(), newer, "the removal of {file:?}");
     }
+    crate::app::set_media_grace(None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// t3744 (review of ui-disk-calls): "is there such a file" belongs to the press that asked it. Pressed twice
+/// it is one question, and starts one render; the settings cancelled meanwhile, it starts nothing.
+#[test]
+fn t3744_a_render_starts_once_and_only_from_its_window() {
+    crate::alone::own_process!();
+    let dir = std::env::temp_dir().join(format!("kt-t3744-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = harness_lang_dt(Lang::En, Some(0.02));
+    h.step();
+    crate::app::set_media_grace(Some(Duration::ZERO));
+    h.state_mut().start_render();
+    h.state_mut().render_setup.test_pick = Some(dir.join("out.mp4"));
+    crate::layout_tests::step_until(&mut h, "the window's own question", |a| a.disk_asks.is_empty());
+
+    let held = Held::on(crate::disk::ask_lane());
+    h.state_mut().launch_render();
+    h.state_mut().launch_render();
+    assert_eq!(h.state().disk_asks.len(), 1, "two presses are two questions");
+    let waits = h.state().notices.iter().filter(|n| n.text == tr(k::render::LOOKING_AT_FILE)).count();
+    assert!(waits > 0 && h.state().render_job.is_none(), "nothing says what the press waits for");
+    // Cancel, as the button does it
+    (h.state_mut().render_setup.open, h.state_mut().render_setup.opened) = (false, h.state().render_setup.opened + 1);
+    drop(held);
+    crate::layout_tests::step_until(&mut h, "the answer", |a| a.disk_asks.is_empty());
+    assert!(h.state().render_job.is_none(), "a render started from a window that was closed");
+
+    h.state_mut().start_render();
+    crate::layout_tests::step_until(&mut h, "the window's own question", |a| a.disk_asks.is_empty());
+    h.state_mut().launch_render();
+    crate::layout_tests::step_until(&mut h, "the render", |a| a.render_job.is_some());
+    assert!(h.state().ask.is_none(), "the file the render makes is asked about");
+    crate::app::set_media_grace(None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// t3745 (review of ui-disk-calls): a save still writing as the program closes takes its recovery file
+/// away before the close ends, or the next start offers to restore what is saved; the close waits for
+/// everything on its way until one moment, not for each in turn; another copy's project is not called unsaved
+/// when it was saved.
+#[test]
+fn t3745_a_save_at_the_close_takes_its_recovery_away() {
+    crate::alone::own_process!();
+    let dir = std::env::temp_dir().join(format!("kt-t3745-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = harness_lang_dt(Lang::En, Some(0.02));
+    h.step();
+    crate::app::set_media_grace(Some(Duration::ZERO));
+    let (kt, recovery) = (dir.join("a.kt"), dir.join("recovery.kt"));
+    std::fs::write(&recovery, "stale").unwrap();
+    {
+        let app = h.state_mut();
+        app.project_path = Some(kt.clone());
+        app.claim_project_later(&kt);
+    }
+    crate::layout_tests::step_until(&mut h, "the lock", |a| a.project_lock.is_some());
+    let app = h.state_mut();
+    app.recovery_written = Some(recovery.clone());
+    app.dirty_content = true;
+    // the save waits on its lane, the removal it asks for on the disk's
+    let held = Held::on(crate::disk::lane());
+    app.save();
+    let freed = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        drop(held);
+    });
+    eframe::App::on_exit(h.state_mut());
+    freed.join().unwrap();
+    assert!(kt.exists(), "the save did not land");
+    assert!(!recovery.exists(), "the recovery of a saved project outlived the close");
     crate::app::set_media_grace(None);
     let _ = std::fs::remove_dir_all(&dir);
 }

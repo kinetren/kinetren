@@ -6,14 +6,17 @@ recovery list) is dropped with the project and at the close — landed later, it
 or started a render in a closing program; the PROGRAM's goes on over another project; a WRITE (an export, the flight log, a
 removal, Locate…) goes on and the close waits for it, one bound for all, questions dropped. Three lanes of class `Answer`: the
 program's own files, the person's paths that are only asked about (a share that stands holds its own questions alone), what
-the person writes. A click that waits for such an answer says so ("Looking whether the file is there…").
+the person writes. A click that waits for such an answer says so ("Looking whether the file is there…"), asks once, and its answer belongs to
+the window as it was pressed: the settings closed meanwhile, it starts no render.
 
 **D2. A write the person made goes through `later` and says when it did not land** (`later::save`, `failures`): the row
 stands in the window at once, "Not saved: …" comes if it did not. Row 911 asked for a lane with an answer; this is one, and
 the newest text of a file still wins over one waiting.
 
-At a close the person's own is waited for as a Ctrl+S (30 s), what did not land is tried once more, and what is left is in
-the journal. An unreadable file is moved aside by the write that lands, not by the first one asked.
+At a close the person's own is waited for as a Ctrl+S, what did not land is tried once more, and what is left is in the
+journal; a failed write with a newer text of its file behind it is nobody's. The close has ONE moment (30 s) for the lock, the
+save, the writes and the presets, which run beside each other: a dead share is not added to a save's bound. The writes are
+waited for after the save, for the removal of the recovery it made stale is one of them. An unreadable file is moved aside by the write that lands, not by the first one asked.
 
 **D3. The lock.** A Save As decides by the lock whose file it is (R.49), so it cannot write before the answer. It waits
 beside the window, says "Saving when the project's lock answers…", and is a save in flight: another project and a close wait
