@@ -755,4 +755,8 @@ what the model holds costs nothing. A new mutation path that writes the canon mu
 - **A list made anew from an old one keeps its cells**: `push_shared`, `retain_as`, `partition`, and `adopt` after a
   pass that rebuilt equal events (`simulate` after the bands unmerge). `collect()` of cloned values makes new cells:
   the next build hashes every one.
+- `adopt` matches by id; a sync rule over a link group asks the shared cell first and edits only a partner that
+  follows (t3275).
+- **A formula on a carrier with its own time** (a transition, a camera, a layer) is laid out by `links::resolve_layers`;
+  a layer's only over the piece it lands on (`resolve_layer_over`, t3273, t3276): block × events otherwise.
 - The key of an event is `Shared::fp()` (`hash_debug` of the value, once per version), never `hash_debug(&*c)`.

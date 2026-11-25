@@ -80,6 +80,6 @@
 - [x] 6.1 the "after" numbers of 1.1 into design D5 (release); found-defects 192 and 641 point here
 - [x] 6.2 the idle check on the heavy showcase (pause, the mouse over a static place, an effects window
       open): unchanged at rest; a drag on the ×10 showcase measured in the trace (`kt-cli trace during`)
-- [ ] 6.3 `src/libs/kt-model/CLAUDE.md`: "an event is written only through `edit()`; `iter_mut` on an event
+- [x] 6.3 `src/libs/kt-model/CLAUDE.md`: "an event is written only through `edit()`; `iter_mut` on an event
       vector copies every shared cell"; kt-engine `CLAUDE.md`: event keys are `fp()`; the report's
       "Найдено, не исправлено"; target-prune
