@@ -1028,7 +1028,11 @@ impl Player {
                 // first plan rebuild. The list is computed by the same
                 // `gen_sources` that raises the sources.
                 drop(p);
-                self.media.update_gen_at(addr, state, stale.clone());
+                // a curve with a formula or a link is resolved by the resync: its keys alone would show the
+                // picture without it until then (found-defects 838)
+                if !state.auto.iter().any(kt_model::ParamCurve::needs_resolve) {
+                    self.media.update_gen_at(addr, state, stale.clone());
+                }
                 // the OTHER addresses (an instance with overrides, a morpher's pieces) are the
                 // builder thread's to find: a whole `gen_sources` here resolved every reel on the UI
                 // thread per keystroke (frame-work-by-edit, found-defects 190)

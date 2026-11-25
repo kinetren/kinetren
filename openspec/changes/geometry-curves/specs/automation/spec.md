@@ -42,3 +42,21 @@ Why: found-defects 838, the leader's half — the form draws the node's curves b
 - **WHEN** the link menu opens on a project with a video event
 - **THEN** it lists the Geometry rows by addresses the model reads, and the one picked leads the row
 - **TEST** t3268 (`src/apps/kt-app/src/layout_tests.rs`)
+
+### Requirement: A formula plays wherever its field stands
+A formula over the keys SHALL play on every curve whose window offers the field: an event's lists, a transition's
+(over its window), a camera's (over its event), a morpher layer's (over its block), with `t` in seconds from that
+start and `k` the keys. A value edit of a generator whose curve has a formula or a link SHALL NOT show the keys alone.
+
+Why: found-defects 838's class — the one curve widget draws the field in six windows, and the render read three.
+
+#### Scenario: A formula on a transition, a camera and a layer
+- **PATH** Double click a crossfade → Transition properties → pick a kind with a number → "+ curve" → type `k + t` in the formula field → the picture follows it through the transition; the same in the camera's window and in a morpher layer's
+- **WHEN** their curves hold a formula over the keys
+- **THEN** the reel the engine reads holds the formula's values, and a reel without one lends its lists as they are
+- **TEST** t3273 (`src/libs/kt-model/tests/links.rs`)
+
+#### Scenario: A value edit under a formula
+- **WHEN** a solid's colour is edited while a formula leads its red
+- **THEN** no picture with the red of the keys is shown
+- **TEST** t3274 (`src/libs/kt-engine/tests/gen_event.rs`)

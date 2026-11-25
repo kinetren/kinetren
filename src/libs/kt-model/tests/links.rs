@@ -648,3 +648,81 @@ fn t3259_what_moves_an_events_curves_moves_all_of_them() {
     let keys: Vec<i64> = eff[0].curves().map(|x| x.keys[0].t.0).collect();
     assert_eq!(keys, [2 * SEC; 3], "a layer's other source");
 }
+
+/// Test t3273 (found-defects 838, the carriers with a time of their own; capability `automation`): the formula
+/// field stands in the transition's, the camera's and the morpher layer's windows too, and what it takes
+/// plays: over the window, over the camera's event, over the block, `t` from its start and `k` the keys.
+/// A reel without one lends its lists as they are.
+#[test]
+fn t3273_a_formula_plays_on_a_transition_a_camera_and_a_layer() {
+    kt_plugins_builtin::install();
+    let mut p = base();
+    p.overlap_layers = false;
+    let mut b = clip(2, 2 * SEC, 2 * SEC, 0);
+    b.fx_auto = vec![vec![]];
+    p.clips = vec![clip(1, 0, 2 * SEC, 0), b].into();
+    let kind = TransitionKind::all().into_iter().find(|k| !k.param_specs().is_empty()).expect("a kind with a row");
+    let spec = kind.param_specs()[0].clone();
+    let row = |param: &str, v: f64, expr: &str| {
+        let mut c = ParamCurve::constant(param, Tick(0), Tick(SEC), v, SegShape::Linear);
+        c.source = CurveSource::Formula { expr: expr.into() };
+        c
+    };
+    p.transitions.push(TransitionEvent {
+        id: TransitionId(1),
+        a: Some(ClipId(1)),
+        b: Some(ClipId(2)),
+        in_offset: Tick(SEC / 2),
+        out_offset: Tick(SEC / 2),
+        kind: kind.clone(),
+        audio: Default::default(),
+        auto: vec![row(&spec.name, 0.25, "k + t")],
+        invert: false,
+    });
+    p.cameras.push(CameraEvent {
+        ease: true,
+        id: CameraId(1),
+        lane: 0,
+        start: Tick(SEC),
+        duration: Tick(2 * SEC),
+        name: String::new(),
+        cam: CameraParams::default(),
+        keyframes: vec![],
+        auto: vec![row("fov_deg", 30.0, "k + t * 10")],
+    });
+    p.ensure_tracks(LaneKind::Camera, 1);
+    let blur = FxInstance::builtin("blur");
+    p.morphers.push(MorpherEvent {
+        id: MorphId(1),
+        lane: 0,
+        start: Tick(SEC),
+        duration: Tick(SEC),
+        targets: MorphTargets::Clips { ids: vec![ClipId(1)] },
+        patch: MorphPatch { video_fx: vec![blur], video_auto: vec![vec![row("radius", 2.0, "k + t * 8")]], ..Default::default() },
+        timed: true,
+        strength: 1.0,
+        fade_in: Tick::ZERO,
+        fade_out: Tick::ZERO,
+        enabled: true,
+    });
+    p.ensure_tracks(LaneKind::Morph, 1);
+    p.validate().unwrap();
+
+    let r = p.resolve_reel(None, &[]);
+    let near = |got: f64, want: f64, what: &str| assert!((got - want).abs() < 1e-9, "{what}: {got}, not {want}");
+    let t = &r.transitions[0].auto[0];
+    assert!(t.source.is_keys());
+    near(curve_value(&t.keys, Tick(SEC / 2)), 0.75, "the transition, half a second into its window");
+    near(r.cameras[0].params_at(Tick(2 * SEC)).fov_deg, 40.0, "the camera, a second into its event");
+    let c = r.clips.iter().find(|c| c.id == ClipId(1)).expect("the event under the layer");
+    let cur = c.fx_auto.iter().flatten().find(|x| x.param == "radius" && x.keys.len() > 2).expect("the layer's curve");
+    assert!(cur.source.is_keys());
+    let at = clip_material_at(c.source_in, c.start, c.duration, c.reversed, FRAME, Tick(SEC + SEC / 2));
+    near(curve_value(&cur.keys, at), 6.0, "the layer, half a second into its block");
+
+    let mut plain = p.clone();
+    plain.transitions[0].auto[0].source = CurveSource::Keys;
+    plain.cameras[0].auto[0].source = CurveSource::Keys;
+    let r = plain.resolve_reel(None, &[]);
+    assert!(matches!((&r.transitions, &r.cameras), (std::borrow::Cow::Borrowed(_), std::borrow::Cow::Borrowed(_))));
+}

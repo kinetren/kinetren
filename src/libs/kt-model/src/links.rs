@@ -464,6 +464,22 @@ pub fn derived_at(clips: &Events<ClipEvent>, c: &ClipEvent, cur: &ParamCurve, fr
     resolve_span(&mut one, &me, c.id, frame_step, (at.0, at.0), |p| link_leader(clips, p)).then(|| one.keys[0].v)
 }
 
+/// The formula layers of a carrier with a time of its own (a transition's window, a camera's event, a layer's
+/// block: no event, no leader, the domain is ticks from its start) as keys on the frame grid, `t` in seconds
+/// from the start as the graph draws it (found-defects 838: the field took the formula and nothing read it).
+/// `None`: nothing to resolve, the curves play as they are.
+pub fn resolve_layers(curves: &[ParamCurve], len: Tick, frame_step: i64) -> Option<Vec<ParamCurve>> {
+    if curves.iter().all(|c| c.source.is_keys()) {
+        return None;
+    }
+    let me = LinkCtx { source_in: Tick::ZERO, start: Tick::ZERO, duration: len, reversed: false, frame_step };
+    let mut out = curves.to_vec();
+    for cur in out.iter_mut().filter(|c| !c.source.is_keys()) {
+        resolve_curve(cur, &me, ClipId(0), frame_step, |_| None);
+    }
+    Some(out)
+}
+
 /// Resolve ONE curve in the GIVEN material (R.67): overrides of a reel instance are
 /// resolved in the reel's domain before the conversion to the target's time
 /// — `me` describes the reel as material (`source_in` 0, the reel's length), and

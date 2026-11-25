@@ -2006,6 +2006,56 @@ impl MorphPatch {
     }
 }
 
+/// The reel's transitions with their formula layers resolved over the window (found-defects 838).
+fn resolved_transitions(reel: &dyn Reel, frame_step: i64) -> std::borrow::Cow<'_, Events<TransitionEvent>> {
+    let all = reel.transitions();
+    if all.iter().all(|t| t.auto.iter().all(|c| c.source.is_keys())) {
+        return std::borrow::Cow::Borrowed(all);
+    }
+    let by_id = Indexed::new(reel);
+    let mut out = all.clone();
+    for (i, t) in all.iter().enumerate() {
+        let Some(w) = t.window(&by_id) else { continue };
+        if let Some(auto) = crate::links::resolve_layers(&t.auto, w.len(), frame_step) {
+            out[i].auto = auto;
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+/// The reel's cameras with their formula layers resolved over the event (found-defects 838).
+fn resolved_cameras(reel: &dyn Reel, frame_step: i64) -> std::borrow::Cow<'_, Events<CameraEvent>> {
+    let all = reel.cameras();
+    if all.iter().all(|c| c.auto.iter().all(|x| x.source.is_keys())) {
+        return std::borrow::Cow::Borrowed(all);
+    }
+    let mut out = all.clone();
+    for (i, c) in all.iter().enumerate() {
+        if let Some(auto) = crate::links::resolve_layers(&c.auto, c.duration, frame_step) {
+            out[i].auto = auto;
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+impl MorpherEvent {
+    /// The layer with the formula layers of its patch resolved in the block's time; itself when it has none
+    /// (found-defects 838).
+    fn resolved_layers(&self, frame_step: i64) -> std::borrow::Cow<'_, MorpherEvent> {
+        let keys = |a: &[Vec<ParamCurve>]| a.iter().flatten().all(|c| c.source.is_keys());
+        if keys(&self.patch.video_auto) && keys(&self.patch.audio_auto) {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut m = self.clone();
+        for slot in m.patch.video_auto.iter_mut().chain(&mut m.patch.audio_auto) {
+            if let Some(auto) = crate::links::resolve_layers(slot, self.duration, frame_step) {
+                *slot = auto;
+            }
+        }
+        std::borrow::Cow::Owned(m)
+    }
+}
+
 impl MorpherEvent {
     /// Is a blend slot needed: the strength is below one or there are fades.
     /// At the defaults (1.0 and zeros) there is NO slot — the path is byte-for-byte the former one, and
@@ -7002,7 +7052,9 @@ impl Project {
         }
         // frame step is needed to convert the layer's keys into the target's material
         let frame_step = 90_000 / self.settings.fps.max(1) as i64;
-        let mut ms: Vec<&MorpherEvent> = ms_all.iter().filter(|m| m.enabled).collect();
+        let layers: Vec<std::borrow::Cow<MorpherEvent>> =
+            ms_all.iter().filter(|m| m.enabled).map(|m| m.resolved_layers(frame_step)).collect();
+        let mut ms: Vec<&MorpherEvent> = layers.iter().map(|m| &**m).collect();
         // Composition order is BOTTOM TO TOP (the lowest layer first, like an
         // adjustment layer in AE); within a row, the former rule by id applies.
         ms.sort_by_key(|m| (std::cmp::Reverse(m.row_in(rows)), m.id));
@@ -7157,11 +7209,12 @@ impl Project {
         let rows = reel.rows();
         let live = !overrides.is_empty()
             && reel.published().iter().any(|p| overrides.iter().any(|o| o.pub_id == p.id));
+        let frame_step = 90_000 / self.settings.fps.max(1) as i64;
         if !live {
             return ResolvedReel {
                 clips: self.morph_pass(reel, &rows),
-                transitions: std::borrow::Cow::Borrowed(reel.transitions()),
-                cameras: std::borrow::Cow::Borrowed(reel.cameras()),
+                transitions: resolved_transitions(reel, frame_step),
+                cameras: resolved_cameras(reel, frame_step),
             };
         }
         let Some(id) = seq else {
@@ -7175,7 +7228,6 @@ impl Project {
             };
         };
         let mut s = self.sequence(id).expect("checked above").clone();
-        let frame_step = 90_000 / self.settings.fps.max(1) as i64;
         let published = s.published.clone();
         crate::published::apply_overrides(
             &published,
@@ -7187,11 +7239,9 @@ impl Project {
             &|m| self.default_gen_for(m),
         );
         let clips = self.morph_pass(&s, &rows);
-        ResolvedReel {
-            clips,
-            transitions: std::borrow::Cow::Owned(s.transitions),
-            cameras: std::borrow::Cow::Owned(s.cameras),
-        }
+        let transitions = std::borrow::Cow::Owned(resolved_transitions(&s, frame_step).into_owned());
+        let cameras = std::borrow::Cow::Owned(resolved_cameras(&s, frame_step).into_owned());
+        ResolvedReel { clips, transitions, cameras }
     }
 
     /// The LIVE value of the publication target — that very “template value”

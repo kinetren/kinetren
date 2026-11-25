@@ -308,6 +308,54 @@ fn t3272_a_generator_that_comes_back_has_its_source() {
     }
 }
 
+/// Test t3274 (found-defects 838; capability `generators`): a value edit of a generator whose curve has a formula never
+/// shows the picture of the keys alone. The edit set them into the source at once, and the formula came back
+/// with the builder's resync: one frame a keystroke flashed.
+#[test]
+fn t3274_a_value_edit_does_not_drop_the_formula() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    kt_plugins_builtin::install();
+    use kt_engine::Player;
+    let kind = GeneratorKind::solid(220, 220, 220);
+    let mut p = base();
+    p.media.push(MediaRef::new(MediaId(1), gen_kind_path(&kind)));
+    let mut c = clip(1, 0, 0, 90_000, 1);
+    c.r#gen = Some(kind.clone());
+    let mut cur = ParamCurve::constant("color_r", Tick(0), Tick(90_000), 10.0, SegShape::Linear);
+    cur.source = CurveSource::Formula { expr: "k * 20".into() };
+    c.gen_auto = vec![cur.clone()];
+    p.clips = vec![c].into();
+    let (player, _consumer) = Player::new(p.clone(), vec![]);
+    player.set_preview_quality(Q);
+    player.set_video_gpu(Some(kt_gpu::testkit::engine()));
+    let mut buf = Vec::new();
+    let mut shown = |until: &dyn Fn(&[u8]) -> bool, what: &str| {
+        let deadline = kt_time::test_deadline();
+        loop {
+            if player.compose_preview_into(Tick(0), &mut buf).1 && !buf.is_empty() {
+                assert_ne!(buf[0], 10, "{what}: the keys without their formula");
+                if until(&buf) {
+                    break;
+                }
+            }
+            assert!(std::time::Instant::now() < deadline, "{what}: the picture never came");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    };
+    shown(&|b| b[0] == 200 && b[1] == 220, "the opening");
+    // the builder is busy for a while: the resync comes behind it
+    kt_engine::hold_builds_for_tests(700);
+    let mut q = p.clone();
+    q.clips.edit_all().for_each(|c| c.opacity = 0.999);
+    player.set_project(std::sync::Arc::new(q));
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(player.update_gen(ClipId(1), GeneratorKind::solid(220, 40, 220), vec![cur]));
+    shown(&|b| b[0] == 200 && b[1] == 40, "the edit");
+    kt_engine::hold_builds_for_tests(0);
+}
+
 /// Test 670 (R.59, stage 2, sibling of t11/t479): export opens the
 /// generators ITSELF, and the preview equals the export byte for byte (invariant 7).
 ///

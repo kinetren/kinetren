@@ -42,3 +42,16 @@ condvar). Walked: who reads `sched::paused()` — `render_cache` and `copies` (p
 The records of the trace carry no player, and the counters the tests read are the process's. kt-app has the
 mechanism (`alone::own_process!`: outside nextest the test runs again in a child, alone); `render_cache.rs`
 takes the same file by its path.
+
+## D6. The carriers with a time of their own (838's class, walked 2026-11-25)
+
+Where the widget with the formula field is drawn (`automation::draw`): an event's slots and Geometry, its generator,
+its masks (D1); an instance's overrides (`apply_overrides` resolves them in the reel's domain, R.67); a
+transition, a camera, a morpher layer: none of the three was resolved. `links::resolve_layers` is the one body over the owner's own
+time; `resolve_reel` calls it for transitions and cameras, `morph_pass` for a layer. A segment formula needs no
+resolving there (`curve_value` evaluates it). The speed of a layer keeps its own reader (`rate_profile_keys`).
+A track's slots have no curves (`TrackCurvesUnsupported`). Links: those three offer none; one pasted from an event plays
+its keys.
+
+`Player::update_gen` set the edited values into the live source with the RAW curves; the builder's resync put the
+resolved ones after it. A curve that needs resolving now waits for the resync alone.
