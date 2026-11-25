@@ -602,7 +602,9 @@ fn t3221_an_open_branched_graph_costs_nothing_at_rest() {
 fn t3569_a_matte_looked_at_costs_nothing_at_rest() {
     use crate::node_editor::{ViewMode, Viewer};
     use kt_model::*;
-    crate::plugins::install();
+    if crate::layout_tests::no_device() {
+        return;
+    }
     let mut h = rest_harness();
     let app = h.state_mut();
     let mut p = app.model.project().clone();
@@ -630,7 +632,16 @@ fn t3569_a_matte_looked_at_costs_nothing_at_rest() {
         view: ViewMode::Status,
         views: ViewMode::of(ClipKind::Video, Some(&FxInstance::builtin("greenscreen"))),
     }));
-    for _ in 0..8 {
+    // the status is drawn whole before the rest is judged: until then "Loading…" has its own clock
+    let wait = kt_time::test_deadline();
+    while h.state().complete_composites == 0 || next_repaint(&h) < Duration::from_secs(3600) {
+        assert!(
+            std::time::Instant::now() < wait,
+            "the status never came to rest: {} complete, a frame asked in {:?}",
+            h.state().complete_composites,
+            next_repaint(&h)
+        );
+        std::thread::sleep(Duration::from_millis(5));
         h.step();
     }
     assert!(h.state().viewer.is_some(), "the Viewer is on");

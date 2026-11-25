@@ -1213,7 +1213,7 @@ fn t974_the_pilot_plugin_on_both_executors() {
     let taps: Vec<&str> = kt_gpu::plugin_taps().iter().map(|(id, _)| *id).collect();
     // greenscreen and noise are point-wise plugins whose barrier position is a kernel of their own
     // (plugin-api-barriers 4.2): their taps are assembled like any other
-    assert_eq!(taps, vec!["color_grade", "duotone", "posterize", "vignette", "greenscreen", "noise"]);
+    assert_eq!(taps, vec!["color_grade", "duotone", "posterize", "vignette", "greenscreen", "matte_view", "noise"]);
     assert_eq!(own.len(), taps.len(), "one own pass per point-wise plugin");
     let Some(engine) = test_engine() else { return };
     let mirror = kt_model::FxInstance::plugin_with("mirror", &[1.0, 0.0]).unwrap();
