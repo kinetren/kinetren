@@ -85,6 +85,8 @@ pub struct ExportProfile {
     pub latency_ns: AtomicU64,
     pub latency_max_ns: AtomicU64,
     pub latency_frames: AtomicU64,
+    /// A device encoder's frames: by its own surfaces, by upload, and why (export-into-surface D11).
+    pub surfaces: Mutex<Option<(u64, u64, String)>>,
 }
 
 /// The most devices the profile counts frames for; more are counted with the last.
@@ -168,6 +170,14 @@ impl ExportProfile {
             .b(wall)
             .c(frames)
             .emit();
+        if let Some((by_surface, by_upload, why)) = &*self.surfaces.lock().unwrap() {
+            kt_time::trace::ev(Ev::ExportStage)
+                .id(kt_time::trace::name(why) as u64)
+                .aux(export_stage::SURFACE)
+                .a(*by_surface)
+                .b(*by_upload)
+                .emit();
+        }
         kt_time::trace::ev(Ev::ExportStage).id(workers).aux(export_stage::WALL).a(wall).b(timeline_ns).c(frames).emit();
     }
 

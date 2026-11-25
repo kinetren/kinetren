@@ -614,3 +614,11 @@ keeps the set asks nothing (t2127). The export prewarms its devices and waits (`
   of `render_head` in `audio_render_loop` resets it too. `render_raw_audio_range` takes it as an argument:
   only an export gives the document's. A reel has none (`reel_document`, `reel_as_root` clear it).
   `program::sound` is what is heard, not a revision; the builder counts it only where a stage exists.
+- **A device encoder's frames go by its own surfaces** (export-into-surface, `surface.rs`): `surface::open` opens the
+  writer and asks the conditions (one Vulkan card that is the encoder's, the trial in a throwaway process, the proof read
+  back by the driver); `Run` carries the way through an export, `Way::target` imports a surface once. The export's counting
+  stays one line of `write_all`; a surface takes no frame of the worker's pool; what is composed again goes into the SAME
+  surface by `draw_again`, never through the ring. With no surface to have and every frame written, the frame goes by
+  upload (the encoder keeps them all until it gets one more): never wait there. The compose thread collects what is in
+  flight on every exit, and the imports drop before the encoder. The prerender opens its segment before a moment composes
+  (the surface is the segment's), with the process's verdict (`Ask::Once`); an export asks again. t4127–t4133.

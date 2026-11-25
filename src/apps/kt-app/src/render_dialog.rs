@@ -2044,3 +2044,26 @@ pub(crate) fn sound_findings(
     }
     seek
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Test t4136 (export-into-surface D11): the log says how the frames reached a device encoder: all on the
+    /// card, or how many and why the rest — in the journal's English, and in the window's language with the
+    /// same numbers and the export's own reason.
+    #[test]
+    fn t4136_the_log_says_which_way_the_frames_went() {
+        let line = |by_surface, by_upload, why: &str| {
+            LogLine::Engine(kt_engine::export::ExportLog::Surface { by_surface, by_upload, why: why.into() })
+        };
+        let all = line(60, 0, "");
+        assert_eq!(all.english(), "handed to the encoder on the card: 60 of 60");
+        let some = line(9, 51, "from frame 10: no surface");
+        assert_eq!(some.english(), "handed to the encoder on the card: 9 of 60; by upload: 51 (from frame 10: no surface)");
+        let shown = all.shown();
+        assert!(shown.matches("60").count() == 2 && !shown.contains('{'), "{shown}");
+        let shown = some.shown();
+        assert!(["9", "60", "51", "from frame 10: no surface"].iter().all(|w| shown.contains(w)), "{shown}");
+    }
+}

@@ -1130,6 +1130,7 @@ pub fn export_mp4_with_backends(
     let by_way = surfaces.as_ref().map(|r| r.summary()).or_else(|| no_way.map(|why| (0, why)));
     if let Some((by_surface, why)) = by_way {
         let by_upload = vstats.video_frames.saturating_sub(by_surface);
+        *own_profile.surfaces.lock().unwrap() = Some((by_surface, by_upload, why.clone()));
         events(ExportEvent::Log(ExportLog::Surface { by_surface, by_upload, why }));
     }
     // the imports go before the encoder's frames

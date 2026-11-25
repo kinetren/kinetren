@@ -1414,7 +1414,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             rc.wake.wait_timeout(left);
             continue;
         }
-        if seg.as_ref().is_some_and(|s| (s.next != t && s.build.len() > 0) || s.build.len() >= s.store.segment_frames(q.width, q.height)) {
+        if seg.as_ref().is_some_and(|s| (s.next != t && !s.build.is_empty()) || s.build.len() >= s.store.segment_frames(q.width, q.height)) {
             commit(&rc, &mut seg);
         }
         // an encoder at this size, asked BEFORE a moment composes (found-defects 813): the tier learnt
