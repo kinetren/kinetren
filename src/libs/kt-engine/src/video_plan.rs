@@ -485,8 +485,12 @@ pub trait VideoGpuExec: Send + Sync {
     fn surface_depth(&self) -> usize {
         0
     }
+    /// May any encoder's surface be drawn by this device; `Err` — why not (export-into-surface D5, condition 2).
+    fn takes_surfaces(&self) -> Result<(), String> {
+        Err("the executor takes no surfaces".into())
+    }
     /// This device as the surfaces of the encoder on `node` are drawn by it: which card it is, or why it
-    /// may not (export-into-surface D5, conditions 2 and 4).
+    /// may not (condition 4).
     fn surface_card(&self, _node: &str) -> Result<String, String> {
         Err("the executor takes no surfaces".into())
     }

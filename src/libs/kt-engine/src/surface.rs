@@ -2,6 +2,7 @@
 //! between the muxer that owns it and the executor that draws into it.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::video_plan::VideoGpuExec;
@@ -141,7 +142,8 @@ pub fn prove(exec: &dyn VideoGpuExec, pool: &dyn Surfaces, layout: &YuvLayout) -
 pub struct Way {
     /// The imports go before the pool: the memory belongs to its frames.
     imported: Mutex<HashMap<u64, Imported>>,
-    pub pool: Box<dyn Surfaces>,
+    pool: Box<dyn Surfaces>,
+    _account: kt_time::mem::Account,
 }
 
 impl Way {
@@ -153,7 +155,14 @@ impl Way {
             pool.trial(&card)?;
         }
         let first = prove(exec, &*pool, layout)?;
-        Ok(Way { imported: Mutex::new(HashMap::from([first])), pool })
+        let account = kt_time::mem::open(kt_time::mem::Tenant::Surfaces, 0);
+        account.set(pool.bytes().1);
+        Ok(Way { imported: Mutex::new(HashMap::from([first])), pool, _account: account })
+    }
+
+    /// A free surface; `None` — the encoder holds all it may.
+    pub fn acquire(&self) -> Result<Option<Held>, String> {
+        self.pool.acquire()
     }
 
     /// The held surface as the device's target, imported the first time it is seen.
@@ -166,4 +175,94 @@ impl Way {
         map.insert(held.id, i.clone());
         Ok(i)
     }
+}
+
+/// Open a muxer, with its encoder's surfaces as a target of the composing devices where the conditions of
+/// export-into-surface D5 hold. `Err` of the second — why not, empty where there is nothing to say (no
+/// device encoder); `trial` — meet the driver in a throwaway process first.
+pub(crate) fn open_muxer<E>(
+    engines: &[&Arc<dyn VideoGpuExec>],
+    trial: impl FnOnce(&str) -> bool,
+    open: impl FnOnce() -> Result<kt_media::muxer::Muxer, E>,
+) -> (Result<kt_media::muxer::Muxer, E>, Result<Way, String>) {
+    let refused = match engines {
+        [one] => one.takes_surfaces().err(),
+        _ => Some("composed on the processor".to_string()),
+    };
+    let opened = |refused: Option<String>| {
+        let muxer = open();
+        let way = match &muxer {
+            Ok(m) => match (m.surfaces(), refused) {
+                (Err(why), _) if why.is_empty() => Err(why),
+                (_, Some(why)) | (Err(why), None) => Err(why),
+                (Ok(pool), None) => {
+                    let trial = trial(pool.node());
+                    Way::open(&**engines[0], Box::new(pool), &crate::export_pipeline::mux_layout(m), trial)
+                }
+            },
+            Err(_) => Err(String::new()),
+        };
+        (muxer, way)
+    };
+    match refused {
+        Some(why) => opened(Some(why)),
+        None => kt_media::muxer::with_surfaces(|| opened(None)),
+    }
+}
+
+/// An export's frames by its encoder's surfaces (export-into-surface D4, D7): the way until it fails, and
+/// what went which way.
+pub(crate) struct Run {
+    way: Way,
+    stopped: Mutex<Option<String>>,
+    by_surface: AtomicU64,
+    waits: AtomicU64,
+}
+
+impl Run {
+    pub fn new(way: Way) -> Run {
+        Run { way, stopped: Mutex::new(None), by_surface: AtomicU64::new(0), waits: AtomicU64::new(0) }
+    }
+
+    /// The way; `None` once it failed.
+    pub fn way(&self) -> Option<&Way> {
+        self.stopped.lock().unwrap().is_none().then_some(&self.way)
+    }
+
+    /// From frame `i` on the frames go by upload.
+    pub fn stop(&self, i: u64, why: String) {
+        self.stopped.lock().unwrap().get_or_insert(format!("from frame {}: {why}", i + 1));
+    }
+
+    /// A frame the encoder had no surface for (it holds them all until it is given one more).
+    pub fn missed(&self) {
+        self.waits.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn drew(&self) {
+        self.by_surface.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Frames by surface, and why the rest went by upload.
+    pub fn summary(&self) -> (u64, String) {
+        let stopped = self.stopped.lock().unwrap().clone();
+        let missed = self.waits.load(Ordering::Relaxed);
+        let kept = (missed > 0).then(|| format!("the encoder kept every surface ({missed})"));
+        (self.by_surface.load(Ordering::Relaxed), stopped.or(kept).unwrap_or_default())
+    }
+}
+
+/// Compose a frame again into the surface it was drawn into: its whole picture, or the last one the
+/// executor could give.
+pub(crate) fn draw_again(
+    exec: &dyn VideoGpuExec,
+    plan: &crate::video_plan::FramePlan<'_>,
+    layout: &YuvLayout,
+    target: &Imported,
+) -> Result<bool, crate::video_plan::GpuExecError> {
+    let mut rgba = Vec::new();
+    let complete = exec.execute_once(plan, &mut rgba)?;
+    rgba.resize(plan.out_w as usize * plan.out_h as usize * 4, 0);
+    exec.draw_surface(&rgba, layout, target)?;
+    Ok(complete)
 }

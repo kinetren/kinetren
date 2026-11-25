@@ -77,6 +77,11 @@ fn yuv_uniform(l: &kt_engine::yuv::YuvLayout, w: u32, h: u32) -> UniformData {
     }
 }
 
+/// The uniform bytes of a conversion to `l`.
+pub(crate) fn yuv_bytes(l: &kt_engine::yuv::YuvLayout, w: u32, h: u32) -> [u8; 128] {
+    yuv_uniform(l, w, h).bytes()
+}
+
 /// A staging buffer of the readback ring and the map callback's verdict.
 struct RingSlot {
     buf: wgpu::Buffer,
@@ -111,7 +116,7 @@ enum Out<'a> {
 }
 
 /// An imported surface of ours that `layout` can be drawn into.
-fn surface_of(layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported) -> Result<Arc<crate::surface::Surface>, GpuExecError> {
+pub(crate) fn surface_of(layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported) -> Result<Arc<crate::surface::Surface>, GpuExecError> {
     if layout.pix != kt_engine::yuv::YuvPix::Nv12 {
         return Err(GpuExecError::Unsupported("a surface that is not NV12"));
     }
@@ -2180,12 +2185,19 @@ impl VideoGpuExec for GpuFxEngine {
         self.locked().guarded(|g| g.submit_as(plan, Out::Surface(layout, &s)))
     }
 
+    fn takes_surfaces(&self) -> Result<(), String> {
+        if crate::surface::copies() {
+            return Ok(());
+        }
+        let (info, features) = self.with_device(|d, _| (d.adapter_info(), d.features()));
+        crate::surface::takes(&info, features)
+    }
+
     fn surface_card(&self, node: &str) -> Result<String, String> {
         if crate::surface::copies() {
             return Ok("a copy".into());
         }
-        let (info, features) = self.with_device(|d, _| (d.adapter_info(), d.features()));
-        crate::surface::may_draw(&info, features, crate::surface::pci_of(node).as_deref())
+        crate::surface::same_card(&self.with_device(|d, _| d.adapter_info()), crate::surface::pci_of(node).as_deref())
     }
 
     fn import_surface(&self, surface: &kt_engine::surface::DmaBuf) -> Result<kt_engine::surface::Imported, String> {
@@ -2519,11 +2531,11 @@ impl Inner {
         Ok(ticket)
     }
 
-    /// The proof's frame (export-into-surface D6): a picture of the caller's through the very end a
-    /// composed frame takes, waited for.
+    /// A picture of the caller's through the very end a composed frame takes, waited for: the proof's
+    /// (export-into-surface D6), and a frame composed again.
     fn draw_surface(&mut self, rgba: &[u8], l: &kt_engine::yuv::YuvLayout, s: &Arc<crate::surface::Surface>) -> Result<(), GpuExecError> {
-        if !self.in_flight.is_empty() || rgba.len() != (s.w * s.h * 4) as usize {
-            return Err(GpuExecError::Validation("a proof among frames, or of another size".into()));
+        if rgba.len() != (s.w * s.h * 4) as usize {
+            return Err(GpuExecError::Validation("a picture of another size than the surface".into()));
         }
         let src = self.pool.acquire(&self.device, s.w, s.h);
         self.queue.write_texture(
@@ -2543,7 +2555,10 @@ impl Inner {
         let enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu proof") });
         let spent = (self.upload.spent_ns, self.upload.spent_bytes);
         self.submit_surface_frame(enc, src, l, s, ticket, true, meta, (Instant::now(), spent))?;
-        self.collect(ticket, &mut Vec::new()).map(drop)
+        // not one of the ring's: waited for here, whatever is in flight before it
+        let sub = self.in_flight.pop_back().and_then(|f| f.gpu);
+        self.device.poll(wgpu::PollType::Wait { submission_index: sub, timeout: None }).map_err(|_| GpuExecError::DeviceLost)?;
+        s.copy_out(&self.device, &self.queue).map_err(|e| GpuExecError::Validation(format!("the surface's copy: {e}")))
     }
 
     /// The composite `src` as luma and chroma of `s`. No cut point inside: the two draws and what stands
@@ -2557,26 +2572,7 @@ impl Inner {
         let bg = self.bind_main(src, &dummy, &dummy);
         let pipes = self.c.plane_pipes();
         for (pipe, target) in pipes.iter().zip([&s.y, &s.uv]) {
-            let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: None,
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        // SAFETY: the fullscreen triangle of `vs` writes every pixel of the target
-                        load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: self.timer.pass(PassLabel::Fixed("yuv")),
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            rp.set_pipeline(pipe);
-            rp.set_bind_group(0, &bg, &[offset as u32]);
-            rp.draw(0..3, 0..1);
+            crate::surface::draw(enc, pipe, &bg, offset as u32, target, self.timer.pass(PassLabel::Fixed("yuv")));
         }
     }
 

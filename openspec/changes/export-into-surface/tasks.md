@@ -32,14 +32,14 @@
 
 - [x] 3.1 `kt-gpu/src/surface.rs`: conditions 2, 4, 6; `import` and its drop order; the two barrier buffers; `wanted_features`; the test double that copies
       a finished texture into the exported memfd (`testkit`)
-- [ ] 3.2 the proof (D6); t4129; t4135 (opt-in `KT_EXPECT_DMABUF=1`; the CI job tries `modprobe udmabuf`, and the report says what came of it)
-- [ ] 3.3 `hw_trial::serve_with`, the `surface` trial, both mains; t4130
+- [x] 3.2 the proof (D6); t4129; t4135 (opt-in `KT_EXPECT_DMABUF=1`; the CI job tries `modprobe udmabuf`, and the report says what came of it)
+- [x] 3.3 `hw_trial::serve_with`, the `surface` trial, both mains; t4130
 - [x] 3.4 kt-gpu `CLAUDE.md`: hal is touched in `holds.rs` and `surface.rs` only; commit
 
 ## 4. The export
 
-- [ ] 4.1 `VideoGpuExec::{import_surface, submit_surface, surface_depth}`, `ExportSink::{surfaces, write_surface}`, `Job::Surface`, the serial export; the waits of D4
-- [ ] 4.2 `KT_EXPORT_SURFACE`; D7's fallbacks, the empty pool of D4 (the fake driver keeps every surface until the next frame: mode `keep`); t4127, t4128, t4131, t4132; t1451, t1556, t3998,
+- [x] 4.1 `VideoGpuExec::{import_surface, submit_surface, surface_depth}`, `ExportSink::{surfaces, write_surface}`, `Job::Surface`, the serial export; the waits of D4
+- [x] 4.2 `KT_EXPORT_SURFACE`; D7's fallbacks, the empty pool of D4 (the fake driver keeps every surface until the next frame: mode `keep`); t4127, t4128, t4131, t4132; t1451, t1556, t3998,
       t963 green, t963 prints the way; every one of them compares written with announced
 - [ ] 4.3 `cargo test -p kt-engine -p kt-gpu -p kt-media -p kt-cli`; clippy; commit
 

@@ -20,7 +20,8 @@
 //                       export-refuse, export-composed (one layer of two planes), export-stale (the
 //                       memory of nobody's surface), export-abort
 //   KT_FAKE_VA_LOG      a file: one line per process that finished, "frames N" (encoded), "decoded N"
-//                       (pictures decoded, when any) and "mapped N" (surfaces exported, when any)
+//                       (pictures decoded, when any) "mapped N" (surfaces exported, when any) and then "left N"
+//                       (surfaces not destroyed)
 //
 // A surface lies in a memfd, so it can be exported (vaExportSurfaceHandle, export-into-surface): what is
 // written into the exported memory is what the encoder then encodes. It is no dma-buf: a Vulkan device
@@ -253,6 +254,12 @@ static void write_macroblock(Bits *b, const Surface *s, unsigned mbx, unsigned m
 
 // ---- the entry points --------------------------------------------------------------------------
 
+static int surfaces_left(void) {
+    int n = 0;
+    for (int i = 0; i < MAX_SURFACES; i++) n += surfaces[i].used;
+    return n;
+}
+
 static int terminate(void *ctx) {
     const char *log = getenv("KT_FAKE_VA_LOG");
     (void)ctx;
@@ -262,6 +269,7 @@ static int terminate(void *ctx) {
             if (frames > 0) fprintf(f, "frames %ld\n", frames);
             if (decoded > 0) fprintf(f, "decoded %ld\n", decoded);
             if (mapped > 0) fprintf(f, "mapped %ld\n", mapped);
+            if (mapped > 0) fprintf(f, "left %d\n", surfaces_left());
             fclose(f);
         }
     }

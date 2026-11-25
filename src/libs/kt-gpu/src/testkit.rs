@@ -255,3 +255,8 @@ pub fn read_surface(e: &GpuFxEngine, s: &kt_engine::surface::Imported) -> Vec<u8
     let s = s.downcast_ref::<crate::surface::Surface>().expect("a plain surface");
     e.with_device(|d, q| s.read(d, q))
 }
+
+/// How many surfaces live in this process.
+pub fn surfaces_alive() -> usize {
+    crate::surface::ALIVE.load(std::sync::atomic::Ordering::Relaxed)
+}

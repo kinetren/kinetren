@@ -47,6 +47,9 @@ impl LogLine {
                 format!("encoder {name} did not open (code {code})")
             }
             LogLine::Engine(ExportLog::Skipped { name, reason }) => format!("encoder {name} skipped: {reason}"),
+            LogLine::Engine(ExportLog::Surface { by_surface, by_upload, why }) => {
+                kt_engine::export::surface_line(*by_surface, *by_upload, why)
+            }
             LogLine::Engine(ExportLog::Placeholder { label }) => format!("placeholder rendered for {label}"),
             LogLine::Engine(ExportLog::IncompleteFrames { from, to, media }) => {
                 format!("no picture from {} at {}–{}", media.join(", "), tick_text(*from), tick_text(*to))
@@ -77,6 +80,12 @@ impl LogLine {
             }
             // the reason is the export's own fact, in English like an error text
             LogLine::Engine(ExportLog::Skipped { name, reason }) => crate::tf!(k::render::LOG_SKIPPED, name, reason),
+            LogLine::Engine(ExportLog::Surface { by_surface, by_upload: 0, .. }) => {
+                crate::tf!(k::render::LOG_SURFACE_ALL, by_surface, by_surface)
+            }
+            LogLine::Engine(ExportLog::Surface { by_surface, by_upload, why }) => {
+                crate::tf!(k::render::LOG_SURFACE, by_surface, by_surface + by_upload, by_upload, why)
+            }
             LogLine::Engine(ExportLog::Placeholder { label }) => crate::tf!(k::render::LOG_PLACEHOLDER, label),
             LogLine::Engine(ExportLog::IncompleteFrames { from, to, media }) => {
                 crate::tf!(k::render::LOG_INCOMPLETE, media.join(", "), tick_text(*from), tick_text(*to))

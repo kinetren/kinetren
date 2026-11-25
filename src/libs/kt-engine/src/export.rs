@@ -59,12 +59,24 @@ pub enum ExportLog {
     Skipped { name: String, reason: String },
     /// A source is rendered as its placeholder (the caller's list).
     Placeholder { label: String },
+    /// How the frames reached a device encoder (export-into-surface D11): drawn into its own surfaces on the
+    /// card, uploaded, and why the rest — or all — went by upload.
+    Surface { by_surface: u64, by_upload: u64, why: String },
     /// Consecutive frames were composed without a layer (export-pipeline-determinism D4): the first
     /// and the last frame's time, and the media that gave no picture.
     IncompleteFrames { from: Tick, to: Tick, media: Vec<String> },
     Phase(ExportPhase),
     Finalizing,
     Error(String),
+}
+
+/// The log's line of how the frames reached a device encoder (export-into-surface D11), in English.
+pub fn surface_line(by_surface: u64, by_upload: u64, why: &str) -> String {
+    let total = by_surface + by_upload;
+    match by_upload {
+        0 => format!("handed to the encoder on the card: {by_surface} of {total}"),
+        _ => format!("handed to the encoder on the card: {by_surface} of {total}; by upload: {by_upload} ({why})"),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -338,9 +350,12 @@ pub fn render_raw_video_range_with(
     backends: &ExportBackends,
     cancel: &Arc<AtomicBool>,
     progress: impl FnMut(u64),
-    emit: impl FnMut(&[u8]) -> std::io::Result<()>,
+    mut emit: impl FnMut(&[u8]) -> std::io::Result<()>,
 ) -> std::io::Result<ExportStats> {
-    render_raw_video_planes(project, sources, quality, range, backends, cancel, None, None, &|_, _| {}, progress, emit)
+    render_raw_video_planes(project, sources, quality, range, backends, cancel, None, None, None, &|_, _| {}, progress, |f| match f {
+        SerialFrame::Bytes(b) => emit(b),
+        SerialFrame::Surface(_) => unreachable!("no surfaces were given"),
+    })
 }
 
 /// What every offline job does with its cache before it decodes (found-defects 1068): its sources' names
@@ -363,9 +378,16 @@ pub fn adopt_source(cache: &BurstCache, m: MediaId, s: &dyn MediaSource) {
     cache.adopt(crate::source_id(m), s.identity().unwrap_or_else(kt_cache::SourceIdent::once));
 }
 
+/// A frame of the serial pass.
+enum SerialFrame<'a> {
+    Bytes(&'a [u8]),
+    Surface(crate::surface::Held),
+}
+
 /// The serial video pass with its stage times (export-throughput D6): `profile` only receives
 /// clock readings, the render does not see them. Each frame's RGBA, or with `layout` the encoder's
-/// packed planes made on the composing device (export-host-copy D3), to `emit`.
+/// packed planes made on the composing device (export-host-copy D3), or with `surfaces` the encoder's own
+/// surface it was drawn into (export-into-surface D4), to `emit`.
 #[allow(clippy::too_many_arguments)]
 fn render_raw_video_planes(
     project: &Project,
@@ -376,9 +398,10 @@ fn render_raw_video_planes(
     cancel: &Arc<AtomicBool>,
     profile: Option<&ExportProfile>,
     layout: Option<crate::yuv::YuvLayout>,
+    surfaces: Option<&crate::surface::Run>,
     incomplete: &(dyn Fn(Tick, &[MediaId]) + Sync),
     mut progress: impl FnMut(u64),
-    mut emit: impl FnMut(&[u8]) -> std::io::Result<()>,
+    mut emit: impl FnMut(SerialFrame<'_>) -> std::io::Result<()>,
 ) -> std::io::Result<ExportStats> {
     let gpu = backends.video_gpu.as_ref().ok_or_else(|| std::io::Error::other("no video device"))?;
     // while it runs the preview's memos keep only their bases (memory-ledger D6)
@@ -465,7 +488,15 @@ fn render_raw_video_planes(
                 Some(l) => gpu.execute_once_yuv(plan, l, buf),
                 None => gpu.execute_once(plan, buf),
             };
-            let mut complete = once(&plan, &mut frame_buf).map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
+            let drawn = surfaces.zip(layout.as_ref()).and_then(|(run, l)| serial_surface(&**gpu, run, l, &plan, stats.video_frames).transpose());
+            let (drawn, complete) = match drawn.transpose()? {
+                Some((held, target, complete)) => (Some((held, target)), complete),
+                None => {
+                    let c = once(&plan, &mut frame_buf).map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
+                    (None, c)
+                }
+            };
+            let mut complete = complete;
             // an incomplete frame is not written as it came (gpu-leftovers D5, found-defects 522): what
             // it lacks is decoded alone and the frame composed again; only what the input cannot give
             // twice in a row is written without its layer and named below
@@ -482,7 +513,11 @@ fn render_raw_video_planes(
                     }
                 }
                 let plan = video.frame_plan(&cache, t, quality);
-                complete = once(&plan, &mut frame_buf).map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
+                complete = match (&drawn, &layout) {
+                    (Some((_, target)), Some(l)) => crate::surface::draw_again(&**gpu, &plan, l, target),
+                    _ => once(&plan, &mut frame_buf),
+                }
+                .map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
             }
             ExportProfile::add(profile.map(|p| &p.compose_ns), mark);
             if !complete {
@@ -490,12 +525,53 @@ fn render_raw_video_planes(
                 stats.missing_video_layers += absent.len().max(1) as u64;
                 incomplete(t, &absent);
             }
-            emit(&frame_buf)?;
+            emit(match drawn {
+                Some((held, _)) => SerialFrame::Surface(held),
+                None => SerialFrame::Bytes(&frame_buf),
+            })?;
             stats.video_frames += 1;
             t = Tick(t.0 + step);
         }
     }
     Ok(stats)
+}
+
+type Drawn = (crate::surface::Held, crate::surface::Imported, bool);
+
+/// One frame of the serial pass drawn into a surface; `None` — by upload. One surface at a time: the encoder
+/// took every frame before this one, so an empty pool gives nothing to wait for.
+fn serial_surface(
+    gpu: &dyn VideoGpuExec,
+    run: &crate::surface::Run,
+    layout: &crate::yuv::YuvLayout,
+    plan: &crate::video_plan::FramePlan<'_>,
+    i: u64,
+) -> std::io::Result<Option<Drawn>> {
+    let Some(way) = run.way() else { return Ok(None) };
+    let got = way.acquire().and_then(|h| h.map(|h| way.target(gpu, &h).map(|t| (h, t))).transpose());
+    let (held, target) = match got {
+        Ok(Some(d)) => d,
+        Ok(None) => {
+            run.missed();
+            return Ok(None);
+        }
+        Err(why) => {
+            run.stop(i, why);
+            return Ok(None);
+        }
+    };
+    let drawn = gpu.submit_surface(plan, layout, &target).and_then(|ticket| gpu.collect(ticket, &mut Vec::new()));
+    match drawn {
+        Ok(complete) => {
+            run.drew();
+            Ok(Some((held, target, complete)))
+        }
+        Err(crate::video_plan::GpuExecError::Unsupported(why)) => {
+            run.stop(i, why.to_string());
+            Ok(None)
+        }
+        Err(e) => Err(std::io::Error::other(format!("gpu render: {e:?}"))),
+    }
 }
 
 /// How often an export composes an incomplete frame again before it writes it without its layer
@@ -820,7 +896,7 @@ pub fn export_mp4_with_backends(
     // so its hardware encoders are available. An external ffmpeg binary
     // and mkfifo are no longer needed (invariant 9 strengthened: not only without
     // temporary files, but also without external processes).
-    let muxer = kt_media::muxer::Muxer::open(&kt_media::muxer::MuxConfig {
+    let config = kt_media::muxer::MuxConfig {
         path: out_path.to_string(),
         width: quality.width,
         height: quality.height,
@@ -832,7 +908,11 @@ pub fn export_mp4_with_backends(
         force_encoder: opts.force_encoder.clone(),
         threads: opts.encoder_threads.unwrap_or(if opts.serial { 1 } else if opts.tight { 4 } else { 0 }),
         format: opts.format.clone(),
-    });
+    };
+    // where the composing device is the encoder's card, frames are drawn into its surfaces
+    // (export-into-surface D5); each export asks again, its driver first in a throwaway process
+    let devices: Vec<&Arc<dyn VideoGpuExec>> = backends.video_gpu.iter().chain(&backends.video_gpu_more).collect();
+    let (muxer, way) = crate::surface::open_muxer(&devices, |_| true, || kt_media::muxer::Muxer::open(&config));
     let events = Arc::new(events);
     let mut muxer = match muxer {
         Ok(m) => m,
@@ -907,6 +987,10 @@ pub fn export_mp4_with_backends(
             events(ExportEvent::Log(run.into_log(project)));
         }
     };
+    let (surfaces, no_way) = match way {
+        Ok(way) => (Some(crate::surface::Run::new(way)), None),
+        Err(why) => (None, Some(why).filter(|w| !w.is_empty())),
+    };
     // a stream stage no longer keeps the serial export (stream-round-trips D6, found-defects 490): the
     // pipeline pre-rolls on its decode thread and walks the history in frame order on its compose thread
     let serial = opts.serial;
@@ -926,6 +1010,7 @@ pub fn export_mp4_with_backends(
                 cancel,
                 profile,
                 Some(layout),
+                surfaces.as_ref(),
                 &incomplete,
                 |done| {
                     wait_paused();
@@ -934,13 +1019,18 @@ pub fn export_mp4_with_backends(
                         report(ExportPhase::Video);
                     }
                 },
-                |planes| {
+                |frame| {
                     let mark = Instant::now();
-                    vf.fill_packed(planes).map_err(std::io::Error::other)?;
-                    ExportProfile::add(profile.map(|p| &p.convert_ns), mark);
+                    if let SerialFrame::Bytes(planes) = &frame {
+                        vf.fill_packed(planes).map_err(std::io::Error::other)?;
+                        ExportProfile::add(profile.map(|p| &p.convert_ns), mark);
+                    }
                     let mark = Instant::now();
                     let up = muxer.surface_upload_ns();
-                    muxer.write_video_frame(&vf).map_err(std::io::Error::other)?;
+                    match frame {
+                        SerialFrame::Bytes(_) => muxer.write_video_frame(&vf).map_err(std::io::Error::other)?,
+                        SerialFrame::Surface(s) => ExportSink::write_surface(&mut muxer, s)?,
+                    }
                     ExportProfile::encode_apart(profile, mark, muxer.surface_upload_ns() - up);
                     store_bytes(&muxer);
                     Ok(())
@@ -1021,6 +1111,7 @@ pub fn export_mp4_with_backends(
             profile,
             budget: EXPORT_VIDEO_CACHE_BYTES / if opts.tight { 2 } else { 1 },
             incomplete: &incomplete,
+            surfaces: surfaces.as_ref(),
         };
         crate::export_pipeline::run(
             project,
@@ -1036,6 +1127,13 @@ pub fn export_mp4_with_backends(
         .map_err(|e| cleanup_on_err(e.into()))?
     };
     v_done.store(vstats.video_frames, Ordering::Relaxed);
+    let by_way = surfaces.as_ref().map(|r| r.summary()).or_else(|| no_way.map(|why| (0, why)));
+    if let Some((by_surface, why)) = by_way {
+        let by_upload = vstats.video_frames.saturating_sub(by_surface);
+        events(ExportEvent::Log(ExportLog::Surface { by_surface, by_upload, why }));
+    }
+    // the imports go before the encoder's frames
+    drop(surfaces);
     if let Some(run) = incomplete_runs.finish() {
         events(ExportEvent::Log(run.into_log(project)));
     }
@@ -1127,6 +1225,7 @@ pub fn render_pipelined_budget<S: ExportSink>(
         profile,
         budget,
         incomplete: &|_, _| {},
+        surfaces: None,
     };
     let (v, a) = crate::export_pipeline::run(
         project,

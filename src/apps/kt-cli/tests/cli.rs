@@ -1431,6 +1431,41 @@ fn t1555_a_healthy_driver_gets_every_frame_after_the_trial() {
     assert!(log.contains("frames 30\n"), "every frame in the render's own process: {log}");
 }
 
+/// t4130 (export-into-surface D6): a driver that faults in the export of a surface ends the throwaway
+/// process that met it first, not the render; one that refuses is told in its own words. Both renders
+/// complete by upload. A healthy one hands every frame over on the card.
+#[test]
+fn t4130_a_driver_that_faults_in_the_export_of_a_surface_ends_the_trial_only() {
+    let Some(fake) = FakeVa::new("t4130") else { return };
+    for (mode, says) in [
+        ("export-abort", "handed to the encoder on the card: 0 of 30; by upload: 30 (the driver crashed in a test process (signal 6))"),
+        ("export-refuse", "handed to the encoder on the card: 0 of 30; by upload: 30 (the driver exports no surface (code "),
+        ("export-composed", "handed to the encoder on the card: 0 of 30; by upload: 30 (the driver exports 1 layers, 2 planes)"),
+        ("", "handed to the encoder on the card: 30 of 30"),
+    ] {
+        let out = fake.out(&format!("surface-{mode}.mp4"));
+        // one device: several compose on the processor
+        let r = fake
+            .command(mode)
+            .env("KT_SURFACE_COPY", "1")
+            .env("KT_VIDEO_ENGINES", "1")
+            // what is asked is the driver's fault, not how fast the trial is on this machine
+            .env("KT_HW_TRIAL_TIMEOUT_MS", kt_time::TEST_WAIT.as_millis().to_string())
+            .args(["export", &fake.project(), &out, "h264_vaapi"])
+            .output()
+            .unwrap();
+        let all = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+        assert!(r.status.success(), "{mode}: {:?} {all}", r.status);
+        assert!(all.contains(says), "{mode}: {all}");
+        assert!(std::fs::metadata(&out).unwrap().len() > 0, "{mode}: no file");
+    }
+    // with no card the reason is the device
+    let out = fake.out("surface-none.mp4");
+    let r = fake.command("").env("KT_VIDEO_ENGINES", "1").args(["export", &fake.project(), &out, "h264_vaapi"]).output().unwrap();
+    let all = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    assert!(all.contains("handed to the encoder on the card: 0 of 30") && all.contains(" takes no dma-buf)"), "{all}");
+}
+
 /// t1603 (export-pipeline-determinism D5): at the same encoder thread count the pipelined file's
 /// streams are the serial file's, packet by packet. The FILES differ, and rightly: the serial
 /// export writes the audio after the video, so their interleave is not the same.

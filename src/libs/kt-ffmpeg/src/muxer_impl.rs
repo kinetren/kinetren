@@ -391,6 +391,8 @@ pub struct Muxer {
     hwframe: *mut ffi::AVFrame,
     /// This encoder and its settings, as a trial names them.
     trial_args: Vec<String>,
+    /// The surfaces a test's encoder keeps (the seam's count of them).
+    kept: (usize, std::collections::VecDeque<*mut ffi::AVBufferRef>),
 }
 
 unsafe impl Send for Muxer {}
@@ -766,6 +768,7 @@ impl Muxer {
             hw_frames,
             hwframe,
             trial_args: crate::hw_trial::encoder_args(enc_name, cfg),
+            kept: (crate::hw_seam::get().encoder_keeps, Default::default()),
         })
     }
 
@@ -933,8 +936,20 @@ impl Muxer {
         // samples with an A/V shift).
         let mut attempts = 0u32;
         loop {
+            if let Some(hw) = self.hw
+                && video
+                && attempts == 0
+                && self.kept.0 > 0
+            {
+                unsafe { self.kept.1.push_back((hw.av_buffer_ref)((*frame).buf[0])) };
+            }
             let r = unsafe { (api.avcodec_send_frame)(enc, frame) };
             if r >= 0 {
+                if let Some(hw) = self.hw {
+                    while self.kept.1.len() > self.kept.0 {
+                        unsafe { (hw.av_buffer_unref)(&mut self.kept.1.pop_front().expect("not empty")) };
+                    }
+                }
                 // the encoder holds its own reference to the surface
                 if video && self.hw.is_some() {
                     unsafe { (api.av_frame_unref)(frame) };
@@ -1041,6 +1056,9 @@ impl Drop for Muxer {
             (api.avcodec_free_context)(&mut self.aenc);
             // D4: frames → encoder context → frames context → device
             if let Some(hw) = self.hw {
+                for b in self.kept.1.iter_mut() {
+                    (hw.av_buffer_unref)(b);
+                }
                 (hw.av_buffer_unref)(&mut self.hw_frames);
                 (hw.av_buffer_unref)(&mut self.hw_device);
             }

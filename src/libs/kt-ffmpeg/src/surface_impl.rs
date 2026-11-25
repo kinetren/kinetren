@@ -30,6 +30,9 @@ pub struct SurfacePool {
     pub node: String,
     /// The encoder and its settings, as the trial of another process opens them.
     encoder: Vec<String>,
+    /// The acquire that fails (the seam's), and how many there were.
+    fails: Option<usize>,
+    asked: std::sync::atomic::AtomicUsize,
 }
 
 // SAFETY: FFmpeg's buffers and their pool are reference counted and thread-safe; the references of `out`
@@ -71,6 +74,10 @@ impl SurfacePool {
         });
         if out.len() + FOR_UPLOAD >= self.made {
             return Ok(None);
+        }
+        let asked = self.asked.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        if self.fails == Some(asked) {
+            return Err(FfError::Av("a surface refused by the seam".into()));
         }
         unsafe {
             let mut f = (self.api.av_frame_alloc)();
@@ -212,6 +219,8 @@ impl Muxer {
                 height: self.height as u32,
                 node: self.report.device.clone().unwrap_or_default(),
                 encoder: self.trial_args.clone(),
+                fails: crate::hw_seam::get().surface_fails,
+                asked: Default::default(),
             })
         }
     }

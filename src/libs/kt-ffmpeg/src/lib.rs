@@ -525,6 +525,10 @@ pub mod hw_seam {
         pub missing: Option<String>,
         /// How many surfaces a pool handed out is made with, instead of its own count.
         pub surfaces: Option<usize>,
+        /// The acquire of a surface that fails, counted from 1 (the proof's is the first).
+        pub surface_fails: Option<usize>,
+        /// How many of the frames last sent the encoder keeps, until the next one comes.
+        pub encoder_keeps: usize,
     }
 
     thread_local! {

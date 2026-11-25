@@ -2,7 +2,7 @@
 //! (t4126), and the import of a real dma-buf (t4135, opt-in: the one kind of memory no machine without a
 //! card has for everybody).
 
-use kt_gpu::surface::may_draw;
+use kt_gpu::surface::{same_card, takes};
 
 fn card(name: &str, pci: &str) -> wgpu::AdapterInfo {
     let mut i = wgpu::AdapterInfo::new(wgpu::DeviceType::IntegratedGpu, wgpu::Backend::Vulkan);
@@ -17,15 +17,16 @@ fn card(name: &str, pci: &str) -> wgpu::AdapterInfo {
 fn t4126_the_composing_device_must_be_the_encoders_card() {
     let f = wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF;
     let ours = card("a card", "0000:03:00.0");
-    assert_eq!(may_draw(&ours, f, Some("0000:03:00.0")).unwrap(), "0000:03:00.0");
-    let takes_none = |i: &wgpu::AdapterInfo, f| assert_eq!(may_draw(i, f, Some("0000:03:00.0")).unwrap_err(), "the device a card takes no dma-buf");
+    takes(&ours, f).unwrap();
+    assert_eq!(same_card(&ours, Some("0000:03:00.0")).unwrap(), "0000:03:00.0");
+    let takes_none = |i: &wgpu::AdapterInfo, f| assert_eq!(takes(i, f).unwrap_err(), "the device a card takes no dma-buf");
     takes_none(&ours, wgpu::Features::empty());
     takes_none(&wgpu::AdapterInfo { device_type: wgpu::DeviceType::Cpu, ..ours.clone() }, f);
     takes_none(&wgpu::AdapterInfo { backend: wgpu::Backend::Gl, ..ours.clone() }, f);
-    assert_eq!(may_draw(&ours, f, Some("0000:00:02.0")).unwrap_err(), "composes on 0000:03:00.0, encodes on 0000:00:02.0");
-    assert_eq!(may_draw(&ours, f, None).unwrap_err(), "composes on 0000:03:00.0, encodes on an unnamed card");
+    assert_eq!(same_card(&ours, Some("0000:00:02.0")).unwrap_err(), "composes on 0000:03:00.0, encodes on 0000:00:02.0");
+    assert_eq!(same_card(&ours, None).unwrap_err(), "composes on 0000:03:00.0, encodes on an unnamed card");
     // a system that names neither says nothing about their being one card
-    assert!(may_draw(&card("a card", ""), f, None).is_err());
+    assert!(same_card(&card("a card", ""), None).is_err());
 }
 
 #[cfg(target_os = "linux")]

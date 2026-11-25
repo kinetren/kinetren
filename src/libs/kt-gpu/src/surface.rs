@@ -22,8 +22,12 @@ pub struct Surface {
     copy: Option<DmaBuf>,
 }
 
+/// Surfaces that live (tests: an export leaves none behind).
+pub(crate) static ALIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 impl Drop for Surface {
     fn drop(&mut self) {
+        ALIVE.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         // the memory is another's: nothing of ours may still write it
         if let Some(d) = &self.foreign {
             let _ = d.poll(wgpu::PollType::wait_indefinitely());
@@ -38,13 +42,19 @@ pub(crate) fn copies() -> bool {
     *ON.get_or_init(|| std::env::var("KT_SURFACE_COPY").as_deref() == Ok("1"))
 }
 
-/// May this device draw into the surfaces of an encoder on the card `node`: conditions 2 and 4 of
-/// export-into-surface D5. `node` is the PCI address of its render node, `None` where the system gives none.
-pub fn may_draw(info: &wgpu::AdapterInfo, features: wgpu::Features, node: Option<&str>) -> Result<String, String> {
+/// Does this device draw into any encoder's surface: a card of Vulkan that imports dma-bufs (condition 2 of
+/// export-into-surface D5)?
+pub fn takes(info: &wgpu::AdapterInfo, features: wgpu::Features) -> Result<(), String> {
     let card = info.backend == wgpu::Backend::Vulkan && info.device_type != wgpu::DeviceType::Cpu;
     if !card || !features.contains(wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF) {
         return Err(format!("the device {} takes no dma-buf", info.name));
     }
+    Ok(())
+}
+
+/// Is it the card of the encoder's render node (condition 4)? `node` is the node's PCI address, `None`
+/// where the system gives none.
+pub fn same_card(info: &wgpu::AdapterInfo, node: Option<&str>) -> Result<String, String> {
     let ours = info.device_pci_bus_id.as_str();
     match node {
         Some(n) if n == ours => Ok(n.to_string()),
@@ -72,8 +82,118 @@ fn device_on(pci: &str) -> Result<crate::GpuContext, String> {
 
 /// The trial of a throwaway process (D6): what the export does with its first surface, on the same card.
 pub fn trial(pool: &dyn kt_engine::surface::Surfaces, layout: &kt_engine::yuv::YuvLayout, card: &str) -> Result<(), String> {
-    let engine = crate::GpuFxEngine::new(device_on(card)?).map_err(|e| e.to_string())?;
-    kt_engine::surface::prove(&*engine, pool, layout).map(drop)
+    kt_engine::surface::prove(&Bare::on(device_on(card)?), pool, layout).map(drop)
+}
+
+/// The surface half of an engine: a throwaway process compiles the two pipelines it draws with, not an
+/// engine's whole set.
+struct Bare {
+    ctx: crate::GpuContext,
+    layout: wgpu::BindGroupLayout,
+    pipes: [wgpu::RenderPipeline; 2],
+    info: kt_engine::GpuBackendInfo,
+}
+
+impl Bare {
+    fn on(ctx: crate::GpuContext) -> Bare {
+        let layout = crate::compiled::main_layout(&ctx.device);
+        let pipes = pipes(&ctx.device, &layout);
+        let info = kt_engine::GpuBackendInfo {
+            name: ctx.adapter_info.name.clone(),
+            backend: format!("{:?}", ctx.adapter_info.backend),
+            software: ctx.adapter_info.device_type == wgpu::DeviceType::Cpu,
+            driver: ctx.adapter_info.driver.clone(),
+        };
+        Bare { ctx, layout, pipes, info }
+    }
+}
+
+impl kt_engine::VideoGpuExec for Bare {
+    fn execute_into(&self, _: &kt_engine::FramePlan<'_>, _: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+        Err(kt_engine::GpuExecError::Unsupported("the trial composes nothing"))
+    }
+    fn info(&self) -> &kt_engine::GpuBackendInfo {
+        &self.info
+    }
+    fn import_surface(&self, d: &DmaBuf) -> Result<kt_engine::surface::Imported, String> {
+        let scope = self.ctx.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let s = import(&self.ctx.device, d)?;
+        match pollster::block_on(scope.pop()) {
+            Some(e) => Err(format!("the surface is not imported: {e}")),
+            None => Ok(std::sync::Arc::new(s)),
+        }
+    }
+    fn draw_surface(&self, rgba: &[u8], l: &kt_engine::yuv::YuvLayout, s: &kt_engine::surface::Imported) -> Result<(), kt_engine::GpuExecError> {
+        use kt_engine::GpuExecError::{DeviceLost, Validation};
+        let s = crate::engine::surface_of(l, s)?;
+        let (device, queue) = (&self.ctx.device, &self.ctx.queue);
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let src = crate::pool::create_tex(device, s.w, s.h, "kt-gpu proof");
+        queue.write_texture(
+            src.texture.as_image_copy(),
+            rgba,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(s.w * 4), rows_per_image: Some(s.h) },
+            wgpu::Extent3d { width: s.w, height: s.h, depth_or_array_layers: 1 },
+        );
+        let uniform = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("kt-gpu proof"),
+            size: 128,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        queue.write_buffer(&uniform, 0, &crate::engine::yuv_bytes(l, s.w, s.h));
+        let tex = |binding| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(&src.view) };
+        let bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &self.layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() }, tex(1), tex(2), tex(3)],
+        });
+        let mut enc = device.create_command_encoder(&Default::default());
+        for (pipe, target) in self.pipes.iter().zip([&s.y, &s.uv]) {
+            draw(&mut enc, pipe, &bg, 0, target, None);
+        }
+        let frame = enc.finish();
+        match barriers(device, &s).map_err(Validation)? {
+            Some([acquire, release]) => queue.submit([acquire, frame, release]),
+            None => queue.submit([frame]),
+        };
+        device.poll(wgpu::PollType::wait_indefinitely()).map_err(|_| DeviceLost)?;
+        if let Some(e) = pollster::block_on(scope.pop()) {
+            return Err(Validation(e.to_string()));
+        }
+        s.copy_out(device, queue).map_err(|e| Validation(format!("the surface's copy: {e}")))
+    }
+}
+
+/// One plane of the picture `bg` binds, drawn whole.
+pub(crate) fn draw(
+    enc: &mut wgpu::CommandEncoder,
+    pipe: &wgpu::RenderPipeline,
+    bg: &wgpu::BindGroup,
+    offset: u32,
+    target: &wgpu::TextureView,
+    timed: Option<wgpu::RenderPassTimestampWrites<'_>>,
+) {
+    let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: None,
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                // SAFETY: the fullscreen triangle of `vs` writes every pixel of the target
+                load: wgpu::LoadOp::DontCare(unsafe { wgpu::LoadOpDontCare::enabled() }),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: timed,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    rp.set_pipeline(pipe);
+    rp.set_bind_group(0, bg, &[offset]);
+    rp.draw(0..3, 0..1);
 }
 
 /// The trial as a binary hosts it (`hw_trial::serve_with`).
@@ -292,6 +412,7 @@ pub(crate) fn plane_sizes(w: u32, h: u32) -> [(u32, u32); 2] {
 
 impl Surface {
     pub(crate) fn of(tex: [wgpu::Texture; 2], w: u32, h: u32) -> Surface {
+        ALIVE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let view = |t: &wgpu::Texture| t.create_view(&Default::default());
         Surface { y: view(&tex[0]), uv: view(&tex[1]), tex, w, h, foreign: None, copy: None }
     }
