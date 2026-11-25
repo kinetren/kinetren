@@ -78,5 +78,5 @@ What exists (keep it): `Source::open_hw` (`lib.rs:1080` → `source_impl.rs:726`
 - [x] 3.5 kt-media and kt-ffmpeg `CLAUDE.md`: "a new device format gets its exact layout or stays on the
       processor"; What's new line ("video decodes on the card where it can, with the same picture; a
       checkbox in Preferences turns it off"); found-defects 775's follow-up closed
-- [ ] 3.6 the idle check on the heavy showcase (pause, the mouse over a static place, an effects window
+- [x] 3.6 the idle check on the heavy showcase (pause, the mouse over a static place, an effects window
       open): nothing new at rest; commit; the report's "Найдено, не исправлено"

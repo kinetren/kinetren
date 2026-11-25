@@ -628,3 +628,13 @@ folder's room lost its moments silently (the old 2 GiB store too): they are take
 Why a copy holds the picture only, lies in QuickTime and is swapped by `adopt_picture`: the change's design, "Found while
 building", with the class walk of found-defects 974 and the measurement (a dense edit of the heavy showcase 0.4–1.3 →
 9–10 V-fps, resident 4.3–4.6 → 3.8 GB peak, on a software rasterizer and decoder).
+
+## Sources decode on the card, with the processor's picture (device-decode-sources, 2026-11-25)
+
+The full record is the archived change (D1–D11, the class walk, what was found while building). In short: H.264, HEVC, VP9 and
+AV1 define their samples exactly, so a device's picture is copied into the layout the processor's decoder gives for this stream,
+and no key names the decoder. A file is proven by its first keyframe on both, once per (identity, device) and process; a
+driver that deviates later is found by `kt-cli probe … --decode-check`, not by the proof. The device is asked at the first
+picture read. One device per process; a decoder's surfaces are a FIXED ledger kind under a bound of their own (a growing one is
+granted nothing while a render lives). Refused: NV12 through swscale with the kind in the key (two frames per key), a device per
+decoder, the surface straight into wgpu (the caches hold host frames), the device's own scaling (another filter).
