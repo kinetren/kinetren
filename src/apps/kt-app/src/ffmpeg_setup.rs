@@ -575,7 +575,7 @@ impl crate::app::KtApp {
     pub(crate) fn ffmpeg_rescan(&mut self) {
         self.ffmpeg_ui.message = Some((false, tr(k::ffmpeg::SEARCHING).to_string()));
         let (choice, root) = (self.ffmpeg_ui.choice_file.clone(), self.ffmpeg_ui.download_root.clone());
-        self.disk(move || search(&choice, &root), |app, found| app.ffmpeg_found(found));
+        self.disk_program(move || search(&choice, &root), |app, found| app.ffmpeg_found(found));
     }
 
     /// The folder picked with Locate…: refused with the reason, or saved and searched.
@@ -584,7 +584,8 @@ impl crate::app::KtApp {
         let d = dir.to_string_lossy().into_owned();
         let (choice, root, shown) =
             (self.ffmpeg_ui.choice_file.clone(), self.ffmpeg_ui.download_root.clone(), d.clone());
-        self.disk(
+        // the folder is the person's, and what is written is asked by the person
+        self.disk_write(
             move || match kt_ffmpeg::check_folder(&d) {
                 Err(r) => Located::Refused(r),
                 Ok(_) => match kt_otio::write_atomic(&choice, &format!("{d}\n")) {
@@ -612,11 +613,11 @@ impl crate::app::KtApp {
         if let Some(rec) = self.ffmpeg_ui.test_open.as_mut() {
             rec.push(dir.clone());
             if make {
-                self.disk(move || std::fs::create_dir_all(dir), |_, _| {});
+                self.disk_program(move || std::fs::create_dir_all(dir), |_, _| {});
             }
             return;
         }
-        self.disk(
+        self.disk_paths(
             move || {
                 if make {
                     let _ = std::fs::create_dir_all(&dir);
@@ -786,7 +787,7 @@ impl crate::app::KtApp {
         if self.ffmpeg_ui.facts.is_none() && !std::mem::replace(&mut self.ffmpeg_ui.facts_asked, true) {
             let ui = &self.ffmpeg_ui;
             let (inst, root, os) = (ui.installed.as_ref().map(|i| i.folder.clone()), ui.download_root.clone(), ui.os);
-            self.disk(move || facts_of(inst, &root, os), |app, f| app.ffmpeg_ui.facts = Some(f));
+            self.disk_program(move || facts_of(inst, &root, os), |app, f| app.ffmpeg_ui.facts = Some(f));
         }
         // until the disk answers neither is offered: a Download beside a present pin would be a lie
         let facts = self.ffmpeg_ui.facts.clone();

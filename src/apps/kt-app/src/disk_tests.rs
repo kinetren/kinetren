@@ -18,7 +18,7 @@ const CALLS: &[&str] = &[
 ];
 
 /// (file, function) that reach the disk and run elsewhere than the interface's frame, and where. A whole
-/// file — an empty function name. What stands inside a `.disk(…)` call needs no row.
+/// file — an empty function name. What stands inside a `.disk_…(…)` call needs no row.
 const ELSEWHERE: &[(&str, &str, &str)] = &[
     ("bench.rs", "", "the live rig's own channel: KT_BENCH only, never a person's run"),
     ("cache_prefs.rs", "", "jobs of the window's own lane (`cache_job`, `ask_rows`), t3842 counts them"),
@@ -28,7 +28,7 @@ const ELSEWHERE: &[(&str, &str, &str)] = &[
     ("frame_cost.rs", "", "/proc/thread-self: memory, opened once"),
     ("listen.rs", "", "the listening service's thread"),
     ("plugins.rs", "", "the crash report a test asks for"),
-    ("project_lock.rs", "", "`acquire`, asked on the media lane (`claim_project_later`)"),
+    ("project_lock.rs", "", "`acquire`, asked on its own lane (`claim_project_later`)"),
     ("supervisor.rs", "", "the supervisor's process, which draws one window after a crash"),
     ("tele_journal.rs", "", "the telemetry journal's thread"),
     ("telemetry.rs", "", "the telemetry service's thread, the program's start"),
@@ -79,7 +79,7 @@ const ELSEWHERE: &[(&str, &str, &str)] = &[
 /// reaches nothing), a lane's job, a thread, a background task.
 fn jobs(src: &str) -> Vec<std::ops::Range<usize>> {
     let mut out = Vec::new();
-    for call in [".disk(", ".post(", ".post_keyed(", ".spawn(", "BgJob::spawn(", "close_write(", ".request_with("] {
+    for call in [".disk_project(", ".disk_program(", ".disk_paths(", ".disk_write(", ".disk_on(", ".post(", ".post_keyed(", ".spawn(", "BgJob::spawn(", "close_write(", ".request_with("] {
         for (at, _) in src.match_indices(call) {
             out.extend(span(src, at, at + call.len() - 1));
         }
@@ -196,7 +196,7 @@ fn t3731_a_save_waits_for_the_lock_without_freezing() {
     let (a, b) = (dir.join("a.kt"), dir.join("b.kt"));
     crate::app::set_media_grace(Some(Duration::ZERO));
     for (path, answers) in [(&a, true), (&b, false)] {
-        let held = Held::on(crate::app::media_lane());
+        let held = Held::on(crate::app::claim_lane());
         let blocked = kt_time::block::here();
         {
             let app = h.state_mut();
@@ -221,7 +221,8 @@ fn t3731_a_save_waits_for_the_lock_without_freezing() {
             assert!(h.state().project_lock.is_some(), "and the project is ours");
         } else {
             // the bound ran out
-            h.state_mut().lock_asked = std::time::Instant::now().checked_sub(crate::app::LOCK_WAIT);
+            let late = std::time::Instant::now().checked_sub(crate::app::LOCK_WAIT).unwrap();
+            h.state_mut().lock_ask.as_mut().unwrap().since = late;
             let deadline = kt_time::test_deadline();
             while !(path.exists() && h.state().saving.is_none()) {
                 assert!(std::time::Instant::now() < deadline, "the save never went on without the lock");
@@ -229,7 +230,9 @@ fn t3731_a_save_waits_for_the_lock_without_freezing() {
                 h.step();
             }
             assert!(h.state().project_lock.is_none() && h.state().lock_holder.is_none());
+            // the answer that comes late is the state like any other
             drop(held);
+            crate::layout_tests::step_until(&mut h, "the late lock", |a| a.project_lock.is_some());
         }
         h.state_mut().notices.clear();
     }
@@ -247,7 +250,7 @@ fn t3732_an_answer_lands_in_a_later_frame() {
     crate::app::set_media_grace(Some(Duration::ZERO));
     let gate = Arc::new((Mutex::new(false), Condvar::new()));
     let g = gate.clone();
-    h.state_mut().disk(
+    h.state_mut().disk_paths(
         move || {
             let mut free = g.0.lock().unwrap();
             while !*free {
@@ -302,7 +305,7 @@ fn t3736_an_export_waits_for_no_disk() {
 
     let (good, bad) = (dir.join("film.otio"), dir.join("taken.otio"));
     std::fs::create_dir_all(bad.join("inside")).unwrap();
-    let held = Held::on(crate::disk::lane());
+    let held = Held::on(crate::disk::write_lane());
     let blocked = kt_time::block::here();
     h.state_mut().export_otio_to(&good);
     for _ in 0..5 {
@@ -324,7 +327,7 @@ fn t3736_an_export_waits_for_no_disk() {
 
     // asked just before the close
     let last = dir.join("last.otio");
-    let held = Held::on(crate::disk::lane());
+    let held = Held::on(crate::disk::write_lane());
     h.state_mut().export_otio_to(&last);
     let freed = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(200));
@@ -333,6 +336,149 @@ fn t3736_an_export_waits_for_no_disk() {
     eframe::App::on_exit(h.state_mut());
     assert!(last.exists(), "the close did not wait for the export");
     freed.join().unwrap();
+    crate::app::set_media_grace(None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// t3738 (review of ui-disk-calls): a save that waits for its file's lock is a save in flight. Another
+/// project does not take its place and a close waits for it, though nobody edited the document; of two
+/// claims only the one of the project's own file is an answer; a file another copy holds is asked about,
+/// also when its answer comes after the bound, and a close writes nothing over it.
+#[test]
+fn t3738_a_save_waiting_for_its_lock_is_not_lost() {
+    use crate::app::Ask;
+    use crate::project_lock::{LockState, acquire};
+    crate::alone::own_process!();
+    let dir = std::env::temp_dir().join(format!("kt-t3738-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = harness_lang_dt(Lang::En, Some(0.02));
+    h.step();
+    crate::app::set_media_grace(Some(Duration::ZERO));
+    let wait_for = |app: &mut crate::app::KtApp, path: &std::path::Path| {
+        app.project_path = Some(path.to_path_buf());
+        app.claim_project_later(path);
+        app.save();
+        assert!(app.save_after_lock && app.saving.is_none(), "the save did not wait for the lock");
+    };
+
+    // a clean document: File -> New waits for the file the person chose
+    let a = dir.join("a.kt");
+    let held = Held::on(crate::app::claim_lane());
+    (h.state_mut().dirty_content, h.state_mut().dirty_ui) = (false, false);
+    wait_for(h.state_mut(), &a);
+    h.state_mut().new_project();
+    assert_eq!(h.state().project_path.as_deref(), Some(a.as_path()), "the new project came before the save");
+    drop(held);
+    crate::layout_tests::step_until(&mut h, "the new project", |a| a.project_path.is_none());
+    assert!(a.exists(), "the Save As was lost");
+
+    // two claims out: the first file's answer does not start the save of the second, which another copy holds
+    let (b, c) = (dir.join("b.kt"), dir.join("c.kt"));
+    std::fs::write(&c, "foreign").unwrap();
+    let LockState::Owned(other) = acquire(&c) else { panic!("the other copy's lock") };
+    let held = Held::on(crate::app::claim_lane());
+    h.state_mut().project_path = Some(b.clone());
+    h.state_mut().claim_project_later(&b);
+    wait_for(h.state_mut(), &c);
+    drop(held);
+    crate::layout_tests::step_until(&mut h, "the question", |a| matches!(a.ask, Some(Ask::SaveOverLock { .. })));
+    assert_eq!(std::fs::read_to_string(&c).unwrap(), "foreign", "written over another copy's project unasked");
+    h.state_mut().ask = None;
+
+    // past the bound the save goes on; the late Busy is said and asked about at the next save
+    let d = dir.join("d.kt");
+    let LockState::Owned(_third) = acquire(&d) else { panic!("the third copy's lock") };
+    let held = Held::on(crate::app::claim_lane());
+    wait_for(h.state_mut(), &d);
+    h.state_mut().lock_ask.as_mut().unwrap().since = std::time::Instant::now().checked_sub(crate::app::LOCK_WAIT).unwrap();
+    crate::layout_tests::step_until(&mut h, "the save past the bound", |a| a.saving.is_none() && d.exists());
+    h.state_mut().save();
+    crate::layout_tests::step_until(&mut h, "a second save, waiting for nothing", |a| a.saving.is_none());
+    assert!(!h.state().save_after_lock);
+    drop(held);
+    crate::layout_tests::step_until(&mut h, "the late answer", |a| a.lock_holder.is_some());
+    h.state_mut().save();
+    assert!(matches!(h.state().ask, Some(Ask::SaveOverLock { .. })), "a late Busy is not asked about");
+    h.state_mut().ask = None;
+    drop(other);
+
+    // the close: the lock within the bound, then the save
+    let e = dir.join("e.kt");
+    let held = Held::on(crate::app::claim_lane());
+    wait_for(h.state_mut(), &e);
+    let freed = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        drop(held);
+    });
+    eframe::App::on_exit(h.state_mut());
+    freed.join().unwrap();
+    assert!(e.exists(), "the close left the Save As behind");
+    crate::app::set_media_grace(None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// t3739 (review of ui-disk-calls): whose an answer is. A question of the project does not land in another
+/// project and starts nothing in a closing program; a question of the program goes on over another
+/// project; what stands on the person's paths holds neither the program's own files nor a write; the close
+/// gives all its waits one bound and drops the questions.
+#[test]
+fn t3739_an_answer_lands_where_it_was_asked() {
+    crate::alone::own_process!();
+    let mut h = harness_lang_dt(Lang::En, Some(0.02));
+    h.step();
+    crate::app::set_media_grace(Some(Duration::ZERO));
+    let said = |h: &egui_kittest::Harness<'static, crate::app::KtApp>, t: &str| h.state().notices.iter().any(|n| n.text == t);
+    let dead = Held::on(crate::disk::ask_lane());
+    h.state_mut().disk_project(|| (), |a, ()| a.note("the first project's answer"));
+    h.state_mut().disk_program(|| (), |a, ()| a.note("the program's answer"));
+    h.state_mut().disk_write(|| (), |a, ()| a.note("written"));
+    crate::layout_tests::step_until(&mut h, "the answers beside a share that stands", |a| {
+        let said = |t: &str| a.notices.iter().any(|n| n.text == t);
+        said("the program's answer") && said("written")
+    });
+    h.state_mut().disk_paths(|| (), |a, ()| a.note("the paths' answer"));
+    let next = crate::app::KtApp::new_empty(None);
+    h.state_mut().replace_with(next);
+    drop(dead);
+    crate::layout_tests::step_until(&mut h, "the program's question over another project", |a| a.disk_asks.is_empty());
+    assert!(said(&h, "the paths' answer") && !said(&h, "the first project's answer"));
+
+    // the close: a question is nobody's, and nothing waits for it
+    let _dead = Held::on(crate::disk::ask_lane());
+    h.state_mut().disk_project(|| (), |a, ()| a.note("a render started in the close"));
+    h.state_mut().disk_write(|| (), |a, ()| a.note("written at the close"));
+    h.state_mut().close_disk();
+    assert!(h.state().disk_asks.is_empty(), "the close keeps a question");
+    assert!(said(&h, "written at the close") && !said(&h, "a render started in the close"));
+    crate::app::set_media_grace(None);
+}
+
+/// t3740 (review of ui-disk-calls): a recovery file's removal that waited for the disk takes no state
+/// written there meanwhile, by this project's app or by another one whose revisions are its own.
+#[test]
+fn t3740_a_late_removal_takes_no_newer_recovery() {
+    crate::alone::own_process!();
+    let dir = std::env::temp_dir().join(format!("kt-t3740-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = harness_lang_dt(Lang::En, Some(0.02));
+    h.step();
+    crate::app::set_media_grace(Some(Duration::ZERO));
+    for newer in [true, false] {
+        let file = dir.join(format!("r{newer}.kt"));
+        std::fs::write(&file, "old").unwrap();
+        let held = Held::on(crate::disk::lane());
+        h.state_mut().remove_recovery(file.clone());
+        if newer {
+            // a fresh app: its revisions begin anew
+            let guard = Mutex::new(0);
+            crate::app::write_project_guarded(&guard, &file, 1, "unsaved work").unwrap();
+        }
+        drop(held);
+        crate::layout_tests::step_until(&mut h, "the removal", |a| a.disk_asks.is_empty());
+        assert_eq!(file.exists(), newer, "the removal of {file:?}");
+    }
     crate::app::set_media_grace(None);
     let _ = std::fs::remove_dir_all(&dir);
 }

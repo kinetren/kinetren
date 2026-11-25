@@ -781,6 +781,7 @@ mosh_audio_kbps = "معدل بتات الصوت، kbit/s"
 mosh_audio_predict = "التنبؤ الطيفي (AAC Main): فقدان إطار مفتاحي يلطخ الصوت"
 
 [render]
+looking_at_file = "جارٍ التحقق من وجود الملف…"
 already_running = "هناك تصيير جارٍ بالفعل"
 whole_project_not_reel = "يُصدَّر المشروع بأكمله، لا التركيب المفتوح"
 settings_title = "إعدادات التصيير"

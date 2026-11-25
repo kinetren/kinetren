@@ -33,8 +33,12 @@ struct St {
     /// In the order of the first ask.
     queue: Vec<(PathBuf, String, How)>,
     /// What the thread is writing now.
-    at: Option<(PathBuf, String)>,
+    at: Option<(PathBuf, String, How)>,
     failed: Vec<String>,
+    /// What the person saved and did not land: tried once more at the close.
+    lost: Vec<(PathBuf, String, How)>,
+    /// Files whose unreadable text still lies there: moved aside by the first write that gets to it.
+    aside: std::collections::HashSet<PathBuf>,
 }
 
 pub(crate) struct Later {
@@ -55,15 +59,25 @@ impl Later {
                     while st.queue.is_empty() {
                         st = me.cv.wait(st).unwrap_or_else(|e| e.into_inner());
                     }
-                    let d = st.queue.remove(0);
-                    st.at = Some((d.0.clone(), d.1.clone()));
+                    let mut d = st.queue.remove(0);
+                    d.2.aside |= st.aside.contains(&d.0);
+                    st.at = Some(d.clone());
                     d
                 };
-                if let Err(e) = write(&path, &text, how)
-                    && how.told
+                let done = write(&path, &text, how);
                 {
-                    me.st.lock().unwrap_or_else(|e| e.into_inner()).failed.push(format!("{}: {e}", path.display()));
-                    crate::wake::now();
+                    let mut st = me.st.lock().unwrap_or_else(|e| e.into_inner());
+                    match done {
+                        Ok(()) => {
+                            st.aside.remove(&path);
+                        }
+                        Err(e) if how.told => {
+                            st.failed.push(format!("{}: {e}", path.display()));
+                            st.lost.push((path, text, how));
+                            crate::wake::now();
+                        }
+                        Err(_) => {}
+                    }
                 }
                 // the live dump names what is not written yet (found-defects 841): the last one draws a frame
                 if crate::widgets::field_probe::on() {
@@ -77,6 +91,11 @@ impl Later {
 
     pub(crate) fn push(&self, path: &Path, text: String, how: How) {
         let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
+        // the newer text of a file that did not land is the one that counts
+        st.lost.retain(|l| l.0 != path);
+        if how.aside {
+            st.aside.insert(path.to_path_buf());
+        }
         match st.queue.iter_mut().find(|q| q.0 == path) {
             Some(q) => {
                 q.1 = text;
@@ -95,6 +114,28 @@ impl Later {
 
     pub(crate) fn failures(&self) -> Vec<String> {
         std::mem::take(&mut self.st.lock().unwrap_or_else(|e| e.into_inner()).failed)
+    }
+
+    /// Whether something the person saved is not on the disk yet, or did not land.
+    pub(crate) fn kept_waiting(&self) -> bool {
+        let st = self.st.lock().unwrap_or_else(|e| e.into_inner());
+        !st.lost.is_empty() || st.queue.iter().chain(&st.at).any(|q| q.2.told)
+    }
+
+    /// The close: what did not land is tried once more, and what the person saved is waited for; `false` —
+    /// the bound ran out or it did not land again.
+    pub(crate) fn flush_kept(&self, bound: Duration) -> bool {
+        let mut st = self.st.lock().unwrap_or_else(|e| e.into_inner());
+        st.failed.clear();
+        let again = std::mem::take(&mut st.lost);
+        st.queue.extend(again);
+        self.cv.notify_all();
+        let waits = |s: &mut St| s.queue.iter().chain(&s.at).any(|q| q.2.told);
+        let (mut st, _) = self.cv.wait_timeout_while(st, bound, waits).unwrap_or_else(|e| e.into_inner());
+        let left: Vec<String> =
+            st.queue.iter().chain(&st.at).filter(|q| q.2.told).map(|q| format!("{}: still waiting for the disk", q.0.display())).collect();
+        st.failed.extend(left);
+        !waits(&mut st) && st.lost.is_empty()
     }
 
     /// How many files are asked and not written yet.
@@ -167,6 +208,14 @@ pub(crate) fn read(path: &Path) -> std::io::Result<String> {
     pending.map_or_else(|| std::fs::read_to_string(path), Ok)
 }
 
+pub(crate) fn kept_waiting() -> bool {
+    !cfg!(test) && the().kept_waiting()
+}
+
+pub(crate) fn flush_kept(bound: Duration) -> bool {
+    cfg!(test) || the().flush_kept(bound)
+}
+
 /// What is not written yet, for the live dump.
 pub(crate) fn waiting() -> usize {
     if cfg!(test) { 0 } else { the().waiting() }
@@ -230,5 +279,38 @@ mod tests {
         assert_eq!((l.pending(a), l.waiting()), (None, 0));
         assert_eq!(l.failures(), vec!["c.json: the disk is full".to_string()], "what the person saved and did not land is said");
         assert!(l.failures().is_empty(), "once");
+        // the close: it is tried once more, the rest of the person's is waited for, and what did not land is named
+        assert!(l.kept_waiting(), "what did not land is not forgotten");
+        wrote.lock().unwrap().clear();
+        assert!(!l.flush_kept(kt_time::TEST_WAIT), "it did not land again");
+        assert_eq!(wrote.lock().unwrap().len(), 1, "only what did not land is written again");
+        assert_eq!(l.failures().len(), 1);
+        *disk.0.lock().unwrap() = false;
+        l.push(a, "a3".into(), How::KEPT);
+        assert!(!l.flush_kept(Duration::ZERO));
+        assert!(l.failures().iter().any(|f| f.contains("a.json")), "what the bound left behind is named");
+        *disk.0.lock().unwrap() = true;
+        disk.1.notify_all();
+        assert!(l.flush(kt_time::TEST_WAIT));
+    }
+
+    /// Test 3741 (review of ui-disk-calls): an unreadable file is moved aside by the first write that gets to
+    /// it, not by the first that was asked: a write that failed before it leaves the next one to do it.
+    #[test]
+    fn t3741_an_unreadable_file_is_moved_aside_by_the_write_that_lands() {
+        let hows = Arc::new(Mutex::new(Vec::new()));
+        let l = {
+            let hows = hows.clone();
+            Later::start(Box::new(move |_, _, how| {
+                let mut h = hows.lock().unwrap();
+                h.push(how.aside);
+                if h.len() == 1 { Err(std::io::Error::other("no folder")) } else { Ok(()) }
+            }))
+        };
+        for (text, aside) in [("1", true), ("2", false), ("3", false)] {
+            l.push(Path::new("p.json"), text.into(), How { aside, ..How::KEPT });
+            assert!(l.flush(kt_time::TEST_WAIT));
+        }
+        assert_eq!(*hows.lock().unwrap(), [true, true, false]);
     }
 }

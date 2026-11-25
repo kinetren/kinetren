@@ -660,7 +660,7 @@ impl crate::app::KtApp {
         w.posters.load(ctx, rows);
         // which projects are there: at most 12 files, asked once per opening, beside the window
         let files: Vec<std::path::PathBuf> = self.start.store.recent.iter().map(|e| e.path.clone()).collect();
-        self.disk(
+        self.disk_paths(
             move || files.into_iter().map(|p| (p.clone(), p.exists())).collect(),
             move |app, there| {
                 app.start.welcome.posters.there = there;

@@ -1,19 +1,31 @@
 ## Decisions
 
-**D1. One lane, answers landed by the app.** `disk.rs`: `self.disk(job, land)`; `land` gets `&mut KtApp` on the UI thread.
-Class `Answer` (a play does not hold it), a lane of its own: an open standing on a network disk does not hold a preset. A
-new project's app takes the asks over; the close waits for them within `CLOSE_WAIT`.
+**D1. Answers landed by the app, each with an owner.** `disk.rs`: a job runs on a lane, `land` gets `&mut KtApp` on the UI
+thread. Whose an answer is says what becomes of it: the PROJECT's (missing sources, whether the render's file is there, the
+recovery list) is dropped with the project and at the close — landed later, it rendered project B into the file chosen for A
+or started a render in a closing program; the PROGRAM's goes on over another project; a WRITE (an export, the flight log, a
+removal, Locate…) goes on and the close waits for it, one bound for all, questions dropped. Three lanes of class `Answer`: the
+program's own files, the person's paths that are only asked about (a share that stands holds its own questions alone), what
+the person writes. A click that waits for such an answer says so ("Looking whether the file is there…").
 
 **D2. A write the person made goes through `later` and says when it did not land** (`later::save`, `failures`): the row
 stands in the window at once, "Not saved: …" comes if it did not. Row 911 asked for a lane with an answer; this is one, and
 the newest text of a file still wins over one waiting.
 
-**D3. The lock.** A Save As decides by the lock whose file it is (R.49), so it cannot write before the answer. It waits
-beside the window, says "Saving when the project's lock answers…", and after `LOCK_WAIT` (10 s) is what a lock that cannot
-be had is today: the person works as the owner. A late answer is dropped, and the lock it took with it.
+At a close the person's own is waited for as a Ctrl+S (30 s), what did not land is tried once more, and what is left is in
+the journal. An unreadable file is moved aside by the write that lands, not by the first one asked.
 
-**D4. A recovery file is removed under the recovery's own guard** and only if nothing newer was written while the removal
-waited: off the UI thread the removal could otherwise overtake an autosave.
+**D3. The lock.** A Save As decides by the lock whose file it is (R.49), so it cannot write before the answer. It waits
+beside the window, says "Saving when the project's lock answers…", and is a save in flight: another project and a close wait
+for it, though the document may be clean. The claim has a lane of its own, behind no open, and names its file: an earlier
+claim's answer is nobody's. After `LOCK_WAIT` (10 s) the save goes on as the owner's and the ask STAYS: a late `Owned` is
+kept, a late `Busy` is said and asked about at the next save. At a close a file another copy holds is not written over.
+
+**D4. A recovery file is removed only if it was not written since the removal was asked**, counted by the FILE, for the whole
+process: revisions are an app's own, and the next project's app may write the same file.
+
+**D4a. The placeholders a render names are those its own opening found** (`open_all` on the job), not the window's list, which
+on a share that stands has not come yet.
 
 **D5. The FFmpeg window drew with a disk call every frame** (`folder_to_open` asked `is_dir`); what it shows of the disk is
 asked once and after every search. Until the disk answers neither Download nor Open folder is offered.

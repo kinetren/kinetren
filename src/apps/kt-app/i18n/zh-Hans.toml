@@ -781,6 +781,7 @@ mosh_audio_kbps = "音频码率，kbit/s"
 mosh_audio_predict = "频谱预测（AAC Main）：丢失关键帧会使声音拖尾"
 
 [render]
+looking_at_file = "正在检查文件是否存在…"
 already_running = "已经在渲染了"
 whole_project_not_reel = "渲染的是整个项目，而不是打开的合成"
 settings_title = "渲染设置"

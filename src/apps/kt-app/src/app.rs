@@ -477,8 +477,8 @@ pub struct KtApp {
     /// Lock on the project file (item 352). `None` — the project is unnamed or
     /// busy with another copy: then `lock_holder` carries its process number.
     pub project_lock: Option<crate::project_lock::ProjectLock>,
-    /// The lock is asked and not answered yet; a save waits for it (ui-disk-calls).
-    pub(crate) lock_asked: Option<std::time::Instant>,
+    /// The lock that is asked and not answered yet; a save waits for it (ui-disk-calls).
+    pub(crate) lock_ask: Option<LockAsk>,
     pub(crate) save_after_lock: bool,
     /// Disk calls on their way (`disk.rs`).
     pub(crate) disk_asks: Vec<crate::disk::DiskAsk>,
@@ -1118,7 +1118,7 @@ impl KtApp {
             saved_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             recovery_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             project_lock: None,
-            lock_asked: None,
+            lock_ask: None,
             save_after_lock: false,
             disk_asks: Vec::new(),
             lock_holder: None,
@@ -1472,7 +1472,7 @@ impl KtApp {
             saved_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             recovery_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             project_lock: None,
-            lock_asked: None,
+            lock_ask: None,
             save_after_lock: false,
             disk_asks: Vec::new(),
             lock_holder: None,
@@ -2246,7 +2246,7 @@ impl KtApp {
         self.take_media(std::time::Duration::ZERO);
         self.take_disk(std::time::Duration::ZERO);
         self.poll_small_files();
-        self.bound_lock();
+        self.take_lock(std::time::Duration::ZERO);
         self.take_opening(std::time::Duration::ZERO);
         if let Some((snap_rev, rx)) = &self.autosave_rx
             && let Ok(res) = rx.try_recv()
@@ -3646,7 +3646,7 @@ impl KtApp {
             None => std::path::PathBuf::from("kt-flight.log"),
         };
         let text = self.player.flight.dump();
-        self.disk(
+        self.disk_write(
             move || std::fs::write(&path, text).map(|()| path.display().to_string()),
             |app, done| match done {
                 Ok(path) => app.note(crate::tf!(k::msg::FLIGHT_SAVED, path)),
@@ -3711,7 +3711,7 @@ impl KtApp {
     /// only once at launch.
     pub fn offer_recovery(&mut self, quiet: bool) {
         let project = self.project_path.clone();
-        self.disk(
+        self.disk_project(
             move || recovery_candidates(project.as_deref()),
             move |app, list| app.offer_recovery_list(list, quiet),
         );
@@ -3788,13 +3788,7 @@ impl KtApp {
             return;
         }
         let c = self.recovery_offer.remove(i);
-        self.disk(
-            {
-                let p = c.path.clone();
-                move || std::fs::remove_file(p)
-            },
-            |_, _| {},
-        );
+        self.remove_recovery(c.path.clone());
         if self.recovery_written.as_deref() == Some(c.path.as_path()) {
             self.recovery_written = None;
         }
@@ -4571,6 +4565,12 @@ impl KtApp {
     }
 
     pub fn guard_unsaved(&mut self, p: Pending) -> bool {
+        // a save that waits for its file's lock is a save in flight: a Save As of a document nobody edited
+        // is clean, and the file the person chose is not there yet
+        if self.save_after_lock {
+            self.after_save = Some(p);
+            return false;
+        }
         if !self.dirty_content && !self.dirty_ui {
             return true;
         }
@@ -4589,25 +4589,54 @@ impl KtApp {
     /// honestly: a warning with the number of the other process, its own
     /// recovery, its own temporary file and a question at the first save.
     ///
-    /// Claimed on the media lane (scheduler-followups D3, found-defects 911): the lock file opens and is
-    /// written there, and its state lands in `take_media`; a Save As waits for it (`LOCK_WAIT`).
+    /// Claimed on a lane of its own (found-defects 911): the lock file opens and is written there, behind
+    /// nothing else, and its state lands in `take_lock`; a Save As waits for it (`LOCK_WAIT`).
     pub(crate) fn claim_project_later(&mut self, path: &Path) {
         // the old lock is released BEFORE taking the new one: otherwise “Save as…”
         // to the same file would refuse against itself
         self.project_lock = None;
-        self.lock_asked = Some(std::time::Instant::now());
+        // an earlier claim's answer is another file's: it is dropped, and the lock in it with it
+        self.lock_ask = None;
+        self.save_after_lock = false;
+        // whoever held the former file does not hold this one
+        self.lock_holder = None;
+        self.lock_override = false;
         let p = path.to_path_buf();
         let (answer, reply) = kt_time::sched::Answer::new();
-        media_lane().post(move |_| {
-            reply.send(MediaDone::Locked(crate::project_lock::acquire(&p)));
+        claim_lane().post(move |_| {
+            reply.send(crate::project_lock::acquire(&p));
             crate::wake::now();
         });
-        self.media_asks.push(MediaAsk { answer, then: MediaThen::Lock });
-        self.take_media(media_grace());
+        self.lock_ask = Some(LockAsk { answer, path: path.to_path_buf(), since: std::time::Instant::now(), waived: false });
+        self.take_lock(media_grace());
     }
 
-    fn take_lock(&mut self, state: crate::project_lock::LockState) {
-        self.lock_asked = None;
+    /// The lock's answer when it came within `grace`. Past `LOCK_WAIT` a save waiting for it goes on as the
+    /// owner's, and the ask stays: a late answer is the state like any other.
+    pub(crate) fn take_lock(&mut self, grace: std::time::Duration) {
+        let Some(ask) = &self.lock_ask else { return };
+        let state = match ask.answer.take_within(grace) {
+            Some(s) => s,
+            // failing to take the lock at all — silently behave as the owner:
+            // refusing to work because the data directory is missing is not allowed
+            None if ask.answer.abandoned() => crate::project_lock::LockState::Unavailable,
+            None => {
+                let left = LOCK_WAIT.saturating_sub(ask.since.elapsed());
+                if !self.save_after_lock {
+                } else if left.is_zero() {
+                    self.waive_lock();
+                } else {
+                    crate::wake::later(left);
+                }
+                return;
+            }
+        };
+        let Some(ask) = self.lock_ask.take() else { return };
+        // a claim of a file that is this project's no more
+        if self.project_path.as_deref() != Some(ask.path.as_path()) {
+            self.save_after_lock = false;
+            return;
+        }
         self.project_lock = None;
         self.lock_holder = None;
         self.lock_override = false;
@@ -4620,8 +4649,6 @@ impl KtApp {
                     None => self.warn(tr(k::msg::PROJECT_LOCKED)),
                 }
             }
-            // failing to take the lock at all — silently behave as the owner:
-            // refusing to work because the data directory is missing is not allowed
             crate::project_lock::LockState::Unavailable => {}
         }
         if std::mem::take(&mut self.save_after_lock) {
@@ -4629,16 +4656,13 @@ impl KtApp {
         }
     }
 
-    /// A lock asked and not answered within its bound is one that cannot be taken: the person works as the
-    /// owner (a late answer is dropped, and its lock with it).
-    fn bound_lock(&mut self) {
-        let Some(since) = self.lock_asked else { return };
-        let left = LOCK_WAIT.saturating_sub(since.elapsed());
-        if left.is_zero() {
-            self.media_asks.retain(|a| !matches!(a.then, MediaThen::Lock));
-            self.take_lock(crate::project_lock::LockState::Unavailable);
-        } else if self.save_after_lock {
-            crate::wake::later(left);
+    /// The bound ran out: the save goes on without the lock's answer.
+    fn waive_lock(&mut self) {
+        if let Some(a) = &mut self.lock_ask {
+            a.waived = true;
+        }
+        if std::mem::take(&mut self.save_after_lock) {
+            self.save();
         }
     }
 
@@ -5035,8 +5059,12 @@ impl KtApp {
             return;
         }
         let kt_model::GeneratorKind::Text { bold, .. } = kind else { return };
+        // known already: there is nothing to ask the disk
+        if kt_text::peek_family(family, *bold).is_some_and(|f| f != kt_text::FontResolve::MissingFallback) {
+            return;
+        }
         let (family, bold) = (family.clone(), *bold);
-        self.disk(
+        self.disk_program(
             {
                 let family = family.clone();
                 move || kt_text::resolve_family(&family, bold)
@@ -6410,7 +6438,8 @@ impl KtApp {
         // read at the program's start; a new project reads no file for them (found-defects 911)
         std::mem::swap(&mut app.presets, &mut self.presets);
         std::mem::swap(&mut app.render_setup.presets, &mut self.render_setup.presets);
-        app.disk_asks.append(&mut self.disk_asks);
+        // an answer about the project that goes is nobody's; what the person asked to be written goes on
+        app.disk_asks = std::mem::take(&mut self.disk_asks).into_iter().filter(|a| a.whose != crate::disk::Whose::Project).collect();
         // the switch came with the store: the load above had none yet
         if !cfg!(test) && app.cache_mode() != Default::default() {
             app.set_persistent_cache();
@@ -6544,7 +6573,7 @@ impl KtApp {
             }
         };
         // whose file it is is not known yet: the save goes on when the lock answers, and says it waits
-        if self.lock_asked.is_some() {
+        if self.lock_ask.as_ref().is_some_and(|a| !a.waived) {
             self.save_after_lock = true;
             self.note(tr(k::msg::WAITING_FOR_LOCK));
             return;
@@ -7301,7 +7330,6 @@ impl KtApp {
                         self.note(crate::tf!(k::msg::MEDIA_MISSING_COUNT, missing));
                     }
                 }
-                (MediaThen::Lock, MediaDone::Locked(state)) => self.take_lock(state),
                 (MediaThen::Returned, MediaDone::Returned(back)) => {
                     let mut index = Vec::new();
                     for (id, label, path) in back {
@@ -10781,8 +10809,6 @@ enum MediaThen {
     Returned,
     /// `load_sources`: an opened project's sources (row 270).
     Load,
-    /// `claim_project_later`: the project's lock.
-    Lock,
 }
 
 /// What the media lane answers.
@@ -10793,7 +10819,6 @@ enum MediaDone {
     Returned(Vec<(MediaId, String, String)>),
     /// Per source: its id, label, the error of a placeholder, its length.
     Loaded(Vec<(MediaId, String, Option<String>, Tick)>),
-    Locked(crate::project_lock::LockState),
 }
 
 /// A project file read on the media lane (scheduler-followups D3).
@@ -10850,8 +10875,23 @@ pub struct Saving {
     answer: kt_time::sched::Answer<std::io::Result<SaveOutcome>>,
 }
 
-/// A project's lock is waited for this long (a Save As on a disk that stands), then taken as one that
-/// cannot be had.
+/// The lock's own lane: nothing a person opens stands in front of a claim.
+pub(crate) fn claim_lane() -> &'static kt_time::sched::LaneRef {
+    static L: std::sync::OnceLock<kt_time::sched::LaneRef> = std::sync::OnceLock::new();
+    L.get_or_init(|| kt_time::sched::Lane::open("project-lock", kt_time::sched::Class::Answer))
+}
+
+/// A claim on its way.
+pub(crate) struct LockAsk {
+    answer: kt_time::sched::Answer<crate::project_lock::LockState>,
+    path: PathBuf,
+    pub(crate) since: std::time::Instant,
+    /// A save went on without the answer: the next ones do not wait for it.
+    waived: bool,
+}
+
+/// A save waits for its project's lock this long (a Save As on a disk that stands), then goes on as the
+/// owner's.
 pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// How long the UI thread waits for a job's answer inside the frame that asked (one-scheduler):
@@ -10963,6 +11003,8 @@ pub fn write_project_guarded(
         return Ok(SaveOutcome::SkippedNewerOnDisk);
     }
     let _w = kt_time::block::wait(kt_time::block::kind::FSYNC);
+    // a removal asked before this write is of an older file (`disk::remove_recovery`)
+    crate::disk::written(path);
     let w = kt_otio::write_atomic(path, json)?;
     *last = rev;
     Ok(SaveOutcome::Wrote { dir_synced: w.dir_synced })
@@ -11716,15 +11758,25 @@ impl eframe::App for KtApp {
             let ended = rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok();
             record("autosave", since, ended);
         }
-        // what a gesture asked of the disk just before (an export) is waited for, within a bound
-        if !self.disk_asks.is_empty() {
-            let since = std::time::Instant::now();
-            self.take_disk(CLOSE_RECOVERY_WAIT);
-            record("disk", since, self.disk_asks.is_empty());
-        }
+        // what the person asked to be written just before (an export) is waited for, within a bound;
+        // a question has no window to answer in any more
+        self.close_disk();
         // a Ctrl+S still writing finishes first: its outcome decides the asterisk below. What
         // waited for it (an open, a lesson) has no window to happen in any more
         self.after_save = None;
+        // a Save As that waits for its file's lock: the lock within the bound, then the save itself; a file
+        // another copy holds is not written over, there is nobody to ask
+        if self.save_after_lock {
+            let since = std::time::Instant::now();
+            self.take_lock(LOCK_WAIT);
+            if self.save_after_lock {
+                self.waive_lock();
+            }
+            record("lock", since, self.lock_ask.is_none());
+            if self.saving.is_none() {
+                crate::journal::log("WARN", "the project was not saved: another copy holds it");
+            }
+        }
         if self.saving.is_some() {
             let since = std::time::Instant::now();
             self.take_saved(std::time::Duration::from_secs(30));
@@ -11762,6 +11814,16 @@ impl eframe::App for KtApp {
             close_write("recovery-removed", CLOSE_WAIT, move || {
                 let _ = std::fs::remove_file(p);
             });
+        }
+        // what the person saved beside the project (a preset, the render settings): as a Ctrl+S, and what
+        // still did not land is in the journal (found-defects 1002)
+        if crate::later::kept_waiting() {
+            let since = std::time::Instant::now();
+            let ended = crate::later::flush_kept(CLOSE_RECOVERY_WAIT);
+            record("presets", since, ended);
+        }
+        for e in crate::later::failures() {
+            crate::journal::log("WARN", &format!("not written: {e}"));
         }
         // the work is safe (the recovery written; the lock goes with the app): from here the exit is
         // bounded, whatever is still busy (close-while-busy, kkt-26.11.18 T1)
@@ -11829,7 +11891,7 @@ impl eframe::App for KtApp {
 /// How long the close waits for a write nobody loses by.
 const CLOSE_WAIT: std::time::Duration = if cfg!(test) { kt_time::TEST_WAIT } else { kt_time::shutdown::WAIT };
 /// How long it waits for the unsaved work's recovery file, as for a Ctrl+S being written.
-const CLOSE_RECOVERY_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+pub(crate) const CLOSE_RECOVERY_WAIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// A disk call of the close, on a thread of its own, waited for at most `bound` and recorded as `who`:
 /// past it the call is left to end with the process. `true` — it ended.
@@ -12327,7 +12389,7 @@ impl KtApp {
         let out = kt_otio::save_project(&self.model.document(), &self.retained, dst.parent());
         // two fsyncs: off the UI thread, the notice when it is done (found-defects 840)
         let dst = dst.to_path_buf();
-        self.disk(
+        self.disk_write(
             move || write_project_atomic(&dst, &out).map(|()| dst.display().to_string()),
             |app, done| match done {
                 Ok(p) => app.note(crate::tf!(k::msg::EXPORTED, p)),
