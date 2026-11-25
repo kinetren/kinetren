@@ -18,6 +18,10 @@ wgpu.workspace = true
 pollster.workspace = true
 xxhash-rust.workspace = true
 
+# what wgpu has no call for: the barriers around an encoder's surface, its format's question (surface.rs)
+[target.'cfg(target_os = "linux")'.dependencies]
+ash = { version = "0.38", default-features = false, features = ["std"] }
+
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
 
@@ -30,3 +34,7 @@ generators-reactive = { workspace = true }
 kt-plugins-builtin = { workspace = true }
 # the single-text Color Grade prototype (compute-backends, t1501)
 fx-video-color = { workspace = true }
+
+# t4135: a udmabuf, the one dma-buf a machine with no card can make
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+libc = "0.2"

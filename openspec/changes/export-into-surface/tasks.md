@@ -30,11 +30,11 @@
 
 ## 3. Import, proof, trial (kt-gpu, kt-ffmpeg)
 
-- [ ] 3.1 `kt-gpu/src/surface.rs`: conditions 2, 4, 6; `import` and its drop order; the two barrier buffers; `wanted_features`; the test double that copies
+- [x] 3.1 `kt-gpu/src/surface.rs`: conditions 2, 4, 6; `import` and its drop order; the two barrier buffers; `wanted_features`; the test double that copies
       a finished texture into the exported memfd (`testkit`)
 - [ ] 3.2 the proof (D6); t4129; t4135 (opt-in `KT_EXPECT_DMABUF=1`; the CI job tries `modprobe udmabuf`, and the report says what came of it)
 - [ ] 3.3 `hw_trial::serve_with`, the `surface` trial, both mains; t4130
-- [ ] 3.4 kt-gpu `CLAUDE.md`: hal is touched in `holds.rs` and `surface.rs` only; commit
+- [x] 3.4 kt-gpu `CLAUDE.md`: hal is touched in `holds.rs` and `surface.rs` only; commit
 
 ## 4. The export
 

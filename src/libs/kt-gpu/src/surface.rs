@@ -3,6 +3,12 @@
 //! An NV12 surface is two textures: luma `R8Uint` and chroma `Rg8Uint`, drawn by `yuv.wgsl`'s `fs_y` and
 //! `fs_uv`. Integer targets because the pass is exact: a normalized target's rounding is the driver's.
 
+//!
+//! This file and `holds.rs` are the only ones that reach below wgpu: the import is wgpu-hal's, and the
+//! barriers that hand the memory between the encoder and us are Vulkan's.
+
+use kt_engine::surface::DmaBuf;
+
 /// A surface imported for the encoder's life; dropped after the device is done with it.
 pub struct Surface {
     pub(crate) y: wgpu::TextureView,
@@ -10,6 +16,271 @@ pub struct Surface {
     pub(crate) tex: [wgpu::Texture; 2],
     pub(crate) w: u32,
     pub(crate) h: u32,
+    /// The device, of a surface whose memory is the encoder's.
+    foreign: Option<wgpu::Device>,
+    /// The encoder's memory written by the processor instead (a test's import).
+    copy: Option<DmaBuf>,
+}
+
+impl Drop for Surface {
+    fn drop(&mut self) {
+        // the memory is another's: nothing of ours may still write it
+        if let Some(d) = &self.foreign {
+            let _ = d.poll(wgpu::PollType::wait_indefinitely());
+        }
+    }
+}
+
+/// The import replaced by a copy into the exported memory (`KT_SURFACE_COPY=1`): this is how the whole
+/// protocol is tested where no card exports a dma-buf. Never set by the program.
+pub(crate) fn copies() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("KT_SURFACE_COPY").as_deref() == Ok("1"))
+}
+
+/// May this device draw into the surfaces of an encoder on the card `node`: conditions 2 and 4 of
+/// export-into-surface D5. `node` is the PCI address of its render node, `None` where the system gives none.
+pub fn may_draw(info: &wgpu::AdapterInfo, features: wgpu::Features, node: Option<&str>) -> Result<String, String> {
+    let card = info.backend == wgpu::Backend::Vulkan && info.device_type != wgpu::DeviceType::Cpu;
+    if !card || !features.contains(wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF) {
+        return Err(format!("the device {} takes no dma-buf", info.name));
+    }
+    let ours = info.device_pci_bus_id.as_str();
+    match node {
+        Some(n) if n == ours => Ok(n.to_string()),
+        n => {
+            let name = |s: &str| if s.is_empty() { "an unnamed card".to_string() } else { s.to_string() };
+            Err(format!("composes on {}, encodes on {}", name(ours), name(n.unwrap_or_default())))
+        }
+    }
+}
+
+/// The PCI address of a render node.
+pub(crate) fn pci_of(node: &str) -> Option<String> {
+    let name = std::path::Path::new(node).file_name()?;
+    let dev = std::fs::canonicalize(std::path::Path::new("/sys/class/drm").join(name).join("device")).ok()?;
+    Some(dev.file_name()?.to_str()?.to_string())
+}
+
+/// A headless device of the card `pci` (the throwaway process composes where the export does).
+fn device_on(pci: &str) -> Result<crate::GpuContext, String> {
+    if copies() {
+        return crate::GpuContext::new_headless().map_err(|e| e.to_string());
+    }
+    crate::GpuContext::new_headless_on(pci).map_err(|e| e.to_string())
+}
+
+/// The trial of a throwaway process (D6): what the export does with its first surface, on the same card.
+pub fn trial(pool: &dyn kt_engine::surface::Surfaces, layout: &kt_engine::yuv::YuvLayout, card: &str) -> Result<(), String> {
+    let engine = crate::GpuFxEngine::new(device_on(card)?).map_err(|e| e.to_string())?;
+    kt_engine::surface::prove(&*engine, pool, layout).map(drop)
+}
+
+/// The trial as a binary hosts it (`hw_trial::serve_with`).
+pub fn hosted(pool: kt_media::muxer::SurfacePool, muxer: &kt_media::muxer::Muxer, card: &str) -> Result<(), String> {
+    trial(&pool, &kt_engine::export::mux_layout(muxer), card)
+}
+
+/// The surface `d` as a target of `device`.
+pub(crate) fn import(device: &wgpu::Device, d: &DmaBuf) -> Result<Surface, String> {
+    if copies() {
+        let mut s = Surface::plain(device, d.w, d.h);
+        s.copy = Some(clone(d)?);
+        return Ok(s);
+    }
+    #[cfg(target_os = "linux")]
+    return linux::import(device, d);
+    #[cfg(not(target_os = "linux"))]
+    Err(format!("no import of a {}×{} surface on this system", d.w, d.h))
+}
+
+fn clone(d: &DmaBuf) -> Result<DmaBuf, String> {
+    Ok(DmaBuf {
+        id: d.id,
+        w: d.w,
+        h: d.h,
+        #[cfg(unix)]
+        objects: d.objects.iter().map(|o| o.try_clone().map_err(|e| e.to_string())).collect::<Result<_, _>>()?,
+        modifier: d.modifier,
+        planes: d.planes,
+    })
+}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::{DmaBuf, PLANES, Surface, plane_sizes};
+    use ash::vk;
+    use wgpu::hal::api::Vulkan;
+
+    const VK_FORMATS: [vk::Format; 2] = [vk::Format::R8_UINT, vk::Format::R8G8_UINT];
+
+    pub fn import(device: &wgpu::Device, d: &DmaBuf) -> Result<Surface, String> {
+        let no = |why: String| format!("the surface is not imported: {why}");
+        if !device.features().contains(wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF) {
+            return Err(no("the device takes no dma-buf".into()));
+        }
+        let sizes = plane_sizes(d.w, d.h);
+        // SAFETY: the guard is only read from; nothing of wgpu's is destroyed through it
+        let hal = unsafe { device.as_hal::<Vulkan>() }.ok_or_else(|| no("not a Vulkan device".into()))?;
+        for (format, size) in VK_FORMATS.into_iter().zip(sizes) {
+            renders(&hal, format, size, d.modifier)?;
+        }
+        let mut tex = Vec::with_capacity(2);
+        for (i, (plane, (w, h))) in d.planes.iter().zip(sizes).enumerate() {
+            let size = wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 };
+            let object = d.objects.get(plane.object).ok_or_else(|| no("no such memory".into()))?;
+            let fd = object.try_clone().map_err(|e| no(e.to_string()))?;
+            let desc = wgpu::hal::TextureDescriptor {
+                label: Some("kt-gpu surface"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: PLANES[i],
+                usage: wgpu::TextureUses::COLOR_TARGET,
+                memory_flags: wgpu::hal::MemoryFlags::empty(),
+                view_formats: Vec::new(),
+            };
+            // SAFETY: the descriptor is the driver's own export of this surface, and `renders` asked the
+            // device for exactly this image
+            let raw = unsafe { hal.texture_from_dmabuf_fd(fd, &desc, d.modifier, plane.pitch, plane.offset) }.map_err(|e| no(e.to_string()))?;
+            // SAFETY: `raw` is of this device; every use of it is between `barriers`, which bring it to
+            // the layout named here
+            tex.push(unsafe {
+                device.create_texture_from_hal::<Vulkan>(
+                    raw,
+                    &wgpu::TextureDescriptor {
+                        label: Some("kt-gpu surface"),
+                        size,
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format: PLANES[i],
+                        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                        view_formats: &[],
+                    },
+                    wgpu::TextureUses::COLOR_TARGET,
+                )
+            });
+        }
+        drop(hal);
+        let tex: [wgpu::Texture; 2] = tex.try_into().expect("two planes");
+        let mut s = Surface::of(tex, d.w, d.h);
+        s.foreign = Some(device.clone());
+        Ok(s)
+    }
+
+    /// Can the device draw into an imported image of `format` and `modifier` (condition 6)? An image
+    /// made unasked is undefined behaviour, not an error.
+    fn renders(hal: &wgpu::hal::vulkan::Device, format: vk::Format, (w, h): (u32, u32), modifier: u64) -> Result<(), String> {
+        let no = || format!("no render to modifier 0x{modifier:x}");
+        let instance = hal.shared_instance();
+        if instance.instance_api_version() < vk::API_VERSION_1_1 {
+            return Err(no());
+        }
+        let (vk, card) = (instance.raw_instance(), hal.raw_physical_device());
+        let mut list = vk::DrmFormatModifierPropertiesListEXT::default();
+        let mut props = vk::FormatProperties2::default().push_next(&mut list);
+        // SAFETY: plain queries of the physical device of a live instance
+        unsafe { vk.get_physical_device_format_properties2(card, format, &mut props) };
+        let mut known = vec![vk::DrmFormatModifierPropertiesEXT::default(); list.drm_format_modifier_count as usize];
+        let mut list = vk::DrmFormatModifierPropertiesListEXT::default().drm_format_modifier_properties(&mut known);
+        let mut props = vk::FormatProperties2::default().push_next(&mut list);
+        unsafe { vk.get_physical_device_format_properties2(card, format, &mut props) };
+        let one_plane = known.iter().any(|m| {
+            m.drm_format_modifier == modifier
+                && m.drm_format_modifier_plane_count == 1
+                && m.drm_format_modifier_tiling_features.contains(vk::FormatFeatureFlags::COLOR_ATTACHMENT)
+        });
+        if !one_plane {
+            return Err(no());
+        }
+        let mut by_modifier = vk::PhysicalDeviceImageDrmFormatModifierInfoEXT::default()
+            .drm_format_modifier(modifier)
+            .sharing_mode(vk::SharingMode::EXCLUSIVE);
+        let mut external = vk::PhysicalDeviceExternalImageFormatInfo::default().handle_type(vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT);
+        let info = vk::PhysicalDeviceImageFormatInfo2::default()
+            .format(format)
+            .ty(vk::ImageType::TYPE_2D)
+            .tiling(vk::ImageTiling::DRM_FORMAT_MODIFIER_EXT)
+            .usage(vk::ImageUsageFlags::COLOR_ATTACHMENT)
+            .push_next(&mut by_modifier)
+            .push_next(&mut external);
+        let mut memory = vk::ExternalImageFormatProperties::default();
+        let mut image = vk::ImageFormatProperties2::default().push_next(&mut memory);
+        unsafe { vk.get_physical_device_image_format_properties2(card, &info, &mut image) }.map_err(|_| no())?;
+        let max = image.image_format_properties.max_extent;
+        let imports = memory.external_memory_properties.external_memory_features.contains(vk::ExternalMemoryFeatureFlags::IMPORTABLE);
+        if !imports || max.width < w || max.height < h {
+            return Err(no());
+        }
+        Ok(())
+    }
+
+    /// The command buffers around a frame drawn into `s` (D3): the memory comes from the encoder and goes
+    /// back to it, what was drawn made available. wgpu knows nothing of the encoder.
+    pub fn barriers(device: &wgpu::Device, s: &Surface) -> Option<[wgpu::CommandBuffer; 2]> {
+        // SAFETY: handles read while the textures live
+        let images = s.tex.each_ref().map(|t| unsafe { t.as_hal::<Vulkan>().map(|t| t.raw_handle()) });
+        let [Some(y), Some(uv)] = images else { return None };
+        let around = |acquire: bool| {
+            let mut enc = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu surface") });
+            // SAFETY: `device` is the device the encoder records for
+            let hal = unsafe { device.as_hal::<Vulkan>() }?;
+            let ours = hal.queue_family_index();
+            let barrier = |image: vk::Image| {
+                let b = vk::ImageMemoryBarrier::default().image(image).subresource_range(vk::ImageSubresourceRange {
+                    aspect_mask: vk::ImageAspectFlags::COLOR,
+                    base_mip_level: 0,
+                    level_count: 1,
+                    base_array_layer: 0,
+                    layer_count: 1,
+                });
+                let draws = vk::AccessFlags::COLOR_ATTACHMENT_READ | vk::AccessFlags::COLOR_ATTACHMENT_WRITE;
+                if acquire {
+                    // the whole picture is drawn: what it held is nobody's
+                    b.old_layout(vk::ImageLayout::UNDEFINED)
+                        .new_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+                        .src_queue_family_index(vk::QUEUE_FAMILY_EXTERNAL)
+                        .dst_queue_family_index(ours)
+                        .dst_access_mask(draws)
+                } else {
+                    b.old_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+                        .new_layout(vk::ImageLayout::GENERAL)
+                        .src_queue_family_index(ours)
+                        .dst_queue_family_index(vk::QUEUE_FAMILY_EXTERNAL)
+                        .src_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE)
+                }
+            };
+            let both = [barrier(y), barrier(uv)];
+            let (draw, rest) = (vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT, vk::PipelineStageFlags::BOTTOM_OF_PIPE);
+            let (from, to) = if acquire { (draw, draw) } else { (draw, rest) };
+            // SAFETY: this encoder records nothing but the barriers, and its command buffer is open
+            unsafe {
+                enc.as_hal_mut::<Vulkan, _, _>(|e| {
+                    let buffer = e?.raw_handle();
+                    hal.raw_device().cmd_pipeline_barrier(buffer, from, to, vk::DependencyFlags::empty(), &[], &[], &both);
+                    Some(())
+                })
+            }?;
+            Some(enc.finish())
+        };
+        Some([around(true)?, around(false)?])
+    }
+}
+
+/// What stands before and after a frame drawn into `s`; none for memory of our own.
+pub(crate) fn barriers(device: &wgpu::Device, s: &Surface) -> Result<Option<[wgpu::CommandBuffer; 2]>, String> {
+    if s.foreign.is_none() {
+        return Ok(None);
+    }
+    #[cfg(target_os = "linux")]
+    return linux::barriers(device, s).map(Some).ok_or_else(|| "the surface's barriers are not recorded".into());
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = device;
+        Ok(None)
+    }
 }
 
 pub(crate) const PLANES: [wgpu::TextureFormat; 2] = [wgpu::TextureFormat::R8Uint, wgpu::TextureFormat::Rg8Uint];
@@ -22,7 +293,7 @@ pub(crate) fn plane_sizes(w: u32, h: u32) -> [(u32, u32); 2] {
 impl Surface {
     pub(crate) fn of(tex: [wgpu::Texture; 2], w: u32, h: u32) -> Surface {
         let view = |t: &wgpu::Texture| t.create_view(&Default::default());
-        Surface { y: view(&tex[0]), uv: view(&tex[1]), tex, w, h }
+        Surface { y: view(&tex[0]), uv: view(&tex[1]), tex, w, h, foreign: None, copy: None }
     }
 
     /// Two ordinary textures that can be read back: a test's surface, with nobody else on it.
@@ -41,6 +312,28 @@ impl Surface {
             })
         };
         Surface::of([make(0), make(1)], w, h)
+    }
+
+    /// A test's import: what was drawn goes into the exported memory.
+    pub(crate) fn copy_out(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> std::io::Result<()> {
+        let Some(d) = &self.copy else { return Ok(()) };
+        let packed = self.read(device, queue);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::FileExt;
+            let mut at = 0;
+            for (p, (w, h, bytes)) in d.planes.iter().zip([(self.w, self.h, 1), (self.w.div_ceil(2), self.h.div_ceil(2), 2)]) {
+                let f = std::fs::File::from(d.objects[p.object].try_clone()?);
+                let row = (w * bytes) as usize;
+                for y in 0..h as u64 {
+                    f.write_all_at(&packed[at..at + row], p.offset + y * p.pitch)?;
+                    at += row;
+                }
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = (d, packed);
+        Ok(())
     }
 
     /// The planes as packed NV12, waiting for the device (a test's surface).

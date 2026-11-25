@@ -501,3 +501,8 @@ is no picture, and an export refuses.
 - **Mask points split around a graph step**: the masks that complete the slot before the position
   close first (a Hold keeps the masked frame), the next slot's snapshot opens after a Load.
 - The moment's key (kt-engine `moment_key.rs`; `plan_key` adds the run forms' revision) hashes the wiring when present; a line adds nothing.
+- **Below wgpu go `surface.rs` and `holds.rs` only** (export-into-surface): the import of an encoder's
+  dma-buf is wgpu-hal's (`texture_from_dmabuf_fd`, after `renders` asked the device for exactly that image),
+  the two barriers around a frame drawn into it are raw Vulkan in encoders that record nothing else, and the
+  three buffers are ONE `queue.submit`. A wgpu upgrade recompiles it; t4135 (opt-in `KT_EXPECT_DMABUF=1`) is
+  its one test on real memory, `KT_SURFACE_COPY=1` the test's stand-in (a copy into the exported memory).

@@ -389,6 +389,8 @@ pub struct Muxer {
     hw_device: *mut ffi::AVBufferRef,
     hw_frames: *mut ffi::AVBufferRef,
     hwframe: *mut ffi::AVFrame,
+    /// This encoder and its settings, as a trial names them.
+    trial_args: Vec<String>,
 }
 
 unsafe impl Send for Muxer {}
@@ -763,6 +765,7 @@ impl Muxer {
             hw_device,
             hw_frames,
             hwframe,
+            trial_args: crate::hw_trial::encoder_args(enc_name, cfg),
         })
     }
 

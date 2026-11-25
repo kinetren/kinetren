@@ -28,6 +28,8 @@ pub struct SurfacePool {
     width: u32,
     height: u32,
     pub node: String,
+    /// The encoder and its settings, as the trial of another process opens them.
+    encoder: Vec<String>,
 }
 
 // SAFETY: FFmpeg's buffers and their pool are reference counted and thread-safe; the references of `out`
@@ -161,6 +163,10 @@ impl SurfacePool {
         }
     }
 
+    pub fn trial(&self, card: &str) -> crate::hw_trial::Verdict {
+        crate::hw_trial::ask_surface(card, &self.encoder)
+    }
+
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)
     }
@@ -205,6 +211,7 @@ impl Muxer {
                 width: self.width as u32,
                 height: self.height as u32,
                 node: self.report.device.clone().unwrap_or_default(),
+                encoder: self.trial_args.clone(),
             })
         }
     }

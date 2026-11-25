@@ -1206,6 +1206,16 @@ impl SurfacePool {
         }
     }
 
+    /// The same encoder's surfaces drawn into by `card` in a throwaway process (export-into-surface D6).
+    pub fn trial(&self, card: &str) -> hw_trial::Verdict {
+        match self {
+            SurfacePool::V6(p) => p.trial(card),
+            SurfacePool::V7(p) => p.trial(card),
+            SurfacePool::V8(p) => p.trial(card),
+            SurfacePool::V9(p) => p.trial(card),
+        }
+    }
+
     /// The picture's size.
     pub fn size(&self) -> (u32, u32) {
         match self {

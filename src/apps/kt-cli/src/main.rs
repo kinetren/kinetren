@@ -44,7 +44,7 @@ fn main() {
     // frame-sized buffers go back to the system when freed (export-throughput D11)
     kt_media::frame_alloc::return_large_frames_to_os();
     // a throwaway process that meets a hardware driver for the export (hw-encode-context D10)
-    kt_ffmpeg::hw_trial::serve();
+    kt_ffmpeg::hw_trial::serve_with(Some(kt_ffmpeg::hw_trial::Host { surface: kt_gpu::surface::hosted }));
     let args: Vec<String> = std::env::args().skip(1).collect();
     // the symbolizer the crash handler starts: it must not install a handler of its own
     if args.first().map(String::as_str) == Some("crash-report") {
