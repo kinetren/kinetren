@@ -814,6 +814,8 @@ pub struct KtApp {
     /// The start, the Guide and the tour (welcome-window-and-tour): the state that lives
     /// BETWEEN projects. `replace_with` carries it across the in-place rebuild of File → New/Open.
     pub start: crate::welcome::Start,
+    /// Files that came back under a media with no edit of the model (`scene_rev`).
+    media_swaps: u64,
     /// The persistent cache of the preview on the interface's side.
     pub(crate) copies_ui: crate::copies_ui::CopiesUi,
 }
@@ -1248,6 +1250,7 @@ impl KtApp {
             complete_composites: 0,
             reel_hash_cache: (None, Arc::new(HashMap::new())),
             start: Default::default(),
+            media_swaps: 0,
             copies_ui: Default::default(),
         };
         // failure to open a file at startup is an ERROR, not a line for five
@@ -1601,6 +1604,7 @@ impl KtApp {
             complete_composites: 0,
             reel_hash_cache: (None, Arc::new(HashMap::new())),
             start: Default::default(),
+            media_swaps: 0,
             copies_ui: Default::default(),
         };
         // loop region of a loaded project — into the player at once (previously
@@ -3358,7 +3362,14 @@ impl KtApp {
     /// revision and the place being edited.
     pub(crate) fn scene_rev(&self) -> u64 {
         let place = self.model.editing().map_or(0, |m| m.0.wrapping_add(1));
-        self.model.revision().wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ place
+        (self.model.revision().wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ place).wrapping_add(self.media_swaps.rotate_left(17))
+    }
+
+    /// A media's file came back with no edit: the effect cells' scene is another one, and its sources
+    /// are opened again.
+    fn media_swapped(&mut self) {
+        self.media_swaps += 1;
+        self.fx_thumbs.forget_scene();
     }
 
     /// The cache folder of the current project: beside it, an untitled one's under the user's data
@@ -4419,19 +4430,17 @@ impl KtApp {
         let p = path.clone();
         let (answer, reply) = kt_time::sched::Answer::new();
         media_lane().post(move |_| {
-            if let Some((fresh, text)) = write
-                && (fresh || !p.exists())
-            {
-                if let Some(d) = p.parent() {
-                    let _ = std::fs::create_dir_all(d);
+            // a lesson's copy is the program's own: its text is on its way to the disk and nobody waits
+            // for it there (found-defects 842: an fsync of one stood 31.8 s on a busy disk)
+            let text = match write {
+                Some((fresh, text)) if fresh || !crate::later::exists(&p) => {
+                    crate::later::write(&p, text.clone());
+                    Ok(text)
                 }
-                if let Err(e) = write_project_atomic(&p, &text) {
-                    reply.send(Err(ReadFail::Write(e.to_string())));
-                    crate::wake::now();
-                    return;
-                }
-            }
-            reply.send(read_project_text(&p).map_err(ReadFail::Read));
+                Some(_) => crate::later::read(&p).map_err(|e| e.to_string()),
+                None => read_project_text(&p),
+            };
+            reply.send(text);
             crate::wake::now();
         });
         self.opening = Some(Opening { path, then, answer });
@@ -4450,8 +4459,7 @@ impl KtApp {
         let Some(Opening { path, then, .. }) = self.opening.take() else { return };
         let text = match done {
             Ok(t) => t,
-            Err(ReadFail::Write(e)) => return self.warn(crate::tf!(k::msg::SAVE_FAILED, e)),
-            Err(ReadFail::Read(e)) => {
+            Err(e) => {
                 return match then {
                     OpenThen::Insert(_) => self.warn(format!("{}: {e}", path.display())),
                     OpenThen::Recovery(c) => self.warn(crate::tf!(k::msg::RECOVERY_FAILED, c.path.display(), e)),
@@ -4652,6 +4660,16 @@ impl KtApp {
                 ))
             }
         }
+    }
+
+    /// Leave the program's own lesson copy (found-defects 842): its edits are kept, with no fsync and no
+    /// wait; a re-read of the copy sees them on their way (`later`).
+    pub(crate) fn keep_sandbox(&mut self, path: &Path) {
+        let ui = self.ui_state();
+        self.model.set_ui_state(Some(ui));
+        crate::later::write(path, project_text_of(&self.model.document(), &self.retained, path.parent()));
+        (self.dirty_content, self.dirty_ui) = (false, false);
+        self.drop_own_recovery();
     }
 
     /// Remove the recovery file written by THIS copy.
@@ -7295,6 +7313,15 @@ impl KtApp {
                         index.push((id, path));
                         self.note(crate::tf!(k::msg::MEDIA_ONLINE, label));
                     }
+                    // what an audio-reactive generator hears of it, and the effect cells that show it
+                    // (found-defects 976, 977)
+                    for (id, _) in &index {
+                        if let Some(m) = self.model.doc().media.iter().find(|m| m.id == *id) {
+                            crate::listen::service().forget(&m.path);
+                        }
+                    }
+                    self.ask_listened();
+                    self.media_swapped();
                     self.index.enqueue(self.cache_folder(), index);
                 }
                 _ => {}
@@ -10773,7 +10800,7 @@ enum MediaDone {
 pub struct Opening {
     path: PathBuf,
     then: OpenThen,
-    answer: kt_time::sched::Answer<Result<String, ReadFail>>,
+    answer: kt_time::sched::Answer<Result<String, String>>,
 }
 
 /// What a read project file becomes.
@@ -10792,13 +10819,6 @@ pub(crate) enum OpenThen {
     Insert(Option<(Tick, (ClipKind, u32))>),
     /// A recovery file restored into the editor.
     Recovery(RecoveryCandidate),
-}
-
-/// Why a project file did not come.
-pub(crate) enum ReadFail {
-    /// The lesson's copy could not be written.
-    Write(String),
-    Read(String),
 }
 
 /// Release a closed project off the UI thread (scheduler-followups D4, row 270): its player joins
@@ -10897,7 +10917,7 @@ pub(crate) fn set_save_grace(d: Option<std::time::Duration>) {
 }
 
 /// Ctrl+S's lane: class `Answer`, so it never waits behind background work or for playback.
-fn save_lane() -> &'static kt_time::sched::LaneRef {
+pub(crate) fn save_lane() -> &'static kt_time::sched::LaneRef {
     static L: std::sync::OnceLock<kt_time::sched::LaneRef> = std::sync::OnceLock::new();
     L.get_or_init(|| kt_time::sched::Lane::open("save", kt_time::sched::Class::Answer))
 }
