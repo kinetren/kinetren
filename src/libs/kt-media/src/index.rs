@@ -24,7 +24,7 @@ use std::sync::Arc;
 /// mapped into SDR (hdr-sources-to-sdr; a thumb is read before its file is opened, so every one moves).
 pub const THUMB_PIXELS_VERSION: u32 = 3;
 
-/// The version of the decode's conversion of EVERY file, as the kept moments know it; what maps some files
+/// The version of the decode's conversion of EVERY file, as the kept moments and the source copies know it; what maps some files
 /// only moves the name of those (`MediaSource::identity`). 2: the last columns (found-defects 4).
 pub const DECODE_PIXELS_VERSION: u32 = 2;
 

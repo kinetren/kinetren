@@ -182,6 +182,7 @@ fn want(folder: &Folder, f: &CopyFacts, mode: CopyMode, full: bool, decode: (u32
         return Want { plays: Some(Plays::Camera(p)), make: None };
     }
     let size = f.size_at(n);
+    f.drop_stale_copies(folder);
     let have = f.copies(folder);
     let best = copy::best_copy(&have, size);
     let held = best.is_some_and(|b| b.0 >= size.0 && b.1 >= size.1);

@@ -326,10 +326,12 @@ fn former_sidecar(project: &Path, clip: &Path, other: &Path, peaks: &PeakPyramid
     }
     let pts: Vec<u8> = [0i64, 512, 1024].iter().flat_map(|v| v.to_le_bytes()).collect();
     c.execute("INSERT INTO packet_index VALUES(1, 'audio', ?1), (1, 'video', x'')", [pts]).unwrap();
+    // thumbs of this build's pixels, and of older ones
+    let v = kt_media::index::THUMB_PIXELS_VERSION;
+    c.execute_batch(&format!("INSERT INTO thumb_pixels VALUES(1, {v}), (2, {});", v - 1)).unwrap();
     c.execute_batch(
         "INSERT INTO thumbnails VALUES(1, 0, CAST('j0' AS BLOB)), (1, 9000, CAST('j1' AS BLOB)), (2, 0, CAST('stale' AS BLOB));
          INSERT INTO thumb_meta VALUES(1, 320, 180), (2, 320, 180);
-         INSERT INTO thumb_pixels VALUES(1, 1), (2, 0);
          INSERT INTO poster VALUES(1, 9000, 12);
          INSERT INTO audio_series VALUES(1, 3, x'0102');
          INSERT INTO loudness VALUES(1, -2345, -120, 780);

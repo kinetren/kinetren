@@ -4,7 +4,7 @@
 //! - A copy holds the PICTURE only, every frame at its own time; the sound is always the original's own
 //!   ([`CopySource`] reads it there), and so are the file's native size, rate and duration: a plan with a
 //!   copy is the plan without one, a softer picture aside.
-//! - A copy is named by the original's content and its size: `media/<id>/copy-<w>x<h>.mov`. QuickTime,
+//! - A copy is named by the original's content and its size: `media/<id>/copy-<w>x<h>.p<version>.mov`. QuickTime,
 //!   for its time scale: Matroska keeps milliseconds, and a picture a third of a millisecond late is
 //!   another picture on a grid that meets its time.
 //! - No export reads one: an export opens the media's path.
@@ -110,8 +110,21 @@ impl CopyFacts {
         format!("media/{}/copy-{w}x{h}{}", self.id, self.ext())
     }
 
+    /// A copy's pictures are the decode's and the map's: one of another version is no copy of this build's.
     fn ext(&self) -> String {
-        if self.mapped { format!(".m{HDR_MAP}.mov") } else { ".mov".into() }
+        let map = if self.mapped { format!(".m{HDR_MAP}") } else { String::new() };
+        format!("{map}.p{}.mov", crate::index::DECODE_PIXELS_VERSION)
+    }
+
+    /// Remove its copies that another version of the decode or of the map made: they serve nobody.
+    pub fn drop_stale_copies(&self, folder: &Folder) {
+        let id = self.id;
+        for e in std::fs::read_dir(folder.root().join(format!("media/{id}"))).into_iter().flatten().flatten() {
+            let n = e.file_name().to_string_lossy().into_owned();
+            if n.starts_with("copy-") && n.ends_with(".mov") && !n.ends_with(&self.ext()) && std::fs::remove_file(e.path()).is_ok() {
+                folder.gone(&format!("media/{id}/{n}"));
+            }
+        }
     }
 }
 

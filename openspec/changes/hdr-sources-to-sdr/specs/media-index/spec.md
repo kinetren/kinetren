@@ -50,7 +50,7 @@ see them, so the map belongs at the decode, not in the plan (hdr-sources-to-sdr 
 
 #### Scenario: A colour outside BT.709 keeps its hue
 - **WHEN** a saturated BT.2020 green and a P3 red are decoded, and neutral patches of the BT.2020 SDR and P3 fixtures
-- **THEN** both are inside BT.709 with no channel clipped alone, their hue within 3° of the source's; the neutrals keep the codes of today's conversion within 1
+- **THEN** both are inside BT.709 with no channel clipped alone, their hue within 3° of the source's; the neutrals have the codes of their signal within 1 (swscale's conversion of a 10-bit white gives 253, so it is not the measure)
 - **TEST** t3805 (`src/libs/kt-ffmpeg/src/colour.rs`), t3806 (`src/libs/kt-media/tests/ffmpeg_conformance.rs`)
 
 #### Scenario: The pipeline's constants are the standards'

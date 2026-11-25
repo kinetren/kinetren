@@ -888,8 +888,10 @@ fn t3802_an_sdr_source_does_not_move() {
     assert!(!opened("hdr_hlg_tagless.mp4").colour().unwrap().mapped());
 }
 
-const SDR709: [[u8; 3]; 8] = [[0; 3]; 8];
-const SDR601: [[u8; 3]; 8] = [[0; 3]; 8];
+const SDR709: [[u8; 3]; 8] =
+    [[62; 3], [126; 3], [189; 3], [253; 3], [253, 0, 0], [0, 254, 0], [0, 0, 253], [229, 152, 24]];
+const SDR601: [[u8; 3]; 8] =
+    [[62; 3], [126; 3], [189; 3], [253; 3], [253, 0, 0], [0, 254, 0], [0, 0, 253], [229, 152, 25]];
 
 /// t3803: PQ and HLG patches at two sizes, by one and by four converter threads: their stored frames.
 #[test]
@@ -905,6 +907,7 @@ fn t3803_pq_and_hlg_map_to_their_stored_frames() {
             assert!(c.iter().all(|v| (*v as i32 - w).abs() <= 2), "{name}: {got:?}, wanted {want:?}");
         }
     }
+    let mut other = std::collections::BTreeSet::new();
     for (name, w, stored) in [("hdr_pq.mp4", 256, STORED_PQ), ("hdr_pq_cll.mp4", 256, STORED_PQ_4000), ("hdr_hlg.mp4", 128, STORED_HLG)] {
         let keys: Vec<_> = (0..4)
             .flat_map(|i| [(w, 64), (w / 2, 32)].map(|(width, height)| (Tick(i * 9000), Quality { width, height })))
@@ -916,19 +919,22 @@ fn t3803_pq_and_hlg_map_to_their_stored_frames() {
             s.read_video_span_qualities(&keys, &mut |k, q, f| {
                 let hash = xxhash_rust::xxh3::xxh3_64(&f.rgba);
                 let want = stored[(q.width != w) as usize];
-                assert_eq!(hash, want, "{name} at {k:?} {}×{}, {threads} threads: {hash:#018x}", q.width, q.height);
+                if hash != want {
+                    other.insert(format!("{name} {}×{}: {hash:#018x} ({k:?}, {threads} threads)", q.width, q.height));
+                }
                 n += 1;
             })
             .unwrap();
             assert_eq!(n, 8, "{name}");
         }
     }
+    assert!(other.is_empty(), "not the stored frames: {other:#?}");
 }
 
 // full size, half size
-const STORED_PQ: [u64; 2] = [0, 0];
-const STORED_PQ_4000: [u64; 2] = [0, 0];
-const STORED_HLG: [u64; 2] = [0, 0];
+const STORED_PQ: [u64; 2] = [0x9411_100e_5306_8651, 0x6dba_1a19_8cae_5c72];
+const STORED_PQ_4000: [u64; 2] = [0x1b9b_9d00_777f_4993, 0x0f0b_446c_077d_dc4e];
+const STORED_HLG: [u64; 2] = [0xb638_5d8c_593f_d9bf, 0xf7e1_5ba8_f64d_8b1d];
 
 /// t3804: a 10-bit PQ ramp keeps its steps.
 #[test]

@@ -165,7 +165,7 @@ pub struct Map {
     linear: Vec<u32>,
     /// HLG's OOTF gain by scene luminance, Q20.
     ootf: Option<Curved>,
-    /// The tone map's ratio by the largest channel, Q16.
+    /// The tone map's ratio by the largest channel, Q24: at 10000 cd/m² it is a fiftieth, and Q16 stepped down there.
     ratio: Option<Curved>,
     gamut: [[i64; 3]; 3],
     luma: [u64; 3],
@@ -201,7 +201,7 @@ impl Map {
             _ => 0,
         };
         let ratio = (peak as f64 > WHITE).then(|| {
-            Curved::new(|m| if m == 0.0 { 65536.0 } else { eetf(m / one * WHITE, peak as f64) / (m / one * WHITE) * 65536.0 })
+            Curved::new(|m| if m == 0.0 { one } else { eetf(m / one * WHITE, peak as f64) / (m / one * WHITE) * one })
         });
         let from = match path {
             Path::Pq { from, .. } | Path::Hlg { from } | Path::Wide { from, .. } => from,
@@ -255,7 +255,7 @@ impl Map {
         if let Some(ratio) = &self.ratio {
             let m = l[0].max(l[1]).max(l[2]).min((1 << 31) - 1);
             let r = ratio.at(m) as u64;
-            l = l.map(|c| ((c as u64 * r + (1 << 15)) >> 16) as u32);
+            l = l.map(|c| ((c as u64 * r + (1 << 23)) >> 24) as u32);
         }
         let c = l.map(|v| v as i64);
         let mix = |k: &[i64; 3]| (k[0] * c[0] + k[1] * c[1] + k[2] * c[2] + (1 << 13)) >> 14;
@@ -430,7 +430,7 @@ mod tests {
         ] {
             let map = Map::of(path);
             let mut last = 0;
-            for v in (0..=65535u16).step_by(7) {
+            for v in 0..=65535u16 {
                 let [r, g, b] = map.rgb([v, v, v]);
                 assert!(r == g && g == b, "{path:?}: a neutral {v} is {r} {g} {b}");
                 assert!(r >= last, "{path:?}: {v} steps down to {r} from {last}");

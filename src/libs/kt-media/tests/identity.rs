@@ -154,14 +154,17 @@ fn t4143_only_a_mapped_source_is_renamed() {
     let facts = |p: &std::path::Path| kt_media::copy::ffmpeg::FfmpegCopies { forced: None }.facts(&folder, p).unwrap();
     let (f, s) = (facts(&hlg), facts(&sdr));
     assert!(f.mapped && !s.mapped);
-    for (id, name) in [(f.id, "copy-64x32.mov"), (s.id, "copy-128x32.mov"), (s.id, "copy-64x16.m1.mov")] {
+    for (id, name) in [(f.id, "copy-64x32.p2.mov"), (s.id, "copy-128x32.p2.mov"), (s.id, "copy-64x16.m1.p2.mov")] {
         let at = folder.root().join(format!("media/{id}"));
         std::fs::create_dir_all(&at).unwrap();
         std::fs::write(at.join(name), b"x").unwrap();
     }
     assert_eq!(f.copies(&folder), [], "a copy of the pictures as they were");
     assert_eq!(s.copies(&folder), [(128, 32)]);
-    assert_eq!(f.copy_rel((64, 32)), format!("media/{}/copy-64x32.m1.mov", f.id));
+    assert_eq!(f.copy_rel((64, 32)), format!("media/{}/copy-64x32.m1.p2.mov", f.id));
     std::fs::write(folder.root().join(f.copy_rel((64, 32))), b"x").unwrap();
     assert_eq!(f.copies(&folder), [(64, 32)]);
+    f.drop_stale_copies(&folder);
+    assert!(!folder.root().join(format!("media/{}/copy-64x32.p2.mov", f.id)).exists());
+    assert_eq!(f.copies(&folder), [(64, 32)], "its own stays");
 }

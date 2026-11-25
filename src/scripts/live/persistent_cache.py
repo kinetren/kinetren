@@ -93,9 +93,9 @@ def main(out):
         app.expect(copies(root)[0] == done, "a quarter is what the preview plays at: the same copy")
         app.click_probe("pcache.switch", "the switch")
         app.click_probe("pcache.half", "1/2")
-        app.until(lambda: copies(root)[0] == ["copy-1920x1080.mov"], timeout=300)
+        app.until(lambda: copies(root)[0] == ["copy-1920x1080.p2.mov"], timeout=300)
         done = copies(root)[0]
-        app.expect(done == ["copy-1920x1080.mov"], f"a better copy is made and the smaller one goes: {done}")
+        app.expect(done == ["copy-1920x1080.p2.mov"], f"a better copy is made and the smaller one goes: {done}")
         app.until(lambda: app.has_probe("bin.copy"), timeout=60)
         app.step("half", "1/2: a better copy takes the place of the smaller one")
         app.click_probe("pcache.switch", "the switch")

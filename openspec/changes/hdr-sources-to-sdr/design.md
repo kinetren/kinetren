@@ -60,7 +60,7 @@ placed as for every other source; the context's key gains the target. Then, per 
 2. **To linear**, `u32` Q24, 1.0 = 203 cd/m² (PQ, HLG) or SDR white (Wide): a table of 4097 entries at `i·16`, index `v >> 4`, linear by `v & 15`.
    - PQ: ST 2084 EOTF / 203. HLG: the inverse OETF per channel, then the OOTF with gamma 1.2 at 1000 cd/m²: `× Ys^0.2 · 1000/203`, `Ys` = 0.2627 R + 0.6780 G + 0.0593 B.
    - Wide: `v^2.4` (Video) or the sRGB curve. The SAME curve encodes at 6, so a neutral pixel keeps its code.
-3. **Tone map** (PQ with peak > 203, HLG), on `m = max(R, G, B)`: all three × `ratio(m)` Q16, so hue and saturation keep. `ratio` is the BT.2390 EETF in PQ space from the peak to 203 cd/m²: knee `KS = 1.5·maxLum − 0.5`, below it the ratio is 1.
+3. **Tone map** (PQ with peak > 203, HLG), on `m = max(R, G, B)`: all three × `ratio(m)` Q24 (as built: in Q16 a peak of 10000 stepped down by a code), so hue and saturation keep. `ratio` is the BT.2390 EETF in PQ space from the peak to 203 cd/m²: knee `KS = 1.5·maxLum − 0.5`, below it the ratio is 1.
    Above the peak: 203 (ratio `203/m`).
 4. **Gamut** to BT.709 in linear, Q14 signed, rounded; rows sum to 16384, so white and greys stay:
    BT.2020: `[27206, −9628, −1194; −2041, 18562, −137; −297, −1648, 18329]`; P3-D65: `[20069, −3685, 0; −689, 17073, 0; −322, −1288, 17994]`.
@@ -100,7 +100,7 @@ their bytes and touch every reader: that is the 16-bit path (D8–D15), chosen p
   of an HDR source are new names; an SDR project keeps its prerender.
 - `Made.pixels` becomes its own constant (`DECODE_PIXELS_VERSION`, 2 as `odd-width-tail` left it): it is the conversion of EVERY file, and it does not move here.
 - `THUMB_PIXELS_VERSION` (2 → 3) and `STRIP_ROW_VERSION` (4 → 5) move for all: a thumbnail is keyed by the file's content and read before the file is opened, so it cannot ask the path. They are drawn again once.
-- `persistent-cache`: a copy of a mapped source is written from mapped pictures, tagged BT.709 SDR, and its name says so (`copy-<w>x<h>.m1.mov`): a copy an earlier build made from unmapped ones is no copy of this source any more.
+- `persistent-cache`: a copy of a mapped source is written from mapped pictures, tagged BT.709 SDR, and its name says so (`copy-<w>x<h>.m1.p2.mov`, both numbers from constants): a copy an earlier build made from unmapped ones is no copy of this source any more.
 
 ## D6. Facts and telemetry
 
