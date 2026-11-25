@@ -5289,6 +5289,11 @@ impl FxInstance {
 
     /// A STREAM source stage (datamosh-codec-path, D1/D2): the engine runs it on the event's source
     /// in the plan's common code; the chain planner passes it through like an audio slot.
+    /// A stage the host uses for itself (`UiDecl.internal`): no project holds one.
+    pub fn is_internal(&self) -> bool {
+        matches!(self, FxInstance::Plugin(p) if p.manifest().ui.internal)
+    }
+
     pub fn is_merge(&self) -> bool {
         matches!(self, FxInstance::Merge { .. })
     }
@@ -6256,6 +6261,8 @@ pub enum ProjectError {
     Json(String),
     #[error("the loudness target or the program stage is out of range")]
     BadLoudness,
+    #[error("the effect {0:?} is a stage of the program itself: no project holds it")]
+    InternalKind(String),
     #[error("clip {0:?}: duration must be positive")]
     NonPositiveDuration(ClipId),
     #[error("clip {0:?}: negative source_in")]
@@ -7600,6 +7607,14 @@ impl Project {
         }
         if self.settings.fps == 0 || kt_time::TICK_HZ % self.settings.fps as i64 != 0 {
             return Err(ProjectError::BadFps);
+        }
+        for (_, r) in self.reels() {
+            let slots = r.clips().iter().flat_map(|c| c.fx.iter());
+            let slots = slots.chain(r.tracks().iter().flat_map(|t| t.fx.iter()));
+            let slots = slots.chain(r.morphers().iter().flat_map(|m| m.patch.video_fx.iter().chain(&m.patch.audio_fx)));
+            if let Some(f) = slots.into_iter().find(|f| f.is_internal()) {
+                return Err(ProjectError::InternalKind(f.tag().to_string()));
+            }
         }
         if !self.loudness.valid() || self.program.is_some_and(|g| !g.valid()) {
             return Err(ProjectError::BadLoudness);

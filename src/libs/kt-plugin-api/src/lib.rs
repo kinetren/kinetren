@@ -1030,6 +1030,9 @@ pub struct UiDecl {
     /// first numeric smooth rows (`main_rows`); a simulated device names its own (`register`
     /// refuses a paired video kind without them, t2998 holds both halves).
     pub main: &'static [&'static str],
+    /// A stage the host uses for itself (chroma-key-upgrade D6: the Viewer's matte view): no picker, library
+    /// or guide names it, and a project that holds one is refused.
+    pub internal: bool,
 }
 
 /// The most rows a node of the effect graph shows: a device with eighty rows stays a small node,

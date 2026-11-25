@@ -1685,6 +1685,55 @@ pub struct Viewer {
     pub lead_on: bool,
     /// The node's name, for the badge over the preview.
     pub name: String,
+    /// What is looked at: the picture, or the matte the node leaves (chroma-key-upgrade D6). A state of the
+    /// Viewer alone: another node begins with the picture.
+    pub view: ViewMode,
+    /// The views this node has: none for a sound node; the screen only for a key.
+    pub views: &'static [ViewMode],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ViewMode {
+    #[default]
+    Composite,
+    Matte,
+    Status,
+    /// What the key takes for its screen, before its clips.
+    Screen,
+}
+
+impl ViewMode {
+    const VIDEO: &'static [ViewMode] = &[ViewMode::Composite, ViewMode::Matte, ViewMode::Status];
+    const KEY: &'static [ViewMode] = &[ViewMode::Composite, ViewMode::Matte, ViewMode::Status, ViewMode::Screen];
+
+    /// The views of a node of this kind (`None` — the leading Geometry or the source).
+    pub fn of(kind: kt_model::ClipKind, fx: Option<&kt_model::FxInstance>) -> &'static [ViewMode] {
+        if kind != kt_model::ClipKind::Video {
+            &[]
+        } else if fx.is_some_and(|f| f.tag() == "greenscreen") {
+            Self::KEY
+        } else {
+            Self::VIDEO
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ViewMode::Composite => tr(k::fx::graph::VIEW_COMPOSITE),
+            ViewMode::Matte => tr(k::fx::graph::VIEW_MATTE),
+            ViewMode::Status => tr(k::fx::graph::VIEW_STATUS),
+            ViewMode::Screen => tr(k::fx::graph::VIEW_SCREEN),
+        }
+    }
+
+    pub fn probe(self) -> &'static str {
+        match self {
+            ViewMode::Composite => "preview.viewer.view.composite",
+            ViewMode::Matte => "preview.viewer.view.matte",
+            ViewMode::Status => "preview.viewer.view.status",
+            ViewMode::Screen => "preview.viewer.view.screen",
+        }
+    }
 }
 
 impl Viewer {
@@ -1712,6 +1761,41 @@ impl Viewer {
             c.geometry = Default::default();
             c.geometry_auto.clear();
         }
+        self.look_at(c);
+    }
+
+    /// The internal stage that draws the matte, at the copy's end (chroma-key-upgrade D6).
+    fn look_at(&self, c: &mut kt_model::ClipEvent) {
+        let mode = match self.view {
+            ViewMode::Composite => return,
+            ViewMode::Matte => 0.0,
+            ViewMode::Status => 1.0,
+            ViewMode::Screen => 2.0,
+        };
+        // the screen-ness before the clips: a key asked for the whole ramp gives its complement as alpha
+        if self.view == ViewMode::Screen
+            && let Some(i) = c.fx.len().checked_sub(1)
+            && let kt_model::FxInstance::Plugin(slot) = &c.fx[i]
+            && let Some(kernel) = slot.plugin().and_then(|p| p.video())
+        {
+            let excess = match kernel.cook(&slot.values)[2] {
+                e if e > 0.0 => e.round(),
+                _ => 255.0,
+            };
+            for (row, v) in [("tolerance", excess), ("softness", excess), ("choke", 0.0), ("soften", 0.0)] {
+                c.fx[i].set_param(row, v);
+                c.fx_auto[i].retain(|curve| curve.param != row);
+            }
+        }
+        let Some(view) = kt_model::FxInstance::plugin_with("matte_view", &[mode]) else { return };
+        c.fx.push(view);
+        c.fx_bypass.push(false);
+        c.fx_auto.push(Vec::new());
+        if !c.fx_in.is_empty() {
+            c.fx_in.push(Default::default());
+        }
+        c.masks.slots.push(Vec::new());
+        c.masks.canonicalize();
     }
 }
 

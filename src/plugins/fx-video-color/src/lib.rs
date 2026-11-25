@@ -20,6 +20,7 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
         Arc::new(Posterize::new()),
         Arc::new(Vignette::new()),
         Arc::new(Greenscreen::new()),
+        Arc::new(MatteView::new()),
     ]
 }
 
@@ -539,5 +540,55 @@ impl BarrierKernel for Greenscreen {
                 }
             }
         }
+    }
+}
+
+/// The Viewer's view of a matte (chroma-key-upgrade D6): an INTERNAL stage the host appends to the copy of
+/// the project the player holds while a node's alpha is looked at. Never in a project, never rendered.
+pub struct MatteView {
+    m: Manifest,
+}
+
+/// What a matte view shows; the choice row's order.
+pub const MATTE_MODES: &[&str] = &["matte", "status", "screen"];
+
+impl MatteView {
+    pub fn new() -> MatteView {
+        MatteView {
+            m: Manifest {
+                id: "matte_view".into(),
+                media: Media::VideoFx,
+                passport: vec![ParamSpec::choice_row("mode", MATTE_MODES, 0)],
+                rows: vec![RowDecl { store: Store::Choice(MATTE_MODES), omit_default: true }],
+                decl: Decl {
+                    video_class: Some(VideoClass::PointWise),
+                    gpu: Gpu::Wgsl(include_str!("matte_view.wgsl")),
+                    alpha: AlphaRel::Destroys,
+                    ..Decl::default()
+                },
+                ui: UiDecl { name: "Matte view", internal: true, ..UiDecl::default() },
+            },
+        }
+    }
+}
+
+impl Default for MatteView {
+    fn default() -> MatteView {
+        MatteView::new()
+    }
+}
+
+impl Plugin for MatteView {
+    fn manifest(&self) -> &Manifest {
+        &self.m
+    }
+    fn video(&self) -> Option<&dyn VideoKernel> {
+        Some(self)
+    }
+}
+
+impl VideoKernel for MatteView {
+    fn gpu_params(&self, p: &[f64]) -> [f32; 7] {
+        [p.first().copied().unwrap_or(0.0) as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     }
 }

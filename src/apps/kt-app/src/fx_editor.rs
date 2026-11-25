@@ -2446,7 +2446,7 @@ fn lead_of(c: &kt_model::ClipEvent) -> Option<usize> {
 pub(crate) fn cut_to(c: &mut kt_model::ClipEvent, from: kt_model::fx_graph::Node) {
     let v = match from {
         kt_model::fx_graph::Node::Slot(i) => viewer_of(c, i, lead_of(c)),
-        kt_model::fx_graph::Node::Source => crate::node_editor::Viewer { clip: c.id, keep: Vec::new(), lead_on: true, name: String::new() },
+        kt_model::fx_graph::Node::Source => crate::node_editor::Viewer { clip: c.id, keep: Vec::new(), lead_on: true, name: String::new(), view: Default::default(), views: &[] },
     };
     v.cut_event(c);
 }
@@ -2482,5 +2482,6 @@ fn viewer_of(c: &kt_model::ClipEvent, i: usize, lead: Option<usize>) -> crate::n
         _ => (Some(i), c.fx.get(i).map(|f| fx_display_name(f).to_string()).unwrap_or_default()),
     };
     let keep = slot.map(|t| kt_model::fx_graph::ancestors(&c.fx_in, t)).unwrap_or_default();
-    crate::node_editor::Viewer { clip: c.id, keep, lead_on: lead.is_none_or(|lp| i >= lp), name }
+    let views = crate::node_editor::ViewMode::of(c.kind, slot.filter(|_| lead != Some(i)).and_then(|t| c.fx.get(t)));
+    crate::node_editor::Viewer { clip: c.id, keep, lead_on: lead.is_none_or(|lp| i >= lp), name, view: Default::default(), views }
 }
