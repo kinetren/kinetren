@@ -619,6 +619,9 @@ fn t3569_a_matte_looked_at_costs_nothing_at_rest() {
     p.clips.push(c);
     p.validate().unwrap();
     app.model = TimelineModel::new(p);
+    app.model_rev += 1;
+    app.push_project_to_player();
+    app.sync_media_sources();
     app.open_fx_editor(ClipId(1));
     for ed in app.fx_editors.iter_mut() {
         ed.opened_at -= crate::fx_thumbs::DECODE_GUARD * 2;
@@ -633,8 +636,11 @@ fn t3569_a_matte_looked_at_costs_nothing_at_rest() {
         views: ViewMode::of(ClipKind::Video, Some(&FxInstance::builtin("greenscreen"))),
     }));
     // the status is drawn whole before the rest is judged: until then "Loading…" has its own clock
-    let wait = kt_time::test_deadline();
-    while h.state().complete_composites == 0 || next_repaint(&h) < Duration::from_secs(3600) {
+    let (wait, was) = (kt_time::test_deadline(), h.state().complete_composites);
+    for _ in 0..8 {
+        h.step();
+    }
+    while h.state().complete_composites == was || next_repaint(&h) < Duration::from_secs(3600) {
         assert!(
             std::time::Instant::now() < wait,
             "the status never came to rest: {} complete, a frame asked in {:?}",

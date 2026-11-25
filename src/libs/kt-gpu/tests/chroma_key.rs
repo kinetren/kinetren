@@ -52,7 +52,7 @@ fn subject(x: u32, y: u32) -> (f64, [f64; 3]) {
         (1.0, [225.0, 170.0, 140.0])
     } else if y > 60 && (50..110).contains(&x) {
         (1.0, [235.0, 235.0, 235.0])
-    } else if (44..116).contains(&x) && (8..60).contains(&y) && x % 9 == 0 {
+    } else if (44..116).contains(&x) && (8..60).contains(&y) && x.is_multiple_of(9) {
         (0.4, [220.0, 200.0, 150.0])
     } else {
         (0.0, [0.0; 3])
@@ -180,7 +180,8 @@ fn t3560_choke_and_soften_at_both_scales() {
         chain(&[key([0, 255, 0], 70.0, 25.0, more), FxInstance::geometry_zoom(2.0)], disc(s, 15.0), &ctx(s))
     };
     let plain1 = |more: &[(&str, f64)]| chain(&[key([0, 255, 0], 70.0, 25.0, more)], disc(1, 30.0), &ctx(1));
-    let runs: [(&str, f64, &dyn Fn(&[(&str, f64)]) -> Frame); 3] =
+    type Run<'a> = &'a dyn Fn(&[(&str, f64)]) -> Frame;
+    let runs: [(&str, f64, Run); 3] =
         [("K 1", 1.0, &plain1), ("K 1 zoomed", 2.0, &|m| zoomed(1, m)), ("K 2 zoomed", 2.0, &|m| zoomed(2, m))];
     for (what, unit, run) in runs {
         let (hard, soft) = (run(&[]), run(&[("soften", 4.0)]));
