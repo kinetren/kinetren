@@ -139,7 +139,7 @@ fn t702_a_link_reads_inside_the_event_and_across_events() {
     assert!(mirrored.is_finite(), "a mirrored source does not read at all");
 
     // a round address: text → parse → text
-    for txt in ["1/fx0/radius", "self/gen/size", "12/clip/opacity", "3/fx7/amount"] {
+    for txt in ["1/fx0/radius", "self/gen/size", "12/clip/opacity", "3/fx7/amount", "4/geometry/zoom"] {
         let pp = LinkPath::parse(txt).unwrap_or_else(|| panic!("{txt} did not parse"));
         assert_eq!(pp.to_text(), txt, "address did not survive a round trip");
     }
@@ -553,6 +553,49 @@ fn t3258_a_geometry_row_follows_its_formula_and_its_link() {
     gone.validate().unwrap();
     let cur = &gone.clips[0].geometry_auto;
     assert!(!cur[0].source.is_keys() && cur[1].source.is_keys() && cur[1].keys.len() == 2);
+}
+
+/// Test t3267 (found-defects 838, the leader's half; capability `automation`): the leading Geometry node leads
+/// — its live curve, its own value where it has none, through a link on a link, and a circle through it is
+/// refused. A sound event has no such node: a link to it gives nothing.
+#[test]
+fn t3267_the_geometry_node_leads_a_link() {
+    kt_plugins_builtin::install();
+    let mut p = base();
+    let link = |path: &str, expr: Option<&str>| CurveSource::Link { path: path.into(), expr: expr.map(str::to_string), stops: Vec::new() };
+    let row = |param: &str, source: CurveSource| ParamCurve { param: param.into(), source, ..driver("x", 0.0, 1.0, 0, 3 * SEC) };
+    let mut lead = clip(1, 0, 3 * SEC, 0);
+    lead.geometry.rot = 7.0;
+    lead.geometry_auto = vec![row("zoom", CurveSource::Keys)];
+    lead.geometry_auto[0].keys = driver("zoom", 1.0, 3.0, 0, 3 * SEC).keys;
+    let mut c = clip(2, 0, 3 * SEC, 0);
+    c.lane = 1;
+    c.geometry_auto = vec![row("pos_x", link("1/geometry/zoom", Some("src / 10"))), row("rot", link("1/geometry/rot", None))];
+    c.fx_auto[0] = vec![row("radius", link("self/geometry/pos_x", Some("src * 100")))];
+    p.clips = vec![lead, c].into();
+    p.ensure_tracks(LaneKind::Video, 2);
+    p.validate().unwrap();
+    let out = resolve_derived(&p.clips, FRAME);
+    let at = Tick(3 * SEC / 2);
+    let of = |v: &[ParamCurve], i: usize| {
+        assert!(v[i].source.is_keys(), "row {i} was left derived");
+        curve_value(&v[i].keys, at)
+    };
+    assert!((of(&out[1].geometry_auto, 0) - 0.2).abs() < 1e-9, "the leader's curve");
+    assert!((of(&out[1].geometry_auto, 1) - 7.0).abs() < 1e-9, "the leader's own value");
+    assert!((of(&out[1].fx_auto[0], 0) - 20.0).abs() < 1e-9, "a link on a link waits for its leader");
+    // a circle through the node
+    let mut round = p.clone();
+    round.clips[0].geometry_auto[0].source = link("2/fx0/radius", None);
+    assert!(matches!(round.validate(), Err(ProjectError::BadLink(_))), "a circle through the Geometry node was not refused");
+    // a sound event has no node to lead
+    let mut a = clip(3, 0, 3 * SEC, 0);
+    a.kind = ClipKind::Audio;
+    let path = LinkPath::parse("3/geometry/zoom").unwrap();
+    let mut t = base();
+    t.clips = vec![a].into();
+    let me = LinkCtx::of(&t.clips[0], FRAME);
+    assert_eq!(read_link(&t, &me, &path, at), None);
 }
 
 /// Test t3259 (found-defects 838's class walk; capability `automation`): what moves an event's curves

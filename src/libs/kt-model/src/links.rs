@@ -24,7 +24,7 @@ use kt_time::Tick;
 /// A parsed address of the leading property.
 ///
 /// Text form `"<event>/<owner>/<parameter>"`:
-/// `"12/fx0/radius"`, `"12/gen/size"`, `"12/clip/opacity"`. The event is a number
+/// `"12/fx0/radius"`, `"12/gen/size"`, `"12/geometry/zoom"`, `"12/clip/opacity"`. The event is a number
 /// `ClipId`; `self` means “this same event” and does not require knowing it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LinkPath {
@@ -48,6 +48,7 @@ impl LinkPath {
         let owner = match owner {
             "gen" => ParamOwner::Generator,
             "clip" => ParamOwner::ClipAttr,
+            "geometry" => ParamOwner::Geometry,
             o if o.starts_with("mask") => ParamOwner::Mask { slot: None, mask: o[4..].parse().ok()? },
             o if o.starts_with("fx") && o.contains(".mask") => {
                 let (f, m) = o[2..].split_once(".mask")?;
@@ -67,7 +68,6 @@ impl LinkPath {
         let owner = match &self.owner {
             ParamOwner::Generator => "gen".to_string(),
             ParamOwner::ClipAttr => "clip".to_string(),
-            // a follower's name in a refusal; the Geometry node leads nothing yet (`parse`)
             ParamOwner::Geometry => "geometry".to_string(),
             ParamOwner::FxSlot { slot } => format!("fx{slot}"),
             ParamOwner::Mask { slot: None, mask } => format!("mask{mask}"),
@@ -132,28 +132,7 @@ fn read_at(reel: &dyn Reel, src: Option<&ClipEvent>, path: &LinkPath, mat: Tick)
         Some(c) => c,
         None => reel.clips().iter().find(|c| c.id == path.clip.unwrap_or(c.id))?,
     };
-    let curves: &[ParamCurve] = owner_curves(c, &path.owner);
-    // the live curve of the leading property outranks the handle — the same semantics as
-    // the rest of the program
-    if let Some(cur) = curves.iter().find(|x| x.param == path.param)
-        && !cur.keys.is_empty()
-        && cur.source.is_keys()
-    {
-        return Some(curve_value(&cur.keys, mat));
-    }
-    match &path.owner {
-        ParamOwner::FxSlot { slot } => c.fx.get(*slot)?.get_param(&path.param),
-        ParamOwner::Generator => c.r#gen.as_ref()?.get_param(&path.param),
-        ParamOwner::ClipAttr => match path.param.as_str() {
-            "opacity" => Some(c.opacity as f64),
-            "gain_db" => Some(c.gain_db as f64),
-            _ => None,
-        },
-        ParamOwner::Mask { slot, mask } => {
-            c.masks.list(*slot).iter().find(|m| m.id == *mask)?.get(&path.param)
-        }
-        _ => None,
-    }
+    read_at_clip(c, path, mat)
 }
 
 /// The value of a NON-NUMERIC target by the marks of the value axis (R.61).
@@ -626,19 +605,7 @@ fn link_leader<'a>(clips: &'a Events<ClipEvent>, path: &LinkPath) -> Option<&'a 
 fn leader_ready<'a>(src: &'a ClipEvent, path: &LinkPath) -> Option<&'a ClipEvent> {
     // the leading property, itself not yet resolved, cannot be read: one would get
     // a value “before the link”, that is, not what a person will see
-    let pending = match &path.owner {
-        ParamOwner::FxSlot { slot } => src
-            .fx_auto
-            .get(*slot)
-            .is_some_and(|v| v.iter().any(|c| c.param == path.param && !c.source.is_keys())),
-        ParamOwner::Generator => {
-            src.gen_auto.iter().any(|c| c.param == path.param && !c.source.is_keys())
-        }
-        ParamOwner::Mask { .. } => owner_curves(src, &path.owner)
-            .iter()
-            .any(|c| c.param == path.param && !c.source.is_keys()),
-        _ => false,
-    };
+    let pending = owner_curves(src, &path.owner).iter().any(|c| c.param == path.param && !c.source.is_keys());
     if pending {
         return None;
     }
@@ -658,6 +625,8 @@ fn read_link_from(src: &ClipEvent, me: &LinkCtx, path: &LinkPath, at: Tick) -> O
 
 fn read_at_clip(c: &ClipEvent, path: &LinkPath, mat: Tick) -> Option<f64> {
     let curves: &[ParamCurve] = owner_curves(c, &path.owner);
+    // the live curve of the leading property outranks the handle — the same semantics as
+    // the rest of the program
     if let Some(cur) = curves.iter().find(|x| x.param == path.param)
         && !cur.keys.is_empty()
         && cur.source.is_keys()
@@ -675,15 +644,18 @@ fn read_at_clip(c: &ClipEvent, path: &LinkPath, mat: Tick) -> Option<f64> {
         ParamOwner::Mask { slot, mask } => {
             c.masks.list(*slot).iter().find(|m| m.id == *mask)?.get(&path.param)
         }
+        // a sound event has no leading node
+        ParamOwner::Geometry if c.kind == ClipKind::Video => c.geometry.node().get_param(&path.param),
         _ => None,
     }
 }
 
-/// The curves an owner holds on an event (the mask's own, the slot's, the generator's).
+/// The curves an owner holds on an event (the slot's, the generator's, the Geometry node's, the mask's own).
 fn owner_curves<'a>(c: &'a ClipEvent, owner: &ParamOwner) -> &'a [ParamCurve] {
     match owner {
         ParamOwner::FxSlot { slot } => c.fx_auto.get(*slot).map(|v| &v[..]).unwrap_or(&[]),
         ParamOwner::Generator => &c.gen_auto,
+        ParamOwner::Geometry => &c.geometry_auto,
         ParamOwner::Mask { slot, mask } => {
             c.masks.list(*slot).iter().find(|m| m.id == *mask).map_or(&[][..], |m| &m.auto[..])
         }

@@ -16114,6 +16114,33 @@ fn t3260_the_frame_follows_a_geometry_formula() {
     assert_eq!(curve_value(&c.geometry_auto[0].keys, c.source_in), 0.2, "what the engine builds from");
 }
 
+/// t3268 (found-defects 838, the leader's half): the link menu offers the Geometry node's rows of every video
+/// event, by addresses the model reads, and what is picked leads the row.
+#[test]
+fn t3268_the_link_menu_offers_the_geometry_rows() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    use kt_model::*;
+    let (mut h, clip) = harness_geom_ctl();
+    let (g, pos) = {
+        let c = h.state().model.clip(clip).expect("event");
+        (c.geometry, c.geometry_pos)
+    };
+    let offered = crate::automation::link_events(&h.state().model.document(), clip);
+    let me = offered.iter().find(|e| e.this).expect("the event itself");
+    let zoom = me.params.iter().find(|(p, _)| p == "self/geometry/zoom").expect("the Geometry node's zoom is offered").0.clone();
+    for (p, _) in offered.iter().flat_map(|e| &e.params) {
+        assert!(links::LinkPath::parse(p).is_some(), "the menu offers {p}, which the model does not read");
+    }
+    let mut curve = ParamCurve::constant("pos_x", kt_time::Tick(0), kt_time::Tick(90_000), 0.0, SegShape::Linear);
+    curve.source = CurveSource::Link { path: zoom, expr: Some("src / 10".into()), stops: Vec::new() };
+    h.state_mut().apply(Command::SetGeometry { id: clip, geometry: g, pos, auto: vec![curve] });
+    h.step();
+    let shown = h.state().geom_effective(clip).expect("effective geometry").pos_x;
+    assert!((shown - g.zoom / 10.0).abs() < 1e-9, "the link does not lead the row: {shown}");
+}
+
 /// Test 762b (R.64): a gesture over an ANIMATED parameter sets a key.
 ///
 /// Rule 17 to the letter: the on-screen frame and the FX window field edit the same
