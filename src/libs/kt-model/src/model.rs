@@ -205,10 +205,11 @@ fn sync_warp_to_link_group(p: &mut Project, id: ClipId) {
             (None, None) => continue,
             (Some(j), Some(t)) => {
                 let rates = |cs: &[ParamCurve]| cs.iter().filter(|x| x.param == "rate").count();
-                let same = held.fx_auto.get(j).is_some_and(|cs| match &rate_curve {
+                let cs = held.fx_auto.get(j).map_or(&[][..], |cs| cs);
+                let same = match &rate_curve {
                     Some(rc) => rates(cs) == 1 && cs.last() == Some(rc),
                     None => rates(cs) == 0,
-                });
+                };
                 if same && t.warp_rate().is_none_or(|r0| held.fx[j].warp_rate() == Some(r0)) {
                     continue;
                 }
@@ -222,11 +223,11 @@ fn sync_warp_to_link_group(p: &mut Project, id: ClipId) {
                 if let Some(r0) = t.warp_rate() {
                     c.fx[j].set_warp_rate(r0);
                 }
-                if c.fx_auto.len() <= j {
-                    c.fx_auto.resize(j + 1, Vec::new());
+                if let Some(cs) = c.fx_auto.get_mut(j) {
+                    cs.retain(|cu| cu.param != "rate");
                 }
-                c.fx_auto[j].retain(|cu| cu.param != "rate");
                 if let Some(rc) = &rate_curve {
+                    c.fx_auto.resize(c.fx_auto.len().max(j + 1), Vec::new());
                     c.fx_auto[j].push(rc.clone());
                 }
             }

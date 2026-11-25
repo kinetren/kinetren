@@ -402,15 +402,15 @@ fn t3275_a_group_is_copied_only_where_it_follows() {
 #[test]
 fn t3378_a_layer_elsewhere_does_not_move_a_mirrored_event() {
     let mut p = scene(SMALL);
-    let mut c = p.clips[40].clone();
+    let mut c = p.clips[56].clone();
     c.reversed = true;
     c.fx = vec![FxInstance::slowed_reverb(1.0, 0.35, 100.0)];
     let (a, b) = (c.source_in, c.source_in + c.duration);
     let mut rate = ParamCurve::constant("rate", a, b, 1.0, SegShape::Linear);
     rate.keys[1].v = -1.0;
     c.fx_auto = vec![vec![rate]];
-    p.clips[40] = c;
-    let id = p.clips[40].id;
+    p.clips[56] = c;
+    let id = p.clips[56].id;
     let mut none = p.clone();
     none.morphers = Events::new();
     let of = |p: &Project| p.resolve_reel(None, &[]).clips.iter().find(|c| c.id == id).expect("the event").clone();
