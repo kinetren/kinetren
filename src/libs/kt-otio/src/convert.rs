@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use crate::meta::{
-    KT_NS, KtBinMedia, KtClipMeta, KtSettings, KtTimelineMeta, KtTransport, kt_get, kt_get_checked,
+    KT_NS, KtBinMedia, KtClipMeta, KtSettings, KtTimelineMeta, KtTransport, kt_get_checked,
     kt_set,
 };
 use crate::schema::{
@@ -821,6 +821,16 @@ fn chain_effects(
     out
 }
 
+/// The effect of an envelope: what this door puts next to its rows (`auto`, `in`) is the door's, the rest is
+/// the effect's, the rows this build does not know among them (found-defects 49).
+fn kt_fx(metadata: &Map<String, Value>) -> Option<kt_model::FxInstance> {
+    let mut rows = metadata.get(crate::meta::KT_NS)?.as_object()?.clone();
+    for k in ["auto", "in"] {
+        rows.shift_remove(k);
+    }
+    serde_json::from_value(Value::Object(rows)).ok()
+}
+
 /// A slot's inputs into its effect's `kt` envelope (fx-graph-dag D7): only when they are not the line,
 /// so a line's file does not move.
 fn put_in(md: &mut Map<String, Value>, fx_in: &[kt_model::SlotInputs], i: usize) {
@@ -858,7 +868,7 @@ fn read_chain_effects(
     for e in effects {
         match e {
             EffectNode::Effect(eff) if eff.effect_name.starts_with("kt:") => {
-                match kt_get::<kt_model::FxInstance>(&eff.metadata) {
+                match kt_fx(&eff.metadata) {
                     Some(inst) => {
                         fx_in.push(get_in(&eff.metadata));
                         fx.push(inst);
@@ -2563,7 +2573,7 @@ fn nest_effects(
                 }
             }
             EffectNode::Effect(eff) if eff.effect_name.starts_with("kt:") => {
-                match kt_get::<kt_model::FxInstance>(&eff.metadata) {
+                match kt_fx(&eff.metadata) {
                     Some(inst) => {
                         fx_in.push(get_in(&eff.metadata));
                         fx.push(inst);
@@ -2956,7 +2966,7 @@ fn clip_from_otio(
                 }
             }
             EffectNode::Effect(eff) if eff.effect_name.starts_with("kt:") => {
-                match kt_get::<kt_model::FxInstance>(&eff.metadata) {
+                match kt_fx(&eff.metadata) {
                     Some(inst) => {
                         // automation: the key "auto" next to the parameters.
                         // We parse AFTER the loop: the key domain for files before

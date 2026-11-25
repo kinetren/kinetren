@@ -76,6 +76,11 @@ set.
   the event
 - **TEST** t973 (`src/libs/kt-model/tests/plugin_format.rs`) — the bytes, t973b (`src/libs/kt-engine/tests/plugin_missing.rs`) — the pass-through and the report
 
+#### Scenario: What a build does not read of a kind it knows is written back
+- **WHEN** an effect, a transition and a generator of this build carry a row it does not know, an effect a choice it does not have, and a project with them is opened, saved and opened again; an exchange file carries such an effect with curves
+- **THEN** the rows and the choice are written back as they were, the choice reads as the default until its row is set and is the value set after; a known row's edit keeps the unknown ones; the exchange door's own keys are no rows
+- **TEST** t4297 (`src/libs/kt-model/tests/plugin_format.rs`), t4298 (`src/libs/kt-otio/tests/convert.rs`)
+
 ### Requirement: Family crates are leaves; the core never depends on a plugin
 The built-in plugins SHALL live in family crates under `src/plugins/`, each depending only on
 the plugin API crate (and, where declared, on a low crate from a closed list, e.g. the text

@@ -938,3 +938,44 @@ fn t2977_a_new_datamosh_is_sharp_an_old_one_keeps_its_look() {
     let FxInstance::Plugin(s) = FxInstance::builtin("datamosh_sound") else { panic!("a plugin slot") };
     assert_eq!(s.get("sharp"), Some(1.0));
 }
+
+/// t4297 (found-defects 49): what this build does not read of a slot it knows is kept and written back — a
+/// row a newer build added, to an effect, a transition and a generator; a choice it does not have, which
+/// reads as the default until the row is set, and then is the value set. A slot this build reads whole
+/// keeps nothing and prints as before; a project with such rows opens, saves and opens again the same.
+#[test]
+fn t4297_unknown_rows_and_choices_are_written_back() {
+    kt_plugins_builtin::install();
+    let fx = r#"{"kind":"posterize","levels":5,"dither":0.75,"palette":{"colours":[1,2,3]}}"#;
+    let f: FxInstance = serde_json::from_str(fx).unwrap();
+    assert!(matches!(&f, FxInstance::Plugin(_)), "the kind is this build's: {f:?}");
+    assert_eq!(serde_json::to_string(&f).unwrap(), fx, "an effect's unknown rows");
+    let mut set = f.clone();
+    assert!(set.set_param("levels", 9.0));
+    assert_eq!(serde_json::to_string(&set).unwrap(), fx.replace(":5", ":9"), "a known row's edit keeps them");
+
+    let choice = r#"{"kind":"filter","mode":"notch_of_tomorrow","cutoff_hz":500.0}"#;
+    let mut f: FxInstance = serde_json::from_str(choice).unwrap();
+    let text = serde_json::to_string(&f).unwrap();
+    assert!(text.contains("notch_of_tomorrow"), "the choice is lost: {text}");
+    assert_eq!(f.get_param("mode"), FxInstance::builtin("filter").get_param("mode"), "it reads as the default");
+    assert!(f.set_param("mode", 1.0));
+    let text = serde_json::to_string(&f).unwrap();
+    assert!(!text.contains("notch_of_tomorrow") && text.matches("\"mode\"").count() == 1, "the value set is the row's: {text}");
+
+    let t = r#"{"kind":"wipe","sparkle":0.5}"#;
+    let k: TransitionKind = serde_json::from_str(t).unwrap();
+    assert!(serde_json::to_string(&k).unwrap().contains(r#""sparkle":0.5"#), "a transition's unknown row");
+    let g: GeneratorKind = serde_json::from_str(r#"{"kind":"checker","cols":4,"glitter":true}"#).unwrap();
+    assert!(serde_json::to_string(&g).unwrap().contains(r#""glitter":true"#), "a generator's unknown row");
+
+    let FxInstance::Plugin(whole) = FxInstance::builtin("posterize") else { panic!("a plugin slot") };
+    assert!(whole.extra.is_empty() && !format!("{whole:?}").contains("extra"));
+
+    let mut p = project_with(vec![serde_json::from_str(fx).unwrap()]);
+    p.tracks.iter_mut().filter(|t| t.kind == LaneKind::Video).for_each(|t| t.fx = vec![serde_json::from_str(fx).unwrap()]);
+    let once = to_text(&p, None);
+    let again = to_text(&from_text(&once).expect("the project opens").project, None);
+    assert_eq!(once, again, "a second save is another text");
+    assert_eq!(again.matches("dither").count(), 2, "the rows of an event and of a track");
+}

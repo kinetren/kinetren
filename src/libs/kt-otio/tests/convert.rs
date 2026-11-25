@@ -3179,3 +3179,25 @@ fn t3729_the_loudness_in_the_exchange_file() {
     let b = load_project(&broken, None).expect("a hand-written number does not close the file");
     assert_eq!((b.project.loudness, b.project.program), (p.loudness, None));
 }
+
+/// t4298 (found-defects 49): the exchange door keeps an effect's rows it does not know and takes its own
+/// keys (`auto`, `in`) off first: they are the event's curves and wires, not rows of the effect.
+#[test]
+fn t4298_an_effects_unknown_rows_pass_the_exchange_file() {
+    kt_plugins_builtin::install();
+    let mut p = rich_project();
+    let fx: FxInstance = serde_json::from_str(r#"{"kind":"posterize","levels":5,"dither":0.75}"#).unwrap();
+    let c = p.clips.iter_mut().find(|c| c.kind == ClipKind::Video).expect("a video event");
+    let id = c.id;
+    c.fx = vec![fx.clone()];
+    c.fx_bypass = vec![];
+    let keys = AutoKey::linear(vec![AutoKey::at(c.source_in, 3.0), AutoKey::at(Tick(c.source_in.0 + 30_000), 8.0)]);
+    c.fx_auto = vec![vec![ParamCurve { param: "levels".into(), keys, source: Default::default() }]];
+    let auto = c.fx_auto.clone();
+    let text = save_project(&p, &Retained::default(), None);
+    let back = load_project(&text, None).expect("the exchange file opens").project;
+    let c = back.clips.iter().find(|c| c.id == id).expect("the event");
+    assert_eq!((&c.fx[0], &c.fx_auto), (&fx, &auto));
+    let rows = serde_json::to_string(&c.fx[0]).unwrap();
+    assert_eq!(rows, r#"{"kind":"posterize","levels":5,"dither":0.75}"#, "its rows, and no key of the door's");
+}
