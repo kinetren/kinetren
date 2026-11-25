@@ -11696,10 +11696,10 @@ impl eframe::App for KtApp {
             let ended = rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok();
             record("autosave", since, ended);
         }
-        // what a gesture asked of the disk just before lands, within the close's bound
+        // what a gesture asked of the disk just before (an export) is waited for, within a bound
         if !self.disk_asks.is_empty() {
             let since = std::time::Instant::now();
-            self.take_disk(CLOSE_WAIT);
+            self.take_disk(CLOSE_RECOVERY_WAIT);
             record("disk", since, self.disk_asks.is_empty());
         }
         // a Ctrl+S still writing finishes first: its outcome decides the asterisk below. What
@@ -12305,6 +12305,7 @@ impl KtApp {
     /// The export body by path — for the menu item and for the live scenario.
     pub(crate) fn export_otio_to(&mut self, dst: &Path) {
         let out = kt_otio::save_project(&self.model.document(), &self.retained, dst.parent());
+        // two fsyncs: off the UI thread, the notice when it is done (found-defects 840)
         let dst = dst.to_path_buf();
         self.disk(
             move || write_project_atomic(&dst, &out).map(|()| dst.display().to_string()),

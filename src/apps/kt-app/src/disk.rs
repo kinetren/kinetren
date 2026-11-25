@@ -1,4 +1,4 @@
-//! Disk calls a gesture asks for, off the UI thread (ui-disk-calls, found-defects 911, 1002): the job runs
+//! Disk calls a gesture asks for, off the UI thread (ui-disk-calls, found-defects 840, 911, 1002): the job runs
 //! on a lane of its own, and what it answers lands within the frame when the disk is quick, in a later
 //! frame when it is not. A window that asked the disk in its frame stood with it.
 //!
@@ -15,7 +15,7 @@ type Land = Box<dyn FnOnce(&mut KtApp) + Send>;
 pub(crate) struct DiskAsk(Box<dyn FnMut(Duration) -> Option<Land> + Send>, Box<dyn Fn() -> bool + Send>);
 
 /// One lane, in order: a folder made and then opened, a file removed and written again.
-fn lane() -> &'static kt_time::sched::LaneRef {
+pub(crate) fn lane() -> &'static kt_time::sched::LaneRef {
     static L: std::sync::OnceLock<kt_time::sched::LaneRef> = std::sync::OnceLock::new();
     L.get_or_init(|| kt_time::sched::Lane::open("ui-disk", kt_time::sched::Class::Answer))
 }
