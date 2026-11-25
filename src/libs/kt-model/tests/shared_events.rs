@@ -208,6 +208,12 @@ fn t3367_an_edit_copies_the_event_it_writes() {
         m.apply(Command::RemoveClip { id }).unwrap();
         assert_eq!(moved(&before, m.doc()), (0, 0), "{n}: a removal beside an open band");
         m.undo().unwrap();
+        // two neighbours in the list at once (a picture and its sound lie side by side), five, and one put in
+        for gone in [vec![id, ClipId(id.0 + 1)], (0..5).map(|k| ClipId(id.0 + k)).collect::<Vec<_>>()] {
+            m.apply_batch(gone.iter().map(|&id| Command::RemoveClip { id }).collect()).unwrap();
+            assert_eq!(moved(&before, m.doc()), (0, 0), "{n}: {} removed beside an open band", gone.len());
+            m.undo().unwrap();
+        }
         m.collapse_all_bands();
         m.set_editing(Some(MediaId(77)));
         let inner = ClipId(n + 101);
@@ -368,4 +374,46 @@ fn t3375_no_command_copies_what_it_does_not_write() {
         assert!(written < 4000, "{name}: {written} events written");
         asked(m.project());
     }
+}
+
+/// Test t3275 (shared-events D2): a step of an effect's number copies the event it writes, not its link group: a
+/// partner that already holds the speed and the device's half stays the cell it is, and follows when they move.
+#[test]
+fn t3275_a_group_is_copied_only_where_it_follows() {
+    let mut p = scene(SMALL);
+    for i in 200..260 {
+        p.clips[i].link_group = Some(GroupId(5));
+    }
+    let id = p.clips[200].id;
+    let mut m = TimelineModel::new(p);
+    let chain = |r: f64, b: f64| vec![FxInstance::slowed_reverb(r, 0.35, 100.0), FxInstance::plugin_with("blur", &[b, 0.0]).unwrap()];
+    m.apply(Command::SetFx { id, fx: chain(0.5, 1.0) }).unwrap();
+    let speed = |m: &TimelineModel, i: usize| m.project().clips[i].fx.iter().find_map(FxInstance::warp_rate);
+    assert!((200..260).all(|i| speed(&m, i) == Some(0.5)), "the group takes the speed");
+    m.apply(Command::SetFx { id, fx: chain(0.5, 2.0) }).unwrap();
+    let got = clones(|| m.apply(Command::SetFx { id, fx: chain(0.5, 3.0) }).unwrap());
+    assert_eq!(got, 1, "another effect's step copied the group");
+    m.apply(Command::SetFx { id, fx: chain(0.6, 3.0) }).unwrap();
+    assert!((200..260).all(|i| speed(&m, i) == Some(0.6)), "the group follows the speed");
+}
+
+/// Test t3378 (shared-events D4): an event no layer reaches is the event itself, whatever layers its reel holds: a mirrored one
+/// whose speed crosses zero stood moved by the cut's anchor as soon as any layer was enabled in the reel.
+#[test]
+fn t3378_a_layer_elsewhere_does_not_move_a_mirrored_event() {
+    let mut p = scene(SMALL);
+    let mut c = p.clips[40].clone();
+    c.reversed = true;
+    c.fx = vec![FxInstance::slowed_reverb(1.0, 0.35, 100.0)];
+    let (a, b) = (c.source_in, c.source_in + c.duration);
+    let mut rate = ParamCurve::constant("rate", a, b, 1.0, SegShape::Linear);
+    rate.keys[1].v = -1.0;
+    c.fx_auto = vec![vec![rate]];
+    p.clips[40] = c;
+    let id = p.clips[40].id;
+    let mut none = p.clone();
+    none.morphers = Events::new();
+    let of = |p: &Project| p.resolve_reel(None, &[]).clips.iter().find(|c| c.id == id).expect("the event").clone();
+    assert!(p.morphers.iter().any(|m| m.enabled), "the scene has a layer");
+    assert_eq!(of(&p), of(&none));
 }

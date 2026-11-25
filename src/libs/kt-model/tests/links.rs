@@ -625,6 +625,27 @@ fn t3259_what_moves_an_events_curves_moves_all_of_them() {
     c.fx_bypass.push(false);
     let right = clip_slice(&c, kt_time::TickRange::new(Tick(2 * SEC), Tick(4 * SEC)), ClipId(2));
     assert_eq!(same(&right, "a cut of a slowed event"), 0, "the keys follow the anchor: 2 s of material became 1 s");
+    // a mirrored cut goes by the same anchor, a slot's mask by the same list
+    for (reversed, what) in [(true, "a cut of a mirrored slowed event"), (false, "a cut of a slowed event with a slot's mask")] {
+        let mut c = event(0);
+        c.reversed = reversed;
+        c.fx.push(FxInstance::slowed_reverb(0.5, 0.35, 100.0));
+        c.fx_bypass.push(false);
+        let m = c.masks.picture.pop().expect("the mask");
+        c.masks.slots = vec![vec![m]];
+        same(&clip_slice(&c, kt_time::TickRange::new(Tick(2 * SEC), Tick(4 * SEC)), ClipId(2)), what);
+    }
+    // the zoom's VALUE across the cut, ten moments of it
+    let mut whole = event(0);
+    whole.geometry_auto = vec![driver("zoom", 1.0, 3.0, 0, 4 * SEC)];
+    whole.fx.push(FxInstance::slowed_reverb(0.5, 0.35, 100.0));
+    whole.fx_bypass.push(false);
+    let right = clip_slice(&whole, kt_time::TickRange::new(Tick(2 * SEC), Tick(4 * SEC)), ClipId(2));
+    for k in 0..10 {
+        let t = Tick(2 * SEC + k * SEC / 5);
+        let at = |c: &ClipEvent| curve_value(&c.geometry_auto[0].keys, clip_material_at(c.source_in, c.start, c.duration, c.reversed, FRAME, t));
+        assert!((at(&whole) - at(&right)).abs() < 1e-6, "{t:?}: the zoom before the cut {}, after {}", at(&whole), at(&right));
+    }
     let mut c = event(0);
     stretch_auto_span(&mut c, Tick(0), 4 * SEC, 2 * SEC);
     assert_eq!(same(&c, "the stretch by a trim"), SEC / 2);

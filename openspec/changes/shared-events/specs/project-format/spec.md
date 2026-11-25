@@ -37,3 +37,8 @@ events), and one `apply_batch` made four to five whole-project copies plus a ful
 - **WHEN** a vector of values and the container made of it are printed (plain and pretty), serialized, read back, compared, cloned, written, filtered and drained
 - **THEN** the text, the bytes and the values are equal; a clone copies no value, a write copies the one value it writes and only while another version holds it; the fingerprint equals the hash of the Debug text, is computed once per version, and a write clears it
 - **TEST** t3376, t3377 (`src/libs/kt-model/src/shared.rs`)
+
+#### Scenario: A link group is copied only where it follows
+- **WHEN** a number of another effect of one event of a group of sixty is dragged, and then its speed changes
+- **THEN** a step of the drag copies one event, and the change of the speed reaches the whole group
+- **TEST** t3275 (`src/libs/kt-model/tests/shared_events.rs`)

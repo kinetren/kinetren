@@ -198,10 +198,24 @@ fn sync_warp_to_link_group(p: &mut Project, id: ClipId) {
         .collect();
     for pid in partners {
         let Some(i) = p.clips.iter().position(|c| c.id == pid) else { continue };
-        let c = p.clips.edit(i);
-        if warp_slot(c).is_some_and(|i| in_arm(c, i)) {
-            continue;
+        // asked of the shared cell: a group's partner that already holds it is not copied (shared-events D2)
+        let held = &p.clips[i];
+        match (warp_slot(held), &tmpl) {
+            (Some(j), _) if in_arm(held, j) => continue,
+            (None, None) => continue,
+            (Some(j), Some(t)) => {
+                let rates = |cs: &[ParamCurve]| cs.iter().filter(|x| x.param == "rate").count();
+                let same = held.fx_auto.get(j).is_some_and(|cs| match &rate_curve {
+                    Some(rc) => rates(cs) == 1 && cs.last() == Some(rc),
+                    None => rates(cs) == 0,
+                });
+                if same && t.warp_rate().is_none_or(|r0| held.fx[j].warp_rate() == Some(r0)) {
+                    continue;
+                }
+            }
+            _ => {}
         }
+        let c = p.clips.edit(i);
         match (warp_slot(c), &tmpl) {
             // both have it — we carry over ONLY the speed and its curve
             (Some(j), Some(t)) => {
@@ -271,9 +285,17 @@ fn sync_pairs_to_link_group(p: &mut Project, id: ClipId) {
         .collect();
     for pid in partners {
         let Some(i) = p.clips.iter().position(|c| c.id == pid) else { continue };
+        // on copies of its lists: a partner whose half already agrees stays the cell it is (shared-events D2)
+        let held = &p.clips[i];
+        let mut n = held.fx.len();
+        let (mut fx, mut auto, mut bypass, mut fx_in) =
+            (held.fx.clone(), held.fx_auto.clone(), held.fx_bypass.clone(), held.fx_in.clone());
+        let (removed, came) = mirror_halves(&mine, &mut fx, &mut auto, &mut bypass, &mut fx_in);
+        if (&fx, &auto, &bypass, &fx_in) == (&held.fx, &held.fx_auto, &held.fx_bypass, &held.fx_in) {
+            continue;
+        }
         let c = p.clips.edit(i);
-        let mut n = c.fx.len();
-        let (removed, came) = mirror_halves(&mine, &mut c.fx, &mut c.fx_auto, &mut c.fx_bypass, &mut c.fx_in);
+        (c.fx, c.fx_auto, c.fx_bypass, c.fx_in) = (fx, auto, bypass, fx_in);
         for i in &removed {
             c.slot_gone(*i);
         }
@@ -1263,7 +1285,8 @@ pub struct TimelineModel {
     /// knows that part of the events on screen lives in another reel: they physically
     /// lie in the root vectors, only with an offset.
     /// With empty `bands` this is a byte-for-byte copy of the canon, that is, the former
-    /// behavior without a single extra branch.
+    /// behavior without a single extra branch. With a band open its cells are its own (every event of the band
+    /// and below it is shifted anew): nobody asks `fp()` or `same` of it.
     bench: Project,
     /// Expanded bands. A working place, not work: it is not written to the file
     /// (rule t390-t391), but EVERY undo snapshot remembers its own — otherwise Ctrl+Z
@@ -1776,14 +1799,17 @@ impl TimelineModel {
         // reverse): the ones nobody wrote are the canon's cells again (shared-events D2)
         if !bands.is_empty() {
             let was = &self.project;
-            scratch.clips.adopt(&was.clips);
-            scratch.morphers.adopt(&was.morphers);
-            scratch.cameras.adopt(&was.cameras);
+            scratch.clips.adopt(&was.clips, |c| c.id);
+            scratch.transitions.adopt(&was.transitions, |t| t.id);
+            scratch.morphers.adopt(&was.morphers, |m| m.id);
+            scratch.cameras.adopt(&was.cameras, |c| c.id);
+            scratch.foreign.adopt(&was.foreign, |f| f.key);
             for s in &mut scratch.sequences {
                 let Some(was) = was.sequence(s.id).filter(|_| bands.iter().any(|b| b.seq == s.id)) else { continue };
-                s.clips.adopt(&was.clips);
-                s.morphers.adopt(&was.morphers);
-                s.cameras.adopt(&was.cameras);
+                s.clips.adopt(&was.clips, |c| c.id);
+                s.transitions.adopt(&was.transitions, |t| t.id);
+                s.morphers.adopt(&was.morphers, |m| m.id);
+                s.cameras.adopt(&was.cameras, |c| c.id);
             }
         }
         // The fate of publications — by the SAME history step and on the same pattern

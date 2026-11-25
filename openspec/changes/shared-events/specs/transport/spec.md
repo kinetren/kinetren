@@ -27,3 +27,8 @@ on every version (49 ms at 13 357 events, linear) (shared-events D3, D4).
 - **WHEN** `kt-cli edit-cost` runs on the showcase at ×1 and ×10
 - **THEN** it prints the deep copies and fingerprints per edit beside the times, and the copies per edit do not grow with the size
 - **TEST** t3374 (`src/apps/kt-cli/tests/cli.rs`)
+
+#### Scenario: A layer elsewhere does not move a mirrored event
+- **WHEN** a mirrored event's speed crosses zero and a layer that does not reach it is enabled in its reel
+- **THEN** the event the build reads is the one it reads without layers
+- **TEST** t3378 (`src/libs/kt-model/tests/shared_events.rs`)

@@ -265,20 +265,23 @@ impl<T> Events<T> {
         });
     }
 
-    /// Where an event equals the one at its place in `was`, take that cell back: a value that went out and
-    /// came back (an open band's shift and its reverse) is the version it was.
-    pub fn adopt(&mut self, was: &Events<T>)
+    /// Where an event equals the one of its id in `was`, take that cell back: a value that went out and
+    /// came back (an open band's shift and its reverse) is the version it was. By id, for a place moves by as many as
+    /// left or came before it; the index is made where the places first disagree.
+    pub fn adopt<K: Eq + std::hash::Hash>(&mut self, was: &Events<T>, id: impl Fn(&T) -> K)
     where
         T: PartialEq,
     {
-        let mut at = 0;
-        for c in &mut self.0 {
-            // the same place, or the one after it when an event before it is gone
-            let hit = (at..at + 2).find(|k| was.0.get(*k).is_some_and(|old| old == c));
-            if let Some(k) = hit {
-                *c = was.0[k].clone();
+        let mut at: Option<std::collections::HashMap<K, usize>> = None;
+        for (i, c) in self.0.iter_mut().enumerate() {
+            let here = was.0.get(i).filter(|old| at.is_none() && id(old) == id(c));
+            let old = here.or_else(|| {
+                let at = at.get_or_insert_with(|| was.0.iter().enumerate().map(|(k, x)| (id(x), k)).collect());
+                at.get(&id(c)).map(|k| &was.0[*k])
+            });
+            if let Some(old) = old.filter(|old| *old == c) {
+                *c = old.clone();
             }
-            at = hit.unwrap_or(at) + 1;
         }
     }
 

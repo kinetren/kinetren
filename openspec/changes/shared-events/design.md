@@ -129,6 +129,15 @@ as the SAME cell (a pointer copy); a reached event is a new cell, as today. The 
 reach question per event, already O(log n) each), but it allocates and copies only the reached events.
 The cell's fingerprint survives the pass for an untouched event, so D3 hashes nothing new for it.
 
+One render changes, toward the rule (found in review, 2026-11-25): the pass cut an unreached event over its whole body, and
+that cut is no identity for a MIRRORED event whose speed crosses zero (its anchor is not the span's end), so such an event
+stood moved whenever any layer of its reel was enabled. Now it stands where it stands without layers (t3378). A
+reached one, a cut and a trim still move it: found-defects 1071.
+
+**The band's way back** (D2, review): `adopt` matches by id, not by place (a pair removed under an open band left every event
+after it in a new cell), and covers transitions and foreign events; a link group's partner is copied only where it
+follows (t3275). The bench's cells are its own.
+
 ## D5. What the numbers should become (to measure, `kt-cli edit-cost`, release)
 
 Guesses to check, not promises: ×10 UI-thread handover 4 ms → well under 0.5 ms (pointer copies of
