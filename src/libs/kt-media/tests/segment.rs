@@ -715,7 +715,7 @@ fn t3629_a_segments_fault_is_its_own() {
     }
     let (Some(a), Some(b)) = (device_file("a.mkv", 6), device_file("b.mkv", 6)) else { return };
     let seg = |p: &std::path::Path| kt_media::ffmpeg::FfmpegSource::open_segment(&p.to_string_lossy()).unwrap();
-    let mut read_on = |p: &std::path::Path| {
+    let read_on = |p: &std::path::Path| {
         let mut s = seg(p);
         let mut cpu = software(p);
         for i in 0..6 {
