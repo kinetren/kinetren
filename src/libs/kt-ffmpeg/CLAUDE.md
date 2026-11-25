@@ -112,7 +112,10 @@ with libav*"), `export` (the encoder cascade).
   tag or a `yuvj*` format); `conversion_colour` gives `None` for swscale's own default, and then
   `sws_setColorspaceDetails` is NOT called — untagged SD and JPEG keep their former bytes (t2893).
   `(matrix, range)` is part of `SwsKey`. A new conversion to RGBA goes through `Rgba::convert` or
-  resolves the colour the same way. Primaries/transfer are read, not converted (found-defects 724).
+  resolves the colour the same way.
+- **PQ, HLG and wide primaries are mapped at the decode** (`hdr.rs`, hdr-sources-to-sdr): swscale only scales, to 16 bits; matrix,
+  light, tone map, gamut and codes are integers over tables of the frozen math. A moved byte moves `HDR_MAP_VERSION`, which is
+  in the name of every mapped source. The peak is the STREAM's (`PrebuiltIndex.hdr_peak`), never a picture's. t3800–t3807, t4142.
 - `read_video_span_sizes` decodes each picture once for every size asked at it (D7, t1454);
   `video_cursor` says where the decoder stands, for a caller choosing among decoders of one file;
   `video_reach_from(at, start)` answers the reach rule for a decoder once it stands at `at` (decode-waste D2).

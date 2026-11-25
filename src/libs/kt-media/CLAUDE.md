@@ -85,6 +85,8 @@ Media sources: the trait `MediaSource`, `SyntheticSource` (tests), `FfmpegSource
 - **A media is its content** (`ContentId`, the xxh3-128 of the file); `media/paths.tsv` (path, size, mtime
   → id) spares the hash. A path inside the project's folder is kept relative, so a renamed folder hashes
   nothing (t3829). Invalidation needs no delete: a changed file is another id.
+- **A mapped source has another name** (`named`, hdr-sources-to-sdr D5): `identity()` carries the map's version, `ident` stays
+  the file's (what `cursor_for` and the proof compare). `DECODE_PIXELS_VERSION` is for what moves EVERY file. t4143.
 - **A source says what it decodes** (`MediaSource::identity`, durable-moment-key D1, t4111): a file — its
   name, size and mtime read ONCE at the open (a file removed or replaced under an open decoder keeps its
   answer), a generator — its values and what it hears, after a retune too. `None` gets an identity of this

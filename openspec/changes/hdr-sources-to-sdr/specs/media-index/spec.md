@@ -64,9 +64,9 @@ see them, so the map belongs at the decode, not in the plan (hdr-sources-to-sdr 
 - **TEST** t4143 (`src/libs/kt-media/tests/identity.rs`)
 
 #### Scenario: The device maps as the processor does
-- **WHEN** the PQ and HLG fixtures are decoded by the device decode and by the processor
+- **WHEN** a file of the fake driver's encoder tagged PQ, and the same tagged HLG, is decoded by the device decode and by the processor
 - **THEN** the pictures are equal byte for byte
-- **TEST** t3807 (`src/libs/kt-media/tests/ffmpeg_conformance.rs`)
+- **TEST** t3807 (`src/libs/kt-media/tests/segment.rs`)
 
 #### Scenario: The path is named where a complaint is read
 - **WHEN** `kt-cli probe` runs over a project with an HLG clip, and its trace is read

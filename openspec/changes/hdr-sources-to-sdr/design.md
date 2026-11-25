@@ -85,6 +85,10 @@ The tables are built once per (path, peak) in the process from `kt_plugin_api::m
 
 **Threads**: the pipeline runs inside the converter that has the picture; a span's converters are already parallel. No rows are shared between threads: the bytes cannot depend on their number.
 
+**As built.** The peak is read by a decoder of its own (one open and one keyframe more, PQ files only): the reading decoder's position, its device and its held pictures are what they were. The 16-bit planes are scaled with
+range conversion off (`sws_setColorspaceDetails(0, 0)`: a `yuvj*` picture would be squeezed). swscale widens a sample by a SHIFT, so full-range white would be 65280 or 65472 of 65535 and come out as 254: a full-range sample
+is filled from its own top bits (`v + (v >> depth)`) before the matrix; an 8-bit alpha is the top byte. Every plane has its own `RGBA_TAIL_PAD`.
+
 ## D4. Why at the decode and not in the plan
 
 F-CLR-008 wanted conversions in the plan. The plan reads the burst cache, which holds RGBA8 (invariant 4): a tone map after that quantization bands. A 16-bit cache for HDR sources only would double
@@ -94,9 +98,9 @@ their bytes and touch every reader: that is the 16-bit path (D8–D15), chosen p
 
 - `FfmpegSource` keeps `file_ident` (what `cursor_for` compares) and answers `identity()` = the same mixed with `HDR_MAP_VERSION` (1) when its path is not `Sdr`. The burst cache, stream positions, the moment key, the disk tier's key and the render index
   of an HDR source are new names; an SDR project keeps its prerender.
-- `Made.pixels` becomes its own constant (1): it is the conversion of EVERY file, and it does not move here.
-- `THUMB_PIXELS_VERSION` (1 → 2) and `STRIP_ROW_VERSION` (3 → 4) move for all: a thumbnail is keyed by the file's content and read before the file is opened, so it cannot ask the path. They are drawn again once.
-- `persistent-cache`: a copy of a mapped source is written from mapped pictures, tagged BT.709 SDR, and its name says so (`copy-<w>x<h>.m1.mkv`): a copy an earlier build made from unmapped ones is no copy of this source any more.
+- `Made.pixels` becomes its own constant (`DECODE_PIXELS_VERSION`, 2 as `odd-width-tail` left it): it is the conversion of EVERY file, and it does not move here.
+- `THUMB_PIXELS_VERSION` (2 → 3) and `STRIP_ROW_VERSION` (4 → 5) move for all: a thumbnail is keyed by the file's content and read before the file is opened, so it cannot ask the path. They are drawn again once.
+- `persistent-cache`: a copy of a mapped source is written from mapped pictures, tagged BT.709 SDR, and its name says so (`copy-<w>x<h>.m1.mov`): a copy an earlier build made from unmapped ones is no copy of this source any more.
 
 ## D6. Facts and telemetry
 
