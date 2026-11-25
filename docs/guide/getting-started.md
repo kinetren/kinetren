@@ -9,9 +9,10 @@ This page takes you from an empty window to an exported MP4. For installation se
 
 - **Media bin** (left): every file, generator and reel of the project, with thumbnails
   and durations. Cards can be grouped and locked.
-- **Preview** (centre) with the level meters and master fader on the right. Under it:
-  the project frame rate, the preview resolution, the pitch engine and the preview
-  quality.
+- **Preview** (centre) with the level meters and master fader on the right; under the meters
+  the **program stage** — the loudness of the whole edit. Under the picture: the project frame
+  rate, the preview resolution, the pitch engine, the preview quality and, beside it, the
+  **persistent cache** (the disk).
 - **Timeline** (bottom): the ruler with markers and the region, then the tracks — video
   first, then audio, then morph tracks. Track headers carry mute (M), solo (S) and lock.
 - **Toolbar** (under the timeline): transport, timecode, speed, and the editing buttons
@@ -48,8 +49,13 @@ This page takes you from an empty window to an exported MP4. For installation se
 **File → New** and **File → Open…** work with `.kt` projects. Files from other
 programs (`.otio`) and from older Kinetren versions (`.ktproj`) come in through
 **File → Import older Kinetren project…**, which creates a new project and leaves the
-original untouched. **File → Project settings…** sets frame rate, size and the rule for
-fitting sources of another size (fit with transparent borders, fill, stretch, or as is).
+original untouched. **File → Project settings…** sets frame rate, size, the rule for
+fitting sources of another size (fit with transparent borders, fill, stretch, or as is) and the
+[loudness target](export.md#loudness).
+
+A project keeps its waveforms, filmstrips and prepared moments in one `kinetren-cache` folder
+beside it, shared by the projects of that folder. Delete it whenever you like: it costs time,
+never work.
 
 ## Help and the tour
 
@@ -65,10 +71,29 @@ demo project. What changed in each version: [What's new](whats-new.md).
 
 **File → Preferences…** holds the program's own settings, the same for every project: whether
 the welcome window opens at start, the **Language** (English, Spanish, Simplified Chinese,
-Russian and Arabic; *Auto* follows the system), **Economy UI** for weak graphics cards, the
-anonymous usage statistics, the daily check for a new version, and where FFmpeg was found.
+Russian and Arabic; *Auto* follows the system), **Economy UI** (30 frames a second while
+playing), the anonymous usage statistics, the daily check for a new version, where FFmpeg was
+found, the [keys and panels style](shortcuts.md#other-styles) and the **Persistent cache**: every
+cache folder with its project, its size, a limit and **Delete**.
 Each switch lives there and nowhere else. The **View** menu keeps what changes the view: the
 detached preview, Diagnostics and the notices.
+
+## Heavy files and heavy places
+
+**Heavy files play from lighter copies.** A 4K file, or one that decodes too slowly, gets a smaller
+copy by itself while the program rests, at the size the preview plays; its card in the bin shows it.
+A copy needs a hardware video encoder. **Use a camera's copy…** in the card's menu takes the small
+file a camera wrote beside the big one. A render always reads the originals.
+
+**A place too heavy to draw is kept on disk** once you stop and leave the mouse for a moment: next
+time it plays, and after a restart, its frames come from the disk, compressed by your card's encoder.
+
+The **persistent cache** switch beside the preview quality sets the size (as in the preview, 1/2 or
+1/4 of the file) or turns both off.
+
+In the media bin, move the mouse over a video's card to scrub it; the card writes the moment. Press
+and drag from there: the file lands with that moment under the mouse (**Alt** — its start,
+**Alt+Shift** — its end).
 
 ## Diagnostics
 
@@ -76,7 +101,9 @@ When playback stutters, **View → Diagnostics…** (or the gauge button on the 
 the Performance numbers — cache, underruns, shown video frames, decoding, the backend
 (the GPU in use) — and three graphs on one time axis: **Quality (FPS / hit%)**, **FFmpeg
 activity (/s)** and **Cache churn (/s)**. **Save the playback journal** writes the recent
-playback events and counters to a file, for a bug report. The **Problem log** under them notes stalls,
-underruns and cache trouble as they happen. Enlarge the window and the graphs grow.
+playback events and counters to a file. **Open the trace folder** opens the structured trace of
+this run and the previous ones: that folder is what to send with a complaint; nothing leaves the
+computer until you send it. The **Telemetry journal** under them lists what happened, with
+**Mark the moment** to put a note of your own into it. Enlarge the window and the graphs grow.
 
 Next: [The timeline](timeline.md).
