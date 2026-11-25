@@ -81,6 +81,11 @@ set.
 - **THEN** the rows and the choice are written back as they were, the choice reads as the default until its row is set and is the value set after; a known row's edit keeps the unknown ones; the exchange door's own keys are no rows
 - **TEST** t4297 (`src/libs/kt-model/tests/plugin_format.rs`), t4298 (`src/libs/kt-otio/tests/convert.rs`)
 
+#### Scenario: A device's two halves keep one set of unread rows
+- **WHEN** a paired device's picture carries a newer choice and a newer row: its sound half is made, the choice is set by hand, the choice comes to a pair that held a value of this build, and a layer of an older file gets its missing half
+- **THEN** both halves' files hold the same rows at every step, the value set is in both after a reload, and opening such a project names the effect and its events once; no built-in row is named `kind`, `auto` or `in`
+- **TEST** t3742 (`src/libs/kt-model/tests/sim_pairs.rs`), t2998 (`src/libs/kt-plugins-builtin/tests/main_rows.rs`)
+
 ### Requirement: Family crates are leaves; the core never depends on a plugin
 The built-in plugins SHALL live in family crates under `src/plugins/`, each depending only on
 the plugin API crate (and, where declared, on a low crate from a closed list, e.g. the text

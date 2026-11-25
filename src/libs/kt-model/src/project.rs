@@ -1807,7 +1807,7 @@ impl MorphPatch {
                 continue;
             }
             let Some(mut slot) = crate::plugin_slot::PluginSlot::new(kt_plugin_api::Family::Fx, here) else { continue };
-            slot.values = p.values.clone();
+            slot.take_rows(p);
             out.push((FxInstance::Plugin(slot), other_auto.get(i).cloned().unwrap_or_default()));
         }
         out
@@ -8208,6 +8208,23 @@ impl Project {
                             out.push(item);
                         }
                     }
+                }
+            }
+        }
+        out
+    }
+
+    /// The effects that carry a setting this build does not read (found-defects 49): (the effect's id, the
+    /// event), each pair once, in document order. It is kept and written back; it does not play.
+    pub fn newer_settings(&self) -> Vec<(String, ClipId)> {
+        let mut out: Vec<(String, ClipId)> = Vec::new();
+        for c in self.reels().flat_map(|(_, r)| r.clips()) {
+            for f in &c.fx {
+                if let FxInstance::Plugin(p) = f
+                    && p.keeps_newer()
+                    && !out.iter().any(|(id, of)| *id == p.id && *of == c.id)
+                {
+                    out.push((p.id.clone(), c.id));
                 }
             }
         }

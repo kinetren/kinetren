@@ -10,6 +10,11 @@ fn t2998_every_built_in_plugin_has_a_valid_main_set() {
     let reg = kt_plugins_builtin::install();
     for p in reg.plugins() {
         let m = p.manifest();
+        // names the files use beside the rows: the kind, and the exchange door's curves and wires
+        // (found-defects 49: what is not a row is kept, what is the door's is taken off first)
+        for taken in ["kind", "auto", "in"] {
+            assert!(!m.passport.iter().any(|s| s.name == taken), "{}: a row named {taken:?}", m.id);
+        }
         let rows = main_rows(m);
         assert!(rows.len() <= kt_plugin_api::MAX_MAIN_ROWS, "{}: {} main rows", m.id, rows.len());
         for r in &rows {

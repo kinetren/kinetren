@@ -349,7 +349,7 @@ fn track_pairs(id: &str) -> bool {
 }
 
 /// A track chain's paired slots that take part on a track (`track_pairs`).
-fn track_halves(fx: &[FxInstance]) -> Vec<(String, Vec<f64>, Vec<ParamCurve>)> {
+fn track_halves(fx: &[FxInstance]) -> Vec<Half> {
     let keep: Vec<FxInstance> = fx
         .iter()
         .filter(|f| !matches!(f, FxInstance::Plugin(s) if !track_pairs(&s.id)))
@@ -371,15 +371,18 @@ fn relink_track_sound(p: &mut Project, id: TrackId, was: Option<TrackId>) {
     sync_pairs_to_sound_track(p, id, true);
 }
 
-/// The paired slots of a chain, in chain order: (counterpart id, values, curves).
-fn paired_halves(fx: &[FxInstance], auto: &[Vec<ParamCurve>]) -> Vec<(String, Vec<f64>, Vec<ParamCurve>)> {
+/// A paired slot of a leading chain: its counterpart's id, the slot itself and its curves.
+type Half = (String, crate::plugin_slot::PluginSlot, Vec<ParamCurve>);
+
+/// The paired slots of a chain, in chain order.
+fn paired_halves(fx: &[FxInstance], auto: &[Vec<ParamCurve>]) -> Vec<Half> {
     let reg = crate::plugin_slot::registry();
     fx.iter()
         .enumerate()
         .filter_map(|(i, f)| match f {
             FxInstance::Plugin(slot) => {
                 let other = reg.counterpart(&slot.id)?;
-                Some((other.to_string(), slot.values.clone(), auto.get(i).cloned().unwrap_or_default()))
+                Some((other.to_string(), slot.clone(), auto.get(i).cloned().unwrap_or_default()))
             }
             _ => None,
         })
@@ -388,11 +391,11 @@ fn paired_halves(fx: &[FxInstance], auto: &[Vec<ParamCurve>]) -> Vec<(String, Ve
 
 /// The one rule of a device's two halves (sim-audio-pairs, fx-graph D2): the n-th paired slot of
 /// the leading chain (`mine`, from `paired_halves`) matches the n-th slot of its counterpart in the
-/// other chain — values and curves copied, a missing one appended at the end, an extra one removed.
+/// other chain — values, what this build does not read of them and curves copied, a missing one appended at the end, an extra one removed.
 /// The other chain's bypass is left as it is: each half's switch is its own. Returns the removed
 /// indices, last first, for an owner that keeps more lists parallel to the chain (masks).
 fn mirror_halves(
-    mine: &[(String, Vec<f64>, Vec<ParamCurve>)],
+    mine: &[Half],
     fx: &mut Vec<FxInstance>,
     auto: &mut Vec<Vec<ParamCurve>>,
     bypass: &mut Vec<bool>,
@@ -404,7 +407,7 @@ fn mirror_halves(
 /// `mirror_halves` over the paired kinds `takes` admits in the other chain (a track admits no
 /// stream device: track-device-sound).
 fn mirror_halves_where(
-    mine: &[(String, Vec<f64>, Vec<ParamCurve>)],
+    mine: &[Half],
     fx: &mut Vec<FxInstance>,
     auto: &mut Vec<Vec<ParamCurve>>,
     bypass: &mut Vec<bool>,
@@ -423,20 +426,20 @@ fn mirror_halves_where(
         .collect();
     // match the n-th occurrence of each kind
     let mut used = vec![false; theirs.len()];
-    let mut add: Vec<(String, Vec<f64>, Vec<ParamCurve>)> = Vec::new();
-    for (other, values, curves) in mine {
+    let mut add: Vec<Half> = Vec::new();
+    for (other, lead, curves) in mine {
         match theirs.iter().enumerate().find(|(k, (_, tid))| !used[*k] && tid == other) {
             Some((k, (i, _))) => {
                 used[k] = true;
                 if let FxInstance::Plugin(slot) = &mut fx[*i] {
-                    slot.values = values.clone();
+                    slot.take_rows(lead);
                 }
                 if auto.len() <= *i {
                     auto.resize(*i + 1, Vec::new());
                 }
                 auto[*i] = curves.clone();
             }
-            None => add.push((other.clone(), values.clone(), curves.clone())),
+            None => add.push((other.clone(), lead.clone(), curves.clone())),
         }
     }
     // a slot whose half left the leading chain goes too (from the back: indices stay)
@@ -456,9 +459,9 @@ fn mirror_halves_where(
         }
         removed.push(*i);
     }
-    for (other, values, curves) in add {
+    for (other, lead, curves) in add {
         let Some(mut slot) = crate::plugin_slot::PluginSlot::new(kt_plugin_api::Family::Fx, &other) else { continue };
-        slot.values = values;
+        slot.take_rows(&lead);
         fx.push(FxInstance::Plugin(slot));
         auto.resize(fx.len(), Vec::new());
         if let Some(last) = auto.last_mut() {

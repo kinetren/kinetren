@@ -1622,16 +1622,24 @@ impl KtApp {
         }
         // effects whose plugin this build lacks (plugin-api-stage1, D3): kept in the file and
         // passed through by the engine — said once per id, with the events it sits on
-        let mut by_id: Vec<(String, Vec<u64>)> = Vec::new();
-        for (id, clip) in app.model.document().missing_plugins() {
-            match by_id.iter_mut().find(|(i, _)| *i == id) {
-                Some((_, clips)) => clips.push(clip.0),
-                None => by_id.push((id, vec![clip.0])),
+        let on_events = |found: Vec<(String, ClipId)>| -> Vec<(String, String)> {
+            let mut by_id: Vec<(String, Vec<String>)> = Vec::new();
+            for (id, clip) in found {
+                match by_id.iter_mut().find(|(i, _)| *i == id) {
+                    Some((_, clips)) => clips.push(clip.0.to_string()),
+                    None => by_id.push((id, vec![clip.0.to_string()])),
+                }
             }
+            by_id.into_iter().map(|(id, clips)| (id, clips.join(", "))).collect()
+        };
+        let (missing, newer) = (app.model.doc().missing_plugins(), app.model.doc().newer_settings());
+        for (id, clips) in on_events(missing) {
+            app.warn(crate::tf!(k::msg::PLUGIN_MISSING, id, clips));
         }
-        for (id, clips) in by_id {
-            let clips: Vec<String> = clips.iter().map(|c| c.to_string()).collect();
-            app.warn(crate::tf!(k::msg::PLUGIN_MISSING, id, clips.join(", ")));
+        // a setting of a newer build (found-defects 49): kept, and the picture here is without it
+        for (id, clips) in on_events(newer) {
+            let name = kt_model::FxInstance::plugin(&id).map_or(id, |f| crate::fx_editor::fx_display_name(&f).to_string());
+            app.warn(crate::tf!(k::msg::NEWER_SETTINGS, name, clips));
         }
         // KT_PREVIEW_SIZE=WxH — the preview's size without the menu (measurements)
         if let Some((w, h)) = std::env::var("KT_PREVIEW_SIZE")

@@ -100,6 +100,24 @@ impl PluginSlot {
         self.get_idx(idx)
     }
 
+    /// Take the rows of the device's other half, `lead`: its values, and what this build does not read of it
+    /// (one passport, so the rows are the same). The legacy fields stay each half's own.
+    pub fn take_rows(&mut self, lead: &PluginSlot) {
+        let own = self.manifest().decl.legacy_fields;
+        self.values = lead.values.clone();
+        self.extra.retain(|k, _| own.contains(&k.as_str()));
+        let theirs = lead.manifest().decl.legacy_fields;
+        for (k, v) in lead.extra.iter().filter(|(k, _)| !theirs.contains(&k.as_str())) {
+            self.extra.insert(k.clone(), v.clone());
+        }
+    }
+
+    /// A setting of the file that this build does not read, kept and not played.
+    pub fn keeps_newer(&self) -> bool {
+        let legacy = self.plugin().map_or(&[][..], |p| p.manifest().decl.legacy_fields);
+        self.extra.keys().any(|k| !legacy.contains(&k.as_str()))
+    }
+
     /// The non-empty host-reference rows of `role` (D11.4): (row index, the referenced id).
     pub fn refs(&self, role: kt_plugin_api::RowRole) -> impl Iterator<Item = (usize, u64)> + '_ {
         let m = self.manifest();
