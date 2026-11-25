@@ -784,6 +784,7 @@ mosh_audio_kbps = "Audio bitrate, kbit/s"
 mosh_audio_predict = "Spectral prediction (AAC Main): a lost keyframe smears the sound"
 
 [render]
+looking_at_file = "Looking whether the file is there…"
 already_running = "a render is already running"
 whole_project_not_reel = "The whole project is exported, not the open composition"
 settings_title = "Render settings"

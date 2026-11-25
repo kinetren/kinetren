@@ -391,7 +391,7 @@ fn poster_pump(ctx: &kt_time::sched::Ctx) -> kt_time::sched::Pump {
             q.current = Some(token.clone());
             job
         };
-        {
+        crate::bg::caught(|| {
             let mut _span = kt_time::trace::span(kt_time::trace::Ev::Job);
             _span.aux(kt_time::trace::job::POSTER);
             let ctl = crate::bg::BgCtl::from_flags(token, Default::default())
@@ -404,7 +404,7 @@ fn poster_pump(ctx: &kt_time::sched::Ctx) -> kt_time::sched::Pump {
             if let Some(rgba) = rgba {
                 write_poster(&job.out, rgba);
             }
-        }
+        });
         let mut q = m.lock().unwrap_or_else(|e| e.into_inner());
         q.busy = false;
         q.current = None;
@@ -660,7 +660,7 @@ impl crate::app::KtApp {
         w.posters.load(ctx, rows);
         // which projects are there: at most 12 files, asked once per opening, beside the window
         let files: Vec<std::path::PathBuf> = self.start.store.recent.iter().map(|e| e.path.clone()).collect();
-        self.disk(
+        self.disk_paths(
             move || files.into_iter().map(|p| (p.clone(), p.exists())).collect(),
             move |app, there| {
                 app.start.welcome.posters.there = there;

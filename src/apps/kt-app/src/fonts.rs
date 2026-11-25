@@ -13,7 +13,8 @@ fn ask(family: &str, bold: bool) {
     if !ASKED.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default().insert(key.clone()) {
         return;
     }
-    let _ = std::thread::Builder::new().name("fonts".into()).spawn(move || {
+    let asked = key.clone();
+    let started = std::thread::Builder::new().name("fonts".into()).spawn(move || {
         if key.0.is_empty() {
             let _ = kt_text::system_families();
         } else {
@@ -21,6 +22,12 @@ fn ask(family: &str, bold: bool) {
         }
         crate::wake::now();
     });
+    // no thread to be had now: asked again by the next frame that needs it
+    if started.is_err()
+        && let Some(a) = ASKED.lock().unwrap_or_else(|e| e.into_inner()).as_mut()
+    {
+        a.remove(&asked);
+    }
 }
 
 /// What is drawn with the family on this machine; `None` — the disk has not answered yet.

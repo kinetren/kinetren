@@ -784,6 +784,7 @@ mosh_audio_kbps = "Tasa de bits de audio, kbit/s"
 mosh_audio_predict = "Predicción espectral (AAC Main): un fotograma clave perdido emborrona el sonido"
 
 [render]
+looking_at_file = "Comprobando si el archivo existe…"
 already_running = "ya hay un render en curso"
 whole_project_not_reel = "Se exporta el proyecto entero, no la composición abierta"
 settings_title = "Ajustes de render"
