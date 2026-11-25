@@ -2004,5 +2004,5 @@ Why: the writer opens an encoder per segment and runs at rest, where every core 
 
 #### Scenario: A segment by surface
 - **WHEN** the prerender writes two segments through the fake VA driver's exported surfaces
-- **THEN** no planes are read back, the driver's trial ran once, each moment reads back as the composite within the codec's tolerance, and the keys are those of before
+- **THEN** no planes are read back but a run's first moment's (nobody measured it yet, and no encoder is opened for what may be light), the driver's trial ran once, each moment reads back as the composite within the codec's tolerance, and the keys are those of before
 - **TEST** t4133 (`src/libs/kt-engine/tests/render_cache.rs`)

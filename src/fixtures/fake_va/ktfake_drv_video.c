@@ -19,6 +19,8 @@
 //                       context-hang, frame-refuse, frame-abort, frame-refuse-after-N, frame-empty
 //                       export-refuse, export-composed (one layer of two planes), export-stale (the
 //                       memory of nobody's surface), export-abort
+//                       encode-abort (in the encode of an exported surface), encode-replace (it gets another memory
+//                       at its first encode, with what it held)
 //   KT_FAKE_VA_LOG      a file: one line per process that finished, "frames N" (encoded), "decoded N"
 //                       (pictures decoded, when any) "mapped N" (surfaces exported, when any) and then "left N"
 //                       (surfaces not destroyed)
@@ -131,6 +133,7 @@ typedef struct {
     unsigned w, h;
     uint8_t *mem;
     int fd;
+    int exported;
 } Surface;
 
 typedef struct {
@@ -325,6 +328,7 @@ static int create_surfaces2(void *ctx, unsigned format, unsigned w, unsigned h, 
         }
         if (!id) return VA_ERR_ALLOCATION_FAILED;
         surfaces[id].used = 1;
+        surfaces[id].exported = 0;
         surfaces[id].w = w;
         surfaces[id].h = h;
         surfaces[id].fd = memfd_create("ktfake surface", MFD_CLOEXEC);
@@ -549,6 +553,20 @@ static int end_picture(void *ctx, uint32_t context) {
         return VA_ERR_OPERATION_FAILED;
     frames++;
 
+    if (surfaces[target].exported && is_mode("encode-abort")) abort();
+    if (surfaces[target].exported && is_mode("encode-replace")) {
+        Surface *s = &surfaces[target];
+        unsigned size = s->w * s->h * 3 / 2;
+        int fd = memfd_create("ktfake surface", MFD_CLOEXEC);
+        if (fd < 0 || ftruncate(fd, size) != 0) return VA_ERR_ALLOCATION_FAILED;
+        uint8_t *mem = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        memcpy(mem, s->mem, size);
+        munmap(s->mem, size);
+        close(s->fd);
+        s->mem = mem;
+        s->fd = fd;
+        s->exported = 0;
+    }
     Buffer *coded = &buffers[coded_buf];
     if (!coded->used || !coded->data) return VA_ERR_INVALID_BUFFER;
     Bits b = {.out = coded->data, .room = coded->size};
@@ -727,6 +745,7 @@ static int export_surface(void *ctx, uint32_t surface, uint32_t mem_type, uint32
         d->layers[1].offset[0] = s->w * s->h;
         d->layers[0].pitch[0] = d->layers[1].pitch[0] = s->w;
     }
+    s->exported = 1;
     mapped++;
     return VA_OK;
 }

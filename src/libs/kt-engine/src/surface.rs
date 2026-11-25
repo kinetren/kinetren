@@ -30,28 +30,125 @@ fn picture(w: u32, h: u32, second: bool) -> Vec<u8> {
 /// Does what this device draws into the pool's surface reach the memory its driver reads
 /// (export-into-surface D6)? The surface is imported, drawn twice and read back by the driver; the
 /// import is kept for the frames to come. `Err` — in words.
-pub fn prove(exec: &dyn VideoGpuExec, pool: &dyn Surfaces, layout: &YuvLayout) -> Result<(u64, Imported), String> {
-    let (w, h) = pool.size();
+fn prove(exec: &dyn VideoGpuExec, pool: &dyn Surfaces, layout: &YuvLayout) -> Result<(u64, Known), String> {
     let held = pool.acquire()?.ok_or("the encoder gives no surface")?;
-    let surface = exec.import_surface(&pool.describe(&held)?)?;
+    let d = pool.describe(&held)?;
+    let target = exec.import_surface(&d)?;
     for second in [false, true] {
-        let rgba = picture(w, h, second);
-        exec.draw_surface(&rgba, layout, &surface).map_err(|e| format!("the surface is not drawn into: {e:?}"))?;
-        let mut want = Vec::new();
-        crate::yuv::convert(layout, &rgba, w, h, &mut want);
-        let got = pool.read_back(&held)?;
-        let wrong = want.iter().zip(&got).filter(|(a, b)| a != b).count() + want.len().abs_diff(got.len());
-        if wrong > 0 {
-            return Err(format!("the surface read back differs ({wrong} samples)"));
-        }
+        drawn_and_read(exec, pool, layout, &held, &target, second)?;
     }
-    Ok((held.id, surface))
+    // the encoder has not had it
+    Ok((held.id, Known { target, at: place(&d), given: 0 }))
 }
+
+/// A test picture drawn into a surface, and what the driver reads of it compared with the conversion's reference.
+fn drawn_and_read(
+    exec: &dyn VideoGpuExec,
+    pool: &dyn Surfaces,
+    layout: &YuvLayout,
+    held: &Held,
+    target: &Imported,
+    second: bool,
+) -> Result<(), String> {
+    let (w, h) = pool.size();
+    let rgba = picture(w, h, second);
+    exec.draw_surface(&rgba, layout, target).map_err(|e| format!("the surface is not drawn into: {e:?}"))?;
+    reads(pool, layout, held, &rgba)
+}
+
+fn reads(pool: &dyn Surfaces, layout: &YuvLayout, held: &Held, rgba: &[u8]) -> Result<(), String> {
+    let (w, h) = pool.size();
+    let mut want = Vec::new();
+    crate::yuv::convert(layout, rgba, w, h, &mut want);
+    let got = pool.read_back(held)?;
+    let wrong = want.iter().zip(&got).filter(|(a, b)| a != b).count() + want.len().abs_diff(got.len());
+    match wrong {
+        0 => Ok(()),
+        n => Err(format!("the surface read back differs ({n} samples)")),
+    }
+}
+
+/// Frames the trial encodes: past what an encoder holds before its first output (its asynchronous depth, its
+/// B-frames), so the first surface is back with us.
+const TRIAL_FRAMES: usize = 6;
+
+/// The trial of a throwaway process (D6): what the export does, whole. Surfaces are imported, drawn into, read
+/// back and ENCODED, one after another; then each is looked at again: the same memory, still what was
+/// drawn. The encode of an exported surface is the driver's call like the export itself, and a driver may
+/// move a surface when it first encodes it.
+pub fn trial(
+    exec: &dyn VideoGpuExec,
+    pool: &dyn Surfaces,
+    layout: &YuvLayout,
+    encode: &mut dyn FnMut(Held) -> Result<(), String>,
+    finish: &mut dyn FnMut() -> Result<(), String>,
+) -> Result<(), String> {
+    let mut known: HashMap<u64, (Imported, Place, bool)> = HashMap::new();
+    for i in 0..TRIAL_FRAMES {
+        let Some(held) = pool.acquire()? else { break };
+        let d = pool.describe(&held)?;
+        let second = i % 2 == 1;
+        let target = match known.get(&held.id) {
+            Some((_, at, _)) if *at != place(&d) => return Err(MOVED.into()),
+            Some((t, ..)) => t.clone(),
+            None => exec.import_surface(&d)?,
+        };
+        drawn_and_read(exec, pool, layout, &held, &target, second)?;
+        known.insert(held.id, (target, place(&d), second));
+        encode(held)?;
+    }
+    finish()?;
+    // what the encoder had is ours again: every surface it was given
+    let (w, h) = pool.size();
+    let mut left = known.len();
+    let mut back = Vec::new();
+    while left > 0 {
+        let Some(held) = pool.acquire()? else { return Err("the encoder gives no surface back".into()) };
+        if let Some((_, at, second)) = known.get(&held.id) {
+            if place(&pool.describe(&held)?) != *at {
+                return Err(MOVED.into());
+            }
+            reads(pool, layout, &held, &picture(w, h, *second))?;
+            left -= 1;
+        }
+        back.push(held);
+    }
+    Ok(())
+}
+
+/// An imported surface and where its memory was said to lie.
+struct Known {
+    target: Imported,
+    at: Place,
+    /// How often it was drawn into for the encoder, up to 2: looked at again before its second time.
+    given: u8,
+}
+
+/// Where a surface's memory lies: the objects (by what they are, not by a descriptor's number), the planes, the
+/// layout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Place(Vec<(u64, u64)>, [DmaPlane; 2], u64);
+
+fn place(d: &DmaBuf) -> Place {
+    #[cfg(unix)]
+    let objects = {
+        use std::os::unix::fs::MetadataExt;
+        let of = |o: &std::os::fd::OwnedFd| std::fs::File::from(o.try_clone()?).metadata();
+        d.objects.iter().map(|o| of(o).map_or((0, 0), |m| (m.dev(), m.ino()))).collect()
+    };
+    #[cfg(not(unix))]
+    let objects = Vec::new();
+    Place(objects, d.planes, d.modifier)
+}
+
+/// A driver may give a surface another memory when it first encodes it (its encoder wants another layout): what
+/// is drawn into the former is never seen.
+const MOVED: &str = "the driver moves a surface when it encodes";
 
 /// An encoder's surfaces as the composing device draws into them, for the muxer's life.
 pub struct Way {
     /// The imports go before the pool: the memory belongs to its frames.
-    imported: Mutex<HashMap<u64, Imported>>,
+    imported: Mutex<HashMap<u64, Known>>,
     pool: Box<dyn Surfaces>,
     _account: kt_time::mem::Account,
 }
@@ -66,8 +163,10 @@ pub(crate) enum Ask {
     Once,
 }
 
-/// The verdicts of this process by (card, node).
-static VERDICTS: Mutex<BTreeMap<(String, String), Result<(), String>>> = Mutex::new(BTreeMap::new());
+/// The verdicts of this process.
+static VERDICTS: Mutex<BTreeMap<VerdictKey, Result<(), String>>> = Mutex::new(BTreeMap::new());
+/// The card, the encoder's node, the picture's size (another size is another pitch, maybe another layout).
+type VerdictKey = (String, String, (u32, u32));
 /// Throwaway processes asked for, and proofs run (tests).
 pub static TRIALS: AtomicU64 = AtomicU64::new(0);
 pub static PROOFS: AtomicU64 = AtomicU64::new(0);
@@ -78,7 +177,7 @@ impl Way {
     pub(crate) fn open(exec: &dyn VideoGpuExec, pool: Box<dyn Surfaces>, layout: &YuvLayout, ask: Ask) -> Result<Way, String> {
         let node = pool.node();
         let card = exec.surface_card(&node)?;
-        let key = (card, node);
+        let key = (card, node, pool.size());
         let stands = VERDICTS.lock().unwrap().get(&key).cloned().filter(|_| ask == Ask::Once);
         let first = match stands {
             Some(v) => v.map(|()| None),
@@ -88,7 +187,10 @@ impl Way {
                     PROOFS.fetch_add(1, Ordering::Relaxed);
                     prove(exec, &*pool, layout)
                 });
-                VERDICTS.lock().unwrap().insert(key, v.as_ref().map(|_| ()).map_err(String::clone));
+                // a driver that did not answer in time on a busy machine is asked again the next time
+                if !matches!(&v, Err(why) if why.starts_with(kt_media::muxer::hw_trial::NO_ANSWER)) {
+                    VERDICTS.lock().unwrap().insert(key, v.as_ref().map(|_| ()).map_err(String::clone));
+                }
                 v.map(Some)
             }
         }?;
@@ -110,12 +212,18 @@ impl Way {
     /// The held surface as the device's target, imported the first time it is seen.
     pub fn target(&self, exec: &dyn VideoGpuExec, held: &Held) -> Result<Imported, String> {
         let mut map = self.imported.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(i) = map.get(&held.id) {
-            return Ok(i.clone());
+        if let Some(k) = map.get_mut(&held.id) {
+            // the encoder had it once
+            if k.given == 1 && place(&self.pool.describe(held)?) != k.at {
+                return Err(MOVED.into());
+            }
+            k.given = (k.given + 1).min(2);
+            return Ok(k.target.clone());
         }
-        let i = exec.import_surface(&self.pool.describe(held)?)?;
-        map.insert(held.id, i.clone());
-        Ok(i)
+        let d = self.pool.describe(held)?;
+        let target = exec.import_surface(&d)?;
+        map.insert(held.id, Known { target: target.clone(), at: place(&d), given: 1 });
+        Ok(target)
     }
 }
 
@@ -143,8 +251,10 @@ pub(crate) fn open<O: Opened, E>(
     open: impl FnOnce() -> Result<O, E>,
 ) -> (Result<O, E>, Result<Way, String>) {
     let refused = match engines {
+        [] => Some("no composing device".to_string()),
         [one] => one.takes_surfaces().err(),
-        _ => Some("composed on the processor".to_string()),
+        many if many.iter().all(|e| e.info().software) => Some("composed on the processor".to_string()),
+        many => Some(format!("composed on {} devices", many.len())),
     };
     let opened = |refused: Option<String>| {
         let writer = open();
@@ -186,9 +296,11 @@ impl Run {
         self.stopped.lock().unwrap().is_none().then_some(&self.way)
     }
 
-    /// From frame `i` on the frames go by upload.
+    /// From frame `i` on the frames go by upload. The pool hands nothing out any more: an upload takes its
+    /// surface from the same one, and what the encoder lets go of must return to it.
     pub fn stop(&self, i: u64, why: String) {
         self.stopped.lock().unwrap().get_or_insert(format!("from frame {}: {why}", i + 1));
+        self.way.pool.forget();
     }
 
     /// A frame the encoder had no surface for (it holds them all until it is given one more).
@@ -206,6 +318,17 @@ impl Run {
         let missed = self.waits.load(Ordering::Relaxed);
         let kept = (missed > 0).then(|| format!("the encoder kept every surface ({missed})"));
         (self.by_surface.load(Ordering::Relaxed), stopped.or(kept).unwrap_or_default())
+    }
+}
+
+/// A frame was not drawn into a surface: `Ok` — why the way is left for upload. A device refusing one foreign
+/// image is told apart from a device that is broken by the same frame's readback, which comes next.
+pub(crate) fn refused(e: crate::video_plan::GpuExecError) -> Result<String, crate::video_plan::GpuExecError> {
+    use crate::video_plan::GpuExecError::*;
+    match e {
+        Unsupported(why) => Ok(why.to_string()),
+        Validation(why) => Ok(format!("a surface is not drawn into: {why}")),
+        e => Err(e),
     }
 }
 

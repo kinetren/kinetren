@@ -1340,3 +1340,141 @@ fn t4132_a_failure_midway() {
         assert!(r.packets == whole.packets, "serial {serial}: the file differs");
     }
 }
+
+/// Test t3616 (export-into-surface D7): the way is left midway while the encoder keeps frames: what was handed out
+/// goes back to the pool as the encoder lets it go, so the uploads, which take their surfaces from the same
+/// pool, find them and the render ends whole.
+#[test]
+fn t3616_the_uploads_after_a_failure_find_their_surfaces() {
+    if in_fake_driver("t3616_the_uploads_after_a_failure_find_their_surfaces", "").is_some() || !surface_child() {
+        return;
+    }
+    let whole = SurfaceRun { off: true, ..Default::default() }.export(sources());
+    for serial in [false, true] {
+        let seam = kt_media::muxer::hw_seam::Seam { surfaces: Some(4), encoder_keeps: 3, surface_fails: Some(8), ..Default::default() };
+        let r = SurfaceRun { serial, seam, ..Default::default() }.export(sources());
+        let (by_surface, by_upload, why) = r.said.unwrap();
+        assert!(by_surface > 0 && by_upload > 20 && why.contains("a surface refused by the seam"), "{by_surface} {by_upload} {why}");
+        assert!(r.packets == whole.packets, "serial {serial}: the file differs");
+    }
+}
+
+/// Test t3617 (export-into-surface D6): a driver gives a surface another memory at its first encode. Nothing says so but
+/// where the memory lies: each surface is looked at again at its first reuse, the way is left there, and no
+/// frame drawn into the former memory reaches the file.
+#[test]
+fn t3617_a_surface_the_driver_moved_is_not_drawn_into() {
+    if in_fake_driver("t3617_a_surface_the_driver_moved_is_not_drawn_into", "encode-replace").is_some() || !surface_child() {
+        return;
+    }
+    let whole = SurfaceRun { off: true, ..Default::default() }.export(sources());
+    for serial in [false, true] {
+        let r = SurfaceRun { serial, ..Default::default() }.export(sources());
+        let (by_surface, by_upload, why) = r.said.unwrap();
+        assert!((1..60).contains(&by_surface) && by_upload == 60 - by_surface, "{by_surface} {by_upload}");
+        assert!(why.contains("the driver moves a surface when it encodes"), "{why}");
+        assert!(r.packets == whole.packets, "serial {serial}: the file differs");
+    }
+}
+
+/// An executor that refuses to draw the `nth` frame into a surface: the surface's own failure, or a device's error.
+struct Refuses {
+    inner: Arc<dyn kt_engine::VideoGpuExec>,
+    nth: u64,
+    unsupported: bool,
+    submitted: std::sync::atomic::AtomicU64,
+}
+
+impl kt_engine::VideoGpuExec for Refuses {
+    fn execute_into(&self, p: &kt_engine::FramePlan<'_>, out: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+        self.inner.execute_into(p, out)
+    }
+    fn execute_once(&self, p: &kt_engine::FramePlan<'_>, out: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+        self.inner.execute_once(p, out)
+    }
+    fn execute_once_yuv(
+        &self,
+        p: &kt_engine::FramePlan<'_>,
+        l: &kt_engine::yuv::YuvLayout,
+        out: &mut Vec<u8>,
+    ) -> Result<bool, kt_engine::GpuExecError> {
+        self.inner.execute_once_yuv(p, l, out)
+    }
+    fn info(&self) -> &kt_engine::GpuBackendInfo {
+        self.inner.info()
+    }
+    fn readback_depth(&self, w: u32, h: u32) -> usize {
+        self.inner.readback_depth(w, h)
+    }
+    fn readback_depth_yuv(&self, w: u32, h: u32, l: &kt_engine::yuv::YuvLayout) -> usize {
+        // a ring shorter than the surfaces'
+        self.inner.readback_depth_yuv(w, h, l).min(2)
+    }
+    fn submit(&self, p: &kt_engine::FramePlan<'_>) -> Result<u64, kt_engine::GpuExecError> {
+        self.inner.submit(p)
+    }
+    fn submit_yuv(&self, p: &kt_engine::FramePlan<'_>, l: &kt_engine::yuv::YuvLayout) -> Result<u64, kt_engine::GpuExecError> {
+        self.inner.submit_yuv(p, l)
+    }
+    fn done(&self, _: u64) -> bool {
+        // a slow device: the ring fills
+        false
+    }
+    fn collect(&self, t: u64, out: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+        self.inner.collect(t, out)
+    }
+    fn surface_depth(&self) -> usize {
+        self.inner.surface_depth()
+    }
+    fn takes_surfaces(&self) -> Result<(), String> {
+        self.inner.takes_surfaces()
+    }
+    fn surface_card(&self, node: &str) -> Result<String, String> {
+        self.inner.surface_card(node)
+    }
+    fn import_surface(&self, d: &kt_engine::surface::DmaBuf) -> Result<kt_engine::surface::Imported, String> {
+        self.inner.import_surface(d)
+    }
+    fn draw_surface(&self, rgba: &[u8], l: &kt_engine::yuv::YuvLayout, s: &kt_engine::surface::Imported) -> Result<(), kt_engine::GpuExecError> {
+        self.inner.draw_surface(rgba, l, s)
+    }
+    fn submit_surface(
+        &self,
+        p: &kt_engine::FramePlan<'_>,
+        l: &kt_engine::yuv::YuvLayout,
+        s: &kt_engine::surface::Imported,
+    ) -> Result<u64, kt_engine::GpuExecError> {
+        if self.submitted.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1 == self.nth {
+            return Err(match self.unsupported {
+                true => kt_engine::GpuExecError::Unsupported("a surface of another kind"),
+                false => kt_engine::GpuExecError::Validation("a foreign image".into()),
+            });
+        }
+        self.inner.submit_surface(p, l, s)
+    }
+}
+
+/// Test t3618 (export-into-surface D7): the device refuses to draw into a surface with seven frames in flight before it,
+/// by its own words or by a validation error: the frame and the rest go by upload, in order, and the render
+/// ends whole. A validation error of a surface is the surface's until the readback path fails too.
+#[test]
+fn t3618_a_refused_surface_leaves_the_way_and_not_the_render() {
+    if in_fake_driver("t3618_a_refused_surface_leaves_the_way_and_not_the_render", "").is_some() || !surface_child() {
+        return;
+    }
+    let whole = SurfaceRun { off: true, ..Default::default() }.export(sources());
+    for (serial, unsupported) in [(false, false), (false, true), (true, false)] {
+        let exec = Refuses {
+            inner: kt_gpu::testkit::backends().video_gpu.unwrap(),
+            nth: 12,
+            unsupported,
+            submitted: Default::default(),
+        };
+        let backends = kt_engine::export::ExportBackends { video_gpu: Some(Arc::new(exec)), ..Default::default() };
+        let r = SurfaceRun { serial, backends, ..Default::default() }.export(sources());
+        let (by_surface, by_upload, why) = r.said.unwrap();
+        assert_eq!((by_surface, by_upload), (11, 49), "serial {serial}: {why}");
+        assert!(why.starts_with("from frame 12: ") && (why.contains("a foreign image") || unsupported), "{why}");
+        assert!(r.packets == whole.packets, "serial {serial}: the file differs");
+    }
+}

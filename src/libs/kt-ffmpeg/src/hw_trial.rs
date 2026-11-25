@@ -26,6 +26,9 @@ const ENCODER_TIMEOUT: Duration = Duration::from_secs(20);
 /// The device is asked on the UI thread when the render window opens (`available_encoders`).
 const DEVICE_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// How a verdict of time begins: it says as much of the machine's load as of the driver.
+pub const NO_ANSWER: &str = "the driver did not answer";
+
 static HOSTED: AtomicBool = AtomicBool::new(false);
 static IN_TRIAL: AtomicBool = AtomicBool::new(false);
 
@@ -44,7 +47,7 @@ pub enum Verdict {
 #[derive(Clone, Copy)]
 pub struct Host {
     /// Draw into a surface of an opened encoder on `card` and prove it (export-into-surface D6).
-    pub surface: fn(crate::SurfacePool, &crate::Muxer, &str) -> Result<(), String>,
+    pub surface: fn(crate::SurfacePool, crate::Muxer, &str) -> Result<(), String>,
 }
 
 /// [`serve_with`] of a binary that draws into no surface.
@@ -89,7 +92,7 @@ fn trial_surface(args: &[String], host: Host) -> Result<String, String> {
     let (cfg, name) = trial_config(args)?;
     crate::with_surfaces(|| {
         let muxer = crate::Muxer::open(&cfg).map_err(|e| failing_part(&e.to_string(), &name))?;
-        (host.surface)(muxer.surfaces()?, &muxer, card).map(|()| String::new())
+        (host.surface)(muxer.surfaces()?, muxer, card).map(|()| String::new())
     })
 }
 
@@ -206,7 +209,7 @@ fn ask(args: &[String], timeout: Duration) -> Verdict {
             Ok(None) if started.elapsed() >= timeout => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Verdict::Refused(format!("the driver did not answer in {} s", timeout.as_secs_f32()));
+                return Verdict::Refused(format!("{NO_ANSWER} in {} s", timeout.as_secs_f32()));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(5)),
             Err(e) => return Verdict::Refused(format!("no test process: {e}")),

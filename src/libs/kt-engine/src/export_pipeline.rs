@@ -1143,8 +1143,18 @@ pub(crate) fn run<S: ExportSink>(
                                     }
                                     continue;
                                 }
-                                Some((Err(crate::video_plan::GpuExecError::Unsupported(why)), _)) => run.stop(i, why.to_string()),
-                                Some((Err(e), _)) => return Err(std::io::Error::other(format!("gpu render: {e:?}"))),
+                                // the surface's own failure, or the device's: the same frame by readback tells
+                                Some((Err(e), _)) => match crate::surface::refused(e) {
+                                    Ok(why) => {
+                                        run.stop(i, why);
+                                        while let Some(f) = pending.pop_front() {
+                                            if !collect(gpu, f)? {
+                                                return Ok(());
+                                            }
+                                        }
+                                    }
+                                    Err(e) => return Err(std::io::Error::other(format!("gpu render: {e:?}"))),
+                                },
                                 None => {}
                             }
                         }

@@ -40,6 +40,8 @@ pub trait Surfaces: Send + Sync {
     fn node(&self) -> String;
     /// A free one; `None` — the encoder holds all it may.
     fn acquire(&self) -> Result<Option<Held>, String>;
+    /// Nothing more is handed out: what the encoder holds returns to the pool by itself.
+    fn forget(&self) {}
     /// What the driver exports of it.
     fn describe(&self, s: &Held) -> Result<DmaBuf, String>;
     /// What it holds, read by the driver: packed NV12 of the picture.
@@ -65,6 +67,9 @@ impl Surfaces for kt_ffmpeg::SurfacePool {
     fn acquire(&self) -> Result<Option<Held>, String> {
         let s = kt_ffmpeg::SurfacePool::acquire(self).map_err(|e| e.to_string())?;
         Ok(s.map(|s| Held { id: s.id(), inner: Box::new(s) }))
+    }
+    fn forget(&self) {
+        kt_ffmpeg::SurfacePool::forget(self);
     }
     fn describe(&self, s: &Held) -> Result<DmaBuf, String> {
         let d = kt_ffmpeg::SurfacePool::describe(self, of(s)?)?;

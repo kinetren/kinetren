@@ -29,6 +29,16 @@ fn t4126_the_composing_device_must_be_the_encoders_card() {
     assert!(same_card(&card("a card", ""), None).is_err());
 }
 
+/// The drop of an imported surface waits for nothing: the prerender's are on the window's own device, and a wait
+/// for its newest submission, under the lock a present wants, stood once for each of 28 surfaces.
+#[test]
+fn t4126_a_surfaces_drop_waits_for_no_submission() {
+    let s = include_str!("../src/surface.rs");
+    let a = s.find("impl Drop for Surface").unwrap();
+    let body = &s[a..a + s[a..].find("\n}").unwrap()];
+    assert!(!body.contains("poll("), "{body}");
+}
+
 #[cfg(target_os = "linux")]
 mod linux {
     use kt_engine::VideoGpuExec;
