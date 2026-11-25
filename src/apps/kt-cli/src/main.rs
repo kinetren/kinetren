@@ -2403,6 +2403,7 @@ fn open_render_sources<R>(free: Option<u64>, w: u32, h: u32, open: impl FnOnce()
         decode_threads: kt_gpu::memory::decode_threads(free, w, h),
         rgba_threads: kt_gpu::memory::rgba_threads(free, w, h),
         device: kt_ffmpeg::decode_device(),
+        claim: true,
     };
     kt_ffmpeg::with_decode_settings(settings, open)
 }
@@ -2420,6 +2421,7 @@ mod export_tests {
             decode_threads: kt_gpu::memory::decode_threads(free, 3840, 2160),
             rgba_threads: kt_gpu::memory::rgba_threads(free, 3840, 2160),
             device: kt_ffmpeg::decode_device(),
+        claim: true,
         };
         assert_ne!(want, before, "the scene: a render's settings equal the defaults");
         let inside = super::open_render_sources(free, 3840, 2160, kt_ffmpeg::opening_settings);

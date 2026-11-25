@@ -213,6 +213,11 @@ impl MediaSource for CopySource {
         Some(SourceIdent::of(&format!("copy|{:x}|{:x}", o.key, c.key)))
     }
 
+    fn rest(&mut self) {
+        self.original.rest();
+        self.copy.rest();
+    }
+
     fn read_audio_burst(&mut self, idx: i64) -> Result<AudioBurst, MediaError> {
         self.original.read_audio_burst(idx)
     }

@@ -450,6 +450,34 @@ pub fn surfaces_bound() -> u64 {
     }
 }
 
+type Waker = std::sync::Weak<dyn Fn() + Send + Sync>;
+static SURFACES_WANTED: AtomicU64 = AtomicU64::new(0);
+static SURFACES_WAKERS: Mutex<Vec<Waker>> = Mutex::new(Vec::new());
+
+/// A device decoder found no room for its surfaces: who rests with some is woken to give them back
+/// (device-decode-sources D4).
+pub fn want_surfaces() {
+    SURFACES_WANTED.fetch_add(1, Ordering::AcqRel);
+    let wakers: Vec<_> = {
+        let mut w = SURFACES_WAKERS.lock().unwrap_or_else(|p| p.into_inner());
+        w.retain(|w| w.strong_count() > 0);
+        w.iter().filter_map(|w| w.upgrade()).collect()
+    };
+    for w in wakers {
+        w();
+    }
+}
+
+/// How many times surfaces were wanted.
+pub fn surfaces_wanted() -> u64 {
+    SURFACES_WANTED.load(Ordering::Acquire)
+}
+
+/// Call `wake` when surfaces are wanted, while it lives.
+pub fn on_surfaces_wanted(wake: &std::sync::Arc<dyn Fn() + Send + Sync>) {
+    SURFACES_WAKERS.lock().unwrap_or_else(|p| p.into_inner()).push(std::sync::Arc::downgrade(wake));
+}
+
 /// The process's probe of the memory available (the host injects `kt_gpu::memory::available`).
 pub fn set_probe(probe: fn() -> Option<u64>) {
     ledger().set_probe(probe);

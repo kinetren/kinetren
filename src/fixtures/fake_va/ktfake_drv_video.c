@@ -22,8 +22,9 @@
 //                       encode-abort (in the encode of an exported surface), encode-replace (it gets another memory
 //                       at its first encode, with what it held)
 //                       perturb (one sample of every decoded picture), perturb-after-N (of every one past the
-//                       first N of its decoder)
+//                       first N of its decoder), decode-abort (a decoded picture ends the process)
 //   KT_FAKE_VA_FAIL_AT  N: a decoder's Nth picture is refused
+//   KT_FAKE_VA_REFUSE_FROM  N: the process's Nth decoder and every later one is refused its pictures
 //   KT_FAKE_VA_LOG      a file: one line per process that finished, "frames N" (encoded); one per
 //                       display, "display"; one per decoder that ended, "decoded N" (its pictures); "mapped N" (surfaces exported, when any) and then "left N"
 //                       (surfaces not destroyed)
@@ -170,7 +171,9 @@ static struct {
     int used, decodes;
     unsigned w, h;
     long n;
+    long nth; // which decoder of the process
 } contexts[MAX_CONTEXTS];
+static long decoders;
 static int decoding; // the picture's
 static uint32_t picture_of;
 // the decoder (VLD): the slice parameters of the picture, pictures decoded
@@ -405,6 +408,7 @@ static int create_context(void *ctx, uint32_t config, int w, int h, int flag, ui
         contexts[i].w = w;
         contexts[i].h = h;
         contexts[i].n = 0;
+        contexts[i].nth = contexts[i].decodes ? ++decoders : 0;
         *id = i;
         return VA_OK;
     }
@@ -600,7 +604,10 @@ static int render_picture(void *ctx, uint32_t context, uint32_t *list, int n) {
 
 static int decoded_picture(void) {
     const char *m = mode(), *at = getenv("KT_FAKE_VA_FAIL_AT");
+    const char *from = getenv("KT_FAKE_VA_REFUSE_FROM");
     long n = ++contexts[picture_of].n;
+    if (is_mode("decode-abort")) abort();
+    if (from && contexts[picture_of].nth >= atol(from)) return VA_ERR_OPERATION_FAILED;
     if (at && n == atol(at)) return VA_ERR_OPERATION_FAILED;
     if (is_mode("perturb") || (strncmp(m, "perturb-after-", 14) == 0 && n > atol(m + 14)))
         surfaces[target].mem[0] ^= 1;

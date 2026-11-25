@@ -1452,10 +1452,18 @@ AV1), its flavour is one the device takes (4:2:0, 8 or 10 bit, offered by the de
 has no top or left crop, and its first keyframe decoded on the device equals, laid out, the processor's
 decode of it. The decision SHALL be made once per file identity and device per process, and SHALL be a
 function of the file; any other file decodes on the processor and the source's report SHALL name why. A
-device decode error after the decision SHALL reopen that decoder on the processor at the same keyframe,
-mark the file processor-only for the process and name the fault; the frames SHALL not change.
+device decode error after the decision SHALL reopen that decoder on the processor at the same keyframe (after a
+jump, the one the jump went to), mark the file processor-only for the process and name the fault; the frames SHALL
+not change. A picture the decoder marks damaged SHALL be such an error, and a device part that fails to open SHALL
+leave the processor's decoder, never fail the read. Segments of the disk tier SHALL share one proof per device and
+coding (codec, size, parameter sets).
+The first file of a flavour (device, codec, profile, sample format, scan) SHALL be proven in a throwaway process
+first; where there is none (Windows), a mark SHALL lie on the disk while that proof runs, and a start that finds it
+SHALL turn "Decode video on the card" off and say so once. Whoever asks of one device or flavour at once SHALL share
+one answer, and a wait that ran out SHALL stand for a minute at most.
 Why: device-decode-sources D2, D6 — MPEG-2/MPEG-4 Part 2 allow IDCT mismatch, libavcodec cannot crop a
-hardware frame at its top or left, and a driver can deviate from the standard.
+hardware frame at its top or left, a driver can deviate from the standard, conceal damage in its own way, or fault
+and take the editor with it at every opening of the project.
 
 #### Scenario: The eligibility table
 - **WHEN** streams of H.264 4:2:0 8-bit, HEVC Main 10, H.264 4:2:2, MPEG-2, MPEG-4 Part 2, ProRes and an H.264 with a top crop are asked whether they may decode on the device
@@ -1471,6 +1479,36 @@ hardware frame at its top or left, and a driver can deviate from the standard.
 - **WHEN** the fake VA driver fails the tenth picture's decode of a file read forward
 - **THEN** the read completes, every frame equals the processor's decode, the decoder reopened on the processor once, and the report names the fault
 - **TEST** t3306 (`src/libs/kt-media/tests/segment.rs`)
+
+#### Scenario: A device lost after a jump goes on from the jump
+- **WHEN** the fake driver refuses the first picture of the decoder a backward jump in a 300-picture file opened
+- **THEN** the frames equal the processor's and fewer than 20 pictures were decoded for the two asked
+- **TEST** t3620 (`src/libs/kt-media/tests/segment.rs`)
+
+#### Scenario: A driver that faults in the decode ends the trial only
+- **WHEN** `kt-cli probe --decode-check` and an export run over a file with a driver that ends the process that decodes on it; then with a healthy one
+- **THEN** both end well, the first names the crash in a test process and decodes on the processor; the healthy one decodes on the device
+- **TEST** t3621 (`src/apps/kt-cli/tests/cli.rs`)
+
+#### Scenario: A run that ends in the first proof is told of at the next start
+- **WHEN** a process that hosts no trial is ended by the driver in its first proof, with a mark set; the next start reads the mark; a healthy proof runs with the mark set
+- **THEN** the mark names the device and the flavour, the choice is turned off and kept, it is said once; the healthy proof leaves no mark
+- **TEST** t3622 (`src/libs/kt-media/tests/segment.rs`), t3628 (`src/apps/kt-app/src/welcome_prefs_tests.rs`)
+
+#### Scenario: A damaged picture is not the device's to give
+- **WHEN** a picture carries the corrupt flag or decode error flags, on every FFmpeg major
+- **THEN** it is known as damaged
+- **TEST** t3624 (`src/libs/kt-ffmpeg/src/lib.rs`)
+
+#### Scenario: Segments of one coding are proven once
+- **WHEN** three segments of one encoder at one size are read on the fake device
+- **THEN** the driver sees one proof and every segment's reader is on the device
+- **TEST** t3626 (`src/libs/kt-media/tests/segment.rs`)
+
+#### Scenario: A verdict is asked once
+- **WHEN** eight threads ask of two things at once, and the answer is a wait that ran out; a minute later one is asked again and passes
+- **THEN** each was asked once; the second asking replaces the first, and the pass stands
+- **TEST** t3627 (`src/libs/kt-ffmpeg/src/lib.rs`)
 
 ### Requirement: One decode device per process; decoders and their surfaces stay with their owner
 The process SHALL open its decode device once, under the per-node verdict, and every device decoder SHALL
@@ -1495,7 +1533,10 @@ per source and up to four decoders per file; a single picture does not repay a d
 A device decoder's surface pool SHALL be counted in the ledger's fixed tenant `Surfaces` and SHALL fit, with the
 pools already held, in a bound of at most 1 GiB and at most a quarter of the memory available when the decoder opens.
 A decoder whose pool does not fit SHALL open on the processor, say so, and ask again at its next backward reopen; a
-decoder on the device SHALL stay on it across a reopen. An export's claim SHALL not change the bound. A decoder opened
+decoder on the device SHALL stay on it across a reopen. An export's claim SHALL not change the bound. A render's
+decoders SHALL be counted under a bound of their own, the same size, which no preview fills; and when a preview's
+pool does not fit, the preview's sources that read no picture for two seconds SHALL give their surfaces back and ask
+for them again at their next read. A decoder opened
 later for the same source SHALL take the settings the source was opened with. None of it SHALL change a byte of a frame.
 Why: device-decode-sources D4, D6; found-defects 1064 — a 4K H.264 decoder holds 17+ surfaces of 12 MB; Vegas's NVDEC is
 reported to take all video memory, Resolve uses the device only while memory is left (F-MED-010). A growing tenant is
@@ -1506,6 +1547,11 @@ a file took the preview's settings, being opened outside the render's scope.
 - **WHEN** the bound takes the pools of two device decoders of a file and not a third; a backward seek reopens each; a claim is taken; another source's decoder is dropped and the third reopens
 - **THEN** two decoders report the device and the third the processor with the room it lacked; the kinds survive the reopen and the claim; after the drop the third's reopen is on the device; every frame equals the processor's decode; after the source's drop the tenant holds zero bytes
 - **TEST** t3305 (`src/libs/kt-media/tests/segment.rs`)
+
+#### Scenario: A render has room of its own and a resting preview gives back
+- **WHEN** a preview source holds the whole bound, a second preview and a render open the same file, and the first rests
+- **THEN** the second preview decodes on the processor, the render's decoders (the later one and the reopened one too) are on the device; at rest the first's surfaces are free, both read on with the processor's frames and the room is taken again; a worker's source is asked to rest only after two seconds without a picture, once
+- **TEST** t3623 (`src/libs/kt-media/tests/segment.rs`), t3625 (`src/libs/kt-engine/tests/scheduler.rs`)
 
 #### Scenario: A source's later decoder keeps the source's settings
 - **WHEN** a source is opened under a render's settings (3 threads, the device off) and a span read on another thread, outside the scope, opens its second decoder

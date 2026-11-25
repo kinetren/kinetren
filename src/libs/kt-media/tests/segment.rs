@@ -532,7 +532,7 @@ fn t3305_a_pool_that_does_not_fit_decodes_on_the_processor() {
     drop(c);
     assert_eq!(used(), 0);
     // a render's settings, its second decoder opened by another thread outside their scope
-    let render = kt_ffmpeg::DecodeSettings { decode_threads: 3, rgba_threads: 1, device: false };
+    let render = kt_ffmpeg::DecodeSettings { decode_threads: 3, rgba_threads: 1, device: false, claim: true };
     let open = || kt_media::ffmpeg::FfmpegSource::open_for_device(&path.to_string_lossy(), None).unwrap();
     let mut r = kt_ffmpeg::with_decode_settings(render, open);
     std::thread::scope(|s| {
@@ -541,6 +541,115 @@ fn t3305_a_pool_that_does_not_fit_decodes_on_the_processor() {
     let list = r.decoder_list();
     assert_eq!(list.len(), 2);
     assert!(list.iter().all(|(t, d)| t == "3" && *d == kt_ffmpeg::VideoDecode::Software("off in Settings".into())), "{list:?}");
+}
+
+/// Test t3620 (D6): the device fails at the first picture after a jump back: the processor starts from where the
+/// jump went, not from the file's beginning.
+#[test]
+fn t3620_a_device_lost_after_a_jump_goes_on_from_the_jump() {
+    if on_fake_device("t3620_a_device_lost_after_a_jump_goes_on_from_the_jump", &[("KT_FAKE_VA_REFUSE_FROM", "3")]).is_some() {
+        return;
+    }
+    let Some(path) = device_file("a.mkv", 300) else { return };
+    // the proof's decoder, the one that reads 280, the one that reads 250
+    let (mut dev, mut cpu) = (on_device(&path), software(&path));
+    for i in [280u32, 250] {
+        assert!(read(&mut dev, i, None) == read(&mut cpu, i, None), "frame {i}");
+    }
+    assert!(dev.decoder_list().iter().any(|d| !is_device(&d.1)), "the device did not fail: {:?}", dev.decoder_list());
+    let (_, n) = dev.decode_debug_stats();
+    assert!(n < 20, "{n} pictures decoded for two");
+}
+
+/// Test t3622 (D2): where no throwaway process meets the driver first, a mark lies on the disk while a flavour is
+/// tried: a run that ends there leaves it, one that lives removes it.
+#[test]
+fn t3622_a_run_that_ends_in_the_first_proof_leaves_its_mark() {
+    const NAME: &str = "t3622_a_run_that_ends_in_the_first_proof_leaves_its_mark";
+    if on_fake_device(NAME, &[]).is_some() {
+        return;
+    }
+    if let Ok(file) = std::env::var("KT_T3622") {
+        kt_ffmpeg::set_decode_mark(Some(std::path::Path::new(&file).with_file_name("mark/trying")));
+        on_device(std::path::Path::new(&file));
+        unreachable!("the driver ends the process");
+    }
+    let Some(path) = device_file("a.mkv", 4) else { return };
+    let mark = path.with_file_name("mark/trying");
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([NAME, "--exact", "--nocapture"])
+        .env("KT_T3622", &path)
+        .env("KT_FAKE_VA", "decode-abort")
+        .output()
+        .unwrap();
+    assert!(out.status.code().is_none(), "the driver did not end it: {:?}", out.status);
+    let said = kt_ffmpeg::take_decode_mark(&mark).expect("no mark");
+    assert!(said.starts_with("vaapi ") && said.contains("codec "), "{said}");
+    assert_eq!(kt_ffmpeg::take_decode_mark(&mark), None, "told once");
+    kt_ffmpeg::set_decode_mark(Some(mark.clone()));
+    assert!(is_device(&on_device(&path).video_decode()));
+    assert!(!mark.exists(), "a proof that ended leaves none");
+}
+
+/// Test t3623 (D4): previews that hold the bound do not keep a render from the device, and one that gives its
+/// surfaces back reads on, the device's again at its next seek if there is room.
+#[test]
+fn t3623_a_render_has_room_of_its_own_and_a_resting_preview_gives_back() {
+    if on_fake_device("t3623_a_render_has_room_of_its_own_and_a_resting_preview_gives_back", &[]).is_some() {
+        return;
+    }
+    use kt_media::MediaSource;
+    use kt_time::mem::{Tenant, set_surfaces_bound_for_tests, snapshot, surfaces_wanted};
+    let Some(path) = device_file("a.mkv", 40) else { return };
+    let used = || snapshot().used(Tenant::Surfaces);
+    let mut cpu = software(&path);
+    let mut a = on_device(&path);
+    let pool = used();
+    set_surfaces_bound_for_tests(Some(pool + pool / 2));
+    let before = surfaces_wanted();
+    let mut b = on_device(&path);
+    assert!(!is_device(&b.video_decode()), "the scene: room for a second preview");
+    assert!(surfaces_wanted() > before, "a refusal is heard");
+    let render = kt_ffmpeg::DecodeSettings { decode_threads: 1, rgba_threads: 1, device: true, claim: true };
+    let mut r = kt_ffmpeg::with_decode_settings(render, || on_device(&path));
+    assert!(is_device(&r.video_decode()), "{:?}", r.video_decode());
+    assert!(read(&mut r, 5, None) == read(&mut cpu, 5, None));
+    // its later decoder and its reopens are the render's too
+    assert!(read(&mut r, 30, None) == read(&mut cpu, 30, None));
+    assert!(read(&mut r, 2, None) == read(&mut cpu, 2, None));
+    assert!(is_device(&r.decoder_list()[0].1), "{:?}", r.decoder_list());
+    let before = used();
+    assert!(read(&mut a, 20, None) == read(&mut cpu, 20, None));
+    a.rest();
+    assert!(used() < before && !is_device(&a.video_decode()));
+    assert!(read(&mut b, 9, None) == read(&mut cpu, 9, None));
+    for i in [30u32, 21, 22] {
+        assert!(read(&mut b, i, None) == read(&mut cpu, i, None), "frame {i}");
+        assert!(read(&mut a, i, None) == read(&mut cpu, i, None), "frame {i}");
+    }
+    let on = [&a, &b].iter().filter(|s| s.decoder_list().iter().any(|d| is_device(&d.1))).count();
+    assert!(on >= 1, "whose room it is, it is taken: {:?} {:?}", a.decoder_list(), b.decoder_list());
+    drop((a, b, r));
+    assert_eq!(used(), 0);
+}
+
+/// Test t3626 (D2): segments of one encoder at one size are proven once, not each on its way to the screen.
+#[test]
+fn t3626_segments_of_one_coding_are_proven_once() {
+    if let Some((_, log)) = on_fake_device("t3626_segments_of_one_coding_are_proven_once", &[]) {
+        assert_eq!(log.lines().filter(|l| *l == "decoded 1").count(), 1, "one proof: {log}");
+        return;
+    }
+    let codec = FfmpegSegments { forced: Some("h264_vaapi".into()) };
+    for k in 0..3 {
+        let Some(path) = device_file(&format!("{k}.mkv"), 6) else { return };
+        let mut r = codec.reader(&path, 25).unwrap();
+        let mut out = Vec::new();
+        for i in 0..4 {
+            r.frame(i, W, H, &mut out).unwrap();
+        }
+        assert!(r.decoder().is_ok(), "{:?}", r.decoder());
+    }
 }
 
 /// Test t3309 (D3, D9): who opens on the device: the preview's and the export's sources, once a picture is read;

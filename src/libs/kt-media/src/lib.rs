@@ -150,6 +150,10 @@ pub trait MediaSource: Send {
     ) -> Result<VideoFrame, MediaError>;
     fn keyframe_before(&self, pts: Tick) -> Option<Tick>;
 
+    /// It has rested and another decoder found no room on the device: give back what it holds there. The next read
+    /// takes it again if it can.
+    fn rest(&mut self) {}
+
     /// What decoded its pictures so far (device-decode-sources D7).
     fn decode_stats(&self) -> DecodeStats {
         DecodeStats::default()

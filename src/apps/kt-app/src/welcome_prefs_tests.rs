@@ -500,6 +500,22 @@ fn t1296_view_holds_only_what_is_viewed() {
     crate::i18n::set_lang(crate::i18n::Lang::En);
 }
 
+/// Test t3628 (device-decode-sources D2): a start that finds the last run's mark turns "Decode video on the card" off,
+/// keeps it off, and says it once.
+#[test]
+fn t3628_a_start_after_the_card_ended_a_run_decodes_on_the_processor() {
+    let dir = temp_store("t3628");
+    let mark = dir.join("trying");
+    let at = || crate::user_store::StartStore::at(Some(dir.join("store")));
+    let mut store = at();
+    assert!(!crate::app::card_ended_the_last_run(&mut store, &mark) && store.start.decode_on_card);
+    std::fs::write(&mark, "d3d11va codec 27").unwrap();
+    assert!(crate::app::card_ended_the_last_run(&mut store, &mark));
+    assert!(!store.start.decode_on_card && !at().start.decode_on_card, "the choice is kept");
+    assert!(!crate::app::card_ended_the_last_run(&mut store, &mark), "said once");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// Test t4100 (device-decode-sources D11): "Decode video on the card" off and on again: the player's sources are
 /// opened anew and their pictures come from the device, the processor, the device; Diagnostics says which;
 /// the store keeps the last choice. In a child on the fake VA driver: libva reads the driver at load.

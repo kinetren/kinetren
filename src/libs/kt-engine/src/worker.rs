@@ -169,11 +169,23 @@ impl MediaWorker {
             picture_ns: AtomicU64::new(0),
         });
         let sh = shared.clone();
+        let woken = Arc::downgrade(&shared);
+        let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+            if let Some(s) = woken.upgrade() {
+                // under the lock: a worker between its look and its wait would not hear it
+                let _q = s.queue.lock().unwrap();
+                s.cond.notify_all();
+            }
+        });
+        kt_time::mem::on_surfaces_wanted(&wake);
         let source_id = crate::source_id(media);
         cache.adopt(source_id, ident);
         let join = std::thread::Builder::new()
             .name(format!("media-worker-{}", media.0))
-            .spawn(move || worker_loop(&sh, source_id, ident, source.as_mut(), &cache, &stats))
+            .spawn(move || {
+                let _wake = wake;
+                worker_loop(&sh, source_id, ident, source.as_mut(), &cache, &stats)
+            })
             .expect("spawn media worker");
         MediaWorker { shared, join: Some(join), media }
     }
@@ -362,6 +374,9 @@ fn worker_loop(
     // The cursors “where the decoder was” — SEPARATE for audio and video (see Queue).
     let mut cursor_audio: i64 = 0;
     let mut cursor_video: i64 = 0;
+    // when a picture was last read, and the wants for surfaces heard
+    let mut read_at: Option<std::time::Instant> = None;
+    let mut wanted = kt_time::mem::surfaces_wanted();
     // Negative cache (item 19g): keys for which the decoder returned nothing
     // (past EOF) — are not decoded again, otherwise prefetch would
     // drive the decoder into endless seeks every 100 ms.
@@ -485,6 +500,16 @@ fn worker_loop(
                     }
                     None => {
                         shared.idle.store(true, Ordering::Release);
+                        // another decoder found no room on the device, and this source has not read for a while
+                        // (device-decode-sources D4)
+                        let now = kt_time::mem::surfaces_wanted();
+                        if std::mem::replace(&mut wanted, now) != now && read_at.is_some_and(|t| t.elapsed() >= RESTS_AFTER) {
+                            read_at = None;
+                            drop(q);
+                            source.rest();
+                            q = shared.queue.lock().unwrap();
+                            continue;
+                        }
                         q = shared.cond.wait(q).unwrap();
                     }
                 }
@@ -504,6 +529,7 @@ fn worker_loop(
                 } else {
                     kt_time::sched::Class::Near
                 });
+                read_at = Some(std::time::Instant::now());
                 cursor_video = keys.iter().map(|k| k.pts).max().unwrap_or(cursor_video);
                 let missing: Vec<SpanKey> = keys
                     .into_iter()
@@ -663,6 +689,9 @@ struct SpanKey {
     /// The width of the coverage band on the project grid.
     step: i64,
 }
+
+/// A source that read no picture for this long gives its surfaces to one that found no room.
+const RESTS_AFTER: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// How many keys one span holds at most.
 const SPAN_MAX_KEYS: usize = 64;

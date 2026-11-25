@@ -1503,6 +1503,40 @@ fn t3311_the_decode_check_counts_differing_pictures() {
     assert!(n == of - 1 && n > 5, "{all}");
 }
 
+/// Test t3621 (device-decode-sources D2): a driver that faults in the decode ends a throwaway process: the program's
+/// own decodes on the processor and says why, the render comes out whole.
+#[test]
+fn t3621_a_driver_that_faults_in_the_decode_ends_the_trial_only() {
+    let Some(fake) = FakeVa::new("t3621") else { return };
+    let made = fake.out("source.mp4");
+    let r = fake.run("", &["export", &fake.project(), &made, "h264_vaapi"]);
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let mut p = owner_grid_case();
+    p.morphers.clear();
+    p.media[0].path = made.clone();
+    p.clips.truncate(1);
+    p.clips[0].duration = kt_time::Tick(90_000);
+    p.clips[0].kind = kt_model::ClipKind::Video;
+    p.clips[0].link_group = None;
+    p.clips[0].fx.clear();
+    p.validate().unwrap();
+    let project = fake.out("check.kt");
+    std::fs::write(&project, kt_model::project_file::to_text(&p, None)).unwrap();
+    let out = fake.out("out.mp4");
+    for args in [&["probe", &project, "0", "1", "--decode-check"][..], &["export", &project, &out, "libx264"]] {
+        let r = fake.run("decode-abort", args);
+        let all = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+        assert!(r.status.success(), "{args:?}: {:?} {all}", r.status);
+        if args[0] == "probe" {
+            assert!(all.contains("the driver crashed in a test process (signal 6)") && all.contains("decode check: 0 differing"), "{all}");
+        }
+    }
+    assert!(std::fs::metadata(&out).unwrap().len() > 0);
+    // a healthy one decodes there
+    let r = fake.run("", &["probe", &project, "0", "1", "--decode-check"]);
+    assert!(String::from_utf8_lossy(&r.stdout).contains(" on vaapi "), "{}", String::from_utf8_lossy(&r.stdout));
+}
+
 /// t1603 (export-pipeline-determinism D5): at the same encoder thread count the pipelined file's
 /// streams are the serial file's, packet by packet. The FILES differ, and rightly: the serial
 /// export writes the audio after the video, so their interleave is not the same.
