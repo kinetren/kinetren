@@ -292,12 +292,13 @@ impl Map {
             }
         }
         let g = &self.gamut;
-        for i in 0..RUN {
-            let (r, gr, b) = (l[0][i], l[1][i], l[2][i]);
+        let [lr, lg, lb] = &mut l;
+        for ((r, g0), b) in lr.iter_mut().zip(lg).zip(lb) {
+            let (cr, cg, cb) = (*r, *g0, *b);
             // by the differences: a neutral's are nothing, so it stays one whatever the rounding
-            l[0][i] = r + g[0][1] * (gr - r) + g[0][2] * (b - r);
-            l[1][i] = gr + g[1][0] * (r - gr) + g[1][2] * (b - gr);
-            l[2][i] = b + g[2][0] * (r - b) + g[2][1] * (gr - b);
+            *r = cr + g[0][1] * (cg - cr) + g[0][2] * (cb - cr);
+            *g0 = cg + g[1][0] * (cr - cg) + g[1][2] * (cb - cg);
+            *b = cb + g[2][0] * (cr - cb) + g[2][1] * (cg - cb);
         }
         into_range(&mut l);
         for (l, out) in l.iter().zip(out) {
@@ -395,8 +396,9 @@ fn alpha(a: u16, depth: u32) -> u8 {
 /// luminance by the least step that brings every one in.
 fn into_range(c: &mut [[f32; RUN]; 3]) {
     let w = LUMA.map(|k| k as f32 / 16384.0);
-    for i in 0..RUN {
-        let (r, g, b) = (c[0][i], c[1][i], c[2][i]);
+    let [cr, cg, cb] = c;
+    for ((cr, cg), cb) in cr.iter_mut().zip(cg).zip(cb) {
+        let (r, g, b) = (*cr, *cg, *cb);
         let y = min(max(w[0] * r + w[1] * g + w[2] * b, 0.0), 1.0);
         let (low, high) = (min(min(r, g), b), max(max(r, g), b));
         // nothing over the edge — nothing to go; the divisor is then not looked at
@@ -404,7 +406,7 @@ fn into_range(c: &mut [[f32; RUN]; 3]) {
         let up = max(high - 1.0, 0.0) / max(high - y, 1e-9);
         let t = min(max(down, up), 1.0);
         let at = |v: f32| min(max(v + (y - v) * t, 0.0), 1.0);
-        (c[0][i], c[1][i], c[2][i]) = (at(r), at(g), at(b));
+        (*cr, *cg, *cb) = (at(r), at(g), at(b));
     }
 }
 

@@ -1290,6 +1290,8 @@ impl FakeVa {
             .env("LD_PRELOAD", &self.driver)
             .env("LIBVA_DRIVERS_PATH", &self.dir)
             .env("LIBVA_DRIVER_NAME", "ktfake")
+            // the trial's patience is for a driver that hangs, not for a busy machine (its crash writes a core first)
+            .env("KT_HW_TRIAL_TIMEOUT_MS", kt_time::TEST_WAIT.as_millis().to_string())
             .env("KINETREN_DATA_DIR", self.dir.join("data"));
         c
     }

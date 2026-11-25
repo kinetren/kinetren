@@ -157,7 +157,8 @@ PY
         mv "out/.tmp.$$.$f.mp4" "out/$f.mp4"
     done
     # the light level in the container alone (the `clli` box of the sample entry)
-    python3 - out/hdr_pq.mp4 "out/.tmp.$$.box.mp4" <<'PY'
+    cp out/hdr_pq.mp4 "out/.tmp.$$.box.mp4"
+    python3 - "out/.tmp.$$.box.mp4" <<'PY'
 import struct, sys
 d = bytearray(open(sys.argv[1], "rb").read())
 
@@ -175,7 +176,7 @@ for kind, head in ((b"moov", 8), (b"trak", 8), (b"mdia", 8), (b"minf", 8), (b"st
 d[b:b] = struct.pack(">I4sHH", 12, b"clli", 4000, 400)
 for at in path:
     struct.pack_into(">I", d, at, struct.unpack_from(">I", d, at)[0] + 12)
-open(sys.argv[2], "wb").write(d)
+open(sys.argv[1], "wb").write(d)
 PY
     mv "out/.tmp.$$.box.mp4" out/hdr_pq_box.mp4
     rm -f "out/.tmp.$$".*.yuv "out/.tmp.$$".*.hevc
