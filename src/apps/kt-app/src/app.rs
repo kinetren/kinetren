@@ -12069,7 +12069,7 @@ pub(crate) fn card_ended_the_last_run(store: &mut crate::user_store::StartStore,
         return false;
     }
     crate::journal::log("FFMPEG", &format!("the last run ended while it tried the card: {}", tried.join(", ")));
-    store.set_decode_on_card(false);
+    store.refuse_card();
     true
 }
 

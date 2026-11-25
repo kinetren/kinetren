@@ -1089,6 +1089,12 @@ impl StartStore {
         }
     }
 
+    /// The card ended a run (device-decode-sources D2): not the switch, which is the person's.
+    pub fn refuse_card(&mut self) {
+        self.start.decode_on_card = false;
+        self.save_start();
+    }
+
     pub fn set_persistent_cache(&mut self, mode: &str) {
         self.start.persistent_cache = Some(mode.to_string());
         self.save_start();
