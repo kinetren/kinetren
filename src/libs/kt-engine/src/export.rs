@@ -912,7 +912,7 @@ pub fn export_mp4_with_backends(
     // where the composing device is the encoder's card, frames are drawn into its surfaces
     // (export-into-surface D5); each export asks again, its driver first in a throwaway process
     let devices: Vec<&Arc<dyn VideoGpuExec>> = backends.video_gpu.iter().chain(&backends.video_gpu_more).collect();
-    let (muxer, way) = crate::surface::open_muxer(&devices, |_| true, || kt_media::muxer::Muxer::open(&config));
+    let (muxer, way) = crate::surface::open(&devices, crate::surface::Ask::Again, || kt_media::muxer::Muxer::open(&config));
     let events = Arc::new(events);
     let mut muxer = match muxer {
         Ok(m) => m,

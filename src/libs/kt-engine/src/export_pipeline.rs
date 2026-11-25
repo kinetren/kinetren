@@ -381,8 +381,8 @@ impl ExportSink for kt_media::muxer::Muxer {
         self.write_video_frame(f).map_err(std::io::Error::other)
     }
     fn write_surface(&mut self, s: crate::surface::Held) -> std::io::Result<()> {
-        let s = s.inner.downcast::<kt_media::muxer::Surface>().map_err(|_| std::io::Error::other("another pool's surface"))?;
-        kt_media::muxer::Muxer::write_surface(self, *s).map_err(std::io::Error::other)
+        let s = kt_media::surface::drawn(s).map_err(std::io::Error::other)?;
+        kt_media::muxer::Muxer::write_surface(self, s).map_err(std::io::Error::other)
     }
     fn write_audio(&mut self, samples: &[f32]) -> std::io::Result<()> {
         kt_media::muxer::Muxer::write_audio(self, samples).map_err(std::io::Error::other)

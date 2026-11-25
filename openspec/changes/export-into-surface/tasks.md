@@ -45,7 +45,7 @@
 
 ## 5. The prerender
 
-- [ ] 5.1 `SegmentWriter::surfaces`, `render_cache`'s submit, the process's verdict per (device, node); t4133; the idle check on the heavy showcase
+- [x] 5.1 `SegmentWriter::surfaces`, `render_cache`'s submit, the process's verdict per (device, node); t4133; the idle check on the heavy showcase
       while it writes and after
 
 ## 6. Said

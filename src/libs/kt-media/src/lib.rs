@@ -208,4 +208,5 @@ pub mod placeholder;
 pub mod segment;
 #[cfg(feature = "ffmpeg")]
 pub mod sync;
+pub mod surface;
 pub mod synthetic;

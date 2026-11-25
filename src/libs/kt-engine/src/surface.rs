@@ -1,107 +1,17 @@
 //! An encoder's own surface as the composite's target (export-into-surface): what kt-engine says of one
 //! between the muxer that owns it and the executor that draws into it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::video_plan::VideoGpuExec;
 use crate::yuv::YuvLayout;
 
+pub use kt_media::surface::{DmaBuf, DmaPlane, Held, Surfaces};
+
 /// A surface as an executor took it (its own type behind it).
 pub type Imported = Arc<dyn std::any::Any + Send + Sync>;
-
-/// A plane of a surface in its memory.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DmaPlane {
-    /// The index of the memory object it lies in.
-    pub object: usize,
-    pub offset: u64,
-    pub pitch: u64,
-}
-
-/// An NV12 surface exported by its driver: luma and chroma, each a layer of one plane.
-#[derive(Debug)]
-pub struct DmaBuf {
-    /// The encoder's number of the surface: the pool hands the same ones out again.
-    pub id: u64,
-    pub w: u32,
-    pub h: u32,
-    /// The memory objects; the holder's own file descriptors.
-    #[cfg(unix)]
-    pub objects: Vec<std::os::fd::OwnedFd>,
-    pub modifier: u64,
-    pub planes: [DmaPlane; 2],
-}
-
-/// A surface of the pool: held by whoever draws into it until the encoder takes it.
-pub struct Held {
-    pub id: u64,
-    pub inner: Box<dyn std::any::Any + Send>,
-}
-
-/// The surfaces of a muxer's device encoder.
-pub trait Surfaces: Send + Sync {
-    /// The picture's size.
-    fn size(&self) -> (u32, u32);
-    /// The surfaces' number and the bytes of all of them.
-    fn bytes(&self) -> (usize, u64);
-    /// The render node the encoder's device opened.
-    fn node(&self) -> String;
-    /// A free one; `None` — the encoder holds all it may.
-    fn acquire(&self) -> Result<Option<Held>, String>;
-    /// What the driver exports of it.
-    fn describe(&self, s: &Held) -> Result<DmaBuf, String>;
-    /// What it holds, read by the driver: packed NV12 of the picture.
-    fn read_back(&self, s: &Held) -> Result<Vec<u8>, String>;
-    /// The same import, drawing and proof in a throwaway process, composing on `card`
-    /// (export-into-surface D6); `Ok` where this process hosts none.
-    fn trial(&self, _card: &str) -> Result<(), String> {
-        Ok(())
-    }
-}
-
-impl Surfaces for kt_media::muxer::SurfacePool {
-    fn size(&self) -> (u32, u32) {
-        kt_media::muxer::SurfacePool::size(self)
-    }
-    fn bytes(&self) -> (usize, u64) {
-        kt_media::muxer::SurfacePool::bytes(self)
-    }
-    fn node(&self) -> String {
-        kt_media::muxer::SurfacePool::node(self).to_string()
-    }
-    fn acquire(&self) -> Result<Option<Held>, String> {
-        let s = kt_media::muxer::SurfacePool::acquire(self).map_err(|e| e.to_string())?;
-        Ok(s.map(|s| Held { id: s.id(), inner: Box::new(s) }))
-    }
-    fn describe(&self, s: &Held) -> Result<DmaBuf, String> {
-        let d = kt_media::muxer::SurfacePool::describe(self, of(s)?)?;
-        let plane = |p: kt_media::muxer::Plane| DmaPlane { object: p.object, offset: p.offset, pitch: p.pitch };
-        Ok(DmaBuf {
-            id: d.id,
-            w: d.w,
-            h: d.h,
-            #[cfg(unix)]
-            objects: d.objects,
-            modifier: d.modifier,
-            planes: d.planes.map(plane),
-        })
-    }
-    fn read_back(&self, s: &Held) -> Result<Vec<u8>, String> {
-        kt_media::muxer::SurfacePool::read_back(self, of(s)?).map_err(|e| e.to_string())
-    }
-    fn trial(&self, card: &str) -> Result<(), String> {
-        match kt_media::muxer::SurfacePool::trial(self, card) {
-            kt_media::muxer::hw_trial::Verdict::Refused(why) => Err(why),
-            _ => Ok(()),
-        }
-    }
-}
-
-fn of(s: &Held) -> Result<&kt_media::muxer::Surface, String> {
-    s.inner.downcast_ref().ok_or_else(|| "another pool's surface".into())
-}
 
 /// The two pictures of the proof: a ramp, then its complement — what is left in a surface of the first
 /// cannot pass for the second.
@@ -146,18 +56,50 @@ pub struct Way {
     _account: kt_time::mem::Account,
 }
 
+/// Whether this process may use the surfaces of an encoder on a node (by its node) with a card.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ask {
+    /// A render asks again every time: no cached verdict.
+    Again,
+    /// The disk prerender opens an encoder every ten seconds of film: it takes the verdict that stands in
+    /// this process (export-into-surface D8).
+    Once,
+}
+
+/// The verdicts of this process by (card, node).
+static VERDICTS: Mutex<BTreeMap<(String, String), Result<(), String>>> = Mutex::new(BTreeMap::new());
+/// Throwaway processes asked for, and proofs run (tests).
+pub static TRIALS: AtomicU64 = AtomicU64::new(0);
+pub static PROOFS: AtomicU64 = AtomicU64::new(0);
+
 impl Way {
     /// The conditions of export-into-surface D5 past the silent ones, in their order; the trial stands
     /// before the first look of this process at what the driver exports.
-    pub fn open(exec: &dyn VideoGpuExec, pool: Box<dyn Surfaces>, layout: &YuvLayout, trial: bool) -> Result<Way, String> {
-        let card = exec.surface_card(&pool.node())?;
-        if trial {
-            pool.trial(&card)?;
-        }
-        let first = prove(exec, &*pool, layout)?;
+    pub(crate) fn open(exec: &dyn VideoGpuExec, pool: Box<dyn Surfaces>, layout: &YuvLayout, ask: Ask) -> Result<Way, String> {
+        let node = pool.node();
+        let card = exec.surface_card(&node)?;
+        let key = (card, node);
+        let stands = VERDICTS.lock().unwrap().get(&key).cloned().filter(|_| ask == Ask::Once);
+        let first = match stands {
+            Some(v) => v.map(|()| None),
+            None => {
+                TRIALS.fetch_add(1, Ordering::Relaxed);
+                let v = pool.trial(&key.0).and_then(|()| {
+                    PROOFS.fetch_add(1, Ordering::Relaxed);
+                    prove(exec, &*pool, layout)
+                });
+                VERDICTS.lock().unwrap().insert(key, v.as_ref().map(|_| ()).map_err(String::clone));
+                v.map(Some)
+            }
+        }?;
         let account = kt_time::mem::open(kt_time::mem::Tenant::Surfaces, 0);
         account.set(pool.bytes().1);
-        Ok(Way { imported: Mutex::new(HashMap::from([first])), pool, _account: account })
+        Ok(Way { imported: Mutex::new(first.into_iter().collect()), pool, _account: account })
+    }
+
+    /// The picture's size.
+    pub(crate) fn size(&self) -> (u32, u32) {
+        self.pool.size()
     }
 
     /// A free surface; `None` — the encoder holds all it may.
@@ -177,32 +119,47 @@ impl Way {
     }
 }
 
-/// Open a muxer, with its encoder's surfaces as a target of the composing devices where the conditions of
+/// What takes an encoder's surfaces back drawn.
+pub(crate) trait Opened {
+    fn surfaces(&self) -> Result<Box<dyn Surfaces>, String>;
+    fn layout(&self) -> Option<YuvLayout>;
+}
+
+impl Opened for kt_media::muxer::Muxer {
+    fn surfaces(&self) -> Result<Box<dyn Surfaces>, String> {
+        Ok(Box::new(kt_media::muxer::Muxer::surfaces(self)?))
+    }
+    fn layout(&self) -> Option<YuvLayout> {
+        Some(crate::export_pipeline::mux_layout(self))
+    }
+}
+
+/// Open a writer, with its encoder's surfaces as a target of the composing devices where the conditions of
 /// export-into-surface D5 hold. `Err` of the second — why not, empty where there is nothing to say (no
-/// device encoder); `trial` — meet the driver in a throwaway process first.
-pub(crate) fn open_muxer<E>(
+/// device encoder).
+pub(crate) fn open<O: Opened, E>(
     engines: &[&Arc<dyn VideoGpuExec>],
-    trial: impl FnOnce(&str) -> bool,
-    open: impl FnOnce() -> Result<kt_media::muxer::Muxer, E>,
-) -> (Result<kt_media::muxer::Muxer, E>, Result<Way, String>) {
+    ask: Ask,
+    open: impl FnOnce() -> Result<O, E>,
+) -> (Result<O, E>, Result<Way, String>) {
     let refused = match engines {
         [one] => one.takes_surfaces().err(),
         _ => Some("composed on the processor".to_string()),
     };
     let opened = |refused: Option<String>| {
-        let muxer = open();
-        let way = match &muxer {
-            Ok(m) => match (m.surfaces(), refused) {
+        let writer = open();
+        let way = match &writer {
+            Ok(w) => match (w.surfaces(), refused) {
                 (Err(why), _) if why.is_empty() => Err(why),
                 (_, Some(why)) | (Err(why), None) => Err(why),
-                (Ok(pool), None) => {
-                    let trial = trial(pool.node());
-                    Way::open(&**engines[0], Box::new(pool), &crate::export_pipeline::mux_layout(m), trial)
-                }
+                (Ok(pool), None) => match w.layout().filter(|l| l.pix == crate::yuv::YuvPix::Nv12) {
+                    Some(l) => Way::open(&**engines[0], pool, &l, ask),
+                    None => Err("the encoder does not take NV12".into()),
+                },
             },
             Err(_) => Err(String::new()),
         };
-        (muxer, way)
+        (writer, way)
     };
     match refused {
         Some(why) => opened(Some(why)),
