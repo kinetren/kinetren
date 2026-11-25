@@ -56,6 +56,11 @@ Why: found-defects 838's class — the one curve widget draws the field in six w
 - **THEN** the reel the engine reads holds the formula's values, and a reel without one lends its lists as they are
 - **TEST** t3273 (`src/libs/kt-model/tests/links.rs`)
 
+#### Scenario: A layer's formula over five hundred events
+- **WHEN** a ten-minute layer with a formula reaches five hundred events
+- **THEN** each holds keys over its own part of the block, with the block's values
+- **TEST** t3276 (`src/libs/kt-model/tests/links.rs`)
+
 #### Scenario: A value edit under a formula
 - **WHEN** a solid's colour is edited while a formula leads its red
 - **THEN** no picture with the red of the keys is shown

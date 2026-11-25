@@ -741,9 +741,53 @@ fn t3273_a_formula_plays_on_a_transition_a_camera_and_a_layer() {
     let at = clip_material_at(c.source_in, c.start, c.duration, c.reversed, FRAME, Tick(SEC + SEC / 2));
     near(curve_value(&cur.keys, at), 6.0, "the layer, half a second into its block");
 
+    // a link has no leader here (the window offers none): pasted, it plays its keys
+    let mut linked = p.clone();
+    linked.cameras[0].auto[0].source = CurveSource::Link { path: "1/fx0/radius".into(), expr: None, stops: Vec::new() };
+    near(linked.resolve_reel(None, &[]).cameras[0].params_at(Tick(2 * SEC)).fov_deg, 30.0, "a camera with a pasted link");
+
     let mut plain = p.clone();
     plain.transitions[0].auto[0].source = CurveSource::Keys;
     plain.cameras[0].auto[0].source = CurveSource::Keys;
     let r = plain.resolve_reel(None, &[]);
     assert!(matches!((&r.transitions, &r.cameras), (std::borrow::Cow::Borrowed(_), std::borrow::Cow::Borrowed(_))));
+}
+
+/// Test t3276 (shared-events' review; capability `automation`): a layer's formula costs each event it reaches that event's own frames, not the
+/// block's: five hundred events under a ten-minute layer, and the values are those of the whole block.
+#[test]
+fn t3276_a_layers_formula_is_laid_out_over_each_events_own_part() {
+    kt_plugins_builtin::install();
+    const N: i64 = 500;
+    let len = 108_000;
+    let mut p = base();
+    p.clips = (0..N).map(|i| ClipEvent { fx: vec![], fx_bypass: vec![], fx_auto: vec![], ..clip(i as u64 + 1, i * len, len, 0) }).collect();
+    let mut cur = ParamCurve::constant("radius", Tick(0), Tick(SEC), 2.0, SegShape::Linear);
+    cur.source = CurveSource::Formula { expr: "k + t / 100".into() };
+    p.morphers.push(MorpherEvent {
+        id: MorphId(1),
+        lane: 0,
+        start: Tick(0),
+        duration: Tick(N * len),
+        targets: MorphTargets::Clips { ids: (0..N).map(|i| ClipId(i as u64 + 1)).collect() },
+        patch: MorphPatch { video_fx: vec![FxInstance::builtin("blur")], video_auto: vec![vec![cur]], ..Default::default() },
+        timed: true,
+        strength: 1.0,
+        fade_in: Tick::ZERO,
+        fade_out: Tick::ZERO,
+        enabled: true,
+    });
+    p.ensure_tracks(LaneKind::Morph, 1);
+    p.validate().unwrap();
+    let r = p.resolve_reel(None, &[]);
+    let keys: usize = r.clips.iter().flat_map(|c| c.curves()).map(|x| x.keys.len()).sum();
+    assert!(keys > 0 && keys as i64 <= N * (len / FRAME + 3), "{keys} keys");
+    for c in r.clips.iter().step_by(97) {
+        for t in [0, len / 3, len - 1] {
+            let at = clip_material_at(c.source_in, c.start, c.duration, c.reversed, FRAME, Tick(c.start.0 + t));
+            let want = 2.0 + (c.start.0 + t) as f64 / SEC as f64 / 100.0;
+            let got = curve_value(&c.fx_auto[0][0].keys, at);
+            assert!((got - want).abs() < 1e-3, "{:?} at {t}: {got}, not {want}", c.id);
+        }
+    }
 }

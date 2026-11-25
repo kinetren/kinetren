@@ -472,12 +472,24 @@ pub fn resolve_layers(curves: &[ParamCurve], len: Tick, frame_step: i64) -> Opti
     if curves.iter().all(|c| c.source.is_keys()) {
         return None;
     }
-    let me = LinkCtx { source_in: Tick::ZERO, start: Tick::ZERO, duration: len, reversed: false, frame_step };
     let mut out = curves.to_vec();
-    for cur in out.iter_mut().filter(|c| !c.source.is_keys()) {
-        resolve_curve(cur, &me, ClipId(0), frame_step, |_| None);
+    for cur in &mut out {
+        resolve_layer_over(cur, len, (Tick::ZERO, len), frame_step);
     }
     Some(out)
+}
+
+/// A formula layer's keys over `window` of the carrier alone: the last frame before it, those inside, the
+/// first after. A layer's block reaches many events, and each takes its own part, not the block's.
+pub fn resolve_layer_over(cur: &mut ParamCurve, len: Tick, window: (Tick, Tick), frame_step: i64) {
+    if cur.source.is_keys() {
+        return;
+    }
+    let (step, end) = (frame_step.max(1), len.0.max(0));
+    let from = window.0.0.clamp(0, end).div_euclid(step) * step;
+    let to = window.1.0.clamp(0, end);
+    let me = LinkCtx { source_in: Tick::ZERO, start: Tick::ZERO, duration: len, reversed: false, frame_step };
+    resolve_span(cur, &me, ClipId(0), frame_step, (from, to.max(from) + step - 1), |_| None);
 }
 
 /// Resolve ONE curve in the GIVEN material (R.67): overrides of a reel instance are

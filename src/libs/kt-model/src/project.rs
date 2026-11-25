@@ -1920,7 +1920,8 @@ impl MorphPatch {
     /// of a project frame: by them the layer's keys are converted from BLOCK time into
     /// the target's material by the same mapping as everything else
     /// (`clip_material_at` accounts for reverse).
-    pub fn apply_to(&self, c: &mut ClipEvent, anchor: Tick, frame_step: i64) {
+    /// `block` is the layer's own length: its formula layers play in that time (found-defects 838).
+    pub fn apply_to(&self, c: &mut ClipEvent, anchor: Tick, block: Tick, frame_step: i64) {
         if self.replaces_source() {
             if let Some(m) = self.media {
                 // A source replacement changes the MEDIA, while generator values are
@@ -1983,10 +1984,12 @@ impl MorphPatch {
         if auto.iter().any(|a| !a.is_empty()) {
             c.fx_auto.resize(c.fx.len(), Vec::new());
             let base = c.fx.len() - auto.len();
+            let here = (c.start - anchor, c.start + c.duration - anchor);
             for (j, curves) in auto.into_iter().enumerate() {
                 c.fx_auto[base + j] = curves
                     .into_iter()
                     .map(|mut cur| {
+                        crate::links::resolve_layer_over(&mut cur, block, here, frame_step);
                         for k in &mut cur.keys {
                             k.t = crate::clip_material_at(
                                 c.source_in,
@@ -2036,24 +2039,6 @@ fn resolved_cameras(reel: &dyn Reel, frame_step: i64) -> std::borrow::Cow<'_, Ev
         }
     }
     std::borrow::Cow::Owned(out)
-}
-
-impl MorpherEvent {
-    /// The layer with the formula layers of its patch resolved in the block's time; itself when it has none
-    /// (found-defects 838).
-    fn resolved_layers(&self, frame_step: i64) -> std::borrow::Cow<'_, MorpherEvent> {
-        let keys = |a: &[Vec<ParamCurve>]| a.iter().flatten().all(|c| c.source.is_keys());
-        if keys(&self.patch.video_auto) && keys(&self.patch.audio_auto) {
-            return std::borrow::Cow::Borrowed(self);
-        }
-        let mut m = self.clone();
-        for slot in m.patch.video_auto.iter_mut().chain(&mut m.patch.audio_auto) {
-            if let Some(auto) = crate::links::resolve_layers(slot, self.duration, frame_step) {
-                *slot = auto;
-            }
-        }
-        std::borrow::Cow::Owned(m)
-    }
 }
 
 impl MorpherEvent {
@@ -2166,7 +2151,7 @@ impl MorpherEvent {
     /// result, so it must come after everything the layer does.
     pub fn apply_to(&self, c: &mut ClipEvent, frame_step: i64, gate: &[TickRange]) {
         let body = TickRange::new(c.start, c.start + c.duration);
-        self.patch.apply_to(c, self.start, frame_step);
+        self.patch.apply_to(c, self.start, self.duration, frame_step);
         if !self.mixes_on(gate, body) {
             return;
         }
@@ -7052,9 +7037,7 @@ impl Project {
         }
         // frame step is needed to convert the layer's keys into the target's material
         let frame_step = 90_000 / self.settings.fps.max(1) as i64;
-        let layers: Vec<std::borrow::Cow<MorpherEvent>> =
-            ms_all.iter().filter(|m| m.enabled).map(|m| m.resolved_layers(frame_step)).collect();
-        let mut ms: Vec<&MorpherEvent> = layers.iter().map(|m| &**m).collect();
+        let mut ms: Vec<&MorpherEvent> = ms_all.iter().filter(|m| m.enabled).collect();
         // Composition order is BOTTOM TO TOP (the lowest layer first, like an
         // adjustment layer in AE); within a row, the former rule by id applies.
         ms.sort_by_key(|m| (std::cmp::Reverse(m.row_in(rows)), m.id));

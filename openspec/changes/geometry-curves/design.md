@@ -48,10 +48,13 @@ takes the same file by its path.
 Where the widget with the formula field is drawn (`automation::draw`): an event's slots and Geometry, its generator,
 its masks (D1); an instance's overrides (`apply_overrides` resolves them in the reel's domain, R.67); a
 transition, a camera, a morpher layer: none of the three was resolved. `links::resolve_layers` is the one body over the owner's own
-time; `resolve_reel` calls it for transitions and cameras, `morph_pass` for a layer. A segment formula needs no
+time; `resolve_reel` calls it for transitions and cameras; a layer's formula is laid out where its patch is put on a piece, over that piece's part of the block (`resolve_layer_over`, t3276: over the block it cost block × events keys a build, spec-engine's review G1). A segment formula needs no
 resolving there (`curve_value` evaluates it). The speed of a layer keeps its own reader (`rate_profile_keys`).
 A track's slots have no curves (`TrackCurvesUnsupported`). Links: those three offer none; one pasted from an event plays
 its keys.
 
 `Player::update_gen` set the edited values into the live source with the RAW curves; the builder's resync put the
 resolved ones after it. A curve that needs resolving now waits for the resync alone.
+
+Known and left: a camera's formula is a key a frame over its event and `cams_key` prints them once per reel and build (G2); the
+interface's camera and transition graphs read the raw keys (G3).
