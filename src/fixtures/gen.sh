@@ -96,7 +96,7 @@ done
 
 # hdr-sources-to-sdr (t3800–t3807): 10-bit patches of known light, HEVC LOSSLESS, so a decode is the codes
 # below whatever the encoder's version. Four frames at 10 a second, 32 pixels a patch.
-if [ ! -f out/hdr_hlg_tagless.mp4 ]; then
+if [ ! -f out/hdr_pq_box.mp4 ]; then
     python3 - "out/.tmp.$$" <<'PY'
 import struct, sys
 tmp = sys.argv[1]
@@ -156,6 +156,28 @@ PY
     for f in hdr_pq_cll hdr_pq_disp hdr_pq hdr_pq_late hdr_ramp hdr_hlg hdr_bt2020 hdr_p3 hdr_sdr709 hdr_sdr601 hdr_hlg_tagless; do
         mv "out/.tmp.$$.$f.mp4" "out/$f.mp4"
     done
+    # the light level in the container alone (the `clli` box of the sample entry)
+    python3 - out/hdr_pq.mp4 "out/.tmp.$$.box.mp4" <<'PY'
+import struct, sys
+d = bytearray(open(sys.argv[1], "rb").read())
+
+def boxes(a, b):
+    while a + 8 <= b:
+        n = struct.unpack_from(">I", d, a)[0]
+        yield a, n, bytes(d[a + 4:a + 8])
+        a += n
+
+path, (a, b) = [], (0, len(d))
+for kind, head in ((b"moov", 8), (b"trak", 8), (b"mdia", 8), (b"minf", 8), (b"stbl", 8), (b"stsd", 16), (b"hev1", 0)):
+    at, n, _ = next(x for x in boxes(a, b) if x[2] == kind)
+    path.append(at)
+    a, b = at + head, at + n
+d[b:b] = struct.pack(">I4sHH", 12, b"clli", 4000, 400)
+for at in path:
+    struct.pack_into(">I", d, at, struct.unpack_from(">I", d, at)[0] + 12)
+open(sys.argv[2], "wb").write(d)
+PY
+    mv "out/.tmp.$$.box.mp4" out/hdr_pq_box.mp4
     rm -f "out/.tmp.$$".*.yuv "out/.tmp.$$".*.hevc
 fi
 

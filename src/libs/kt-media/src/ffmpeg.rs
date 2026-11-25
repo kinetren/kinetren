@@ -25,6 +25,8 @@ pub struct FfmpegSource {
     /// What its pictures are named by (hdr-sources-to-sdr D5), and what it says of its colour.
     named: Option<crate::SourceIdent>,
     colour: Option<crate::ColourFacts>,
+    /// What its proof on a device is kept under: the file's identity, or a segment's coding (a refusal: the file's).
+    proof_key: u64,
     /// More decoders of this file, opened by a multi-quality span when one file is read at two
     /// places at once (a picture-in-picture of the same footage, a reel): one decoder
     /// ping-ponged between them, seeking and decoding a GOP for every frame. Owned like `inner`.
@@ -112,9 +114,9 @@ fn colour_of(p: &kt_ffmpeg::Probe) -> Option<crate::ColourFacts> {
     let path = match p.path {
         Path::Sdr => ColourPath::Sdr,
         Path::Pq { .. } => ColourPath::Pq,
-        Path::Hlg => ColourPath::Hlg,
-        Path::Wide { from: Gamut::Bt2020, .. } => ColourPath::Wide2020,
+        Path::Hlg { .. } => ColourPath::Hlg,
         Path::Wide { from: Gamut::P3, .. } => ColourPath::WideP3,
+        Path::Wide { .. } => ColourPath::Wide2020,
     };
     let t = p.colour_tags;
     Some(crate::ColourFacts {
@@ -131,11 +133,7 @@ fn colour_of(p: &kt_ffmpeg::Probe) -> Option<crate::ColourFacts> {
             (n, from)
         }),
         path,
-        unmapped: match path {
-            ColourPath::Sdr if !t.transfer_known() => Some("transfer"),
-            ColourPath::Sdr if matches!(t.primaries, 9 | 11 | 12) => Some("primaries"),
-            _ => None,
-        },
+        unmapped: t.unmapped().filter(|_| path == ColourPath::Sdr),
     })
 }
 
@@ -152,9 +150,9 @@ fn ident_key(i: Option<crate::SourceIdent>) -> u64 {
     i.map_or(0, |i| i.key)
 }
 
-fn remember(i: Option<crate::SourceIdent>, proof: Option<(String, kt_ffmpeg::Verdict)>) {
-    if let (Some(i), Some((device, verdict))) = (i, proof) {
-        kt_ffmpeg::remember_proof(i.key, &device, verdict);
+fn remember(key: u64, proof: Option<(String, kt_ffmpeg::Verdict)>) {
+    if let Some((device, verdict)) = proof {
+        kt_ffmpeg::remember_proof(key, &device, verdict);
     }
 }
 
@@ -164,7 +162,7 @@ pub(crate) fn raw_on_device(path: &str) -> Result<kt_ffmpeg::Source, kt_ffmpeg::
     let mut s = kt_ffmpeg::Source::open_hw(path, None, ident_key(ident))?;
     let proof = s.take_proof();
     if file_ident(path) == ident {
-        remember(ident, proof);
+        remember(ident_key(ident), proof);
     }
     trace_open(path, &s);
     Ok(s)
@@ -224,11 +222,21 @@ impl FfmpegSource {
         Self::from_inner(path, kt_ffmpeg::Source::open(path)?)
     }
 
-    /// Open for decoding on the platform's device (device-decode-sources): the disk tier's segments, the
-    /// source copies. Where the device may not, the processor, and `video_decode` says why.
+    /// Open for decoding on the platform's device (device-decode-sources): the source copies. Where the
+    /// device may not, the processor, and `video_decode` says why.
     pub fn open_hw(path: &str) -> Result<FfmpegSource, MediaError> {
         let mut s = Self::open(path)?;
         s.hw = true;
+        s.ask_device()?;
+        Ok(s)
+    }
+
+    /// [`FfmpegSource::open_hw`] of a segment of the disk tier: every frame of it is a keyframe of one encoder at one
+    /// size, so the device is proven once per coding, not once per file on the way to the screen.
+    pub fn open_segment(path: &str) -> Result<FfmpegSource, MediaError> {
+        let mut s = Self::open(path)?;
+        s.hw = true;
+        s.proof_key = s.inner.coding().unwrap_or(s.proof_key);
         s.ask_device()?;
         Ok(s)
     }
@@ -247,15 +255,21 @@ impl FfmpegSource {
         if !self.hw || std::mem::replace(&mut self.asked, true) {
             return Ok(());
         }
-        let (path, key) = (&self.path, ident_key(self.ident));
-        kt_ffmpeg::with_decode_settings(self.settings, || self.inner.use_device(path, key))?;
+        let (path, file, key) = (&self.path, ident_key(self.ident), self.proof_key);
+        kt_ffmpeg::with_decode_settings(self.settings, || self.inner.use_device(path, file, key))?;
         let proof = self.inner.take_proof();
         if proof.is_some() && file_ident(&self.path) == self.ident {
-            remember(self.ident, proof);
+            self.remember(proof);
         }
         trace_open(&self.path, &self.inner);
         self.live = Some(Live::new(&self.path, self.inner.video_decode()));
         Ok(())
+    }
+
+    /// What a coding's files are proven by stands for all of them, what one is refused for is its own.
+    fn remember(&self, proof: Option<(String, kt_ffmpeg::Verdict)>) {
+        let good = proof.as_ref().is_some_and(|p| p.1.is_ok());
+        remember(if good { self.proof_key } else { ident_key(self.ident) }, proof);
     }
 
     /// What decodes this source's pictures: the device only when every decoder of the file is on it
@@ -347,6 +361,7 @@ impl FfmpegSource {
             ident,
             named,
             colour,
+            proof_key: ident_key(ident),
             path: path.to_string(),
             cursors: Vec::new(),
             cursor_used: [0; MAX_CURSORS],
@@ -388,7 +403,10 @@ impl FfmpegSource {
                 hdr_peak: self.inner.probe().peak,
             };
             let opened = kt_ffmpeg::with_decode_settings(self.settings, || match self.hw {
-                true => kt_ffmpeg::Source::open_hw(&self.path, Some(prebuilt), ident_key(self.ident)),
+                true => kt_ffmpeg::Source::open_with_index(&self.path, Some(prebuilt)).and_then(|mut s| {
+                    s.use_device(&self.path, ident_key(self.ident), self.proof_key)?;
+                    Ok(s)
+                }),
                 false => kt_ffmpeg::Source::open_with_index(&self.path, Some(prebuilt)),
             });
             // the path may hold another file by now: a decoder of that one is not this source's
@@ -396,7 +414,7 @@ impl FfmpegSource {
             if let Ok(mut s) = opened
                 && file_ident(&self.path) == self.ident
             {
-                remember(self.ident, s.take_proof());
+                self.remember(s.take_proof());
                 if self.hw {
                     trace_open(&self.path, &s);
                 }
@@ -506,6 +524,17 @@ impl MediaSource for FfmpegSource {
 
     fn colour(&self) -> Option<crate::ColourFacts> {
         self.colour
+    }
+
+    fn rest(&mut self) {
+        self.inner.rest();
+        for c in &mut self.cursors {
+            c.rest();
+        }
+        let by = self.video_decode();
+        if let Some(live) = &mut self.live {
+            live.now(by);
+        }
     }
 
     fn decode_stats(&self) -> crate::DecodeStats {

@@ -889,6 +889,7 @@ impl KtApp {
                 decode_threads: kt_gpu::memory::decode_threads(free, rw, rh),
                 rgba_threads: kt_gpu::memory::rgba_threads(free, rw, rh),
                 device: kt_ffmpeg::decode_device(),
+                claim: true,
             };
             // what the audio-reactive generators hear, before their sources are raised
             // (gen-audio-reactive): the file never depends on whether the background job finished

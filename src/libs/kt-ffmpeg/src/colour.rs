@@ -35,11 +35,13 @@ pub enum Kind {
     Rgb,
 }
 
-/// The primaries a wide SDR picture is of.
+/// The primaries a mapped picture is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gamut {
     Bt2020,
     P3,
+    /// HDR in the working space's own primaries (a screen's capture).
+    Bt709,
 }
 
 /// The curve of an SDR picture: the same one encodes it again, so a neutral pixel keeps its code.
@@ -55,8 +57,8 @@ pub enum Path {
     /// swscale's conversion, as ever.
     Sdr,
     /// ST 2084 with its content's peak, cd/m².
-    Pq { peak: u32 },
-    Hlg,
+    Pq { peak: u32, from: Gamut },
+    Hlg { from: Gamut },
     /// An SDR curve over wide primaries.
     Wide { curve: Curve, from: Gamut },
 }
@@ -142,14 +144,39 @@ impl ColourTags {
         if kind.is_none() {
             return Path::Sdr;
         }
+        // ICtCp samples are no matrix's, and constant luminance in PQ or HLG neither
+        if kind == Some(Kind::Yuv) && (self.matrix == 14 || (self.matrix == 10 && matches!(self.transfer, 16 | 18))) {
+            return Path::Sdr;
+        }
+        let hdr = match self.primaries {
+            1 | 5 | 6 => Gamut::Bt709,
+            12 => Gamut::P3,
+            _ => Gamut::Bt2020,
+        };
         match (self.transfer, self.primaries) {
-            (16, _) => Path::Pq { peak: clamp_peak(peak) },
-            (18, _) => Path::Hlg,
+            (16, _) => Path::Pq { peak: clamp_peak(peak), from: hdr },
+            (18, _) => Path::Hlg { from: hdr },
             (1 | 6 | 14 | 15 | TRANSFER_UNSPECIFIED, 9) => Path::Wide { curve: Curve::Video, from: Gamut::Bt2020 },
             (1 | 6 | 14 | 15 | TRANSFER_UNSPECIFIED, 12) => Path::Wide { curve: Curve::Video, from: Gamut::P3 },
             (13, 9) => Path::Wide { curve: Curve::Srgb, from: Gamut::Bt2020 },
             (13, 12) => Path::Wide { curve: Curve::Srgb, from: Gamut::P3 },
             _ => Path::Sdr,
+        }
+    }
+
+    /// The tags as a mapped picture's: PQ, HLG and BT.2020 with no matrix named are BT.2020's.
+    pub fn of_path(self, path: Path) -> ColourTags {
+        let wide = matches!(path, Path::Pq { .. } | Path::Hlg { .. } | Path::Wide { from: Gamut::Bt2020, .. });
+        ColourTags { matrix: if wide && self.matrix == MATRIX_UNSPECIFIED { 9 } else { self.matrix }, ..self }
+    }
+
+    /// What of the tags no path maps, by name.
+    pub fn unmapped(self) -> Option<&'static str> {
+        match self.path(Some(Kind::Yuv), PEAK_DEFAULT) {
+            Path::Sdr if matches!(self.matrix, 10 | 14) && matches!(self.transfer, 16 | 18) => Some("matrix"),
+            Path::Sdr if !self.transfer_known() => Some("transfer"),
+            Path::Sdr if matches!(self.primaries, 9 | 11 | 12) => Some("primaries"),
+            _ => None,
         }
     }
 
@@ -222,6 +249,7 @@ mod tests {
     /// t3801: the path by the tags.
     #[test]
     fn t3801_the_path_is_resolved_by_the_tags() {
+        use Gamut::{Bt709, Bt2020, P3};
         let path = |transfer, primaries| {
             let t = ColourTags { transfer, primaries, ..Default::default() };
             (t.path(Some(Kind::Yuv), 400), t.path(Some(Kind::Rgb), 400), t.path(None, 400), t.transfer_known())
@@ -229,8 +257,12 @@ mod tests {
         for transfer in 0..=20 {
             for primaries in [0, 1, 2, 5, 6, 9, 11, 12, 22] {
                 let want = match (transfer, primaries) {
-                    (16, _) => Path::Pq { peak: 400 },
-                    (18, _) => Path::Hlg,
+                    (16, 1 | 5 | 6) => Path::Pq { peak: 400, from: Bt709 },
+                    (16, 12) => Path::Pq { peak: 400, from: P3 },
+                    (16, _) => Path::Pq { peak: 400, from: Bt2020 },
+                    (18, 1 | 5 | 6) => Path::Hlg { from: Bt709 },
+                    (18, 12) => Path::Hlg { from: P3 },
+                    (18, _) => Path::Hlg { from: Bt2020 },
                     (1 | 2 | 6 | 14 | 15, 9) => Path::Wide { curve: Curve::Video, from: Gamut::Bt2020 },
                     (1 | 2 | 6 | 14 | 15, 12) => Path::Wide { curve: Curve::Video, from: Gamut::P3 },
                     (13, 9) => Path::Wide { curve: Curve::Srgb, from: Gamut::Bt2020 },
@@ -242,13 +274,36 @@ mod tests {
             }
         }
         let pq = ColourTags { transfer: 16, ..Default::default() };
-        assert_eq!(pq.path(Some(Kind::Yuv), 0), Path::Pq { peak: 203 });
-        assert_eq!(pq.path(Some(Kind::Yuv), 60_000), Path::Pq { peak: 10000 });
+        assert_eq!(pq.path(Some(Kind::Yuv), 0), Path::Pq { peak: 203, from: Bt2020 });
+        assert_eq!(pq.path(Some(Kind::Yuv), 60_000), Path::Pq { peak: 10000, from: Bt2020 });
+        // the matrix of a file that names none, and what no matrix reads
+        let of = |matrix, transfer, primaries| {
+            let t = ColourTags { matrix, transfer, primaries, ..Default::default() };
+            t.of_path(t.path(Some(Kind::Yuv), 0)).resolve(1920, 1080, false).matrix
+        };
+        assert_eq!(of(2, 16, 2), SourceMatrix::Bt2020);
+        assert_eq!(of(2, 18, 9), SourceMatrix::Bt2020);
+        assert_eq!(of(2, 14, 9), SourceMatrix::Bt2020);
+        assert_eq!(of(2, 1, 12), SourceMatrix::Bt709, "P3 says nothing of the matrix");
+        assert_eq!(of(1, 16, 9), SourceMatrix::Bt709, "a tag is a tag");
+        for (matrix, transfer) in [(14, 16), (14, 18), (10, 16), (10, 18)] {
+            let t = ColourTags { matrix, transfer, primaries: 9, ..Default::default() };
+            assert_eq!((t.path(Some(Kind::Yuv), 400), t.unmapped()), (Path::Sdr, Some("matrix")), "{matrix} {transfer}");
+        }
+        assert_eq!(ColourTags { transfer: 8, ..Default::default() }.unmapped(), Some("transfer"));
+        assert_eq!(ColourTags { transfer: 1, primaries: 11, ..Default::default() }.unmapped(), Some("primaries"));
+        assert_eq!((pq.unmapped(), ColourTags::default().unmapped()), (None, None));
     }
 
     /// t3805: a colour outside BT.709 comes in with its hue, and is not what clipping a channel gives.
     #[test]
     fn t3805_a_colour_outside_keeps_its_hue() {
+        // HDR of other primaries is not taken for BT.2020's: below the knee a colour inside BT.709 keeps its own numbers
+        let lin = |c: [u8; 3]| c.map(|v| (v as f64 / 255.0).powf(2.4));
+        let pq = |from| lin(crate::hdr::Map::of(Path::Pq { peak: 1000, from }).rgb([26000, 20000, 20000]));
+        let (own, p3, wide) = (pq(Gamut::Bt709), pq(Gamut::P3), pq(Gamut::Bt2020));
+        let chroma = |c: [f64; 3]| c[0] - c[1];
+        assert!(chroma(own) < chroma(p3) && chroma(p3) < chroma(wide), "{own:?} {p3:?} {wide:?}");
         for (from, rgb, m) in [
             (Gamut::Bt2020, [0u16, 65535, 0], crate::hdr::FROM_2020),
             (Gamut::Bt2020, [65535, 0, 0], crate::hdr::FROM_2020),

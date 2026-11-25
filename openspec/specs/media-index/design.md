@@ -636,5 +636,9 @@ AV1 define their samples exactly, so a device's picture is copied into the layou
 and no key names the decoder. A file is proven by its first keyframe on both, once per (identity, device) and process; a
 driver that deviates later is found by `kt-cli probe … --decode-check`, not by the proof. The device is asked at the first
 picture read. One device per process; a decoder's surfaces are a FIXED ledger kind under a bound of their own (a growing one is
-granted nothing while a render lives). Refused: NV12 through swscale with the kind in the key (two frames per key), a device per
+granted nothing while a render lives). After spec-engine's review: the first file of a flavour is proven in a throwaway process
+(a driver that faults would end the editor at every opening of the project), on Windows a mark on the disk stands for it; a
+render's surfaces have a bound of their own and resting previews give theirs back on a refusal; a device that fails right after a
+jump hands over at the jump (`sought`), a part that does not open never fails a read; a damaged picture is the processor's, because
+it conceals and a device does what its driver does; the disk tier's segments share a proof by their coding. Refused: NV12 through swscale with the kind in the key (two frames per key), a device per
 decoder, the surface straight into wgpu (the caches hold host frames), the device's own scaling (another filter).

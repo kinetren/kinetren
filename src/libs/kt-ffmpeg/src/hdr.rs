@@ -74,8 +74,17 @@ pub const FROM_2020: [[i64; 3]; 3] = [[27206, -9628, -1194], [-2041, 18562, -137
 pub const FROM_P3: [[i64; 3]; 3] = [[20069, -3685, 0], [-689, 17073, 0], [-322, -1288, 17994]];
 /// BT.709's luminance, Q14.
 pub const LUMA: [i64; 3] = [3483, 11718, 1183];
-/// BT.2020's luminance, Q15 (HLG's scene light).
-const LUMA_2020: [u64; 3] = [8608, 22217, 1943];
+/// A gamut's luminance, Q15 (HLG's scene light).
+fn luma_of(g: Gamut) -> [u64; 3] {
+    match g {
+        Gamut::Bt2020 => [8608, 22217, 1943],
+        Gamut::P3 => [7504, 22666, 2598],
+        Gamut::Bt709 => [6966, 23436, 2366],
+    }
+}
+
+/// The working space's own.
+const FROM_709: [[i64; 3]; 3] = [[16384, 0, 0], [0, 16384, 0], [0, 0, 16384]];
 
 /// A function of a linear value read between 128 steps an octave: a plain table over Q24 has no steps left for
 /// the darks. Values below 128 are their own index.
@@ -159,6 +168,7 @@ pub struct Map {
     /// The tone map's ratio by the largest channel, Q16.
     ratio: Option<Curved>,
     gamut: [[i64; 3]; 3],
+    luma: [u64; 3],
     /// Linear light to the 8-bit code, Q8.
     encode: Curved,
 }
@@ -179,29 +189,34 @@ impl Map {
         let srgb_out = |l: f64| if l <= 0.003_130_8 { l * 12.92 } else { 1.055 * pow(l, 1.0 / 2.4) - 0.055 };
         let linear = match path {
             Path::Pq { .. } => table(&|e| pq_to_nits(e) / WHITE),
-            Path::Hlg => table(&hlg_to_scene),
+            Path::Hlg { .. } => table(&hlg_to_scene),
             Path::Wide { curve: Curve::Srgb, .. } => table(&srgb_in),
             Path::Wide { curve: Curve::Video, .. } | Path::Sdr => table(&|e| pow(e, 2.4)),
         };
-        let ootf = (path == Path::Hlg)
+        let ootf = matches!(path, Path::Hlg { .. })
             .then(|| Curved::new(|y| pow(y / one, 0.2) * HLG_PEAK as f64 / WHITE * (1u32 << 20) as f64));
         let peak = match path {
-            Path::Pq { peak } => peak,
-            Path::Hlg => HLG_PEAK,
+            Path::Pq { peak, .. } => peak,
+            Path::Hlg { .. } => HLG_PEAK,
             _ => 0,
         };
         let ratio = (peak as f64 > WHITE).then(|| {
             Curved::new(|m| if m == 0.0 { 65536.0 } else { eetf(m / one * WHITE, peak as f64) / (m / one * WHITE) * 65536.0 })
         });
-        let gamut = match path {
-            Path::Wide { from: Gamut::P3, .. } => FROM_P3,
-            _ => FROM_2020,
+        let from = match path {
+            Path::Pq { from, .. } | Path::Hlg { from } | Path::Wide { from, .. } => from,
+            Path::Sdr => Gamut::Bt709,
+        };
+        let gamut = match from {
+            Gamut::Bt2020 => FROM_2020,
+            Gamut::P3 => FROM_P3,
+            Gamut::Bt709 => FROM_709,
         };
         let encode = match path {
             Path::Wide { curve: Curve::Srgb, .. } => Curved::new(|x| srgb_out(x / one) * 255.0 * 256.0),
             _ => Curved::new(|x| pow(x / one, 1.0 / 2.4) * 255.0 * 256.0),
         };
-        Map { linear, ootf, ratio, gamut, encode }
+        Map { linear, ootf, ratio, gamut, luma: luma_of(from), encode }
     }
 
     /// The tables of `path`, built once and shared; the eight last used are kept (a person's project has a few
@@ -233,7 +248,7 @@ impl Map {
     pub fn rgb(&self, rgb: [u16; 3]) -> [u8; 3] {
         let mut l = rgb.map(|v| self.to_linear(v));
         if let Some(ootf) = &self.ootf {
-            let ys = l.iter().zip(LUMA_2020).map(|(c, k)| *c as u64 * k).sum::<u64>() + (1 << 14);
+            let ys = l.iter().zip(self.luma).map(|(c, k)| *c as u64 * k).sum::<u64>() + (1 << 14);
             let gain = ootf.at((ys >> 15) as u32) as u64;
             l = l.map(|c| ((c as u64 * gain + (1 << 19)) >> 20).min(u32::MAX as u64) as u32);
         }
@@ -383,7 +398,18 @@ mod tests {
             }
         }
         assert_eq!(LUMA.iter().sum::<i64>(), 16384);
-        assert_eq!(LUMA_2020.iter().sum::<u64>(), 32768);
+        for (g, primaries) in [
+            (Gamut::Bt2020, [(0.708, 0.292), (0.170, 0.797), (0.131, 0.046)]),
+            (Gamut::P3, [(0.680, 0.320), (0.265, 0.690), (0.150, 0.060)]),
+            (Gamut::Bt709, [(0.64, 0.33), (0.30, 0.60), (0.15, 0.06)]),
+        ] {
+            let (ours, y) = (luma_of(g), to_xyz(primaries)[1]);
+            assert_eq!(ours.iter().sum::<u64>(), 32768, "{g:?}");
+            for k in 0..3 {
+                // (BT.2020's and BT.709's are the standards' rounded to four digits)
+                assert!((y[k] * 32768.0 - ours[k] as f64).abs() <= 4.0, "{g:?} {k}: {}", y[k] * 32768.0);
+            }
+        }
 
         let mut seed = 0x9E37_79B9_7F4A_7C15u64;
         let mut next = move || {
@@ -394,10 +420,11 @@ mod tests {
         };
         let wide = |curve, from| Path::Wide { curve, from };
         for path in [
-            Path::Pq { peak: 203 },
-            Path::Pq { peak: 1000 },
-            Path::Pq { peak: 10000 },
-            Path::Hlg,
+            Path::Pq { peak: 203, from: Gamut::Bt2020 },
+            Path::Pq { peak: 1000, from: Gamut::P3 },
+            Path::Pq { peak: 10000, from: Gamut::Bt2020 },
+            Path::Hlg { from: Gamut::Bt2020 },
+            Path::Hlg { from: Gamut::Bt709 },
             wide(Curve::Video, Gamut::Bt2020),
             wide(Curve::Srgb, Gamut::P3),
         ] {

@@ -160,6 +160,7 @@ impl ColourFacts {
             ColourPath::WideP3 => "wide P3 → 709".into(),
             ColourPath::Sdr => match self.unmapped {
                 Some("primaries") => format!("SDR (primaries {} read, not mapped)", self.primaries),
+                Some("matrix") => format!("SDR (matrix {} read, not mapped)", self.matrix),
                 Some(what) => format!("SDR ({what} {} read, not mapped)", self.transfer),
                 None => "SDR".into(),
             },
@@ -205,6 +206,10 @@ pub trait MediaSource: Send {
     fn colour(&self) -> Option<ColourFacts> {
         None
     }
+
+    /// It has rested and another decoder found no room on the device: give back what it holds there. The next read
+    /// takes it again if it can.
+    fn rest(&mut self) {}
 
     /// What decoded its pictures so far (device-decode-sources D7).
     fn decode_stats(&self) -> DecodeStats {

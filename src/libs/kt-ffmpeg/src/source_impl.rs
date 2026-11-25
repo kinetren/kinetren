@@ -97,25 +97,69 @@ fn conversion_colour(api: &Api, f: &ffi::AVFrame, tags: ColourTags) -> Option<So
 }
 
 /// The peak a picture states, cd/m² (hdr-sources-to-sdr D2): its MaxCLL, else its mastering display's.
-fn stated_peak(api: &Api, f: *const ffi::AVFrame) -> (u32, PeakFrom) {
+fn stated_peak(api: &Api, f: *const ffi::AVFrame) -> Option<(u32, PeakFrom)> {
     let side = |kind| unsafe {
-        (api.av_frame_get_side_data)(f, kind).as_ref().filter(|s| !s.data.is_null()).map(|s| s.data as *const c_void)
+        (api.av_frame_get_side_data)(f, kind).as_ref().filter(|s| !s.data.is_null()).map_or(core::ptr::null(), |s| s.data as *const c_void)
     };
-    if let Some(d) = side(ffi::AV_FRAME_DATA_CONTENT_LIGHT_LEVEL) {
-        let cll = unsafe { (*(d as *const ffi::AVContentLightMetadata)).MaxCLL };
-        if cll > 0 {
-            return (colour::clamp_peak(cll), PeakFrom::MaxCll);
+    peak_of(side(ffi::AV_FRAME_DATA_CONTENT_LIGHT_LEVEL), side(ffi::AV_FRAME_DATA_MASTERING_DISPLAY_METADATA))
+}
+
+/// The same of a stream's container.
+fn stream_peak(st: &ffi::AVStream) -> Option<(u32, PeakFrom)> {
+    let side = |kind| {
+        stream_side_data(st)
+            .iter()
+            .find(|d| d.type_ == kind && !d.data.is_null())
+            .map_or(core::ptr::null(), |d| d.data as *const c_void)
+    };
+    peak_of(side(ffi::AV_PKT_DATA_CONTENT_LIGHT_LEVEL), side(ffi::AV_PKT_DATA_MASTERING_DISPLAY_METADATA))
+}
+
+fn peak_of(light: *const c_void, display: *const c_void) -> Option<(u32, PeakFrom)> {
+    let cll = unsafe { (light as *const ffi::AVContentLightMetadata).as_ref() }.map_or(0, |l| l.MaxCLL);
+    if cll > 0 {
+        return Some((colour::clamp_peak(cll), PeakFrom::MaxCll));
+    }
+    let m = unsafe { (display as *const ffi::AVMasteringDisplayMetadata).as_ref() }?;
+    let l = m.max_luminance;
+    if m.has_luminance == 0 || l.num <= 0 || l.den <= 0 {
+        return None;
+    }
+    let nits = (l.num as i64 * 2 + l.den as i64) / (l.den as i64 * 2);
+    Some((colour::clamp_peak(nits.min(u32::MAX as i64) as u32), PeakFrom::Mastering))
+}
+
+/// The first picture of a stream, from its first key packet alone.
+fn first_picture(api: &Api, fmt: *mut ffi::AVFormatContext, stream: c_int) -> Option<*mut ffi::AVFrame> {
+    let codec = unsafe { (*(**(*fmt).streams.add(stream as usize)).codecpar).codec_id };
+    let mut dec = VideoPath::open_decoder(api, fmt, stream, codec, "1", None).ok()?;
+    let pkt = unsafe { (api.av_packet_alloc)() };
+    let mut frame = unsafe { (api.av_frame_alloc)() };
+    let got = unsafe {
+        let mut got = false;
+        while (api.av_read_frame)(fmt, pkt) >= 0 {
+            let ours = (*pkt).stream_index == stream
+                && (*pkt).flags & ffi::AV_PKT_FLAG_KEY as c_int != 0
+                && (*pkt).flags & ffi::AV_PKT_FLAG_DISCARD as c_int == 0;
+            if ours {
+                let sent = (api.avcodec_send_packet)(dec, pkt) >= 0;
+                (api.avcodec_send_packet)(dec, core::ptr::null());
+                got = sent && (api.avcodec_receive_frame)(dec, frame) >= 0;
+                (api.av_packet_unref)(pkt);
+                break;
+            }
+            (api.av_packet_unref)(pkt);
+        }
+        got
+    };
+    unsafe {
+        (api.av_packet_free)(&mut (pkt as *mut _));
+        (api.avcodec_free_context)(&mut dec);
+        if !got {
+            (api.av_frame_free)(&mut frame);
         }
     }
-    if let Some(d) = side(ffi::AV_FRAME_DATA_MASTERING_DISPLAY_METADATA) {
-        let m = unsafe { &*(d as *const ffi::AVMasteringDisplayMetadata) };
-        let l = m.max_luminance;
-        if m.has_luminance != 0 && l.num > 0 && l.den > 0 {
-            let nits = (l.num as i64 * 2 + l.den as i64) / (l.den as i64 * 2);
-            return (colour::clamp_peak(nits.min(u32::MAX as i64) as u32), PeakFrom::Mastering);
-        }
-    }
-    (colour::PEAK_DEFAULT, PeakFrom::Default)
+    got.then_some(frame)
 }
 
 /// Checks that `wanted` (the index from the scan context) exists and has the
@@ -190,6 +234,10 @@ struct VideoPath {
     start_time: i64,
     codec_id: ffi::AVCodecID,
     last_pts: Option<i64>,
+    /// Where the last seek went: a device that fails before its first picture after it hands over there.
+    sought: Option<i64>,
+    /// Its surfaces are a render's (`DecodeSettings::claim`).
+    claim: bool,
     /// The response frame to the last request: the greatest pts <= the target. Ownership
     /// belongs to the stream — the caller only converts it, does not free it.
     held: *mut ffi::AVFrame,
@@ -236,6 +284,8 @@ struct HwDecode {
     /// The file's proof on it, and the decoder's surfaces in the memory ledger.
     proof: Option<crate::Proof>,
     surfaces: Option<crate::Surfaces>,
+    /// The render node, where there is one.
+    node: Option<String>,
 }
 
 impl Drop for HwDecode {
@@ -414,7 +464,14 @@ fn open_decode_device(api: &Api) -> Result<HwDecode, String> {
                 }
                 match create(ffi::AV_HWDEVICE_TYPE_VAAPI, Some(&node)) {
                     Ok(device) => {
-                        return Ok(HwDecode { device, pix: ffi::AV_PIX_FMT_VAAPI, name: format!("vaapi {node}"), proof: None, surfaces: None });
+                        return Ok(HwDecode {
+                            device,
+                            pix: ffi::AV_PIX_FMT_VAAPI,
+                            name: format!("vaapi {node}"),
+                            proof: None,
+                            surfaces: None,
+                            node: Some(node),
+                        });
                     }
                     Err(e) => why.push(format!("{node}: {e}")),
                 }
@@ -426,9 +483,13 @@ fn open_decode_device(api: &Api) -> Result<HwDecode, String> {
             })
         }
         crate::search::Os::Windows => create(ffi::AV_HWDEVICE_TYPE_D3D11VA, None)
-            .map(|device| HwDecode { device, pix: ffi::AV_PIX_FMT_D3D11, name: "d3d11va".into(), proof: None, surfaces: None })
+            .map(|device| HwDecode { device, pix: ffi::AV_PIX_FMT_D3D11, name: "d3d11va".into(), proof: None, surfaces: None, node: None })
             .map_err(|e| format!("no D3D11VA device ({e})")),
     }
+}
+
+pub(crate) fn damaged(f: &ffi::AVFrame) -> bool {
+    f.flags & ffi::AV_FRAME_FLAG_CORRUPT as c_int != 0 || f.decode_error_flags != 0
 }
 
 /// A picture of the device in memory, laid out as the processor's (D1); the picture itself stays the caller's.
@@ -436,6 +497,10 @@ fn from_device(api: &Api, h: &HwDecode, frame: *const ffi::AVFrame) -> Result<*m
     let Some(p) = h.proof else { return Err("the file is not proven".into()) };
     if unsafe { (*frame).format } != h.pix {
         return Err("the decoder did not take the device for this stream".into());
+    }
+    // a damaged picture: the processor conceals what is missing, the device shows what its driver does
+    if damaged(unsafe { &*frame }) {
+        return Err("a picture is damaged".into());
     }
     if unsafe { (*frame).crop_top != 0 || (*frame).crop_left != 0 } {
         return Err("a picture is cropped at its top or left".into());
@@ -489,7 +554,9 @@ fn prove(api: &Api, path: &str, stream: c_int, codec: ffi::AVCodecID, h: &HwDeco
                 return Err("it has no keyframe".into());
             }
             let (si, flags) = unsafe { ((*pkt).stream_index, (*pkt).flags) };
-            if si == stream && flags & ffi::AV_PKT_FLAG_KEY as c_int != 0 {
+            // (an edit list that starts inside a GOP: a discarded packet gives no picture)
+            let discarded = flags & ffi::AV_PKT_FLAG_DISCARD as c_int != 0;
+            if si == stream && flags & ffi::AV_PKT_FLAG_KEY as c_int != 0 && !discarded {
                 break;
             }
             unsafe { (api.av_packet_unref)(pkt) };
@@ -527,7 +594,7 @@ fn prove(api: &Api, path: &str, stream: c_int, codec: ffi::AVCodecID, h: &HwDeco
             }
         };
         let proof = crate::Proof { layout, pool };
-        let on = HwDecode { device: core::ptr::null_mut(), pix: h.pix, name: String::new(), proof: Some(proof), surfaces: None };
+        let on = HwDecode { device: core::ptr::null_mut(), pix: h.pix, name: String::new(), proof: Some(proof), surfaces: None, node: None };
         let laid = Own(api, from_device(api, &on, dev.1)?);
         match differing(laid.1, sw.1, layout) {
             Some(0) => Ok(proof),
@@ -542,6 +609,28 @@ fn prove(api: &Api, path: &str, stream: c_int, codec: ffi::AVCodecID, h: &HwDeco
     verdict
 }
 
+/// The proof of a file on this platform's device, in the throwaway process: whatever it says, the driver lived
+/// through it.
+pub fn prove_file(api: &'static Api, path: &str, stream: c_int) -> Result<String, String> {
+    let h = open_decode_device(api)?;
+    let c = CString::new(path).map_err(|_| "path contains NUL".to_string())?;
+    let mut fmt: *mut ffi::AVFormatContext = core::ptr::null_mut();
+    if unsafe { (api.avformat_open_input)(&mut fmt, c.as_ptr(), core::ptr::null(), core::ptr::null_mut()) } < 0 {
+        return Err("the file does not open for its proof".into());
+    }
+    unsafe { (api.avformat_find_stream_info)(fmt, core::ptr::null_mut()) };
+    let codec = unsafe {
+        let there = stream >= 0 && (stream as c_uint) < (*fmt).nb_streams;
+        there.then(|| (*(**(*fmt).streams.add(stream as usize)).codecpar).codec_id)
+    };
+    unsafe { (api.avformat_close_input)(&mut fmt) };
+    let codec = codec.ok_or("no such stream")?;
+    Ok(match prove(api, path, stream, codec, &h) {
+        Ok(_) => String::new(),
+        Err(why) => why,
+    })
+}
+
 /// One thread's conversion to RGBA: a context per size.
 struct Rgba {
     sws: *mut ffi::SwsContext,
@@ -551,8 +640,9 @@ struct Rgba {
     /// A PQ stream's peak (hdr-sources-to-sdr D2): never a picture's own, or a frame would depend on where
     /// reading began.
     peak: u32,
-    /// The 16-bit picture on its way to the map (D3).
+    /// The 16-bit picture on its way to the map (D3): held while a span is read, 50 MB of a 4K one.
     deep: Vec<u16>,
+    map: Option<(colour::Path, std::sync::Arc<crate::hdr::Map>)>,
     /// Contexts of the other sizes a multi-size span converts to (export-throughput D7): the
     /// same picture to two sizes must not rebuild a context per picture.
     sws_spare: Vec<(SwsKey, *mut ffi::SwsContext)>,
@@ -751,7 +841,7 @@ impl Source {
         let peak = match known_peak {
             _ if !pq => None,
             Some(p) => Some(p),
-            None => Some(VideoPath::first_peak(api, &cpath, video_idx, still)),
+            None => Some(crate::peak_once(path, || VideoPath::first_peak(api, &cpath, video_idx))),
         };
         let probe = Probe {
             duration,
@@ -939,6 +1029,20 @@ impl Source {
         keys: &[(Tick, u32, u32)],
         emit: &mut dyn FnMut(Tick, (u32, u32), RgbaFrame),
     ) -> Result<(), FfError> {
+        let r = self.span_sizes(keys, emit);
+        // the 16-bit pictures of a mapped source are for the span's length
+        if let Some(v) = &mut self.video {
+            v.rgba.deep = Vec::new();
+            v.span_rgba.iter_mut().for_each(|r| r.deep = Vec::new());
+        }
+        r
+    }
+
+    fn span_sizes(
+        &mut self,
+        keys: &[(Tick, u32, u32)],
+        emit: &mut dyn FnMut(Tick, (u32, u32), RgbaFrame),
+    ) -> Result<(), FfError> {
         let api = self.api;
         let v = self.video.as_mut().ok_or(FfError::OutOfRange)?;
         if keys.is_empty() {
@@ -1053,18 +1157,40 @@ impl Source {
         file_key: u64,
     ) -> Result<Source, FfError> {
         let mut s = Self::open_with_index(api, path, prebuilt)?;
-        s.use_device(path, file_key)?;
+        s.use_device(path, file_key, file_key)?;
         Ok(s)
     }
 
-    pub fn use_device(&mut self, path: &str, file_key: u64) -> Result<(), FfError> {
+    pub fn use_device(&mut self, path: &str, file_key: u64, proof_key: u64) -> Result<(), FfError> {
         let still = self.probe.still;
         if let Some(v) = &mut self.video
             && !still
         {
-            self.proof = v.use_hw(self.api, path, file_key)?;
+            self.proof = v.use_hw(self.api, path, file_key, proof_key)?;
         }
         Ok(())
+    }
+
+    /// [`crate::Source::rest`].
+    pub fn rest(&mut self) {
+        if let Some(v) = &mut self.video {
+            v.rest(self.api);
+        }
+    }
+
+    /// [`crate::Source::coding`].
+    pub fn coding(&self) -> Option<u64> {
+        let v = self.video.as_ref()?;
+        let p = unsafe { &*(**(*v.fmt).streams.add(v.stream_index as usize)).codecpar };
+        let n = p.extradata_size.max(0) as usize;
+        if p.extradata.is_null() || n == 0 {
+            return None;
+        }
+        let head = format!("{} {} {} {}", p.codec_id as u32, p.width, p.height, p.format);
+        let extra = unsafe { core::slice::from_raw_parts(p.extradata, n) };
+        // FNV-1a
+        let fnv = |h: u64, b: &u8| (h ^ *b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        Some(head.as_bytes().iter().chain(extra).fold(0xcbf2_9ce4_8422_2325, fnv).max(1))
     }
 
     pub fn threads(&self) -> String {
@@ -1338,6 +1464,8 @@ impl VideoPath {
             start_time,
             codec_id,
             last_pts: None,
+            sought: None,
+            claim: false,
             held: core::ptr::null_mut(),
             held_pts: i64::MIN,
             pending: core::ptr::null_mut(),
@@ -1357,21 +1485,27 @@ impl VideoPath {
         })
     }
 
-    /// The peak of a PQ stream, from its first picture (hdr-sources-to-sdr D2). A decoder of its own: the
-    /// reading one starts where it always did. A file whose first picture does not decode has the default.
-    fn first_peak(api: &Api, path: &CString, stream_index: c_int, still: bool) -> (u32, PeakFrom) {
-        let default = (colour::PEAK_DEFAULT, PeakFrom::Default);
-        let Ok(mut v) = VideoPath::open(api, path, stream_index, still) else { return default };
-        let peak = match v.decode_next_frame_inner(api) {
-            Ok(Some(mut f)) => {
+    /// The peak of a PQ stream, from its first picture, else its container's word (hdr-sources-to-sdr D2). A decoder
+    /// of its own on one thread, flushed after one key packet (frame threads would want as many packets as they
+    /// are): the reading one starts where it always did.
+    fn first_peak(api: &Api, path: &CString, stream_index: c_int) -> (u32, PeakFrom) {
+        let mut fmt: *mut ffi::AVFormatContext = core::ptr::null_mut();
+        let opened = unsafe { (api.avformat_open_input)(&mut fmt, path.as_ptr(), core::ptr::null(), core::ptr::null_mut()) };
+        if opened < 0 {
+            return (colour::PEAK_DEFAULT, PeakFrom::Default);
+        }
+        unsafe { (api.avformat_find_stream_info)(fmt, core::ptr::null_mut()) };
+        let mut said = None;
+        if let Ok(stream) = resolve_stream_index(api, fmt, stream_index, ffi::AVMEDIA_TYPE_VIDEO, "video") {
+            said = first_picture(api, fmt, stream).and_then(|mut f| {
                 let p = stated_peak(api, f);
                 unsafe { (api.av_frame_free)(&mut f) };
                 p
-            }
-            _ => default,
-        };
-        v.free(api);
-        peak
+            });
+            said = said.or_else(|| stream_peak(unsafe { &**(*fmt).streams.add(stream as usize) }));
+        }
+        unsafe { (api.avformat_close_input)(&mut fmt) };
+        said.unwrap_or((colour::PEAK_DEFAULT, PeakFrom::Default))
     }
 
     fn free(&mut self, api: &Api) {
@@ -1447,8 +1581,10 @@ impl VideoPath {
     /// Decode on this platform's device from now on, where it may (device-decode-sources D2, D4): the decoder is
     /// opened again with it; otherwise the processor goes on, and `decode` says why. The verdict made now
     /// of the file, `None` — one stood already or none was asked.
-    fn use_hw(&mut self, api: &Api, path: &str, file_key: u64) -> Result<Option<(String, crate::Verdict)>, FfError> {
+    fn use_hw(&mut self, api: &Api, path: &str, file_key: u64, proof_key: u64) -> Result<Option<(String, crate::Verdict)>, FfError> {
         self.file_key = file_key;
+        self.claim = crate::opening_settings().claim;
+        let (flavour, stream) = (self.flavour(), self.stream_index);
         let mut no = |why: String| self.decode = crate::VideoDecode::Software(why);
         if !crate::opening_settings().device {
             no(match crate::decode_device_env() {
@@ -1469,39 +1605,87 @@ impl VideoPath {
                 return Ok(None);
             }
         };
-        let (verdict, made) = match crate::proof_of(file_key, &h.name) {
+        let (verdict, made) = match crate::proof_of(file_key, &h.name).or_else(|| crate::proof_of(proof_key, &h.name)) {
             Some(v) => (v, None),
             None => {
-                let v = prove(api, path, self.stream_index, self.codec_id, &h);
+                // a driver that faults in the decode meets a throwaway process first
+                let tried = match crate::decode_flavour(&format!("{} {flavour}", h.name), h.node.as_deref(), path, stream) {
+                    Ok(t) => t,
+                    Err(why) => {
+                        no(format!("{}: {why}", h.name));
+                        return Ok(None);
+                    }
+                };
+                let v = prove(api, path, stream, self.codec_id, &h);
+                drop(tried);
                 (v.clone(), Some((h.name.clone(), v)))
             }
         };
         match verdict {
             Ok(p) => {
                 h.proof = Some(p);
-                self.take_device(api, h)?;
+                self.take_device(api, h);
             }
             Err(why) => no(format!("{}: {why}", h.name)),
         }
         Ok(made)
     }
 
-    /// Open the decoder on a device the file is proven on, if its surfaces find room.
-    fn take_device(&mut self, api: &Api, mut h: HwDecode) -> Result<(), FfError> {
-        match crate::Surfaces::reserve(h.proof.map_or(0, |p| p.pool)) {
+    /// Open the decoder on a device the file is proven on, if its surfaces find room. What fails here leaves the
+    /// processor's decoder, which is open, as it is.
+    fn take_device(&mut self, api: &Api, mut h: HwDecode) {
+        match crate::Surfaces::reserve(h.proof.map_or(0, |p| p.pool), self.claim) {
             Ok(s) => h.surfaces = Some(s),
             Err(why) => {
                 self.decode = crate::VideoDecode::Software(why);
                 self.no_room = Some(h);
-                return Ok(());
+                return;
             }
         }
-        let dec = Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, Some(&h))?;
+        match Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, Some(&h)) {
+            Ok(dec) => {
+                unsafe { (api.avcodec_free_context)(&mut self.dec) };
+                self.dec = dec;
+                self.decode = crate::VideoDecode::Hardware(h.name.clone());
+                self.hw = Some(h);
+            }
+            Err(e) => {
+                self.hw = Some(h);
+                self.leave_device(e.to_string());
+            }
+        }
+    }
+
+    /// The device is done with this file, in words, for every decoder of the process; its decoder is the caller's to
+    /// replace.
+    fn leave_device(&mut self, why: String) -> Option<HwDecode> {
+        let h = self.hw.take()?;
+        self.decode = crate::VideoDecode::Software(format!("{}: {why}", h.name));
+        crate::remember_proof(self.file_key, &h.name, Err(why));
+        Some(h)
+    }
+
+    /// Give the device's surfaces back (device-decode-sources D4): another decoder found no room and this one has
+    /// not read for a while. The next read seeks and asks for them again.
+    fn rest(&mut self, api: &Api) {
+        if self.hw.is_none() {
+            return;
+        }
+        let Ok(dec) = Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, None) else { return };
         unsafe { (api.avcodec_free_context)(&mut self.dec) };
         self.dec = dec;
-        self.decode = crate::VideoDecode::Hardware(h.name.clone());
-        self.hw = Some(h);
-        Ok(())
+        let Some(mut h) = self.hw.take() else { return };
+        h.surfaces = None;
+        self.no_room = Some(h);
+        self.decode = crate::VideoDecode::Software("its surfaces were given back".into());
+        self.last_pts = None;
+        self.drop_cached_frames(api);
+    }
+
+    /// What a driver may take in its own way: the codec, its profile, its samples, its scan.
+    fn flavour(&self) -> String {
+        let p = unsafe { &*(**(*self.fmt).streams.add(self.stream_index as usize)).codecpar };
+        format!("codec {} profile {} format {} field {}", self.codec_id as u32, p.profile, p.format, p.field_order as i64)
     }
 
     /// The device's picture as the processor's decoder would have made it (D1). `Err` — the device is done
@@ -1524,17 +1708,20 @@ impl VideoPath {
     /// The device is done with this file (D6): the decoder goes on on the processor from the picture after
     /// the last one it gave, and no decoder of the process takes the device for the file again.
     fn to_processor(&mut self, api: &Api, why: String) -> Result<(), FfError> {
-        let Some(h) = self.hw.take() else { return Ok(()) };
-        self.decode = crate::VideoDecode::Software(format!("{}: {why}", h.name));
-        crate::remember_proof(self.file_key, &h.name, Err(why));
-        let to = self.last_pts.unwrap_or(self.start_time);
+        if self.hw.is_none() {
+            return Ok(());
+        }
+        // the device goes once its decoder is gone
+        let h = self.leave_device(why);
+        let to = self.last_pts.or(self.sought).unwrap_or(self.start_time);
         let r = unsafe { (api.av_seek_frame)(self.fmt, self.stream_index, to, AVSEEK_FLAG_BACKWARD) };
         if r < 0 {
             return Err(averr(api, "video seek", r));
         }
+        let dec = Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, None)?;
         unsafe { (api.avcodec_free_context)(&mut self.dec) };
+        self.dec = dec;
         drop(h);
-        self.dec = Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, None)?;
         self.eof = false;
         self.backward_reopens += 1;
         crate::iostats::VIDEO_REOPENS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
@@ -1555,14 +1742,21 @@ impl VideoPath {
         if r < 0 {
             return Err(averr(api, "video seek", r));
         }
+        self.sought = Some(target_ts);
+        let on = self.hw.as_ref().map(|h| Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, Some(h)));
+        let dec = match on {
+            Some(Ok(dec)) => dec,
+            Some(Err(e)) => {
+                self.leave_device(e.to_string());
+                Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, None)?
+            }
+            None => Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, None)?,
+        };
         unsafe { (api.avcodec_free_context)(&mut self.dec) };
+        self.dec = dec;
         // a device whose surfaces found no room is asked again (device-decode-sources D4)
         if let Some(h) = self.no_room.take() {
-            self.dec = Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, None)?;
-            self.take_device(api, h)?;
-        } else {
-            self.dec =
-                Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, self.hw.as_ref())?;
+            self.take_device(api, h);
         }
         self.last_pts = None;
         self.drop_cached_frames(api);
@@ -1923,6 +2117,7 @@ impl Rgba {
             stream_colour,
             peak,
             deep: Vec::new(),
+            map: None,
             sws_spare: Vec::new(),
         }
     }
@@ -2039,12 +2234,20 @@ impl Rgba {
             let from = match kind {
                 Some(Kind::Rgb) => crate::hdr::From::Rgb,
                 _ => {
-                    let c = picture_colour(f, tags);
+                    let c = picture_colour(f, tags.of_path(path));
                     crate::hdr::From::Yuv(crate::hdr::Yuv::of(c.matrix, c.full_range, depth))
                 }
             };
             sws_to_deep(api, self.sws, f, planes, dst_w as usize, dst_h as usize, &mut self.deep)?;
-            crate::hdr::Map::of(path).picture(from, depth, &self.deep, planes, dst_w as usize, dst_h as usize)
+            let map = match &self.map {
+                Some((p, m)) if *p == path => m.clone(),
+                _ => {
+                    let m = crate::hdr::Map::of(path);
+                    self.map = Some((path, m.clone()));
+                    m
+                }
+            };
+            map.picture(from, depth, &self.deep, planes, dst_w as usize, dst_h as usize)
         };
         {
             use core::sync::atomic::Ordering::Relaxed;

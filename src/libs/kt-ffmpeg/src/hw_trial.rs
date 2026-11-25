@@ -67,6 +67,7 @@ pub fn serve_with(host: Option<Host>) {
     let answer = match args.get(1).map(String::as_str) {
         Some("device") => args.get(2).ok_or("no device".to_string()).and_then(|p| trial_device(p)),
         Some("encoder") => trial_encoder(&args[2..]),
+        Some("decode") => trial_decode(&args[2..]),
         Some("surface") => host.ok_or("no surface trial".to_string()).and_then(|h| trial_surface(&args[2..], h)),
         _ => Err("unknown trial".to_string()),
     };
@@ -82,6 +83,12 @@ fn trial_device(path: &str) -> Result<String, String> {
         Some(r) => r,
         None => Err("FFmpeg is not loaded".into()),
     }
+}
+
+/// `<path> <stream>`, on the device the environment names: what the proof says is the asker's to find again.
+fn trial_decode(args: &[String]) -> Result<String, String> {
+    let [path, stream] = args else { return Err("bad trial arguments".into()) };
+    crate::prove_file(path, stream.parse().map_err(|_| "bad stream")?).or_else(|_| Ok(String::new()))
 }
 
 /// `<card> <name> <width> <height> <fps as num/den> <quality> <bitrate, 0 = none>`
@@ -176,7 +183,17 @@ pub fn ask_device(path: &str) -> Verdict {
     ask(&["device".to_string(), path.to_string()], DEVICE_TIMEOUT)
 }
 
+/// Ask whether a file's video stream decodes on `node` without ending the process that does it.
+pub(crate) fn ask_decode(node: &str, path: &str, stream: i32) -> Verdict {
+    let args = ["decode".to_string(), path.to_string(), stream.to_string()];
+    ask_with(&args, DEVICE_TIMEOUT, &[("KINETREN_VAAPI_DEVICE", node)])
+}
+
 fn ask(args: &[String], timeout: Duration) -> Verdict {
+    ask_with(args, timeout, &[])
+}
+
+fn ask_with(args: &[String], timeout: Duration, env: &[(&str, &str)]) -> Verdict {
     if !HOSTED.load(Ordering::Relaxed)
         || IN_TRIAL.load(Ordering::Relaxed)
         || crate::search::Os::NATIVE != crate::search::Os::Linux
@@ -194,6 +211,7 @@ fn ask(args: &[String], timeout: Duration) -> Verdict {
     };
     let mut command = Command::new(exe);
     command.arg(TRIAL_ARG).args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    command.envs(env.iter().copied());
     // the same FFmpeg: the folder chosen in the app is not in the environment
     if let Some(dir) = crate::user_ffmpeg_dir() {
         command.env("KINETREN_FFMPEG_DIR", dir);

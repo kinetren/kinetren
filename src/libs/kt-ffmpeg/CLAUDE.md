@@ -83,7 +83,9 @@ with libav*"), `export` (the encoder cascade).
   processor's decoder gives for this stream, and no key names the decoder. **A new device format gets its exact layout or
   stays on the processor.** A file is proven by its first keyframe on both (`prove`), once per (identity, device);
   a fault mid-stream (`to_processor`) goes on on the processor from the picture after the last given and refuses the file
-  for the process. One device per process (`DECODE_DEVICES`, its reference never released), surfaces reserved per decoder
+  for the process. The first file of a flavour is proven in a throwaway process (`decode_flavour`; on Windows a mark on the disk,
+  `set_decode_mark`), and nothing a device refuses is a `?` of the read. A render's surfaces have their own bound (`DecodeSettings.claim`);
+  `Source::rest` gives a preview's back. t3620–t3628. One device per process (`DECODE_DEVICES`, its reference never released), surfaces reserved per decoder
   (`Surfaces::reserve`), AV1 through FFmpeg's own decoder (`NameApi`: libdav1d is first by id). t3301–t3304, t3306.
 - **A decoder on the device is asked for, never assumed** (hw-segment-decode): `Source::open_hw`
   opens the video decoder with VAAPI / D3D11VA and a `get_format` that takes the device's format

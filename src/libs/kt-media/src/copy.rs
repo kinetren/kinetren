@@ -44,6 +44,12 @@ pub struct CopyFacts {
     pub mapped: bool,
 }
 
+/// The version of the map a copy's pictures went through.
+#[cfg(feature = "ffmpeg")]
+const HDR_MAP: u32 = kt_ffmpeg::hdr::HDR_MAP_VERSION;
+#[cfg(not(feature = "ffmpeg"))]
+const HDR_MAP: u32 = 1;
+
 /// Larger than this, a long-GOP file is heavy without being measured.
 const HEAVY_PIXELS: u64 = 1920 * 1080;
 
@@ -91,7 +97,7 @@ impl CopyFacts {
             .flatten()
             .filter_map(|e| {
                 let n = e.file_name().to_string_lossy().into_owned();
-                let (w, h) = n.strip_prefix("copy-")?.strip_suffix(self.ext())?.split_once('x')?;
+                let (w, h) = n.strip_prefix("copy-")?.strip_suffix(&self.ext())?.split_once('x')?;
                 Some((w.parse().ok()?, h.parse().ok()?))
             })
             .collect();
@@ -104,8 +110,8 @@ impl CopyFacts {
         format!("media/{}/copy-{w}x{h}{}", self.id, self.ext())
     }
 
-    fn ext(&self) -> &'static str {
-        if self.mapped { ".m1.mov" } else { ".mov" }
+    fn ext(&self) -> String {
+        if self.mapped { format!(".m{HDR_MAP}.mov") } else { ".mov".into() }
     }
 }
 
@@ -224,6 +230,11 @@ impl MediaSource for CopySource {
 
     fn colour(&self) -> Option<crate::ColourFacts> {
         self.original.colour()
+    }
+
+    fn rest(&mut self) {
+        self.original.rest();
+        self.copy.rest();
     }
 
     fn read_audio_burst(&mut self, idx: i64) -> Result<AudioBurst, MediaError> {

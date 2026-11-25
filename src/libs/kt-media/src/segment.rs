@@ -279,7 +279,7 @@ pub mod ffmpeg {
         fn reader(&self, path: &Path, fps: u32) -> Result<Box<dyn SegmentReader>, String> {
             // the owner's rule (row 775): the segments decode on the machine's device, the processor
             // only where none opens — the encoder that wrote them was a device's too
-            let src = crate::ffmpeg::FfmpegSource::open_hw(&path.to_string_lossy()).map_err(|e| format!("{e:?}"))?;
+            let src = crate::ffmpeg::FfmpegSource::open_segment(&path.to_string_lossy()).map_err(|e| format!("{e:?}"))?;
             Ok(Box::new(Reader { src, step: kt_time::TICK_HZ / fps.max(1) as i64 }))
         }
     }

@@ -842,6 +842,7 @@ fn t3800_the_transfer_and_the_peak_are_read() {
         ("hdr_pq_disp.mp4", 16, 9, Some((4000, PeakFrom::Mastering))),
         ("hdr_pq.mp4", 16, 9, Some((1000, PeakFrom::Default))),
         ("hdr_pq_late.mp4", 16, 9, Some((1000, PeakFrom::Default))),
+        ("hdr_pq_box.mp4", 16, 9, Some((4000, PeakFrom::MaxCll))),
         ("hdr_hlg.mp4", 18, 9, None),
         ("hdr_bt2020.mp4", 14, 9, None),
         ("hdr_p3.mp4", 1, 12, None),

@@ -5442,6 +5442,10 @@ impl KtApp {
     /// now on follow it, and the player's are opened anew. No frame changes.
     pub(crate) fn decode_choice_changed(&mut self) {
         kt_ffmpeg::set_decode_device(self.start.store.start.decode_on_card);
+        // (the environment's word is the last)
+        if kt_ffmpeg::decode_device_env().is_some() {
+            return;
+        }
         let base = self.project_path.as_deref().and_then(|p| p.parent().map(|b| b.to_path_buf()));
         let db = self.cache_folder();
         let files: Vec<(MediaId, String)> = self
@@ -11994,7 +11998,10 @@ pub fn run() -> eframe::Result {
             // decision. The between-projects records live in the user store; the former single
             // `last_project` seeds the recent list once.
             let last = cc.storage.and_then(|s| s.get_string("last_project"));
-            // before the first source opens (device-decode-sources D11)
+            // before the first source opens (device-decode-sources D2, D11)
+            let mark = crate::journal::data_dir().join("decode-on-card");
+            let card_ended_it = card_ended_the_last_run(&mut store, &mark);
+            kt_ffmpeg::set_decode_mark(Some(mark));
             kt_ffmpeg::set_decode_device(store.start.decode_on_card);
             let plan = crate::welcome::plan_start(
                 &mut store,
@@ -12037,6 +12044,9 @@ pub fn run() -> eframe::Result {
                     app.warn(crate::tf!(k::msg::PREV_SESSION_CRASHED, r.path.display()));
                 }
             }
+            if card_ended_it {
+                app.warn(tr(k::msg::CARD_DECODE_OFF));
+            }
             // without FFmpeg the FFmpeg window opens once, with one notice (windows-build)
             app.ffmpeg_startup_check();
             // no per-user directory: the data lives in temp and may vanish (windows-build)
@@ -12063,6 +12073,18 @@ pub fn run() -> eframe::Result {
     // a window that never opened says why in the journal, and nothing else flushes it
     crate::journal::flush(std::time::Duration::from_secs(1));
     ran
+}
+
+/// The last run ended while a first file of its kind was tried on the card (device-decode-sources D2): the choice
+/// is turned off, or every start would end there.
+pub(crate) fn card_ended_the_last_run(store: &mut crate::user_store::StartStore, marks: &std::path::Path) -> bool {
+    let tried = kt_ffmpeg::take_decode_marks(marks);
+    if tried.is_empty() {
+        return false;
+    }
+    crate::journal::log("FFMPEG", &format!("the last run ended while it tried the card: {}", tried.join(", ")));
+    store.refuse_card();
+    true
 }
 
 impl KtApp {
