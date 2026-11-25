@@ -904,7 +904,7 @@ impl Muxer {
     }
 
     /// `finish`, and the encoded video bytes in the end (the trial asks whether any came out).
-    pub(crate) fn finish_counted(self) -> Result<u64, FfError> {
+    pub fn finish_counted(self) -> Result<u64, FfError> {
         match self {
             Muxer::V6(m) => m.finish_counted(),
             Muxer::V7(m) => m.finish_counted(),
@@ -1337,6 +1337,16 @@ impl SurfacePool {
             SurfacePool::V8(p) => p.acquire()?.map(Surface::V8),
             SurfacePool::V9(p) => p.acquire()?.map(Surface::V9),
         })
+    }
+
+    /// Nothing more is handed out (a render that goes on by upload).
+    pub fn forget(&self) {
+        match self {
+            SurfacePool::V6(p) => p.forget(),
+            SurfacePool::V7(p) => p.forget(),
+            SurfacePool::V8(p) => p.forget(),
+            SurfacePool::V9(p) => p.forget(),
+        }
     }
 
     /// What the driver exports of it, with file descriptors of the caller's own; `Err` — in words.

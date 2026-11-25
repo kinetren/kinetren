@@ -81,6 +81,9 @@ impl SurfacePool {
         }
         unsafe {
             let mut f = (self.api.av_frame_alloc)();
+            if f.is_null() {
+                return Err(FfError::Av("no memory for a surface's frame".into()));
+            }
             let r = (self.hw.av_hwframe_get_buffer)(self.frames, f, 0);
             if r == AVERROR_ENOMEM {
                 (self.api.av_frame_free)(&mut f);
@@ -90,14 +93,30 @@ impl SurfacePool {
                 (self.api.av_frame_free)(&mut f);
                 return Err(averr(self.api, "getting a VAAPI surface", r));
             }
-            out.push((self.hw.av_buffer_ref)((*f).buf[0]));
+            let ours = (self.hw.av_buffer_ref)((*f).buf[0]);
+            if ours.is_null() {
+                (self.api.av_frame_free)(&mut f);
+                return Err(FfError::Av("no memory for a surface's reference".into()));
+            }
+            out.push(ours);
             Ok(Some(Surface { api: self.api, frame: f }))
+        }
+    }
+
+    /// Nothing more is handed out: what the encoder lets go of returns to the pool by itself, where an upload
+    /// takes its surface from too.
+    pub fn forget(&self) {
+        for mut b in std::mem::take(&mut *self.out.lock().unwrap_or_else(|e| e.into_inner())) {
+            unsafe { (self.hw.av_buffer_unref)(&mut b) };
         }
     }
 
     pub fn describe(&self, s: &Surface) -> Result<crate::surface::DmaBuf, String> {
         unsafe {
             let mut m = (self.api.av_frame_alloc)();
+            if m.is_null() {
+                return Err("no memory for the surface's description".into());
+            }
             (*m).format = ffi::AV_PIX_FMT_DRM_PRIME;
             let r = (self.map.av_hwframe_map)(m, s.frame, (ffi::AV_HWFRAME_MAP_WRITE | ffi::AV_HWFRAME_MAP_DIRECT) as c_int);
             if r < 0 {

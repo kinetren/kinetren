@@ -2182,7 +2182,14 @@ impl VideoGpuExec for GpuFxEngine {
         self.yield_to_display();
         let _hold = crate::holds::within(self.role(), "submit");
         let _gate = self.compiled.gl_gate();
-        self.locked().guarded(|g| g.submit_as(plan, Out::Surface(layout, &s)))
+        let mut g = self.locked();
+        let before = g.in_flight.len();
+        let r = g.guarded(|g| g.submit_as(plan, Out::Surface(layout, &s)));
+        // refused after it was put in the ring: nobody will collect it
+        if r.is_err() {
+            g.in_flight.truncate(before);
+        }
+        r
     }
 
     fn takes_surfaces(&self) -> Result<(), String> {
@@ -2500,7 +2507,7 @@ impl Inner {
         meta: crate::pass_time::FrameMeta,
         (mark, upload_before): (Instant, (u64, u64)),
     ) -> Result<u64, GpuExecError> {
-        let around = crate::surface::barriers(&self.device, s).map_err(GpuExecError::Validation)?;
+        let around = crate::surface::barriers(&self.device, s).map_err(|_| GpuExecError::Unsupported("the surface's barriers are not recorded"))?;
         self.plane_passes(&mut enc, &result.view, l, s);
         self.timer.end(&mut enc, Role::Export, meta);
         kt_time::work::bump(kt_time::work::Work::DeviceSubmit);

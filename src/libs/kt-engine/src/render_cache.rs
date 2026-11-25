@@ -1262,7 +1262,8 @@ fn leave(seg: Option<OpenSeg>) {
     let Some(s) = seg else { return };
     let (n, first) = (s.moments.len() as u64, s.moments.first().map_or(0, |m| m.0));
     trace::ev(Ev::RenderCache).aux(rc::ABANDON).a(first as u64).b(rc::why::CLOSED).c(n).lasted(s.build.cost).emit();
-    std::mem::forget(s.way);
+    // the imports and the pool's reference call neither; what the encoder still writes is the build's
+    drop(s.way);
     std::mem::forget(s.build);
 }
 
@@ -1270,7 +1271,7 @@ fn leave(seg: Option<OpenSeg>) {
 fn open_seg(
     store: &Arc<DiskStore>,
     (w, h): (u32, u32),
-    step: i64,
+    (t, step): (i64, i64),
     state: StateKey,
     exec: Option<&Arc<dyn crate::video_plan::VideoGpuExec>>,
 ) -> Result<OpenSeg, PutError> {
@@ -1278,7 +1279,7 @@ fn open_seg(
     let engines: Vec<_> = exec.into_iter().collect();
     let (build, way) = crate::surface::open(&engines, crate::surface::Ask::Once, || store.begin(w, h, fps));
     let way = way.ok().zip(exec.cloned());
-    Ok(OpenSeg { way, build: build?, moments: Vec::new(), next: 0, state, store: store.clone() })
+    Ok(OpenSeg { way, build: build?, moments: Vec::new(), next: t, state, store: store.clone() })
 }
 
 /// The player's `render-cache` thread (D4): parks with no clock while there is nothing to do; at rest,
@@ -1453,8 +1454,10 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             if seg.as_ref().is_some_and(|s| s.way.as_ref().is_some_and(|(_, e)| !Arc::ptr_eq(e, exec))) {
                 commit(&rc, &mut seg);
             }
-            if seg.is_none() {
-                seg = open_seg(&store, (q.width, q.height), step, sk, Some(exec)).ok();
+            // not for a moment nobody measured heavy: it may be light, and an encoder is not opened for it
+            let heavy = costs.get(&t).is_some_and(|ns| *ns >= rc.heavy(step));
+            if seg.is_none() && heavy {
+                seg = open_seg(&store, (q.width, q.height), (t, step), sk, Some(exec)).ok();
             }
         }
         let way = seg.as_ref().and_then(|s| s.way.as_ref()).map(|(w, _)| w);
@@ -1467,7 +1470,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                     commit(&rc, &mut seg);
                 }
                 if seg.is_none() {
-                    match open_seg(&store, (w, h), step, sk, None) {
+                    match open_seg(&store, (w, h), (t, step), sk, exec.as_ref().filter(|_| surfaces)) {
                         Ok(open) => seg = Some(open),
                         Err(PutError::NoEncoder(why)) => {
                             // the owner's rule: no processor codec — the tier writes nothing here

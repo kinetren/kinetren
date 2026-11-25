@@ -60,6 +60,8 @@ def main(out):
         # the status bar's frames against their bound and the program's memory, each with its hint;
         # Diagnostics names the whole process under the caches' line ----------------------------
         app.expect(app.has_probe("diag.memory"), "Diagnostics names the program's memory, the caches and the rest")
+        app.expect(app.has_probe("diag.decoding"), "Diagnostics says what decodes the open files")
+        app.hover_probe("diag.decoding", "what decodes the open files")
         app.expect(app.has_probe("status.frames") and app.has_probe("status.memory"),
                    "the status bar shows the frames against their bound and the program's memory")
         before = app.geom().get("status", "")

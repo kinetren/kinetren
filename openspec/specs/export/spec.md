@@ -1497,9 +1497,24 @@ of a layout the device does not support is undefined behaviour, not an error (ex
 - **TEST** t4129 (`src/libs/kt-engine/tests/export_options.rs`)
 
 #### Scenario: A driver that faults in the export of a surface ends the throwaway process only
-- **WHEN** kt-cli exports with the fake driver aborting in `vaExportSurfaceHandle`, and then refusing it
-- **THEN** both renders complete by upload, and the log names the fault and the refusal
+- **WHEN** kt-cli exports with the fake driver aborting in `vaExportSurfaceHandle`, refusing it, aborting in the encode of an exported surface, and moving a surface when it encodes
+- **THEN** every render completes by upload, and the log names the fault, the refusal and the move
 - **TEST** t4130 (`src/apps/kt-cli/tests/cli.rs`)
+
+#### Scenario: The uploads after a failure find their surfaces
+- **WHEN** an acquire fails midway while the encoder keeps its last frames, in a pool with no surface to spare
+- **THEN** nothing handed out before stays out of the pool, and the export ends whole by upload
+- **TEST** t3616 (`src/libs/kt-engine/tests/export_options.rs`)
+
+#### Scenario: A surface the driver moved is not drawn into
+- **WHEN** the driver gives each exported surface another memory at its first encode
+- **THEN** a surface is looked at again before its second frame, the way is left there with the reason, and the file is the upload path's; a throwaway process, which encodes surfaces too, finds it before the first frame (t4130)
+- **TEST** t3617 (`src/libs/kt-engine/tests/export_options.rs`)
+
+#### Scenario: A refused surface leaves the way, not the render
+- **WHEN** the device refuses the twelfth frame's surface, by its own words or a validation error, with frames in flight before it
+- **THEN** it and the rest go by upload, in order, the log says from which frame and why, and the file is whole
+- **TEST** t3618 (`src/libs/kt-engine/tests/export_options.rs`)
 
 #### Scenario: A failure midway
 - **WHEN** the tenth acquire of a surface fails

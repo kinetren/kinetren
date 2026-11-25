@@ -9,15 +9,15 @@
 
 use kt_engine::surface::DmaBuf;
 
-/// A surface imported for the encoder's life; dropped after the device is done with it.
+/// A surface imported for the encoder's life.
 pub struct Surface {
     pub(crate) y: wgpu::TextureView,
     pub(crate) uv: wgpu::TextureView,
     pub(crate) tex: [wgpu::Texture; 2],
     pub(crate) w: u32,
     pub(crate) h: u32,
-    /// The device, of a surface whose memory is the encoder's.
-    foreign: Option<wgpu::Device>,
+    /// Its memory is the encoder's.
+    foreign: bool,
     /// The encoder's memory written by the processor instead (a test's import).
     copy: Option<DmaBuf>,
 }
@@ -27,11 +27,10 @@ pub(crate) static ALIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::Ato
 
 impl Drop for Surface {
     fn drop(&mut self) {
+        // no wait: whoever submitted a frame into it waited for that submission before it went on, wgpu
+        // destroys a texture after its last one, and the memory is the kernel's to count. A wait here stood for
+        // everything on the window's own device (the prerender draws there), under the lock a present wants
         ALIVE.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
-        // the memory is another's: nothing of ours may still write it
-        if let Some(d) = &self.foreign {
-            let _ = d.poll(wgpu::PollType::wait_indefinitely());
-        }
     }
 }
 
@@ -78,11 +77,6 @@ fn device_on(pci: &str) -> Result<crate::GpuContext, String> {
         return crate::GpuContext::new_headless().map_err(|e| e.to_string());
     }
     crate::GpuContext::new_headless_on(pci).map_err(|e| e.to_string())
-}
-
-/// The trial of a throwaway process (D6): what the export does with its first surface, on the same card.
-pub fn trial(pool: &dyn kt_engine::surface::Surfaces, layout: &kt_engine::yuv::YuvLayout, card: &str) -> Result<(), String> {
-    kt_engine::surface::prove(&Bare::on(device_on(card)?), pool, layout).map(drop)
 }
 
 /// The surface half of an engine: a throwaway process compiles the two pipelines it draws with, not an
@@ -196,9 +190,30 @@ pub(crate) fn draw(
     rp.draw(0..3, 0..1);
 }
 
-/// The trial as a binary hosts it (`hw_trial::serve_with`).
-pub fn hosted(pool: kt_media::muxer::SurfacePool, muxer: &kt_media::muxer::Muxer, card: &str) -> Result<(), String> {
-    trial(&pool, &kt_engine::export::mux_layout(muxer), card)
+/// The trial as a binary hosts it (`hw_trial::serve_with`): what the export does with surfaces, whole, on the
+/// same card.
+pub fn hosted(pool: kt_media::muxer::SurfacePool, muxer: kt_media::muxer::Muxer, card: &str) -> Result<(), String> {
+    use kt_engine::export::ExportSink;
+    let layout = kt_engine::export::mux_layout(&muxer);
+    let bare = Bare::on(device_on(card)?);
+    let mux = std::cell::RefCell::new(Some(muxer));
+    let first = |e: String| format!("first frames: {e}");
+    kt_engine::surface::trial(
+        &bare,
+        &pool,
+        &layout,
+        &mut |held| {
+            let mut m = mux.borrow_mut();
+            ExportSink::write_surface(m.as_mut().expect("open until it is finished"), held).map_err(|e| first(e.to_string()))
+        },
+        &mut || {
+            let m = mux.borrow_mut().take().expect("finished once");
+            match m.finish_counted().map_err(|e| first(e.to_string()))? {
+                0 => Err(first("the encoder produced no data".into())),
+                _ => Ok(()),
+            }
+        },
+    )
 }
 
 /// The surface `d` as a target of `device`.
@@ -286,7 +301,7 @@ mod linux {
         drop(hal);
         let tex: [wgpu::Texture; 2] = tex.try_into().expect("two planes");
         let mut s = Surface::of(tex, d.w, d.h);
-        s.foreign = Some(device.clone());
+        s.foreign = true;
         Ok(s)
     }
 
@@ -356,6 +371,8 @@ mod linux {
                     base_array_layer: 0,
                     layer_count: 1,
                 });
+                // the encoder's driver is another's: FOREIGN by the text, an extension wgpu does not enable; the
+                // Mesa drivers VAAPI encodes through treat the two alike (design D3)
                 let draws = vk::AccessFlags::COLOR_ATTACHMENT_READ | vk::AccessFlags::COLOR_ATTACHMENT_WRITE;
                 if acquire {
                     // the whole picture is drawn: what it held is nobody's
@@ -391,7 +408,7 @@ mod linux {
 
 /// What stands before and after a frame drawn into `s`; none for memory of our own.
 pub(crate) fn barriers(device: &wgpu::Device, s: &Surface) -> Result<Option<[wgpu::CommandBuffer; 2]>, String> {
-    if s.foreign.is_none() {
+    if !s.foreign {
         return Ok(None);
     }
     #[cfg(target_os = "linux")]
@@ -414,7 +431,7 @@ impl Surface {
     pub(crate) fn of(tex: [wgpu::Texture; 2], w: u32, h: u32) -> Surface {
         ALIVE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let view = |t: &wgpu::Texture| t.create_view(&Default::default());
-        Surface { y: view(&tex[0]), uv: view(&tex[1]), tex, w, h, foreign: None, copy: None }
+        Surface { y: view(&tex[0]), uv: view(&tex[1]), tex, w, h, foreign: false, copy: None }
     }
 
     /// Two ordinary textures that can be read back: a test's surface, with nobody else on it.

@@ -1204,6 +1204,8 @@ fn t964_cli_names_the_hardware_encoding_devices() {
         c.arg("ffmpeg")
             .env("KT_DRI_DIR", &dri)
             .env_remove("KINETREN_VAAPI_DEVICE")
+            // what is asked is how a driver dies, not how fast a loaded machine says so (t1553 sets its own)
+            .env("KT_HW_TRIAL_TIMEOUT_MS", kt_time::TEST_WAIT.as_millis().to_string())
             .env("KINETREN_DATA_DIR", dir.join("data"));
         if probe {
             c.arg("--probe-encoders");
@@ -1441,6 +1443,9 @@ fn t4130_a_driver_that_faults_in_the_export_of_a_surface_ends_the_trial_only() {
         ("export-abort", "handed to the encoder on the card: 0 of 30; by upload: 30 (the driver crashed in a test process (signal 6))"),
         ("export-refuse", "handed to the encoder on the card: 0 of 30; by upload: 30 (the driver exports no surface (code "),
         ("export-composed", "handed to the encoder on the card: 0 of 30; by upload: 30 (the driver exports 1 layers, 2 planes)"),
+        // the first encode of an exported surface is the driver's call too, and some give it another memory there
+        ("encode-abort", "handed to the encoder on the card: 0 of 30; by upload: 30 (the driver crashed in a test process (signal 6))"),
+        ("encode-replace", "handed to the encoder on the card: 0 of 30; by upload: 30 (the driver moves a surface when it encodes)"),
         ("", "handed to the encoder on the card: 30 of 30"),
     ] {
         let out = fake.out(&format!("surface-{mode}.mp4"));
@@ -1449,8 +1454,6 @@ fn t4130_a_driver_that_faults_in_the_export_of_a_surface_ends_the_trial_only() {
             .command(mode)
             .env("KT_SURFACE_COPY", "1")
             .env("KT_VIDEO_ENGINES", "1")
-            // what is asked is the driver's fault, not how fast the trial is on this machine
-            .env("KT_HW_TRIAL_TIMEOUT_MS", kt_time::TEST_WAIT.as_millis().to_string())
             .args(["export", &fake.project(), &out, "h264_vaapi"])
             .output()
             .unwrap();

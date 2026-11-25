@@ -567,11 +567,13 @@ fn serial_surface(
             run.drew();
             Ok(Some((held, target, complete)))
         }
-        Err(crate::video_plan::GpuExecError::Unsupported(why)) => {
-            run.stop(i, why.to_string());
-            Ok(None)
-        }
-        Err(e) => Err(std::io::Error::other(format!("gpu render: {e:?}"))),
+        Err(e) => match crate::surface::refused(e) {
+            Ok(why) => {
+                run.stop(i, why);
+                Ok(None)
+            }
+            Err(e) => Err(std::io::Error::other(format!("gpu render: {e:?}"))),
+        },
     }
 }
 
