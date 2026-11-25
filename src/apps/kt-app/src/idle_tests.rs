@@ -593,6 +593,64 @@ fn t3221_an_open_branched_graph_costs_nothing_at_rest() {
     assert!(h.state().composites - composites <= 1, "a hover recomposed the preview");
 }
 
+/// t3569 (chroma-key-upgrade D10): the Viewer on a key's Status over a heavy chain (VHS Tape, Camera ISP,
+/// a choked and softened key), the effects window open with the key's form, costs nothing at rest: still, or
+/// with the pointer moving over the badge and the form, it asks for no frame and recomposes nothing.
+/// - **PATH** a heavy event with a Greenscreen → its effects window → Ctrl+Shift+click the key's node →
+///   "Status" → the mouse rests, then moves over the chips and the form → nothing redraws by itself
+#[test]
+fn t3569_a_matte_looked_at_costs_nothing_at_rest() {
+    use crate::node_editor::{ViewMode, Viewer};
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = rest_harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut key = FxInstance::builtin("greenscreen");
+    key.set_param("choke", 3.0);
+    key.set_param("soften", 6.0);
+    let mut c = crate::layout_tests::sample_clip(ClipId(1));
+    c.media = MediaId(1);
+    c.fx = vec![FxInstance::builtin("vhs_tape"), FxInstance::builtin("camera_isp"), key];
+    c.fx_bypass = vec![false; 3];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    for ed in app.fx_editors.iter_mut() {
+        ed.opened_at -= crate::fx_thumbs::DECODE_GUARD * 2;
+        ed.selected.insert(ClipId(1), crate::widgets::ChainSel::Fx(2));
+    }
+    app.set_viewer(Some(Viewer {
+        clip: ClipId(1),
+        keep: vec![0, 1, 2],
+        lead_on: true,
+        name: "Greenscreen".into(),
+        view: ViewMode::Status,
+        views: ViewMode::of(ClipKind::Video, Some(&FxInstance::builtin("greenscreen"))),
+    }));
+    for _ in 0..8 {
+        h.step();
+    }
+    assert!(h.state().viewer.is_some(), "the Viewer is on");
+    let form = crate::widgets::field_probe::rect_of("fx.key.analyze").expect("the key's form is open");
+    let chip = crate::widgets::field_probe::rect_of("preview.viewer.view.status").expect("the badge has its chips");
+    let composites = h.state().composites;
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "the Viewer's status asks for a frame in {:?}", next_repaint(&h));
+    for at in [chip.center(), form.center()] {
+        for i in 0..20 {
+            h.input_mut().events.push(egui::Event::PointerMoved(at + egui::vec2(i as f32 * 2.0, 0.0)));
+            h.step();
+        }
+        for _ in 0..6 {
+            h.step();
+        }
+        assert!(next_repaint(&h) > Duration::from_secs(3600), "after a hover a frame is asked in {:?}", next_repaint(&h));
+    }
+    assert!(h.state().composites - composites <= 1, "a hover recomposed the preview");
+}
+
 /// t3236 (track-device-sound): a video track's window with VHS Tape and Camera ISP and its sound
 /// track — one graph of both chains and the Device sound row — costs nothing at rest: still, or with
 /// the pointer moving over the graph. Its name field holds the focus, and a focused field's caret

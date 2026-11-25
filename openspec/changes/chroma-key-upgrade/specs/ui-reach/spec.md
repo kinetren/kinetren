@@ -25,3 +25,9 @@ Why: F-MSK-004 trick 1 — a key cannot be tuned without seeing its matte; UI ru
 - **THEN** none of them names it; the file is refused naming the slot
 - **PATH** effects window → "+" → search "matte" → no such effect → File → Open a file that holds the stage → an error naming the slot, the open project stays
 - **TEST** t3566 (`src/apps/kt-app/src/reach_tests.rs`)
+
+#### Scenario: A matte looked at costs nothing at rest
+- **WHEN** the Viewer is on the Status of a choked and softened key behind VHS Tape and Camera ISP, paused, its effects window open, and the mouse moves over the chips and the form
+- **THEN** no frame is asked for and nothing is composed again
+- **PATH** a heavy event with a Greenscreen → its effects window → Ctrl+Shift+click the key's node → "Status" → the mouse rests, then moves over the chips and the form → nothing redraws by itself
+- **TEST** t3569 (`src/apps/kt-app/src/idle_tests.rs`)
