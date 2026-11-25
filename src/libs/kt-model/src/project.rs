@@ -1984,15 +1984,7 @@ impl MorphPatch {
             // 99.0 s with keys at 47.0..59.6 s — pan3d became
             // identical (rot_y = rot_z = 0).
             let shift = c.source_in - was;
-            if shift.0 != 0 {
-                for slot in &mut c.fx_auto {
-                    for cur in slot {
-                        for k in &mut cur.keys {
-                            k.t = k.t + shift;
-                        }
-                    }
-                }
-            }
+            shift_curves(c, shift);
         }
         let add = self.chain_for(c.kind);
         if add.is_empty() {
@@ -2657,28 +2649,10 @@ fn shift_curves(s: &mut ClipEvent, shift: Tick) {
     if shift.0 == 0 {
         return;
     }
-    for slot in &mut s.fx_auto {
-        for cur in slot {
-            for k in &mut cur.keys {
-                k.t = k.t + shift;
-            }
-        }
-    }
-    // generator curves live in the same domain (material tick) and
-    // must travel by the same delta — otherwise for a title piece the “typewriter”
-    // starts not where it does for the neighbouring piece
-    for cur in &mut s.gen_auto {
-        for k in &mut cur.keys {
-            k.t = k.t + shift;
-        }
-    }
-    // mask curves (shape-masks) — the same domain, the same delta
-    for m in s.masks.picture.iter_mut().chain(s.masks.slots.iter_mut().flatten()) {
-        for cur in &mut m.auto {
-            for k in &mut cur.keys {
-                k.t = k.t + shift;
-            }
-        }
+    // the slots' and the generator's (for a title piece the "typewriter" would start not where it does
+    // for the neighbouring piece), the Geometry node's and the masks': one domain, one delta
+    for k in s.curves_mut().flat_map(|c| &mut c.keys) {
+        k.t = k.t + shift;
     }
 }
 
@@ -2755,14 +2729,12 @@ pub fn stretch_auto_span(s: &mut ClipEvent, old_anchor: Tick, span_old: i64, spa
     }
     let (a0, a1) = (old_anchor.0, s.source_in.0);
     let k = span_new as f64 / span_old as f64;
-    for slot in &mut s.fx_auto {
-        for cur in slot {
-            for key in &mut cur.keys {
-                let off = (key.t.0 - a0) as f64;
-                key.t = Tick(a1 + (off * k).round() as i64);
-            }
-            cur.keys.sort_by_key(|x| x.t.0);
+    for cur in s.curves_mut() {
+        for key in &mut cur.keys {
+            let off = (key.t.0 - a0) as f64;
+            key.t = Tick(a1 + (off * k).round() as i64);
         }
+        cur.keys.sort_by_key(|x| x.t.0);
     }
 }
 
@@ -4067,6 +4039,19 @@ impl ClipEvent {
             .filter(|(i, f)| !self.fx_bypass.get(*i).copied().unwrap_or(false) && !f.is_inert())
             .map(|(i, _)| self.fx_auto.get(i).cloned().unwrap_or_default())
             .collect()
+    }
+
+    /// Every curve the event carries in its material's time, wherever its owner keeps it: the slots, the
+    /// generator, the leading Geometry node, the masks. A rule for "the event's curves" asks this, never
+    /// the lists by name (found-defects 838: a list forgotten at each place, another one every time).
+    pub fn curves(&self) -> impl Iterator<Item = &ParamCurve> {
+        let masks = self.masks.iter().flat_map(|(_, m)| &m.auto);
+        self.fx_auto.iter().flatten().chain(&self.gen_auto).chain(&self.geometry_auto).chain(masks)
+    }
+
+    pub fn curves_mut(&mut self) -> impl Iterator<Item = &mut ParamCurve> {
+        let masks = self.masks.picture.iter_mut().chain(self.masks.slots.iter_mut().flatten()).flat_map(|m| &mut m.auto);
+        self.fx_auto.iter_mut().flatten().chain(&mut self.gen_auto).chain(&mut self.geometry_auto).chain(masks)
     }
 
     /// The MODEL adds a time kind to the event: at the end of a line, at the end of the trunk of a chain
@@ -7610,6 +7595,31 @@ impl Project {
         for t in self.tracks.iter_mut().chain(self.sequences.iter_mut().flat_map(|q| q.tracks.iter_mut())) {
             crate::fx_graph::canonical(&mut t.fx_in, t.fx.len());
         }
+        // a source of a Geometry curve was neither checked nor resolved until found-defects 838, so a file
+        // can hold one that leads nowhere: the curve plays its keys, as it did
+        let reels = std::iter::once(&mut self.clips).chain(self.sequences.iter_mut().map(|q| &mut q.clips));
+        for clips in reels {
+            let lost = |c: &ClipEvent, cur: &ParamCurve| {
+                check_curve_source(c.id, cur).is_err()
+                    || cur.source.link_path().and_then(crate::links::LinkPath::parse).and_then(|p| p.clip).is_some_and(|id| !clips.iter().any(|x| same_clip(x.id, id)))
+            };
+            let dead: Vec<(usize, Vec<bool>)> = clips
+                .iter()
+                .enumerate()
+                .filter(|(_, c)| !c.geometry_auto.is_empty())
+                .map(|(i, c)| (i, c.geometry_auto.iter().map(|cur| lost(c, cur)).collect()))
+                .collect();
+            for (i, dead) in dead {
+                let mut at = dead.into_iter();
+                clips[i].geometry_auto.retain_mut(|cur| {
+                    if !at.next().unwrap_or(false) {
+                        return true;
+                    }
+                    cur.source = CurveSource::Keys;
+                    !cur.keys.is_empty()
+                });
+            }
+        }
         // track number = row rank (R.56, item 449): fixed on READ, because
         // old files (and foreign imports) know only numbers. The permutation is handed
         // outward — the format reader needs it for its own side maps
@@ -7975,6 +7985,9 @@ impl Project {
             }
             check_fx_auto_on(c.id, &c.fx_auto, keys_may_precede_material(&c.fx))?;
             check_clip_gen(c, self.gen_check_path(c))?;
+            for cur in &c.geometry_auto {
+                check_curve_source(c.id, cur)?;
+            }
             self.validate_overrides(c)?;
             // CHAIN, REVERSE AND WARP on a nested item are legal (R.55, stage 4).
             // Until this round, reverse and stretch were rejected: the sub-mix

@@ -127,8 +127,7 @@ fn curves(list: &mut Vec<ParamCurve>, me: Option<ClipId>, id: ClipId, to: &SlotM
 /// Every curve of an event that can hold a link, read: (curve, the event `self` means).
 fn event_touched(c: &ClipEvent, published: &dyn Fn(crate::MediaId) -> Vec<PublishedParam>, id: ClipId, to: &SlotMap) -> bool {
     let own = Some(c.id);
-    c.fx_auto.iter().flatten().chain(&c.gen_auto).chain(&c.geometry_auto).any(|x| touches(x, own, id, to))
-        || c.masks.iter().any(|(_, m)| m.auto.iter().any(|x| touches(x, own, id, to)))
+    c.curves().any(|x| touches(x, own, id, to))
         || (!c.overrides.is_empty() && {
             let set = published(c.media);
             c.overrides.iter().any(|o| {

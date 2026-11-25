@@ -16086,6 +16086,35 @@ fn t759_transform_form_groups_pairs_sliders_and_reset() {
     );
 }
 
+/// t3260 (found-defects 838): the frame over the picture stands where a formula puts the picture. The
+/// Geometry row's formula was not resolved; now the render resolves it and the frame shows the same.
+#[test]
+fn t3260_the_frame_follows_a_geometry_formula() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    use kt_model::*;
+    let (mut h, clip) = harness_geom_ctl();
+    let (g, pos) = {
+        let c = h.state().model.clip(clip).expect("event");
+        (c.geometry, c.geometry_pos)
+    };
+    let before = body_pos(&h, clip);
+    let mut curve = ParamCurve::constant("pos_x", kt_time::Tick(0), kt_time::Tick(90_000), 0.05, SegShape::Linear);
+    curve.source = CurveSource::Formula { expr: "k * 4".into() };
+    h.state_mut().apply(Command::SetGeometry { id: clip, geometry: g, pos, auto: vec![curve] });
+    h.step();
+    let shown = h.state().geom_effective(clip).expect("effective geometry").pos_x;
+    assert!((shown - 0.2).abs() < 1e-9, "the frame shows the keys under the formula: {shown}");
+    h.step();
+    let after = body_pos(&h, clip);
+    assert!(after.x > before.x + 5.0, "the frame did not move: {before:?} -> {after:?}");
+    let p = h.state().model.project();
+    let door = resolve_derived(&p.clips, 90_000 / p.settings.fps as i64);
+    let c = door.iter().find(|c| c.id == clip).expect("event");
+    assert_eq!(curve_value(&c.geometry_auto[0].keys, c.source_in), 0.2, "what the engine builds from");
+}
+
 /// Test 762b (R.64): a gesture over an ANIMATED parameter sets a key.
 ///
 /// Rule 17 to the letter: the on-screen frame and the FX window field edit the same

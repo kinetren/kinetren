@@ -66,6 +66,8 @@ impl LinkPath {
         let owner = match &self.owner {
             ParamOwner::Generator => "gen".to_string(),
             ParamOwner::ClipAttr => "clip".to_string(),
+            // a follower's name in a refusal; the Geometry node leads nothing yet (`parse`)
+            ParamOwner::Geometry => "geometry".to_string(),
             ParamOwner::FxSlot { slot } => format!("fx{slot}"),
             ParamOwner::Mask { slot: None, mask } => format!("mask{mask}"),
             ParamOwner::Mask { slot: Some(f), mask } => format!("fx{f}.mask{mask}"),
@@ -193,6 +195,9 @@ pub fn check_links(reel: &dyn Reel) -> Result<(), LinkError> {
         for cur in &c.gen_auto {
             collect(c, &ParamOwner::Generator, cur, clips, &mut edges)?;
         }
+        for cur in &c.geometry_auto {
+            collect(c, &ParamOwner::Geometry, cur, clips, &mut edges)?;
+        }
         for (slot, m) in c.masks.iter() {
             for cur in &m.auto {
                 collect(c, &ParamOwner::Mask { slot, mask: m.id }, cur, clips, &mut edges)?;
@@ -318,10 +323,7 @@ pub fn resolve_derived<'a>(
     // what `resolve_curve` would change: a speed curve without a link is left to
     // `rate_profile_keys`, so it alone neither clones the reel nor an event
     let pending = |x: &ParamCurve| x.needs_resolve() && !(x.param == "rate" && x.source.link_path().is_none());
-    let derived = |c: &ClipEvent| {
-        c.fx_auto.iter().flatten().chain(c.gen_auto.iter()).any(pending)
-            || c.masks.iter().any(|(_, m)| m.auto.iter().any(pending))
-    };
+    let derived = |c: &ClipEvent| c.curves().any(pending);
     if !clips.iter().any(derived) {
         return std::borrow::Cow::Borrowed(clips);
     }
@@ -357,9 +359,10 @@ pub fn resolve_derived<'a>(
             let own = out[i].clone();
             let mut fx_auto = std::mem::take(&mut out[i].fx_auto);
             let mut gen_auto = std::mem::take(&mut out[i].gen_auto);
+            let mut geometry_auto = std::mem::take(&mut out[i].geometry_auto);
             let mut masks = std::mem::take(&mut out[i].masks);
             let reel = Leaders { clips: &out, by_id: &by_id, own: (i, &own) };
-            for cur in fx_auto.iter_mut().flatten().chain(gen_auto.iter_mut()) {
+            for cur in fx_auto.iter_mut().flatten().chain(gen_auto.iter_mut()).chain(geometry_auto.iter_mut()) {
                 moved |= resolve_with(&reel, cur, &me, id, frame_step);
             }
             for m in masks.picture.iter_mut().chain(masks.slots.iter_mut().flatten()) {
@@ -369,6 +372,7 @@ pub fn resolve_derived<'a>(
             }
             out[i].fx_auto = fx_auto;
             out[i].gen_auto = gen_auto;
+            out[i].geometry_auto = geometry_auto;
             out[i].masks = masks;
         }
         if !moved {
@@ -391,13 +395,7 @@ struct Leaders<'a> {
 fn leaders_first(clips: &[ClipEvent], by_id: &std::collections::HashMap<ClipId, usize>) -> Vec<usize> {
     let leads = |i: usize| -> Vec<usize> {
         let c = &clips[i];
-        let curves = c
-            .fx_auto
-            .iter()
-            .flatten()
-            .chain(c.gen_auto.iter())
-            .chain(c.masks.iter().flat_map(|(_, m)| m.auto.iter()));
-        curves
+        c.curves()
             .filter_map(|x| x.source.link_path().and_then(LinkPath::parse))
             .filter_map(|p| p.clip.and_then(|id| by_id.get(&id).copied()))
             .filter(|&j| j != i)
@@ -474,6 +472,18 @@ pub fn formula_preview(
     out
 }
 
+/// What a derived curve of `c` gives at ONE material moment, as `resolve_derived` gives it (the frame over
+/// the picture reads the Geometry node per drawn frame). `None` — a keys-only curve, or one whose leader
+/// is derived itself.
+pub fn derived_at(clips: &[ClipEvent], c: &ClipEvent, cur: &ParamCurve, frame_step: i64, at: Tick) -> Option<f64> {
+    if !cur.needs_resolve() {
+        return None;
+    }
+    let mut one = cur.clone();
+    let me = LinkCtx::of(c, frame_step);
+    resolve_span(&mut one, &me, c.id, frame_step, (at.0, at.0), |p| link_leader(clips, p)).then(|| one.keys[0].v)
+}
+
 /// Resolve ONE curve in the GIVEN material (R.67): overrides of a reel instance are
 /// resolved in the reel's domain before the conversion to the target's time
 /// — `me` describes the reel as material (`source_in` 0, the reel's length), and
@@ -514,6 +524,19 @@ fn resolve_curve<'a>(
     frame_step: i64,
     leader_of: impl FnOnce(&LinkPath) -> Option<&'a ClipEvent>,
 ) -> bool {
+    let from = me.source_in.0;
+    resolve_span(cur, me, me_id, frame_step, (from, from + me.duration.0.max(frame_step.max(1))), leader_of)
+}
+
+/// [`resolve_curve`] over the material moments `span`, both ends in.
+fn resolve_span<'a>(
+    cur: &mut ParamCurve,
+    me: &LinkCtx,
+    me_id: ClipId,
+    frame_step: i64,
+    span: (i64, i64),
+    leader_of: impl FnOnce(&LinkPath) -> Option<&'a ClipEvent>,
+) -> bool {
     if !cur.needs_resolve() {
         return false;
     }
@@ -535,7 +558,6 @@ fn resolve_curve<'a>(
     let path = cur.source.link_path().and_then(LinkPath::parse);
     let step = frame_step.max(1);
     let from = me.source_in.0;
-    let to = from + me.duration.0.max(step);
     // the leader is found ONCE per curve (builder-cost-guard): it does not depend on the
     // sample, and finding it per sample scanned the reel's events per frame of the curve
     let path = path.map(|p| LinkPath { clip: p.clip.or(Some(me_id)), ..p });
@@ -549,8 +571,8 @@ fn resolve_curve<'a>(
     };
     let mut keys = Vec::new();
     let mut under = crate::CurveCursor::new(&base_keys);
-    let mut t = from;
-    while t <= to {
+    let mut t = span.0;
+    while t <= span.1 {
         let at = Tick(t);
         let src = match (&path, leader) {
             (Some(p), Some(c)) => match read_link_from(c, me, p, at) {

@@ -383,3 +383,36 @@ fn t3725_an_abandoned_answer_ends_its_wait() {
     assert!(!answer.abandoned(), "a sent answer is not abandoned");
     assert_eq!(answer.take_within(Duration::ZERO), Some(5));
 }
+
+/// Test t3261 (found-defects 915): a thread of its own that parks under a vote hears the last one of its
+/// reason go down, once, and nothing after its guard.
+#[test]
+fn t3261_a_parked_thread_hears_the_vote_go_down() {
+    let heard = Arc::new(AtomicU64::new(0));
+    let h = heard.clone();
+    let guard = when_down(why::HELD, move || {
+        h.fetch_add(1, Ordering::SeqCst);
+    });
+    let (a, b) = (Vote::new(why::HELD), Vote::new(why::HELD));
+    a.set(true);
+    b.set(true);
+    let before = heard.load(Ordering::SeqCst);
+    // other tests of the process hold this reason too: only a fall to none is told, and while `b` is up
+    // there is none
+    drop(a);
+    assert_eq!(heard.load(Ordering::SeqCst), before, "told while a vote of the reason is up");
+    b.set(false);
+    let deadline = crate::test_deadline();
+    while heard.load(Ordering::SeqCst) == before {
+        assert!(Instant::now() < deadline, "the vote's end was not heard");
+        b.set(true);
+        b.set(false);
+        std::thread::yield_now();
+    }
+    drop(guard);
+    let after = heard.load(Ordering::SeqCst);
+    let c = Vote::new(why::HELD);
+    c.set(true);
+    drop(c);
+    assert_eq!(heard.load(Ordering::SeqCst), after, "heard past its guard");
+}

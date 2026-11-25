@@ -362,7 +362,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 c.keys.iter().any(|k| k.shape != implied)
             };
             let clip_needs_v10 = |c: &kt_model::ClipEvent| {
-                c.fx_auto.iter().flatten().chain(c.gen_auto.iter()).any(curve_needs_v10)
+                c.curves().any(curve_needs_v10)
             };
             let reel_needs_v10 = |reel: &dyn kt_model::Reel| {
                 reel.clips().iter().any(clip_needs_v10)
@@ -424,11 +424,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 || p.sequences.iter().any(|s| s.tracks.iter().any(track_needs_v12));
             // v13 (R.67): segment formula, layer over the keys, `k` in the formula
             let clip_needs_v13 = |c: &kt_model::ClipEvent| {
-                c.fx_auto
-                    .iter()
-                    .flatten()
-                    .chain(c.gen_auto.iter())
-                    .chain(c.geometry_auto.iter())
+                c.curves()
                     .chain(c.overrides.iter().flat_map(|o| o.curves.iter()))
                     .any(kt_model::ParamCurve::needs_v13)
             };

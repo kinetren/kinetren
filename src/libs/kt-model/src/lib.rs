@@ -32,7 +32,7 @@ pub use formula::{Formula, FormulaError, FormulaErrorKind};
 pub use genmedia::*;
 pub use loudness::*;
 pub use mask::*;
-pub use links::{LinkCtx, LinkPath, formula_preview, read_link, resolve_derived, stop_value};
+pub use links::{LinkCtx, LinkPath, derived_at, formula_preview, read_link, resolve_derived, stop_value};
 pub use model::*;
 pub use plugin_slot::{MissingSlot, PluginSlot};
 pub use project::*;

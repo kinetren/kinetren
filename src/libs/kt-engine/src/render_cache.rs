@@ -1259,6 +1259,10 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
     // composing device and the encoder gets planes (export-host-copy D4)
     let mut layout: Option<crate::yuv::YuvLayout> = None;
     let mut seg: Option<OpenSeg> = None;
+    // an export's end is nobody's input (found-defects 915): parked under its vote, the thread slept on
+    // until the person played or edited
+    let heard = rc.clone();
+    let _end = kt_time::sched::when_down(kt_time::sched::why::EXPORT, move || heard.wake.notify());
     loop {
         let seen = rc.wake.seen();
         if stop.load(Ordering::Acquire) {

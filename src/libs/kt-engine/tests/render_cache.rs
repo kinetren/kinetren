@@ -2,6 +2,10 @@
 //! from it. t2981, t2982, t2984, t2985 (t2980 and t2983 are unit tests of `render_cache.rs`). The
 //! player tests skip without a wgpu adapter.
 
+// the trace and the counters are the process's, and `cargo test` runs this file's tests in one
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
+
 use kt_engine::render_cache::{Config, DiskKey, DiskStore, Made, disk_key};
 use kt_media::cache_folder::{self, Folder};
 use kt_engine::{Player, PresentOptions, VideoRenderer};
@@ -422,6 +426,7 @@ fn bright(player: &Player, moments: &[Tick]) -> usize {
 /// frames not decoded; the picture on disk is the composite's bytes.
 #[test]
 fn t2982_a_prerendered_moment_plays_from_disk_after_a_restart() {
+    alone::own_process!();
     let root = tempfile::tempdir().unwrap();
     let Some((a, moments)) = player(root.path(), 0.61) else { return };
     prerender(&a, &moments);
@@ -532,6 +537,7 @@ fn t3252_a_standing_disk_holds_no_displayed_frame() {
 /// after the quiet, stops for Play, and runs nothing under an export's vote.
 #[test]
 fn t2984_the_prerender_yields_to_the_person() {
+    alone::own_process!();
     let root = tempfile::tempdir().unwrap();
     let Some((p, moments)) = player(root.path(), 0.67) else { return };
     let rc = p.render_cache();
@@ -591,8 +597,8 @@ fn t2984_the_prerender_yields_to_the_person() {
         .map(|r| r.a)
         .collect();
     assert!(started.is_empty(), "moments composed under an export: {started:?}");
+    // the export's end alone wakes it (found-defects 915): nobody plays, edits or kicks
     drop(vote);
-    rc.kick();
     while !moments.iter().all(|t| p.disk_picture(*t).is_some()) {
         assert!(Instant::now() < deadline, "the prerender did not finish after the export");
         std::thread::sleep(Duration::from_millis(20));
@@ -603,6 +609,7 @@ fn t2984_the_prerender_yields_to_the_person() {
 /// composes nothing: no moment is drawn at rest for a tier that can never write it.
 #[test]
 fn t2989_no_encoder_composes_nothing() {
+    alone::own_process!();
     struct NoEncoder;
     impl kt_engine::render_cache::SegmentCodec for NoEncoder {
         fn codec(&self) -> &str {
@@ -656,7 +663,12 @@ fn t2985_the_bars_draw_what_the_disk_holds_for_this_state() {
     b.render_cache().kick();
     let deadline = kt_time::test_deadline();
     while bright(&b, &moments) < moments.len() {
-        assert!(Instant::now() < deadline, "the bars never drew the disk's moments: {}", bright(&b, &moments));
+        assert!(
+            Instant::now() < deadline,
+            "the bars never drew the disk's moments: {}; left behind by a close: {:?}",
+            bright(&b, &moments),
+            kt_time::shutdown::left_behind()
+        );
         std::thread::sleep(Duration::from_millis(20));
     }
     assert_eq!(b.render_cache().counts().1, 0, "the scan restored nothing: no device work");
@@ -678,6 +690,7 @@ fn t2985_the_bars_draw_what_the_disk_holds_for_this_state() {
 /// alternating, the part behind the head went into a segment per moment (54 moments in 14–16 files).
 #[test]
 fn t3201_a_heavy_run_is_one_segment_from_its_start() {
+    alone::own_process!();
     let root = tempfile::tempdir().unwrap();
     let Some((p, moments)) = player(root.path(), 0.63) else { return };
     // the run is measured whole before the tier looks (a played loop measures it so): with the tier
@@ -849,6 +862,7 @@ fn t3317_a_segment_is_written_from_planes() {
 /// moment a pass, a segment each.
 #[test]
 fn t3600_a_run_known_by_one_moment_is_one_segment() {
+    alone::own_process!();
     let root = tempfile::tempdir().unwrap();
     let Some((p, moments)) = player(root.path(), 0.66) else { return };
     p.set_render_cache(None);
@@ -907,6 +921,7 @@ impl MediaSource for Unnamed {
 /// with the process (a placeholder's) is neither written nor asked of the store.
 #[test]
 fn t4115_memory_and_disk_name_a_moment_alike() {
+    alone::own_process!();
     let root = tempfile::tempdir().unwrap();
     let Some((a, moments)) = player(root.path(), 0.71) else { return };
     prerender(&a, &moments);

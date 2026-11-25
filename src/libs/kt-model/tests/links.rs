@@ -505,3 +505,99 @@ fn t707_a_formula_is_a_curve_without_keys() {
         "a resolved formula on speed was rejected"
     );
 }
+
+fn mask_curve(c: &mut ClipEvent, cur: ParamCurve) {
+    let mut m = Mask::new(1, "m", MaskShape::Rect { cx: 0.5, cy: 0.5, w: 0.4, h: 0.3, rot: 0.0, round: 0.0 });
+    m.auto = vec![cur];
+    c.masks.picture.push(m);
+}
+
+/// Test t3258 (found-defects 838; capability `automation`): a formula and a link on a row of the leading
+/// Geometry node lead it. They were stored as any curve's and never resolved: the row played its keys.
+/// The reel's boundary is checked as an effect's; a file that holds such a curve with no leader (nothing
+/// refused it) opens, its keys play.
+#[test]
+fn t3258_a_geometry_row_follows_its_formula_and_its_link() {
+    kt_plugins_builtin::install();
+    let mut p = base();
+    let mut lead = clip(1, 0, 3 * SEC, 0);
+    lead.fx_auto[0].push(driver("radius", 0.0, 30.0, 0, 3 * SEC));
+    let mut c = clip(2, 0, 3 * SEC, 0);
+    c.lane = 1;
+    let src = |source: CurveSource| ParamCurve { source, ..driver("x", 0.0, 0.1, 0, 3 * SEC) };
+    let (mut f, mut l) = (src(CurveSource::Formula { expr: "k + 0.5".into() }), src(CurveSource::Link { path: "1/fx0/radius".into(), expr: Some("src / 100".into()), stops: Vec::new() }));
+    f.param = "pos_x".into();
+    l.param = "pos_y".into();
+    c.geometry_auto = vec![f, l];
+    p.clips = vec![lead, c];
+    p.ensure_tracks(LaneKind::Video, 2);
+    p.validate().unwrap();
+    let out = resolve_derived(&p.clips, FRAME);
+    let at = Tick(3 * SEC / 2);
+    let got = &out[1].geometry_auto;
+    assert!(got.iter().all(|x| x.source.is_keys()), "a Geometry curve was left derived");
+    let (x, y) = (curve_value(&got[0].keys, at), curve_value(&got[1].keys, at));
+    assert!((x - 0.55).abs() < 1e-9 && (y - 0.15).abs() < 1e-9, "formula {x}, link {y}");
+    for (cur, want) in p.clips[1].geometry_auto.iter().zip([x, y]) {
+        assert_eq!(derived_at(&p.clips, &p.clips[1], cur, FRAME, at), Some(want), "the frame over the picture reads another value");
+    }
+    // the leader gone: refused as an effect's link, opened from a file that was written without the check
+    let mut gone = p.clone();
+    gone.clips.remove(0);
+    assert!(matches!(gone.validate(), Err(ProjectError::BadLink(_))), "a link out of the reel was not refused");
+    gone.normalize();
+    gone.validate().unwrap();
+    let cur = &gone.clips[0].geometry_auto;
+    assert!(!cur[0].source.is_keys() && cur[1].source.is_keys() && cur[1].keys.len() == 2);
+}
+
+/// Test t3259 (found-defects 838's class walk; capability `automation`): what moves an event's curves
+/// moves all of them — the effects', the generator's, the Geometry node's and the masks'. The cut of a
+/// warped event left the Geometry's behind; a replaced source and the stretch by a trim moved the
+/// effects' alone.
+#[test]
+fn t3259_what_moves_an_events_curves_moves_all_of_them() {
+    kt_plugins_builtin::install();
+    let cur = || driver("radius", 0.0, 1.0, SEC, 3 * SEC);
+    let event = |start: i64| {
+        let mut c = clip(1, start, 4 * SEC, 0);
+        c.fx_auto = vec![vec![cur()], vec![]];
+        c.gen_auto = vec![cur()];
+        c.geometry_auto = vec![cur()];
+        mask_curve(&mut c, cur());
+        c
+    };
+    let same = |c: &ClipEvent, what: &str| -> i64 {
+        let keys: Vec<Vec<i64>> = c.curves().map(|x| x.keys.iter().map(|k| k.t.0).collect()).collect();
+        assert_eq!(keys.len(), 4, "{what}: the event's curves");
+        assert!(keys.iter().all(|k| *k == keys[0]), "{what}: {keys:?}");
+        keys[0][0]
+    };
+    let mut c = event(0);
+    c.fx.push(FxInstance::slowed_reverb(0.5, 0.35, 100.0));
+    c.fx_bypass.push(false);
+    let right = clip_slice(&c, kt_time::TickRange::new(Tick(2 * SEC), Tick(4 * SEC)), ClipId(2));
+    assert_eq!(same(&right, "a cut of a slowed event"), 0, "the keys follow the anchor: 2 s of material became 1 s");
+    let mut c = event(0);
+    stretch_auto_span(&mut c, Tick(0), 4 * SEC, 2 * SEC);
+    assert_eq!(same(&c, "the stretch by a trim"), SEC / 2);
+    let mut p = base();
+    p.clips = vec![ClipEvent { gen_auto: Vec::new(), ..event(0) }];
+    p.morphers.push(MorpherEvent {
+        id: MorphId(1),
+        lane: 0,
+        start: Tick(0),
+        duration: Tick(4 * SEC),
+        targets: MorphTargets::Clips { ids: vec![ClipId(1)] },
+        patch: MorphPatch { source_in_delta: Tick(SEC), ..Default::default() },
+        timed: false,
+        strength: 1.0,
+        fade_in: Tick::ZERO,
+        fade_out: Tick::ZERO,
+        enabled: true,
+    });
+    p.ensure_tracks(LaneKind::Morph, 1);
+    let eff = p.effective_clips();
+    let keys: Vec<i64> = eff[0].curves().map(|x| x.keys[0].t.0).collect();
+    assert_eq!(keys, [2 * SEC; 3], "a layer's other source");
+}
