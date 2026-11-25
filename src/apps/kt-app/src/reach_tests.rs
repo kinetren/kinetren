@@ -8636,3 +8636,142 @@ fn t3447_a_heavy_range_survives_an_edit_beside_it_and_the_store_says_so() {
     drop(h);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// t3564 (chroma-key-upgrade D7, rule 16): Analyze says why it cannot. No screen in the picture: nothing
+/// changes; an animated row keeps its curve and is named; an edit while it ran: the result is dropped; a
+/// track with no event under the cursor: refused, and with one the track's own slot is set.
+/// - **PATH** the key's form → "Analyze" → a red line "No saturated green or blue area in this picture" →
+///   another event, whose Tolerance has a key → "Analyze" → the colour changes, "Tolerance is animated and
+///   stays" → a track's window with a key, the cursor past the events → "Analyze" → a red line "No event
+///   under the cursor on this track"
+#[test]
+fn t3564_analyze_says_why_it_cannot() {
+    use crate::i18n::{k, tr};
+    use crate::key_analyze::KeyOwner;
+    use crate::node_editor_tests::{analysis_ends, green_harness};
+    use kt_model::{ClipId, Command, FxInstance, HasParams};
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let key = || FxInstance::builtin("greenscreen");
+    let mut h = green_harness(vec![key()]);
+    let press = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
+        let r = crate::widgets::field_probe::rect_of("fx.key.analyze").expect("no Analyze in the form");
+        click_at(h, r.center());
+    };
+    let refused = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| h.state().error_status.as_ref().map(|s| s.0.clone()).unwrap_or_default();
+
+    // no screen: the same picture with two greys
+    let green = h.state().model.clip(ClipId(1)).unwrap().r#gen.clone().unwrap();
+    let mut grey = green.clone();
+    for (n, v) in [("a_r", 90.0), ("a_g", 90.0), ("a_b", 90.0)] {
+        grey.set_param(n, v);
+    }
+    assert!(h.state_mut().apply(Command::SetClipGen { id: ClipId(1), kind: Some(grey) }));
+    h.step();
+    let before = h.state().model.project().clone();
+    press(&mut h);
+    analysis_ends(&mut h);
+    assert_eq!(h.state().model.project(), &before, "a picture with no screen changed the key");
+    assert_eq!(refused(&h), tr(k::fx::key::NO_SCREEN));
+    assert!(h.state_mut().apply(Command::SetClipGen { id: ClipId(1), kind: Some(green) }));
+    h.step();
+
+    // an edit while it runs: the result is of another project
+    press(&mut h);
+    assert!(h.state().analysis.open, "Analyze started nothing");
+    assert!(h.state_mut().apply(Command::SetOpacity { id: ClipId(1), opacity: 0.5 }));
+    let before = h.state().model.project().clone();
+    analysis_ends(&mut h);
+    assert_eq!(h.state().model.project(), &before, "a result over another project was applied");
+    assert_eq!(refused(&h), tr(k::fx::key::CHANGED));
+
+    // a row with a curve keeps it and is named
+    let clip = h.state().model.clip(ClipId(1)).unwrap().clone();
+    let mut auto = vec![Vec::new()];
+    auto[0].push(kt_model::ParamCurve { param: "tolerance".into(), keys: vec![kt_model::AutoKey::at(kt_time::Tick(0), 33.0)], source: Default::default() });
+    assert!(h.state_mut().apply(Command::SetFxAuto { id: ClipId(1), auto: auto.clone() }));
+    h.step();
+    press(&mut h);
+    analysis_ends(&mut h);
+    let now = h.state().model.clip(ClipId(1)).unwrap().clone();
+    assert_eq!(now.fx_auto, auto, "the curve moved");
+    assert_eq!(now.fx[0].get_param("tolerance"), clip.fx[0].get_param("tolerance"), "an animated row's base was set");
+    assert!((now.fx[0].get_param("key_g").unwrap() - 178.0).abs() <= 2.0, "the colour was not set");
+    let said = h.state().status.as_ref().map(|s| s.0.clone()).unwrap_or_default();
+    let row = crate::widgets::param_label("tolerance");
+    assert!(said.contains(row.trim_end_matches(':')), "the animated row is not named: {said:?}");
+
+    // a track: its window has the same form; no event under the cursor is said, one is analyzed
+    let v1 = h.state().model.project().track_at(kt_model::LaneKind::Video, 0).unwrap().id;
+    let app = h.state_mut();
+    assert!(app.apply_batch(vec![
+        Command::SetOpacity { id: ClipId(1), opacity: 1.0 },
+        Command::SetFx { id: ClipId(1), fx: vec![] },
+        Command::SetFxAuto { id: ClipId(1), auto: vec![] },
+        Command::SetTrackFx { id: v1, fx: vec![key()], bypass: vec![] },
+    ]));
+    app.fx_editors.clear();
+    app.open_track_window(v1);
+    let end = app.model.clip(ClipId(1)).unwrap();
+    let past = kt_time::Tick(end.start.0 + end.duration.0 + 90_000);
+    app.player.seek(past);
+    h.step();
+    h.step();
+    press(&mut h);
+    assert_eq!(refused(&h), tr(k::fx::key::NO_EVENT));
+    assert!(!h.state().analysis.open, "a job with nothing to look at");
+    h.state_mut().player.seek(kt_time::Tick(0));
+    h.step();
+    press(&mut h);
+    assert!(h.state().analysis.open, "the track's Analyze started nothing");
+    analysis_ends(&mut h);
+    let t = h.state().model.project().track(v1).unwrap().fx[0].clone();
+    assert!((t.get_param("key_g").unwrap() - 178.0).abs() <= 2.0, "the track's key was not set: {t:?}");
+
+    // a morpher's patch: the same job by its slot
+    let app = h.state_mut();
+    assert!(app.apply(Command::SetTrackFx { id: v1, fx: vec![], bypass: vec![] }));
+    let m = kt_model::MorpherEvent {
+        id: kt_model::MorphId(70),
+        lane: 0,
+        start: kt_time::Tick(0),
+        duration: kt_time::Tick(90_000),
+        targets: Default::default(),
+        patch: kt_model::MorphPatch { video_fx: vec![FxInstance::blur(2), key()], ..Default::default() },
+        enabled: true,
+        timed: true,
+        strength: 1.0,
+        fade_in: kt_time::Tick(0),
+        fade_out: kt_time::Tick(0),
+    };
+    assert!(app.apply(Command::AddMorpher(m)));
+    app.analyze_key(KeyOwner::Morph(kt_model::MorphId(70), 1));
+    analysis_ends(&mut h);
+    let m = h.state().model.project().morphers[0].patch.video_fx[1].clone();
+    assert!((m.get_param("key_g").unwrap() - 178.0).abs() <= 2.0, "the patch's key was not set: {m:?}");
+}
+
+/// t3566 (chroma-key-upgrade D6): the stage that draws a matte is nowhere to be picked — not in the
+/// registry the picker, the library and the guide read, not by a search — and a project file that holds
+/// one is refused by its name.
+/// - **PATH** effects window → "+" → search "matte" → no such effect → File → Open a file that holds the
+///   stage → an error naming the slot, the open project stays
+#[test]
+fn t3566_the_matte_view_is_nowhere_to_be_picked() {
+    crate::plugins::install();
+    let stage = || kt_model::FxInstance::plugin("matte_view").expect("the stage itself is installed");
+    assert!(stage().is_internal());
+    for e in crate::fx_registry::registry() {
+        assert!(!e.template.is_internal(), "{} is offered", e.name);
+        assert!(e.variants.iter().all(|v| !v.fx.is_internal()), "a variant of {} is offered", e.name);
+    }
+    let h = picker_harness(kt_model::ClipKind::Video, Some("matte"));
+    let offered: Vec<String> = painted_texts(&h).into_iter().map(|t| t.src).filter(|s| s == "Matte view").collect();
+    assert!(offered.is_empty(), "the picker found it");
+    let mut p = h.state().model.project().clone();
+    p.clips[0].fx = vec![stage()];
+    let text = kt_model::project_file::to_text(&p, None);
+    let e = crate::app::parse_project_text(std::path::Path::new("/nowhere/stage.kt"), text).expect_err("a file with the stage opened");
+    assert!(e.contains("matte_view"), "the refusal does not name the stage: {e}");
+}

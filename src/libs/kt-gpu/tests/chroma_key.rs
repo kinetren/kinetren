@@ -200,3 +200,46 @@ fn t3560_choke_and_soften_at_both_scales() {
     let (a, b) = (edge(&zoomed(1, &more)), edge(&zoomed(2, &more)));
     assert!((a - b).abs() <= 1.5, "K 1 and 2: {a:.2} and {b:.2}");
 }
+
+/// t3568: the Viewer's stage draws the alpha of what stands before it, opaque — grey as it is; in the status
+/// the last black and the last white pure, what lies between them tinted where the eye would miss it; the
+/// screen as the complement — and the numbers the Viewer gives a key for it make the screen-ness before the clips.
+#[test]
+fn t3568_the_matte_is_drawn_as_a_picture() {
+    if no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    // the alpha of a key over a ramp of its leading channel: 0 at the screen, whole at the other end
+    let ramp = || frame(1, |x, _| [0, 255 - x as u8, 0, 255]);
+    let k = || key([0, 255, 0], 120.0, 110.0, &[]);
+    let alpha = chain(&[k()], ramp(), &ctx(1));
+    let view = |mode: f64| chain(&[k(), FxInstance::plugin_with("matte_view", &[mode]).unwrap()], ramp(), &ctx(1));
+    let (matte, status, screen) = (view(0.0), view(1.0), view(2.0));
+    let (mut dirt, mut holes) = (0, 0);
+    for x in 0..W {
+        let a = px(&alpha, x, 40)[3];
+        let near = |p: [u8; 4], g: u8| p[3] == 255 && p[..3].iter().all(|c| c.abs_diff(g) <= 1);
+        assert!(near(px(&matte, x, 40), a), "the matte at {x}: {:?} of {a}", px(&matte, x, 40));
+        assert!(near(px(&screen, x, 40), 255 - a), "the screen at {x}: {:?} of {a}", px(&screen, x, 40));
+        let s = px(&status, x, 40);
+        match a {
+            0 => assert!(near(s, 0), "pure black at {x}: {s:?}"),
+            255 => assert!(near(s, 255), "pure white at {x}: {s:?}"),
+            4..126 => {
+                assert!(s[0] > s[1] + 30 && s[1] == s[2], "dirt is tinted red at {x}: {s:?} of {a}");
+                dirt += 1;
+            }
+            130..252 => {
+                assert!(s[1] > s[0] + 30 && s[0] == s[2], "a hole is tinted green at {x}: {s:?} of {a}");
+                holes += 1;
+            }
+            _ => {}
+        }
+    }
+    assert!(dirt > 20 && holes > 20, "the ramp shows both halves: {dirt}, {holes}");
+    // a key asked for its whole excess: the screen-ness itself, with no clip
+    let whole = chain(&[key([0, 255, 0], 255.0, 255.0, &[]), FxInstance::plugin_with("matte_view", &[2.0]).unwrap()], ramp(), &ctx(1));
+    for x in [0, 60, 120, 159] {
+        assert!(px(&whole, x, 40)[0].abs_diff(255 - x as u8) <= 2, "the screen-ness at {x}: {:?}", px(&whole, x, 40));
+    }
+}

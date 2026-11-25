@@ -1,7 +1,8 @@
 ## ADDED Requirements
 
 ### Requirement: A key is analyzed and inspected where it is edited
-The greenscreen's form SHALL offer "Analyze" beside the key colour in an event's, a morpher's and a track's chain. While
+The greenscreen's form SHALL offer "Analyze" beside the key colour in an event's, a morpher's and a track's chain,
+and the track's window SHALL draw the form of its selected effect. While
 the Viewer is on a video node, its badge over the preview SHALL offer Composite, Matte and Status, and Screen for a key;
 the view SHALL be a state of the Viewer alone: it SHALL NOT be a value of the project, SHALL NOT be rendered, and SHALL
 end with the Viewer. An internal stage used for it SHALL NOT stand in any picker, and a file naming one SHALL be refused.

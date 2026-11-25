@@ -1,6 +1,6 @@
 # Design: chroma-key-upgrade
 
-> DESIGN ONLY, revision 3 (2026-11-24), base `0c2a4065`.
+> Revision 3 (2026-11-24), base `0c2a4065`; built 2026-11-25 on `ui-disk-calls`. What was built otherwise: D11.
 
 ## D0. What revision 2 said and the code contradicts
 
@@ -159,6 +159,26 @@ slot to the copy's chain:
 Defaults: one pass, no more arithmetic than today's (two divisions, no square root). Choke and soften: 3–13 passes.
 Analyze: five composites once per click. The Viewer's view: one tap in the chain's last pass. At rest nothing; the idle
 check runs with the Viewer on a key on a paused frame.
+
+## D11. Built otherwise than written above
+
+1. **The choke is an octagon, not a square** (D4.2): a square of half-side `s` and a diamond of `2t` (two diagonals), `t`
+   ≈ 0.29 of the reach. A square alone moves a corner 1.4 times as far, and t3560's disc by more than half a pixel. One
+   shader `matte` takes a step and a rule (least, largest, mean); steps grow 1, 3, 9, 27.
+2. **The soften is that same pass with the (1, 2, 1) mean at doubling steps** (D4.3), scaled so that the variances add up to
+   the radius: no `Save`, no `Resample`, no `join`, the colour rides along untouched.
+3. **`matte_view` is NOT in `FxInstance::all()`** (D6): that list is what the picker's, the presets' and the parity tests'
+   walks take for "every kind a person can have", and each would need its exception. It is in `BUILTIN_IDS` and fuses (t2195);
+   its picture is t3568.
+4. **The kernel's tests are `kt-gpu/tests/chroma_key.rs`**, not `parity.rs` (D8): numbers worked out in the test, no stored frames.
+   t309's greenscreen frames were stored again too (a key inside a series).
+5. **The envelope of an exchange file is v20**, the project file's format by content 10 (D8).
+6. **The track window drew no form of the selected effect** (D7 said it does): a node's three main rows were all a track's
+   effect had. It draws the same form now, under the graph (found-defects 1004), without curves (a track has none).
+7. **`key_input` also takes off what stands AFTER the key** where the event is at the root: the track's own stage, the patches
+   of layers, the cameras, the transitions at its edges, its opacity. A layer's key sees the whole frame (it acts on many
+   layers); a track's, its track alone.
+8. **The revision is carried by the result** (`AnalysisOut::Key.rev`): `Analysis` keeps one number for a queue of jobs.
 
 ## Rejected
 

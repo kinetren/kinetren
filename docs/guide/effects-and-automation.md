@@ -52,6 +52,28 @@ AutoPan, Vibrato, Chorus, Flanger, Phaser, Delay, Compressor, Gate, Limiter, Ste
 Width. Effects that look ahead (the limiter, pitch shift) are latency-compensated, so
 the sound stays in sync with the picture.
 
+## Greenscreen
+
+Press **Analyze** beside the key colour: five moments of the event are looked at, the green or
+blue screen is found, and the colour, **Tolerance**, **Softness** and **Despill** are set in one
+undo step. A parameter with a curve keeps it. With no green or blue area in the picture nothing
+changes, and the status line says so. The same button works on a layer and on a track, where it
+reads the event under the cursor.
+
+- **Tolerance** is how far from the screen's colour a pixel may lie and still go; **Softness**
+  is the part of it that fades.
+- **Automatic balance** weighs the two other channels by the screen: a blue screen and a green one
+  key alike. Switch it off to set **Balance** yourself.
+- **Despill** takes the screen's light off the subject. *Keep brightness* gives the luma back (light
+  hair stays light), *Replace with colour* fills with the colour you pick, *Subtract only* does
+  neither.
+- **Edge choke** moves the rim in (positive) or out, **Edge soften** blurs it, both in pixels.
+
+To see what the key leaves, Ctrl+Shift+click its node: the badge over the preview offers
+*Composite*, *Matte* (the transparency as grey), *Status* (what is almost black or almost white is
+tinted, so that dirt shows) and *Screen* (what the key takes for its screen). Every video node
+has the first three. Esc ends it; a render never holds it.
+
 ## Slowed+Reverb
 
 ![Slowed+Reverb with automated rate and mix](../images/slowed-reverb-automation.webp)
