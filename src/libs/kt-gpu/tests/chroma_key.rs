@@ -194,7 +194,13 @@ fn t3560_choke_and_soften_at_both_scales() {
         let ramp = (80..W).filter(|x| (10..245).contains(&px(&soft, *x, 48)[3])).count() as f64 / unit;
         assert!((4.0..=12.0).contains(&ramp), "{what}: {ramp} pixels of ramp for a soften of 4");
         for x in 80..100 {
-            assert_eq!(px(&soft, x, 48)[..3], px(&hard, x, 48)[..3], "{what}: the colour moved at {x}");
+            // the composite's bytes are premultiplied: the colour is read back through the alpha
+            let straight = |f: &Frame| {
+                let p = px(f, x, 48);
+                std::array::from_fn::<f64, 3, _>(|c| p[c] as f64 * 255.0 / p[3].max(1) as f64)
+            };
+            let (a, b) = (straight(&soft), straight(&hard));
+            assert!((0..3).all(|c| (a[c] - b[c]).abs() <= 1.0), "{what}: the colour moved at {x}: {a:?} of {b:?}");
         }
     }
     // the soften is its radius at every size and scale: its deviation is half of it, and no plateau stands in
