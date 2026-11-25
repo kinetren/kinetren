@@ -1620,26 +1620,15 @@ impl KtApp {
         for n in notices {
             app.note(n);
         }
-        // effects whose plugin this build lacks (plugin-api-stage1, D3): kept in the file and
-        // passed through by the engine — said once per id, with the events it sits on
-        let on_events = |found: Vec<(String, ClipId)>| -> Vec<(String, String)> {
-            let mut by_id: Vec<(String, Vec<String>)> = Vec::new();
-            for (id, clip) in found {
-                match by_id.iter_mut().find(|(i, _)| *i == id) {
-                    Some((_, clips)) => clips.push(clip.0.to_string()),
-                    None => by_id.push((id, vec![clip.0.to_string()])),
-                }
-            }
-            by_id.into_iter().map(|(id, clips)| (id, clips.join(", "))).collect()
-        };
-        let (missing, newer) = (app.model.doc().missing_plugins(), app.model.doc().newer_settings());
-        for (id, clips) in on_events(missing) {
-            app.warn(crate::tf!(k::msg::PLUGIN_MISSING, id, clips));
+        // plugins this build lacks (plugin-api-stage1, D3): kept in the file and passed through by the
+        // engine — said once per id, with the places they sit on
+        for (id, places) in plugin_places_text(app.model.doc().missing_plugins()) {
+            app.warn(crate::tf!(k::msg::PLUGIN_MISSING, id, places));
         }
         // a setting of a newer build (found-defects 49): kept, and the picture here is without it
-        for (id, clips) in on_events(newer) {
-            let name = kt_model::FxInstance::plugin(&id).map_or(id, |f| crate::fx_editor::fx_display_name(&f).to_string());
-            app.warn(crate::tf!(k::msg::NEWER_SETTINGS, name, clips));
+        for ((family, id), places) in plugin_places_text(app.model.doc().newer_settings()) {
+            let name = kt_model::PluginSlot::new(family, &id).map_or(id, |p| p.manifest().ui.name.to_string());
+            app.warn(crate::tf!(k::msg::NEWER_SETTINGS, name, places));
         }
         // KT_PREVIEW_SIZE=WxH — the preview's size without the menu (measurements)
         if let Some((w, h)) = std::env::var("KT_PREVIEW_SIZE")
@@ -12423,6 +12412,45 @@ pub(crate) fn cache_folder_of(project: Option<&std::path::Path>) -> Option<std::
         Some(p) if !p.starts_with(crate::journal::data_dir()) => Some(kt_media::cache_folder::beside(p)),
         _ => kt_media::cache_folder::untitled(),
     }
+}
+
+/// Plugins found on opening, each with the places it sits on in words: "events: 10, 11; tracks: V1".
+pub(crate) fn plugin_places_text<T: PartialEq>(found: Vec<(T, kt_model::PluginPlace)>) -> Vec<(T, String)> {
+    use kt_model::{LaneKind, PluginPlace as P};
+    let mut by: Vec<(T, [Vec<String>; 4])> = Vec::new();
+    for (what, place) in found {
+        let at = by.iter().position(|(w, _)| *w == what).unwrap_or_else(|| {
+            by.push((what, Default::default()));
+            by.len() - 1
+        });
+        let (group, text) = match place {
+            P::Event(id) => (0, id.0.to_string()),
+            P::Transition(id) => (1, id.0.to_string()),
+            P::Layer(id) => (2, id.0.to_string()),
+            P::Track(kind, lane) => {
+                let letter = match kind {
+                    LaneKind::Video => "V",
+                    LaneKind::Audio => "A",
+                    LaneKind::Morph => "M",
+                    LaneKind::Camera => "C",
+                };
+                (3, format!("{letter}{}", lane + 1))
+            }
+        };
+        by[at].1[group].push(text);
+    }
+    let keys = [k::msg::PLACES_EVENTS, k::msg::PLACES_TRANSITIONS, k::msg::PLACES_LAYERS, k::msg::PLACES_TRACKS];
+    by.into_iter()
+        .map(|(what, groups)| {
+            let said: Vec<String> = groups
+                .into_iter()
+                .zip(keys)
+                .filter(|(g, _)| !g.is_empty())
+                .map(|(g, key)| crate::tf!(key, g.join(", ")))
+                .collect();
+            (what, said.join("; "))
+        })
+        .collect()
 }
 
 #[cfg(test)]

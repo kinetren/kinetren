@@ -979,3 +979,63 @@ fn t4297_unknown_rows_and_choices_are_written_back() {
     assert_eq!(once, again, "a second save is another text");
     assert_eq!(again.matches("dither").count(), 2, "the rows of an event and of a track");
 }
+
+/// t3746 (review of found-defects 49): a setting of a newer build and a plugin this build lacks are named
+/// wherever a plugin sits — an event's chain, its generator, a transition, both chains of a morpher layer
+/// and a track, in the root and in a nested reel — each place once. A whole slot is not named.
+#[test]
+fn t3746_newer_settings_and_missing_plugins_are_named_at_every_place() {
+    kt_plugins_builtin::install();
+    let fx = |kind: &str| -> FxInstance { serde_json::from_str(&format!(r#"{{"kind":"{kind}","row_of_tomorrow":1}}"#)).unwrap() };
+    let project = |kind: &str, trans: &str, r#gen: &str| {
+        let mut p = project_with(vec![FxInstance::builtin("glow"), fx(kind), fx(kind)]);
+        p.clips[0].r#gen = Some(serde_json::from_str(&format!(r#"{{"kind":"{gen}","row_of_tomorrow":1}}"#)).unwrap());
+        p.transitions.push(TransitionEvent {
+            id: TransitionId(3),
+            a: Some(ClipId(1)),
+            b: None,
+            in_offset: Tick(3_000),
+            out_offset: Tick(0),
+            kind: serde_json::from_str(&format!(r#"{{"kind":"{trans}","row_of_tomorrow":1}}"#)).unwrap(),
+            audio: Default::default(),
+            auto: vec![],
+            invert: false,
+        });
+        let layer = r#"{"id":4,"lane":0,"start":0,"duration":90000}"#;
+        let mut layer: MorpherEvent = serde_json::from_str(layer).unwrap();
+        layer.patch.video_fx = vec![fx(kind)];
+        p.morphers.push(layer.clone());
+        layer.id = MorphId(5);
+        layer.patch = MorphPatch { audio_fx: vec![fx(kind)], ..Default::default() };
+        p.morphers.push(layer);
+        p.tracks = vec![Track { kind: LaneKind::Audio, fx: vec![fx(kind)], ..Default::default() }];
+        p.tracks.push(Track { kind: LaneKind::Audio, fx: vec![fx(kind)], ..Default::default() });
+        let mut inner = p.clips[0].clone();
+        (inner.id, inner.r#gen, inner.fx) = (ClipId(20), None, vec![fx(kind)]);
+        let mut reel = Sequence::new(MediaId(9), "Reel");
+        reel.clips.push(inner);
+        p.sequences.push(reel);
+        p
+    };
+    let places = |fx: &str, generator: &str, transition: &str| -> Vec<(String, PluginPlace)> {
+        use PluginPlace::*;
+        let at = |id: &str, p: PluginPlace| (id.to_string(), p);
+        vec![
+            at(fx, Event(ClipId(1))),
+            at(generator, Event(ClipId(1))),
+            at(transition, Transition(TransitionId(3))),
+            at(fx, Layer(MorphId(4))),
+            at(fx, Layer(MorphId(5))),
+            at(fx, Track(LaneKind::Audio, 0)),
+            at(fx, Track(LaneKind::Audio, 1)),
+            at(fx, Event(ClipId(20))),
+        ]
+    };
+    let newer = project("posterize", "wipe", "checker");
+    let found: Vec<_> = newer.newer_settings().into_iter().map(|((_, id), p)| (id, p)).collect();
+    assert_eq!(found, places("posterize", "checker", "wipe"));
+    assert!(newer.missing_plugins().is_empty());
+    let missing = project("wobble_x", "wobble_t", "wobble_g");
+    assert_eq!(missing.missing_plugins(), places("wobble_x", "wobble_g", "wobble_t"));
+    assert!(missing.newer_settings().is_empty());
+}

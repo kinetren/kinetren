@@ -587,6 +587,7 @@ fn t3742_a_devices_halves_keep_one_set_of_rows() {
         serde_json::from_value(f).unwrap()
     };
     let text = |f: &FxInstance| serde_json::to_string(f).unwrap();
+    let fx_at = |id: &str, clip: u64| ((kt_plugin_api::Family::Fx, id.to_string()), PluginPlace::Event(ClipId(clip)));
     let of = |m: &TimelineModel, id: u64, tag: &str| get(m, id).fx.into_iter().find(|f| f.tag() == tag).unwrap();
 
     // a half is made: it has the rows
@@ -594,7 +595,7 @@ fn t3742_a_devices_halves_keep_one_set_of_rows() {
     m.apply(Command::SetFx { id: ClipId(10), fx: vec![newer("vhs_tape")] }).unwrap();
     let sound = text(&of(&m, 11, "vhs_tape_sound"));
     assert!(sound.contains("xlp") && sound.contains("head_gap_nm"), "the half made lacks the newer rows: {sound}");
-    assert_eq!(m.project().newer_settings(), [("vhs_tape".to_string(), ClipId(10)), ("vhs_tape_sound".to_string(), ClipId(11))]);
+    assert_eq!(m.project().newer_settings(), [fx_at("vhs_tape", 10), fx_at("vhs_tape_sound", 11)]);
 
     // the choice is set on the picture: both halves' files say so, the other newer row stays on both
     let mut v = of(&m, 10, "vhs_tape");

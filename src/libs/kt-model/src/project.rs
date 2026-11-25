@@ -3540,6 +3540,32 @@ pub fn natural_insert_pos(tracks: &[Track], kind: LaneKind) -> usize {
     pos
 }
 
+/// Where a plugin slot sits: what the program says it by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginPlace {
+    Event(ClipId),
+    Transition(TransitionId),
+    Layer(MorphId),
+    Track(LaneKind, u32),
+}
+
+/// A plugin slot of any family, as `Project::plugin_places` meets it.
+enum PluginAt<'a> {
+    Slot(&'a crate::plugin_slot::PluginSlot),
+    Missing(&'a crate::plugin_slot::MissingSlot),
+    Own,
+}
+
+impl PluginAt<'_> {
+    fn of_fx(f: &FxInstance) -> PluginAt<'_> {
+        match f {
+            FxInstance::Plugin(p) => PluginAt::Slot(p),
+            FxInstance::Missing(m) => PluginAt::Missing(m),
+            _ => PluginAt::Own,
+        }
+    }
+}
+
 /// Index of the track of kind `kind` with rank `lane` in the vector.
 pub fn track_index(tracks: &[Track], kind: LaneKind, lane: u32) -> Option<usize> {
     let mut rank = 0u32;
@@ -8194,41 +8220,62 @@ impl Project {
             .unwrap_or(0)
     }
 
-    /// The effects whose plugin this build lacks (plugin-api-stage1, D3): (the id the file names,
-    /// the event it sits on — on the event's own chain or on its track's), each pair once, in
-    /// document order. The program says them once per project; the engine passes them through.
-    pub fn missing_plugins(&self) -> Vec<(String, ClipId)> {
-        let mut out: Vec<(String, ClipId)> = Vec::new();
+    /// Every plugin slot of the document that `pick` names, with the place it sits on: an event's chain
+    /// and its generator, a transition, a morpher layer's two chains, a track's chain. Each pair once, in
+    /// document order.
+    fn plugin_places<T: PartialEq>(&self, pick: impl Fn(PluginAt<'_>) -> Option<T>) -> Vec<(T, PluginPlace)> {
+        let mut out: Vec<(T, PluginPlace)> = Vec::new();
+        let mut add = |at: PluginAt<'_>, place: PluginPlace| {
+            if let Some(t) = pick(at)
+                && !out.iter().any(|(have, of)| *have == t && *of == place)
+            {
+                out.push((t, place));
+            }
+        };
         for (_, reel) in self.reels() {
             for c in reel.clips() {
-                for fx in &c.fx {
-                    if let FxInstance::Missing(m) = fx {
-                        let item = (m.id().to_string(), c.id);
-                        if !out.contains(&item) {
-                            out.push(item);
-                        }
-                    }
+                c.fx.iter().for_each(|f| add(PluginAt::of_fx(f), PluginPlace::Event(c.id)));
+                match &c.r#gen {
+                    Some(crate::GeneratorKind::Plugin(p)) => add(PluginAt::Slot(p), PluginPlace::Event(c.id)),
+                    Some(crate::GeneratorKind::Missing(m)) => add(PluginAt::Missing(m), PluginPlace::Event(c.id)),
+                    _ => {}
                 }
+            }
+            for t in reel.transitions() {
+                match &t.kind {
+                    TransitionKind::Plugin(p) => add(PluginAt::Slot(p), PluginPlace::Transition(t.id)),
+                    TransitionKind::Missing(m) => add(PluginAt::Missing(m), PluginPlace::Transition(t.id)),
+                    TransitionKind::Crossfade => {}
+                }
+            }
+            for m in reel.morphers() {
+                let chains = m.patch.video_fx.iter().chain(&m.patch.audio_fx);
+                chains.for_each(|f| add(PluginAt::of_fx(f), PluginPlace::Layer(m.id)));
+            }
+            for (t, (kind, lane)) in reel.tracks().iter().zip(rows_of_tracks(reel.tracks())) {
+                t.fx.iter().for_each(|f| add(PluginAt::of_fx(f), PluginPlace::Track(kind, lane)));
             }
         }
         out
     }
 
-    /// The effects that carry a setting this build does not read (found-defects 49): (the effect's id, the
-    /// event), each pair once, in document order. It is kept and written back; it does not play.
-    pub fn newer_settings(&self) -> Vec<(String, ClipId)> {
-        let mut out: Vec<(String, ClipId)> = Vec::new();
-        for c in self.reels().flat_map(|(_, r)| r.clips()) {
-            for f in &c.fx {
-                if let FxInstance::Plugin(p) = f
-                    && p.keeps_newer()
-                    && !out.iter().any(|(id, of)| *id == p.id && *of == c.id)
-                {
-                    out.push((p.id.clone(), c.id));
-                }
-            }
-        }
-        out
+    /// The effects, transitions and generators whose plugin this build lacks (plugin-api-stage1, D3): (the
+    /// id the file names, the place it sits on). The program says them once per project; the engine passes
+    /// them through.
+    pub fn missing_plugins(&self) -> Vec<(String, PluginPlace)> {
+        self.plugin_places(|at| match at {
+            PluginAt::Missing(m) => Some(m.id().to_string()),
+            _ => None,
+        })
+    }
+
+    /// The plugins that carry a setting this build does not read (found-defects 49): (the family, the id,
+    /// the place). It is kept and written back; it does not play.
+    pub fn newer_settings(&self) -> Vec<((kt_plugin_api::Family, String), PluginPlace)> {
+        self.plugin_places(|at| match at {
+            PluginAt::Slot(p) if p.keeps_newer() => Some((p.family, p.id.clone())),
+            _ => None,
+        })
     }
 
     /// All reels of the document: the root first, then nested ones.
