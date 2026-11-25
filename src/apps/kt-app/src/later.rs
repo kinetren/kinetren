@@ -65,6 +65,11 @@ impl Later {
                     me.st.lock().unwrap_or_else(|e| e.into_inner()).failed.push(format!("{}: {e}", path.display()));
                     crate::wake::now();
                 }
+                // the live dump names what is not written yet (found-defects 841): the last one draws a frame
+                if crate::widgets::field_probe::on() {
+                    me.st.lock().unwrap_or_else(|e| e.into_inner()).at = None;
+                    crate::wake::now();
+                }
             }
         });
         l
@@ -90,6 +95,12 @@ impl Later {
 
     pub(crate) fn failures(&self) -> Vec<String> {
         std::mem::take(&mut self.st.lock().unwrap_or_else(|e| e.into_inner()).failed)
+    }
+
+    /// How many files are asked and not written yet.
+    pub(crate) fn waiting(&self) -> usize {
+        let st = self.st.lock().unwrap_or_else(|e| e.into_inner());
+        st.queue.len() + usize::from(st.at.is_some())
     }
 
     /// Wait until what was asked is written, at most `bound`; `false` — it is not.
@@ -156,6 +167,11 @@ pub(crate) fn read(path: &Path) -> std::io::Result<String> {
     pending.map_or_else(|| std::fs::read_to_string(path), Ok)
 }
 
+/// What is not written yet, for the live dump.
+pub(crate) fn waiting() -> usize {
+    if cfg!(test) { 0 } else { the().waiting() }
+}
+
 pub(crate) fn flush(bound: Duration) -> bool {
     cfg!(test) || the().flush(bound)
 }
@@ -195,6 +211,7 @@ mod tests {
         l.push(Path::new("c.json"), "c".into(), How::KEPT);
         assert_eq!(l.pending(a).as_deref(), Some("a2"));
         assert_eq!(l.pending(b).as_deref(), Some("b0"), "the one being written is read too");
+        assert_eq!(l.waiting(), 3, "the one being written and the two that wait");
         assert!(!l.flush(Duration::ZERO) && wrote.lock().unwrap().is_empty());
         *disk.0.lock().unwrap() = true;
         disk.1.notify_all();
@@ -205,7 +222,7 @@ mod tests {
             (PathBuf::from("c.json"), "c".to_string(), How::KEPT),
         ];
         assert_eq!(*wrote.lock().unwrap(), want, "the newest text");
-        assert_eq!(l.pending(a), None);
+        assert_eq!((l.pending(a), l.waiting()), (None, 0));
         assert_eq!(l.failures(), vec!["c.json: the disk is full".to_string()], "what the person saved and did not land is said");
         assert!(l.failures().is_empty(), "once");
     }
