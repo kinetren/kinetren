@@ -224,7 +224,7 @@ Not a branch: 105, 112, 133, 161, 162, 254, 255, 684, 685, 769, 816, 818 (a proo
 | 2026-11-07 answer 8 (`.ktren`) | `project-extension-ktren` |
 | kkt-26.10.27 K7, waves W1–W7 | the seven changes above |
 | kkt-26.11.10b K9 (Datamosh keyframes by hand) | `datamosh-hand-keyframes`, his "на будущее" |
-| kkt-26.11.17 S6 (`cpu-second-executor`) | **still none: spec-engine's** (the processor as a second executor of the frame) |
+| kkt-26.11.17 S6 (`cpu-second-executor`) | due, not closed by 2026-11-04 (that deleted the processor's copies; S6 is the same passes on a software adapter). First a measurement (review R4's gate, ~30 % of his card per effect), after `device-decode-sources` and `export-into-surface`; the design only above it: a frame's device by event run between cuts, a stream's history on one device, and the surface path (one composing device) to be kept for the card's frames |
 | v26.10 K1 (correlator), K2 (auto-blurring), FUT (MIDI, optical flow, object detection, MCP, links to videos), R2 (tracker dump) | his question marks or "future": no design without his word; K2's blur is `point-tracker` + a blur |
 | W5 `luma` by a user's image, W3's per-word | a media row in a transition (F-CMP-002) / `title-word-effects` |
 | 23.976 and 29.97 as the project's rate (F-SPD-005) | a decision on ticks first |
