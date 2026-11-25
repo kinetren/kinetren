@@ -33,7 +33,7 @@ def screen_media(out, name, color):
     """A figure (skin, a white shirt) over a flat screen of `color`, lossless."""
     path = os.path.join(out, name + ".mp4")
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=0x{color}:s=640x360:r=30:d=6",
+        ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=0x{color}:s=640x360:r=30:d=4",
          "-vf", "drawbox=x=250:y=60:w=140:h=110:color=0xD29A78:t=fill,drawbox=x=200:y=170:w=240:h=190:color=0xE6E2DC:t=fill",
          "-c:v", "libx264", "-qp", "8", "-pix_fmt", "yuv444p", path],
         check=True,
@@ -73,12 +73,12 @@ def main(out):
     green = screen_media(out, "green", "1FB240")
     blue = screen_media(out, "blue", "2040C8")
     grey = screen_media(out, "grey", "707070")
-    path = project_with_clips(os.path.join(out, "key.otio"), [(0.0, 6.0, green), (6.0, 6.0, blue), (12.0, 6.0, grey)])
+    path = project_with_clips(os.path.join(out, "key.otio"), [(0.0, 4.0, green), (4.0, 4.0, blue), (8.0, 4.0, grey)])
     os.environ["KT_AUTOSAVE_SECS"] = "600"
 
     with Live("key", out, project=path) as app:
         # 1) Analyze on a green screen
-        if not add_key(app, 3):
+        if not add_key(app, 2):
             return app.done()
         app.step("greenscreen", "Greenscreen added: the key colour row with Analyze, the balance, the despill mode")
         app.click_probe("fx.key.analyze", "Analyze")
@@ -130,7 +130,7 @@ def main(out):
         app.click_probe("fx.done", "Done")
 
         # 3) a blue screen
-        if not add_key(app, 9):
+        if not add_key(app, 6):
             return app.done()
         app.click_probe("fx.key.analyze", "Analyze of the blue event")
         app.expect(app.until(lambda: found(1, (0x20, 0x40, 0xC8)), timeout=120), f"the key is the screen's blue: {keys_in(app.saved_text())}")
@@ -138,12 +138,15 @@ def main(out):
         app.click_probe("fx.done", "Done")
 
         # 4) no screen
-        if not add_key(app, 15):
+        if not add_key(app, 10):
             return app.done()
         app.click_probe("fx.key.balance_auto", "Automatic balance off")
         app.click_probe("fx.key.balance_auto", "Automatic balance on")
+        # a second press closes the list: Esc here closes the whole window (`escape_action` does not see a combo)
         app.click_probe("fx.key.despill", "the despill mode")
-        app.key("Escape")
+        app.settle()
+        app.click_probe("fx.key.despill", "the despill mode's list closes")
+        app.settle()
         app.click_probe("fx.key.analyze", "Analyze of the grey event")
         app.until(lambda: any("No saturated" in n for n in app.geom().get("notices", [])), timeout=120)
         app.expect(any("No saturated" in n for n in app.geom().get("notices", [])), "the status says there is no screen")
@@ -154,7 +157,7 @@ def main(out):
         app.click_probe("fx.done", "Done")
 
         # 5) a key on the whole track: its window draws the same form; past the events there is nothing to look at
-        app.click(app.x_at(19 * SEC), app.ruler_y())
+        app.click(app.x_at(13 * SEC), app.ruler_y())
         app.click_probe("track.v1.fx", "the track's FX badge")
         app.click_probe("fxreg.add", "the picker button in the track's chain")
         for ch in "green":
@@ -162,10 +165,17 @@ def main(out):
         app.expect(app.until(lambda: app.has_probe("fxreg.tpl.greenscreen", tries=1)), "the gallery shows Greenscreen for a track")
         app.click_probe("fxreg.tpl.greenscreen", "the Greenscreen cell")
         app.expect(app.has_probe("fx.key.analyze"), "the track's window draws the key's form")
+        app.settle()
+        app.step("track-form", "the track's window with the key's form under the graph")
+        app.scroll_probe_into_view("grp.track.params", "fxreg.add", below="track.close")
         app.click_probe("grp.track.params", "the Parameters group, folded")
         app.expect(app.wait_gone("fx.key.analyze"), "the group folds")
+        app.settle()
+        app.scroll_probe_into_view("grp.track.params", "fxreg.add", below="track.close")
         app.click_probe("grp.track.params", "and unfolded")
         app.expect(app.has_probe("fx.key.analyze"), "the group unfolds")
+        app.settle()
+        app.scroll_probe_into_view("fx.key.analyze", "fxreg.add", below="track.close")
         app.click_probe("fx.key.analyze", "Analyze on the track")
         app.until(lambda: any("No event under" in n for n in app.geom().get("notices", [])))
         app.expect(any("No event under" in n for n in app.geom().get("notices", [])), "the status says there is no event under the cursor")

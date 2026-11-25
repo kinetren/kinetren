@@ -184,6 +184,8 @@ check runs with the Viewer on a key on a paused frame.
 7a. **Pure black is no picture for Analyze**: a composite over nothing is opaque, and the margin of a letterboxed or small
    event counted in the 3 % share and as the subject.
 7b. **The Screen view takes the BASE key colour's excess**: with a curve on the colour it is the axis of the base value.
+7c. **The chips stand at the picture's right**: the effects window opens over its left, and in the badge's row it covered
+   Composite and Matte. A narrow preview wraps them.
 8. **The revision is carried by the result** (`AnalysisOut::Key.rev`): `Analysis` keeps one number for a queue of jobs.
 
 ## Rejected

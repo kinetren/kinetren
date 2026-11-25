@@ -7973,11 +7973,18 @@ impl KtApp {
                 let galley = painter.layout_no_wrap(text, egui::FontId::proportional(14.0), egui::Color32::from_gray(240));
                 painter.rect_filled(egui::Rect::from_min_size(at, galley.size()).expand(4.0), 3.0, crate::theme::ACCENT);
                 let (left, mut y) = (at.x, at.y);
-                let mut x = at.x + galley.size().x + 12.0;
+                let after_badge = at.x + galley.size().x + 12.0;
                 painter.galley(at, galley, egui::Color32::from_gray(240));
                 crate::widgets::field_probe::note("preview.viewer", img_rect);
                 // what is looked at (chroma-key-upgrade D6): the picture, its matte, the matte's status
                 let (views, on) = (v.views, v.view);
+                // at the picture's right, before the frame's button: the effects window opens over its left
+                let font = egui::FontId::proportional(13.0);
+                let wide: f32 = views
+                    .iter()
+                    .map(|m| painter.layout_no_wrap(m.label().to_string(), font.clone(), egui::Color32::WHITE).size().x + 16.0)
+                    .sum();
+                let mut x = after_badge.max(img_rect.right() - 44.0 - wide);
                 for mode in views {
                     let grey = egui::Color32::from_gray(240);
                     let text = painter.layout_no_wrap(mode.label().to_string(), egui::FontId::proportional(13.0), grey);
