@@ -21,7 +21,7 @@
 - [x] 2.1 `hdr.rs` (D3): tables, matrices, the kernel; kt-ffmpeg depends on kt-plugin-api; t4142 (constants derived, neutrals neutral, no value out of range over random pixels)
 - [x] 2.2 `Rgba::convert` takes it; `SwsKey` gains the target; `RGBA_TAIL_PAD`'s rule for the 16-bit target (t1450's guard runs on it)
 - [x] 2.3 t3802–t3806; the stored frames looked at by the executor as pictures, and beside `mpv --tone-mapping=bt.2390 --target-peak=203` of the same fixture where mpv is installed, the pictures into the report
-- [ ] 2.4 `cargo test -p kt-ffmpeg -p kt-media`; clippy; commit
+- [x] 2.4 `cargo test -p kt-ffmpeg -p kt-media`; clippy; commit
 - [x] 2.5 the cost on release (D7), written into D7
 
 ## 3. Names and facts
@@ -31,9 +31,9 @@
 
 ## 4. Close
 
-- [ ] 4.1 found-defects 724 closed; What's new ("HDR footage from a phone is no longer grey: its highlights and colours are brought into the picture's range"; "a clip you corrected by hand, and a key
+- [x] 4.1 found-defects 724 closed; What's new ("HDR footage from a phone is no longer grey: its highlights and colours are brought into the picture's range"; "a clip you corrected by hand, and a key
       or a wand colour picked from one, looks different now: pick again"); registry A25's 8-bit half; the owner's check (a phone's HDR clip beside its SDR clip, his eye) to the orchestrator
-- [ ] 4.2 `cargo test` of the touched crates, clippy, target-prune; commit
+- [x] 4.2 `cargo test` of the touched crates, clippy, target-prune; commit
 
 ## 5. The 16-bit path (kkt-26.11.20 A25; the owner's Q1 a, Q2 a, Q3 b, Q4 a in kkt-26.11.20b B4)
 
