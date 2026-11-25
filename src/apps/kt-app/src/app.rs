@@ -477,6 +477,8 @@ pub struct KtApp {
     /// Lock on the project file (item 352). `None` — the project is unnamed or
     /// busy with another copy: then `lock_holder` carries its process number.
     pub project_lock: Option<crate::project_lock::ProjectLock>,
+    /// Disk calls on their way (`disk.rs`).
+    pub(crate) disk_asks: Vec<crate::disk::DiskAsk>,
     /// Process number of the holder, if the project is busy not by us.
     pub lock_holder: Option<Option<u32>>,
     /// The question “the project is busy — save anyway?” is asked ONCE per
@@ -1113,6 +1115,7 @@ impl KtApp {
             saved_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             recovery_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             project_lock: None,
+            disk_asks: Vec::new(),
             lock_holder: None,
             lock_override: false,
             ask: None,
@@ -1464,6 +1467,7 @@ impl KtApp {
             saved_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             recovery_rev: std::sync::Arc::new(std::sync::Mutex::new(0)),
             project_lock: None,
+            disk_asks: Vec::new(),
             lock_holder: None,
             lock_override: false,
             ask: None,
@@ -2233,6 +2237,7 @@ impl KtApp {
         self.take_camera();
         self.take_saved(std::time::Duration::ZERO);
         self.take_media(std::time::Duration::ZERO);
+        self.take_disk(std::time::Duration::ZERO);
         self.take_opening(std::time::Duration::ZERO);
         if let Some((snap_rev, rx)) = &self.autosave_rx
             && let Ok(res) = rx.try_recv()
@@ -4401,19 +4406,17 @@ impl KtApp {
         let p = path.clone();
         let (answer, reply) = kt_time::sched::Answer::new();
         media_lane().post(move |_| {
-            if let Some((fresh, text)) = write
-                && (fresh || !p.exists())
-            {
-                if let Some(d) = p.parent() {
-                    let _ = std::fs::create_dir_all(d);
+            // a lesson's copy is the program's own: its text is on its way to the disk and nobody waits
+            // for it there (found-defects 842: an fsync of one stood 31.8 s on a busy disk)
+            let text = match write {
+                Some((fresh, text)) if fresh || !crate::later::exists(&p) => {
+                    crate::later::write(&p, text.clone());
+                    Ok(text)
                 }
-                if let Err(e) = write_project_atomic(&p, &text) {
-                    reply.send(Err(ReadFail::Write(e.to_string())));
-                    crate::wake::now();
-                    return;
-                }
-            }
-            reply.send(read_project_text(&p).map_err(ReadFail::Read));
+                Some(_) => crate::later::read(&p).map_err(|e| e.to_string()),
+                None => read_project_text(&p),
+            };
+            reply.send(text);
             crate::wake::now();
         });
         self.opening = Some(Opening { path, then, answer });
@@ -4432,8 +4435,7 @@ impl KtApp {
         let Some(Opening { path, then, .. }) = self.opening.take() else { return };
         let text = match done {
             Ok(t) => t,
-            Err(ReadFail::Write(e)) => return self.warn(crate::tf!(k::msg::SAVE_FAILED, e)),
-            Err(ReadFail::Read(e)) => {
+            Err(e) => {
                 return match then {
                     OpenThen::Insert(_) => self.warn(format!("{}: {e}", path.display())),
                     OpenThen::Recovery(c) => self.warn(crate::tf!(k::msg::RECOVERY_FAILED, c.path.display(), e)),
@@ -4620,6 +4622,16 @@ impl KtApp {
                 ))
             }
         }
+    }
+
+    /// Leave the program's own lesson copy (found-defects 842): its edits are kept, with no fsync and no
+    /// wait; a re-read of the copy sees them on their way (`later`).
+    pub(crate) fn keep_sandbox(&mut self, path: &Path) {
+        let ui = self.ui_state();
+        self.model.set_ui_state(Some(ui));
+        crate::later::write(path, project_text_of(&self.model.document(), &self.retained, path.parent()));
+        (self.dirty_content, self.dirty_ui) = (false, false);
+        self.drop_own_recovery();
     }
 
     /// Remove the recovery file written by THIS copy.
@@ -6344,6 +6356,7 @@ impl KtApp {
     pub(crate) fn replace_with(&mut self, mut app: KtApp) {
         self.queue_poster();
         std::mem::swap(&mut app.start, &mut self.start);
+        app.disk_asks.append(&mut self.disk_asks);
         // the switch came with the store: the load above had none yet
         if !cfg!(test) && app.cache_mode() != Default::default() {
             app.set_persistent_cache();
@@ -10730,7 +10743,7 @@ enum MediaDone {
 pub struct Opening {
     path: PathBuf,
     then: OpenThen,
-    answer: kt_time::sched::Answer<Result<String, ReadFail>>,
+    answer: kt_time::sched::Answer<Result<String, String>>,
 }
 
 /// What a read project file becomes.
@@ -10749,13 +10762,6 @@ pub(crate) enum OpenThen {
     Insert(Option<(Tick, (ClipKind, u32))>),
     /// A recovery file restored into the editor.
     Recovery(RecoveryCandidate),
-}
-
-/// Why a project file did not come.
-pub(crate) enum ReadFail {
-    /// The lesson's copy could not be written.
-    Write(String),
-    Read(String),
 }
 
 /// Release a closed project off the UI thread (scheduler-followups D4, row 270): its player joins
@@ -10850,7 +10856,7 @@ pub(crate) fn set_save_grace(d: Option<std::time::Duration>) {
 }
 
 /// Ctrl+S's lane: class `Answer`, so it never waits behind background work or for playback.
-fn save_lane() -> &'static kt_time::sched::LaneRef {
+pub(crate) fn save_lane() -> &'static kt_time::sched::LaneRef {
     static L: std::sync::OnceLock<kt_time::sched::LaneRef> = std::sync::OnceLock::new();
     L.get_or_init(|| kt_time::sched::Lane::open("save", kt_time::sched::Class::Answer))
 }
@@ -11654,6 +11660,12 @@ impl eframe::App for KtApp {
             let ended = rx.recv_timeout(std::time::Duration::from_secs(5)).is_ok();
             record("autosave", since, ended);
         }
+        // what a gesture asked of the disk just before (an export) is waited for, within a bound
+        if !self.disk_asks.is_empty() {
+            let since = std::time::Instant::now();
+            self.take_disk(CLOSE_RECOVERY_WAIT);
+            record("disk", since, self.disk_asks.is_empty());
+        }
         // a Ctrl+S still writing finishes first: its outcome decides the asterisk below. What
         // waited for it (an open, a lesson) has no window to happen in any more
         self.after_save = None;
@@ -12254,10 +12266,15 @@ impl KtApp {
     /// The export body by path — for the menu item and for the live scenario.
     pub(crate) fn export_otio_to(&mut self, dst: &Path) {
         let out = kt_otio::save_project(&self.model.document(), &self.retained, dst.parent());
-        match write_project_atomic(dst, &out) {
-            Ok(()) => self.note(crate::tf!(k::msg::EXPORTED, dst.display().to_string())),
-            Err(e) => self.warn(crate::tf!(k::msg::SAVE_FAILED, e)),
-        }
+        // two fsyncs: off the UI thread, the notice when it is done (found-defects 840)
+        let dst = dst.to_path_buf();
+        self.disk(
+            move || write_project_atomic(&dst, &out).map(|()| dst.display().to_string()),
+            |app, done| match done {
+                Ok(p) => app.note(crate::tf!(k::msg::EXPORTED, p)),
+                Err(e) => app.warn(crate::tf!(k::msg::SAVE_FAILED, e)),
+            },
+        );
     }
 
 }
