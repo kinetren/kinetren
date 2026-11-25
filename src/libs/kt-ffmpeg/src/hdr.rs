@@ -1,10 +1,12 @@
 //! An HDR or wide-gamut picture into the 8-bit working space: BT.709 primaries, the SDR encoding, RGBA8
-//! (hdr-sources-to-sdr D3). Integers throughout; the curves are tables of the frozen math, so the bytes are
-//! the same on every processor, thread count and size of work.
+//! (hdr-sources-to-sdr D3). Single-precision additions, products and divisions over tables of the frozen math, in one
+//! written order: IEEE 754 gives them one result on every processor, so the bytes are the same everywhere, by any
+//! number of threads and any size of work.
 //!
 //! The picture comes at 16 bits a channel (swscale scaled it and placed its chroma, as for every source):
-//! matrix → linear light (Q24, 1.0 = 203 cd/m², or SDR white) → tone map on the largest channel → gamut →
-//! into range toward the luminance → the 8-bit code.
+//! matrix → linear light (1.0 = 203 cd/m², or SDR white) → tone map on the largest channel → gamut →
+//! into range toward the luminance → the 8-bit code. The stages go over a run of pixels without a branch (a
+//! saturated picture's mispredicted ones cost as much as the rest of the map); only the tables are read one by one.
 
 use std::sync::{Arc, Mutex};
 
@@ -15,29 +17,27 @@ use crate::colour::{Curve, Gamut, Path, SourceMatrix};
 /// The map's version: it is in the name of every picture that went through it (D5). Move it when a byte moves.
 pub const HDR_MAP_VERSION: u32 = 1;
 
-/// Linear 1.0.
-pub const ONE: u32 = 1 << 24;
 /// SDR reference white of an HDR picture, cd/m² (BT.2408).
 pub const WHITE: f64 = 203.0;
 /// HLG's nominal peak, cd/m².
 pub const HLG_PEAK: u32 = 1000;
 
-/// A YUV matrix as Q15 integers over 16-bit samples: `R = (ky·Y + rv·Cr) >> 15` and so on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A YUV matrix over 16-bit samples: `R = ky·Y + rv·Cr` and so on.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Yuv {
-    pub ky: i64,
-    pub rv: i64,
-    pub gu: i64,
-    pub gv: i64,
-    pub bu: i64,
-    pub y0: i64,
+    pub ky: f32,
+    pub rv: f32,
+    pub gu: f32,
+    pub gv: f32,
+    pub bu: f32,
+    pub y0: f32,
     /// Full range: swscale widens a sample by shifting it, which leaves white short of 65535; the sample's
     /// own top bits fill the rest. 16 — nothing to fill.
     pub fill: u32,
 }
 
 impl Yuv {
-    /// From the matrix's `(Kr, Kb)`; limited range spreads 219 and 224 steps of 256 over the whole.
+    /// From the matrix's `(Kr, Kb)`, in 32768ths; limited range spreads 219 and 224 steps of 256 over the whole.
     pub fn of(m: SourceMatrix, full: bool, depth: u32) -> Yuv {
         let (kr, kb) = match m {
             SourceMatrix::Bt601 => (0.299, 0.114),
@@ -48,34 +48,29 @@ impl Yuv {
         };
         let kg = 1.0 - kr - kb;
         let (ly, lc) = if full { (1.0, 1.0) } else { (65535.0 / 56064.0, 65535.0 / 57344.0) };
-        let q = |v: f64| (v * 32768.0).round() as i64;
+        let q = |v: f64| ((v * 32768.0).round() / 32768.0) as f32;
         Yuv {
             ky: q(ly),
             rv: q(2.0 * (1.0 - kr) * lc),
             gu: q(2.0 * (1.0 - kb) * kb / kg * lc),
             gv: q(2.0 * (1.0 - kr) * kr / kg * lc),
             bu: q(2.0 * (1.0 - kb) * lc),
-            y0: if full { 0 } else { 4096 },
+            y0: if full { 0.0 } else { 4096.0 },
             fill: if full { depth.min(16) } else { 16 },
         }
     }
-
-    fn rgb(&self, y: u16, cb: u16, cr: u16) -> [u16; 3] {
-        let fill = |v: i64| v + (v >> self.fill);
-        let y = self.ky * (fill(y as i64) - self.y0);
-        let (u, v) = (fill(cb as i64 - 32768), fill(cr as i64 - 32768));
-        let c = |x: i64| ((x + 16384) >> 15).clamp(0, 65535) as u16;
-        [c(y + self.rv * v), c(y - self.gu * u - self.gv * v), c(y + self.bu * u)]
-    }
 }
 
-/// BT.2020 and P3-D65 linear light into BT.709's, Q14; each row sums to 16384.
-pub const FROM_2020: [[i64; 3]; 3] = [[27206, -9628, -1194], [-2041, 18562, -137], [-297, -1648, 18329]];
-pub const FROM_P3: [[i64; 3]; 3] = [[20069, -3685, 0], [-689, 17073, 0], [-322, -1288, 17994]];
-/// BT.709's luminance, Q14.
-pub const LUMA: [i64; 3] = [3483, 11718, 1183];
-/// A gamut's luminance, Q15 (HLG's scene light).
-fn luma_of(g: Gamut) -> [u64; 3] {
+/// BT.2020 and P3-D65 linear light into BT.709's, in 16384ths; each row sums to 1.
+pub const FROM_2020: [[i32; 3]; 3] = [[27206, -9628, -1194], [-2041, 18562, -137], [-297, -1648, 18329]];
+pub const FROM_P3: [[i32; 3]; 3] = [[20069, -3685, 0], [-689, 17073, 0], [-322, -1288, 17994]];
+/// The working space's own.
+const FROM_709: [[i32; 3]; 3] = [[16384, 0, 0], [0, 16384, 0], [0, 0, 16384]];
+/// BT.709's luminance, in 16384ths.
+pub const LUMA: [i32; 3] = [3483, 11718, 1183];
+
+/// A gamut's luminance, in 32768ths (HLG's scene light).
+fn luma_of(g: Gamut) -> [i32; 3] {
     match g {
         Gamut::Bt2020 => [8608, 22217, 1943],
         Gamut::P3 => [7504, 22666, 2598],
@@ -83,36 +78,45 @@ fn luma_of(g: Gamut) -> [u64; 3] {
     }
 }
 
-/// The working space's own.
-const FROM_709: [[i64; 3]; 3] = [[16384, 0, 0], [0, 16384, 0], [0, 0, 16384]];
+/// A function of a linear value of 2⁻²⁴..2⁸, read between 128 steps an octave by the float's own bits.
+struct Curved(Vec<f32>);
 
-/// A function of a linear value read between 128 steps an octave: a plain table over Q24 has no steps left for
-/// the darks. Values below 128 are their own index.
-struct Curved(Vec<u32>);
-
-const OCTAVES: usize = 24;
+const LOW: u32 = (127 - 24) << 23;
+const HIGH: u32 = ((127 + 8) << 23) - 1;
 
 impl Curved {
     fn new(f: impl Fn(f64) -> f64) -> Curved {
-        let at = |i: usize| -> f64 {
-            if i < 128 {
-                return i as f64;
-            }
-            let (sh, m) = ((i - 128) / 128, 128 + (i - 128) % 128);
-            ((m as u64) << sh) as f64
-        };
-        Curved((0..=128 + OCTAVES * 128).map(|i| f(at(i)).round().clamp(0.0, u32::MAX as f64) as u32).collect())
+        let n = (HIGH + 1 - LOW) >> 16;
+        Curved((0..=n).map(|i| f(f32::from_bits(LOW + (i << 16)) as f64) as f32).collect())
     }
 
-    fn at(&self, x: u32) -> u32 {
-        if x < 128 {
-            return self.0[x as usize];
-        }
-        let sh = 24 - x.leading_zeros();
-        let i = 128 + (sh as usize) * 128 + ((x >> sh) as usize - 128);
-        let (a, b) = (self.0[i] as i64, self.0[i + 1] as i64);
-        let part = (x & ((1 << sh) - 1)) as i64;
-        (a + (((b - a) * part + ((1i64 << sh) >> 1)) >> sh)) as u32
+    #[inline]
+    fn at(&self, x: f32) -> f32 {
+        let b = x.to_bits().clamp(LOW, HIGH) - LOW;
+        let i = (b >> 16) as usize;
+        let (a, c) = (self.0[i], self.0[i + 1]);
+        a + (c - a) * ((b & 0xffff) as f32 * (1.0 / 65536.0))
+    }
+}
+
+/// The 8-bit code of a linear value: 2048 steps an octave from 2⁻²⁴ to 1.
+struct Codes(Vec<u8>);
+
+impl Codes {
+    fn new(f: impl Fn(f64) -> f64) -> Codes {
+        let n = ((127 << 23) - LOW) >> 12;
+        let at = |i: u32| match i == n {
+            // the middle of its step
+            false => f32::from_bits(LOW + (i << 12) + (1 << 11)) as f64,
+            true => 1.0,
+        };
+        let code = |x: f64| (f(x) * 255.0).round().clamp(0.0, 255.0) as u8;
+        Codes((0..=n).map(|i| if i == 0 { 0 } else { code(at(i)) }).collect())
+    }
+
+    #[inline]
+    fn at(&self, x: f32) -> u8 {
+        self.0[((x.to_bits().clamp(LOW, 127 << 23) - LOW) >> 12) as usize]
     }
 }
 
@@ -161,30 +165,43 @@ pub fn eetf(nits: f64, peak: f64) -> f64 {
 
 /// The tables of a path.
 pub struct Map {
-    /// 4097 codes of 16 apart to linear light.
-    linear: Vec<u32>,
-    /// HLG's OOTF gain by scene luminance, Q20.
+    /// Every 16-bit code to linear light.
+    linear: Box<[f32; 1 << 16]>,
+    /// HLG's OOTF gain by scene luminance.
     ootf: Option<Curved>,
-    /// The tone map's ratio by the largest channel, Q24: at 10000 cd/m² it is a fiftieth, and Q16 stepped down there.
+    /// The tone map's ratio by the largest channel.
     ratio: Option<Curved>,
-    gamut: [[i64; 3]; 3],
-    luma: [u64; 3],
-    /// Linear light to the 8-bit code, Q8.
-    encode: Curved,
+    gamut: [[f32; 3]; 3],
+    luma: [f32; 3],
+    encode: Codes,
 }
 
 /// What the 16-bit picture is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum From {
     Yuv(Yuv),
     Rgb,
 }
 
+/// Pixels a run of the stages takes.
+const RUN: usize = 64;
+
+#[inline]
+fn min(a: f32, b: f32) -> f32 {
+    if a < b { a } else { b }
+}
+
+#[inline]
+fn max(a: f32, b: f32) -> f32 {
+    if a > b { a } else { b }
+}
+
 impl Map {
     fn new(path: Path) -> Map {
-        let one = ONE as f64;
-        let signal = |i: usize| (i * 16) as f64 / 65535.0;
-        let table = |f: &dyn Fn(f64) -> f64| (0..=4096).map(|i| (f(signal(i)) * one).round().min(u32::MAX as f64) as u32).collect();
+        let table = |f: &dyn Fn(f64) -> f64| {
+            let v: Vec<f32> = (0..1 << 16).map(|i| f(i as f64 / 65535.0) as f32).collect();
+            v.into_boxed_slice().try_into().expect("65536 codes")
+        };
         let srgb_in = |e: f64| if e <= 0.04045 { e / 12.92 } else { pow((e + 0.055) / 1.055, 2.4) };
         let srgb_out = |l: f64| if l <= 0.003_130_8 { l * 12.92 } else { 1.055 * pow(l, 1.0 / 2.4) - 0.055 };
         let linear = match path {
@@ -193,16 +210,13 @@ impl Map {
             Path::Wide { curve: Curve::Srgb, .. } => table(&srgb_in),
             Path::Wide { curve: Curve::Video, .. } | Path::Sdr => table(&|e| pow(e, 2.4)),
         };
-        let ootf = matches!(path, Path::Hlg { .. })
-            .then(|| Curved::new(|y| pow(y / one, 0.2) * HLG_PEAK as f64 / WHITE * (1u32 << 20) as f64));
+        let ootf = matches!(path, Path::Hlg { .. }).then(|| Curved::new(|y| pow(y, 0.2) * HLG_PEAK as f64 / WHITE));
         let peak = match path {
             Path::Pq { peak, .. } => peak,
             Path::Hlg { .. } => HLG_PEAK,
             _ => 0,
         };
-        let ratio = (peak as f64 > WHITE).then(|| {
-            Curved::new(|m| if m == 0.0 { one } else { eetf(m / one * WHITE, peak as f64) / (m / one * WHITE) * one })
-        });
+        let ratio = (peak as f64 > WHITE).then(|| Curved::new(|m| eetf(m * WHITE, peak as f64) / (m * WHITE)));
         let from = match path {
             Path::Pq { from, .. } | Path::Hlg { from } | Path::Wide { from, .. } => from,
             Path::Sdr => Gamut::Bt709,
@@ -213,10 +227,17 @@ impl Map {
             Gamut::Bt709 => FROM_709,
         };
         let encode = match path {
-            Path::Wide { curve: Curve::Srgb, .. } => Curved::new(|x| srgb_out(x / one) * 255.0 * 256.0),
-            _ => Curved::new(|x| pow(x / one, 1.0 / 2.4) * 255.0 * 256.0),
+            Path::Wide { curve: Curve::Srgb, .. } => Codes::new(srgb_out),
+            _ => Codes::new(|x| pow(x, 1.0 / 2.4)),
         };
-        Map { linear, ootf, ratio, gamut, luma: luma_of(from), encode }
+        Map {
+            linear,
+            ootf,
+            ratio,
+            gamut: gamut.map(|r| r.map(|k| k as f32 / 16384.0)),
+            luma: luma_of(from).map(|k| k as f32 / 32768.0),
+            encode,
+        }
     }
 
     /// The tables of `path`, built once and shared; the eight last used are kept (a person's project has a few
@@ -238,32 +259,59 @@ impl Map {
         m
     }
 
-    fn to_linear(&self, v: u16) -> u32 {
-        let (i, part) = ((v >> 4) as usize, (v & 15) as i64);
-        let (a, b) = (self.linear[i] as i64, self.linear[i + 1] as i64);
-        (a + (((b - a) * part + 8) >> 4)) as u32
+    /// A run of 16-bit RGB as 8-bit codes.
+    fn run(&self, rgb: &[[u16; RUN]; 3], n: usize, out: &mut [[u8; RUN]; 3]) {
+        let mut l = [[0f32; RUN]; 3];
+        for (l, v) in l.iter_mut().zip(rgb) {
+            for i in 0..n {
+                l[i] = self.linear[v[i] as usize];
+            }
+        }
+        let mut k = [0f32; RUN];
+        if let Some(ootf) = &self.ootf {
+            let w = self.luma;
+            for i in 0..RUN {
+                k[i] = l[0][i] * w[0] + l[1][i] * w[1] + l[2][i] * w[2];
+            }
+            k[..n].iter_mut().for_each(|k| *k = ootf.at(*k));
+            for c in &mut l {
+                for i in 0..RUN {
+                    c[i] *= k[i];
+                }
+            }
+        }
+        if let Some(ratio) = &self.ratio {
+            for i in 0..RUN {
+                k[i] = max(max(l[0][i], l[1][i]), l[2][i]);
+            }
+            k[..n].iter_mut().for_each(|k| *k = ratio.at(*k));
+            for c in &mut l {
+                for i in 0..RUN {
+                    c[i] *= k[i];
+                }
+            }
+        }
+        let g = &self.gamut;
+        for i in 0..RUN {
+            let (r, gr, b) = (l[0][i], l[1][i], l[2][i]);
+            // by the differences: a neutral's are nothing, so it stays one whatever the rounding
+            l[0][i] = r + g[0][1] * (gr - r) + g[0][2] * (b - r);
+            l[1][i] = gr + g[1][0] * (r - gr) + g[1][2] * (b - gr);
+            l[2][i] = b + g[2][0] * (r - b) + g[2][1] * (gr - b);
+        }
+        into_range(&mut l);
+        for (l, out) in l.iter().zip(out) {
+            for i in 0..n {
+                out[i] = self.encode.at(l[i]);
+            }
+        }
     }
 
     /// One pixel of 16-bit RGB as 8-bit codes.
     pub fn rgb(&self, rgb: [u16; 3]) -> [u8; 3] {
-        let mut l = rgb.map(|v| self.to_linear(v));
-        if let Some(ootf) = &self.ootf {
-            let ys = l.iter().zip(self.luma).map(|(c, k)| *c as u64 * k).sum::<u64>() + (1 << 14);
-            let gain = ootf.at((ys >> 15) as u32) as u64;
-            l = l.map(|c| ((c as u64 * gain + (1 << 19)) >> 20).min(u32::MAX as u64) as u32);
-        }
-        if let Some(ratio) = &self.ratio {
-            let m = l[0].max(l[1]).max(l[2]).min((1 << 31) - 1);
-            let r = ratio.at(m) as u64;
-            l = l.map(|c| ((c as u64 * r + (1 << 23)) >> 24) as u32);
-        }
-        let c = l.map(|v| v as i64);
-        let mix = |k: &[i64; 3]| (k[0] * c[0] + k[1] * c[1] + k[2] * c[2] + (1 << 13)) >> 14;
-        let out = into_range(self.gamut.each_ref().map(mix));
-        out.map(|v| match v >= ONE {
-            true => 255,
-            false => ((self.encode.at(v) + 128) >> 8).min(255) as u8,
-        })
+        let mut out = [[0; RUN]; 3];
+        self.run(&rgb.map(|v| [v; RUN]), 1, &mut out);
+        out.map(|o| o[0])
     }
 
     /// A whole picture: `planes` of [`plane`] samples, one after another, from samples of `depth` bits.
@@ -283,21 +331,46 @@ impl Map {
 
     /// A row: planes of 16-bit samples (`Y Cb Cr [A]` or interleaved RGBA) to RGBA8.
     fn row(&self, from: From, depth: u32, planes: [&[u16]; 4], out: &mut [u8]) {
-        match from {
-            From::Yuv(m) => {
-                let [y, u, v, a] = planes;
-                for (i, px) in out.chunks_exact_mut(4).enumerate() {
-                    let c = self.rgb(m.rgb(y[i], u[i], v[i]));
-                    px[..3].copy_from_slice(&c);
-                    px[3] = a.get(i).map_or(255, |a| alpha(*a, depth));
+        let mut rgb = [[0u16; RUN]; 3];
+        let mut codes = [[0u8; RUN]; 3];
+        for (x, out) in out.chunks_mut(RUN * 4).enumerate().map(|(i, o)| (i * RUN, o)) {
+            let n = out.len() / 4;
+            match from {
+                From::Yuv(m) => m.run([&planes[0][x..][..n], &planes[1][x..][..n], &planes[2][x..][..n]], &mut rgb),
+                From::Rgb => {
+                    for (i, s) in planes[0][x * 4..][..n * 4].chunks_exact(4).enumerate() {
+                        (rgb[0][i], rgb[1][i], rgb[2][i]) = (s[0], s[1], s[2]);
+                    }
                 }
             }
-            From::Rgb => {
-                for (px, s) in out.chunks_exact_mut(4).zip(planes[0].chunks_exact(4)) {
-                    px[..3].copy_from_slice(&self.rgb([s[0], s[1], s[2]]));
-                    px[3] = alpha(s[3], depth);
-                }
+            self.run(&rgb, n, &mut codes);
+            for (i, px) in out.chunks_exact_mut(4).enumerate() {
+                let a = match from {
+                    From::Yuv(_) => planes[3].get(x + i).copied(),
+                    From::Rgb => Some(planes[0][(x + i) * 4 + 3]),
+                };
+                px.copy_from_slice(&[codes[0][i], codes[1][i], codes[2][i], a.map_or(255, |a| alpha(a, depth))]);
             }
+        }
+    }
+}
+
+impl Yuv {
+    fn run(&self, yuv: [&[u16]; 3], rgb: &mut [[u16; RUN]; 3]) {
+        let n = yuv[0].len().min(RUN);
+        let mut f = [[0f32; RUN]; 3];
+        let fill = |v: i32| v + (v >> self.fill);
+        for i in 0..n {
+            f[0][i] = self.ky * (fill(yuv[0][i] as i32) as f32 - self.y0);
+            f[1][i] = fill(yuv[1][i] as i32 - 32768) as f32;
+            f[2][i] = fill(yuv[2][i] as i32 - 32768) as f32;
+        }
+        for i in 0..RUN {
+            let (y, u, v) = (f[0][i], f[1][i], f[2][i]);
+            let c = |x: f32| min(max(x + 0.5, 0.0), 65535.0) as i32 as u16;
+            rgb[0][i] = c(y + self.rv * v);
+            rgb[1][i] = c(y - self.gu * u - self.gv * v);
+            rgb[2][i] = c(y + self.bu * u);
         }
     }
 }
@@ -320,22 +393,19 @@ fn alpha(a: u16, depth: u32) -> u8 {
 
 /// Linear BT.709 light into 0..1 without a turn of the hue: where a channel lies outside, all three go toward the
 /// luminance by the least step that brings every one in.
-pub fn into_range(c: [i64; 3]) -> [u32; 3] {
-    let one = ONE as i64;
-    if c.iter().all(|v| (0..=one).contains(v)) {
-        return c.map(|v| v as u32);
+fn into_range(c: &mut [[f32; RUN]; 3]) {
+    let w = LUMA.map(|k| k as f32 / 16384.0);
+    for i in 0..RUN {
+        let (r, g, b) = (c[0][i], c[1][i], c[2][i]);
+        let y = min(max(w[0] * r + w[1] * g + w[2] * b, 0.0), 1.0);
+        let (low, high) = (min(min(r, g), b), max(max(r, g), b));
+        // nothing over the edge — nothing to go; the divisor is then not looked at
+        let down = max(-low, 0.0) / max(y - low, 1e-9);
+        let up = max(high - 1.0, 0.0) / max(high - y, 1e-9);
+        let t = min(max(down, up), 1.0);
+        let at = |v: f32| min(max(v + (y - v) * t, 0.0), 1.0);
+        (c[0][i], c[1][i], c[2][i]) = (at(r), at(g), at(b));
     }
-    let y = ((LUMA[0] * c[0] + LUMA[1] * c[1] + LUMA[2] * c[2] + (1 << 13)) >> 14).clamp(0, one);
-    // the least t, Q16, rounded up
-    let mut t = 0i64;
-    for v in c {
-        let (over, all) = if v < 0 { (-v, y - v) } else { (v - one, v - y) };
-        if over > 0 {
-            t = t.max(((over << 16) + all - 1) / all);
-        }
-    }
-    let t = t.min(1 << 16);
-    c.map(|v| (v + (((y - v) * t) >> 16)).clamp(0, one) as u32)
 }
 
 #[cfg(test)]
@@ -372,16 +442,16 @@ mod tests {
     #[test]
     fn t4142_the_constants_are_the_standards() {
         let table = [
-            (SourceMatrix::Bt2020, false, [38304, 55222, 6162, 21396, 70456]),
-            (SourceMatrix::Bt2020, true, [32768, 48320, 5392, 18722, 61650]),
-            (SourceMatrix::Bt709, false, [38304, 58974, 7015, 17531, 69490]),
-            (SourceMatrix::Bt709, true, [32768, 51603, 6138, 15339, 60804]),
-            (SourceMatrix::Bt601, false, [38304, 52503, 12887, 26743, 66359]),
-            (SourceMatrix::Bt601, true, [32768, 45941, 11277, 23401, 58065]),
+            (SourceMatrix::Bt2020, false, [38304.0, 55222.0, 6162.0, 21396.0, 70456.0]),
+            (SourceMatrix::Bt2020, true, [32768.0, 48320.0, 5392.0, 18722.0, 61650.0]),
+            (SourceMatrix::Bt709, false, [38304.0, 58974.0, 7015.0, 17531.0, 69490.0]),
+            (SourceMatrix::Bt709, true, [32768.0, 51603.0, 6138.0, 15339.0, 60804.0]),
+            (SourceMatrix::Bt601, false, [38304.0, 52503.0, 12887.0, 26743.0, 66359.0]),
+            (SourceMatrix::Bt601, true, [32768.0, 45941.0, 11277.0, 23401.0, 58065.0]),
         ];
         for (m, full, want) in table {
             let y = Yuv::of(m, full, 10);
-            assert_eq!([y.ky, y.rv, y.gu, y.gv, y.bu], want, "{m:?} full={full}");
+            assert_eq!([y.ky, y.rv, y.gu, y.gv, y.bu].map(|v| v * 32768.0), want, "{m:?} full={full}");
         }
         let bt709 = inverse(to_xyz([(0.64, 0.33), (0.30, 0.60), (0.15, 0.06)]));
         for (name, primaries, ours) in [
@@ -390,21 +460,21 @@ mod tests {
         ] {
             let from = to_xyz(primaries);
             for r in 0..3 {
-                assert_eq!(ours[r].iter().sum::<i64>(), 16384, "{name} row {r}");
+                assert_eq!(ours[r].iter().sum::<i32>(), 16384, "{name} row {r}");
                 for c in 0..3 {
                     let v: f64 = (0..3).map(|k| bt709[r][k] * from[k][c]).sum::<f64>() * 16384.0;
                     assert!((v - ours[r][c] as f64).abs() <= 1.0, "{name} [{r}][{c}]: {v}");
                 }
             }
         }
-        assert_eq!(LUMA.iter().sum::<i64>(), 16384);
+        assert_eq!(LUMA.iter().sum::<i32>(), 16384);
         for (g, primaries) in [
             (Gamut::Bt2020, [(0.708, 0.292), (0.170, 0.797), (0.131, 0.046)]),
             (Gamut::P3, [(0.680, 0.320), (0.265, 0.690), (0.150, 0.060)]),
             (Gamut::Bt709, [(0.64, 0.33), (0.30, 0.60), (0.15, 0.06)]),
         ] {
             let (ours, y) = (luma_of(g), to_xyz(primaries)[1]);
-            assert_eq!(ours.iter().sum::<u64>(), 32768, "{g:?}");
+            assert_eq!(ours.iter().sum::<i32>(), 32768, "{g:?}");
             for k in 0..3 {
                 // (BT.2020's and BT.709's are the standards' rounded to four digits)
                 assert!((y[k] * 32768.0 - ours[k] as f64).abs() <= 4.0, "{g:?} {k}: {}", y[k] * 32768.0);
@@ -439,29 +509,44 @@ mod tests {
             assert_eq!(map.rgb([0; 3]), [0; 3], "{path:?}");
             assert_eq!(map.rgb([65535; 3]), [255; 3], "{path:?}");
             let yuv = ALL.map(|m| Yuv::of(m, false, 10));
-            for i in 0..1_000_000u32 {
-                let n = next();
-                let s = [n as u16, (n >> 16) as u16, (n >> 32) as u16];
-                map.rgb(if i % 2 == 0 { s } else { yuv[(n >> 48) as usize % yuv.len()].rgb(s[0], s[1], s[2]) });
+            let mut rgb = [[0u16; RUN]; 3];
+            for i in 0..1_000_000 / RUN {
+                let s: [[u16; RUN]; 3] = core::array::from_fn(|_| core::array::from_fn(|_| (next() >> 24) as u16));
+                let mut out = [[0u8; RUN]; 3];
+                if i % 2 == 0 {
+                    map.run(&s, RUN, &mut out);
+                } else {
+                    yuv[i % yuv.len()].run([&s[0], &s[1], &s[2]], &mut rgb);
+                    map.run(&rgb, RUN, &mut out);
+                }
+                // a pixel's bytes do not depend on its neighbours, nor on where the run begins
+                if i % 100 == 0 {
+                    let of = if i % 2 == 0 { &s } else { &rgb };
+                    let one = map.rgb([of[0][7], of[1][7], of[2][7]]);
+                    assert_eq!(one, [out[0][7], out[1][7], out[2][7]], "{path:?}");
+                }
             }
         }
         // whatever linear light comes out of the gamut step: every channel inside, moved with the others
-        for _ in 0..1_000_000 {
-            let c: [i64; 3] = core::array::from_fn(|_| (next() as i64 >> 36) % (6 * ONE as i64));
-            let out = into_range(c);
-            assert!(out.iter().all(|v| *v <= ONE), "{c:?} → {out:?}");
-            if c.iter().all(|v| (0..=ONE as i64).contains(v)) {
-                assert_eq!(out.map(|v| v as i64), c);
-                continue;
-            }
-            let y = ((LUMA[0] * c[0] + LUMA[1] * c[1] + LUMA[2] * c[2] + 8192) >> 14).clamp(0, ONE as i64);
-            // one `t` for all three: (out − y) is (c − y) scaled
-            let d = c.map(|v| (v - y) as f64);
-            let o = out.map(|v| v as f64 - y as f64);
-            let k = (0..3).max_by(|a, b| d[*a].abs().total_cmp(&d[*b].abs())).unwrap();
-            let t = o[k] / d[k];
-            for i in 0..3 {
-                assert!((o[i] - d[i] * t).abs() < 4096.0, "{c:?} → {out:?}: a channel moved alone");
+        for _ in 0..1_000_000 / RUN {
+            let c: [[f32; RUN]; 3] = core::array::from_fn(|_| core::array::from_fn(|_| ((next() >> 32) as i32 as f32) * 3e-9));
+            let mut out = c;
+            into_range(&mut out);
+            for i in 0..RUN {
+                let (c, out) = (c.map(|c| c[i]), out.map(|c| c[i]));
+                assert!(out.iter().all(|v| (0.0..=1.0).contains(v)), "{c:?} → {out:?}");
+                if c.iter().all(|v| (0.0..=1.0).contains(v)) {
+                    assert_eq!(out, c);
+                    continue;
+                }
+                let y = ((LUMA[0] as f32 * c[0] + LUMA[1] as f32 * c[1] + LUMA[2] as f32 * c[2]) / 16384.0).clamp(0.0, 1.0);
+                // one `t` for all three: (out − y) is (c − y) scaled
+                let (d, o) = (c.map(|v| v - y), out.map(|v| v - y));
+                let k = (0..3).max_by(|a, b| d[*a].abs().total_cmp(&d[*b].abs())).unwrap();
+                let t = o[k] / d[k];
+                for i in 0..3 {
+                    assert!((o[i] - d[i] * t).abs() < 1e-4, "{c:?} → {out:?}: a channel moved alone");
+                }
             }
         }
     }

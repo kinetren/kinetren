@@ -85,9 +85,17 @@ The tables are built once per (path, peak) in the process from `kt_plugin_api::m
 
 **Threads**: the pipeline runs inside the converter that has the picture; a span's converters are already parallel. No rows are shared between threads: the bytes cannot depend on their number.
 
-**As built.** The peak is read by a decoder of its own (one open and one keyframe more, PQ files only): the reading decoder's position, its device and its held pictures are what they were. The 16-bit planes are scaled with
-range conversion off (`sws_setColorspaceDetails(0, 0)`: a `yuvj*` picture would be squeezed). swscale widens a sample by a SHIFT, so full-range white would be 65280 or 65472 of 65535 and come out as 254: a full-range sample
-is filled from its own top bits (`v + (v >> depth)`) before the matrix; an 8-bit alpha is the top byte. Every plane has its own `RGBA_TAIL_PAD`.
+**As built.** The peak is read by a decoder of its own on one thread, flushed after one key packet, once per file in the process (PQ files only), and from the container where the picture states none: the reading decoder's position, its device and its
+held pictures are what they were. The 16-bit planes are scaled with range conversion off (`sws_setColorspaceDetails(0, 0)`: a `yuvj*` picture would be squeezed). swscale widens a sample by a SHIFT, so full-range white would be 65280 or 65472 of 65535
+and come out as 254: a full-range sample is filled from its own top bits (`v + (v >> depth)`) before the matrix; an 8-bit alpha is the top byte. Every plane has its own `RGBA_TAIL_PAD`; the planes live for a span (50 MB at 4K).
+
+**The arithmetic is f32, not integers.** The integer pipeline, built and measured first, took 343 ms for a 4K picture on one thread where the decode took 177 (found by task 2.5's rule): the interpolated tables, 64-bit products and mispredicted branches of saturated pixels. As built the stages run over 64 pixels
+without a branch: additions, products and divisions of f32 in a written order (Rust contracts none into FMA), which IEEE 754 defines to the bit, so invariant 11 holds as it did. The tables: 65536 codes to linear; `ratio` and the OOTF by the float's own bits (128 steps an octave, linear between); the code by 2048 steps an octave. The gamut
+step goes by differences (`r + g₀₁(g − r) + g₀₂(b − r)`), so a neutral stays neutral whatever the rounding (t4142 holds all 65536). D3's constants, curves and codes are unchanged.
+
+**HDR of other primaries** (spec-engine's review): `Pq` and `Hlg` carry the gamut: 12 → P3, 1, 5, 6 → BT.709 (the identity), else BT.2020. PQ, HLG and BT.2020 with no matrix named take BT.2020's. ICtCp (matrix 14) and constant luminance in PQ or HLG (10) are no matrix's samples: not mapped, and named ("matrix 14 read, not mapped").
+
+**A picture's tags choose the path, the stream's the name**: a stream that tags nothing whose pictures are PQ is mapped under the file's plain name, and a later `HDR_MAP_VERSION` would not move it. libavformat's probe fills the stream from the first pictures, so this needs a file whose tags begin later.
 
 ## D4. Why at the decode and not in the plan
 
@@ -129,8 +137,8 @@ their bytes and touch every reader: that is the 16-bit path (D8–D15), chosen p
 
 **The override** ("treat this file as SDR / PQ / HLG") is not here: a wrong tag is seen in the facts (D6), and the override needs a field on the media (MODEL, a format by content). A row for after `shared-events`.
 
-**Cost**: measured on release before the merge (task 2.5): a 4K HDR10 frame's `convert` beside its decode, one thread, `kt-cli probe … --time`. The budget is stated there, not here; if the map costs more than the decode, the
-tables' layout is looked at before anything is merged.
+**Cost** (release, i9-13900KF under load 14–30, llvmpipe machine, one thread; a noisy 4K30 HDR10 HEVC of 360 Mbit/s): decode 177 ms a picture; the conversion 87 ms at 3840×2160 (the former SDR one 11), 19 ms at 1080p (4), 5.5 ms at 960×540. swscale's share at 4K is 9 ms. A span's conversions already run on
+`rgba_threads`. Below the decode at every size; the next step, if it is ever asked, is a 33³ table.
 
 ## D8. The precision setting
 

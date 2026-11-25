@@ -20,9 +20,9 @@
 
 - [x] 2.1 `hdr.rs` (D3): tables, matrices, the kernel; kt-ffmpeg depends on kt-plugin-api; t4142 (constants derived, neutrals neutral, no value out of range over random pixels)
 - [x] 2.2 `Rgba::convert` takes it; `SwsKey` gains the target; `RGBA_TAIL_PAD`'s rule for the 16-bit target (t1450's guard runs on it)
-- [ ] 2.3 t3802–t3806; the stored frames looked at by the executor as pictures, and beside `mpv --tone-mapping=bt.2390 --target-peak=203` of the same fixture where mpv is installed, the pictures into the report
+- [x] 2.3 t3802–t3806; the stored frames looked at by the executor as pictures, and beside `mpv --tone-mapping=bt.2390 --target-peak=203` of the same fixture where mpv is installed, the pictures into the report
 - [ ] 2.4 `cargo test -p kt-ffmpeg -p kt-media`; clippy; commit
-- [ ] 2.5 the cost on release (D7), written into D7
+- [x] 2.5 the cost on release (D7), written into D7
 
 ## 3. Names and facts
 

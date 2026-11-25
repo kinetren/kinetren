@@ -6,7 +6,7 @@ tag the picture lacks is taken from the stream.
 
 In a plan of 8-bit precision (the default; capability `video-plan`, "A project and a composition choose
 their picture precision") a picture SHALL be mapped to the working space (BT.709 primaries, BT.709 SDR encoding, 8-bit RGBA) by one
-integer pipeline:
+pipeline of single-precision additions, products and divisions in a written order over tables (IEEE 754 gives them one result everywhere):
 - a PQ or HLG transfer takes the HDR path: scale to 16-bit 4:4:4, matrix, linear light, tone map, gamut to BT.709, colours outside brought
   toward their luminance, SDR encoding;
 - a BT.2020 or P3-D65 picture on an SDR curve takes the same pipeline without the tone map, decoded and encoded by one curve;
