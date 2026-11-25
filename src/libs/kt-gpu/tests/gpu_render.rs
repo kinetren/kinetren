@@ -922,3 +922,56 @@ fn t3313_the_device_pass_equals_the_reference() {
         }
     }
 }
+
+/// Test t4125 (export-into-surface D3): composites of even and odd sizes, drawn as luma and chroma into two
+/// integer targets on the test device (both matrices, both ranges, an empty plan too), equal the CPU
+/// reference's NV12 over the same composite byte for byte.
+#[test]
+fn t4125_the_two_draws_equal_the_reference() {
+    use kt_engine::VideoGpuExec;
+    use kt_engine::yuv::{YuvLayout, YuvMatrix, YuvPix, convert};
+    kt_plugins_builtin::install();
+    let Some(e) = test_engine() else { return };
+    for (q, t) in [
+        (Quality { width: 128, height: 72 }, Tick(17 * 3000)),
+        (Quality { width: 97, height: 41 }, Tick(17 * 3000)),
+        // past the project's end: nothing to compose
+        (Quality { width: 128, height: 72 }, Tick(90_000 * 3600)),
+    ] {
+        let mut p = project();
+        p.settings.width = q.width;
+        p.settings.height = q.height;
+        let video = VideoRenderer::new(&p);
+        let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
+        let mut srcs: std::collections::HashMap<MediaId, Box<dyn MediaSource>> = sources().into_iter().collect();
+        for (media, src_pts, lq) in video.layers_at(t, q) {
+            let frame = srcs.get_mut(&media).unwrap().read_video_frame(src_pts, Some(lq)).unwrap();
+            cache.insert_video(kt_engine::source_id(media), Some(lq), kt_engine::video::video_cache_idx(src_pts), frame.into());
+        }
+        let plan = video.frame_plan(&cache, t, q);
+        let mut rgba = Vec::new();
+        let complete = e.execute_once(&plan, &mut rgba).unwrap();
+        assert_eq!(rgba.len(), (q.width * q.height * 4) as usize);
+        let surface = kt_gpu::testkit::plain_surface(&e, q.width, q.height);
+        assert!(e.surface_depth() > 0);
+        for matrix in [YuvMatrix::Bt601, YuvMatrix::Bt709] {
+            for full in [false, true] {
+                let l = YuvLayout { pix: YuvPix::Nv12, matrix, full };
+                let mut want = Vec::new();
+                convert(&l, &rgba, q.width, q.height, &mut want);
+                let ticket = e.submit_surface(&plan, &l, &surface).unwrap();
+                let mut none = vec![1];
+                assert_eq!(e.collect(ticket, &mut none).unwrap(), complete);
+                assert!(none.is_empty() && e.done(ticket), "nothing is read back");
+                let got = kt_gpu::testkit::read_surface(&e, &surface);
+                let first = got.iter().zip(&want).position(|(a, b)| a != b);
+                assert!(got == want, "{l:?} {q:?} {t:?}: the planes differ from the reference at {first:?}");
+            }
+        }
+        // a surface of another size, another layout: said, not drawn
+        let other = kt_gpu::testkit::plain_surface(&e, 64, 64);
+        let l = YuvLayout { pix: YuvPix::Nv12, matrix: YuvMatrix::Bt709, full: false };
+        assert!(e.submit_surface(&plan, &l, &other).is_err());
+        assert!(e.submit_surface(&plan, &YuvLayout { pix: YuvPix::P010, ..l }, &surface).is_err());
+    }
+}

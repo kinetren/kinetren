@@ -900,6 +900,37 @@ fn t2962_trace_export_states_the_device_time_the_ring_and_the_render_log() {
     assert!(out.contains("readback: a collect waited 15.0 ms (p50 of 3)"), "{out}");
 }
 
+/// Test t4134 (export-into-surface D11): an export of sixty frames, fifty by the encoder's own surfaces and
+/// ten by upload: both counts and the reason are said, the record is no stage, and the host's part of a
+/// frame is the ten's alone. One that kept no record says nothing of it.
+#[test]
+fn t4134_trace_export_names_the_way_to_the_encoder() {
+    use kt_time::trace::export_stage as st;
+    let s = 1_000 * MS;
+    let stage = |aux: u32, f: &dyn Fn(&mut Rec)| {
+        rec(Ev::ExportStage, 30 * s, |r| {
+            r.aux = aux;
+            f(r);
+        })
+    };
+    let wall = || stage(st::WALL, &|r| (r.a, r.b, r.c, r.id) = (10 * s, 2 * s, 60, 4));
+    let mut run = run_of(vec![
+        // ten uploads of 3 ms each
+        stage(st::SURFACE_UPLOAD, &|r| (r.a, r.c) = (30 * MS, 60)),
+        stage(st::SURFACE, &|r| (r.a, r.b, r.id) = (50, 10, 7)),
+        wall(),
+    ]);
+    run.names.insert(7, "from frame 51: the encoder refused a surface".into());
+    let out = export(&run);
+    assert!(out.contains("handed to the encoder on the card: 50 of 60; by upload: 10 (from frame 51: the encoder refused a surface)"), "{out}");
+    assert!(out.contains("copy out 0.00 ms, convert 0.00 ms, surface upload 0.50 ms"), "{out}");
+    assert!(!out.lines().any(|l| l.trim_start().starts_with("surface  ")), "the record is not a stage: {out}");
+    let mut all = run_of(vec![stage(st::SURFACE, &|r| (r.a, r.b, r.id) = (60, 0, 7)), wall()]);
+    all.names.insert(7, String::new());
+    assert!(export(&all).lines().any(|l| l.trim() == "handed to the encoder on the card: 60 of 60"));
+    assert!(!export(&run_of(vec![wall()])).contains("handed to the encoder"));
+}
+
 /// Test t2987 (render-cache-disk D6): `trace cache` prints the tier's counts and bytes per kind, the
 /// restores of a lap, the prerender's heavy and light moments with their device time, and why it stopped.
 #[test]

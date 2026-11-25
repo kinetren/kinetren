@@ -41,9 +41,11 @@ pub enum Tenant {
     Transient = 6,
     /// The compute host's free buffers.
     Compute = 7,
+    /// A device codec's surfaces (export-into-surface D9): its driver's memory on the card.
+    Surfaces = 8,
 }
 
-const KINDS: usize = 8;
+const KINDS: usize = 9;
 /// The kinds that may grow above their bases, in the order of value: the earlier is granted first
 /// and taken back last.
 pub const GROWING: [Tenant; 4] = [Tenant::Mix, Tenant::Kept, Tenant::History, Tenant::Frames];
@@ -58,6 +60,7 @@ impl Tenant {
         Tenant::Readback,
         Tenant::Transient,
         Tenant::Compute,
+        Tenant::Surfaces,
     ];
 
     pub fn name(self) -> &'static str {
@@ -70,6 +73,7 @@ impl Tenant {
             Tenant::Readback => "readback",
             Tenant::Transient => "transient",
             Tenant::Compute => "compute",
+            Tenant::Surfaces => "surfaces",
         }
     }
 

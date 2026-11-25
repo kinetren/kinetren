@@ -295,7 +295,8 @@ pub fn export(run: &Run) -> String {
         // the ring and a frame's time back are not stages (export-readback D2)
         let ring = stages.iter().find(|s| s.aux == st::RING).copied();
         let back = stages.iter().find(|s| s.aux == st::LATENCY).copied();
-        stages.retain(|s| s.aux != st::RING && s.aux != st::LATENCY);
+        let way = stages.iter().find(|s| s.aux == st::SURFACE).copied();
+        stages.retain(|s| ![st::RING, st::LATENCY, st::SURFACE].contains(&s.aux));
         let _ = writeln!(
             o,
             "export {n}: {frames} frames, {:.2} s of the timeline in {:.2} s — {:.2}× real time ({})",
@@ -315,6 +316,10 @@ pub fn export(run: &Run) -> String {
             per(st::SURFACE_UPLOAD),
             per(st::ENCODE)
         );
+        // which way the frames went to a device encoder (export-into-surface D11)
+        if let Some(w) = way {
+            let _ = writeln!(o, "  {}", kt_engine::export::surface_line(w.a, w.b, &run.name_of(w.id as u32)));
+        }
         for s in stages.drain(..) {
             if s.a == 0 {
                 continue;

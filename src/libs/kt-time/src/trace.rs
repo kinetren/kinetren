@@ -655,7 +655,10 @@ pub mod export_stage {
     /// A device encoder's surface get and upload (export-host-copy D1), apart from `ENCODE`: `a` busy
     /// nanoseconds, `b` the wall, `c` the frames. A stage, recorded after the sixteen.
     pub const SURFACE_UPLOAD: u32 = 20;
-    pub const NAMES: [&str; 20] = [
+    /// How the frames reached a device encoder (export-into-surface D11): `a` drawn into its own surfaces
+    /// on the card, `b` uploaded, `id` why those (a [`name`]). Not a stage; absent for another encoder.
+    pub const SURFACE: u32 = 21;
+    pub const NAMES: [&str; 21] = [
         "decode",
         "compose",
         "readback",
@@ -676,6 +679,7 @@ pub mod export_stage {
         "ring",
         "latency",
         "surface upload",
+        "surface",
     ];
     /// The stage's name (`?` — a stage this build does not know).
     pub fn name(aux: u32) -> &'static str {

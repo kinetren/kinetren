@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 struct Task {
     db_path: Option<PathBuf>,
-    /// (the project's media path — the registry's key, the resolved file path)
-    files: Vec<(String, String)>,
+    /// The files.
+    files: Vec<String>,
 }
 
 pub struct ListenService {
@@ -53,7 +53,7 @@ impl ListenService {
                     kt_media::index::MediaStore::open(p).ok().map(|d| (p.clone(), d))
                 });
             }
-            for (key, file) in task.files {
+            for file in task.files {
                 if ctx.cancelled() {
                     return Pump::Idle;
                 }
@@ -62,7 +62,8 @@ impl ListenService {
                 let open = || crate::util::open_source(&file).ok();
                 let series = crate::bg::caught(|| kt_media::listen::series_for(std::path::Path::new(&file), store, open, &stop));
                 if let Some(s) = series.flatten() {
-                    kt_engine::listen::put(&key, Arc::new(s));
+                    // by the file: another project may be open by now (found-defects 978)
+                    kt_engine::listen::put(&file, Arc::new(s));
                     f.store(true, Ordering::Release);
                     crate::wake::now();
                 }
@@ -72,15 +73,15 @@ impl ListenService {
         ListenService { queue, project: Mutex::new((None, HashSet::new())), fresh, lane }
     }
 
-    /// Ask the series of `files` (key, resolved path) for the project of `db_path`; a file asked
+    /// Ask the series of `files` for the project of `db_path`; a file asked
     /// before for this project is not asked again. Another project forgets the registry.
-    pub fn ask(&self, db_path: Option<PathBuf>, files: Vec<(String, String)>) {
+    pub fn ask(&self, db_path: Option<PathBuf>, files: Vec<String>) {
         let mut pr = self.project.lock().unwrap();
         if pr.0 != db_path {
             *pr = (db_path.clone(), HashSet::new());
             kt_engine::listen::clear();
         }
-        let files: Vec<(String, String)> = files.into_iter().filter(|(k, _)| pr.1.insert(k.clone())).collect();
+        let files: Vec<String> = files.into_iter().filter(|f| pr.1.insert(f.clone())).collect();
         if files.is_empty() {
             return;
         }
@@ -88,10 +89,10 @@ impl ListenService {
         self.lane.kick();
     }
 
-    /// The file of `key` came back or was replaced: its series is asked again, at the next ask.
-    pub fn forget(&self, key: &str) {
-        self.project.lock().unwrap().1.remove(key);
-        kt_engine::listen::forget(key);
+    /// `file` came back or was replaced: its series is asked again, at the next ask.
+    pub fn forget(&self, file: &str) {
+        self.project.lock().unwrap().1.remove(file);
+        kt_engine::listen::forget(file);
     }
 
     /// A series arrived since the last call: the player's generators are to be resynced.

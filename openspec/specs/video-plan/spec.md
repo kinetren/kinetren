@@ -2107,3 +2107,13 @@ compositions' law E is the precedent.
 - **WHEN** for each of the nine modes an event merges a graded arm over a blurred arm, and the two-layer stack of the same chains with that blend mode is composed
 - **THEN** the frames are byte-for-byte equal on one device
 - **TEST** t3204 (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
+### Requirement: The disk prerender's writer hands its frames over on the card
+Where an export on the same device and encoder could hand its frames over by surface, the disk prerender's writer SHALL do
+so. Its verdict MAY be kept for the process per device and render node. The frames' key SHALL not change.
+Why: the writer opens an encoder per segment and runs at rest, where every core counts (export-into-surface D8).
+
+#### Scenario: A segment by surface
+- **WHEN** the prerender writes two segments through the fake VA driver's exported surfaces
+- **THEN** no planes are read back but a run's first moment's (nobody measured it yet, and no encoder is opened for what may be light), the driver's trial ran once, each moment reads back as the composite within the codec's tolerance, and the keys are those of before
+- **TEST** t4133 (`src/libs/kt-engine/tests/render_cache.rs`)

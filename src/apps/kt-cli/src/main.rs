@@ -44,7 +44,7 @@ fn main() {
     // frame-sized buffers go back to the system when freed (export-throughput D11)
     kt_media::frame_alloc::return_large_frames_to_os();
     // a throwaway process that meets a hardware driver for the export (hw-encode-context D10)
-    kt_ffmpeg::hw_trial::serve();
+    kt_ffmpeg::hw_trial::serve_with(Some(kt_ffmpeg::hw_trial::Host { surface: kt_gpu::surface::hosted }));
     let args: Vec<String> = std::env::args().skip(1).collect();
     // the symbolizer the crash handler starts: it must not install a handler of its own
     if args.first().map(String::as_str) == Some("crash-report") {
@@ -993,6 +993,9 @@ fn export_log_line(l: &kt_engine::export::ExportLog) -> String {
     match l {
         ExportLog::NotOpened { name, code } => format!("encoder {name} did not open (code {code})"),
         ExportLog::Skipped { name, reason } => format!("encoder {name} skipped: {reason}"),
+        ExportLog::Surface { by_surface, by_upload, why } => {
+            kt_engine::export::surface_line(*by_surface, *by_upload, why)
+        }
         ExportLog::Placeholder { label } => format!("placeholder rendered for {label}"),
         ExportLog::IncompleteFrames { from, to, media } => format!(
             "no picture from {} at {:.2}–{:.2} s: written without that layer",
@@ -1617,13 +1620,14 @@ fn load_project_resolved(input: &str) -> Result<Project, i32> {
     // what the audio-reactive generators hear, before any of them is raised (gen-audio-reactive): a
     // render never depends on a background job; the sidecar keeps the series between runs
     let mut db = media_store(input);
-    kt_engine::listen::ensure(
+    // one project a run: what it hears is kept to the end
+    std::mem::forget(kt_engine::listen::ensure(
         &p,
         &|path| path.to_string(),
         &|f| kt_media::factory::open_indexed(f, None).ok(),
         db.as_mut().map(|d| d as &mut dyn kt_media::listen::SeriesStore),
         &|| false,
-    );
+    ));
     Ok(p)
 }
 

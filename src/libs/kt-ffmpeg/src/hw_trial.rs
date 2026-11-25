@@ -26,6 +26,9 @@ const ENCODER_TIMEOUT: Duration = Duration::from_secs(20);
 /// The device is asked on the UI thread when the render window opens (`available_encoders`).
 const DEVICE_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// How a verdict of time begins: it says as much of the machine's load as of the driver.
+pub const NO_ANSWER: &str = "the driver did not answer";
+
 static HOSTED: AtomicBool = AtomicBool::new(false);
 static IN_TRIAL: AtomicBool = AtomicBool::new(false);
 
@@ -40,9 +43,21 @@ pub enum Verdict {
     Refused(String),
 }
 
+/// What a binary adds to the trial of its own: kt-ffmpeg knows no composing device.
+#[derive(Clone, Copy)]
+pub struct Host {
+    /// Draw into a surface of an opened encoder on `card` and prove it (export-into-surface D6).
+    pub surface: fn(crate::SurfacePool, crate::Muxer, &str) -> Result<(), String>,
+}
+
+/// [`serve_with`] of a binary that draws into no surface.
+pub fn serve() {
+    serve_with(None);
+}
+
 /// Call at the top of `main` of a binary that exports: marks it as hosting the trial, and when this
 /// process IS a trial, runs it and exits.
-pub fn serve() {
+pub fn serve_with(host: Option<Host>) {
     HOSTED.store(true, Ordering::Relaxed);
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) != Some(TRIAL_ARG) {
@@ -52,6 +67,7 @@ pub fn serve() {
     let answer = match args.get(1).map(String::as_str) {
         Some("device") => args.get(2).ok_or("no device".to_string()).and_then(|p| trial_device(p)),
         Some("encoder") => trial_encoder(&args[2..]),
+        Some("surface") => host.ok_or("no surface trial".to_string()).and_then(|h| trial_surface(&args[2..], h)),
         _ => Err("unknown trial".to_string()),
     };
     match answer {
@@ -68,8 +84,20 @@ fn trial_device(path: &str) -> Result<String, String> {
     }
 }
 
+/// `<card> <name> <width> <height> <fps as num/den> <quality> <bitrate, 0 = none>`
+fn trial_surface(args: &[String], host: Host) -> Result<String, String> {
+    let Some((card, args)) = args.split_first() else {
+        return Err("bad trial arguments".into());
+    };
+    let (cfg, name) = trial_config(args)?;
+    crate::with_surfaces(|| {
+        let muxer = crate::Muxer::open(&cfg).map_err(|e| failing_part(&e.to_string(), &name))?;
+        (host.surface)(muxer.surfaces()?, muxer, card).map(|()| String::new())
+    })
+}
+
 /// `<name> <width> <height> <fps as num/den> <quality> <bitrate, 0 = none>`
-fn trial_encoder(args: &[String]) -> Result<String, String> {
+fn trial_config(args: &[String]) -> Result<(crate::MuxConfig, String), String> {
     let [name, width, height, fps, quality, bitrate] = args else {
         return Err("bad trial arguments".into());
     };
@@ -96,8 +124,13 @@ fn trial_encoder(args: &[String]) -> Result<String, String> {
             ..Default::default()
         },
     };
-    let mut muxer = crate::Muxer::open(&cfg).map_err(|e| failing_part(&e.to_string(), name))?;
-    let grey = vec![128u8; width as usize * height as usize * 4];
+    Ok((cfg, name.clone()))
+}
+
+fn trial_encoder(args: &[String]) -> Result<String, String> {
+    let (cfg, name) = &trial_config(args)?;
+    let mut muxer = crate::Muxer::open(cfg).map_err(|e| failing_part(&e.to_string(), name))?;
+    let grey = vec![128u8; cfg.width as usize * cfg.height as usize * 4];
     for _ in 0..TRIAL_FRAMES {
         muxer.write_video(&grey).map_err(|e| format!("first frames: {e}"))?;
     }
@@ -119,16 +152,23 @@ pub fn failing_part(error: &str, encoder: &str) -> String {
 
 /// Ask whether `name` opens and encodes at the export's settings, in a throwaway process.
 pub fn ask_encoder(name: &str, cfg: &crate::MuxConfig) -> Verdict {
-    let args = [
-        "encoder".to_string(),
+    ask(&[vec!["encoder".to_string()], encoder_args(name, cfg)].concat(), ENCODER_TIMEOUT)
+}
+
+/// Ask whether `card` draws into the encoder's surfaces, in a throwaway process that hosts the drawing.
+pub(crate) fn ask_surface(card: &str, encoder: &[String]) -> Verdict {
+    ask(&[&["surface".to_string(), card.to_string()], encoder].concat(), ENCODER_TIMEOUT)
+}
+
+pub(crate) fn encoder_args(name: &str, cfg: &crate::MuxConfig) -> Vec<String> {
+    vec![
         name.to_string(),
         cfg.width.to_string(),
         cfg.height.to_string(),
         format!("{}/{}", cfg.frame_rate.num, cfg.frame_rate.den),
         cfg.quality.to_string(),
         cfg.video_bitrate.unwrap_or(0).to_string(),
-    ];
-    ask(&args, ENCODER_TIMEOUT)
+    ]
 }
 
 /// Ask whether `path` opens as a VAAPI device, in a throwaway process.
@@ -169,7 +209,7 @@ fn ask(args: &[String], timeout: Duration) -> Verdict {
             Ok(None) if started.elapsed() >= timeout => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Verdict::Refused(format!("the driver did not answer in {} s", timeout.as_secs_f32()));
+                return Verdict::Refused(format!("{NO_ANSWER} in {} s", timeout.as_secs_f32()));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(5)),
             Err(e) => return Verdict::Refused(format!("no test process: {e}")),
