@@ -379,6 +379,12 @@ def main(out):
         # one more pass of a frame that stands: at rest nothing runs, over the window and the preview
         # nothing a hover must not
         slots = [f["param"] for f in app.geom()["fields"] if f["param"].startswith("fx.slot.")]
+        # the deck phase left the body scrolled down: its head is brought back
+        for _ in range(15):
+            add, w = app._probe_rect("fxreg.add"), app._probe_rect("win.fx")
+            if add is None or w is None or add["y"] > w["y"] + 20:
+                break
+            app.wheel(win["x"] + int(w["x"] + w["w"] / 2), win["y"] + int(w["y"] + w["h"] / 2), -3)
         if app.click_probe("fxreg.add", "the picker button"):
             for ch in "green":
                 app.key(ch)
@@ -393,8 +399,10 @@ def main(out):
             if key is not None:
                 app.click(win["x"] + int(key["x"] + key["w"] / 2), win["y"] + int(key["y"] + key["h"] / 2), mods=("ctrl", "shift"))
             app.click_probe("preview.viewer.view.status", "Status")
-            app.step("key-status", "a key on the heavy composition, its Status in the Viewer")
+            # the composite of the view comes first: the screenshot is of the matte, not of the frame before
             wait_quiet(meter, "with the key's Status shown")
+            app.step("key-status", "a key on the heavy composition, its Status in the Viewer")
+            wait_quiet(meter, "after the screenshot of the Status")
             work, cpu = meter.over(5.0)
             print(f"   the key's Status, pause: {work}, {cpu:.0f} % of a core")
             app.expect(not work, f"the key's Status on a pause runs nothing, ran {work}")
