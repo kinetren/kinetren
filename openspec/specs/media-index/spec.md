@@ -1456,7 +1456,7 @@ device decode error after the decision SHALL reopen that decoder on the processo
 jump, the one the jump went to), mark the file processor-only for the process and name the fault; the frames SHALL
 not change. A picture the decoder marks damaged SHALL be such an error, and a device part that fails to open SHALL
 leave the processor's decoder, never fail the read. Segments of the disk tier SHALL share one proof per device and
-coding (codec, size, parameter sets).
+coding (codec, size, parameter sets); what one is refused for SHALL be its own.
 The first file of a flavour (device, codec, profile, sample format, scan) SHALL be proven in a throwaway process
 first; where there is none (Windows), a mark SHALL lie on the disk while that proof runs, and a start that finds it
 SHALL turn "Decode video on the card" off and say so once. Whoever asks of one device or flavour at once SHALL share
@@ -1492,7 +1492,7 @@ and take the editor with it at every opening of the project.
 
 #### Scenario: A run that ends in the first proof is told of at the next start
 - **WHEN** a process that hosts no trial is ended by the driver in its first proof, with a mark set; the next start reads the mark; a healthy proof runs with the mark set
-- **THEN** the mark names the device and the flavour, the choice is turned off and kept, it is said once; the healthy proof leaves no mark
+- **THEN** the mark names the device and the flavour, the choice is turned off and kept, it is said once; the mark of a process that lives is not taken; the healthy proof leaves none
 - **TEST** t3622 (`src/libs/kt-media/tests/segment.rs`), t3628 (`src/apps/kt-app/src/welcome_prefs_tests.rs`)
 
 #### Scenario: A damaged picture is not the device's to give
@@ -1504,6 +1504,11 @@ and take the editor with it at every opening of the project.
 - **WHEN** three segments of one encoder at one size are read on the fake device
 - **THEN** the driver sees one proof and every segment's reader is on the device
 - **TEST** t3626 (`src/libs/kt-media/tests/segment.rs`)
+
+#### Scenario: A segment's fault is its own
+- **WHEN** the fake driver refuses one decoder of one of two segments of a coding
+- **THEN** every frame equals the processor's, that segment is the processor's from then on, and the other is still the device's
+- **TEST** t3629 (`src/libs/kt-media/tests/segment.rs`)
 
 #### Scenario: A verdict is asked once
 - **WHEN** eight threads ask of two things at once, and the answer is a wait that ran out; a minute later one is asked again and passes

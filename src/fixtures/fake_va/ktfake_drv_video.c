@@ -25,6 +25,7 @@
 //                       first N of its decoder), decode-abort (a decoded picture ends the process)
 //   KT_FAKE_VA_FAIL_AT  N: a decoder's Nth picture is refused
 //   KT_FAKE_VA_REFUSE_FROM  N: the process's Nth decoder and every later one is refused its pictures
+//   KT_FAKE_VA_REFUSE_AT    N: the process's Nth decoder alone
 //   KT_FAKE_VA_LOG      a file: one line per process that finished, "frames N" (encoded); one per
 //                       display, "display"; one per decoder that ended, "decoded N" (its pictures); "mapped N" (surfaces exported, when any) and then "left N"
 //                       (surfaces not destroyed)
@@ -607,6 +608,8 @@ static int decoded_picture(void) {
     const char *from = getenv("KT_FAKE_VA_REFUSE_FROM");
     long n = ++contexts[picture_of].n;
     if (is_mode("decode-abort")) abort();
+    const char *nth = getenv("KT_FAKE_VA_REFUSE_AT");
+    if (nth && contexts[picture_of].nth == atol(nth)) return VA_ERR_OPERATION_FAILED;
     if (from && contexts[picture_of].nth >= atol(from)) return VA_ERR_OPERATION_FAILED;
     if (at && n == atol(at)) return VA_ERR_OPERATION_FAILED;
     if (is_mode("perturb") || (strncmp(m, "perturb-after-", 14) == 0 && n > atol(m + 14)))

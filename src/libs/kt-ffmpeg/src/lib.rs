@@ -713,32 +713,50 @@ pub(crate) fn decode_flavour(key: &str, node: Option<&str>, path: &str, stream: 
 
 static DECODE_MARK: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
 
-/// Where the mark "a flavour is being tried on the device" lies; with none set, none is left.
-pub fn set_decode_mark(path: Option<std::path::PathBuf>) {
-    *DECODE_MARK.lock().unwrap() = path;
+/// Where the marks "a flavour is being tried on the device" lie; with no folder set, none is left.
+pub fn set_decode_mark(dir: Option<std::path::PathBuf>) {
+    *DECODE_MARK.lock().unwrap() = dir;
 }
 
-/// What a run that ended in the middle of a first proof was trying, once: the mark goes.
-pub fn take_decode_mark(path: &std::path::Path) -> Option<String> {
-    let said = std::fs::read_to_string(path).ok()?;
-    let _ = std::fs::remove_file(path);
-    Some(said)
+/// What runs that ended in the middle of a first proof were trying, once: their marks go. One whose process
+/// still lives holds it locked.
+pub fn take_decode_marks(dir: &std::path::Path) -> Vec<String> {
+    let mut said = Vec::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let Ok(mut f) = std::fs::File::options().read(true).write(true).open(e.path()) else { continue };
+        if f.try_lock().is_err() {
+            continue;
+        }
+        let mut text = String::new();
+        let _ = std::io::Read::read_to_string(&mut f, &mut text);
+        drop(f);
+        let _ = std::fs::remove_file(e.path());
+        said.push(text);
+    }
+    said
 }
 
-/// The mark while it lies there.
-pub(crate) struct DecodeMark(std::path::PathBuf);
+/// A mark while it lies there, locked by this process.
+pub(crate) struct DecodeMark(std::path::PathBuf, Option<std::fs::File>);
 
 impl DecodeMark {
     fn leave(key: &str) -> Option<DecodeMark> {
-        let path = DECODE_MARK.lock().unwrap().clone()?;
-        std::fs::create_dir_all(path.parent()?).ok()?;
-        std::fs::write(&path, key).ok()?;
-        Some(DecodeMark(path))
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let dir = DECODE_MARK.lock().unwrap().clone()?;
+        std::fs::create_dir_all(&dir).ok()?;
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = dir.join(format!("{}-{n}", std::process::id()));
+        let mut f = std::fs::File::create(&path).ok()?;
+        f.try_lock().ok()?;
+        std::io::Write::write_all(&mut f, key.as_bytes()).ok()?;
+        Some(DecodeMark(path, Some(f)))
     }
 }
 
 impl Drop for DecodeMark {
     fn drop(&mut self) {
+        // Windows removes no open file
+        drop(self.1.take());
         let _ = std::fs::remove_file(&self.0);
     }
 }
@@ -1390,12 +1408,14 @@ impl Source {
 
     /// [`Source::open_hw`] of a source opened for the processor, before its first picture is read: its file is
     /// asked of the device only when it is (device-decode-sources D2).
-    pub fn use_device(&mut self, path: &str, file_key: u64) -> Result<(), FfError> {
+    /// Its proof stands under `proof_key` — the file's, or what it shares with files of one coding — a fault under the
+    /// file's.
+    pub fn use_device(&mut self, path: &str, file_key: u64, proof_key: u64) -> Result<(), FfError> {
         match self {
-            Source::V6(s) => s.use_device(path, file_key),
-            Source::V7(s) => s.use_device(path, file_key),
-            Source::V8(s) => s.use_device(path, file_key),
-            Source::V9(s) => s.use_device(path, file_key),
+            Source::V6(s) => s.use_device(path, file_key, proof_key),
+            Source::V7(s) => s.use_device(path, file_key, proof_key),
+            Source::V8(s) => s.use_device(path, file_key, proof_key),
+            Source::V9(s) => s.use_device(path, file_key, proof_key),
         }
     }
 

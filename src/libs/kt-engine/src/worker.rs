@@ -503,14 +503,21 @@ fn worker_loop(
                         // another decoder found no room on the device, and this source has not read for a while
                         // (device-decode-sources D4)
                         let now = kt_time::mem::surfaces_wanted();
-                        if std::mem::replace(&mut wanted, now) != now && read_at.is_some_and(|t| t.elapsed() >= RESTS_AFTER) {
-                            read_at = None;
-                            drop(q);
-                            source.rest();
-                            q = shared.queue.lock().unwrap();
-                            continue;
+                        let left = read_at.filter(|_| now != wanted).map(|t| RESTS_AFTER.saturating_sub(t.elapsed()));
+                        match left {
+                            None => {
+                                wanted = now;
+                                q = shared.cond.wait(q).unwrap();
+                            }
+                            Some(d) if d.is_zero() => {
+                                (wanted, read_at) = (now, None);
+                                drop(q);
+                                source.rest();
+                                q = shared.queue.lock().unwrap();
+                            }
+                            // a want heard too early is heard once it has rested
+                            Some(d) => q = shared.cond.wait_timeout(q, d).unwrap().0,
                         }
-                        q = shared.cond.wait(q).unwrap();
                     }
                 }
             }

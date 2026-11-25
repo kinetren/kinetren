@@ -11985,7 +11985,7 @@ pub fn run() -> eframe::Result {
             // `last_project` seeds the recent list once.
             let last = cc.storage.and_then(|s| s.get_string("last_project"));
             // before the first source opens (device-decode-sources D2, D11)
-            let mark = crate::journal::data_dir().join("decode-on-card.trying");
+            let mark = crate::journal::data_dir().join("decode-on-card");
             let card_ended_it = card_ended_the_last_run(&mut store, &mark);
             kt_ffmpeg::set_decode_mark(Some(mark));
             kt_ffmpeg::set_decode_device(store.start.decode_on_card);
@@ -12063,9 +12063,12 @@ pub fn run() -> eframe::Result {
 
 /// The last run ended while a first file of its kind was tried on the card (device-decode-sources D2): the choice
 /// is turned off, or every start would end there.
-pub(crate) fn card_ended_the_last_run(store: &mut crate::user_store::StartStore, mark: &std::path::Path) -> bool {
-    let Some(tried) = kt_ffmpeg::take_decode_mark(mark) else { return false };
-    crate::journal::log("FFMPEG", &format!("the last run ended while it tried the card: {tried}"));
+pub(crate) fn card_ended_the_last_run(store: &mut crate::user_store::StartStore, marks: &std::path::Path) -> bool {
+    let tried = kt_ffmpeg::take_decode_marks(marks);
+    if tried.is_empty() {
+        return false;
+    }
+    crate::journal::log("FFMPEG", &format!("the last run ended while it tried the card: {}", tried.join(", ")));
     store.set_decode_on_card(false);
     true
 }

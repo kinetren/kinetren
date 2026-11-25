@@ -570,12 +570,12 @@ fn t3622_a_run_that_ends_in_the_first_proof_leaves_its_mark() {
         return;
     }
     if let Ok(file) = std::env::var("KT_T3622") {
-        kt_ffmpeg::set_decode_mark(Some(std::path::Path::new(&file).with_file_name("mark/trying")));
+        kt_ffmpeg::set_decode_mark(Some(std::path::Path::new(&file).with_file_name("marks")));
         on_device(std::path::Path::new(&file));
         unreachable!("the driver ends the process");
     }
     let Some(path) = device_file("a.mkv", 4) else { return };
-    let mark = path.with_file_name("mark/trying");
+    let mark = path.with_file_name("marks");
     let out = std::process::Command::new(std::env::current_exe().unwrap())
         .args([NAME, "--exact", "--nocapture"])
         .env("KT_T3622", &path)
@@ -583,12 +583,18 @@ fn t3622_a_run_that_ends_in_the_first_proof_leaves_its_mark() {
         .output()
         .unwrap();
     assert!(out.status.code().is_none(), "the driver did not end it: {:?}", out.status);
-    let said = kt_ffmpeg::take_decode_mark(&mark).expect("no mark");
-    assert!(said.starts_with("vaapi ") && said.contains("codec "), "{said}");
-    assert_eq!(kt_ffmpeg::take_decode_mark(&mark), None, "told once");
+    // a run that lives holds its own
+    std::fs::write(mark.join("other"), "held").unwrap();
+    let held = std::fs::File::options().write(true).open(mark.join("other")).unwrap();
+    held.try_lock().unwrap();
+    let said = kt_ffmpeg::take_decode_marks(&mark);
+    assert!(said.len() == 1 && said[0].starts_with("vaapi ") && said[0].contains("codec "), "{said:?}");
+    assert!(kt_ffmpeg::take_decode_marks(&mark).is_empty(), "told once");
+    drop(held);
+    assert_eq!(kt_ffmpeg::take_decode_marks(&mark), ["held"]);
     kt_ffmpeg::set_decode_mark(Some(mark.clone()));
     assert!(is_device(&on_device(&path).video_decode()));
-    assert!(!mark.exists(), "a proof that ended leaves none");
+    assert_eq!(std::fs::read_dir(&mark).unwrap().count(), 0, "a proof that ended leaves none");
 }
 
 /// Test t3623 (D4): previews that hold the bound do not keep a render from the device, and one that gives its
@@ -650,6 +656,32 @@ fn t3626_segments_of_one_coding_are_proven_once() {
         }
         assert!(r.decoder().is_ok(), "{:?}", r.decoder());
     }
+}
+
+/// Test t3629 (D2): a segment the device fails at is refused itself; the others of its coding stay the card's.
+#[test]
+fn t3629_a_segments_fault_is_its_own() {
+    // the process's third decoder: the proof's, the first segment's, the second's
+    if on_fake_device("t3629_a_segments_fault_is_its_own", &[("KT_FAKE_VA_REFUSE_AT", "3")]).is_some() {
+        return;
+    }
+    let (Some(a), Some(b)) = (device_file("a.mkv", 6), device_file("b.mkv", 6)) else { return };
+    let seg = |p: &std::path::Path| kt_media::ffmpeg::FfmpegSource::open_segment(&p.to_string_lossy()).unwrap();
+    let mut read_on = |p: &std::path::Path| {
+        let mut s = seg(p);
+        let mut cpu = software(p);
+        for i in 0..6 {
+            assert!(read(&mut s, i, None) == read(&mut cpu, i, None), "frame {i}");
+        }
+        is_device(&s.video_decode())
+    };
+    let first = read_on(&a);
+    let faulted = if first { b.clone() } else { a.clone() };
+    let faulted_on = if first { read_on(&b) } else { false };
+    assert!(!faulted_on, "the scene: the driver failed at no decoder");
+    assert!(!is_device(&seg(&faulted).video_decode()), "the file's refusal stands");
+    let other = if first { &a } else { &b };
+    assert!(is_device(&seg(other).video_decode()), "the other's coding is proven still");
 }
 
 /// Test t3309 (D3, D9): who opens on the device: the preview's and the export's sources, once a picture is read;

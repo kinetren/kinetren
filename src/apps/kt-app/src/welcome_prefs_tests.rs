@@ -505,11 +505,12 @@ fn t1296_view_holds_only_what_is_viewed() {
 #[test]
 fn t3628_a_start_after_the_card_ended_a_run_decodes_on_the_processor() {
     let dir = temp_store("t3628");
-    let mark = dir.join("trying");
+    let mark = dir.join("marks");
     let at = || crate::user_store::StartStore::at(Some(dir.join("store")));
     let mut store = at();
     assert!(!crate::app::card_ended_the_last_run(&mut store, &mark) && store.start.decode_on_card);
-    std::fs::write(&mark, "d3d11va codec 27").unwrap();
+    std::fs::create_dir_all(&mark).unwrap();
+    std::fs::write(mark.join("1-0"), "d3d11va codec 27").unwrap();
     assert!(crate::app::card_ended_the_last_run(&mut store, &mark));
     assert!(!store.start.decode_on_card && !at().start.decode_on_card, "the choice is kept");
     assert!(!crate::app::card_ended_the_last_run(&mut store, &mark), "said once");

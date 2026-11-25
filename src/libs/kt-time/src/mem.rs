@@ -475,7 +475,9 @@ pub fn surfaces_wanted() -> u64 {
 
 /// Call `wake` when surfaces are wanted, while it lives.
 pub fn on_surfaces_wanted(wake: &std::sync::Arc<dyn Fn() + Send + Sync>) {
-    SURFACES_WAKERS.lock().unwrap_or_else(|p| p.into_inner()).push(std::sync::Arc::downgrade(wake));
+    let mut w = SURFACES_WAKERS.lock().unwrap_or_else(|p| p.into_inner());
+    w.retain(|w| w.strong_count() > 0);
+    w.push(std::sync::Arc::downgrade(wake));
 }
 
 /// The process's probe of the memory available (the host injects `kt_gpu::memory::available`).

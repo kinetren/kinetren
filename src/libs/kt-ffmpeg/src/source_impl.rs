@@ -1042,16 +1042,16 @@ impl Source {
         file_key: u64,
     ) -> Result<Source, FfError> {
         let mut s = Self::open_with_index(api, path, prebuilt)?;
-        s.use_device(path, file_key)?;
+        s.use_device(path, file_key, file_key)?;
         Ok(s)
     }
 
-    pub fn use_device(&mut self, path: &str, file_key: u64) -> Result<(), FfError> {
+    pub fn use_device(&mut self, path: &str, file_key: u64, proof_key: u64) -> Result<(), FfError> {
         let still = self.probe.still;
         if let Some(v) = &mut self.video
             && !still
         {
-            self.proof = v.use_hw(self.api, path, file_key)?;
+            self.proof = v.use_hw(self.api, path, file_key, proof_key)?;
         }
         Ok(())
     }
@@ -1439,7 +1439,7 @@ impl VideoPath {
     /// Decode on this platform's device from now on, where it may (device-decode-sources D2, D4): the decoder is
     /// opened again with it; otherwise the processor goes on, and `decode` says why. The verdict made now
     /// of the file, `None` — one stood already or none was asked.
-    fn use_hw(&mut self, api: &Api, path: &str, file_key: u64) -> Result<Option<(String, crate::Verdict)>, FfError> {
+    fn use_hw(&mut self, api: &Api, path: &str, file_key: u64, proof_key: u64) -> Result<Option<(String, crate::Verdict)>, FfError> {
         self.file_key = file_key;
         self.claim = crate::opening_settings().claim;
         let (flavour, stream) = (self.flavour(), self.stream_index);
@@ -1463,7 +1463,7 @@ impl VideoPath {
                 return Ok(None);
             }
         };
-        let (verdict, made) = match crate::proof_of(file_key, &h.name) {
+        let (verdict, made) = match crate::proof_of(file_key, &h.name).or_else(|| crate::proof_of(proof_key, &h.name)) {
             Some(v) => (v, None),
             None => {
                 // a driver that faults in the decode meets a throwaway process first
