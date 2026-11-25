@@ -10,8 +10,8 @@ PATH (export spec):
 2. the "Video codec" list → h264_vaapi with its device → Render…;
 3. the window ends with the error, Open log and Close; no file; the editor is alive;
 4. Close → the settings again → Auto → Render… → the render finishes on the next encoder;
-5. a healthy driver: the render on Auto finishes on h264_vaapi, Open file offered; the log's last
-   lines say "handed to the encoder on the card: N of N" (export-into-surface, t4136: the fake surface
+5. a healthy driver: h264_vaapi chosen again (the window remembers step 4's libx264) → the render
+   finishes on it, Open file offered; the log says the encoder opened, and its last lines "handed to the encoder on the card: N of N" (export-into-surface, t4136: the fake surface
    is no dma-buf, so the import is the test's copy).
 """
 import os
@@ -89,7 +89,7 @@ def main(out):
             app.expect(app.wait_gone("render.close"), "the window closed")
             app.done()
 
-        # 5) a healthy driver: the hardware encoder on Auto
+        # 5) a healthy driver: the hardware encoder
         os.environ["KT_FAKE_VA"] = ""
         # one composing device, whose frames go into the encoder's surfaces
         os.environ["KT_SURFACE_COPY"] = "1"
@@ -98,9 +98,11 @@ def main(out):
         with Live("hwencode-healthy", out, project=proj, own_process=True) as app:
             app.click_probe("menu.file", "the File menu")
             app.click_probe("file.render", "File → Render…")
+            app.click_probe("render.encoder", "the Video codec list")
+            app.click_probe("render.encoder.h264_vaapi", "h264_vaapi")
             app.click_probe("render.start", "Render…")
             replace_if_asked(app)
-            app.expect(app.until(lambda: app.has_probe("render.open_file", tries=1), timeout=900), "the render finished on hardware")
+            app.expect(app.until(lambda: app.has_probe("render.open_file", tries=1), timeout=900), "the render finished")
             app.step("hardware", "Video: h264_vaapi (hardware · the device) · nv12 · QP 23")
             with open(target, "rb") as f:
                 app.expect(f.read(12)[4:8] == b"ftyp", "the file on disk is an MP4")
@@ -109,7 +111,8 @@ def main(out):
             def said():
                 try:
                     with open(journal, encoding="utf-8") as f:
-                        return "handed to the encoder on the card: 60 of 60" in f.read()
+                        text = f.read()
+                    return "encoder h264_vaapi opened" in text and "handed to the encoder on the card: 60 of 60" in text
                 except OSError:
                     return False
 
