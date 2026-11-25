@@ -910,7 +910,7 @@ fn t3803_pq_and_hlg_map_to_their_stored_frames() {
             .flat_map(|i| [(w, 64), (w / 2, 32)].map(|(width, height)| (Tick(i * 9000), Quality { width, height })))
             .collect();
         for threads in [1, 4] {
-            let settings = kt_ffmpeg::DecodeSettings { decode_threads: 1, rgba_threads: threads, device: false };
+            let settings = kt_ffmpeg::DecodeSettings { decode_threads: 1, rgba_threads: threads, device: false, claim: false };
             let mut s = kt_ffmpeg::with_decode_settings(settings, || opened(name));
             let mut n = 0;
             s.read_video_span_qualities(&keys, &mut |k, q, f| {
