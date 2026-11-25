@@ -1011,7 +1011,8 @@ fn t3561_the_key_model_is_written_by_content() {
         assert_eq!(project_file::from_text(&text(&q)).unwrap().project.clips, q.clips, "the curve is kept");
     }
     let f = drive([1.0, 2.0], CurveSource::Formula { expr: "k * 300".into() });
-    assert_eq!(project_file::version_for(&f), project_file::PROJECT_FILE_VERSION_KEY, "a formula");
+    assert_eq!(project_file::version_for(&f), 1, "a formula of an older file is no new row");
+    assert_eq!(project_file::from_text(&text(&f)).unwrap().project.clips, f.clips);
     // a published row of a key inside a reel, and what its instance sets it to
     let reel = |param: &str, over: Option<f64>| {
         let mut q = p.clone();

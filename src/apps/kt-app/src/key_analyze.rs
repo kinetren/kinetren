@@ -37,7 +37,8 @@ fn before(fx_in: &[SlotInputs], slot: usize) -> Vec<usize> {
 
 /// The project whose picture is what the key receives: the owner's chain cut before the slot, and what
 /// comes after it taken off — behind an event's the layers' patches, its track's stage and the transitions
-/// at its edges; behind a layer's the layers above it and the tracks' stages. A track's stage runs after
+/// at its edges; behind a layer's the layers above it and the tracks' stages, and the
+/// rows its patch does not reach. A track's stage runs after
 /// the layers (they are spliced into the events' chains), so its key keeps them; a camera moves the 3D
 /// nodes of a chain, so it stays. `None` — the owner or the slot is not in it.
 pub(crate) fn key_input(project: &Project, owner: KeyOwner) -> Option<Project> {
@@ -83,12 +84,12 @@ pub(crate) fn key_input(project: &Project, owner: KeyOwner) -> Option<Project> {
         KeyOwner::Morph(id, slot) => {
             let root = p.morphers.iter().any(|m| m.id == id);
             let rows = p.rows();
-            let (morphers, tracks, rows) = if root {
-                (&mut p.morphers, &mut p.tracks, rows)
+            let (morphers, tracks, clips, rows) = if root {
+                (&mut p.morphers, &mut p.tracks, &p.clips, rows)
             } else {
                 let s = p.sequences.iter_mut().find(|s| s.morphers.iter().any(|m| m.id == id))?;
                 let rows = s.rows();
-                (&mut s.morphers, &mut s.tracks, rows)
+                (&mut s.morphers, &mut s.tracks, &s.clips, rows)
             };
             // the order the layers are spliced in, as `morph_pass` sorts them
             let order = |m: &kt_model::MorpherEvent| (std::cmp::Reverse(m.row_in(&rows)), m.id);
@@ -96,7 +97,14 @@ pub(crate) fn key_input(project: &Project, owner: KeyOwner) -> Option<Project> {
             for m in morphers.iter_mut().filter(|m| order(m) > own) {
                 no_patch(m);
             }
-            tracks.iter_mut().filter(|t| t.kind == LaneKind::Video).for_each(bare);
+            // the rows its patch reaches, alone: an event above the layer is no part of what its key receives
+            let m = morphers.iter().find(|m| m.id == id)?;
+            let reached: Vec<u32> =
+                clips.iter().filter(|c| c.kind == kt_model::ClipKind::Video && m.covers(c, &rows)).map(|c| c.lane).collect();
+            for (lane, t) in tracks.iter_mut().filter(|t| t.kind == LaneKind::Video).enumerate() {
+                bare(t);
+                t.solo = reached.contains(&(lane as u32));
+            }
             let pt = &mut morphers.iter_mut().find(|m| m.id == id)?.patch;
             if slot >= pt.video_fx.len() {
                 return None;

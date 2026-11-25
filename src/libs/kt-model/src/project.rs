@@ -6601,9 +6601,9 @@ impl Project {
             }
             _ => false,
         };
-        // what drives a row past the number the older build holds it to; a formula's and a link's are not
-        // known here
-        let beyond = |c: &ParamCurve, most: f64| !c.source.is_keys() || c.keys.iter().any(|k| k.v > most);
+        // a key past the number the older build holds its row to. A formula's and a link's numbers are not
+        // known here: such a file keeps its format, the older build clamps them as it did when it was made
+        let beyond = |c: &ParamCurve, most: f64| c.keys.iter().any(|k| k.v > most);
         let of_key = |c: &ParamCurve| {
             ROWS.contains(&c.param.as_str()) || WIDER.iter().any(|(row, most)| c.param == *row && beyond(c, *most))
         };

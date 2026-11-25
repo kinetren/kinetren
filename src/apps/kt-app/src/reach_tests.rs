@@ -8773,6 +8773,44 @@ fn t3564_analyze_says_why_it_cannot() {
     analysis_ends(&mut h);
     assert!((found(&h, 70) - 178.0).abs() <= 2.0, "a stage after the layer was looked through: {}", found(&h, 70));
 
+    // an event above the layer covers the frame: its patch does not reach it
+    let (top, under) = {
+        let p = h.state().model.project();
+        let mut over = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().clone();
+        let mut red = over.r#gen.clone().unwrap();
+        for (n, v) in [("a_r", 220.0), ("a_g", 20.0), ("a_b", 20.0), ("b_r", 220.0), ("b_g", 20.0), ("b_b", 20.0)] {
+            red.set_param(n, v);
+        }
+        (over.id, over.lane, over.r#gen) = (ClipId(90), 0, Some(red));
+        (over.fx, over.fx_bypass, over.fx_auto) = (vec![], vec![], vec![]);
+        (over, p.clips.iter().find(|c| c.id == ClipId(1)).unwrap().start)
+    };
+    let app = h.state_mut();
+    crate::layout_tests::edit_project(app, |p| {
+        p.ensure_tracks(kt_model::LaneKind::Video, 2);
+        let own = p.clips.iter_mut().find(|c| c.id == ClipId(1)).unwrap();
+        own.lane = 1;
+        assert_eq!(own.start, under);
+        p.clips.push(top.clone());
+        // the layer's row between the two
+        let row = |k: kt_model::LaneKind, n: usize| p.tracks.iter().filter(|t| t.kind == k).nth(n).unwrap().id;
+        let (v, u, m) = (row(kt_model::LaneKind::Video, 0), row(kt_model::LaneKind::Video, 1), row(kt_model::LaneKind::Morph, 0));
+        let at = |p: &kt_model::Project, id| p.tracks.iter().position(|t| t.id == id).unwrap();
+        for (i, id) in [v, m, u].into_iter().enumerate() {
+            let t = p.tracks.remove(at(p, id));
+            p.tracks.insert(i, t);
+        }
+        for f in p.morphers.iter_mut().flat_map(|m| &mut m.patch.video_fx) {
+            f.set_param("key_g", 9.0);
+        }
+    });
+    h.state_mut().push_project_to_player();
+    h.state_mut().analyze_key(KeyOwner::Morph(kt_model::MorphId(70), 1));
+    analysis_ends(&mut h);
+    assert!((found(&h, 70) - 178.0).abs() <= 2.0, "an event above the layer was looked at: {}", found(&h, 70));
+    let app = h.state_mut();
+    crate::layout_tests::edit_project(app, |p| p.clips.retain(|c| c.id != ClipId(90)));
+
     // an event placed small: the black around it is no picture
     assert!(h.state_mut().apply_batch(vec![
         Command::RemoveMorpher { id: kt_model::MorphId(70) },
