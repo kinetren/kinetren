@@ -244,6 +244,7 @@ struct Inner {
     video_bytes: usize,
     /// The bytes of the entries with at least one hold.
     held_bytes: usize,
+    /// The numbers of the uses (`lru`) and of the evictions (`past`): only their order matters to either.
     recency_counter: u64,
     /// The number of the last prefetch pass, one per `refresh` call (video-prefetch-thrash).
     want_pass: u64,
@@ -286,6 +287,14 @@ impl Inner {
         {
             if lives(past, &e) {
                 past.remove(&e.0);
+            }
+        }
+        // the stale copies at the front go as they are met, two for each one that may have been made: the sweep below,
+        // a lookup for every copy under the cache's lock, is for one entry in and out for ever
+        for _ in 0..2 {
+            match self.past_order.front() {
+                Some(e) if !lives(past, e) => drop(self.past_order.pop_front()),
+                _ => break,
             }
         }
         // an entry in and out leaves a stale copy each time
