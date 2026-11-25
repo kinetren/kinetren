@@ -177,6 +177,12 @@ struct VideoPath {
     hw: Option<HwDecode>,
     /// What decodes the pictures, as the report and the trace name it.
     decode: crate::VideoDecode,
+    /// A file proven on a device whose surfaces found no room: asked again at the next reopen (D4).
+    no_room: Option<HwDecode>,
+    /// The file's identity, under which a fault is told.
+    file_key: u64,
+    /// Pictures from the device, and their way to memory, ns.
+    from_device: (u64, u64),
 }
 
 /// A decode device (hw-segment-decode D1): VAAPI on Linux, D3D11VA on Windows. The decoder takes a
@@ -187,6 +193,120 @@ struct HwDecode {
     pix: ffi::AVPixelFormat,
     /// The device's name in the report (its render node, or the adapter).
     name: String,
+    /// The file's proof on it, and the decoder's surfaces in the memory ledger.
+    proof: Option<crate::Proof>,
+    surfaces: Option<crate::Surfaces>,
+}
+
+impl Drop for HwDecode {
+    fn drop(&mut self) {
+        if let Ok(hw) = hw_api() {
+            unsafe { (hw.av_buffer_unref)(&mut self.device) };
+        }
+    }
+}
+
+/// A decode device of the process (device-decode-sources D3): its own reference is never released — the
+/// driver stays behind the process's end (`hw_device_opened`).
+struct SharedDevice(*mut ffi::AVBufferRef);
+
+// SAFETY: a device context is reference counted, and its API is called from several threads: FFmpeg locks
+// D3D11's, libva's displays are thread-safe
+unsafe impl Send for SharedDevice {}
+
+static DECODE_DEVICES: std::sync::Mutex<Vec<(String, SharedDevice)>> = std::sync::Mutex::new(Vec::new());
+
+/// The layout the processor's decoder gives, by its format.
+fn layout_of(format: c_int) -> Option<crate::layout::Layout> {
+    use crate::layout::Layout;
+    match format {
+        ffi::AV_PIX_FMT_YUV420P => Some(Layout::Yuv420p),
+        ffi::AV_PIX_FMT_YUVJ420P => Some(Layout::Yuvj420p),
+        ffi::AV_PIX_FMT_YUV420P10LE => Some(Layout::Yuv420p10),
+        _ => None,
+    }
+}
+
+fn format_of(l: crate::layout::Layout) -> c_int {
+    use crate::layout::Layout;
+    match l {
+        Layout::Yuv420p => ffi::AV_PIX_FMT_YUV420P,
+        Layout::Yuvj420p => ffi::AV_PIX_FMT_YUVJ420P,
+        Layout::Yuv420p10 => ffi::AV_PIX_FMT_YUV420P10LE,
+    }
+}
+
+fn device_codec(id: ffi::AVCodecID) -> crate::layout::Codec {
+    use crate::layout::Codec;
+    match id {
+        ffi::AV_CODEC_ID_H264 => Codec::H264,
+        ffi::AV_CODEC_ID_HEVC => Codec::Hevc,
+        ffi::AV_CODEC_ID_VP9 => Codec::Vp9,
+        ffi::AV_CODEC_ID_AV1 => Codec::Av1,
+        ffi::AV_CODEC_ID_MPEG2VIDEO => Codec::Mpeg2,
+        ffi::AV_CODEC_ID_MPEG4 => Codec::Mpeg4,
+        ffi::AV_CODEC_ID_VC1 | ffi::AV_CODEC_ID_WMV3 => Codec::Vc1,
+        _ => Codec::Other,
+    }
+}
+
+/// A plane of a frame in memory.
+unsafe fn plane<'a>(f: *const ffi::AVFrame, i: usize, rows: usize) -> crate::layout::Plane<'a> {
+    unsafe {
+        let line = (*f).linesize[i].max(0) as usize;
+        crate::layout::Plane { data: core::slice::from_raw_parts((*f).data[i], line * rows), line }
+    }
+}
+
+/// A device's picture in memory (NV12, P010) as the processor's decoder lays the stream out (D1), with its
+/// time and its tags.
+fn lay_out(api: &Api, src: *const ffi::AVFrame, l: crate::layout::Layout) -> Result<*mut ffi::AVFrame, FfError> {
+    let (w, h) = unsafe { ((*src).width.max(0) as usize, (*src).height.max(0) as usize) };
+    let want = if l.ten_bit() { ffi::AV_PIX_FMT_P010LE } else { ffi::AV_PIX_FMT_NV12 };
+    if unsafe { (*src).format } != want {
+        return Err(FfError::Av("the device's picture is of another format".into()));
+    }
+    unsafe {
+        let mut f = (api.av_frame_alloc)();
+        (*f).format = format_of(l);
+        ((*f).width, (*f).height) = (w as c_int, h as c_int);
+        let r = (api.av_frame_get_buffer)(f, 0);
+        if r < 0 {
+            (api.av_frame_free)(&mut f);
+            return Err(averr(api, "video: the picture's memory", r));
+        }
+        let ch = h.div_ceil(2);
+        let out = [(0, h), (1, ch), (2, ch)].map(|(i, rows)| {
+            let line = (*f).linesize[i] as usize;
+            crate::layout::PlaneMut { data: core::slice::from_raw_parts_mut((*f).data[i], line * rows), line }
+        });
+        let (y, uv) = (plane(src, 0, h), plane(src, 1, ch));
+        if l.ten_bit() {
+            crate::layout::split_p010(w, h, y, uv, out);
+        } else {
+            crate::layout::split_nv12(w, h, y, uv, out);
+        }
+        Ok(f)
+    }
+}
+
+/// Where two laid out pictures differ: the bytes of their samples that do.
+fn differing(a: *const ffi::AVFrame, b: *const ffi::AVFrame, l: crate::layout::Layout) -> Option<u64> {
+    let dims = |f: *const ffi::AVFrame| unsafe { ((*f).width, (*f).height, (*f).format) };
+    if dims(a) != dims(b) {
+        return None;
+    }
+    let (w, h) = (dims(a).0 as usize, dims(a).1 as usize);
+    let bytes = if l.ten_bit() { 2 } else { 1 };
+    let mut n = 0;
+    for (i, row, rows) in [(0, w * bytes, h), (1, w.div_ceil(2) * bytes, h.div_ceil(2)), (2, w.div_ceil(2) * bytes, h.div_ceil(2))] {
+        let (pa, pb) = unsafe { (plane(a, i, rows), plane(b, i, rows)) };
+        for y in 0..rows {
+            let (ra, rb) = (&pa.data[y * pa.line..][..row], &pb.data[y * pb.line..][..row]);
+            n += ra.iter().zip(rb).filter(|(x, y)| x != y).count() as u64;
+        }
+    }
+    Some(n)
 }
 
 /// The decoder's `get_format`: the device's picture format when the decoder offers it, else the
@@ -211,12 +331,17 @@ unsafe extern "C" fn pick_hw_format(
     }
 }
 
-/// Open this platform's decode device, or why there is none (D2). On Linux each render node meets
+/// This platform's decode device, opened once in the process (device-decode-sources D3), or why there is none. On Linux each render node meets
 /// a throwaway process first, once per process (`crate::decode_device_verdict`); a node it refused
 /// is skipped with its reason.
 fn open_decode_device(api: &Api) -> Result<HwDecode, String> {
     let hw = hw_api().map_err(|m| format!("hardware context functions missing: {m}"))?;
     let create = |kind: ffi::AVHWDeviceType, node: Option<&str>| -> Result<*mut ffi::AVBufferRef, String> {
+        let key = node.unwrap_or("").to_string();
+        let mut opened = DECODE_DEVICES.lock().unwrap();
+        if let Some((_, d)) = opened.iter().find(|(k, _)| *k == key) {
+            return Ok(unsafe { (hw.av_buffer_ref)(d.0) });
+        }
         let c = node.map(|n| CString::new(n).map_err(|_| "device path contains NUL".to_string())).transpose()?;
         let mut dev: *mut ffi::AVBufferRef = core::ptr::null_mut();
         unsafe { (api.av_log_set_level)(8) };
@@ -232,7 +357,9 @@ fn open_decode_device(api: &Api) -> Result<HwDecode, String> {
         unsafe { (api.av_log_set_level)(16) };
         if r >= 0 && !dev.is_null() {
             crate::hw_device_opened();
-            Ok(dev)
+            let mine = unsafe { (hw.av_buffer_ref)(dev) };
+            opened.push((key, SharedDevice(dev)));
+            Ok(mine)
         } else {
             Err(format!("code {r}"))
         }
@@ -247,7 +374,7 @@ fn open_decode_device(api: &Api) -> Result<HwDecode, String> {
                 }
                 match create(ffi::AV_HWDEVICE_TYPE_VAAPI, Some(&node)) {
                     Ok(device) => {
-                        return Ok(HwDecode { device, pix: ffi::AV_PIX_FMT_VAAPI, name: format!("vaapi {node}") });
+                        return Ok(HwDecode { device, pix: ffi::AV_PIX_FMT_VAAPI, name: format!("vaapi {node}"), proof: None, surfaces: None });
                     }
                     Err(e) => why.push(format!("{node}: {e}")),
                 }
@@ -259,9 +386,120 @@ fn open_decode_device(api: &Api) -> Result<HwDecode, String> {
             })
         }
         crate::search::Os::Windows => create(ffi::AV_HWDEVICE_TYPE_D3D11VA, None)
-            .map(|device| HwDecode { device, pix: ffi::AV_PIX_FMT_D3D11, name: "d3d11va".into() })
+            .map(|device| HwDecode { device, pix: ffi::AV_PIX_FMT_D3D11, name: "d3d11va".into(), proof: None, surfaces: None })
             .map_err(|e| format!("no D3D11VA device ({e})")),
     }
+}
+
+/// A picture of the device in memory, laid out as the processor's (D1); the picture itself stays the caller's.
+fn from_device(api: &Api, h: &HwDecode, frame: *const ffi::AVFrame) -> Result<*mut ffi::AVFrame, String> {
+    let Some(p) = h.proof else { return Err("the file is not proven".into()) };
+    if unsafe { (*frame).format } != h.pix {
+        return Err("the decoder did not take the device for this stream".into());
+    }
+    if unsafe { (*frame).crop_top != 0 || (*frame).crop_left != 0 } {
+        return Err("a picture is cropped at its top or left".into());
+    }
+    let hwapi = hw_api().map_err(|m| format!("hardware context functions missing: {m}"))?;
+    let mut sw = unsafe { (api.av_frame_alloc)() };
+    let r = unsafe { (hwapi.av_hwframe_transfer_data)(sw, frame, 0) };
+    let laid = if r < 0 {
+        Err(format!("a picture from the device: code {r}"))
+    } else {
+        lay_out(api, sw, p.layout).map_err(|e| e.to_string())
+    };
+    unsafe { (api.av_frame_free)(&mut sw) };
+    let out = laid?;
+    unsafe {
+        (*out).pts = (*frame).pts;
+        (*out).best_effort_timestamp = (*frame).best_effort_timestamp;
+        (*out).colorspace = (*frame).colorspace;
+        (*out).color_range = (*frame).color_range;
+        (*out).color_primaries = (*frame).color_primaries;
+        (*out).color_trc = (*frame).color_trc;
+        (*out).sample_aspect_ratio = (*frame).sample_aspect_ratio;
+    }
+    Ok(out)
+}
+
+/// A frame of ours, freed with the scope.
+struct Own<'a>(&'a Api, *mut ffi::AVFrame);
+
+impl Drop for Own<'_> {
+    fn drop(&mut self) {
+        unsafe { (self.0.av_frame_free)(&mut self.1) };
+    }
+}
+
+/// The proof (D2): the file's first keyframe, alone, on the device and on the processor; laid out, every
+/// sample equal. The bytes of the device decoder's surfaces with it.
+fn prove(api: &Api, path: &str, stream: c_int, codec: ffi::AVCodecID, h: &HwDecode) -> crate::Verdict {
+    use crate::layout::{Layout, eligible};
+    let c = CString::new(path).map_err(|_| "path contains NUL".to_string())?;
+    let mut fmt: *mut ffi::AVFormatContext = core::ptr::null_mut();
+    if unsafe { (api.avformat_open_input)(&mut fmt, c.as_ptr(), core::ptr::null(), core::ptr::null_mut()) } < 0 {
+        return Err("the file does not open for its proof".into());
+    }
+    unsafe { (api.avformat_find_stream_info)(fmt, core::ptr::null_mut()) };
+    let pkt = unsafe { (api.av_packet_alloc)() };
+    let verdict = (|| -> crate::Verdict {
+        // one packet, for both decoders
+        loop {
+            if unsafe { (api.av_read_frame)(fmt, pkt) } < 0 {
+                return Err("it has no keyframe".into());
+            }
+            let (si, flags) = unsafe { ((*pkt).stream_index, (*pkt).flags) };
+            if si == stream && flags & ffi::AV_PKT_FLAG_KEY as c_int != 0 {
+                break;
+            }
+            unsafe { (api.av_packet_unref)(pkt) };
+        }
+        let first = |h: Option<&HwDecode>| -> Result<*mut ffi::AVFrame, String> {
+            let mut dec = VideoPath::open_decoder(api, fmt, stream, codec, "1", h).map_err(|e| e.to_string())?;
+            let mut frame = unsafe { (api.av_frame_alloc)() };
+            let got = unsafe {
+                let sent = (api.avcodec_send_packet)(dec, pkt) >= 0;
+                (api.avcodec_send_packet)(dec, core::ptr::null());
+                let got = sent && (api.avcodec_receive_frame)(dec, frame) >= 0;
+                // a device's picture outlives its decoder by its own reference of the surfaces
+                (api.avcodec_free_context)(&mut dec);
+                if !got {
+                    (api.av_frame_free)(&mut frame);
+                }
+                got
+            };
+            if got { Ok(frame) } else { Err("its first keyframe does not decode".into()) }
+        };
+        let sw = Own(api, first(None)?);
+        let layout = eligible(device_codec(codec), layout_of(unsafe { (*sw.1).format }), false)?;
+        let dev = Own(api, first(Some(h))?);
+        let cropped = unsafe { (*dev.1).crop_top != 0 || (*dev.1).crop_left != 0 };
+        eligible(device_codec(codec), Some(layout), cropped)?;
+        let pool = unsafe {
+            let b = (*dev.1).hw_frames_ctx;
+            if b.is_null() {
+                0
+            } else {
+                let fc = (*b).data as *const ffi::AVHWFramesContext;
+                let n = if (*fc).initial_pool_size > 0 { (*fc).initial_pool_size } else { 20 } as u64;
+                let px = (*fc).width as u64 * (*fc).height as u64;
+                n * if layout == Layout::Yuv420p10 { px * 3 } else { px * 3 / 2 }
+            }
+        };
+        let proof = crate::Proof { layout, pool };
+        let on = HwDecode { device: core::ptr::null_mut(), pix: h.pix, name: String::new(), proof: Some(proof), surfaces: None };
+        let laid = Own(api, from_device(api, &on, dev.1)?);
+        match differing(laid.1, sw.1, layout) {
+            Some(0) => Ok(proof),
+            Some(n) => Err(format!("the device's samples differ from the standard's (first keyframe, {n} bytes)")),
+            None => Err("the device's picture is of another size".into()),
+        }
+    })();
+    unsafe {
+        (api.av_packet_free)(&mut (pkt as *mut _));
+        (api.avformat_close_input)(&mut fmt);
+    }
+    verdict
 }
 
 /// One thread's conversion to RGBA: a context per size.
@@ -296,6 +534,8 @@ pub struct Source {
     index_prebuilt: bool,
     audio: Option<AudioPath>,
     video: Option<VideoPath>,
+    /// The verdict this open made of the file (device-decode-sources D2).
+    proof: Option<(String, crate::Verdict)>,
 }
 
 // FFmpeg pointers live inside and never leave the struct; an instance is
@@ -490,7 +730,7 @@ impl Source {
         } else {
             None
         };
-        Ok(Source { api, probe, index, index_prebuilt, audio, video })
+        Ok(Source { api, probe, index, index_prebuilt, audio, video, proof: None })
     }
 
     pub fn probe(&self) -> &Probe {
@@ -748,18 +988,30 @@ impl Source {
         self.video.as_ref().map(|v| (v.backward_reopens, v.frames_decoded)).unwrap_or((0, 0))
     }
 
-    /// Open for decoding on the platform's device where it has one (hw-segment-decode): the
-    /// processor only where none opens, and `video_decode` says which.
+    /// Open for decoding on the platform's device (device-decode-sources D2–D4): the processor where none
+    /// opens, the file is not proven on it or its surfaces have no room; `video_decode` says which.
     pub fn open_hw(
         api: &'static Api,
         path: &str,
         prebuilt: Option<crate::PrebuiltIndex>,
+        file_key: u64,
     ) -> Result<Source, FfError> {
         let mut s = Self::open_with_index(api, path, prebuilt)?;
-        if let Some(v) = &mut s.video {
-            v.use_hw(api)?;
+        let still = s.probe.still;
+        if let Some(v) = &mut s.video
+            && !still
+        {
+            s.proof = v.use_hw(api, path, file_key)?;
         }
         Ok(s)
+    }
+
+    pub fn take_proof(&mut self) -> Option<(String, crate::Verdict)> {
+        self.proof.take()
+    }
+
+    pub fn device_pictures(&self) -> (u64, u64) {
+        self.video.as_ref().map_or((0, 0), |v| v.from_device)
     }
 
     /// What decodes this source's pictures.
@@ -789,11 +1041,6 @@ impl Drop for Source {
                 }
                 (api.avcodec_free_context)(&mut v.dec);
                 (api.avformat_close_input)(&mut v.fmt);
-            }
-            if let Some(h) = &mut v.hw
-                && let Ok(hwapi) = hw_api()
-            {
-                unsafe { (hwapi.av_buffer_unref)(&mut h.device) };
             }
         }
     }
@@ -1041,6 +1288,9 @@ impl VideoPath {
             frames_decoded: 0,
             hw: None,
             decode: crate::VideoDecode::Software(String::new()),
+            no_room: None,
+            file_key: 0,
+            from_device: (0, 0),
         })
     }
 
@@ -1053,7 +1303,15 @@ impl VideoPath {
         hw: Option<&HwDecode>,
     ) -> Result<*mut ffi::AVCodecContext, FfError> {
         let st = unsafe { &**(*fmt).streams.add(stream_index as usize) };
-        let codec = unsafe { (api.avcodec_find_decoder)(codec_id) };
+        let mut codec = unsafe { (api.avcodec_find_decoder)(codec_id) };
+        // the first AV1 decoder by id is a library's, which no device decodes through
+        if hw.is_some()
+            && codec_id == ffi::AV_CODEC_ID_AV1
+            && let Some(Some(n)) = NAMES.get()
+        {
+            let own = unsafe { (n.avcodec_find_decoder_by_name)(c"av1".as_ptr()) };
+            codec = if own.is_null() { codec } else { own };
+        }
         if codec.is_null() {
             return Err(FfError::Av("no video decoder".into()));
         }
@@ -1095,57 +1353,98 @@ impl VideoPath {
         Ok(dec)
     }
 
-    /// Decode on this platform's device from now on (D1): the decoder is opened again with it.
-    /// No device — the processor goes on, and `decode` says why.
-    fn use_hw(&mut self, api: &Api) -> Result<(), FfError> {
-        match open_decode_device(api) {
-            Ok(h) => {
-                let dec =
-                    Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, Some(&h))?;
-                unsafe { (api.avcodec_free_context)(&mut self.dec) };
-                self.dec = dec;
-                self.decode = crate::VideoDecode::Hardware(h.name.clone());
-                self.hw = Some(h);
-            }
-            Err(why) => self.decode = crate::VideoDecode::Software(why),
+    /// Decode on this platform's device from now on, where it may (device-decode-sources D2, D4): the decoder is
+    /// opened again with it; otherwise the processor goes on, and `decode` says why. The verdict made now
+    /// of the file, `None` — one stood already or none was asked.
+    fn use_hw(&mut self, api: &Api, path: &str, file_key: u64) -> Result<Option<(String, crate::Verdict)>, FfError> {
+        self.file_key = file_key;
+        let mut no = |why: String| self.decode = crate::VideoDecode::Software(why);
+        if !crate::opening_settings().device {
+            no(match crate::decode_device_env() {
+                Some(false) => "off in the environment".into(),
+                _ => "off in Settings".into(),
+            });
+            return Ok(None);
         }
+        // what no device decodes asks for no device
+        if let Err(why) = crate::layout::eligible(device_codec(self.codec_id), Some(crate::layout::Layout::Yuv420p), false) {
+            no(why);
+            return Ok(None);
+        }
+        let mut h = match open_decode_device(api) {
+            Ok(h) => h,
+            Err(why) => {
+                no(why);
+                return Ok(None);
+            }
+        };
+        let (verdict, made) = match crate::proof_of(file_key, &h.name) {
+            Some(v) => (v, None),
+            None => {
+                let v = prove(api, path, self.stream_index, self.codec_id, &h);
+                (v.clone(), Some((h.name.clone(), v)))
+            }
+        };
+        match verdict {
+            Ok(p) => {
+                h.proof = Some(p);
+                self.take_device(api, h)?;
+            }
+            Err(why) => no(format!("{}: {why}", h.name)),
+        }
+        Ok(made)
+    }
+
+    /// Open the decoder on a device the file is proven on, if its surfaces find room.
+    fn take_device(&mut self, api: &Api, mut h: HwDecode) -> Result<(), FfError> {
+        match crate::Surfaces::reserve(h.proof.map_or(0, |p| p.pool)) {
+            Ok(s) => h.surfaces = Some(s),
+            Err(why) => {
+                self.decode = crate::VideoDecode::Software(why);
+                self.no_room = Some(h);
+                return Ok(());
+            }
+        }
+        let dec = Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, Some(&h))?;
+        unsafe { (api.avcodec_free_context)(&mut self.dec) };
+        self.dec = dec;
+        self.decode = crate::VideoDecode::Hardware(h.name.clone());
+        self.hw = Some(h);
         Ok(())
     }
 
-    /// A picture on the device is carried to the processor's memory (NV12), its time and colour
-    /// tags with it; a picture the decoder made itself (it did not take the device for this
-    /// stream) says so in `decode`.
-    fn download(&mut self, api: &Api, frame: *mut ffi::AVFrame) -> Result<*mut ffi::AVFrame, FfError> {
+    /// The device's picture as the processor's decoder would have made it (D1). `Err` — the device is done
+    /// with this file, in words.
+    fn download(&mut self, api: &Api, frame: *mut ffi::AVFrame) -> Result<*mut ffi::AVFrame, String> {
         let Some(h) = &self.hw else { return Ok(frame) };
-        if unsafe { (*frame).format } != h.pix {
-            if matches!(self.decode, crate::VideoDecode::Hardware(_)) {
-                self.decode =
-                    crate::VideoDecode::Software(format!("{}: the decoder did not take the device for this stream", h.name));
-            }
-            return Ok(frame);
-        }
-        let hwapi = hw_api().map_err(FfError::Av)?;
-        let mut sw = unsafe { (api.av_frame_alloc)() };
-        let r = unsafe { (hwapi.av_hwframe_transfer_data)(sw, frame, 0) };
+        let since = std::time::Instant::now();
+        let laid = from_device(api, h, frame);
         let mut f = frame;
+        unsafe { (api.av_frame_free)(&mut f) };
+        let laid = laid?;
+        self.from_device.0 += 1;
+        self.from_device.1 += since.elapsed().as_nanos() as u64;
+        Ok(laid)
+    }
+
+    /// The device is done with this file (D6): the decoder goes on on the processor from the picture after
+    /// the last one it gave, and no decoder of the process takes the device for the file again.
+    fn to_processor(&mut self, api: &Api, why: String) -> Result<(), FfError> {
+        let Some(h) = self.hw.take() else { return Ok(()) };
+        self.decode = crate::VideoDecode::Software(format!("{}: {why}", h.name));
+        crate::remember_proof(self.file_key, &h.name, Err(why));
+        let to = self.last_pts.unwrap_or(self.start_time);
+        let r = unsafe { (api.av_seek_frame)(self.fmt, self.stream_index, to, AVSEEK_FLAG_BACKWARD) };
         if r < 0 {
-            unsafe {
-                (api.av_frame_free)(&mut sw);
-                (api.av_frame_free)(&mut f);
-            }
-            return Err(averr(api, "video: picture from the device", r));
+            return Err(averr(api, "video seek", r));
         }
-        unsafe {
-            (*sw).pts = (*frame).pts;
-            (*sw).best_effort_timestamp = (*frame).best_effort_timestamp;
-            (*sw).colorspace = (*frame).colorspace;
-            (*sw).color_range = (*frame).color_range;
-            (*sw).color_primaries = (*frame).color_primaries;
-            (*sw).color_trc = (*frame).color_trc;
-            (*sw).sample_aspect_ratio = (*frame).sample_aspect_ratio;
-            (api.av_frame_free)(&mut f);
-        }
-        Ok(sw)
+        unsafe { (api.avcodec_free_context)(&mut self.dec) };
+        drop(h);
+        self.dec = Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, None)?;
+        self.eof = false;
+        self.backward_reopens += 1;
+        crate::iostats::VIDEO_REOPENS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        Ok(())
     }
 
     /// Backward seek: container seek + FULL recreation of the decoder
@@ -1163,8 +1462,14 @@ impl VideoPath {
             return Err(averr(api, "video seek", r));
         }
         unsafe { (api.avcodec_free_context)(&mut self.dec) };
-        self.dec =
-            Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, self.hw.as_ref())?;
+        // a device whose surfaces found no room is asked again (device-decode-sources D4)
+        if let Some(h) = self.no_room.take() {
+            self.dec = Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, None)?;
+            self.take_device(api, h)?;
+        } else {
+            self.dec =
+                Self::open_decoder(api, self.fmt, self.stream_index, self.codec_id, &self.threads, self.hw.as_ref())?;
+        }
         self.last_pts = None;
         self.drop_cached_frames(api);
         self.eof = false;
@@ -1188,15 +1493,36 @@ impl VideoPath {
     /// av_frame_free). None = end of stream. Updates last_pts.
     fn decode_next_frame(&mut self, api: &Api) -> Result<Option<*mut ffi::AVFrame>, FfError> {
         let mark = std::time::Instant::now();
-        let r = self.decode_next_frame_inner(api).and_then(|f| match f {
-            Some(f) => self.download(api, f).map(Some),
-            None => Ok(None),
-        });
+        let r = self.decode_next_of_either(api);
         crate::iostats::VDEC_NS.fetch_add(mark.elapsed().as_nanos() as u64, core::sync::atomic::Ordering::Relaxed);
         if matches!(r, Ok(Some(_))) {
             crate::iostats::VDEC_FRAMES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         }
         r
+    }
+
+    /// The next picture, from the device while it lasts: what it fails at, the processor gives, from the
+    /// picture after the last one given (D6).
+    fn decode_next_of_either(&mut self, api: &Api) -> Result<Option<*mut ffi::AVFrame>, FfError> {
+        let given = self.last_pts;
+        let why = match self.decode_next_frame_inner(api) {
+            Ok(Some(f)) => match self.download(api, f) {
+                Ok(f) => return Ok(Some(f)),
+                Err(why) => why,
+            },
+            Err(e) if self.hw.is_some() => e.to_string(),
+            r => return r,
+        };
+        self.last_pts = given;
+        self.to_processor(api, why)?;
+        loop {
+            match self.decode_next_frame_inner(api)? {
+                Some(mut f) if given.is_some_and(|g| self.last_pts.is_some_and(|p| p <= g)) => unsafe {
+                    (api.av_frame_free)(&mut f)
+                },
+                r => return Ok(r),
+            }
+        }
     }
 
     fn decode_next_frame_inner(&mut self, api: &Api) -> Result<Option<*mut ffi::AVFrame>, FfError> {

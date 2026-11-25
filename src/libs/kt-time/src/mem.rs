@@ -146,6 +146,12 @@ pub fn growth_budget(available: Option<u64>, held: u64, claims: u32) -> u64 {
     }
 }
 
+/// What device decoders' surfaces may take in all, with `available` bytes free when one opens
+/// (device-decode-sources D4): a fixed kind, so a render's claim does not take it away.
+pub fn surfaces_bound_of(available: Option<u64>) -> u64 {
+    available.map_or(256 << 20, |a| (a / 4).min(1 << 30))
+}
+
 /// The grants of the growing kinds (in [`GROWING`]'s order) for their wants within `budget`.
 pub fn grants<const N: usize>(wants: [u64; N], budget: u64) -> [u64; N] {
     let mut left = budget;
@@ -427,6 +433,21 @@ pub fn ledger() -> &'static Ledger {
 /// Open an account in the process's ledger.
 pub fn open(t: Tenant, base: u64) -> Account {
     ledger().open(t, base)
+}
+
+static SURFACES_BOUND: AtomicU64 = AtomicU64::new(u64::MAX);
+
+/// Tests: the bound of the decoders' surfaces whatever memory there is; `None` — the rule again.
+pub fn set_surfaces_bound_for_tests(bound: Option<u64>) {
+    SURFACES_BOUND.store(bound.unwrap_or(u64::MAX), Ordering::Relaxed);
+}
+
+/// [`surfaces_bound_of`] the memory available now.
+pub fn surfaces_bound() -> u64 {
+    match SURFACES_BOUND.load(Ordering::Relaxed) {
+        u64::MAX => surfaces_bound_of(ledger().available()),
+        b => b,
+    }
 }
 
 /// The process's probe of the memory available (the host injects `kt_gpu::memory::available`).

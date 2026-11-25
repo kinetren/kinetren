@@ -41,6 +41,17 @@ fn file_ident(path: &str) -> Option<crate::SourceIdent> {
     Some(crate::SourceIdent::of(&format!("file|{name}|{}|{}", md.len(), t.as_nanos())))
 }
 
+/// A file's identity as kt-ffmpeg's number of it; a file with none is proven for nobody.
+fn ident_key(i: Option<crate::SourceIdent>) -> u64 {
+    i.map_or(0, |i| i.key)
+}
+
+fn remember(i: Option<crate::SourceIdent>, proof: Option<(String, kt_ffmpeg::Verdict)>) {
+    if let (Some(i), Some((device, verdict))) = (i, proof) {
+        kt_ffmpeg::remember_proof(i.key, &device, verdict);
+    }
+}
+
 /// Decoders per file at most (D9): each 4K decoder holds its threads' frame pools.
 const MAX_CURSORS: usize = 4;
 
@@ -72,8 +83,20 @@ impl FfmpegSource {
     /// Open for decoding on the platform's device (hw-segment-decode): the disk tier's segments,
     /// which the owner wants off the processor. The processor only where no device opens.
     pub fn open_hw(path: &str) -> Result<FfmpegSource, MediaError> {
-        let mut s = Self::from_inner(path, kt_ffmpeg::Source::open_hw(path, None)?)?;
+        Self::on_device(path, None)
+    }
+
+    /// The same with the packet index at hand. The proof an open made of the file stands under the identity
+    /// the source was opened with, once that is still the file's (device-decode-sources D2).
+    fn on_device(path: &str, prebuilt: Option<kt_ffmpeg::PrebuiltIndex>) -> Result<FfmpegSource, MediaError> {
+        let key = file_ident(path);
+        let mut inner = kt_ffmpeg::Source::open_hw(path, prebuilt, ident_key(key))?;
+        let proof = inner.take_proof();
+        let mut s = Self::from_inner(path, inner)?;
         s.hw = true;
+        if s.ident == key {
+            remember(key, proof);
+        }
         Ok(s)
     }
 
@@ -183,15 +206,16 @@ impl FfmpegSource {
             let (a, v) = self.inner.packet_index();
             let prebuilt = kt_ffmpeg::PrebuiltIndex { audio_pts: a.to_vec(), video_keyframes: v.to_vec() };
             let opened = if self.hw {
-                kt_ffmpeg::Source::open_hw(&self.path, Some(prebuilt))
+                kt_ffmpeg::Source::open_hw(&self.path, Some(prebuilt), ident_key(self.ident))
             } else {
                 kt_ffmpeg::Source::open_with_index(&self.path, Some(prebuilt))
             };
             // the path may hold another file by now: a decoder of that one is not this source's
             // (found-defects 1065); looked at after the open, which read what lies there
-            if let Ok(s) = opened
+            if let Ok(mut s) = opened
                 && file_ident(&self.path) == self.ident
             {
+                remember(self.ident, s.take_proof());
                 self.cursors.push(s);
                 return all;
             }
@@ -214,6 +238,14 @@ impl FfmpegSource {
     /// How many times the audio sought (t1762).
     pub fn audio_debug_seeks(&self) -> u64 {
         self.inner.audio_debug_seeks()
+    }
+
+    /// The pictures the device gave, and their way to memory, ns: all decoders of the file together.
+    pub fn device_pictures(&self) -> (u64, u64) {
+        self.cursors.iter().fold(self.inner.device_pictures(), |(n, t), c| {
+            let (n2, t2) = c.device_pictures();
+            (n + n2, t + t2)
+        })
     }
 
     /// How many decoders the file holds open (decode-waste D3, t2884).

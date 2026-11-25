@@ -25,30 +25,30 @@ What exists (keep it): `Source::open_hw` (`lib.rs:1080` → `source_impl.rs:726`
 `download` (`:1091`, with its fallback detection), `seek_and_reopen` (`:1126`, keeps the device), `decode_next_frame` (`:1162`), `to_rgba` (`:1362`). `source_impl.rs` is `include!`d once per FFmpeg major
 (`lib.rs:295`): never put tests in it.
 
-- [ ] 1.1 D1, the exact layout: after `download`, copy NV12 → yuv420p/yuvj420p and P010 → yuv420p10le into
+- [x] 1.1 D1, the exact layout: after `download`, copy NV12 → yuv420p/yuvj420p and P010 → yuv420p10le into
       the processor decoder's format of the stream (the tag decides yuvj), keep pts and colour tags, never
       read line padding; then the one `to_rgba`. t3301 in a new `src/libs/kt-ffmpeg/tests/device_layout.rs`
       on synthetic frames
-- [ ] 1.2 D3, one device per process: `open_decode_device` opens once (a process-wide `OnceLock` per API,
+- [x] 1.2 D3, one device per process: `open_decode_device` opens once (a process-wide `OnceLock` per API,
       shaped like `decode_device_verdict`), each decoder takes an `av_buffer_ref`; `open_hw` gains `file_key`; Drop unrefs its own reference only, the
       process's reference is never released (`hw_device_opened`)
-- [ ] 1.3 D2, eligibility: the codec table (H.264, HEVC, VP9, AV1), 4:2:0 8/10-bit offered by `get_format`,
+- [x] 1.3 D2, eligibility: the codec table (H.264, HEVC, VP9, AV1), 4:2:0 8/10-bit offered by `get_format`,
       no odd crop the copy cannot keep; the first-keyframe proof (device picture == processor picture of the
       same packet), returned as a verdict and memoized per (`file_key`, device) by `remember_proof` (D2: after the identity check); t3302 in `device_layout.rs`
-- [ ] 1.4 D6, a device fault mid-stream reopens that decoder on the processor at the same keyframe and marks
+- [x] 1.4 D6, a device fault mid-stream reopens that decoder on the processor at the same keyframe and marks
       the file processor-only for the process
-- [ ] 1.5 the bit: `set_decode_device(bool)` beside `set_decode_threads` (`lib.rs:23`), the third field of `DecodeSettings`
+- [x] 1.5 the bit: `set_decode_device(bool)` beside `set_decode_threads` (`lib.rs:23`), the third field of `DecodeSettings`
       (`lib.rs:52`), read in `use_hw`;
       `KT_DECODE_DEVICE=off|on` read once at start and winning over the setter
-- [ ] 1.6 `src/fixtures/fake_va/ktfake_drv_video.c`: a mutex around the driver's state, a display counter,
+- [x] 1.6 `src/fixtures/fake_va/ktfake_drv_video.c`: a mutex around the driver's state, a display counter,
       two new modes in the existing `KT_FAKE_VA` convention (`:157`, list `:18`): `perturb` (one sample per
       picture, optionally after the first keyframe) and `KT_FAKE_VA_FAIL_AT=N`; t3303, t3304, t3306
-- [ ] 1.7 `cargo test -p kt-ffmpeg`; clippy; commit "device-decode-sources 1: exact layout, one device,
+- [x] 1.7 `cargo test -p kt-ffmpeg`; clippy; commit "device-decode-sources 1: exact layout, one device,
       eligibility"
 
 ## 2. kt-media, kt-time, kt-engine: who opens on the device
 
-- [ ] 2.1 `kt-time/src/mem.rs`: append `Tenant::Surfaces = 8` (the file's rule: a new kind is appended),
+- [x] 2.1 `kt-time/src/mem.rs`: append `Tenant::Surfaces = 8` (the file's rule: a new kind is appended),
       `KINDS = 9`, add it to `ALL` and `name`, NOT to `GROWING` (D4); `surfaces_bound(available)`; `mem.rs`'s own
       tests: a live claim leaves the bound as it is (part of t3305)
 - [ ] 2.2 `FfmpegSource` (`kt-media/src/ffmpeg.rs:11`): its `hw: bool` field becomes the kind chosen per decoder by eligibility, the bit and the `Surfaces` bound; it

@@ -19,8 +19,11 @@
 //                       context-hang, frame-refuse, frame-abort, frame-refuse-after-N, frame-empty
 //                       export-refuse, export-composed (one layer of two planes), export-stale (the
 //                       memory of nobody's surface), export-abort
-//   KT_FAKE_VA_LOG      a file: one line per process that finished, "frames N" (encoded), "decoded N"
-//                       (pictures decoded, when any) "mapped N" (surfaces exported, when any) and then "left N"
+//                       perturb (one sample of every decoded picture), perturb-after-N (of every one past the
+//                       first N of its decoder)
+//   KT_FAKE_VA_FAIL_AT  N: a decoder's Nth picture is refused
+//   KT_FAKE_VA_LOG      a file: one line per process that finished, "frames N" (encoded); one per
+//                       display, "display"; one per decoder that ended, "decoded N" (its pictures); "mapped N" (surfaces exported, when any) and then "left N"
 //                       (surfaces not destroyed)
 //
 // A surface lies in a memfd, so it can be exported (vaExportSurfaceHandle, export-into-surface): what is
@@ -32,6 +35,7 @@
 
 #define _GNU_SOURCE
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -148,14 +152,30 @@ static uint32_t target;
 static uint32_t coded_buf;
 static int slice_type;
 static long frames;
-// the decoder (VLD): the context's config, the slice parameters of the picture, pictures decoded
-static int decoding;
+// A display is used by several threads (device-decode-sources D3): every entry holds the one lock, and a
+// picture holds it from its begin to its end.
+static pthread_mutex_t lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+static void unlock(int *g) {
+    (void)g;
+    pthread_mutex_unlock(&lock);
+}
+#define GUARD __attribute__((cleanup(unlock))) int guard = pthread_mutex_lock(&lock)
+
+// the contexts: what each one is, and how many pictures it decoded
+#define MAX_CONTEXTS 256
+static struct {
+    int used, decodes;
+    unsigned w, h;
+    long n;
+} contexts[MAX_CONTEXTS];
+static int decoding; // the picture's
+static uint32_t picture_of;
+// the decoder (VLD): the slice parameters of the picture, pictures decoded
 static struct {
     uint32_t size, offset;
     uint16_t bit_offset;
     uint8_t type;
 } dec_slice;
-static long decoded;
 static long mapped;
 // the packed headers of the picture, in the order they came
 static struct {
@@ -260,14 +280,23 @@ static int surfaces_left(void) {
     return n;
 }
 
+static void note(const char *what, long n) {
+    const char *log = getenv("KT_FAKE_VA_LOG");
+    FILE *f = log ? fopen(log, "a") : NULL;
+    if (!f) return;
+    if (n < 0) fprintf(f, "%s\n", what);
+    else fprintf(f, "%s %ld\n", what, n);
+    fclose(f);
+}
+
 static int terminate(void *ctx) {
     const char *log = getenv("KT_FAKE_VA_LOG");
     (void)ctx;
-    if (log && (frames > 0 || decoded > 0 || mapped > 0)) {
+    GUARD;
+    if (log && (frames > 0 || mapped > 0)) {
         FILE *f = fopen(log, "a");
         if (f) {
             if (frames > 0) fprintf(f, "frames %ld\n", frames);
-            if (decoded > 0) fprintf(f, "decoded %ld\n", decoded);
             if (mapped > 0) fprintf(f, "mapped %ld\n", mapped);
             if (mapped > 0) fprintf(f, "left %d\n", surfaces_left());
             fclose(f);
@@ -313,6 +342,7 @@ static int create_config(void *ctx, int p, int e, void *a, int n, uint32_t *id) 
 
 static int create_surfaces2(void *ctx, unsigned format, unsigned w, unsigned h, uint32_t *out,
                             unsigned n, void *attr, unsigned nattr) {
+    GUARD;
     (void)ctx, (void)format, (void)attr, (void)nattr;
     if (is_mode("surfaces-refuse")) return VA_ERR_ALLOCATION_FAILED;
     for (unsigned i = 0; i < n; i++) {
@@ -341,6 +371,7 @@ static int create_surfaces(void *ctx, int w, int h, int format, int n, uint32_t 
 }
 
 static int destroy_surfaces(void *ctx, uint32_t *list, int n) {
+    GUARD;
     (void)ctx;
     for (int i = 0; i < n; i++) {
         Surface *s = &surfaces[list[i]];
@@ -362,10 +393,26 @@ static int create_context(void *ctx, uint32_t config, int w, int h, int flag, ui
     if (is_mode("context-hang")) {
         for (;;) sleep(1000);
     }
-    coded_w = w;
-    coded_h = h;
-    decoding = config == 2;
-    *id = 1;
+    GUARD;
+    for (int i = 1; i < MAX_CONTEXTS; i++) {
+        if (contexts[i].used) continue;
+        contexts[i].used = 1;
+        contexts[i].decodes = config == 2;
+        contexts[i].w = w;
+        contexts[i].h = h;
+        contexts[i].n = 0;
+        *id = i;
+        return VA_OK;
+    }
+    return VA_ERR_ALLOCATION_FAILED;
+}
+
+static int destroy_context(void *ctx, uint32_t id) {
+    (void)ctx;
+    GUARD;
+    if (id == 0 || id >= MAX_CONTEXTS || !contexts[id].used) return VA_ERR_OPERATION_FAILED;
+    if (contexts[id].decodes && contexts[id].n > 0) note("decoded", contexts[id].n);
+    contexts[id].used = 0;
     return VA_OK;
 }
 
@@ -385,6 +432,7 @@ static int new_buffer(int type, unsigned size, uint32_t *id) {
 
 static int create_buffer(void *ctx, uint32_t context, int type, unsigned size, unsigned n,
                          void *data, uint32_t *id) {
+    GUARD;
     (void)ctx, (void)context;
     int r = new_buffer(type, size * n, id);
     if (r != VA_OK) return r;
@@ -394,6 +442,7 @@ static int create_buffer(void *ctx, uint32_t context, int type, unsigned size, u
 }
 
 static int map_buffer(void *ctx, uint32_t id, void **out) {
+    GUARD;
     (void)ctx;
     if (id == 0 || id >= MAX_BUFFERS || !buffers[id].used) return VA_ERR_INVALID_BUFFER;
     *out = buffers[id].type == 21 ? (void *)&buffers[id].seg : (void *)buffers[id].data;
@@ -401,6 +450,7 @@ static int map_buffer(void *ctx, uint32_t id, void **out) {
 }
 
 static int destroy_buffer(void *ctx, uint32_t id) {
+    GUARD;
     (void)ctx;
     if (id == 0 || id >= MAX_BUFFERS || !buffers[id].used) return VA_ERR_INVALID_BUFFER;
     if (!buffers[id].borrowed) free(buffers[id].data);
@@ -409,7 +459,14 @@ static int destroy_buffer(void *ctx, uint32_t id) {
 }
 
 static int begin_picture(void *ctx, uint32_t context, uint32_t surface) {
-    (void)ctx, (void)context;
+    (void)ctx;
+    if (context == 0 || context >= MAX_CONTEXTS || !contexts[context].used) return VA_ERR_OPERATION_FAILED;
+    // until the picture's end
+    pthread_mutex_lock(&lock);
+    picture_of = context;
+    decoding = contexts[context].decodes;
+    coded_w = contexts[context].w;
+    coded_h = contexts[context].h;
     target = surface;
     packed_n = 0;
     return VA_OK;
@@ -489,6 +546,7 @@ refused:
 }
 
 static int render_picture(void *ctx, uint32_t context, uint32_t *list, int n) {
+    GUARD;
     (void)ctx, (void)context;
     if (decoding) {
         for (int i = 0; i < n; i++) {
@@ -536,12 +594,21 @@ static int render_picture(void *ctx, uint32_t context, uint32_t *list, int n) {
     return VA_OK;
 }
 
+static int decoded_picture(void) {
+    const char *m = mode(), *at = getenv("KT_FAKE_VA_FAIL_AT");
+    long n = ++contexts[picture_of].n;
+    if (at && n == atol(at)) return VA_ERR_OPERATION_FAILED;
+    if (is_mode("perturb") || (strncmp(m, "perturb-after-", 14) == 0 && n > atol(m + 14)))
+        surfaces[target].mem[0] ^= 1;
+    return VA_OK;
+}
+
 static int end_picture(void *ctx, uint32_t context) {
     (void)ctx, (void)context;
-    if (decoding) {
-        decoded++;
-        return VA_OK;
-    }
+    GUARD;
+    // the begin's
+    pthread_mutex_unlock(&lock);
+    if (decoding) return decoded_picture();
     const char *m = mode();
     if (is_mode("frame-refuse")) return VA_ERR_OPERATION_FAILED;
     if (is_mode("frame-abort")) abort();
@@ -589,6 +656,7 @@ static int query_image_formats(void *ctx, ImageFormat *list, int *n) {
 }
 
 static int derive_image(void *ctx, uint32_t surface, Image *img) {
+    GUARD;
     (void)ctx;
     Surface *s = &surfaces[surface];
     int r = new_buffer(9, s->w * s->h * 3 / 2, &img->buf);
@@ -616,6 +684,7 @@ static struct {
 } made[MAX_IMAGES];
 
 static int create_image(void *ctx, ImageFormat *format, int w, int h, Image *img) {
+    GUARD;
     (void)ctx;
     if (format->fourcc != FOURCC_NV12) return VA_ERR_UNIMPLEMENTED;
     int slot = -1;
@@ -647,6 +716,7 @@ static int create_image(void *ctx, ImageFormat *format, int w, int h, Image *img
 
 // a region of a surface into an image of the same width (what FFmpeg reads a decoded picture with)
 static int get_image(void *ctx, uint32_t surface, int x, int y, unsigned w, unsigned h, uint32_t image) {
+    GUARD;
     (void)ctx;
     Surface *s = &surfaces[surface];
     uint8_t *dst = NULL;
@@ -660,6 +730,7 @@ static int get_image(void *ctx, uint32_t surface, int x, int y, unsigned w, unsi
 }
 
 static int destroy_image(void *ctx, uint32_t id) {
+    GUARD;
     (void)ctx;
     for (int i = 0; i < MAX_IMAGES; i++) {
         if (made[i].id == id) {
@@ -698,6 +769,7 @@ typedef struct {
 } PrimeDescriptor;
 
 static int export_surface(void *ctx, uint32_t surface, uint32_t mem_type, uint32_t flags, void *out) {
+    GUARD;
     (void)ctx, (void)flags;
     if (is_mode("export-abort")) abort();
     if (is_mode("export-refuse")) return VA_ERR_UNIMPLEMENTED;
@@ -734,6 +806,7 @@ static int export_surface(void *ctx, uint32_t surface, uint32_t mem_type, uint32
 int __vaDriverInit_1_0(Ctx *ctx) {
     if (is_mode("init-abort")) abort();
     if (is_mode("init-refuse")) return VA_ERR_OPERATION_FAILED;
+    note("display", -1);
     for (int i = 0; i < V_COUNT; i++) ctx->vtable[i] = unimplemented;
     ctx->version_major = 1;
     ctx->version_minor = 0;
@@ -754,7 +827,7 @@ int __vaDriverInit_1_0(Ctx *ctx) {
     ctx->vtable[V_CreateSurfaces2] = (Fn)create_surfaces2;
     ctx->vtable[V_DestroySurfaces] = (Fn)destroy_surfaces;
     ctx->vtable[V_CreateContext] = (Fn)create_context;
-    ctx->vtable[V_DestroyContext] = ok;
+    ctx->vtable[V_DestroyContext] = (Fn)destroy_context;
     ctx->vtable[V_CreateBuffer] = (Fn)create_buffer;
     ctx->vtable[V_MapBuffer] = (Fn)map_buffer;
     ctx->vtable[V_UnmapBuffer] = ok;
