@@ -171,6 +171,9 @@ and one derived, so what is left is the builders' linear passes over 13 358 unch
 closed on this machine): it stays in found-defects 192. The same drag in the trace (`edit-cost --far 6420 --trace`): 51 shared builds in
 1.9 s of 120 steps, 1 event derived in each, p50 35.8 ms, the engine-build thread busy throughout; main has no job.
 
+**At rest** (6.2): live `idle` on the heavy showcase is green as before: a pause, the pointer over the preview, the status bar and
+the composition, the effects and the track windows open: no counter moves, the trace grows by 0 bytes on a pause.
+
 The review's two: an A/V pair removed beside an open band copied 593 events at 1357 and copies none (t3367); a step of a
 number of one event of a linked sixty copied 60 and copies 1 (t3275).
 
