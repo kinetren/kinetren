@@ -255,6 +255,13 @@ impl SegmentBuild {
         self.writer.planes().map(yuv_of)
     }
 
+    /// The next frame drawn into a surface of the segment's own encoder (export-into-surface D8).
+    pub fn push_surface(&mut self, key: DiskKey, s: crate::surface::Held) -> Result<(), String> {
+        self.writer.push_surface(s)?;
+        self.manifest.keys.push(key);
+        Ok(())
+    }
+
     /// The next frame as the `planes` layout's packed planes, made on the composing device.
     pub fn push_planes(&mut self, key: DiskKey, planes: &[u8]) -> Result<(), String> {
         self.writer.push_planes(planes)?;
@@ -1179,7 +1186,7 @@ fn export_runs() -> bool {
 /// What became of a moment the prerender took.
 enum Outcome {
     /// Composed and measured heavy: its key, size and picture go into the open segment.
-    Heavy(DiskKey, u32, u32, Vec<u8>, u64),
+    Heavy(DiskKey, u32, u32, Content, u64),
     Light,
     OnDisk,
     Full,
@@ -1190,12 +1197,20 @@ enum Outcome {
     Unnamed,
 }
 
+/// A moment's picture on its way to the encoder: RGBA or planes, or its own surface with the moment in it.
+enum Content {
+    Bytes(Vec<u8>),
+    Surface(crate::surface::Held),
+}
+
 /// The state the prerender's knowledge belongs to: the build, the versions, the quality, the region.
 type StateKey = (u64, (u64, u64), kt_media::Quality, Option<(i64, i64)>);
 
 /// The segment the prerender writes: its moments in order, the moment that would continue it, the
 /// state it belongs to.
 struct OpenSeg {
+    /// Its encoder's surfaces as this executor draws into them, released before the encoder.
+    way: Option<(crate::surface::Way, Arc<dyn crate::video_plan::VideoGpuExec>)>,
     build: SegmentBuild,
     moments: Vec<(i64, DiskKey)>,
     next: i64,
@@ -1203,9 +1218,19 @@ struct OpenSeg {
     store: Arc<DiskStore>,
 }
 
+impl crate::surface::Opened for SegmentBuild {
+    fn surfaces(&self) -> Result<Box<dyn crate::surface::Surfaces>, String> {
+        self.writer.surfaces()
+    }
+    fn layout(&self) -> Option<crate::yuv::YuvLayout> {
+        self.planes()
+    }
+}
+
 /// Close the open segment and keep it (D2): its moments are on disk from now.
 fn commit(rc: &RenderCache, seg: &mut Option<OpenSeg>) {
     let Some(s) = seg.take() else { return };
+    drop(s.way);
     let encoder = s.build.encoder().to_string();
     let n = s.moments.len();
     match s.store.commit(s.build, false) {
@@ -1237,7 +1262,24 @@ fn leave(seg: Option<OpenSeg>) {
     let Some(s) = seg else { return };
     let (n, first) = (s.moments.len() as u64, s.moments.first().map_or(0, |m| m.0));
     trace::ev(Ev::RenderCache).aux(rc::ABANDON).a(first as u64).b(rc::why::CLOSED).c(n).lasted(s.build.cost).emit();
+    // the imports and the pool's reference call neither; what the encoder still writes is the build's
+    drop(s.way);
     std::mem::forget(s.build);
+}
+
+/// Open a segment; with an executor, its encoder's surfaces as that executor draws into them.
+fn open_seg(
+    store: &Arc<DiskStore>,
+    (w, h): (u32, u32),
+    (t, step): (i64, i64),
+    state: StateKey,
+    exec: Option<&Arc<dyn crate::video_plan::VideoGpuExec>>,
+) -> Result<OpenSeg, PutError> {
+    let fps = (kt_time::TICK_HZ / step).max(1) as u32;
+    let engines: Vec<_> = exec.into_iter().collect();
+    let (build, way) = crate::surface::open(&engines, crate::surface::Ask::Once, || store.begin(w, h, fps));
+    let way = way.ok().zip(exec.cloned());
+    Ok(OpenSeg { way, build: build?, moments: Vec::new(), next: t, state, store: store.clone() })
 }
 
 /// The player's `render-cache` thread (D4): parks with no clock while there is nothing to do; at rest,
@@ -1259,6 +1301,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
     // the planes the segments' encoder takes, learnt from the same probe: a moment is converted on the
     // composing device and the encoder gets planes (export-host-copy D4)
     let mut layout: Option<crate::yuv::YuvLayout> = None;
+    let mut surfaces = false;
     let mut seg: Option<OpenSeg> = None;
     loop {
         let seen = rc.wake.seen();
@@ -1372,7 +1415,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             rc.wake.wait_timeout(left);
             continue;
         }
-        if seg.as_ref().is_some_and(|s| s.next != t || s.build.len() >= s.store.segment_frames(q.width, q.height)) {
+        if seg.as_ref().is_some_and(|s| (s.next != t && !s.build.is_empty()) || s.build.len() >= s.store.segment_frames(q.width, q.height)) {
             commit(&rc, &mut seg);
         }
         // an encoder at this size, asked BEFORE a moment composes (found-defects 813): the tier learnt
@@ -1380,9 +1423,17 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
         // composed and measured moments it could never write — the rest after a pause was not at rest
         if opens != Some((q.width, q.height)) {
             let fps = (kt_time::TICK_HZ / step).max(1) as u32;
-            match store.begin(q.width, q.height, fps) {
+            // where the display's own card encodes, a moment is drawn into the encoder's surface
+            // (export-into-surface D8): asked here once, the verdict stands for the process
+            let exec = parts.ahead.exec_for(&display);
+            let (probe, way) = crate::surface::open(&exec.iter().collect::<Vec<_>>(), crate::surface::Ask::Once, || {
+                store.begin(q.width, q.height, fps)
+            });
+            match probe {
                 Ok(probe) => {
                     layout = probe.planes();
+                    surfaces = way.is_ok();
+                    drop(way);
                     // an empty segment leaves no file
                     let _ = store.commit(probe, false);
                     opens = Some((q.width, q.height));
@@ -1397,18 +1448,30 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
         }
         worked = true;
         rc.busy.store(true, Ordering::Release);
-        let out = one(&parts, &rc, &store, &display, &video, t, q, versions, layout, &stop);
+        // the surface is its segment's encoder's: that is open before the moment composes
+        let exec = parts.ahead.exec_for(&display);
+        if surfaces && let Some(exec) = &exec {
+            if seg.as_ref().is_some_and(|s| s.way.as_ref().is_some_and(|(_, e)| !Arc::ptr_eq(e, exec))) {
+                commit(&rc, &mut seg);
+            }
+            // not for a moment nobody measured heavy: it may be light, and an encoder is not opened for it
+            let heavy = costs.get(&t).is_some_and(|ns| *ns >= rc.heavy(step));
+            if seg.is_none() && heavy {
+                seg = open_seg(&store, (q.width, q.height), (t, step), sk, Some(exec)).ok();
+            }
+        }
+        let way = seg.as_ref().and_then(|s| s.way.as_ref()).map(|(w, _)| w);
+        let out = one(&parts, &rc, &store, &display, &video, t, q, versions, layout, way, &stop);
         rc.busy.store(false, Ordering::Release);
         match out {
-            Outcome::Heavy(dk, w, h, rgba, ns) => {
+            Outcome::Heavy(dk, w, h, content, ns) => {
                 done.insert(t);
                 if seg.as_ref().is_some_and(|s| s.build.size() != (w, h)) {
                     commit(&rc, &mut seg);
                 }
                 if seg.is_none() {
-                    let fps = (kt_time::TICK_HZ / step).max(1) as u32;
-                    match store.begin(w, h, fps) {
-                        Ok(build) => seg = Some(OpenSeg { build, moments: Vec::new(), next: t, state: sk, store: store.clone() }),
+                    match open_seg(&store, (w, h), (t, step), sk, exec.as_ref().filter(|_| surfaces)) {
+                        Ok(open) => seg = Some(open),
                         Err(PutError::NoEncoder(why)) => {
                             // the owner's rule: no processor codec — the tier writes nothing here
                             trace::ev(Ev::RenderCache).aux(rc::STOPPED).id(trace::name(&why) as u64).b(rc::why::NO_ENCODER).emit();
@@ -1427,9 +1490,10 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                     trace::ev(Ev::RenderCache).aux(rc::STOPPED).b(rc::why::CAP).emit();
                     continue;
                 }
-                let pushed = match layout {
-                    Some(_) => s.build.push_planes(dk, &rgba),
-                    None => s.build.push(dk, &rgba),
+                let pushed = match (content, layout) {
+                    (Content::Surface(held), _) => s.build.push_surface(dk, held),
+                    (Content::Bytes(planes), Some(_)) => s.build.push_planes(dk, &planes),
+                    (Content::Bytes(rgba), None) => s.build.push(dk, &rgba),
                 };
                 if pushed.is_ok() {
                     s.build.cost(ns);
@@ -1529,6 +1593,7 @@ fn one(
     q: kt_media::Quality,
     versions: (u64, u64),
     layout: Option<crate::yuv::YuvLayout>,
+    way: Option<&crate::surface::Way>,
     stop: &Arc<std::sync::atomic::AtomicBool>,
 ) -> Outcome {
     use kt_time::Tick;
@@ -1572,7 +1637,7 @@ fn one(
     let mut buf = Vec::new();
     let mut moved = (kt_plugin_api::stream::positions_walked(), parts.cache.video_inserted());
     let mut since = std::time::Instant::now();
-    let (dk, w, h) = loop {
+    let (dk, w, h, held) = loop {
         if check() {
             span.c(2);
             return Outcome::Stopped(why());
@@ -1585,16 +1650,21 @@ fn one(
             // the segment's planes made on the composing device (export-host-copy D4), else RGBA
             let out = crate::video::stop_when(trace::stop::PRERENDER, check.clone(), || {
                 let plan = video.frame_plan(&parts.cache, Tick(t), q);
-                let r = match &layout {
-                    Some(l) => exec.execute_once_yuv(&plan, l, &mut buf),
-                    None => exec.execute_into(&plan, &mut buf),
+                // into the segment's own surface (export-into-surface D8); one the encoder keeps is not waited for
+                let drawn = way.zip(layout.as_ref()).and_then(|(w, l)| into_surface(&*exec, w, l, &plan));
+                let (r, held) = match drawn {
+                    Some((r, held)) => (r, Some(held)),
+                    None => match &layout {
+                        Some(l) => (exec.execute_once_yuv(&plan, l, &mut buf), None),
+                        None => (exec.execute_into(&plan, &mut buf), None),
+                    },
                 };
                 // the name of what was COMPOSED: a retune applied since the probe is another picture
-                (r, rc.key(&plan), plan.out_w, plan.out_h)
+                (r, rc.key(&plan), plan.out_w, plan.out_h, held)
             });
             let want = |w: u32, h: u32| layout.map_or(w as usize * h as usize * 4, |l| l.frame_bytes(w, h));
             match out {
-                (Ok(true), Some(dk), w, h) if buf.len() == want(w, h) => break (dk, w, h),
+                (Ok(true), Some(dk), w, h, held) if held.is_some() || buf.len() == want(w, h) => break (dk, w, h, held),
                 (Ok(_), ..) => {}
                 (Err(_), ..) => {
                     span.c(2);
@@ -1625,7 +1695,24 @@ fn one(
     }
     trace::ev(Ev::RenderCache).aux(rc::HEAVY).a(t as u64).b(ns).c(dk.id()).emit();
     span.c(1);
-    Outcome::Heavy(dk, w, h, buf, ns)
+    Outcome::Heavy(dk, w, h, held.map_or_else(|| Content::Bytes(buf), Content::Surface), ns)
+}
+
+/// A moment drawn into a free surface of the open segment's encoder and waited for; `None` — there is none,
+/// or it is not drawn into: the planes go through memory.
+fn into_surface(
+    exec: &dyn crate::video_plan::VideoGpuExec,
+    way: &crate::surface::Way,
+    layout: &crate::yuv::YuvLayout,
+    plan: &crate::video_plan::FramePlan<'_>,
+) -> Option<(Result<bool, crate::video_plan::GpuExecError>, crate::surface::Held)> {
+    if way.size() != (plan.out_w, plan.out_h) {
+        return None;
+    }
+    let held = way.acquire().ok().flatten()?;
+    let target = way.target(exec, &held).ok()?;
+    let ticket = exec.submit_surface(plan, layout, &target).ok()?;
+    Some((exec.collect(ticket, &mut Vec::new()), held))
 }
 
 #[cfg(test)]

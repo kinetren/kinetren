@@ -68,6 +68,13 @@ with libav*"), `export` (the encoder cascade).
   its `ok` lets the driver in. A binary that exports calls `hw_trial::serve()` at the top of `main`;
   anything else (a test harness) opens in-process. `available_encoders` and `hw_report` ask the same
   way. A driver that fails, however it fails, can be had on any machine: `fixtures/fake_va`.
+- **An encoder's surfaces are handed out** (export-into-surface, `surface_impl.rs`): `Muxer::surfaces` of a muxer opened inside
+  `with_surfaces` (a pool larger by `DRAWN_AHEAD`); `FOR_UPLOAD` of the pool are never handed out, an upload takes its
+  surface from the same one. A surface is tracked by a reference of ours and its count (`av_buffer_is_writable` says nothing
+  of a READONLY pool buffer). `av_hwframe_map` is a table of its own: its absence must not take VAAPI away.
+  `hw_trial::serve_with(Host)` is how a binary lends its drawing to the trial.
+- **Matroska gets the stream's rate** (`avg_frame_rate`, found-defects 981): its times are whole milliseconds, and without it a
+  30 fps file reads as 30.30.
 - **The hardware seam is thread-local** (`hw_seam`): a test binary runs exports in parallel, and
   `KINETREN_VAAPI_DEVICE`/`KT_DRI_DIR` would steer all of them. Processes (kt-cli tests) use the
   variables. The proof on hardware is opt-in and loud: `KT_EXPECT_HW=vaapi` (`make hw-test`) makes

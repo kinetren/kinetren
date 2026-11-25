@@ -122,6 +122,8 @@ pub(crate) struct Compiled {
     geom_pipe_layout: wgpu::PipelineLayout,
     pub geom_pipe: wgpu::RenderPipeline,
     pub display_pipe: wgpu::RenderPipeline,
+    /// The planes' pipes of an encoder's surface, when an export first asks (export-into-surface D3).
+    plane_pipes: std::sync::OnceLock<[wgpu::RenderPipeline; 2]>,
     cache: Option<crate::pipeline_cache::DiskCache>,
     kit: Kit,
     /// Warm flags by slot: the fixed pipes, the plugin pipes, `display`, `geom_fused`.
@@ -223,6 +225,31 @@ impl Sources {
     }
 }
 
+/// The ordinary passes' bindings: the 128-byte uniform and three textures.
+pub(crate) fn main_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("kt-gpu layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                // The VERTEX stage also reads the uniform (vs3d Pan3d:
+                // MVP/anchor): FRAGMENT-only made create_render_pipeline fail
+                // on real hardware and refused the WHOLE engine (R.31 item 1)
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: true,
+                    min_binding_size: wgpu::BufferSize::new(128),
+                },
+                count: None,
+            },
+            texture_entry(1),
+            texture_entry(2),
+            texture_entry(3),
+        ],
+    })
+}
+
 fn render_pipe(
     role: &'static str,
     device: &wgpu::Device,
@@ -305,27 +332,7 @@ impl Compiled {
         // Windows instead of a clean error. Popped in reverse order.
         let internal_scope = device.push_error_scope(wgpu::ErrorFilter::Internal);
         let err_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("kt-gpu layout"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    // The VERTEX stage also reads the uniform (vs3d Pan3d:
-                    // MVP/anchor): FRAGMENT-only made create_render_pipeline fail
-                    // on real hardware and refused the WHOLE engine (R.31 item 1)
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: true,
-                        min_binding_size: wgpu::BufferSize::new(128),
-                    },
-                    count: None,
-                },
-                texture_entry(1),
-                texture_entry(2),
-                texture_entry(3),
-            ],
-        });
+        let layout = main_layout(device);
         let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("kt-gpu pipeline layout"),
             bind_group_layouts: &[Some(&layout)],
@@ -394,6 +401,7 @@ impl Compiled {
             geom_pipe_layout,
             geom_pipe,
             display_pipe,
+            plane_pipes: std::sync::OnceLock::new(),
             cache,
             kit,
             warm: (0..slots).map(|_| AtomicBool::new(false)).collect(),
@@ -448,6 +456,10 @@ impl Compiled {
             return None;
         }
         Compiled::compile(&ctx.device, &ctx.queue, i, false, crate::errors::role::HEADLESS).ok()
+    }
+
+    pub(crate) fn plane_pipes(&self) -> &[wgpu::RenderPipeline; 2] {
+        self.plane_pipes.get_or_init(|| crate::surface::pipes(&self.device, &self.layout))
     }
 
     fn index(&self, s: Slot) -> usize {

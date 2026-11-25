@@ -23,6 +23,15 @@ pub trait SegmentWriter: Send {
     fn push_planes(&mut self, _planes: &[u8]) -> Result<(), String> {
         Err("this segment writer takes RGBA".into())
     }
+    /// The encoder's own surfaces, to be drawn into (export-into-surface D8): opened inside
+    /// `muxer::with_surfaces`; `Err` — why not, empty where there is nothing to say.
+    fn surfaces(&self) -> Result<Box<dyn crate::surface::Surfaces>, String> {
+        Err(String::new())
+    }
+    /// Encode the next frame from a drawn surface of `surfaces`.
+    fn push_surface(&mut self, _s: crate::surface::Held) -> Result<(), String> {
+        Err("this segment writer has no surfaces".into())
+    }
 }
 
 /// An encoder's input layout as kt-engine's exact conversion names it (`kt_engine::yuv::YuvPix::code`:
@@ -175,6 +184,13 @@ pub mod ffmpeg {
         }
         fn push_planes(&mut self, planes: &[u8]) -> Result<(), String> {
             self.mux.as_mut().ok_or("closed")?.write_video_planes(planes).map_err(|e| e.to_string())
+        }
+        fn surfaces(&self) -> Result<Box<dyn crate::surface::Surfaces>, String> {
+            Ok(Box::new(self.mux.as_ref().ok_or("closed")?.surfaces()?))
+        }
+        fn push_surface(&mut self, s: crate::surface::Held) -> Result<(), String> {
+            let s = crate::surface::drawn(s)?;
+            self.mux.as_mut().ok_or("closed")?.write_surface(s).map_err(|e| e.to_string())
         }
     }
 

@@ -2,6 +2,8 @@
 //! from it. t2981, t2982, t2984, t2985 (t2980 and t2983 are unit tests of `render_cache.rs`). The
 //! player tests skip without a wgpu adapter.
 
+mod fake_va;
+
 use kt_engine::render_cache::{Config, DiskKey, DiskStore, Made, disk_key};
 use kt_media::cache_folder::{self, Folder};
 use kt_engine::{Player, PresentOptions, VideoRenderer};
@@ -849,6 +851,124 @@ fn t3317_a_segment_is_written_from_planes() {
         let mean = a.iter().zip(&b).map(|(x, y)| (*x as i32 - *y as i32).unsigned_abs() as f64).sum::<f64>() / a.len() as f64;
         assert!(mean < 3.0, "moment {}: read back {mean:.2} from its composite", t.0);
     }
+}
+
+/// The machine's own segments, counting what reaches the encoder and how.
+struct Counted {
+    inner: kt_media::segment::ffmpeg::FfmpegSegments,
+    planes: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    surfaces: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+struct CountedWriter(Box<dyn kt_media::segment::SegmentWriter>, [std::sync::Arc<std::sync::atomic::AtomicUsize>; 2]);
+
+impl kt_media::segment::SegmentWriter for CountedWriter {
+    fn push(&mut self, rgba: &[u8]) -> Result<(), String> {
+        self.1[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.0.push(rgba)
+    }
+    fn finish(self: Box<Self>) -> Result<u64, String> {
+        self.0.finish()
+    }
+    fn encoder(&self) -> &str {
+        self.0.encoder()
+    }
+    fn planes(&self) -> Option<kt_media::segment::SegmentPlanes> {
+        self.0.planes()
+    }
+    fn push_planes(&mut self, planes: &[u8]) -> Result<(), String> {
+        self.1[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.0.push_planes(planes)
+    }
+    fn surfaces(&self) -> Result<Box<dyn kt_media::surface::Surfaces>, String> {
+        self.0.surfaces()
+    }
+    fn push_surface(&mut self, s: kt_media::surface::Held) -> Result<(), String> {
+        self.1[1].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.0.push_surface(s)
+    }
+}
+
+impl kt_media::segment::SegmentCodec for Counted {
+    fn codec(&self) -> &str {
+        self.inner.codec()
+    }
+    fn writer(&self, path: &std::path::Path, w: u32, h: u32, fps: u32) -> Result<Box<dyn kt_media::segment::SegmentWriter>, String> {
+        Ok(Box::new(CountedWriter(self.inner.writer(path, w, h, fps)?, [self.planes.clone(), self.surfaces.clone()])))
+    }
+    fn reader(&self, path: &std::path::Path, fps: u32) -> Result<Box<dyn kt_media::segment::SegmentReader>, String> {
+        self.inner.reader(path, fps)
+    }
+}
+
+/// The segments' files under `dir`.
+fn videos(dir: &std::path::Path) -> usize {
+    let Ok(list) = std::fs::read_dir(dir) else { return 0 };
+    list.flatten()
+        .map(|e| if e.path().is_dir() { videos(&e.path()) } else { e.path().extension().is_some_and(|x| x == "mkv") as usize })
+        .sum()
+}
+
+/// Test t4133 (export-into-surface D8): the prerender writes two segments through a device encoder's own
+/// surfaces (the fake driver's, the import replaced by a copy into their memory). No planes and no RGBA are
+/// read back for them, the encoder's trial and proof ran once, each moment reads back as its composite
+/// within the codec's tolerance, and the keys are those of a tier that takes planes: one written by upload
+/// plays them.
+#[test]
+fn t4133_a_segment_is_drawn_into_the_encoders_surfaces() {
+    let name = "t4133_a_segment_is_drawn_into_the_encoders_surfaces";
+    if fake_va::in_fake_driver(name, "").is_some() || !fake_va::surface_child() {
+        return;
+    }
+    use std::sync::atomic::Ordering::Relaxed;
+    let root = tempfile::tempdir().unwrap();
+    let (planes, surfaces) = (std::sync::Arc::default(), std::sync::Arc::default());
+    let codec = || {
+        std::sync::Arc::new(Counted {
+            inner: kt_media::segment::ffmpeg::FfmpegSegments { forced: Some("h264_vaapi".into()) },
+            planes: std::sync::Arc::clone(&planes),
+            surfaces: std::sync::Arc::clone(&surfaces),
+        })
+    };
+    let Some((p, moments)) = player_by(root.path(), 0.68, codec()) else { return };
+    // two runs five seconds apart: two segments
+    let later: Vec<Tick> = moments.iter().map(|t| Tick(t.0 + 5 * 90_000)).collect();
+    prerender(&p, &moments);
+    prerender(&p, &later);
+    let segments = videos(root.path());
+    assert!(segments >= 2, "{segments} segments");
+    // a moment nobody measured yet opens no encoder: its planes go by memory, and it opens the run's
+    assert!(planes.load(Relaxed) <= segments, "{} moments' planes were read back", planes.load(Relaxed));
+    assert!(surfaces.load(Relaxed) >= moments.len() + later.len(), "{}", surfaces.load(Relaxed));
+    let asked = (kt_engine::surface::TRIALS.load(Relaxed), kt_engine::surface::PROOFS.load(Relaxed));
+    assert_eq!(asked, (1, 1), "the trial and the proof, once in the process");
+    let back: Vec<Vec<u8>> = moments.iter().chain(&later).map(|t| p.disk_picture(*t).expect("on disk").rgba.to_vec()).collect();
+    p.set_render_cache(None);
+    for (t, back) in moments.iter().chain(&later).zip(&back) {
+        let mut buf = Vec::new();
+        let deadline = kt_time::test_deadline();
+        while !p.compose_preview_into(*t, &mut buf).1 {
+            assert!(Instant::now() < deadline, "the moment never composed complete");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // RGB: the encoder keeps no alpha
+        let rgb = |v: &[u8]| v.chunks(4).flat_map(|p| [p[0], p[1], p[2]]).collect::<Vec<u8>>();
+        let (a, b) = (rgb(back), rgb(&buf));
+        let mean = a.iter().zip(&b).map(|(x, y)| (*x as i32 - *y as i32).unsigned_abs() as f64).sum::<f64>() / a.len() as f64;
+        assert!(mean < 3.0, "moment {}: read back {mean:.2} from its composite", t.0);
+    }
+    drop(p);
+    // a player that uploads finds them by its own keys
+    // SAFETY: the child runs one test; the player's threads are joined
+    unsafe { std::env::set_var("KT_EXPORT_SURFACE", "off") };
+    let Some((b, _)) = player_by(root.path(), 0.68, codec()) else { return };
+    let deadline = kt_time::test_deadline();
+    while !moments.iter().all(|t| b.disk_picture(*t).is_some()) {
+        assert!(Instant::now() < deadline, "the moments are not found");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(planes.load(Relaxed) <= segments, "the moments were written again");
+    drop(b);
+    assert_eq!(kt_gpu::testkit::surfaces_alive(), 0, "an imported surface is left");
 }
 
 /// Test t3600 (found-defects 826): a run of which ONE moment is measured — its costs arrive one at a time,

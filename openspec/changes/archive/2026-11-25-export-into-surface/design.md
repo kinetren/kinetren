@@ -198,3 +198,23 @@ barriers, the proof, the trial. 4. The pipeline and the serial export. 5. The pr
   real-import test. The rule goes into kt-gpu's CLAUDE.md.
 - **The window's device gains a feature** (`wanted_features`): a feature bit asked of the adapter that has it; wgpu-hal enables the extensions
   anyway. The GL path never has it.
+
+## Found while building
+
+- **An upload needs a surface too.** D4's "that frame goes by upload" found none when the encoder held the whole pool: an
+  uploading frame takes its surface from the same one. `FOR_UPLOAD = 2` of the pool are never handed out to be drawn into
+  (t4128: a pool of three with an encoder that keeps one goes half by surface, half by upload). The fake driver's mode
+  `keep` is not needed: an encoder that holds its last frames is a seam of the muxer (`hw_seam.encoder_keeps`).
+- **The trial stands before the first look at the driver's export**, not after conditions 5 and 6: `describe` is itself the
+  driver's call (`vaExportSurfaceHandle`), and a driver that faults there would have taken the render with it. Its answer
+  covers 5 and 6, in the same words; the process then asks them again on its own device.
+- **The trial composes nothing**: it compiles the two draws (`surface::Bare`), not an engine's pipelines. With an engine
+  it stood past its 20 s on a loaded machine.
+- **A frame composed again is not a ring frame**: others are in flight behind it, and the ring is collected in order. It is
+  composed by `execute_once` and drawn into its surface by the proof's own path (`draw_surface`), waited for there.
+- **The prerender's segment is open before the moment composes** where its encoder's surfaces are used (the surface is the
+  segment's); an empty segment goes on to the next moment, and leaves no file. Its verdict — trial and proof — stands for
+  the process per (card, node); a render asks again and renews it.
+- **The test's stand-in is an environment variable** (`KT_SURFACE_COPY=1`, kt-gpu `surface.rs`): the protocol is proved in
+  children and in kt-cli, which a `testkit` call does not reach.
+- **Found beside it, and fixed here**: found-defects 981 (a segment at any rate but 25 and 50 read back the frame before).
