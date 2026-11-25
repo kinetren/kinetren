@@ -4,7 +4,7 @@
 //! - A copy holds the PICTURE only, every frame at its own time; the sound is always the original's own
 //!   ([`CopySource`] reads it there), and so are the file's native size, rate and duration: a plan with a
 //!   copy is the plan without one, a softer picture aside.
-//! - A copy is named by the original's content and its size: `media/<id>/copy-<w>x<h>.mov`. QuickTime,
+//! - A copy is named by the original's content and its size: `media/<id>/copy-<w>x<h>.p<version>.mov`. QuickTime,
 //!   for its time scale: Matroska keeps milliseconds, and a picture a third of a millisecond late is
 //!   another picture on a grid that meets its time.
 //! - No export reads one: an export opens the media's path.
@@ -87,7 +87,7 @@ pub fn copies_of(folder: &Folder, id: ContentId) -> Vec<(u32, u32)> {
         .flatten()
         .filter_map(|e| {
             let n = e.file_name().to_string_lossy().into_owned();
-            let (w, h) = n.strip_prefix("copy-")?.strip_suffix(".mov")?.split_once('x')?;
+            let (w, h) = n.strip_prefix("copy-")?.strip_suffix(&ext())?.split_once('x')?;
             Some((w.parse().ok()?, h.parse().ok()?))
         })
         .collect();
@@ -102,7 +102,22 @@ pub fn best_copy(have: &[(u32, u32)], want: (u32, u32)) -> Option<(u32, u32)> {
 
 /// A copy's entry in the folder.
 pub fn copy_rel(id: ContentId, (w, h): (u32, u32)) -> String {
-    format!("media/{id}/copy-{w}x{h}.mov")
+    format!("media/{id}/copy-{w}x{h}{}", ext())
+}
+
+/// A copy's pictures are the decode's: one of another version is no copy of this build's (found-defects 4).
+fn ext() -> String {
+    format!(".p{}.mov", crate::index::DECODE_PIXELS_VERSION)
+}
+
+/// Remove the copies of a media that another version of the decode made: they serve nobody.
+pub fn drop_stale(folder: &Folder, id: ContentId) {
+    for e in std::fs::read_dir(folder.root().join(format!("media/{id}"))).into_iter().flatten().flatten() {
+        let n = e.file_name().to_string_lossy().into_owned();
+        if n.starts_with("copy-") && n.ends_with(".mov") && !n.ends_with(&ext()) && std::fs::remove_file(e.path()).is_ok() {
+            folder.gone(&format!("media/{id}/{n}"));
+        }
+    }
 }
 
 const CAMERA: (&[u8; 4], u32) = (b"KTCM", 1);

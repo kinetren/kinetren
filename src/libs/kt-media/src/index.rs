@@ -23,6 +23,10 @@ use std::sync::Arc;
 /// a width that is no multiple of 16 are the picture's (found-defects 4).
 pub const THUMB_PIXELS_VERSION: u32 = 2;
 
+/// The version of the decode's conversion of EVERY file, as the kept moments and the source copies know it. 2: the
+/// last columns (found-defects 4).
+pub const DECODE_PIXELS_VERSION: u32 = 2;
+
 // the kinds of entry files and their versions: a version moves one kind only
 const PEAKS: (&[u8; 4], u32) = (b"PEAK", 1);
 const PACKETS: (&[u8; 4], u32) = (b"PKTS", 1);
