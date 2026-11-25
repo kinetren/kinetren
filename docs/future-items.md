@@ -1,7 +1,7 @@
 # What the owner set aside for later
 
 Every item he marked "на будущее", "потом", "future", "когда-нибудь" or left as a draft, with its line, so that he can say "go" to
-any of them by its number (F1…). His words are whole. Written 2026-11-25 by spec-features on `3f1f9e6b`; nothing here is a claim to build.
+any of them by its number (F1…). His words are whole, or cut with "…" where the item runs on (the line has the rest). Written 2026-11-25 by spec-features on `3f1f9e6b`; nothing here is a claim to build.
 
 States: **designed** — the change is ready, "go" starts it. **needs a design** — "go" starts a note and a design first.
 **answered** — he already said go elsewhere; the row is here so that it is not asked twice. **his** — something only he does.
@@ -15,7 +15,7 @@ Size: S under a day, M a few days, L a week, XL weeks.
 | F4 | `v26.10.txt` line 170 | "midi-клавиатура, чтобы накидывать разных моментов с сурса(раскидываем метки на самом сурсе(не событии), и далее наигрываем на клавиатурке секвенс)" | needs a design | two designs: marks on a SOURCE (none today: markers are the project's) and MIDI input (a new dependency, its own thread) | L |
 | F5 | `v26.10.txt` line 173 | "отдельно fruc_vulkan - framegeneration для 30->60fps" | note F-SPD-003 | optical-flow frames; he said "fruc_vulkan not yet" in R.49 too; its determinism across drivers (invariant 11) is the question | XL |
 | F6 | `v26.10.txt` line 174 | "objectdetection/scene-description" | needs a design | with F3: one model runtime; today scene cuts are `edit-analysis` (designed) | XL |
-| F7 | `v26.10.txt` line 175 | "mcp-сервер" | note F-EXT (scripting) | a server over the model's commands for an agent; security questions (it edits the project) first | L |
+| F7 | `v26.10.txt` line 175 | "mcp-сервер" | note F-EXT-002 (a script API, not this) | a server over the model's commands for an agent; security questions (it edits the project) first | L |
 | F8 | `v26.10.txt` line 178 | "https://www.youtube.com/watch?v=nE5h_U-3LvE 67 нишевых плагинов" | needs a look | each is to be compared with the catalogue (F-FX-007); needs the network | M |
 | F9 | `v26.10.txt` line 179 | "https://www.youtube.com/watch?v=SqzbWQkb9mE джаг эдит, вроде делают через тайм ремап, а есть еще и викстер и как-то в комбо их делают" | partly designed | `speed-ramp-presets` (Jump Cut, Bullet) covers the remap; the rest needs the network | S |
 | F10 | `v26.10.txt` line 180 | "параллаксинг - базовая херь из ае первых версий.." | partly built | Pan3d, cameras and `demo-concat` exist; custom shapes and real depth are `real-3d-groups` (designed, his B10) | — |
