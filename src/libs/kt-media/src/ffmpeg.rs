@@ -268,8 +268,9 @@ impl FfmpegSource {
 
     /// What a coding's files are proven by stands for all of them, what one is refused for is its own.
     fn remember(&self, proof: Option<(String, kt_ffmpeg::Verdict)>) {
-        let good = proof.as_ref().is_some_and(|p| p.1.is_ok());
-        remember(if good { self.proof_key } else { ident_key(self.ident) }, proof);
+        // (a device whose samples differ does for every file of the coding)
+        let shared = proof.as_ref().is_some_and(|p| p.1.as_ref().err().is_none_or(|why| kt_ffmpeg::is_devices(why)));
+        remember(if shared { self.proof_key } else { ident_key(self.ident) }, proof);
     }
 
     /// What decodes this source's pictures: the device only when every decoder of the file is on it

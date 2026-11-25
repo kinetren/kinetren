@@ -391,15 +391,17 @@ type Peak = (u32, colour::PeakFrom);
 /// A file's peak, read once in the process while the file lies there as it does: every open of an HDR10 file asks,
 /// the sound's and the thumbnails' too. The file is looked at before it is opened, so a peak never stands under a
 /// newer file's facts.
-pub(crate) fn peak_once(path: &str, read: impl FnOnce() -> Peak) -> Peak {
+pub(crate) fn peak_once(path: &str, read: impl FnOnce() -> Option<Peak>) -> Peak {
+    const DEFAULT: Peak = (colour::PEAK_DEFAULT, colour::PeakFrom::Default);
     type Key = (String, u64, Option<std::time::SystemTime>);
     static SEEN: std::sync::Mutex<Vec<(Key, Peak)>> = std::sync::Mutex::new(Vec::new());
-    let Ok(md) = std::fs::metadata(path) else { return read() };
+    let Ok(md) = std::fs::metadata(path) else { return read().unwrap_or(DEFAULT) };
     let key = (path.to_string(), md.len(), md.modified().ok());
     if let Some((_, p)) = SEEN.lock().unwrap().iter().find(|(k, _)| *k == key) {
         return *p;
     }
-    let p = read();
+    // a file that could not be read now says nothing of itself
+    let Some(p) = read() else { return DEFAULT };
     let mut seen = SEEN.lock().unwrap();
     if seen.len() == 256 {
         seen.remove(0);
@@ -830,6 +832,13 @@ pub(crate) fn prove_file(path: &str, stream: i32) -> Result<String, String> {
 pub struct Proof {
     pub layout: layout::Layout,
     pub pool: u64,
+}
+
+pub(crate) const DIFFER: &str = "the device's samples differ from the standard's";
+
+/// Is a refusal the device's own, not the file's?
+pub fn is_devices(why: &str) -> bool {
+    why.starts_with(DIFFER)
 }
 
 /// What a device says of a file: proven, or why its pictures are the processor's.

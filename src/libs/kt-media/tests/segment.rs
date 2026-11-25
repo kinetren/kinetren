@@ -692,6 +692,20 @@ fn t3626_segments_of_one_coding_are_proven_once() {
     }
 }
 
+/// Test t3630 (D2): a device whose samples differ is found by one segment for all of its coding.
+#[test]
+fn t3630_a_device_that_differs_is_found_once_for_a_coding() {
+    if let Some((_, log)) = on_fake_device("t3630_a_device_that_differs_is_found_once_for_a_coding", &[("KT_FAKE_VA", "perturb")]) {
+        assert_eq!(log.lines().filter(|l| *l == "decoded 1").count(), 1, "one proof: {log}");
+        return;
+    }
+    let (Some(a), Some(b)) = (device_file("a.mkv", 4), device_file("b.mkv", 4)) else { return };
+    for p in [&a, &b] {
+        let s = kt_media::ffmpeg::FfmpegSource::open_segment(&p.to_string_lossy()).unwrap();
+        assert!(matches!(s.video_decode(), kt_ffmpeg::VideoDecode::Software(why) if why.contains("samples differ")));
+    }
+}
+
 /// Test t3629 (D2): a segment the device fails at is refused itself; the others of its coding stay the card's.
 #[test]
 fn t3629_a_segments_fault_is_its_own() {

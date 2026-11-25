@@ -144,8 +144,8 @@ impl ColourTags {
         if kind.is_none() {
             return Path::Sdr;
         }
-        // ICtCp samples are no matrix's, and constant luminance in PQ or HLG neither
-        if kind == Some(Kind::Yuv) && (self.matrix == 14 || (self.matrix == 10 && matches!(self.transfer, 16 | 18))) {
+        // in PQ or HLG only what a matrix reads: ICtCp, constant luminance, YCgCo and what comes later are not
+        if kind == Some(Kind::Yuv) && matches!(self.transfer, 16 | 18) && !self.matrix_read() {
             return Path::Sdr;
         }
         let hdr = match self.primaries {
@@ -170,10 +170,14 @@ impl ColourTags {
         ColourTags { matrix: if wide && self.matrix == MATRIX_UNSPECIFIED { 9 } else { self.matrix }, ..self }
     }
 
+    fn matrix_read(self) -> bool {
+        matches!(self.matrix, 1 | MATRIX_UNSPECIFIED | 4..=7 | 9)
+    }
+
     /// What of the tags no path maps, by name.
     pub fn unmapped(self) -> Option<&'static str> {
         match self.path(Some(Kind::Yuv), PEAK_DEFAULT) {
-            Path::Sdr if matches!(self.matrix, 10 | 14) && matches!(self.transfer, 16 | 18) => Some("matrix"),
+            Path::Sdr if matches!(self.transfer, 16 | 18) && !self.matrix_read() => Some("matrix"),
             Path::Sdr if !self.transfer_known() => Some("transfer"),
             Path::Sdr if matches!(self.primaries, 9 | 11 | 12) => Some("primaries"),
             _ => None,
@@ -286,7 +290,7 @@ mod tests {
         assert_eq!(of(2, 14, 9), SourceMatrix::Bt2020);
         assert_eq!(of(2, 1, 12), SourceMatrix::Bt709, "P3 says nothing of the matrix");
         assert_eq!(of(1, 16, 9), SourceMatrix::Bt709, "a tag is a tag");
-        for (matrix, transfer) in [(14, 16), (14, 18), (10, 16), (10, 18)] {
+        for (matrix, transfer) in [0, 8, 10, 14, 15, 16, 17].into_iter().flat_map(|m| [(m, 16), (m, 18)]) {
             let t = ColourTags { matrix, transfer, primaries: 9, ..Default::default() };
             assert_eq!((t.path(Some(Kind::Yuv), 400), t.unmapped()), (Path::Sdr, Some("matrix")), "{matrix} {transfer}");
         }

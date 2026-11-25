@@ -598,7 +598,7 @@ fn prove(api: &Api, path: &str, stream: c_int, codec: ffi::AVCodecID, h: &HwDeco
         let laid = Own(api, from_device(api, &on, dev.1)?);
         match differing(laid.1, sw.1, layout) {
             Some(0) => Ok(proof),
-            Some(n) => Err(format!("the device's samples differ from the standard's (first keyframe, {n} bytes)")),
+            Some(n) => Err(format!("{} (first keyframe, {n} bytes)", crate::DIFFER)),
             None => Err("the device's picture is of another size".into()),
         }
     })();
@@ -1488,16 +1488,18 @@ impl VideoPath {
     /// The peak of a PQ stream, from its first picture, else its container's word (hdr-sources-to-sdr D2). A decoder
     /// of its own on one thread, flushed after one key packet (frame threads would want as many packets as they
     /// are): the reading one starts where it always did.
-    fn first_peak(api: &Api, path: &CString, stream_index: c_int) -> (u32, PeakFrom) {
+    fn first_peak(api: &Api, path: &CString, stream_index: c_int) -> Option<(u32, PeakFrom)> {
         let mut fmt: *mut ffi::AVFormatContext = core::ptr::null_mut();
         let opened = unsafe { (api.avformat_open_input)(&mut fmt, path.as_ptr(), core::ptr::null(), core::ptr::null_mut()) };
         if opened < 0 {
-            return (colour::PEAK_DEFAULT, PeakFrom::Default);
+            return None;
         }
         unsafe { (api.avformat_find_stream_info)(fmt, core::ptr::null_mut()) };
         let mut said = None;
+        let mut read = false;
         if let Ok(stream) = resolve_stream_index(api, fmt, stream_index, ffi::AVMEDIA_TYPE_VIDEO, "video") {
             said = first_picture(api, fmt, stream).and_then(|mut f| {
+                read = true;
                 let p = stated_peak(api, f);
                 unsafe { (api.av_frame_free)(&mut f) };
                 p
@@ -1505,7 +1507,7 @@ impl VideoPath {
             said = said.or_else(|| stream_peak(unsafe { &**(*fmt).streams.add(stream as usize) }));
         }
         unsafe { (api.avformat_close_input)(&mut fmt) };
-        said.unwrap_or((colour::PEAK_DEFAULT, PeakFrom::Default))
+        said.or(read.then_some((colour::PEAK_DEFAULT, PeakFrom::Default)))
     }
 
     fn free(&mut self, api: &Api) {
