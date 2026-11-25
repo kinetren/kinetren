@@ -101,7 +101,9 @@ with libav*"), `export` (the encoder cascade).
 - **The decode's RGBA frame has `RGBA_TAIL_PAD` spare bytes** (export-throughput D1): libswscale's
   x86 yuv2rgb writes past the last row when the width is not a multiple of its block (32 bytes at
   1080×1080 on 6.1) — an exact-size buffer corrupted the heap (the showcase export crashed in 3 s).
-  A new conversion into a buffer of ours converts through `sws_to_rgba` or pads the same way (t1450).
+  A new conversion into a buffer of ours converts through `sws_to_rgba` or pads the same way (t1450). The same
+  kernels drop a row's last block where the LINE is shorter than it: the line is padded to `RGBA_BLOCK`
+  pixels and the width copied out, or the last columns stay transparent (found-defects 4, t4159).
 - **`prepare_for`'s "already held" exit holds only while the target is before the deferred frame**
   (D8): past it, the jump decides between decoding on and seeking — without the bound a two-minute
   jump decoded every 4K picture in between (t1453). Every key of a span goes through `prepare_for`.

@@ -626,6 +626,11 @@ for every frame. Pipelined, glibc's arenas then held 9 GB of freed frames: 16.2 
   measured is 56 bytes)
 - **TEST** t1450 (`src/libs/kt-ffmpeg/tests/rgba_tail.rs`)
 
+#### Scenario: The last columns of a decoded picture are the picture's
+- **WHEN** flat pictures of widths two to sixteen pixels past a multiple of sixteen are decoded at their own size and scaled to such widths
+- **THEN** every column is opaque and of the picture's colour, the last as the first
+- **TEST** t4159 (`src/libs/kt-ffmpeg/tests/rgba_tail.rs`)
+
 #### Scenario: A far forward span seeks
 - **WHEN** a span is read at 0 s and the next span at 10 s of a 30 fps file with a keyframe a
   second
