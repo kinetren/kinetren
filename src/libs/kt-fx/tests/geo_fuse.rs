@@ -610,6 +610,16 @@ fn t305_pointwise_inside_run() {
     let pl = plan_chain(&lead, W, H, 1, W, H, 0.5, None, 90_000, &[]);
     assert!(matches!(pl.ops[0], PlanOp::Barrier { idx: 0, .. }));
 
+    // t3565 (chroma-key-upgrade D3): a key that needs neighbours (a choke, a soften) ends the series and runs
+    // as the barrier it already is; without one it is the tap above
+    for (row, v) in [("choke", 2.0), ("choke", -2.0), ("soften", 3.0)] {
+        let mut k = gs.clone();
+        assert!(k.set_param(row, v));
+        let p = plan_chain(&[grid.clone(), k, zoom2.clone()], W, H, 1, W, H, 0.5, None, 90_000, &[]);
+        let shape: Vec<bool> = p.ops.iter().map(|o| matches!(o, PlanOp::Barrier { .. })).collect();
+        assert_eq!(shape, [false, true, false], "{row} {v}: run, barrier, run");
+    }
+
     // (a) checkerboard with green: the key cuts out the green cells, the sharpness
     // of the rest is kept (net unit grid ×0.5 → zoom ×2)
     let mut cb = checkerboard();

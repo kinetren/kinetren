@@ -1193,6 +1193,11 @@ pub trait VideoKernel: Send + Sync {
     fn gpu_cooked(&self, _k: &Cooked, p: &[f64]) -> [f32; 7] {
         self.gpu_params(p)
     }
+    /// Whether the kernel needs the pixels around at these values (chroma-key-upgrade D3): a point-wise plugin
+    /// with a barrier kernel that does ends a geometry series and runs as that barrier; it is no tap then.
+    fn neighbours(&self, _p: &[f64]) -> bool {
+        false
+    }
     /// Whether the cooked tap does anything (plugin-api-barriers 4.2): an inactive tap is not put
     /// into the fused program at all (noise with k = 0, as the core kind's builder skipped it).
     fn active(&self, _k: &Cooked) -> bool {
