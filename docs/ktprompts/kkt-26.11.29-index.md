@@ -7,16 +7,16 @@ remarks and a TODO). Columns and states — as in [`v26.10-index.md`](v26.10-ind
 
 | # | Line | Claim (brief) | State | Address | Stage |
 |---|---|---|---|---|---|
-| E1 | 4 | Q74: tying the title-ducking to one event kind (Text) is a narrowing of the program, unacceptable; no agent offers such options again | no: rule recorded (`docs/user-feedback.md` 2026-11-29, `docs/orchestrator.md`); change `auto-ducking-by-role` redesigned without any event kind | spec-features | designed 2026-11-29 (revision 4) |
-| E2 | 5 | Q74: "only what is marked" is the minimum; design it as the person would want it: as simple as possible, nothing narrow | no: feature, change `auto-ducking-by-role` (revision: marks on anything, plus what makes marking trivial) | spec-features | designed 2026-11-29 (revision 4: D3, D9) |
-| E3 | 6 | Q68: taking a curve/preset/chain from another event asks every time: a copy or a link | no: feature, change `presets-everywhere` (Q1 c) | spec-features | designed 2026-11-29 (revision 2: D4, D6) |
-| E4 | 7 | Q69: built-in preset sets for everything | no: feature, change `presets-everywhere` (Q2 b) | spec-features | designed 2026-11-29 (revision 2: D7) |
-| E5 | 8 | Q66: the tools, the project's settings and the render's progress stand outside the main window; questions stay over it | no: feature, change `detached-windows` (Q1 a) | spec-features | designed 2026-11-29 |
-| F1 | 11 | several selected events cannot be dragged onto other tracks with the mouse | no: defect → `ui-timeline` | executor (small-change lane) | 25 |
-| F2 | 12 | ⚠ repeat of kkt-26.11.01b B10: a region with Ctrl+C/Ctrl+V copies the whole event instead of the region with its events | no: defect (repeat) → `ui-timeline`, `region-crops-copy` reread | executor (small-change lane) | 25 |
-| F3 | 13 | Ctrl+X (and the cut he names) does not cut a region to paste it elsewhere | no: defect → `ui-timeline` | executor (small-change lane) | 25 |
-| F4 | 14 | an event with a fade cannot be extended: the edge does not drag | no: defect → `ui-timeline` | executor (small-change lane) | 25 |
-| F5 | 15 | a fade cannot be brought to zero (on a text generator); it depends on the zoom: only the last zoom step allowed it | no: defect → `ui-timeline` | executor (small-change lane) | 25 |
+| E1 | 4 | Q74: tying the title-ducking to one event kind (Text) is a narrowing of the program, unacceptable; no agent offers such options again | no: rule recorded (`docs/user-feedback.md` 2026-11-29, `docs/orchestrator.md`); change `auto-ducking-by-role` redesigned without any event kind | spec-features | 25 |
+| E2 | 5 | Q74: "only what is marked" is the minimum; design it as the person would want it: as simple as possible, nothing narrow | no: feature, change `auto-ducking-by-role` (revision: marks on anything, plus what makes marking trivial) | spec-features | 25 |
+| E3 | 6 | Q68: taking a curve/preset/chain from another event asks every time: a copy or a link | no: feature, change `presets-everywhere` (Q1 c) | spec-features | later |
+| E4 | 7 | Q69: built-in preset sets for everything | no: feature, change `presets-everywhere` (Q2 b) | spec-features | later |
+| E5 | 8 | Q66: the tools, the project's settings and the render's progress stand outside the main window; questions stay over it | no: feature, change `detached-windows` (Q1 a) | spec-features | later |
+| F1 | 11 | several selected events cannot be dragged onto other tracks with the mouse | done `timeline-gestures-f1-f5` (found-defects 1008), t3750, live `timeline_gestures` | executor (small-change lane) | 25 |
+| F2 | 12 | ⚠ repeat of kkt-26.11.01b B10: a region with Ctrl+C/Ctrl+V copies the whole event instead of the region with its events | done `timeline-gestures-f1-f5` (found-defects 1009), t3105, live `timeline_gestures` | executor (small-change lane) | 25 |
+| F3 | 13 | Ctrl+X (and the cut he names) does not cut a region to paste it elsewhere | done `timeline-gestures-f1-f5` (found-defects 1010), t3751, live `timeline_gestures` | executor (small-change lane) | 25 |
+| F4 | 14 | an event with a fade cannot be extended: the edge does not drag | done `timeline-gestures-f1-f5` (found-defects 1006), t3748, live `timeline_gestures` | executor (small-change lane) | 25 |
+| F5 | 15 | a fade cannot be brought to zero (on a text generator); it depends on the zoom: only the last zoom step allowed it | done `timeline-gestures-f1-f5` (found-defects 1007), t3749, live `timeline_gestures` | executor (small-change lane) | 25 |
 | F6 | 16 | Ctrl+Z in an automation curve undoes all his steps there at once | no: defect → `automation`, `ui-controls` | executor fx-graph | 25 |
 | F7 | 17 | after leaving a composition, Play runs through the loop region: it does not loop | done composition-timeline (found-defects 987, t3631, live `nest_timeline`) | executor mosh-sharp | 25 |
 | F8 | 18 | markers of the main project show inside compositions, and markers set in a composition show in the project (at its start) | done composition-timeline (found-defects 986, t3632, live `nest_timeline`) | executor (small-change lane) | 25 |

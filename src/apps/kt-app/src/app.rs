@@ -220,6 +220,9 @@ pub struct KtApp {
     /// Selected events (R.33 item 7): a set, not one — the frame,
     /// Ctrl+click and double-click on a range marker select in batches.
     pub selected: std::collections::BTreeSet<ClipId>,
+    /// The selection as the last frame began, and the region it was made under (kkt-26.11.29 F2): a region
+    /// other than that one was set AFTER the selection, and is what Copy and Cut take.
+    pub(crate) sel_made: (std::collections::BTreeSet<ClipId>, Option<kt_model::Region>),
     /// Selection tool mode (toolbar button, as in Vegas): a plain
     /// drag on empty space draws a frame instead of a region. Session-only —
     /// not written into the project.
@@ -1030,6 +1033,7 @@ impl KtApp {
             view_start: 0.0,
             ticks_per_px: 900.0,
             selected: std::collections::BTreeSet::new(),
+            sel_made: Default::default(),
             sel_tool: false,
             auto_axis_linked: Self::default_axis_linked(),
             selected_morph: BTreeSet::new(),
@@ -1388,6 +1392,7 @@ impl KtApp {
             view_start: 0.0,
             ticks_per_px: 900.0,
             selected: std::collections::BTreeSet::new(),
+            sel_made: Default::default(),
             sel_tool: false,
             auto_axis_linked: Self::default_axis_linked(),
             selected_morph: BTreeSet::new(),
@@ -1978,6 +1983,9 @@ impl KtApp {
             ctx.options_mut(|o| o.zoom_with_keyboard = ui_zoom);
         }
         self.key_clock.widen_clicks(&ctx);
+        if self.sel_made.0 != self.selected {
+            self.sel_made = (self.selected.clone(), self.model.project().region);
+        }
         self.handle_keys(&ctx);
         crate::window_shell::arm_esc(&ctx, std::mem::take(&mut self.shell_esc));
         // Speed-up by holding Space — EXACTLY once per frame (handle_keys when
@@ -5760,7 +5768,24 @@ impl KtApp {
         self.dirty_ui = true;
     }
 
-    pub fn copy_selection(&mut self) {
+    /// Cut (kkt-26.11.29 F3, found-defects 1010): Copy, then what it took goes — a region's interior on every
+    /// track, an event's part under the region, or the selected events whole — as one undo step. Nothing moves
+    /// up to close the gap (a lift, as the region's cut-out does).
+    pub fn cut_selection(&mut self) {
+        let Some(took) = self.copy_selection() else { return };
+        let mut next = self.next_clip_id();
+        let cmds = match took {
+            Took::Region(r) => kt_model::ops::punch_out_region(self.model.project(), r, &mut next),
+            Took::Part(ids, r) => kt_model::ops::punch_out_of(self.model.project(), r, &ids, &mut next),
+            Took::Events => return self.delete_selected(),
+        };
+        if !cmds.is_empty() {
+            self.apply_batch_restoring(cmds);
+            self.selected.clear();
+        }
+    }
+
+    pub fn copy_selection(&mut self) -> Option<Took> {
         // WHAT COPY TAKES (selection-copy-target, ktprompts 26.10.18 item 4: "if I selected one
         // event, copy-paste must take it, not the region I selected"). Three rules, in order:
         // exactly ONE event selected (link partners count as one — a click on a video event
@@ -5785,21 +5810,30 @@ impl KtApp {
             units.len() == 1
         };
         // kkt-26.11.01b B10 (the owner's rule as taken 2026-11-01): a region that CROPS the one
-        // selected event copies that event's part under the region and nothing of the other tracks;
-        // a region that does not touch it leaves the whole event.
+        // selected event copies that event's part under the region and nothing of the other tracks.
         let crops = |p: &kt_model::Project, r: Region| {
             ids.iter().filter_map(|id| p.clips.iter().find(|c| c.id == *id)).any(|c| {
                 r.intersects_clip(c) && (r.start > c.start || r.end < c.start + c.duration)
             })
         };
-        let (mut block, what) = match self.model.project().region {
-            Some(r) if one_event && crops(self.model.project(), r) => {
-                (kt_model::ops::copy_clips_in(self.model.project(), &ids, r), k::msg::COPIED_EVENT_PART)
+        // kkt-26.11.29 F2 (found-defects 1009, his B10 again): what was done LAST is what is copied. A region set
+        // after the selection is what the person points at now (the event stayed selected from an earlier
+        // click) and copies itself with its events, cropped; a click on an event after the region is his
+        // v26.10.18 item 4, the event. A double click on a range marker and a triple click set both at once.
+        let region = self.model.project().region;
+        let region_after = region.is_some() && region != self.sel_made.1;
+        let ((mut block, what), took) = match region {
+            Some(r) if region_after => {
+                ((kt_model::ops::copy_region_block(self.model.project(), r), k::msg::COPIED_REGION), Took::Region(r))
             }
-            _ if one_event => (kt_model::ops::copy_clips(self.model.project(), &ids), k::msg::COPIED_EVENT),
-            Some(r) => (kt_model::ops::copy_region_block(self.model.project(), r), k::msg::COPIED_REGION),
+            Some(r) if one_event && crops(self.model.project(), r) => (
+                (kt_model::ops::copy_clips_in(self.model.project(), &ids, r), k::msg::COPIED_EVENT_PART),
+                Took::Part(ids.clone(), r),
+            ),
+            _ if one_event => ((kt_model::ops::copy_clips(self.model.project(), &ids), k::msg::COPIED_EVENT), Took::Events),
+            Some(r) => ((kt_model::ops::copy_region_block(self.model.project(), r), k::msg::COPIED_REGION), Took::Region(r)),
             // without a region — everything selected (each with its own link group)
-            None => (kt_model::ops::copy_clips(self.model.project(), &ids), k::msg::COPIED_EVENTS),
+            None => ((kt_model::ops::copy_clips(self.model.project(), &ids), k::msg::COPIED_EVENTS), Took::Events),
         };
         // THE CLIPBOARD LIVES IN THE COORDINATES OF THE OWNING REEL (R.56, item 450).
         // We copy FROM the WORKING view, and in it the unfolded band sits with an offset
@@ -5827,11 +5861,13 @@ impl KtApp {
         }
         if block.clips.is_empty() {
             self.note(tr(k::msg::NOTHING_TO_COPY));
+            None
         } else {
             // the status line names WHICH rule fired: three branches are told apart only so
             // (rule 16 of the checklist: an action says what it did)
             self.note(crate::tf!(what, block.clips.len()));
             self.clipboard = block;
+            Some(took)
         }
     }
 
@@ -9009,7 +9045,10 @@ impl KtApp {
                 Cmd::RegionOut => self.set_region_edge_from_cursor(false),
                 Cmd::Loop => self.toggle_loop(),
                 Cmd::MarkMoment => self.mark_moment(""),
-                Cmd::Copy => self.copy_selection(),
+                Cmd::Copy => {
+                    self.copy_selection();
+                }
+                Cmd::Cut => self.cut_selection(),
                 Cmd::Paste => self.paste_at_cursor(),
                 Cmd::RegionClear => self.clear_region(),
                 Cmd::PunchOut => self.punch_out_action(),
@@ -12718,6 +12757,13 @@ pub(crate) fn plugin_places_text<T: PartialEq>(found: Vec<(T, kt_model::PluginPl
             (what, said.join("; "))
         })
         .collect()
+}
+
+/// What Copy took, for Cut to take away (kkt-26.11.29 F3).
+pub enum Took {
+    Region(kt_model::Region),
+    Part(Vec<ClipId>, kt_model::Region),
+    Events,
 }
 
 #[cfg(test)]

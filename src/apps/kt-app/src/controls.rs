@@ -61,6 +61,8 @@ pub enum Cmd {
     MarkMoment = 36,
     /// features-slow (F-TL-015, `v26.10` U9): cut out the region's interior, no ripple.
     PunchOut = 37,
+    /// kkt-26.11.29 F3: Copy, then take away what it took — the region's interior or the selected events.
+    Cut = 38,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -103,6 +105,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::GotoTimecode, Group::Transport, k::controls::cmd::GOTO_TIMECODE),
     (Cmd::Split, Group::Edit, k::controls::cmd::SPLIT),
     (Cmd::Delete, Group::Edit, k::controls::cmd::DELETE),
+    (Cmd::Cut, Group::Edit, k::controls::cmd::CUT),
     (Cmd::Copy, Group::Edit, k::controls::cmd::COPY),
     (Cmd::Paste, Group::Edit, k::controls::cmd::PASTE),
     (Cmd::Undo, Group::Edit, k::controls::cmd::UNDO),
@@ -131,7 +134,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 38;
+pub(crate) const CMD_COUNT: usize = 39;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)
@@ -428,6 +431,7 @@ const OWN: &[(Cmd, &[Chord])] = &[
     (Cmd::Split, &[p(Key::S)]),
     (Cmd::Delete, &[p(Key::Delete), p(Key::Backspace)]),
     (Cmd::Copy, &[c(Key::C)]),
+    (Cmd::Cut, &[c(Key::X)]),
     (Cmd::Paste, &[c(Key::V)]),
     (Cmd::Undo, &[c(Key::Z)]),
     (Cmd::Redo, &[cs(Key::Z), c(Key::Y)]),
@@ -462,6 +466,7 @@ const PREMIERE: &[(Cmd, &[Chord])] = &[
     (Cmd::Split, &[c(Key::K)]),
     (Cmd::Delete, &[p(Key::Delete), p(Key::Backspace)]),
     (Cmd::Copy, &[c(Key::C)]),
+    (Cmd::Cut, &[c(Key::X)]),
     (Cmd::Paste, &[c(Key::V)]),
     (Cmd::Undo, &[c(Key::Z)]),
     (Cmd::Redo, &[cs(Key::Z)]),
@@ -497,6 +502,7 @@ const RESOLVE: &[(Cmd, &[Chord])] = &[
     (Cmd::Split, &[c(Key::Backslash), c(Key::B)]),
     (Cmd::Delete, &[p(Key::Delete), p(Key::Backspace)]),
     (Cmd::Copy, &[c(Key::C)]),
+    (Cmd::Cut, &[c(Key::X)]),
     (Cmd::Paste, &[c(Key::V)]),
     (Cmd::Undo, &[c(Key::Z)]),
     (Cmd::Redo, &[cs(Key::Z)]),
@@ -528,6 +534,7 @@ const FINAL_CUT: &[(Cmd, &[Chord])] = &[
     (Cmd::Split, &[c(Key::B)]),
     (Cmd::Delete, &[p(Key::Delete), p(Key::Backspace)]),
     (Cmd::Copy, &[c(Key::C)]),
+    (Cmd::Cut, &[c(Key::X)]),
     (Cmd::Paste, &[c(Key::V)]),
     (Cmd::Undo, &[c(Key::Z)]),
     (Cmd::Redo, &[cs(Key::Z)]),
@@ -562,6 +569,7 @@ const AFTER_EFFECTS: &[(Cmd, &[Chord])] = &[
     (Cmd::Split, &[cs(Key::D)]),
     (Cmd::Delete, &[p(Key::Delete), p(Key::Backspace)]),
     (Cmd::Copy, &[c(Key::C)]),
+    (Cmd::Cut, &[c(Key::X)]),
     (Cmd::Paste, &[c(Key::V)]),
     (Cmd::Undo, &[c(Key::Z)]),
     (Cmd::Redo, &[cs(Key::Z)]),

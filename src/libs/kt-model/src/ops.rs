@@ -570,8 +570,17 @@ pub fn paste_block(
 /// clip the interior of the region is cut out; the remainders get new ids and LOSE
 /// their link group; the right remainder keeps the alignment of the source. Without ripple.
 pub fn punch_out_region(p: &Project, r: Region, next_clip: &mut u64) -> Vec<Command> {
+    punch_out_where(p, r, next_clip, |_| true)
+}
+
+/// `punch_out_region` of the events `ids` alone (kkt-26.11.29 F3: Cut of an event's part under a region).
+pub fn punch_out_of(p: &Project, r: Region, ids: &[ClipId], next_clip: &mut u64) -> Vec<Command> {
+    punch_out_where(p, r, next_clip, |c| ids.contains(&c.id))
+}
+
+fn punch_out_where(p: &Project, r: Region, next_clip: &mut u64, of: impl Fn(&ClipEvent) -> bool) -> Vec<Command> {
     let mut cmds = Vec::new();
-    for c in &p.clips {
+    for c in p.clips.iter().filter(|c| of(c)) {
         if !r.intersects_clip(c) {
             continue;
         }

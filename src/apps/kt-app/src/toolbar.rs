@@ -538,6 +538,12 @@ impl KtApp {
             // rectangles — outward for live scenarios (R.27):
             // the system clipboard in the virtual screen may not exist at all,
             // and the hand goes to the menu, and their path is one (rule 17)
+            let (hit, r) = Self::menu_btn_probed(ui, tr(k::menu::edit::CUT), self.start.controls.label(Cmd::Cut));
+            crate::widgets::field_probe::note("edit.cut", r);
+            if hit {
+                self.cut_selection();
+                ui.close();
+            }
             let (hit, r) = Self::menu_btn_probed(ui, tr(k::menu::edit::COPY), self.start.controls.label(Cmd::Copy));
             crate::widgets::field_probe::note("edit.copy", r);
             if hit {
