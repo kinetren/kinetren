@@ -38,9 +38,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 /// Where an export's time goes (export-throughput D6): the BUSY nanoseconds of every stage,
-/// summed over the threads of the stage, and the wall time of the whole export. Read by
-/// `kt-cli export --time`. The clock is read only into this record, which the caller asked for;
-/// it never steers the render (invariant 11).
+/// summed over the threads of the stage, and the wall time of the whole export. Every export keeps
+/// one and writes it into the trace at its end (render-speed D2); `kt-cli export --time` prints it and
+/// the render window journals its summary. The clock is read only into this record; it never steers
+/// the render (invariant 11).
 #[derive(Debug, Default)]
 pub struct ExportProfile {
     pub decode_ns: AtomicU64,
@@ -84,6 +85,13 @@ pub struct ExportProfile {
     pub latency_ns: AtomicU64,
     pub latency_max_ns: AtomicU64,
     pub latency_frames: AtomicU64,
+    /// A device encoder's frames: by its own surfaces, by upload, and why (export-into-surface D11).
+    pub surfaces: Mutex<Option<(u64, u64, String)>>,
+    /// What the sources decoded: pictures on a device, on the processor, the former's way to memory, ns
+    /// (device-decode-sources D6).
+    pub device_pictures: AtomicU64,
+    pub processor_pictures: AtomicU64,
+    pub transfer_ns: AtomicU64,
 }
 
 /// The most devices the profile counts frames for; more are counted with the last.
@@ -103,6 +111,16 @@ impl ExportProfile {
             let all = since.elapsed().as_nanos() as u64;
             p.encode_ns.fetch_add(all.saturating_sub(upload), Ordering::Relaxed);
             p.surface_upload_ns.fetch_add(upload.min(all), Ordering::Relaxed);
+        }
+    }
+
+    /// The sources end: what decoded their pictures.
+    pub(crate) fn decoded<'a>(prof: Option<&ExportProfile>, sources: impl Iterator<Item = &'a Box<dyn MediaSource>>) {
+        let Some(p) = prof else { return };
+        for s in sources.map(|s| s.decode_stats()) {
+            p.device_pictures.fetch_add(s.device, Ordering::Relaxed);
+            p.processor_pictures.fetch_add(s.processor, Ordering::Relaxed);
+            p.transfer_ns.fetch_add(s.transfer_ns, Ordering::Relaxed);
         }
     }
 
@@ -166,6 +184,21 @@ impl ExportProfile {
             .a(self.surface_upload_ns.load(Ordering::Relaxed))
             .b(wall)
             .c(frames)
+            .emit();
+        if let Some((by_surface, by_upload, why)) = &*self.surfaces.lock().unwrap() {
+            kt_time::trace::ev(Ev::ExportStage)
+                .id(kt_time::trace::name(why) as u64)
+                .aux(export_stage::SURFACE)
+                .a(*by_surface)
+                .b(*by_upload)
+                .emit();
+        }
+        kt_time::trace::ev(Ev::ExportStage)
+            .id(workers)
+            .aux(export_stage::PICTURES)
+            .a(self.device_pictures.load(Ordering::Relaxed))
+            .b(self.processor_pictures.load(Ordering::Relaxed))
+            .c(self.transfer_ns.load(Ordering::Relaxed))
             .emit();
         kt_time::trace::ev(Ev::ExportStage).id(workers).aux(export_stage::WALL).a(wall).b(timeline_ns).c(frames).emit();
     }
@@ -285,6 +318,11 @@ pub trait ExportSink {
     fn alloc_frame(&self) -> std::io::Result<Self::Frame>;
     /// The next video frame, in frame order.
     fn write_video(&mut self, f: &Self::Frame) -> std::io::Result<()>;
+    /// The next video frame, drawn into a surface of the sink's encoder whose submission has finished
+    /// (export-into-surface D4).
+    fn write_surface(&mut self, _s: crate::surface::Held) -> std::io::Result<()> {
+        Err(std::io::Error::other("this sink has no surfaces"))
+    }
     /// The next audio samples (48 kHz stereo f32 interleaved), in stream order.
     fn write_audio(&mut self, samples: &[f32]) -> std::io::Result<()>;
     /// Encoded (video, audio) bytes so far — the progress' size estimate.
@@ -374,6 +412,10 @@ impl ExportSink for kt_media::muxer::Muxer {
     fn write_video(&mut self, f: &Self::Frame) -> std::io::Result<()> {
         self.write_video_frame(f).map_err(std::io::Error::other)
     }
+    fn write_surface(&mut self, s: crate::surface::Held) -> std::io::Result<()> {
+        let s = kt_media::surface::drawn(s).map_err(std::io::Error::other)?;
+        kt_media::muxer::Muxer::write_surface(self, s).map_err(std::io::Error::other)
+    }
     fn write_audio(&mut self, samples: &[f32]) -> std::io::Result<()> {
         kt_media::muxer::Muxer::write_audio(self, samples).map_err(std::io::Error::other)
     }
@@ -412,6 +454,8 @@ pub(crate) struct Hooks<'a> {
     pub budget: usize,
     /// A frame came out without a layer: its time and the media that lacked, in frame order.
     pub incomplete: &'a (dyn Fn(Tick, &[MediaId]) + Sync),
+    /// The encoder's surfaces the one device draws into; `None` — every frame by upload.
+    pub surfaces: Option<&'a crate::surface::Run>,
 }
 
 /// How many frame workers convert on a single device.
@@ -456,6 +500,9 @@ impl Gate {
     fn wake(&self) {
         self.moved.fetch_add(1, Ordering::AcqRel);
         kt_time::sched::notify_gate();
+    }
+    fn written(&self) -> u64 {
+        *self.written.lock().unwrap()
     }
     /// Wait until `ready(frames written)`, or the export halts.
     fn wait(&self, ready: &mut dyn FnMut(u64) -> bool, halted: &dyn Fn() -> bool) {
@@ -634,10 +681,25 @@ enum Job<'a> {
     Planned { t: Tick, plan: crate::video_plan::FramePlan<'a> },
     /// The device's readback: RGBA, or the encoder's packed planes (export-host-copy D3).
     Convert { t: Tick, rgba: Vec<u8>, planes: bool, complete: bool },
+    /// A frame drawn into the encoder's surface: handed on in its place (export-into-surface D4).
+    Surface { t: Tick, held: crate::surface::Held, complete: bool },
+}
+
+enum Ready<F> {
+    Frame(F),
+    Surface(crate::surface::Held),
+}
+
+/// A frame on the device.
+struct InRing {
+    i: u64,
+    ticket: u64,
+    at: Instant,
+    drawn: Option<(crate::surface::Held, crate::surface::Imported)>,
 }
 
 struct Done<F> {
-    frame: F,
+    frame: Ready<F>,
     /// The frame came out without a layer: its time and the media that lacked.
     lost: Option<(Tick, Vec<MediaId>)>,
 }
@@ -712,8 +774,9 @@ pub(crate) fn run<S: ExportSink>(
         facts.observe(*m, s.info());
     }
     // the chunks being composed and the ones decoded ahead (see the module doc)
-    let cache = BurstCache::new(CacheConfig { max_audio_bytes: 1, max_video_bytes: pipe_cache_bytes(hooks.budget) });
+    let cache = Arc::new(BurstCache::new(CacheConfig { max_audio_bytes: 1, max_video_bytes: pipe_cache_bytes(hooks.budget) }));
     let mut video = VideoRenderer::new_with_facts(project, &facts);
+    crate::export::adopt_sources(&cache, &mut video, src.iter().map(|(m, s)| (*m, s.as_ref())));
     video.set_stream_memo(Arc::new(kt_plugin_api::stream::StreamMemo::new(crate::export::EXPORT_STREAM_MEMO_BYTES)));
     let video = video;
     let (t_first, end) = match range {
@@ -728,6 +791,7 @@ pub(crate) fn run<S: ExportSink>(
         Some((a, _)) => a.to_audio_frames(),
         None => 0,
     };
+    let announced_audio = (end.to_audio_frames() - audio_start).max(0) as u64;
 
     let halt = Arc::new(AtomicBool::new(false));
     let halted = || {
@@ -789,6 +853,7 @@ pub(crate) fn run<S: ExportSink>(
                 project,
                 audio_sources,
                 range,
+                crate::program::params(project),
                 &audio_halt,
                 |done| {
                     (hooks.wait_paused)();
@@ -807,7 +872,7 @@ pub(crate) fn run<S: ExportSink>(
 
         // --- decode: a chunk ahead, a thread per source within the chunk ---
         let video_ref = &video;
-        let cache_ref = &cache;
+        let cache_ref: &BurstCache = &cache;
         let gate_ref = &gate;
         let chunks_ref = &chunks;
         let decode = scope.spawn(move || -> std::io::Result<()> {
@@ -845,6 +910,7 @@ pub(crate) fn run<S: ExportSink>(
                     break;
                 }
             }
+            ExportProfile::decoded(prof, src.values());
             Ok(())
         });
 
@@ -898,6 +964,13 @@ pub(crate) fn run<S: ExportSink>(
                             (t, buf, layout.is_some(), complete)
                         }
                         Job::Convert { t, rgba, planes, complete } => (t, rgba, planes, complete),
+                        Job::Surface { t, held, complete } => {
+                            let lost = (!complete).then(|| (t, video_ref.absent_layers(cache_ref, t, quality)));
+                            if dt.send(Done { frame: Ready::Surface(held), lost }).is_err() {
+                                break;
+                            }
+                            continue;
+                        }
                     };
                     // asked here: the chunk still holds what it has, so what is absent never came
                     let lost = (!complete).then(|| (t, video_ref.absent_layers(cache_ref, t, quality)));
@@ -910,7 +983,7 @@ pub(crate) fn run<S: ExportSink>(
                     }
                     ExportProfile::add(prof.map(|p| &p.convert_ns), mark);
                     let _ = pool_tx.send(rgba);
-                    if dt.send(Done { frame, lost }).is_err() {
+                    if dt.send(Done { frame: Ready::Frame(frame), lost }).is_err() {
                         break;
                     }
                 }
@@ -923,8 +996,8 @@ pub(crate) fn run<S: ExportSink>(
         //     dispatcher handing frames to the workers' devices round robin ---
         let compose = scope.spawn(move || -> std::io::Result<()> {
             let _class = kt_time::sched::with_class(kt_time::sched::Class::Offline);
-            // (frame, ticket, submitted at — read into the profile only)
-            let mut pending: std::collections::VecDeque<(u64, u64, Instant)> = Default::default();
+            // (frame, ticket, submitted at — read into the profile only, the surface it is drawn into)
+            let mut pending: std::collections::VecDeque<InRing> = Default::default();
             // several devices: as many compose as the measured time says (render-honest D1)
             let rule = (engines.len() > 1).then(|| {
                 let script = match &backends.devices {
@@ -947,7 +1020,7 @@ pub(crate) fn run<S: ExportSink>(
                     _ => gpu.execute_once(plan, buf),
                 }
             };
-            let collect = |gpu: &Arc<dyn crate::VideoGpuExec>, i: u64, ticket: u64, at: Instant| -> std::io::Result<bool> {
+            let collect = |gpu: &Arc<dyn crate::VideoGpuExec>, InRing { i, ticket, at, drawn }: InRing| -> std::io::Result<bool> {
                 let mut buf = rgba_pool_rx.try_recv().unwrap_or_default();
                 let mark = Instant::now();
                 let mut span = kt_time::trace::span(kt_time::trace::Ev::Job);
@@ -969,124 +1042,219 @@ pub(crate) fn run<S: ExportSink>(
                         break;
                     }
                     let plan = video_ref.frame_plan(cache_ref, frame_tick(i), quality);
-                    complete = once(gpu, &plan, &mut buf, ring_planes.get())
-                        .map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
+                    complete = match (&drawn, &layout) {
+                        (Some((_, target)), Some(l)) => crate::surface::draw_again(&**gpu, &plan, l, target),
+                        _ => once(gpu, &plan, &mut buf, ring_planes.get()),
+                    }
+                    .map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
                 }
                 ExportProfile::add(prof.map(|p| &p.readback_ns), mark);
+                if let Some((held, _)) = drawn {
+                    return Ok(send(i, Job::Surface { t: frame_tick(i), held, complete }));
+                }
                 Ok(send(i, Job::Convert { t: frame_tick(i), rgba: buf, planes: ring_planes.get(), complete }))
             };
-            loop {
-                // a submitted frame stays in flight across chunks while the next chunk is ready;
-                // before WAITING for one, the in-flight frames leave: the decoder of the next
-                // chunk may be waiting for the writer to pass them
-                let ch = match chunk_rx.try_recv() {
-                    Ok(c) => c,
-                    Err(_) => {
-                        if let Some(gpu) = &gpu {
-                            while let Some((j, tk, at)) = pending.pop_front() {
-                                if !collect(gpu, j, tk, at)? {
+            let run = (|| -> std::io::Result<()> {
+                loop {
+                    // a submitted frame stays in flight across chunks while the next chunk is ready;
+                    // before WAITING for one, the in-flight frames leave: the decoder of the next
+                    // chunk may be waiting for the writer to pass them
+                    let ch = match chunk_rx.try_recv() {
+                        Ok(c) => c,
+                        Err(_) => {
+                            if let Some(gpu) = &gpu {
+                                while let Some(f) = pending.pop_front() {
+                                    if !collect(gpu, f)? {
+                                        return Ok(());
+                                    }
+                                }
+                            }
+                            match chunk_rx.recv() {
+                                Ok(c) => c,
+                                Err(_) => break,
+                            }
+                        }
+                    };
+                    for i in ch.first..ch.end {
+                        let paused = Instant::now();
+                        (hooks.wait_paused)();
+                        dispatch.borrow_mut().paused(paused.elapsed());
+                        if halted() {
+                            return Err(cancelled());
+                        }
+                        let t = frame_tick(i);
+                        let Some(gpu) = &gpu else {
+                            // a stream stage's history is walked here, frame after frame, never by two
+                            // workers at once over each other's positions
+                            let job = if streams {
+                                let mark = Instant::now();
+                                let plan = video_ref.frame_plan(cache_ref, t, quality);
+                                ExportProfile::add(prof.map(|p| &p.plan_ns), mark);
+                                Job::Planned { t, plan }
+                            } else {
+                                Job::Compose { t }
+                            };
+                            if !send(i, job) {
+                                return Ok(());
+                            }
+                            continue;
+                        };
+                        let mark = Instant::now();
+                        let plan = video_ref.frame_plan(cache_ref, t, quality);
+                        // into a surface of the encoder's own (export-into-surface D4)
+                        if let (Some(run), Some(l)) = (hooks.surfaces, &layout) {
+                            let drawn = loop {
+                                let Some(way) = run.way() else { break None };
+                                let seen = gate_ref.written();
+                                match way.acquire() {
+                                    Ok(Some(held)) => match way.target(&**gpu, &held) {
+                                        Ok(target) => break Some((held, target)),
+                                        Err(why) => run.stop(i, why),
+                                    },
+                                    Err(why) => run.stop(i, why),
+                                    // what is drawn goes to the encoder, and the encoder gives one back when it
+                                    // has taken a frame; with every frame taken it waits for one more
+                                    Ok(None) => {
+                                        if let Some(f) = pending.pop_front() {
+                                            if !collect(gpu, f)? {
+                                                return Ok(());
+                                            }
+                                        } else if seen < i {
+                                            gate_ref.wait(&mut |written| written > seen, &halted);
+                                            if halted() {
+                                                return Err(cancelled());
+                                            }
+                                        } else {
+                                            run.missed();
+                                            break None;
+                                        }
+                                    }
+                                }
+                            };
+                            let depth = gpu.surface_depth();
+                            while !pending.is_empty() && (drawn.is_none() || pending.len() >= depth) {
+                                let f = pending.pop_front().expect("not empty");
+                                if !collect(gpu, f)? {
                                     return Ok(());
                                 }
                             }
+                            let submitted = drawn.map(|d| (gpu.submit_surface(&plan, l, &d.1), d));
+                            match submitted {
+                                Some((Ok(ticket), drawn)) => {
+                                    run.drew();
+                                    ExportProfile::add(prof.map(|p| &p.compose_ns), mark);
+                                    if let Some(p) = prof {
+                                        let s = gpu.last_stages();
+                                        p.upload_ns.fetch_add(s.upload_ns, Ordering::Relaxed);
+                                        p.encode_passes_ns.fetch_add(s.encode_ns, Ordering::Relaxed);
+                                    }
+                                    pending.push_back(InRing { i, ticket, at: Instant::now(), drawn: Some(drawn) });
+                                    if let Some(p) = prof {
+                                        p.ring_depth.fetch_max(depth as u64, Ordering::Relaxed);
+                                        p.in_flight_sum.fetch_add(pending.len() as u64, Ordering::Relaxed);
+                                        p.in_flight_max.fetch_max(pending.len() as u64, Ordering::Relaxed);
+                                        p.submissions.fetch_add(1, Ordering::Relaxed);
+                                    }
+                                    while let Some(f) = pending.front() {
+                                        if pending.len() < depth && !gpu.done(f.ticket) {
+                                            break;
+                                        }
+                                        let f = pending.pop_front().expect("just seen");
+                                        if !collect(gpu, f)? {
+                                            return Ok(());
+                                        }
+                                    }
+                                    continue;
+                                }
+                                // the surface's own failure, or the device's: the same frame by readback tells
+                                Some((Err(e), _)) => match crate::surface::refused(e) {
+                                    Ok(why) => {
+                                        run.stop(i, why);
+                                        while let Some(f) = pending.pop_front() {
+                                            if !collect(gpu, f)? {
+                                                return Ok(());
+                                            }
+                                        }
+                                    }
+                                    Err(e) => return Err(std::io::Error::other(format!("gpu render: {e:?}"))),
+                                },
+                                None => {}
+                            }
                         }
-                        match chunk_rx.recv() {
-                            Ok(c) => c,
-                            Err(_) => break,
+                        // the ring's bound for this size (export-readback D1), by the planes' bytes when the
+                        // device converts (export-host-copy D3); 0 — no ring
+                        let yuv_depth = layout.as_ref().map_or(0, |l| gpu.readback_depth_yuv(plan.out_w, plan.out_h, l));
+                        let (depth, planes) =
+                            if yuv_depth > 0 { (yuv_depth, true) } else { (gpu.readback_depth(plan.out_w, plan.out_h), false) };
+                        if depth == 0 {
+                            let mut buf = rgba_pool_rx.try_recv().unwrap_or_default();
+                            let planes = layout.is_some();
+                            let mut complete =
+                                once(gpu, &plan, &mut buf, planes).map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
+                            for _ in 0..crate::export::RETRIES {
+                                if complete {
+                                    break;
+                                }
+                                let plan = video_ref.frame_plan(cache_ref, t, quality);
+                                complete = once(gpu, &plan, &mut buf, planes)
+                                    .map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
+                            }
+                            ExportProfile::add(prof.map(|p| &p.compose_ns), mark);
+                            if !send(i, Job::Convert { t, rgba: buf, planes, complete }) {
+                                return Ok(());
+                            }
+                            continue;
                         }
-                    }
-                };
-                for i in ch.first..ch.end {
-                    let paused = Instant::now();
-                    (hooks.wait_paused)();
-                    dispatch.borrow_mut().paused(paused.elapsed());
-                    if halted() {
-                        return Err(cancelled());
-                    }
-                    let t = frame_tick(i);
-                    let Some(gpu) = &gpu else {
-                        // a stream stage's history is walked here, frame after frame, never by two
-                        // workers at once over each other's positions
-                        let job = if streams {
-                            let mark = Instant::now();
-                            let plan = video_ref.frame_plan(cache_ref, t, quality);
-                            ExportProfile::add(prof.map(|p| &p.plan_ns), mark);
-                            Job::Planned { t, plan }
-                        } else {
-                            Job::Compose { t }
-                        };
-                        if !send(i, job) {
-                            return Ok(());
+                        ExportProfile::add(prof.map(|p| &p.plan_ns), mark);
+                        // a frame in flight comes back in the form it was submitted in
+                        if planes != ring_planes.get() {
+                            while let Some(f) = pending.pop_front() {
+                                if !collect(gpu, f)? {
+                                    return Ok(());
+                                }
+                            }
+                            ring_planes.set(planes);
                         }
-                        continue;
-                    };
-                    let mark = Instant::now();
-                    let plan = video_ref.frame_plan(cache_ref, t, quality);
-                    // the ring's bound for this size (export-readback D1), by the planes' bytes when the
-                    // device converts (export-host-copy D3); 0 — no ring
-                    let yuv_depth = layout.as_ref().map_or(0, |l| gpu.readback_depth_yuv(plan.out_w, plan.out_h, l));
-                    let (depth, planes) =
-                        if yuv_depth > 0 { (yuv_depth, true) } else { (gpu.readback_depth(plan.out_w, plan.out_h), false) };
-                    if depth == 0 {
-                        let mut buf = rgba_pool_rx.try_recv().unwrap_or_default();
-                        let planes = layout.is_some();
-                        let mut complete =
-                            once(gpu, &plan, &mut buf, planes).map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
-                        for _ in 0..crate::export::RETRIES {
-                            if complete {
+                        let ticket = match (&layout, planes) {
+                            (Some(l), true) => gpu.submit_yuv(&plan, l),
+                            _ => gpu.submit(&plan),
+                        }
+                        .map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
+                        ExportProfile::add(prof.map(|p| &p.compose_ns), mark);
+                        if let Some(p) = prof {
+                            let s = gpu.last_stages();
+                            p.upload_ns.fetch_add(s.upload_ns, Ordering::Relaxed);
+                            p.encode_passes_ns.fetch_add(s.encode_ns, Ordering::Relaxed);
+                        }
+                        pending.push_back(InRing { i, ticket, at: Instant::now(), drawn: None });
+                        if let Some(p) = prof {
+                            p.ring_depth.fetch_max(depth as u64, Ordering::Relaxed);
+                            p.in_flight_sum.fetch_add(pending.len() as u64, Ordering::Relaxed);
+                            p.in_flight_max.fetch_max(pending.len() as u64, Ordering::Relaxed);
+                            p.submissions.fetch_add(1, Ordering::Relaxed);
+                        }
+                        // every frame the device finished goes on now; a full ring waits for its oldest
+                        // (export-readback D1): the frames in flight follow the device's latency
+                        while let Some(f) = pending.front() {
+                            if pending.len() < depth && !gpu.done(f.ticket) {
                                 break;
                             }
-                            let plan = video_ref.frame_plan(cache_ref, t, quality);
-                            complete = once(gpu, &plan, &mut buf, planes)
-                                .map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
-                        }
-                        ExportProfile::add(prof.map(|p| &p.compose_ns), mark);
-                        if !send(i, Job::Convert { t, rgba: buf, planes, complete }) {
-                            return Ok(());
-                        }
-                        continue;
-                    }
-                    ExportProfile::add(prof.map(|p| &p.plan_ns), mark);
-                    // a frame in flight comes back in the form it was submitted in
-                    if planes != ring_planes.get() {
-                        while let Some((j, tk, at)) = pending.pop_front() {
-                            if !collect(gpu, j, tk, at)? {
+                            let f = pending.pop_front().expect("just seen");
+                            if !collect(gpu, f)? {
                                 return Ok(());
                             }
                         }
-                        ring_planes.set(planes);
-                    }
-                    let ticket = match (&layout, planes) {
-                        (Some(l), true) => gpu.submit_yuv(&plan, l),
-                        _ => gpu.submit(&plan),
-                    }
-                    .map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
-                    ExportProfile::add(prof.map(|p| &p.compose_ns), mark);
-                    if let Some(p) = prof {
-                        let s = gpu.last_stages();
-                        p.upload_ns.fetch_add(s.upload_ns, Ordering::Relaxed);
-                        p.encode_passes_ns.fetch_add(s.encode_ns, Ordering::Relaxed);
-                    }
-                    pending.push_back((i, ticket, Instant::now()));
-                    if let Some(p) = prof {
-                        p.ring_depth.fetch_max(depth as u64, Ordering::Relaxed);
-                        p.in_flight_sum.fetch_add(pending.len() as u64, Ordering::Relaxed);
-                        p.in_flight_max.fetch_max(pending.len() as u64, Ordering::Relaxed);
-                        p.submissions.fetch_add(1, Ordering::Relaxed);
-                    }
-                    // every frame the device finished goes on now; a full ring waits for its oldest
-                    // (export-readback D1): the frames in flight follow the device's latency
-                    while let Some(&(j, tk, at)) = pending.front() {
-                        if pending.len() < depth && !gpu.done(tk) {
-                            break;
-                        }
-                        pending.pop_front();
-                        if !collect(gpu, j, tk, at)? {
-                            return Ok(());
-                        }
                     }
                 }
+                Ok(())
+            })();
+            // an export that ended midway leaves no surface with the device (export-into-surface D2)
+            if let (Some(gpu), Some(_)) = (&gpu, hooks.surfaces) {
+                for f in pending.drain(..) {
+                    let _ = gpu.collect(f.ticket, &mut Vec::new());
+                }
             }
-            Ok(())
+            run
         });
 
         // --- the writer, on this thread: frames in order, the audio by the fixed rule ---
@@ -1118,15 +1286,15 @@ pub(crate) fn run<S: ExportSink>(
         // the first cause wins: a stage's own error over the "stopped" it caused on either side
         let derived = written.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe);
         let stages = compose.and(decode).and(worker_err);
-        let incomplete = match (written, stages) {
+        let wrote = match (written, stages) {
             (Ok(n), Ok(())) => n,
             (Err(_), Err(s)) if derived => return Err(s),
             (Err(e), _) | (Ok(_), Err(e)) => return Err(e),
         };
-        let astats = audio?;
-        Ok::<_, std::io::Error>((incomplete, astats))
+        let astats = ExportStats { audio_frames: wrote.samples, announced_audio, ..audio? };
+        Ok::<_, std::io::Error>((wrote, astats))
     });
-    let (incomplete, astats) = match result {
+    let (wrote, astats) = match result {
         Ok(r) => r,
         Err(e) => {
             return Err(if cancel.load(Ordering::Acquire) { cancelled() } else { e });
@@ -1136,16 +1304,24 @@ pub(crate) fn run<S: ExportSink>(
         p.wall_ns.fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
     }
     let vstats = ExportStats {
-        video_frames: total,
-        missing_video_layers: incomplete,
+        video_frames: wrote.frames,
+        announced_video: total,
+        missing_video_layers: wrote.incomplete,
         ..Default::default()
     };
     Ok((vstats, astats))
 }
 
+/// What the writer handed to the sink.
+struct Wrote {
+    frames: u64,
+    samples: u64,
+    incomplete: u64,
+}
+
 /// The writer: video frame `i` from the worker the compose thread named for it (in frame order), then
 /// the audio up to the end of that frame.
-/// Returns how many layers frames were composed without.
+/// Returns what it wrote (render-result-check D1) and how many layers frames were composed without.
 #[allow(clippy::too_many_arguments)]
 fn write_all<S: ExportSink>(
     sink: &mut S,
@@ -1158,8 +1334,9 @@ fn write_all<S: ExportSink>(
     gate: &Gate,
     halted: &dyn Fn() -> bool,
     hooks: &Hooks<'_>,
-) -> std::io::Result<u64> {
+) -> std::io::Result<Wrote> {
     let prof = hooks.profile;
+    let mut frames = 0u64;
     let mut incomplete = 0u64;
     let mut audio_written = 0u64;
     let mut audio_open = true;
@@ -1184,9 +1361,21 @@ fn write_all<S: ExportSink>(
         }
         let mark = Instant::now();
         let up = sink.surface_upload_ns();
-        sink.write_video(&done.frame)?;
+        let back = match done.frame {
+            Ready::Frame(f) => {
+                sink.write_video(&f)?;
+                Some(f)
+            }
+            Ready::Surface(s) => {
+                sink.write_surface(s)?;
+                None
+            }
+        };
         ExportProfile::encode_apart(prof, mark, sink.surface_upload_ns() - up);
-        let _ = back_txs[w].send(done.frame);
+        if let Some(f) = back {
+            let _ = back_txs[w].send(f);
+        }
+        frames += 1;
         gate.set(i + 1);
         (hooks.video_done)(i + 1);
         let want = audio_until(i);
@@ -1215,7 +1404,7 @@ fn write_all<S: ExportSink>(
         (hooks.audio_done)(audio_written);
     }
     (hooks.bytes)(sink.bytes());
-    Ok(incomplete)
+    Ok(Wrote { frames, samples: audio_written, incomplete })
 }
 
 /// Decode one chunk's frames into the cache, a thread per source (the serial export's

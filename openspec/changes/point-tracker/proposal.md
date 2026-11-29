@@ -1,7 +1,7 @@
 # Proposal: point-tracker
 
-> DESIGN ONLY (spec session, 2026-11-20). Code starts on the owner's word after his answers to the
-> questions at the end. Tests reserved: t3520–t3534.
+> DESIGN, revision 3 (2026-11-25), base `fc60a5d9`: implementation-ready; parts may start before its dependencies (design D11). Decided by A20. Tests:
+> t3520–t3531, t4255.
 
 ## Why
 
@@ -19,7 +19,17 @@ exports"); and a broken track is the normal case, so tracking is a session with 
 
 ## What Changes
 
-- **A tracker belongs to an event** and holds 1–4 track points. Each point has a feature box and a search
+- **Two tracker kinds behind one address** (the owner, 2026-11-20: "первые два"): a POINT tracker (AE's, below)
+  and a PLANAR tracker (Mocha's): the person outlines a flat surface with four corners, and per material frame the
+  tracker stores the plane's homography with a confidence, refined over the whole region, not from a few points;
+  a mask of the event may be named as the area to ignore (a hand passing over a sign). Its channels are the four
+  corners, the centre, angle, scale and the homography; Corner pin and "Attach event…" with full perspective are
+  its natural gestures.
+- **The defaults are the most convenient and exact** (the owner): one click places a point with boxes sized to the
+  picture (feature 1/24 of the shorter side, 24–96 px; search 3× with motion prediction); one "Track" runs both
+  directions from the frame under the playhead; matching always on the native-size frame, sub-pixel; the planar
+  kind refines on the full region every frame; the threshold 60 % (point) and 70 % (plane).
+- **A point tracker belongs to an event** and holds 1–4 track points. Each point has a feature box and a search
   box (AE's two rectangles), and per MATERIAL frame a sample (x, y, confidence). Samples are tied to the
   material, so trims, moves and splits never shift them (the keys' rule, R.33).
 - **Tracking is a session**: from the frame under the playhead, forward or backward, one frame or
@@ -53,26 +63,20 @@ exports"); and a broken track is the normal case, so tracking is a session with 
 
 ## Impact
 
-- kt-model: `ClipEvent.trackers: Vec<Tracker>`, `ParamOwner::Tracker { id }`, link resolution reads
+- kt-model: `ClipEvent.trackers: Vec<Tracker>` (`TrackerKind::Points | Plane`); `Mask.follow`; the Geometry placement's numbers (from kt-fx); link owners
+  `trk<id>` and `geo`, link resolution reads
   samples (linear between material frames), validation, `SetTrackers`.
-- kt-media / kt-engine: the tracking job (offline source, luma pyramid, ZNCC), progress, stop rules.
+- kt-media / kt-engine: the tracking job (offline source, luma pyramid, ZNCC; for the plane, feature matches, a
+  robust homography and a region refinement), progress, stop rules.
 - kt-app: the tracker mode on the preview, head controls, the apply menu, i18n ×5.
 - Format: the next free `.kt` version by content; samples one line per second of material.
 - OTIO: a row in "What OTIO export loses".
 - Idle: nothing runs until a run is asked; drawing points is a cached mesh.
-- Feature note: F-MSK-005 refreshed (point first, planar later).
+- Feature note: F-MSK-005 refreshed (point and planar now).
 
 ## Questions to the owner
 
-**Q1. Point tracker first, planar later?** Your words: "Крутой pointracker, или как это называется в
-AE". Note F-MSK-005 preferred a planar tracker (Mocha) as the general case.
-- (a) **AE's point tracker now (1–4 points: position, rotation/scale, corner pin), planar later as another
-  tracker kind behind the same address** (*recommended*: what you asked for; corner pin from four points
-  covers screens and signs).
-- (b) Planar first.
-
-**Q2. Where are the tracker's controls?** UI rule 22; masks are edited on the preview (shape-masks).
-- (a) **On the preview, as the masks are: right click → "Track point"; while a tracker is selected the
-  preview head shows track backward/forward (continuous and one frame), the threshold and Apply; the
-  event's effects window lists its trackers in a section** (*recommended*).
-- (b) A Tracker window like AE's panel.
+Decided (2026-11-20, `kkt-26.11.20.txt` line 31, A20, whole): "Q32–Q35 tracker and wand: "первые два, по умолчанию - самые удобные и точные. позже сеть - нейросеть"": the point AND the
+planar tracker now, a neural one later, the defaults the most convenient and exact. Read again on 2026-11-25: "первые два" are the first two kinds of Q32 (point, planar); where the
+controls stand (Q33) his words do not say, the recommended place was taken. His T1 (line 60, whole above) says a tracker must have somewhere to be applied ("применить то его не
+куда") and calls the property system a story of its own: that system is the links, and it lacks the Geometry node on both ends (design D0.1), which is why that is a task here. No open question.

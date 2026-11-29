@@ -41,9 +41,11 @@ pub enum Tenant {
     Transient = 6,
     /// The compute host's free buffers.
     Compute = 7,
+    /// A device codec's surfaces (export-into-surface D9): its driver's memory on the card.
+    Surfaces = 8,
 }
 
-const KINDS: usize = 8;
+const KINDS: usize = 9;
 /// The kinds that may grow above their bases, in the order of value: the earlier is granted first
 /// and taken back last.
 pub const GROWING: [Tenant; 4] = [Tenant::Mix, Tenant::Kept, Tenant::History, Tenant::Frames];
@@ -58,6 +60,7 @@ impl Tenant {
         Tenant::Readback,
         Tenant::Transient,
         Tenant::Compute,
+        Tenant::Surfaces,
     ];
 
     pub fn name(self) -> &'static str {
@@ -70,6 +73,7 @@ impl Tenant {
             Tenant::Readback => "readback",
             Tenant::Transient => "transient",
             Tenant::Compute => "compute",
+            Tenant::Surfaces => "surfaces",
         }
     }
 
@@ -140,6 +144,12 @@ pub fn growth_budget(available: Option<u64>, held: u64, claims: u32) -> u64 {
         Some(a) if claims == 0 => a.saturating_add(held) / 2,
         _ => 0,
     }
+}
+
+/// What device decoders' surfaces may take in all, with `available` bytes free when one opens
+/// (device-decode-sources D4): a fixed kind, so a render's claim does not take it away.
+pub fn surfaces_bound_of(available: Option<u64>) -> u64 {
+    available.map_or(256 << 20, |a| (a / 4).min(1 << 30))
 }
 
 /// The grants of the growing kinds (in [`GROWING`]'s order) for their wants within `budget`.
@@ -423,6 +433,51 @@ pub fn ledger() -> &'static Ledger {
 /// Open an account in the process's ledger.
 pub fn open(t: Tenant, base: u64) -> Account {
     ledger().open(t, base)
+}
+
+static SURFACES_BOUND: AtomicU64 = AtomicU64::new(u64::MAX);
+
+/// Tests: the bound of the decoders' surfaces whatever memory there is; `None` — the rule again.
+pub fn set_surfaces_bound_for_tests(bound: Option<u64>) {
+    SURFACES_BOUND.store(bound.unwrap_or(u64::MAX), Ordering::Relaxed);
+}
+
+/// [`surfaces_bound_of`] the memory available now.
+pub fn surfaces_bound() -> u64 {
+    match SURFACES_BOUND.load(Ordering::Relaxed) {
+        u64::MAX => surfaces_bound_of(ledger().available()),
+        b => b,
+    }
+}
+
+type Waker = std::sync::Weak<dyn Fn() + Send + Sync>;
+static SURFACES_WANTED: AtomicU64 = AtomicU64::new(0);
+static SURFACES_WAKERS: Mutex<Vec<Waker>> = Mutex::new(Vec::new());
+
+/// A device decoder found no room for its surfaces: who rests with some is woken to give them back
+/// (device-decode-sources D4).
+pub fn want_surfaces() {
+    SURFACES_WANTED.fetch_add(1, Ordering::AcqRel);
+    let wakers: Vec<_> = {
+        let mut w = SURFACES_WAKERS.lock().unwrap_or_else(|p| p.into_inner());
+        w.retain(|w| w.strong_count() > 0);
+        w.iter().filter_map(|w| w.upgrade()).collect()
+    };
+    for w in wakers {
+        w();
+    }
+}
+
+/// How many times surfaces were wanted.
+pub fn surfaces_wanted() -> u64 {
+    SURFACES_WANTED.load(Ordering::Acquire)
+}
+
+/// Call `wake` when surfaces are wanted, while it lives.
+pub fn on_surfaces_wanted(wake: &std::sync::Arc<dyn Fn() + Send + Sync>) {
+    let mut w = SURFACES_WAKERS.lock().unwrap_or_else(|p| p.into_inner());
+    w.retain(|w| w.strong_count() > 0);
+    w.push(std::sync::Arc::downgrade(wake));
 }
 
 /// The process's probe of the memory available (the host injects `kt_gpu::memory::available`).

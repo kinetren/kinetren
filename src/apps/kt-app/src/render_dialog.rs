@@ -47,6 +47,9 @@ impl LogLine {
                 format!("encoder {name} did not open (code {code})")
             }
             LogLine::Engine(ExportLog::Skipped { name, reason }) => format!("encoder {name} skipped: {reason}"),
+            LogLine::Engine(ExportLog::Surface { by_surface, by_upload, why }) => {
+                kt_engine::export::surface_line(*by_surface, *by_upload, why)
+            }
             LogLine::Engine(ExportLog::Placeholder { label }) => format!("placeholder rendered for {label}"),
             LogLine::Engine(ExportLog::IncompleteFrames { from, to, media }) => {
                 format!("no picture from {} at {}–{}", media.join(", "), tick_text(*from), tick_text(*to))
@@ -77,6 +80,12 @@ impl LogLine {
             }
             // the reason is the export's own fact, in English like an error text
             LogLine::Engine(ExportLog::Skipped { name, reason }) => crate::tf!(k::render::LOG_SKIPPED, name, reason),
+            LogLine::Engine(ExportLog::Surface { by_surface, by_upload: 0, .. }) => {
+                crate::tf!(k::render::LOG_SURFACE_ALL, by_surface, by_surface)
+            }
+            LogLine::Engine(ExportLog::Surface { by_surface, by_upload, why }) => {
+                crate::tf!(k::render::LOG_SURFACE, by_surface, by_surface + by_upload, by_upload, why)
+            }
             LogLine::Engine(ExportLog::Placeholder { label }) => crate::tf!(k::render::LOG_PLACEHOLDER, label),
             LogLine::Engine(ExportLog::IncompleteFrames { from, to, media }) => {
                 crate::tf!(k::render::LOG_INCOMPLETE, media.join(", "), tick_text(*from), tick_text(*to))
@@ -191,12 +200,14 @@ fn tick_text(t: kt_time::Tick) -> String {
 }
 
 /// A size the way a person reads it: KB under a megabyte ("0.0 MB" said nothing about a small file,
-/// live scenario `render`), MB with one decimal above.
+/// live scenario `render`), MB with one decimal above, GB from ten of them.
 pub fn size_text(bytes: u64) -> String {
     if bytes < 1024 * 1024 {
         crate::tf!(k::render::SIZE_KB, bytes.div_ceil(1024))
-    } else {
+    } else if bytes < 10 << 30 {
         crate::tf!(k::render::SIZE_MB, format!("{:.1}", bytes as f64 / (1024.0 * 1024.0)))
+    } else {
+        crate::tf!(k::render::SIZE_GB, format!("{:.1}", bytes as f64 / (1u64 << 30) as f64))
     }
 }
 
@@ -255,6 +266,10 @@ pub struct RenderJob {
     pub opts: kt_engine::export::ExportOptions,
     pub out_res: (u32, u32),
     pub fps: u32,
+    /// The loudness the project was mixed for when the render started, and where its range starts
+    /// (loudness-norms D5): the report judges the file by them.
+    pub loudness: kt_model::LoudnessTarget,
+    pub from: kt_time::Tick,
     /// Sources rendered as a stub (R.33 item 10).
     pub missing: Vec<String>,
     /// THE UI OWNS EVERY CLOCK (D3): `clock` is the seam a test drives; `finished_at` stops
@@ -304,6 +319,8 @@ impl RenderJob {
             opts,
             out_res,
             fps: fps.max(1),
+            loudness: Default::default(),
+            from: kt_time::Tick(0),
             missing,
             clock,
             started: now,
@@ -398,6 +415,14 @@ impl RenderJob {
                     crate::tele_journal::record(crate::tele_journal::Kind::Note, &c.journal_line(self.elapsed()));
                 }
                 self.final_size = std::fs::metadata(&self.out_path).ok().map(|m| m.len());
+                // both pairs always: what was announced and what was written (render-result-check D2)
+                crate::tele_journal::record(crate::tele_journal::Kind::Note, &format!("render done: {}", stats.totals()));
+                // a value outside its norm is a line of the log too, not only a colour (loudness-norms D9)
+                if let Some(l) = &stats.loudness {
+                    for line in kt_engine::export::loudness_lines(l, &self.loudness, stats.program.as_ref()) {
+                        crate::tele_journal::record(crate::tele_journal::Kind::Export, &line);
+                    }
+                }
                 // where the render's time went, into the journal the load report carries (render-speed D2)
                 if !stats.stages.is_empty() {
                     crate::tele_journal::record(crate::tele_journal::Kind::Note, &stats.stages);
@@ -458,6 +483,8 @@ pub struct RenderSetup {
     /// Sources unavailable at the moment the settings are opened: shown as a
     /// warning BEFORE the launch, not a surprise in the finished file.
     pub missing: Vec<String>,
+    /// The size and date of the file the render would replace, read when the question was asked.
+    pub replaces: Option<(u64, String)>,
     /// A test's recorder of Open file / Open folder / Open log (D7): `Some` — the path is pushed
     /// here instead of starting the system's program.
     pub test_open: Option<Vec<std::path::PathBuf>>,
@@ -493,6 +520,7 @@ impl Default for RenderSetup {
             custom_on: false,
             open: false,
             missing: Vec::new(),
+            replaces: None,
             // a test's data directory is its own (render-finish-crash D3)
             test_open: None,
             test_pick: None,
@@ -608,7 +636,7 @@ fn choice<T: PartialEq + Clone>(ui: &mut egui::Ui, cur: &mut T, v: T, label: &st
     false
 }
 
-type Sources = Vec<(MediaId, Box<dyn MediaSource>)>;
+pub(crate) type Sources = Vec<(MediaId, Box<dyn MediaSource>)>;
 
 /// Render sources. An unavailable file does NOT cancel the export (R.33
 /// item 10): a placeholder takes its place, and the name goes into the list —
@@ -616,6 +644,8 @@ type Sources = Vec<(MediaId, Box<dyn MediaSource>)>;
 pub(crate) fn open_all(
     project: &Project,
     base: Option<&std::path::Path>,
+    mut db: Option<&mut kt_media::index::MediaStore>,
+    purpose: crate::util::Purpose,
 ) -> (Sources, Vec<String>) {
     let mut out = Vec::new();
     let mut missing = Vec::new();
@@ -632,8 +662,8 @@ pub(crate) fn open_all(
             }
             None => {
                 let resolved = resolve_media_path(base, &m.path);
-                match kt_media::ffmpeg::FfmpegSource::open(&resolved) {
-                    Ok(s) => Box::new(s),
+                match kt_media::factory::open_source(&resolved, db.as_deref_mut(), purpose) {
+                    Ok(s) => s,
                     Err(e) => {
                         let label = crate::util::media_label(&m.path);
                         missing.push(format!("{label}: {e}"));
@@ -645,6 +675,14 @@ pub(crate) fn open_all(
         out.push((m.id, src));
     }
     (out, missing)
+}
+
+/// The project with every media path its file.
+pub(crate) fn resolved(mut project: Project, base: Option<&std::path::Path>) -> Project {
+    for m in &mut project.media {
+        m.path = resolve_media_path(base, &m.path);
+    }
+    project
 }
 
 /// Unavailable project sources — for the warning BEFORE the render starts.
@@ -800,7 +838,10 @@ impl KtApp {
         // AN EXISTING FILE IS ASKED ABOUT FIRST (D8): the muxer would truncate it at once, and a
         // cancelled or failed render would then delete it. Asked always — the native dialog's own
         // question is not guaranteed (the `KT_FILE_PICK` seam, portals that do not confirm).
-        if path.exists() {
+        if let Ok(m) = std::fs::metadata(&path) {
+            // read once: the question is drawn every frame (gpu-waits-named)
+            let date = m.modified().map(|t| crate::journal::stamp_of(t)[..16].to_string()).unwrap_or_default();
+            self.render_setup.replaces = Some((m.len(), date));
             self.render_setup.open = false;
             self.ask = Some(crate::app::Ask::OverwriteRender { path });
             return;
@@ -815,9 +856,11 @@ impl KtApp {
         }
         let out_path = path.to_string_lossy().to_string();
         crate::tele_journal::project_act("export started", Some(&path));
-        let project = self.model.document();
+        // its media by their files: another project may be open while it renders (found-defects 978)
+        let project = resolved(self.model.document(), self.project_path.as_deref().and_then(|p| p.parent()));
         let proj_res = (project.settings.width, project.settings.height);
         let proj_fps = project.settings.fps;
+        let loudness = project.loudness;
         let base = self.project_path.as_deref().and_then(|p| p.parent().map(|b| b.to_path_buf()));
         let range = project.region.filter(|_| !self.render_setup.whole).map(|r| (r.start, r.end));
         let opts = kt_engine::export::ExportOptions {
@@ -835,6 +878,7 @@ impl KtApp {
         }
         let mut opts_thread = opts.clone();
         let out_path_thread = out_path.clone();
+        let db_path = self.cache_folder();
         let job = crate::bg::BgJob::spawn("render", move |ctl, send| {
             // an export pauses the background classes while it runs (one-scheduler): its vote is
             // down when the body returns, whatever the window does after
@@ -853,9 +897,25 @@ impl KtApp {
             let settings = kt_ffmpeg::DecodeSettings {
                 decode_threads: kt_gpu::memory::decode_threads(free, rw, rh),
                 rgba_threads: kt_gpu::memory::rgba_threads(free, rw, rh),
+                device: kt_ffmpeg::decode_device(),
+                claim: true,
             };
+            // what the audio-reactive generators hear, before their sources are raised
+            // (gen-audio-reactive): the file never depends on whether the background job finished
+            let mut db = db_path.as_ref().and_then(|p| kt_media::index::MediaStore::open(p).ok());
+            let _heard = kt_engine::listen::ensure(
+                &project,
+                &|path| resolve_media_path(base.as_deref(), path),
+                &|f| crate::util::open_source(f).ok(),
+                db.as_mut().map(|d| d as &mut dyn kt_media::listen::SeriesStore),
+                &|| ctl.should_stop(),
+            );
             let ((a, _), (v, _)) = kt_ffmpeg::with_decode_settings(settings, || {
-                (open_all(&project, base.as_deref()), open_all(&project, base.as_deref()))
+                // the sound's sources read no picture
+                (
+                    open_all(&project, base.as_deref(), db.as_mut(), crate::util::Purpose::Facts),
+                    open_all(&project, base.as_deref(), db.as_mut(), crate::util::Purpose::Export),
+                )
             });
             // R.29: its own headless devices per job (the UI queue does not share time with the
             // export); with no engine the export fails, and the window says why (D4)
@@ -899,6 +959,8 @@ impl KtApp {
         ));
         if let Some(j) = &mut self.render_job {
             j.cost = Some(cost);
+            j.loudness = loudness;
+            j.from = range.map_or(kt_time::Tick(0), |r| r.0);
         }
         self.render_setup.open = false;
     }
@@ -926,12 +988,16 @@ impl KtApp {
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .show(ctx, |ui| {
                 crate::widgets::window_body(ui, |ui| {
-                self.render_preset_group(ui);
-                self.render_video_group(ui);
-                self.render_size_group(ui, &proj, max_src);
-                self.render_audio_group(ui);
+                // the groups are cards in columns (fx-form-width): a card is never narrower than
+                // the window's own minimum, the width its rows are made to fit
+                let mut flow = crate::widgets::CardFlow::new(ui, "render_groups", 440.0);
+                flow.card(|ui| self.render_preset_group(ui));
+                flow.card(|ui| self.render_video_group(ui));
+                flow.card(|ui| self.render_size_group(ui, &proj, max_src));
+                flow.card(|ui| self.render_audio_group(ui));
                 let cost = self.render_cost();
-                self.render_file_group(ui, region, full_len, &cost);
+                flow.card(|ui| self.render_file_group(ui, region, full_len, &cost));
+                flow.end(ui);
                 if !self.render_setup.missing.is_empty() {
                     ui.add_space(4.0);
                     ui.colored_label(
@@ -1246,17 +1312,25 @@ impl KtApp {
                 ui.end_row();
 
                 ui.label(tr(k::render::COLOUR));
-                let cl = |m: Matrix, r: Range| {
+                // `None` — the matrix by the file's size, as the decode reads it (found-defects 1054)
+                let cl = |m: Option<Matrix>, r: Range| {
                     let range = if r == Range::Full { tr(k::render::RANGE_FULL) } else { tr(k::render::RANGE_LIMITED) };
-                    format!("{} {range}", if m == Matrix::Bt709 { "BT.709" } else { "BT.601" })
+                    match m {
+                        None => crate::tf!(k::render::COLOUR_BY_SIZE, range),
+                        Some(m) => format!("{} {range}", if m == Matrix::Bt709 { "BT.709" } else { "BT.601" }),
+                    }
                 };
                 let mut cur = (s.format.matrix, s.format.range);
                 let combo = egui::ComboBox::from_id_salt("rcolour").selected_text(cl(cur.0, cur.1)).show_ui(ui, |ui| {
-                    for (i, c) in [(Matrix::Bt601, Range::Limited), (Matrix::Bt709, Range::Limited), (Matrix::Bt601, Range::Full), (Matrix::Bt709, Range::Full)]
-                        .into_iter()
-                        .enumerate()
-                    {
-                        choice(ui, &mut cur, c, &cl(c.0, c.1), None, &format!("render.colour.{i}"));
+                    for (tag, c) in [
+                        ("auto", (None, Range::Limited)),
+                        ("0", (Some(Matrix::Bt601), Range::Limited)),
+                        ("1", (Some(Matrix::Bt709), Range::Limited)),
+                        ("auto_full", (None, Range::Full)),
+                        ("2", (Some(Matrix::Bt601), Range::Full)),
+                        ("3", (Some(Matrix::Bt709), Range::Full)),
+                    ] {
+                        choice(ui, &mut cur, c, &cl(c.0, c.1), None, &format!("render.colour.{tag}"));
                     }
                 });
                 crate::widgets::field_probe::note("render.colour", combo.response.rect);
@@ -1521,6 +1595,7 @@ impl KtApp {
             None if matches!(job.result, Some(Err(_))) => tr(k::render::NO_ENCODER).to_string(),
             None => tr(k::render::CHOOSING).to_string(),
         };
+        let mut seek = None;
         let out_rows: Vec<(&str, String)> = vec![
             (tr(k::render::ROW_RESOLUTION), format!("{}×{}", job.out_res.0, job.out_res.1)),
             (tr(k::render::ROW_FPS), crate::tf!(k::render::FPS_VALUE, job.fps)),
@@ -1594,8 +1669,10 @@ impl KtApp {
                 why: "an export runs for minutes; an Esc meant for the timeline must not kill it, and the window has its own Cancel",
             },
         )
-            .default_size([2.0 * FORM_W + 40.0, 520.0])
-            .default_pos(ctx.content_rect().center() - egui::vec2(FORM_W + 20.0, 260.0))
+            // 600: the loudness table (four rows with their norms, F-EXP-010) sits under the
+            // summary; at 520 its last row — the channels — opened under the fold
+            .default_size([2.0 * FORM_W + 40.0, 600.0])
+            .default_pos(ctx.content_rect().center() - egui::vec2(FORM_W + 20.0, 300.0))
             .show(ctx, |ui| {
                 crate::widgets::window_body(ui, |ui| {
                     // the forms side by side when there is room, else one under the other (rule 3)
@@ -1655,17 +1732,26 @@ impl KtApp {
                                 );
                             }
                             // Loudness is computed on the same pass (R.49, item 371), FOR
-                            // REFERENCE: the normalization target is a person's choice
-                            if let Some(l) = stats.loudness
-                                && let Some(lufs) = l.lufs
-                            {
-                                ui.label(crate::tf!(
-                                    k::render::LOUDNESS,
-                                    format!("{lufs:.1}"),
-                                    format!("{:.1}", l.dbtp),
-                                    format!("{:.1}", l.lra)
-                                ));
-                                ui.weak(crate::tf!(k::render::LOUDNESS_TO_TARGET, format!("{:+.1}", -23.0 - lufs)));
+                            // REFERENCE: the normalization target is a person's choice. Each value
+                            // stands against its norm and a bad one is coloured (F-EXP-010, v26.10
+                            // T14: "на цифры вообще внимание не обратишь … не понятно что является
+                            // нормой у каждого параметра")
+                            if let Some(l) = stats.loudness {
+                                loudness_table(ui, &l, &job.loudness, stats.program.as_ref());
+                                seek = seek.or(sound_findings(ui, &stats.spans, job.from));
+                            }
+                            let (frames, sound) = stats.short();
+                            if let Some((n, of)) = frames {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(255, 190, 120),
+                                    crate::tf!(k::render::SHORT_FRAMES, n, of),
+                                );
+                            }
+                            if let Some((n, of)) = sound {
+                                ui.colored_label(
+                                    egui::Color32::from_rgb(255, 190, 120),
+                                    crate::tf!(k::render::SHORT_SOUND, n, of),
+                                );
                             }
                             if stats.missing_video_layers > 0 {
                                 ui.colored_label(
@@ -1762,6 +1848,10 @@ impl KtApp {
         if let Some(h) = hover {
             self.hover_hint = Some(h);
         }
+        // a finding's row moves the playhead to its place
+        if let Some(t) = seek {
+            self.player.seek(t);
+        }
         let Some(job) = &mut self.render_job else { return };
         match act {
             Some(Act::Pause) => {
@@ -1806,5 +1896,191 @@ impl KtApp {
         if crate::util::open_in_file_manager(&p).is_err() {
             self.warn(crate::tf!(k::render::OPEN_FAILED, p.display()));
         }
+    }
+}
+
+/// How a loudness value stands against its norm (F-EXP-010).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Verdict {
+    Ok,
+    /// Outside the norm, not a fault in every delivery (amber).
+    Off,
+    /// Wrong anywhere: a peak over the ceiling, a silent or far-off channel (the error colour).
+    Bad,
+}
+
+/// One row of the render's loudness table: what, its value, its norm, how it stands.
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct LoudRow {
+    pub what: crate::i18n::Key,
+    pub value: String,
+    pub norm: String,
+    pub verdict: Verdict,
+}
+
+/// The norms: the PROJECT's loudness (loudness-norms, the owner's B6) — integrated within 1 LU of its
+/// target, within 3 amber, past that or louder than −9 red; the true peak at most its ceiling; EBU Tech
+/// 3342's range; the channels within 3 LU of each other, 6 LU or a silent one red; what the program
+/// stage did, amber when its limiter took over 1 LU.
+pub(crate) fn loudness_rows(
+    l: &kt_fx::audio::loudness::Loudness,
+    t: &kt_model::LoudnessTarget,
+    stage: Option<&kt_engine::export::ProgramReport>,
+) -> Vec<LoudRow> {
+    let mut rows = Vec::with_capacity(5);
+    let norm = crate::tf!(k::render::LOUD_NORM_INTEGRATED, format!("{:.0}", t.target_lufs));
+    let (value, verdict) = match l.lufs {
+        Some(lufs) => {
+            let off = (lufs - t.target_lufs).abs();
+            let verdict = if lufs > -9.0 || off > 3.0 {
+                Verdict::Bad
+            } else if off > 1.0 {
+                Verdict::Off
+            } else {
+                Verdict::Ok
+            };
+            (crate::tf!(k::render::LOUD_LUFS, format!("{lufs:.1}")), verdict)
+        }
+        None => (tr(k::render::LOUD_SILENT).to_string(), Verdict::Bad),
+    };
+    rows.push(LoudRow { what: k::render::LOUD_INTEGRATED, value, norm, verdict });
+    let peak = l.dbtp;
+    rows.push(LoudRow {
+        what: k::render::LOUD_PEAK,
+        value: if peak.is_finite() {
+            crate::tf!(k::render::LOUD_DBTP, format!("{peak:.1}"))
+        } else {
+            tr(k::render::LOUD_SILENT).to_string()
+        },
+        norm: crate::tf!(k::render::LOUD_NORM_PEAK, format!("{:.0}", t.ceiling_dbtp)),
+        verdict: if peak > t.ceiling_dbtp { Verdict::Bad } else { Verdict::Ok },
+    });
+    rows.push(LoudRow {
+        what: k::render::LOUD_RANGE,
+        value: crate::tf!(k::render::LOUD_LU, format!("{:.1}", l.lra)),
+        norm: tr(k::render::LOUD_NORM_RANGE).to_string(),
+        verdict: if l.lra > 20.0 { Verdict::Off } else { Verdict::Ok },
+    });
+    let [a, b] = [l.channels[0].lufs, l.channels[1].lufs];
+    let side = |v: Option<f64>| v.map_or_else(|| tr(k::render::LOUD_SILENT).to_string(), |x| format!("{x:.1}"));
+    let verdict = match (a, b) {
+        (Some(a), Some(b)) if (a - b).abs() > 6.0 => Verdict::Bad,
+        (Some(a), Some(b)) if (a - b).abs() > 3.0 => Verdict::Off,
+        (Some(_), Some(_)) | (None, None) => Verdict::Ok,
+        _ => Verdict::Bad,
+    };
+    rows.push(LoudRow {
+        what: k::render::LOUD_CHANNELS,
+        value: crate::tf!(k::render::LOUD_LR, side(a), side(b)),
+        norm: tr(k::render::LOUD_NORM_CHANNELS).to_string(),
+        verdict,
+    });
+    if let Some(g) = stage {
+        rows.push(LoudRow {
+            what: k::render::LOUD_STAGE,
+            value: crate::tf!(
+                k::render::LOUD_STAGE_DID,
+                format!("{:+.1}", g.gain_db),
+                format!("{:.1}", g.took_lu),
+                format!("{:.1}", g.deepest_db)
+            ),
+            norm: tr(k::render::LOUD_NORM_STAGE).to_string(),
+            verdict: if g.took_lu > 1.0 { Verdict::Off } else { Verdict::Ok },
+        });
+    }
+    rows
+}
+
+/// The table in the result block: the value in the error colour when it is out (rule 16), the norm
+/// beside it, how many are out, and that it was measured before the codec.
+pub(crate) fn loudness_table(
+    ui: &mut egui::Ui,
+    l: &kt_fx::audio::loudness::Loudness,
+    t: &kt_model::LoudnessTarget,
+    stage: Option<&kt_engine::export::ProgramReport>,
+) {
+    let rows = loudness_rows(l, t, stage);
+    let out = rows.iter().filter(|r| r.verdict != Verdict::Ok).count();
+    let title = ui.label(egui::RichText::new(crate::tf!(k::render::LOUD_TITLE, out)).strong());
+    crate::widgets::field_probe::note(if out == 0 { "render.loud.good" } else { "render.loud.out" }, title.rect);
+    egui::Grid::new("render-loudness").num_columns(3).spacing([12.0, 2.0]).show(ui, |ui| {
+        for r in &rows {
+            ui.label(tr(r.what));
+            let text = egui::RichText::new(&r.value);
+            let shown = match r.verdict {
+                Verdict::Ok => ui.label(text),
+                Verdict::Off => ui.label(text.color(egui::Color32::from_rgb(255, 190, 120))),
+                Verdict::Bad => ui.label(text.color(egui::Color32::from_rgb(255, 120, 120)).strong()),
+            };
+            if r.verdict == Verdict::Bad {
+                crate::widgets::field_probe::note("render.loud.bad", shown.rect);
+            }
+            ui.weak(&r.norm);
+            ui.end_row();
+        }
+    });
+    ui.weak(tr(k::render::LOUD_NOTE));
+}
+
+/// What a finding of the sound says.
+pub(crate) fn finding_text(s: &kt_fx::audio::findings::SoundSpan) -> String {
+    use kt_fx::audio::findings::SoundFinding as F;
+    match s.what {
+        F::OverCeiling => crate::tf!(k::render::FOUND_OVER, format!("{:.1}", s.value)),
+        F::Silent(0) => tr(k::render::FOUND_SILENT_L).to_string(),
+        F::Silent(_) => tr(k::render::FOUND_SILENT_R).to_string(),
+        F::Louder(0) => crate::tf!(k::render::FOUND_LOUDER_L, format!("{:.0}", s.value)),
+        F::Louder(_) => crate::tf!(k::render::FOUND_LOUDER_R, format!("{:.0}", s.value)),
+    }
+}
+
+/// Findings shown; more are counted.
+const FOUND_SHOWN: usize = 12;
+
+/// The findings at their times, under the table: a click moves the playhead there.
+pub(crate) fn sound_findings(
+    ui: &mut egui::Ui,
+    spans: &[kt_fx::audio::findings::SoundSpan],
+    from: kt_time::Tick,
+) -> Option<kt_time::Tick> {
+    let mut seek = None;
+    for (i, s) in spans.iter().take(FOUND_SHOWN).enumerate() {
+        let at = from + kt_time::Tick::from_audio_frames(s.from as i64);
+        let to = from + kt_time::Tick::from_audio_frames(s.to as i64);
+        let text = format!("{}–{}  {}", tick_text(at), tick_text(to), finding_text(s));
+        let r = ui.link(egui::RichText::new(text).color(egui::Color32::from_rgb(255, 190, 120)));
+        if i == 0 {
+            crate::widgets::field_probe::note("render.found", r.rect);
+        }
+        if r.clicked() {
+            seek = Some(at);
+        }
+    }
+    if spans.len() > FOUND_SHOWN {
+        ui.weak(crate::tf!(k::render::FOUND_MORE, spans.len() - FOUND_SHOWN));
+    }
+    seek
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Test t4136 (export-into-surface D11): the log says how the frames reached a device encoder: all on the
+    /// card, or how many and why the rest — in the journal's English, and in the window's language with the
+    /// same numbers and the export's own reason.
+    #[test]
+    fn t4136_the_log_says_which_way_the_frames_went() {
+        let line = |by_surface, by_upload, why: &str| {
+            LogLine::Engine(kt_engine::export::ExportLog::Surface { by_surface, by_upload, why: why.into() })
+        };
+        let all = line(60, 0, "");
+        assert_eq!(all.english(), "handed to the encoder on the card: 60 of 60");
+        let some = line(9, 51, "from frame 10: no surface");
+        assert_eq!(some.english(), "handed to the encoder on the card: 9 of 60; by upload: 51 (from frame 10: no surface)");
+        let shown = all.shown();
+        assert!(shown.matches("60").count() == 2 && !shown.contains('{'), "{shown}");
+        let shown = some.shown();
+        assert!(["9", "60", "51", "from frame 10: no surface"].iter().all(|w| shown.contains(w)), "{shown}");
     }
 }

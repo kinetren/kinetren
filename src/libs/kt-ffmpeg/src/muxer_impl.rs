@@ -183,6 +183,15 @@ pub fn probe_output(api: &'static Api, path: &str) -> Result<crate::format::Outp
     result.map(|_| out)
 }
 
+/// The surfaces of an encoder's pool: what it may hold itself, and what is drawn ahead of it where its
+/// surfaces are handed out (export-into-surface D4).
+fn pool_size() -> usize {
+    if !crate::surfaces_wanted() {
+        return 20;
+    }
+    crate::hw_seam::get().surfaces.unwrap_or(20 + DRAWN_AHEAD)
+}
+
 /// The hardware table of this major, or why the device candidates are skipped (D5); the test
 /// seam can report it absent.
 fn hw_api() -> Result<&'static HwApi, String> {
@@ -380,6 +389,10 @@ pub struct Muxer {
     hw_device: *mut ffi::AVBufferRef,
     hw_frames: *mut ffi::AVBufferRef,
     hwframe: *mut ffi::AVFrame,
+    /// This encoder and its settings, as a trial names them.
+    trial_args: Vec<String>,
+    /// The surfaces a test's encoder keeps (the seam's count of them).
+    kept: (usize, std::collections::VecDeque<*mut ffi::AVBufferRef>),
 }
 
 unsafe impl Send for Muxer {}
@@ -518,7 +531,7 @@ impl Muxer {
                     (*fc).sw_format = av_pix(pix);
                     (*fc).width = fw as c_int;
                     (*fc).height = fh as c_int;
-                    (*fc).initial_pool_size = 20;
+                    (*fc).initial_pool_size = pool_size() as c_int;
                     (hw.av_hwframe_ctx_init)(frames)
                 };
                 if r < 0 {
@@ -548,7 +561,7 @@ impl Muxer {
                 // the tags state the conversion (D6), the chroma's place too (export-host-copy D2: the
                 // conversion sites it left, as a player assumes of an untagged stream)
                 (*ctx).chroma_sample_location = ffi::AVCHROMA_LOC_LEFT;
-                (*ctx).colorspace = match form.matrix {
+                (*ctx).colorspace = match form.matrix_at(width as u32, height as u32) {
                     crate::format::Matrix::Bt601 => ffi::AVCOL_SPC_SMPTE170M,
                     crate::format::Matrix::Bt709 => ffi::AVCOL_SPC_BT709,
                 };
@@ -660,6 +673,11 @@ impl Muxer {
         }
         unsafe {
             (*vst).time_base = video_time_base(cfg);
+            // Matroska keeps a frame's time in whole milliseconds: without the stream's own rate a file of
+            // 30 fps was one of 30.30 to whoever opened it (found-defects 981)
+            if matches!(form.container, crate::format::Container::Mkv | crate::format::Container::Webm) {
+                (*vst).avg_frame_rate = tb(cfg.frame_rate.num as c_int, cfg.frame_rate.den.max(1) as c_int);
+            }
             (api.avcodec_parameters_from_context)((*vst).codecpar, venc);
             // H.265 in MP4/MOV as `hvc1`: Apple's players refuse the default `hev1` (D8)
             if form.video == crate::format::VideoCodec::H265
@@ -695,7 +713,9 @@ impl Muxer {
         }
         let mut mopts: *mut ffi::AVDictionary = core::ptr::null_mut();
         // the trial's sink cannot be read back for the rewrite
-        if cfg.path != crate::hw_trial::TRIAL_SINK && form.container.faststart() {
+        // (a source copy, whose frames carry their own times, is read from this disk alone: the rewrite
+        // would write its gigabytes twice)
+        if cfg.path != crate::hw_trial::TRIAL_SINK && form.container.faststart() && cfg.time_base.is_none() {
             set(&mut mopts, "movflags", "+faststart");
         }
         let r = unsafe { (api.avformat_write_header)(fmt, &mut mopts) };
@@ -720,7 +740,7 @@ impl Muxer {
             Some((hw, dev, frames, _)) => (Some(*hw), *dev, *frames),
             None => (None, core::ptr::null_mut(), core::ptr::null_mut()),
         };
-        let colour = (form.matrix, form.range);
+        let colour = (form.matrix_at(width as u32, height as u32), form.range);
         let conv = VideoConverter::new(api, width, height, vpix, colour)?;
         Ok(Muxer {
             api,
@@ -752,6 +772,8 @@ impl Muxer {
             hw_device,
             hw_frames,
             hwframe,
+            trial_args: crate::hw_trial::encoder_args(enc_name, cfg),
+            kept: (crate::hw_seam::get().encoder_keeps, Default::default()),
         })
     }
 
@@ -919,8 +941,20 @@ impl Muxer {
         // samples with an A/V shift).
         let mut attempts = 0u32;
         loop {
+            if let Some(hw) = self.hw
+                && video
+                && attempts == 0
+                && self.kept.0 > 0
+            {
+                unsafe { self.kept.1.push_back((hw.av_buffer_ref)((*frame).buf[0])) };
+            }
             let r = unsafe { (api.avcodec_send_frame)(enc, frame) };
             if r >= 0 {
+                if let Some(hw) = self.hw {
+                    while self.kept.1.len() > self.kept.0 {
+                        unsafe { (hw.av_buffer_unref)(&mut self.kept.1.pop_front().expect("not empty")) };
+                    }
+                }
                 // the encoder holds its own reference to the surface
                 if video && self.hw.is_some() {
                     unsafe { (api.av_frame_unref)(frame) };
@@ -1027,6 +1061,9 @@ impl Drop for Muxer {
             (api.avcodec_free_context)(&mut self.aenc);
             // D4: frames → encoder context → frames context → device
             if let Some(hw) = self.hw {
+                for b in self.kept.1.iter_mut() {
+                    (hw.av_buffer_unref)(b);
+                }
                 (hw.av_buffer_unref)(&mut self.hw_frames);
                 (hw.av_buffer_unref)(&mut self.hw_device);
             }

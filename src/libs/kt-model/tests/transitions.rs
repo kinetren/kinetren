@@ -46,6 +46,7 @@ fn base_project() -> Project {
             fx_auto: vec![],
             opacity: 1.0,
             fx_off: false,
+            fx_in: Vec::new(),
         });
     }
     p.validate().unwrap();
@@ -463,7 +464,7 @@ fn t159_restore_stops_at_obstacles() {
     let mut p = base_project();
     p.clips.retain(|c| c.id != ClipId(3));
     let (a, b) = (Tick(0), Tick(38_000));
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         if c.id == ClipId(1) {
             (c.start, c.duration) = (a, b - a);
         } else {
@@ -508,7 +509,7 @@ fn t159_restore_never_breaks_the_gesture() {
     for reversed in [false, true] {
         let mut p = base_project();
         p.clips.retain(|c| c.id != ClipId(3));
-        for c in &mut p.clips {
+        for c in p.clips.edit_all() {
             c.reversed = reversed;
             // almost no material beyond the edge: only 2000 ticks can be returned
             c.source_in = Tick(2_000);
@@ -693,6 +694,7 @@ fn t462_overlap_transition_model() {
         fx_auto: vec![],
         opacity: 1.0,
         fx_off: false,
+        fx_in: Vec::new(),
     });
     p.transitions.push(ov(1, 1, 2));
     match p.validate() {

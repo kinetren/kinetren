@@ -35,6 +35,7 @@ fn clip(id: u64, kind: ClipKind, lane: u32, start: i64, dur: i64, media: u64) ->
         fx: vec![],
         opacity: 1.0,
         fx_off: false,
+        fx_in: Vec::new(),
     }
 }
 
@@ -378,6 +379,7 @@ fn t165_overlapping_lane_survives_layer_roundtrip() {
             fx_auto: vec![],
             opacity: 1.0,
             fx_off: false,
+            fx_in: Vec::new(),
         });
     }
     p.normalize();
@@ -571,7 +573,7 @@ fn project_3d() -> Project {
             auto: vec![],
             ease: false,
         },
-    ];
+    ].into();
     p.normalize();
     p.validate().unwrap();
     p
@@ -592,7 +594,7 @@ fn t189_cameras_roundtrip_and_conditional_version() {
     // cameras only (no curves) — v=2
     let mut cams_only = project_3d();
     cams_only.clips[0].fx_auto.clear();
-    for c in &mut cams_only.cameras {
+    for c in cams_only.cameras.edit_all() {
         c.auto.clear(); // camera curves — also v3
     }
     let text = save_project(&cams_only, &Retained::default(), None);
@@ -2220,7 +2222,7 @@ fn t681_published_params_and_overrides_round_trip() {
         range: kt_model::PubRange { min: None, max: None },
     }];
     // the SECOND instance has its own value
-    let inst = p.clips.iter_mut().filter(|c| c.media == MediaId(100)).nth(1).unwrap();
+    let inst = p.clips.edit_all().filter(|c| c.media == MediaId(100)).nth(1).unwrap();
     inst.overrides = vec![kt_model::Override::value(
         kt_model::PubId(1),
         kt_model::ParamValue::Text("Second release".into()),
@@ -2312,7 +2314,7 @@ fn t698b_segment_shape_raises_the_version_only_when_it_has_to() {
             .enumerate()
             .map(|(i, s)| AutoKey::shaped(Tick(i as i64 * 30_000), i as f64, *s))
             .collect();
-        let c = p.clips.iter_mut().find(|c| !c.fx.is_empty()).expect("clip with an effect");
+        let c = p.clips.edit_where(|c| !c.fx.is_empty()).expect("clip with an effect");
         c.fx_auto = vec![vec![kt_model::ParamCurve {
             param: "radius".into(),
             keys,
@@ -2372,7 +2374,7 @@ fn t698c_shapes_round_trip_and_the_old_ease_field_migrates() {
         AutoKey::shaped(Tick(90_000), 5.0, SegShape::EaseOut { tension: 2.0 }),
     ];
     {
-        let c = p.clips.iter_mut().find(|c| !c.fx.is_empty()).expect("clip with an effect");
+        let c = p.clips.edit_where(|c| !c.fx.is_empty()).expect("clip with an effect");
         c.fx_auto = vec![vec![kt_model::ParamCurve {
             param: "radius".into(),
             keys: keys.clone(),
@@ -2399,7 +2401,7 @@ fn t698c_shapes_round_trip_and_the_old_ease_field_migrates() {
         ];
         let mut q = rich_project();
         {
-            let c = q.clips.iter_mut().find(|c| !c.fx.is_empty()).unwrap();
+            let c = q.clips.edit_where(|c| !c.fx.is_empty()).unwrap();
             c.fx_auto = vec![vec![kt_model::ParamCurve {
                 param: "radius".into(),
                 keys: src.clone(),
@@ -2436,7 +2438,7 @@ fn t698d_a_broken_curve_source_is_an_error_with_an_address() {
     kt_plugins_builtin::install();
     let with_source = |src: kt_model::CurveSource| {
         let mut p = rich_project();
-        let c = p.clips.iter_mut().find(|c| !c.fx.is_empty()).expect("clip with an effect");
+        let c = p.clips.edit_where(|c| !c.fx.is_empty()).expect("clip with an effect");
         c.fx_auto = vec![vec![kt_model::ParamCurve {
             param: "radius".into(),
             keys: Vec::new(),
@@ -2465,7 +2467,7 @@ fn t698d_a_broken_curve_source_is_an_error_with_an_address() {
     let ids: Vec<ClipId> = ok.clips.iter().map(|c| c.id).collect();
     assert!(ids.len() >= 2, "at least two events are needed");
     {
-        let lead = ok.clips.iter_mut().find(|c| !c.fx.is_empty()).expect("leader");
+        let lead = ok.clips.edit_where(|c| !c.fx.is_empty()).expect("leader");
         lead.fx_auto = vec![vec![kt_model::ParamCurve {
             param: "radius".into(),
             keys: vec![
@@ -2476,7 +2478,7 @@ fn t698d_a_broken_curve_source_is_an_error_with_an_address() {
         }]];
     }
     let lead_id = ok.clips.iter().find(|c| !c.fx_auto.is_empty()).map(|c| c.id).expect("leader");
-    if let Some(f) = ok.clips.iter_mut().find(|c| c.id != lead_id && !c.fx.is_empty()) {
+    if let Some(f) = ok.clips.edit_where(|c| c.id != lead_id && !c.fx.is_empty()) {
         f.fx_auto = vec![vec![kt_model::ParamCurve {
             param: "radius_y".into(),
             keys: Vec::new(),
@@ -3038,7 +3040,7 @@ fn t783b_older_version_import_fixes_null_morph_targets() {
 fn t787b_segment_formula_and_layer_round_trip_as_v13_by_content() {
     kt_plugins_builtin::install();
     let mut p = rich_project();
-    let clip = p.clips.iter_mut().find(|c| c.kind == kt_model::ClipKind::Video).unwrap();
+    let clip = p.clips.edit_where(|c| c.kind == kt_model::ClipKind::Video).unwrap();
     clip.fx = vec![kt_model::FxInstance::plugin_with("mirror", &[1.0, 0.0]).unwrap()];
     let seg = kt_model::ParamCurve {
         param: "amount".into(),
@@ -3059,7 +3061,7 @@ fn t787b_segment_formula_and_layer_round_trip_as_v13_by_content() {
 
     // a layer over keys — also v13
     let mut p2 = rich_project();
-    let clip = p2.clips.iter_mut().find(|c| c.kind == kt_model::ClipKind::Video).unwrap();
+    let clip = p2.clips.edit_where(|c| c.kind == kt_model::ClipKind::Video).unwrap();
     clip.fx = vec![kt_model::FxInstance::plugin_with("mirror", &[1.0, 0.0]).unwrap()];
     let layer = kt_model::ParamCurve {
         param: "amount".into(),
@@ -3076,7 +3078,7 @@ fn t787b_segment_formula_and_layer_round_trip_as_v13_by_content() {
 
     // a source formula WITHOUT keys and without `k` — the former version, the former bytes
     let mut p3 = rich_project();
-    let clip = p3.clips.iter_mut().find(|c| c.kind == kt_model::ClipKind::Video).unwrap();
+    let clip = p3.clips.edit_where(|c| c.kind == kt_model::ClipKind::Video).unwrap();
     clip.fx = vec![kt_model::FxInstance::plugin_with("mirror", &[1.0, 0.0]).unwrap()];
     clip.fx_auto = vec![vec![kt_model::ParamCurve {
         param: "amount".into(),
@@ -3152,4 +3154,28 @@ fn t3234_a_track_sound_link_in_the_exchange_file() {
     let b = load_project(&text, None).expect("readable");
     assert_eq!(b.project.tracks, p.tracks, "the link did not survive the round trip");
     assert_eq!(save_project(&b.project, &b.retained, None), text, "write idempotence");
+}
+
+/// t3729 (loudness-norms; capability `project-format`): the loudness target and the program stage travel in
+/// the timeline's envelope, raise the file to v19 and read back; at the defaults nothing is written and
+/// the version stays; numbers out of range read as the defaults.
+#[test]
+fn t3729_the_loudness_in_the_exchange_file() {
+    kt_plugins_builtin::install();
+    let mut p = rich_project();
+    let text0 = save_project(&p, &Retained::default(), None);
+    assert!(kt_otio::kt_version(&parse_document(&text0).unwrap()).unwrap() < kt_otio::KT_META_V19);
+    assert!(!text0.contains("\"loudness\"") && !text0.contains("\"program\""));
+    p.loudness = kt_model::LoudnessTarget::of(kt_model::LoudnessStandard::Streaming);
+    p.program = Some(kt_model::ProgramStage { gain_db: 5.5, measured: None });
+    p.validate().unwrap();
+    let text = save_project(&p, &Retained::default(), None);
+    assert_eq!(kt_otio::kt_version(&parse_document(&text).unwrap()), Some(kt_otio::KT_META_V19));
+    let b = load_project(&text, None).expect("readable");
+    assert_eq!((b.project.loudness, b.project.program), (p.loudness, p.program));
+    assert_eq!(save_project(&b.project, &b.retained, None), text, "write idempotence");
+    let broken = text.replace("\"gain_db\": 5.5", "\"gain_db\": 555.0");
+    assert_ne!(broken, text);
+    let b = load_project(&broken, None).expect("a hand-written number does not close the file");
+    assert_eq!((b.project.loudness, b.project.program), (p.loudness, None));
 }

@@ -15,7 +15,7 @@ use kt_media::{Quality, VideoFrame};
 use kt_model::{ClipKind, MediaId, Project};
 use kt_time::{FpsGrid, Tick};
 
-use crate::video_plan::{Cam3d, FramePlan, GpuExecError, LayerSrc, PlanLayer, VideoGpuExec};
+use crate::video_plan::{Cam3d, FramePlan, GpuExecError, LayerSrc, Leaf, PlanLayer, VideoGpuExec};
 
 #[path = "video_stream.rs"]
 mod stream;
@@ -36,6 +36,8 @@ struct VideoTrackStage {
     id: kt_model::TrackId,
     lane: u32,
     fx: Vec<kt_model::FxInstance>,
+    /// The chain's wiring aligned with `fx` (fx-graph-dag); empty — a line.
+    fx_in: Vec<kt_model::SlotInputs>,
     opacity: f64,
     blend: kt_model::BlendMode,
     /// The track's masks (shape-masks): static, canvas space, after the track's chain.
@@ -69,6 +71,12 @@ pub(crate) struct VideoClip {
     media: MediaId,
     reversed: bool,
     fx: Vec<kt_model::FxInstance>,
+    /// The chain's wiring aligned with `fx`, the lead included (fx-graph-dag); empty — a line.
+    fx_in: Vec<kt_model::SlotInputs>,
+    /// The layer's other reads (fx-graph-dag D2): a time kind in an arm at slot `.0` reads the
+    /// source again as `.1` — a clip of the same event whose chain is the LINE from the Source to
+    /// that slot, built as any event is (its warp, stream stage, decode step and key).
+    reads: Vec<(usize, Box<VideoClip>)>,
     /// Compiled automation of the chain (R.30; compilation — R.59,
     /// item 467). `None` — there are no live curves, and then the layer's chain
     /// is BORROWED: a clip without curves pays neither an allocation nor a single
@@ -230,7 +238,7 @@ impl ClipMaskPlan {
             Vec::new()
         } else {
             (0..c.fx.len())
-                .filter(|&i| !c.fx_bypass.get(i).copied().unwrap_or(false) && !c.fx[i].is_missing())
+                .filter(|&i| !c.fx_bypass.get(i).copied().unwrap_or(false) && !c.fx[i].is_inert())
                 .collect()
         };
         let want = c.geometry_pos.min(c.fx.len());
@@ -246,6 +254,26 @@ impl ClipMaskPlan {
             slots.push((m, list.to_vec(), m > pos));
         }
         let picture = (!c.masks.picture.is_empty()).then(|| (pos + 1, c.masks.picture.clone()));
+        ClipMaskPlan::some(picture, slots)
+    }
+
+    /// The masks of a read's line (fx-graph-dag D2): its slots are `keep` of the materialized chain,
+    /// ascending; the picture's stand after the leading node it shares.
+    fn of_line(&self, keep: &[usize]) -> Option<Arc<ClipMaskPlan>> {
+        let at = |m: usize| keep.iter().position(|k| *k == m);
+        let picture = self.picture.as_ref().and_then(|(p, l)| Some((at(p.checked_sub(1)?)? + 1, l.clone())));
+        let slots: Vec<_> = self.slots.iter().filter_map(|(m, l, f)| Some((at(*m)?, l.clone(), *f))).collect();
+        ClipMaskPlan::some(picture, slots)
+    }
+
+    /// The masks of the layer's own program when its reads run the slots `gone`: a read's finished frame
+    /// comes with its masks on.
+    fn without(&self, gone: &[usize]) -> Option<Arc<ClipMaskPlan>> {
+        let slots = self.slots.iter().filter(|(m, ..)| !gone.contains(m)).cloned().collect();
+        ClipMaskPlan::some(self.picture.clone(), slots)
+    }
+
+    fn some(picture: Option<(usize, Vec<kt_model::Mask>)>, slots: Vec<(usize, Vec<kt_model::Mask>, bool)>) -> Option<Arc<ClipMaskPlan>> {
         if picture.is_none() && slots.is_empty() {
             return None;
         }
@@ -549,26 +577,26 @@ fn hash_reel(
     memo: &mut std::collections::HashMap<MediaId, u64>,
 ) -> u64 {
     use xxhash_rust::xxh3::Xxh3;
-    let mut h = Xxh3::new();
-    let Some(s) = project.sequence(seq) else { return h.digest() };
-    if depth > kt_model::MAX_NEST_DEPTH {
-        return h.digest();
-    }
-    kt_time::cost::add(kt_time::cost::Cost::ReelHash, s.clips.len() as u64);
-    h.update(&[s.overlap_layers as u8]);
-    // TRACKS of the reel (R.62) — the whole revision: the row order, switches,
-    // level, blend mode and track chain change the picture and the sound
-    h.update(format!("{:?}", s.tracks).as_bytes());
-    h.update(format!("{:?}", s.clips).as_bytes());
-    h.update(format!("{:?}", s.transitions).as_bytes());
-    h.update(format!("{:?}", s.morphers).as_bytes());
-    h.update(format!("{:?}", s.cameras).as_bytes());
-    // the declared set of handles is also the CONTENT of the reel: narrowing a limit
-    // changes what is drawn for an instance with overrides
-    h.update(format!("{:?}", s.published).as_bytes());
-    // its own raster and fps (R.62) — a revision: another canvas or another grid —
-    // another frame; the memo keys and reel previews must see this
-    h.update(format!("{:?}{:?}", s.raster, s.fps).as_bytes());
+    let Some(s) = project.sequence(seq).filter(|_| depth <= kt_model::MAX_NEST_DEPTH) else { return Xxh3::new().digest() };
+    let mut h = crate::incremental::reel_part(s, || {
+        let mut h = Xxh3::new();
+        kt_time::cost::add(kt_time::cost::Cost::ReelHash, s.clips.len() as u64);
+        h.update(&[s.overlap_layers as u8]);
+        // TRACKS of the reel (R.62) — the whole revision: the row order, switches,
+        // level, blend mode and track chain change the picture and the sound
+        h.update(format!("{:?}", s.tracks).as_bytes());
+        h.update(format!("{:?}", s.clips).as_bytes());
+        h.update(format!("{:?}", s.transitions).as_bytes());
+        h.update(format!("{:?}", s.morphers).as_bytes());
+        h.update(format!("{:?}", s.cameras).as_bytes());
+        // the declared set of handles is also the CONTENT of the reel: narrowing a limit
+        // changes what is drawn for an instance with overrides
+        h.update(format!("{:?}", s.published).as_bytes());
+        // its own raster and fps (R.62) — a revision: another canvas or another grid —
+        // another frame; the memo keys and reel previews must see this
+        h.update(format!("{:?}{:?}", s.raster, s.fps).as_bytes());
+        h
+    });
     for c in &s.clips {
         if project.sequence(c.media).is_some() {
             let inner = match memo.get(&c.media) {
@@ -710,7 +738,7 @@ pub struct VideoRenderer {
     pub grid: FpsGrid,
     /// Snapshot of the project cameras (R.29): the active/pinned Pan3d camera
     /// is resolved when the plan is built, by the same rule as in the model.
-    cameras: Vec<kt_model::CameraEvent>,
+    cameras: kt_model::shared::Events<kt_model::CameraEvent>,
     /// Each camera's curves compiled to its rows (frame-work-by-edit, row 169).
     cam_rows: Vec<kt_model::RowCurves>,
     /// Project size in px — the world coordinate system of 3D effects.
@@ -733,6 +761,9 @@ pub struct VideoRenderer {
     /// The player's decoded-frame cache bound (frames-cache-growth): the pacing's order is a
     /// quarter of it as it is NOW — the ledger moves the cap after this shared build was made.
     stream_cap: Option<Arc<dyn Fn() -> usize + Send + Sync>>,
+    /// What its player's sources decode (durable-moment-key D3): a stream's order names its history as its
+    /// plans do. `None` — a private cache's renderer.
+    idents: Option<kt_cache::IdentReader>,
     /// The time index of `clips` (frame-work-by-edit): every per-frame question asks it.
     index: LayerIndex,
     /// The reel instances among `clips` (the coverage bars ask them, not every event).
@@ -864,7 +895,7 @@ fn nest_scales(project: &Project) -> std::collections::HashMap<MediaId, u32> {
             }
             let fx = c.active_fx();
             let auto = c.active_fx_auto();
-            let (fx, auto) = materialize_lead(c, fx, auto);
+            let (fx, auto, fx_in) = materialize_lead(c, fx, auto);
             let plan = kt_model::AutoPlan::compile(&fx, &auto);
             let lead = Some(
                 kt_fx::conform::LeadCtx::new(
@@ -878,6 +909,8 @@ fn nest_scales(project: &Project) -> std::collections::HashMap<MediaId, u32> {
             );
             let zoom = clip_head_zoom(
                 &fx,
+                kt_model::fx_graph::trunk_len(&fx_in, fx.len()),
+                &[],
                 plan.as_ref(),
                 c.start,
                 c.start + c.duration,
@@ -986,18 +1019,43 @@ fn clip_order_quality(clip: &VideoClip, quality: Quality) -> Quality {
     }
 }
 
+/// A leaf layer's stream stages: its own and its reads' (fx-graph-dag D2), each with the number it has
+/// in the layer (0 — its own). What walks, sizes or counts the streams walks these.
+fn streams_of(c: &VideoClip) -> impl Iterator<Item = (usize, &VideoClip, &StreamStage)> {
+    let own = c.nest.is_none().then_some(c).into_iter().map(|c| (0, c));
+    let reads = c.reads.iter().enumerate().map(|(n, (_, r))| (n + 1, &**r));
+    own.chain(reads).filter_map(|(n, c)| c.stream.as_deref().map(|st| (n, c, st)))
+}
+
+/// A read a layer makes beyond its own (`VideoRenderer::read_rows`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReadRow {
+    /// The event (a piece of it under a morpher layer), and its window.
+    pub clip: kt_model::ClipId,
+    pub start: Tick,
+    pub end: Tick,
+    /// The time kind that opens the read (its slot of the event's chain).
+    pub opens: kt_model::FxInstance,
+    pub quality: Quality,
+    /// The material the read walks over the window, ticks.
+    pub material: (i64, i64),
+}
+
 /// The leading “Geometry” node goes into the engine chain (R.62). The position —
 /// `geometry_pos` in the count of ACTIVE slots (bypass slots filtered out);
 /// curves (`auto`) get an empty slot at the same position, so that indices
 /// stay parallel; `LayerMix.from`, pointing at a slot after the
 /// insertion point, is shifted by one. An audio event has no such node.
+#[allow(clippy::type_complexity)]
 fn materialize_lead(
     c: &kt_model::ClipEvent,
     mut fx: Vec<kt_model::FxInstance>,
     mut auto: Vec<Vec<kt_model::ParamCurve>>,
-) -> (Vec<kt_model::FxInstance>, Vec<Vec<kt_model::ParamCurve>>) {
+) -> (Vec<kt_model::FxInstance>, Vec<Vec<kt_model::ParamCurve>>, Vec<kt_model::SlotInputs>) {
+    // the active chain's wiring (fx-graph-dag): a dropped slot's readers read its input
+    let mut fx_in = c.active_fx_in();
     if c.kind != ClipKind::Video {
-        return (fx, auto);
+        return (fx, auto, fx_in);
     }
     let want = c.geometry_pos.min(c.fx.len());
     let pos = (0..want).filter(|&i| !c.fx_bypass.get(i).copied().unwrap_or(false)).count();
@@ -1009,6 +1067,8 @@ fn materialize_lead(
             *from += 1;
         }
     }
+    // the lead stands on the wire into slot `pos`, and the Source of a graph is the frame after it
+    kt_model::fx_graph::insert_lead(&mut fx_in, fx.len(), pos);
     fx.insert(pos, c.geometry.node());
     if auto.len() >= pos {
         auto.insert(pos, c.geometry_auto.clone());
@@ -1016,7 +1076,7 @@ fn materialize_lead(
         auto.resize(pos, Vec::new());
         auto.push(c.geometry_auto.clone());
     }
-    (fx, auto)
+    (fx, auto, fx_in)
 }
 
 /// Maximum net zoom of the chain over the clip duration (R.46, item 320).
@@ -1029,13 +1089,18 @@ fn materialize_lead(
 #[allow(clippy::too_many_arguments)]
 fn clip_head_zoom(
     fx: &[kt_model::FxInstance],
+    // the slots before the first branch (fx-graph-dag D3): the decode step is the trunk's — a held
+    // frame at the step would reach a merge at the wrong size; a line is all trunk
+    trunk: usize,
+    // the slots in front of a stream stage (`StreamStage::front`)
+    front: &[usize],
     plan: Option<&kt_model::AutoPlan>,
     start: Tick,
     end: Tick,
     source_in: Tick,
     reversed: bool,
     grid: &FpsGrid,
-    cameras: &[kt_model::CameraEvent],
+    cameras: &kt_model::shared::Events<kt_model::CameraEvent>,
     project_size: (u32, u32),
     lead: Option<kt_fx::conform::LeadCtx>,
 ) -> f64 {
@@ -1098,6 +1163,8 @@ fn clip_head_zoom(
             owned.clone_from_slice(fx);
             plan.apply(&mut owned, mat);
         }
+        // the slots in front of a stream stage run on its input, not on this layer's
+        stream::after_chain(&mut owned, front);
         let cam3d = has_3d.then(|| {
             let ev = kt_model::active_camera_in(cameras, t);
             let cam = ev.map(|e| e.params_at(t)).unwrap_or_default();
@@ -1105,7 +1172,7 @@ fn clip_head_zoom(
             Cam3d { cam, world_scale: 1.0 }
         });
         let u = (t.0 - start.0) as f64 / span as f64;
-        best = best.max(kt_fx::plan::chain_head_zoom_in(&owned, pw, ph, u, cam3d, lead));
+        best = best.max(kt_fx::plan::chain_head_zoom_in(&owned[..trunk.min(owned.len())], pw, ph, u, cam3d, lead));
     }
     best
 }
@@ -1273,7 +1340,7 @@ impl VideoRenderer {
         // and the instance's chain input are compared with each other
         // (`clip_chain_scale`). Different camera sets would pull them apart
         // on their own, on Pan3d inside a reel with its own cameras.
-        let cams: &[kt_model::CameraEvent] = &resolved.cameras;
+        let cams: &kt_model::shared::Events<kt_model::CameraEvent> = &resolved.cameras;
         // The LOGICAL raster of this composite, in which "as is" counts its pixels: the reel's
         // own raster, else the project's (still-image-frame-rule). A reel without its own raster
         // nested in a reel that has one is taken at the project's raster, as `nest_scales` does.
@@ -1313,8 +1380,12 @@ impl VideoRenderer {
                     h.update(format!("{:?}", t.active_fx()).as_bytes());
                     h.update(&t.opacity.to_le_bytes());
                     h.update(&[t.blend as u8]);
-                    // masks join the revision only when present: the keys of maskless
-                    // stages do not move
+                    // the wiring and the masks join the revision only when present: the keys of a
+                    // line without masks do not move
+                    let fx_in = t.active_fx_in();
+                    if !fx_in.is_empty() {
+                        h.update(format!("{fx_in:?}").as_bytes());
+                    }
                     if !t.masks.is_empty() {
                         h.update(format!("{:?}", t.masks).as_bytes());
                     }
@@ -1322,6 +1393,7 @@ impl VideoRenderer {
                         id: t.id,
                         lane,
                         fx: t.active_fx(),
+                        fx_in,
                         opacity: t.opacity,
                         blend: t.blend,
                         masks: t.masks.clone(),
@@ -1343,9 +1415,11 @@ impl VideoRenderer {
         // the cameras enter every layer's decode zoom: hashed once per reel, into each layer's key
         let cams_key = crate::incremental::hash_debug(&cams);
         let mut clips: Vec<VideoClip> = effective
+            .cells()
             .iter()
             .filter(|c| c.kind == ClipKind::Video)
-            .map(|c| {
+            .map(|cell| {
+                let c: &kt_model::ClipEvent = cell;
                 let addr = clip_source_addr_in(c, salt);
                 // conform context: the source kind and the event rule allowed by the project.
                 // The kind is ONE fact (`lead_view`): a reel's own raster (law E — without one
@@ -1372,11 +1446,21 @@ impl VideoRenderer {
                 let material_end =
                     (nest.is_none() && !procedural).then(|| facts.lengths.get(&addr).copied()).flatten();
                 let silent = silent_lane(c.lane);
+                // what an audio-reactive generator hears (gen-audio-reactive): its feed's key, from the
+                // same `feed_for` as `gen_sources`, so a series that arrives or a moved piece moves the
+                // layer and its `src_rev`
+                let heard = match &c.r#gen {
+                    Some(k) if k.listen_lane().is_some() => {
+                        let path = |id: MediaId| project.media.iter().find(|m| m.id == id).map(|m| m.path.as_str());
+                        crate::listen::feed_for(effective, c, &path).key()
+                    }
+                    _ => 0,
+                };
                 // everything the layer is derived from: the same key → the last build's layer,
                 // copied (edit-without-rebuild)
                 let key = crate::incremental::hash_fmt(format_args!(
-                    "{} {} {procedural} {lead:?} {nest:?} {nest_fps:?} {nest_scale} {native:?} {material_end:?} {silent} {cams_key} {raster:?} {} {} {}",
-                    crate::incremental::hash_debug(c),
+                    "{} {} {procedural} {lead:?} {nest:?} {nest_fps:?} {nest_scale} {native:?} {material_end:?} {silent} {cams_key} {raster:?} {heard} {} {} {}",
+                    cell.fp(),
                     addr.0,
                     project.settings.width,
                     project.settings.height,
@@ -1389,9 +1473,24 @@ impl VideoRenderer {
                 // at position `geometry_pos` (in the count of active slots):
                 // the model's slot indices do not move, and the engine's chain is
                 // one sequence, as in Vegas.
-                let (fx, auto) = materialize_lead(c, fx, auto);
-                let stream = StreamStage::of(&fx, &auto).map(Box::new);
-                let warp = kt_model::clip_warp_of(&fx, &auto, c.source_in, c.duration, c.reversed);
+                let (fx, auto, fx_in) = materialize_lead(c, fx, auto);
+                // the reads' lines, taken before the chain moves into the layer
+                #[allow(clippy::type_complexity)]
+                let read_lines: Vec<(usize, Vec<usize>, Vec<kt_model::FxInstance>, Vec<Vec<kt_model::ParamCurve>>)> =
+                    kt_model::fx_graph::line_reads(&fx, &fx_in)
+                        .into_iter()
+                        .map(|r| {
+                            let lf = r.keep.iter().map(|&i| fx[i].clone()).collect();
+                            let la = r.keep.iter().map(|&i| auto.get(i).cloned().unwrap_or_default()).collect();
+                            (r.slot, r.keep, lf, la)
+                        })
+                        .collect();
+                // the layer READS by the slots on every path (fx-graph-dag D2): its stream stage stands
+                // before the first branch, its warp there or past the join; a time kind in an arm is a
+                // read of its own
+                let trunk = kt_model::fx_graph::trunk_len(&fx_in, fx.len());
+                let stream = StreamStage::of(&fx[..trunk], &auto[..trunk.min(auto.len())]).map(Box::new);
+                let warp = kt_model::clip_warp_in(&fx, &auto, &fx_in, c.source_in, c.duration, c.reversed);
                 let content = nest.map(|(_, h)| h).unwrap_or(0);
                 let fx_hash = fx_chain_hash(
                     &fx,
@@ -1417,10 +1516,18 @@ impl VideoRenderer {
                 } else {
                     fx_hash
                 };
+                // the wiring joins the key only when present (fx-graph-dag D3): a line's keys stay
+                let fx_hash = if fx_in.is_empty() {
+                    fx_hash
+                } else {
+                    xxhash_rust::xxh3::xxh3_64(format!("{fx_hash}|{fx_in:?}").as_bytes())
+                };
                 let crop =
                     [c.geometry.crop_l, c.geometry.crop_t, c.geometry.crop_r, c.geometry.crop_b];
                 let head_zoom = clip_head_zoom(
                     &fx,
+                    trunk,
+                    stream.as_deref().filter(|_| nest.is_none()).map_or(&[][..], |st| &st.front),
                     auto_plan.as_ref(),
                     c.start,
                     c.start + c.duration,
@@ -1431,7 +1538,7 @@ impl VideoRenderer {
                     (project.settings.width, project.settings.height),
                     lead,
                 );
-                VideoClip {
+                let base = VideoClip {
                     id: c.id,
                     start: c.start,
                     end: c.start + c.duration,
@@ -1441,6 +1548,7 @@ impl VideoRenderer {
                     media: addr,
                     reversed: c.reversed,
                     fx,
+                    fx_in,
                     auto_plan,
                     fx_hash,
                     fade_in: None,
@@ -1465,14 +1573,58 @@ impl VideoRenderer {
                     material_end,
                     stream: if nest.is_none() { stream } else { None },
                     src_rev: if procedural {
-                        xxhash_rust::xxh3::xxh3_64(format!("{:?}|{:?}", c.r#gen, c.gen_auto).as_bytes())
+                        kt_media::generator::gen_rev(&c.r#gen, &c.gen_auto, heard)
                     } else {
                         0
                     },
 
                     masks,
                     chain_memo: ChainMemo::default(),
+                    reads: Vec::new(),
+                };
+                let mut base = base;
+                // each read: the same event over its own line (design D2)
+                let reads: Vec<(usize, Box<VideoClip>)> = read_lines
+                    .into_iter()
+                    .map(|(slot, keep, lf, la)| {
+                        let mut r = base.clone();
+                        // a warp past the join slows every read of the layer
+                        r.warp = kt_model::clip_warp_of(&lf, &la, c.source_in, c.duration, c.reversed).or(base.warp.clone());
+                        r.stream = if nest.is_none() { StreamStage::of(&lf, &la).map(Box::new) } else { None };
+                        r.fx_hash = fx_chain_hash(&lf, &la, c.start, c.start + c.duration, c.source_in, c.reversed, grid.frame_step(), content);
+                        r.auto_plan = kt_model::AutoPlan::compile(&lf, &la);
+                        r.head_zoom = clip_head_zoom(
+                            &lf,
+                            lf.len(),
+                            r.stream.as_deref().map_or(&[][..], |st| &st.front),
+                            r.auto_plan.as_ref(),
+                            c.start,
+                            c.start + c.duration,
+                            c.source_in,
+                            c.reversed,
+                            &grid,
+                            cams,
+                            (project.settings.width, project.settings.height),
+                            lead,
+                        );
+                        r.fx = lf;
+                        r.fx_in = Vec::new();
+                        r.masks = base.masks.as_ref().and_then(|m| m.of_line(&keep));
+                        if let Some(m) = &r.masks {
+                            r.fx_hash = xxhash_rust::xxh3::xxh3_64(format!("{}|{:?}|{:?}", r.fx_hash, m.picture, m.slots).as_bytes());
+                        }
+                        r.reads = Vec::new();
+                        (slot, Box::new(r))
+                    })
+                    .collect();
+                // a reel's read would be a second sub-composite at another moment: not in v2, the arm's
+                // time kind on a reel instance stays transparent
+                if nest.is_none() {
+                    let gone: Vec<usize> = reads.iter().map(|(slot, _)| *slot).collect();
+                    base.masks = base.masks.as_ref().and_then(|m| if gone.is_empty() { Some(m.clone()) } else { m.without(&gone) });
+                    base.reads = reads;
                 }
+                base
                 })
             })
             .collect();
@@ -1586,7 +1738,7 @@ impl VideoRenderer {
             grid,
             // cameras are OWN to each reel: cameras may be placed inside a nesting,
             // and the active-camera rule is computed from its own reel
-            cameras: resolved.cameras.to_vec(),
+            cameras: (*resolved.cameras).clone(),
             cam_rows: resolved.cameras.iter().map(|c| kt_model::RowCurves::compile(&c.cam, &c.auto)).collect(),
             project_size: (project.settings.width, project.settings.height),
             nests,
@@ -1595,6 +1747,7 @@ impl VideoRenderer {
             stream_view: Default::default(),
             stream_pacing: None,
             stream_cap: None,
+            idents: None,
             index,
             placements,
         }
@@ -1644,6 +1797,19 @@ impl VideoRenderer {
         self.stream_cap = Some(cap);
     }
 
+    /// The reader of what the player's sources decode (`BurstCache::ident_reader`), for this renderer and
+    /// its reels.
+    pub fn set_source_idents(&mut self, idents: kt_cache::IdentReader) {
+        for sub in self.nests.values_mut() {
+            sub.set_source_idents(idents.clone());
+        }
+        self.idents = Some(idents);
+    }
+
+    fn ident_look(&self) -> impl Fn(&[SourceId]) -> Vec<Option<kt_cache::SourceIdent>> + '_ {
+        move |of| self.idents.as_ref().map_or_else(|| vec![None; of.len()], |r| r(of))
+    }
+
     /// The most positions a stream stage of the last `frame_plan` (its reels and track stages
     /// included) still lacked under the preview's pacing; 0 — none was short. Such a frame is
     /// incomplete: the history is the prefetch thread's to walk.
@@ -1679,18 +1845,15 @@ impl VideoRenderer {
     pub fn stream_advance(&self, cache: &BurstCache, t: Tick, quality: Quality) -> bool {
         let mut pending = false;
         for c in self.active(t) {
-            match (&c.stream, c.nest.and_then(|k| self.nests.get(&k))) {
-                (Some(_), None) => {
-                    pending |= self.stream_advance_clip(cache, c, t, quality);
-                    // nobody wants this advance any more: the rest of the stages neither
-                    if stream::stopping() {
-                        return true;
-                    }
+            for (_, s, _) in streams_of(c) {
+                pending |= self.stream_advance_clip(cache, s, t, quality);
+                // nobody wants this advance any more: the rest of the stages neither
+                if stream::stopping() {
+                    return true;
                 }
-                (_, Some(sub)) => {
-                    pending |= sub.stream_advance(cache, clip_inner_tick(c, t, &self.grid), clip_decode_quality(c, quality))
-                }
-                _ => {}
+            }
+            if let Some(sub) = c.nest.and_then(|k| self.nests.get(&k)) {
+                pending |= sub.stream_advance(cache, clip_inner_tick(c, t, &self.grid), clip_decode_quality(c, quality));
             }
         }
         pending
@@ -1704,14 +1867,14 @@ impl VideoRenderer {
         let step = self.grid.frame_step().max(1);
         let mut pending = false;
         let mut done: Vec<kt_model::ClipId> = Vec::new();
-        for c in self.active(from).filter(|c| c.stream.is_some() && c.nest.is_none()) {
+        for (c, s) in self.active(from).flat_map(|c| streams_of(c).map(move |(_, s, _)| (c, s))) {
             // the run's last moment inside this event
             let last = Tick(to.0.min(self.grid.align_floor(Tick(c.end.0 - 1)).0).max(from.0));
             // the frame on screen first: its batch comes back before the frames ahead are walked
-            let short = self.stream_advance_clip(cache, c, from, quality);
+            let short = self.stream_advance_clip(cache, s, from, quality);
             pending |= short;
             if !short && last.0 > from.0 && !stream::stopping() {
-                pending |= self.stream_advance_clip(cache, c, last, quality);
+                pending |= self.stream_advance_clip(cache, s, last, quality);
             }
             if stream::stopping() {
                 return true;
@@ -1719,8 +1882,10 @@ impl VideoRenderer {
             done.push(c.id);
         }
         if to.0 > from.0 {
-            for c in self.active(to).filter(|c| c.stream.is_some() && c.nest.is_none() && !done.contains(&c.id)) {
-                pending |= self.stream_advance_clip(cache, c, to, quality);
+            for c in self.active(to).filter(|c| !done.contains(&c.id)) {
+                for (_, s, _) in streams_of(c) {
+                    pending |= self.stream_advance_clip(cache, s, to, quality);
+                }
             }
         }
         // a reel's stages: per moment, as before
@@ -1741,7 +1906,7 @@ impl VideoRenderer {
     /// One stage's advance to moment `t` (the body of `stream_advance`).
     fn stream_advance_clip(&self, cache: &BurstCache, c: &VideoClip, t: Tick, quality: Quality) -> bool {
         let Some(st) = &c.stream else { return false };
-        let cs = stream::ClipStream::new(c, st, &self.grid, quality, Some(cache));
+        let cs = stream::ClipStream::new(c, st, &self.grid, quality, Some(cache), &|of| cache.idents(of));
         let cs = if self.stream_view.load(std::sync::atomic::Ordering::Relaxed) { cs.with_view(&self.stream_memo) } else { cs };
         let n = cs.pos(t);
         let needs = st.kernel().needs(&st.values, &cs, n, &self.stream_memo).len();
@@ -1774,13 +1939,16 @@ impl VideoRenderer {
     /// sizing); the largest over the stages, a reel's included (found-defects 512).
     pub fn stream_checkpoints(&self, t: Tick, quality: Quality) -> usize {
         self.active(t)
-            .filter_map(|c| match (&c.stream, c.nest.and_then(|k| self.nests.get(&k))) {
-                (Some(st), None) => {
-                    let cs = stream::ClipStream::new(c, st, &self.grid, quality, None);
-                    Some(st.kernel().checkpoints(&st.values, &cs, cs.pos(t)))
-                }
-                (_, Some(sub)) => Some(sub.stream_checkpoints(clip_inner_tick(c, t, &self.grid), clip_decode_quality(c, quality))),
-                _ => None,
+            .flat_map(|c| {
+                let own = streams_of(c).map(|(_, s, st)| {
+                    let cs = stream::ClipStream::new(s, st, &self.grid, quality, None, &self.ident_look());
+                    st.kernel().checkpoints(&st.values, &cs, cs.pos(t))
+                });
+                let sub = c
+                    .nest
+                    .and_then(|k| self.nests.get(&k))
+                    .map(|sub| sub.stream_checkpoints(clip_inner_tick(c, t, &self.grid), clip_decode_quality(c, quality)));
+                own.chain(sub).collect::<Vec<_>>()
             })
             .max()
             .unwrap_or(0)
@@ -1804,36 +1972,35 @@ impl VideoRenderer {
             want.positions += s.positions.len();
             want.lap_bytes += per * s.positions.len();
             want.per_position = want.per_position.max(per);
-            let cs = stream::ClipStream::new(s.clip, s.stage, s.grid, s.quality, None);
+            let cs = stream::ClipStream::new(s.clip, s.stage, s.grid, s.quality, None, &self.ident_look());
             want.checkpoint_bytes += 2 * per * s.stage.kernel().checkpoints(&s.stage.values, &cs, s.last);
         }
         want
     }
 
     /// The stream stages active at `t`, through the reels (`stream_want`).
-    fn stream_stages_at<'a>(&'a self, t: Tick, quality: Quality, out: &mut std::collections::HashMap<(usize, kt_model::ClipId), WantStage<'a>>) {
+    fn stream_stages_at<'a>(&'a self, t: Tick, quality: Quality, out: &mut std::collections::HashMap<(usize, kt_model::ClipId, usize), WantStage<'a>>) {
         for c in self.active(t) {
-            match (&c.stream, c.nest.and_then(|k| self.nests.get(&k))) {
-                (Some(st), None) => {
-                    let cs = stream::ClipStream::new(c, st, &self.grid, quality, None);
-                    let pos = cs.pos(t);
-                    let s = out.entry((self as *const VideoRenderer as usize, c.id)).or_insert_with(|| {
-                        let sq = stream::stream_quality(c, st, quality);
-                        WantStage {
-                            clip: c,
-                            stage: st,
-                            grid: &self.grid,
-                            quality,
-                            frame: sq.width as usize * sq.height as usize * 4,
-                            positions: std::collections::HashSet::new(),
-                            last: pos,
-                        }
-                    });
-                    s.positions.insert(pos);
-                    s.last = s.last.max(pos);
-                }
-                (_, Some(sub)) => sub.stream_stages_at(clip_inner_tick(c, t, &self.grid), clip_decode_quality(c, quality), out),
-                _ => {}
+            for (n, clip, st) in streams_of(c) {
+                let cs = stream::ClipStream::new(clip, st, &self.grid, quality, None, &self.ident_look());
+                let pos = cs.pos(t);
+                let s = out.entry((self as *const VideoRenderer as usize, c.id, n)).or_insert_with(|| {
+                    let sq = stream::stream_quality(clip, st, quality);
+                    WantStage {
+                        clip,
+                        stage: st,
+                        grid: &self.grid,
+                        quality,
+                        frame: sq.width as usize * sq.height as usize * 4,
+                        positions: std::collections::HashSet::new(),
+                        last: pos,
+                    }
+                });
+                s.positions.insert(pos);
+                s.last = s.last.max(pos);
+            }
+            if let Some(sub) = c.nest.and_then(|k| self.nests.get(&k)) {
+                sub.stream_stages_at(clip_inner_tick(c, t, &self.grid), clip_decode_quality(c, quality), out);
             }
         }
     }
@@ -1869,13 +2036,16 @@ impl VideoRenderer {
 
     pub fn stream_frame_bytes(&self, t: Tick, quality: Quality) -> usize {
         self.active(t)
-            .map(|c| match (&c.stream, c.nest.and_then(|k| self.nests.get(&k))) {
-                (Some(st), None) => {
-                    let sq = stream::stream_quality(c, st, quality);
+            .map(|c| {
+                let own = streams_of(c).map(|(_, s, st)| {
+                    let sq = stream::stream_quality(s, st, quality);
                     sq.width as usize * sq.height as usize * 4
-                }
-                (_, Some(sub)) => sub.stream_frame_bytes(clip_inner_tick(c, t, &self.grid), clip_decode_quality(c, quality)),
-                _ => 0,
+                });
+                let sub = c
+                    .nest
+                    .and_then(|k| self.nests.get(&k))
+                    .map_or(0, |sub| sub.stream_frame_bytes(clip_inner_tick(c, t, &self.grid), clip_decode_quality(c, quality)));
+                own.max().unwrap_or(0).max(sub)
             })
             .max()
             .unwrap_or(0)
@@ -1922,25 +2092,45 @@ impl VideoRenderer {
                     nest_blend(c, blend_footage),
                     out,
                 ),
-                // a STREAM stage replaces the source: the order is the stream frames its kernel
-                // still needs at the codec's size, and nothing at the ordinary quality (D5)
-                None if c.stream.is_some() => {
-                    let st = c.stream.as_deref().expect("checked");
-                    let cs = stream::ClipStream::new(c, st, &self.grid, quality, None);
-                    let needs = st.kernel().needs(&st.values, &cs, cs.pos(t), &self.stream_memo);
-                    match self.pacing() {
-                        Some(p) => cs.order(cs.window(&needs, p.order_bytes), out),
-                        None => cs.order(&needs, out),
-                    }
-                }
                 None => {
-                    let dq = clip_decode_quality(c, quality);
-                    out.push((c.media, a, dq));
-                    if let Some((p, _)) = b {
-                        out.push((c.media, p, dq));
+                    self.leaf_keys(c, t, quality, a, b.map(|(p, _)| p), out);
+                    // every read of the layer orders what it reads (fx-graph-dag D2): the order is
+                    // the read (invariant 4) for each of them
+                    for (_, r) in &c.reads {
+                        let (ra, rb) = clip_frame_keys(r, t, &self.grid, blend_footage);
+                        self.leaf_keys(r, t, quality, ra, rb.map(|(p, _)| p), out);
                     }
                 }
             }
+        }
+    }
+
+    /// The frames a LEAF layer reads at `t`: the stream frames its stage still needs at the codec's
+    /// size, or its frame (and the blend pair's) at its decode quality.
+    fn leaf_keys(
+        &self,
+        c: &VideoClip,
+        t: Tick,
+        quality: Quality,
+        a: Tick,
+        b: Option<Tick>,
+        out: &mut Vec<(MediaId, Tick, Quality)>,
+    ) {
+        // a STREAM stage replaces the source: the order is the stream frames its kernel
+        // still needs at the codec's size, and nothing at the ordinary quality (D5)
+        if let Some(st) = c.stream.as_deref() {
+            let cs = stream::ClipStream::new(c, st, &self.grid, quality, None, &self.ident_look());
+            let needs = st.kernel().needs(&st.values, &cs, cs.pos(t), &self.stream_memo);
+            match self.pacing() {
+                Some(p) => cs.order(cs.window(&needs, p.order_bytes), out),
+                None => cs.order(&needs, out),
+            }
+            return;
+        }
+        let dq = clip_decode_quality(c, quality);
+        out.push((c.media, a, dq));
+        if let Some(p) = b {
+            out.push((c.media, p, dq));
         }
     }
 
@@ -1970,6 +2160,35 @@ impl VideoRenderer {
         self.clips.iter().map(|c| (c.id, clip_order_quality(c, quality))).collect()
     }
 
+    /// The size each media is decoded at for the preview quality, the largest of its events, inside
+    /// reels too (a source copy is chosen by it, persistent-cache D3).
+    pub(crate) fn media_decode_sizes(&self, quality: Quality, out: &mut std::collections::BTreeMap<u64, (u32, u32)>) {
+        let mut take = |c: &VideoClip| {
+            let d = clip_order_quality(c, quality);
+            let e = out.entry(c.media.0).or_insert((0, 0));
+            *e = (e.0.max(d.width), e.1.max(d.height));
+        };
+        for c in &self.clips {
+            take(c);
+            c.reads.iter().for_each(|(_, r)| take(r));
+        }
+        for c in &self.clips {
+            if let Some(sub) = c.nest.and_then(|k| self.nests.get(&k)) {
+                sub.media_decode_sizes(clip_decode_quality(c, quality), out);
+            }
+        }
+    }
+
+    /// The reads a layer makes beyond its own (fx-graph-dag D2), for the coverage strip's rows and the
+    /// performance panel: what each reads at and the material it walks.
+    pub fn read_rows(&self, quality: Quality) -> Vec<ReadRow> {
+        let row = |c: &VideoClip, slot: usize, r: &VideoClip| {
+            let span = r.warp.as_ref().map_or((0, (c.end - c.start).0), |w| w.span());
+            ReadRow { clip: c.id, start: c.start, end: c.end, opens: c.fx[slot].clone(), quality: clip_order_quality(r, quality), material: (c.source_in.0 + span.0, c.source_in.0 + span.1) }
+        };
+        self.clips.iter().flat_map(|c| c.reads.iter().map(move |(slot, r)| row(c, *slot, r))).collect()
+    }
+
     /// Maximum decode quality among the clips (R.46, item 318): the cache and lookahead
     /// budgets count memory by IT, not by Quality — otherwise
     /// an export chunk is underestimated by S² times (item 15: “black render”).
@@ -1978,6 +2197,10 @@ impl VideoRenderer {
             .iter()
             .map(|c| clip_decode_quality(c, quality))
             .chain(self.clips.iter().filter(|c| c.stream.is_some()).map(|c| clip_order_quality(c, quality)))
+            // a read decodes at its own step (fx-graph-dag D2)
+            .chain(self.clips.iter().flat_map(|c| c.reads.iter()).map(|(_, r)| {
+                if r.stream.is_some() { clip_order_quality(r, quality) } else { clip_decode_quality(r, quality) }
+            }))
             .chain(self.clips.iter().filter_map(|c| {
                 let sub = self.nests.get(&c.nest?)?;
                 Some(sub.max_decode_quality(clip_decode_quality(c, quality)))
@@ -2176,7 +2399,8 @@ impl VideoRenderer {
     /// export pre-roll decodes on the compose thread, so the pipelined export keeps the serial
     /// composite for such a project (export-throughput D2).
     pub fn has_stream_stages(&self) -> bool {
-        self.clips.iter().any(|c| c.stream.is_some()) || self.nests.values().any(|n| n.has_stream_stages())
+        self.clips.iter().any(|c| c.stream.is_some() || c.reads.iter().any(|(_, r)| r.stream.is_some()))
+            || self.nests.values().any(|n| n.has_stream_stages())
     }
 
     /// How many SUB-RENDERERS this reel holds (R.59, stage 3).
@@ -2211,6 +2435,10 @@ impl VideoRenderer {
             let blends =
                 c.nest.is_none() && (blend_footage || c.warp.as_ref().is_some_and(|w| w.blend()));
             let mut w = if blends { 2 } else { 1 };
+            // each read of the layer holds its own frame (fx-graph-dag D2), a blending one two
+            for (_, r) in &c.reads {
+                w += if blend_footage || r.warp.as_ref().is_some_and(|w| w.blend()) { 2 } else { 1 };
+            }
             // A nesting holds ITS OWN sub-composite buffer plus everything
             // that is alive inside it at the same time (R.50). Under-counting makes EXPORT
             // BYTES depend on the timing of the cache — literally the R.37 C5
@@ -2242,12 +2470,6 @@ impl VideoRenderer {
     /// frame's full plan whenever that plan renders the stage's own frame; never execute it.
     pub fn probe_plan(&self, cache: &BurstCache, t: Tick, quality: Quality) -> FramePlan<'_> {
         self.plan_with(cache, t, quality, true)
-    }
-
-    /// The probe plan and the leaves its durable key needs (render-cache-disk D1): what each frame's
-    /// per-process content serial stands for. `render_cache::disk_key` makes the key of the two.
-    pub fn probe_durable(&self, cache: &BurstCache, t: Tick, quality: Quality) -> (FramePlan<'_>, crate::render_cache::Leaves) {
-        crate::render_cache::with_leaves(|| self.plan_with(cache, t, quality, true))
     }
 
     fn plan_with(&self, cache: &BurstCache, t: Tick, quality: Quality, probe: bool) -> FramePlan<'_> {
@@ -2286,7 +2508,7 @@ thread_local! {
 /// Plan-building context: the grid, cameras and the project's world size.
 struct PlanCtx<'a> {
     grid: &'a FpsGrid,
-    cameras: &'a [kt_model::CameraEvent],
+    cameras: &'a kt_model::shared::Events<kt_model::CameraEvent>,
     cam_rows: &'a [kt_model::RowCurves],
     project_size: (u32, u32),
     /// Renderers of nested reels — sub-plans are built from them (R.50).
@@ -2326,7 +2548,7 @@ struct PlanCtx<'a> {
 /// so the target scale goes into it, not into the camera itself.
 pub fn resolve_cam3d(
     fx: &[kt_model::FxInstance],
-    cameras: &[kt_model::CameraEvent],
+    cameras: &kt_model::shared::Events<kt_model::CameraEvent>,
     t: Tick,
     out_w: u32,
     project_w: u32,
@@ -2338,7 +2560,7 @@ pub fn resolve_cam3d(
 /// path reads them by row (frame-work-by-edit, row 169), the same bits.
 fn resolve_cam3d_in(
     fx: &[kt_model::FxInstance],
-    cameras: &[kt_model::CameraEvent],
+    cameras: &kt_model::shared::Events<kt_model::CameraEvent>,
     rows: Option<&[kt_model::RowCurves]>,
     t: Tick,
     out_w: u32,
@@ -2422,27 +2644,30 @@ fn layer_src<'a>(
     let streamed = match (&clip.stream, clip.nest) {
         (Some(st), None) => Some(
             ctx.probe
-                .then(|| stream::key_only(clip, st, ctx.grid, quality, dq, t, src_pts))
+                .then(|| stream::key_only(clip, st, ctx.grid, quality, dq, (t, src_pts), cache))
                 .flatten()
+                .map(|(f, key)| (f, key, None))
                 .unwrap_or_else(|| {
                     stream::run(clip, st, ctx.grid, cache, ctx.stream_memo, ctx.stream_view, ctx.stream_pacing, quality, dq, t, src_pts)
                 }),
         ),
         _ => None,
     };
-    // the durable key's leaf (render-cache-disk D1): what this frame's content serial stands for
-    // across processes — the file's identity, a generator's values; a stream stage reads other files
-    if clip.nest.is_none() {
-        crate::render_cache::note_leaf(source.0, Some(clip.media), clip.src_rev, clip.stream.is_some());
-    }
-    let (frame, content) = if clip.nest.is_some() {
-        (None, 0) // the subtree's input is assembled below
-    } else if let Some((f, key)) = &streamed {
-        (f.clone(), *key)
+    // the frame, its serial and what names it whether or not it is there, in ONE look
+    // (durable-moment-key D2): the identity is the cache's, never the renderer's — while a retune waits
+    // on the worker the cache answers the old frames under their old name
+    let drawn = clip.src_rev != 0;
+    let (frame, content, leaf) = if clip.nest.is_some() {
+        (None, 0, Leaf::default()) // the subtree's input is assembled below
+    } else if let Some((f, key, _)) = &streamed {
+        let durable = clip.stream.as_deref().is_some_and(|st| stream::durable(clip, st, cache));
+        (f.clone(), *key, Leaf { key: *key, durable, drawn, stream: true })
     } else {
-        match cache.get_video_stamped(source, Some(dq), cache_idx) {
-            Some((f, serial)) => (Some(f), serial),
-            None => (None, 0),
+        let (got, ident) = cache.get_video_leaf(source, Some(dq), cache_idx);
+        let leaf = Leaf::frame(ident, dq.width, dq.height, drawn);
+        match got {
+            Some((f, serial)) => (Some(f), serial, leaf),
+            None => (None, 0, leaf),
         }
     };
     // BLENDING (R.37 C5) is done HERE, in the plan's common code: the executor
@@ -2463,7 +2688,9 @@ fn layer_src<'a>(
         Some(_) if streamed.is_some() => (frame, None),
         Some((pts, k)) => {
             let idx = video_cache_idx(pts);
-            let (nb, nb_content) = match cache.get_video_stamped(source, Some(dq), idx) {
+            let (nb, nb_ident) = cache.get_video_leaf(source, Some(dq), idx);
+            let nb_leaf = Leaf::frame(nb_ident, dq.width, dq.height, drawn);
+            let (nb, nb_content) = match nb {
                 Some((f, serial)) => (Some(f), serial),
                 None => (None, 0),
             };
@@ -2472,7 +2699,7 @@ fn layer_src<'a>(
             let both = frame.is_some() && nb.is_some();
             (
                 blend_frames(frame, nb, k).filter(|_| both),
-                Some(crate::video_plan::LayerBlend { cache_idx: idx, k, content: nb_content }),
+                Some(crate::video_plan::LayerBlend { cache_idx: idx, k, content: nb_content, leaf: nb_leaf }),
             )
         }
     };
@@ -2501,11 +2728,6 @@ fn layer_src<'a>(
         stream::after_chain(fx.to_mut(), &st.front);
     }
     let cam3d = resolve_cam3d_in(&clip.fx, ctx.cameras, Some(ctx.cam_rows), t, quality.width, ctx.project_size.0);
-    debug_assert!(
-        src_scale == 1
-            || kt_fx::video::has_video_fx_in(&fx, clip.lead, quality.width, quality.height),
-        "a clip without video fx never gets a chain input above 1x"
-    );
     // The layer's INPUT. For a nesting this is not a frame from the cache, but a SUB-COMPOSITE: the
     // reel's plan, assembled on the instance's INNER time. The inner time is
     // CONTINUOUS (`clip_inner_tick`, R.56 item 448): reverse and transition handles
@@ -2549,19 +2771,25 @@ fn layer_src<'a>(
                 plan,
             }))
         }
-        None => crate::video_plan::LayerInput::Frame(frame),
+        None => match streamed.as_ref().and_then(|s| s.2.clone()) {
+            Some(h) => crate::video_plan::LayerInput::Held(h),
+            None => crate::video_plan::LayerInput::Frame(frame),
+        },
     };
     LayerSrc {
         source,
         cache_idx,
         content,
+        leaf,
         src_scale,
         input,
         fx,
+        fx_in: &clip.fx_in,
+        reads: clip.reads.iter().map(|(slot, r)| (*slot, layer_src(r, ctx, cache, quality, t))).collect(),
         // the decoded stream's key joins the post-FX memo's: the same chain over another mosh is
         // another picture (the stream reads frames of OTHER events, which `fx_hash` does not see)
         fx_hash: match &streamed {
-            Some((_, key)) => kt_plugin_api::stream::mix(clip.fx_hash, *key),
+            Some((_, key, _)) => kt_plugin_api::stream::mix(clip.fx_hash, *key),
             None => clip.fx_hash,
         },
         u,
@@ -2616,6 +2844,7 @@ fn track_stage_layer<'a>(
         source: nest_source_id(kt_model::track_source_media(st.id)),
         cache_idx: t.0,
         content: revision,
+        leaf: Default::default(),
         src_scale: 1,
         input: crate::video_plan::LayerInput::Nest(Box::new(crate::video_plan::NestSrc {
             seq: kt_model::track_source_media(st.id),
@@ -2644,6 +2873,8 @@ fn track_stage_layer<'a>(
                 project_h: ctx.project_size.1.max(1) as f64,
             }]
         },
+        fx_in: &st.fx_in,
+        reads: Vec::new(),
     };
     // track level — the composite alpha; mode — a separate axis
     let alpha_k = ((st.opacity.clamp(0.0, 1.0) * 4096.0).round() as u32).min(4096);
@@ -2838,13 +3069,20 @@ fn gen_sources_in(project: &Project) -> Vec<(MediaId, kt_model::GenState)> {
     // 1) EVERY reel with its own template content — as it was before R.59.
     //    A reel that was placed nowhere is also visible: the bin shows it and
     //    the preview service counts it, and its sources must not be lost.
+    // what a listening kind hears is a fact of its reel's clips (gen-audio-reactive)
+    let path = |id: MediaId| project.media.iter().find(|m| m.id == id).map(|m| m.path.as_str());
+    let state = |c: &kt_model::ClipEvent, k: &kt_model::GeneratorKind, clips: &kt_model::shared::Events<kt_model::ClipEvent>| {
+        let mut st = kt_model::GenState::of(k.clone(), c.gen_auto.clone());
+        if k.listen_lane().is_some() {
+            st.feed = crate::listen::feed_for(clips, c, &path);
+        }
+        st
+    };
     for seq in std::iter::once(None).chain(project.sequences.iter().map(|s| Some(s.id))) {
-        for c in crate::incremental::resolve(project, seq, &[]).clips.iter() {
+        let reel = crate::incremental::resolve(project, seq, &[]);
+        for c in reel.clips.iter() {
             if let Some(k) = &c.r#gen {
-                push(
-                    gen_source_addr(c.id),
-                    kt_model::GenState { kind: k.clone(), auto: c.gen_auto.clone() },
-                );
+                push(gen_source_addr(c.id), state(c, k, &reel.clips));
             }
         }
     }
@@ -2864,12 +3102,10 @@ fn gen_sources_in(project: &Project) -> Vec<(MediaId, kt_model::GenState)> {
             },
         };
         let salt = gen_salt(published, &ov);
-        for c in crate::incremental::resolve(project, seq, &ov).clips.iter() {
+        let reel = crate::incremental::resolve(project, seq, &ov);
+        for c in reel.clips.iter() {
             if let Some(k) = &c.r#gen {
-                push(
-                    gen_source_addr_in(c.id, salt),
-                    kt_model::GenState { kind: k.clone(), auto: c.gen_auto.clone() },
-                );
+                push(gen_source_addr_in(c.id, salt), state(c, k, &reel.clips));
             }
             if project.sequence(c.media).is_some()
                 && depth < kt_model::MAX_NEST_DEPTH

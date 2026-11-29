@@ -280,6 +280,7 @@ fn t9_prefetch_pass_is_idempotent() {
         fx: vec![],
         opacity: 1.0,
         fx_off: false,
+        fx_in: Vec::new(),
     });
     let renderer = AudioRenderer::new(&p);
     let mut workers = HashMap::new();
@@ -370,6 +371,7 @@ fn t287_stutter_of_micro_clips_asks_for_one_burst() {
             fx_auto: vec![],
             opacity: 1.0,
             fx_off: false,
+            fx_in: Vec::new(),
         });
     }
     p.validate().unwrap();
@@ -457,4 +459,61 @@ fn t501_retune_is_not_cancelled_and_not_raced() {
         }
     }
     w.shutdown();
+}
+
+/// Test t3625 (device-decode-sources D4): a worker whose source rests is woken when surfaces are wanted and has it
+/// give back what it holds; one that has just read, or never did, is left alone.
+#[test]
+fn t3625_a_resting_source_is_asked_to_give_back() {
+    struct Rested(SyntheticSource, Arc<AtomicU64>);
+    impl MediaSource for Rested {
+        fn info(&self) -> &MediaInfo {
+            self.0.info()
+        }
+        fn read_audio_burst(&mut self, idx: i64) -> Result<AudioBurst, MediaError> {
+            self.0.read_audio_burst(idx)
+        }
+        fn read_video_frame(&mut self, p: Tick, q: Option<Quality>) -> Result<VideoFrame, MediaError> {
+            self.0.read_video_frame(p, q)
+        }
+        fn keyframe_before(&self, p: Tick) -> Option<Tick> {
+            self.0.keyframe_before(p)
+        }
+        fn rest(&mut self) {
+            self.1.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    let cache = Arc::new(BurstCache::new(CacheConfig::default()));
+    let worker = |id: u64| {
+        let n = Arc::new(AtomicU64::new(0));
+        let src = Rested(SyntheticSource::new(Tick(90_000 * 600), AudioPattern::Ramp), n.clone());
+        (MediaWorker::spawn(MediaId(id), Box::new(src), cache.clone()), n)
+    };
+    let (read, rested) = worker(901);
+    let (unread, never) = worker(902);
+    read.submit(DecodeRequest {
+        kind: RequestKind::video(Tick(0), Some(Quality { width: 16, height: 16 })),
+        prio: Priority::Playback,
+        generation: 0,
+    });
+    let deadline = kt_time::test_deadline();
+    while !cache.contains_video(kt_engine::source_id(MediaId(901)), Some(Quality { width: 16, height: 16 }), 0) {
+        assert!(std::time::Instant::now() < deadline, "the picture was not read");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    // asked again and again: it rests only once it has not read for a while
+    let began = std::time::Instant::now();
+    while rested.load(Ordering::SeqCst) == 0 {
+        assert!(std::time::Instant::now() < deadline, "never asked");
+        kt_time::mem::want_surfaces();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(began.elapsed() > Duration::from_millis(1500), "a source that had just read was asked");
+    for _ in 0..10 {
+        kt_time::mem::want_surfaces();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!((rested.load(Ordering::SeqCst), never.load(Ordering::SeqCst)), (1, 0));
+    read.shutdown();
+    unread.shutdown();
 }

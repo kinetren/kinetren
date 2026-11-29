@@ -46,7 +46,7 @@ A take's words SHALL be computed from the synthesizer's per-token durations, one
 600 samples at 24 kHz, exactly 2250 ticks; the words SHALL tile the take without gaps or overlaps
 except the silences the model put between words; a take whose length is not the sum of its durations
 SHALL be refused.
-Why: the synthesizer knows its own words (F-TXT-010 trick 1); no recognizer for a voice we made.
+Why: the synthesizer knows its own words (F-TXT-012 trick 1); no recognizer for a voice we made.
 
 #### Scenario: Durations become ticks with no rounding
 - **WHEN** the test synthesizer speaks a sentence of five words with known durations
@@ -94,7 +94,7 @@ binary SHALL NOT link the runtime; synthesis SHALL run on a scheduler lane that 
 or exporting, SHALL speak only sentences whose take key changed, and SHALL commit the take, the text,
 the event lengths and the ripple of the voice track in one undo step.
 Why: the owner — the voice inside the program, heavy models on a click; invariant 10's spirit; one
-sentence re-spoken (F-TXT-010 trick 2).
+sentence re-spoken (F-TXT-012 trick 2).
 
 #### Scenario: Only the edited sentence is spoken
 - **WHEN** one sentence of a ten-sentence script is edited and left, while playing and then on a pause

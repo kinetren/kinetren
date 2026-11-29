@@ -120,6 +120,7 @@ fn clip(id: u64, media: u64, start: i64, dur: i64, fx: Vec<FxInstance>) -> ClipE
         opacity: 1.0,
         fx_off: false,
         masks: Default::default(),
+        fx_in: Vec::new(),
     }
 }
 
@@ -157,7 +158,7 @@ fn mosh_and_its_reel() -> Project {
         c
     }).collect();
     p.sequences.push(seq);
-    p.clips = clips;
+    p.clips = clips.into();
     p.clips.push(clip(10, 100, 10 * SEC, 8 * SEC, vec![]));
     p.clips.push(clip(11, 1, 18 * SEC, 42 * SEC, vec![]));
     p.validate().unwrap();

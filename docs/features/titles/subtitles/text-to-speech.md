@@ -1,5 +1,5 @@
 ---
-id: F-TXT-010
+id: F-TXT-012
 title: Text to speech — a narration spoken from a typed script
 status: candidate
 priority: B
@@ -19,7 +19,7 @@ services: []
 checked: 2026-11-20
 ---
 
-# F-TXT-010 — Text to speech — a narration spoken from a typed script
+# F-TXT-012 — Text to speech — a narration spoken from a typed script
 
 ## Essence
 

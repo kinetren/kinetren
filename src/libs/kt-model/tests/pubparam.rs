@@ -62,6 +62,7 @@ fn clip(id: u64, media: u64, start: Tick, dur: Tick) -> ClipEvent {
         geometry_pos: 0,
         geometry_auto: Vec::new(),
         masks: Default::default(),
+        fx_in: Vec::new(),
     }
 }
 
@@ -280,9 +281,9 @@ fn t671_publishing_and_overriding_go_through_commands() {
 fn t672_a_published_target_lives_and_dies_with_its_clip() {
     kt_plugins_builtin::install();
     let mut p = template();
-    p.clips.iter_mut().find(|c| c.id == INST_B).unwrap().overrides =
+    p.clips.edit_where(|c| c.id == INST_B).unwrap().overrides =
         vec![Override::value(HEADLINE, ParamValue::Text("Second release".into()))];
-    p.clips.iter_mut().find(|c| c.id == INST_A).unwrap().overrides =
+    p.clips.edit_where(|c| c.id == INST_A).unwrap().overrides =
         vec![Override::value(BLUR, ParamValue::Num(4.0))];
     p.validate().expect("a template with overrides is legal");
     let mut m = TimelineModel::new(p);
@@ -379,7 +380,7 @@ fn t672_a_published_target_lives_and_dies_with_its_clip() {
 fn t672b_validation_refuses_dangling_and_mistyped_overrides() {
     kt_plugins_builtin::install();
     let mut p = template();
-    p.clips.iter_mut().find(|c| c.id == INST_A).unwrap().overrides =
+    p.clips.edit_where(|c| c.id == INST_A).unwrap().overrides =
         vec![Override::value(PubId(77), ParamValue::Num(1.0))];
     assert!(
         matches!(p.validate(), Err(ProjectError::OverrideDangling(INST_A, PubId(77)))),
@@ -388,7 +389,7 @@ fn t672b_validation_refuses_dangling_and_mistyped_overrides() {
     );
 
     let mut p = template();
-    p.clips.iter_mut().find(|c| c.id == INST_A).unwrap().overrides =
+    p.clips.edit_where(|c| c.id == INST_A).unwrap().overrides =
         vec![Override::value(HEADLINE, ParamValue::Num(1.0))];
     assert!(matches!(p.validate(), Err(ProjectError::OverrideTypeMismatch(INST_A, HEADLINE))));
 
@@ -401,7 +402,7 @@ fn t672b_validation_refuses_dangling_and_mistyped_overrides() {
 
     // a curve on a STEPPED type
     let mut p = template();
-    p.clips.iter_mut().find(|c| c.id == INST_A).unwrap().overrides = vec![Override {
+    p.clips.edit_where(|c| c.id == INST_A).unwrap().overrides = vec![Override {
         pub_id: HEADLINE,
         value: ParamValue::Text("once".into()),
         curves: vec![ParamCurve {
@@ -489,7 +490,7 @@ fn t690_a_band_shows_the_template_and_expanding_bakes_the_overrides() {
     let mut p = template();
     // one reel — one instance: the expansion strip is counted from it
     p.clips.retain(|c| c.id != INST_B);
-    p.clips.iter_mut().find(|c| c.id == INST_A).unwrap().overrides =
+    p.clips.edit_where(|c| c.id == INST_A).unwrap().overrides =
         vec![Override::value(HEADLINE, ParamValue::Text("Second release".into()))];
     p.ensure_tracks(LaneKind::Video, 1);
     p.validate().expect("the scene is legal");
@@ -766,7 +767,7 @@ fn t752_the_lead_geometry_is_a_publishable_owner() {
     );
     // and it is LEGITIMATE: the curve’s carrier is declared
     let mut with = p.clone();
-    with.clips.iter_mut().find(|c| c.id == INST_A).unwrap().overrides = ov.clone();
+    with.clips.edit_where(|c| c.id == INST_A).unwrap().overrides = ov.clone();
     with.validate().expect("a curve on the leading geometry is a legal carrier");
 
     // --- the conform RULE is the same kind of property (choice) -------------------
@@ -1048,7 +1049,7 @@ fn t792_override_curves_take_shapes_and_sources_in_the_reel_domain() {
     kt_plugins_builtin::install();
     let mut p = template();
     // the second instance is ABOVE the first, at the same time (reel V4 above V1)
-    let b = p.clips.iter_mut().find(|c| c.id == INST_B).unwrap();
+    let b = p.clips.edit_where(|c| c.id == INST_B).unwrap();
     b.start = Tick::ZERO;
     b.lane = 3;
     p.ensure_tracks(LaneKind::Video, 4);

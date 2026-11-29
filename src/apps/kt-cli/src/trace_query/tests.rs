@@ -221,6 +221,31 @@ fn t2147_loop_names_why_a_frame_was_composed_again() {
     assert_eq!(lap2[3..6], ["3", "3", "0"], "lap 2: all kept");
 }
 
+/// Test t3269 (found-defects 846; capability `telemetry`): a lap is what was played. The render thread's
+/// own seek behind Play cuts no empty lap, the opening's seek (in either order with the region's record)
+/// and a click of a paused transport start none, a seek while playing starts one.
+#[test]
+fn t3269_a_lap_is_what_was_played() {
+    let p = |t: u64, aux: u32, a: u64| rec(Ev::Play, t * MS, |r| (r.aux, r.a) = (aux, a));
+    let region = |t: u64| rec(Ev::Play, t * MS, |r| (r.aux, r.b, r.c) = (play::REGION, 9000, 99_000));
+    let laps_of = |open: [Rec; 2]| {
+        let mut v = open.to_vec();
+        v.extend([
+            p(3, play::SEEK, 9000),
+            p(100, play::PLAY, 9000),
+            p(101, play::SEEK, 9000),
+            p(200, play::WRAP, 9500),
+            p(250, play::SEEK, 20_000),
+            p(300, play::PAUSE, 0),
+            p(310, play::SEEK, 9000),
+        ]);
+        lap_bounds(&run_of(v)).into_iter().map(|(a, b, ..)| (a / MS, b / MS)).collect::<Vec<_>>()
+    };
+    let want = vec![(101, 200), (200, 250), (250, 300)];
+    assert_eq!(laps_of([p(1, play::SEEK, 9000), region(2)]), want, "the seek first");
+    assert_eq!(laps_of([region(1), p(2, play::SEEK, 9000)]), want, "the region first");
+}
+
 /// Test t2148: "the slowest frames and their critical path": ordered by ask → done, each with its
 /// plan, stream runs, compute and executor lines.
 #[test]
@@ -312,6 +337,53 @@ fn t2243_during_names_scheduled_jobs_pauses_and_blocking_calls() {
         "block:ui:fsync",
     ] {
         assert!(o.contains(want), "{want} missing in:\n{o}");
+    }
+}
+
+/// Test t3253 (gpu-waits-named, found-defects 835): a frame whose executor stood says what it stood on —
+/// the lock and who else was inside the file — in `frame` and in `during`; another thread's wait and one
+/// outside the executor are not the frame's.
+#[test]
+fn t3253_a_standing_frame_names_what_it_waited_for() {
+    let mut run = run_of(vec![
+        rec(Ev::FrameAsk, 10 * MS, |r| r.id = 7),
+        rec(Ev::FramePlan, 10 * MS, |r| r.id = 7),
+        rec(Ev::FrameExec, 11 * MS, |r| {
+            r.id = 7;
+            r.dur = 4820 * MS;
+        }),
+        rec(Ev::FrameDone, 10 * MS, |r| {
+            r.id = 7;
+            r.aux = 1;
+            r.dur = 4822 * MS;
+        }),
+        rec(Ev::GpuWait, 12 * MS, |r| {
+            r.aux = 51;
+            r.a = kt_time::trace::gpu_wait::LOCK;
+            r.dur = 4818 * MS;
+        }),
+        rec(Ev::GpuWait, 12 * MS, |r| {
+            r.th = 9;
+            r.aux = 52;
+            r.a = kt_time::trace::gpu_wait::FILE;
+            r.dur = 4817 * MS;
+        }),
+        rec(Ev::GpuWait, 5000 * MS, |r| {
+            r.aux = 53;
+            r.a = kt_time::trace::gpu_wait::CALL;
+            r.b = 54;
+            r.dur = 2 * MS;
+        }),
+    ]);
+    for (n, s) in [(51, "pass times"), (52, "pass times write"), (53, "submit"), (54, "preview")] {
+        run.names.insert(n, s.into());
+    }
+    let f = frame(&run, 7);
+    assert!(f.contains("lock pass times for 4818"), "{f}");
+    assert!(!f.contains("file pass times write") && !f.contains("call submit"), "{f}");
+    let d = during(&run, 0, 6000 * MS);
+    for want in ["gpu_wait:lock pass times", "gpu_wait:file pass times write", "gpu_wait:call submit (preview)"] {
+        assert!(d.contains(want), "{want} missing in:\n{d}");
     }
 }
 
@@ -828,6 +900,76 @@ fn t2962_trace_export_states_the_device_time_the_ring_and_the_render_log() {
     assert!(out.contains("readback: a collect waited 15.0 ms (p50 of 3)"), "{out}");
 }
 
+/// Test t4134 (export-into-surface D11): an export of sixty frames, fifty by the encoder's own surfaces and
+/// ten by upload: both counts and the reason are said, the record is no stage, and the host's part of a
+/// frame is the ten's alone. One that kept no record says nothing of it.
+#[test]
+fn t4134_trace_export_names_the_way_to_the_encoder() {
+    use kt_time::trace::export_stage as st;
+    let s = 1_000 * MS;
+    let stage = |aux: u32, f: &dyn Fn(&mut Rec)| {
+        rec(Ev::ExportStage, 30 * s, |r| {
+            r.aux = aux;
+            f(r);
+        })
+    };
+    let wall = || stage(st::WALL, &|r| (r.a, r.b, r.c, r.id) = (10 * s, 2 * s, 60, 4));
+    let mut run = run_of(vec![
+        // ten uploads of 3 ms each
+        stage(st::SURFACE_UPLOAD, &|r| (r.a, r.c) = (30 * MS, 60)),
+        stage(st::SURFACE, &|r| (r.a, r.b, r.id) = (50, 10, 7)),
+        wall(),
+    ]);
+    run.names.insert(7, "from frame 51: the encoder refused a surface".into());
+    let out = export(&run);
+    assert!(out.contains("handed to the encoder on the card: 50 of 60; by upload: 10 (from frame 51: the encoder refused a surface)"), "{out}");
+    assert!(out.contains("copy out 0.00 ms, convert 0.00 ms, surface upload 0.50 ms"), "{out}");
+    assert!(!out.lines().any(|l| l.trim_start().starts_with("surface  ")), "the record is not a stage: {out}");
+    let mut all = run_of(vec![stage(st::SURFACE, &|r| (r.a, r.b, r.id) = (60, 0, 7)), wall()]);
+    all.names.insert(7, String::new());
+    assert!(export(&all).lines().any(|l| l.trim() == "handed to the encoder on the card: 60 of 60"));
+    assert!(!export(&run_of(vec![wall()])).contains("handed to the encoder"));
+}
+
+/// Test t3308 (device-decode-sources D7): forty pictures of the device with their way to memory, ten of the
+/// processor, a refusal for room and one by the proof: the summary says the split, the way's median and
+/// both reasons; a sound's burst is no picture.
+#[test]
+fn t3308_the_summary_reads_the_decode_split() {
+    use kt_time::trace::{decode_open, size};
+    let mut v: Vec<Rec> = (0..40u64)
+        .map(|i| {
+            rec(Ev::Decoded, i * MS, |r| {
+                r.aux = 1;
+                r.dur = (i + 1) * MS / 10;
+                r.c = size(1920, 1080);
+            })
+        })
+        .collect();
+    v.extend((0..10u64).map(|i| rec(Ev::Decoded, (50 + i) * MS, |r| r.c = size(640, 360))));
+    v.push(rec(Ev::Decoded, 70 * MS, |_| {}));
+    let open = |file: u64, aux: u32, a: u64, b: u64| rec(Ev::DecodeOpen, 5 * MS, |r| (r.id, r.aux, r.a, r.b) = (file, aux, a, b));
+    v.push(open(1, decode_open::DEVICE, 90 << 20, 4));
+    v.push(open(2, decode_open::PROCESSOR, 0, 5));
+    v.push(open(3, decode_open::PROCESSOR, 0, 6));
+    let mut run = run_of(v);
+    for (id, s) in [
+        (1, "a.mp4"),
+        (2, "b.mp4"),
+        (3, "c.mp4"),
+        (4, "vaapi /dev/dri/renderD128"),
+        (5, "no room for its surfaces (90 MB of 20)"),
+        (6, "vaapi /dev/dri/renderD128: the device's samples differ from the standard's (first keyframe, 7 bytes)"),
+    ] {
+        run.names.insert(id, s.into());
+    }
+    let out = summary(&run);
+    assert!(out.contains("decode: 40 pictures on the device (transfer p50 2.1 ms), 10 on the processor"), "{out}");
+    assert!(out.contains("a.mp4: vaapi /dev/dri/renderD128 (90 MB of surfaces)"), "{out}");
+    assert!(out.contains("b.mp4: the processor: no room for its surfaces (90 MB of 20)"), "{out}");
+    assert!(out.contains("c.mp4: the processor: vaapi /dev/dri/renderD128: the device's samples differ"), "{out}");
+}
+
 /// Test t2987 (render-cache-disk D6): `trace cache` prints the tier's counts and bytes per kind, the
 /// restores of a lap, the prerender's heavy and light moments with their device time, and why it stopped.
 #[test]
@@ -872,6 +1014,46 @@ fn t2987_trace_cache_reads_the_tiers_work() {
     assert!(out.lines().any(|l| l.contains("lap 0") && l.contains("3 restored")), "{out}");
 }
 
+/// Test t3841 (project-cache-folder D8): `trace cache` names the cache folder's place, each cache's bytes
+/// with its hits and misses as last counted, the drops with their reasons and the skipped writes; a real
+/// folder's records read back so, and its sizes are what it counts itself.
+#[test]
+fn t3841_trace_cache_names_each_cache_of_the_folder() {
+    use kt_media::cache_folder::{Folder, Tenant};
+    let dir = std::env::temp_dir().join(format!("kt-cli-t3841-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let root = dir.join("kinetren-cache");
+    let mut sizes = Default::default();
+    let items = kt_time::trace::testing::capture(|| {
+        let f = Folder::open(&root).unwrap();
+        f.set_free_for_tests(Some(1 << 40));
+        f.set_protect_for_tests(Some(std::time::Duration::ZERO));
+        f.set_cap(4000);
+        for i in 0..6u32 {
+            let rel = format!("results/v3/dev/frames/s{i}.mkv");
+            assert!(f.ask_room(1000));
+            std::fs::create_dir_all(root.join("results/v3/dev/frames")).unwrap();
+            std::fs::write(root.join(&rel), vec![0u8; 1000]).unwrap();
+            f.wrote(&rel, 1000, 10);
+            f.used(&rel);
+        }
+        let _ = f.read("media/none/peaks", b"PEAK", 1);
+        assert!(!f.ask_room(10_000), "more than the folder may hold");
+        sizes = f.sizes();
+        f.trace_sizes();
+    });
+    let run = run_of(kt_time::trace::testing::recs(&items).into_iter().collect());
+    let out = cache(&run);
+    println!("{out}");
+    assert!(out.contains("(beside the project), the cap 20.0 GB"), "{out}");
+    assert!(out.contains("frames  4000 bytes, 6 hits, 0 misses"), "{out}");
+    assert!(out.contains("media   0 bytes, 0 hits, 1 misses"), "{out}");
+    assert!(out.contains("dropped 2 of frames (2000 bytes): the cap"), "{out}");
+    assert!(out.contains("1 writes skipped"), "{out}");
+    assert_eq!(sizes[&Tenant::Frames], (4000, 4), "the trace's last count is the folder's own");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// t3316 (export-host-copy D1, found-defects 741): the export view states every move of a frame after
 /// the composite — copy out, convert, the device encoder's surface upload and the encode without it — per
 /// frame, and the surface upload as a stage line of its own.
@@ -903,4 +1085,32 @@ fn t3316_trace_export_names_copy_convert_and_upload() {
         "{out}"
     );
     assert!(out.contains("  surface upload"), "the upload is a stage line of its own: {out}");
+}
+
+/// Test t3813 (stream-picture-stays D1, D3): `trace loop` sums per lap the stream pictures that
+/// crossed the bus (their count, megabytes and the conversion's processor time) and says how much of
+/// the device the history held at the lap's end; a lap with neither says nothing of them.
+#[test]
+fn t3813_a_lap_counts_the_stream_frames_that_crossed() {
+    let mut run = looped();
+    let b = lap_bounds(&run);
+    // lap 0: two crossings of 1 MB + 2 MB each, 3 ms and 5 ms; lap 1: none; held 64 MB from lap 0
+    for (t, dur) in [(b[0].0 + 10 * MS, 3 * MS), (b[0].0 + 50 * MS, 5 * MS)] {
+        run.recs.push(rec(Ev::StreamCross, t, |r| {
+            r.dur = dur;
+            r.a = 1 << 20;
+            r.b = 2 << 20;
+        }));
+    }
+    run.recs.push(rec(Ev::StreamHeld, b[0].0 + 60 * MS, |r| r.a = 64 << 20));
+    run.recs.push(rec(Ev::StreamHeld, b[1].1 + MS, |r| r.a = 0));
+    run.recs.sort_by_key(|r| r.t);
+    let out = laps(&run);
+    println!("{out}");
+    let lap = |n: usize| out.lines().filter(|l| l.split_whitespace().nth(1).is_some_and(|w| w.starts_with('+'))).nth(n).unwrap().to_string();
+    assert!(lap(0).contains("stream frames crossed: 2, 6.0 MB, 8.0 ms of a core;"), "{}", lap(0));
+    assert!(lap(0).contains("history on the device 64 MB;"), "{}", lap(0));
+    assert!(!lap(1).contains("crossed"), "{}", lap(1));
+    assert!(lap(1).contains("history on the device 64 MB;"), "the last said stands: {}", lap(1));
+    assert!(!lap(2).contains("history on the device"), "back to none: {}", lap(2));
 }

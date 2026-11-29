@@ -48,6 +48,7 @@ fn clip(id: u64, lane: u32) -> ClipEvent {
         fx_auto: vec![],
         opacity: 1.0,
         fx_off: false,
+        fx_in: Vec::new(),
     }
 }
 
@@ -58,7 +59,7 @@ fn two_layers() -> Project {
     p.media.push(MediaRef::new(MediaId(1), "synth:silence"));
     let mut top = clip(1, 0);
     top.source_in = Tick(TOP_IN);
-    p.clips = vec![top, clip(2, 1)];
+    p.clips = vec![top, clip(2, 1)].into();
     p.normalize();
     p.validate().unwrap();
     p

@@ -229,7 +229,8 @@ is no picture, and an export refuses.
 - **Background GPU work holds the exit** (`exit.rs`, row 172, t2129): a thread of ours that compiles or
   draws off a frame takes `crate::exit::busy()` (refused once the process exits) and checks
   `exit::exiting()` between steps; an `atexit` hook waits for the guards, so libLLVM's destructors never
-  run under a compile. A new background GPU thread takes the guard too.
+  run under a compile. A new background GPU thread takes the guard too. `begin` (the program's close) only
+  stops new work; the hook's wait has its own flag and ends a second before the exit watcher (t3610).
 - **The disk tier** (`pipeline_cache.rs`): every pipeline descriptor passes `cache`; the folder is set by
   the program (`set_cache_dir`), never by a test. Lavapipe's blob is its 96-byte header.
 
@@ -271,6 +272,14 @@ is no picture, and an export refuses.
   form moved during the resolve. t2922 holds the three routes to one key and one composite.
 - **A sibling of the window's engine inherits `surface` and `on_window`**: nobody block-waits on its
   device and its frames yield to a refused reconfigure, as the display's own do.
+
+## A wait names itself (gpu-waits-named)
+
+- **Every wait of a frame's device part past 500 µs is a `gpu_wait` record**: one device call by
+  `holds::hold`, a lock by `holds::lock` (never a bare `.lock()` on a lock a frame takes), a file by
+  `holds::file`. A composite that stood with no record inside is a new unnamed wait. t3251.
+- **No file inside a frame, and none under a lock a frame takes** (found-defects 835): a disk stands for
+  seconds. Not "a short write once in half a minute" either.
 
 ## The export's readback ring (export-throughput D5)
 
@@ -468,7 +477,9 @@ is no picture, and an export refuses.
 - **Pass times outlive the process** (`seeds.rs`, gpu-throughput D2): `<shader-cache>/pass-times-v1.tsv`,
   (adapter name + driver, label, work units) → ns; a label never measured in the process is predicted
   from it (scaled by work from the nearest size). Notes only when a time is new or moved by a quarter;
-  written at most every 30 s and in the exit hook; no cache dir (tests) — memory only. A run shape's
+  written at most every 30 s, in the program's close and in the exit hook of a process that closes no program, by a
+  short thread of its own with the table free (a frame wrote the file inside the GL gate and the preview stood
+  4.8 s, found-defects 835; t3250); no cache dir (tests) — memory only. A run shape's
   label is never seeded (process-local number). A cache: it moves cuts, never bytes.
 - **A compute job learns from its own pieces** (D2): at a cut the piece's timestamps are resolved into
   their own aligned part of the job's resolve buffer and mapped; the next `due` reads what came back
@@ -477,3 +488,21 @@ is no picture, and an export refuses.
   PIECE with that piece's submit; every piece writes `gpu_exec` (98) naming its executor (D6).
 - `KT_GPU_ARBITER=off` (or `arbiter::set_enabled(false)`) admits everything and cuts nothing: an A/B of
   a run; `kt-cli gpu-share` runs both on ONE device (t2254), `kt-cli trace gpu` reads the records.
+
+## Effect graphs on the device (fx-graph-dag D3)
+
+- `chain_ops` takes the layer's wiring (`LayerSrc.fx_in`) and runs `kt_fx::plan::lower`: `FxOp::Hold`
+  keeps a texture out of the pool to the end of the chain, `Load` makes it current, `Merge` is TWO
+  composite passes over a transparent accumulator (the Background Normal at full level, the
+  Foreground by its blend mode at `mix`) and `Unpremul` — the composite's own kernels, which is what
+  makes the Merge law hold byte for byte (t3204). A matte: `matte.wgsl` makes the coverage
+  (alpha/luma, inverted, × mix) and `layer_mix.wgsl`'s coverage branch mixes the merge with the
+  Background (t3202).
+- **Mask points split around a graph step**: the masks that complete the slot before the position
+  close first (a Hold keeps the masked frame), the next slot's snapshot opens after a Load.
+- The moment's key (kt-engine `moment_key.rs`; `plan_key` adds the run forms' revision) hashes the wiring when present; a line adds nothing.
+- **Below wgpu go `surface.rs` and `holds.rs` only** (export-into-surface): the import of an encoder's
+  dma-buf is wgpu-hal's (`texture_from_dmabuf_fd`, after `renders` asked the device for exactly that image),
+  the two barriers around a frame drawn into it are raw Vulkan in encoders that record nothing else, and the
+  three buffers are ONE `queue.submit`. A wgpu upgrade recompiles it; t4135 (opt-in `KT_EXPECT_DMABUF=1`) is
+  its one test on real memory, `KT_SURFACE_COPY=1` the test's stand-in (a copy into the exported memory).

@@ -24,6 +24,7 @@ fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance], w: u32, h: u32) -> FrameP
         source: SourceId(9),
         cache_idx: 0,
         content: 9,
+        leaf: Default::default(),
         src_scale: 1,
         input: kt_engine::video_plan::LayerInput::Frame(Some(f.clone())),
         fx: kt_engine::LayerChain::Borrowed(fx),
@@ -34,6 +35,8 @@ fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance], w: u32, h: u32) -> FrameP
         blend_mode: kt_model::BlendMode::Normal,
         lead: None,
         masks: Vec::new(),
+        fx_in: &[],
+        reads: Vec::new(),
     };
     FramePlan { t: Tick(3000), out_w: w, out_h: h, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] }
 }

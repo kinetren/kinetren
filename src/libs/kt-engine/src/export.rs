@@ -1,8 +1,8 @@
 //! Export. Invariants 7 and 9:
 //! - a SINGLE render path: the same AudioRenderer/VideoRenderer as the preview
 //!   (a different clock — “as ready”, a different Quality — the project's resolution);
-//! - zero temporary files: rawvideo(RGBA) → ffmpeg stdin, audio f32le →
-//!   named pipe; ffmpeg muxes on the fly, backpressure via the pipes.
+//! - zero temporary files: the frames and the audio go to libavcodec/libavformat in this process
+//!   (`kt_media::muxer`), which encode and mux on the fly; no external binary, no pipe.
 //!   (The old engine wrote gigabytes of rgb24+s16le into tmpfs — defect o.)
 //!
 //! `render_raw_*` hands raw streams to the callbacks — the golden tests stand on this
@@ -24,7 +24,7 @@ use std::time::Instant;
 
 pub use crate::export_pipeline::{ExportConverter, ExportProfile, ExportSink, MuxConverter, mux_converter, mux_layout};
 
-/// Export progress (ETA/speed is computed by the UI — wall-clock is not ours, inv. 10).
+/// Export progress (ETA/speed is computed by the UI — wall-clock is not ours, inv. 11).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ExportProgress {
     pub audio_frames: u64,
@@ -59,12 +59,24 @@ pub enum ExportLog {
     Skipped { name: String, reason: String },
     /// A source is rendered as its placeholder (the caller's list).
     Placeholder { label: String },
+    /// How the frames reached a device encoder (export-into-surface D11): drawn into its own surfaces on the
+    /// card, uploaded, and why the rest — or all — went by upload.
+    Surface { by_surface: u64, by_upload: u64, why: String },
     /// Consecutive frames were composed without a layer (export-pipeline-determinism D4): the first
     /// and the last frame's time, and the media that gave no picture.
     IncompleteFrames { from: Tick, to: Tick, media: Vec<String> },
     Phase(ExportPhase),
     Finalizing,
     Error(String),
+}
+
+/// The log's line of how the frames reached a device encoder (export-into-surface D11), in English.
+pub fn surface_line(by_surface: u64, by_upload: u64, why: &str) -> String {
+    let total = by_surface + by_upload;
+    match by_upload {
+        0 => format!("handed to the encoder on the card: {by_surface} of {total}"),
+        _ => format!("handed to the encoder on the card: {by_surface} of {total}; by upload: {by_upload} ({why})"),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -78,8 +90,12 @@ pub enum ExportPhase {
 
 #[derive(Debug, Clone, Default)]
 pub struct ExportStats {
+    /// Frames and samples WRITTEN, counted where the sink takes them.
     pub video_frames: u64,
     pub audio_frames: u64,
+    /// What the export announced (the progress totals); 0 — it announced nothing (render_raw_*).
+    pub announced_video: u64,
+    pub announced_audio: u64,
     pub underruns: u64,
     /// Which video encoder was chosen (for the UI); empty for render_raw_*.
     pub encoder: String,
@@ -100,12 +116,77 @@ pub struct ExportStats {
     /// CONTROL, not of the material. Consequence: the number in the preview and the
     /// file's number coincide by construction.
     pub loudness: Option<kt_fx::audio::loudness::Loudness>,
+    /// What the program stage did; `None` — the document has none.
+    pub program: Option<ProgramReport>,
+    /// What the sound says at its times: over the ceiling, a silent channel, an imbalance.
+    pub spans: Vec<kt_fx::audio::findings::SoundSpan>,
     /// Where the export's time went, one line (render-speed D2, `ExportProfile::summary`): the render
     /// window writes it into the telemetry journal. Empty for render_raw_*.
     pub stages: String,
 }
 
-/// Export range: [0, end of the last clip].
+/// What the program stage did to the mix (loudness-norms D9).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ProgramReport {
+    pub gain_db: f64,
+    /// Loudness the limiter took, LU, and its deepest reduction, dB.
+    pub took_lu: f64,
+    pub deepest_db: f64,
+}
+
+/// The report's values that stand outside the project's norm, in English (the render log, kt-cli): one
+/// line each, and the program stage's own line.
+pub fn loudness_lines(
+    l: &kt_fx::audio::loudness::Loudness,
+    t: &kt_model::LoudnessTarget,
+    stage: Option<&ProgramReport>,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    match l.lufs {
+        Some(v) if v > -9.0 || (v - t.target_lufs).abs() > 1.0 => {
+            out.push(format!("loudness: {v:.1} LUFS against the project's {:.1}", t.target_lufs))
+        }
+        None => out.push("loudness: silent".to_string()),
+        _ => {}
+    }
+    if l.dbtp > t.ceiling_dbtp {
+        out.push(format!("true peak: {:.1} dBTP over the project's {:.1}", l.dbtp, t.ceiling_dbtp));
+    }
+    if l.lra > 20.0 {
+        out.push(format!("loudness range: {:.1} LU", l.lra));
+    }
+    match [l.channels[0].lufs, l.channels[1].lufs] {
+        [Some(a), Some(b)] if (a - b).abs() > 3.0 => out.push(format!("channels: L {a:.1}, R {b:.1} LUFS")),
+        [Some(_), None] => out.push("channels: the right one is silent".to_string()),
+        [None, Some(_)] => out.push("channels: the left one is silent".to_string()),
+        _ => {}
+    }
+    if let Some(g) = stage {
+        out.push(format!(
+            "program stage: {:+.1} dB, the limiter took {:.1} LU, deepest {:.1} dB",
+            g.gain_db, g.took_lu, g.deepest_db
+        ));
+    }
+    out
+}
+
+impl ExportStats {
+    /// The pairs that differ: (frames written, announced) and (samples written, announced)
+    /// (render-result-check D2).
+    pub fn short(&self) -> (Option<(u64, u64)>, Option<(u64, u64)>) {
+        let pair = |w: u64, n: u64| (n > 0 && w != n).then_some((w, n));
+        (pair(self.video_frames, self.announced_video), pair(self.audio_frames, self.announced_audio))
+    }
+
+    /// Both pairs in one line, for the journal.
+    pub fn totals(&self) -> String {
+        format!(
+            "frames {}/{}, sound {}/{} samples",
+            self.video_frames, self.announced_video, self.audio_frames, self.announced_audio
+        )
+    }
+}
+
 /// Export video cache budget.
 pub const EXPORT_VIDEO_CACHE_BYTES: usize = 192 * 1024 * 1024;
 
@@ -138,14 +219,17 @@ pub fn render_raw_audio(
     sources: Vec<(MediaId, Box<dyn MediaSource>)>,
     emit: impl FnMut(&[f32]) -> std::io::Result<()>,
 ) -> std::io::Result<ExportStats> {
-    render_raw_audio_range(project, sources, None, &AtomicBool::new(false).into(), |_| {}, emit)
+    render_raw_audio_range(project, sources, None, None, &AtomicBool::new(false).into(), |_| {}, emit)
 }
 
-/// The full variant: range, cancel, progress.
+/// The full variant: range, the program stage, cancel, progress. `program` is the caller's word
+/// (loudness-norms D3): the export gives the document's, a reel's envelope, the measuring jobs and the
+/// golden stream none. The loudness is measured after it.
 pub fn render_raw_audio_range(
     project: &Project,
     sources: Vec<(MediaId, Box<dyn MediaSource>)>,
     range: Option<(Tick, Tick)>,
+    program: Option<kt_fx::audio::program::Params>,
     cancel: &Arc<AtomicBool>,
     mut progress: impl FnMut(u64),
     mut emit: impl FnMut(&[f32]) -> std::io::Result<()>,
@@ -170,8 +254,20 @@ pub fn render_raw_audio_range(
         None => (0, project_range(project).to_audio_frames()),
     };
     let mut meter = kt_fx::audio::loudness::LoudnessMeter::new();
+    let mut finder = kt_fx::audio::findings::Finder::new(project.loudness.ceiling_dbtp);
     let mut chunk = vec![0f32; AUDIO_BURST_FRAMES * AUDIO_CHANNELS];
     let mut head = start_frame;
+    // the stage reads the mix its look-ahead early: primed at the head, as the player's
+    let mut stage = program.map(|p| (kt_fx::audio::program::Stage::new(p), kt_fx::audio::loudness::LoudnessMeter::new(), p));
+    let mut lead = 0i64;
+    if let Some((st, before, _)) = &mut stage {
+        lead = kt_fx::audio::program::LOOKAHEAD as i64;
+        let ahead = &mut chunk[..lead as usize * AUDIO_CHANNELS];
+        stats.underruns += renderer.render_frames_with(&mut fetcher, &mut store, head, ahead).underruns;
+        before.feed(&ahead[..((end_frame - head).clamp(0, lead)) as usize * AUDIO_CHANNELS]);
+        st.prime(ahead);
+    }
+    let mut deepest = 0f64;
     while head < end_frame {
         if cancel.load(Ordering::Acquire) {
             return Err(std::io::Error::other("cancelled"));
@@ -179,14 +275,31 @@ pub fn render_raw_audio_range(
         progress(stats.audio_frames);
         let n = ((end_frame - head) as usize).min(AUDIO_BURST_FRAMES);
         let sub = &mut chunk[..n * AUDIO_CHANNELS];
-        let s = renderer.render_frames_with(&mut fetcher, &mut store, head, sub);
+        let s = renderer.render_frames_with(&mut fetcher, &mut store, head + lead, sub);
         stats.underruns += s.underruns;
+        if let Some((st, before, _)) = &mut stage {
+            before.feed(&sub[..((end_frame - head - lead).clamp(0, n as i64)) as usize * AUDIO_CHANNELS]);
+            st.process(sub);
+            deepest = deepest.max(st.take_deepest_db());
+        }
         meter.feed(sub);
+        finder.feed(sub);
         emit(sub)?;
         stats.audio_frames += n as u64;
         head += n as i64;
     }
-    stats.loudness = Some(meter.finish());
+    let after = meter.finish();
+    stats.program = stage.map(|(_, before, p)| ProgramReport {
+        gain_db: p.gain_db,
+        // what the limiter took: the mix raised by the gain against what came out
+        took_lu: match (before.finish().lufs, after.lufs) {
+            (Some(b), Some(a)) => (b + p.gain_db - a).max(0.0),
+            _ => 0.0,
+        },
+        deepest_db: deepest,
+    });
+    stats.loudness = Some(after);
+    stats.spans = finder.finish();
     Ok(stats)
 }
 
@@ -237,14 +350,44 @@ pub fn render_raw_video_range_with(
     backends: &ExportBackends,
     cancel: &Arc<AtomicBool>,
     progress: impl FnMut(u64),
-    emit: impl FnMut(&[u8]) -> std::io::Result<()>,
+    mut emit: impl FnMut(&[u8]) -> std::io::Result<()>,
 ) -> std::io::Result<ExportStats> {
-    render_raw_video_planes(project, sources, quality, range, backends, cancel, None, None, &|_, _| {}, progress, emit)
+    render_raw_video_planes(project, sources, quality, range, backends, cancel, None, None, None, &|_, _| {}, progress, |f| match f {
+        SerialFrame::Bytes(b) => emit(b),
+        SerialFrame::Surface(_) => unreachable!("no surfaces were given"),
+    })
+}
+
+/// What every offline job does with its cache before it decodes (found-defects 1068): its sources' names
+/// are adopted, as a player's workers do, and the renderer reads them. The front memo of a stream stage is
+/// the process's: without names its entry is a media id and a time, and another project's file, or the one
+/// before a replacement, answers for this one.
+pub fn adopt_sources<'a>(
+    cache: &std::sync::Arc<BurstCache>,
+    video: &mut VideoRenderer,
+    sources: impl IntoIterator<Item = (MediaId, &'a dyn MediaSource)>,
+) {
+    for (m, s) in sources {
+        adopt_source(cache, m, s);
+    }
+    video.set_source_idents(cache.ident_reader());
+}
+
+/// One source's name, as it is opened.
+pub fn adopt_source(cache: &BurstCache, m: MediaId, s: &dyn MediaSource) {
+    cache.adopt(crate::source_id(m), s.identity().unwrap_or_else(kt_cache::SourceIdent::once));
+}
+
+/// A frame of the serial pass.
+enum SerialFrame<'a> {
+    Bytes(&'a [u8]),
+    Surface(crate::surface::Held),
 }
 
 /// The serial video pass with its stage times (export-throughput D6): `profile` only receives
 /// clock readings, the render does not see them. Each frame's RGBA, or with `layout` the encoder's
-/// packed planes made on the composing device (export-host-copy D3), to `emit`.
+/// packed planes made on the composing device (export-host-copy D3), or with `surfaces` the encoder's own
+/// surface it was drawn into (export-into-surface D4), to `emit`.
 #[allow(clippy::too_many_arguments)]
 fn render_raw_video_planes(
     project: &Project,
@@ -255,9 +398,10 @@ fn render_raw_video_planes(
     cancel: &Arc<AtomicBool>,
     profile: Option<&ExportProfile>,
     layout: Option<crate::yuv::YuvLayout>,
+    surfaces: Option<&crate::surface::Run>,
     incomplete: &(dyn Fn(Tick, &[MediaId]) + Sync),
     mut progress: impl FnMut(u64),
-    mut emit: impl FnMut(&[u8]) -> std::io::Result<()>,
+    mut emit: impl FnMut(SerialFrame<'_>) -> std::io::Result<()>,
 ) -> std::io::Result<ExportStats> {
     let gpu = backends.video_gpu.as_ref().ok_or_else(|| std::io::Error::other("no video device"))?;
     // while it runs the preview's memos keep only their bases (memory-ledger D6)
@@ -278,11 +422,12 @@ fn render_raw_video_planes(
     }
     // A cache of a pair of frames: the composite reads from the cache (the same code as the preview),
     // export only fills it with a blocking decode.
-    let cache = BurstCache::new(CacheConfig {
+    let cache = std::sync::Arc::new(BurstCache::new(CacheConfig {
         max_audio_bytes: 1,
         max_video_bytes: EXPORT_VIDEO_CACHE_BYTES,
-    });
+    }));
     let mut video = VideoRenderer::new_with_facts(project, &facts);
+    adopt_sources(&cache, &mut video, src.iter().map(|(m, s)| (*m, s.as_ref())));
     // an export owns its stream memo (datamosh-codec-path, D3): a preview on another thread cannot
     // evict what this export is about to read
     video.set_stream_memo(std::sync::Arc::new(kt_plugin_api::stream::StreamMemo::new(EXPORT_STREAM_MEMO_BYTES)));
@@ -343,7 +488,15 @@ fn render_raw_video_planes(
                 Some(l) => gpu.execute_once_yuv(plan, l, buf),
                 None => gpu.execute_once(plan, buf),
             };
-            let mut complete = once(&plan, &mut frame_buf).map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
+            let drawn = surfaces.zip(layout.as_ref()).and_then(|(run, l)| serial_surface(&**gpu, run, l, &plan, stats.video_frames).transpose());
+            let (drawn, complete) = match drawn.transpose()? {
+                Some((held, target, complete)) => (Some((held, target)), complete),
+                None => {
+                    let c = once(&plan, &mut frame_buf).map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
+                    (None, c)
+                }
+            };
+            let mut complete = complete;
             // an incomplete frame is not written as it came (gpu-leftovers D5, found-defects 522): what
             // it lacks is decoded alone and the frame composed again; only what the input cannot give
             // twice in a row is written without its layer and named below
@@ -360,7 +513,11 @@ fn render_raw_video_planes(
                     }
                 }
                 let plan = video.frame_plan(&cache, t, quality);
-                complete = once(&plan, &mut frame_buf).map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
+                complete = match (&drawn, &layout) {
+                    (Some((_, target)), Some(l)) => crate::surface::draw_again(&**gpu, &plan, l, target),
+                    _ => once(&plan, &mut frame_buf),
+                }
+                .map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
             }
             ExportProfile::add(profile.map(|p| &p.compose_ns), mark);
             if !complete {
@@ -368,12 +525,56 @@ fn render_raw_video_planes(
                 stats.missing_video_layers += absent.len().max(1) as u64;
                 incomplete(t, &absent);
             }
-            emit(&frame_buf)?;
+            emit(match drawn {
+                Some((held, _)) => SerialFrame::Surface(held),
+                None => SerialFrame::Bytes(&frame_buf),
+            })?;
             stats.video_frames += 1;
             t = Tick(t.0 + step);
         }
     }
+    ExportProfile::decoded(profile, src.values());
     Ok(stats)
+}
+
+type Drawn = (crate::surface::Held, crate::surface::Imported, bool);
+
+/// One frame of the serial pass drawn into a surface; `None` — by upload. One surface at a time: the encoder
+/// took every frame before this one, so an empty pool gives nothing to wait for.
+fn serial_surface(
+    gpu: &dyn VideoGpuExec,
+    run: &crate::surface::Run,
+    layout: &crate::yuv::YuvLayout,
+    plan: &crate::video_plan::FramePlan<'_>,
+    i: u64,
+) -> std::io::Result<Option<Drawn>> {
+    let Some(way) = run.way() else { return Ok(None) };
+    let got = way.acquire().and_then(|h| h.map(|h| way.target(gpu, &h).map(|t| (h, t))).transpose());
+    let (held, target) = match got {
+        Ok(Some(d)) => d,
+        Ok(None) => {
+            run.missed();
+            return Ok(None);
+        }
+        Err(why) => {
+            run.stop(i, why);
+            return Ok(None);
+        }
+    };
+    let drawn = gpu.submit_surface(plan, layout, &target).and_then(|ticket| gpu.collect(ticket, &mut Vec::new()));
+    match drawn {
+        Ok(complete) => {
+            run.drew();
+            Ok(Some((held, target, complete)))
+        }
+        Err(e) => match crate::surface::refused(e) {
+            Ok(why) => {
+                run.stop(i, why);
+                Ok(None)
+            }
+            Err(e) => Err(std::io::Error::other(format!("gpu render: {e:?}"))),
+        },
+    }
 }
 
 /// How often an export composes an incomplete frame again before it writes it without its layer
@@ -497,6 +698,10 @@ impl IncompleteRuns {
     }
 }
 
+/// Times a paused export's wait found the pause still on (t2261): once when it paused, once more per
+/// wake that was not its resume — with a timer it was every 40 ms.
+pub static PAUSE_WAITS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// The stream stages' PRE-ROLL before frame `t` (datamosh-codec-path, D6): while the frame names
 /// source frames the cache lacks (a range starting inside a mosh, an evicted memo entry), decode the
 /// EARLIEST of them in a batch bounded by half the cache's video budget and advance the codecs over
@@ -504,10 +709,6 @@ impl IncompleteRuns {
 /// ends it too. Every offline path with its own sources runs it before a composite — the export,
 /// and the reel strip and project poster (decode-request-storm: they read the whole history into a
 /// 16–64 MB cache at once, which dropped its front before the composite read it).
-/// Times a paused export's wait found the pause still on (t2261): once when it paused, once more per
-/// wake that was not its resume — with a timer it was every 40 ms.
-pub static PAUSE_WAITS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
 pub fn stream_preroll(
     video: &VideoRenderer,
     cache: &BurstCache,
@@ -554,8 +755,6 @@ pub enum ExportError {
     // the message alone: a person reads it in the render window, and "io" names a Rust type
     #[error("{0}")]
     Io(#[from] std::io::Error),
-    #[error("ffmpeg exited with {0}")]
-    FfmpegFailed(std::process::ExitStatus),
     #[error("audio thread panicked")]
     AudioThread,
     #[error("export cancelled")]
@@ -564,8 +763,6 @@ pub enum ExportError {
     NoDevice(String),
 }
 
-/// Full export: range (region), cancel (kill ffmpeg + deletion of the
-/// partial file), progress callback (called from both threads).
 /// Export settings (item 5): codec choice, quality, bitrate, resolution.
 #[derive(Debug, Clone)]
 pub struct ExportOptions {
@@ -591,7 +788,8 @@ pub struct ExportOptions {
     pub encoder_threads: Option<u32>,
     /// The machine is short of memory: half the frame cache, four encoder threads (gpu-render-hardening, D1).
     pub tight: bool,
-    /// Collects the busy time of every stage (`kt-cli export --time`).
+    /// Collects the busy time of every stage for the caller (`kt-cli export --time` prints it); with
+    /// `None` the export keeps its own, and every export writes it into the trace when it ends.
     pub profile: Option<Arc<ExportProfile>>,
     /// Container, codec, rate mode, GOP, depth, colour, audio codec, metadata (render-settings D1).
     pub format: kt_media::muxer::OutputFormat,
@@ -701,7 +899,7 @@ pub fn export_mp4_with_backends(
     // so its hardware encoders are available. An external ffmpeg binary
     // and mkfifo are no longer needed (invariant 9 strengthened: not only without
     // temporary files, but also without external processes).
-    let muxer = kt_media::muxer::Muxer::open(&kt_media::muxer::MuxConfig {
+    let config = kt_media::muxer::MuxConfig {
         path: out_path.to_string(),
         width: quality.width,
         height: quality.height,
@@ -713,7 +911,11 @@ pub fn export_mp4_with_backends(
         force_encoder: opts.force_encoder.clone(),
         threads: opts.encoder_threads.unwrap_or(if opts.serial { 1 } else if opts.tight { 4 } else { 0 }),
         format: opts.format.clone(),
-    });
+    };
+    // where the composing device is the encoder's card, frames are drawn into its surfaces
+    // (export-into-surface D5); each export asks again, its driver first in a throwaway process
+    let devices: Vec<&Arc<dyn VideoGpuExec>> = backends.video_gpu.iter().chain(&backends.video_gpu_more).collect();
+    let (muxer, way) = crate::surface::open(&devices, crate::surface::Ask::Again, || kt_media::muxer::Muxer::open(&config));
     let events = Arc::new(events);
     let mut muxer = match muxer {
         Ok(m) => m,
@@ -788,6 +990,10 @@ pub fn export_mp4_with_backends(
             events(ExportEvent::Log(run.into_log(project)));
         }
     };
+    let (surfaces, no_way) = match way {
+        Ok(way) => (Some(crate::surface::Run::new(way)), None),
+        Err(why) => (None, Some(why).filter(|w| !w.is_empty())),
+    };
     // a stream stage no longer keeps the serial export (stream-round-trips D6, found-defects 490): the
     // pipeline pre-rolls on its decode thread and walks the history in frame order on its compose thread
     let serial = opts.serial;
@@ -807,6 +1013,7 @@ pub fn export_mp4_with_backends(
                 cancel,
                 profile,
                 Some(layout),
+                surfaces.as_ref(),
                 &incomplete,
                 |done| {
                     wait_paused();
@@ -815,13 +1022,18 @@ pub fn export_mp4_with_backends(
                         report(ExportPhase::Video);
                     }
                 },
-                |planes| {
+                |frame| {
                     let mark = Instant::now();
-                    vf.fill_packed(planes).map_err(std::io::Error::other)?;
-                    ExportProfile::add(profile.map(|p| &p.convert_ns), mark);
+                    if let SerialFrame::Bytes(planes) = &frame {
+                        vf.fill_packed(planes).map_err(std::io::Error::other)?;
+                        ExportProfile::add(profile.map(|p| &p.convert_ns), mark);
+                    }
                     let mark = Instant::now();
                     let up = muxer.surface_upload_ns();
-                    muxer.write_video_frame(&vf).map_err(std::io::Error::other)?;
+                    match frame {
+                        SerialFrame::Bytes(_) => muxer.write_video_frame(&vf).map_err(std::io::Error::other)?,
+                        SerialFrame::Surface(s) => ExportSink::write_surface(&mut muxer, s)?,
+                    }
                     ExportProfile::encode_apart(profile, mark, muxer.surface_upload_ns() - up);
                     store_bytes(&muxer);
                     Ok(())
@@ -842,6 +1054,7 @@ pub fn export_mp4_with_backends(
                 project,
                 audio_sources,
                 range,
+                crate::program::params(project),
                 cancel,
                 |done| {
                     wait_paused();
@@ -901,6 +1114,7 @@ pub fn export_mp4_with_backends(
             profile,
             budget: EXPORT_VIDEO_CACHE_BYTES / if opts.tight { 2 } else { 1 },
             incomplete: &incomplete,
+            surfaces: surfaces.as_ref(),
         };
         crate::export_pipeline::run(
             project,
@@ -916,6 +1130,14 @@ pub fn export_mp4_with_backends(
         .map_err(|e| cleanup_on_err(e.into()))?
     };
     v_done.store(vstats.video_frames, Ordering::Relaxed);
+    let by_way = surfaces.as_ref().map(|r| r.summary()).or_else(|| no_way.map(|why| (0, why)));
+    if let Some((by_surface, why)) = by_way {
+        let by_upload = vstats.video_frames.saturating_sub(by_surface);
+        *own_profile.surfaces.lock().unwrap() = Some((by_surface, by_upload, why.clone()));
+        events(ExportEvent::Log(ExportLog::Surface { by_surface, by_upload, why }));
+    }
+    // the imports go before the encoder's frames
+    drop(surfaces);
     if let Some(run) = incomplete_runs.finish() {
         events(ExportEvent::Log(run.into_log(project)));
     }
@@ -941,12 +1163,16 @@ pub fn export_mp4_with_backends(
     Ok(ExportStats {
         video_frames: vstats.video_frames,
         audio_frames: astats.audio_frames,
+        announced_video: total_video,
+        announced_audio: total_audio,
         underruns: astats.underruns,
         missing_video_layers: vstats.missing_video_layers,
         encoder,
         // the loudness is computed on the audio pass — with the same meter, the same
         // buffer and without the master gain (item 371)
         loudness: astats.loudness,
+        program: astats.program,
+        spans: astats.spans,
         stages: own_profile.summary(vstats.video_frames, timeline_ns, (quality.width, quality.height)),
     })
 }
@@ -1003,6 +1229,7 @@ pub fn render_pipelined_budget<S: ExportSink>(
         profile,
         budget,
         incomplete: &|_, _| {},
+        surfaces: None,
     };
     let (v, a) = crate::export_pipeline::run(
         project,
@@ -1019,8 +1246,12 @@ pub fn render_pipelined_budget<S: ExportSink>(
         video_frames: v.video_frames,
         missing_video_layers: v.missing_video_layers,
         audio_frames: a.audio_frames,
+        announced_video: v.announced_video,
+        announced_audio: a.announced_audio,
         underruns: a.underruns,
         loudness: a.loudness,
+        program: a.program,
+        spans: a.spans,
         encoder: String::new(),
         stages: String::new(),
     })
@@ -1072,7 +1303,7 @@ mod tests {
             let total = video_frames_in(30, r0, r1);
             let mut emitted = 0u64;
             let mut max_progress = 0u64;
-            let info = GpuBackendInfo { name: String::new(), backend: String::new(), software: true };
+            let info = GpuBackendInfo { name: String::new(), backend: String::new(), software: true, driver: String::new() };
             let backends = ExportBackends { video_gpu: Some(Arc::new(Blank(info))), ..Default::default() };
             let stats = render_raw_video_range_with(
                 &p,

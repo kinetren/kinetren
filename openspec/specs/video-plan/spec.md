@@ -842,6 +842,11 @@ dropped the history — a kept frame planned short and shown as "Loading".
 - **THEN** the re-insert has the serial it had, the overwrite and the insert after the invalidation have new ones
 - **TEST** t2152 (`src/libs/kt-cache/src/lib.rs`)
 
+#### Scenario: A serial is forgotten by its last eviction
+- **WHEN** an entry is evicted, decoded again and evicted again, and the cache turns over until the first eviction's place in the bounded memory is past and the second's is not; then until both are; then three entries go in and out many times
+- **THEN** decoded again the first time it has the serial it had, the second time a new one; what is remembered and its queue stay bounded
+- **TEST** t4162 (`src/libs/kt-cache/src/lib.rs`)
+
 #### Scenario: A short loop under a heavy chain plays from what is kept
 - **PATH** open our showcase with the owner's chain (Camera ISP → Datamosh gop 66, 720 lines, search 64 → VHS Tape) on the longest footage event and a 0.7 s loop over it → the paused frame is shown → press Space → the first laps compose, then the strips over the loop turn bright → no frame is composed, no burst runs the effects, nothing is decoded → press Space → the paused frame inside the loop is there, no "Loading"
 - **TEST** t2153 live scenario `src/scripts/live/heavy_loop.py`
@@ -1457,6 +1462,11 @@ scan per frame.
 - **THEN** the complete ones stay and no incomplete one is kept
 - **TEST** t2513 (`src/libs/kt-gpu/src/pool.rs`)
 
+#### Scenario: The window's engine on a card fills no readback memo
+- **WHEN** the decision is asked for the window's engine on a card and on a CPU device, an offline engine on either, and an engine keeping its bytes-path composites on the device
+- **THEN** only the window's engine on a card and the engine keeping its composites fill none: the present memo holds the same moments there (cache-audit cut 4); the strips, posters, cells and the slow route keep theirs
+- **TEST** t3607 (`src/libs/kt-gpu/src/engine.rs`)
+
 ### Requirement: The look-ahead walks only what a stage on screen reaches
 The far look-ahead of a stream history SHALL walk nothing while no stream stage is on screen, and no
 look-ahead walk SHALL take more than `STREAM_WALK_SECS` of frames. The walk of the frame ON SCREEN SHALL
@@ -1660,10 +1670,16 @@ filled from lap 15.
 ### Requirement: Slow moments are prerendered at rest as hardware-encoded video and played from it
 The preview SHALL keep complete composites of slow moments on disk under a DURABLE key: the plan key's
 inputs (every field the executor's plan key hashes) with each frame's per-process content serial replaced
-by what determines the frame across processes — a file's path, size and modification time, a generator's
-values (`src_rev`), a stream stage's own key plus the identities of the project's files — salted by the
-format, the program build and the device, so the same plan gives the same key in another process and an
-edit, a replaced file, another build or another device gives another. The key SHALL NOT depend on the
+by what determines the frame across processes — the identity of its source (a file's name, size and modification
+time as it was opened, a generator's values; capability `media-index`, change `durable-moment-key`), a stream stage's
+own key, which mixes the identities of the sources it reads; a moment with a source whose identity does not outlive the process is neither written nor read — salted by the
+store's format and the device class (the folder `results/v<FORMAT>/<device class>/`), and keyed further by
+the decoder's major, the version of the decode's own conversion, the versions of the kernels that ran (each plugin's version — the hash of its
+crate's source, made at build time — and its WGSL text's hash) and `COMPOSITE_PATH_VERSION` (the hash of the
+composite code outside the kernels, the files of `kt-engine/composite-path.txt` without comments), not by the
+whole build. A procedural source SHALL bring the generators' versions, a stream stage the stream kernels'. So the same plan gives the same key in
+another process and in a release that did not change those kernels, while an edit, a replaced file, a
+changed kernel or another device class gives another. The key SHALL NOT depend on the
 codec, the encoder or the container: it names the picture, and a later reader (the cached final render,
 F-EXP-003) can match it. The pictures SHALL be stored as video segments — runs of consecutive moments, every
 frame a keyframe — written in-process by the machine's HARDWARE video encoder (the export's encoder cascade
@@ -1671,9 +1687,10 @@ with its real open check; H.264 at a high quality) and read back by our libav de
 manifest SHALL name the codec, the encoder, the frame size and rate and the durable key of every frame. No
 processor encoder SHALL be used unless the host forces one by name (`KT_RENDER_CACHE_ENCODER`: tests and the
 live check on a machine without a hardware encoder); where no hardware encoder opens the store writes
-nothing and the Diagnostics window and the trace say why. The total SHALL be bounded (2 GiB unless
-`KT_RENDER_CACHE_MB`), evicted a segment at a time, least recently used; the folders of other builds SHALL
-be removed when the store opens. A restored picture is the composite within the codec's tolerance.
+nothing and the Diagnostics window and the trace say why. The store SHALL be the `frames/` kind of the persistent cache in the project's cache folder (`results/`; capability `media-index`, "The project's
+caches live in a folder beside it"), written in that folder's cycle (capability `media-index`: the least recently used dropped first when the
+folder cannot take more; `KT_RENDER_CACHE_MB` caps it alone for tests), a segment at a time, the lowest value per byte first; an entry
+whose salt no longer matches SHALL be a miss and be removed when met, with no sweep when the store opens. A restored picture is the composite within the codec's tolerance.
 
 Before composing a moment the display's executor does not hold — the render-ahead producer before it asks
 whether the moment is decoded, the compose thread before it composes — the preview SHALL look the moment up
@@ -1692,11 +1709,14 @@ exception to "the program at rest costs nothing"; a heavy loop was composed agai
 whenever the display's memo lost it. kkt-26.11.18b U4 — the storage: not raw, not a processor codec ("слабо
 я верю что ffv1 аппаратно ускорен"), a normal video codec on the hardware ("сделай ты сжатие видео
 нормальное"); lossy accepted, the export never reads it. U5 — the key is reused later by the cached final
-render.
+render. kkt-26.11.20b B1 — it is the frames kind of the persistent cache, salted by the kernels that ran
+rather than the build (agreed with change `persistent-cache`), so a release keeps what it did not change.
+kkt-26.11.20 A14 — the store moves beside the project ("вот с тем же превью кэшем"),
+so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: The store keeps segments within its cap
-- **WHEN** segments of two frames are written to a store with a small cap, two of them read, another build's folder exists at open, a segment's video is truncated, and a codec opens no encoder
-- **THEN** each frame reads back as written, the manifest names the codec, the encoder, the size, the rate and the keys and is its own text, the least recently used segment goes first, the other build's folder is gone, the truncated segment is a miss and removed, the prerender evicts nothing this process used, and the codec with no encoder refuses the segment
+- **WHEN** segments of two frames are written to a store with a small cap, two of them read, an entry of another salt is asked, a segment's video is truncated, and a codec opens no encoder
+- **THEN** each frame reads back as written, the manifest names the codec, the encoder, the size, the rate and the keys and is its own text, the least recently used segment goes first, the entry of another salt is a miss and is removed while nothing else is touched, the truncated segment is a miss and removed, the prerender evicts nothing this process used, and the codec with no encoder refuses the segment
 - **TEST** t2980 (`src/libs/kt-engine/src/render_cache.rs`)
 
 #### Scenario: A segment is written by the hardware encoder or refused
@@ -1704,14 +1724,19 @@ render.
 - **THEN** the default opens a hardware encoder or refuses naming why, leaving no file; the forced segment names its encoder and every frame reads back alone within the codec's tolerance
 - **TEST** t2986 (`src/libs/kt-media/tests/segment.rs`)
 
+#### Scenario: A segment reads back its own frames at every rate
+- **WHEN** two hundred flat pictures, each far from its neighbours, are written as a segment at 24, 25, 30, 48, 50 and 60 frames a second, and the first, the hundredth and the last of them are read out of order
+- **THEN** each read is the picture of that number, and the file names its own rate to any other reader
+- **TEST** t3615 (`src/libs/kt-media/tests/segment.rs`)
+
 #### Scenario: A segment is read by the hardware decoder, the processor only without one
 - **WHEN** a segment is read on this machine (no render node here), and in a child process on the fake VA driver of `fixtures/fake_va` (its encoder writes I_PCM macroblocks, its VLD entry point reads them back) a segment its encoder wrote is read out of order and twice
 - **THEN** on this machine the reader names the processor and why (no VAAPI device) and reads every frame as the processor's decoder does; on the fake device every decoder of the file decodes on it (`vaapi <node>`, also the ones a later read adds), each frame is within the RGB → 4:2:0 → RGB round trip of the frame written (mean ≤ 3) and within swscale's rounding of NV12 against yuv420p of the processor's decode (mean ≤ 2), and the driver counts at least the pictures read; the disk tier's reader records which decoder reads (`render_cache` aux `READER`). Windows asks D3D11VA the same way (found-defects 775)
 - **TEST** t3129 (`src/libs/kt-media/tests/segment.rs`)
 
 #### Scenario: The durable key survives a process and follows what the picture is made of
-- **WHEN** a moment's durable key is computed by two renderers over two frames caches (different serials), with its frames decoded and not; then after an edit of an effect parameter, a file's modification time, a generator's value, the quality and the build salt
-- **THEN** the first keys are equal; each change gives another key
+- **WHEN** a moment's durable key is computed by two renderers over two frames caches (different serials), with its frames decoded and not; then after an edit of an effect parameter, a file's modification time, a generator's value, the quality, a kernel's version or WGSL text, the decoder's major, `COMPOSITE_PATH_VERSION` and the device class; and after a change of the program build that touches none of them
+- **THEN** the first keys are equal; each named change gives another key, and the build change alone keeps it
 - **TEST** t2981 (`src/libs/kt-engine/tests/render_cache.rs`)
 
 #### Scenario: A prerendered moment plays from disk after a restart
@@ -1745,11 +1770,27 @@ render.
 - **THEN** after the scan at rest the bars draw the loop as playing without work, with no device work and no decode; after the edit they do not
 - **TEST** t2985 (`src/libs/kt-engine/tests/render_cache.rs`)
 
+#### Scenario: A late read does not dim the moment
+- **PATH** play a prepared range on a disk that stands → on the pause change the opacity of an event elsewhere → the bars over the range are bright again → the disk answers → they stay bright
+- **WHEN** the disk answers a displayed frame after an edit elsewhere, the new state's moments looked up in between
+- **THEN** the moments stay bright: the answer is kept under its key and writes nothing over the newer state
+- **TEST** t3614 (`src/libs/kt-engine/tests/render_cache.rs`)
+
 #### Scenario: The editor prerenders a slow loop by itself and plays it from disk after a restart
 - **PATH** open the heavy project with a one-second loop → Play: the loop plays slowly → Pause and leave the mouse: the program writes the loop's moments to its render cache, then rests → close and open the project again, Play → the loop plays from the disk from its first lap
 - **WHEN** the editor plays a loop under Slowed, VHS Tape and Camera ISP on a software rasterizer, pauses with no input, and is started again on the same project (the encoder forced to the export's software H.264: the virtual screen has no hardware encoder)
 - **THEN** segments appear in the render cache at rest and the program then rests; the first run's trace records heavy prerendered moments and the encoder; the restart's trace counts moments restored from disk in its first lap
 - **TEST** t2988 (`src/scripts/live/render_cache.py`)
+
+#### Scenario: The store lives in the project's folder
+- **WHEN** two projects in two folders prerender a loop each, the second folder's cap smaller than its loop, and the first start of the build finds a former `<data>/render-cache`
+- **THEN** each project's segments lie in its own `kinetren-cache/`, the second folder's oldest segments are replaced as its loop is written (a segment holds at most an eighth of the room; one that finds none is taken again in shorter ones) while the first folder is untouched and the bars draw no dropped moment, and the former folder is gone
+- **TEST** t3833, t3834 (`src/libs/kt-engine/tests/render_cache.rs`)
+
+#### Scenario: The composite path's version follows its code
+- **WHEN** the guard hashes the composite code outside the kernels (the fusion, `plan_chain`, the core passes and shaders, the conversions, the titles and the core's generators) as `composite-path.txt` names it
+- **THEN** the hash equals `COMPOSITE_PATH_VERSION`, every named file is there, every shader of the core crates is among them, and the executor, the planner and the conversions are
+- **TEST** t3808 (`src/libs/kt-engine/tests/render_cache.rs`)
 
 ### Requirement: An offline job takes the moment the preview already holds
 A background job that wants a picture of a moment of the current project version — the project's poster
@@ -1765,3 +1806,319 @@ a software device, for the moment the preview had just shown (poster-from-kept D
 - **WHEN** the preview has presented a moment over a cut mosh, the stream memo and the decoded frames are dropped, and the reader is run for that moment and for one never composed
 - **THEN** the first gives the picture at the preview's size with no stream run, walk or decode request; the second gives nothing
 - **TEST** t2978 (`src/libs/kt-engine/tests/decode_storm.rs`)
+
+### Requirement: A moment's key does not depend on what is decoded now
+The key a finished frame is kept under SHALL be one function of the plan (`kt_engine::moment_key`), used by the
+display's memo, the render-ahead producer, the kept-moment recheck and the disk prerender. It SHALL name a layer's
+frame by the source, the source's identity (capability `media-index`, "A cached source carries the identity of what it
+decodes"), the frame's index and the decode size; a stream stage by its kernel's key, which SHALL mix the
+identities of the sources it reads; a reel and a track stage by their whole sub-plan. It SHALL NOT contain a content
+serial, the presence or the size of a decoded frame where the identity is known, so a moment has one key before its
+frames are decoded, while they are held, after they are evicted and after they are decoded again. Where the cache
+knows no identity (a private cache of an export, a thumbnail, a strip) the content serial SHALL name the frame as
+before. The identity SHALL be taken from the cache together with the frame, never from the renderer: a picture
+made of frames of old values or of an old file is never kept under the new ones' key. A picture with a frame whose
+identity does not outlive the process SHALL NOT be written to or read from disk. The memory's key MAY add what only this
+process knows (the run forms' revision).
+Why: kkt-26.11.22 D2, D7 and found-defects 965 — the memo's key held the serial of each decoded frame, 0 for one not
+decoded, so a kept composite was found only while its sources were decoded too; leaving them out of the cache turned
+21 frames a second into 2. Found-defects 1061–1063.
+
+#### Scenario: One key before, during and after the decode
+- **WHEN** a moment of a demo with a file, a generator, a blended pair, a reel and a Datamosh event is keyed by the probe plan over an empty cache, with its frames decoded, after other frames evicted them, and decoded again; then its file is adopted under another identity
+- **THEN** the first four keys are equal and equal the full plan's, the display's memo answers "held" to each once the moment was presented, and the last key differs; two private caches with no identity, the same media id and different frames still give two keys
+- **TEST** t4108 (`src/libs/kt-engine/tests/moment_key.rs`)
+
+#### Scenario: An old picture is never kept under new values
+- **WHEN** a title's text is edited while its worker is held before the retune, the new renderer's moment is composed from the old frame and kept, and then the worker applies the retune and decodes
+- **THEN** the first composite is not answered for the new moment's key: the new frame is composed and shown, and an undo to the old text shows the kept one with nothing composed
+- **TEST** t4109 (`src/libs/kt-engine/tests/moment_key.rs`)
+
+#### Scenario: Memory and disk name a moment alike
+- **WHEN** a moment with durable sources and one with a placeholder's frame are prerendered, the first is restored into an empty memo by a new player over the same store, and the file is then replaced by another under the same media id
+- **THEN** the restored picture is held under the moment's own present key; the placeholder's moment was neither written nor asked of the store; after the replacement the old picture is not shown
+- **TEST** t4115 (`src/libs/kt-engine/tests/render_cache.rs`)
+
+#### Scenario: A relinked file starts a new history
+- **WHEN** a Datamosh moment is composed, its event's media is replaced by another file under the same media id with the same timing, and the moment is composed again, also through a slot in front of the stage and through a second input
+- **THEN** each time the stage reads the new file, its compiled schedule included (the renderer is not rebuilt): the picture equals a fresh renderer's over a fresh memo
+- **TEST** t4116 (`src/libs/kt-engine/tests/moment_key.rs`)
+
+#### Scenario: A render never shows another render's file
+- **WHEN** two projects whose media has the same id are rendered one after the other in one process, a Datamosh with a slot in front of it in both, on the serial and the pipelined path
+- **THEN** every frame of the second is what it is alone; every offline job with a frame cache of its own (exports, reel strips, posters, effect cells, the command line's measures) adopts its sources' names before it decodes
+- **TEST** t4138 (`src/libs/kt-engine/tests/moment_key.rs`)
+- **TEST** t3613 (`src/apps/kt-cli/tests/dist_guard.rs`)
+
+### Requirement: The persistent cache keeps the final preview frame only
+The persistent cache SHALL keep on disk two kinds of entry only: whole composites of moments as the preview shows
+them (frames) and copies of heavy sources. It SHALL NOT write the picture of a layer, a node, a stream stage, a track
+stage or a reel instance's output at any point inside a plan. A frame SHALL be keyed by the whole plan of its moment
+(the durable key of the prerender, with the quality and the decode step), so an edit SHALL invalidate exactly the
+moments whose plan it changes and keep every other held moment. Frames SHALL be written at the quality the preview
+plays; a frame SHALL be read only at its own quality.
+Why: the owner, kkt-26.11.22 D1 — "делай кеш имменно финального превью а не на каком-то конкретном этапе цепочки fx";
+A10 — "как играем в превью так и храним".
+
+#### Scenario: Only frames and copies lie in the store
+- **WHEN** a project with a heavy Datamosh event, a heavy track stage and a reel instance is played and prerendered at rest until nothing is left to write, and the cache folder is scanned
+- **THEN** every entry under `results/…/` written by the persistent cache is a frame segment whose manifest keys name whole moments, every other entry it wrote is a source copy under `media/<id>/`, and no `layers/` folder or stage entry exists
+- **TEST** t3451 (`src/libs/kt-engine/tests/persistent_cache.rs`)
+
+#### Scenario: An edit re-renders only the moments it touches
+- **WHEN** a range 0–30 s holding a heavy event at 20–30 s and a title at 10–12 s is prerendered, the title is moved to 11–13 s, then the preview quality is raised from 1/2 to 1/1
+- **THEN** after the move the frames of 10–13 s are misses and 0–10 s and 20–30 s are read from the store with no decode and no chain run; after the quality change no 1/2 frame is read at 1/1, the prerender writes 1/1 frames of the heavy moments at rest, and the 1/2 frames remain until the value order drops them
+- **TEST** t3452 (`src/libs/kt-engine/tests/persistent_cache.rs`)
+
+#### Scenario: A moment is judged heavy at the quality it is written at
+- **WHEN** a moment is measured at 640×360 below the heavy threshold, and the same moment at 1920×1080 above it, then the preview quality is raised to 1920×1080 and the player rests
+- **THEN** the prerender writes that moment at 1920×1080; a moment measured only at 640×360 is judged by that time scaled by pixels, and its own 1920×1080 time replaces the estimate once composed
+- **TEST** t4106 (`src/libs/kt-engine/tests/persistent_cache.rs`)
+
+### Requirement: Frames and source copies share one budget and one value order
+Frames and source copies SHALL live in one store in the project's cache folder under one byte budget, evicted lowest
+value per byte first (measured cost saved per read, times reads, over bytes), least recently used as the tie-break; a
+frame this process used in the last minute SHALL not be evicted.
+Why: one store, not several (the owner's B1 with B2's folder); invariant 4.
+
+#### Scenario: A cheap copy goes before an expensive frame
+- **WHEN** the store is full with a frame segment saving 40 ms per read and a source copy saving 3 ms per read of the same size, and a new entry arrives
+- **THEN** the copy is evicted first; a frame read in the last minute is never evicted
+- **TEST** t3453 (`src/libs/kt-engine/tests/persistent_cache.rs`)
+
+### Requirement: The bytes path shows a kept or stored moment as the display path does
+A preview composed to bytes (a GL preview off the window's device, kt-cli `preview`, the harness) SHALL find
+a kept moment by the probe plan's key, with no stream stage, decode or look-ahead, and read the kept
+composite back; a moment the disk tier holds SHALL be restored once into the executor's kept memo under the
+same restored key the display path uses, and later laps SHALL read it from the memo, not from the store.
+Why: found-defects 774 — the bytes path read and decoded a disk moment on every lap (250 restores over ten
+laps, ~4 ms of a core each at 640×360), and found an ordinary kept moment only by its full plan, after the
+stream stage's history (disk-bytes-once D1–D3).
+
+#### Scenario: A disk moment is restored once on the bytes path
+- **WHEN** a moment the disk tier holds is composed to bytes ten times over a loop
+- **THEN** the store is read once, the nine later composes are memo reads, and every output equals the stored picture
+- **TEST** t3356 (`src/libs/kt-engine/tests/render_cache_bytes.rs`)
+
+#### Scenario: A kept moment on the bytes path needs no history
+- **WHEN** a Datamosh moment kept by the bytes path's executor is composed again after its stream memo is cleared
+- **THEN** it is shown from the kept memo, and the stream's walk counter and the decode requests do not move
+- **TEST** t3357 (`src/libs/kt-engine/tests/decode_storm.rs`)
+
+#### Scenario: The live GL run restores each moment once
+- **WHEN** the live `render_cache` scenario (the stand's preview is GL: the bytes path) restarts and plays its one-second loop eight laps
+- **THEN** the restores its trace counts are at most the moments written, not eight times them
+- **TEST** t3358 (live `render_cache`, `src/scripts/live/render_cache.py`)
+
+### Requirement: The disk prerender's writer converts on the device
+The disk prerender SHALL hand its segment writer the encoder's planes made by the export's conversion pass
+on the composing device (the CPU reference where there is no pass), not RGBA converted by the processor.
+The durable key SHALL not change.
+Why: export-host-copy D4 — the prerender runs at rest, where every core counts (owner: "the program at rest
+costs nothing"); it read back RGBA and converted it by swscale per moment.
+
+#### Scenario: A segment is written from planes
+- **WHEN** the prerender writes three moments to a segment through the test codec
+- **THEN** the writer receives planes of the encoder's layout, no processor conversion runs, each moment reads back within the codec's tolerance, and the keys are those of before
+- **TEST** t3317 (`src/libs/kt-engine/tests/render_cache.rs`)
+
+### Requirement: A picture made on the composing device is composed where it lies
+The trace SHALL record every stream-stage or compute-generator frame read back to be composed: its bytes,
+the processor time of its conversion and the bytes uploaded again. `kt-cli trace … loop` SHALL sum them
+per lap.
+
+A stream stage whose picture the compute host keeps on its device, at the layer's decode size, SHALL hand
+the plan that buffer (a held layer input, `LayerInput::Held`), not bytes. An executor on that device SHALL
+convert it into the layer's picture with one pass in the processor conversion's integer arithmetic
+(`kt_plugin_api::stream::planes_to_rgba`), so the composite is byte-equal to the bytes path. Any other
+executor SHALL read the planes back through the compute host and convert them on the processor. The held form SHALL
+NOT change any key, the plan's completeness or the coverage.
+
+Why: found-defects 663 — every shown Datamosh frame was read back as planes, converted on the processor
+and uploaded again, between two devices of the same chip (stream-picture-stays D1, D3).
+
+#### Scenario: The crossing is in the trace
+- **WHEN** mosh frames are composed on two devices, a held picture is read back by an executor on another device, and the trace of a looped run with crossings and held history is read
+- **THEN** each frame composed leaves a `stream_cross` record (bytes back, RGBA handed up, the conversion's span; the kernel's or the executor's), a project with no stream stage none; `trace loop` names per lap the frames crossed, their megabytes and processor time, and the history's device megabytes (`stream_held`, a record at every megabyte moved)
+- **TEST** t3812 (`src/libs/kt-engine/tests/stream_stage.rs`), t3813 (`src/apps/kt-cli/src/trace_query/tests.rs`), t3816, t3823
+
+#### Scenario: A held layer composes as the bytes did
+- **WHEN** a Datamosh frame inside the mosh is planned, then composed by an engine on the compute host's device and by one on another device
+- **THEN** the layer's input is held; the first converts it on the device and reads nothing back, the second reads it back; the two composites are equal byte for byte and differ from the unmoshed frame
+- **TEST** t3814 (`src/libs/kt-engine/tests/stream_stage.rs`)
+
+#### Scenario: The planes are converted as the processor converts them
+- **WHEN** planes of every byte value, padded 16×16 to 80×48, cropped to even and odd widths and heights down to 1×1, are composed held on the shared device and as the processor's conversion
+- **THEN** the composites are equal, converted on the device with nothing read back
+- **TEST** t3815 (`src/libs/kt-gpu/tests/stream_held.rs`)
+
+#### Scenario: The frames walked ahead stay on the device
+- **WHEN** the host holds pictures, the prefetch's walk advances a run of ten mosh frames, and every frame of the run is composed on the host's device
+- **THEN** neither the walk nor the composites read a picture back, and a frame of the run is the bytes an engine on another device reads back
+- **TEST** t3823 (`src/libs/kt-engine/tests/stream_stage.rs`)
+
+#### Scenario: Another device reads back
+- **WHEN** the composing executor is not on the compute host's device
+- **THEN** it reads the planes back through the compute host, and the composite is the bytes path's
+- **TEST** t3816 (`src/libs/kt-gpu/tests/stream_held.rs`)
+
+### Requirement: One device per adapter where the window can compute
+Where the window's backend has compute (Vulkan, DX12, Metal) and its adapter is the compute host's, the
+window's device (eframe's, asking the pass timer's features, which are the compute host's) SHALL be the
+process's one context, and the compute host SHALL open over that same device and queue before anything else
+opens it; the preview's engine is built on the same context. On GL, or with the two on different adapters, the compute host SHALL stay a
+device of its own, and the machine facts in the trace SHALL say which and why. A device loss SHALL poison
+the preview and the compute host together; the interface's save and the close path's durability SHALL NOT
+need the device.
+
+Why: the codec and the window ran on two devices of one chip, and the picture crossed between them (found-
+defects 663); the compute-backends decision keeps one API, wgpu, so one device per adapter is the way to
+share (stream-picture-stays D2).
+
+#### Scenario: The compute host over an existing device
+- **WHEN** a window's device is shared and the compute host opens, and an engine on it leaves a frame on the device
+- **THEN** the host's device is the window's (the same `Arc`), and a compute job reads the held frame as it lies — the bytes `execute_once` reads back
+- **TEST** t3817 (`src/libs/kt-gpu/tests/compute_shared.rs`)
+
+#### Scenario: The setup picks one device or two
+- **WHEN** the decision is asked for a Vulkan window on the adapter the host picks, a GL window, a hybrid pair whose window is on the integrated chip, no adapter for the host, and a lone integrated chip
+- **THEN** the first and the last share, the others do not, each with its reason (the trace's `gpu.compute.shares_display`, the run journal's GPU line); the host's pick skips WARP and GL and prefers a card
+- **TEST** t3818 (`src/libs/kt-gpu/tests/compute_shared.rs`)
+
+#### Scenario: A lost shared device poisons both, and the work is saved
+- **PATH** a project with Datamosh plays → the device is lost: the preview says it has no picture and a notice rings once → Space stops → Ctrl+S: the title loses its asterisk
+- **WHEN** the shared device is lost during a walk
+- **THEN** the preview says it has no picture, the compute host refuses new jobs, and Ctrl+S writes the project
+- **TEST** t3819 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: One device crosses nothing over a loop
+- **WHEN** `kt-cli preview --one-device` plays a Datamosh loop on two fixture videos, and the same loop runs on two devices
+- **THEN** on two devices every mosh frame rendered is a `stream_cross` record, on one device (the run says it shares) none is — a relation, not a count: how many frames a loop renders is the machine's (byte equality of the paths is t3814's and t3820's)
+- **TEST** t3821 (`src/apps/kt-cli/tests/cli.rs`)
+
+#### Scenario: A paused Datamosh loop costs nothing on one device
+- **PATH** the heavy showcase with a Datamosh loop → Space plays a lap → Space stops → the mouse rests, then moves over the preview → nothing redraws or walks by itself
+- **WHEN** a paused Datamosh moment stands on one device (the host holding pictures, the preview composing on its device), its history walked and its frame complete, and the mouse moves over the preview, then stops
+- **THEN** no position is walked, nothing is composed or submitted, no prefetch pass runs, and at rest no frame is asked
+- **TEST** t3822 (`src/apps/kt-app/src/idle_tests.rs`)
+
+### Requirement: A picture stands on no disk call
+No frame of the preview SHALL wait for the disk without a bound, nor for a lock held across a disk call. The
+pass-time table SHALL be read and written by a thread of its own with the table free; the displayed frame
+SHALL wait for a moment of the disk tier at most a bound (a quarter of a second while playing) and then
+compose it, asking the disk nothing more until that read has ended, whose picture is kept when it comes.
+Why: found-defects 835 — the render-ahead producer wrote the pass times inside the device's gate, and the
+displayed frame stood behind it for 4.8 s.
+
+#### Scenario: The pass times' file stands
+- **WHEN** the table's file is a pipe nobody reads, then one nobody writes, and frames note and ask times meanwhile
+- **THEN** every note and prediction returns; the write carries the lines the file had and the measured ones; a file that comes late comes in under what was measured
+- **TEST** t3250 (`src/libs/kt-gpu/src/seeds.rs`)
+
+#### Scenario: The disk tier stands
+- **PATH** play a part whose moments are on a disk that answers nothing → the picture goes on
+- **WHEN** the segment of a moment opens only when the test lets it and moments are asked of the preview
+- **THEN** each is composed complete and only the first read was asked; after the disk answers the late picture is kept and the next moment comes from disk
+- **TEST** t3252 (`src/libs/kt-engine/tests/render_cache.rs`)
+
+### Requirement: A branching chain is lowered by the one chain planner into a straight program
+A chain whose slots name their inputs (a branch, a Merge) SHALL be planned by `plan_chain` and by
+nothing else: it SHALL lower the graph, in slot order, into the chain's ops plus `Hold` (keep the
+current frame), `Load` (make a held frame current) and `Merge`, and every such position SHALL be a
+segmentation stop, so that geometry series, point-wise runs and K× barriers fuse only within the
+linear runs between them and the plan of a run equals the plan of a line made of the same slots. The
+GPU SHALL execute the lowered program as it executes a chain; at most `MAX_HELD` frames SHALL be
+held at once. A chain whose every slot takes the slot before (a line) SHALL lower to exactly the
+ops, keys and bytes it had before branches existed. The leading Geometry
+node SHALL stand before the first branch. A graph without a time kind in an arm SHALL read one source
+at one material moment, so the frames asked, the coverage strip and the stream history are those of
+the line. The Viewer SHALL cut a chain to the chosen node's ancestors.
+Why: invariant 7 — one composition path; a second planner for graphs would be "the preview shows one
+thing, the export writes another".
+
+#### Scenario: A line is the chain, byte for byte
+- **WHEN** every chain of the golden projects and the showcase is lowered and executed with an empty input field and through the graph path
+- **THEN** the ops, the plan keys, `durable_hash` and the frames are equal to the line's; GOLDEN_VIDEO holds
+- **TEST** t3200 (the goldens GOLDEN_VIDEO, t26, t306 in `src/libs/kt-gpu/tests` and `src/libs/kt-engine/tests/golden_export.rs`, unchanged)
+
+#### Scenario: Highlights blurred and laid back, in the preview and the export
+- **WHEN** an event's graph is Source → blur → Merge(Screen) over Source through the Source's luma, composed cold and warm, by a fresh renderer, and by the testkit's one-frame chain
+- **THEN** the four frames are byte-for-byte equal on one device, and differ from the plain and the blurred picture
+- **TEST** t3201 (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
+#### Scenario: A matte made from the picture
+- **WHEN** a Merge mixes a blurred arm over the source through the source's luma, with mix 1 and 0.5, and through the inverted luma
+- **THEN** every byte is the integer mix of the source and the blur by the coverage luma × mix; the inverted luma gives the complement
+- **TEST** t3202 (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
+#### Scenario: A run between stops is planned as its line
+- **WHEN** graphs with geometry series, a K× barrier and point-wise runs inside arms are lowered
+- **THEN** each run's plan equals the plan of the same slots as a line; a stop zeroes the K accumulators; a merge runs at 1×
+- **TEST** t3203 (`src/libs/kt-fx/tests/graph_plan.rs`)
+
+#### Scenario: A graph with no time kind in an arm reads as the line
+- **WHEN** a slowed event with a zooming lead branches after the lead, and the same event branches before any geometry
+- **THEN** the frames asked by the order equal the line's; the first keeps its decode step, the second gets step 1; a mask on a slot inside an arm takes the slot's own input as its dry side, a masked slot of a read's line cuts inside the read, and the picture's masks cut before the branch (within one level at their soft pixels: a Merge keeps straight 8-bit alpha)
+- **TEST** t3205, t3206 (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
+#### Scenario: A register is used again, and the arms are prewarmed
+- **WHEN** a chain of five merges one after another is composed, one of its arms making no pass; a chain with two arms of point-wise effects is prewarmed
+- **THEN** the picture is that of the arms computed apart and the same twice; a held texture goes back to the pool when its register takes another value; the run shapes are each arm's, the ids hold the Merge, a dangling slot brings none
+- **TEST** t3243 (`src/libs/kt-engine/tests/fx_graph_render.rs`), t3242 (`src/libs/kt-engine/tests/prewarm_reach.rs`)
+
+#### Scenario: The keys see the wiring
+- **WHEN** an arm is rewired from one node to another with the same slots and values
+- **THEN** `fx_chain_hash`, the GPU plan key and `durable_hash` move; a line's keys equal the keys before this change
+- **TEST** t3208 (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
+### Requirement: A time kind inside an arm is a second read of the layer
+A warp, a stream stage or an edge reading standing in an arm (not before the first branch) SHALL open
+a read: a derived clip of the same event whose chain is that slot's ancestors with the slot as its
+Output, reading exactly as an event with that chain would (its own material moment, decode step,
+stream history keyed by event and read). The layer's program SHALL take the read's finished frame in
+place of that slot's output. The order (`layers_at`, `wanted_frames`) SHALL list every read's frames,
+the event's coverage strip SHALL draw a row per read and show the event warm only where every read is,
+and a layer SHALL have at most `MAX_READS` reads.
+Why: the owner's answer Q3 b (kkt-26.11.20 A6), "Разрешить в ветке" at the cost of a second read; a
+read shaped as today's clip keeps invariants 4, 5 and 8 per read instead of inventing a second
+reading machine.
+
+#### Scenario: The read law
+- **WHEN** an event merges an arm holding Slowed (0.5×) over an arm holding a blur, and separately two copies of the event are stacked, the upper with the Slowed path as a line, the lower with the blur
+- **THEN** the frames are byte-for-byte equal on one device, in the preview and in the export
+- **TEST** t3226 (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
+#### Scenario: The order and the strip see both reads
+- **WHEN** a slowed arm is added to an event that reads frames 0..48 on its trunk
+- **THEN** `wanted_frames` lists the trunk's frames and the arm's half-rate frames; the prefetch warms both and the composite misses none; the strip draws two rows; removing the arm returns the line's order exactly
+- **TEST** t3227 (`src/libs/kt-engine/tests/fx_graph_render.rs`), t3299 (`src/apps/kt-app/src/node_editor_tests.rs`)
+
+#### Scenario: Datamosh in an arm keeps its own history
+- **WHEN** Datamosh stands both on the trunk of one event and in an arm of another event over the same file, played across a seek
+- **THEN** each keeps its own history keyed by event and read; the arm's frames equal those of an event whose chain is the arm's path (the event before the cut and the slot in front included), after playing and after a seek; the trunk's edit asks no history again; the run ahead, the checkpoints, the memo's want and a position's bytes count the read's stage, two stages as two
+- **TEST** t3228 (`src/libs/kt-engine/tests/stream_stage.rs`)
+
+### Requirement: A Merge is the layer composite's operation — the Merge law
+A Merge node SHALL fit its Foreground to its Background's size and blend it by the layer blend
+modes' own kernels (`Normal` = `alpha_over`, the others `blend_over`), then mix the result with the
+Background by `mix` and an optional matte through the layer-strength mix pass. An event whose graph
+merges arm B over arm A with mode M at mix 1 SHALL render the picture of two copies of the event on
+adjacent tracks, the lower with chain A and the upper with chain B and blend mode M, both at full
+level. A graph SHALL NOT take an input from another layer.
+Why: one set of kernels called from two places, not two composition codes (invariant 7); the
+compositions' law E is the precedent.
+
+#### Scenario: One event with a Merge equals two stacked layers
+- **WHEN** for each of the nine modes an event merges a graded arm over a blurred arm, and the two-layer stack of the same chains with that blend mode is composed
+- **THEN** the frames are byte-for-byte equal on one device
+- **TEST** t3204 (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
+### Requirement: The disk prerender's writer hands its frames over on the card
+Where an export on the same device and encoder could hand its frames over by surface, the disk prerender's writer SHALL do
+so. Its verdict MAY be kept for the process per device and render node. The frames' key SHALL not change.
+Why: the writer opens an encoder per segment and runs at rest, where every core counts (export-into-surface D8).
+
+#### Scenario: A segment by surface
+- **WHEN** the prerender writes two segments through the fake VA driver's exported surfaces
+- **THEN** no planes are read back but a run's first moment's (nobody measured it yet, and no encoder is opened for what may be light), the driver's trial ran once, each moment reads back as the composite within the codec's tolerance, and the keys are those of before
+- **TEST** t4133 (`src/libs/kt-engine/tests/render_cache.rs`)

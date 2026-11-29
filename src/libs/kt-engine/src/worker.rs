@@ -118,6 +118,9 @@ struct Shared {
     cond: Condvar,
     min_generation: AtomicU64,
     idle: AtomicBool,
+    /// Pictures read, and the time they took (ns): how fast the source decodes.
+    pictures: AtomicU64,
+    picture_ns: AtomicU64,
 }
 
 /// The worker's handle. Drop does NOT stop the thread — call `shutdown()`.
@@ -138,7 +141,22 @@ impl MediaWorker {
 
     pub fn spawn_with_stats(
         media: MediaId,
+        source: Box<dyn MediaSource>,
+        cache: Arc<BurstCache>,
+        stats: Arc<DecodeStats>,
+    ) -> MediaWorker {
+        // what it decodes, known before its first insert (durable-moment-key D1): one place for the
+        // player's open, an added source and a replaced one
+        let ident = source.identity().unwrap_or_else(kt_cache::SourceIdent::once);
+        Self::spawn_with_ident(media, source, ident, cache, stats)
+    }
+
+    /// `ident` is the source's own answer (a picture swapped for its copy's adopts it first, keeping the
+    /// sound).
+    pub(crate) fn spawn_with_ident(
+        media: MediaId,
         mut source: Box<dyn MediaSource>,
+        ident: kt_cache::SourceIdent,
         cache: Arc<BurstCache>,
         stats: Arc<DecodeStats>,
     ) -> MediaWorker {
@@ -147,14 +165,35 @@ impl MediaWorker {
             cond: Condvar::new(),
             min_generation: AtomicU64::new(0),
             idle: AtomicBool::new(true),
+            pictures: AtomicU64::new(0),
+            picture_ns: AtomicU64::new(0),
         });
         let sh = shared.clone();
+        let woken = Arc::downgrade(&shared);
+        let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+            if let Some(s) = woken.upgrade() {
+                // under the lock: a worker between its look and its wait would not hear it
+                let _q = s.queue.lock().unwrap();
+                s.cond.notify_all();
+            }
+        });
+        kt_time::mem::on_surfaces_wanted(&wake);
         let source_id = crate::source_id(media);
+        cache.adopt(source_id, ident);
         let join = std::thread::Builder::new()
             .name(format!("media-worker-{}", media.0))
-            .spawn(move || worker_loop(&sh, source_id, source.as_mut(), &cache, &stats))
+            .spawn(move || {
+                let _wake = wake;
+                worker_loop(&sh, source_id, ident, source.as_mut(), &cache, &stats)
+            })
             .expect("spawn media worker");
         MediaWorker { shared, join: Some(join), media }
+    }
+
+    /// What a picture took to decode, ns, once enough were read to say.
+    pub fn picture_ns(&self) -> Option<u64> {
+        let n = self.shared.pictures.load(Ordering::Relaxed);
+        (n >= 48).then(|| self.shared.picture_ns.load(Ordering::Relaxed) / n)
     }
 
     pub fn submit(&self, req: DecodeRequest) {
@@ -310,12 +349,21 @@ fn trace_decoded(source: SourceId, kind: kt_cache::BurstKind, idx: i64) {
         return;
     }
     let (w, h) = kind.trace_size();
-    trace::ev(Ev::Decoded).id(kt_cache::trace_id(source, kind, idx)).a(source.0).b(idx as u64).c(trace::size(w, h)).emit();
+    let from_device = kt_media::picture_from_device();
+    trace::ev(Ev::Decoded)
+        .id(kt_cache::trace_id(source, kind, idx))
+        .a(source.0)
+        .b(idx as u64)
+        .c(trace::size(w, h))
+        .aux(from_device.is_some() as u32)
+        .lasted(from_device.unwrap_or(0))
+        .emit();
 }
 
 fn worker_loop(
     shared: &Shared,
     source_id: SourceId,
+    mut ident: kt_cache::SourceIdent,
     source: &mut dyn MediaSource,
     cache: &BurstCache,
     stats: &DecodeStats,
@@ -326,6 +374,9 @@ fn worker_loop(
     // The cursors “where the decoder was” — SEPARATE for audio and video (see Queue).
     let mut cursor_audio: i64 = 0;
     let mut cursor_video: i64 = 0;
+    // when a picture was last read, and the wants for surfaces heard
+    let mut read_at: Option<std::time::Instant> = None;
+    let mut wanted = kt_time::mem::surfaces_wanted();
     // Negative cache (item 19g): keys for which the decoder returned nothing
     // (past EOF) — are not decoded again, otherwise prefetch would
     // drive the decoder into endless seeks every 100 ms.
@@ -373,7 +424,8 @@ fn worker_loop(
                     if applied {
                         // frames of the old parameters are discarded by THE SAME thread
                         // that inserts them: there is no race by construction
-                        cache.invalidate_source(source_id);
+                        ident = source.identity().unwrap_or_else(kt_cache::SourceIdent::once);
+                        cache.adopt(source_id, ident);
                         for s in stale {
                             cache.invalidate_source(s);
                         }
@@ -448,7 +500,24 @@ fn worker_loop(
                     }
                     None => {
                         shared.idle.store(true, Ordering::Release);
-                        q = shared.cond.wait(q).unwrap();
+                        // another decoder found no room on the device, and this source has not read for a while
+                        // (device-decode-sources D4)
+                        let now = kt_time::mem::surfaces_wanted();
+                        let left = read_at.filter(|_| now != wanted).map(|t| RESTS_AFTER.saturating_sub(t.elapsed()));
+                        match left {
+                            None => {
+                                wanted = now;
+                                q = shared.cond.wait(q).unwrap();
+                            }
+                            Some(d) if d.is_zero() => {
+                                (wanted, read_at) = (now, None);
+                                drop(q);
+                                source.rest();
+                                q = shared.queue.lock().unwrap();
+                            }
+                            // a want heard too early is heard once it has rested
+                            Some(d) => q = shared.cond.wait_timeout(q, d).unwrap().0,
+                        }
                     }
                 }
             }
@@ -457,7 +526,7 @@ fn worker_loop(
         match job {
             Job::Audio { idx } => {
                 cursor_audio = idx * kt_time::AUDIO_BURST_TICKS;
-                read_audio(source, source_id, cache, stats, &mut failed_audio, idx);
+                read_audio(source, (source_id, ident), cache, stats, &mut failed_audio, idx);
             }
             Job::VideoSpan { keys, generation_of_span, prio_of_span } => {
                 // a generator's frame computes on the GPU: the frame on screen as now, the
@@ -467,6 +536,7 @@ fn worker_loop(
                 } else {
                     kt_time::sched::Class::Near
                 });
+                read_at = Some(std::time::Instant::now());
                 cursor_video = keys.iter().map(|k| k.pts).max().unwrap_or(cursor_video);
                 let missing: Vec<SpanKey> = keys
                     .into_iter()
@@ -508,9 +578,13 @@ fn worker_loop(
                 let mut res = Ok(());
                 let mut done_keys = 0usize;
                 for chunk in span_chunks(&missing, SPAN_CHUNK) {
+                    let at = std::time::Instant::now();
                     res = read_chunk(source, chunk, &mut |k| {
                         emitted.insert(k);
-                    }, source_id, cache);
+                    }, (source_id, ident), cache);
+                    let moments = chunk.iter().map(|k| k.pts).collect::<std::collections::BTreeSet<_>>().len();
+                    shared.pictures.fetch_add(moments as u64, Ordering::Relaxed);
+                    shared.picture_ns.fetch_add(at.elapsed().as_nanos() as u64, Ordering::Relaxed);
                     done_keys += chunk.len();
                     if res.is_err() {
                         break;
@@ -542,7 +616,7 @@ fn worker_loop(
                             };
                             let Some(idx) = next else { break };
                             cursor_audio = idx * kt_time::AUDIO_BURST_TICKS;
-                            read_audio(source, source_id, cache, stats, &mut failed_audio, idx);
+                            read_audio(source, (source_id, ident), cache, stats, &mut failed_audio, idx);
                         }
                     }
                     if audio_waits {
@@ -583,7 +657,7 @@ fn worker_loop(
 /// Decode one audio burst into the cache, unless it is there or known to be past the end.
 fn read_audio(
     source: &mut dyn MediaSource,
-    source_id: SourceId,
+    (source_id, ident): (SourceId, kt_cache::SourceIdent),
     cache: &BurstCache,
     stats: &DecodeStats,
     failed: &mut std::collections::HashSet<i64>,
@@ -596,7 +670,7 @@ fn read_audio(
     match source.read_audio_burst(idx) {
         Ok(burst) => {
             trace_decoded(source_id, kt_cache::BurstKind::Audio, idx);
-            cache.insert_audio(source_id, Arc::new(burst))
+            cache.insert_audio_from(source_id, ident, Arc::new(burst));
         }
         // a burst past the material's end (or before its start) IS silence: kept as silence, so every
         // asker sees it covered (render-ahead fix, found-defects 727). Left out of the cache, the
@@ -605,7 +679,7 @@ fn read_audio(
         // start held for its whole grace
         Err(kt_media::MediaError::OutOfRange) => {
             failed.insert(idx);
-            cache.insert_audio(source_id, Arc::new(kt_media::AudioBurst::silence(idx)));
+            cache.insert_audio_from(source_id, ident, Arc::new(kt_media::AudioBurst::silence(idx)));
         }
         Err(_) => {}
     }
@@ -622,6 +696,9 @@ struct SpanKey {
     /// The width of the coverage band on the project grid.
     step: i64,
 }
+
+/// A source that read no picture for this long gives its surfaces to one that found no room.
+const RESTS_AFTER: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// How many keys one span holds at most.
 const SPAN_MAX_KEYS: usize = 64;
@@ -652,7 +729,7 @@ fn read_chunk(
     source: &mut dyn MediaSource,
     chunk: &[SpanKey],
     done: &mut dyn FnMut(ReadKey),
-    source_id: SourceId,
+    (source_id, ident): (SourceId, kt_cache::SourceIdent),
     cache: &BurstCache,
 ) -> Result<(), kt_media::MediaError> {
     let step_of = |pts: i64, q: Option<(u32, u32)>| {
@@ -666,7 +743,7 @@ fn read_chunk(
             done((k.0, Some(wh)));
             kt_time::work::bump(kt_time::work::Work::Decoded);
             trace_decoded(source_id, kt_cache::BurstKind::Video { quality: Some(wh) }, k.0);
-            cache.insert_video_span(source_id, Some(q), k.0, step_of(k.0, Some(wh)), Arc::new(frame));
+            cache.insert_video_from(source_id, ident, Some(q), k.0, step_of(k.0, Some(wh)), Arc::new(frame));
         });
     }
     let pts: Vec<Tick> = chunk.iter().map(|k| Tick(k.pts)).collect();
@@ -674,7 +751,7 @@ fn read_chunk(
         done((k.0, None));
         kt_time::work::bump(kt_time::work::Work::Decoded);
         trace_decoded(source_id, kt_cache::BurstKind::Video { quality: None }, k.0);
-        cache.insert_video_span(source_id, None, k.0, step_of(k.0, None), Arc::new(frame));
+        cache.insert_video_from(source_id, ident, None, k.0, step_of(k.0, None), Arc::new(frame));
     })
 }
 

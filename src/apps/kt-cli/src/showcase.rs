@@ -36,7 +36,7 @@ pub fn scan(dir: &str) -> Result<Vec<Source>, String> {
         .map_err(|e| format!("{dir}: {e}"))?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.is_file())
-        // sidecar index files live next to media; they are never footage
+        // the sidecar of a former build may lie next to media; it is never footage
         .filter(|p| !p.to_string_lossy().contains(".ktindex.db"))
         // text next to the footage (credits, checksums, projects): FFmpeg's
         // text demuxer would happily open a .txt as a "video"
@@ -145,6 +145,7 @@ fn clip(
         fx: vec![],
         opacity: 1.0,
         fx_off: false,
+        fx_in: Vec::new(),
     }
 }
 
@@ -567,8 +568,8 @@ pub fn build(src: &[Source], heavy: bool) -> Project {
             }
         }
     }
-    p.clips = clips;
-    p.transitions = transitions;
+    p.clips = clips.into();
+    p.transitions = transitions.into();
 
     // ---- morpher over the "BREAK" section: a glow batch on the montage ----
     let (m0, m1) = (total * 0.66, total * 0.8);
@@ -601,7 +602,7 @@ pub fn build(src: &[Source], heavy: bool) -> Project {
         fade_in: Tick::ZERO,
         fade_out: Tick::ZERO,
         enabled: true,
-    }];
+    }].into();
 
     for (u, name) in
         [(0.0, "INTRO"), (0.25, "CHASE"), (0.5, "DROP"), (0.66, "BREAK"), (0.88, "OUTRO")]
@@ -664,7 +665,7 @@ pub fn build(src: &[Source], heavy: bool) -> Project {
 /// history position runs that look first.
 fn add_mosh(p: &mut Project, behind: bool, lines: Option<f64>) {
     let files: std::collections::HashSet<MediaId> = p.media.iter().filter(|m| !m.path.contains("://")).map(|m| m.id).collect();
-    for c in p.clips.iter_mut().filter(|c| c.kind == ClipKind::Video && !c.fx.is_empty() && files.contains(&c.media) && c.r#gen.is_none() && c.fx.iter().all(|f| f.tag() != "blur")) {
+    for c in p.clips.edit_all().filter(|c| c.kind == ClipKind::Video && !c.fx.is_empty() && files.contains(&c.media) && c.r#gen.is_none() && c.fx.iter().all(|f| f.tag() != "blur")) {
         let mut fx = look("datamosh", "fxreg.var.mosh_cut");
         if let Some(i) = lines {
             fx.set_param("lines", i);
@@ -682,16 +683,17 @@ fn mosh_lines(v: &str) -> f64 {
     keys.iter().position(|k| *k == v).unwrap_or_else(|| panic!("--mosh-lines takes one of {keys:?}")) as f64
 }
 
-/// `kt-cli showcase <out.kt> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--force]`. `--heavy` lays Slowed, VHS
+/// `kt-cli showcase <out.kt> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--force]`. `--heavy` lays Slowed, VHS
 /// Tape and Camera ISP over both instances of the reel: the project of the idle-load guard (idle-cpu).
 /// `--mosh` puts Datamosh at the head of every styled montage cut (gpu-arbiter), `--mosh-behind` after
 /// its first look (stream-input-order), `--mosh-lines` codes its stream at N lines (stream-round-trips:
-/// the 1080-line Datamosh of found-defects 145).
+/// the 1080-line Datamosh of found-defects 145), `--program` puts a +6 dB program stage on the master
+/// (loudness-norms).
 pub fn run(args: &[String], force: bool) -> i32 {
     let out = args.get(1).filter(|a| !a.starts_with("--"));
     let dir = args.iter().position(|a| a == "--sources").and_then(|i| args.get(i + 1));
     let (Some(out), Some(dir)) = (out, dir) else {
-        eprintln!("usage: kt-cli showcase <out.kt> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--force]");
+        eprintln!("usage: kt-cli showcase <out.kt> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--force]");
         return 2;
     };
     let src = match scan(dir) {
@@ -706,6 +708,9 @@ pub fn run(args: &[String], force: bool) -> i32 {
     if behind || args.iter().any(|a| a == "--mosh") {
         let lines = args.iter().position(|a| a == "--mosh-lines").and_then(|i| args.get(i + 1)).map(|v| mosh_lines(v));
         add_mosh(&mut p, behind, lines);
+    }
+    if args.iter().any(|a| a == "--program") {
+        p.program = Some(kt_model::ProgramStage { gain_db: 6.0, measured: None });
     }
     if let Err(e) = p.validate() {
         eprintln!("showcase project is invalid: {e:?}");

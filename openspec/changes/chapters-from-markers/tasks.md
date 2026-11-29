@@ -4,7 +4,7 @@
 
 ## 0. Notes first
 
-- [x] 0.1 F-EXP-010 written: Premiere, Resolve, FCP, VEGAS, AE, Kdenlive, Shotcut; YouTube's rules read 2026-11-20
+- [x] 0.1 F-EXP-012 written: Premiere, Resolve, FCP, VEGAS, AE, Kdenlive, Shotcut; YouTube's rules read 2026-11-20
 - [x] 0.2 proposal, design (D1–D12, class walk, callers walk), deltas `export`, `project-format`, `ui-reach`; `openspec validate chapters-from-markers --strict`
 - [ ] 0.3 the planned row in "What OTIO export loses" (`docs/ktprompts/v26.10-index.md`, text in design D7)
 - [ ] 0.4 the owner's answer Q1 in `docs/user-feedback.md`, folded into the design
@@ -30,5 +30,5 @@
 ## 4. Close
 
 - [ ] 4.1 idle: t2813 extended to a project with chapter markers
-- [ ] 4.2 What's new (D12); F-EXP-010 verdict → `CAPABILITY: openspec/specs/export/` frozen form
+- [ ] 4.2 What's new (D12); F-EXP-012 verdict → `CAPABILITY: openspec/specs/export/` frozen form
 - [ ] 4.3 `src/scripts/finish.sh` (orchestrator), version in the report

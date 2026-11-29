@@ -1178,6 +1178,13 @@ pub fn clip_warp_of(
     }))
 }
 
+/// Does the event's chain stretch the time of its own read (a warp in an arm stretches its arm's).
+pub fn clip_warps_time(c: &crate::ClipEvent) -> bool {
+    let (fx, auto) = (c.active_fx(), c.active_fx_auto());
+    crate::fx_graph::own_warp(&fx, &c.active_fx_in())
+        .is_some_and(|i| chain_warps_time(&fx[i..=i], auto.get(i..=i).unwrap_or_default()))
+}
+
 /// Does the chain actually stretch TIME.
 ///
 /// Having a slot and stretching are different things: `SlowedReverb` at speed 1×
@@ -1209,7 +1216,21 @@ pub fn clip_warp(c: &crate::ClipEvent) -> Option<ClipWarp> {
     {
         return None;
     }
-    clip_warp_of(&c.active_fx(), &c.active_fx_auto(), c.source_in, c.duration, c.reversed)
+    clip_warp_in(&c.active_fx(), &c.active_fx_auto(), &c.active_fx_in(), c.source_in, c.duration, c.reversed)
+}
+
+/// `clip_warp_of` for a chain wired by `fx_in` (fx-graph-dag D2): the map of the layer's OWN read. A
+/// warp in an arm does not move it.
+pub fn clip_warp_in(
+    fx: &[FxInstance],
+    auto: &[Vec<ParamCurve>],
+    fx_in: &[crate::fx_graph::SlotInputs],
+    source_in: Tick,
+    duration: Tick,
+    reversed: bool,
+) -> Option<ClipWarp> {
+    let i = crate::fx_graph::own_warp(fx, fx_in)?;
+    clip_warp_of(&fx[i..=i], auto.get(i..=i).unwrap_or_default(), source_in, duration, reversed)
 }
 
 #[cfg(test)]
@@ -1499,6 +1520,7 @@ mod signed_tests {
             fx_auto: vec![],
             opacity: 1.0,
             fx_off: false,
+            fx_in: Vec::new(),
         };
         // positive 0.5: span (0, used) — the previous formula verbatim
         let w = crate::clip_warp(&mk(0.5, true)).unwrap();

@@ -6,7 +6,7 @@ marker at or before the range's start opens the list at zero, the chapter marker
 by the range's start, markers at or after the range's end are dropped, and each chapter ends where the next begins
 or at the range's end. A chapter's title SHALL be its marker's name; an unnamed one SHALL be titled by its place
 and reported. The render window, the clipboard, the muxer and kt-cli SHALL use this one list.
-Why: F-EXP-010 trick 4 — a region render must still open at 00:00 with the chapter in effect there; one list for
+Why: F-EXP-012 trick 4 — a region render must still open at 00:00 with the chapter in effect there; one list for
 every door (rule 17).
 
 #### Scenario: The model carries the chapter flag through every edit
@@ -39,7 +39,7 @@ render setting is on (the default) and the list is not empty; MP4, MOV and MKV S
 keeps none SHALL be named in the render window. An output without chapters SHALL be byte-identical to the former
 export, and the same project SHALL give the same bytes on every run. kt-cli SHALL write the whole project's
 chapters unless `--set chapters=off` and SHALL print the list with `kt-cli chapters <project>`.
-Why: invariants 9, 10, 11; players read the file's chapters (F-EXP-010 trick 1).
+Why: invariants 9, 10, 11; players read the file's chapters (F-EXP-012 trick 1).
 
 #### Scenario: Every container carries the chapters, read back
 - **WHEN** a three-chapter project is exported to MP4, MOV, MKV and WebM twice, and once with `chapters=off`

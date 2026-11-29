@@ -57,6 +57,7 @@ fn ev(id: u64, kind: ClipKind, lane: u32, start: i64, dur: i64, media: u64) -> C
         fx_auto: Vec::new(),
         opacity: 1.0,
         fx_off: false,
+        fx_in: Vec::new(),
     }
 }
 
@@ -190,12 +191,12 @@ fn t2004_an_incremental_build_is_a_fresh_one() {
     let base = scene(60);
     type Edit = Box<dyn Fn(&mut Project)>;
     let mut edits: Vec<Edit> = vec![
-        Box::new(|p| p.clips.iter_mut().find(|c| c.id == ClipId(13)).unwrap().gain_db = -4.5),
+        Box::new(|p| p.clips.edit_where(|c| c.id == ClipId(13)).unwrap().gain_db = -4.5),
         Box::new(|p| {
-            let c = p.clips.iter_mut().find(|c| c.id == ClipId(11)).unwrap();
+            let c = p.clips.edit_where(|c| c.id == ClipId(11)).unwrap();
             c.fx_auto[0][0].keys[1].v = 0.6;
         }),
-        Box::new(|p| p.clips.iter_mut().find(|c| c.id == ClipId(41)).unwrap().duration = Tick(SEC / 2)),
+        Box::new(|p| p.clips.edit_where(|c| c.id == ClipId(41)).unwrap().duration = Tick(SEC / 2)),
         Box::new(|p| p.sequences[0].clips[1].gain_db = -9.0),
         Box::new(|p| {
             p.transitions.pop();
@@ -204,7 +205,7 @@ fn t2004_an_incremental_build_is_a_fresh_one() {
             let t = p.tracks.iter_mut().find(|t| t.kind == LaneKind::Audio).unwrap();
             t.mute = true;
         }),
-        Box::new(|p| p.clips.iter_mut().find(|c| c.id == ClipId(10)).unwrap().opacity = 0.5),
+        Box::new(|p| p.clips.edit_where(|c| c.id == ClipId(10)).unwrap().opacity = 0.5),
     ];
     edits.push(Box::new(|_| {}));
     let facts = kt_engine::SourceFacts::default();
@@ -414,7 +415,7 @@ fn t2006_a_frame_is_composed_by_its_states_renderer() {
     let mut p = scene(20);
     let (player, _ring) = player_with(p.clone());
     let rec = std::sync::Arc::new(Recorder {
-        info: kt_engine::GpuBackendInfo { name: "rec".into(), backend: "Test".into(), software: true },
+        info: kt_engine::GpuBackendInfo { name: "rec".into(), backend: "Test".into(), software: true, driver: String::new() },
         seen: Mutex::new(Vec::new()),
     });
     player.set_video_gpu(Some(rec.clone()));
@@ -444,4 +445,48 @@ fn t2006_a_frame_is_composed_by_its_states_renderer() {
     };
     assert_eq!(got.t, Tick(5_000));
     assert_eq!(rec.seen.lock().unwrap().as_slice(), &[Tick(3_000)], "composed on the 30 fps grid");
+}
+
+/// Test t3373 (shared-events D3, D4): a build over shared cells is the build of the same project rebuilt from its
+/// text, where no cell is shared and no fingerprint was ever asked: the derived text of both renderers and the
+/// sound, edit after edit, an undo and an edit inside a reel among them.
+#[test]
+fn t3373_a_shared_build_equals_a_fresh_one() {
+    // as a file gives it (a reel's tracks have their ids)
+    let base = project_file::from_text(&project_file::to_text(&scene(40), None)).unwrap().project;
+    let mut m = TimelineModel::new(base);
+    let facts = kt_engine::SourceFacts::default();
+    let mut memo = BuildMemo::default();
+    let steps: Vec<Option<Command>> = vec![
+        Some(Command::SetGain { id: ClipId(13), gain_db: -4.5 }),
+        Some(Command::SetOpacity { id: ClipId(10), opacity: 0.5 }),
+        Some(Command::RemoveClip { id: ClipId(41) }),
+        None, // the undo
+        Some(Command::SetReversed { id: ClipId(23), reversed: true }),
+    ];
+    let check = |m: &TimelineModel, memo: &mut BuildMemo, what: &str| {
+        let p = m.doc();
+        let alone = project_file::from_text(&project_file::to_text(p, None)).unwrap().project;
+        assert_eq!(*p, alone, "{what}");
+        let (ia, iv) = with_memo(memo, || (AudioRenderer::new(p), VideoRenderer::new_with_facts(p, &facts)));
+        let (fa, fv) = (AudioRenderer::new(&alone), VideoRenderer::new_with_facts(&alone, &facts));
+        assert!(ia.state_text() == fa.state_text(), "{what}: the audio build");
+        assert!(iv.state_text() == fv.state_text(), "{what}: the video build");
+        assert!(sound(&ia, 48_000 * 3, 40) == sound(&fa, 48_000 * 3, 40), "{what}: the sound");
+    };
+    check(&m, &mut memo, "the opening");
+    for (i, s) in steps.into_iter().enumerate() {
+        match s {
+            Some(c) => m.apply(c).unwrap(),
+            None => m.undo().unwrap(),
+        }
+        check(&m, &mut memo, &format!("step {i}"));
+    }
+    let reel = m.doc().sequences[0].id;
+    m.set_editing(Some(reel));
+    let inner = m.project().clips[1].id;
+    m.apply(Command::SetGain { id: inner, gain_db: -9.0 }).unwrap();
+    check(&m, &mut memo, "inside a reel");
+    m.set_editing(None);
+    check(&m, &mut memo, "back at the root");
 }

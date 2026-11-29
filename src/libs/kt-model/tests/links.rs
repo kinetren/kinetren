@@ -35,6 +35,7 @@ fn clip(id: u64, start: i64, dur: i64, src_in: i64) -> ClipEvent {
         geometry_pos: 0,
         geometry_auto: Vec::new(),
         masks: Default::default(),
+        fx_in: Vec::new(),
     }
 }
 
@@ -138,7 +139,7 @@ fn t702_a_link_reads_inside_the_event_and_across_events() {
     assert!(mirrored.is_finite(), "a mirrored source does not read at all");
 
     // a round address: text → parse → text
-    for txt in ["1/fx0/radius", "self/gen/size", "12/clip/opacity", "3/fx7/amount"] {
+    for txt in ["1/fx0/radius", "self/gen/size", "12/clip/opacity", "3/fx7/amount", "4/geometry/zoom"] {
         let pp = LinkPath::parse(txt).unwrap_or_else(|| panic!("{txt} did not parse"));
         assert_eq!(pp.to_text(), txt, "address did not survive a round trip");
     }
@@ -334,12 +335,13 @@ fn t705_derived_sources_cost_nothing_when_unused() {
         c.fx_auto[0].push(driver("radius", 1.0, 9.0, 0, SEC));
         plain.push(c);
     }
+    let plain: shared::Events<ClipEvent> = plain.into();
     let got = resolve_derived(&plain, FRAME);
     assert!(
         matches!(got, std::borrow::Cow::Borrowed(_)),
         "a reel without links and formulas was copied — there must be no graph at all"
     );
-    assert_eq!(&got[..], &plain[..], "the borrowed reel changed");
+    assert_eq!(*got, plain, "the borrowed reel changed");
 
     // --- ONE link among many: neighbours byte-for-byte as before -----------------
     let mut mixed = plain.clone();
@@ -414,6 +416,7 @@ fn t705_derived_sources_cost_nothing_when_unused() {
             stops: Vec::new(),
         },
     });
+    let chain: shared::Events<ClipEvent> = chain.into();
     let out = resolve_derived(&chain, FRAME);
     for (i, want) in [(1usize, 3.0), (2usize, 4.0)] {
         let c = &out[i].fx_auto[0][0];
@@ -444,6 +447,7 @@ fn t707_a_formula_is_a_curve_without_keys() {
     let mut c = clip(1, 0, 2 * SEC, 0);
     c.fx_auto[0].push(formula("t * 10"));
     let only = vec![c.clone()];
+    let only: shared::Events<ClipEvent> = only.into();
     let out = resolve_derived(&only, FRAME);
     let got = &out[0].fx_auto[0][0];
     assert!(got.source.is_keys(), "formula did not resolve: {:?}", got.source);
@@ -474,6 +478,7 @@ fn t707_a_formula_is_a_curve_without_keys() {
         },
     });
     let pair = vec![lead, follow];
+    let pair: shared::Events<ClipEvent> = pair.into();
     let out = resolve_derived(&pair, FRAME);
     let sq = &out[1].fx_auto[0][0];
     assert!(sq.source.is_keys(), "link with an expression did not resolve");
@@ -503,4 +508,286 @@ fn t707_a_formula_is_a_curve_without_keys() {
         kt_model::check_fx_auto(ClipId(1), &out[0].fx_auto).is_ok(),
         "a resolved formula on speed was rejected"
     );
+}
+
+fn mask_curve(c: &mut ClipEvent, cur: ParamCurve) {
+    let mut m = Mask::new(1, "m", MaskShape::Rect { cx: 0.5, cy: 0.5, w: 0.4, h: 0.3, rot: 0.0, round: 0.0 });
+    m.auto = vec![cur];
+    c.masks.picture.push(m);
+}
+
+/// Test t3258 (found-defects 838; capability `automation`): a formula and a link on a row of the leading
+/// Geometry node lead it. They were stored as any curve's and never resolved: the row played its keys.
+/// The reel's boundary is checked as an effect's; a file that holds such a curve with no leader (nothing
+/// refused it) opens, its keys play.
+#[test]
+fn t3258_a_geometry_row_follows_its_formula_and_its_link() {
+    kt_plugins_builtin::install();
+    let mut p = base();
+    let mut lead = clip(1, 0, 3 * SEC, 0);
+    lead.fx_auto[0].push(driver("radius", 0.0, 30.0, 0, 3 * SEC));
+    let mut c = clip(2, 0, 3 * SEC, 0);
+    c.lane = 1;
+    let src = |source: CurveSource| ParamCurve { source, ..driver("x", 0.0, 0.1, 0, 3 * SEC) };
+    let (mut f, mut l) = (src(CurveSource::Formula { expr: "k + 0.5".into() }), src(CurveSource::Link { path: "1/fx0/radius".into(), expr: Some("src / 100".into()), stops: Vec::new() }));
+    f.param = "pos_x".into();
+    l.param = "pos_y".into();
+    c.geometry_auto = vec![f, l];
+    p.clips = vec![lead, c].into();
+    p.ensure_tracks(LaneKind::Video, 2);
+    p.validate().unwrap();
+    let out = resolve_derived(&p.clips, FRAME);
+    let at = Tick(3 * SEC / 2);
+    let got = &out[1].geometry_auto;
+    assert!(got.iter().all(|x| x.source.is_keys()), "a Geometry curve was left derived");
+    let (x, y) = (curve_value(&got[0].keys, at), curve_value(&got[1].keys, at));
+    assert!((x - 0.55).abs() < 1e-9 && (y - 0.15).abs() < 1e-9, "formula {x}, link {y}");
+    for (cur, want) in p.clips[1].geometry_auto.iter().zip([x, y]) {
+        assert_eq!(derived_at(&p.clips, &p.clips[1], cur, FRAME, at), Some(want), "the frame over the picture reads another value");
+    }
+    // the leader gone: refused as an effect's link, opened from a file that was written without the check
+    let mut gone = p.clone();
+    gone.clips.remove(0);
+    assert!(matches!(gone.validate(), Err(ProjectError::BadLink(_))), "a link out of the reel was not refused");
+    gone.normalize();
+    gone.validate().unwrap();
+    let cur = &gone.clips[0].geometry_auto;
+    assert!(!cur[0].source.is_keys() && cur[1].source.is_keys() && cur[1].keys.len() == 2);
+}
+
+/// Test t3267 (found-defects 838, the leader's half; capability `automation`): the leading Geometry node leads
+/// — its live curve, its own value where it has none, through a link on a link, and a circle through it is
+/// refused. A sound event has no such node: a link to it gives nothing.
+#[test]
+fn t3267_the_geometry_node_leads_a_link() {
+    kt_plugins_builtin::install();
+    let mut p = base();
+    let link = |path: &str, expr: Option<&str>| CurveSource::Link { path: path.into(), expr: expr.map(str::to_string), stops: Vec::new() };
+    let row = |param: &str, source: CurveSource| ParamCurve { param: param.into(), source, ..driver("x", 0.0, 1.0, 0, 3 * SEC) };
+    let mut lead = clip(1, 0, 3 * SEC, 0);
+    lead.geometry.rot = 7.0;
+    lead.geometry_auto = vec![row("zoom", CurveSource::Keys)];
+    lead.geometry_auto[0].keys = driver("zoom", 1.0, 3.0, 0, 3 * SEC).keys;
+    let mut c = clip(2, 0, 3 * SEC, 0);
+    c.lane = 1;
+    c.geometry_auto = vec![row("pos_x", link("1/geometry/zoom", Some("src / 10"))), row("rot", link("1/geometry/rot", None))];
+    c.fx_auto[0] = vec![row("radius", link("self/geometry/pos_x", Some("src * 100")))];
+    p.clips = vec![lead, c].into();
+    p.ensure_tracks(LaneKind::Video, 2);
+    p.validate().unwrap();
+    let out = resolve_derived(&p.clips, FRAME);
+    let at = Tick(3 * SEC / 2);
+    let of = |v: &[ParamCurve], i: usize| {
+        assert!(v[i].source.is_keys(), "row {i} was left derived");
+        curve_value(&v[i].keys, at)
+    };
+    assert!((of(&out[1].geometry_auto, 0) - 0.2).abs() < 1e-9, "the leader's curve");
+    assert!((of(&out[1].geometry_auto, 1) - 7.0).abs() < 1e-9, "the leader's own value");
+    assert!((of(&out[1].fx_auto[0], 0) - 20.0).abs() < 1e-9, "a link on a link waits for its leader");
+    // a circle through the node
+    let mut round = p.clone();
+    round.clips[0].geometry_auto[0].source = link("2/fx0/radius", None);
+    assert!(matches!(round.validate(), Err(ProjectError::BadLink(_))), "a circle through the Geometry node was not refused");
+    // a sound event has no node to lead
+    let mut a = clip(3, 0, 3 * SEC, 0);
+    a.kind = ClipKind::Audio;
+    let path = LinkPath::parse("3/geometry/zoom").unwrap();
+    let mut t = base();
+    t.clips = vec![a].into();
+    let me = LinkCtx::of(&t.clips[0], FRAME);
+    assert_eq!(read_link(&t, &me, &path, at), None);
+}
+
+/// Test t3259 (found-defects 838's class walk; capability `automation`): what moves an event's curves
+/// moves all of them — the effects', the generator's, the Geometry node's and the masks'. The cut of a
+/// warped event left the Geometry's behind; a replaced source and the stretch by a trim moved the
+/// effects' alone.
+#[test]
+fn t3259_what_moves_an_events_curves_moves_all_of_them() {
+    kt_plugins_builtin::install();
+    let cur = || driver("radius", 0.0, 1.0, SEC, 3 * SEC);
+    let event = |start: i64| {
+        let mut c = clip(1, start, 4 * SEC, 0);
+        c.fx_auto = vec![vec![cur()], vec![]];
+        c.gen_auto = vec![cur()];
+        c.geometry_auto = vec![cur()];
+        mask_curve(&mut c, cur());
+        c
+    };
+    let same = |c: &ClipEvent, what: &str| -> i64 {
+        let keys: Vec<Vec<i64>> = c.curves().map(|x| x.keys.iter().map(|k| k.t.0).collect()).collect();
+        assert_eq!(keys.len(), 4, "{what}: the event's curves");
+        assert!(keys.iter().all(|k| *k == keys[0]), "{what}: {keys:?}");
+        keys[0][0]
+    };
+    let mut c = event(0);
+    c.fx.push(FxInstance::slowed_reverb(0.5, 0.35, 100.0));
+    c.fx_bypass.push(false);
+    let right = clip_slice(&c, kt_time::TickRange::new(Tick(2 * SEC), Tick(4 * SEC)), ClipId(2));
+    assert_eq!(same(&right, "a cut of a slowed event"), 0, "the keys follow the anchor: 2 s of material became 1 s");
+    // a mirrored cut goes by the same anchor, a slot's mask by the same list
+    for (reversed, what) in [(true, "a cut of a mirrored slowed event"), (false, "a cut of a slowed event with a slot's mask")] {
+        let mut c = event(0);
+        c.reversed = reversed;
+        c.fx.push(FxInstance::slowed_reverb(0.5, 0.35, 100.0));
+        c.fx_bypass.push(false);
+        let m = c.masks.picture.pop().expect("the mask");
+        c.masks.slots = vec![vec![m]];
+        same(&clip_slice(&c, kt_time::TickRange::new(Tick(2 * SEC), Tick(4 * SEC)), ClipId(2)), what);
+    }
+    // the zoom's VALUE across the cut, ten moments of it
+    let mut whole = event(0);
+    whole.geometry_auto = vec![driver("zoom", 1.0, 3.0, 0, 4 * SEC)];
+    whole.fx.push(FxInstance::slowed_reverb(0.5, 0.35, 100.0));
+    whole.fx_bypass.push(false);
+    let right = clip_slice(&whole, kt_time::TickRange::new(Tick(2 * SEC), Tick(4 * SEC)), ClipId(2));
+    for k in 0..10 {
+        let t = Tick(2 * SEC + k * SEC / 5);
+        let at = |c: &ClipEvent| curve_value(&c.geometry_auto[0].keys, clip_material_at(c.source_in, c.start, c.duration, c.reversed, FRAME, t));
+        assert!((at(&whole) - at(&right)).abs() < 1e-6, "{t:?}: the zoom before the cut {}, after {}", at(&whole), at(&right));
+    }
+    let mut c = event(0);
+    stretch_auto_span(&mut c, Tick(0), 4 * SEC, 2 * SEC);
+    assert_eq!(same(&c, "the stretch by a trim"), SEC / 2);
+    let mut p = base();
+    p.clips = vec![ClipEvent { gen_auto: Vec::new(), ..event(0) }].into();
+    p.morphers.push(MorpherEvent {
+        id: MorphId(1),
+        lane: 0,
+        start: Tick(0),
+        duration: Tick(4 * SEC),
+        targets: MorphTargets::Clips { ids: vec![ClipId(1)] },
+        patch: MorphPatch { source_in_delta: Tick(SEC), ..Default::default() },
+        timed: false,
+        strength: 1.0,
+        fade_in: Tick::ZERO,
+        fade_out: Tick::ZERO,
+        enabled: true,
+    });
+    p.ensure_tracks(LaneKind::Morph, 1);
+    let eff = p.effective_clips();
+    let keys: Vec<i64> = eff[0].curves().map(|x| x.keys[0].t.0).collect();
+    assert_eq!(keys, [2 * SEC; 3], "a layer's other source");
+}
+
+/// Test t3273 (found-defects 838, the carriers with a time of their own; capability `automation`): the formula
+/// field stands in the transition's, the camera's and the morpher layer's windows too, and what it takes
+/// plays: over the window, over the camera's event, over the block, `t` from its start and `k` the keys.
+/// A reel without one lends its lists as they are.
+#[test]
+fn t3273_a_formula_plays_on_a_transition_a_camera_and_a_layer() {
+    kt_plugins_builtin::install();
+    let mut p = base();
+    p.overlap_layers = false;
+    let mut b = clip(2, 2 * SEC, 2 * SEC, 0);
+    b.fx_auto = vec![vec![]];
+    p.clips = vec![clip(1, 0, 2 * SEC, 0), b].into();
+    let kind = TransitionKind::all().into_iter().find(|k| !k.param_specs().is_empty()).expect("a kind with a row");
+    let spec = kind.param_specs()[0].clone();
+    let row = |param: &str, v: f64, expr: &str| {
+        let mut c = ParamCurve::constant(param, Tick(0), Tick(SEC), v, SegShape::Linear);
+        c.source = CurveSource::Formula { expr: expr.into() };
+        c
+    };
+    p.transitions.push(TransitionEvent {
+        id: TransitionId(1),
+        a: Some(ClipId(1)),
+        b: Some(ClipId(2)),
+        in_offset: Tick(SEC / 2),
+        out_offset: Tick(SEC / 2),
+        kind: kind.clone(),
+        audio: Default::default(),
+        auto: vec![row(&spec.name, 0.25, "k + t")],
+        invert: false,
+    });
+    p.cameras.push(CameraEvent {
+        ease: true,
+        id: CameraId(1),
+        lane: 0,
+        start: Tick(SEC),
+        duration: Tick(2 * SEC),
+        name: String::new(),
+        cam: CameraParams::default(),
+        keyframes: vec![],
+        auto: vec![row("fov_deg", 30.0, "k + t * 10")],
+    });
+    p.ensure_tracks(LaneKind::Camera, 1);
+    let blur = FxInstance::builtin("blur");
+    p.morphers.push(MorpherEvent {
+        id: MorphId(1),
+        lane: 0,
+        start: Tick(SEC),
+        duration: Tick(SEC),
+        targets: MorphTargets::Clips { ids: vec![ClipId(1)] },
+        patch: MorphPatch { video_fx: vec![blur], video_auto: vec![vec![row("radius", 2.0, "k + t * 8")]], ..Default::default() },
+        timed: true,
+        strength: 1.0,
+        fade_in: Tick::ZERO,
+        fade_out: Tick::ZERO,
+        enabled: true,
+    });
+    p.ensure_tracks(LaneKind::Morph, 1);
+    p.validate().unwrap();
+
+    let r = p.resolve_reel(None, &[]);
+    let near = |got: f64, want: f64, what: &str| assert!((got - want).abs() < 1e-9, "{what}: {got}, not {want}");
+    let t = &r.transitions[0].auto[0];
+    assert!(t.source.is_keys());
+    near(curve_value(&t.keys, Tick(SEC / 2)), 0.75, "the transition, half a second into its window");
+    near(r.cameras[0].params_at(Tick(2 * SEC)).fov_deg, 40.0, "the camera, a second into its event");
+    let c = r.clips.iter().find(|c| c.id == ClipId(1)).expect("the event under the layer");
+    let cur = c.fx_auto.iter().flatten().find(|x| x.param == "radius" && x.keys.len() > 2).expect("the layer's curve");
+    assert!(cur.source.is_keys());
+    let at = clip_material_at(c.source_in, c.start, c.duration, c.reversed, FRAME, Tick(SEC + SEC / 2));
+    near(curve_value(&cur.keys, at), 6.0, "the layer, half a second into its block");
+
+    // a link has no leader here (the window offers none): pasted, it plays its keys
+    let mut linked = p.clone();
+    linked.cameras[0].auto[0].source = CurveSource::Link { path: "1/fx0/radius".into(), expr: None, stops: Vec::new() };
+    near(linked.resolve_reel(None, &[]).cameras[0].params_at(Tick(2 * SEC)).fov_deg, 30.0, "a camera with a pasted link");
+
+    let mut plain = p.clone();
+    plain.transitions[0].auto[0].source = CurveSource::Keys;
+    plain.cameras[0].auto[0].source = CurveSource::Keys;
+    let r = plain.resolve_reel(None, &[]);
+    assert!(matches!((&r.transitions, &r.cameras), (std::borrow::Cow::Borrowed(_), std::borrow::Cow::Borrowed(_))));
+}
+
+/// Test t3276 (shared-events' review; capability `automation`): a layer's formula costs each event it reaches that event's own frames, not the
+/// block's: five hundred events under a ten-minute layer, and the values are those of the whole block.
+#[test]
+fn t3276_a_layers_formula_is_laid_out_over_each_events_own_part() {
+    kt_plugins_builtin::install();
+    const N: i64 = 500;
+    let len = 108_000;
+    let mut p = base();
+    p.clips = (0..N).map(|i| ClipEvent { fx: vec![], fx_bypass: vec![], fx_auto: vec![], ..clip(i as u64 + 1, i * len, len, 0) }).collect();
+    let mut cur = ParamCurve::constant("radius", Tick(0), Tick(SEC), 2.0, SegShape::Linear);
+    cur.source = CurveSource::Formula { expr: "k + t / 100".into() };
+    p.morphers.push(MorpherEvent {
+        id: MorphId(1),
+        lane: 0,
+        start: Tick(0),
+        duration: Tick(N * len),
+        targets: MorphTargets::Clips { ids: (0..N).map(|i| ClipId(i as u64 + 1)).collect() },
+        patch: MorphPatch { video_fx: vec![FxInstance::builtin("blur")], video_auto: vec![vec![cur]], ..Default::default() },
+        timed: true,
+        strength: 1.0,
+        fade_in: Tick::ZERO,
+        fade_out: Tick::ZERO,
+        enabled: true,
+    });
+    p.ensure_tracks(LaneKind::Morph, 1);
+    p.validate().unwrap();
+    let r = p.resolve_reel(None, &[]);
+    let keys: usize = r.clips.iter().flat_map(|c| c.curves()).map(|x| x.keys.len()).sum();
+    assert!(keys > 0 && keys as i64 <= N * (len / FRAME + 3), "{keys} keys");
+    for c in r.clips.iter().step_by(97) {
+        for t in [0, len / 3, len - 1] {
+            let at = clip_material_at(c.source_in, c.start, c.duration, c.reversed, FRAME, Tick(c.start.0 + t));
+            let want = 2.0 + (c.start.0 + t) as f64 / SEC as f64 / 100.0;
+            let got = curve_value(&c.fx_auto[0][0].keys, at);
+            assert!((got - want).abs() < 1e-3, "{:?} at {t}: {got}, not {want}", c.id);
+        }
+    }
 }

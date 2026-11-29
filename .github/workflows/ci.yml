@@ -95,6 +95,11 @@ jobs:
         working-directory: src
         run: cargo clippy --workspace --all-targets
 
+      - name: A dma-buf without a card
+        # t4135 (export-into-surface) imports a real one where the runner's kernel gives udmabuf and the
+        # software Vulkan takes it; it says in the log which of the two was missing
+        run: sudo modprobe udmabuf && sudo chmod 666 /dev/udmabuf || echo "no udmabuf on this runner"
+
       - name: Tests
         working-directory: src
         env:

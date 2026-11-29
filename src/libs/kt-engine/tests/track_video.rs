@@ -50,6 +50,7 @@ fn clip(id: u64, lane: u32, media: u64) -> ClipEvent {
         fx_auto: vec![],
         opacity: 1.0,
         fx_off: false,
+        fx_in: Vec::new(),
     }
 }
 
@@ -64,7 +65,7 @@ fn project() -> Project {
     p.media.push(MediaRef::new(MediaId(1), "synth:silence"));
     let mut top = clip(1, 0, 1);
     top.source_in = Tick(TOP_IN);
-    p.clips = vec![top, clip(2, 1, 1)];
+    p.clips = vec![top, clip(2, 1, 1)].into();
     p.normalize();
     p.validate().unwrap();
     p
@@ -184,7 +185,7 @@ fn t736_track_chain_covers_the_whole_composite() {
     b.start = Tick(6_000);
     b.duration = Tick(6_000);
     b.source_in = Tick(TOP_IN);
-    p.clips = vec![a, b];
+    p.clips = vec![a, b].into();
     p.normalize();
     p.transitions.push(TransitionEvent {
         id: TransitionId(1),
@@ -228,7 +229,7 @@ fn t736_track_chain_covers_the_whole_composite() {
 
     // the SAME chain, appended TO EACH EVENT
     let mut per_clip = p.clone();
-    for c in per_clip.clips.iter_mut() {
+    for c in per_clip.clips.edit_all() {
         c.fx = vec![posterize(3)];
     }
     per_clip.validate().unwrap();

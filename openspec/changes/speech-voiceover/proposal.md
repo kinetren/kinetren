@@ -22,7 +22,7 @@ The owner's channel claims (`docs/ktprompts/kkt-26.11.20-channel.txt`, registry
 
 Today: no voice. Sound generators exist (tone, noise, sweep, beeps, silence — `src/libs/kt-media/
 src/generator.rs`), titles exist (kt-text), the transcript and the Text panel are designed in
-`subtitles-and-text-editing` (not applied). Note F-TXT-010 did the reconnaissance.
+`subtitles-and-text-editing` (not applied). Note F-TXT-012 did the reconnaissance.
 
 ## What Changes
 
@@ -91,7 +91,7 @@ second moves it.)
   the name; no model or runtime in the tarball or zip.
 - Idle: synthesis runs only after a sentence is finished (leaving it, Enter, focus out — no typing
   timer); paused while playing or exporting; at rest nothing runs.
-- Feature note: F-TXT-010.
+- Feature note: F-TXT-012.
 
 ## Questions to the owner
 

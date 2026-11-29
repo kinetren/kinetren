@@ -87,6 +87,7 @@ impl Src {
             // BurstCache issues it; here it is a hash of the frame’s own bytes, so that
             // different frames do not share a texture in UploadCache
             content: self.frame.as_ref().map(|f| xxhash_rust::xxh3::xxh3_64(&f.rgba)).unwrap_or(0),
+            leaf: Default::default(),
             src_scale: self.src_scale,
             input: kt_engine::video_plan::LayerInput::Frame(self.frame.clone()),
             fx: kt_engine::LayerChain::Borrowed(&self.fx[..]),
@@ -97,6 +98,8 @@ impl Src {
             blend_mode: kt_model::BlendMode::Normal,
             lead: self.lead,
             masks: Vec::new(),
+            fx_in: &[],
+            reads: Vec::new(),
         }
     }
 }
@@ -900,7 +903,9 @@ fn t329_parity_cycle_over_the_registry() {
             // a STREAM source stage (datamosh-codec-path, D4) runs on the CPU in the plan's common
             // code, and both executors receive its bytes as the layer's pre-FX frame: there is no
             // GPU text of it to hold to a tolerance (t1241 holds the bytes)
-            !f.is_audio() && !f.is_layer_mix() && !f.warps_time() && !f.is_stream()
+            // a Merge is routing with two inputs (fx-graph-dag): the layer composite's own kernels,
+            // held by the Merge law t3204 and t3201, not a single-input pass of this cycle
+            !f.is_audio() && !f.is_layer_mix() && !f.is_merge() && !f.warps_time() && !f.is_stream()
         })
         .collect();
     let tags: std::collections::BTreeSet<&str> = video.iter().map(|f| f.tag()).collect();

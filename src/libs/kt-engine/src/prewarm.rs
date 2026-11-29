@@ -5,13 +5,14 @@
 
 use std::collections::BTreeSet;
 
+use kt_model::shared::Events;
 use kt_model::{ClipEvent, FxInstance, MorpherEvent, Project, Track};
 
 fn chain(out: &mut BTreeSet<&'static str>, fx: &[FxInstance]) {
     out.extend(fx.iter().map(FxInstance::tag));
 }
 
-fn lanes(out: &mut BTreeSet<&'static str>, clips: &[ClipEvent], tracks: &[Track], morphers: &[MorpherEvent]) {
+fn lanes(out: &mut BTreeSet<&'static str>, clips: &Events<ClipEvent>, tracks: &[Track], morphers: &Events<MorpherEvent>) {
     for c in clips {
         chain(out, &c.fx);
         if let Some(g) = &c.r#gen {
@@ -67,10 +68,14 @@ pub fn has_stream_front(p: &Project) -> bool {
 /// stages in a chain, as plugin ids in chain order (`kt_fx::plan::run_shapes`). The executor compiles
 /// their generated passes beside, so a run's first frame does not run as its parts.
 pub fn run_shapes(p: &Project) -> BTreeSet<Vec<&'static str>> {
-    fn lanes(out: &mut BTreeSet<Vec<&'static str>>, clips: &[ClipEvent], tracks: &[Track], morphers: &[MorpherEvent]) {
-        let chains = clips.iter().map(|c| &c.fx).chain(tracks.iter().map(|t| &t.fx)).chain(morphers.iter().map(|m| &m.patch.video_fx));
-        for fx in chains {
-            out.extend(kt_fx::plan::run_shapes(fx));
+    fn lanes(out: &mut BTreeSet<Vec<&'static str>>, clips: &Events<ClipEvent>, tracks: &[Track], morphers: &Events<MorpherEvent>) {
+        let chains = clips
+            .iter()
+            .map(|c| (&c.fx, &c.fx_in))
+            .chain(tracks.iter().map(|t| (&t.fx, &t.fx_in)))
+            .chain(morphers.iter().map(|m| (&m.patch.video_fx, &m.patch.video_in)));
+        for (fx, fx_in) in chains {
+            out.extend(kt_fx::plan::run_shapes_in(fx, fx_in));
         }
     }
     let mut out = BTreeSet::new();

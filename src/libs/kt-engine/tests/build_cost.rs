@@ -109,6 +109,7 @@ fn ev(id: u64, kind: ClipKind, lane: u32, start: i64, dur: i64, media: u64) -> C
         fx_auto: Vec::new(),
         opacity: 1.0,
         fx_off: false,
+        fx_in: Vec::new(),
     }
 }
 
@@ -418,7 +419,7 @@ fn t2106_a_rebuild_samples_only_the_profiles_an_edit_changed() {
     let samples = |c: &Costs| c[Cost::ProfileSample as usize];
     let mut p = events(N);
     // a scene of its own (no other test of this binary writes the store), each pair's curve its own
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.fx_auto[0][0].keys[0].v = 1.4375 + c.link_group.map_or(0, |g| g.0) as f64 / 4096.0;
     }
     let fresh = kt_model::without_profile_memo(|| builds(&p));
@@ -435,7 +436,7 @@ fn t2106_a_rebuild_samples_only_the_profiles_an_edit_changed() {
         rows(&fresh)
     );
     // one event's curve edited (its linked partner follows the pair rule, so both carry it)
-    for c in p.clips.iter_mut().filter(|c| c.link_group == Some(GroupId(10))) {
+    for c in p.clips.edit_all().filter(|c| c.link_group == Some(GroupId(10))) {
         c.fx_auto[0][0].keys[1].v = 1.0625;
     }
     let edited = builds(&p);
@@ -446,4 +447,72 @@ fn t2106_a_rebuild_samples_only_the_profiles_an_edit_changed() {
         samples(&edited),
         samples(&fresh)
     );
+}
+
+/// Test t3371 (shared-events D3; capability `transport`): the build after one event's edit hashes that event and
+/// derives it, at 1357 and at 13 357 events, with reels placed; no reel's text is hashed.
+#[test]
+fn t3371_one_events_edit_hashes_one_event() {
+    kt_plugins_builtin::install();
+    use kt_engine::incremental::{BuildMemo, with_memo};
+    let facts = kt_engine::SourceFacts::default();
+    let build = |p: &Project| {
+        kt_engine::revisions_scope(|| {
+            drop(kt_engine::gen_sources(p));
+            drop((kt_engine::AudioRenderer::new(p), kt_engine::VideoRenderer::new_with_facts(p, &facts)));
+        })
+    };
+    let mut seen = Vec::new();
+    for n in [1357u64, 13_357] {
+        let mut p = events(n / 2);
+        p.sequences.push(reel(100, 40));
+        p.clips.push(ev(900_000, ClipKind::Video, 0, (n as i64 + 9) * SEC, 40 * SEC, 100));
+        p.validate().unwrap();
+        let mut memo = BuildMemo::default();
+        with_memo(&mut memo, || build(&p));
+        let target = p.clips.iter().position(|c| c.id == ClipId(10 * (n / 4) + 11)).expect("an audio event");
+        p.clips[target].gain_db = -3.0;
+        let (_, c) = kt_time::cost::meter(|| with_memo(&mut memo, || build(&p)));
+        let at = |k: Cost| c[k as usize];
+        assert_eq!((at(Cost::EventHash), at(Cost::EventDerive), at(Cost::ReelHash)), (1, 1, 0), "{n} events");
+        seen.push(at(Cost::EventClone));
+        // an edit inside the reel hashes that event, that reel and what is derived of it
+        p.sequences[0].clips[4].gain_db = -1.0;
+        let (_, c) = kt_time::cost::meter(|| with_memo(&mut memo, || build(&p)));
+        assert_eq!((c[Cost::EventHash as usize], c[Cost::ReelHash as usize]), (1, 80), "{n} events: an edit in the reel");
+    }
+    assert_eq!(seen, [0, 0], "a build copied events");
+}
+
+/// Test t3372 (shared-events D4): the resolve of a root with one layer over two events hands every other event
+/// on as the same cell.
+#[test]
+fn t3372_the_resolve_passes_untouched_events_on() {
+    kt_plugins_builtin::install();
+    use kt_model::shared::Shared;
+    let mut p = events(200);
+    p.morphers.push(MorpherEvent {
+        id: MorphId(1),
+        lane: 0,
+        start: Tick(0),
+        duration: Tick(SEC),
+        targets: MorphTargets::Clips { ids: vec![ClipId(10), ClipId(500)] },
+        patch: MorphPatch { video_fx: vec![FxInstance::blur(4)], ..Default::default() },
+        timed: false,
+        strength: 1.0,
+        fade_in: Tick::ZERO,
+        fade_out: Tick::ZERO,
+        enabled: true,
+    });
+    p.ensure_tracks(LaneKind::Morph, 1);
+    p.validate().unwrap();
+    let r = p.resolve_reel(None, &[]);
+    let new: Vec<u64> =
+        p.clips.cells().iter().zip(r.clips.cells()).filter(|(a, b)| !Shared::same(a, b)).map(|(a, _)| a.id.0).collect();
+    assert_eq!(new, [10, 500]);
+    assert_eq!(r.clips.iter().filter(|c| c.fx.iter().any(|f| f.tag() == "blur")).count(), 2);
+    // with no layer and no link the resolve is the project's own vector
+    p.morphers.clear();
+    let r = p.resolve_reel(None, &[]);
+    assert!(p.clips.cells().iter().zip(r.clips.cells()).all(|(a, b)| Shared::same(a, b)));
 }

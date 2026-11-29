@@ -710,3 +710,89 @@ The mechanism: a menu enumerating kinds that a window already picks. Checked: th
 kind field and the generator window's (galleries, G6), the effects picker (a gallery, R.54 — choosing
 WHICH effect to add is the action itself, not a kind to change later), the fade items (no kind), the
 morpher's source (a file, not a kind).
+
+## generator-menu-one-item (2026-11-20, kkt-26.11.20 A1)
+
+
+### D1. The selected track
+
+The program has no track selection. "The selected track" is the track of the earliest selected event,
+ordered by start and then by id. The event lands at the cursor on that track, like the track menu's
+item, which lands at the click. With nothing selected it is video track 1, as the item gave before.
+Several selected events on different tracks give the earliest one's track: one rule, no question.
+
+### D2. A kind change keeps the sound pair (found by t3702)
+
+A picture kind with sound (Sync flash, and SMPTE bars with their tone on) sounds through a linked audio
+event on the same media. Creation from the menu made the pair (`clip_cmds_for`: one event per stream
+the media has). A kind change was a bare `SetMediaPath`, from the window's gallery and from the bin
+card alike, so:
+
+- a Sync flash picked in the window had no sound event, and its beep was silent;
+- a Sync flash switched to a solid colour kept a sound event that held silence.
+
+With one item on every menu the gallery is the person's only way to Sync flash, so this had to be
+fixed. `KtApp::gen_kind_switch_cmds(media, kind)` is the one body for both doors. For a sounding kind,
+every picture event of the media without a pair gets an audio event on A1: same start, duration and
+source, linked. For a soundless kind, the pairs are removed before the path changes. It is one batch,
+so one Ctrl+Z gives both halves back (t3713).
+
+### D3. The class walk
+
+The mechanism: one entry builds or changes a generator differently from another. Checked:
+
+- Edit menu, bin background, track menu: one item, one body (`generator_item`; t560 reads the sources).
+- The window's Kind gallery and the bin card's "Change kind": one body for the kind change (D2).
+- The card's "Change kind" keeps its list of kinds. It is a different verb on a media that has no
+  window, and his answer named the create items.
+- The kind gallery holds the kinds of the event's stream (t3128, generator-from-track D4). From Edit a
+  sound kind is reached by selecting an audio event, and the gallery of a sound event changes among the
+  sound kinds.
+- Not fixed here, the same class: switching the SMPTE tone on in the window of an event created
+  without it gives no sound event either. The value lives on the event, and no pair is made when a
+  flag changes. Recorded as found-defects 1000.
+
+### D4. Tests changed by this decision
+
+t1164 picked Tone from a submenu with nothing selected. It now selects an event on audio track 2 and
+reads a tone at the cursor there. t560 reads `generator_item` in Edit and the bin. t3702, t3705, t3708
+and t3710 reach their kinds through the window's gallery (`create_from_edit`). The tour test of lesson
+1 presses the item and then Text in the outlined Kind field.
+
+### D5. Not taken
+
+A remembered "last created kind" for the item. His answer chose the track, and a memory would give two
+answers to one click.
+
+## window-chrome (2026-11-24, v26.10 T7, T8, W3)
+
+### D5. Folds and buttons (T8, T7)
+
+- The per-chain fold draws its body unindented (`CollapsingHeader::show_unindented`): no indent, no line.
+- Copy/Paste the chain and the envelope become icon buttons (Phosphor `copy`, `clipboard`), each with its existing
+  hint through `KtApp::hint`; their catalog names become the accessible names. Where `presets-everywhere`'s head
+  menu lands, these buttons go into it.
+
+### D6. Titles (W3)
+
+`KtApp::event_name(clip)`: a title's first 24 characters of text (a counter's kind name: it does not draw its text); a
+generator's kind name; a reel's name; a file's base name (40 characters). Effects: "<name> — Effects", a linked pair
+"<name> + sound — Effects", a larger group "<name> and its linked tracks — Effects". A transition: "<a> / <b> —
+Transition", at an edge "<name> — Edge transition" (it was "Transition 12", an id, against the plan's table). A morpher:
+"Morpher M1, 00:00:03:00" — it has no name of its own: the row and the start are what the timeline shows. The number
+("#2149") is weak and small: in the chain's fold head after "Video"/"Audio", and in the action row of the transition and
+morpher windows.
+
+## gen-sound-reels (2026-11-24, found-defects 1001)
+
+The sound pairs are the MODEL's command (`SetGenSound`), not a list of `AddClip` the window computes from the open timeline:
+values ("apply to all", a kind change) reach every reel, a command built from one timeline cannot, and an event of a reel
+expanded in place got its pair by the root's track number (the command runs in the working view, so it carries the strips'
+rows). The model takes whether the kind sounds as an argument: it does
+not know the generators' sources.
+
+## fold-margin (2026-11-24, found-defects 833)
+
+Unindented (window-chrome T8), a chain's body started 4 points inside the window, under its 8-point resize edge: a curve's
+first key stands at the graph's left edge, the edge took its click and the selection stayed (live `curve_keys`). The fold
+has a margin of 10 points with no line.

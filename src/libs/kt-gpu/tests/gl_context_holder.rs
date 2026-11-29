@@ -121,6 +121,7 @@ fn layer_plan(w: u32, h: u32) -> kt_engine::FramePlan<'static> {
         source: kt_cache::SourceId(1),
         cache_idx: 0,
         content: 1,
+        leaf: Default::default(),
         src_scale: 1,
         input: kt_engine::video_plan::LayerInput::Frame(Some(fr)),
         fx: kt_engine::LayerChain::Owned(Vec::new()),
@@ -131,6 +132,8 @@ fn layer_plan(w: u32, h: u32) -> kt_engine::FramePlan<'static> {
         blend_mode: kt_model::BlendMode::Normal,
         lead: None,
         masks: Vec::new(),
+        fx_in: &[],
+        reads: Vec::new(),
     };
     kt_engine::FramePlan {
         t: kt_time::Tick(90_000),

@@ -1,5 +1,5 @@
 ---
-id: F-EXP-010
+id: F-EXP-012
 title: Chapters from markers — in the file and as the description list a video site reads
 status: candidate
 priority: B
@@ -17,7 +17,7 @@ depends_on: [F-EXP-006]
 checked: 2026-11-20
 ---
 
-# F-EXP-010 — Chapters from markers — in the file and as the description list a video site reads
+# F-EXP-012 — Chapters from markers — in the file and as the description list a video site reads
 
 ## Essence
 

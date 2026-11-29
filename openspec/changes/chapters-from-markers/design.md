@@ -174,7 +174,7 @@ the delivery path writes only picture and sound. Where it can act:
 | captions → subtitle stream / sidecar | change `subtitles-and-text-editing` | that change |
 | frame formats → several files | change `frame-format-variants` | that change; chapters ride along (D8) |
 | the exchange file (OTIO) | markers kept, no chapter notion | D7 metadata |
-| imported files' own chapters (a screen recording with chapters, a podcast with chapters) | `FfmpegSource` does not read `nb_chapters`; the chapters are lost on import | NOT taken here: "chapters of a source as markers on drop" is a later item for the media bin, noted for F-EXP-010's next revision |
+| imported files' own chapters (a screen recording with chapters, a podcast with chapters) | `FfmpegSource` does not read `nb_chapters`; the chapters are lost on import | NOT taken here: "chapters of a source as markers on drop" is a later item for the media bin, noted for F-EXP-012's next revision |
 | a nested composition's markers | not chapters of the root render | by design (D2): a composition's parts are not the video's parts |
 | kt-cli | no access to markers | D6 |
 

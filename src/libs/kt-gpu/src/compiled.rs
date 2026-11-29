@@ -122,6 +122,8 @@ pub(crate) struct Compiled {
     geom_pipe_layout: wgpu::PipelineLayout,
     pub geom_pipe: wgpu::RenderPipeline,
     pub display_pipe: wgpu::RenderPipeline,
+    /// The planes' pipes of an encoder's surface, when an export first asks (export-into-surface D3).
+    plane_pipes: std::sync::OnceLock<[wgpu::RenderPipeline; 2]>,
     cache: Option<crate::pipeline_cache::DiskCache>,
     kit: Kit,
     /// Warm flags by slot: the fixed pipes, the plugin pipes, `display`, `geom_fused`.
@@ -223,6 +225,31 @@ impl Sources {
     }
 }
 
+/// The ordinary passes' bindings: the 128-byte uniform and three textures.
+pub(crate) fn main_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("kt-gpu layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                // The VERTEX stage also reads the uniform (vs3d Pan3d:
+                // MVP/anchor): FRAGMENT-only made create_render_pipeline fail
+                // on real hardware and refused the WHOLE engine (R.31 item 1)
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: true,
+                    min_binding_size: wgpu::BufferSize::new(128),
+                },
+                count: None,
+            },
+            texture_entry(1),
+            texture_entry(2),
+            texture_entry(3),
+        ],
+    })
+}
+
 fn render_pipe(
     role: &'static str,
     device: &wgpu::Device,
@@ -305,44 +332,29 @@ impl Compiled {
         // Windows instead of a clean error. Popped in reverse order.
         let internal_scope = device.push_error_scope(wgpu::ErrorFilter::Internal);
         let err_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("kt-gpu layout"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    // The VERTEX stage also reads the uniform (vs3d Pan3d:
-                    // MVP/anchor): FRAGMENT-only made create_render_pipeline fail
-                    // on real hardware and refused the WHOLE engine (R.31 item 1)
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: true,
-                        min_binding_size: wgpu::BufferSize::new(128),
-                    },
-                    count: None,
-                },
-                texture_entry(1),
-                texture_entry(2),
-                texture_entry(3),
-            ],
-        });
+        let layout = main_layout(device);
         let pipe_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("kt-gpu pipeline layout"),
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
+        // a build stops between two pipelines once the close is bounded (found-defects 962)
+        let exiting = || GpuInitError::Unsupported("the process is exiting".into());
         let pipes: Vec<wgpu::RenderPipeline> = src
             .fixed
             .iter()
-            .map(|(name, body)| render_pipe(role, device, &pipe_layout, pc, name, format!("{COMMON}\n{body}"), FORMAT))
-            .collect();
+            .map(|(name, body)| (!crate::exit::exiting()).then(|| render_pipe(role, device, &pipe_layout, pc, name, format!("{COMMON}\n{body}"), FORMAT)))
+            .collect::<Option<_>>()
+            .ok_or_else(exiting)?;
         let plugin_pipes: Vec<wgpu::RenderPipeline> = src
             .plugins
             .iter()
             .map(|(name, body, word, _)| {
-                render_pipe(role, device, &pipe_layout, pc, name, format!("{COMMON}\n{body}"), if *word { WORD_FORMAT } else { FORMAT })
+                (!crate::exit::exiting())
+                    .then(|| render_pipe(role, device, &pipe_layout, pc, name, format!("{COMMON}\n{body}"), if *word { WORD_FORMAT } else { FORMAT }))
             })
-            .collect();
+            .collect::<Option<_>>()
+            .ok_or_else(exiting)?;
         let display_pipe = render_pipe(role, device, &pipe_layout, pc, "display", format!("{COMMON}\n{DISPLAY}"), DISPLAY_FORMAT);
         // The merged geometry pass (R.44): the GEOM_UNIFORM_BYTES uniform does not fit into
         // the shared layout (128 B) — its own layout and pipe from the same arena buffer.
@@ -389,6 +401,7 @@ impl Compiled {
             geom_pipe_layout,
             geom_pipe,
             display_pipe,
+            plane_pipes: std::sync::OnceLock::new(),
             cache,
             kit,
             warm: (0..slots).map(|_| AtomicBool::new(false)).collect(),
@@ -413,12 +426,12 @@ impl Compiled {
     /// call of ours stalled under the lock — a 10 s variant compile on an empty Mesa cache, a disk
     /// stall — makes the others wait instead of killing them. Elsewhere `None`: no lock to share.
     pub(crate) fn gl_gate(&self) -> Option<std::sync::MutexGuard<'_, ()>> {
-        self.gl_gate.as_ref().map(|g| g.lock().unwrap_or_else(|e| e.into_inner()))
+        self.gl_gate.as_ref().map(|g| crate::holds::lock(g, "gl gate", Some(self.role)))
     }
 
     /// A frame starts composing on the device; it ends when the guard drops.
     pub(crate) fn frame(&self) -> FrameGuard<'_> {
-        *self.frames.lock().unwrap_or_else(|e| e.into_inner()) += 1;
+        *crate::holds::lock(&self.frames, "frame count", Some(self.role)) += 1;
         FrameGuard(self)
     }
 
@@ -443,6 +456,10 @@ impl Compiled {
             return None;
         }
         Compiled::compile(&ctx.device, &ctx.queue, i, false, crate::errors::role::HEADLESS).ok()
+    }
+
+    pub(crate) fn plane_pipes(&self) -> &[wgpu::RenderPipeline; 2] {
+        self.plane_pipes.get_or_init(|| crate::surface::pipes(&self.device, &self.layout))
     }
 
     fn index(&self, s: Slot) -> usize {
@@ -479,7 +496,7 @@ impl Compiled {
     /// What the trace calls a pipeline (structured-telemetry).
     fn label(&self, i: usize) -> String {
         const FIXED: [&str; PIPE_COUNT] =
-            ["resample", "mirror", "composite", "layer_mix", "unpremul", "premul", "grid_tile", "mask", "yuv"];
+            ["resample", "mirror", "composite", "layer_mix", "unpremul", "premul", "grid_tile", "mask", "yuv", "matte"];
         match self.slot(i) {
             Slot::Fixed(f) => FIXED[f].to_string(),
             Slot::Plugin(p) => format!("{}:pass{p}", self.plugin_owner[p]),
@@ -492,7 +509,7 @@ impl Compiled {
     /// The warm pipeline of a geometry shape, or `None` while the interpreter runs it: a shape seen
     /// for the first time goes to the worker (D4).
     pub(crate) fn shape(self: &Arc<Self>, h: [u32; 4]) -> Option<wgpu::RenderPipeline> {
-        let mut shapes = self.shapes.lock().unwrap_or_else(|e| e.into_inner());
+        let mut shapes = crate::holds::lock(&self.shapes, "shapes", Some(self.role));
         match shapes.get(&h) {
             Some(Shape::Ready(p)) => p.clone(),
             Some(Shape::Pending) => None,
@@ -510,7 +527,7 @@ impl Compiled {
     /// split, or — while its trial lasts — alternately fused and as its parts, each timed. `trial`
     /// false: a warm shape runs fused with no trial (an engine whose fusion is forced on).
     pub(crate) fn run_use(self: &Arc<Self>, key: &[u16], trial: bool) -> RunUse {
-        let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+        let mut runs = crate::holds::lock(&self.runs, "runs", Some(self.role));
         let (map, ids) = &mut *runs;
         if let Some(r) = map.get_mut(key) {
             return match &r.pipe {
@@ -547,14 +564,14 @@ impl Compiled {
     /// the text. No trial and no timing: an export's frame is a function of its plan and its device.
     pub(crate) fn run_settled(&self, key: &[u16]) -> Option<wgpu::RenderPipeline> {
         {
-            let runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+            let runs = crate::holds::lock(&self.runs, "runs", Some(self.role));
             if let Some(RunShape { pipe: Shape::Ready(p), .. }) = runs.0.get(key) {
                 return p.clone();
             }
         }
         crate::compiled::in_frame();
         let pipe = self.run_pipe(key);
-        let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+        let mut runs = crate::holds::lock(&self.runs, "runs", Some(self.role));
         let (map, ids) = &mut *runs;
         match map.get_mut(key) {
             Some(r) => match &r.pipe {
@@ -573,7 +590,7 @@ impl Compiled {
 
     /// A timed piece of a trying shape: device ns over its pixels.
     pub(crate) fn note_run(&self, (p, ns): crate::runs::Sample) {
-        let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+        let mut runs = crate::holds::lock(&self.runs, "runs", Some(self.role));
         let (map, ids) = &mut *runs;
         let Some(key) = ids.get(p.shape as usize) else { return };
         let Some(r) = map.get_mut(key) else { return };
@@ -599,7 +616,7 @@ impl Compiled {
 
     /// Compile and warm, on the worker, the run shapes `keys` no frame or prewarm asked before.
     pub(crate) fn prewarm_runs(self: &Arc<Self>, keys: Vec<Vec<u16>>) {
-        let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+        let mut runs = crate::holds::lock(&self.runs, "runs", Some(self.role));
         let mut fresh = Vec::new();
         for key in keys {
             let (map, ids) = &mut *runs;
@@ -619,7 +636,7 @@ impl Compiled {
 
     /// Run shapes with a warm pipeline of their own, and their verdicts (fused, split).
     pub(crate) fn runs_ready(&self) -> (usize, usize, usize) {
-        let runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+        let runs = crate::holds::lock(&self.runs, "runs", Some(self.role));
         let ready = runs.0.values().filter(|r| matches!(r.pipe, Shape::Ready(Some(_)))).count();
         let verdict = |v| runs.0.values().filter(|r| r.trial.as_ref().is_some_and(|t| t.verdict == v)).count();
         (ready, verdict(crate::runs::Verdict::Fused), verdict(crate::runs::Verdict::Split))
@@ -627,12 +644,12 @@ impl Compiled {
 
     /// How many shapes have a warm pipeline of their own.
     pub(crate) fn shapes_ready(&self) -> usize {
-        self.shapes.lock().unwrap_or_else(|e| e.into_inner()).values().filter(|s| matches!(s, Shape::Ready(Some(_)))).count()
+        crate::holds::lock(&self.shapes, "shapes", Some(self.role)).values().filter(|s| matches!(s, Shape::Ready(Some(_)))).count()
     }
 
     /// Warm what the effects `ids` reach, and the core the first time (D5). Returns at once.
     pub(crate) fn prewarm(self: &Arc<Self>, ids: &[String]) {
-        let mut asked = self.asked.lock().unwrap_or_else(|e| e.into_inner());
+        let mut asked = crate::holds::lock(&self.asked, "asked", Some(self.role));
         let mut slots = Vec::new();
         if !asked.core {
             asked.core = true;
@@ -799,7 +816,7 @@ impl Compiled {
             self.kit.draw(&self.device, &self.queue, &[(p.clone(), Layout::Geom, FORMAT)]);
         }
         drop(hold);
-        let mut runs = self.runs.lock().unwrap_or_else(|e| e.into_inner());
+        let mut runs = crate::holds::lock(&self.runs, "runs", Some(self.role));
         let (map, ids) = &mut *runs;
         match map.get_mut(key) {
             // a settled frame compiled it first: that pipeline stands
@@ -832,6 +849,6 @@ impl Compiled {
             self.kit.draw(&self.device, &self.queue, &[(p.clone(), Layout::Geom, FORMAT)]);
         }
         drop(hold);
-        self.shapes.lock().unwrap_or_else(|e| e.into_inner()).insert(h, Shape::Ready(pipe));
+        crate::holds::lock(&self.shapes, "shapes", Some(self.role)).insert(h, Shape::Ready(pipe));
     }
 }

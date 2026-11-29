@@ -13,10 +13,11 @@ pub fn run(args: &[String], project: Option<&kt_model::Project>) -> i32 {
     let only = opt("--kind").cloned();
     let input = cost::stimulus((secs * 48_000.0) as usize);
     // `--project P --clip ID`: the effects of that event with its values (the person's settings)
-    let clip_fx: Option<Vec<FxInstance>> = project.and_then(|p| {
+    let clip = project.and_then(|p| {
         let id: u64 = opt("--clip")?.parse().ok()?;
-        Some(p.clips.iter().find(|c| c.id.0 == id)?.fx.clone())
+        p.clips.iter().find(|c| c.id.0 == id)
     });
+    let clip_fx: Option<Vec<FxInstance>> = clip.map(|c| c.fx.clone());
     if project.is_some() && clip_fx.is_none() {
         eprintln!("--project needs --clip <id> of an event in it");
         return 2;
@@ -50,7 +51,8 @@ pub fn run(args: &[String], project: Option<&kt_model::Project>) -> i32 {
     if let Some(fx) = &clip_fx {
         let all: Vec<FxInstance> = fx.iter().filter(|f| f.is_audio()).cloned().collect();
         let c = cost::chain_cost(&all, &input, runs);
-        println!("whole chain of the event: {:.3}% ({:.2} ref)", c.share * 100.0, c.ratio());
+        let how = if clip.is_some_and(|c| !c.fx_in.is_empty()) { " (its effects one after another: the chain branches)" } else { "" };
+        println!("whole chain of the event{how}: {:.3}% ({:.2} ref)", c.share * 100.0, c.ratio());
     }
     println!(
         "{:<20} {:>9} {:>8} {:>9} {:>8}   (share of real time per instance, x reference kernel; {secs} s, best of {runs})",

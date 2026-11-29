@@ -113,6 +113,7 @@ fn clip(id: u64, media: u64, start: i64, dur: i64, fx: Vec<FxInstance>) -> ClipE
         opacity: 1.0,
         fx_off: false,
         masks: Default::default(),
+        fx_in: Vec::new(),
     }
 }
 
@@ -343,7 +344,7 @@ fn project_order(front: Option<f64>, after: Option<f64>) -> Project {
         assert!(f.set_param("levels", levels));
         f
     };
-    let b = p.clips.iter_mut().find(|c| c.id == ClipId(2)).unwrap();
+    let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
     if let Some(l) = front {
         b.fx.insert(0, poster(l));
     }
@@ -499,7 +500,7 @@ fn t2550_a_masked_slot_in_front_keeps_its_mask() {
     let t = Tick(38 * STEP);
     let masked = |m: Option<Mask>| {
         let mut p = project_order(Some(3.0), None);
-        let b = p.clips.iter_mut().find(|c| c.id == ClipId(2)).unwrap();
+        let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
         if let Some(m) = m {
             b.masks.list_mut(Some(0)).push(m);
         }
@@ -551,7 +552,7 @@ fn t2551_a_pan3d_in_front_has_its_camera() {
             keyframes: vec![],
             auto: vec![],
         });
-        let b = p.clips.iter_mut().find(|c| c.id == ClipId(2)).unwrap();
+        let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
         b.fx.insert(0, FxInstance::builtin("pan3d"));
         p.ensure_tracks(LaneKind::Camera, 1);
         p.validate().unwrap();
@@ -567,7 +568,7 @@ fn t2551_a_pan3d_in_front_has_its_camera() {
 fn project_second(below: Vec<FxInstance>) -> Project {
     let mut p = project(true);
     p.media.push(MediaRef::new(MediaId(3), "synth:3"));
-    let b = p.clips.iter_mut().find(|c| c.id == ClipId(2)).unwrap();
+    let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
     for f in b.fx.iter_mut() {
         if f.is_stream() {
             assert!(f.set_param("vectors_from", 2.0));
@@ -778,5 +779,300 @@ fn t2707_the_pipelined_export_walks_the_stream_in_order() {
             assert_eq!(got.0.len(), serial.len(), "{name} {range:?}: the frame count");
             assert!(got.0 == serial, "{name} {range:?}: the pipelined frames differ from the serial export");
         }
+    }
+}
+
+/// t3814 (stream-picture-stays D3, found-defects 663): the mosh's picture stays on the compute host's
+/// device as the layer's input — an engine on that device composes it with no read back, and an engine
+/// on another device reads it back; both give the same bytes, and the frame is moshed.
+#[test]
+fn t3814_a_held_stream_picture_composes_where_it_lies() {
+    use kt_engine::VideoGpuExec;
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    if no_device() {
+        return;
+    }
+    let Some(on_host) = kt_gpu::front_on_compute() else { return };
+    // the host's device composes here as the window's would (no window in a test)
+    kt_gpu::compute::hold_pictures_for_tests();
+    let n = Tick(38 * STEP);
+    let p = project(true);
+    let (vr, cache) = (renderer(&p), big_cache());
+    warm(&vr, &cache, n);
+    let plan = vr.frame_plan(&cache, n, Q);
+    let is_held = |plan: &kt_engine::FramePlan<'_>| plan.layers.iter().any(|l| matches!(l, kt_engine::video_plan::PlanLayer::One { src, .. } if src.input.held().is_some()));
+    assert!(is_held(&plan), "the mosh layer's input is held");
+    let (on, back) = kt_gpu::held_pictures();
+    let mut here = vec![];
+    assert!(on_host.execute_once(&plan, &mut here).unwrap(), "complete on the host's device");
+    assert_eq!(kt_gpu::held_pictures(), (on + 1, back), "converted where it lies");
+    drop(plan);
+    let (there, complete) = kt_gpu::testkit::compose(&vr, &cache, n, Q);
+    assert!(complete);
+    assert_eq!(kt_gpu::held_pictures().1, back + 1, "another device reads it back");
+    assert_eq!(here, there, "the same bytes either way");
+    let plain = project(false);
+    let (pv, pc) = (renderer(&plain), big_cache());
+    warm(&pv, &pc, n);
+    assert_ne!(kt_gpu::testkit::compose(&pv, &pc, n, Q).0, there, "the frame is moshed");
+}
+
+/// t3823 (stream-picture-stays D3, task 2.3): the frames a walk computes ahead stay on the compute
+/// device too — the prefetch's walk over a run reads no picture back, and composing every frame of it
+/// on the host's device reads none back either; a frame of the run is the bytes another device gets.
+#[test]
+fn t3823_the_frames_walked_ahead_stay_on_the_device() {
+    use kt_engine::VideoGpuExec;
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    if no_device() {
+        return;
+    }
+    let Some(on_host) = kt_gpu::front_on_compute() else { return };
+    kt_gpu::compute::hold_pictures_for_tests();
+    let p = project(true);
+    let memo = Arc::new(StreamMemo::new(256 << 20));
+    let mut vr = VideoRenderer::new(&p);
+    vr.set_stream_memo(memo.clone());
+    let cache = big_cache();
+    for k in 0..=40 {
+        warm(&vr, &cache, Tick(k * STEP));
+    }
+    let read = kt_plugin_api::stream::pictures_read();
+    let walked = kt_plugin_api::stream::positions_walked();
+    assert!(!vr.stream_advance_run(&cache, Tick(31 * STEP), Tick(40 * STEP), Q), "the run walked whole");
+    assert!(kt_plugin_api::stream::positions_walked() > walked, "the run walked");
+    assert_eq!(kt_plugin_api::stream::pictures_read(), read, "the walk ahead read no picture back");
+    assert!(memo.device_bytes() > 0 && memo.device_bytes() <= memo.bytes(), "the memo names its device bytes: {}", memo.device_bytes());
+    let (_, back) = kt_gpu::held_pictures();
+    let mut at38 = vec![];
+    for k in 31..=40 {
+        let plan = vr.frame_plan(&cache, Tick(k * STEP), Q);
+        let mut out = vec![];
+        assert!(on_host.execute_once(&plan, &mut out).unwrap(), "frame {k} complete");
+        if k == 38 {
+            at38 = out;
+        }
+    }
+    assert_eq!(kt_plugin_api::stream::pictures_read(), read, "composing the run read no picture back");
+    assert_eq!(kt_gpu::held_pictures().1, back, "nothing read back by the executor");
+    let (there, complete) = kt_gpu::testkit::compose(&vr, &cache, Tick(38 * STEP), Q);
+    assert!(complete);
+    assert_eq!(at38, there, "the frame walked ahead is the bytes another device reads back");
+    // a megabyte more on the device is a `stream_held` record naming the memo's device bytes
+    let items = kt_time::trace::testing::capture(|| memo.put_device(u64::MAX, Arc::new(0u8), 2 << 20));
+    let held: Vec<_> = kt_time::trace::testing::recs(&items).into_iter().filter(|r| r.kind() == Some(kt_time::trace::Ev::StreamHeld)).collect();
+    assert_eq!(held.last().map(|r| r.a), Some(memo.device_bytes() as u64), "{held:?}");
+}
+
+/// t3812 (stream-picture-stays D1): every mosh picture that crosses the bus to be composed leaves a
+/// `stream_cross` record — the bytes read back, the bytes handed up, the conversion's span — where it
+/// crosses: on two devices the kernel's bytes path for each frame composed; a project with no stream
+/// stage crosses nothing.
+#[test]
+fn t3812_a_crossing_is_in_the_trace() {
+    use kt_time::trace::{self, cross, Ev};
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    if no_device() {
+        return;
+    }
+    let crossings = |p: &Project| {
+        let (vr, cache) = (renderer(p), big_cache());
+        for k in 0..=34 {
+            warm(&vr, &cache, Tick(k * STEP));
+        }
+        let items = trace::testing::capture(|| {
+            for k in 31..=34 {
+                assert!(kt_gpu::testkit::compose(&vr, &cache, Tick(k * STEP), Q).1, "frame {k} complete");
+            }
+        });
+        trace::testing::recs(&items).into_iter().filter(|r| r.kind() == Some(Ev::StreamCross)).collect::<Vec<_>>()
+    };
+    let moshed = crossings(&project(true));
+    assert_eq!(moshed.len(), 4, "one crossing a frame composed: {moshed:?}");
+    for r in &moshed {
+        assert_eq!(r.aux, cross::KERNEL, "the kernel's bytes path");
+        assert!(r.a > 0, "bytes read back");
+        assert_eq!(r.b, (Q.width * Q.height * 4) as u64, "the layer's RGBA handed up");
+    }
+    assert!(crossings(&project(false)).is_empty(), "no stream stage, no crossing");
+}
+
+/// t3820 (stream-picture-stays D4): an export composed on the compute host's device takes the mosh's
+/// pictures as they lie — no stream picture crosses the bus — and writes the frames an export on a
+/// device of its own writes (which reads each held picture back).
+#[test]
+fn t3820_an_export_on_the_hosts_device_crosses_nothing() {
+    use kt_time::trace::{self, cross, Ev};
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    if no_device() {
+        return;
+    }
+    kt_gpu::compute::hold_pictures_for_tests();
+    let host = kt_gpu::compute::host_device().expect("this crate's host");
+    let on_host = kt_gpu::GpuFxEngine::new_for_export(host.context()).unwrap();
+    let p = project(true);
+    let run = |backends: &kt_engine::export::ExportBackends| {
+        let mut out = vec![];
+        let items = trace::testing::capture(|| {
+            kt_engine::export::render_raw_video_range_with(
+                &p,
+                sources(),
+                Q,
+                Some((Tick(26 * STEP), Tick(40 * STEP))),
+                backends,
+                &Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                |_| {},
+                |f| {
+                    out.extend_from_slice(f);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        });
+        let crossed: Vec<_> = trace::testing::recs(&items).into_iter().filter(|r| r.kind() == Some(Ev::StreamCross)).collect();
+        (out, crossed)
+    };
+    let here = kt_engine::export::ExportBackends { video_gpu: Some(on_host as Arc<dyn kt_engine::VideoGpuExec>), ..Default::default() };
+    let (a, crossed_a) = run(&here);
+    assert!(crossed_a.is_empty(), "the host's device crosses nothing: {crossed_a:?}");
+    let (b, crossed_b) = run(&kt_gpu::testkit::backends());
+    assert!(!crossed_b.is_empty() && crossed_b.iter().all(|r| r.aux == cross::EXECUTOR), "a device of its own reads the pictures back");
+    assert_eq!(a.len(), b.len());
+    assert!(a == b, "the two exports write the same frames");
+}
+
+/// The scene of t3228: shot B merges its blurred trunk with a posterized Datamosh arm (`arm`), or is
+/// the arm's path alone as a line.
+fn project_arm(arm: bool) -> Project {
+    use kt_model::fx_graph::{FxIn, SlotInputs};
+    let mut p = project_order(Some(3.0), None);
+    let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
+    if arm {
+        // blur(0: source)  posterize(1: source) datamosh(2)  merge(3: bg blur, fg datamosh, Normal)
+        let line = std::mem::take(&mut b.fx);
+        b.fx = vec![FxInstance::blur(6)];
+        b.fx.extend(line);
+        b.fx.push(FxInstance::Merge { mode: MergeMode::default(), mix: 1.0 });
+        b.fx_in = vec![
+            SlotInputs::default(),
+            SlotInputs { main: FxIn::Source, ..Default::default() },
+            SlotInputs::default(),
+            SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None },
+        ];
+    }
+    p.validate().unwrap();
+    p
+}
+
+/// Test t3228 (fx-graph-dag D2; capability `video-plan`): Datamosh in an arm keeps a history of its own,
+/// keyed as its line's — its frames are those of the event whose chain is the arm's path (the event
+/// before the cut, the slot in front and its masks included), after playing and after a cold seek; a
+/// change of the trunk beside it asks no history again; and everything that sizes or walks the streams
+/// (the run ahead, the checkpoints, the memo's want, the bytes of a position) counts the read's stage.
+#[test]
+fn t3228_datamosh_in_an_arm_keeps_its_own_history() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    if no_device() {
+        return;
+    }
+    let t = Tick(38 * STEP);
+    let (arm, line) = (project_arm(true), project_arm(false));
+    // a Normal merge at full level over an opaque trunk is its Foreground: the arm's own picture
+    let want = frame_at(&line, t);
+    assert!(want != frame_at(&project(false), t), "scene: the mosh does something");
+    assert!(frame_at(&arm, t) == want, "the arm is not the event with that line");
+    // played up to it
+    let (vr, cache) = (renderer(&arm), big_cache());
+    let mut last = (vec![], false);
+    for k in 0..=38 {
+        warm(&vr, &cache, Tick(k * STEP));
+        last = kt_gpu::testkit::compose(&vr, &cache, Tick(k * STEP), Q);
+    }
+    assert!(last.1 && last.0 == want, "playing up to the moment gives other bytes than the seek");
+
+    // the trunk's edit leaves the arm's history where it is; an edit of the slot in front moves it
+    let memo = Arc::new(StreamMemo::new(256 << 20));
+    let build = |p: &Project| {
+        let mut vr = VideoRenderer::new(p);
+        vr.set_stream_memo(memo.clone());
+        vr
+    };
+    let of_history = |vr: &VideoRenderer| vr.layers_at(t, Q).iter().filter(|(m, ..)| *m == MediaId(1)).count();
+    let first = build(&arm);
+    assert!(of_history(&first) > 0, "scene: the cold history reads the event before");
+    let cache = big_cache();
+    warm(&first, &cache, t);
+    assert!(kt_gpu::testkit::compose(&first, &cache, t, Q).1);
+    assert_eq!(of_history(&first), 0, "the memo holds the arm's history");
+    let edited = |i: usize, f: FxInstance| {
+        let mut p = arm.clone();
+        p.clips.edit_where(|c| c.id == ClipId(2)).unwrap().fx[i] = f;
+        build(&p)
+    };
+    assert_eq!(of_history(&edited(0, FxInstance::blur(12))), 0, "an edit of the trunk threw the arm's history away");
+    let mut post = FxInstance::plugin("posterize").unwrap();
+    assert!(post.set_param("levels", 6.0));
+    assert!(of_history(&edited(1, post)) > 0, "an edit in front of the arm's stream kept its history");
+
+    // what sizes and walks the streams sees the read's stage as the line's
+    let (a, l) = (renderer(&arm), renderer(&line));
+    assert_eq!(a.stream_frame_bytes(t, Q), l.stream_frame_bytes(t, Q), "the bytes of a position");
+    assert_eq!(a.stream_checkpoints(t, Q), l.stream_checkpoints(t, Q), "the checkpoints");
+    let (from, to) = (Tick(30 * STEP), Tick(45 * STEP));
+    let (wa, wl) = (a.stream_want(from, to, Q), l.stream_want(from, to, Q));
+    assert!(wl.positions > 0, "scene: the line's stage wants positions");
+    assert_eq!((wa.positions, wa.lap_bytes, wa.per_position, wa.checkpoint_bytes), (wl.positions, wl.lap_bytes, wl.per_position, wl.checkpoint_bytes), "the memo's want");
+    // the run ahead walks it: the moments of the run are in the memo after it
+    let cache = big_cache();
+    for k in 30..=40 {
+        warm(&a, &cache, Tick(k * STEP));
+    }
+    assert!(!a.stream_advance_run(&cache, Tick(36 * STEP), Tick(40 * STEP), Q), "the run ahead left the arm's stage short");
+    assert_eq!(of_history(&a), 0, "the run ahead did not walk the arm's history");
+    // both on the trunk and in an arm: two histories, both wanted
+    let mut both = arm.clone();
+    let c = both.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
+    let mosh = c.fx[2].clone();
+    c.fx[0] = mosh;
+    both.validate().unwrap();
+    assert_eq!(renderer(&both).stream_want(from, to, Q).positions, 2 * wl.positions, "two stages of one event count as one");
+}
+
+/// Test t3263 (found-defects 843): the slots in front of a stream stage run on its input, so their zoom asks
+/// nothing of this layer's decode step — a Datamosh after a zooming Geometry got its picture at the step's
+/// size with nothing left in the chain to bring it back: a panic in a debug build, in a release one a layer
+/// that never came. The frame composes; a zoom AFTER the stage asks its step as before.
+#[test]
+fn t3263_a_zoom_in_front_of_a_stream_asks_no_decode_step() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) || no_device() {
+        return;
+    }
+    let zoomed = |front: bool| {
+        let mut p = project(true);
+        let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
+        let at = if front { 0 } else { b.fx.len() };
+        b.fx.insert(at, FxInstance::geometry_zoom(2.0));
+        p.validate().unwrap();
+        let big = [MediaId(1), MediaId(2)].map(|m| (m, (Q.width * 4, Q.height * 4)));
+        let mut vr = VideoRenderer::new_with_natives(&p, &std::collections::HashMap::from(big));
+        vr.set_stream_memo(Arc::new(StreamMemo::new(256 << 20)));
+        vr
+    };
+    let t = Tick(38 * STEP);
+    for front in [true, false] {
+        let (vr, c) = (zoomed(front), big_cache());
+        warm_from(&vr, &c, t, &mut Tex::new(1, 0), &mut Tex::new(2, 2));
+        let (_, complete) = kt_gpu::testkit::compose(&vr, &c, t, Q);
+        assert!(complete, "front {front}: the moshed layer has no picture");
     }
 }

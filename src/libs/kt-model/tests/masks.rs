@@ -32,6 +32,7 @@ fn clip(id: u64, kind: ClipKind) -> ClipEvent {
         geometry_pos: 0,
         geometry_auto: Vec::new(),
         masks: Default::default(),
+        fx_in: Vec::new(),
     }
 }
 
@@ -307,6 +308,7 @@ fn t1262_commands_undo_trim_and_the_slot_clipboard() {
         }],
         src_in: Tick(0),
         fx_off: false,
+        fx_in: Vec::new(),
     };
     let json = serde_json::to_string(&block).unwrap();
     let back: ops::FxChainBlock = serde_json::from_str(&json).unwrap();
@@ -348,6 +350,7 @@ fn t1263_mask_rows_link_both_ways_and_cycles_are_refused() {
         assert_eq!(LinkPath::parse(txt).unwrap().to_text(), txt);
     }
     let clips = vec![lead, other];
+    let clips: shared::Events<ClipEvent> = clips.into();
     let out = resolve_derived(&clips, FRAME);
     let v = &out[0].masks.picture[0].auto[0];
     assert!(v.source.is_keys(), "the mask link did not resolve");
@@ -368,7 +371,7 @@ fn t1263_mask_rows_link_both_ways_and_cycles_are_refused() {
         source: CurveSource::Link { path: "self/mask1/v0.x".into(), expr: None, stops: Vec::new() },
     });
     c.masks.picture.push(clips[0].masks.picture[0].clone());
-    p.clips = vec![c];
+    p.clips = vec![c].into();
     let e = p.validate().unwrap_err();
     assert!(e.to_string().contains("mask1/v0.x"), "the cycle's path is not named: {e}");
 }

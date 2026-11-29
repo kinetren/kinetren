@@ -7,7 +7,7 @@
 
 ## 0. Notes first
 
-- [x] 0.1 F-TXT-010 written (reconnaissance, verdict)
+- [x] 0.1 F-TXT-012 written (reconnaissance, verdict)
 - [x] 0.2 proposal, design (D1–D15, class walk, callers walk), deltas `speech`, `generators`,
   `audio-render`, `export`, `project-format`, `ui-reach`; `openspec validate speech-voiceover --strict`
 - [ ] 0.3 the "What OTIO export loses" row of D9 in `docs/ktprompts/v26.10-index.md` (parent session)
@@ -46,6 +46,6 @@
 
 ## 4. Close
 
-- [ ] 4.1 What's new line (design D15); F-TXT-010 verdict → `CAPABILITY: openspec/specs/speech/`
+- [ ] 4.1 What's new line (design D15); F-TXT-012 verdict → `CAPABILITY: openspec/specs/speech/`
 - [ ] 4.2 idle measurement on the heavy showcase with voice events
 - [ ] 4.3 `scripts/finish.sh` (orchestrator), version in the report

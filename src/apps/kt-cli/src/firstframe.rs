@@ -100,6 +100,7 @@ pub fn run(args: &[String]) -> i32 {
             source: SourceId(7),
             cache_idx: 0,
             content: 7,
+            leaf: Default::default(),
             src_scale: 1,
             input: kt_engine::video_plan::LayerInput::Frame(Some(frame.clone())),
             fx: kt_engine::LayerChain::Borrowed(fx),
@@ -110,6 +111,8 @@ pub fn run(args: &[String]) -> i32 {
             blend_mode: kt_model::BlendMode::Normal,
             lead: None,
             masks: Vec::new(),
+            fx_in: &[],
+            reads: Vec::new(),
         };
         let plan = FramePlan {
             t: Tick(tick),

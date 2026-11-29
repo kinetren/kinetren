@@ -446,3 +446,38 @@ option; the reasons kept here:
 - **Class walk:** the reel strip, posters and loop fill compose at their own sizes and are compared with
   nothing; `kt-cli export` prints its own factor. Fixed counts elsewhere: one-device convert workers,
   the loop fill's width (already narrowed by what composes), decode threads (bounded by memory) — left.
+
+## The render's loudness against its norms (render-loudness-norms, 2026-11-18, F-EXP-010)
+
+The owner (`v26.10` line 56): the loudness line had no emphasis and no norms, and a channel problem was
+invisible. BS.1770 SUMS the channels, so a mix with the right channel silent read −23.0 LUFS — the
+target. `LoudnessMeter` now gives each channel's level over the blocks the summed gates keep (the
+channels compared over the same moments; silent = `None`) and its own true peak; the true-peak gate is
+per channel, or a quiet channel's peak was never interpolated. The summed values are unchanged
+(t403–t407). `render_dialog::loudness_rows` holds the norms in one place: integrated −23 (EBU R 128) or
+−14 (streaming) ±1 plain, louder than −9 red; true peak above −1 dBTP red; range above 20 LU amber;
+channels 3 LU apart amber, 6 LU or one silent red. No target is chosen for the person; normalizing to a
+chosen target stays with F-AUD-005. The progress window opens at 600 (was 520, an agent's value) so
+the table's last row is above the fold. Class walk: the bin card's loudness hint is about a source (no
+delivery norm applies), the render prediction and the meters already carry their reference, the
+Diagnostics numbers their thresholds; only the render result lacked norms.
+
+## A device encoder's frame stays on the card (export-into-surface, 2026-11-25)
+
+The full record is the archived change `2026-11-25-export-into-surface` (D1–D14, the class walk, what was found while building).
+In short: the ENCODER's surface is imported by the composing device and drawn into (its layout is its driver's choice for its
+encoder; our image wrapped for VA would have to guess one both accept). Integer targets, because the conversion is exact.
+Two raw barriers in buffers of their own hand the memory over, all three buffers in one submit; the processor waits for the
+submission before the surface goes on. It is used only where it was proved: the same card, a throwaway process first (the
+driver's export is the driver's call, so it stands before our first look), two pictures read back by the driver. What cannot
+be proved without a card is that the encoder's engine sees the writes: C11. An upload takes a surface from the same pool, so two of
+it are never handed out. Rejected: our image exported to VA, FFmpeg's Vulkan encoders, a linear storage surface, a semaphore.
+
+After the review (spec-engine, 2026-11-25): **the trial encodes** what it drew, finishes, and looks at every surface again —
+the encode of an exported surface is the driver's call like the export, and a driver may move a surface at its first encode
+(radeonsi allocates lazily; by its habit, not seen here); in the export's own process each surface's memory (inode,
+planes, modifier) is compared once, at its second frame. **A stopped way forgets what was handed out**: a reference of ours
+kept a surface out of the pool the uploads draw from. **A surface's drop waits for nothing** (its submissions were waited for
+one by one; the prerender's device is the window's). **A validation error of a surface frame leaves the way**; the same
+frame's readback tells whether the device is broken. Verdicts are by size too, and a verdict of time is not kept.
+EXTERNAL stays the queue family (FOREIGN is an extension wgpu does not enable); a validation layer may complain.

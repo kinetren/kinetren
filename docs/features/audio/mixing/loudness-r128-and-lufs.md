@@ -14,7 +14,7 @@ round: "R.49"
 point: 370
 tests: [403, 404, 405, 406, 407, 411, 412]
 depends_on: []
-checked: 2026-11-20
+checked: 2026-11-25
 ---
 
 # F-AUD-005 — Loudness normalization to standards — LUFS, EBU R128, true peak
@@ -135,6 +135,8 @@ number serves exactly one scenario (broadcasting) and pushes everyone else into 
 CAPABILITY: openspec/specs/audio-render/ — the contract is in `spec.md`, the "why" and the paths in the code are in `design.md`.
 The LUFS/peak meter is computed by the offline service on f64 sums; the export measures with the same meter; normalization is a command, not an automatic action.
 
+Since 2026-11-20: the owner's T14 (no emphasis, no per-channel view, no norms) is designed in change `loudness-norms`.
+
 ## Estimate
 
 | What | Answer |
@@ -161,29 +163,10 @@ about the place on the screen. "Normalization in one action" is taken only toget
 both quotes above are about the fact that a button with a hard-coded −23 LUFS is useless to everyone except
 broadcasters, and pushes the user into another program.
 
-**Revision 2026-11-20 — the time for the target has come** (owner, `docs/ktprompts/kkt-26.11.20-channel.txt`:
-a YouTube channel whose videos are made entirely in Kinetren; "всё остальное - делай спеки"; registry
-`kkt-26.11.20-channel-index.md` C7). The measuring half stays as it is (status `done`, R.49). The normalizing
-half is now designed in `openspec/changes/loudness-target/` (tests t4130–t4139): a choice of target kept in the
-render settings and presets — online video −14 LUFS / −1 dBTP, EBU R128 −23 / −1, podcast −16 / −1, a number of
-one's own, off — and on export a sound-only measuring pass, one gain, a true-peak limiter, the result against the
-target with colour. It also takes `v26.10` T14 (the report has no norms and no emphasis, one loud or silent
-channel goes unseen). What the rivals add to the 2026-09 table, from the 2026-11-20 search (not re-read from
-primary sources: helpx.adobe.com and forum.blackmagicdesign.com refuse this environment, HTTP 403):
-
-- **Premiere / Media Encoder** (`premiere-26`): Export → Effects → Loudness Normalization offers ATSC A/85,
-  EBU R128 and ITU BS.1770-3, and only the BS.1770-3 target is editable; "Configure True Peak Limiter" with
-  look-ahead and release; "Write Loudness Report" saves an XML with the loudness and true peak of the export
-  (helpx "Automatic loudness correction", search snippet) [NOT VERIFIED against the page].
-- **Resolve** (`resolve-21`): the Deliver page's audio normalization ("Normalize to Standard") with platform
-  targets, stopping at the loudness or the peak limit, whichever comes first (third-party guides) [NOT VERIFIED
-  against the manual]. The trick worth taking: it stops rather than limits — the honest alternative to a limiter.
-- **Auphonic** (a service, not an editor): a target loudness with a maximum true peak, measured on the whole
-  file first and applied as one gain plus a limiter [NOT VERIFIED live]. The two-pass shape is the industry's:
-  the integrated number needs the whole program before the first sample is written (Cons, item 1).
-- **YouTube**: normalization is turn-down only, about −14 LUFS by third-party measurement; YouTube publishes no
-  number [NOT VERIFIED against a primary source]. The target is therefore named by what it is ("−14 LUFS · online
-  video"), never by the platform (the factory-preset rule of capability `export`).
+**Done further (`loudness-norms`, 2026-11-25).** The target is the project's (the owner's B6), not a render
+preset's: Project settings → Audio. "Match loudness…" sets the levels of chosen events or of a track by what they are;
+the program stage on the master holds the whole mix at the target with a true-peak limiter whose detector is the
+meter's, and "Match the program" finds its gain on request. Short events of one track and file are measured together.
 
 ## Sources
 

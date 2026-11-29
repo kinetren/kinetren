@@ -21,6 +21,7 @@ mod held;
 mod engine;
 mod pipeline_cache;
 mod pool;
+pub mod surface;
 pub mod runs;
 pub mod seeds;
 mod warm;
@@ -30,9 +31,13 @@ pub use context::{trace_device,
     instances_created, machine_facts, power_preference_for, trace_machine,
 };
 pub use compiled::{cold_draws, forms_revision, pipelines_in_frame};
-pub use exit::background_gpu_work;
+pub use exit::{background_gpu_work, begin as begin_exit};
+#[doc(hidden)]
+pub use exit::{busy, wait_background};
+/// Write the pass times measured since the last write (the program's close, on a thread).
+pub use seeds::flush as flush_pass_times;
 pub use pipeline_cache::set_cache_dir;
-pub use engine::{present_checks, present_waits, DisplayTarget, GpuFxEngine, assembled_composite, assembled_shaders, plugin_taps, plugin_transitions, plugin_warps};
+pub use engine::{held_pictures, present_checks, present_waits, DisplayTarget, GpuFxEngine, assembled_composite, assembled_shaders, plugin_taps, plugin_transitions, plugin_warps};
 
 /// Textures, buffers and pipelines the engine and the compute host created since the process
 /// started (gpu-pass-cost): after warm-up a frame creates none (t2023). Bind groups and command
@@ -265,6 +270,17 @@ static PREVIEW_NOW: std::sync::Mutex<Option<std::sync::Arc<GpuFxEngine>>> = std:
 /// software adapter runs one frame per queue, so it gets a device per worker, as many as the cores
 /// and the memory allow (`memory::engines_for`). `KT_VIDEO_ENGINES` overrides it.
 pub fn export_engines(w: u32, h: u32) -> Result<Vec<std::sync::Arc<GpuFxEngine>>, String> {
+    // on a card, on the compute host's device while it holds a stream's pictures (stream-picture-stays
+    // D4): they reach the composite where they lie, never read back
+    let forced = std::env::var("KT_VIDEO_ENGINES").is_ok();
+    if compute::pictures_held()
+        && let Some(dev) = compute::host_device()
+    {
+        use kt_plugin_api::compute::ComputeHost as _;
+        if compute::export_on_host(&dev.context().adapter_info, dev.holds_pictures(), forced) {
+            return Ok(vec![GpuFxEngine::new_for_export(dev.context()).map_err(|e| e.to_string())?]);
+        }
+    }
     let first = export_engine()?;
     use kt_engine::VideoGpuExec as _;
     let cores = std::thread::available_parallelism().map_or(4, |n| n.get());

@@ -64,6 +64,8 @@ pub struct LayerSrc<'a> {
     /// while the bytes differ — by address the GPU would return the old texture and the
     /// old memoized composite (t496, t211).
     pub content: u64,
+    /// What names the frame whether or not it is decoded now (durable-moment-key D2).
+    pub leaf: Leaf,
     /// The layer's CHAIN INPUT (R.46, item 318; refined in R.58, item 459): the frame
     /// that the chain receives is `src_scale` times larger than Quality. 1 —
     /// exactly Quality, as it always was. For a LEAF this is the decode scale step;
@@ -77,6 +79,12 @@ pub struct LayerSrc<'a> {
     /// once when the plan is built — both executors see the ready
     /// parameters. Without curves — a borrow from VideoClip (zero clones).
     pub fx: LayerChain<'a>,
+    /// The chain's wiring aligned with `fx` (fx-graph-dag D3): empty — a line. The executor lowers
+    /// it with `kt_fx::plan::lower` into the one plan (invariant 7).
+    pub fx_in: &'a [kt_model::SlotInputs],
+    /// The layer's other reads (fx-graph-dag D2): read `k` is `reads[k].1`, a layer of the same event
+    /// over its own line, whose finished frame stands at chain slot `reads[k].0`. Empty — one read.
+    pub reads: Vec<(usize, LayerSrc<'a>)>,
     /// Names the chain in the executor's keys.
     pub fx_hash: u64,
     /// Clip progress 0..1 (CamMotion).
@@ -124,6 +132,16 @@ pub enum LayerInput<'a> {
     Frame(Option<Arc<VideoFrame>>),
     /// Subtree: the reel's plan, assembled on the instance's INNER time.
     Nest(Box<NestSrc<'a>>),
+    /// A stream stage's picture left on the compute host's device (stream-picture-stays D3): an
+    /// executor on that device converts its planes there; any other reads them back. Present, opaque,
+    /// the layer's decode size — keyed as the `Frame` it stands for.
+    Held(Arc<HeldLayer>),
+}
+
+/// A held stream picture: the planes and the moment it is of.
+pub struct HeldLayer {
+    pub out: kt_plugin_api::stream::HeldStreamOut,
+    pub pts: Tick,
 }
 
 impl<'a> LayerInput<'a> {
@@ -132,14 +150,22 @@ impl<'a> LayerInput<'a> {
     pub fn frame(&self) -> Option<&Arc<VideoFrame>> {
         match self {
             LayerInput::Frame(f) => f.as_ref(),
-            LayerInput::Nest(_) => None,
+            LayerInput::Nest(_) | LayerInput::Held(_) => None,
+        }
+    }
+
+    /// The held stream picture, if the input is one.
+    pub fn held(&self) -> Option<&Arc<HeldLayer>> {
+        match self {
+            LayerInput::Held(h) => Some(h),
+            _ => None,
         }
     }
 
     pub fn nest(&self) -> Option<&NestSrc<'a>> {
         match self {
             LayerInput::Nest(n) => Some(n),
-            LayerInput::Frame(_) => None,
+            LayerInput::Frame(_) | LayerInput::Held(_) => None,
         }
     }
 }
@@ -200,6 +226,8 @@ impl NestSrc<'_> {
 /// What and how the layer's frame is blended with: the neighbour (for cache keys) and the weight in 4096ths.
 #[derive(Debug, Clone, Copy)]
 pub struct LayerBlend {
+    /// What names the neighbour, as `LayerSrc::leaf` does.
+    pub leaf: Leaf,
     pub cache_idx: i64,
     pub k: u32,
     /// The content serial number of the NEIGHBOUR (item 409): the blended frame is a
@@ -240,17 +268,64 @@ pub struct FramePlan<'a> {
     pub layers: Vec<PlanLayer<'a>>,
 }
 
+/// What a layer's frame is, by its source and not by the cache (durable-moment-key D2): the identity of
+/// what is decoded and the decode size, a stream stage's own key. Zero — nothing names it: the cache
+/// knows no identity (a private cache of an export, a thumbnail, a hand-written plan), or the layer is a
+/// reel, whose plan is hashed whole; the content serial then names the frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Leaf {
+    pub key: u64,
+    /// The name outlives the process.
+    pub durable: bool,
+    /// A procedural source, or a stream stage, drew it (what a key of the disk names beside it).
+    pub drawn: bool,
+    pub stream: bool,
+}
+
+impl Leaf {
+    /// A frame of `ident` decoded at `w`×`h`.
+    pub fn frame(ident: Option<kt_cache::SourceIdent>, w: u32, h: u32, drawn: bool) -> Leaf {
+        match ident {
+            Some(i) => {
+                let key = kt_plugin_api::stream::mix(i.key, ((w as u64) << 32) | h as u64).max(1);
+                Leaf { key, durable: i.durable, drawn, stream: false }
+            }
+            None => Leaf { drawn, ..Default::default() },
+        }
+    }
+}
+
 impl FramePlan<'_> {
+    /// Every frame of the plan, at any depth, has a name that outlives the process: its picture may be
+    /// written to and read from disk.
+    pub fn durable(&self) -> bool {
+        fn src(s: &LayerSrc<'_>) -> bool {
+            let own = match &s.input {
+                LayerInput::Nest(n) => n.plan.durable(),
+                _ => s.leaf.key != 0 && s.leaf.durable,
+            };
+            let blend = s.blend.as_ref().is_none_or(|b| b.leaf.key != 0 && b.leaf.durable);
+            own && blend && s.reads.iter().all(|(_, r)| src(r))
+        }
+        self.layers.iter().all(|l| match l {
+            PlanLayer::One { src: s, .. } => src(s),
+            PlanLayer::Dissolve { a, b, .. } => src(a) && src(b),
+        })
+    }
+
     /// Some layer of the plan, at any depth of its reels and track stages, has no input frame
     /// (no-partial-picture): the composite cannot come out complete, and an executor knows it before
     /// it uploads, encodes or reads back anything. Exactly the starvation `resolve` finds; a frame
     /// that is there but of a foreign size is found only by resolving it.
     pub fn starved(&self) -> bool {
         fn src(s: &LayerSrc<'_>) -> bool {
-            match &s.input {
+            let own = match &s.input {
                 LayerInput::Frame(f) => f.is_none(),
                 LayerInput::Nest(n) => n.plan.starved(),
-            }
+                LayerInput::Held(_) => false,
+            };
+            // a read without its frame starves the layer too (fx-graph-dag D2)
+            own || s.reads.iter().any(|(_, r)| src(r))
         }
         self.layers.iter().any(|l| match l {
             PlanLayer::One { src: s, .. } => src(s),
@@ -283,6 +358,9 @@ pub struct GpuBackendInfo {
     /// A software rasterizer (llvmpipe/lavapipe) is correct and counts as “GPU
     /// present” (R.29); the flag is for diagnostics only.
     pub software: bool,
+    /// The driver and its version: video is byte-equal on one device and one driver only
+    /// (invariant 11), so what is kept on disk names it.
+    pub driver: String,
 }
 
 /// The plan of one frame through a chain, with no timeline behind it (the effect thumbnails).
@@ -317,6 +395,7 @@ pub fn chain_plan_with<'a>(
         source: SourceId(0),
         cache_idx: 0,
         content,
+        leaf: Default::default(),
         src_scale: 1,
         input: LayerInput::Frame(Some(frame)),
         fx: LayerChain::Borrowed(fx),
@@ -327,6 +406,8 @@ pub fn chain_plan_with<'a>(
         blend_mode: kt_model::BlendMode::Normal,
         lead: None,
         masks,
+        fx_in: &[],
+        reads: Vec::new(),
     };
     let layers = vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }];
     FramePlan { t, out_w, out_h, layers }
@@ -398,6 +479,33 @@ pub trait VideoGpuExec: Send + Sync {
     /// `collect` reads back as those planes (export-host-copy D3) — the reference's bytes exactly.
     fn submit_yuv(&self, _plan: &FramePlan<'_>, _layout: &crate::yuv::YuvLayout) -> Result<u64, GpuExecError> {
         Err(GpuExecError::Unsupported("no conversion pass"))
+    }
+    /// How many frames this executor may have drawn into surfaces and not collected (export-into-surface
+    /// D4). 0 — it draws into none.
+    fn surface_depth(&self) -> usize {
+        0
+    }
+    /// May any encoder's surface be drawn by this device; `Err` — why not (export-into-surface D5, condition 2).
+    fn takes_surfaces(&self) -> Result<(), String> {
+        Err("the executor takes no surfaces".into())
+    }
+    /// This device as the surfaces of the encoder on `node` are drawn by it: which card it is, or why it
+    /// may not (condition 4).
+    fn surface_card(&self, _node: &str) -> Result<String, String> {
+        Err("the executor takes no surfaces".into())
+    }
+    /// Draw a packed RGBA picture into an imported surface and wait for it (the proof, D6).
+    fn draw_surface(&self, _rgba: &[u8], _layout: &crate::yuv::YuvLayout, _surface: &crate::surface::Imported) -> Result<(), GpuExecError> {
+        Err(GpuExecError::Unsupported("no surfaces"))
+    }
+    /// Take an encoder's surface as a target of this device, once for its life; `Err` — why not.
+    fn import_surface(&self, _surface: &crate::surface::DmaBuf) -> Result<crate::surface::Imported, String> {
+        Err("the executor takes no surfaces".into())
+    }
+    /// `submit` whose frame the device converts to `layout` (NV12) into an imported surface: `collect`
+    /// waits for it and brings no bytes (export-into-surface D3).
+    fn submit_surface(&self, _plan: &FramePlan<'_>, _layout: &crate::yuv::YuvLayout, _surface: &crate::surface::Imported) -> Result<u64, GpuExecError> {
+        Err(GpuExecError::Unsupported("no surfaces"))
     }
     /// `execute_once` into `layout`'s packed planes: the device's pass where the executor has one,
     /// else the CPU reference over its RGBA (`crate::yuv::convert`) — the same bytes either way.

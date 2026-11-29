@@ -208,4 +208,4 @@ Questions for the owner:
 - Blackmagic forum, a Fusion clip black in the timeline: https://forum.blackmagicdesign.com/viewtopic.php?p=432723
 - Foundry, Merge node: https://learn.foundry.com/nuke/content/reference_guide/merge_nodes/merge.html
 - Foundry, copying a bbox: https://learn.foundry.com/nuke/8.0/content/user_guide/reformatting_elements/copying_bbox.html
-- Our design: `openspec/changes/fx-graph-dag/design.md` D3, D5 (the Merge law)
+- Our design: `openspec/changes/archive/2026-11-25-fx-graph-dag/design.md` D3, D5 (the Merge law)

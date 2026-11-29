@@ -48,6 +48,7 @@ pub fn demo_project(sources: DemoSources) -> Project {
         fx,
         opacity: 1.0,
         fx_off: false,
+        fx_in: Vec::new(),
     };
     let pan = FxInstance::geometry_at(-0.002, 0.002, 1.18);
     // the same camera move that used to be CamMotion keyframes — now curves
@@ -150,7 +151,7 @@ pub fn demo_project(sources: DemoSources) -> Project {
     for (id, path) in table {
         p.media.push(MediaRef::new(MediaId(id), path));
     }
-    p.clips = vec![
+    p.clips = [
         clip(1, ClipKind::Video, 0, 0.0, 12.0, 2.0, 1, 0.0, vec![pan.clone()]),
         clip(
             3,
@@ -201,10 +202,11 @@ pub fn demo_project(sources: DemoSources) -> Project {
         clip(27, ClipKind::Audio, 1, 74.0, 31.0, 20.0, 6, -10.0, vec![]),
         clip(29, ClipKind::Audio, 2, 0.0, 30.0, 0.0, 8, -18.0, vec![]),
         clip(31, ClipKind::Audio, 2, 45.0, 30.0, 0.0, 8, -18.0, vec![]),
-    ];
+    ]
+    .into();
     // the camera move of the demo clip — by Pan curves (it was three keyframes
     // of CamMotion; R.34 K2: one animation mechanism per program)
-    if let Some(c) = p.clips.iter_mut().find(|c| c.id == ClipId(5)) {
+    if let Some(c) = p.clips.edit_where(|c| c.id == ClipId(5)) {
         let key = |u: f64, v: f64| AutoKey::at(t(20.0 + u * 14.0), v);
         c.fx_auto = vec![vec![
             ParamCurve {
@@ -251,7 +253,7 @@ pub fn demo_project(sources: DemoSources) -> Project {
     p.ensure_tracks(LaneKind::Video, 3);
     p.ensure_tracks(LaneKind::Audio, 3);
     p.ensure_tracks(LaneKind::Morph, 1);
-    p.morphers = vec![MorpherEvent {
+    p.morphers = [MorpherEvent {
         id: MorphId(1),
         lane: 0,
         start: t(48.0),
@@ -269,7 +271,8 @@ pub fn demo_project(sources: DemoSources) -> Project {
         fade_in: Tick::ZERO,
         fade_out: Tick::ZERO,
         enabled: true,
-    }];
+    }]
+    .into();
     p.ui = Some(UiState {
         view_start: 0.0,
         ticks_per_px: 5_400.0,
@@ -309,7 +312,7 @@ pub fn demo_project(sources: DemoSources) -> Project {
         ..Default::default()
     });
     // a generator's values live on its EVENT (R.59 stage 2)
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         if let Some((_, kind)) = gen_kinds.iter().find(|(m, _)| *m == c.media) {
             c.r#gen = Some(kind.clone());
         }

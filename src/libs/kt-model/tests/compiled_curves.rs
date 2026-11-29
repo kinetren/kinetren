@@ -380,6 +380,7 @@ fn warped(keys: Vec<AutoKey>, source: CurveSource) -> ClipEvent {
         geometry_pos: 0,
         geometry_auto: Vec::new(),
         masks: Default::default(),
+        fx_in: Vec::new(),
     }
 }
 
@@ -504,7 +505,8 @@ fn t2109_derived_curves_resolve_to_the_interpreted_values() {
     let under = vec![AutoKey::shaped(Tick(45_000), 0.5, SegShape::DEFAULT), AutoKey::at(Tick(90_000 * 20), 0.9)];
     let text = "k * (1 + 0.3 * sin(t * 2)) + noise(t * 10) * 0.01";
     c.fx_auto = vec![vec![ParamCurve { param: "depth".into(), keys: under.clone(), source: CurveSource::Formula { expr: text.into() } }]];
-    let resolved = resolve_derived(std::slice::from_ref(&c), step);
+    let c_cell: shared::Events<ClipEvent> = [c.clone()].into();
+    let resolved = resolve_derived(&c_cell, step);
     let keys = &resolved[0].fx_auto[0][0].keys;
     assert!(resolved[0].fx_auto[0][0].source.is_keys());
     assert!(keys.len() > 800);
@@ -523,7 +525,8 @@ fn t2109_derived_curves_resolve_to_the_interpreted_values() {
     }
     // a reel whose only derived curve is a speed formula layer resolves nothing: borrowed
     let speed = warped(Vec::new(), CurveSource::Formula { expr: "1 + 0.5 * sin(t)".into() });
-    assert!(matches!(resolve_derived(std::slice::from_ref(&speed), step), std::borrow::Cow::Borrowed(_)));
+    let speed_cell: shared::Events<ClipEvent> = [speed.clone()].into();
+    assert!(matches!(resolve_derived(&speed_cell, step), std::borrow::Cow::Borrowed(_)));
 }
 
 // ---- t2110: a stream stage's slot equals the whole plan's slot ----------------------------------

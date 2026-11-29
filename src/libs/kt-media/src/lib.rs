@@ -1,5 +1,5 @@
 //! Media sources: the `MediaSource` trait, synthetic sources for tests,
-//! rsmpeg/FFmpeg backend (feature `ffmpeg`, M3) and the sidecar index DB (M3,
+//! the FFmpeg backend over kt-ffmpeg (feature `ffmpeg`, M3) and the sidecar index DB (M3,
 //! see docs/media-index.md).
 
 use kt_time::{AUDIO_BURST_FRAMES, AUDIO_CHANNELS, Tick};
@@ -79,8 +79,120 @@ pub struct VideoFrame {
 /// Media source. Implementations: `FfmpegSource` (feature `ffmpeg`, M3),
 /// synthetic sources (tests). Exactly one MediaWorker thread owns an instance
 /// (invariant no. 5) — hence `&mut self` and only `Send`.
+/// What a source decodes, named across its frames (durable-moment-key D1): the same key — the same
+/// bytes for the same (index, size).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SourceIdent {
+    pub key: u64,
+    /// The key means the same in another process (a file, a generator's values); `false` — a number of
+    /// this one.
+    pub durable: bool,
+}
+
+impl SourceIdent {
+    /// A name nothing else has.
+    pub fn once() -> SourceIdent {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        SourceIdent { key: xxhash_rust::xxh3::xxh3_64_with_seed(&n.to_le_bytes(), 0x6f6e_6365), durable: false }
+    }
+
+    /// A name by what the text says.
+    pub fn of(text: &str) -> SourceIdent {
+        SourceIdent { key: xxhash_rust::xxh3::xxh3_64(text.as_bytes()), durable: true }
+    }
+}
+
+/// What decoded a source's pictures.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DecodeStats {
+    /// Pictures a device gave, and their way to memory, ns.
+    pub device: u64,
+    pub transfer_ns: u64,
+    /// Pictures the processor decoded.
+    pub processor: u64,
+    /// What decodes now: the device's name, or why the processor; `None` — nothing was read yet, or it is
+    /// no video file.
+    pub by: Option<Result<String, String>>,
+}
+
+/// How a source's pictures reach the 8-bit working space (hdr-sources-to-sdr D6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColourPath {
+    /// As it is.
+    Sdr,
+    Pq,
+    Hlg,
+    /// BT.2020 or P3 primaries on an SDR curve.
+    Wide2020,
+    WideP3,
+}
+
+/// What a file says of its colour, as libavutil's numbers, and what becomes of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ColourFacts {
+    pub transfer: u32,
+    pub primaries: u32,
+    /// The matrix's tag.
+    pub matrix: u32,
+    pub full_range: bool,
+    /// A PQ source's peak, cd/m², and what states it.
+    pub peak: Option<(u32, &'static str)>,
+    pub path: ColourPath,
+    /// A transfer or primaries that no path maps, and which.
+    pub unmapped: Option<&'static str>,
+}
+
+impl ColourFacts {
+    pub fn mapped(&self) -> bool {
+        self.path != ColourPath::Sdr
+    }
+
+    /// For `kt-cli probe` and the trace.
+    pub fn said(&self) -> String {
+        match self.path {
+            ColourPath::Pq => match self.peak {
+                Some((n, from)) => format!("HDR PQ → SDR, peak {n} ({from})"),
+                None => "HDR PQ → SDR".into(),
+            },
+            ColourPath::Hlg => "HDR HLG → SDR".into(),
+            ColourPath::Wide2020 => "wide BT.2020 → 709".into(),
+            ColourPath::WideP3 => "wide P3 → 709".into(),
+            ColourPath::Sdr => match self.unmapped {
+                Some("primaries") => format!("SDR (primaries {} read, not mapped)", self.primaries),
+                Some("matrix") => format!("SDR (matrix {} read, not mapped)", self.matrix),
+                Some(what) => format!("SDR ({what} {} read, not mapped)", self.transfer),
+                None => "SDR".into(),
+            },
+        }
+    }
+}
+
+thread_local! {
+    static PICTURE: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// The picture a source is handing over on this thread came from a device: its way to memory, ns.
+pub fn picture_from_device() -> Option<u64> {
+    PICTURE.with(|p| p.get())
+}
+
+/// Hand a picture over inside `f`, saying where it came from.
+pub(crate) fn handing_over<R>(from_device: Option<u64>, f: impl FnOnce() -> R) -> R {
+    PICTURE.with(|p| p.set(from_device));
+    let r = f();
+    PICTURE.with(|p| p.set(None));
+    r
+}
+
 pub trait MediaSource: Send {
     fn info(&self) -> &MediaInfo;
+    /// What it decodes NOW: asked when it is opened and after each applied retune, on the thread that
+    /// owns it. `None` — it cannot say (a placeholder, a file whose metadata could not be read): its
+    /// frames are named by a number of this process. Never reads the disk.
+    fn identity(&self) -> Option<SourceIdent> {
+        None
+    }
     /// Sample-accurate: burst `idx` covers the source's samples [idx*1024, (idx+1)*1024).
     fn read_audio_burst(&mut self, idx: i64) -> Result<AudioBurst, MediaError>;
     fn read_video_frame(
@@ -89,6 +201,20 @@ pub trait MediaSource: Send {
         quality: Option<Quality>,
     ) -> Result<VideoFrame, MediaError>;
     fn keyframe_before(&self, pts: Tick) -> Option<Tick>;
+
+    /// What it says of its colour; `None` — it is no video file.
+    fn colour(&self) -> Option<ColourFacts> {
+        None
+    }
+
+    /// It has rested and another decoder found no room on the device: give back what it holds there. The next read
+    /// takes it again if it can.
+    fn rest(&mut self) {}
+
+    /// What decoded its pictures so far (device-decode-sources D7).
+    fn decode_stats(&self) -> DecodeStats {
+        DecodeStats::default()
+    }
 
     /// Accept NEW parameters WITHOUT recreating the source (R.53, item 410).
     ///
@@ -161,17 +287,22 @@ pub trait MediaSource: Send {
 /// Frames in a level-0 block of the peak pyramid (docs/media-index.md).
 pub const PEAK_BLOCK_FRAMES: usize = 256;
 
+pub mod cache_folder;
+pub mod copy;
 pub mod factory;
 pub mod frame_alloc;
 pub mod ffmpeg;
 pub mod generator;
 pub mod index;
+pub mod listen;
 #[cfg(feature = "ffmpeg")]
 pub mod muxer;
 // The 3×5 font moved into the plugin API with the generators (plugin-api-stage1, D13).
 pub(crate) use kt_plugin_api::pixfont;
+pub mod old_sidecar;
 pub mod placeholder;
 pub mod segment;
 #[cfg(feature = "ffmpeg")]
 pub mod sync;
+pub mod surface;
 pub mod synthetic;

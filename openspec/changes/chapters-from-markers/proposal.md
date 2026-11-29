@@ -1,7 +1,7 @@
 # Proposal: chapters-from-markers
 
 > DESIGN ONLY (spec session, 2026-11-20). Code starts on the owner's word after his answers to the
-> questions at the end. Tests reserved: t4150–t4159. Note F-EXP-010. Registry row:
+> questions at the end. Tests reserved: t4150–t4159. Note F-EXP-012. Registry row:
 > `kkt-26.11.20-channel-index.md` C7.
 
 ## Why
@@ -11,7 +11,7 @@ The owner is starting a YouTube channel whose videos are made entirely in Kinetr
 редакторе..."; each video exists twice — "типо короткие рилсы ютуба и расширенная версия ролика" (2026-11-20),
 and "всё остальное - делай спеки". An extended tutorial is watched by chapters: "Intro", "Import", "The cut",
 "Export". YouTube shows chapters only from a timestamp list in the video's description and ignores chapters inside
-the file (F-EXP-010 trick 1); players (VLC, mpv, QuickTime, TVs) read the file's chapters.
+the file (F-EXP-012 trick 1); players (VLC, mpv, QuickTime, TVs) read the file's chapters.
 
 Today (read on `17b2e017`): markers carry a name and, since marker-notes, a multi-line note
 (`src/libs/kt-model/src/project.rs` `Marker`, What's new kt26.11 "Markers carry notes"); nothing turns them into

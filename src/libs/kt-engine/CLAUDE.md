@@ -9,9 +9,9 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
 - Playback is not blocked on decoding: a miss by the deadline → silence / the last frame + an underrun flag (defect l).
 - FxStateStore — only on the audio-render thread; a diff of chains by clip id on model edits (invariants No. 2–3, defects b, f). The final-mix store (`mix.rs`) is that thread's too.
 - Transport: the playhead is advanced by the audio-render thread by exactly the frames consumed by the callback; wall-clock in render paths is forbidden (determinism, invariant No. 10).
-- The composition code is ONE (rev. R.44): `VideoRenderer` builds a `FramePlan` (video_plan.rs) for the preview AND for export; there is ONE executor, the GPU (`dyn VideoGpuExec` from kt-gpu, injected through `Player::set_video_gpu`/`ExportBackends` — kt-engine does NOT depend on kt-gpu; tests compose through `kt_gpu::testkit`). No device: the preview has no picture (`VideoBackendStatus::Missing`), an export fails with `ExportError::NoDevice` (t1575). DeviceLost "poisons" the GPU until the end of the session (no picture, a notice once, t185); `TooLarge` on a preview plan is no picture for that plan; in export a GPU error = an export error. Geometry series of a chain are merged into one pass (items 307–309); with R.45 the WHOLE chain plan (segmentation, tap ops of point-wise effects, K× barriers) is built by `kt_fx::plan::plan_chain` — `apply_chain_with_mixes` feeds the chain in WHOLE slices between the snapshot points of strength, the plan of a slice coincides with the piece of the plan of the whole (t306), and the strength stops zero the K accumulators (mixing is always at 1×). **The plan key includes the resolved camera**: the camera is animated and selected by the active-camera rule PER FRAME — the static fx_hash does not see it, and without the camera in the key an edit/move of the camera gives stale output. Parameter automation (R.30): curves are resolved ONCE when the plan is built (layer_src, Cow chain) — the executor sees ready values, and the curves enter fx_chain_hash (t191). Export streams into the pipes of the ffmpeg process, zero temp files (invariant No. 9, defect o).
+- The composition code is ONE (rev. R.44): `VideoRenderer` builds a `FramePlan` (video_plan.rs) for the preview AND for export; there is ONE executor, the GPU (`dyn VideoGpuExec` from kt-gpu, injected through `Player::set_video_gpu`/`ExportBackends` — kt-engine does NOT depend on kt-gpu; tests compose through `kt_gpu::testkit`). No device: the preview has no picture (`VideoBackendStatus::Missing`), an export fails with `ExportError::NoDevice` (t1575). DeviceLost "poisons" the GPU until the end of the session (no picture, a notice once, t185); `TooLarge` on a preview plan is no picture for that plan; in export a GPU error = an export error. Geometry series of a chain are merged into one pass (items 307–309); with R.45 the WHOLE chain plan (segmentation, tap ops of point-wise effects, K× barriers) is built by `kt_fx::plan::plan_chain` — a strength stop is a `PlanOp::Snapshot` and its slot a `PlanOp::Mix` in that one plan, and kt-gpu's executor runs the slices between them (`FxOp::Snapshot`/`Mix`); the plan of a slice coincides with the piece of the plan of the whole (t306), and the strength stops zero the K accumulators (mixing is always at 1×). **The plan key includes the resolved camera**: the camera is animated and selected by the active-camera rule PER FRAME — the static fx_hash does not see it, and without the camera in the key an edit/move of the camera gives stale output. Parameter automation (R.30): curves are resolved ONCE when the plan is built (layer_src, Cow chain) — the executor sees ready values, and the curves enter fx_chain_hash (t191). Export encodes and muxes in this process through libavcodec/libavformat, zero temp files (invariant No. 9, defect o).
 - **Transition kernels (R.33, item 224; plugins since plugin-api-stage1, D12): `transitions.rs` — the dispatch AND the packing of parameters for the GPU.** The kind from the model is turned into a `TransMix` (mode + 8 numbers) EXACTLY once; the kind's WGSL `trans_<id>` in its `src/plugins/transitions-*` crate reads those numbers, the test — kt-gpu t224 (its pixels), t1019 (the numbers and panels). The crossfade does NOT go into the kernels: it remains the integer dissolve of the composite (GOLDEN_VIDEO). A solo fade at the edge is computed by the same kernel with an EMPTY second side (`Img::Clear` / the clear bit of the uniform) — a wipe "from nothing" works without a second frame.
-- **The end of a transition is found by `kt_model::same_clip` + a check of the boundary** (R.35): the morpher layer cuts the target, the original's id stays on piece No. 0, and the joint goes to that piece on whose boundary it stands. The comparison `c.id == id` returned the wrong piece, and the transition SILENTLY disappeared (t237). This is the only edit of the engine for the sake of cutting: `t.joint(project)` is computed over the RAW clips and remains correct. `gpu_required_clips` collapses pieces to the original (`slice_origin`).
+- **The end of a transition is found by `kt_model::same_clip` + a check of the boundary** (R.35): the morpher layer cuts the target, the original's id stays on piece No. 0, and the joint goes to that piece on whose boundary it stands. The comparison `c.id == id` returned the wrong piece, and the transition SILENTLY disappeared (t237). This is the only edit of the engine for the sake of cutting: `t.joint(project)` is computed over the RAW clips and remains correct. `PieceEdges` collapses pieces to the original (`slice_origin`).
 - **Stretching of VIDEO time (R.37 item 2)**: `Slowed+Reverb` on a video clip changes not the pixels but the CHOICE of the source frame — `clip_material_pos` goes by the integral of the speed (`kt_fx::warp_material_ticks`, a TICK input to the map: a 48 kHz grid misses the frame boundary). The point of editing is one, and from it `layers_at`, `wanted_frames`, the player's prefetch, the preview warm-up and export follow by themselves — this is the video analogue of the kt-fx invariant "a single source of truth for prefetch and render": if they diverge — an eternal cache miss and a black frame (t247d). With R.46 (item 318) the request also carries the DECODE QUALITY: `layers_at(t, quality)`/`wanted_frames(range, quality)` return `(media, pts, Quality)`, where Quality is a property of the CLIP (`clip_decode_quality` = Quality × step). The step (item 320) = min(`ss_taps(head_zoom)` of the clip, the native's margin over Quality rounded UP, `MAX_INTER_DIM / max(Quality)`); if the native is unknown — step 1. Natives come from the OPENED sources: `VideoRenderer::new` does not know them (step ≡ 1), the player and export call `new_with_natives`. A change of the composition of sources (`add_media`/`replace_media`) rebuilds the player's renderer — otherwise a file that came back would not change the step until a model edit (t316). The budget of the export chunk is counted by `max_decode_quality`: at Quality it is underestimated by S² times (item 15). The look-ahead window is counted by the bytes of the keys it asks for (video-prefetch-thrash, below).
   **With R.58 (item 459) "step" is TWO different numbers, and they must not be confused.** `clip_decode_scale` of a reel is the step of the SUB-PLAN: it is ONE for the reel (the maximum over instances, `nest_scales`), because the request and the keys of the inner leaves MUST be one (t450, t312/t317). `clip_chain_scale` is the INPUT OF THE CHAIN of this instance = `min(the reel's step, ss_taps(head_zoom of the instance))`: an empty chain, a single layer strength, a leading stop (the morpher layer) and barriers without a step resample do NOT consume it, and nobody would return the S×-frame to Quality for them. If they diverge — the sub-composite is FITTED before the chain: one decision (`NestSrc::fit_to`), the GPU puts `Resample` over the whole frame. If equal — there is no step, the bytes are as before (t631b). The step of the reel enters `postfx_key_hash` and the GPU `plan_key` (t631c).
   **A layer of a foreign size is not skipped silently**: `complete = false`, and the reel additionally has a `debug_assert` — its size is our arithmetic, not a message of the decoder (t633, t182). The `head_zoom` of an attachment is computed by the cameras of THAT reel where the instance stands — as in `nest_scales`.
@@ -185,24 +185,46 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
   (ahead-kept D1, t2931). A new walk of a stream history calls `kt_plugin_api::stream::walked`, or a
   moment waiting on it is tried again only next lap. `KT_RENDER_AHEAD=off`
   for an A/B. t2334–t2336, t2920, t2921, t2925.
+- **The displayed frame never stands on the disk tier** (gpu-waits-named, found-defects 835, t3252):
+  `restore_in_time` reads on a lane and waits a bound (`RenderCache::read_wait`), then the moment is
+  composed; `restore_from_disk` is for threads that may stand (the producer). A new use of the store on the
+  compose thread goes through `read_within`.
 - **Slow moments are prerendered to disk at rest and played from it** (render-cache-disk,
-  `render_cache.rs`; the owner's "Сам в фоне", kkt-26.11.17 S5). The key is DURABLE: `durable_hash` of
-  the probe plan (every field kt-gpu's `plan_hash` hashes but the content serials and the input
-  frame's presence) mixed with the leaves `layer_src` notes while `probe_durable` builds it
-  (`note_leaf`: a file's path/size/mtime, a generator's `src_rev`, every file for a stream stage),
-  salted by the program build and the device (the folder). **A new field `plan_hash` hashes is
-  hashed by `durable_hash` too**, and a new input of a leaf's picture that a content serial stood for
-  reaches `note_leaf`, or a stale picture comes back from disk after a restart. The pictures are
-  SEGMENTS of hardware-encoded video (render-cache-codec, the owner's kkt-26.11.18b U4): the host's
+  `render_cache.rs`; the owner's "Сам в фоне", kkt-26.11.17 S5). Its key is the moment's ONE
+  key (`moment_key`, durable-moment-key), the memory's too: it names each frame by its LEAF — the identity
+  of what the source decodes, asked of the CACHE together with the frame, and the decode size; a stream
+  stage's kernel key — never by whether it is decoded now. **A field that makes another picture is hashed in
+  `moment_key.rs` and nowhere else.** Never take an identity from the renderer: while a retune waits on the
+  worker the cache still answers the old frames, and their old name is what keeps the picture honest
+  (t4109). A plan with a frame whose name dies with the process has no disk key (`FramePlan::durable`). Its
+  SALT is what makes the pixels, not the build (project-cache-folder D1b, `Made`): the decoder's major,
+  the plugins that run in the plan (their crates' source hashes, `kt-plugins-builtin/build.rs`, and WGSL),
+  `COMPOSITE_PATH_VERSION` (the hash of `composite-path.txt`'s files — **a new file that can change a
+  composite's pixel goes into that list**, t3808). The device and its driver are the folder. The pictures are
+  SEGMENTS in the project's cache folder (`results/`, written in that folder's cycle; a frame of another
+  salt is a miss and its segment goes when met) of hardware-encoded video (render-cache-codec, the owner's kkt-26.11.18b U4): the host's
   `Config::codec` (`kt_media::segment`), hardware encoders only, every frame a keyframe, a manifest of
   codec, encoder and keys; no hardware encoder → the store writes nothing and `status()` says why; one
   `render-cache-read` thread owns the readers (invariant 5). Tests use `RawSegments`. Reads before composing:
   the producer (before its decoded check), `show_kept`, the bytes path (`disk_bytes`); a restored moment
-  is kept under `restored_key(present, durable)`. Writes only by the player's `render-cache` thread at
+  is kept under its present key. Writes only by the player's `render-cache` thread at
   rest: moments the cost map measured at least half a frame period and their unmeasured neighbours,
   after `QUIET` with no `note_input`, never while playing or under an export's vote; its decodes at
   `Thumbnail`, its device work at class `background`. No export reads it. With no `Config` (tests,
-  the CLI without `--render-cache`) nothing changes. t2980–t2985, t2988.
+  the CLI without `--render-cache`) nothing changes. t2980–t2985, t2988. A thread stopped by the PROCESS's end
+  (`shutdown::ending`) leaves its open segment (and an unfinished source copy) with no call to the disk; a player
+  dropped in a running program commits it (t3611). What changes the state it looks up notifies its wake: a
+  composite's cost, Play, pause, a published build, a quality (found-defects 974); a look-up the person broke off is
+  made again at their rest, and `set_notify` tells the interface when the bars may be brighter.
+- **An offline job adopts its sources' names** (`export::adopt_sources`, found-defects 1068, t4138, guard t3613):
+  every `BurstCache` of its own, before the first decode, with the renderer told of them. A memo of the process (the
+  stream fronts) is keyed by what a cache says of its sources; one that says nothing is keyed by a media id.
+- **The preview's source copies** (`copies.rs`, persistent-cache D3, t3443, t3444, t3446, t3449): the player's
+  `source-copies` thread alone picks each file's copy for the preview's decode size, swaps it in and makes a missing
+  one at rest (class background, a short-lived source: invariant 5). A swap is `MediaParts::swap_picture`, never
+  `replace_media`: the sound, its effects' state and the kept mix go on. It parks with no clock; what moves a decision
+  (mode, quality, build, a raise, play and pause) wakes it. A copy's composite has its own key by the source's
+  identity, so memory and disk keep copy and original apart.
 - **The memory ledger sizes the preview's memos** (memory-ledger): the prefetch thread tells the
   display's executor the loop region's moments (`tell_loop` → `VideoGpuExec::keep_loop`; never from
   the UI thread, the executor's lock may stand behind a composite), and `size_stream_memo` asks the
@@ -444,9 +466,8 @@ remains ONE, and the GPU receives an already blended pre-FX frame by the ordinar
 `LayerInput::Frame`. Two sub-composites would be twice as expensive AND would return steps to the procedural one (both would be assembled on the grid). The flag MUST travel in FOUR places, otherwise they will diverge:
 `clip_frame_keys` (request == read), `max_concurrent_layers_in` (the chunk
 budget), `reel_coverage` (a run of the file child shorter by a frame) and
-`nest_memo_key(content_hash, blend)` — at `blend == false` the key EQUALS
-`content_hash`, therefore the former records do not move. On the GPU —
-`n.blend` in `plan_key`.
+the GPU `plan_key` (`n.blend` next to the reel's `content_hash`): there is no sub-composite memo of
+its own, the sub-composite is held under the plan key.
 
 **A test trap:** a fresh `BurstCache` starts the numbering of content
 anew, while `UploadCache` in kt-gpu is keyed ONLY by a serial number — two
@@ -471,7 +492,7 @@ a single reel.
   of instances with their sets. The step is still ONE per reel (t450),
   the maximum became honest (t679).
 - No new cache addresses are introduced for the REEL: the instance's `content` itself
-  gets into `fx_chain_hash`, `nest_memo_key`, the GPU `plan_key` and the sidecar.
+  gets into `fx_chain_hash`, the GPU `plan_key` and the sidecar.
 
 **THE ADDRESS OF A GENERATOR'S SOURCE IS SALTED, and this is not "one more key".** Since R.53
 the address is `GEN_TAG | id of the EVENT`, and it unambiguously determined the VALUES:
@@ -503,7 +524,7 @@ opening. This is not a regression — the key is a function of the model, not of
 - `ClipMaskPlan::of` maps the event's masks onto the MATERIALIZED chain (the same active-slot
   counting as `materialize_lead`): the picture → an alpha point right after the leading Geometry
   node, a slot → a mix point (dry snapshot at the slot, mix after it). `LayerSrc.masks` carries them
-  evaluated at the frame's material tick; `apply_chain_with_mixes` cuts the chain at their stops. A
+  evaluated at the frame's material tick; kt-gpu's executor cuts the chain at their stops (`FxOp::MaskSnapshot`/`MaskMix`). A
   masked slot at index 0 is a leading stop: no decode step. Masks join `fx_hash` only when present;
   a track with masks is a track stage. Tests t1270–t1273.
 
@@ -534,6 +555,10 @@ opening. This is not a regression — the key is a function of the model, not of
   address, the track level, the instance; for a layer the source facts, `LeadCtx`, the cameras, the
   raster, the frame rate). A builder that starts reading a new input for an event puts it into the
   key, or an incremental build differs from a fresh one — t2004 compares their whole state text.
+- **An event's own part of that key is `cell.fp()`** (shared-events D3): the builders walk `effective.cells()`; a
+  reel's own part of its revision is memoized while its vectors are the same cells (`incremental::reel_part`, t3371).
+  A builder that hashes `&ClipEvent` again hashes the whole project per edit. `kt-cli edit-cost` prints the copies
+  and fingerprints of each edit (t3374).
 - **A reel instance is resolved once per build**: builders call `incremental::resolve`, never
   `Project::resolve_reel` (t2005, `Cost::ReelResolve`).
 - Generator sources are raised by the builder under `MediaParts::gen_lock` from the newest project; a
@@ -565,3 +590,39 @@ keeps the set asks nothing (t2127). The export prewarms its devices and waits (`
   thread (t2669).
 - **Builders run under `kt_model::with_sequence_index`**: a new entry that builds (a renderer, the
   generator list) wraps itself the same way, or every `project.sequence(id)` scans the reels.
+
+## Effect graphs (fx-graph-dag)
+
+- `VideoClip.fx_in` is the ACTIVE chain's wiring with the lead materialized (`materialize_lead` →
+  `fx_graph::insert_lead`); `LayerSrc.fx_in` hands it to the executor; `fx_hash` mixes it in only
+  when present (a line's keys stay).
+- **A layer reads by its TRUNK**: the warp (`clip_warp_of`), the stream stage and the decode step
+  (`clip_head_zoom`'s `trunk`) are those of the slots before the first branch. A time kind in an arm
+  is a read of its own (design D2) — until that stage lands it is transparent in the arm.
+- Tests t3201, t3202, t3204, t3208 (`tests/fx_graph_render.rs`).
+- **The sound runs the graph too** (v2c): `AudioClip.fx` is the MAIN chain of `kt_fx::sound_split`
+  (placeholders where a read or nothing runs), `graph` its wiring, `reads` the sound reads — each a
+  line with its own curves, address map and source window. `FxStateStore` keeps a processor per
+  read (`sync_reads`, reset and retained with the event); `render_fx_clip` feeds them through
+  `EventFeed`, and `wanted_audio_bursts_for` asks every read's window by the SAME window function
+  (`AudioClip::chains`) — a read the prefetch does not ask is an endless miss (item 13). A reel
+  instance opens no read; an event with reads is never a run predecessor (several streams).
+  `tail_frames`/`lookahead_frames` of a clip cover its reads. A track stage carries its graph.
+  Tests t3212, t3216, t3217, t3229 (`tests/audio_graph.rs`).
+
+- **What walks, sizes or counts stream stages goes over `streams_of(clip)`** (fx-graph-dag D2, t3228): a
+  layer's own stage and its reads'. A read is linked (`link_stages`) and masked (`ClipMaskPlan::of_line`)
+  as the event whose chain is its line; the layer's own program drops the masks of the slots its reads run.- **The program stage stands at the OUTPUT, after the kept mix** (loudness-norms D3, `program.rs`): its
+  gain never enters `scene_hash`, a change of it drops no kept burst (t4202). It is fed the mix
+  `LOOKAHEAD` frames ahead (`PlayStage::lead`), primed after every reset of the render head; a new reset
+  of `render_head` in `audio_render_loop` resets it too. `render_raw_audio_range` takes it as an argument:
+  only an export gives the document's. A reel has none (`reel_document`, `reel_as_root` clear it).
+  `program::sound` is what is heard, not a revision; the builder counts it only where a stage exists.
+- **A device encoder's frames go by its own surfaces** (export-into-surface, `surface.rs`): `surface::open` opens the
+  writer and asks the conditions (one Vulkan card that is the encoder's, the trial in a throwaway process, the proof read
+  back by the driver); `Run` carries the way through an export, `Way::target` imports a surface once. The export's counting
+  stays one line of `write_all`; a surface takes no frame of the worker's pool; what is composed again goes into the SAME
+  surface by `draw_again`, never through the ring. With no surface to have and every frame written, the frame goes by
+  upload (the encoder keeps them all until it gets one more): never wait there. The compose thread collects what is in
+  flight on every exit, and the imports drop before the encoder. The prerender opens its segment before a moment composes
+  (the surface is the segment's), with the process's verdict (`Ask::Once`); an export asks again. t4127–t4133.

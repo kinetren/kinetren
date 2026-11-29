@@ -40,6 +40,7 @@ fn t2128_a_prewarmed_gl_engine_keeps_composing() {
         source: SourceId(3),
         cache_idx: 0,
         content: 3,
+        leaf: Default::default(),
         src_scale: 1,
         input: kt_engine::video_plan::LayerInput::Frame(Some(frame)),
         fx: kt_engine::LayerChain::Borrowed(&fx),
@@ -50,6 +51,8 @@ fn t2128_a_prewarmed_gl_engine_keeps_composing() {
         blend_mode: kt_model::BlendMode::Normal,
         lead: None,
         masks: Vec::new(),
+        fx_in: &[],
+        reads: Vec::new(),
     };
     let plan = FramePlan { t: Tick(0), out_w: w, out_h: h, layers: vec![PlanLayer::One { src, alpha_k: 4096, scale_alpha: false, fade: None }] };
     let mut out = Vec::new();

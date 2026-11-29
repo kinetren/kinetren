@@ -11,8 +11,8 @@
 //! function of this triple, otherwise the cache key stops determining the frame.
 //!
 //! Contracts on which everything rests:
-//! - the frame is EXACTLY the requested Quality: the composite silently drops a layer
-//!   of a foreign size (kt-engine/video.rs, `fits`);
+//! - the frame is EXACTLY the requested Quality: the GPU executor drops a layer of a
+//!   foreign size and the composite comes out incomplete (kt-gpu `resolve_plan`, t633);
 //! - the frame is a deterministic function (parameters, pts, Quality): the engine’s
 //!   cache keys and the GPU upload will not survive anything else (invariant 11);
 //! - “no sound” = `has_audio: false` AND `Ok(AudioBurst::silence)`:
@@ -48,6 +48,15 @@ pub struct GeneratorSource {
     /// A frame of the kinds that do not depend on time is built once for
     /// the requested quality (the pattern of `PlaceholderSource`).
     cache: Option<(Quality, Box<[u8]>)>,
+}
+
+/// A generator's values and what it hears, as one number: the source's identity and the renderer's
+/// `src_rev` of its layer (durable-moment-key D1).
+pub fn gen_rev(kind: &Option<kt_model::GeneratorKind>, auto: &Vec<kt_model::ParamCurve>, heard: u64) -> u64 {
+    // a kind that hears nothing keeps its former revision, byte for byte
+    let text = format!("{kind:?}|{auto:?}");
+    let text = if heard == 0 { text } else { format!("{text}|{heard}") };
+    xxhash_rust::xxh3::xxh3_64(text.as_bytes())
 }
 
 impl GeneratorSource {
@@ -116,6 +125,14 @@ impl GeneratorSource {
         // return the first frame all the way.
         if self.state.animated() || depends_on_time(&self.state.kind) {
             let kind = self.kind_at(pts);
+            // an audio-reactive kind draws over what its feed hears at this moment (gen-audio-reactive)
+            if let (GeneratorKind::Plugin(p), Some(listen)) = (kind.as_ref(), kind.kernel().and_then(|g| g.listen())) {
+                let mut au = [0f32; kt_plugin_api::audio_series::at::LEN];
+                if let Some((series, t)) = self.state.feed.at(pts) {
+                    kt_plugin_api::audio_series::frame_values(series, t, &mut au);
+                }
+                return listen(&p.values, pts, q.width, q.height, &au);
+            }
             return render_at(&kind, pts, q.width, q.height);
         }
         if self.cache.as_ref().is_none_or(|(cq, _)| *cq != q) {
@@ -360,6 +377,11 @@ impl MediaSource for GeneratorSource {
     /// passport would change (SMPTE with tone enabled becomes audible media, which is
     /// already another set of clips) or the path cannot be
     /// parsed.
+    fn identity(&self) -> Option<crate::SourceIdent> {
+        let key = gen_rev(&Some(self.state.kind.clone()), &self.state.auto, self.state.feed.key());
+        Some(crate::SourceIdent { key, durable: true })
+    }
+
     fn retune(&mut self, path: &str) -> bool {
         let Some(kind) = kt_model::parse_gen_path(path) else { return false };
         self.retune_gen(&kt_model::GenState::new(kind))
@@ -836,7 +858,7 @@ mod tests {
         let titled = |anim: TextAnim| {
             let mut kind = kt_model::parse_gen_path("gen:text:t=ABCD:s=0.3").expect("title path");
             text_anim_values(&mut kind, anim);
-            GeneratorSource::from_state(GenState { kind, auto: text_anim_curves(anim, 2.0, 2.0) })
+            GeneratorSource::from_state(GenState::of(kind, text_anim_curves(anim, 2.0, 2.0)))
         };
         // machine: empty at the start, all the text by the end
         let mut s = titled(TextAnim::Typewriter);
@@ -874,7 +896,7 @@ mod tests {
         assert!(!depends_on_time(&plain), "the title’s look does not depend on time");
         assert!(!GenState::new(plain.clone()).animated(), "without curves the title is static");
         assert!(
-            GenState { kind: plain, auto: text_anim_curves(TextAnim::Typewriter, 2.0, 2.0) }
+            GenState::of(plain, text_anim_curves(TextAnim::Typewriter, 2.0, 2.0))
                 .animated(),
             "a curve must turn off the single-element cache"
         );

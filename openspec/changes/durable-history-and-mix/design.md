@@ -1,139 +1,126 @@
 # Design: durable-history-and-mix
 
+> Revision 2026-11-24: the owner's D6 ("Только финальные кадры", kkt-26.11.22 line 9) withdrew the history tier
+> (former D3, D4, D9 and the LZ4 codec). What stands: the restart line (D1), the mix tier (D2, D5, D6), the class
+> walk (D7), the stages (D8), the tree facts (D10). The withdrawn part is recorded in "Withdrawn".
+
 ## Context
 
-- render-cache-disk (video-plan design, "Slow moments are prerendered to disk at rest"): `DiskStore` under
-  `<data>/render-cache/<build>/<device>/`, a 2 GiB cap (`KT_RENDER_CACHE_MB`), least recently used out,
-  other builds' folders removed at open; the prerender thread of the player writes at rest (1.5 s with no
-  input, never while playing or under an export's vote); D1 — a durable key without per-process serials,
-  `Leaves` naming each leaf's file identity, "every file for a stream stage"; D5 — the export never reads it
-  (lossy since render-cache-codec).
-- The stream memo (`kt_plugin_api::stream::StreamMemo`): a bounded LRU of OPAQUE entries
-  (`Arc<dyn Any + Send + Sync>`) keyed by a `u64` the kernel derives "from what determines the entry";
-  a pinned tier of walk checkpoints (stream-history-on-device D5), a live tier on the compute device
-  (stream-round-trips D1), loop-aware eviction (stream-memo-budget). "Speed only — never another byte."
-- Datamosh's keys (`fx-video-codec` `mosh.rs`, `walk.rs`): built from the host's `StreamLayout::ident(side,
-  k)` (`video_stream.rs`): the media id, the pts, the quality, `src_rev`, the front slots' key, the second
-  input's chain — no file identity (within one process a media id names one file content) and no build.
+- render-cache-disk (video-plan design, "Slow moments are prerendered to disk at rest"): the final composites of
+  slow moments on disk under a durable key, written at rest by the player (1.5 s with no input, never while
+  playing or under an export's vote); `project-cache-folder` moves them beside the project as
+  `results/v<FORMAT>/<device class>/frames/`. The export never reads them.
 - The kept mix (`mix.rs`, cached-range-plays, kept-mix-settle, loop-keeps-its-lap): units of one burst
   keyed by `(MixCtx, burst index)` holding `[lo, hi)`, the `scene_hash` and the samples; owned by the
   audio render thread alone, no lock (invariant 2); the scene hash = `scene_base` + the fingerprints of
-  the events heard (model text via `hash_debug`, source address, gain, the nest's content) — again no file
-  identity and no build. Exports never read it.
+  the events heard (model text via `hash_debug`, source address, gain, the nest's content) — no file identity
+  and no build. Exports never read it.
+- The stream memo (Datamosh's history) stays a per-process memo (the owner's D6): a moment with a final frame
+  on disk needs no history, any other walks from its cut.
 
 ## Goals / Non-Goals
 
-Goals: after a restart, history and mix already computed by an earlier run on this machine come back from
-disk; nothing restored can be stale; no byte changes; the render thread never waits on a disk; the first
-stage only measures.
+Goals: after a restart, the mix already computed by an earlier run on this machine comes back from disk; nothing
+restored can be stale; no byte changes; the render thread never waits on a disk; the trace shows what a restart
+cost.
 
-Non-goals: carrying either across program builds or devices; the live (device) tier of the memo; a lossy
-form of anything.
+Non-goals: storing the stream history (D6); carrying the mix across devices or decoder majors; the export
+reading the mix.
 
-## D1. Measure what a restart costs (stage 1)
+## D1. What a restart costs (the trace)
 
-The trace gains a `Restart` summary over the first minute after a project opens: history positions walked
-(`kt_plugin_api::stream::walked` already counts them per walk) and covered audio bursts rendered live
-again (bursts the mix store would have held had it been kept: approximated by bursts whose scene equals a
-scene the PREVIOUS run's trace wrote as kept — the trace carries the kept scenes' count, not the bytes).
-`kt-cli trace summary` prints "after the start: N history positions walked (M ms of device), K covered
-audio bursts rendered again". Owner Q1 decides from his trace whether stages 2–3 follow.
+The trace gains a `Restart` summary over the first minute after a project opens:
+- the history positions walked from their cut (`kt_plugin_api::stream::walked` already counts them per walk),
+  with their device time — the price of D6, shown so the owner sees it on his projects;
+- the covered audio bursts rendered live again, and the bursts the mix tier restored.
 
-## D2. One blob store, three tenants
+`kt-cli trace summary` prints "after the start: N history positions walked (M ms of device), K covered audio
+bursts rendered again, R restored".
 
-`render_cache::DiskStore` splits into a generic `BlobStore` (folder rules, cap, LRU, the "used in this
-process" mark, manifests) and its users: the composites (as today, segments by the hardware codec), stream
-entries (one file per entry or packed per stage, D3) and mix runs (D5). One cap for all three (the
-owner's disk is short), the composites first in value: eviction takes stream entries and mix runs before
-composites of the same age. `KT_RENDER_CACHE=off` turns all off.
+## D2. One tenant of the project's cache folder
 
-## D3. The stream memo's backing store
-
-- **The kernel's entry codec** (plugin contract): `StreamKernel::entries(&self) -> Option<&'static dyn
-  EntryCodec>` with `version() -> u32`, `encode(&dyn Any) -> Option<Vec<u8>>` (exact bytes of the entry;
-  `None` — this entry type is not stored) and `decode(&[u8]) -> Option<Arc<dyn Any + Send + Sync>>`. A kernel
-  without one is never stored (today's behaviour). Datamosh encodes `Planes` (its picture planes and the
-  clean encoder's reconstruction) as raw planes or LZ4 per Q2.
-- **The durable salt of a stage**: `xxh3` of the program build salt (with the FFmpeg version), the kernel id
-  and its codec version, and the identities of every file the stage reads (render-cache-disk's
-  `Leaves` "every file for a stream stage", path + size + mtime ns). Disk key = `mix(entry key, salt)`. The
-  entry key already carries positions, quality, parameters and the front slots (it is what the memo
-  trusts in-process); the salt adds what a process could assume.
-- **Reading**: `StreamMemo::holds(k)` and `get(k)` consult the backing store's index (loaded at open: the
-  keys on disk for this folder) after the memory map; a `get` that hits disk decodes the entry, puts it in
-  the memory LRU (pinned if it was pinned) and returns it. Kernels do not change: `needs` already asks
-  `holds` for checkpoints and broken pictures, so a walk starts from the latest entry on disk. The read
-  runs on the thread that asked (the stream producer / compose thread), as the video tier's restore does.
-- **Writing at rest**: the prerender's quiet rule (1.5 s with no input, not playing, no export vote): the
-  pinned checkpoints and the broken pictures the memo holds, oldest-unwritten first, entries larger than a
-  tenth of the cap skipped. A device-resident (live) checkpoint is read back for writing only at rest.
-- **The export may read it**: entries are lossless and keyed by everything that determines them, so a
-  restored entry equals the one a walk would compute on this device (invariant 11: "the same bytes with and
-  without it"). t3343 proves an export with and without the tier is byte-equal.
-
-## D4. Why not simply prerender every stream moment
-
-The composite tier already removes the history for moments it holds. It does not help when an effect
-AFTER the stream stage is edited (every composite of the event re-keys, the history stays valid), past the
-cap, or for the light moments the prerender skips by design. The history tier keys the stage's own output,
-upstream of those edits.
+The mix runs are `mix/v<FORMAT>/` in the project's cache folder (`project-cache-folder`, kkt-26.11.20 line 19).
+They share its rules:
+- the entry header and the atomic write (`project-cache-folder` D1);
+- an entry of another salt is a miss, removed when met (no sweep at open);
+- the folder's cycle (`project-cache-folder` D3, the owner's B2): one order by value per byte across the final
+  frames, the copies and the mix runs, never what this process used in the last minute; a notice once per
+  session.
 
 ## D5. The kept mix on disk
 
-- **Key**: `(MixCtx, burst index, durable scene)` where durable scene = `mix(scene_hash, salt)`, salt = the
-  build salt (FFmpeg version included: the decoders' float output may move between majors) and the
-  identities of the audio files heard in the burst's widened range.
-- **Form**: runs of consecutive bursts of one context, raw interleaved f32, a manifest per run (the
-  context, the first burst, each burst's `[lo, hi)` and durable scene). Raw: 23 MB a minute, and a read is a
-  copy.
-- **Writing**: at rest, from what the store holds. The render thread owns the store: it publishes, through
-  the existing `MixCoverage` path, an immutable snapshot of the units not yet written (an `Arc` of the
-  boxed samples it already keeps; no copy on the render thread); the player's thread writes them.
-- **Restoring**: the player's prefetch thread, which already sizes the store's budget (`MixBudget::ask`),
-  reads the runs whose scenes match the current renderer ahead of the playhead and of the loop region, and
-  sends them over a bounded lock-free channel; the render thread drains the channel at the start of a
-  chunk into its store as "first recordings" (a frame already held is not overwritten). Invariant 2 holds:
-  the store is touched by the render thread alone, and it never reads a file. Invariant 6: the callback is
-  not involved.
-- **Settle**: a restored burst behaves as a kept one: leaving it, the effects are brought back to the
-  continuous play (kept-mix-settle) — nothing new.
-- **Exports never read it** (as in-process): the audio export stays a live render, byte for byte
-  (invariant 11, audio always).
+(Revised 2026-11-25 against orch `fc60a5d9`.)
+
+- **Key**: `(MixCtx, burst index, durable scene)`, durable scene = `mix(scene_hash, salt)`. The salt has three parts:
+  1. the decoder's major (the decoders' float output may move between majors);
+  2. **what makes the sound**: `AUDIO_PATH_VERSION`, the hash of the files named in a new `kt-engine/audio-path.txt` (built by the same `build.rs` as `composite-path.txt`: `audio.rs`,
+     `fxstore.rs`, `mix.rs`' render path, kt-fx `audio/`, the resampler, `kt-media`'s audio decode, `kt_plugin_api::{math, dsp}`), and `kernel_version` of every audio plugin the project's chains name.
+     `Made` knows picture kernels only;
+  3. the identities of the sounds heard in the burst's widened range. **The sound's identity is the ORIGINAL file's**: `persistent-cache` swaps a source's picture for its copy's, and the
+     cache then names the source by the copy (`CopySource::identity`) while its sound goes on being the original's. So `MediaSource::sound_identity()` (default: `identity()`; `CopySource`: the original's),
+     kept per media by `MediaParts` at the raise, and NOT `BurstCache::ident`: with that the kept mix of a heavy clip would be a miss whenever its copy came or went. A media without one is
+     never written.
+- **Form**: runs of consecutive bursts of one context, raw interleaved f32, a manifest per run (the context, the
+  first burst, each burst's durable scene). Only WHOLE bursts (`lo = 0, hi = UNIT`). Raw: 23 MB a minute, and a read is a copy. `Tenant::Mix` of the cache folder exists and has its place in the one
+  order (`by_value`); the entry's value is its render time, measured as the chunk was rendered.
+- **No thread of a picture or of the sound calls the disk** (gpu-waits-named, found-defects 835: work for a picture called the disk while it held what the next frame needed). Reads and writes run
+  on a lane of their own, `Lane::open("mix-disk", Class::Background)`, one job a run.
+- **Writing**: the render thread publishes, through `MixCoverage`, an immutable snapshot of the whole units not yet written (an `Arc` of the samples it keeps: no copy on the render thread). A whole unit is never
+  written to again (first recordings stay), so the shared `Arc` is never cloned for writing and the warm render allocates nothing (t2684). The `render-cache` thread posts the writes: a step at the top of its loop, after its
+  play/export check and BEFORE it asks whether an encoder opens (a machine with no hardware encoder keeps its mix too), under the same quiet. What is in hand when the process ends is left
+  (`kt_time::shutdown::ending`, as the open segment, row 972); a file without its manifest goes at the next open.
+- **Restoring**: the prefetch thread (beside its `mix.budget.ask`) asks the lane for the runs whose scenes match, ahead of the playhead and of the loop region, at most one run in hand; the lane's job sends the
+  units over a bounded lock-free ring (`rtrb`); the render thread drains it at the top of a pass into its store as first recordings (a burst already held is not overwritten). Invariant 2 holds: the store
+  is touched by the render thread alone, and it never reads a file. Invariant 6: the callback is not involved. A disk that stands stands the lane: the sound is rendered live as today.
+- **The program stage** (loudness-norms) is after the store: its gain is in neither the scene nor the salt, so a stored run plays through any stage.
+- **Settle**: a restored burst behaves as a kept one: leaving it, the effects are brought back to the continuous
+  play (kept-mix-settle).
+- **Exports never read it**: the audio export stays a live render, byte for byte (invariant 11).
 
 ## D6. Coverage bars (invariant 4)
 
-Video: the bars already add moments the composites' store holds (a scan at rest). Stream entries are not
-a coverage of their own (a moment is covered only when its composite is kept or on disk). Audio: the
-bars' kept-mix band adds the bursts of restorable runs for the current scene, by the same scan at rest; a
-burst shown bright is handed out with no decode and no effect run once loaded.
+The bars' kept-mix band adds the bursts of restorable runs for the current scene, by the composites' scan at
+rest; a burst shown bright is handed out with no decode and no effect run once loaded. Video is unchanged: a
+moment is covered when its final frame is kept or on disk.
 
 ## D7. Class walk: every per-process result that a restart recomputes
 
 | Result | Survives a restart after this change | Note |
 |---|---|---|
-| Kept composites of slow moments | yes (render-cache-disk) | unchanged |
-| Kept composites of light moments | no | cheap to compose by definition |
-| Stream memo: checkpoints, broken pictures | yes (D3) | lossless |
-| Stream memo: live device tier | no | rebuilt from the host entries |
-| Front memo (slots in front of a stream stage) | no | its outputs feed the stream; the stream's entries make it unnecessary for stored positions; listed as a follow-up if the trace shows it |
+| Final composites of slow moments | yes (render-cache-disk, `project-cache-folder`) | unchanged |
+| Final composites of light moments | no | cheap to compose by definition |
+| Stream memo: checkpoints, broken pictures | **no** (the owner's D6) | recomputed from the cut; a moment on disk needs none |
+| Stream memo: live device tier, front memo | no | per process |
 | Kept final mix | yes (D5) | preview only |
 | FX state of audio effects | no | state, not a result; settle covers it |
 | Decoded frames (burst cache) | no | the sources are on disk already |
-| Peak pyramid, thumbnails, reel strips, packet index | yes (sidecar) | unchanged |
-| Pass-time measurements, compiled run shapes | yes (pass-time disk cache) / per process | unchanged |
-| Loudness/sync analysis | yes (sidecar) | unchanged |
+| Peak pyramid, thumbnails, reel strips, packet index | yes (the media index) | unchanged |
+| Pass-time measurements, compiled pipelines | yes (shader cache) | unchanged |
 
 ## D8. Stages
 
-1. D1: the restart line in the trace. t3336, t3337.
-2. D2 + D3: the blob store, the entry codec, Datamosh's codec, the memo's backing, writes at rest. t3338–t3345.
-3. D5 + D6: the mix runs, the handoff, the bars. t3346–t3352.
-Spare: t3353–t3355.
+1. D1: the restart line and the mix tier's records in the trace. t3336, t3337.
+2. D2 + D5 + D6: the mix runs, the handoff, the bars. t3346–t3352.
+
+## D10. What the tree has today (checked at orch `fc60a5d9`; names decide, not lines)
+
+- `mix.rs` `Unit.data` is `Box<[f32]>` with `[lo, hi)`: it becomes `Arc<[f32]>`; `MixStore::write` fills a partial unit in place, so the snapshot takes whole units only (D5).
+- `player.rs`: `RenderCtx` has no channel in; `audio_render_loop` drains the new ring at the top of a pass; `prefetch_loop` asks `mix.budget.ask(mix_want(region))`, where the lane is asked too.
+- `render_cache.rs` `run_prerender`: the play/export check, then `display_exec`, the store, the build, the scan, `full || unavailable` → parks. The mix step goes before `display_exec`. `RenderCache` already has two lanes
+  (`render-cache-restore`, `render-cache-close`) as the model of a disk call off a frame's path.
+- `scene_hash` (`audio.rs`) walks the widened range's active clips: `sound_key(range)` beside it walks the same for the identities. A reel's inner sources count: the nest's clips recursively (its `content` is in `fp`, its files are not).
+- `kt_time::trace::render_cache` holds the record kinds; `trace cache` and `trace summary` are in `kt-cli/src/trace_query.rs`.
+
+## Withdrawn (the owner's D6, kkt-26.11.22 line 9)
+
+The previous revision stored the stream history: an `EntryCodec` on `StreamKernel`, the memo's backing behind
+`put_entry`/`holds`/`get`, a thread-local scope carrying the stage's salt, Datamosh's codec of `Planes`, LZ4
+(`lz4_flex`) in kt-engine, a readback of device-held checkpoints at rest (t4105), the `history/` kind of the
+persistent cache. The cache audit (`docs/cache-audit.md`, cut 5) asked him whether to keep the disk history or
+keep only the final frames and recompute the history from the cut on a miss; he answered "Только финальные
+кадры". What it costs is the walk from the cut after a restart, for a moment not held final; D1's line shows it.
 
 ## Risks
 
-- Disk read latency on a spinning disk during a walk: the read replaces a walk of many device frames; a
-  read slower than the walk it replaces is visible in the trace (restore time vs walk time per entry) and
-  the tier can be turned off.
-- A kernel whose entry codec is not exact: t3339 round-trips every entry type the kernel stores and
-  compares a walk's frames with and without the tier.
+- A restored run slower to read than the live render it replaces (a spinning disk): the trace shows restore time
+  against render time per run, and `KT_RENDER_CACHE=off` turns it off.

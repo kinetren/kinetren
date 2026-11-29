@@ -51,7 +51,7 @@ fn project(clips: Vec<ClipEvent>) -> Project {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.media.push(MediaRef::new(MediaId(2), "synth:sine"));
-    p.clips = clips;
+    p.clips = clips.into();
     p
 }
 
@@ -79,6 +79,7 @@ fn clip(id: u64, media: u64, lane: u32, start: i64, dur: i64, fx: Vec<FxInstance
         fx: fx.clone(),
         opacity: 1.0,
         fx_off: false,
+        fx_in: Vec::new(),
     }
 }
 

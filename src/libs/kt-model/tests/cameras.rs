@@ -44,7 +44,7 @@ fn t188_active_camera_rule() {
         cam(1, 1, 0, 200_000),      // bottom track, early
         cam(2, 0, 50_000, 100_000), // top track — priority
         cam(3, 1, 100_000, 80_000), // same bottom track, later
-    ];
+    ].into();
     p.validate().unwrap();
     // outside all events — None (the engine takes the default “50 mm”)
     assert!(p.active_camera_at(Tick(300_000)).is_none());
@@ -160,7 +160,7 @@ fn t231_camera_curves_replace_keyframes() {
     );
 
     // a curve on a nonexistent parameter — validation failure, not silence
-    p.cameras = vec![legacy.clone()];
+    p.cameras = vec![legacy.clone()].into();
     p.validate().expect("camera with curves is valid");
     p.cameras[0].auto[0].param = "no_such".into();
     assert!(p.validate().is_err(), "an orphan curve must fail the load");

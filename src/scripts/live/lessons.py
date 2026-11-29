@@ -56,6 +56,12 @@ def main(out):
     def done(lesson):
         return ((read_json(os.path.join(store, "tour.json")) or {}).get("done") or {}).get(str(lesson)) or []
 
+    def untouched(app, lesson):
+        # "nothing was closed" is true of any file not written yet (found-defects 841)
+        app.settle()
+        app.small_files_written()
+        return not done(lesson)
+
     def closed(lesson, step, timeout=20.0):
         return wait_for(lambda: step in done(lesson) or None, timeout) is True
 
@@ -80,16 +86,18 @@ def main(out):
         # --- lesson 1 ------------------------------------------------------------------------
         app.expect(app.has_probe("welcome.tour"), "the first start offers the tour")
         app.click_probe("welcome.tour", "Start the tour")
-        app.expect(app.has_probe("lessons.panel"), "the lessons panel opened")
+        app.expect(app.until(lambda: app.has_probe("lessons.panel", tries=2), timeout=60), "the lessons panel opened")
         app.expect(app.has_probe("lessons.step"), "the current step is drawn as its own lines")
         app.step("l1-start", "lesson 1: the step as lines with keycaps, the Show button")
         app.click_probe("lessons.show", "Show")
         app.expect(app.has_probe("lesson.mark.menu"), "Show opened the menu and the generator item is outlined")
-        app.expect(not done(1), "Show did not perform the step")
-        app.step("l1-show", "the Edit menu open, Create a generator… and its group outlined")
-        app.hover_probe("gen.new", "Create a generator…")
-        app.hover_probe("gen.new.group.titles", "Titles and countdown")
-        app.click_probe("gen.new.text", "Text")
+        app.expect(untouched(app, 1), "Show did not perform the step")
+        app.step("l1-show", "the Edit menu open, Create a generator… outlined")
+        app.click_probe("gen.new", "Create a generator…")
+        app.expect(app.until(lambda: app.has_probe("lesson.mark.genw.kind", tries=2)), "its window opened, the Kind field outlined")
+        app.expect(untouched(app, 1), "a solid colour did not close the title step")
+        app.step("l1-kind", "a solid colour and its window; the Kind field outlined, the step names Text")
+        app.pick_generator_kind("text", "the Text cell")
         app.expect(closed(1, 1), "the title step closed by itself")
         # the title's window stays OPEN on purpose for the loop step (kkt-26.11.01 item 2)
         app.expect(app.has_probe("win.fx"), "the title's window is open")
@@ -154,7 +162,7 @@ def main(out):
         y = app.lane_y("video", 0, 0.7)
         app.drag(app.x_at(23 * S), y, app.x_at(20 * S), y)
         app.settle()
-        app.expect(not done(3), "an overlap made by a drag did not close the transition step (it is a cut)")
+        app.expect(untouched(app, 3), "an overlap made by a drag did not close the transition step (it is a cut)")
         app.step("l3-overlap", "the events overlap as a cut; the step stays")
         app.right_click(app.x_at(26 * S), y)
         app.expect(app.has_probe("lesson.mark.menu"), "Transition with previous is outlined in the menu")
@@ -173,7 +181,13 @@ def main(out):
         app.expect(app.has_probe("win.transition"), "the double-click opened the transition window")
         app.expect(app.has_probe("lesson.mark.tr.kind"), "the kind field is outlined")
         app.click_probe("tr.kind", "the outlined kind field")
-        kinds = [f["param"] for f in app.geom().get("fields", []) if f["param"].startswith("trkind.") and f["param"] != "trkind.crossfade"]
+
+        def other_kinds():
+            return [f["param"] for f in app.geom().get("fields", []) if f["param"].startswith("trkind.") and f["param"] != "trkind.crossfade"]
+
+        # the popup publishes its tiles a frame after the click: read the list once it is there
+        app.until(lambda: bool(other_kinds()))
+        kinds = other_kinds()
         app.expect(bool(kinds), f"the kind list is open: {kinds[:5]}")
         if kinds:
             app.click_probe(kinds[0], "another kind")
@@ -183,11 +197,11 @@ def main(out):
 
         # --- lesson 4 ------------------------------------------------------------------------
         app.click_probe("lessons.next", "Next lesson")
-        app.expect(app.has_probe("lessons.panel"), "lesson 4 opened")
+        app.expect(app.until(lambda: app.has_probe("lessons.panel", tries=2), timeout=60), "lesson 4 opened")
         app.click_probe("lessons.show", "Show")
         app.expect(app.has_probe("lesson.mark.morpher"), "Show brought the BATCH block into view, outlined")
         app.expect(not app.has_probe("win.morpher", tries=2), "Show did not open the morpher (item 5)")
-        app.expect(not done(4), "Show did not perform the step")
+        app.expect(untouched(app, 4), "Show did not perform the step")
         app.step("l4-show", "the BATCH morpher block outlined, no window opened")
         x, yy = at("lesson.mark.morpher")
         app.double_click(x, yy)

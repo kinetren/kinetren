@@ -24,7 +24,7 @@ change its height, right-click the edge to reset it. **Shift+wheel** scrolls tra
 | **Ctrl+drag** on empty space | rubber-band selection |
 | double-click | the effects window |
 | triple-click | region over this event and its linked partners (also **Shift+double-click**) |
-| right-click | the event menu: split, reverse, fades, transitions, sync, link/unlink… |
+| right-click | the event menu: split, reverse, fades, **Insert frame hold (freeze frame)**, transitions, sync, **Match loudness…**, link/unlink… |
 | drag a top corner | fade in or out at that edge |
 | drag the level line | video opacity or audio gain down to mute (double-click resets it); a level other than the default is written after the event's name |
 
@@ -41,16 +41,17 @@ why; if the obstacle is off screen, an arrow points to it.
 Drag one event over its neighbour to create a crossfade, or use **Transition with
 next / previous** in the event menu. Drag a transition's edges to resize it, drag the cut
 inside it to roll the edit. Double-click it (or **Transition properties…**) to choose one
-of 33 kinds and its parameters. The audio side always crossfades; only its curve changes
+of 33 kinds — its **Kind** field shows each as a picture of your own cut — and its parameters. The audio side always crossfades; only its curve changes
 (equal power, linear, S-curve, exponential). A transition with nothing on one side is a
 fade.
 
 ## Markers and the region
 
-**M** toggles a marker at the playhead; drag a marker to move it, right-click to delete
-it. A range marker spans time and can be turned into the region by double-clicking its
+**M** toggles a marker at the playhead; drag a marker to move it, right-click it for **Note…**
+(as many lines as you like, shown in the status line when you point at the flag) or to delete it. A range marker spans time and can be turned into the region by double-clicking its
 band. The region is set by dragging on the ruler, by **I**/**O**, or with
-a triple click (or **Shift+double-click**) on an event. **L** loops it; the render uses it when it exists.
+a triple click (or **Shift+double-click**) on an event. **L** loops it, **C** cuts its interior out of every track it crosses; the render uses it when it
+exists. With one event selected, **Ctrl+C** copies the part of it under the region.
 
 ## Navigation and zoom
 

@@ -712,3 +712,51 @@ what the model holds costs nothing. A new mutation path that writes the canon mu
 - **`RowCurves` / `MasksPlan`** compile a carrier's curves to rows once; `apply`/`at` are the by-name
   bits (`set_param_idx` IS the row's `set_param` — a new `HasParams` with plugin rows says so).
   `apply_curves`, `kind_at`, `params_at` count `Cost::ParamByName`: they are for the UI, not a frame.
+
+## Effect graphs (fx-graph-dag)
+
+- **The wiring is ONE sparse list parallel to the slots**: `ClipEvent.fx_in`, `Track.fx_in`,
+  `MorphPatch.{video_in,audio_in}`, `FxChainBlock.fx_in`. Inputs name earlier slots or the Source,
+  so slot order stays processing order. Every rule lives in `fx_graph.rs`; a new place that reads
+  or edits wiring calls it, never re-derives it.
+- **A line is the EMPTY list** (`fx_graph::canonical`, on every command and in `normalize`): a
+  line's file does not move, and its `Debug` (the content hashes) moved ONCE, with the build that
+  added the field (design D1). A writer that keeps entries equal to the line breaks byte stability.
+- **Every slot removal goes through `fx_graph::remove_slot`** (readers read the removed slot's main
+  input), every insertion on a wire through `insert_slot`; a bypassed or inert slot drops out of an
+  active chain the same way (`without`, `active_fx_in`, `MorphPatch::in_for`). A new path that
+  removes slots from a chain (a mirror, a bake, a migration) and skips it leaves wiring that the
+  batch validation refuses.
+- **The pair's speed is the trunk's**: `sync_warp_to_link_group` treats a warp in an arm as none;
+  `SetFxIn` re-runs it. One warp slot per chain stays (`TwoTimeWarps`).
+- **A Merge is a slot of the active chain** (v2b): the planner lowers the graph (`kt_fx::plan::lower`);
+  a Merge with no Foreground passes its Background. The engine materializes the leading Geometry node
+  into the wiring with `fx_graph::insert_lead`: on the OUTPUT of what it reads, so every reader of that
+  value reads the frame after it (t3297). `fx_strip::Strip` is the editor's form of the same wiring: links
+  by slot address over one or two lanes, `settle` gives the order (the Output last), `wiring` the stored
+  list (t3296). A Merge's class and lane are its MODE's (`MergeMode::is_sound`, t3298).
+- The file is format 8 by content (`has_fx_graph`). Tests t3209–t3210, t3222–t3224.
+
+- **A rule about "the event's curves" asks `ClipEvent::curves()`/`curves_mut()`** (found-defects 838: the slots',
+  the generator's, the Geometry node's and the masks' lists; each rule forgot one, t3258, t3259).
+- **The event's speed is `fx_graph::own_warp`'s slot**, never the first warp of the list: one in an arm is that
+  arm's read. The slot the MODEL adds to a branched chain joins its trunk (`add_time_slot`, t3255, t3256).
+- **An edit that moves an event's effect slots sends `MapFxSlots` in its batch** (found-defects 906,
+  `slot_addr.rs`): published parameters and links address a slot by number. Last in the batch when the
+  lists beside it were taken before the move, first when they are an earlier state's own (Cancel). A model
+  function that removes a slot calls `slot_addr::remap` and `slot_gone`.
+
+## Events are shared cells (shared-events)
+
+- **An event is written only through its cell**: `events[i].x = …` (IndexMut), `edit(i)`, `edit_where`, `edit_if`
+  copy the one cell when another version holds it. There is no `iter_mut`: a loop over every event that writes two
+  copies two. `edit_if(test, f)` is for a rule that usually changes nothing: the test reads, only a hit writes.
+  `edit_all` is for loaders and builders of a whole list. Guards: t3367, t3369, t3375 (`tests/shared_events.rs`).
+- **A list made anew from an old one keeps its cells**: `push_shared`, `retain_as`, `partition`, and `adopt` after a
+  pass that rebuilt equal events (`simulate` after the bands unmerge). `collect()` of cloned values makes new cells:
+  the next build hashes every one.
+- `adopt` matches by id; a sync rule over a link group asks the shared cell first and edits only a partner that
+  follows (t3275).
+- **A formula on a carrier with its own time** (a transition, a camera, a layer) is laid out by `links::resolve_layers`;
+  a layer's only over the piece it lands on (`resolve_layer_over`, t3273, t3276): block × events otherwise.
+- The key of an event is `Shared::fp()` (`hash_debug` of the value, once per version), never `hash_debug(&*c)`.

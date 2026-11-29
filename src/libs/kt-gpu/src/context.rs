@@ -45,6 +45,9 @@ pub(crate) fn instance(_opening: &Opening, backends: wgpu::Backends) -> &'static
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
     desc.backends = backends;
     let i: &'static wgpu::Instance = Box::leak(Box::new(wgpu::Instance::new(desc)));
+    // the drivers are loaded: a process that ends while a thread opens its first device ends before their
+    // destructors too, not only once the device is open (found-defects 973)
+    crate::exit::device_opened();
     INSTANCES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     all.push((backends, i));
     i
@@ -55,7 +58,9 @@ pub(crate) fn instance(_opening: &Opening, backends: wgpu::Backends) -> &'static
 fn own_instance(_opening: &Opening) -> wgpu::Instance {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle_from_env();
     desc.backends = wgpu::Backends::GL;
-    wgpu::Instance::new(desc)
+    let i = wgpu::Instance::new(desc);
+    crate::exit::device_opened();
+    i
 }
 
 static INSTANCES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -92,6 +97,8 @@ impl std::fmt::Display for GpuInitError {
     }
 }
 
+/// A device and its queue (`Clone` shares them: the same `Arc`s).
+#[derive(Clone)]
 pub struct GpuContext {
     pub device: Arc<wgpu::Device>,
     pub queue: Arc<wgpu::Queue>,
@@ -159,6 +166,26 @@ impl GpuContext {
     /// (gl-record-preview).
     pub(crate) fn new_headless_for_preview() -> Result<GpuContext, GpuInitError> {
         Self::headless_with(display_power_preference(), crate::errors::role::PREVIEW)
+    }
+
+    /// The device of the card at this PCI address (the surface trial's process composes where the
+    /// export does).
+    pub(crate) fn new_headless_on(pci: &str) -> Result<GpuContext, GpuInitError> {
+        let g = opening();
+        let adapters = pollster::block_on(instance(&g, wgpu::Backends::VULKAN).enumerate_adapters(wgpu::Backends::VULKAN));
+        let adapter = adapters
+            .into_iter()
+            .find(|a| a.get_info().device_pci_bus_id == pci)
+            .ok_or_else(|| GpuInitError::NoAdapter(format!("no card at {pci}")))?;
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("kt-gpu headless"),
+            required_features: crate::pass_time::wanted_features(&adapter),
+            required_limits: wgpu::Limits { max_texture_dimension_2d: 8192, ..wgpu::Limits::default() },
+            ..Default::default()
+        }))
+        .map_err(|e| GpuInitError::Device(e.to_string()))?;
+        crate::errors::watch(&device, crate::errors::role::HEADLESS);
+        Ok(GpuContext { device: Arc::new(device), queue: Arc::new(queue), adapter_info: adapter.get_info() })
     }
 
     /// The device of the D3D12 backend, whatever adapter it is; `None` where there is none.

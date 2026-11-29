@@ -1,7 +1,7 @@
 # Design: speech-voiceover
 
 > DESIGN ONLY, revision 1 (2026-11-20), base `fb813933`. Q1–Q5 in `proposal.md`; the defaults follow
-> the recommended options. Note: F-TXT-010.
+> the recommended options. Note: F-TXT-012.
 
 ## Context
 

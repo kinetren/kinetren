@@ -91,6 +91,7 @@ fn base(n: u64) -> Project {
             fx_auto: vec![],
             opacity: 1.0,
             fx_off: false,
+            fx_in: Vec::new(),
         });
     }
     p.validate().unwrap();
@@ -123,6 +124,7 @@ fn with_distant(mut p: Project, extra: u64) -> Project {
             fx_auto: vec![],
             opacity: 1.0,
             fx_off: false,
+            fx_in: Vec::new(),
         });
     }
     p.validate().unwrap();
@@ -311,7 +313,7 @@ fn t710_a_formula_on_one_event_does_not_tax_the_project() {
     // a formula on ONE event of a large project
     let mut with_formula = with_distant(base(7), 2000);
     {
-        let c = with_formula.clips.iter_mut().find(|c| !c.fx.is_empty()).expect("event with FX");
+        let c = with_formula.clips.edit_where(|c| !c.fx.is_empty()).expect("event with FX");
         let param = c.fx[0]
             .auto_params()
             .next()

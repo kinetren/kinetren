@@ -1000,3 +1000,87 @@ under loaded full runs and left only their signal (poster-from-kept D3).
 - **WHEN** a kt-app test process installs the plugin set and aborts
 - **THEN** a raw report of that binary names signal 6 and the test
 - **TEST** t2979 (`src/apps/kt-app/src/plugins.rs`)
+
+### Requirement: The trace names each cache of the project folder
+Every cache of the project's cache folder SHALL report to the trace:
+- its bytes at open and after each drop;
+- its hits and misses;
+- each drop with its reason (the cap, the disk, a quota, another build, a broken entry).
+
+The place of the folder and the reason for a fallback SHALL be a record of their own. `kt-cli trace cache`
+SHALL print them per cache beside the prerender's records. `kt-cli cache <project> size|prune|clear`
+SHALL show and act on a project's folder headless, and `--cache-dir` SHALL place it for a run.
+Why: a "the cache does not hold" complaint is answered from the owner's trace (telemetry rule,
+2026-11-09); project-cache-folder D8.
+
+#### Scenario: The caches in the trace and headless
+- **WHEN** a run opens a project, reads peaks and prerendered moments, and a full folder drops some, and then `kt-cli cache <project> size` runs
+- **THEN** `trace cache` prints per cache the bytes, hits, misses and evictions with their reasons, and `kt-cli cache` prints the same sizes as the trace's last count
+- **TEST** t3841 (`src/apps/kt-cli/src/trace_query/tests.rs`)
+
+### Requirement: The export trace states every move of a frame
+An export's stage profile SHALL count apart the copy out of the device, the conversion and the upload to
+a hardware encoder's surface (no longer inside the encode), and `kt-cli trace … export` SHALL print each per
+frame beside the device time and the time back.
+Why: found-defects 741 and export-readback D4 — what binds a card export after the latency fix is to be read
+from the owner's next render, not guessed (owner, 2026-11-09).
+
+#### Scenario: `trace export` names copy, convert and upload
+- **WHEN** a run holds an export of sixty frames with copy, convert, upload and encode stage records
+- **THEN** `trace … export` prints the per-frame copy out, convert and upload, and the encode without the upload
+- **TEST** t3316 (`src/apps/kt-cli/src/trace_query/tests.rs`)
+
+### Requirement: The trace names every wait inside a frame's device part
+A wait of half a millisecond or more inside a composite's device part SHALL be a record of the trace
+(`gpu_wait`) that names what was waited for, its kind and the device's role: a lock or a turn somebody
+else held (the GL gate, the engine, the pipelines' tables, the pass times, the display's hold), one call into
+the device (a pipeline's creation, an upload, the uniforms, a submission, a poll, the wait for a submission
+and its map), a file of the GPU layer read or written. `kt-cli trace frame` SHALL print those of the frame's
+thread inside the executor's span, `during` SHALL sum them by name. At rest nothing is recorded.
+Why: found-defects 835 — two frames stood 4.8 s and the trace held two empty spans.
+
+#### Scenario: A wait past the threshold is a record that names it
+- **WHEN** a thread takes a lock another holds, makes a device call and touches a file past the threshold, and takes a free lock
+- **THEN** the first three are records with their name, kind and role, and the free lock leaves none
+- **TEST** t3251 (`src/libs/kt-gpu/src/holds.rs`)
+
+#### Scenario: The query says what a standing frame stood on
+- **WHEN** a frame's executor stood 4.8 s on a lock while another thread wrote the file under it
+- **THEN** `frame` prints the lock and its length and not the other thread's file; `during` lists both
+- **TEST** t3253 (`src/apps/kt-cli/src/trace_query/tests.rs`)
+
+### Requirement: The export says which way its frames went to the encoder
+An export's stage records SHALL count the frames handed to the encoder on the card and those uploaded, with the reason of
+the latter; `kt-cli trace … export` and the render window's log SHALL print them.
+Why: the gain and the refusals are known only on the owner's machine (C11; owner, 2026-11-09: telemetry explains).
+
+#### Scenario: `trace export` names the way
+- **WHEN** a run holds an export of sixty frames, fifty by surface and ten by upload with a reason
+- **THEN** `trace … export` prints both counts and the reason, and no copy out, conversion or upload for the fifty
+- **TEST** t4134 (`src/apps/kt-cli/src/trace_query/tests.rs`)
+
+#### Scenario: The log's line in a live render
+- **WHEN** live `hwencode` renders on the fake driver
+- **THEN** the render window's log holds the line with the frames' counts
+- **PATH** File › Render… → the encoder h264_vaapi, Render → the progress window runs, the finished block comes; its log's last lines say "handed to the encoder on the card: N of N"
+- **TEST** t4136 (`src/apps/kt-app/src/render_dialog.rs`), live `hwencode`
+
+### Requirement: The trace says who decoded each picture
+Every `Decoded` record SHALL carry its decoder's kind (processor or device). Every device decoder's open
+or refusal SHALL be a record with the file, the device, the pool's bytes and the reason of a refusal
+(ledger, flavour, crop, proof, fault). The transfer time of device pictures SHALL be summed per source.
+`kt-cli trace summary` SHALL print the pictures decoded on the device with the transfer's p50, those on the
+processor and why. `kt-cli probe <project> <from> <to> --decode-check` SHALL decode the range's pictures
+both ways on this machine and count those that differ.
+Why: owner, 2026-11-09 — diagnose from the telemetry of his run; the gain of the device depends on his
+chip's transfer cost, which this VM cannot measure (device-decode-sources D7, Q1).
+
+#### Scenario: `trace summary` reads the decode split
+- **WHEN** a run holds forty device pictures with transfer times, ten processor pictures, a refusal by the ledger and one by the proof
+- **THEN** `trace summary` prints "40 on the device", the transfer p50, "10 on the processor" and both reasons
+- **TEST** t3308 (`src/apps/kt-cli/src/trace_query/tests.rs`)
+
+#### Scenario: The decode check counts differing pictures
+- **WHEN** `probe --decode-check` runs over a fake-driver file, and again with the driver told to change samples after the first keyframe
+- **THEN** the first reports zero differing pictures, the second the pictures after the keyframe
+- **TEST** t3311 (`src/apps/kt-cli/tests/cli.rs`)

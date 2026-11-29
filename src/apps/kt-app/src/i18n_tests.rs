@@ -769,3 +769,42 @@ fn t876_update_texts_in_every_language() {
     }
     i18n::set_lang(Lang::Ru);
 }
+
+/// t3711 (owner kkt-26.11.20 A2): the File menu's render item is "Render…" in every catalog — never
+/// a container name ("Render to MP4…") and never the word of the Export submenu beside it: zh and
+/// ar called it "Export…", so the menu had two "Export" items, one of them a submenu of OTIO. (Arabic
+/// is stored in visual order, so its "…" stands first.)
+#[test]
+fn t3711_render_item_is_render_in_every_catalog() {
+    use crate::i18n::k;
+    for lang in Lang::ALL {
+        let t = &tables::TABLES[lang as usize];
+        let render = t[k::menu::file::RENDER.0 as usize];
+        let export = t[k::menu::file::EXPORT.0 as usize];
+        assert!(!render.contains("MP4"), "{lang:?}: {render}");
+        assert_ne!(render.trim_matches('…'), export, "{lang:?}: the render item reads as the Export submenu");
+        // the toolbar button's hint says the same word as the menu
+        let hint = t[k::tb::RENDER.0 as usize];
+        assert!(hint.contains(render.trim_matches('…')), "{lang:?}: the toolbar says {hint:?}, the menu {render:?}");
+    }
+}
+
+/// Test t3450 (persistent-cache; the owner's "не называй это прокси никогда"): no text of the interface
+/// calls the persistent cache a proxy, in any language; the switch has its name in each.
+/// - **PATH** switch the language to Russian → open the switch beside the quality and a clip card's menu →
+///   every item reads "Постоянный кэш" or a copy's own name, none "прокси"
+#[test]
+fn t3450_no_text_says_proxy() {
+    let words = ["proxy", "proxies", "прокси", "代理", "بروكسي", "وكيل"];
+    for (li, lang) in Lang::ALL.into_iter().enumerate() {
+        for (i, v) in tables::TABLES[li].iter().enumerate() {
+            let low = v.to_lowercase();
+            for w in words {
+                assert!(!low.contains(w), "{}: {:?} says {w:?}: {v}", lang.code(), tables::KEY_NAMES[i]);
+            }
+        }
+    }
+    let at = tables::KEY_NAMES.iter().position(|n| *n == "pcache.title").expect("the switch's name");
+    let names: Vec<&str> = (0..Lang::ALL.len()).map(|l| tables::TABLES[l][at]).collect();
+    assert!(names.contains(&"Постоянный кэш") && names.contains(&"Persistent cache"), "{names:?}");
+}

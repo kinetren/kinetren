@@ -1,6 +1,9 @@
 //! Test 25 (item 5): encoder choice and mp4 roundtrip.
 //! Requires the system FFmpeg (the kt-ffmpeg muxer) — like conformance test 10.
 
+mod fake_va;
+
+use fake_va::{fake_va, in_fake_driver, log_number, surface_child};
 use kt_engine::export::ExportOptions;
 use kt_media::synthetic::{AudioPattern, SyntheticSource};
 use kt_media::{MediaSource, Quality};
@@ -48,6 +51,7 @@ fn tiny_project() -> Project {
             fx: vec![],
             opacity: 1.0,
             fx_off: false,
+            fx_in: Vec::new(),
         });
     }
     p.validate().unwrap();
@@ -201,6 +205,7 @@ fn t33_exported_file_contains_every_frame() {
             fx: vec![],
             opacity: 1.0,
             fx_off: false,
+            fx_in: Vec::new(),
         });
     }
     p.validate().unwrap();
@@ -236,7 +241,7 @@ fn t33_exported_file_contains_every_frame() {
 /// A two-second (60 frames at 30 fps) version of the tiny project.
 fn two_seconds() -> Project {
     let mut p = tiny_project();
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.duration = Tick(2 * 90_000);
     }
     p.validate().unwrap();
@@ -667,7 +672,7 @@ fn t1763_an_export_past_the_cut_goes_on() {
     let bytes = std::fs::read(root.join("out/testsrc_12s.webm")).unwrap();
     std::fs::write(&cut, &bytes[..bytes.len() / 2]).unwrap();
     let mut p = tiny_project();
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.duration = Tick(20 * 90_000);
     }
     p.media[0].duration = Some(Tick(20 * 90_000));
@@ -784,6 +789,14 @@ fn t963_sixty_frames_through_vaapi_decode() {
     assert!(report.hardware, "{report:?}");
     let device = report.device.clone().expect("the report names the device");
     eprintln!("t963: h264_vaapi on {device}, {:?}", report.options);
+    // which way the frames went: on a card this is the proof of export-into-surface
+    let way = events.iter().find_map(|e| match e {
+        kt_engine::export::ExportEvent::Log(kt_engine::export::ExportLog::Surface { by_surface, by_upload, why }) => {
+            Some(kt_engine::export::surface_line(*by_surface, *by_upload, why))
+        }
+        _ => None,
+    });
+    eprintln!("t963: {}", way.expect("a device encoder's frames went some way"));
     // the raw frames the encoder was fed, and what our decoder reads back
     let q = Quality { width: 1280, height: 720 };
     let mut raw: Vec<Vec<u8>> = Vec::new();
@@ -830,19 +843,7 @@ fn t1556_the_upload_decodes_to_the_frames_it_was_given() {
         return;
     }
     let dir = tempfile::tempdir().unwrap();
-    let driver = dir.path().join("ktfake_drv_video.so");
-    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/fake_va/ktfake_drv_video.c");
-    let built = ["cc", "clang"].iter().any(|cc| {
-        std::process::Command::new(cc)
-            .args(["-shared", "-fPIC", "-O1", "-w", "-o"])
-            .arg(&driver)
-            .arg(source)
-            .status()
-            .is_ok_and(|s| s.success())
-    });
-    assert!(built, "no C compiler built the fake driver");
-    let node = dir.path().join("renderD128");
-    std::fs::write(&node, b"a regular file").unwrap();
+    let (driver, node) = fake_va(dir.path());
     let out = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["t963_sixty_frames_through_vaapi_decode", "--exact", "--nocapture"])
         .env("KT_EXPECT_HW", "vaapi")
@@ -1043,5 +1044,521 @@ fn t2792_an_export_writes_its_stages_into_the_trace() {
             let r = recs.iter().find(|r| r.aux == stage).unwrap_or_else(|| panic!("serial {serial}: no {}", st::name(stage)));
             assert!(r.a > 0 && r.b == wall.a && r.c == 60, "serial {serial}: {} {r:?}", st::name(stage));
         }
+    }
+}
+
+// ---- an encoder's own surfaces (export-into-surface) --------------------------------------------
+//
+// The fake driver exports its surfaces as plain memory, which no device imports: `KT_SURFACE_COPY=1` copies a
+// finished picture into it instead. All the rest is the real way: libva, FFmpeg's pool, the pass, the
+// proof, the order. Each test runs itself in a child, where the driver is chosen by the environment.
+
+/// One export of the child: its file's video packets, what the log said of the way, and its stages.
+struct BySurface {
+    packets: Vec<u8>,
+    stats: kt_engine::export::ExportStats,
+    said: Option<(u64, u64, String)>,
+    profile: Arc<kt_engine::export::ExportProfile>,
+}
+
+struct SurfaceRun {
+    serial: bool,
+    off: bool,
+    seam: kt_media::muxer::hw_seam::Seam,
+    backends: kt_engine::export::ExportBackends,
+}
+
+impl Default for SurfaceRun {
+    fn default() -> SurfaceRun {
+        SurfaceRun { serial: false, off: false, seam: Default::default(), backends: kt_gpu::testkit::backends() }
+    }
+}
+
+impl SurfaceRun {
+    fn export(self, video: Vec<(MediaId, Box<dyn MediaSource>)>) -> BySurface {
+        self.run(video, |_, _| {}).unwrap()
+    }
+
+    fn run(
+        self,
+        video: Vec<(MediaId, Box<dyn MediaSource>)>,
+        each: impl Fn(&kt_engine::export::ExportEvent, &AtomicBool) + Send + Sync + 'static,
+    ) -> Result<BySurface, String> {
+        use kt_engine::export::{ExportEvent, ExportLog};
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("out.mkv").to_string_lossy().to_string();
+        let seen = Arc::new(std::sync::Mutex::new(None));
+        let profile = Arc::new(kt_engine::export::ExportProfile::default());
+        let opts = ExportOptions {
+            force_encoder: Some("h264_vaapi".into()),
+            serial: self.serial,
+            profile: Some(profile.clone()),
+            ..Default::default()
+        };
+        kt_media::muxer::hw_seam::set(self.seam);
+        // SAFETY: the child runs one test, on one thread; no other thread of it reads the environment now
+        unsafe {
+            match self.off {
+                true => std::env::set_var("KT_EXPORT_SURFACE", "off"),
+                false => std::env::remove_var("KT_EXPORT_SURFACE"),
+            }
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stats = kt_engine::export_mp4_with_backends(
+            &two_seconds(),
+            sources(),
+            video,
+            &out,
+            None,
+            &opts,
+            &self.backends,
+            &cancel,
+            &Arc::new(AtomicBool::new(false)),
+            {
+                let (seen, cancel) = (seen.clone(), cancel.clone());
+                move |e| {
+                    if let ExportEvent::Log(ExportLog::Surface { by_surface, by_upload, why }) = &e {
+                        *seen.lock().unwrap() = Some((*by_surface, *by_upload, why.clone()));
+                    }
+                    each(&e, &cancel);
+                }
+            },
+        );
+        kt_media::muxer::hw_seam::set(Default::default());
+        let stats = stats.map_err(|e| e.to_string())?;
+        assert_eq!((stats.video_frames, stats.announced_video), (60, 60), "written, announced");
+        assert_eq!(stats.missing_video_layers, 0);
+        let packets = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-i", &out, "-map", "0:v", "-c", "copy", "-f", "framemd5", "-"])
+            .output()
+            .unwrap();
+        assert!(packets.status.success() && packets.stdout.len() > 1000, "{packets:?}");
+        let said = seen.lock().unwrap().clone();
+        Ok(BySurface { packets: packets.stdout, stats, said, profile })
+    }
+}
+
+/// Test t4127 (export-into-surface D4, D10): sixty frames through the encoder's own surfaces and by upload,
+/// pipelined and serial: four files of the same video packets, written as announced. Through surfaces no
+/// frame is copied out, converted or uploaded, and the driver exports each surface once.
+#[test]
+fn t4127_the_file_is_the_upload_paths_file() {
+    if let Some((_, log)) = in_fake_driver("t4127_the_file_is_the_upload_paths_file", "") {
+        // two encoders of 28 surfaces each gave them out; every one is destroyed
+        let mapped = log_number(&log, "mapped ");
+        assert!(mapped.iter().all(|n| (1..=56).contains(n)), "{log}");
+        assert!(log_number(&log, "left ").iter().all(|n| *n == 0), "{log}");
+        return;
+    }
+    if !surface_child() {
+        return;
+    }
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut files = Vec::new();
+    for (serial, off) in [(false, false), (false, true), (true, false), (true, true)] {
+        let r = SurfaceRun { serial, off, ..Default::default() }.export(sources());
+        let p = &r.profile;
+        let host = [&p.copy_ns, &p.convert_ns, &p.surface_upload_ns].map(|n| n.load(Relaxed));
+        match off {
+            false => {
+                assert_eq!(r.said, Some((60, 0, String::new())), "serial {serial}");
+                assert_eq!(host, [0; 3], "serial {serial}: a frame went through host memory");
+            }
+            true => {
+                assert_eq!(r.said, Some((0, 60, "switched off".into())), "serial {serial}");
+                // the serial pass counts no copy of its own
+                assert!(host[serial as usize..].iter().all(|n| *n > 0), "serial {serial}: {host:?}");
+            }
+        }
+        assert_eq!(r.stats.encoder, "h264_vaapi");
+        files.push(r.packets);
+    }
+    assert!(files.iter().all(|f| *f == files[0]), "the files differ");
+    assert_eq!(kt_gpu::testkit::surfaces_alive(), 0, "an imported surface is left");
+}
+
+/// Test t4128 (D4): an encoder that keeps every surface but one, then one that gives none back until its next
+/// frame: the export goes on, the frames with no surface by upload, and ends whole. Cancelled midway it
+/// leaves no surface behind.
+#[test]
+fn t4128_the_pool_is_waited_for_and_released() {
+    if let Some((_, log)) = in_fake_driver("t4128_the_pool_is_waited_for_and_released", "") {
+        assert!(log_number(&log, "left ").iter().all(|n| *n == 0), "{log}");
+        return;
+    }
+    if !surface_child() {
+        return;
+    }
+    let seam = |made, keeps| kt_media::muxer::hw_seam::Seam { surfaces: Some(made), encoder_keeps: keeps, ..Default::default() };
+    let whole = SurfaceRun { off: true, ..Default::default() }.export(sources());
+    // two of a pool are never handed out: an upload always finds one
+    for (made, keeps, want) in [(4, 1, 60), (3, 0, 60), (3, 1, 30)] {
+        for serial in [false, true] {
+            let r = SurfaceRun { serial, seam: seam(made, keeps), ..Default::default() }.export(sources());
+            let (by_surface, by_upload, why) = r.said.unwrap();
+            assert_eq!((by_surface, by_upload), (want, 60 - want), "a pool of {made}, {keeps} kept, serial {serial}: {why}");
+            let kept = if want == 60 { String::new() } else { "the encoder kept every surface (30)".into() };
+            assert_eq!(why, kept, "a pool of {made}, {keeps} kept, serial {serial}");
+            assert!(r.packets == whole.packets, "a pool of {made}, {keeps} kept, serial {serial}: the file differs");
+        }
+    }
+    let r = SurfaceRun::default().run(sources(), |e, cancel| {
+        if let kt_engine::export::ExportEvent::Progress(p) = e
+            && p.video_frames >= 20
+        {
+            cancel.store(true, std::sync::atomic::Ordering::Release);
+        }
+    });
+    assert!(r.is_err(), "the export was not cancelled");
+    assert_eq!(kt_gpu::testkit::surfaces_alive(), 0, "an imported surface is left");
+}
+
+/// Test t4129 (D6): a driver that exports other memory than the surface's: the proof says how many samples
+/// differ, and every frame goes by upload.
+#[test]
+fn t4129_a_surface_that_does_not_hold_what_was_drawn_is_not_used() {
+    if in_fake_driver("t4129_a_surface_that_does_not_hold_what_was_drawn_is_not_used", "export-stale").is_some() || !surface_child() {
+        return;
+    }
+    let whole = SurfaceRun { off: true, ..Default::default() }.export(sources());
+    let r = SurfaceRun::default().export(sources());
+    let (by_surface, by_upload, why) = r.said.unwrap();
+    assert_eq!((by_surface, by_upload), (0, 60));
+    assert!(why.starts_with("the surface read back differs (") && why.ends_with(" samples)"), "{why}");
+    assert!(r.packets == whole.packets, "the file differs");
+}
+
+/// An executor whose `nth` frame comes out half drawn and says so.
+struct HalfDrawn {
+    inner: Arc<dyn kt_engine::VideoGpuExec>,
+    nth: u64,
+    submitted: std::sync::atomic::AtomicU64,
+    broken: std::sync::Mutex<Option<(u64, kt_engine::yuv::YuvLayout, kt_engine::surface::Imported)>>,
+    healed: Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl kt_engine::VideoGpuExec for HalfDrawn {
+    fn execute_into(&self, p: &kt_engine::FramePlan<'_>, out: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+        self.inner.execute_into(p, out)
+    }
+    fn execute_once(&self, p: &kt_engine::FramePlan<'_>, out: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+        self.healed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        self.inner.execute_once(p, out)
+    }
+    fn info(&self) -> &kt_engine::GpuBackendInfo {
+        self.inner.info()
+    }
+    fn done(&self, t: u64) -> bool {
+        self.inner.done(t)
+    }
+    fn surface_depth(&self) -> usize {
+        self.inner.surface_depth()
+    }
+    fn takes_surfaces(&self) -> Result<(), String> {
+        self.inner.takes_surfaces()
+    }
+    fn surface_card(&self, node: &str) -> Result<String, String> {
+        self.inner.surface_card(node)
+    }
+    fn import_surface(&self, d: &kt_engine::surface::DmaBuf) -> Result<kt_engine::surface::Imported, String> {
+        self.inner.import_surface(d)
+    }
+    fn draw_surface(&self, rgba: &[u8], l: &kt_engine::yuv::YuvLayout, s: &kt_engine::surface::Imported) -> Result<(), kt_engine::GpuExecError> {
+        self.inner.draw_surface(rgba, l, s)
+    }
+    fn submit_surface(
+        &self,
+        p: &kt_engine::FramePlan<'_>,
+        l: &kt_engine::yuv::YuvLayout,
+        s: &kt_engine::surface::Imported,
+    ) -> Result<u64, kt_engine::GpuExecError> {
+        let ticket = self.inner.submit_surface(p, l, s)?;
+        if self.submitted.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1 == self.nth {
+            *self.broken.lock().unwrap() = Some((ticket, *l, s.clone()));
+        }
+        Ok(ticket)
+    }
+    fn collect(&self, t: u64, out: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+        let complete = self.inner.collect(t, out)?;
+        let broken = self.broken.lock().unwrap().take_if(|b| b.0 == t);
+        let Some((_, l, s)) = broken else { return Ok(complete) };
+        self.inner.draw_surface(&vec![200; 320 * 180 * 4], &l, &s)?;
+        Ok(false)
+    }
+}
+
+/// Test t4131 (D4): a frame that came out incomplete, drawn into a surface among others in flight, is composed
+/// again into the same surface before the encoder gets it; serially and pipelined alike. And a source whose
+/// first reads of every frame fail loses nothing by this way.
+#[test]
+fn t4131_an_incomplete_frame_is_composed_again_into_its_surface() {
+    if in_fake_driver("t4131_an_incomplete_frame_is_composed_again_into_its_surface", "").is_some() || !surface_child() {
+        return;
+    }
+    let whole = SurfaceRun { off: true, ..Default::default() }.export(sources());
+    for serial in [false, true] {
+        let healed = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let half = HalfDrawn {
+            inner: kt_gpu::testkit::backends().video_gpu.unwrap(),
+            nth: 7,
+            submitted: Default::default(),
+            broken: Default::default(),
+            healed: healed.clone(),
+        };
+        let backends = kt_engine::export::ExportBackends { video_gpu: Some(Arc::new(half)), ..Default::default() };
+        let r = SurfaceRun { serial, backends, ..Default::default() }.export(sources());
+        assert_eq!(r.said, Some((60, 0, String::new())), "serial {serial}");
+        assert_eq!(healed.load(std::sync::atomic::Ordering::Relaxed), 1, "serial {serial}: composed again once");
+        assert!(r.packets == whole.packets, "serial {serial}: the file differs");
+
+        let flaky = sources()
+            .into_iter()
+            .map(|(m, inner)| (m, Box::new(FlakySource { inner, tries: Default::default() }) as Box<dyn MediaSource>))
+            .collect();
+        let r = SurfaceRun { serial, ..Default::default() }.export(flaky);
+        assert_eq!(r.said, Some((60, 0, String::new())), "serial {serial}");
+        assert!(r.packets == whole.packets, "serial {serial}: the file of failing reads differs");
+    }
+}
+
+/// Test t4132 (D7): the tenth acquire of a surface fails: nine frames went by surface, it and the rest by
+/// upload, in order, and the log says from which frame and why. A driver that refuses the export of a
+/// surface before the first frame is said the same way.
+#[test]
+fn t4132_a_failure_midway() {
+    if in_fake_driver("t4132_a_failure_midway", "").is_some() || !surface_child() {
+        return;
+    }
+    let whole = SurfaceRun { off: true, ..Default::default() }.export(sources());
+    for serial in [false, true] {
+        // the proof's is the first
+        let seam = kt_media::muxer::hw_seam::Seam { surface_fails: Some(11), ..Default::default() };
+        let r = SurfaceRun { serial, seam, ..Default::default() }.export(sources());
+        let (by_surface, by_upload, why) = r.said.unwrap();
+        assert_eq!((by_surface, by_upload), (9, 51), "serial {serial}: {why}");
+        assert!(why.starts_with("from frame 10: ") && why.contains("a surface refused by the seam"), "{why}");
+        assert!(r.packets == whole.packets, "serial {serial}: the file differs");
+    }
+}
+
+/// Test t3307 (device-decode-sources D6): a two-second project over a file the fake driver decodes is exported with
+/// its pictures from the device, with the choice off, and with no room for any surface: the three files'
+/// video packets are the same and whole, and the stage profile names the device's pictures in the first
+/// and none in the others.
+#[test]
+fn t3307_an_exports_bytes_do_not_depend_on_where_its_sources_decode() {
+    if let Some((_, log)) = in_fake_driver("t3307_an_exports_bytes_do_not_depend_on_where_its_sources_decode", "") {
+        assert!(log.lines().any(|l| l.starts_with("decoded ")), "{log}");
+        return;
+    }
+    if !surface_child() {
+        return;
+    }
+    use kt_media::segment::SegmentCodec;
+    use std::sync::atomic::Ordering::Relaxed;
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.mkv");
+    let codec = kt_media::segment::ffmpeg::FfmpegSegments { forced: Some("h264_vaapi".into()) };
+    let mut w = match codec.writer(&source, 320, 180, 30) {
+        Ok(w) => w,
+        Err(e) => {
+            println!("h264_vaapi: not in this FFmpeg build ({e})");
+            return;
+        }
+    };
+    for i in 0..60u32 {
+        let rgba: Vec<u8> = (0..320 * 180u32).flat_map(|p| [(p % 320 + i * 5) as u8, (p / 320) as u8, (i * 3) as u8, 255]).collect();
+        w.push(&rgba).unwrap();
+    }
+    w.finish().unwrap();
+    let mut p = two_seconds();
+    p.media[0].path = source.to_string_lossy().into();
+    p.clips.retain(|c| c.kind == ClipKind::Video);
+    p.validate().unwrap();
+    let mut files = Vec::new();
+    for (device, room, serial) in [(true, true, false), (false, true, false), (true, false, false), (true, true, true)] {
+        kt_ffmpeg_choice(device, room);
+        let open = |_: ()| -> Vec<(MediaId, Box<dyn MediaSource>)> {
+            vec![(MediaId(1), kt_media::factory::open_source(&p.media[0].path, None, kt_media::factory::Purpose::Export).unwrap())]
+        };
+        let out = dir.path().join(format!("{device}-{room}-{serial}.mkv")).to_string_lossy().to_string();
+        let profile = Arc::new(kt_engine::export::ExportProfile::default());
+        let opts = ExportOptions {
+            force_encoder: Some("libx264".into()),
+            encoder_threads: Some(1),
+            serial,
+            profile: Some(profile.clone()),
+            ..Default::default()
+        };
+        let stats = kt_engine::export_mp4_with_backends(
+            &p,
+            open(()),
+            open(()),
+            &out,
+            None,
+            &opts,
+            &kt_gpu::testkit::backends(),
+            &Arc::new(AtomicBool::new(false)),
+            &Arc::new(AtomicBool::new(false)),
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!((stats.video_frames, stats.announced_video, stats.missing_video_layers), (60, 60, 0));
+        let (dev, cpu) = (profile.device_pictures.load(Relaxed), profile.processor_pictures.load(Relaxed));
+        match device && room {
+            true => assert!(dev >= 60 && cpu == 0 && profile.transfer_ns.load(Relaxed) > 0, "{dev} {cpu}"),
+            false => assert!(dev == 0 && cpu >= 60, "{dev} {cpu}"),
+        }
+        let md5 = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-i", &out, "-map", "0:v", "-c", "copy", "-f", "framemd5", "-"])
+            .output()
+            .unwrap();
+        assert!(md5.status.success() && md5.stdout.len() > 1000);
+        files.push(md5.stdout);
+    }
+    assert!(files.iter().all(|f| *f == files[0]), "the files differ");
+}
+
+/// The person's choice, and whether a decoder's surfaces have room.
+fn kt_ffmpeg_choice(device: bool, room: bool) {
+    kt_media::ffmpeg::set_decode_device(device);
+    kt_time::mem::set_surfaces_bound_for_tests((!room).then_some(0));
+}
+
+/// Test t3616 (export-into-surface D7): the way is left midway while the encoder keeps frames: what was handed out
+/// goes back to the pool as the encoder lets it go, so the uploads, which take their surfaces from the same
+/// pool, find them and the render ends whole.
+#[test]
+fn t3616_the_uploads_after_a_failure_find_their_surfaces() {
+    if in_fake_driver("t3616_the_uploads_after_a_failure_find_their_surfaces", "").is_some() || !surface_child() {
+        return;
+    }
+    let whole = SurfaceRun { off: true, ..Default::default() }.export(sources());
+    for serial in [false, true] {
+        let seam = kt_media::muxer::hw_seam::Seam { surfaces: Some(4), encoder_keeps: 3, surface_fails: Some(8), ..Default::default() };
+        let r = SurfaceRun { serial, seam, ..Default::default() }.export(sources());
+        let (by_surface, by_upload, why) = r.said.unwrap();
+        assert!(by_surface > 0 && by_upload > 20 && why.contains("a surface refused by the seam"), "{by_surface} {by_upload} {why}");
+        assert!(r.packets == whole.packets, "serial {serial}: the file differs");
+    }
+}
+
+/// Test t3617 (export-into-surface D6): a driver gives a surface another memory at its first encode. Nothing says so but
+/// where the memory lies: each surface is looked at again at its first reuse, the way is left there, and no
+/// frame drawn into the former memory reaches the file.
+#[test]
+fn t3617_a_surface_the_driver_moved_is_not_drawn_into() {
+    if in_fake_driver("t3617_a_surface_the_driver_moved_is_not_drawn_into", "encode-replace").is_some() || !surface_child() {
+        return;
+    }
+    let whole = SurfaceRun { off: true, ..Default::default() }.export(sources());
+    for serial in [false, true] {
+        let r = SurfaceRun { serial, ..Default::default() }.export(sources());
+        let (by_surface, by_upload, why) = r.said.unwrap();
+        assert!((1..60).contains(&by_surface) && by_upload == 60 - by_surface, "{by_surface} {by_upload}");
+        assert!(why.contains("the driver moves a surface when it encodes"), "{why}");
+        assert!(r.packets == whole.packets, "serial {serial}: the file differs");
+    }
+}
+
+/// An executor that refuses to draw the `nth` frame into a surface: the surface's own failure, or a device's error.
+struct Refuses {
+    inner: Arc<dyn kt_engine::VideoGpuExec>,
+    nth: u64,
+    unsupported: bool,
+    submitted: std::sync::atomic::AtomicU64,
+}
+
+impl kt_engine::VideoGpuExec for Refuses {
+    fn execute_into(&self, p: &kt_engine::FramePlan<'_>, out: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+        self.inner.execute_into(p, out)
+    }
+    fn execute_once(&self, p: &kt_engine::FramePlan<'_>, out: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+        self.inner.execute_once(p, out)
+    }
+    fn execute_once_yuv(
+        &self,
+        p: &kt_engine::FramePlan<'_>,
+        l: &kt_engine::yuv::YuvLayout,
+        out: &mut Vec<u8>,
+    ) -> Result<bool, kt_engine::GpuExecError> {
+        self.inner.execute_once_yuv(p, l, out)
+    }
+    fn info(&self) -> &kt_engine::GpuBackendInfo {
+        self.inner.info()
+    }
+    fn readback_depth(&self, w: u32, h: u32) -> usize {
+        self.inner.readback_depth(w, h)
+    }
+    fn readback_depth_yuv(&self, w: u32, h: u32, l: &kt_engine::yuv::YuvLayout) -> usize {
+        // a ring shorter than the surfaces'
+        self.inner.readback_depth_yuv(w, h, l).min(2)
+    }
+    fn submit(&self, p: &kt_engine::FramePlan<'_>) -> Result<u64, kt_engine::GpuExecError> {
+        self.inner.submit(p)
+    }
+    fn submit_yuv(&self, p: &kt_engine::FramePlan<'_>, l: &kt_engine::yuv::YuvLayout) -> Result<u64, kt_engine::GpuExecError> {
+        self.inner.submit_yuv(p, l)
+    }
+    fn done(&self, _: u64) -> bool {
+        // a slow device: the ring fills
+        false
+    }
+    fn collect(&self, t: u64, out: &mut Vec<u8>) -> Result<bool, kt_engine::GpuExecError> {
+        self.inner.collect(t, out)
+    }
+    fn surface_depth(&self) -> usize {
+        self.inner.surface_depth()
+    }
+    fn takes_surfaces(&self) -> Result<(), String> {
+        self.inner.takes_surfaces()
+    }
+    fn surface_card(&self, node: &str) -> Result<String, String> {
+        self.inner.surface_card(node)
+    }
+    fn import_surface(&self, d: &kt_engine::surface::DmaBuf) -> Result<kt_engine::surface::Imported, String> {
+        self.inner.import_surface(d)
+    }
+    fn draw_surface(&self, rgba: &[u8], l: &kt_engine::yuv::YuvLayout, s: &kt_engine::surface::Imported) -> Result<(), kt_engine::GpuExecError> {
+        self.inner.draw_surface(rgba, l, s)
+    }
+    fn submit_surface(
+        &self,
+        p: &kt_engine::FramePlan<'_>,
+        l: &kt_engine::yuv::YuvLayout,
+        s: &kt_engine::surface::Imported,
+    ) -> Result<u64, kt_engine::GpuExecError> {
+        if self.submitted.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1 == self.nth {
+            return Err(match self.unsupported {
+                true => kt_engine::GpuExecError::Unsupported("a surface of another kind"),
+                false => kt_engine::GpuExecError::Validation("a foreign image".into()),
+            });
+        }
+        self.inner.submit_surface(p, l, s)
+    }
+}
+
+/// Test t3618 (export-into-surface D7): the device refuses to draw into a surface with seven frames in flight before it,
+/// by its own words or by a validation error: the frame and the rest go by upload, in order, and the render
+/// ends whole. A validation error of a surface is the surface's until the readback path fails too.
+#[test]
+fn t3618_a_refused_surface_leaves_the_way_and_not_the_render() {
+    if in_fake_driver("t3618_a_refused_surface_leaves_the_way_and_not_the_render", "").is_some() || !surface_child() {
+        return;
+    }
+    let whole = SurfaceRun { off: true, ..Default::default() }.export(sources());
+    for (serial, unsupported) in [(false, false), (false, true), (true, false)] {
+        let exec = Refuses {
+            inner: kt_gpu::testkit::backends().video_gpu.unwrap(),
+            nth: 12,
+            unsupported,
+            submitted: Default::default(),
+        };
+        let backends = kt_engine::export::ExportBackends { video_gpu: Some(Arc::new(exec)), ..Default::default() };
+        let r = SurfaceRun { serial, backends, ..Default::default() }.export(sources());
+        let (by_surface, by_upload, why) = r.said.unwrap();
+        assert_eq!((by_surface, by_upload), (11, 49), "serial {serial}: {why}");
+        assert!(why.starts_with("from frame 12: ") && (why.contains("a foreign image") || unsupported), "{why}");
+        assert!(r.packets == whole.packets, "serial {serial}: the file differs");
     }
 }

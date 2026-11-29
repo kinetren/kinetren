@@ -12,7 +12,7 @@ invariants: [9, 10, 11]
 ui_rules: [4, 16, 19]
 round: null
 point: null
-tests: [25, 962, 1551, 1552, 1556]
+tests: [25, 962, 1551, 1552, 1556, 4127, 4130]
 depends_on: [F-EXP-001, F-RES-006, F-RES-008]
 trackers: [shotcut, kde-bugzilla, kde-invent, openshot, olive, mlt, losslesscut, flowblade, pitivi]
 checked: 2026-09-08
@@ -223,7 +223,20 @@ candidate is still judged by a real open in the exporting process, the open now 
 frames context + `avcodec_open2`", and a missing device skips the candidate before the encoder is
 opened. The list in the window is narrowed to what has a device (the narrow part of this verdict).
 
+**Revision (2026-11-25): the frame stays on the card** — change `export-into-surface` (owner, kkt-26.11.20 A13). What
+others do with the encoder's surface: FFmpeg's VAAPI encoders take only VA surfaces, and its filters reach them without
+the processor by `hwmap`; KDE's screen recorder (KPipeWire) maps the compositor's dma-buf into the encoder's frames
+context instead of downloading it. Both map the PRODUCER's buffer into VA. We do it the other way round: the encoder's
+own surface is imported by the composing device and drawn into, since its layout is the driver's choice for its encoder.
+How Resolve hands a frame over on Linux, and whether OBS's texture path does the same, was searched and not found (no
+primary source in reach on 2026-11-25): NOT VERIFIED. The trick nobody's description names: a mapped frame is not proof
+that the encoder sees what was drawn, so ours is drawn into, read back by the driver and compared before it is used, in a
+throwaway process first (t4127–t4133, t4135).
+
 ## Sources
+
+- https://trac.ffmpeg.org/wiki/Hardware/VAAPI — the encoders take VAAPI surfaces, `hwmap` (2026-11-25);
+  https://invent.kde.org/plasma/kpipewire/-/merge_requests/60 — encoding in place by drm-prime (2026-11-25)
 
 - Tracker dumps of 08.09.2026, `~/.cache/kinotrain/trackers/`: shotcut (1368),
   kde-bugzilla (6346), kde-invent (2217), openshot (4516), olive (1853),

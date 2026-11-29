@@ -86,11 +86,14 @@ def main(out):
             app.click_probe("render.pause", "Resume")
 
             # 7) the finish: frozen numbers, the summary and the next actions
-            app.expect(app.has_probe("render.close", tries=240), "the render finished")
+            # the render's own end, however long the machine makes it (found-defects 957: 6000 frames
+            # took 136 s at load 70 against a 120 s bound, 41 s on a quiet machine)
+            app.expect(app.until(lambda: app.has_probe("render.close", tries=1), timeout=900), "the render finished")
             app.expect(app.has_probe("render.open_file"), "Open file is offered")
             app.hover_probe("render.open_file", "Open file")
             app.hover_probe("render.open_folder", "Open folder")
             app.expect(not app.has_probe("render.open_log", tries=2), "a successful render offers no log button")
+            app.hover_probe("win.render_progress", "the progress window")
             app.step("done", "the summary line, Open file and Open folder, Close at the right")
 
             # 8) Close: the window is gone, the file is a new MP4

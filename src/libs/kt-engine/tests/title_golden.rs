@@ -72,12 +72,13 @@ fn title_project() -> (Project, Sources) {
         fx: vec![],
         opacity: 1.0,
         fx_off: false,
+        fx_in: Vec::new(),
     };
     let mut back = clip(1, 1, 1);
     back.r#gen = Some(solid);
     let mut front = clip(2, 0, 2);
     front.r#gen = Some(title);
-    p.clips = vec![back, front];
+    p.clips = vec![back, front].into();
     p.normalize(); // tracks for the content (R.62)
     p.validate().unwrap();
     // the generator sources are opened by the export ITSELF: their addresses are derived
