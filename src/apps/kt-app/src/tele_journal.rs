@@ -136,9 +136,10 @@ pub struct Journal {
     made: AtomicU64,
     #[cfg_attr(not(test), allow(dead_code))]
     written: Arc<AtomicU64>,
-    /// The writer thread's kernel id (Linux), for the at-rest test.
+    /// The writer's passes: odd while one runs, even once it has ended (its last act before `recv`), for the at-rest
+    /// test (rest-is-said D1: the writer's own atomic, not its thread state read in /proc).
     #[cfg_attr(not(test), allow(dead_code))]
-    writer_tid: Arc<AtomicU64>,
+    passes: Arc<AtomicU64>,
     /// The gesture last journaled + 1: a drag is one record, not one per frame.
     last_gesture: AtomicU64,
 }
@@ -153,8 +154,8 @@ impl Journal {
     pub fn open(path: PathBuf, clock: Arc<dyn Clock>, rotate: u64) -> Arc<Journal> {
         let (tx, rx) = mpsc::channel::<Msg>();
         let written = Arc::new(AtomicU64::new(0));
-        let writer_tid = Arc::new(AtomicU64::new(0));
-        let (w, t, p) = (written.clone(), writer_tid.clone(), path.clone());
+        let passes = Arc::new(AtomicU64::new(0));
+        let (w, t, p) = (written.clone(), passes.clone(), path.clone());
         let spawned = std::thread::Builder::new()
             .name("tele-journal".into())
             .spawn(move || writer(&p, rotate, rx, &w, &t));
@@ -164,7 +165,7 @@ impl Journal {
             state: Mutex::new(State { tx: spawned.is_ok().then_some(tx), tail: VecDeque::new() }),
             made: AtomicU64::new(0),
             written,
-            writer_tid,
+            passes,
             last_gesture: AtomicU64::new(0),
         })
     }
@@ -234,8 +235,8 @@ impl Journal {
     }
 
     #[cfg(test)]
-    pub(crate) fn writer_tid(&self) -> u64 {
-        self.writer_tid.load(Ordering::Acquire)
+    pub(crate) fn passes(&self) -> u64 {
+        self.passes.load(Ordering::Acquire)
     }
 }
 
@@ -279,14 +280,11 @@ pub(crate) fn format_line(at: Stamp, kind: Kind, text: &str, offset_secs: i64) -
 }
 
 /// The writer: blocked in `recv` until a record comes, then everything queued in one write.
-fn writer(path: &Path, rotate: u64, rx: mpsc::Receiver<Msg>, written: &AtomicU64, tid: &AtomicU64) {
-    #[cfg(target_os = "linux")]
-    tid.store(unsafe { libc::gettid() } as u64, Ordering::Release);
-    #[cfg(not(target_os = "linux"))]
-    let _ = tid;
+fn writer(path: &Path, rotate: u64, rx: mpsc::Receiver<Msg>, written: &AtomicU64, passes: &AtomicU64) {
     let mut file: Option<std::fs::File> = None;
     let mut len = 0u64;
     while let Ok(first) = rx.recv() {
+        passes.fetch_add(1, Ordering::AcqRel);
         let (mut buf, mut lines, mut barriers) = (String::new(), 0u64, Vec::new());
         for m in std::iter::once(first).chain(rx.try_iter()) {
             match m {
@@ -328,6 +326,8 @@ fn writer(path: &Path, rotate: u64, rx: mpsc::Receiver<Msg>, written: &AtomicU64
         for b in barriers {
             let _ = b.send(());
         }
+        // the pass ended: the last act before `recv`
+        passes.fetch_add(1, Ordering::AcqRel);
     }
 }
 
@@ -724,7 +724,6 @@ mod tests {
     pub(super) static HOLD_AFTER_COUNT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
     /// Test t1964 (telemetry-journal): with nothing to write, the journal's thread does not wake.
-    #[cfg(target_os = "linux")]
     #[test]
     fn t1964_no_wakeups_at_rest() {
         // the writer stays running past its count of a record, as a preempted one does under load
@@ -733,38 +732,20 @@ mod tests {
         let j = fresh("t1964", FakeClock::new(T0, 0), ROTATE_BYTES);
         j.record(Kind::Run, "start");
         wait_written(&j, 1);
-        let tid = j.writer_tid();
-        assert!(tid > 0);
-        let switches = || {
-            let s = std::fs::read_to_string(format!("/proc/self/task/{tid}/status")).unwrap();
-            s.lines()
-                .filter(|l| l.contains("ctxt_switches"))
-                .filter_map(|l| l.split_whitespace().last()?.parse::<u64>().ok())
-                .sum::<u64>()
-        };
-        // at rest means PARKED (found-defects 141): `wait_written` returns at the writer's count of the
-        // record, a few instructions before it parks in `recv`; a writer preempted there under load parked
-        // after `before` was read, and its own way to the park read as a wakeup. So the count is taken once
-        // the writer sleeps and its switches stand between two looks.
-        let state = || {
-            let s = std::fs::read_to_string(format!("/proc/self/task/{tid}/stat")).unwrap();
-            // the state follows the command name's closing parenthesis
-            s.rsplit_once(')').and_then(|(_, r)| r.trim_start().chars().next()).unwrap_or('?')
-        };
-        // the stimulus took: the writer is past its count and running, not parked
-        assert_eq!(state(), 'R', "the held writer is not running");
+        // at rest means PARKED (found-defects 141), said by the writer itself: `wait_written` returns at its count of
+        // the record, before its pass ends, and a writer preempted there under load must not read as one that woke. Not
+        // the thread's state in /proc (rest-is-said D1: Linux only, and a thread asleep in a disk call reads as parked).
+        // the stimulus took: the writer is past its count and its pass has not ended
+        assert_eq!(j.passes() % 2, 1, "the held writer ended its pass");
         HOLD_AFTER_COUNT.store(false, Ordering::Release);
         let deadline = kt_time::test_deadline();
-        let before = loop {
-            let a = switches();
-            std::thread::sleep(Duration::from_millis(50));
-            if state() == 'S' && switches() == a {
-                break a;
-            }
+        while j.passes() % 2 == 1 {
             assert!(std::time::Instant::now() < deadline, "the journal's writer never parked");
-        };
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let before = j.passes();
         std::thread::sleep(Duration::from_millis(1_500));
-        assert_eq!(switches(), before, "the journal's writer woke with nothing to write");
+        assert_eq!(j.passes(), before, "the journal's writer woke with nothing to write");
         // and a record still wakes it at once
         j.record(Kind::Mark, "here");
         wait_written(&j, 2);

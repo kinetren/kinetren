@@ -6,14 +6,6 @@ fn tmp(name: &str) -> PathBuf {
     d
 }
 
-fn ctx_switches(tid: u64) -> u64 {
-    let s = std::fs::read_to_string(format!("/proc/self/task/{tid}/status")).unwrap_or_default();
-    s.lines()
-        .filter(|l| l.contains("ctxt_switches"))
-        .filter_map(|l| l.split(':').nth(1)?.trim().parse::<u64>().ok())
-        .sum()
-}
-
 /// Test t2140: records of three threads, with causes, names, spans and texts, come back from the
 /// files whole and in time order, the threads and names resolved.
 #[test]
@@ -101,28 +93,19 @@ fn t2142_at_rest_the_writer_sleeps() {
     let dir = tmp("t2142");
     install(Config::new(Some(dir.clone()), "t2142"));
     testing::flush();
-    let tid = writer_tid();
-    assert!(tid > 0);
-    // at rest means PARKED (found-defects 961, row 141's class): a fixed sleep let a writer preempted on
-    // its way to the park, under load, count that way as a wakeup. The count is taken once the writer
-    // sleeps and its switches stand between two looks.
-    let state = || {
-        // no /proc (Windows): no state to read, as `ctx_switches` reads none
-        let Ok(s) = std::fs::read_to_string(format!("/proc/self/task/{tid}/stat")) else { return 'S' };
-        s.rsplit_once(')').and_then(|(_, r)| r.trim_start().chars().next()).unwrap_or('?')
-    };
+    // at rest means PARKED (found-defects 961, row 141's class), said by the writer itself, not read of the thread's
+    // state in /proc (rest-is-said D1: Linux only, and a thread asleep in a disk call reads as a parked one). The flag is
+    // its last act before the park and the pass count its first after it, so a writer preempted on its way to the park
+    // counts no pass, and any wake does.
     let deadline = crate::test_deadline();
-    let before = loop {
-        let a = ctx_switches(tid);
-        std::thread::sleep(BATCH * 4);
-        if state() == 'S' && ctx_switches(tid) == a {
-            break a;
-        }
+    while !PARKED.load(Ordering::SeqCst) {
         assert!(std::time::Instant::now() < deadline, "the writer never parked");
-    };
+        std::thread::sleep(BATCH);
+    }
+    let before = PASSES.load(Ordering::Relaxed);
     std::thread::sleep(Duration::from_millis(1500));
-    let after = ctx_switches(tid);
-    assert_eq!(before, after, "the writer woke at rest");
+    assert!(PARKED.load(Ordering::SeqCst), "the writer left its park at rest");
+    assert_eq!(PASSES.load(Ordering::Relaxed), before, "the writer woke at rest");
     let id = next_id();
     ev(Ev::Edit).id(id).emit();
     testing::flush();
