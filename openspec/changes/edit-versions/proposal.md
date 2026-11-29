@@ -80,6 +80,8 @@ order, its own voice sentences, its own hook.
 
 ## Questions to the owner
 
+(Q88 of `docs/owner-checks.md`; re-read 2026-11-29.)
+
 **Q1. When you fix something in the extended version, what happens in the Short?** Your words: "хотел бы
 их же но еще и с озвучкой. типо короткие рилсы ютуба и расширенная версия ролика", and the channel is
 made entirely in Kinetren. Today a project has one timeline; a second cut means a second file, and

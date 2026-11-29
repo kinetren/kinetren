@@ -63,6 +63,8 @@ was shorter than 10 seconds.
 
 ## Questions to the owner
 
+(Q89 of `docs/owner-checks.md`; re-read 2026-11-29.)
+
 **Q1. Which markers become chapters?** Your words: each video is "расширенная версия ролика" for YouTube; the
 chapter list must come from the timeline. Today a marker has a name and a note; the program itself will also put
 markers on the timeline (the planned picture check's "check: black", the planned subtitles' "pause" and

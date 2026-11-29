@@ -43,8 +43,8 @@ src/generator.rs`), titles exist (kt-text), the transcript and the Text panel ar
   not know is underlined, and the person types how it sounds (`[Kinetren](/kˈɪnətɹɛn/)`, the misaki
   form); an explicit pause mark `[pause 1.5]` beside the punctuation pauses.
 - **The engine as a downloaded component**: Kokoro-82M v1.0 (Q1) and the onnxruntime library, pinned
-  by version and sha256, downloaded on a click through ONE component-download mechanism shared with
-  the recognizer of `subtitles-and-text-editing`, loaded at run time by absolute path.
+  by version and sha256, downloaded on a click as items of the download library (change `download-library`, the owner's A11 and B3),
+  shared with the recognizer of `subtitles-and-text-editing`, loaded at run time by absolute path.
 - **Stored takes are the truth**: a take is a lossless file written once (Q5); playback, the
   waveform and the export read it; nothing ever re-synthesizes to play or export. "Bake voice to file"
   makes one ordinary audio file of a voice event, for handing the narration to someone else.
@@ -82,7 +82,7 @@ second moves it.)
 - kt-media: the take source (FLAC 24-bit 24 kHz mono → 48 kHz stereo by a fixed in-crate upsampler),
   `open_gen` for `Speech`, the take store lookup, peaks from takes.
 - kt-engine: nothing new in the graph; fingerprints see the digest by construction.
-- kt-app: the component download card (generalized from `ffmpeg_setup.rs`), the `speech` lane, the
+- kt-app: the voice's rows in the Library window (`download-library`), the `speech` lane, the
   Script view of the Text panel (Q2), the voice event's head form, menus, i18n ×5.
 - kt-otio: scripts and the `kt.speech` generator in `metadata["kt"]`; a row in "What OTIO export loses".
 - kt-cli: `kt-cli speak <project.kt>` speaks pending sentences headless (tests, CI with the opt-in
@@ -94,6 +94,8 @@ second moves it.)
 - Feature note: F-TXT-012.
 
 ## Questions to the owner
+
+(Q83–Q87 of `docs/owner-checks.md`: Q1–Q5 below; re-read 2026-11-29 against `d51c7e21`.)
 
 **Q1. Which voice engine is downloaded?** Your words (2026-10-31): "tts должен быть в самой программе
 сделан"; your rule: heavy models are downloaded on a click and pinned, never shipped. Today there is

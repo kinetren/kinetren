@@ -133,14 +133,16 @@ GeneratorKind::Speech { script: ScriptId, first: SentenceId, last: SentenceId, d
 - "Remove unused voice takes" (File menu) deletes takes no script of the saved project names, after a
   confirmation listing the count; nothing is removed by itself (rule 20).
 
-## D5. One component-download mechanism (shared with `subtitles-and-text-editing`)
+## D5. The voice is three items of the download library (revision 2026-11-29)
 
-`ffmpeg_setup.rs` is generalized into `components.rs`: a table of pinned components `{ id, version,
-licence, files: [{ urls[2], sha256, size }], unpack }` — FFmpeg (Windows), the recognizer, the voice
-(runtime library per platform + model + voices). One card (progress, cancel, size before download,
-licence line), the same `.partial-<pid>` rename and sweep, `dist-check.py` checks every pin. Whichever
-of the two changes is applied first builds it; the second adds its rows. The network is touched only
-on the person's click.
+The component mechanism this design once proposed (`ffmpeg_setup.rs` generalized into `components.rs`) is now the
+change `download-library` (the owner's A11, "все что у нас качается … библиотеки"; B3: the list from our signed server,
+Q77 for where it lives): one catalogue, one folder `<local>/library/<kind>/<id>/<version>/`, one resolver
+`library::resolve(id)`, one Library window. The voice adds three rows of kinds `speech-runtime` (onnxruntime per
+platform) and `speech-model` (the Kokoro model and its voices), each pinned by version and sha256 and depending on the
+runtime; the speech loader asks `library::resolve`, and a version the loader does not accept is a row state ("needs
+vY"). The missing-item line of a feature opens the Library on that row. Nothing here builds a second download path;
+if this change is applied before `download-library`, it waits for that change's stage 1–2.
 
 ## D6. Words of a voice feed the transcript
 

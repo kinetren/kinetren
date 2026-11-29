@@ -37,7 +37,11 @@ Read on `6c90381d`:
   `SerializableCollection` root (t146).
 - **Render** (`src/apps/kt-app/src/render_dialog.rs`): takes `model.document()`; name
   `render_file_name` (t201); "Render" pressed inside a composition says the whole project is exported.
-- **Parallel designs**: `frame-format-variants` (formats of ONE cut, render all formats),
+- **Parallel designs** (re-read 2026-11-29): `frame-format-variants` (formats of ONE cut, render all formats; the owner's A17:
+  "Каждое по своей геометрии" — each event by its own geometry, platform safe areas; implementation-ready after
+  `shared-events`): a version is a different CUT, a format a different FRAMING of a cut, so a version has its own formats;
+  `shared-events` (in-memory sharing of events) is what makes a duplicated version cheap; `presets-everywhere` D6 (shared
+  chains) is the same "shared piece" idea for chains, and a chain shared by both versions follows in both;
   `speech-voiceover` (scripts at the root, D11: both cuts name one script's sentences),
   `chapters-from-markers` (chapters of the cut rendered; "Shorts carry no chapters").
 

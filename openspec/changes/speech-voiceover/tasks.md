@@ -29,7 +29,7 @@
 
 ## 2. Stage B — the engine as a component, synthesis, the panel
 
-- [ ] 2.1 `components.rs` (generalized `ffmpeg_setup.rs`, shared with the recognizer), pins in
+- [ ] 2.1 the voice's three rows in the `download-library` catalogue (runtime, model, voices; kinds `speech-runtime`, `speech-model`), the loader through `library::resolve` (revision 2026-11-29: no own download path)
   `dist-check.py`; t4322
 - [ ] 2.2 `ort` load-dynamic by absolute path; release checks name onnxruntime; t4332
 - [ ] 2.3 the `speech` lane: draft → job → `CommitTakes` + ripple in one undo step; t4323, t4325

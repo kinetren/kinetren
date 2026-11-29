@@ -57,6 +57,8 @@ size (VEGAS, Shotcut, Resolve capped by output scaling) — the trap to avoid.
 
 ## Questions to the owner
 
+(Q90, Q91 of `docs/owner-checks.md`: Q1, Q2 below; re-read 2026-11-29.)
+
 **Q1. Should a saved frame also land in the project's bin?** Your words: the videos are made "в этом же
 редакторе". Today nothing is saved; a frozen moment inside the edit is already possible without a file —
 an event at speed 0 holds its frame and keeps its effects live (R.57).

@@ -89,7 +89,7 @@ Why: invariant 11 — a re-made voice may differ on another machine; R.70 — no
 
 ### Requirement: Synthesis is local, a downloaded component, one sentence at a time
 The engine and its runtime library SHALL be downloaded only on a click, pinned by version, size and
-checksum through the one component-download mechanism, and loaded at run time by absolute path; the
+checksum through the download library (`download-library`: one catalogue, one folder, one resolver), and loaded at run time by absolute path; the
 binary SHALL NOT link the runtime; synthesis SHALL run on a scheduler lane that pauses while playing
 or exporting, SHALL speak only sentences whose take key changed, and SHALL commit the take, the text,
 the event lengths and the ripple of the voice track in one undo step.
