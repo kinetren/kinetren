@@ -11,12 +11,13 @@ takes, and it shows the click lands.
 """
 import os
 import sys
-import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from kt_live import Live, demo_project, geometry, probe, require_tools  # noqa: E402
+from kt_live import Live, demo_project, geometry, pause, probe, require_tools  # noqa: E402
 
 SEC = 90000
+# how long the bench holds the frame that reads its command (`ui_stall`)
+STALL_MS = 1500
 
 
 def main(out):
@@ -31,9 +32,14 @@ def main(out):
         away = (win["x"] + int((b["left"] + b["right"]) / 2), win["y"] + int(b["bottom"]) - 10)
         for lap, want in enumerate((3 * SEC, 5 * SEC)):
             x, y = app.x_at(want), app.ruler_y()
-            seq = app._ctl("ui_stall", "1500")
-            # the frame that reads the command stands; what follows lands in one frame
-            time.sleep(0.4)
+            seq = app._ctl("ui_stall", str(STALL_MS))
+            # the frame that reads the command stands; what follows lands in one frame. Nothing of the
+            # program can be waited for here: the standing frame writes nothing until it ends, so the
+            # gesture goes in a quarter into the stall, its duration computed from the stall's
+            pause(
+                STALL_MS / 4000,
+                "the stand's held frame reports nothing until it ends: the gesture must land inside it",
+            )
             app._move(x, y)
             probe.button(True, pause=0.0)
             probe.button(False, pause=0.0)

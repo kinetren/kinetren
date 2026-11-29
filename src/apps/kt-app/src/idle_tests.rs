@@ -914,3 +914,26 @@ fn t3843_the_program_at_rest_after_cyclic_writing_costs_nothing() {
     assert_eq!(snapshot(), last, "the rest after the pointer ran work");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Test t3281 (found-defects 932, stage 25's `edit_drag` check): a refusal's red line ends by itself and
+/// then asks for nothing. `error_status` and `blocked_track` were never cleared: past their six seconds
+/// `rest_wake` gave their expiry, 5 ms, on every frame, and the program drew ~140 frames a second for good
+/// after any refused action (a locked track, an impossible paste).
+#[test]
+fn t3281_an_expired_refusal_asks_for_no_frame() {
+    crate::alone::own_process!();
+    let mut h = rest_harness();
+    let gone = std::time::Instant::now() - Duration::from_millis(STATUS_TTL_MS + 100);
+    h.state_mut().error_status = Some(("refused".to_string(), gone));
+    h.state_mut().blocked_track = Some((kt_model::TrackId(1), gone));
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(h.state().error_status.is_none() && h.state().blocked_track.is_none(), "an expired refusal stays");
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "past its end a refusal asks for a frame in {:?}", next_repaint(&h));
+    // a live one asks for its end, once
+    h.state_mut().error_status = Some(("refused".to_string(), std::time::Instant::now()));
+    h.step();
+    let d = next_repaint(&h);
+    assert!(d > Duration::from_secs(1) && d <= Duration::from_millis(STATUS_TTL_MS + 5), "a refusal asks for its end in {d:?}");
+}

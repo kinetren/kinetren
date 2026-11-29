@@ -2864,6 +2864,15 @@ impl KtApp {
         {
             self.status = None;
         }
+        // a refusal's line and its track's mark end by themselves too: kept past their time, the rest
+        // clock gave their expiry on every frame and the window drew for good (found-defects 932)
+        let expired = |at: &std::time::Instant| at.elapsed().as_millis() as u64 >= STATUS_TTL_MS;
+        if self.error_status.as_ref().is_some_and(|(_, at)| expired(at)) {
+            self.error_status = None;
+        }
+        if self.blocked_track.as_ref().is_some_and(|(_, at)| expired(at)) {
+            self.blocked_track = None;
+        }
         let col = match kind {
             HintKind::Error => HINT_ERROR,
             HintKind::Status => egui::Color32::from_rgb(255, 210, 120),
