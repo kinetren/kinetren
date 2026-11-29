@@ -446,12 +446,29 @@ fn t2459_the_bench_names_a_frame_behind_its_history() {
     if no_device() {
         return;
     }
-    let (player, ring) = mosh_player(CacheConfig { max_audio_bytes: 16 << 20, max_video_bytes: 256 << 20 });
-    let r = play_range(
-        &player,
-        ring,
-        BenchOptions { from: Tick(5 * SEC), to: Tick(5 * SEC + 8 * STEP), settle: Duration::ZERO, ..Default::default() },
-    );
+    // a cold start (found-defects 772): the stream memo is the process's, and a test of this binary that ran before
+    // in the same process (`cargo test` runs them as threads) left the mosh's history in it — the first composite came
+    // out complete. And the decoders stand until a composite said it is short: a loaded machine whose compose thread
+    // was late found the history whole at its first look
+    kt_engine::video::stream_memo().clear();
+    let gate = Arc::new(Gate::default());
+    let (player, ring) = mosh_player_gated(CacheConfig { max_audio_bytes: 16 << 20, max_video_bytes: 256 << 20 }, Some(&gate));
+    let r = std::thread::scope(|s| {
+        let p = &player;
+        let g = &gate;
+        s.spawn(move || {
+            let deadline = kt_time::test_deadline();
+            while p.video_cost().stages.stream_short == 0 && std::time::Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            g.release();
+        });
+        play_range(
+            &player,
+            ring,
+            BenchOptions { from: Tick(5 * SEC), to: Tick(5 * SEC + 8 * STEP), settle: Duration::ZERO, ..Default::default() },
+        )
+    });
     assert_eq!(r.gave_up, None, "the bench gave up");
     assert!(r.incomplete > 0, "scene guard: the cold start's composites were incomplete");
     assert!(!r.catching_up.is_empty(), "{} incomplete composites, none named as catching up", r.incomplete);
@@ -463,11 +480,18 @@ use kt_time::trace::{self, Ev, Rec};
 
 /// A player over the mosh project on model decoders, the test kit's executor, paused at `t`.
 fn mosh_player(cache: CacheConfig) -> (Player, rtrb::Consumer<f32>) {
+    mosh_player_gated(cache, None)
+}
+
+/// `mosh_player` whose decoders wait at `gate` in their first read, when one is given.
+fn mosh_player_gated(cache: CacheConfig, gate: Option<&Arc<Gate>>) -> (Player, rtrb::Consumer<f32>) {
     let counts = Arc::new(Mutex::new(Counts::default()));
-    let sources: Vec<(MediaId, Box<dyn MediaSource>)> = vec![
-        (MediaId(1), Box::new(GopSource::new(Duration::from_millis(1), counts.clone()))),
-        (MediaId(2), Box::new(GopSource::new(Duration::from_millis(1), counts))),
-    ];
+    let source = || {
+        let mut s = GopSource::new(Duration::from_millis(1), counts.clone());
+        s.gate = gate.cloned();
+        Box::new(s) as Box<dyn MediaSource>
+    };
+    let sources: Vec<(MediaId, Box<dyn MediaSource>)> = vec![(MediaId(1), source()), (MediaId(2), source())];
     let (player, ring) = Player::with_cache(mosh_project(), sources, cache);
     player.set_preview_quality(Q);
     player.set_video_gpu(Some(kt_gpu::testkit::engine()));
@@ -1030,6 +1054,9 @@ fn t2414_the_player_answers_the_catch_up_and_a_kept_moment_at_once() {
     if no_device() {
         return;
     }
+    // a cold start: the stream memo is the process's, and an earlier test of this binary in the same process left the
+    // mosh's history in it — the gated decoders then held nothing back and the frame came out complete (found-defects 772)
+    kt_engine::video::stream_memo().clear();
     let gate = Arc::new(Gate::default());
     let counts = Arc::new(Mutex::new(Counts::default()));
     let gated = |c: &Arc<Mutex<Counts>>| {
