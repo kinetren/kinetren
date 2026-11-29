@@ -313,6 +313,8 @@ pub struct KtApp {
     /// The frame clock the key gestures are judged on (test-hygiene): when this frame began and
     /// how long a busy frame takes.
     pub key_clock: KeyClock,
+    /// Input held back for the next frame: the moves after a button's event (`clicks::hold_back`).
+    pub(crate) held_input: Vec<egui::Event>,
     /// Current speed-up multiplier from holding Space (None = not speeding up). After a
     /// release during playback it stays set while it decays to 1× (USABILITY 3).
     pub space_boost: Option<f32>,
@@ -1065,6 +1067,7 @@ impl KtApp {
             marker_edge_from: 0,
             space_press: None,
             key_clock: KeyClock::default(),
+            held_input: Vec::new(),
             space_boost: None,
             space_held_s: 0.0,
             follow_playhead: false,
@@ -1424,6 +1427,7 @@ impl KtApp {
             marker_edge_from: 0,
             space_press: None,
             key_clock: KeyClock::default(),
+            held_input: Vec::new(),
             space_boost: None,
             space_held_s: 0.0,
             follow_playhead: false,
@@ -11755,9 +11759,26 @@ impl Drop for UiFrameTrace {
 /// Is the preview's "Loading" scrim on, as the trace last heard (one app draws a preview at a time).
 static LOADING_TRACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+impl KtApp {
+    /// A button's press or release is judged where it happened (found-defects 924): the moves after it
+    /// wait for the next frame, which is asked for at once.
+    pub(crate) fn hold_back_input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        if !self.held_input.is_empty() {
+            let mut held = std::mem::take(&mut self.held_input);
+            held.append(&mut raw.events);
+            raw.events = held;
+        }
+        self.held_input = crate::clicks::hold_back(&mut raw.events);
+        if !self.held_input.is_empty() {
+            ctx.request_repaint();
+        }
+    }
+}
+
 impl eframe::App for KtApp {
-    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw_input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         self.key_clock.widen_before_input(ctx);
+        self.hold_back_input(ctx, raw_input);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -11798,6 +11819,7 @@ impl eframe::App for KtApp {
                         });
                     }
                 }
+                crate::bench::Cmd::UiStall(ms) => std::thread::sleep(std::time::Duration::from_millis(ms)),
                 crate::bench::Cmd::GpuBusy(count) => {
                     // on GL the window's device is the UI thread's alone (gl-context-holder): nothing of
                     // the program submits there off it, so there is nothing to stand in for

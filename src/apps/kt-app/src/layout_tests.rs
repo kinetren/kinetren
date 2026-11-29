@@ -21000,7 +21000,7 @@ fn t1632_range_marker_end_moves_and_does_not_snap_to_itself() {
     let mut h = r72_scene(Lang::En, None, vec![]);
     h.state_mut().model.set_region(Region::normalized(Tick(2 * SEC), Tick(6 * SEC)));
     h.state_mut().apply(Command::AddMarker { at: Tick(2 * SEC), duration: Tick(4 * SEC) });
-    h.state().player.seek(Tick(0));
+    h.state().player.seek(kt_time::Tick(0));
     r72_view(&mut h, 0.0);
     let g = h.state().tl_geom.clone().unwrap();
     let y = g.rect.top() + 4.0;
@@ -22942,4 +22942,37 @@ fn t3751_ctrl_x_cuts_a_region_to_paste_elsewhere() {
     assert_eq!(h.state().clipboard.clips.len(), 1);
     h.state_mut().undo();
     assert!(h.state().model.project().clip(ClipId(3)).is_some(), "one undo brings it back");
+}
+
+/// t3277 (found-defects 924; capability `ui-timeline`): a click is judged where it happened. One slow
+/// frame read a move to the ruler, the click and the move away to the bin: egui judged the click at the bin,
+/// and the cursor did not move (live `nestparam`, once in sixty-four). The moves after a button's event wait
+/// for the next frame.
+#[test]
+fn t3277_a_click_in_a_slow_frame_lands_where_it_happened() {
+    let mut h = harness();
+    h.step();
+    let g = h.state().tl_geom.clone().expect("geometry");
+    let ruler = egui::pos2(g.tick_to_x(180_000), g.rect.top() + crate::timeline::TIME_TOP + 11.0);
+    let away = egui::pos2(60.0, ruler.y - 200.0);
+    h.state().player.seek(kt_time::Tick(0));
+    h.step();
+    let button = |pressed| egui::Event::PointerButton {
+        pos: ruler,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let ctx = h.ctx.clone();
+    let mut frame = vec![egui::Event::PointerMoved(ruler), button(true), button(false), egui::Event::PointerMoved(away)];
+    for _ in 0..2 {
+        let mut raw = std::mem::take(h.input_mut());
+        raw.events.append(&mut frame);
+        h.state_mut().hold_back_input(&ctx, &mut raw);
+        *h.input_mut() = raw;
+        h.step();
+    }
+    let head = h.state().player.transport.playhead();
+    assert!((head.0 - 180_000).abs() <= 3_000, "the click at 2 s on the ruler went elsewhere: the cursor is at {head:?}");
+    assert!(h.state().held_input.is_empty(), "the moves after it were given back");
 }
