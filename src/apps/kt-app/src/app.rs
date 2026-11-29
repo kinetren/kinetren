@@ -9093,6 +9093,12 @@ impl KtApp {
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
                 Cmd::ZoomOut => self.zoom_at_playhead(1.25),
                 Cmd::ZoomFit => self.zoom_fit(),
+                // egui scales on its own keys at the frame's end while they are free; here only
+                // when the style moved them (controls-vegas-tile D4)
+                Cmd::ScaleUp if !self.start.controls.ui_zoom_keys_free() => egui::gui_zoom::zoom_in(ctx),
+                Cmd::ScaleDown if !self.start.controls.ui_zoom_keys_free() => egui::gui_zoom::zoom_out(ctx),
+                Cmd::ScaleReset if !self.start.controls.ui_zoom_keys_free() => ctx.set_zoom_factor(1.0),
+                Cmd::ScaleUp | Cmd::ScaleDown | Cmd::ScaleReset => {}
                 Cmd::SelectTool => self.sel_tool = !self.sel_tool,
                 Cmd::SaveAs => self.save_as(),
                 Cmd::NewProject => self.new_project(),
