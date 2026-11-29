@@ -183,7 +183,7 @@ once. Nothing runs at rest; t2813 (the render window open at rest) is extended t
 
 ## D12. What's new (planned line)
 
-"Markers can be chapters: tick "Chapter" in a marker's menu, and the render writes chapters into MP4, MOV and MKV;
+"Markers can be chapters: pick Kind › Chapter in a marker's menu, and the render writes chapters into MP4, MOV and MKV;
 "Copy chapter list" gives the list for a YouTube description and says which chapter breaks YouTube's rules."
 
 ## Rejected

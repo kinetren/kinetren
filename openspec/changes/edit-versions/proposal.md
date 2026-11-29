@@ -1,110 +1,67 @@
 # Proposal: edit-versions
 
-> DESIGN ONLY (spec session, 2026-11-20). Code starts on the owner's word after his answers to the
-> questions at the end. Tests reserved: t4370–t4389.
+> DESIGN, revision 2 (2026-11-30), base `de970e81`: rebuilt from the owner's answer to Q88 (`docs/ktprompts/kkt-26.11.30.txt`
+> line 19, row G14). Revision 1 (2026-11-20) put a version switch above the timeline; he refused it. Tests reserved: t4370–t4389.
 
 ## Why
 
-The owner's channel (`docs/ktprompts/kkt-26.11.20-channel.txt`, `docs/user-feedback.md` 2026-11-20):
+The owner's channel (`docs/ktprompts/kkt-26.11.20-channel.txt`): "Суть в том что эти самые ролики сделаны в этом же редакторе...";
+2026-11-20: "хотел бы их же но еще и с озвучкой. типо короткие рилсы ютуба и расширенная версия ролика". His answer to Q88, whole:
 
-- 2026-10-31: "Суть в том что эти самые ролики сделаны в этом же редакторе..." — every video of the
-  channel is made entirely inside Kinetren; a missing production tool is a feature of the program.
-- 2026-11-20: "по поводу ролики без озвучки - ну я если что хотел бы их же но еще и с озвучкой. типо
-  короткие рилсы ютуба и расширенная версия ролика" — every video exists twice, both narrated: a short
-  reel (9:16, under a minute) and an extended version (16:9, minutes).
+> п.1. но мне несколько не нравится подход что над таймлайном какая-то отдельная херь появляется. может быть есть другой способ
+> создания вариативности? нужно что-то удобное все таки без особо лишних работ в виде "подгонок" и "синхронизаций". я не против
+> какой-то логики типо композиций или самих композиций но еще и адаптивное что-то. кстати у нас нет механизма адаптивности - типо вот
+> тот же текст будет в двух вариантах - но он же в тех же шортсах должен читаться и т.д. это мелкий пример
 
-Taken as: both come out of ONE project, so the pair is not double work. Today a project holds one edit
-(`Project` in `src/libs/kt-model/src/project.rs`; note F-PRJ-001, `we_have: partial`). Compositions
-(reels) exist and are most of a second timeline — a bin card with its own tracks, raster and fps that
-can be created empty and entered — but a reel cannot be rendered on its own, has no markers, and
-"Remove unused reels" deletes it when nothing places it. Frame formats (`frame-format-variants`,
-designed) give a 9:16 FRAMING of the same cut; a Short is a DIFFERENT cut: chosen moments, its own
-order, its own voice sentences, its own hook.
+Read whole: (1) versions without a separate thing above the timeline — the logic of compositions, or compositions themselves;
+(2) no fitting and syncing work between them; (3) an ADAPTIVE mechanism, a system: the same content reads right in another frame
+(the readable text of a short is his small example, not the request).
 
 ## What Changes
 
-- **Edit versions of a project.** A project holds a main version and further versions ("Short", …),
-  each a full edit: its own tracks, events, transitions, morpher layers, cameras, markers, areas,
-  length, region, viewport, frame size and frame formats. The bin is shared: media, generators,
-  compositions, scripts of the voice (`speech-voiceover`).
-- **The link rule — per piece** (Q1): what is placed directly on a version's timeline belongs to that
-  version; a composition placed in two versions is one piece, and an edit inside it shows in both
-  (the existing reel rule, R.55: "an edit edits ALL places"). A voice sentence named by both versions is
-  one sentence: re-worded, it is re-spoken once and heard in both (`speech-voiceover` D11).
-- **Send to version**: a selection (or the region) is copied into another version — as its own copy,
-  or "as a shared piece" (collapsed into a composition placed in both, one step; the version it came
-  from renders the same before and after).
-- **The switch**: the current version's name stands as a crumb right of the project name on the title
-  row, where the composition path already lives; clicking it lists the versions and their verbs
-  (new, duplicate, rename, delete, length limit). Standing in a version, the whole program — preview,
-  timeline, windows, analysis — is that version, as it is a composition today.
-- **One history**: an undo step remembers its version; Ctrl+Z returns to the version where the edit
-  was made, as it returns into a composition today.
-- **Render both in one press**: the render window lists the versions (× their frame formats when
-  `frame-format-variants` is built), checked rows render one after another with shared settings, each
-  at its own frame size and length; file names carry the version. Chapters come from the markers of the
-  version rendered (`chapters-from-markers`), so a Short writes none.
-- **A length limit** per version (e.g. a Shorts limit): a mark on the ruler and a warning in the render
-  list, never a cut.
-- **kt-cli**: `--version NAME|all` on `export`, `frame`, `probe`, `preview`, `pause-scan`, `export-otio`.
+- **A version is a composition that is delivered** ("Deliverable"): nothing new above the timeline. "Make a version…" on a
+  selection or the whole edit creates a composition with its own frame (9:16, 1:1, 16:9 or any) and length limit, whose content is
+  the chosen events placed as SHARED pieces (each a composition used in both, the existing rule: an edit inside it shows in both),
+  so a fix in the shared piece reaches every version with no syncing. A deliverable is entered as any composition (the existing
+  composition path), is listed in the render window beside the project, and renders by itself. The project's root stays the main
+  edit.
+- **Adaptive content, as a system** (design D3–D6): every property that places, sizes or wraps something reads the frame it is
+  rendered in — the CONTEXT (the frame's width, height, aspect, short side, safe area; the deliverable; the frame format) —
+  through four mechanisms, for every event of every kind:
+  - **relative units** (a fraction of the short side, of the width, of the safe area) instead of pixels;
+  - **anchors**: a picture's placement pinned to an edge or a corner of the frame or of its safe area, with a margin;
+  - **text rules**: a title keeps its share of the short side, wraps inside the safe width, never goes below a readable size, stays
+    inside the safe area — `frame-format-variants` D3 generalised to every context;
+  - **context overrides**: a value per context (per deliverable or per frame format: `frame-format-variants`' corrections are this
+    store) and context variables in formulas (`w`, `h`, `aspect`, `short`, the safe area).
+- **No syncing work**: a shared piece is one piece; adaptivity makes it readable in each frame; a per-context override is the only
+  hand fix, and it is rare.
+- **Render all**: the render window lists the project and every deliverable (× their frame formats), checked ones render in one press.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `edit-versions`: the version container, the swap, the link rule, send to version, undo context, the
-  length limit.
+- `edit-versions`: deliverable compositions, "Make a version", shared pieces by default, the length limit, the render list.
 
 ### Modified Capabilities
 
-- `compositions`: one walker over every edit container; a composition placed only in a version is used.
-- `project-format`: versions raise the `.kt` file by content; the OTIO door writes one version per file.
-- `export`: the render list of versions, names, `--version`.
-- `ui-reach`: the version crumb and its menu, send to version, the render list.
+- `video-plan`: the context of a frame and the adaptive resolution of placement, size and wrap for every event.
+- `compositions`: a composition's own markers and length limit; a deliverable is never "unused".
 
 ## Impact
 
-- kt-model: `Project.versions: Vec<EditVersion>`, `VersionId`, `Project::swap_version`,
-  `Project::version_as_root`, `Project::containers()` (the one walker), `TimelineModel::set_version`,
-  `Snapshot.version`, commands `AddVersion`, `DuplicateVersion`, `RenameVersion`, `RemoveVersion`,
-  `SetVersionLimit`, `SendToVersion`; `validate`; `version_for` by content.
-- kt-engine: nothing new — it receives a project whose root is the version (`version_as_root`).
-- kt-app: the crumb and menu (`toolbar.rs`), `player_project()` decides the version, render list
-  (`render_dialog.rs`), file names, send-to-version menus, i18n ×5.
-- kt-otio: the export writes the chosen version; "all versions" writes one file per version.
-- kt-cli: `--version`.
-- Format: the next free `.kt` version by content (`has_versions()`); a project without versions is byte
-  for byte as before. A row in "What OTIO export loses".
-- Idle: a version not shown costs nothing; a switch is one build; at rest nothing runs.
-- Feature note: F-PRJ-001 refreshed (2026-11-20).
+- kt-model: `Sequence.deliverable: Option<Deliverable { limit, formats }>`, `Sequence.markers`; `Context`; `Project::in_context(ctx)`
+  (`frame-format-variants`' `in_format` generalised); `EventGeometry.anchor: Option<Anchor>`; relative units on placement rows;
+  `ContextOverride` (the framing table renamed and widened); context variables in formulas.
+- kt-text: `wrap_lines` (from `frame-format-variants`), a readable-size floor.
+- kt-app: "Make a version…" (the selection's menu, the bin), the deliverable badge on the card, the anchor control in Geometry, the
+  render list; i18n ×5. No new strip, crumb or panel above the timeline.
+- Format: the next free version by content (deliverables, anchors, context overrides). OTIO: a deliverable is written as its own
+  timeline file on "export all" (a planned row).
+- Idle: a context is resolved when a frame is planned; at rest nothing runs.
 
-## Questions to the owner
+## The owner's answers
 
-(Q88 of `docs/owner-checks.md`; re-read 2026-11-29.)
-
-**Q1. When you fix something in the extended version, what happens in the Short?** Your words: "хотел бы
-их же но еще и с озвучкой. типо короткие рилсы ютуба и расширенная версия ролика", and the channel is
-made entirely in Kinetren. Today a project has one timeline; a second cut means a second file, and
-pasting one project into another makes a COPY (nothing you fix later reaches the copy). Every editor we
-looked at (Premiere's Auto Reframe, Final Cut's duplicate, Descript's and CapCut's "make clips") also
-makes the short as a copy.
-- (a) **Two versions in one project; a piece you share follows, a piece you copy does not**
-  (*recommended*). Above the timeline you see "Project › Extended"; a click switches to "Short". You
-  select moments in the extended version and "Send to Short": as a copy (the Short's own, change it
-  freely there) or as a shared piece (it becomes a composition that stands in both — fix a title or a
-  colour inside it once, both videos change). The voice: a sentence both versions say is one sentence —
-  re-word it once, both re-speak it; "Make this sentence its own" separates it. Rendering checks both
-  rows and makes both files in one press. Cost: the project file gets a new version number (only files
-  that have a second version; older builds refuse such a file and say why). Lost: a fix to a COPIED
-  piece of the extended version does not reach the Short — you either repeat it or made that piece
-  shared; a shared piece is edited as a composition (in place on the timeline, or by entering it).
-- (b) **The Short follows the extended version automatically.** The Short is a list of moments of the
-  extended version; whatever you change inside those moments shows in the Short. What you see: if you
-  insert or trim something BEFORE a moment, the moment's window slides — the Short shows a neighbouring
-  shot, or its own voice falls out of sync with the picture; keeping the moments glued to events breaks
-  when an event is cut or deleted. Cost: a new kind of object that points into the time of another cut,
-  plus the same file version change. Lost: the Short cannot reorder or retime a moment without leaving
-  the link.
-- (c) **Two project files**; the Short's project pastes the extended one as a composition. Nothing new
-  to build except rendering a pair. What you see: every fix in the extended version is made again in
-  the Short's file (the paste is a copy today), and the voice sentences are two separate scripts.
+- Q88 (2026-11-30, row G14), whole above: revision 2. Revision 1's option (a) mechanics are kept where he did not object (shared
+  pieces are compositions); the switch above the timeline is gone.
