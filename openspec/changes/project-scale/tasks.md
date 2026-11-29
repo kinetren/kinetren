@@ -1,11 +1,11 @@
 # Tasks: project-scale
 
-> Waits for Q70 (the budget) and Q71 (the table); task 1 (`kt-cli scale`) and D2 need neither. Tests: t3924–t3931.
+> Q70 b (a streaming file) and Q71 a (the chain table) answered 2026-11-30 (G4, G3). Tests: t3924–t3931, t4410–t4412.
 
 ## 0. Notes
 
 - [x] 0.1 proposal, design (D1–D6), delta `project-format`; `openspec validate project-scale --strict`
-- [ ] 0.2 the owner's answers folded in
+- [x] 0.2 the owner's answers folded in (D4 streaming, D3 the table)
 
 ## 1. Measure
 
@@ -19,6 +19,12 @@
 - [ ] 2.3 OTIO export expands; t3928
 - [ ] 2.4 growth guards; t3930, t3931
 - [ ] 2.5 the table re-measured after 2.1–2.2 (the owner's 10 k × 100 case: size and read time)
+
+## 2b. Streaming (D4)
+
+- [ ] 2b.1 the layout: header, chunks, index with hashes; the import door for older files; t4412
+- [ ] 2b.2 the streamed open (the view's chunks first, the index lane, hatched stretches), edits waiting for their chunk; t4410, t4411
+- [ ] 2b.3 the save copying unchanged chunks; determinism
 
 ## 3. Close
 

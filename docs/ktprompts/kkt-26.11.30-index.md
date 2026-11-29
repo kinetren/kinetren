@@ -9,15 +9,15 @@ Columns and states — as in [`v26.10-index.md`](v26.10-index.md).
 |---|---|---|---|---|---|
 | G1 | 4 | Q82: one scheme for an effect's second source (a source input wired to any event or track, raw or as made); the old own/above/below choices may go, breaking changes are fine | no: feature → F-CMP-006, change `second-source-input` (the old modes removed through the import door) | spec session | designed 2026-11-30 |
 | G2 | 5 | Q67: on Wayland windows stand outside too, the system picks the place | no: feature, change `detached-windows` (Q2 a) | spec session | designed 2026-11-30 |
-| G3 | 6 | Q71: chains with their curves written once; breaking changes are fine | no: feature, change `project-scale` (Q2 a) | spec session | 26 |
-| G4 | 7 | Q70: open within 2 s, and a STREAMING project format ("почему нельзя сделать стриминговый формат"); breaking changes are fine | no: feature, change `project-scale` redesigned around a streaming format (Q1 b) | spec session | 26 |
+| G3 | 6 | Q71: chains with their curves written once; breaking changes are fine | no: feature, change `project-scale` (Q2 a) | spec session | designed 2026-11-30 (D3) |
+| G4 | 7 | Q70: open within 2 s, and a STREAMING project format ("почему нельзя сделать стриминговый формат"); breaking changes are fine | no: feature, change `project-scale` revision 2026-11-30 (D4: a streaming file) | spec session | designed 2026-11-30 |
 | G5 | 8 | Q72: findings as a list with "mark all", and marker KINDS so his markers and the program's do not mix | no: feature, change `marker-kinds` and `picture-check` revision 2 (Check markers) | spec session | designed 2026-11-30 |
 | G6 | 9 | Q73: every check gets its own checkbox in the render, in a "compliance" section | no: feature, change `picture-check` (Q2 a with per-check switches) | spec session | designed 2026-11-30 (picture-check D6) |
 | G7 | 10 | Q78: three ripple modes as in Vegas (track; track with markers; all) | no: feature, change `ripple-and-trim-modes` (Q2 c) | spec session | designed 2026-11-30 |
 | G8 | 11 | Q79: a dragged event stays a move under ripple | no: feature, change `ripple-and-trim-modes` (Q3 a) | spec session | designed 2026-11-30 |
 | G9 | 12–14 | Q75: Flatpak with whole-disk access, the store page in English, no settings carried from the tar.gz; the runtime branch as built | no: feature, change `flatpak-flathub` (1 a, 2 English only, 3 a, 4 as built) | executor | decided 2026-11-30 (flatpak design) |
 | G10 | 15 | Q80: `.ktren` in the nearest release | no: feature, change `project-extension-ktren` (Q1 a) | executor | ready |
-| G11 | 16 | Q81: fractional project frame rates; breaking changes are fine if simpler | no: feature, note F-SPD-005 (`docs/features/time/retiming/frame-rate-conform.md`) (option a, or the finer tick if it is simpler), a change to be proposed | spec session | later |
+| G11 | 16 | Q81: fractional project frame rates; breaking changes are fine if simpler | no: feature → F-SPD-005, change `fractional-frame-rate` | spec session | designed 2026-11-30 |
 | G12 | 17 | Q77: the signed list on kinetren.com, the key on his machine | no: feature, change `download-library` (Q4 a) | spec session | designed 2026-11-30 |
 | G13 | 18 | Q83: both voice engines, chosen per text | no: feature, change `speech-voiceover` (Q1 c) | spec session | designed 2026-11-30 (D3) |
 | G14 | 19 | Q88: versions without a separate thing above the timeline; variability without fitting and syncing work, composition-like logic and ADAPTIVE content (the same text readable in a short) | no: feature, change `edit-versions` redesigned with an adaptive mechanism | spec session | designed 2026-11-30 (revision 2) |
