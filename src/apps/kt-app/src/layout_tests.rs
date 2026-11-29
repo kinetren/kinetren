@@ -19522,6 +19522,32 @@ fn t3130_a_click_elsewhere_does_not_make_a_double_click_a_triple() {
     assert_eq!((r.start.0, r.end.0), (100_000, 150_000));
 }
 
+/// Test 3752 (found-defects 1011): a slow frame reads the second and third clicks of a triple click
+/// at once, after the first in a frame of its own — still the triple (the live `select` under load
+/// opened the effects window and set no region).
+#[test]
+fn t3752_a_triple_click_whose_last_two_clicks_share_a_frame() {
+    use crate::clicks::effective_in_frame;
+    use kt_model::*;
+    // egui's count, the count of the click before, whether it follows it, the clicks in the frame
+    assert_eq!(effective_in_frame(3, 1, true, 2), 3, "one, then two in a frame: the triple");
+    assert_eq!(effective_in_frame(3, 0, false, 3), 3, "all three in one frame");
+    assert_eq!(effective_in_frame(3, 1, false, 2), 2, "a click elsewhere before a double in one frame: a double (t3130)");
+    assert_eq!(effective_in_frame(2, 0, false, 2), 2);
+    assert_eq!(effective_in_frame(2, 1, true, 2), 2, "never above egui's count");
+    assert_eq!(effective_in_frame(3, 1, true, 1), 2, "one click a frame: as before");
+    let (mut h, g) = copy_scene();
+    let pos = egui::pos2(g.tick_to_x(125_000), g.lane_y(ClipKind::Video, 0, 0.6));
+    clicks(&mut h, pos, 1);
+    clicks_no_hover(&mut h, pos, 2);
+    let r = h.state().model.project().region.expect("the triple click set no region");
+    assert_eq!((r.start.0, r.end.0), (100_000, 150_000), "the region is the event and its partner");
+    assert!(
+        !h.state().fx_editors.iter().any(|e| e.open && e.members.contains(&ClipId(2))),
+        "the triple click left the effects window open"
+    );
+}
+
 /// Test 928: a triple click on a reel instance and on the level line.
 #[test]
 fn t928_triple_click_on_a_reel_and_on_the_level_line() {
