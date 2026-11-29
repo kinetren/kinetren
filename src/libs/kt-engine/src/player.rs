@@ -820,6 +820,11 @@ impl Player {
         f32::from_bits(self.master_gain.load(Ordering::Acquire))
     }
 
+    /// The loop region the player holds, in ticks (None = off).
+    pub fn loop_region(&self) -> Option<TickRange> {
+        self.loop_region.lock().unwrap().map(|(s, e)| TickRange::new(Tick::from_audio_frames(s), Tick::from_audio_frames(e)))
+    }
+
     /// Loop region (None = off). The region head is pinned in the cache
     /// so that the wrap does not start cold (test 14). Not a model edit: it builds nothing — the
     /// head is pinned with the renderer already built (edit-without-rebuild), and pinned again by
