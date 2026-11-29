@@ -103,6 +103,88 @@ impl SourceIdent {
     }
 }
 
+/// What decoded a source's pictures.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DecodeStats {
+    /// Pictures a device gave, and their way to memory, ns.
+    pub device: u64,
+    pub transfer_ns: u64,
+    /// Pictures the processor decoded.
+    pub processor: u64,
+    /// What decodes now: the device's name, or why the processor; `None` — nothing was read yet, or it is
+    /// no video file.
+    pub by: Option<Result<String, String>>,
+}
+
+/// How a source's pictures reach the 8-bit working space (hdr-sources-to-sdr D6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColourPath {
+    /// As it is.
+    Sdr,
+    Pq,
+    Hlg,
+    /// BT.2020 or P3 primaries on an SDR curve.
+    Wide2020,
+    WideP3,
+}
+
+/// What a file says of its colour, as libavutil's numbers, and what becomes of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ColourFacts {
+    pub transfer: u32,
+    pub primaries: u32,
+    /// The matrix's tag.
+    pub matrix: u32,
+    pub full_range: bool,
+    /// A PQ source's peak, cd/m², and what states it.
+    pub peak: Option<(u32, &'static str)>,
+    pub path: ColourPath,
+    /// A transfer or primaries that no path maps, and which.
+    pub unmapped: Option<&'static str>,
+}
+
+impl ColourFacts {
+    pub fn mapped(&self) -> bool {
+        self.path != ColourPath::Sdr
+    }
+
+    /// For `kt-cli probe` and the trace.
+    pub fn said(&self) -> String {
+        match self.path {
+            ColourPath::Pq => match self.peak {
+                Some((n, from)) => format!("HDR PQ → SDR, peak {n} ({from})"),
+                None => "HDR PQ → SDR".into(),
+            },
+            ColourPath::Hlg => "HDR HLG → SDR".into(),
+            ColourPath::Wide2020 => "wide BT.2020 → 709".into(),
+            ColourPath::WideP3 => "wide P3 → 709".into(),
+            ColourPath::Sdr => match self.unmapped {
+                Some("primaries") => format!("SDR (primaries {} read, not mapped)", self.primaries),
+                Some("matrix") => format!("SDR (matrix {} read, not mapped)", self.matrix),
+                Some(what) => format!("SDR ({what} {} read, not mapped)", self.transfer),
+                None => "SDR".into(),
+            },
+        }
+    }
+}
+
+thread_local! {
+    static PICTURE: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// The picture a source is handing over on this thread came from a device: its way to memory, ns.
+pub fn picture_from_device() -> Option<u64> {
+    PICTURE.with(|p| p.get())
+}
+
+/// Hand a picture over inside `f`, saying where it came from.
+pub(crate) fn handing_over<R>(from_device: Option<u64>, f: impl FnOnce() -> R) -> R {
+    PICTURE.with(|p| p.set(from_device));
+    let r = f();
+    PICTURE.with(|p| p.set(None));
+    r
+}
+
 pub trait MediaSource: Send {
     fn info(&self) -> &MediaInfo;
     /// What it decodes NOW: asked when it is opened and after each applied retune, on the thread that
@@ -119,6 +201,20 @@ pub trait MediaSource: Send {
         quality: Option<Quality>,
     ) -> Result<VideoFrame, MediaError>;
     fn keyframe_before(&self, pts: Tick) -> Option<Tick>;
+
+    /// What it says of its colour; `None` — it is no video file.
+    fn colour(&self) -> Option<ColourFacts> {
+        None
+    }
+
+    /// It has rested and another decoder found no room on the device: give back what it holds there. The next read
+    /// takes it again if it can.
+    fn rest(&mut self) {}
+
+    /// What decoded its pictures so far (device-decode-sources D7).
+    fn decode_stats(&self) -> DecodeStats {
+        DecodeStats::default()
+    }
 
     /// Accept NEW parameters WITHOUT recreating the source (R.53, item 410).
     ///
@@ -208,4 +304,5 @@ pub mod placeholder;
 pub mod segment;
 #[cfg(feature = "ffmpeg")]
 pub mod sync;
+pub mod surface;
 pub mod synthetic;

@@ -170,7 +170,10 @@ The mask keys work only while nothing else has the keyboard focus.
 | <kbd>Alt</kbd> / <kbd>Alt</kbd>+<kbd>Shift</kbd> while a card is over a track | the file's start / its end lands under the mouse instead; pressed or released before the drop, the ghost follows |
 | drag across the bin background | select cards with a frame; <kbd>Ctrl</kbd> or <kbd>Shift</kbd> adds to the selection |
 | double-click a generator card | its parameters |
-| click / drag / cross on a slot of the effect chain | select / reorder / remove |
+| click / drag / cross on a node of the effect graph | select / reorder / remove |
+| <kbd>Ctrl</kbd>+wheel over the effect graph / middle drag | full nodes or small chips / pan |
+| <kbd>Delete</kbd>, the mute key or the zoom keys with the mouse over the effect graph | remove / switch off the selected effect / zoom the graph |
+| double-click a layer's or a track's box in the graph | open its window |
 | drag from the dot on a node's right to empty space | start a branch of the effect chain: the picker opens there |
 | drag a wire onto a dot / off a Foreground, Key or Matte dot | connect / disconnect |
 | drop a node on a wire | put the effect on that wire |

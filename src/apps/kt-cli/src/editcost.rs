@@ -5,6 +5,7 @@
 
 use kt_engine::Player;
 use kt_model::{ClipKind, Project};
+use kt_time::cost::Cost;
 use kt_time::work::{Work, count};
 use kt_time::{Tick, TickRange};
 use std::time::{Duration, Instant};
@@ -92,21 +93,27 @@ pub fn run(project: &Project, steps: usize) -> Result<(), String> {
     settle();
 
     // one edit at a time, each let settle: the UI's share and the whole process's CPU per edit
-    let (mut ui, mut cpu, mut derived) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut ui, mut cpu, mut derived, mut copied, mut hashed) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let b0 = count(Work::EngineBuild);
     for i in 0..steps {
-        project.clips[target].gain_db = -0.1 * (i + 1) as f32;
         let c0 = cpu_s();
         let t = Instant::now();
-        hand_over(&player, &project);
+        let ((), walks) = kt_time::cost::meter(|| {
+            project.clips[target].gain_db = -0.1 * (i + 1) as f32;
+            hand_over(&player, &project);
+        });
+        copied.push(walks[Cost::EventClone as usize]);
         let _ = player.sample_levels_at(Tick(0));
         ui.push(t.elapsed().as_secs_f64() * 1e3);
         settle();
         // the settle's own wait is ~160 ms of sleep, no CPU
         cpu.push((cpu_s() - c0) * 1e3);
-        derived.push(player.built().cost[kt_time::cost::Cost::EventDerive as usize]);
+        let built = player.built().cost;
+        derived.push(built[Cost::EventDerive as usize]);
+        hashed.push(built[Cost::EventHash as usize]);
     }
     println!("  events derived by each edit's build: {derived:?}");
+    println!("  events copied by each edit: {copied:?}; fingerprints by its build: {hashed:?}");
     let builds = count(Work::EngineBuild) - b0;
     let cpu_mean = cpu.iter().sum::<f64>() / cpu.len().max(1) as f64;
     println!(

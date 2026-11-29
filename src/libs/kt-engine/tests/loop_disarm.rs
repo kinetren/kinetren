@@ -46,7 +46,7 @@ fn project_with_audio_clips(clips: Vec<ClipEvent>) -> Project {
     for id in media_ids {
         p.media.push(MediaRef::new(id, format!("synth:{}", id.0)));
     }
-    p.clips = clips;
+    p.clips = clips.into();
     p.validate().unwrap();
     p
 }

@@ -747,6 +747,9 @@ pub struct KtApp {
     pub last_compose_retry: std::time::Instant,
     /// The ask on its way to the preview's thread: its number and (tick, size, content, project).
     pub preview_asked: Option<(u64, PreviewAsk)>,
+    /// The picture drawn in this frame is the one this frame asks for: its moment, size and state, whole
+    /// (the dump's `compose.current`: a scenario reads no pixel of the picture before it).
+    pub(crate) preview_current: bool,
     /// How long a frame waits for its composite, so that a fast one shows in this very frame.
     /// A bound and nothing more: past it the frame goes on with the old picture.
     pub compose_grace: std::time::Duration,
@@ -974,7 +977,7 @@ impl KtApp {
             kt_ffmpeg::set_rgba_threads(kt_gpu::memory::rgba_threads(available, w, h));
             let mut done = Vec::new();
             for (id, resolved, label) in media {
-                let (src, err) = crate::util::open_source_or_placeholder(&resolved, db.as_deref(), &label);
+                let (src, err) = crate::util::open_source_or_placeholder(&resolved, db.as_deref(), &label, crate::util::Purpose::Preview);
                 // MEDIA LENGTHS (R.63 item 2): only the one who opened the source knows them
                 let len = src.info().duration;
                 sources.add_media(id, src);
@@ -1000,6 +1003,7 @@ impl KtApp {
         crate::telemetry::signal(crate::telemetry::Signal::ProjectOpened(OpenHow::New, &project));
         crate::tele_journal::project_act("project new", None);
         let project2 = project.clone();
+        listen_from(None);
         let (player, audio) = Self::build_player(&project);
         let peaks: Arc<Mutex<HashMap<MediaId, Peaks>>> = Arc::new(Mutex::new(HashMap::new()));
         let loudness_map: Arc<Mutex<crate::util::LoudnessMap>> =
@@ -1230,6 +1234,7 @@ impl KtApp {
             preview_catching_up: 0,
             last_compose_retry: std::time::Instant::now(),
             preview_asked: None,
+            preview_current: false,
             compose_grace: COMPOSE_GRACE,
             compose_retry_epoch: 0,
             compose_retry_gap: COMPOSE_RETRY_MIN,
@@ -1344,6 +1349,8 @@ impl KtApp {
     ) -> Result<KtApp, String> {
         crate::plugins::install();
         let base = path.parent();
+        // before its first build hears anything
+        listen_from(Some(path));
         let (player, audio) = Self::build_player(&project);
         let (offline, watchdog) = spawn_media_watchdog(&project, base);
         let thumbs_svc = crate::thumbs::ThumbService::start(&project, Some(path.to_path_buf()));
@@ -1584,6 +1591,7 @@ impl KtApp {
             preview_catching_up: 0,
             last_compose_retry: std::time::Instant::now(),
             preview_asked: None,
+            preview_current: false,
             compose_grace: COMPOSE_GRACE,
             compose_retry_epoch: 0,
             compose_retry_gap: COMPOSE_RETRY_MIN,
@@ -5231,15 +5239,13 @@ impl KtApp {
     /// Ask the series of the files the audio-reactive generators hear (gen-audio-reactive): after an
     /// edit and at the first sync of an opening; nothing when no generator listens.
     fn ask_listened(&self) {
+        listen_from(self.project_path.as_deref());
         let heard = kt_engine::listen::heard_paths(self.model.doc());
         if heard.is_empty() {
             return;
         }
         let base = self.project_path.as_deref().and_then(|p| p.parent());
-        let files = heard.into_iter().map(|k| {
-            let f = resolve_media_path(base, &k);
-            (k, f)
-        });
+        let files = heard.into_iter().map(|k| resolve_media_path(base, &k));
         crate::listen::service().ask(self.cache_folder(), files.collect());
     }
 
@@ -5306,7 +5312,7 @@ impl KtApp {
             media_lane().post(move |_| {
                 let mut done = Vec::new();
                 for (id, resolved, label, known) in opens {
-                    let (src, err) = crate::util::open_source_or_placeholder(&resolved, db.as_deref(), &label);
+                    let (src, err) = crate::util::open_source_or_placeholder(&resolved, db.as_deref(), &label, crate::util::Purpose::Preview);
                     // MATERIAL LENGTH — comes from whoever opened the source (R.63 item 2).
                     // A placeholder does not know its own length — its passport is empty.
                     let len = if err.is_none() { Some(src.info().duration).filter(|d| d.0 > 0) } else { None };
@@ -5501,7 +5507,7 @@ impl KtApp {
             let mut ok = Vec::new();
             for (id, label, path) in back {
                 // did not open again — the placeholder stays, there is nothing to complain about
-                if let Ok(src) = open_source_indexed(&path, db.as_deref()) {
+                if let Ok(src) = crate::util::open_source_for(&path, db.as_deref(), crate::util::Purpose::Preview) {
                     sources.replace_media(id, src);
                     ok.push((id, label, path));
                 }
@@ -5510,6 +5516,42 @@ impl KtApp {
             crate::wake::now();
         });
         self.media_asks.push(MediaAsk { answer, then: MediaThen::Returned });
+    }
+
+    /// "Decode video on the card" was ticked or unticked (device-decode-sources D11): the sources opened from
+    /// now on follow it, and the player's are opened anew. No frame changes.
+    pub(crate) fn decode_choice_changed(&mut self) {
+        kt_ffmpeg::set_decode_device(self.start.store.start.decode_on_card);
+        // (the environment's word is the last)
+        if kt_ffmpeg::decode_device_env().is_some() {
+            return;
+        }
+        let base = self.project_path.as_deref().and_then(|p| p.parent().map(|b| b.to_path_buf()));
+        let db = self.cache_folder();
+        let files: Vec<(MediaId, String)> = self
+            .model
+            .doc()
+            .media
+            .iter()
+            .filter(|m| !self.placeholder_media.contains(&m.id) && !kt_model::is_pseudo_path(&m.path))
+            .map(|m| (m.id, resolve_media_path(base.as_deref(), &m.path)))
+            .collect();
+        if files.is_empty() {
+            return;
+        }
+        let sources = self.player.sources();
+        let (answer, reply) = kt_time::sched::Answer::new();
+        media_lane().post(move |_| {
+            for (id, path) in files {
+                // one that does not open now goes on as it is
+                if let Ok(src) = crate::util::open_source_for(&path, db.as_deref(), crate::util::Purpose::Preview) {
+                    sources.replace_media(id, src);
+                }
+            }
+            reply.send(MediaDone::Synced(Vec::new()));
+            crate::wake::now();
+        });
+        self.media_asks.push(MediaAsk { answer, then: MediaThen::Sync });
     }
 
     /// Region by a range marker + selection of its events (R.33 item 8): ONE
@@ -7227,7 +7269,7 @@ impl KtApp {
         let (answer, reply) = kt_time::sched::Answer::new();
         let r = resolved.clone();
         media_lane().post(move |_| {
-            reply.send(MediaDone::Opened(open_source_indexed(&r, db.as_deref())));
+            reply.send(MediaDone::Opened(crate::util::open_source_for(&r, db.as_deref(), crate::util::Purpose::Preview)));
             crate::wake::now();
         });
         self.media_asks.push(MediaAsk { answer, then: MediaThen::AddClip { path, resolved, at, lane_hint } });
@@ -7346,7 +7388,8 @@ impl KtApp {
                     // (found-defects 976, 977)
                     for (id, _) in &index {
                         if let Some(m) = self.model.doc().media.iter().find(|m| m.id == *id) {
-                            crate::listen::service().forget(&m.path);
+                            let base = self.project_path.as_deref().and_then(|p| p.parent());
+                            crate::listen::service().forget(&resolve_media_path(base, &m.path));
                         }
                     }
                     self.ask_listened();
@@ -7818,6 +7861,7 @@ impl KtApp {
             let old = std::mem::replace(&mut self.preview_buf, rgba);
             self.player.give_back_preview_buffer(old);
         }
+        self.preview_current = self.preview_asked.is_none() && self.preview_key == Some((key_now.0, key_now.1, true));
         if complete {
             self.incomplete_since = None;
         } else {
@@ -9829,6 +9873,12 @@ pub fn repaint_delay(animating: bool, economy: bool) -> Option<std::time::Durati
 /// The files' key and the answer of the thread finding the largest source.
 pub type MaxSrcJob = (u64, std::sync::mpsc::Receiver<Option<(u32, u32)>>);
 
+/// The files the generators of the project at `path` hear, by its media paths (found-defects 978).
+fn listen_from(path: Option<&Path>) {
+    let base = path.and_then(|p| p.parent()).map(Path::to_path_buf);
+    kt_engine::listen::set_files(move |p| resolve_media_path(base.as_deref(), p));
+}
+
 /// What a preview ask was for: (tick, size, content version, project version).
 pub type PreviewAsk = (i64, (u32, u32), u64, u64);
 
@@ -10849,6 +10899,25 @@ enum MediaThen {
 }
 
 /// What the media lane answers.
+/// "Decoding on the card: 3 files; on the processor: 1 (why)".
+pub(crate) fn decoding_line(now: &[(String, Result<String, String>)]) -> String {
+    if !kt_media::ffmpeg::decode_device() {
+        return match kt_media::ffmpeg::decode_device_env() {
+            Some(false) => tr(k::perf::DECODING_OFF_ENV).to_string(),
+            _ => tr(k::perf::DECODING_OFF).to_string(),
+        };
+    }
+    let mut why: Vec<&str> = now.iter().filter_map(|(_, by)| by.as_ref().err().map(String::as_str)).collect();
+    let cpu = why.len();
+    let card = now.len() - cpu;
+    why.sort_unstable();
+    why.dedup();
+    match cpu {
+        0 => crate::tf!(k::perf::DECODING_CARD, card),
+        _ => crate::tf!(k::perf::DECODING, card, cpu, why.join("; ")),
+    }
+}
+
 enum MediaDone {
     Synced(Vec<(MediaId, Option<Tick>, Option<String>)>),
     Opened(Result<Box<dyn kt_media::MediaSource>, String>),
@@ -11512,6 +11581,11 @@ impl KtApp {
                         ));
                         let cache = self.player.cache.stats();
                         ui.weak(crate::tf!(k::perf::NO_READ_DROPS, cache.unused_evictions));
+                        // who decodes the open files (device-decode-sources D11), in what the row has left: a
+                        // row of its own made the window taller than it opens (t918, t1147); the rest on hover
+                        let line = decoding_line(&kt_media::ffmpeg::decoding_now());
+                        let r = ui.add(egui::Label::new(egui::RichText::new(line).weak()).truncate());
+                        crate::widgets::field_probe::note("diag.decoding", r.rect);
                     });
                     self.draw_load_section(ui);
                     let (bar, _) = ui.allocate_exact_size(
@@ -11536,7 +11610,7 @@ impl KtApp {
                         use kt_time::mem::Tenant;
                         let m = kt_time::mem::snapshot();
                         let mb = |b: u64| format!("{}", b >> 20);
-                        let device: u64 = [Tenant::Upload, Tenant::Readback, Tenant::Transient, Tenant::Compute]
+                        let device: u64 = [Tenant::Upload, Tenant::Readback, Tenant::Transient, Tenant::Compute, Tenant::Surfaces]
                             .iter()
                             .map(|t| m.used(*t))
                             .sum();
@@ -11926,7 +12000,15 @@ impl eframe::App for KtApp {
         crate::journal::flush(std::time::Duration::from_secs(1));
         // what the close did is in the file before the drops join threads (a clean exit flushed
         // nothing, and the owner's trace ended a second before his close)
-        kt_time::trace::flush();
+        note_trace_flush();
+    }
+}
+
+/// The trace's tail is in its file, or the journal says it is not (found-defects 918).
+fn note_trace_flush() {
+    if !kt_time::trace::flush() {
+        crate::journal::log("TRACE", "the last records are not written: the disk did not take them in time");
+        crate::journal::flush(std::time::Duration::from_millis(300));
     }
 }
 
@@ -12084,6 +12166,11 @@ pub fn run() -> eframe::Result {
             // decision. The between-projects records live in the user store; the former single
             // `last_project` seeds the recent list once.
             let last = cc.storage.and_then(|s| s.get_string("last_project"));
+            // before the first source opens (device-decode-sources D2, D11)
+            let mark = crate::journal::data_dir().join("decode-on-card");
+            let card_ended_it = card_ended_the_last_run(&mut store, &mark);
+            kt_ffmpeg::set_decode_mark(Some(mark));
+            kt_ffmpeg::set_decode_device(store.start.decode_on_card);
             let plan = crate::welcome::plan_start(
                 &mut store,
                 last.as_deref(),
@@ -12128,6 +12215,9 @@ pub fn run() -> eframe::Result {
                     app.warn(crate::tf!(k::msg::PREV_SESSION_CRASHED, r.path.display()));
                 }
             }
+            if card_ended_it {
+                app.warn(tr(k::msg::CARD_DECODE_OFF));
+            }
             // without FFmpeg the FFmpeg window opens once, with one notice (windows-build)
             app.ffmpeg_startup_check();
             // no per-user directory: the data lives in temp and may vanish (windows-build)
@@ -12150,10 +12240,22 @@ pub fn run() -> eframe::Result {
     // the app and its threads are dropped (each join bounded): the drops' records reach the file
     // before the C exit hooks run (close-while-busy)
     kt_time::shutdown::mark(kt_time::trace::shutdown::RETURNED, "eframe");
-    kt_time::trace::flush();
+    note_trace_flush();
     // a window that never opened says why in the journal, and nothing else flushes it
     crate::journal::flush(std::time::Duration::from_secs(1));
     ran
+}
+
+/// The last run ended while a first file of its kind was tried on the card (device-decode-sources D2): the choice
+/// is turned off, or every start would end there.
+pub(crate) fn card_ended_the_last_run(store: &mut crate::user_store::StartStore, marks: &std::path::Path) -> bool {
+    let tried = kt_ffmpeg::take_decode_marks(marks);
+    if tried.is_empty() {
+        return false;
+    }
+    crate::journal::log("FFMPEG", &format!("the last run ended while it tried the card: {}", tried.join(", ")));
+    store.refuse_card();
+    true
 }
 
 impl KtApp {

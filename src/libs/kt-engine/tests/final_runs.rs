@@ -49,7 +49,7 @@ fn t1936_the_bars_show_what_plays_without_work() {
     kt_plugins_builtin::install();
     let Some(gpu) = kt_gpu::test_engine() else { return };
     let mut p = demo_project(DemoSources::Synth);
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.opacity = 0.43; // a picture no other test presents on the shared engine
     }
     let player = player(&p);
@@ -76,7 +76,7 @@ fn t1936_the_bars_show_what_plays_without_work() {
         .map(|c| c.id)
         .expect("scene guard: an event in some moments and not in others");
     let mut p2 = p.clone();
-    let c = p2.clips.iter_mut().find(|c| c.id == edited).unwrap();
+    let c = p2.clips.edit_where(|c| c.id == edited).unwrap();
     c.opacity = 0.47;
     let span = (c.start, c.start + c.duration);
     player.set_project(p2);

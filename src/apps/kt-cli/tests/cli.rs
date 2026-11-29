@@ -198,7 +198,7 @@ fn t290_probe_reports_what_layers_changed() {
             .find(|c| pr.sequence(c.media).is_some() && c.kind == kt_model::ClipKind::Video)
             .map(|c| c.id)
             .expect("reel instance is present");
-        let c = pr.clips.iter_mut().find(|c| c.id == id).unwrap();
+        let c = pr.clips.edit_where(|c| c.id == id).unwrap();
         c.reversed = true;
         c.fx.push(kt_model::FxInstance::slowed_reverb(0.5, 0.0, 85.0));
         pr.validate().expect("a mirrored slowed instance is legal");
@@ -1204,6 +1204,8 @@ fn t964_cli_names_the_hardware_encoding_devices() {
         c.arg("ffmpeg")
             .env("KT_DRI_DIR", &dri)
             .env_remove("KINETREN_VAAPI_DEVICE")
+            // what is asked is how a driver dies, not how fast a loaded machine says so (t1553 sets its own)
+            .env("KT_HW_TRIAL_TIMEOUT_MS", kt_time::TEST_WAIT.as_millis().to_string())
             .env("KINETREN_DATA_DIR", dir.join("data"));
         if probe {
             c.arg("--probe-encoders");
@@ -1288,6 +1290,8 @@ impl FakeVa {
             .env("LD_PRELOAD", &self.driver)
             .env("LIBVA_DRIVERS_PATH", &self.dir)
             .env("LIBVA_DRIVER_NAME", "ktfake")
+            // the trial's patience is for a driver that hangs, not for a busy machine (its crash writes a core first)
+            .env("KT_HW_TRIAL_TIMEOUT_MS", kt_time::TEST_WAIT.as_millis().to_string())
             .env("KINETREN_DATA_DIR", self.dir.join("data"));
         c
     }
@@ -1429,6 +1433,148 @@ fn t1555_a_healthy_driver_gets_every_frame_after_the_trial() {
     let log = std::fs::read_to_string(fake.dir.join("driver.log")).unwrap();
     assert!(log.contains("frames 3\n"), "the trial's three pictures: {log}");
     assert!(log.contains("frames 30\n"), "every frame in the render's own process: {log}");
+}
+
+/// t4130 (export-into-surface D6): a driver that faults in the export of a surface ends the throwaway
+/// process that met it first, not the render; one that refuses is told in its own words. Both renders
+/// complete by upload. A healthy one hands every frame over on the card.
+#[test]
+fn t4130_a_driver_that_faults_in_the_export_of_a_surface_ends_the_trial_only() {
+    let Some(fake) = FakeVa::new("t4130") else { return };
+    for (mode, says) in [
+        ("export-abort", "handed to the encoder on the card: 0 of 30; by upload: 30 (the driver crashed in a test process (signal 6))"),
+        ("export-refuse", "handed to the encoder on the card: 0 of 30; by upload: 30 (the driver exports no surface (code "),
+        ("export-composed", "handed to the encoder on the card: 0 of 30; by upload: 30 (the driver exports 1 layers, 2 planes)"),
+        // the first encode of an exported surface is the driver's call too, and some give it another memory there
+        ("encode-abort", "handed to the encoder on the card: 0 of 30; by upload: 30 (the driver crashed in a test process (signal 6))"),
+        ("encode-replace", "handed to the encoder on the card: 0 of 30; by upload: 30 (the driver moves a surface when it encodes)"),
+        ("", "handed to the encoder on the card: 30 of 30"),
+    ] {
+        let out = fake.out(&format!("surface-{mode}.mp4"));
+        // one device: several compose on the processor
+        let r = fake
+            .command(mode)
+            .env("KT_SURFACE_COPY", "1")
+            .env("KT_VIDEO_ENGINES", "1")
+            .args(["export", &fake.project(), &out, "h264_vaapi"])
+            .output()
+            .unwrap();
+        let all = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+        assert!(r.status.success(), "{mode}: {:?} {all}", r.status);
+        assert!(all.contains(says), "{mode}: {all}");
+        assert!(std::fs::metadata(&out).unwrap().len() > 0, "{mode}: no file");
+    }
+    // with no card the reason is the device
+    let out = fake.out("surface-none.mp4");
+    let r = fake.command("").env("KT_VIDEO_ENGINES", "1").args(["export", &fake.project(), &out, "h264_vaapi"]).output().unwrap();
+    let all = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    assert!(all.contains("handed to the encoder on the card: 0 of 30") && all.contains(" takes no dma-buf)"), "{all}");
+}
+
+/// Test t3311 (device-decode-sources D7): `probe --decode-check` over a file the fake driver decodes counts no
+/// differing picture; with the driver changing samples past a decoder's first picture, which the proof cannot
+/// see, it counts those after the keyframe.
+#[test]
+fn t3311_the_decode_check_counts_differing_pictures() {
+    let Some(fake) = FakeVa::new("t3311") else { return };
+    let made = fake.out("source.mp4");
+    let r = fake.run("", &["export", &fake.project(), &made, "h264_vaapi"]);
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let mut p = owner_grid_case();
+    p.morphers.clear();
+    p.media[0].path = made.clone();
+    p.clips.truncate(1);
+    p.clips[0].duration = kt_time::Tick(90_000);
+    p.clips[0].kind = kt_model::ClipKind::Video;
+    p.clips[0].link_group = None;
+    p.clips[0].fx.clear();
+    p.validate().unwrap();
+    let project = fake.out("check.kt");
+    std::fs::write(&project, kt_model::project_file::to_text(&p, None)).unwrap();
+    let check = |mode: &str| {
+        let r = fake.run(mode, &["probe", &project, "0", "1", "--decode-check"]);
+        (r.status.code(), format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr)))
+    };
+    let (code, all) = check("");
+    assert_eq!(code, Some(0), "{all}");
+    assert!(all.contains("decode check: 0 differing pictures") && all.contains(" on vaapi ") && all.contains("differing: 0"), "{all}");
+    let (code, all) = check("perturb-after-1");
+    assert_eq!(code, Some(1), "{all}");
+    let n: usize = all.split("decode check: ").nth(1).and_then(|t| t.split_whitespace().next()).unwrap().parse().unwrap();
+    let of: usize = all.split(" pictures, ").next().and_then(|t| t.split_whitespace().last()).unwrap().parse().unwrap();
+    assert!(n == of - 1 && n > 5, "{all}");
+}
+
+/// Test t3810 (hdr-sources-to-sdr D6): `probe` names how each file's colour is taken.
+#[test]
+fn t3810_probe_names_the_colour_path() {
+    kt_plugins_builtin::install();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    let made = Command::new("bash").arg(dir.join("gen.sh")).output().is_ok_and(|o| o.status.success());
+    if !made || kt_media::ffmpeg::backend_info().is_none() {
+        eprintln!("t3810 skipped: needs FFmpeg and its binary");
+        return;
+    }
+    let tmp = std::env::temp_dir().join(format!("kt-cli-t3810-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let probe = |file: &str| {
+        let mut p = owner_grid_case();
+        p.morphers.clear();
+        p.media[0].path = dir.join("out").join(file).to_string_lossy().into_owned();
+        p.clips.truncate(1);
+        p.clips[0].fx.clear();
+        p.clips[0].link_group = None;
+        p.clips[0].kind = kt_model::ClipKind::Video;
+        p.validate().unwrap();
+        let project = tmp.join("p.kt");
+        std::fs::write(&project, kt_model::project_file::to_text(&p, None)).unwrap();
+        let r = cli().args(["probe", project.to_str().unwrap(), "0", "0.2"]).env("KINETREN_DATA_DIR", tmp.join("data")).output().unwrap();
+        String::from_utf8_lossy(&r.stdout).into_owned()
+    };
+    for (file, said) in [
+        ("hdr_hlg.mp4", "HDR HLG → SDR"),
+        ("hdr_pq_cll.mp4", "HDR PQ → SDR, peak 4000 (MaxCLL)"),
+        ("hdr_bt2020.mp4", "wide BT.2020 → 709"),
+        ("testsrc_h264.mp4", "SDR"),
+    ] {
+        let out = probe(file);
+        assert!(out.lines().any(|l| l.trim() == format!("{file}: {said}")), "{file}: {out}");
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// Test t3621 (device-decode-sources D2): a driver that faults in the decode ends a throwaway process: the program's
+/// own decodes on the processor and says why, the render comes out whole.
+#[test]
+fn t3621_a_driver_that_faults_in_the_decode_ends_the_trial_only() {
+    let Some(fake) = FakeVa::new("t3621") else { return };
+    let made = fake.out("source.mp4");
+    let r = fake.run("", &["export", &fake.project(), &made, "h264_vaapi"]);
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let mut p = owner_grid_case();
+    p.morphers.clear();
+    p.media[0].path = made.clone();
+    p.clips.truncate(1);
+    p.clips[0].duration = kt_time::Tick(90_000);
+    p.clips[0].kind = kt_model::ClipKind::Video;
+    p.clips[0].link_group = None;
+    p.clips[0].fx.clear();
+    p.validate().unwrap();
+    let project = fake.out("check.kt");
+    std::fs::write(&project, kt_model::project_file::to_text(&p, None)).unwrap();
+    let out = fake.out("out.mp4");
+    for args in [&["probe", &project, "0", "1", "--decode-check"][..], &["export", &project, &out, "libx264"]] {
+        let r = fake.run("decode-abort", args);
+        let all = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+        assert!(r.status.success(), "{args:?}: {:?} {all}", r.status);
+        if args[0] == "probe" {
+            assert!(all.contains("the driver crashed in a test process (signal 6)") && all.contains("decode check: 0 differing"), "{all}");
+        }
+    }
+    assert!(std::fs::metadata(&out).unwrap().len() > 0);
+    // a healthy one decodes there
+    let r = fake.run("", &["probe", &project, "0", "1", "--decode-check"]);
+    assert!(String::from_utf8_lossy(&r.stdout).contains(" on vaapi "), "{}", String::from_utf8_lossy(&r.stdout));
 }
 
 /// t1603 (export-pipeline-determinism D5): at the same encoder thread count the pipelined file's
@@ -1709,5 +1855,27 @@ fn t3722_a_run_of_ours_writes_nothing_into_the_persons_directory() {
             assert!(!text.contains("kt_dirs::data_dir("), "{:?} names the person's directory", e.path());
         }
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Test t3374 (shared-events; capability `transport`): `edit-cost` prints the events an edit copies and the
+/// fingerprints its build computes beside the times, and neither grows with the project.
+#[test]
+fn t3374_edit_cost_prints_the_copies_of_an_edit() {
+    let dir = std::env::temp_dir().join(format!("kt-cli-t3374-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("demo.kt");
+    let st = cli().args(["demo", path.to_str().unwrap()]).output().unwrap();
+    assert!(st.status.success(), "{}", String::from_utf8_lossy(&st.stderr));
+    let line = |far: &str| {
+        let out = cli().args(["edit-cost", path.to_str().unwrap(), "--steps", "3", "--far", far]).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        text.lines().find(|l| l.contains("events copied by each edit")).unwrap_or_else(|| panic!("{text}")).to_string()
+    };
+    let small = line("20");
+    assert_eq!(small, line("2000"));
+    // the edited event, and the two the demo's layer reaches: those are new cells in every build
+    assert!(small.contains("copied by each edit: [1, 1, 1]; fingerprints by its build: [3, 3, 3]"), "{small}");
     let _ = std::fs::remove_dir_all(&dir);
 }

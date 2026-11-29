@@ -79,7 +79,7 @@ fn two_titles() -> Project {
     if let Some(GeneratorKind::Text { pos_y, .. }) = &mut b.r#gen {
         *pos_y = 0.8;
     }
-    p.clips = vec![a, b];
+    p.clips = vec![a, b].into();
     p.normalize(); // tracks fitted to the content (R.62)
     p.validate().expect("two titles on one view are legal");
     p
@@ -180,7 +180,7 @@ fn t659_a_curve_on_a_generator_parameter_moves_the_bytes() {
     text_anim_values(&mut k, TextAnim::Typewriter);
     c.r#gen = Some(k);
     c.gen_auto = text_anim_curves(TextAnim::Typewriter, 1.0, 2.0);
-    p.clips = vec![c];
+    p.clips = vec![c].into();
     p.validate().expect("generator curve is legal");
 
     let shot = |t: Tick| compose(&p, t).0;
@@ -226,9 +226,9 @@ fn t663_a_reel_does_not_serve_a_stale_frame_after_a_retune() {
     let mut s = Sequence::new(MediaId(100), "reel");
     let mut inner = clip(1, 0, 0, 90_000, 1);
     inner.r#gen = Some(dark);
-    s.clips = vec![inner];
+    s.clips = vec![inner].into();
     p.sequences.push(s);
-    p.clips = vec![clip(10, 0, 0, 90_000, 100)];
+    p.clips = vec![clip(10, 0, 0, 90_000, 100)].into();
     p.validate().expect("a generator inside a reel is legal");
 
     let (player, _consumer) = Player::new(p, vec![]);
@@ -262,6 +262,94 @@ fn t663_a_reel_does_not_serve_a_stale_frame_after_a_retune() {
         );
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+}
+
+/// Test t3272 (found-defects 921; capability `generators`): a generator that left the project and came back
+/// with the same values has its source again — a delete and its undo, a way into a composition and
+/// out of it (the player's project is the composition meanwhile). Its address was known as raised, no worker
+/// stood behind it, and the preview stayed in Loading.
+#[test]
+fn t3272_a_generator_that_comes_back_has_its_source() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    kt_plugins_builtin::install();
+    use kt_engine::Player;
+    let kind = GeneratorKind::solid(220, 220, 220);
+    let mut with = base();
+    with.media.push(MediaRef::new(MediaId(1), gen_kind_path(&kind)));
+    let mut c = clip(1, 0, 0, 90_000, 1);
+    c.r#gen = Some(kind);
+    with.clips = vec![c].into();
+    let mut without = with.clone();
+    without.clips = kt_model::shared::Events::new();
+    let (player, _consumer) = Player::new(with.clone(), vec![]);
+    player.set_preview_quality(Q);
+    player.set_video_gpu(Some(kt_gpu::testkit::engine()));
+    let mut buf = Vec::new();
+    let mut until = |what: &str, want: u8, at: i64| {
+        let deadline = kt_time::test_deadline();
+        loop {
+            let _ = player.compose_preview_into(Tick(at), &mut buf);
+            if buf.first() == Some(&want) {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "{what}: the picture never came");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    };
+    until("the opening", 220, 0);
+    for lap in 0..2 {
+        player.set_project(std::sync::Arc::new(without.clone()));
+        until("the generator is gone", 0, 0);
+        player.set_project(std::sync::Arc::new(with.clone()));
+        // a moment nobody asked before: the cache holds nothing of it
+        until("the generator is back", 220, 30_000 * (lap + 1));
+    }
+}
+
+/// Test t3274 (found-defects 838; capability `generators`): a value edit of a generator whose curve has a formula never
+/// shows the picture of the keys alone. The edit set them into the source at once, and the formula came back
+/// with the builder's resync: one frame a keystroke flashed.
+#[test]
+fn t3274_a_value_edit_does_not_drop_the_formula() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    kt_plugins_builtin::install();
+    use kt_engine::Player;
+    let kind = GeneratorKind::solid(220, 220, 220);
+    let mut p = base();
+    p.media.push(MediaRef::new(MediaId(1), gen_kind_path(&kind)));
+    let mut c = clip(1, 0, 0, 90_000, 1);
+    c.r#gen = Some(kind.clone());
+    let mut cur = ParamCurve::constant("color_r", Tick(0), Tick(90_000), 10.0, SegShape::Linear);
+    cur.source = CurveSource::Formula { expr: "k * 20".into() };
+    c.gen_auto = vec![cur.clone()];
+    p.clips = vec![c].into();
+    let (player, _consumer) = Player::new(p.clone(), vec![]);
+    player.set_preview_quality(Q);
+    player.set_video_gpu(Some(kt_gpu::testkit::engine()));
+    let mut buf = Vec::new();
+    let mut shown = |until: &dyn Fn(&[u8]) -> bool, what: &str| {
+        let deadline = kt_time::test_deadline();
+        loop {
+            if player.compose_preview_into(Tick(0), &mut buf).1 && !buf.is_empty() {
+                assert_ne!(buf[0], 10, "{what}: the keys without their formula");
+                if until(&buf) {
+                    break;
+                }
+            }
+            assert!(std::time::Instant::now() < deadline, "{what}: the picture never came");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    };
+    shown(&|b| b[0] == 200 && b[1] == 220, "the opening");
+    // the builder's resync comes late: what the edit itself set into the source is on screen meanwhile
+    kt_engine::hold_builds_for_tests(700);
+    assert!(player.update_gen(ClipId(1), GeneratorKind::solid(220, 40, 220), vec![cur]));
+    shown(&|b| b[0] == 200 && b[1] == 40, "the edit");
+    kt_engine::hold_builds_for_tests(0);
 }
 
 /// Test 670 (R.59, stage 2, sibling of t11/t479): export opens the
@@ -320,7 +408,7 @@ fn t2669_a_value_edit_resolves_nothing_on_the_ui_thread() {
     let mut s = Sequence::new(MediaId(100), "reel");
     let mut inner = clip(1, 0, 0, 90_000, 1);
     inner.r#gen = Some(dark);
-    s.clips = vec![inner];
+    s.clips = vec![inner].into();
     p.sequences.push(s);
     p.clips = (0..8).map(|i| clip(10 + i, 0, i as i64 * 90_000, 90_000, 100)).collect();
     p.validate().expect("a generator inside a reel is legal");

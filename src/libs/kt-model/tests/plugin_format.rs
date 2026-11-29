@@ -1002,7 +1002,7 @@ fn t3561_the_key_model_is_written_by_content() {
         c.media = MediaId(1);
         let keys = AutoKey::linear(vec![AutoKey::at(Tick(0), vals[0]), AutoKey::at(Tick(45_000), vals[1])]);
         c.fx_auto = vec![vec![ParamCurve { param: "tolerance".into(), keys, source }]];
-        q.clips = vec![c];
+        q.clips = vec![c].into();
         q
     };
     for (vals, want) in [([40.0, 200.0], 1), ([40.0, 201.0], project_file::PROJECT_FILE_VERSION_KEY)] {
@@ -1019,13 +1019,13 @@ fn t3561_the_key_model_is_written_by_content() {
         let mut s = Sequence::new(MediaId(9), "reel");
         let inner = one_clip(q.track_at(LaneKind::Video, 0).unwrap().fx.clone());
         let target = ParamAddr::new(inner.id, ParamOwner::FxSlot { slot: 0 }, param);
-        s.clips = vec![inner];
+        s.clips = vec![inner].into();
         s.published = vec![PublishedParam { id: PubId(1), name: "p".into(), target, ty: ParamType::Num, range: Default::default() }];
         q.sequences = vec![s];
         let mut c = one_clip(Vec::new());
         (c.id, c.media) = (ClipId(2), MediaId(9));
         c.overrides = over.map(|v| Override::value(PubId(1), ParamValue::Num(v))).into_iter().collect();
-        q.clips = vec![c];
+        q.clips = vec![c].into();
         project_file::version_for(&q)
     };
     assert_eq!(reel("choke", None), project_file::PROJECT_FILE_VERSION_KEY, "a published new row");

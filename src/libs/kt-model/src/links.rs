@@ -17,13 +17,14 @@
 //! its extreme value is taken.
 
 use crate::project::*;
+use crate::shared::Events;
 use crate::published::ParamOwner;
 use kt_time::Tick;
 
 /// A parsed address of the leading property.
 ///
 /// Text form `"<event>/<owner>/<parameter>"`:
-/// `"12/fx0/radius"`, `"12/gen/size"`, `"12/clip/opacity"`. The event is a number
+/// `"12/fx0/radius"`, `"12/gen/size"`, `"12/geometry/zoom"`, `"12/clip/opacity"`. The event is a number
 /// `ClipId`; `self` means “this same event” and does not require knowing it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LinkPath {
@@ -47,6 +48,7 @@ impl LinkPath {
         let owner = match owner {
             "gen" => ParamOwner::Generator,
             "clip" => ParamOwner::ClipAttr,
+            "geometry" => ParamOwner::Geometry,
             o if o.starts_with("mask") => ParamOwner::Mask { slot: None, mask: o[4..].parse().ok()? },
             o if o.starts_with("fx") && o.contains(".mask") => {
                 let (f, m) = o[2..].split_once(".mask")?;
@@ -66,6 +68,7 @@ impl LinkPath {
         let owner = match &self.owner {
             ParamOwner::Generator => "gen".to_string(),
             ParamOwner::ClipAttr => "clip".to_string(),
+            ParamOwner::Geometry => "geometry".to_string(),
             ParamOwner::FxSlot { slot } => format!("fx{slot}"),
             ParamOwner::Mask { slot: None, mask } => format!("mask{mask}"),
             ParamOwner::Mask { slot: Some(f), mask } => format!("fx{f}.mask{mask}"),
@@ -129,28 +132,7 @@ fn read_at(reel: &dyn Reel, src: Option<&ClipEvent>, path: &LinkPath, mat: Tick)
         Some(c) => c,
         None => reel.clips().iter().find(|c| c.id == path.clip.unwrap_or(c.id))?,
     };
-    let curves: &[ParamCurve] = owner_curves(c, &path.owner);
-    // the live curve of the leading property outranks the handle — the same semantics as
-    // the rest of the program
-    if let Some(cur) = curves.iter().find(|x| x.param == path.param)
-        && !cur.keys.is_empty()
-        && cur.source.is_keys()
-    {
-        return Some(curve_value(&cur.keys, mat));
-    }
-    match &path.owner {
-        ParamOwner::FxSlot { slot } => c.fx.get(*slot)?.get_param(&path.param),
-        ParamOwner::Generator => c.r#gen.as_ref()?.get_param(&path.param),
-        ParamOwner::ClipAttr => match path.param.as_str() {
-            "opacity" => Some(c.opacity as f64),
-            "gain_db" => Some(c.gain_db as f64),
-            _ => None,
-        },
-        ParamOwner::Mask { slot, mask } => {
-            c.masks.list(*slot).iter().find(|m| m.id == *mask)?.get(&path.param)
-        }
-        _ => None,
-    }
+    read_at_clip(c, path, mat)
 }
 
 /// The value of a NON-NUMERIC target by the marks of the value axis (R.61).
@@ -193,6 +175,9 @@ pub fn check_links(reel: &dyn Reel) -> Result<(), LinkError> {
         for cur in &c.gen_auto {
             collect(c, &ParamOwner::Generator, cur, clips, &mut edges)?;
         }
+        for cur in &c.geometry_auto {
+            collect(c, &ParamOwner::Geometry, cur, clips, &mut edges)?;
+        }
         for (slot, m) in c.masks.iter() {
             for cur in &m.auto {
                 collect(c, &ParamOwner::Mask { slot, mask: m.id }, cur, clips, &mut edges)?;
@@ -213,7 +198,7 @@ fn collect(
     c: &ClipEvent,
     owner: &ParamOwner,
     cur: &ParamCurve,
-    clips: &[ClipEvent],
+    clips: &Events<ClipEvent>,
     edges: &mut Vec<(String, String)>,
 ) -> Result<(), LinkError> {
     let Some(text) = cur.source.link_path() else {
@@ -312,20 +297,17 @@ pub enum LinkError {
 /// the same grid on which any other curve is read:
 /// a human key cannot be placed any finer than that either.
 pub fn resolve_derived<'a>(
-    clips: &'a [ClipEvent],
+    clips: &'a Events<ClipEvent>,
     frame_step: i64,
-) -> std::borrow::Cow<'a, [ClipEvent]> {
+) -> std::borrow::Cow<'a, Events<ClipEvent>> {
     // what `resolve_curve` would change: a speed curve without a link is left to
     // `rate_profile_keys`, so it alone neither clones the reel nor an event
     let pending = |x: &ParamCurve| x.needs_resolve() && !(x.param == "rate" && x.source.link_path().is_none());
-    let derived = |c: &ClipEvent| {
-        c.fx_auto.iter().flatten().chain(c.gen_auto.iter()).any(pending)
-            || c.masks.iter().any(|(_, m)| m.auto.iter().any(pending))
-    };
+    let derived = |c: &ClipEvent| c.curves().any(pending);
     if !clips.iter().any(derived) {
         return std::borrow::Cow::Borrowed(clips);
     }
-    let mut out = clips.to_vec();
+    let mut out = clips.clone();
     // The events by id (`same_clip`: the event or a piece of it, the first), and the order
     // LEADERS FIRST (builder-cost-guard): the former passes went over every event in file order
     // and resolved one more link of a chain per pass, so a chain of n links cost n passes over
@@ -354,12 +336,13 @@ pub fn resolve_derived<'a>(
             // the event's curves are taken out while it resolves against the reel; a link to its
             // own other curve reads the event as it was before this step, as the former pass
             // snapshot gave it
-            let own = out[i].clone();
+            let own = out.cells()[i].clone();
             let mut fx_auto = std::mem::take(&mut out[i].fx_auto);
             let mut gen_auto = std::mem::take(&mut out[i].gen_auto);
+            let mut geometry_auto = std::mem::take(&mut out[i].geometry_auto);
             let mut masks = std::mem::take(&mut out[i].masks);
             let reel = Leaders { clips: &out, by_id: &by_id, own: (i, &own) };
-            for cur in fx_auto.iter_mut().flatten().chain(gen_auto.iter_mut()) {
+            for cur in fx_auto.iter_mut().flatten().chain(gen_auto.iter_mut()).chain(geometry_auto.iter_mut()) {
                 moved |= resolve_with(&reel, cur, &me, id, frame_step);
             }
             for m in masks.picture.iter_mut().chain(masks.slots.iter_mut().flatten()) {
@@ -369,6 +352,7 @@ pub fn resolve_derived<'a>(
             }
             out[i].fx_auto = fx_auto;
             out[i].gen_auto = gen_auto;
+            out[i].geometry_auto = geometry_auto;
             out[i].masks = masks;
         }
         if !moved {
@@ -380,7 +364,7 @@ pub fn resolve_derived<'a>(
 
 /// The events of a reel and their index by id, for the leaders' lookups.
 struct Leaders<'a> {
-    clips: &'a [ClipEvent],
+    clips: &'a Events<ClipEvent>,
     by_id: &'a std::collections::HashMap<ClipId, usize>,
     /// the event being resolved, as it was before its step
     own: (usize, &'a ClipEvent),
@@ -388,16 +372,10 @@ struct Leaders<'a> {
 
 /// The event indices with every link's leader before its follower (a depth-first post-order
 /// over the links; a cycle, already rejected by validation, is cut where it closes).
-fn leaders_first(clips: &[ClipEvent], by_id: &std::collections::HashMap<ClipId, usize>) -> Vec<usize> {
+fn leaders_first(clips: &Events<ClipEvent>, by_id: &std::collections::HashMap<ClipId, usize>) -> Vec<usize> {
     let leads = |i: usize| -> Vec<usize> {
         let c = &clips[i];
-        let curves = c
-            .fx_auto
-            .iter()
-            .flatten()
-            .chain(c.gen_auto.iter())
-            .chain(c.masks.iter().flat_map(|(_, m)| m.auto.iter()));
-        curves
+        c.curves()
             .filter_map(|x| x.source.link_path().and_then(LinkPath::parse))
             .filter_map(|p| p.clip.and_then(|id| by_id.get(&id).copied()))
             .filter(|&j| j != i)
@@ -474,12 +452,52 @@ pub fn formula_preview(
     out
 }
 
+/// What a derived curve of `c` gives at ONE material moment, as `resolve_derived` gives it (the frame over
+/// the picture reads the Geometry node per drawn frame). `None` — a keys-only curve, or one whose leader
+/// is derived itself.
+pub fn derived_at(clips: &Events<ClipEvent>, c: &ClipEvent, cur: &ParamCurve, frame_step: i64, at: Tick) -> Option<f64> {
+    if !cur.needs_resolve() {
+        return None;
+    }
+    let mut one = cur.clone();
+    let me = LinkCtx::of(c, frame_step);
+    resolve_span(&mut one, &me, c.id, frame_step, (at.0, at.0), |p| link_leader(clips, p)).then(|| one.keys[0].v)
+}
+
+/// The formula layers of a carrier with a time of its own (a transition's window, a camera's event, a layer's
+/// block: no event, no leader, the domain is ticks from its start) as keys on the frame grid, `t` in seconds
+/// from the start as the graph draws it (found-defects 838: the field took the formula and nothing read it).
+/// `None`: nothing to resolve, the curves play as they are.
+pub fn resolve_layers(curves: &[ParamCurve], len: Tick, frame_step: i64) -> Option<Vec<ParamCurve>> {
+    if curves.iter().all(|c| c.source.is_keys()) {
+        return None;
+    }
+    let mut out = curves.to_vec();
+    for cur in &mut out {
+        resolve_layer_over(cur, len, (Tick::ZERO, len), frame_step);
+    }
+    Some(out)
+}
+
+/// A formula layer's keys over `window` of the carrier alone: the last frame before it, those inside, the
+/// first after. A layer's block reaches many events, and each takes its own part, not the block's.
+pub fn resolve_layer_over(cur: &mut ParamCurve, len: Tick, window: (Tick, Tick), frame_step: i64) {
+    if cur.source.is_keys() {
+        return;
+    }
+    let (step, end) = (frame_step.max(1), len.0.max(0));
+    let from = window.0.0.clamp(0, end).div_euclid(step) * step;
+    let to = window.1.0.clamp(0, end);
+    let me = LinkCtx { source_in: Tick::ZERO, start: Tick::ZERO, duration: len, reversed: false, frame_step };
+    resolve_span(cur, &me, ClipId(0), frame_step, (from, to.max(from) + step - 1), |_| None);
+}
+
 /// Resolve ONE curve in the GIVEN material (R.67): overrides of a reel instance are
 /// resolved in the reel's domain before the conversion to the target's time
 /// — `me` describes the reel as material (`source_in` 0, the reel's length), and
 /// `clips` is its content, by which the links are read.
 pub fn resolve_curve_in(
-    clips: &[ClipEvent],
+    clips: &Events<ClipEvent>,
     cur: &mut ParamCurve,
     me: &LinkCtx,
     me_id: ClipId,
@@ -490,7 +508,7 @@ pub fn resolve_curve_in(
 
 /// Resolve ONE curve. `true` — something changed.
 fn resolve_one(
-    clips: &[ClipEvent],
+    clips: &Events<ClipEvent>,
     cur: &mut ParamCurve,
     me: &LinkCtx,
     me_id: ClipId,
@@ -514,6 +532,19 @@ fn resolve_curve<'a>(
     frame_step: i64,
     leader_of: impl FnOnce(&LinkPath) -> Option<&'a ClipEvent>,
 ) -> bool {
+    let from = me.source_in.0;
+    resolve_span(cur, me, me_id, frame_step, (from, from + me.duration.0.max(frame_step.max(1))), leader_of)
+}
+
+/// [`resolve_curve`] over the material moments `span`, both ends in.
+fn resolve_span<'a>(
+    cur: &mut ParamCurve,
+    me: &LinkCtx,
+    me_id: ClipId,
+    frame_step: i64,
+    span: (i64, i64),
+    leader_of: impl FnOnce(&LinkPath) -> Option<&'a ClipEvent>,
+) -> bool {
     if !cur.needs_resolve() {
         return false;
     }
@@ -535,7 +566,6 @@ fn resolve_curve<'a>(
     let path = cur.source.link_path().and_then(LinkPath::parse);
     let step = frame_step.max(1);
     let from = me.source_in.0;
-    let to = from + me.duration.0.max(step);
     // the leader is found ONCE per curve (builder-cost-guard): it does not depend on the
     // sample, and finding it per sample scanned the reel's events per frame of the curve
     let path = path.map(|p| LinkPath { clip: p.clip.or(Some(me_id)), ..p });
@@ -549,8 +579,8 @@ fn resolve_curve<'a>(
     };
     let mut keys = Vec::new();
     let mut under = crate::CurveCursor::new(&base_keys);
-    let mut t = from;
-    while t <= to {
+    let mut t = span.0;
+    while t <= span.1 {
         let at = Tick(t);
         let src = match (&path, leader) {
             (Some(p), Some(c)) => match read_link_from(c, me, p, at) {
@@ -592,7 +622,7 @@ fn resolve_curve<'a>(
 
 /// The leader of a link in a slice of events (the reel is already parsed), or `None` while it
 /// is itself not yet resolved.
-fn link_leader<'a>(clips: &'a [ClipEvent], path: &LinkPath) -> Option<&'a ClipEvent> {
+fn link_leader<'a>(clips: &'a Events<ClipEvent>, path: &LinkPath) -> Option<&'a ClipEvent> {
     let want = path.clip?;
     let at = clips.iter().position(|c| crate::same_clip(c.id, want));
     kt_time::cost::add(kt_time::cost::Cost::ClipSearch, at.map_or(clips.len(), |i| i + 1) as u64);
@@ -603,19 +633,7 @@ fn link_leader<'a>(clips: &'a [ClipEvent], path: &LinkPath) -> Option<&'a ClipEv
 fn leader_ready<'a>(src: &'a ClipEvent, path: &LinkPath) -> Option<&'a ClipEvent> {
     // the leading property, itself not yet resolved, cannot be read: one would get
     // a value “before the link”, that is, not what a person will see
-    let pending = match &path.owner {
-        ParamOwner::FxSlot { slot } => src
-            .fx_auto
-            .get(*slot)
-            .is_some_and(|v| v.iter().any(|c| c.param == path.param && !c.source.is_keys())),
-        ParamOwner::Generator => {
-            src.gen_auto.iter().any(|c| c.param == path.param && !c.source.is_keys())
-        }
-        ParamOwner::Mask { .. } => owner_curves(src, &path.owner)
-            .iter()
-            .any(|c| c.param == path.param && !c.source.is_keys()),
-        _ => false,
-    };
+    let pending = owner_curves(src, &path.owner).iter().any(|c| c.param == path.param && !c.source.is_keys());
     if pending {
         return None;
     }
@@ -635,6 +653,8 @@ fn read_link_from(src: &ClipEvent, me: &LinkCtx, path: &LinkPath, at: Tick) -> O
 
 fn read_at_clip(c: &ClipEvent, path: &LinkPath, mat: Tick) -> Option<f64> {
     let curves: &[ParamCurve] = owner_curves(c, &path.owner);
+    // the live curve of the leading property outranks the handle — the same semantics as
+    // the rest of the program
     if let Some(cur) = curves.iter().find(|x| x.param == path.param)
         && !cur.keys.is_empty()
         && cur.source.is_keys()
@@ -652,15 +672,18 @@ fn read_at_clip(c: &ClipEvent, path: &LinkPath, mat: Tick) -> Option<f64> {
         ParamOwner::Mask { slot, mask } => {
             c.masks.list(*slot).iter().find(|m| m.id == *mask)?.get(&path.param)
         }
+        // a sound event has no leading node
+        ParamOwner::Geometry if c.kind == ClipKind::Video => c.geometry.node().get_param(&path.param),
         _ => None,
     }
 }
 
-/// The curves an owner holds on an event (the mask's own, the slot's, the generator's).
+/// The curves an owner holds on an event (the slot's, the generator's, the Geometry node's, the mask's own).
 fn owner_curves<'a>(c: &'a ClipEvent, owner: &ParamOwner) -> &'a [ParamCurve] {
     match owner {
         ParamOwner::FxSlot { slot } => c.fx_auto.get(*slot).map(|v| &v[..]).unwrap_or(&[]),
         ParamOwner::Generator => &c.gen_auto,
+        ParamOwner::Geometry => &c.geometry_auto,
         ParamOwner::Mask { slot, mask } => {
             c.masks.list(*slot).iter().find(|m| m.id == *mask).map_or(&[][..], |m| &m.auto[..])
         }

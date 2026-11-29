@@ -51,7 +51,7 @@ fn project(clips: Vec<ClipEvent>) -> Project {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.media.push(MediaRef::new(MediaId(2), "synth:sine"));
-    p.clips = clips;
+    p.clips = clips.into();
     p
 }
 

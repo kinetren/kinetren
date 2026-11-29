@@ -74,7 +74,8 @@ pub enum Ev {
     DecWithdraw = 11,
     /// A decoder read a span (a span). `a` source, `b` first index, `c` keys asked, `aux` pictures.
     DecSpan = 12,
-    /// A decoded entry went into the cache. `id` key, `a` source, `b` index, `c` size.
+    /// A decoded entry went into the cache. `id` key, `a` source, `b` index, `c` size, `aux` 1 — a device
+    /// decoded it, and then the span is its way to memory.
     Decoded = 13,
     /// The cache evicted an entry. `id` key, `a` source, `b` index, `c` size, `aux` [`evict`] flags,
     /// `cause` the key whose insert pushed it out.
@@ -220,7 +221,9 @@ pub enum Ev {
     RenderCache = 121,
     /// A primary click as the UI read it (found-defects 817): `a` egui's count (1–3), `b` the count
     /// the program kept (`clicks::effective`: a triple only after a double), `c` µs since the click
-    /// before, `aux` egui's double-click window then, ms. Only frames that read a click record it.
+    /// before, `aux` egui's double-click window then, ms, `id` the widget it went to (0 — none took it),
+    /// `cause` where: the order of the layer on top there + 1, then x and y in points, 16 bits each
+    /// (found-defects 924). Only frames that read a click record it.
     Click = 122,
     /// A stream stage's picture crossed the bus to be composed (stream-picture-stays D1): a span
     /// over the processor's conversion. `a` bytes read back from the device, `b` bytes handed to the
@@ -237,6 +240,8 @@ pub enum Ev {
     /// device, 2 — a lock or a turn somebody else held, 3 — a file, `b` the device's role (a [`name`]; 0 —
     /// not a device's).
     GpuWait = 126,
+    /// A file's decoder and a device (device-decode-sources D7): `id` the file's [`name`], `aux` [`decode_open`].
+    DecodeOpen = 127,
 }
 
 /// The shortest wait a [`Ev::GpuWait`] is written for: shorter ones are the call itself.
@@ -270,7 +275,7 @@ pub mod cross {
 }
 
 impl Ev {
-    pub const ALL: [Ev; 61] = [
+    pub const ALL: [Ev; 62] = [
         Ev::FrameAsk,
         Ev::FrameLayer,
         Ev::FrameDrop,
@@ -332,6 +337,7 @@ impl Ev {
         Ev::StreamHeld,
         Ev::CacheFolder,
         Ev::GpuWait,
+        Ev::DecodeOpen,
     ];
 
     pub fn from_u16(v: u16) -> Option<Ev> {
@@ -401,6 +407,7 @@ impl Ev {
             Ev::StreamHeld => "stream_held",
             Ev::CacheFolder => "cache_folder",
             Ev::GpuWait => "gpu_wait",
+            Ev::DecodeOpen => "decode_open",
         }
     }
 }
@@ -626,6 +633,18 @@ pub mod job {
     pub const PRERENDER: u32 = 14;
 }
 
+/// `DecodeOpen.aux` (device-decode-sources D7).
+pub mod decode_open {
+    /// A decoder opened on the device: `a` its surfaces' bytes, `b` the device's [`super::name`].
+    pub const DEVICE: u32 = 1;
+    /// It decodes on the processor: `b` why (a [`super::name`]).
+    pub const PROCESSOR: u32 = 2;
+    /// The file's source ended: `a` the pictures the device gave, `b` the rest, `c` the former's way to memory, ns.
+    pub const CLOSED: u32 = 3;
+    /// A video file was opened (hdr-sources-to-sdr D6): `a` a PQ one's peak, cd/m², `b` how its colour is taken.
+    pub const COLOUR: u32 = 4;
+}
+
 /// `ExportStage.aux`: the stages of `kt_engine::export::ExportProfile`, in its report's order.
 pub mod export_stage {
     pub const DECODE: u32 = 1;
@@ -655,7 +674,13 @@ pub mod export_stage {
     /// A device encoder's surface get and upload (export-host-copy D1), apart from `ENCODE`: `a` busy
     /// nanoseconds, `b` the wall, `c` the frames. A stage, recorded after the sixteen.
     pub const SURFACE_UPLOAD: u32 = 20;
-    pub const NAMES: [&str; 20] = [
+    /// How the frames reached a device encoder (export-into-surface D11): `a` drawn into its own surfaces
+    /// on the card, `b` uploaded, `id` why those (a [`name`]). Not a stage; absent for another encoder.
+    pub const SURFACE: u32 = 21;
+    /// What the export's sources decoded (device-decode-sources D6): `a` pictures on the device, `b` on the
+    /// processor, `c` the device's way to memory, ns. Not a stage.
+    pub const PICTURES: u32 = 22;
+    pub const NAMES: [&str; 22] = [
         "decode",
         "compose",
         "readback",
@@ -676,6 +701,8 @@ pub mod export_stage {
         "ring",
         "latency",
         "surface upload",
+        "surface",
+        "pictures",
     ];
     /// The stage's name (`?` — a stage this build does not know).
     pub fn name(aux: u32) -> &'static str {
@@ -1354,20 +1381,23 @@ pub fn uninstall() {
 /// How long [`flush`] waits at most: a panic hook must not hold a dying process longer.
 pub const FLUSH_LIMIT: Duration = Duration::from_secs(2);
 
-/// Wait until everything recorded so far is in the file (a panic hook, a test), at most
-/// [`FLUSH_LIMIT`].
-pub fn flush() {
+/// Wait until everything recorded so far is in the file (a panic hook, a close), at most
+/// [`FLUSH_LIMIT`]. `false` — the writer stands (a busy disk) and the tail is not there yet.
+pub fn flush() -> bool {
+    flush_until(Instant::now() + FLUSH_LIMIT)
+}
+
+fn flush_until(until: Instant) -> bool {
     if WRITER.get().is_none() {
-        return;
+        return true;
     }
     let target = (HEAD.load(Ordering::Acquire), TEXTS_PUSHED.load(Ordering::Acquire));
-    let until = Instant::now() + FLUSH_LIMIT;
     while Instant::now() < until {
         if TAIL.load(Ordering::Acquire) >= target.0.min(HEAD.load(Ordering::Acquire))
             && TEXTS_DONE.load(Ordering::Acquire) >= target.1
             && DRAINED.load(Ordering::Acquire) >= target.0
         {
-            return;
+            return true;
         }
         if let Some(w) = WRITER.get() {
             PARKED.store(false, Ordering::Release);
@@ -1375,6 +1405,7 @@ pub fn flush() {
         }
         std::thread::sleep(Duration::from_millis(1));
     }
+    false
 }
 
 /// The writer thread's kernel id (Linux), for the at-rest test.
@@ -1684,15 +1715,21 @@ pub mod testing {
         if !on() {
             install(Config::new(None, "test"));
         }
-        flush();
+        self::flush();
         *CAPTURE.lock().unwrap() = Some(Vec::new());
         f();
-        flush();
+        self::flush();
         let got = CAPTURE.lock().unwrap().take().unwrap_or_default();
         if was.is_none() {
             ON.store(false, Ordering::Release);
         }
         got
+    }
+
+    /// Everything recorded so far is in the file or the capture. [`super::flush`] gives up after
+    /// [`FLUSH_LIMIT`]: on a busy disk a test then read what the writer had not written (found-defects 918).
+    pub fn flush() {
+        assert!(super::flush_until(crate::test_deadline()), "the trace's writer stands");
     }
 
     /// The records of a capture.

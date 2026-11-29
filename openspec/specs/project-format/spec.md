@@ -615,3 +615,74 @@ Why: an older build would drop the program stage on save and change the mix.
 - **WHEN** the same project is exported to `.otio` and imported, and a file whose stage is out of range is imported
 - **THEN** the envelope is v19 and reads back equal, the second write is byte-equal; the project at the defaults keeps its version and names neither; the number out of range reads as no stage
 - **TEST** t3729 (`src/libs/kt-otio/tests/convert.rs`)
+
+### Requirement: An effect graph raises the file by content; OTIO carries it in the envelope
+A slot whose inputs are not "the slot before" SHALL write its `in` (main, second, matte) next to its
+kind, and a Merge SHALL write the kind `merge`. A project with any of them SHALL be written as the
+next project format (8 on this base) and as `metadata["kt"]` v18 in the exchange file; a project of
+lines SHALL keep its version and its text byte for byte. An older build SHALL refuse such a file
+naming its version. The reader SHALL refuse an input that names a later slot, another lane, a second
+input on a kind that has none, a branch before the leading Geometry node, more than `MAX_HELD` held
+frames or more than `MAX_READS` reads, with the slot's address. OTIO export SHALL keep the chain an ordered `Effect.1` list and
+carry `in` in each effect's `kt` metadata, and import SHALL read it back; the loss SHALL be a row of
+"What OTIO export loses".
+Why: an older build would open the arms as a line and save them so; the precedents are masks
+(format 2) and the device's sound rows (format 4).
+
+#### Scenario: A graph raises the format; a line does not move
+- **WHEN** a project of lines is written; a Merge and an arm are added and it is written and read; an input naming a later slot is put in the text by hand
+- **THEN** the first text is unchanged and keeps its version; the second is format 8 with `fx_in` and `merge`, reads back equal and is refused by a build that reads 7; the third is refused with the slot's address
+- **TEST** t3210, t3209, t3209b, t3209c (`src/libs/kt-model/tests/fx_graph.rs`)
+
+#### Scenario: The OTIO door keeps the wiring
+- **WHEN** the branching project is exported to `.otio` and imported
+- **THEN** the effects are an ordered `Effect.1` list with `kt:merge`, the envelope is v18, and the imported chains equal the originals with their inputs
+- **TEST** t3211 (`src/libs/kt-otio/tests/fx_graph.rs`)
+
+#### Scenario: Copy and paste carry the wiring
+- **WHEN** a block of three slots with an arm and a Merge is copied from one event and pasted into another's chain and into a morpher patch
+- **THEN** the inputs inside the block are re-based, an input from outside the block becomes the block's input, and one undo removes it
+- **TEST** t3224 (`src/libs/kt-model/tests/fx_graph.rs`)
+
+### Requirement: An edit copies only the events it writes
+The model SHALL share unchanged events between project versions, undo snapshots, the working view and the
+player's snapshot: an edit of k events SHALL deep-copy O(k) events whatever the project's size, and the
+project file, the clipboard text and every Debug-text key SHALL stay byte-equal to a model without sharing.
+Why: found-defects 641 — the UI thread's handover was a whole-project clone per edit (10.9 ms at 41 357
+events), and one `apply_batch` made four to five whole-project copies plus a full comparison
+(shared-events D1, D2).
+
+#### Scenario: One event's edit copies one event at any size
+- **WHEN** one event's gain is set on projects of 1357 and 13 357 events, through `apply_batch` and through `apply_coalesced`
+- **THEN** the counted event deep copies are the same small number on both sizes, and `doc_arc` after the edit copies none
+- **TEST** t3367 (`src/libs/kt-model/tests/shared_events.rs`)
+
+#### Scenario: Sharing is invisible to the file and the keys
+- **WHEN** the heavy showcase is saved, its events' Debug text hashed and its clipboard block serialized, after a series of edits, undos and redos
+- **THEN** the bytes and hashes equal those of the same project rebuilt from its text with no shared cells
+- **TEST** t3368 (`src/libs/kt-model/tests/shared_events.rs`)
+
+#### Scenario: A writer of every event copies only those it changes
+- **WHEN** the lane order is changed so that three rows move on a project of 13 357 events
+- **THEN** only the events on the moved rows are copied
+- **TEST** t3369 (`src/libs/kt-model/tests/shared_events.rs`)
+
+#### Scenario: A written cell never keeps a stale fingerprint
+- **WHEN** every command family edits an event whose fingerprint was already asked
+- **THEN** the cell's fingerprint after the edit equals the hash of the edited value's Debug text
+- **TEST** t3370 (`src/libs/kt-model/tests/shared_events.rs`)
+
+#### Scenario: No command copies events it does not write
+- **WHEN** every command family is applied once to one event of a 13 357-event project (and the lane-order and track-renumbering commands to three rows)
+- **THEN** each copies at most the events it writes; a command still writing through the container's `iter_mut` would copy every event and is named by the test
+- **TEST** t3375 (`src/libs/kt-model/tests/shared_events.rs`)
+
+#### Scenario: The shared vector is a vector
+- **WHEN** a vector of values and the container made of it are printed (plain and pretty), serialized, read back, compared, cloned, written, filtered and drained
+- **THEN** the text, the bytes and the values are equal; a clone copies no value, a write copies the one value it writes and only while another version holds it; the fingerprint equals the hash of the Debug text, is computed once per version, and a write clears it
+- **TEST** t3376, t3377 (`src/libs/kt-model/src/shared.rs`)
+
+#### Scenario: A link group is copied only where it follows
+- **WHEN** a number of another effect of one event of a group of sixty is dragged, and then its speed changes
+- **THEN** a step of the drag copies one event, and the change of the speed reaches the whole group
+- **TEST** t3275 (`src/libs/kt-model/tests/shared_events.rs`)

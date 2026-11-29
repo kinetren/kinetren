@@ -62,7 +62,7 @@ fn project() -> Project {
     p.clips = vec![
         clip(1, 0, 0, 2 * sec, 1, 1.0),
         clip(2, 1, sec / 2, sec, 2, 0.75), // the top layer with a level
-    ];
+    ].into();
     p.normalize(); // tracks for the content (R.62)
     p.validate().unwrap();
     p

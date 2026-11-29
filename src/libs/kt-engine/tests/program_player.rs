@@ -56,7 +56,7 @@ fn project(program: Option<ProgramStage>) -> Project {
         opacity: 1.0,
         fx_off: false,
         fx_in: Vec::new(),
-    }];
+    }].into();
     p.ensure_tracks(LaneKind::Audio, 1);
     p.program = program;
     p

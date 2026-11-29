@@ -8,6 +8,12 @@ Media sources: the trait `MediaSource`, `SyntheticSource` (tests), `FfmpegSource
 - All audio going out — **48 kHz stereo f32 interleaved**, exactly 1024 frames per burst. Format conversion (swr) happens INSIDE the source. No consumer sees the sample rate of the file (defect a — the hiccups of slowed&reverb in the old code).
 - `read_audio_burst(idx)` is sample-accurate: burst idx covers the samples [idx·1024, (idx+1)·1024) from the start of the audio stream. Checked by the conformance test 10 (== decoding from scratch).
 - An instance of `MediaSource` is owned by one thread (`&mut self`) — the scheduler of kt-engine, not the crate itself, guarantees exclusivity.
+- **Who reads a source's pictures decides what may decode them** (device-decode-sources D6): everything opens through
+  `factory::open_source(path, store, Purpose)`; `Facts` (facts, sound, one picture: thumbnails, posters, cells, stills) never
+  asks a device. The device is asked at the FIRST PICTURE READ (`ask_device`), so a project's open proves no file and a
+  sound's source holds no surfaces. The proof is remembered only after the file under the path was seen to be the one
+  opened. Later decoders open under the settings the source was opened with. `picture_from_device()` is how the trace
+  learns of a picture being handed over on this thread. t3300–t3310, t4101, t4102.
 - `SyntheticSource` lives in the main crate (not under cfg(test)) and counts the calls (`audio_reads`/`video_reads`) — the regressions "zero decodes" (tests 13, 15) are built on this.
 - **A burst dispatches on its pattern ONCE, not per sample** (slowed-reverb-bimodal-cost). A
   per-sample `match` over an enum with float payloads lets the compiler hoist one arm's pure math
@@ -72,13 +78,15 @@ Media sources: the trait `MediaSource`, `SyntheticSource` (tests), `FfmpegSource
     copies, then the reels, then the media; nothing this process used in the last minute.
   - **Nothing scans at rest**: the tree is walked at the first ask for room, and again only when the
     cycle drops on a count older than a minute, or the system contradicted it.
-- **A source copy is the picture only** (`copy.rs`, persistent-cache D3, t3440–t3442): `media/<id>/copy-<w>x<h>.mov`,
+- **A source copy is the picture only** (`copy.rs`, persistent-cache D3, t3440–t3442): `media/<id>/copy-<w>x<h>.p<DECODE_PIXELS_VERSION>.mov`,
   all-intra, every frame at the original's own time in the original's time base (Matroska keeps milliseconds);
   `CopySource` answers the original's facts and reads the sound there. A copy is never opened by an export. No
   hardware encoder — no copy; a forced encoder is a test's.
 - **A media is its content** (`ContentId`, the xxh3-128 of the file); `media/paths.tsv` (path, size, mtime
   → id) spares the hash. A path inside the project's folder is kept relative, so a renamed folder hashes
   nothing (t3829). Invalidation needs no delete: a changed file is another id.
+- **A mapped source has another name** (`named`, hdr-sources-to-sdr D5): `identity()` carries the map's version, `ident` stays
+  the file's (what `cursor_for` and the proof compare). `DECODE_PIXELS_VERSION` is for what moves EVERY file. t4143.
 - **A source says what it decodes** (`MediaSource::identity`, durable-moment-key D1, t4111): a file — its
   name, size and mtime read ONCE at the open (a file removed or replaced under an open decoder keeps its
   answer), a generator — its values and what it hears, after a retune too. `None` gets an identity of this

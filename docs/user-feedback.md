@@ -3048,3 +3048,31 @@ Rule kept from 2026-11-09: diagnose from his trace, no benches or bisects offere
    соплями смазать код. а про то - как построить ТАКУЮ систему композитинга…" His letter physics is one application
    of a compositing system; the design is the system and the list of every place in the program it serves.
 3. **No needless copies on a modern machine**: frames to a plugin process go through shared memory (RAM or GPU).
+
+## 2026-11-29 — answers to Q74, Q68, Q69, Q66 and twelve remarks (verbatim: `docs/ktprompts/kkt-26.11.29.txt`, rows E1–E5, F1–F13)
+
+1. **A function is never tied to one event kind.** On Q74 (what counts as a title for ducking): "я читаю твои
+   варианты ответов так, будто бы ты хочешь привязаться к конкретному типу события=Text. Это крайне не допустимо и
+   более я таких предложений от других агентов слышать не хочу, это прямое сужение функций программы." No design
+   and no question offers a behaviour that works only for one kind of event (Text, a generator, a video file). "Only
+   what is marked" is the minimum; the design starts from the person: "нужно думать как пользователь - чтобы ему
+   максимально просто было делать такую вещь, без сложностей и узких вещей."
+2. Q68: taking a curve, preset or chain from another event asks every time, a copy or a link. Q69: built-in preset
+   sets for everything. Q66: the tools, the project's settings and the render's progress stand outside; the
+   questions stay over the main window.
+3. Remarks (each is a CLASS, walked over every place where the same mechanism acts):
+   1. several selected events cannot be dragged onto other tracks;
+   2. ⚠ 2 (kkt-26.11.01b B10): a region with Ctrl+C/Ctrl+V copies the whole event, not the region with its events;
+   3. Ctrl+X does not cut a region to paste it elsewhere;
+   4. an event with a fade cannot be extended;
+   5. a fade cannot reach zero unless the timeline is at its last zoom step (on a text generator);
+   6. Ctrl+Z in an automation curve undoes all his steps at once;
+   7. after leaving a composition, Play runs through the loop region;
+   8. markers leak between the project and its compositions;
+   9. the Datamosh motion-source choice (own / track above / below) is crude: he asks for a proposal;
+   10. effects with several outputs in the graph (a band split whose parts chain on), as the model for filters;
+   11. the folded toolbar's "⋯": hints lie over the unfolded part, rounded corners, it does not fit a narrow
+       window, the "⋯" is framed;
+   12. the timeline's vertical scrollbar does not look like the media bin's.
+   TODO: time displacement (vertical gradient, slit-scan, footage as gradient), the flong slit-scan list as a
+   start for studying other effects.

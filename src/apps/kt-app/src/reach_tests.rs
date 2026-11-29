@@ -8591,7 +8591,7 @@ fn t3447_a_heavy_range_survives_an_edit_beside_it_and_the_store_says_so() {
     let mut title = heavy.clone();
     (title.id, title.start) = (kt_model::ClipId(heavy.id.0 + 1), Tick(225_000));
     title.opacity = 0.5;
-    p.clips = vec![heavy, title.clone()];
+    p.clips = vec![heavy, title.clone()].into();
     p.transitions.clear();
     p.morphers.clear();
     p.region = None;
@@ -8818,7 +8818,7 @@ fn t3564_analyze_says_why_it_cannot() {
     let app = h.state_mut();
     crate::layout_tests::edit_project(app, |p| {
         p.ensure_tracks(kt_model::LaneKind::Video, 2);
-        let own = p.clips.iter_mut().find(|c| c.id == ClipId(1)).unwrap();
+        let own = p.clips.edit_where(|c| c.id == ClipId(1)).unwrap();
         own.lane = 1;
         assert_eq!(own.start, under);
         p.clips.push(top.clone());
@@ -8830,7 +8830,7 @@ fn t3564_analyze_says_why_it_cannot() {
             let t = p.tracks.remove(at(p, id));
             p.tracks.insert(i, t);
         }
-        for f in p.morphers.iter_mut().flat_map(|m| &mut m.patch.video_fx) {
+        for f in p.morphers.edit_all().flat_map(|m| &mut m.patch.video_fx) {
             f.set_param("key_g", 9.0);
         }
     });

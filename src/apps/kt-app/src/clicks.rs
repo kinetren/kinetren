@@ -59,7 +59,16 @@ pub fn begin_frame(ctx: &egui::Context) {
         let follows = time - st.at < delay && near;
         st.now = effective(egui_count, st.count, follows);
         let since_us = if st.at.is_finite() { ((time - st.at) * 1e6).max(0.0) as u64 } else { u64::MAX };
+        // who holds it (found-defects 924: a ruler click made no seek and the trace could not say whose it
+        // was): the widget egui gave it to, 0 — none; where it fell, and the order of the layer on top there
+        let widget = ctx.interaction_snapshot(|i| i.clicked).map_or(0, |id| id.value());
+        let place = pos.map_or(0, |p| {
+            let order = ctx.layer_id_at(p).map_or(0, |l| l.order as u64 + 1);
+            order << 32 | (p.x.max(0.0) as u64 & 0xffff) << 16 | (p.y.max(0.0) as u64 & 0xffff)
+        });
         kt_time::trace::ev(kt_time::trace::Ev::Click)
+            .id(widget)
+            .cause(place)
             .a(egui_count as u64)
             .b(st.now as u64)
             .c(since_us)

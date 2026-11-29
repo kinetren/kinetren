@@ -56,9 +56,9 @@ pub(crate) fn key_input(project: &Project, owner: KeyOwner) -> Option<Project> {
                     c.lane
                 })
             };
-            let alone = |ts: &mut Vec<kt_model::TransitionEvent>| ts.retain(|t| t.a != Some(id) && t.b != Some(id));
-            let plain = |ms: &mut Vec<kt_model::MorpherEvent>| ms.iter_mut().for_each(no_patch);
-            if let Some(c) = p.clips.iter_mut().find(|c| c.id == id) {
+            let alone = |ts: &mut kt_model::shared::Events<kt_model::TransitionEvent>| ts.retain(|t| t.a != Some(id) && t.b != Some(id));
+            let plain = |ms: &mut kt_model::shared::Events<kt_model::MorpherEvent>| ms.edit_all().for_each(no_patch);
+            if let Some(c) = p.clips.edit_where(|c| c.id == id) {
                 let lane = cut(c)?;
                 alone(&mut p.transitions);
                 plain(&mut p.morphers);
@@ -70,7 +70,7 @@ pub(crate) fn key_input(project: &Project, owner: KeyOwner) -> Option<Project> {
                 // an event of a reel (an expanded band): alone in its reel; what the root lays over the
                 // reel's instance stays, for its picture is asked through it
                 let s = p.sequences.iter_mut().find(|s| s.clips.iter().any(|c| c.id == id))?;
-                let lane = cut(s.clips.iter_mut().find(|c| c.id == id)?)?;
+                let lane = cut(s.clips.edit_where(|c| c.id == id)?)?;
                 alone(&mut s.transitions);
                 plain(&mut s.morphers);
                 if let Some(i) = kt_model::track_index(&s.tracks, LaneKind::Video, lane) {
@@ -94,7 +94,7 @@ pub(crate) fn key_input(project: &Project, owner: KeyOwner) -> Option<Project> {
             // the order the layers are spliced in, as `morph_pass` sorts them
             let order = |m: &kt_model::MorpherEvent| (std::cmp::Reverse(m.row_in(&rows)), m.id);
             let own = morphers.iter().find(|m| m.id == id).map(order)?;
-            for m in morphers.iter_mut().filter(|m| order(m) > own) {
+            for m in morphers.edit_all().filter(|m| order(m) > own) {
                 no_patch(m);
             }
             // the rows its patch reaches, alone: an event above the layer is no part of what its key receives
@@ -105,7 +105,7 @@ pub(crate) fn key_input(project: &Project, owner: KeyOwner) -> Option<Project> {
                 bare(t);
                 t.solo = reached.contains(&(lane as u32));
             }
-            let pt = &mut morphers.iter_mut().find(|m| m.id == id)?.patch;
+            let pt = &mut morphers.edit_where(|m| m.id == id)?.patch;
             if slot >= pt.video_fx.len() {
                 return None;
             }

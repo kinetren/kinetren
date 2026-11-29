@@ -709,6 +709,40 @@ impl Sched {
             self.work.notify_all();
             self.gate.notify_all();
         }
+        if was & !mask != 0 {
+            let hear: Vec<_> = downs().iter().filter(|d| d.why & was & !mask != 0).map(|d| d.f.clone()).collect();
+            hear.iter().for_each(|f| f());
+        }
+    }
+}
+
+struct Down {
+    id: u64,
+    why: u32,
+    f: Arc<dyn Fn() + Send + Sync>,
+}
+
+fn downs() -> MutexGuard<'static, Vec<Down>> {
+    static DOWNS: Mutex<Vec<Down>> = Mutex::new(Vec::new());
+    DOWNS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// `f` is called whenever the last vote of `why` goes down, until the guard is dropped: a thread of its
+/// own that looks at [`paused`] and parks on its own condition has no other way to hear it (the jobs of
+/// the scheduler do by [`wait_gate`]). `f` notifies and returns: it runs on the voter's thread.
+pub fn when_down(why: u32, f: impl Fn() + Send + Sync + 'static) -> WhenDown {
+    static IDS: AtomicU64 = AtomicU64::new(0);
+    let id = IDS.fetch_add(1, Ordering::Relaxed);
+    downs().push(Down { id, why, f: Arc::new(f) });
+    WhenDown(id)
+}
+
+/// The registration of [`when_down`].
+pub struct WhenDown(u64);
+
+impl Drop for WhenDown {
+    fn drop(&mut self) {
+        downs().retain(|d| d.id != self.0);
     }
 }
 

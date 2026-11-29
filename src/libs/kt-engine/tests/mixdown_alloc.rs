@@ -228,7 +228,7 @@ fn t3292_a_warm_graph_allocates_nothing() {
     let sum = || FxInstance::Merge { mode: MergeMode::Sum, mix: 0.5 };
     let mut p = project();
     // 0 slowed (arm, a read) ; 1 limiter (arm) ; 2 compressor of the Source keyed by 1 ; 3 2+0 ; 4 3+1
-    let ev = p.clips.iter_mut().find(|c| c.id == ClipId(3)).unwrap();
+    let ev = p.clips.edit_where(|c| c.id == ClipId(3)).unwrap();
     ev.fx = vec![
         fx("slowed_reverb", &[("rate", 0.7), ("mix", 0.3)]),
         fx("limiter", &[]),

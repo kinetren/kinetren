@@ -201,6 +201,11 @@ impl<T> Events<T> {
         &self.0
     }
 
+    /// Whether two vectors are the same cells in the same order (no value is looked at).
+    pub fn same(a: &Events<T>, b: &Events<T>) -> bool {
+        a.len() == b.len() && a.0.iter().zip(&b.0).all(|(x, y)| Shared::same(x, y))
+    }
+
     pub fn len(&self) -> usize {
         self.0.len()
     }
@@ -246,6 +251,40 @@ impl<T> Events<T> {
         self.0.clear();
     }
 
+    /// Keep, replace or drop every event by what `f` says of it: `None` — gone, `Some(None)` — as it is (the
+    /// same cell), `Some(Some(v))` — written.
+    pub fn retain_as(&mut self, mut f: impl FnMut(&T) -> Option<Option<T>>) {
+        self.0.retain_mut(|c| match f(c) {
+            None => false,
+            Some(None) => true,
+            Some(Some(v)) => {
+                kt_time::cost::add(kt_time::cost::Cost::EventClone, 1);
+                *c = Shared::new(v);
+                true
+            }
+        });
+    }
+
+    /// Where an event equals the one of its id in `was`, take that cell back: a value that went out and
+    /// came back (an open band's shift and its reverse) is the version it was. By id, for a place moves by as many as
+    /// left or came before it; the index is made where the places first disagree.
+    pub fn adopt<K: Eq + std::hash::Hash>(&mut self, was: &Events<T>, id: impl Fn(&T) -> K)
+    where
+        T: PartialEq,
+    {
+        let mut at: Option<std::collections::HashMap<K, usize>> = None;
+        for (i, c) in self.0.iter_mut().enumerate() {
+            let here = was.0.get(i).filter(|old| at.is_none() && id(old) == id(c));
+            let old = here.or_else(|| {
+                let at = at.get_or_insert_with(|| was.0.iter().enumerate().map(|(k, x)| (id(x), k)).collect());
+                at.get(&id(c)).map(|k| &was.0[*k])
+            });
+            if let Some(old) = old.filter(|old| *old == c) {
+                *c = old.clone();
+            }
+        }
+    }
+
     pub fn swap(&mut self, a: usize, b: usize) {
         self.0.swap(a, b);
     }
@@ -256,6 +295,12 @@ impl<T> Events<T> {
 
     pub fn sort_by(&mut self, mut cmp: impl FnMut(&T, &T) -> std::cmp::Ordering) {
         self.0.sort_by(|a, b| cmp(a, b));
+    }
+
+    /// The events the test takes and the others, in order (no value is copied).
+    pub fn partition(self, mut take: impl FnMut(&T) -> bool) -> (Events<T>, Events<T>) {
+        let (a, b) = self.0.into_iter().partition(|c| take(c));
+        (Events(a), Events(b))
     }
 
     /// Append another vector's cells, emptying it (no value is copied).
