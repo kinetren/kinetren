@@ -1341,6 +1341,90 @@ fn t4132_a_failure_midway() {
     }
 }
 
+/// Test t3307 (device-decode-sources D6): a two-second project over a file the fake driver decodes is exported with
+/// its pictures from the device, with the choice off, and with no room for any surface: the three files'
+/// video packets are the same and whole, and the stage profile names the device's pictures in the first
+/// and none in the others.
+#[test]
+fn t3307_an_exports_bytes_do_not_depend_on_where_its_sources_decode() {
+    if let Some((_, log)) = in_fake_driver("t3307_an_exports_bytes_do_not_depend_on_where_its_sources_decode", "") {
+        assert!(log.lines().any(|l| l.starts_with("decoded ")), "{log}");
+        return;
+    }
+    if !surface_child() {
+        return;
+    }
+    use kt_media::segment::SegmentCodec;
+    use std::sync::atomic::Ordering::Relaxed;
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.mkv");
+    let codec = kt_media::segment::ffmpeg::FfmpegSegments { forced: Some("h264_vaapi".into()) };
+    let mut w = match codec.writer(&source, 320, 180, 30) {
+        Ok(w) => w,
+        Err(e) => {
+            println!("h264_vaapi: not in this FFmpeg build ({e})");
+            return;
+        }
+    };
+    for i in 0..60u32 {
+        let rgba: Vec<u8> = (0..320 * 180u32).flat_map(|p| [(p % 320 + i * 5) as u8, (p / 320) as u8, (i * 3) as u8, 255]).collect();
+        w.push(&rgba).unwrap();
+    }
+    w.finish().unwrap();
+    let mut p = two_seconds();
+    p.media[0].path = source.to_string_lossy().into();
+    p.clips.retain(|c| c.kind == ClipKind::Video);
+    p.validate().unwrap();
+    let mut files = Vec::new();
+    for (device, room, serial) in [(true, true, false), (false, true, false), (true, false, false), (true, true, true)] {
+        kt_ffmpeg_choice(device, room);
+        let open = |_: ()| -> Vec<(MediaId, Box<dyn MediaSource>)> {
+            vec![(MediaId(1), kt_media::factory::open_source(&p.media[0].path, None, kt_media::factory::Purpose::Export).unwrap())]
+        };
+        let out = dir.path().join(format!("{device}-{room}-{serial}.mkv")).to_string_lossy().to_string();
+        let profile = Arc::new(kt_engine::export::ExportProfile::default());
+        let opts = ExportOptions {
+            force_encoder: Some("libx264".into()),
+            encoder_threads: Some(1),
+            serial,
+            profile: Some(profile.clone()),
+            ..Default::default()
+        };
+        let stats = kt_engine::export_mp4_with_backends(
+            &p,
+            open(()),
+            open(()),
+            &out,
+            None,
+            &opts,
+            &kt_gpu::testkit::backends(),
+            &Arc::new(AtomicBool::new(false)),
+            &Arc::new(AtomicBool::new(false)),
+            |_| {},
+        )
+        .unwrap();
+        assert_eq!((stats.video_frames, stats.announced_video, stats.missing_video_layers), (60, 60, 0));
+        let (dev, cpu) = (profile.device_pictures.load(Relaxed), profile.processor_pictures.load(Relaxed));
+        match device && room {
+            true => assert!(dev >= 60 && cpu == 0 && profile.transfer_ns.load(Relaxed) > 0, "{dev} {cpu}"),
+            false => assert!(dev == 0 && cpu >= 60, "{dev} {cpu}"),
+        }
+        let md5 = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-i", &out, "-map", "0:v", "-c", "copy", "-f", "framemd5", "-"])
+            .output()
+            .unwrap();
+        assert!(md5.status.success() && md5.stdout.len() > 1000);
+        files.push(md5.stdout);
+    }
+    assert!(files.iter().all(|f| *f == files[0]), "the files differ");
+}
+
+/// The person's choice, and whether a decoder's surfaces have room.
+fn kt_ffmpeg_choice(device: bool, room: bool) {
+    kt_media::ffmpeg::set_decode_device(device);
+    kt_time::mem::set_surfaces_bound_for_tests((!room).then_some(0));
+}
+
 /// Test t3616 (export-into-surface D7): the way is left midway while the encoder keeps frames: what was handed out
 /// goes back to the pool as the encoder lets it go, so the uploads, which take their surfaces from the same
 /// pool, find them and the render ends whole.

@@ -213,6 +213,11 @@ impl MediaSource for CopySource {
         Some(SourceIdent::of(&format!("copy|{:x}|{:x}", o.key, c.key)))
     }
 
+    fn rest(&mut self) {
+        self.original.rest();
+        self.copy.rest();
+    }
+
     fn read_audio_burst(&mut self, idx: i64) -> Result<AudioBurst, MediaError> {
         self.original.read_audio_burst(idx)
     }
@@ -293,7 +298,7 @@ pub mod ffmpeg {
 
         fn make(&self, path: &Path, dest: &Path, (w, h): (u32, u32), go: &mut dyn FnMut(u64) -> Go) -> Result<Copied, CopyError> {
             let failed = |e: &dyn std::fmt::Display| CopyError::Failed(e.to_string());
-            let mut src = kt_ffmpeg::Source::open(&path.to_string_lossy()).map_err(|e| failed(&e))?;
+            let mut src = crate::ffmpeg::raw_on_device(&path.to_string_lossy()).map_err(|e| failed(&e))?;
             let p = src.probe().clone();
             let time_base = src.video_time_base().ok_or_else(|| CopyError::Failed("no video stream".into()))?;
             let (num, den) = p.fps.unwrap_or((25, 1));
@@ -378,7 +383,7 @@ pub mod ffmpeg {
 
         fn copy(&self, path: &Path) -> Result<Box<dyn MediaSource>, String> {
             // by the owner's rule (row 775) the machine's device decodes what a device encoded
-            FfmpegSource::open_hw(&path.to_string_lossy()).map(|s| Box::new(s) as _).map_err(|e| format!("{e:?}"))
+            crate::factory::open_source(&path.to_string_lossy(), None, crate::factory::Purpose::Preview)
         }
 
         fn check_camera(&self, path: &Path, camera: &Path) -> Result<(), Mismatch> {

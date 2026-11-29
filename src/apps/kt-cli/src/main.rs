@@ -140,6 +140,61 @@ fn graph_lines(c: &kt_model::ClipEvent) -> Vec<String> {
 /// It prints TWO things, and a mismatch between them is by itself a diagnosis:
 /// the effective events (after the morpher layers) and the prefetch order — that very
 /// list of `(media, bursts)` by which the cache warms and the source is read.
+/// The range's pictures decoded on this machine's device and on its processor, and those that differ
+/// (device-decode-sources D2: the proof of a file is its first keyframe, this is the rest).
+fn decode_check(project: &Project, from: f64, to: f64) -> i32 {
+    use kt_media::MediaSource;
+    let video = kt_engine::VideoRenderer::new(project);
+    let q = kt_media::Quality { width: project.settings.width.max(2), height: project.settings.height.max(2) };
+    let at = |s: f64| Tick((s * kt_time::TICK_HZ as f64) as i64);
+    let mut keys: std::collections::BTreeMap<u64, std::collections::BTreeSet<Tick>> = Default::default();
+    for (m, pts, _) in video.wanted_frames(kt_time::TickRange::new(at(from), at(to)), q) {
+        keys.entry(m.0).or_default().insert(pts);
+    }
+    let mut differing = 0;
+    for m in &project.media {
+        let Some(keys) = keys.get(&m.id.0) else { continue };
+        if kt_model::is_pseudo_path(&m.path) {
+            continue;
+        }
+        let open = |device: bool| match device {
+            true => kt_media::ffmpeg::FfmpegSource::open_for_device(&m.path, None),
+            false => kt_media::ffmpeg::FfmpegSource::open(&m.path),
+        };
+        let (mut dev, mut cpu) = match (open(true), open(false)) {
+            (Ok(d), Ok(c)) => (d, c),
+            (Err(e), _) | (_, Err(e)) => {
+                println!("{}: {e}", m.path);
+                continue;
+            }
+        };
+        let (mut n, mut wrong) = (0, Vec::new());
+        for k in keys {
+            match (dev.read_video_frame(*k, None), cpu.read_video_frame(*k, None)) {
+                (Ok(a), Ok(b)) => {
+                    n += 1;
+                    if a.rgba != b.rgba {
+                        wrong.push(*k);
+                    }
+                }
+                (Err(_), Err(_)) => {}
+                _ => wrong.push(*k),
+            }
+        }
+        let on = dev.decode_stats();
+        let by = match on.by {
+            Some(Ok(d)) => d,
+            Some(Err(why)) => format!("the processor ({why})"),
+            None => "nothing".into(),
+        };
+        let first = wrong.first().map_or(String::new(), |t| format!(", the first at {:.3} s", t.0 as f64 / kt_time::TICK_HZ as f64));
+        println!("{}: {n} pictures, {} on {by}; differing: {}{first}", m.path, on.device, wrong.len());
+        differing += wrong.len();
+    }
+    println!("decode check: {differing} differing pictures");
+    (differing > 0) as i32
+}
+
 fn probe_range(
     project: &Project,
     project_path: Option<&str>,
@@ -1049,7 +1104,7 @@ fn pause_scan(
     let mut sources: Vec<(kt_model::MediaId, Box<dyn kt_media::MediaSource>)> = Vec::new();
     for m in &project.media {
         let mut db = media_store(path);
-        match kt_media::factory::open_indexed(&m.path, db.as_mut()) {
+        match kt_media::factory::open_source(&m.path, db.as_mut(), kt_media::factory::Purpose::Preview) {
             Ok(s) => sources.push((m.id, s)),
             Err(e) => eprintln!("  skipped: {}: {e}", m.path),
         }
@@ -1173,7 +1228,7 @@ fn preview_run(
     let mut sources: Vec<(kt_model::MediaId, Box<dyn kt_media::MediaSource>)> = Vec::new();
     for m in &project.media {
         let mut db = media_store(path);
-        match kt_media::factory::open_indexed(&m.path, db.as_mut()) {
+        match kt_media::factory::open_source(&m.path, db.as_mut(), kt_media::factory::Purpose::Preview) {
             Ok(s) => sources.push((m.id, s)),
             Err(e) => eprintln!("  skipped: {}: {e}", m.path),
         }
@@ -1429,8 +1484,8 @@ fn open_sources(
         // join doubled the prefix and “lost” the file on a relative call
         let resolved = m.path.clone();
         let mut idx_db = media_store(project_path);
-        match kt_media::ffmpeg::FfmpegSource::open_indexed(&resolved, idx_db.as_mut()) {
-            Ok(src) => fetcher.add_source(m.id, Box::new(src)),
+        match kt_media::factory::open_source(&resolved, idx_db.as_mut(), kt_media::factory::Purpose::Preview) {
+            Ok(src) => fetcher.add_source(m.id, src),
             Err(e) if strict => return Err(format!("{resolved}: {e}")),
             Err(e) => eprintln!("  skipped (not on this machine): {resolved}: {e}"),
         }
@@ -1863,7 +1918,7 @@ fn run(args: &[String]) -> i32 {
         Some("probe") => {
             let (Some(input), Some(from), Some(to)) = (args.get(1), args.get(2), args.get(3))
             else {
-                eprintln!("usage: kt-cli probe <in.kt> <from_s> <to_s> [--time]");
+                eprintln!("usage: kt-cli probe <in.kt> <from_s> <to_s> [--time] [--decode-check]");
                 return 2;
             };
             let (Ok(from), Ok(to)) = (from.parse::<f64>(), to.parse::<f64>()) else {
@@ -1874,6 +1929,9 @@ fn run(args: &[String]) -> i32 {
                 Ok(p) => p,
                 Err(code) => return code,
             };
+            if args.iter().any(|a| a == "--decode-check") {
+                return decode_check(&project, from, to);
+            }
             let timed = args.iter().any(|a| a == "--time");
             // We measure the MATERIAL LENGTHS ourselves (R.63 item 2): in projects prior to this
             // round they are not in the file, and it is precisely by them that probe answers the
@@ -2110,26 +2168,13 @@ fn run(args: &[String]) -> i32 {
                 Err(code) => return code,
             };
             type Sources = Vec<(kt_model::MediaId, Box<dyn kt_media::MediaSource>)>;
-            let open_all = || -> Result<Sources, String> {
+            let open_all = |purpose: kt_media::factory::Purpose| -> Result<Sources, String> {
                 let mut out = Vec::new();
                 for m in &project.media {
-                    let src: Box<dyn kt_media::MediaSource> =
-                        if let Some(pseudo) = kt_media::factory::open_pseudo(&m.path) {
-                            pseudo?
-                        } else {
-                            // the path is already resolved on load (item 316)
-                            let resolved = m.path.clone();
-                            {
-                                let mut idx_db = media_store(input);
-                                Box::new(
-                                    kt_media::ffmpeg::FfmpegSource::open_indexed(
-                                        &resolved,
-                                        idx_db.as_mut(),
-                                    )
-                                    .map_err(|e| format!("{resolved}: {e}"))?,
-                                )
-                            }
-                        };
+                    // the path is already resolved on load (item 316)
+                    let mut idx_db = media_store(input);
+                    let src = kt_media::factory::open_source(&m.path, idx_db.as_mut(), purpose)
+                        .map_err(|e| format!("{}: {e}", m.path))?;
                     out.push((m.id, src));
                 }
                 Ok(out)
@@ -2137,7 +2182,9 @@ fn run(args: &[String]) -> i32 {
             report_silenced(&project);
             let free = kt_gpu::memory::available();
             let (audio_sources, video_sources) = match open_render_sources(free, project.settings.width, project.settings.height, || {
-                (open_all(), open_all())
+                use kt_media::factory::Purpose;
+                // the sound's sources read no picture
+                (open_all(Purpose::Facts), open_all(Purpose::Export))
             }) {
                 (Ok(a), Ok(v)) => (a, v),
                 (Err(e), _) | (_, Err(e)) => {
@@ -2358,6 +2405,8 @@ fn open_render_sources<R>(free: Option<u64>, w: u32, h: u32, open: impl FnOnce()
     let settings = kt_ffmpeg::DecodeSettings {
         decode_threads: kt_gpu::memory::decode_threads(free, w, h),
         rgba_threads: kt_gpu::memory::rgba_threads(free, w, h),
+        device: kt_ffmpeg::decode_device(),
+        claim: true,
     };
     kt_ffmpeg::with_decode_settings(settings, open)
 }
@@ -2374,6 +2423,8 @@ mod export_tests {
         let want = kt_ffmpeg::DecodeSettings {
             decode_threads: kt_gpu::memory::decode_threads(free, 3840, 2160),
             rgba_threads: kt_gpu::memory::rgba_threads(free, 3840, 2160),
+            device: kt_ffmpeg::decode_device(),
+        claim: true,
         };
         assert_ne!(want, before, "the scene: a render's settings equal the defaults");
         let inside = super::open_render_sources(free, 3840, 2160, kt_ffmpeg::opening_settings);

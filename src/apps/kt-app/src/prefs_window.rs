@@ -566,6 +566,14 @@ impl crate::app::KtApp {
                         ui.colored_label(crate::app::HINT_ERROR, tr(k::prefs::FFMPEG_MISSING));
                     }
                 }
+                let mut on = self.start.store.start.decode_on_card;
+                let r = ui.checkbox(&mut on, tr(k::prefs::DECODE_ON_CARD));
+                crate::widgets::field_probe::note("prefs.decode_on_card", r.rect);
+                let r = self.hint(r, tr(k::hint::DECODE_ON_CARD));
+                if r.changed() {
+                    self.start.store.set_decode_on_card(on);
+                    self.decode_choice_changed();
+                }
                 let r = ui.button(tr(k::prefs::FFMPEG_OPEN));
                 crate::widgets::field_probe::note("prefs.ffmpeg", r.rect);
                 let r = self.hint(r, tr(k::prefs::HINT_FFMPEG));

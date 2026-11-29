@@ -1193,6 +1193,49 @@ mod key_tests {
         assert_eq!(material_key_t(0, None, dur, false, -10, step), 0);
     }
 
+    /// Test t3310 (device-decode-sources D9): the thumbnails', the filmstrip's and the posters' sources ask no
+    /// device for the file they read a picture of; nor does a still, whoever opens it.
+    #[test]
+    fn t3310_thumbnails_decode_on_the_processor() {
+        use kt_media::segment::SegmentCodec;
+        if kt_media::ffmpeg::backend_info().is_none() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("kt-t3310-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.mkv");
+        let codec = kt_media::segment::ffmpeg::FfmpegSegments { forced: Some("libx264".into()) };
+        let Ok(mut w) = codec.writer(&path, 64, 36, 25) else { return };
+        (0..3).for_each(|_| w.push(&[90; 64 * 36 * 4]).unwrap());
+        w.finish().unwrap();
+        let by = |mut s: Box<dyn kt_media::MediaSource>| {
+            s.read_video_frame(kt_time::Tick(0), None).unwrap();
+            s.decode_stats().by.unwrap()
+        };
+        let p = path.to_string_lossy();
+        assert_eq!(by(open_source(&p).unwrap()), Err(String::new()), "a thumbnail's source");
+        let mut db = kt_media::index::MediaStore::open(&dir.join("cache")).unwrap();
+        assert_eq!(by(Box::new(kt_media::ffmpeg::FfmpegSource::open_indexed(&p, Some(&mut db)).unwrap())), Err(String::new()));
+        let still = dir.join("a.png");
+        image_file(&still);
+        let s = kt_media::factory::open_source(&still.to_string_lossy(), None, kt_media::factory::Purpose::Preview).unwrap();
+        assert_eq!(by(s), Err(String::new()), "a still");
+        let _ = std::fs::remove_dir_all(&dir);
+        // and this file opens none another way
+        let src = include_str!("thumbs.rs");
+        let src = &src[..src.find("mod tests").unwrap()];
+        assert!(!src.contains(concat!("open_source_", "for(")) && !src.contains(concat!("open_for_", "device(")));
+    }
+
+    /// A small PNG by FFmpeg.
+    fn image_file(path: &std::path::Path) {
+        let ok = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "color=red:size=64x36:duration=1", "-frames:v", "1"])
+            .arg(path)
+            .status();
+        assert!(ok.is_ok_and(|s| s.success()));
+    }
+
     /// file; the key is a multiple of the step and stable within a bucket; scrubbing is monotonic.
     #[test]
     fn t62_thumb_keys_unified_from_file_zero() {

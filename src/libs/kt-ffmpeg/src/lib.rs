@@ -13,6 +13,7 @@ pub mod colour;
 pub mod encoders;
 pub mod format;
 pub mod hw_trial;
+pub mod layout;
 pub mod surface;
 pub mod loader;
 pub mod search;
@@ -47,12 +48,38 @@ pub fn rgba_threads_set() -> u32 {
     RGBA_THREADS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// A render's own decoder settings (gpu-arbiter, row 94): the threads of a video decoder (0 — auto)
-/// and of the RGBA conversion of a span.
+/// A source's decoder settings (gpu-arbiter, row 94): the threads of a video decoder (0 — auto), of the
+/// RGBA conversion of a span, and whether a device may decode (device-decode-sources D11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DecodeSettings {
     pub decode_threads: u32,
     pub rgba_threads: u32,
+    pub device: bool,
+    /// A render's: the surfaces of its decoders are counted apart from the preview's (device-decode-sources D4).
+    pub claim: bool,
+}
+
+/// The person's choice "Decode video on the card" (device-decode-sources D11), for sources opened from now
+/// on. `KT_DECODE_DEVICE=off|on` wins over it ([`decode_device`]).
+pub fn set_decode_device(on: bool) {
+    DECODE_DEVICE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+static DECODE_DEVICE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// What the environment says of it, read once.
+pub fn decode_device_env() -> Option<bool> {
+    static ENV: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    *ENV.get_or_init(|| match std::env::var("KT_DECODE_DEVICE").as_deref() {
+        Ok("off") => Some(false),
+        Ok("on") => Some(true),
+        _ => None,
+    })
+}
+
+/// May a source opened now decode on the card: the environment's word, else the person's.
+pub fn decode_device() -> bool {
+    decode_device_env().unwrap_or_else(|| DECODE_DEVICE.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 thread_local! {
@@ -80,6 +107,8 @@ pub fn opening_settings() -> DecodeSettings {
     SCOPED.with(|c| c.get()).unwrap_or_else(|| DecodeSettings {
         decode_threads: DECODE_THREADS.load(std::sync::atomic::Ordering::Relaxed),
         rgba_threads: RGBA_THREADS.load(std::sync::atomic::Ordering::Relaxed),
+        device: decode_device(),
+        claim: false,
     })
 }
 
@@ -103,7 +132,7 @@ mod settings_tests {
     /// sources, inside its scope only; another thread opening at the same time takes the defaults.
     #[test]
     fn t2262_a_renders_decoder_settings_are_its_own() {
-        let render = DecodeSettings { decode_threads: 3, rgba_threads: 5 };
+        let render = DecodeSettings { decode_threads: 3, rgba_threads: 5, device: true, claim: false };
         let (inside_tx, inside_rx) = std::sync::mpsc::channel();
         let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
         let h = std::thread::spawn(move || {
@@ -119,6 +148,62 @@ mod settings_tests {
         assert_eq!(other, ("auto".to_string(), 1), "another thread's open took the render's settings");
         go_tx.send(()).unwrap();
         assert_eq!(h.join().unwrap(), ("auto".to_string(), 1), "the settings outlived the render's scope");
+    }
+}
+
+#[cfg(test)]
+mod device_tests {
+    use super::*;
+
+    /// Test t3624 (device-decode-sources D6): a picture its decoder marks damaged is not the device's to give, on any
+    /// major.
+    #[test]
+    fn t3624_a_damaged_picture_is_known() {
+        macro_rules! check {
+            ($($m:ident)*) => {$({
+                let mut f: $m::ffi::AVFrame = unsafe { core::mem::zeroed() };
+                assert!(!$m::damaged(&f));
+                f.decode_error_flags = 2;
+                assert!($m::damaged(&f));
+                f.decode_error_flags = 0;
+                f.flags = $m::ffi::AV_FRAME_FLAG_CORRUPT as _;
+                assert!($m::damaged(&f));
+            })*};
+        }
+        check!(v6 v7 v8 v9);
+    }
+
+    /// Test t3627 (device-decode-sources D2): whoever asks of one thing at once shares one answer, another thing is
+    /// asked meanwhile, and a wait that ran out is kept like any other for the moment.
+    #[test]
+    fn t3627_a_verdict_is_asked_once() {
+        let asked = Asked(Default::default());
+        let n = std::sync::atomic::AtomicU32::new(0);
+        let gate = std::sync::Barrier::new(9);
+        std::thread::scope(|s| {
+            for i in 0..8 {
+                let (asked, n, gate) = (&asked, &n, &gate);
+                s.spawn(move || {
+                    gate.wait();
+                    let v = asked.ask(if i < 6 { "a" } else { "b" }, || {
+                        n.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        std::thread::sleep(std::time::Duration::from_millis(20));
+                        hw_trial::Verdict::Refused(format!("{} in 5 s", hw_trial::NO_ANSWER))
+                    });
+                    assert!(matches!(v, hw_trial::Verdict::Refused(_)));
+                });
+            }
+            gate.wait();
+        });
+        assert_eq!(n.load(std::sync::atomic::Ordering::Relaxed), 2, "one of each");
+        // a minute later it is asked again
+        let old = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(61));
+        let Some(old) = old else { return };
+        let slot = asked.0.lock().unwrap()["a"].clone();
+        slot.lock().unwrap().as_mut().unwrap().1 = old;
+        assert_eq!(asked.ask("a", || hw_trial::Verdict::Passed(String::new())), hw_trial::Verdict::Passed(String::new()));
+        slot.lock().unwrap().as_mut().unwrap().1 = old;
+        assert_eq!(asked.ask("a", || unreachable!("an answer stands")), hw_trial::Verdict::Passed(String::new()));
     }
 }
 
@@ -267,6 +352,8 @@ pub struct RgbaFrame {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+    /// A device decoded it: its way to memory, ns. `None` — the processor did.
+    pub from_device: Option<u64>,
 }
 
 /// Decoder implementation shared by all versions (included into each
@@ -293,6 +380,7 @@ macro_rules! version_module {
             pub static HW: std::sync::OnceLock<Result<HwApi, String>> = std::sync::OnceLock::new();
             /// The table that hands surfaces out (export-into-surface D2), the same way.
             pub static MAP: std::sync::OnceLock<Result<MapApi, String>> = std::sync::OnceLock::new();
+            pub static NAMES: std::sync::OnceLock<Option<NameApi>> = std::sync::OnceLock::new();
             include!("source_impl.rs");
             include!("muxer_impl.rs");
             include!("surface_impl.rs");
@@ -403,24 +491,28 @@ pub fn rescan_with(env: &dyn search::Env) -> Result<BackendInfo, String> {
                     let api = v9::Api::load(libs).map_err(|e| e.to_string())?;
                     let _ = v9::HW.set(v9::HwApi::load(libs));
                     let _ = v9::MAP.set(v9::MapApi::load(libs));
+                    let _ = v9::NAMES.set(v9::NameApi::load_with(|n| libs.avcodec.sym(&format!("{n}\0")).ok()).ok());
                     Backend::V9(Box::leak(Box::new(api)))
                 }
                 8 => {
                     let api = v8::Api::load(libs).map_err(|e| e.to_string())?;
                     let _ = v8::HW.set(v8::HwApi::load(libs));
                     let _ = v8::MAP.set(v8::MapApi::load(libs));
+                    let _ = v8::NAMES.set(v8::NameApi::load_with(|n| libs.avcodec.sym(&format!("{n}\0")).ok()).ok());
                     Backend::V8(Box::leak(Box::new(api)))
                 }
                 7 => {
                     let api = v7::Api::load(libs).map_err(|e| e.to_string())?;
                     let _ = v7::HW.set(v7::HwApi::load(libs));
                     let _ = v7::MAP.set(v7::MapApi::load(libs));
+                    let _ = v7::NAMES.set(v7::NameApi::load_with(|n| libs.avcodec.sym(&format!("{n}\0")).ok()).ok());
                     Backend::V7(Box::leak(Box::new(api)))
                 }
                 6 => {
                     let api = v6::Api::load(libs).map_err(|e| e.to_string())?;
                     let _ = v6::HW.set(v6::HwApi::load(libs));
                     let _ = v6::MAP.set(v6::MapApi::load(libs));
+                    let _ = v6::NAMES.set(v6::NameApi::load_with(|n| libs.avcodec.sym(&format!("{n}\0")).ok()).ok());
                     Backend::V6(Box::leak(Box::new(api)))
                 }
                 // ffmpeg-9 (design D2): never bind one major's struct layouts to another
@@ -568,23 +660,185 @@ pub enum VideoDecode {
     Software(String),
 }
 
+/// What the throwaway process said of a thing, once per process: whoever asks meanwhile waits for the one that
+/// does. A wait that ran out says as much of the machine's load as of the driver, so it stands for a minute.
+struct Asked(std::sync::Mutex<std::collections::HashMap<String, Slot>>);
+
+type Slot = std::sync::Arc<std::sync::Mutex<Option<(hw_trial::Verdict, std::time::Instant)>>>;
+
+impl Asked {
+    fn ask(&self, key: &str, ask: impl FnOnce() -> hw_trial::Verdict) -> hw_trial::Verdict {
+        let slot = self.0.lock().unwrap().entry(key.to_string()).or_default().clone();
+        let mut slot = slot.lock().unwrap();
+        let hung = |v: &hw_trial::Verdict| matches!(v, hw_trial::Verdict::Refused(w) if w.starts_with(hw_trial::NO_ANSWER));
+        match &*slot {
+            Some((v, at)) if !hung(v) || at.elapsed().as_secs() < 60 => v.clone(),
+            _ => {
+                let v = ask();
+                *slot = Some((v.clone(), std::time::Instant::now()));
+                v
+            }
+        }
+    }
+}
+
 /// A render node's verdict for DECODING, asked once per process (hw-segment-decode D2): a segment
 /// reader opens per read, and a throwaway process per open would cost more than the decode it
 /// spares. The trial opens the device as the export's does; a driver that opens and then faults in
-/// the decode itself is not caught by it (its verdict is the device's).
+/// the decode itself is caught by [`decode_flavour`]'s.
 pub(crate) fn decode_device_verdict(node: &str) -> Result<(), String> {
-    type Seen = std::sync::Mutex<std::collections::HashMap<String, Result<(), String>>>;
-    static SEEN: std::sync::OnceLock<Seen> = std::sync::OnceLock::new();
-    let seen = SEEN.get_or_init(Default::default);
-    if let Some(v) = seen.lock().unwrap().get(node) {
-        return v.clone();
-    }
-    let v = match hw_trial::ask_device(node) {
+    static SEEN: std::sync::LazyLock<Asked> = std::sync::LazyLock::new(|| Asked(Default::default()));
+    match SEEN.ask(node, || hw_trial::ask_device(node)) {
         hw_trial::Verdict::Passed(_) | hw_trial::Verdict::NotHosted => Ok(()),
         hw_trial::Verdict::Refused(why) => Err(why),
-    };
-    seen.lock().unwrap().insert(node.to_string(), v.clone());
-    v
+    }
+}
+
+/// May this process decode a flavour of video on the device: the throwaway process proved a file of it first, and
+/// lived (device-decode-sources D2). Where there is no such process (Windows), a mark lies on the disk while the
+/// first proof of the flavour runs, and its end removes it ([`set_decode_mark`]).
+pub(crate) fn decode_flavour(key: &str, node: Option<&str>, path: &str, stream: i32) -> Result<Option<DecodeMark>, String> {
+    static SEEN: std::sync::LazyLock<Asked> = std::sync::LazyLock::new(|| Asked(Default::default()));
+    let mut first = false;
+    let said = SEEN.ask(key, || {
+        first = true;
+        node.map_or(hw_trial::Verdict::NotHosted, |n| hw_trial::ask_decode(n, path, stream))
+    });
+    match said {
+        hw_trial::Verdict::Passed(_) => Ok(None),
+        hw_trial::Verdict::NotHosted => Ok(first.then(|| DecodeMark::leave(key)).flatten()),
+        hw_trial::Verdict::Refused(why) => Err(why),
+    }
+}
+
+static DECODE_MARK: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+
+/// Where the marks "a flavour is being tried on the device" lie; with no folder set, none is left.
+pub fn set_decode_mark(dir: Option<std::path::PathBuf>) {
+    *DECODE_MARK.lock().unwrap() = dir;
+}
+
+/// What runs that ended in the middle of a first proof were trying, once: their marks go. One whose process
+/// still lives holds it locked.
+pub fn take_decode_marks(dir: &std::path::Path) -> Vec<String> {
+    let mut said = Vec::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let Ok(mut f) = std::fs::File::options().read(true).write(true).open(e.path()) else { continue };
+        if f.try_lock().is_err() {
+            continue;
+        }
+        let mut text = String::new();
+        let _ = std::io::Read::read_to_string(&mut f, &mut text);
+        drop(f);
+        let _ = std::fs::remove_file(e.path());
+        said.push(text);
+    }
+    said
+}
+
+/// A mark while it lies there, locked by this process.
+pub(crate) struct DecodeMark(std::path::PathBuf, Option<std::fs::File>);
+
+impl DecodeMark {
+    fn leave(key: &str) -> Option<DecodeMark> {
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let dir = DECODE_MARK.lock().unwrap().clone()?;
+        std::fs::create_dir_all(&dir).ok()?;
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = dir.join(format!("{}-{n}", std::process::id()));
+        let mut f = std::fs::File::create(&path).ok()?;
+        f.try_lock().ok()?;
+        std::io::Write::write_all(&mut f, key.as_bytes()).ok()?;
+        Some(DecodeMark(path, Some(f)))
+    }
+}
+
+impl Drop for DecodeMark {
+    fn drop(&mut self) {
+        // Windows removes no open file
+        drop(self.1.take());
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+pub(crate) fn prove_file(path: &str, stream: i32) -> Result<String, String> {
+    match init() {
+        Ok((Backend::V6(api), _)) => v6::prove_file(api, path, stream),
+        Ok((Backend::V7(api), _)) => v7::prove_file(api, path, stream),
+        Ok((Backend::V8(api), _)) => v8::prove_file(api, path, stream),
+        Ok((Backend::V9(api), _)) => v9::prove_file(api, path, stream),
+        Err(why) => Err(why),
+    }
+}
+
+/// A file proven on a device: its first keyframe came out of it as out of the processor (device-decode-sources
+/// D2), in this layout; and what a decoder's surfaces take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Proof {
+    pub layout: layout::Layout,
+    pub pool: u64,
+}
+
+/// What a device says of a file: proven, or why its pictures are the processor's.
+pub type Verdict = Result<Proof, String>;
+
+type Proofs = std::sync::Mutex<std::collections::HashMap<(u64, String), Verdict>>;
+static PROOFS: std::sync::LazyLock<Proofs> = std::sync::LazyLock::new(Default::default);
+
+/// The verdict of this process for a file (by its identity) on a device.
+pub(crate) fn proof_of(file_key: u64, device: &str) -> Option<Verdict> {
+    PROOFS.lock().unwrap().get(&(file_key, device.to_string())).cloned()
+}
+
+/// Keep a file's verdict for the process (D2): told after the caller saw that the file under the path is
+/// still the one it opened. A fault is never overwritten by a proof.
+pub fn remember_proof(file_key: u64, device: &str, verdict: Verdict) {
+    // a file with no identity is proven each time
+    if file_key == 0 {
+        return;
+    }
+    let mut p = PROOFS.lock().unwrap();
+    let slot = p.entry((file_key, device.to_string()));
+    match verdict {
+        Err(_) => drop(slot.insert_entry(verdict)),
+        Ok(_) => drop(slot.or_insert(verdict)),
+    }
+}
+
+/// The bytes of the device decoders' surfaces now held, under the bound (D4): the preview's, and the renders',
+/// which no preview keeps from the device.
+static DECODER_SURFACES: std::sync::Mutex<[u64; 2]> = std::sync::Mutex::new([0; 2]);
+
+/// A device decoder's surfaces in the memory ledger.
+pub(crate) struct Surfaces {
+    bytes: u64,
+    claim: bool,
+    _account: kt_time::mem::Account,
+}
+
+impl Surfaces {
+    /// Room for `bytes` more, or what was lacking: then the decoders that rest are asked to give theirs back.
+    pub(crate) fn reserve(bytes: u64, claim: bool) -> Result<Surfaces, String> {
+        let bound = kt_time::mem::surfaces_bound();
+        {
+            let held = &mut DECODER_SURFACES.lock().unwrap()[claim as usize];
+            if *held + bytes <= bound {
+                *held += bytes;
+                let account = kt_time::mem::open(kt_time::mem::Tenant::Surfaces, 0);
+                account.set(bytes);
+                return Ok(Surfaces { bytes, claim, _account: account });
+            }
+            let mb = |b: u64| b.div_ceil(1 << 20);
+            Err(format!("no room for its surfaces ({} MB of {})", mb(bytes), mb(bound.saturating_sub(*held))))
+        }
+        .inspect_err(|_: &String| if !claim { kt_time::mem::want_surfaces() })
+    }
+}
+
+impl Drop for Surfaces {
+    fn drop(&mut self) {
+        DECODER_SURFACES.lock().unwrap()[self.claim as usize] -= self.bytes;
+    }
 }
 
 /// The VAAPI devices to try, in order (hw-encode-context D3): `KINETREN_VAAPI_DEVICE` alone when
@@ -1117,15 +1371,91 @@ impl Source {
         }
     }
 
-    /// Open for decoding on the platform's device where it has one (hw-segment-decode): VAAPI on
-    /// Linux, D3D11VA on Windows; the processor only where none opens.
-    pub fn open_hw(path: &str, prebuilt: Option<PrebuiltIndex>) -> Result<Source, FfError> {
+    /// Open for decoding on the platform's device (VAAPI on Linux, D3D11VA on Windows) where one opens, the
+    /// file is proven on it and its surfaces have room; the processor otherwise, and `video_decode` says why
+    /// (device-decode-sources). `file_key` — the file's identity, under which its verdict stands; a verdict
+    /// made by this open is the caller's to keep ([`Source::take_proof`], [`remember_proof`]).
+    pub fn open_hw(path: &str, prebuilt: Option<PrebuiltIndex>, file_key: u64) -> Result<Source, FfError> {
         let (backend, _) = init().map_err(FfError::NotFound)?;
         match backend {
-            Backend::V6(api) => v6::Source::open_hw(api, path, prebuilt).map(Source::V6),
-            Backend::V7(api) => v7::Source::open_hw(api, path, prebuilt).map(Source::V7),
-            Backend::V8(api) => v8::Source::open_hw(api, path, prebuilt).map(Source::V8),
-            Backend::V9(api) => v9::Source::open_hw(api, path, prebuilt).map(Source::V9),
+            Backend::V6(api) => v6::Source::open_hw(api, path, prebuilt, file_key).map(Source::V6),
+            Backend::V7(api) => v7::Source::open_hw(api, path, prebuilt, file_key).map(Source::V7),
+            Backend::V8(api) => v8::Source::open_hw(api, path, prebuilt, file_key).map(Source::V8),
+            Backend::V9(api) => v9::Source::open_hw(api, path, prebuilt, file_key).map(Source::V9),
+        }
+    }
+
+    /// Give a device's surfaces back: the source rests, and another found no room (device-decode-sources D4).
+    pub fn rest(&mut self) {
+        match self {
+            Source::V6(s) => s.rest(),
+            Source::V7(s) => s.rest(),
+            Source::V8(s) => s.rest(),
+            Source::V9(s) => s.rest(),
+        }
+    }
+
+    /// The coding of its video: the codec, the size and the parameter sets, as one number. Files of one encoder at
+    /// one size share it. `None` — it carries no parameter sets.
+    pub fn coding(&self) -> Option<u64> {
+        match self {
+            Source::V6(s) => s.coding(),
+            Source::V7(s) => s.coding(),
+            Source::V8(s) => s.coding(),
+            Source::V9(s) => s.coding(),
+        }
+    }
+
+    /// [`Source::open_hw`] of a source opened for the processor, before its first picture is read: its file is
+    /// asked of the device only when it is (device-decode-sources D2).
+    /// Its proof stands under `proof_key` — the file's, or what it shares with files of one coding — a fault under the
+    /// file's.
+    pub fn use_device(&mut self, path: &str, file_key: u64, proof_key: u64) -> Result<(), FfError> {
+        match self {
+            Source::V6(s) => s.use_device(path, file_key, proof_key),
+            Source::V7(s) => s.use_device(path, file_key, proof_key),
+            Source::V8(s) => s.use_device(path, file_key, proof_key),
+            Source::V9(s) => s.use_device(path, file_key, proof_key),
+        }
+    }
+
+    /// The `threads` its decoder was opened with (tests).
+    pub fn threads(&self) -> String {
+        match self {
+            Source::V6(s) => s.threads(),
+            Source::V7(s) => s.threads(),
+            Source::V8(s) => s.threads(),
+            Source::V9(s) => s.threads(),
+        }
+    }
+
+    /// The bytes of its decoder's surfaces on the device (0 — it decodes on the processor).
+    pub fn surface_bytes(&self) -> u64 {
+        match self {
+            Source::V6(s) => s.surface_bytes(),
+            Source::V7(s) => s.surface_bytes(),
+            Source::V8(s) => s.surface_bytes(),
+            Source::V9(s) => s.surface_bytes(),
+        }
+    }
+
+    /// The verdict this open made of the file, with the device it is of; `None` — it stood, or none was asked.
+    pub fn take_proof(&mut self) -> Option<(String, Verdict)> {
+        match self {
+            Source::V6(s) => s.take_proof(),
+            Source::V7(s) => s.take_proof(),
+            Source::V8(s) => s.take_proof(),
+            Source::V9(s) => s.take_proof(),
+        }
+    }
+
+    /// The pictures the device gave, and the time their way to memory took, ns.
+    pub fn device_pictures(&self) -> (u64, u64) {
+        match self {
+            Source::V6(s) => s.device_pictures(),
+            Source::V7(s) => s.device_pictures(),
+            Source::V8(s) => s.device_pictures(),
+            Source::V9(s) => s.device_pictures(),
         }
     }
 

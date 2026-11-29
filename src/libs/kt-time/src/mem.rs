@@ -146,6 +146,12 @@ pub fn growth_budget(available: Option<u64>, held: u64, claims: u32) -> u64 {
     }
 }
 
+/// What device decoders' surfaces may take in all, with `available` bytes free when one opens
+/// (device-decode-sources D4): a fixed kind, so a render's claim does not take it away.
+pub fn surfaces_bound_of(available: Option<u64>) -> u64 {
+    available.map_or(256 << 20, |a| (a / 4).min(1 << 30))
+}
+
 /// The grants of the growing kinds (in [`GROWING`]'s order) for their wants within `budget`.
 pub fn grants<const N: usize>(wants: [u64; N], budget: u64) -> [u64; N] {
     let mut left = budget;
@@ -427,6 +433,51 @@ pub fn ledger() -> &'static Ledger {
 /// Open an account in the process's ledger.
 pub fn open(t: Tenant, base: u64) -> Account {
     ledger().open(t, base)
+}
+
+static SURFACES_BOUND: AtomicU64 = AtomicU64::new(u64::MAX);
+
+/// Tests: the bound of the decoders' surfaces whatever memory there is; `None` — the rule again.
+pub fn set_surfaces_bound_for_tests(bound: Option<u64>) {
+    SURFACES_BOUND.store(bound.unwrap_or(u64::MAX), Ordering::Relaxed);
+}
+
+/// [`surfaces_bound_of`] the memory available now.
+pub fn surfaces_bound() -> u64 {
+    match SURFACES_BOUND.load(Ordering::Relaxed) {
+        u64::MAX => surfaces_bound_of(ledger().available()),
+        b => b,
+    }
+}
+
+type Waker = std::sync::Weak<dyn Fn() + Send + Sync>;
+static SURFACES_WANTED: AtomicU64 = AtomicU64::new(0);
+static SURFACES_WAKERS: Mutex<Vec<Waker>> = Mutex::new(Vec::new());
+
+/// A device decoder found no room for its surfaces: who rests with some is woken to give them back
+/// (device-decode-sources D4).
+pub fn want_surfaces() {
+    SURFACES_WANTED.fetch_add(1, Ordering::AcqRel);
+    let wakers: Vec<_> = {
+        let mut w = SURFACES_WAKERS.lock().unwrap_or_else(|p| p.into_inner());
+        w.retain(|w| w.strong_count() > 0);
+        w.iter().filter_map(|w| w.upgrade()).collect()
+    };
+    for w in wakers {
+        w();
+    }
+}
+
+/// How many times surfaces were wanted.
+pub fn surfaces_wanted() -> u64 {
+    SURFACES_WANTED.load(Ordering::Acquire)
+}
+
+/// Call `wake` when surfaces are wanted, while it lives.
+pub fn on_surfaces_wanted(wake: &std::sync::Arc<dyn Fn() + Send + Sync>) {
+    let mut w = SURFACES_WAKERS.lock().unwrap_or_else(|p| p.into_inner());
+    w.retain(|w| w.strong_count() > 0);
+    w.push(std::sync::Arc::downgrade(wake));
 }
 
 /// The process's probe of the memory available (the host injects `kt_gpu::memory::available`).

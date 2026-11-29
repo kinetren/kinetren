@@ -179,10 +179,15 @@ macro_rules! ffmpeg_hw_api {
             av_hwframe_map: unsafe extern "C" fn(*mut ffi::AVFrame, *const ffi::AVFrame, c_int) -> c_int,
             av_buffer_get_ref_count: unsafe extern "C" fn(*const ffi::AVBufferRef) -> c_int,
         }
+        // FFmpeg's own AV1 decoder, the one a device decodes through: libdav1d comes before it by id
+        // (device-decode-sources D2). Of libavcodec
+        $crate::declare_optional_api! { NameApi;
+            avcodec_find_decoder_by_name: unsafe extern "C" fn(*const c_char) -> *const ffi::AVCodec,
+        }
     };
 }
 
-/// Declares an optional table and its loaders; every function lives in libavutil.
+/// Declares an optional table and its loaders; `load` finds every function in libavutil.
 #[macro_export]
 macro_rules! declare_optional_api {
     ($api:ident; $( $name:ident : $ty:ty ),* $(,)?) => {
