@@ -14,7 +14,7 @@ round: null
 point: null
 tests: []
 depends_on: [F-AUD-002, F-AUD-004]
-checked: 2026-11-20
+checked: 2026-11-29
 ---
 
 # F-AUD-007 — Auto-ducking by the role of a clip — music under speech, titles over the background
@@ -33,12 +33,14 @@ program ducks one under the other wherever they meet.
 | Editor | Version | What it is called | How it works |
 |---|---|---|---|
 | VEGAS Pro | 2026 | no role-based ducking; a sidechain on Track Compressor in some builds | ducking is done with a compressor keyed by a bus or by hand envelopes [NOT VERIFIED live] |
-| Adobe Premiere | 26 | Essential Sound: clip types Dialogue, Music, SFX, Ambience; Music → Ducking → "Duck against" | a clip is TAGGED with a type; on a Music clip "Ducking" picks which types it ducks against (dialogue, SFX, ambience, unassigned), with Sensitivity, Reduce By (dB), Fades; "Generate Keyframes" writes volume keys onto the music clip (they are replaced on the next generate) [NOT VERIFIED against the primary source] |
-| DaVinci Resolve | 21 | Fairlight Track FX "Ducker"; clip/track roles via Fairlight "dialogue" tagging | a live ducker on the target track fed by one or more source tracks; amount, attack, hold, release [NOT VERIFIED live] |
-| Final Cut Pro | 12 | Roles (Dialogue, Music, Effects) + Audio Enhancement "Ducking" in older versions, third-party plugins today | roles are metadata on every clip; ducking by role is a plugin's job [NOT VERIFIED live] |
+| Adobe Premiere | 26 | Essential Sound: clip types Dialogue, Music, SFX, Ambience; Music → Ducking → "Duck against" | a clip is TAGGED with a type (an option auto-tags clips as they are added, src 3); Adobe's own steps: assign the audio type, pick what to duck against, Sensitivity, Duck Amount, Fades, Generate Keyframes (src 1); users report that a clip takes one tag only and that keyframes are not made on a soloed track (src 2); on a Music clip "Ducking" picks which types it ducks against (dialogue, SFX, ambience, unassigned), with Sensitivity, Reduce By (dB), Fades; "Generate Keyframes" writes volume keys onto the music clip (they are replaced on the next generate) [NOT VERIFIED against the primary source] |
+| DaVinci Resolve | 21 | Fairlight Track FX "Ducker"; a sidechain on a bus | a live Ducker on the music track with the dialogue TRACK as its source, duck level, recovery, lookahead and rise time; for many tracks the dialogue goes to a bus that keys the music bus (src 4, third-party guides; the Blackmagic manual not opened) — by place, not by tag |
+| Final Cut Pro | 12.3 | Roles and subroles, custom roles, audio lanes | a role is metadata on every clip, assigned on import from the clip's metadata and changed in the inspector or the timeline index; custom roles with a name; showing audio lanes groups the timeline by role (src 5). No ducking found in Apple's guide (src 5) |
 | After Effects | 26 | none | — |
 
 ## The trick behind it
+
+**0. A role is a mark a person puts on a THING, not a property of a KIND** (the owner, 2026-11-29: tying it to Text events is "прямое сужение функций программы"). FCP's custom roles are the widest form: any clip, any name.
 
 **1. The role is the address, not the signal.** Premiere and FCP do not ask the person which TRACK is the speech:
 the clip carries its type, and the music says "duck against Dialogue". Moving a line to another track, adding a
@@ -84,7 +86,9 @@ On 2026-10-30 (question 10): "п.1. по типу клипа" and "очень в
 (`kkt-26.11.20b.txt` line 16): "наверное имеется ввиду несколько дорожек а не две. ну и да ручные правки тоже полезны. а
 вообще мне кажется там в моем тексте понятно было что написано а ты подрезал суть".
 
-NO QUOTES: no web access in this spec session (2026-11-20). The search would be the Adobe community threads on
+2026-11-29 (search results, not every page opened): see Sources 1–5.
+
+Earlier: no web access in that spec session (2026-11-20). The search would be the Adobe community threads on
 Essential Sound "Generate Keyframes" (some are quoted in F-AUD-002), r/premiere and r/davinciresolve for "auto
 ducking" and "ducker"; the editor rows are [NOT VERIFIED] for the same reason.
 
@@ -131,7 +135,7 @@ ducking" and "ducker"; the editor rows are [NOT VERIFIED] for the same reason.
 
 Take it as the owner's sections, by the industry's word "Auto-ducking": during CONTENT the background ducks under the
 content's sound (keyed by several tracks or by roles); during a TITLE the background is either raised or muted while
-the title's own sound plays — the title sections are known from the edit (title events), not guessed from loudness.
+the title's own sound plays — the sections are what the person MARKED with a role — on anything, never by an event's kind (2026-11-29) — and marking is one gesture.
 The automatic gain is drawn on the background, and the person's own level keys add on top of it (hand edits kept
 across re-edits).
 
@@ -140,3 +144,8 @@ across re-edits).
 - `docs/ktprompts/v26.10.txt` lines 84–88 (N3); registry `v26.10-index.md` N3; `docs/user-feedback.md`
   question 10 of 2026-10-30.
 - F-AUD-002 `audio/processing/compressor-and-limiter.md` (Premiere's ducking snapshot, Resolve's Ducker).
+- (src 1) Adobe, "Automatic audio ducking" tutorial: https://www.adobe.com/learn/premiere-pro/web/automatic-audio-ducking (search result, 2026-11-29)
+- (src 2) Adobe community, "Feature request: add ducking for any tag or a track": https://community.adobe.com/feature-requests-730/feature-request-add-ducking-for-any-tag-or-a-track-1328346 ; "Essential Sound ducking won't generate keyframes when target clip is soloed": https://community.adobe.com/bug-reports-728/essential-sound-ducking-won-t-generate-keyframes-when-target-clip-is-soloed-1331816
+- (src 3) Indiana University training, "Adjust audio using Essential Sound": https://ittrainingcontent.iu.edu/training/proba/files/pc/adjust-audio-using-essential-sound.c.html
+- (src 4) Blackmagic, Fairlight overview: https://blackmagicdesign.com/fairlight ; Larry Jordan, "Automatically duck background music under dialog in DaVinci Resolve": https://larryjordan.com/articles/automatically-duck-background-music-under-dialog-in-davinci-resolve/ ; Boris FX blog: https://borisfx.com/blog/davinci-resolve-audio-ducking-tutorial-in-5-steps/
+- (src 5) Final Cut Pro User Guide (12.3), roles and audio lanes: https://support.apple.com/guide/final-cut-pro/verb71cbb80/mac ; "Create custom roles": https://support.apple.com/kb/PH12651

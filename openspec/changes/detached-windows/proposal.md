@@ -49,6 +49,8 @@ inside the main window.
 camera, track, program loudness, search, notices, diagnostics, guide, composition parameters, preferences, keys, FFmpeg), 12 dialogs (project settings, render settings, welcome, names, confirmations),
 2 progress windows (render, analysis).
 
+**Q66 (Q1) — ANSWERED 2026-11-29** (`kkt-26.11.29.txt` line 8, row E5), whole: "Инструменты и ход (рек.)" — option (a). The text as it was asked:
+
 **Q66 (Q1). Which windows may stand outside?** "окна fx и прочие окна" can be read as "effects and the other editing windows" or as "all of them".
 - (a) **The 14 tools, project settings and the render's progress; the questions stay inside** (*recommended*): you move effects, morpher, transitions, camera, the track, diagnostics and the running render to
   the second monitor. A question ("save?", a name) appears over the main window, as now.
