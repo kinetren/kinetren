@@ -188,6 +188,16 @@ measurement table.
 | Clipboard, presets, OTIO export | Their own forms | Unchanged; OTIO writes every chain in full (t3928) |
 | kt-cli `load_project_file` | Whole | Whole (no view phase), one pass |
 
+## D8b. A save costs what changed
+
+This idea was taken from spec-features' version of D4 (caab5f12: "unchanged chunks copied, changed ones written anew").
+
+- **The memo.** Every event, chain and reel is a `shared-events` cell with a fingerprint (`fp()`). The writer keeps a memo
+  from `fp` to the record's line bytes (and its curve chunks), bounded by the project.
+- **The save.** It formats only the cells whose fingerprint is not in the memo, then concatenates the lines in sorted order.
+  An autosave after one edit formats one line, and the rest is a copy of bytes.
+- **No index needed.** The memo is keyed by what determines the text (CLAUDE.md's cache rule), and it lives only in memory.
+
 ## D9. Idle
 
 Nothing at rest. The background read is finite and ends with the file. The chain table is computed only while a file is
@@ -195,8 +205,10 @@ written (on the save lane), and expanded only while one is read.
 
 ## Rejected
 
-- **A table of byte offsets (revision 1's index at the end).** A hand edit or a merge makes it lie. Sorted lines give the same
-  search with nothing to trust.
+- **A table of byte offsets (revision 1's index at the end, and spec-features' hashed chunk index of caab5f12).** A hand edit or
+  a merge makes it lie, and the hashes only detect that. Sorted lines give the same search with nothing to trust or re-index.
+- **Edits outside the loaded chunks running during the stream (caab5f12).** A ripple's footprint is known only on the whole.
+  Waiting at most the whole's 10 s is simpler, and it is the honest rule. Replay is the next step (D4).
 - **A lazy model (event bodies loaded on demand).** The engine's first build, links, morpher layers, validation and the undo
   baseline all walk every event today (the inventory in D8). The whole is cheap enough once it is off the UI thread. Recorded
   for a measured need above 1 M.
