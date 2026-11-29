@@ -17683,7 +17683,8 @@ fn t789_formula_help_in_the_block_and_tab_completion() {
     assert!(shown.iter().any(|s| s == "clamp("), "Tab did not complete the name: {shown:?}");
     let layers: Vec<egui::LayerId> = h.ctx.memory(|m| m.layer_ids().collect());
     assert!(
-        layers.iter().all(|l| l.order <= egui::Order::Middle || l.order == egui::Order::Debug),
+        // the status line's own area stands there by design (toolbar-more-menu D2): it paints only the hint
+        layers.iter().all(|l| l.order <= egui::Order::Middle || l.order == egui::Order::Debug || l.id == egui::Id::new("status-hint")),
         "a layer appeared over the interface: {layers:?}"
     );
     // unknown name — an error with the nearest ones
@@ -22609,4 +22610,39 @@ fn t3107_render_loudness_values_stand_against_their_norms() {
     }
     assert!(h.query_by_label("L -24.0 · R silent LUFS").is_some(), "the channels row");
     assert!(crate::widgets::field_probe::rect_of("render.loud.bad").is_some(), "a bad value is marked as one");
+}
+
+/// t3279 (kkt-26.11.29 F11; capability `ui-timeline`): the folded toolbar's "⋯" menu. The owner: the hints of the
+/// lower right corner lay over the unfolded part, its corners were round, in a very narrow window it did not fit,
+/// and the dots were framed. In a window 560 points wide the menu opens UP over the row, lies wholly inside the
+/// window, and the status line's hint (here a live one, over a
+/// button of the menu) is painted under it.
+#[test]
+fn t3279_the_toolbars_more_menu_opens_over_the_row_and_fits() {
+    crate::i18n::set_lang(crate::i18n::Lang::Ru);
+    let mut app = KtApp::new_empty(None);
+    app.recovery_on_drop = false;
+    let mut h = Harness::builder().with_size(egui::vec2(560.0, 700.0)).build_ui_state(|ui, app: &mut KtApp| app.draw_all(ui), app);
+    crate::icons::install_fonts(&h.ctx);
+    for _ in 0..4 {
+        h.step();
+    }
+    let dots = crate::widgets::field_probe::rect_of("tb.more").expect("a narrow window folds the row into “⋯”");
+    h.drag_at(dots.center());
+    h.drop_at(dots.center());
+    h.step();
+    h.step();
+    let menu = crate::widgets::field_probe::rect_of("tb.more.menu").expect("the menu opened");
+    let room = h.ctx.content_rect();
+    assert!(room.contains_rect(menu), "the menu {menu:?} runs past the window {room:?}");
+    assert!(menu.bottom() <= dots.top() + 0.5, "the menu {menu:?} opened down over the row and the status line, not up");
+    // a button of the menu, hovered: the status line shows its hint
+    h.hover_at(menu.center());
+    h.step();
+    h.step();
+    let order: Vec<egui::LayerId> = h.ctx.memory(|m| m.layer_ids().collect());
+    let hint = order.iter().position(|l| l.id == egui::Id::new("status-hint")).expect("the status line's layer is an area");
+    let over = h.ctx.layer_id_at(menu.center()).expect("a layer at the menu");
+    let at = order.iter().position(|l| *l == over).expect("the menu's layer");
+    assert!(at > hint, "the status line's hint is painted over the menu");
 }
