@@ -571,3 +571,54 @@ fn t3223_pairs_mirror_presence_not_wires() {
     });
     assert!(m.apply(Command::SetMorpher(ev)).is_err(), "a Matte on the sound was accepted");
 }
+
+/// t3742 (review of found-defects 49): a device's two halves hold one set of rows, those this build does not
+/// read among them. The picture's choice of a newer build is set by hand: the sound's file text has the
+/// value set, not the old choice; a half the model makes has the newer rows; a leading half's newer choice
+/// is not written over the partner as the default alone. A layer of an older file that gets its missing half
+/// takes them too. The project names the effect that carries such a setting.
+#[test]
+fn t3742_a_devices_halves_keep_one_set_of_rows() {
+    kt_plugins_builtin::install();
+    let newer = |id: &str| -> FxInstance {
+        let mut f = serde_json::to_value(FxInstance::plugin(id).unwrap()).unwrap();
+        f["speed"] = "xlp".into();
+        f["head_gap_nm"] = 250.into();
+        serde_json::from_value(f).unwrap()
+    };
+    let text = |f: &FxInstance| serde_json::to_string(f).unwrap();
+    let fx_at = |id: &str, clip: u64| ((kt_plugin_api::Family::Fx, id.to_string()), PluginPlace::Event(ClipId(clip)));
+    let of = |m: &TimelineModel, id: u64, tag: &str| get(m, id).fx.into_iter().find(|f| f.tag() == tag).unwrap();
+
+    // a half is made: it has the rows
+    let mut m = TimelineModel::new(project());
+    m.apply(Command::SetFx { id: ClipId(10), fx: vec![newer("vhs_tape")] }).unwrap();
+    let sound = text(&of(&m, 11, "vhs_tape_sound"));
+    assert!(sound.contains("xlp") && sound.contains("head_gap_nm"), "the half made lacks the newer rows: {sound}");
+    assert_eq!(m.project().newer_settings(), [fx_at("vhs_tape", 10), fx_at("vhs_tape_sound", 11)]);
+
+    // the choice is set on the picture: both halves' files say so, the other newer row stays on both
+    let mut v = of(&m, 10, "vhs_tape");
+    assert!(v.set_param("speed", 1.0));
+    m.apply(Command::SetFx { id: ClipId(10), fx: vec![v] }).unwrap();
+    for (id, tag) in [(10, "vhs_tape"), (11, "vhs_tape_sound")] {
+        let t = text(&of(&m, id, tag));
+        let back: FxInstance = serde_json::from_str(&t).unwrap();
+        assert!(t.contains(r#""speed":"lp""#) && !t.contains("xlp") && t.contains("head_gap_nm"), "{tag}: {t}");
+        assert_eq!(back.get_param("speed"), Some(1.0), "{tag} after a reload");
+    }
+
+    // the leading half holds the newer choice, the partner a value of this build's: the choice is one again
+    let mut m = TimelineModel::new(project());
+    let mut own = FxInstance::plugin("vhs_tape").unwrap();
+    own.set_param("speed", 2.0);
+    m.apply(Command::SetFx { id: ClipId(10), fx: vec![own] }).unwrap();
+    m.apply(Command::SetFx { id: ClipId(10), fx: vec![newer("vhs_tape")] }).unwrap();
+    assert!(text(&of(&m, 11, "vhs_tape_sound")).contains("xlp"), "the partner holds the default instead of the choice");
+
+    // a layer of an older file
+    let mut patch = MorphPatch { video_fx: vec![newer("vhs_tape")], ..Default::default() };
+    patch.materialize_pairs();
+    assert!(text(&patch.audio_fx[0]).contains("head_gap_nm"), "the layer's half lacks the newer rows");
+    assert!(TimelineModel::new(project()).project().newer_settings().is_empty());
+}

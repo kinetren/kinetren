@@ -468,11 +468,7 @@ fn is_one_f32(v: &f32) -> bool {
     *v == 1.0
 }
 
-pub(crate) fn kt_get<T: for<'de> Deserialize<'de>>(metadata: &Map<String, Value>) -> Option<T> {
-    serde_json::from_value(metadata.get(KT_NS)?.clone()).ok()
-}
-
-/// The same, but DISTINGUISHING “section absent” from “section corrupt”. The first is
+/// The `kt` section, DISTINGUISHING “section absent” from “section corrupt”. The first is
 /// a normal foreign file, the second is an error: `.ok()` there silently discarded the WHOLE
 /// envelope, and the project opened as a foreign one — without settings, tracks,
 /// morphers and layout. Exactly the class of defect forbidden by the invariant

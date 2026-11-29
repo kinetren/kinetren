@@ -76,6 +76,22 @@ set.
   the event
 - **TEST** t973 (`src/libs/kt-model/tests/plugin_format.rs`) — the bytes, t973b (`src/libs/kt-engine/tests/plugin_missing.rs`) — the pass-through and the report
 
+#### Scenario: What a build does not read of a kind it knows is written back
+- **WHEN** an effect, a transition and a generator of this build carry a row it does not know, an effect a choice it does not have, and a project with them is opened, saved and opened again; an exchange file carries such an effect with curves
+- **THEN** the rows and the choice are written back as they were, the choice reads as the default until its row is set and is the value set after; a known row's edit keeps the unknown ones; the exchange door's own keys are no rows
+- **TEST** t4297 (`src/libs/kt-model/tests/plugin_format.rs`), t4298 (`src/libs/kt-otio/tests/convert.rs`)
+
+#### Scenario: A device's two halves keep one set of unread rows
+- **WHEN** a paired device's picture carries a newer choice and a newer row: its sound half is made, the choice is set by hand, the choice comes to a pair that held a value of this build, and a layer of an older file gets its missing half
+- **THEN** both halves' files hold the same rows at every step, the value set is in both after a reload, and opening such a project names the effect and its events once; no built-in row is named `kind`, `auto` or `in`
+- **TEST** t3742 (`src/libs/kt-model/tests/sim_pairs.rs`), t2998 (`src/libs/kt-plugins-builtin/tests/main_rows.rs`)
+
+#### Scenario: Opening names every place such a plugin sits on
+- **WHEN** a project holds a row of a newer build, or a plugin this build lacks, on an event's chain, its generator, a transition, both chains of a morpher layer, tracks, and an event of a nested reel, and is opened
+- **THEN** each place is named once, grouped by kind — events, transitions, morpher layers, tracks; a slot this build reads whole is not named
+- **PATH** open such a project → the log says the plugin's name and "events: 10; tracks: V2"
+- **TEST** t3746 (`src/libs/kt-model/tests/plugin_format.rs`), t3747 (`src/apps/kt-app/src/i18n_tests.rs`)
+
 ### Requirement: Family crates are leaves; the core never depends on a plugin
 The built-in plugins SHALL live in family crates under `src/plugins/`, each depending only on
 the plugin API crate (and, where declared, on a low crate from a closed list, e.g. the text
