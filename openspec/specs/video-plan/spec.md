@@ -1552,6 +1552,12 @@ build and warm work on the window's device made egui's paint wait for it (gl-con
 - **PATH** open two flat light-gray clips, the second with Edges → click the first: the preview is light → click the second: the preview is black → the dump says the preview composed off the window's device on GL (on another backend: the picture stays on the device)
 - **TEST** t2744 live scenario `src/scripts/live/gpufx.py`
 
+#### Scenario: The device stands late, and the picture comes with no click
+- **WHEN** the preview's executor is set long after the opening, when the frame was answered with no picture, the retries passed their limit and the cache holds every frame (found-defects 990)
+- **THEN** the frame is asked again at once and shown: the executor's epoch (`Player::video_gpu_epoch`) is part of the preview's key, as the project and the content are
+- **PATH** a project opens on a slow software device → the preview stays empty under Loading while the device is prepared → the device stands → the picture appears with no click
+- **TEST** t3634 (`src/apps/kt-app/src/ui_wait_tests.rs`); live t2743 `src/scripts/live/gl_stall.py`
+
 ### Requirement: Every wait for a device names its own submission
 A thread that waits for what it submitted SHALL wait for that submission's index: a read-back frame, a
 pipeline warm-up draw, a compute job, the compute host's clock calibration and its shader warm-up. Waiting
