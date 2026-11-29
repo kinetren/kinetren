@@ -191,3 +191,141 @@ fn t732b_mute_keeps_the_fx_state_alive() {
     }
     assert_eq!(out, plain_tail, "after unmuting the tail started over — the state died");
 }
+
+// ---------------------------------------------------------------------------
+// track-stage-preroll: a seek into a track stage's tail rings as continuous play
+// ---------------------------------------------------------------------------
+
+const SEC: i64 = 48_000;
+
+/// A sine of one second on track 0, whose stage is a 600 ms delay with no feedback: it forgets
+/// exactly within its stated tail, so a pre-rolled seek can equal continuous play to the bit (D6).
+fn echo_scene() -> Project {
+    kt_plugins_builtin::install();
+    let mut p = project(vec![audio_clip(1, 0, SEC, 1)]);
+    let id = p.track_at(A, 0).unwrap().id;
+    p.track_mut(id).unwrap().fx = vec![FxInstance::plugin_with("delay", &[600.0, 0.0, 1.0, 0.0]).unwrap()];
+    p.validate().unwrap();
+    p
+}
+
+fn echo_sources() -> DirectFetcher {
+    direct(&[(1, AudioPattern::Sine { hz: 330.0 })])
+}
+
+/// Continuous play from 0 in burst chunks, `frames` long.
+fn continuous(r: &AudioRenderer, frames: i64) -> Vec<f32> {
+    let mut store = kt_engine::FxStateStore::default();
+    r.sync_fx(&mut store);
+    let mut f = echo_sources();
+    let mut out = vec![0f32; frames as usize * CH];
+    for (i, c) in out.chunks_mut(AUDIO_BURST_FRAMES * CH).enumerate() {
+        r.render_frames_with(&mut f, &mut store, (i * AUDIO_BURST_FRAMES) as i64, c);
+    }
+    out
+}
+
+/// t3361: a seek into a track delay's echo plays what continuous play does, byte for byte. Before,
+/// the stage started from silence after a seek: the echo of the event that ended before the head
+/// was gone.
+#[test]
+fn t3361_a_seek_into_a_track_stage_tail_rings_as_continuous_play() {
+    let p = echo_scene();
+    let r = AudioRenderer::new(&p);
+    let at = SEC + SEC / 5; // 200 ms past the event's end: only the echo sounds
+    let n = 4 * AUDIO_BURST_FRAMES;
+    let cont = continuous(&r, at + n as i64);
+    let tail = &cont[at as usize * CH..];
+    assert!(tail.iter().any(|v| v.abs() > 1e-2), "scene guard: the echo sounds there");
+    assert!(r.stage_preroll_before(at) > 0, "the stage rings before the head");
+    let mut store = kt_engine::FxStateStore::default();
+    r.sync_fx(&mut store);
+    let mut seek = vec![0f32; n * CH];
+    let st = r.render_frames_with(&mut echo_sources(), &mut store, at, &mut seek);
+    assert_eq!(st.underruns, 0, "a pre-roll miss is never an underrun");
+    assert!(seek[..] == tail[..], "a seek into the stage's echo plays the continuous play's samples");
+    // a reset store (the player's seek) pre-rolls again
+    store.reset_all();
+    let mut again = vec![0f32; n * CH];
+    r.render_frames_with(&mut echo_sources(), &mut store, at, &mut again);
+    let d = again.iter().zip(&seek).position(|(a, b)| a != b);
+    assert!(d.is_none(), "a seek after a reset pre-rolls as a fresh store does: first diff at {d:?} ({:?})", d.map(|i| (again[i], seek[i])));
+}
+
+/// A fetcher that remembers the earliest burst asked.
+struct Earliest {
+    inner: DirectFetcher,
+    first: i64,
+}
+
+impl AudioFetcher for Earliest {
+    fn audio_burst(&mut self, media: MediaId, idx: i64) -> Option<std::sync::Arc<kt_media::AudioBurst>> {
+        self.first = self.first.min(idx);
+        self.inner.audio_burst(media, idx)
+    }
+}
+
+/// t3362: a seek where the stage's lane is silent before the head costs no pre-roll: nothing of
+/// the lane is read before the head's burst.
+#[test]
+fn t3362_a_silent_lane_costs_no_preroll() {
+    kt_plugins_builtin::install();
+    let mut c = audio_clip(1, 0, SEC, 1);
+    c.start = Tick::from_audio_frames(3 * SEC);
+    let mut p = project(vec![c]);
+    let id = p.track_at(A, 0).unwrap().id;
+    p.track_mut(id).unwrap().fx = vec![FxInstance::plugin_with("delay", &[600.0, 0.0, 1.0, 0.0]).unwrap()];
+    p.validate().unwrap();
+    let r = AudioRenderer::new(&p);
+    let at = 3 * SEC + SEC / 2;
+    assert!(r.stage_preroll_before(at) > 0, "scene guard: inside the event the stage pre-rolls");
+    let head = 2 * SEC + SEC / 2; // before the event: nothing rings in the stage there
+    assert_eq!(r.stage_preroll_before(head), 0);
+    let mut store = kt_engine::FxStateStore::default();
+    r.sync_fx(&mut store);
+    let mut f = Earliest { inner: echo_sources(), first: i64::MAX };
+    let mut out = vec![0f32; AUDIO_BURST_FRAMES * CH];
+    r.render_frames_with(&mut f, &mut store, head, &mut out);
+    assert_eq!(f.first, i64::MAX, "the lane was read for a pre-roll where nothing rings");
+    // inside the event the same render reads its material from before the head
+    let mut store = kt_engine::FxStateStore::default();
+    r.sync_fx(&mut store);
+    r.render_frames_with(&mut f, &mut store, at, &mut out);
+    assert!(f.first < (at - 3 * SEC) / AUDIO_BURST_FRAMES as i64, "scene guard: the pre-roll reads the lane");
+}
+
+/// The whole export and an export of `[a, b)` through the product's audio range render.
+fn export(p: &Project, range: Option<(Tick, Tick)>, program: Option<kt_fx::audio::program::Params>) -> Vec<f32> {
+    let off = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut out = Vec::new();
+    let src: Box<dyn kt_media::MediaSource> = Box::new(SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Sine { hz: 330.0 }));
+    kt_engine::export::render_raw_audio_range(p, vec![(MediaId(1), src)], range, program, &off, |_| {}, |c| {
+        out.extend_from_slice(c);
+        Ok(())
+    })
+    .unwrap();
+    out
+}
+
+/// t3363: an export of `[a, b)` with `a` inside the track delay's echo equals the whole export's
+/// samples of `[a, b)` byte for byte — with no program stage and with one (loudness-norms: it
+/// reads the mix its look-ahead early, primed at `a`; the signal stays under its ceiling, so it
+/// passes to the bit, D1a). Before, the range started the stage cold.
+#[test]
+fn t3363_a_range_export_equals_its_part_of_the_whole() {
+    let mut p = echo_scene();
+    p.timeline_end = Some(Tick(90_000 * 2));
+    p.validate().unwrap();
+    let (a, b) = (Tick(90_000 * 6 / 5), Tick(90_000 * 8 / 5));
+    let (fa, fb) = (a.to_audio_frames() as usize, b.to_audio_frames() as usize);
+    let quiet = kt_fx::audio::program::Params { gain_db: -6.0, ceiling_dbtp: -1.0 };
+    for program in [None, Some(quiet)] {
+        let whole = export(&p, None, program);
+        let part = export(&p, Some((a, b)), program);
+        let want = &whole[fa * CH..fb * CH];
+        assert!(want.iter().any(|v| v.abs() > 1e-2), "scene guard: the echo sounds in the range");
+        assert_eq!(part.len(), want.len());
+        let d = part.iter().zip(want).position(|(a, b)| a != b);
+        assert!(d.is_none(), "the range export differs from the whole's part (program {program:?}): first diff at {d:?} ({:?})", d.map(|i| (part[i], want[i])));
+    }
+}

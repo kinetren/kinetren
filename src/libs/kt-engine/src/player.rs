@@ -880,6 +880,9 @@ impl Player {
         let mut missed = false;
         self.with_probe(|renderer, store| {
             store.reset_all();
+            // the meter shows the level of what plays: a stage pre-roll per meter tick would cost
+            // work at rest (track-stage-preroll D1a)
+            store.mark_stages_warm();
             let mut fetcher = CacheFetcher::new(self.cache.clone());
             renderer.render_frames_with(&mut fetcher, store, t.to_audio_frames(), &mut chunk);
             missed = fetcher.misses.load(Ordering::Relaxed) > 0;
@@ -2770,7 +2773,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             last_generation = generation;
             store.reset_all(); // pre-roll at the next read
             render_head = transport.playhead_frames();
-            mix.fx_reset(&renderer, render_head);
+            mix.fx_reset(render_head);
             program.reset();
             shared.consumed_frames.store(0, Ordering::Release);
             flight.push(crate::flight::Ev::Seek, render_head, 0);
@@ -2796,7 +2799,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             start_wait = None;
             store.reset_all();
             render_head = transport.playhead_frames();
-            mix.fx_reset(&renderer, render_head);
+            mix.fx_reset(render_head);
             program.reset();
             shared.consumed_frames.store(0, Ordering::Release);
             shared.flush.store(true, Ordering::Release);
@@ -2828,7 +2831,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             flight.push(crate::flight::Ev::Reset, transport.playhead_frames(), 0);
             store.reset_all();
             render_head = transport.playhead_frames();
-            mix.fx_reset(&renderer, render_head);
+            mix.fx_reset(render_head);
             program.reset();
             shared.consumed_frames.store(0, Ordering::Release);
             shared.flush.store(true, Ordering::Release);
@@ -2998,7 +3001,14 @@ fn audio_render_loop(ctx: RenderCtx) {
                 let wins: Vec<std::ops::Range<i64>> = if dir < 0 {
                     std::iter::once((render_head - ring).max(0)..render_head).collect()
                 } else {
-                    lookahead_windows(render_head, ring, effective_region)
+                    // the track stages pre-roll from before the head (track-stage-preroll D2): what
+                    // their lanes play there must be cached too, or the pre-roll reads silence
+                    let pre = renderer.stage_preroll_before(render_head);
+                    let mut w = lookahead_windows(render_head, ring, effective_region);
+                    if pre > 0 {
+                        w.push((render_head - pre).max(0)..render_head);
+                    }
+                    w
                 };
                 let workers = workers.read().unwrap();
                 wins.into_iter().fold(0, |n, win| {

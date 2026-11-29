@@ -706,6 +706,8 @@ impl MixPlay {
         use kt_time::trace::mix;
         let settle = settle_at(renderer, region, head, n);
         let (from, how) = if settle == 0 {
+            // nothing heard in the chunk keeps a state; a track stage that still rings from before
+            // `head` pre-rolls itself in the chunk's render (track-stage-preroll D1a)
             fx.reset_all();
             (head, mix::WARM_SEEK)
         } else if was == region && at <= head && head - at <= settle {
@@ -713,8 +715,10 @@ impl MixPlay {
             // continuous play itself
             (at, mix::WARM_CONTINUED)
         } else {
-            // a reset, then the settle length before the chunk on the player's chunk grid
+            // a reset, then the settle length before the chunk on the player's chunk grid; the
+            // settle covers the track stages' reach, so they take no pre-roll of their own
             fx.reset_all();
+            fx.mark_stages_warm();
             (head - (settle + n - 1) / n * n, mix::WARM_WINDOW)
         };
         let mut scratch = vec![0f32; n as usize * AUDIO_CHANNELS];
@@ -746,10 +750,11 @@ impl MixPlay {
 
     /// A seek (or a change of direction, a loop flip) reset the FX state and moved the render head
     /// to `head`: the state is no longer behind the store, and what plays from here is a play from
-    /// a seek. A track stage has no pre-roll, so while its lane's events still ring in it the
-    /// chunks are not kept ([`AudioRenderer::cold_after_seek`]).
-    pub fn fx_reset(&mut self, renderer: &AudioRenderer, head: i64) {
+    /// a seek. Every chain pre-rolls there — an event's by `hard_seek`, a track stage's by the
+    /// stage pre-roll (track-stage-preroll D4) — so the start is kept from the first play; a
+    /// starved pre-roll makes its chunk unclean and holds the keeping back as any hole does.
+    pub fn fx_reset(&mut self, head: i64) {
         self.stale_at = None;
-        self.keep_from = head + renderer.cold_after_seek(head);
+        self.keep_from = head;
     }
 }
