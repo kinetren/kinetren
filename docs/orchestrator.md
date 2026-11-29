@@ -52,6 +52,10 @@ goes here, with its date, in the same turn.
   unmeasured numbers. The context goes INSIDE the question text.
 - **Only questions of substance.** What the orchestrator can decide, it decides and says so.
 - When both options are reasonable he may answer "make it an option": plan for that.
+- **Breaking changes are allowed where they simplify** (2026-11-30, Q70/Q71/Q81/Q82: "я за breaking changes").
+  A design does not keep an old form alive at a real cost; the old file goes through the import door.
+- **"Byte for byte" is relaxed** (2026-11-30, Q87: "отменяем строгость правила "байт в байт" … его надо ослабить").
+  A design does not pay a heavy cost only to keep bytes equal; invariant 11 is rewritten by its own change.
 - **No option ties a function to one event kind** (2026-11-29, on Q74: "привязаться к конкретному типу
   события=Text. Это крайне не допустимо и более я таких предложений от других агентов слышать не хочу,
   это прямое сужение функций программы"). Before relaying a design's question, check every option: a

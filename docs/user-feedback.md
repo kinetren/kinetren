@@ -3105,3 +3105,25 @@ His messages of 31.10 and 20.11 about a channel with videos about the program (n
    12. the timeline's vertical scrollbar does not look like the media bin's.
    TODO: time displacement (vertical gradient, slit-scan, footage as gradient), the flong slit-scan list as a
    start for studying other effects.
+
+## 2026-11-30 — answers to Q67, Q70–Q73, Q75, Q77–Q91 (verbatim: `docs/ktprompts/kkt-26.11.30.txt`, rows G1–G21)
+
+1. **"Byte for byte" is relaxed.** On Q87: "отменяем строгость правила "байт в байт" мне надоели тяжести строгой
+   интепретации этого правила, его надо ослабить." Invariant 11 (determinism) is to be rewritten by a change: what
+   stays exact and why, what takes tolerances; until it merges the invariant stands as written, but no new design
+   may pay a heavy cost only to keep bytes equal.
+2. **Breaking changes are welcome where they make things simpler** (Q82, Q71, Q70, Q81: "я за breaking changes").
+   The old own/above/below source choices go; the project file goes STREAMING ("почему нельзя сделать
+   "стриминговый" формат"), opening within 2 s; fractional frame rates, by the finer tick if that is simpler.
+3. **No separate thing above the timeline for versions** (Q88): variability without fitting and syncing work, by
+   composition-like logic plus an ADAPTIVE mechanism ("тот же текст будет в двух вариантах - но он же в тех же
+   шортсах должен читаться"). The program has no adaptivity today: it is a mechanism to design, with a class walk.
+4. **The titles' controls are crude** (Q84): a voice-over typed and synced in them would be hard; better controls or
+   another approach. A re-voiced phrase keeps its new length but never grows by itself or overlaps (Q85).
+5. Marker KINDS (Q72), so the program's markers and his never mix; a "Chapter" kind (Q89). Every render check has
+   its own checkbox in a compliance section (Q73). Three ripple modes as in Vegas (Q78); a drag stays a move (Q79).
+6. A saved frame may also go to the media bin, with an OPTIONAL sync (automatic or clicked) beside the classic still,
+   no UI clutter (Q90); black where nothing covers it (Q91). Both voice engines by choice (Q83), English first, the
+   other languages recorded for the future (Q86). The library list on kinetren.com, the key his (Q77). Flatpak:
+   whole disk, English page, no settings carried over (Q75). `.ktren` in the nearest release (Q80). Windows outside
+   on Wayland with the system's placement (Q67).
