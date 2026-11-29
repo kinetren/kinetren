@@ -3187,7 +3187,7 @@ fn t4298_an_effects_unknown_rows_pass_the_exchange_file() {
     kt_plugins_builtin::install();
     let mut p = rich_project();
     let fx: FxInstance = serde_json::from_str(r#"{"kind":"posterize","levels":5,"dither":0.75}"#).unwrap();
-    let c = p.clips.iter_mut().find(|c| c.kind == ClipKind::Video).expect("a video event");
+    let c = p.clips.edit_where(|c| c.kind == ClipKind::Video).expect("a video event");
     let id = c.id;
     c.fx = vec![fx.clone()];
     c.fx_bypass = vec![];
