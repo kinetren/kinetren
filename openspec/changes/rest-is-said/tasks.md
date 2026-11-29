@@ -1,5 +1,8 @@
 # Tasks: rest-is-said
 
+> Built through 4.2 and compiled (`cargo check`, stage 25 held the machine); NOT RUN: every test of 1–4, the stretch, the
+> live `idle`, `render_cache`, `gpu_record`, the proofs 0.2 and 4.0.
+>
 > IMPLEMENTATION-READY (spec-engine, revision 3, 2026-11-25, orch `fc60a5d9`: row 839 added (D9); what `durable-moment-key` fixed is cut). Tests
 > t4117–t4124, t4144. Areas: TESTS, PLAYER (the prefetch loop's near part), `audio_out.rs`, `render_cache.rs`, `worker.rs` (one question). **Every section may start now** (`persistent-cache` is in); 2.2 and 4 beside
 > `shared-events` are text merges (`player.rs`, `worker.rs` signatures). Commit per section.
@@ -11,32 +14,32 @@
 
 ## 1. A wait says it gave up; a red keeps its message
 
-- [ ] 1.1 `trace::flush -> bool` `#[must_use]`, `trace::testing::flush`; the seven test callers; t4119
-- [ ] 1.2 nextest `junit`, `finish.sh` (the copy, the last assertion of each red), `scripts/red.sh`; `testing::context()`;
+- [x] 1.1 `trace::flush -> bool` `#[must_use]`, `trace::testing::flush`; the seven test callers; t4119
+- [x] 1.2 nextest `junit`, `finish.sh` (the copy, the last assertion of each red), `scripts/red.sh`; `testing::context()`;
       the rule's line in `docs/orchestrator.md` (the orchestrator's text); t4122
 
 ## 2. The statement of rest
 
-- [ ] 2.1 `kt-time/src/rest.rs` (D1): `Actor`, `EPOCH`, `reached`, `still`, `busy`; t4117, t4118
-- [ ] 2.2 the actors, one commit a crate: `sched.rs`; kt-engine `player.rs` (four threads), `worker.rs`, `compose_queue.rs`,
+- [x] 2.1 `kt-time/src/rest.rs` (D1): `Actor`, `EPOCH`, `reached`, `still`, `busy`; t4117, t4118
+- [x] 2.2 the actors, one commit a crate: `sched.rs`; kt-engine `player.rs` (four threads), `worker.rs`, `compose_queue.rs`,
       `render_cache.rs`; kt-plugin-api's compute walk; kt-gpu `compiled.rs`; kt-app `audio_out.rs`
-- [ ] 2.3 `audio_out.rs`'s `settled` and `parked` read `Rest` (their tests unchanged); the writer's `/proc` reading of t2142 and
+- [x] 2.3 `audio_out.rs`'s `settled` and `parked` read `Rest` (their tests unchanged); the writer's `/proc` reading of t2142 and
       t1964 replaced; the kt-app dump's `rest`, `idle.wait_quiet`, `gpu_record`, `render_cache`; t4120
-- [ ] 2.4 the stretch (D4), `make test-stretch`; every red it shows cured or rowed; the list in the report
+- [ ] 2.4 (built: `make test-stretch`, the `stretch` profile; the run and its list wait for the machine) the stretch (D4), `make test-stretch`; every red it shows cured or rowed; the list in the report
 
 ## 3. The bench
 
 - [x] 3.0 t2044 plays on until a frame was shown (`first_shown_by`): built in `durable-moment-key` (966)
-- [ ] 3.1 `BenchReport.gave_up` (asserted `None` by every test that reads a report), `BenchOptions.stop_when`; the two other users of `loop_for` end by what
+- [x] 3.1 `BenchReport.gave_up` (asserted `None` by every test that reads a report), `BenchOptions.stop_when`; the two other users of `loop_for` end by what
       they played (D3); t4121
-- [ ] 3.2 t2414 and t2459 behind the source's gate (row 772)
+- [x] 3.2 t2414 and t2459 behind the source's gate (row 772)
 
 ## 4. Rows 960 and 839
 
 - [ ] 4.0 the proof of 839 (D9): a gated source, today's code, the records and the moment never written (the output into the report)
 
-- [ ] 4.1 `on_next_insert` keyed (t1836 widened); the near part's stall (D6); t4123; t3822's scene as a person has it: t4124
-- [ ] 4.2 `MediaWorker::outstanding`, `one()` without the clock, `note_input`'s notify while busy (D9); t4144; t2982–t2989, t3447, t3833 green; the idle check on the heavy showcase while it prepares and after
+- [x] 4.1 `on_next_insert` keyed (t1836 widened); the near part's stall (D6); t4123; t3822's scene as a person has it: t4124
+- [ ] 4.2 (built: `outstanding`, `one()` without the clock, the notify, t4144; the runs wait for the machine) `MediaWorker::outstanding`, `one()` without the clock, `note_input`'s notify while busy (D9); t4144; t2982–t2989, t3447, t3833 green; the idle check on the heavy showcase while it prepares and after
 
 ## 5. Close
 
