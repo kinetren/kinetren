@@ -47,6 +47,7 @@ mod eq_graph;
 mod ffmpeg_setup;
 #[cfg(test)]
 mod font_tests;
+mod fonts;
 mod fx_editor;
 mod fx_registry;
 mod frame_cost;
@@ -75,6 +76,7 @@ mod meters;
 mod morpher_editor;
 mod graph_layout;
 mod node_editor;
+mod key_analyze;
 mod program_ui;
 #[cfg(test)]
 mod program_tests;

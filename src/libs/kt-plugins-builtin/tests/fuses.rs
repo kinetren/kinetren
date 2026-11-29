@@ -7,7 +7,7 @@
 fn t2195_the_built_in_fusable_stages() {
     let reg = kt_plugins_builtin::install();
     let fusing: Vec<&str> = reg.plugins().filter(|p| kt_plugin_api::fuses_in_runs(p.as_ref())).map(|p| &*p.manifest().id).collect();
-    assert_eq!(fusing, ["color_grade", "duotone", "posterize", "vignette"], "the fusable point-wise stages");
+    assert_eq!(fusing, ["color_grade", "duotone", "posterize", "vignette", "matte_view"], "the fusable point-wise stages");
     for p in reg.plugins() {
         let m = p.manifest();
         if let (Some(kt_plugin_api::VideoClass::PointWise), kt_plugin_api::Gpu::Wgsl(w)) = (m.decl.video_class, m.decl.gpu) {

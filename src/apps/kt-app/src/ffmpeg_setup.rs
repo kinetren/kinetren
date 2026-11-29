@@ -450,10 +450,12 @@ pub struct FfmpegUi {
     pub message: Option<(bool, String)>,
     /// A test's answer of the folder picker (the native dialog cannot be driven).
     pub test_pick: Option<PathBuf>,
-    /// Does the pin's folder (`<download_root>/<PINNED_VERSION>`) exist? Asked of the disk
-    /// once and after every search or download, not per frame (invariant 12); `None` = not
-    /// asked yet.
-    pin_present: Option<bool>,
+    /// What the disk says of the folders, asked once and after every search or download, on the disk lane
+    /// (the window draws every frame); `None` = not asked yet, or on its way (`facts_asked`).
+    facts: Option<Facts>,
+    facts_asked: bool,
+    /// A download landed: search again (the window's next frame asks the disk lane).
+    rescan_wanted: bool,
     /// The last successful download: where it went and what was verified (the success block).
     pub installed: Option<Installed>,
     /// The progress the job reported last — kept after it ends, so a failure still shows the
@@ -481,7 +483,9 @@ impl Default for FfmpegUi {
             job: None,
             message: None,
             test_pick: None,
-            pin_present: None,
+            facts: None,
+            facts_asked: false,
+            rescan_wanted: false,
             installed: None,
             last: None,
             samples: Samples::default(),
@@ -505,25 +509,21 @@ pub fn download_offered(os: kt_ffmpeg::search::Os, pin_present: bool) -> bool {
     os == kt_ffmpeg::search::Os::Windows && !pin_present
 }
 
-impl FfmpegUi {
-    /// Does the pin's folder exist? (cached, see `pin_present`)
-    pub fn pin_present(&mut self) -> bool {
-        *self.pin_present.get_or_insert_with(|| self.download_root.join(PINNED_VERSION).is_dir())
-    }
+/// What the window shows of the disk.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Facts {
+    /// Does the pin's folder (`<download_root>/<PINNED_VERSION>`) exist?
+    pin_present: bool,
+    /// The folder **Open folder** shows (D5): the installed one after a success, else the folder of the
+    /// loaded FFmpeg when it is a folder, else the download root. `None` on Linux with a system FFmpeg —
+    /// a SONAME has no folder to open.
+    folder: Option<PathBuf>,
+}
 
-    fn read_choice(&self) -> Option<String> {
-        let text = std::fs::read_to_string(&self.choice_file).ok()?;
-        let line = text.lines().next()?.trim();
-        (!line.is_empty()).then(|| line.to_string())
-    }
-
-    /// The folder **Open folder** shows (D5): the installed one after a success, else the folder
-    /// of the loaded FFmpeg when it is a folder, else the download root. `None` on Linux with a
-    /// system FFmpeg — a SONAME has no folder to open.
-    pub fn folder_to_open(&self) -> Option<PathBuf> {
-        if let Some(i) = &self.installed {
-            return Some(i.folder.clone());
-        }
+/// Asked on the disk lane.
+fn facts_of(installed: Option<PathBuf>, root: &std::path::Path, os: kt_ffmpeg::search::Os) -> Facts {
+    let windows = os == kt_ffmpeg::search::Os::Windows;
+    let folder = installed.or_else(|| {
         if let Some(place) = kt_ffmpeg::loaded_place() {
             let p = PathBuf::from(&place);
             if p.is_dir() {
@@ -532,60 +532,111 @@ impl FfmpegUi {
             if let Some(dir) = p.parent().filter(|d| d.is_dir() && !d.as_os_str().is_empty()) {
                 return Some(dir.to_path_buf());
             }
-            if self.os == kt_ffmpeg::search::Os::Linux {
+            if !windows {
                 return None;
             }
         }
-        (self.os == kt_ffmpeg::search::Os::Windows).then(|| self.download_root.clone())
+        windows.then(|| root.to_path_buf())
+    });
+    Facts { pin_present: root.join(PINNED_VERSION).is_dir(), folder }
+}
+
+/// What a search found: the major and the place, or nothing (the window shows the report itself).
+type Found = Option<(u32, String)>;
+
+fn read_choice(file: &std::path::Path) -> Option<String> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let line = text.lines().next()?.trim();
+    (!line.is_empty()).then(|| line.to_string())
+}
+
+/// Search again with the current folders (on the disk lane: it opens libraries).
+fn search(choice: &std::path::Path, root: &std::path::Path) -> Found {
+    kt_ffmpeg::set_search_dirs(read_choice(choice), download_root_for_search(root));
+    kt_ffmpeg::rescan().ok().map(|info| (info.major, kt_ffmpeg::loaded_place().unwrap_or_default()))
+}
+
+/// What Locate… came to.
+enum Located {
+    Refused(kt_ffmpeg::search::Reject),
+    NotSaved(String),
+    /// A loaded FFmpeg stays for the process: its function pointers are in use.
+    Restart,
+    Found(Found),
+}
+
+impl crate::app::KtApp {
+    fn ffmpeg_found(&mut self, found: Found) {
+        self.ffmpeg_ui.forget_facts();
+        self.ffmpeg_ui.message = found.map(|(major, place)| (false, crate::tf!(k::ffmpeg::INSTALLED, major, place)));
+    }
+
+    /// Search again; the message says it is on, then what happened.
+    pub(crate) fn ffmpeg_rescan(&mut self) {
+        self.ffmpeg_ui.message = Some((false, tr(k::ffmpeg::SEARCHING).to_string()));
+        let (choice, root) = (self.ffmpeg_ui.choice_file.clone(), self.ffmpeg_ui.download_root.clone());
+        self.disk_program(move || search(&choice, &root), |app, found| app.ffmpeg_found(found));
+    }
+
+    /// The folder picked with Locate…: refused with the reason, or saved and searched.
+    pub(crate) fn ffmpeg_locate(&mut self, dir: &std::path::Path) {
+        self.ffmpeg_ui.message = Some((false, tr(k::ffmpeg::SEARCHING).to_string()));
+        let d = dir.to_string_lossy().into_owned();
+        let (choice, root, shown) =
+            (self.ffmpeg_ui.choice_file.clone(), self.ffmpeg_ui.download_root.clone(), d.clone());
+        // the folder is the person's, and what is written is asked by the person
+        self.disk_write(
+            move || match kt_ffmpeg::check_folder(&d) {
+                Err(r) => Located::Refused(r),
+                Ok(_) => match kt_otio::write_atomic(&choice, &format!("{d}\n")) {
+                    Err(e) => Located::NotSaved(format!("{}: {e}", choice.display())),
+                    Ok(_) if kt_ffmpeg::backend_info().is_some() => Located::Restart,
+                    Ok(_) => Located::Found(search(&choice, &root)),
+                },
+            },
+            move |app, done| match done {
+                Located::Refused(r) => {
+                    app.ffmpeg_ui.message = Some((true, crate::tf!(k::ffmpeg::REFUSED, shown, reject_text(&r))));
+                }
+                Located::NotSaved(e) => app.ffmpeg_ui.message = Some((true, e)),
+                Located::Restart => app.ffmpeg_ui.message = Some((false, tr(k::ffmpeg::RESTART).to_string())),
+                Located::Found(f) => app.ffmpeg_found(f),
+            },
+        );
     }
 
     /// **Open folder**: the test records it, the program asks the file manager (D5); the root is
     /// created when missing, so the person sees where a download will go.
-    pub fn open_folder(&mut self) {
-        let Some(dir) = self.folder_to_open() else { return };
-        if dir == self.download_root {
-            let _ = std::fs::create_dir_all(&dir);
-        }
-        if let Some(rec) = self.test_open.as_mut() {
-            rec.push(dir);
+    fn ffmpeg_open_folder(&mut self) {
+        let Some(dir) = self.ffmpeg_ui.facts.as_ref().and_then(|f| f.folder.clone()) else { return };
+        let make = dir == self.ffmpeg_ui.download_root;
+        if let Some(rec) = self.ffmpeg_ui.test_open.as_mut() {
+            rec.push(dir.clone());
+            if make {
+                self.disk_program(move || std::fs::create_dir_all(dir), |_, _| {});
+            }
             return;
         }
-        if let Err(e) = crate::util::open_in_file_manager(&dir) {
-            self.message = Some((true, e));
-        }
-    }
-
-    /// Search again with the current folders; the message says what happened.
-    pub fn rescan(&mut self) {
-        self.pin_present = None;
-        kt_ffmpeg::set_search_dirs(self.read_choice(), download_root_for_search(&self.download_root));
-        self.message = match kt_ffmpeg::rescan() {
-            Ok(info) => Some((
-                false,
-                crate::tf!(k::ffmpeg::INSTALLED, info.major, kt_ffmpeg::loaded_place().unwrap_or_default()),
-            )),
-            Err(_) => None, // the window shows the report itself
-        };
-    }
-
-    /// The folder picked with Locate…: refused with the reason, or saved and searched.
-    pub fn locate(&mut self, dir: &std::path::Path) {
-        let d = dir.to_string_lossy().into_owned();
-        match kt_ffmpeg::check_folder(&d) {
-            Err(r) => self.message = Some((true, crate::tf!(k::ffmpeg::REFUSED, d, reject_text(&r)))),
-            Ok(_) => {
-                if let Err(e) = kt_otio::write_atomic(&self.choice_file, &format!("{d}\n")) {
-                    self.message = Some((true, format!("{}: {e}", self.choice_file.display())));
-                    return;
+        self.disk_paths(
+            move || {
+                if make {
+                    let _ = std::fs::create_dir_all(&dir);
                 }
-                if kt_ffmpeg::backend_info().is_some() {
-                    // a loaded FFmpeg stays for the process: its function pointers are in use
-                    self.message = Some((false, tr(k::ffmpeg::RESTART).to_string()));
-                } else {
-                    self.rescan();
+                crate::util::open_in_file_manager(&dir)
+            },
+            |app, done| {
+                if let Err(e) = done {
+                    app.ffmpeg_ui.message = Some((true, e));
                 }
-            }
-        }
+            },
+        );
+    }
+}
+
+impl FfmpegUi {
+    /// What the disk said may have changed: asked again by the window's next frame.
+    fn forget_facts(&mut self) {
+        (self.facts, self.facts_asked) = (None, false);
     }
 
     pub fn start_download(&mut self) {
@@ -620,13 +671,13 @@ impl FfmpegUi {
                 // folder): the loaded set stays for the process, so the new one is used after
                 // a restart — "installed FFmpeg 8" would be a lie (ffmpeg-9)
                 Ok(inst) if kt_ffmpeg::is_loaded() => {
-                    self.pin_present = None;
+                    self.forget_facts();
                     self.installed = Some(inst);
                     self.message = Some((false, tr(k::ffmpeg::RESTART).to_string()));
                 }
                 Ok(inst) => {
                     self.installed = Some(inst);
-                    self.rescan();
+                    self.rescan_wanted = true;
                 }
                 Err(e) if e == "cancelled" => self.message = None,
                 Err(e) => self.message = Some((true, crate::tf!(k::ffmpeg::FAILED, e))),
@@ -719,6 +770,9 @@ impl crate::app::KtApp {
         if self.ffmpeg_ui.poll() {
             ctx.request_repaint();
         }
+        if std::mem::take(&mut self.ffmpeg_ui.rescan_wanted) {
+            self.ffmpeg_rescan();
+        }
         if self.ffmpeg_ui.job.is_some() {
             // the bar moves while bytes arrive; at rest nothing repaints (invariant 12)
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
@@ -730,8 +784,15 @@ impl crate::app::KtApp {
         let mut act: Option<&'static str> = None;
         let info = kt_ffmpeg::backend_info();
         let report = kt_ffmpeg::search_report_data();
-        let offer = download_offered(self.ffmpeg_ui.os, self.ffmpeg_ui.pin_present());
-        let open_dir = self.ffmpeg_ui.folder_to_open();
+        if self.ffmpeg_ui.facts.is_none() && !std::mem::replace(&mut self.ffmpeg_ui.facts_asked, true) {
+            let ui = &self.ffmpeg_ui;
+            let (inst, root, os) = (ui.installed.as_ref().map(|i| i.folder.clone()), ui.download_root.clone(), ui.os);
+            self.disk_program(move || facts_of(inst, &root, os), |app, f| app.ffmpeg_ui.facts = Some(f));
+        }
+        // until the disk answers neither is offered: a Download beside a present pin would be a lie
+        let facts = self.ffmpeg_ui.facts.clone();
+        let offer = facts.as_ref().is_some_and(|f| download_offered(self.ffmpeg_ui.os, f.pin_present));
+        let open_dir = facts.and_then(|f| f.folder);
         let rate = self.ffmpeg_ui.samples.rate(std::time::Instant::now());
         let win = crate::window_shell::Shell::new(
             egui::Id::new("kt_ffmpeg"),
@@ -892,11 +953,11 @@ impl crate::app::KtApp {
                     None => rfd::FileDialog::new().set_title(tr(k::ffmpeg::LOCATE)).pick_folder(),
                 };
                 if let Some(dir) = picked {
-                    self.ffmpeg_ui.locate(&dir);
+                    self.ffmpeg_locate(&dir);
                 }
             }
-            Some("rescan") => self.ffmpeg_ui.rescan(),
-            Some("open_folder") => self.ffmpeg_ui.open_folder(),
+            Some("rescan") => self.ffmpeg_rescan(),
+            Some("open_folder") => self.ffmpeg_open_folder(),
             _ => {}
         }
         if act.is_some() {

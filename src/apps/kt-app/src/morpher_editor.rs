@@ -315,6 +315,8 @@ impl KtApp {
         // the target of a right click in the chain strip (item 363): the strip is a widget,
         // it knows nothing about KtApp, and it hands the target outward
         let mut panel_pick: Option<crate::ctx_menu::PanelTarget> = None;
+        // the key whose "Analyze" was pressed, by its slot: the picture's slots stand first (chroma-key-upgrade D7)
+        let mut analyze: Option<usize> = None;
         // parts of the context of the picker’s thumbnails (R.54): the service and the texture cache
         // are borrowed BEFORE the window — inside the closure `self` is taken by the model
         let pv_svc = &self.fx_thumbs;
@@ -614,7 +616,7 @@ impl KtApp {
                         if let Some(f) = fx.get_mut(i) {
                             // for the morpher both edits travel in one command
                             // SetMorpher, therefore the flags collapse
-                            slot_changed |= crate::fx_editor::draw_video_fx_params(
+                            let ch = crate::fx_editor::draw_video_fx_params(
                                 ui,
                                 f,
                                 Some(&mut bind),
@@ -625,8 +627,11 @@ impl KtApp {
                                 // (`ParamOwner` does not know it),
                                 // and no dead menu item will appear here
                                 None,
-                            )
-                            .any();
+                            );
+                            slot_changed |= ch.any();
+                            if ch.analyze {
+                                analyze = Some(i);
+                            }
                             let start = ev.start;
                             let to_tl = move |t: kt_time::Tick| kt_time::Tick(start.0 + t.0);
                             let to_cur = move |t: kt_time::Tick| kt_time::Tick(t.0 - start.0);
@@ -765,6 +770,10 @@ impl KtApp {
             } else {
                 self.apply_coalesced(Command::SetMorpher(ev), ed.gesture);
             }
+        }
+
+        if let Some(i) = analyze {
+            self.analyze_key(crate::key_analyze::KeyOwner::Morph(ed.id, i));
         }
 
         // requests of the strip for presets (R.48): the strip only puts them there —

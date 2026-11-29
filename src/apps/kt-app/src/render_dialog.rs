@@ -16,6 +16,10 @@ use kt_time::Tick;
 pub enum RenderMsg {
     Engine(kt_engine::export::ExportEvent),
     Backend(BackendLine),
+    /// The finished file's size, read on the job's thread (ui-disk-calls).
+    Size(u64),
+    /// The sources the render opened as placeholders.
+    Missing(Vec<String>),
 }
 
 /// The video backend of the run: the GPU with the adapter's name, or why there is none.
@@ -368,6 +372,7 @@ impl RenderJob {
     pub fn on_msg(&mut self, m: RenderMsg) {
         use kt_engine::export::ExportEvent;
         match m {
+            RenderMsg::Size(n) => self.final_size = Some(n),
             RenderMsg::Engine(ExportEvent::Opened(r)) => {
                 self.push_log(LogLine::Opened(r.encoder.clone()));
                 self.report = Some(r);
@@ -377,6 +382,7 @@ impl RenderJob {
                 self.sample_speed();
             }
             RenderMsg::Engine(ExportEvent::Log(l)) => self.push_log(LogLine::Engine(l)),
+            RenderMsg::Missing(m) => self.missing = m,
             RenderMsg::Backend(b) => {
                 self.push_log(LogLine::Backend(b.clone()));
                 self.backend = Some(b);
@@ -414,7 +420,10 @@ impl RenderJob {
                 if let Some(c) = &self.cost {
                     crate::tele_journal::record(crate::tele_journal::Kind::Note, &c.journal_line(self.elapsed()));
                 }
-                self.final_size = std::fs::metadata(&self.out_path).ok().map(|m| m.len());
+                // a test's script has no job to read it
+                if cfg!(test) && self.final_size.is_none() {
+                    self.final_size = std::fs::metadata(&self.out_path).ok().map(|m| m.len());
+                }
                 // both pairs always: what was announced and what was written (render-result-check D2)
                 crate::tele_journal::record(crate::tele_journal::Kind::Note, &format!("render done: {}", stats.totals()));
                 // a value outside its norm is a line of the log too, not only a colour (loudness-norms D9)
@@ -485,6 +494,10 @@ pub struct RenderSetup {
     pub missing: Vec<String>,
     /// The size and date of the file the render would replace, read when the question was asked.
     pub replaces: Option<(u64, String)>,
+    /// The window's openings and closings by the person, counted: an answer of the disk belongs to one.
+    pub opened: u64,
+    /// The opening whose "is there such a file" has no answer yet.
+    pub looking: Option<u64>,
     /// A test's recorder of Open file / Open folder / Open log (D7): `Some` — the path is pushed
     /// here instead of starting the system's program.
     pub test_open: Option<Vec<std::path::PathBuf>>,
@@ -521,6 +534,8 @@ impl Default for RenderSetup {
             open: false,
             missing: Vec::new(),
             replaces: None,
+            opened: 0,
+            looking: None,
             // a test's data directory is its own (render-finish-crash D3)
             test_open: None,
             test_pick: None,
@@ -789,7 +804,10 @@ impl KtApp {
             return;
         }
         let base = self.project_path.as_deref().and_then(|p| p.parent());
-        self.render_setup.missing = missing_sources(&self.model.document(), base);
+        // every source's file is asked of the disk beside the window; until it answers nothing is missing
+        self.render_setup.missing = Vec::new();
+        let (doc, base) = (self.model.doc_arc(), base.map(|b| b.to_path_buf()));
+        self.disk_project(move || missing_sources(&doc, base.as_deref()), |app, missing| app.render_setup.missing = missing);
         // what this FFmpeg can write, asked once per opening (render-settings D2)
         self.render_setup.avail = kt_media::muxer::availability();
         self.render_setup.preset_rows = self.render_setup.presets.rows();
@@ -807,6 +825,7 @@ impl KtApp {
             }
         }
         self.render_setup.match_preset();
+        self.render_setup.opened += 1;
         // The mismatch must be NAMED (rule 16, R.55 C1): from this
         // round on, INSIDE a reel the reel PLAYS, but the export still covers
         // the whole DOCUMENT. A person who pressed “Render” from inside a composition
@@ -838,15 +857,40 @@ impl KtApp {
         // AN EXISTING FILE IS ASKED ABOUT FIRST (D8): the muxer would truncate it at once, and a
         // cancelled or failed render would then delete it. Asked always — the native dialog's own
         // question is not guaranteed (the `KT_FILE_PICK` seam, portals that do not confirm).
-        if let Ok(m) = std::fs::metadata(&path) {
-            // read once: the question is drawn every frame (gpu-waits-named)
-            let date = m.modified().map(|t| crate::journal::stamp_of(t)[..16].to_string()).unwrap_or_default();
-            self.render_setup.replaces = Some((m.len(), date));
-            self.render_setup.open = false;
-            self.ask = Some(crate::app::Ask::OverwriteRender { path });
+        // one question at a time, and only of the window as it was pressed: the answer of a press whose
+        // window was closed starts nothing
+        if self.render_setup.looking == Some(self.render_setup.opened) {
+            self.note(tr(k::render::LOOKING_AT_FILE));
             return;
         }
-        self.start_render_to(path);
+        let opened = self.render_setup.opened;
+        self.render_setup.looking = Some(opened);
+        let (p, asked) = (path.clone(), self.disk_asks.len());
+        self.disk_project(
+            move || std::fs::metadata(&p).ok().map(|m| (m.len(), m.modified().ok())),
+            move |app, there| {
+                if app.render_setup.looking == Some(opened) {
+                    app.render_setup.looking = None;
+                }
+                if app.render_setup.opened != opened || app.render_job.is_some() {
+                    return;
+                }
+                match there {
+                    Some((len, at)) => {
+                        // read once: the question is drawn every frame (gpu-waits-named)
+                        let date = at.map(|t| crate::journal::stamp_of(t)[..16].to_string()).unwrap_or_default();
+                        app.render_setup.replaces = Some((len, date));
+                        app.render_setup.open = false;
+                        app.ask = Some(crate::app::Ask::OverwriteRender { path });
+                    }
+                    None => app.start_render_to(path),
+                }
+            },
+        );
+        // the disk has not said whether there is such a file: the click did something, and what is named
+        if self.disk_asks.len() > asked {
+            self.note(tr(k::render::LOOKING_AT_FILE));
+        }
     }
 
     /// Start the render into `path` (asked about already, or new).
@@ -910,13 +954,17 @@ impl KtApp {
                 db.as_mut().map(|d| d as &mut dyn kt_media::listen::SeriesStore),
                 &|| ctl.should_stop(),
             );
-            let ((a, _), (v, _)) = kt_ffmpeg::with_decode_settings(settings, || {
+            let ((a, missing), (v, _)) = kt_ffmpeg::with_decode_settings(settings, || {
                 // the sound's sources read no picture
                 (
                     open_all(&project, base.as_deref(), db.as_mut(), crate::util::Purpose::Facts),
                     open_all(&project, base.as_deref(), db.as_mut(), crate::util::Purpose::Export),
                 )
             });
+            // what is rendered as placeholders is what the render's own opening found: the window's list may
+            // not have come yet (a share that stands: exactly then)
+            opts_thread.placeholders = missing.clone();
+            send.send(RenderMsg::Missing(missing));
             // R.29: its own headless devices per job (the UI queue does not share time with the
             // export); with no engine the export fails, and the window says why (D4)
             let mut engines = match crate::app::export_video_gpu(rw, rh) {
@@ -931,6 +979,7 @@ impl KtApp {
             };
             let video_gpu = (!engines.is_empty()).then(|| engines.remove(0));
             let backends = kt_engine::ExportBackends { video_gpu, video_gpu_more: engines, ..Default::default() };
+            let sizes = send.clone();
             kt_engine::export::export_mp4_with_backends(
                 &project,
                 a,
@@ -943,6 +992,11 @@ impl KtApp {
                 ctl.pause_flag(),
                 move |e| send.send(RenderMsg::Engine(e)),
             )
+            .inspect(|_| {
+                if let Ok(m) = std::fs::metadata(&out_path_thread) {
+                    sizes.send(RenderMsg::Size(m.len()));
+                }
+            })
             .map_err(|e| e.to_string())
         });
         let cost = self.render_cost();
@@ -1054,6 +1108,7 @@ impl KtApp {
                     }
                     if ui.button(tr(k::render::CANCEL)).clicked() {
                         self.render_setup.open = false;
+                        self.render_setup.opened += 1;
                     }
                 });
                 });
@@ -1067,6 +1122,7 @@ impl KtApp {
         }
         if !open {
             self.render_setup.open = false;
+            self.render_setup.opened += 1;
         }
         if launch {
             self.launch_render();
@@ -1893,9 +1949,14 @@ impl KtApp {
             rec.push(p);
             return;
         }
-        if crate::util::open_in_file_manager(&p).is_err() {
-            self.warn(crate::tf!(k::render::OPEN_FAILED, p.display()));
-        }
+        self.disk_paths(
+            move || crate::util::open_in_file_manager(&p).map_err(|_| p),
+            |app, done| {
+                if let Err(p) = done {
+                    app.warn(crate::tf!(k::render::OPEN_FAILED, p.display()));
+                }
+            },
+        );
     }
 }
 

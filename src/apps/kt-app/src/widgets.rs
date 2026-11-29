@@ -449,6 +449,9 @@ pub fn param_label(name: &str) -> String {
         "key_r" => tr(k::fxp::KEY_R),
         "key_g" => tr(k::fxp::KEY_G),
         "key_b" => tr(k::fxp::KEY_B),
+        "balance" => tr(k::fxp::BALANCE),
+        "choke" => tr(k::fxp::CHOKE),
+        "soften" => tr(k::fxp::SOFTEN),
         "tolerance" => tr(k::fx::TOLERANCE),
         "softness" => tr(k::fx::SOFTNESS),
         "threshold" => tr(k::fx::THRESHOLD),
@@ -1121,6 +1124,8 @@ pub struct ParamsChanged {
     pub base: bool,
     /// Curve touched (key of a parameter with a live curve) → `SetFxAuto`.
     pub curve: bool,
+    /// The key's "Analyze" was pressed (chroma-key-upgrade D7): no edit yet, the caller starts the job.
+    pub analyze: bool,
 }
 
 impl ParamsChanged {
@@ -1128,10 +1133,10 @@ impl ParamsChanged {
         self.base || self.curve
     }
     fn base() -> ParamsChanged {
-        ParamsChanged { base: true, curve: false }
+        ParamsChanged { base: true, ..Default::default() }
     }
     fn curve() -> ParamsChanged {
-        ParamsChanged { base: false, curve: true }
+        ParamsChanged { curve: true, ..Default::default() }
     }
 }
 
@@ -1139,6 +1144,7 @@ impl std::ops::BitOrAssign for ParamsChanged {
     fn bitor_assign(&mut self, o: ParamsChanged) {
         self.base |= o.base;
         self.curve |= o.curve;
+        self.analyze |= o.analyze;
     }
 }
 

@@ -12,12 +12,12 @@ Why: F-MSK-004; the owner, kkt-26.11.20 A22 — "Все ключи на нову
 #### Scenario: Green and blue screens key equally
 - **WHEN** a synthetic subject (skin, white shirt, light hair strands) over a green and over a blue screen with noise is keyed with the automatic balance
 - **THEN** both mattes are within 2 % of the known alpha over the subject and the screen, and neither is dirtier than the other by more than 1 %
-- **TEST** t3558 (`src/libs/kt-gpu/tests/parity.rs`)
+- **TEST** t3558 (`src/libs/kt-gpu/tests/chroma_key.rs`)
 
 #### Scenario: Old numbers keep their cut on the key axis
 - **WHEN** a ramp from the key colour down the leading channel is keyed with tolerance 70 and softness 25, inside a fused geometry series and at a barrier position; a key colour of mid grey is used on a grey wall
 - **THEN** alpha is 0 up to 45 code values from the key colour, 1 from 70 on and linear between, the same in both positions within the class's tolerance; the grey wall keys and the coloured subject stays
-- **TEST** t3567 (`src/libs/kt-gpu/tests/parity.rs`)
+- **TEST** t3567 (`src/libs/kt-gpu/tests/chroma_key.rs`)
 
 ### Requirement: The despill keeps the luma and runs on the whole frame
 The despill SHALL take the excess by its strength from the leading channel of every pixel and, by its mode, restore the
@@ -27,7 +27,7 @@ Why: F-MSK-004 — a despill by subtraction greys light hair.
 #### Scenario: Restored despill keeps light hair light
 - **WHEN** light hair strands lit by green spill are despilled in the subtract and in the restore mode, with the matte choked by −3 px
 - **THEN** with restore their luma equals the original's within one code value and no green excess is left, in the grown edge too; with subtract they are darker by the removed green's luma
-- **TEST** t3559 (`src/libs/kt-gpu/tests/parity.rs`)
+- **TEST** t3559 (`src/libs/kt-gpu/tests/chroma_key.rs`)
 
 ### Requirement: The matte is choked and softened in pixels of the picture
 `choke` SHALL move the matte's edge inward (positive) or outward by its pixels and `soften` SHALL blur the alpha alone by
@@ -36,9 +36,9 @@ pass of its own, and a key with neither SHALL stay a tap inside it.
 Why: one plan (invariant 7); a neighbourhood is not point-wise.
 
 #### Scenario: Choke and soften at K 1 and K 2
-- **WHEN** a keyed disc is choked by 5 and by −5 px and softened by 4 px, at K 1 and K 2
-- **THEN** the half-alpha radius moves by 5 px inward and outward within half a pixel at both K, the colour channels equal the unsoftened frame's, and the two K agree within the class's tolerance
-- **TEST** t3560 (`src/libs/kt-gpu/tests/parity.rs`)
+- **WHEN** a keyed disc is choked by 5 and by −5 px and softened by 1, 2, 4 and 6 px, at K 1 and K 2
+- **THEN** the half-alpha radius moves by 5 px inward and outward within half a pixel at both K, the softened edge's deviation is half the radius within a fifth at both K with no plateau in its ramp, the colour channels equal the unsoftened frame's, and the edges of the two K lie within 1.5 output pixels
+- **TEST** t3560 (`src/libs/kt-gpu/tests/chroma_key.rs`)
 
 #### Scenario: A key inside a geometry series
 - **WHEN** [event grid, greenscreen, zoom] is planned with choke 0 and soften 0, then with choke 2
@@ -56,3 +56,14 @@ Why: the owner's B3 — "кнопку автоанализа … чтобы не
 - **WHEN** the analysis runs on frames of a subject over an uneven green screen, over a blue one, and on frames with no screen
 - **THEN** the key colour lies within 6 code values of the screen's mean, the matte made from the numbers is within 3 % of the known alpha; the last answers "no screen" and gives no numbers
 - **TEST** t3562 (`src/libs/kt-fx/tests/key_analyze.rs`)
+
+### Requirement: A matte is drawn as a picture by a stage of the program's own
+The stage `matte_view` SHALL draw the alpha it is given as an opaque picture: as grey, as a status (the last black and
+the last white pure, what lies between them tinted), or as the complement. It SHALL be an internal kind: offered by
+nothing, held by no project.
+Why: F-MSK-004 trick 1 — the eye does not see alpha 6 on black; the status is an instrument, not the result.
+
+#### Scenario: The matte, its status and the screen of a ramp
+- **WHEN** a ramp keyed from 0 to 255 of alpha is drawn in each mode, and a key asked for its whole excess in the screen mode
+- **THEN** grey equals the alpha, the screen its complement, the status is black at 0, white at 255, red below the middle and green above it; the whole excess gives the screen-ness before the clips
+- **TEST** t3568 (`src/libs/kt-gpu/tests/chroma_key.rs`)

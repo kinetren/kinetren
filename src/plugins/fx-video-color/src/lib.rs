@@ -20,6 +20,7 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
         Arc::new(Posterize::new()),
         Arc::new(Vignette::new()),
         Arc::new(Greenscreen::new()),
+        Arc::new(MatteView::new()),
     ]
 }
 
@@ -308,18 +309,40 @@ const VIGNETTE_VARIANTS: &[UiVariant] = &[
     UiVariant { name_key: "fxreg.var.tight", sets: &[("strength", 0.7), ("radius", 0.4), ("softness", 0.2)] },
 ];
 
-/// Chroma key (plugin-api-barriers 4.2): a DUAL-POSITION kind (design D4). Inside a fused geometry
-/// series it is a TAP — the f64 continuum of the kernel's formula, rounding once at the end; at a
-/// series edge it is the integer BARRIER kernel (deliberately scalar, R.32: ×1.29 under the 1.3
-/// threshold). It PRODUCES alpha (the alpha rule, R.53 item 417).
+/// Chroma key by colour difference (chroma-key-upgrade; the owner's A22: "Все ключи на новую модель"): a
+/// DUAL-POSITION kind (plugin-api-barriers D4). Inside a fused geometry series it is a TAP; at a series
+/// edge, or with a choke or a soften (they need neighbours), it is the BARRIER graph, whose first pass is
+/// the same formula (`key_px.wgsl`). It PRODUCES alpha (the alpha rule, R.53 item 417).
 pub struct Greenscreen {
     m: Manifest,
+}
+
+const DESPILL: &[&str] = &["restore", "replace", "subtract"];
+/// A key colour whose leading channel exceeds the mix of the other two by less has no axis to key along.
+const NEUTRAL: f64 = 8.0;
+/// The farthest a choke and a soften go, in pixels of the picture.
+const MATTE_PX: f64 = 20.0;
+
+/// The key's numbers (D2): what both positions read.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KeyNumbers {
+    pub code: f64,
+    pub w: f64,
+    /// The key colour's excess; 0 — the neutral branch.
+    pub es: f64,
+    pub cb: f64,
+    pub cw: f64,
+    pub bias: f64,
+    pub rgb24: f64,
 }
 
 impl Greenscreen {
     pub fn new() -> Greenscreen {
         let key = |n: &'static str, d: f64| ParamSpec::num(n, 0.0, 255.0, d, 1.0, ParamUnit::Rgb8, ParamKind::Smooth);
         let int = |n: &'static str, lo: f64, hi: f64, d: f64| ParamSpec::num(n, lo, hi, d, 1.0, ParamUnit::None, ParamKind::Smooth);
+        let px = |n: &'static str, lo: f64| ParamSpec::num(n, lo, MATTE_PX, 0.0, 1.0, ParamUnit::Px, ParamKind::Smooth);
+        let kept = |store| RowDecl { store, omit_default: false };
+        let new = |store| RowDecl { store, omit_default: true };
         Greenscreen {
             m: Manifest {
                 id: "greenscreen".into(),
@@ -328,21 +351,37 @@ impl Greenscreen {
                     key("key_r", 0.0),
                     key("key_g", 255.0),
                     key("key_b", 0.0),
-                    int("tolerance", 1.0, 200.0, 70.0),
-                    int("softness", 0.0, 100.0, 25.0),
+                    int("tolerance", 1.0, 255.0, 70.0),
+                    int("softness", 0.0, 255.0, 25.0),
                     ParamSpec::num("spill", 0.0, 1.0, 0.0, 0.01, ParamUnit::Norm, ParamKind::Smooth),
+                    ParamSpec::flag_row("balance_auto", true),
+                    ParamSpec::num("balance", 0.0, 1.0, 0.5, 0.01, ParamUnit::Norm, ParamKind::Smooth),
+                    px("choke", -MATTE_PX),
+                    px("soften", 0.0),
+                    ParamSpec::choice_row("despill", DESPILL, 0),
+                    key("repl_r", 128.0),
+                    key("repl_g", 128.0),
+                    key("repl_b", 128.0),
                 ],
                 rows: vec![
-                    RowDecl { store: Store::U8, omit_default: false },
-                    RowDecl { store: Store::U8, omit_default: false },
-                    RowDecl { store: Store::U8, omit_default: false },
-                    RowDecl { store: Store::U32, omit_default: false },
-                    RowDecl { store: Store::U32, omit_default: false },
-                    RowDecl { store: Store::F64, omit_default: true },
+                    kept(Store::U8),
+                    kept(Store::U8),
+                    kept(Store::U8),
+                    kept(Store::U32),
+                    kept(Store::U32),
+                    new(Store::F64),
+                    new(Store::Bool),
+                    new(Store::F64),
+                    new(Store::F64),
+                    new(Store::F64),
+                    new(Store::Choice(DESPILL)),
+                    new(Store::U8),
+                    new(Store::U8),
+                    new(Store::U8),
                 ],
                 decl: Decl {
                     video_class: Some(VideoClass::PointWise),
-                    gpu: Gpu::Wgsl(include_str!("tap_greenscreen.wgsl")),
+                    gpu: Gpu::Wgsl(concat!(include_str!("key_px.wgsl"), include_str!("tap_greenscreen.wgsl"))),
                     alpha: AlphaRel::Produces,
                     ..Decl::default()
                 },
@@ -357,14 +396,56 @@ impl Greenscreen {
         }
     }
 
-    /// `[key_r, key_g, key_b, tolerance, hard, spill, kc]`: tolerance 1..200, softness 0..100,
-    /// hard = tolerance − softness (≥ 0), spill 0..1, kc the key's dominant channel.
+    /// The numbers of a slot's values in passport order.
+    pub fn numbers(p: &[f64]) -> KeyNumbers {
+        let key = [p[0] as u8 as f64, p[1] as u8 as f64, p[2] as u8 as f64];
+        let tol = p[3].clamp(1.0, 255.0).floor();
+        let hard = (tol - p[4].clamp(0.0, 255.0).floor()).max(0.0);
+        // the leading channel (on a tie green, then blue: the screens), and the other two, the larger first
+        // (on a tie green before red, red before blue: a blue screen's balance stands on green)
+        let k = [1usize, 2, 0].into_iter().fold(1, |k, c| if key[c] > key[k] { c } else { k });
+        let (c0, c1) = match k {
+            0 => (1, 2),
+            1 => (0, 2),
+            _ => (1, 0),
+        };
+        let (a, b) = if key[c1] > key[c0] { (c1, c0) } else { (c0, c1) };
+        let auto = p[6] >= 0.5;
+        let w = if !auto {
+            p[7].clamp(0.0, 1.0)
+        } else if k == 2 {
+            0.95
+        } else {
+            0.5
+        };
+        let excess = key[k] - (w * key[a] + (1.0 - w) * key[b]);
+        let neutral = excess < NEUTRAL;
+        let scale = if neutral { 255.0 } else { excess };
+        let cb = (1.0 - tol / scale).clamp(0.0, 0.98);
+        let cw = (1.0 - hard / scale).clamp(cb + 1.0 / 255.0, 1.0);
+        let perm = match (k, a) {
+            (0, 1) => 0,
+            (0, _) => 1,
+            (1, 0) => 2,
+            (1, _) => 3,
+            (_, 0) => 4,
+            (_, _) => 5,
+        };
+        let of = if neutral { key } else { [p[11] as u8 as f64, p[12] as u8 as f64, p[13] as u8 as f64] };
+        KeyNumbers {
+            code: (perm + 6 * (p[10] as usize).min(2)) as f64,
+            w,
+            es: if neutral { 0.0 } else { excess },
+            cb,
+            cw,
+            bias: if neutral { 0.0 } else { p[5].clamp(0.0, 1.0) },
+            rgb24: of[0] * 65536.0 + of[1] * 256.0 + of[2],
+        }
+    }
+
     fn keyed(p: &[f64]) -> Cooked {
-        let key = [p[0] as u8, p[1] as u8, p[2] as u8];
-        let tol = (p[3] as u32).clamp(1, 200) as f64;
-        let soft = (p[4] as u32).clamp(0, 100) as f64;
-        let kc = (0..3).max_by_key(|&i| key[i]).unwrap_or(1);
-        [key[0] as f64, key[1] as f64, key[2] as f64, tol, (tol - soft).max(0.0), p[5].clamp(0.0, 1.0), kc as f64, 0.0]
+        let n = Greenscreen::numbers(p);
+        [n.code, n.w, n.es, n.cb, n.cw, n.bias, n.rgb24, 0.0]
     }
 }
 
@@ -396,9 +477,13 @@ impl VideoKernel for Greenscreen {
     fn cook(&self, p: &[f64]) -> Cooked {
         Greenscreen::keyed(p)
     }
-    /// a.yzw = the key, b = (tolerance, hard, spill, kc).
+    /// a.yzw = (code, w, es), b = (cb, cw, bias, rgb24).
     fn gpu_cooked(&self, k: &Cooked, _p: &[f64]) -> [f32; 7] {
-        [k[0] as f32, k[1] as f32, k[2] as f32, k[3] as f32, k[4] as f32, k[5] as f32, k[6] as f32]
+        std::array::from_fn(|i| k[i] as f32)
+    }
+    /// A choke and a soften read the pixels around (D3): the key then leaves the fused series.
+    fn neighbours(&self, p: &[f64]) -> bool {
+        p[8].round() != 0.0 || p[9].round() > 0.0
     }
 }
 
@@ -408,16 +493,103 @@ impl BarrierKernel for Greenscreen {
     }
 
     fn shaders(&self) -> &'static [&'static str] {
-        &[include_str!("greenscreen.wgsl")]
+        &[
+            concat!(include_str!("key_px.wgsl"), include_str!("greenscreen.wgsl")),
+            include_str!("key_matte.wgsl"),
+        ]
     }
 
-    /// One pass: `u0.x` = kc, `f` = (key, tolerance, hard, spill) in f32.
-    fn gpu(&self, k: &Cooked, _g: &GpuCtx, out: &mut Vec<Node>) {
-        out.push(Node::Pass {
-            shader: 0,
-            inputs: [Slot::Prev, Slot::None, Slot::None],
-            u: [k[6] as u32, 0, 0, 0, 0, 0, 0, 0],
-            f: [k[0] as f32, k[1] as f32, k[2] as f32, k[3] as f32, k[4] as f32, k[5] as f32, 0.0, 0.0],
-        });
+    fn pass_names(&self) -> &'static [&'static str] {
+        &["key", "matte"]
+    }
+
+    /// The key, then the matte's choke and soften (D4); a graph at the defaults is one pass.
+    fn gpu_values(&self, p: &[f64], g: &GpuCtx, out: &mut Vec<Node>) {
+        let pass = |shader, inputs, u: [u32; 8], f: [f32; 8]| Node::Pass { shader, inputs, u, f };
+        let prev = [Slot::Prev, Slot::None, Slot::None];
+        let k = Greenscreen::keyed(p);
+        out.push(pass(0, prev, [0; 8], std::array::from_fn(|i| k[i] as f32)));
+        let choke = p[8].clamp(-MATTE_PX, MATTE_PX).round();
+        let reach = choke.abs() as u32 * g.res_scale;
+        // an octagon, so a round edge moves alike to every side (a square takes a corner 1.4 times as far
+        // and a disc's flank a pixel too much): a square of half-side `s` and a diamond of 2·`t`
+        let t = ((reach as f64 * 0.293).round() as u32).min(reach.saturating_sub(1) / 2);
+        let s = reach - 2 * t;
+        for (dx, dy, len) in [(1i32, 0i32, s), (0, 1, s), (1, 1, t), (1, -1, t)] {
+            let mut done = 0;
+            while done < len {
+                let d = (2 * done + 1).min(len - done) as i32;
+                out.push(pass(1, prev, [(dx * d) as u32, (dy * d) as u32, u32::from(choke > 0.0), 0, 0, 0, 0, 0], [0.0; 8]));
+                done += d as u32;
+            }
+        }
+        let soften = p[9].clamp(0.0, MATTE_PX).round() as u32;
+        if soften > 0 {
+            // two deviations at the radius. The steps double from one, so the kernel has no holes, and every
+            // pass has the same outer weight `w` (in 256ths): the variances, 2·(w/256)·d², add up to it
+            let want = (soften as f64 * g.res_scale as f64 / 2.0).powi(2);
+            let (mut n, mut squares) = (1, 1.0);
+            while squares / 2.0 < want {
+                squares += 4f64.powi(n);
+                n += 1;
+            }
+            let w = (256.0 * want / (2.0 * squares)).round().clamp(1.0, 64.0) as u32;
+            for i in 0..n {
+                let d = 1u32 << i;
+                for (dx, dy) in [(d, 0), (0, d)] {
+                    out.push(pass(1, prev, [dx, dy, 2, w, 0, 0, 0, 0], [0.0; 8]));
+                }
+            }
+        }
+    }
+}
+
+/// The Viewer's view of a matte (chroma-key-upgrade D6): an INTERNAL stage the host appends to the copy of
+/// the project the player holds while a node's alpha is looked at. Never in a project, never rendered.
+pub struct MatteView {
+    m: Manifest,
+}
+
+/// What a matte view shows; the choice row's order.
+pub const MATTE_MODES: &[&str] = &["matte", "status", "screen"];
+
+impl MatteView {
+    pub fn new() -> MatteView {
+        MatteView {
+            m: Manifest {
+                id: "matte_view".into(),
+                media: Media::VideoFx,
+                passport: vec![ParamSpec::choice_row("mode", MATTE_MODES, 0)],
+                rows: vec![RowDecl { store: Store::Choice(MATTE_MODES), omit_default: true }],
+                decl: Decl {
+                    video_class: Some(VideoClass::PointWise),
+                    gpu: Gpu::Wgsl(include_str!("matte_view.wgsl")),
+                    alpha: AlphaRel::Destroys,
+                    ..Decl::default()
+                },
+                ui: UiDecl { name: "Matte view", internal: true, ..UiDecl::default() },
+            },
+        }
+    }
+}
+
+impl Default for MatteView {
+    fn default() -> MatteView {
+        MatteView::new()
+    }
+}
+
+impl Plugin for MatteView {
+    fn manifest(&self) -> &Manifest {
+        &self.m
+    }
+    fn video(&self) -> Option<&dyn VideoKernel> {
+        Some(self)
+    }
+}
+
+impl VideoKernel for MatteView {
+    fn gpu_params(&self, p: &[f64]) -> [f32; 7] {
+        [p.first().copied().unwrap_or(0.0) as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     }
 }

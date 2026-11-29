@@ -1030,6 +1030,9 @@ pub struct UiDecl {
     /// first numeric smooth rows (`main_rows`); a simulated device names its own (`register`
     /// refuses a paired video kind without them, t2998 holds both halves).
     pub main: &'static [&'static str],
+    /// A stage the host uses for itself (chroma-key-upgrade D6: the Viewer's matte view): no picker, library
+    /// or guide names it, and a project that holds one is refused.
+    pub internal: bool,
 }
 
 /// The most rows a node of the effect graph shows: a device with eighty rows stays a small node,
@@ -1192,6 +1195,11 @@ pub trait VideoKernel: Send + Sync {
     /// default is `gpu_params` of the values.
     fn gpu_cooked(&self, _k: &Cooked, p: &[f64]) -> [f32; 7] {
         self.gpu_params(p)
+    }
+    /// Whether the kernel needs the pixels around at these values (chroma-key-upgrade D3): a point-wise plugin
+    /// with a barrier kernel that does ends a geometry series and runs as that barrier; it is no tap then.
+    fn neighbours(&self, _p: &[f64]) -> bool {
+        false
     }
     /// Whether the cooked tap does anything (plugin-api-barriers 4.2): an inactive tap is not put
     /// into the fused program at all (noise with k = 0, as the core kind's builder skipped it).

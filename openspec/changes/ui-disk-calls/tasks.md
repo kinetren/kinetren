@@ -1,0 +1,5 @@
+- [x] 1. `disk.rs`, `later::save`, the moved calls; t3728, t3730, t3731, t3732
+- [x] 2. 837: `face_key`; t3733, t3734
+- [x] 3. 907: the rig and the guard; t3735
+- [ ] 4. live: the eight scenarios of 907, `ffmpeg_download`, `recover`, `welcome`, `masks`
+- [x] 5. found-defects 837, 907, 911, 1002, 1003; What's new

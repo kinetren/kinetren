@@ -136,7 +136,7 @@ def main(out):
         rows = [r for r in g["rows"] if r["kind"] == "audio"]
         app.expect(len(rows) >= 2, f"two audio tracks in the window: {len(rows)}")
         if len(rows) < 2:
-            return
+            return app.done()
         # 1) the MUSIC track window — by the FX badge in its header (by the same
         # body as the menu item: rule 17)
         app.click_probe("track.a1.fx", "FX badge of the music track")
@@ -197,7 +197,8 @@ def main(out):
     if bad:
         raise SystemExit(1)
     print("   ok   the music dips under speech and in a pause sounds as it was")
+    return 0
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "target/live-out")
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "target/live-out"))

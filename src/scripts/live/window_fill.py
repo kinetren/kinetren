@@ -123,7 +123,8 @@ def main(out):
                                      "the cells, the key column as wide as its keys")
         app.key("Escape")
         app.expect(app.wait_gone("guide.window"), "Esc closed the Guide")
+        return app.done()
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "target/live-out")
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "target/live-out"))

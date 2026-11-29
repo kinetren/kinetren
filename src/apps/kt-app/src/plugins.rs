@@ -27,7 +27,7 @@ pub fn install() -> &'static Arc<Registry> {
 
 /// The installed video-effect plugins in registration order (the picker's plugin rows).
 pub fn video_fx() -> impl Iterator<Item = &'static Arc<dyn Plugin>> {
-    install().plugins().filter(|p| p.manifest().media == Media::VideoFx)
+    install().plugins().filter(|p| p.manifest().media == Media::VideoFx && !p.manifest().ui.internal)
 }
 
 /// The installed audio-effect plugins (the picker lists the ones its hand-made rows do not).

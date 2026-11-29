@@ -6154,7 +6154,7 @@ fn t364_locked_project_asks_before_first_save() {
     let app = h.state_mut();
     app.project_path = Some(target.clone());
     app.notices.clear();
-    app.claim_project(&target);
+    app.claim_project_later(&target);
     assert!(app.project_lock.is_some(), "a free project must be claimed");
     assert!(app.lock_holder.is_none());
 
@@ -6166,7 +6166,7 @@ fn t364_locked_project_asks_before_first_save() {
         _ => panic!("the first lock was to be released together with the field"),
     };
     let app = h.state_mut();
-    app.claim_project(&target);
+    app.claim_project_later(&target);
     assert_eq!(app.lock_holder, Some(Some(std::process::id())), "the busy state went unnoticed");
     assert!(
         app.notices.iter().any(|n| n.text.contains(&std::process::id().to_string())),

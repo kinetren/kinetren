@@ -123,12 +123,13 @@ impl FxPresetStore {
         self.skipped
     }
 
-    fn load(&mut self) {
+    /// The file read and parsed (at the program's start: never on a later gesture, found-defects 911).
+    pub fn load(&mut self) {
         if self.loaded {
             return;
         }
         self.loaded = true;
-        let text = self.path().and_then(|p| std::fs::read_to_string(p).ok());
+        let text = self.path().and_then(|p| crate::later::read(&p).ok());
         if let Some(text) = text {
             match serde_json::from_str::<serde_json::Value>(&text) {
                 Ok(v) => {
@@ -206,14 +207,10 @@ impl FxPresetStore {
         if self.readonly {
             return Err(std::io::Error::other("presets file is newer than this build"));
         }
-        if self.broken && path.exists() {
-            // a broken file is not thrown away silently — it is moved aside next to it
-            let _ = kt_otio::replace_file(&path, &path.with_extension("json.broken"));
-            self.broken = false;
-        }
         let doc = serde_json::json!({ "version": PRESETS_VERSION, "presets": self.raw });
         let text = serde_json::to_string_pretty(&doc)?;
-        crate::app::write_project_atomic(&path, &text)
+        // a broken file is not thrown away silently — it is moved aside next to it
+        crate::later::save(&path, text, std::mem::take(&mut self.broken))
     }
 }
 
@@ -903,15 +900,12 @@ impl StartStore {
         if self.states[f].readonly {
             return; // newer than us — we read it, we do not rewrite what we do not understand
         }
-        if self.states[f].broken && path.exists() {
-            let _ = kt_otio::replace_file(&path, &path.with_extension("json.broken"));
-            self.states[f].broken = false;
-        }
+        let aside = std::mem::take(&mut self.states[f].broken);
         let mut doc = body;
         doc["version"] = serde_json::json!(RECORDS_VERSION);
         // tmp + rename, WITHOUT fsync: a break midway leaves no stump, and these records are
         // conveniences — a lost recent list costs nothing (t985 took 90 s with `write_atomic`)
-        crate::later::write(&path, format!("{doc:#}\n"));
+        crate::later::write_aside(&path, format!("{doc:#}\n"), aside);
     }
 
     fn save_recent(&mut self) {
@@ -1450,12 +1444,13 @@ impl RenderPresetStore {
         self.dir.as_ref().map(|d| d.join("render-presets.json"))
     }
 
-    fn load(&mut self) {
+    /// The file read (at the program's start, as the effects' presets).
+    pub fn load(&mut self) {
         if self.loaded {
             return;
         }
         self.loaded = true;
-        let Some(text) = self.path().and_then(|p| std::fs::read_to_string(p).ok()) else { return };
+        let Some(text) = self.path().and_then(|p| crate::later::read(&p).ok()) else { return };
         match serde_json::from_str::<serde_json::Value>(&text) {
             Ok(v) => {
                 self.readonly = v.get("version").and_then(|x| x.as_u64()).unwrap_or(0) > RENDER_PRESETS_VERSION;
@@ -1518,18 +1513,11 @@ impl RenderPresetStore {
         if self.readonly {
             return Err(std::io::Error::other("render presets file is newer than this build"));
         }
-        if self.broken && path.exists() {
-            let _ = kt_otio::replace_file(&path, &path.with_extension("json.broken"));
-            self.broken = false;
-        }
         let mut doc = serde_json::json!({ "version": RENDER_PRESETS_VERSION, "presets": self.raw });
         if let Some(l) = &self.last {
             doc["last"] = l.clone();
         }
-        if let Some(d) = path.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        crate::app::write_project_atomic(&path, &serde_json::to_string_pretty(&doc)?)
+        crate::later::save(&path, serde_json::to_string_pretty(&doc)?, std::mem::take(&mut self.broken))
     }
 }
 
