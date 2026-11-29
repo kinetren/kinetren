@@ -124,3 +124,21 @@ after a full pre-roll), t3366 (a rate sign flip into a stage's tail pre-rolls; a
 pre-roll counted over three laps — t166's rule for stages), t4103 (the start's prefetch covers the
 pre-roll window: on a cold cache the pre-roll reads no silence and counts no miss), t4104 (the trace record
 of a stage pre-roll and its `kt-cli trace summary` line).
+
+## D7. What the implementation decided (2026-11-30, at orch `de970e81`)
+
+- **`P_st` is the static formula**, `chain_tail + la` of the stage, and for a keyed stage the key track's stage
+  `chain_tail + la` plus the stage's own look-ahead (the slot delay is at most it). The same formula sizes the start's
+  hold (`stage_preroll_before`) and the pre-roll, so they cannot disagree; t322f/t322g hold the static formulas to the
+  processors'. `stage_reach`'s scene hash is unchanged.
+- **A cold stage is reset before it pre-rolls.** A fresh store's track processor smooths its parameters from the passport
+  defaults (a delay's time, its mix): an export range then began otherwise than the same place after a seek, by a few
+  frames of the delay's read (t3361's second half, t3363 found it). A reset puts both at the targets.
+- **The kept mix's `WARM_SEEK` branch leaves the flag cleared.** Its settle length is zero (nothing heard in the chunk
+  keeps a state), but a stage can still ring from before the head: the chunk's own render pre-rolls it. `WARM_WINDOW`
+  sets the flag (its settle covers `stage_reach`).
+- **The compressor declares no tail**: its envelope's memory is not a tail of sound, so a stage holding only a
+  compressor pre-rolls nothing and its envelope starts at rest after a seek (an attack's length). t3364 keys through a
+  delay; the tolerance there is the envelope's.
+- Tests moved from the planned files: t3363 is in `track_mix.rs` (the product's `render_raw_audio_range`, with and
+  without a program stage), t3364 in `sidechain.rs`, t4103 in `preview_throughput.rs` (`LoopStats::warmup_misses`).

@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.11
 
+- **A seek into a track's reverb or delay rings as in continuous play.** Playback started inside the echo of a track's effect, an export of a range starting there, a jump back to forward: the track's echo was silent until new sound reached it. Now it rings as if the play had come from before, and the start waits the moment that needs.
 - **Settings of a newer version are not lost by a save.** A file made by a newer build whose effect has a setting this one does not know keeps it when you save, instead of dropping it without a word.
 - **The Greenscreen is a better key, and it sets itself.** Press Analyze beside the key colour: the program looks at five moments of the event, finds the green or blue screen and sets the colour, the tolerance, the softness and the despill in one undo step. The key now works alike on green and blue, keeps the brightness of hair where the spill was, and has Edge choke and Edge soften for the rim. Ctrl+Shift+click the key's node and the badge over the preview shows its Matte, its Status (the last specks of dirt made visible) or its Screen; none of these is ever rendered. Projects with a key look different from before: the old way of keying is gone.
 - **The track window shows the whole form of an effect.** A track's effect had only the sliders on its node; select the node and all its parameters stand below, as in an event's window.
