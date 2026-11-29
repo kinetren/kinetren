@@ -119,7 +119,7 @@ Datamosh's choice is `mosh::FROM` in `src/plugins/fx-video-codec/src/mosh.rs`; t
 
 ## Verdict
 
-Researched; the options go to the owner as Q82 (`docs/owner-questions.md`). Every option is for any source: (a) an input
+Researched; the owner chose option (a) on 2026-11-30 (`kkt-26.11.30.txt` line 4, "старые можешь удалить, я за breaking changes"): designed as the change `second-source-input`. The options as asked were Q82 (`docs/owner-questions.md`). Every option is for any source: (a) an input
 pin on the node with a pick gesture onto the timeline, a source box in the graph, "as made / raw" and "this thing / this
 place", recommended; (b) the same choice as a menu of every event and track with a Pick button; (c) relative places
 kept and a thing added by pick. A design follows his answer.
