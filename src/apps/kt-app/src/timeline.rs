@@ -1894,7 +1894,7 @@ pub struct RubberHits {
 /// kind move, the rest keep theirs (kkt-26.11.29 F1).
 pub(crate) fn block_lane(d: &DragState, shift: i64, c: &ClipEvent) -> u32 {
     let seed = c.id == d.id || d.extra.iter().any(|(id, _)| *id == c.id);
-    if seed && c.kind == d.orig.kind { (c.lane as i64 + shift).max(0) as u32 } else { c.lane }
+    if seed && c.kind == d.orig.kind { c.lane.saturating_add_signed(shift.clamp(i32::MIN as i64, i32::MAX as i64) as i32) } else { c.lane }
 }
 
 impl KtApp {

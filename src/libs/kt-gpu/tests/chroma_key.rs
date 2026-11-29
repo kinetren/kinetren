@@ -1,4 +1,4 @@
-//! chroma-key-upgrade (capability video-fx; the owner's A22: "Все ключи на новую модель"): the key by colour
+//! chroma-key-upgrade (capability video-fx; the owner's A22: every key moves to the new model): the key by colour
 //! difference, its despill, its matte's choke and soften — on the device, against numbers worked out here.
 
 use kt_fx::video::{Frame, VideoFxCtx};
