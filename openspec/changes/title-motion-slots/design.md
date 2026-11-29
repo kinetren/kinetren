@@ -9,7 +9,12 @@ with the anchor at `source_in`.
 
 ## Decisions
 
-### D1. Motions are curve writers over existing rows
+### D1. Motions are curve writers over existing rows — of any event
+
+Revision 2026-11-29 (E1): the slots stand in the head of every picture event's window; a motion writes the rows it needs —
+opacity (`ClipAttr`), the leading Geometry's position and scale, and a kind's own rows (a title's `reveal`) — and a motion whose
+rows the event lacks is not listed for it. The rows below are named for a title only because a title has the most.
+
 `title_motion_curves(motion, slot, len, span, event_len) -> Vec<ParamCurve>`: In covers `[0, len]`, Out `[event_len − len,
 event_len]`, Loop repeats as a zigzag segment over the span between them (the R.61 shape, so no key pile). The ten: fade
 (alpha), slide ×4 (offset by 0.15 of the frame), rise (offset_y + fade), scale in (size ×0.8→1), type on (reveal), soft
