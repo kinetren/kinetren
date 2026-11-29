@@ -196,6 +196,9 @@ fn export_runs() -> bool {
 }
 
 pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, stop: Arc<AtomicBool>) {
+    // as the prerender's: an export's end wakes it (found-defects 915)
+    let heard = c.clone();
+    let _end = kt_time::sched::when_down(kt_time::sched::why::EXPORT, move || heard.wake.notify());
     loop {
         let seen = c.wake.seen();
         if stop.load(Ordering::Acquire) {

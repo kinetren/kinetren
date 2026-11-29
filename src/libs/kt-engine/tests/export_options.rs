@@ -241,7 +241,7 @@ fn t33_exported_file_contains_every_frame() {
 /// A two-second (60 frames at 30 fps) version of the tiny project.
 fn two_seconds() -> Project {
     let mut p = tiny_project();
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.duration = Tick(2 * 90_000);
     }
     p.validate().unwrap();
@@ -672,7 +672,7 @@ fn t1763_an_export_past_the_cut_goes_on() {
     let bytes = std::fs::read(root.join("out/testsrc_12s.webm")).unwrap();
     std::fs::write(&cut, &bytes[..bytes.len() / 2]).unwrap();
     let mut p = tiny_project();
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.duration = Tick(20 * 90_000);
     }
     p.media[0].duration = Some(Tick(20 * 90_000));

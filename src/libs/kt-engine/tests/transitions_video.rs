@@ -316,7 +316,7 @@ fn t162_overlap_puts_the_later_clip_on_top() {
     let mut p = project_pair();
     p.transitions.clear();
     // clip 2 overlaps clip 1 on its own track
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         if c.id == ClipId(2) {
             c.start = Tick(45_000);
         }

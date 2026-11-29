@@ -188,7 +188,8 @@ fn t913_speed_takes_every_shape_and_the_map_follows_it() {
             }
         }
         // the raw event and the resolved event read the same profile
-        let resolved = resolve_derived(std::slice::from_ref(&c), 3_000);
+        let c_cell: shared::Events<ClipEvent> = [c.clone()].into();
+        let resolved = resolve_derived(&c_cell, 3_000);
         let r = clip_warp(&resolved[0]).expect("the resolved event warps");
         if r.prof() != warp.prof() || r.used() != warp.used() {
             problems.push(format!("{name}: the raw and the resolved event read different profiles"));
@@ -219,7 +220,8 @@ fn t913_speed_takes_every_shape_and_the_map_follows_it() {
                         w.used()
                     ));
                 }
-                let resolved = resolve_derived(std::slice::from_ref(&layer), 3_000);
+                let layer_cell: shared::Events<ClipEvent> = [layer.clone()].into();
+                let resolved = resolve_derived(&layer_cell, 3_000);
                 if clip_warp(&resolved[0]).map(|r| r.prof().to_vec()) != Some(w.prof().to_vec()) {
                     problems.push("formula layer: the raw and the resolved event read different profiles".into());
                 }

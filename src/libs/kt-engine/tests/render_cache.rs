@@ -2,6 +2,9 @@
 //! from it. t2981, t2982, t2984, t2985 (t2980 and t2983 are unit tests of `render_cache.rs`). The
 //! player tests skip without a wgpu adapter.
 
+// the trace and the counters are the process's, and `cargo test` runs this file's tests in one
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
 mod fake_va;
 
 use kt_engine::render_cache::{Config, DiskKey, DiskStore, Made, disk_key};
@@ -74,7 +77,7 @@ fn scene(file: &std::path::Path, text: &str, gain: f64) -> Project {
     a.r#gen = Some(title(text));
     let mut b = clip(2, 0, 2);
     b.fx = vec![FxInstance::geometry_at(0.01, 0.0, gain)];
-    p.clips = vec![a, b];
+    p.clips = vec![a, b].into();
     p.normalize();
     p.validate().expect("a title over a file is legal");
     p
@@ -375,7 +378,7 @@ fn player_by(root: &std::path::Path, opacity: f32, codec: std::sync::Arc<dyn kt_
     kt_plugins_builtin::install();
     let gpu = kt_gpu::test_engine()?;
     let mut p = demo_project(DemoSources::Synth);
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.opacity = opacity; // a picture no other test presents on the shared engine
     }
     let sources: Vec<(MediaId, Box<dyn MediaSource>)> =
@@ -432,6 +435,7 @@ fn bright(player: &Player, moments: &[Tick]) -> usize {
 /// frames not decoded; the picture on disk is the composite's bytes.
 #[test]
 fn t2982_a_prerendered_moment_plays_from_disk_after_a_restart() {
+    alone::own_process!();
     let root = tempfile::tempdir().unwrap();
     let Some((a, moments)) = player(root.path(), 0.61) else { return };
     prerender(&a, &moments);
@@ -542,6 +546,7 @@ fn t3252_a_standing_disk_holds_no_displayed_frame() {
 /// after the quiet, stops for Play, and runs nothing under an export's vote.
 #[test]
 fn t2984_the_prerender_yields_to_the_person() {
+    alone::own_process!();
     let root = tempfile::tempdir().unwrap();
     let Some((p, moments)) = player(root.path(), 0.67) else { return };
     let rc = p.render_cache();
@@ -601,8 +606,8 @@ fn t2984_the_prerender_yields_to_the_person() {
         .map(|r| r.a)
         .collect();
     assert!(started.is_empty(), "moments composed under an export: {started:?}");
+    // the export's end alone wakes it (found-defects 915): nobody plays, edits or kicks
     drop(vote);
-    rc.kick();
     while !moments.iter().all(|t| p.disk_picture(*t).is_some()) {
         assert!(Instant::now() < deadline, "the prerender did not finish after the export");
         std::thread::sleep(Duration::from_millis(20));
@@ -613,6 +618,7 @@ fn t2984_the_prerender_yields_to_the_person() {
 /// composes nothing: no moment is drawn at rest for a tier that can never write it.
 #[test]
 fn t2989_no_encoder_composes_nothing() {
+    alone::own_process!();
     struct NoEncoder;
     impl kt_engine::render_cache::SegmentCodec for NoEncoder {
         fn codec(&self) -> &str {
@@ -666,13 +672,18 @@ fn t2985_the_bars_draw_what_the_disk_holds_for_this_state() {
     b.render_cache().kick();
     let deadline = kt_time::test_deadline();
     while bright(&b, &moments) < moments.len() {
-        assert!(Instant::now() < deadline, "the bars never drew the disk's moments: {}", bright(&b, &moments));
+        assert!(
+            Instant::now() < deadline,
+            "the bars never drew the disk's moments: {}; left behind by a close: {:?}",
+            bright(&b, &moments),
+            kt_time::shutdown::left_behind()
+        );
         std::thread::sleep(Duration::from_millis(20));
     }
     assert_eq!(b.render_cache().counts().1, 0, "the scan restored nothing: no device work");
     // an edit of the events: the disk's moments are of another state
     let mut p = (*b.project()).clone();
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.opacity = 0.72;
     }
     b.set_project(p);
@@ -688,6 +699,7 @@ fn t2985_the_bars_draw_what_the_disk_holds_for_this_state() {
 /// alternating, the part behind the head went into a segment per moment (54 moments in 14–16 files).
 #[test]
 fn t3201_a_heavy_run_is_one_segment_from_its_start() {
+    alone::own_process!();
     let root = tempfile::tempdir().unwrap();
     let Some((p, moments)) = player(root.path(), 0.63) else { return };
     // the run is measured whole before the tier looks (a played loop measures it so): with the tier
@@ -977,6 +989,7 @@ fn t4133_a_segment_is_drawn_into_the_encoders_surfaces() {
 /// moment a pass, a segment each.
 #[test]
 fn t3600_a_run_known_by_one_moment_is_one_segment() {
+    alone::own_process!();
     let root = tempfile::tempdir().unwrap();
     let Some((p, moments)) = player(root.path(), 0.66) else { return };
     p.set_render_cache(None);
@@ -1132,7 +1145,7 @@ fn t3614_a_late_read_does_not_dim_the_moment() {
     // an event far from the moments is edited: the new state's moments are looked up
     let mut q = p;
     let end = moments[moments.len() - 1];
-    let far = q.clips.iter_mut().find(|c| c.kind == ClipKind::Video && (c.start > end || c.start + c.duration <= moments[0])).expect("scene guard: an event elsewhere");
+    let far = q.clips.edit_where(|c| c.kind == ClipKind::Video && (c.start > end || c.start + c.duration <= moments[0])).expect("scene guard: an event elsewhere");
     far.opacity = 0.11;
     b.set_project(q);
     b.wait_built();
@@ -1172,6 +1185,7 @@ impl MediaSource for Unnamed {
 /// with the process (a placeholder's) is neither written nor asked of the store.
 #[test]
 fn t4115_memory_and_disk_name_a_moment_alike() {
+    alone::own_process!();
     let root = tempfile::tempdir().unwrap();
     let Some((a, moments)) = player(root.path(), 0.71) else { return };
     prerender(&a, &moments);

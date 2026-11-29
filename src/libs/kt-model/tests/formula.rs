@@ -149,7 +149,8 @@ fn t784_formula_time_counts_from_material_start_everywhere() {
         fx_in: Vec::new(),
     };
     let step = 3000;
-    let out = resolve_derived(std::slice::from_ref(&clip), step);
+    let clip_cell: shared::Events<ClipEvent> = [clip.clone()].into();
+    let out = resolve_derived(&clip_cell, step);
     let rendered = &out[0].fx_auto[0][0].keys;
     let at = Tick(12 * 90_000);
     let v = curve_value(rendered, at);

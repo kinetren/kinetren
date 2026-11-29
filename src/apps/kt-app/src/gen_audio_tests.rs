@@ -110,7 +110,7 @@ fn kind_label(tag: &str) -> &'static str {
 
 /// The clips added since `before` (by id).
 fn new_clips(h: &Harness<'_, KtApp>, before: usize) -> Vec<ClipEvent> {
-    let mut v = h.state().model.project().clips.clone();
+    let mut v = h.state().model.project().clips.to_vec();
     v.sort_by_key(|c| c.id.0);
     v.split_off(before.min(v.len()))
 }
@@ -710,7 +710,7 @@ fn t3724_apply_to_all_brings_the_sound_to_every_reel() {
             ClipEvent { id: ClipId(901), link_group: None, ..v.clone() },
             // one already in a group of its own (a title beside it)
             ClipEvent { id: ClipId(902), link_group: Some(GroupId(77)), start: v.start + v.duration, ..v.clone() },
-        ];
+        ].into();
         p.sequences.push(reel);
         p.normalize();
         p.validate().unwrap();

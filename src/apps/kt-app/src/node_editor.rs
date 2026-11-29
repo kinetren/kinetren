@@ -1691,9 +1691,9 @@ impl Viewer {
     /// The project the player holds while the Viewer is on: the event (at the root or in a reel)
     /// with its chain cut, its wiring, curves and slot masks with it; nothing else moves.
     pub fn cut(&self, p: &mut kt_model::Project) {
-        if let Some(c) = p.clips.iter_mut().find(|c| c.id == self.clip) {
+        if let Some(c) = p.clips.edit_where(|c| c.id == self.clip) {
             self.cut_event(c);
-        } else if let Some(c) = p.sequences.iter_mut().flat_map(|s| s.clips.iter_mut()).find(|c| c.id == self.clip) {
+        } else if let Some(c) = p.sequences.iter_mut().find_map(|s| s.clips.edit_where(|c| c.id == self.clip)) {
             self.cut_event(c);
         }
     }

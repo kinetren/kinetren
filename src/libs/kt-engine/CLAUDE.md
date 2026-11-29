@@ -555,6 +555,10 @@ opening. This is not a regression — the key is a function of the model, not of
   address, the track level, the instance; for a layer the source facts, `LeadCtx`, the cameras, the
   raster, the frame rate). A builder that starts reading a new input for an event puts it into the
   key, or an incremental build differs from a fresh one — t2004 compares their whole state text.
+- **An event's own part of that key is `cell.fp()`** (shared-events D3): the builders walk `effective.cells()`; a
+  reel's own part of its revision is memoized while its vectors are the same cells (`incremental::reel_part`, t3371).
+  A builder that hashes `&ClipEvent` again hashes the whole project per edit. `kt-cli edit-cost` prints the copies
+  and fingerprints of each edit (t3374).
 - **A reel instance is resolved once per build**: builders call `incremental::resolve`, never
   `Project::resolve_reel` (t2005, `Cost::ReelResolve`).
 - Generator sources are raised by the builder under `MediaParts::gen_lock` from the newest project; a

@@ -495,7 +495,7 @@ fn t1113_copies_with_slowed_and_a_morpher_pitch_do_not_tear() {
         for (how, morph, reel) in [("chain", false, false), ("morpher", true, false), ("reel", true, true)] {
             let chain = if morph { vec![slowed(1.0)] } else { vec![slowed(1.0), pitch(5.0).remove(0)] };
             let mut p = events_project(engine, &evs, chain);
-            for c in &mut p.clips {
+            for c in p.clips.edit_all() {
                 c.fx_auto = signed_far_curve(COPY_SRC);
             }
             if morph {
@@ -518,7 +518,7 @@ fn t1113_copies_with_slowed_and_a_morpher_pitch_do_not_tear() {
                 let mut s = Sequence::new(MediaId(100), "Piece");
                 s.clips.push(event(50, 0, 48_000 * 60, 0, vec![]));
                 p.sequences.push(s);
-                for c in &mut p.clips {
+                for c in p.clips.edit_all() {
                     c.media = MediaId(100);
                 }
             }

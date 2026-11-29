@@ -158,7 +158,7 @@ fn mosh_and_its_reel() -> Project {
         c
     }).collect();
     p.sequences.push(seq);
-    p.clips = clips;
+    p.clips = clips.into();
     p.clips.push(clip(10, 100, 10 * SEC, 8 * SEC, vec![]));
     p.clips.push(clip(11, 1, 18 * SEC, 42 * SEC, vec![]));
     p.validate().unwrap();

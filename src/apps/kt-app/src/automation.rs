@@ -510,6 +510,15 @@ pub fn link_events(doc: &kt_model::Project, me: kt_model::ClipId) -> Vec<LinkEve
         let this = c.id == me;
         let who = if this { "self".to_string() } else { c.id.0.to_string() };
         let mut params = Vec::new();
+        // the leading Geometry node: its rows have curves as an effect's
+        if c.kind == kt_model::ClipKind::Video {
+            let node = c.geometry.node();
+            let name = crate::fx_editor::fx_display_name(&node);
+            for sp in node.auto_params() {
+                let n: &str = &sp.name;
+                params.push((format!("{who}/geometry/{n}"), format!("{name}: {}", crate::widgets::param_label(n))));
+            }
+        }
         for (i, f) in c.fx.iter().enumerate() {
             let fx_name = crate::fx_editor::fx_display_name(f);
             for sp in f.auto_params() {

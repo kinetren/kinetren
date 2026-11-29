@@ -56,7 +56,7 @@ fn project(clips: Vec<ClipEvent>) -> Project {
     for m in 1..=3 {
         p.media.push(MediaRef::new(MediaId(m), format!("synth:{m}")));
     }
-    p.clips = clips;
+    p.clips = clips.into();
     p.ensure_tracks(LaneKind::Audio, 3);
     p.ensure_tracks(LaneKind::Video, 1);
     p.normalize();
@@ -135,7 +135,8 @@ fn t3919_match_the_program_then_edit() {
     t.kind = ClipKind::Video;
     title.clips.push(t.clone());
     assert_eq!(program::sound(&title), m.sound, "a picture is not heard");
-    title.clips.last_mut().unwrap().start = Tick(5 * S);
+    let last = title.clips.len() - 1;
+    title.clips[last].start = Tick(5 * S);
     assert_eq!(program::sound(&title), m.sound);
     let mut faded = q.clone();
     faded.tracks.iter_mut().find(|t| t.kind == LaneKind::Audio).unwrap().gain_db = -3.0;

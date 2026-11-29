@@ -62,7 +62,7 @@ fn project() -> Project {
     p.media.push(MediaRef::new(MediaId(1), gen_kind_path(&tone)));
     p.media.push(MediaRef::new(MediaId(2), gen_kind_path(&beep)));
     p.ensure_tracks(LaneKind::Audio, 2);
-    p.clips = vec![event(1, 0, 2 * S, 2 * S, 1, tone), event(2, 1, 5 * S, 2 * S, 2, beep)];
+    p.clips = vec![event(1, 0, 2 * S, 2 * S, 1, tone), event(2, 1, 5 * S, 2 * S, 2, beep)].into();
     p.validate().expect("a legal project");
     p
 }

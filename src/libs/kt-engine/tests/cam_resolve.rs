@@ -33,7 +33,7 @@ fn pan3d(camera: Option<CameraId>) -> FxInstance {
 #[test]
 fn t545_camera_resolution_has_one_rule() {
     kt_plugins_builtin::install();
-    let cams = [cam(1, 0, 0, 90_000, 11.0), cam(2, 0, 90_000, 90_000, 22.0)];
+    let cams: kt_model::shared::Events<CameraEvent> = [cam(1, 0, 0, 90_000, 11.0), cam(2, 0, 90_000, 90_000, 22.0)].into();
 
     // 1) no Pan3d in the chain — no camera either: Pan3d is skipped, and the other
     // effects do not need a camera
@@ -64,7 +64,7 @@ fn t545_camera_resolution_has_one_rule() {
 
     // 5) no cameras at all — the default “50 mm”, that is an identity for Pan3d
     // with defaults (t298 and the goldens rest on this)
-    let def = resolve_cam3d(&[pan3d(None)], &[], Tick(0), 1920, 1920).expect("default camera");
+    let def = resolve_cam3d(&[pan3d(None)], &kt_model::shared::Events::new(), Tick(0), 1920, 1920).expect("default camera");
     assert_eq!(def.cam, CameraParams::default());
 
     // 6) world_scale = size of the TARGET / size of the PROJECT: the camera's world is frozen

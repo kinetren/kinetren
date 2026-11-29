@@ -8553,7 +8553,7 @@ fn t3447_a_heavy_range_survives_an_edit_beside_it_and_the_store_says_so() {
     let mut title = heavy.clone();
     (title.id, title.start) = (kt_model::ClipId(heavy.id.0 + 1), Tick(225_000));
     title.opacity = 0.5;
-    p.clips = vec![heavy, title.clone()];
+    p.clips = vec![heavy, title.clone()].into();
     p.transitions.clear();
     p.morphers.clear();
     p.region = None;

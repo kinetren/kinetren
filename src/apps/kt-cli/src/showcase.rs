@@ -568,8 +568,8 @@ pub fn build(src: &[Source], heavy: bool) -> Project {
             }
         }
     }
-    p.clips = clips;
-    p.transitions = transitions;
+    p.clips = clips.into();
+    p.transitions = transitions.into();
 
     // ---- morpher over the "BREAK" section: a glow batch on the montage ----
     let (m0, m1) = (total * 0.66, total * 0.8);
@@ -602,7 +602,7 @@ pub fn build(src: &[Source], heavy: bool) -> Project {
         fade_in: Tick::ZERO,
         fade_out: Tick::ZERO,
         enabled: true,
-    }];
+    }].into();
 
     for (u, name) in
         [(0.0, "INTRO"), (0.25, "CHASE"), (0.5, "DROP"), (0.66, "BREAK"), (0.88, "OUTRO")]
@@ -665,7 +665,7 @@ pub fn build(src: &[Source], heavy: bool) -> Project {
 /// history position runs that look first.
 fn add_mosh(p: &mut Project, behind: bool, lines: Option<f64>) {
     let files: std::collections::HashSet<MediaId> = p.media.iter().filter(|m| !m.path.contains("://")).map(|m| m.id).collect();
-    for c in p.clips.iter_mut().filter(|c| c.kind == ClipKind::Video && !c.fx.is_empty() && files.contains(&c.media) && c.r#gen.is_none() && c.fx.iter().all(|f| f.tag() != "blur")) {
+    for c in p.clips.edit_all().filter(|c| c.kind == ClipKind::Video && !c.fx.is_empty() && files.contains(&c.media) && c.r#gen.is_none() && c.fx.iter().all(|f| f.tag() != "blur")) {
         let mut fx = look("datamosh", "fxreg.var.mosh_cut");
         if let Some(i) = lines {
             fx.set_param("lines", i);

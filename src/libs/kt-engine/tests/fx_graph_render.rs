@@ -495,3 +495,132 @@ fn t3243_a_register_used_again_gives_the_same_picture() {
     assert!(worst <= 4, "the chain of merges is off its arms by {worst}");
     assert!(a == compose(&graph, t), "two compositions differ");
 }
+
+/// The graph of the carriers' tests: a duotone arm over a blurred arm by Screen.
+fn arms() -> (Vec<FxInstance>, Vec<SlotInputs>) {
+    (
+        vec![FxInstance::blur(6), duotone(), merge(BlendMode::Screen, 1.0)],
+        vec![SlotInputs::default(), SlotInputs { main: FxIn::Source, ..Default::default() }, merged(FxIn::Slot(0), FxIn::Prev)],
+    )
+}
+
+fn on_track(fx: Vec<FxInstance>, fx_in: Vec<SlotInputs>) -> Project {
+    let mut p = project(vec![clip(1, 0, vec![], vec![], BlendMode::Normal)]);
+    let i = track_index(&p.tracks, LaneKind::Video, 0).unwrap();
+    p.tracks[i].fx = fx;
+    p.tracks[i].fx_in = fx_in;
+    p.validate().unwrap();
+    p
+}
+
+/// Test t3396 (found-defects 1067; capability `video-fx`): a branched chain of a video TRACK runs its
+/// graph — the picture of the same graph on the track's one event, byte for byte, not the line of its
+/// slots; another wire is another picture and another key (the composite's and the stage's), and a line
+/// keeps the key it had.
+#[test]
+fn t3396_a_tracks_chain_runs_its_graph() {
+    let t = Tick(SPAN / 2);
+    let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
+    warm(&VideoRenderer::new(&project(vec![clip(1, 0, vec![], vec![], BlendMode::Normal)])), &cache, t);
+    let key = |p: &Project| {
+        let vr = VideoRenderer::new(p);
+        kt_engine::moment_key::moment_key(&vr.frame_plan(&cache, t, kt_media::Quality { width: W, height: H }))
+    };
+    kt_plugins_builtin::install();
+    let (fx, wires) = arms();
+    let moved = vec![wires[0], SlotInputs::default(), wires[2]];
+    let (line, graph, other) = (on_track(fx.clone(), vec![]), on_track(fx.clone(), wires.clone()), on_track(fx.clone(), moved));
+    assert!(key(&line) != key(&graph) && key(&graph) != key(&other) && key(&line) != key(&other), "a wire did not move the key");
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let on_event = compose(&project(vec![clip(1, 0, fx.clone(), wires, BlendMode::Normal)]), t);
+    let got = compose(&graph, t);
+    assert_ne!(got, compose(&line, t), "the track rendered its graph as the line");
+    assert_eq!(got, on_event, "the track's graph is not the event's");
+    assert_ne!(got, compose(&other, t), "the arm moved to another output gives the same picture");
+    // a switched-off slot of an arm drops out with its readers on its input, as on an event
+    let mut off = graph.clone();
+    let i = track_index(&off.tracks, LaneKind::Video, 0).unwrap();
+    off.tracks[i].fx_bypass = vec![true];
+    let mut ev = project(vec![clip(1, 0, fx, arms().1, BlendMode::Normal)]);
+    ev.clips[0].fx_bypass = vec![true];
+    assert_eq!(compose(&off, t), compose(&ev, t), "a bypassed slot of the track's graph");
+}
+
+/// Test t3254 (found-defects 1067's class walk; capability `video-plan`): every carrier of a chain runs
+/// the same graph — an event, a composition instance, a layer over the event, a layer baked into it, a
+/// track: one picture, and it is not the line's.
+#[test]
+fn t3254_every_carrier_of_a_chain_runs_its_graph() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(SPAN / 2);
+    let (fx, wires) = arms();
+    let want = compose(&project(vec![clip(1, 0, fx.clone(), wires.clone(), BlendMode::Normal)]), t);
+    let line = compose(&project(vec![clip(1, 0, fx.clone(), vec![], BlendMode::Normal)]), t);
+    assert_ne!(want, line, "scene: the graph is the line");
+    assert_eq!(compose(&on_track(fx.clone(), wires.clone()), t), want, "a track");
+    // a composition of the plain event, its instance carrying the graph
+    let mut p = project(vec![clip(1, 0, fx.clone(), wires.clone(), BlendMode::Normal)]);
+    let mut reel = Sequence::new(MediaId(77), "reel".to_string());
+    reel.clips = vec![clip(10, 0, vec![], vec![], BlendMode::Normal).0].into();
+    p.sequences.push(reel);
+    p.clips[0].media = MediaId(77);
+    p.normalize();
+    p.validate().unwrap();
+    assert_eq!(compose(&p, t), want, "a composition instance");
+    // a layer whose patch is the graph, live and baked
+    let mut p = project(vec![clip(1, 0, vec![], vec![], BlendMode::Normal)]);
+    p.morphers.push(MorpherEvent {
+        id: MorphId(1),
+        lane: 0,
+        start: Tick(0),
+        duration: Tick(SPAN),
+        targets: MorphTargets::Clips { ids: vec![ClipId(1)] },
+        patch: MorphPatch { video_fx: fx, video_in: wires, ..Default::default() },
+        timed: true,
+        strength: 1.0,
+        fade_in: Tick::ZERO,
+        fade_out: Tick::ZERO,
+        enabled: true,
+    });
+    p.ensure_tracks(LaneKind::Morph, 1);
+    p.validate().unwrap();
+    assert_eq!(compose(&p, t), want, "a layer");
+    let mut m = TimelineModel::new(p);
+    m.apply(Command::BakeMorpher { id: MorphId(1) }).unwrap();
+    assert!(m.project().morphers.is_empty());
+    assert_eq!(compose(m.project(), t), want, "a baked layer");
+}
+
+/// Test t3257 (found-defects 1067's class walk; capability `morpher`): a layer's Slowed over an event
+/// whose chain branches slows the event and leaves its graph. Its slot stands past the join of the arms,
+/// where a read would branch; the render built that read as the LINE of the whole graph and took no speed
+/// from it.
+#[test]
+fn t3257_a_layers_speed_over_a_branched_event() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let (fx, wires) = arms();
+    let slowed = FxInstance::slowed_reverb(0.5, 0.35, 100.0);
+    let mut c = clip(1, 0, fx.clone(), wires.clone(), BlendMode::Normal).0;
+    c.fx.push(slowed.clone());
+    // what `effective_clips` hands on (a command refuses it in an event's own chain)
+    let t = Tick(SPAN / 2);
+    let q = kt_media::Quality { width: W, height: H };
+    let with = |c: ClipEvent| {
+        let mut p = project(vec![clip(1, 0, vec![], vec![], BlendMode::Normal)]);
+        p.clips[0] = c;
+        p
+    };
+    let asked = |p: &Project| VideoRenderer::new(p).layers_at(t, q).into_iter().map(|(_, pts, _)| pts).collect::<Vec<_>>();
+    let mut alone = clip(1, 0, vec![slowed], vec![], BlendMode::Normal).0;
+    assert_ne!(asked(&with(alone.clone())), vec![t], "scene: the event is not slowed");
+    assert_eq!(asked(&with(c.clone())), asked(&with(alone.clone())), "the branched event is not slowed, or reads twice");
+    alone.fx.clear();
+    let want = compose(&with(ClipEvent { fx, fx_in: wires, ..alone }), t);
+    assert_eq!(compose(&with(c), t), want, "the event's graph became a line (the source is one still frame)");
+}

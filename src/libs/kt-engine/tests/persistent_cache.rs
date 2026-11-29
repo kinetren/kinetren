@@ -146,7 +146,7 @@ fn edited(span: std::ops::Range<i64>) -> Project {
     titled.r#gen = Some(title("KEEP"));
     let mut heavy = clip(2, 1, 1, 20..30);
     heavy.fx = vec![FxInstance::blur(4)];
-    p.clips = vec![clip(1, 2, 1, 0..30), heavy, titled];
+    p.clips = vec![clip(1, 2, 1, 0..30), heavy, titled].into();
     p.normalize();
     p.validate().unwrap();
     p
@@ -167,9 +167,9 @@ fn t3451_only_whole_frames_lie_in_the_store() {
     }
     let mut moshed = clip(2, 1, 2, 0..8);
     moshed.fx = vec![mosh, FxInstance::blur(2)];
-    p.clips = vec![clip(1, 2, 1, 0..8), moshed];
+    p.clips = vec![clip(1, 2, 1, 0..8), moshed].into();
     let mut reel = Sequence::new(MediaId(77), "reel".to_string());
-    reel.clips = vec![clip(10, 0, 1, 0..8)];
+    reel.clips = vec![clip(10, 0, 1, 0..8)].into();
     p.sequences.push(reel);
     let mut nested = clip(4, 0, 77, 0..8);
     nested.opacity = 0.5;
@@ -251,7 +251,7 @@ fn t4106_a_moment_is_judged_heavy_at_the_quality_it_is_written_at() {
     const HEAVY: u64 = 1_000;
     let mut p = project();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips = vec![clip(1, 0, 1, 0..3)];
+    p.clips = vec![clip(1, 0, 1, 0..3)].into();
     p.normalize();
     let Some(player) = player(&p, root.path(), SMALL, HEAVY) else { return };
     // 0: measured at both; 1: small only, 4 × 300 is heavy; 2: small only, 4 × 100 is light
@@ -460,7 +460,7 @@ fn copied(root: &Path, maker: &Arc<FakeCopies>, q: Quality) -> Option<Player> {
     sound.fx = vec![FxInstance::slowed_reverb(0.8, 0.5, 60.0)];
     let mut picture = clip(1, 0, 1, 0..30);
     picture.opacity = 1.0;
-    p.clips = vec![picture, sound];
+    p.clips = vec![picture, sound].into();
     p.normalize();
     p.validate().unwrap();
     let (player, _ring) = Player::new(p, vec![(MediaId(1), Box::new(maker.open(200, "original")) as Box<dyn MediaSource>)]);

@@ -224,7 +224,7 @@ pub(super) struct StreamStage {
     pub second_front: Vec<Vec<usize>>,
     /// The cameras of the composite the stage stands in and the project's size: a Pan3d or a
     /// camera-driven slot among the inputs' slots resolves its camera as the layer does (row 541).
-    pub cams: Arc<[kt_model::CameraEvent]>,
+    pub cams: kt_model::shared::Events<kt_model::CameraEvent>,
     pub project_size: (u32, u32),
     /// Per `second` event: the cameras' hash when its input slots read a camera, else 0.
     pub second_cam: Vec<u64>,
@@ -262,7 +262,7 @@ impl StreamStage {
                 front_curved: false,
                 second_front: vec![],
                 second_cam: vec![],
-                cams: Arc::from(Vec::new()),
+                cams: Default::default(),
                 project_size: (1, 1),
                 plans: Default::default(),
             }),
@@ -465,7 +465,7 @@ fn input_slots(fx: &[kt_model::FxInstance]) -> Vec<usize> {
 
 /// Fill each stage's event before and second input (after the composition sort); `cams` and
 /// `project_size` are the composite's, as `layer_src` resolves a camera with them.
-pub(super) fn link_stages(clips: &mut [VideoClip], cams: &[kt_model::CameraEvent], project_size: (u32, u32)) {
+pub(super) fn link_stages(clips: &mut [VideoClip], cams: &kt_model::shared::Events<kt_model::CameraEvent>, project_size: (u32, u32)) {
     // no stage, no snapshot: a build without a stream stage copies no event (frame-work-by-edit)
     if !clips.iter().any(|c| c.stream.is_some() || c.reads.iter().any(|(_, r)| r.stream.is_some())) {
         return;
@@ -519,7 +519,7 @@ pub(super) fn link_stages(clips: &mut [VideoClip], cams: &[kt_model::CameraEvent
             })
             .collect();
         st.second_front = st.second.iter().map(|o| input_slots(&o.fx)).collect();
-        st.cams = Arc::from(cams.to_vec());
+        st.cams = cams.clone();
         st.project_size = project_size;
         // a camera-driven slot among the inputs' reads the cameras at each position (row 541)
         let cams_key = xxhash_rust::xxh3::xxh3_64(format!("{cams:?}").as_bytes());

@@ -91,5 +91,5 @@
 
 ## 5. Close
 
-- [ ] 5.1 the specs' tests, `cargo test` of touched crates, clippy, live scenarios, target-prune;
+- [x] 5.1 the specs' tests, `cargo test` of touched crates, clippy, live scenarios, target-prune;
       found-defects rows for every cause found; commit per stage

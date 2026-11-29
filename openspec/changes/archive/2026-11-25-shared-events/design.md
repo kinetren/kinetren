@@ -129,6 +129,15 @@ as the SAME cell (a pointer copy); a reached event is a new cell, as today. The 
 reach question per event, already O(log n) each), but it allocates and copies only the reached events.
 The cell's fingerprint survives the pass for an untouched event, so D3 hashes nothing new for it.
 
+One render changes, toward the rule (found in review, 2026-11-25): the pass cut an unreached event over its whole body, and
+that cut is no identity for a MIRRORED event whose speed crosses zero (its anchor is not the span's end), so such an event
+stood moved whenever any layer of its reel was enabled. Now it stands where it stands without layers (t3378). A
+reached one, a cut and a trim still move it: found-defects 1071.
+
+**The band's way back** (D2, review): `adopt` matches by id, not by place (a pair removed under an open band left every event
+after it in a new cell), and covers transitions and foreign events; a link group's partner is copied only where it
+follows (t3275). The bench's cells are its own.
+
 ## D5. What the numbers should become (to measure, `kt-cli edit-cost`, release)
 
 Guesses to check, not promises: ×10 UI-thread handover 4 ms → well under 0.5 ms (pointer copies of
@@ -145,6 +154,28 @@ lookups (~5 ms); a drag's CPU falls in the same proportion. The guards do not ti
 | a build, fresh / incremental (the root's resolve in it) | 3.4 / 2.0 (0.2) ms | 6.4 / 4.6 (0.3) ms | 51.4 / 44.4 (4.8) ms |
 | one edit, UI thread p50 / CPU of the process | 0.52 / 4.0 ms | 0.74 / 7.0 ms | 3.86 / 54.0 ms |
 | a 60 Hz drag of 120 steps: UI thread p50 / CPU / builds | 0.36 ms / 18 % / 240 | 0.53 ms / 34 % / 240 | 4.23 ms / 120 % / 76–82 |
+
+**After** (2026-11-25, `c73b87f4`, the same inputs, release, minima of three, load average 13–20):
+
+| | 518 events | 1358 | 13 358 |
+|---|---|---|---|
+| document clone | 0.01 ms | 0.02 ms | 0.17 ms |
+| a build, fresh / incremental (the root's resolve in it) | 2.1 / 0.7 (0.0) ms | 4.0 / 2.2 (0.1) ms | 33.4 / 26.3 (2.0) ms |
+| one edit, UI thread p50 / CPU of the process | 0.51 / 3.0 ms | 0.52 / 4.5 ms | 1.27 / 32.0 ms |
+| a 60 Hz drag of 120 steps: UI thread p50 / CPU / builds | 0.36 ms / 11 % / 240 | 0.32 ms / 20 % / 240 | 0.92 ms / 109 % / 132–138 |
+| events copied by an edit / fingerprints by its build | 1 / 21 | 1 / 21 | 1 / 21 |
+
+The guesses held for the copies (0.17 ms of 2.5) and the resolve's halving; they did NOT hold for the ×10 build: 26 ms, not
+about 5, and the drag still takes a core (109 % of 120 %: the thread is never idle, it makes 1.7 times the builds). One event is copied
+and one derived, so what is left is the builders' linear passes over 13 358 unchanged events. Which of them was not measured (`perf` is
+closed on this machine): it stays in found-defects 192. The same drag in the trace (`edit-cost --far 6420 --trace`): 51 shared builds in
+1.9 s of 120 steps, 1 event derived in each, p50 35.8 ms, the engine-build thread busy throughout; main has no job.
+
+**At rest** (6.2): live `idle` on the heavy showcase is green as before: a pause, the pointer over the preview, the status bar and
+the composition, the effects and the track windows open: no counter moves, the trace grows by 0 bytes on a pause.
+
+The review's two: an A/V pair removed beside an open band copied 593 events at 1357 and copies none (t3367); a step of a
+number of one event of a linked sixty copied 60 and copies 1 (t3275).
 
 ## D6. Class walk: every place that copies, compares or hashes the whole project per edit or per frame
 

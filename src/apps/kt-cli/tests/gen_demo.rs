@@ -86,7 +86,7 @@ fn gen_demo_concat() {
         clip(1, 0, 4, 1, vec![]),
         clip(2, 4, 4, 1, vec![grid2(), pan3d(1.0), grid2(), pan3d(4.0)]),
         clip(3, 8, 4, 1, vec![grid2(), zoom(2.0)]),
-    ];
+    ].into();
     save(&mut p, "01-net-identity.kt");
 
     // 02: the user scenario of R.44 with curves — the parallaxes come to
@@ -113,7 +113,7 @@ fn gen_demo_concat() {
             curve("scale", vec![key(0.0, 1.0), key(4.0, 1.0), key(7.5, 4.0)]),
         ],
     ];
-    p.clips = vec![c];
+    p.clips = vec![c].into();
     save(&mut p, "02-user-parallax.kt");
 
     // 03: K× barriers (R.45) — the VHS/edges texture survives the zoom.
@@ -138,7 +138,7 @@ fn gen_demo_concat() {
             1,
             vec![FxInstance::plugin_with("vhs", &[3.0, 0.35, 4.0, 0.0]).unwrap()],
         ),
-    ];
+    ].into();
     save(&mut p, "03-barrier.kt");
 
     // 04: pointwise within a series (R.45) — the key and the grain through the zoom.
@@ -153,7 +153,7 @@ fn gen_demo_concat() {
             1,
             vec![grid2(), FxInstance::plugin_with("noise", &[0.35, 2.0, 1.0]).unwrap(), zoom(2.0)],
         ),
-    ];
+    ].into();
     save(&mut p, "04-pointwise.kt");
 
     // 05: decode step (R.46). Clips 1-2 on detail-hi.mp4 (2560x1440),
@@ -175,7 +175,7 @@ fn gen_demo_concat() {
                 zoom(2.0),
             ],
         ),
-    ];
+    ].into();
     save(&mut p, "05-decode-scale.kt");
 
     // 06: color (R.47 Kv2) — pointwise solos and INSIDE the geometry series
@@ -192,7 +192,7 @@ fn gen_demo_concat() {
         clip(2, 4, 4, 1, vec![FxInstance::builtin("duotone")]),
         clip(3, 8, 4, 1, vec![posterize(4)]),
         clip(4, 12, 4, 1, vec![grid2(), FxInstance::builtin("vignette"), zoom(2.0)]),
-    ];
+    ].into();
     save(&mut p, "06-color.kt");
 
     // 07: barriers (R.47 Kv3) — sharpness/mosaic/aberration/rays/shadow/raster.
@@ -220,7 +220,7 @@ fn gen_demo_concat() {
             ],
         ),
         clip(6, 20, 4, 1, vec![FxInstance::plugin_with("halftone", &[10.0, 45.0]).unwrap()]),
-    ];
+    ].into();
     save(&mut p, "07-fx-barriers.kt");
 
     // 08: warps (R.47 Kv4) — nonlinear geo in the concatenation; Ripple with
@@ -251,7 +251,7 @@ fn gen_demo_concat() {
         // the concatenation: kaleidoscope and cylinder WITH A ZOOM — one merged run
         clip(5, 16, 4, 1, vec![FxInstance::builtin("kaleidoscope"), zoom(1.5)]),
         clip(6, 20, 4, 1, vec![kt_model::FxInstance::plugin_with("cylinder3d", &[0.8]).unwrap(), zoom(1.3)]),
-    ];
+    ].into();
     save(&mut p, "08-warp.kt");
 }
 
