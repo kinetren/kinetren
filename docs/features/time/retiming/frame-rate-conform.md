@@ -187,3 +187,10 @@ and with the same hint at placement.
   (accessed 2026-09-23)
 - Vegas / Premiere / After Effects — from memory of the interface, primary sources not opened
   [NOT VERIFIED]
+
+## The owner's answer (2026-11-30, Q81 → G11)
+
+"п.1. дробная частота. я за breaking changes если это проще." Change `fractional-frame-rate` (design D1) compares the two
+ways again by cost and by what breaks, and recommends the finer tick (b, 1/360000 s): frames stay whole for every rate,
+the file's break is shared with `project-scale`'s version 12, and the grain keeps its look by seeding from the former tick
+(`grain_tick`). Option a's stage 1 (29.97 only) is the fallback if b cannot be released with `project-scale`.
