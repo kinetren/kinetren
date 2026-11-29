@@ -1572,6 +1572,12 @@ processor. Every green test ran an empty or a light project.
 - **PATH** open the project and touch nothing → the picture stands, and nothing runs behind it
 - **TEST** t1830, t1833 (`src/apps/kt-app/src/idle_tests.rs`)
 
+#### Scenario: A refusal's line ends and asks for nothing after
+- **WHEN** an action is refused (a locked track, an impossible paste) and its red line and the track's mark outlive their six seconds
+- **THEN** both are cleared by the frame that sees them expired, and from then on no frame is asked; a live refusal asks for the one frame of its end (found-defects 932: kept, they gave their expiry, 5 ms, on every frame for good)
+- **PATH** drag an event onto a locked track → the red line and the row's mark show, and go after six seconds; the window then stands with nothing drawn
+- **TEST** t3281 (`src/apps/kt-app/src/idle_tests.rs`)
+
 ### Requirement: A UI frame costs what is visible, not the project
 A UI frame SHALL do per-item work only for what it shows: the events whose body meets the view
 (and the ones being dragged), the bin's cards its scroll shows, the open windows' own objects. What a
