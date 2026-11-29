@@ -11,7 +11,7 @@
 
 ## 1. Stage A — the model
 
-- [ ] 1.1 `Marker.chapter`, `SetMarkerChapter`, the copy/paste/move paths; t4360
+- [ ] 1.1 `MarkerKind::Chapter` (after `marker-kinds`), `SetMarkerKind`, the copy/paste/move paths; t4360
 - [ ] 1.2 `chapters::list`, `youtube_text`, `YOUTUBE_RULES`, findings; t4361, t4362
 - [ ] 1.3 `has_chapter_markers`, the next free version in `version_for`; kt-otio `metadata["kt"]`; t4365, t4366
 

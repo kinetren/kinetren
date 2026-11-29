@@ -1,7 +1,7 @@
 # Proposal: save-frame
 
 > DESIGN ONLY (spec session, 2026-11-20). Code starts on the owner's word after his answers to the
-> questions at the end. Tests reserved: t4350–t4359.
+> questions at the end. Tests reserved: t4350–t4359, t4392–t4394.
 
 ## Why
 
@@ -52,26 +52,13 @@ size (VEGAS, Shotcut, Resolve capped by output scaling) — the trap to avoid.
 - kt-app: the command `Cmd::SaveFrame` and its keys per style, the preview menu, File → Export, the job,
   the name, the overwrite question, the hint; i18n ×5.
 - kt-cli: `frame <project.kt> <time_s> <out.png|.jpg> [--size WxH] [--format NAME] [--version NAME] [--force]`.
-- Format: none. OTIO: nothing.
+- Format: a still card's origin (`still_of`, D13) by content. OTIO: the origin in `metadata["kt"]`.
 - Idle: nothing until pressed; the job opens its own sources and closes them.
 
-## Questions to the owner
+## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
 
-(Q90, Q91 of `docs/owner-checks.md`: Q1, Q2 below; re-read 2026-11-29.)
-
-**Q1. Should a saved frame also land in the project's bin?** Your words: the videos are made "в этом же
-редакторе". Today nothing is saved; a frozen moment inside the edit is already possible without a file —
-an event at speed 0 holds its frame and keeps its effects live (R.57).
-- (a) **Only the file** (*recommended*): you get the picture on disk for the cover or the guide; the bin
-  does not grow with every cover try. If you want the picture in the edit, you drop the file in.
-- (b) **The file and a picture card in the bin** (Premiere's "Import into project", Kdenlive's "Extract
-  frame to project"), by a second menu item "Save frame and add to bin". Costs one more item in two
-  menus; a freeze made this way no longer follows later edits of that moment.
-
-**Q2. What does the picture hold where nothing covers the frame?** Today a render writes black there
-(a video file has no transparency).
-- (a) **Black, as in the render** (*recommended*): the picture is exactly what a viewer of the video sees;
-  covers on video sites are shown without transparency anyway.
-- (b) **Transparent in PNG** (JPEG stays black): a title or a plate saved this way can be laid over
-  other pictures in the guide or the site. The saved PNG then differs from the rendered frame where the
-  frame is empty, and a mistake (an uncovered corner) becomes invisible on a white page.
+- Q90, line 25, whole: "п.2. но мне не нравится тупость что он не будет следовать, а нельзя ли сделать _дополнительную_ возможность
+  синхронизации? типо ты берешь стопкадр и как-то говорищь что нужно его брать с синхронизацией если что. и можно автоматическую
+  синхронизацию проставить а можно ручную типо где-то прокликать. и при этом есть классический стопкадр без синхронизации. только без
+  нагромождений в ui." — row G20: design D9 (revision 2026-11-30).
+- Q91, line 26, whole: "Чёрное, как в рендере (рек.)" — option (a), row G21.

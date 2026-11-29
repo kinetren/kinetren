@@ -47,7 +47,7 @@ was shorter than 10 seconds.
 
 ## Impact
 
-- kt-model: `Marker.chapter: bool`; `Command::SetMarkerChapter { at, on }`; `chapters::list(project, range)` and
+- kt-model: `MarkerKind::Chapter` of `marker-kinds`; `chapters::list(project, range)` and
   `chapters::youtube_text`, findings; `has_chapter_markers()`; the format version by content.
 - kt-ffmpeg: `OutputFormat.chapters: Vec<OutChapter { start, end, title }>` (ticks relative to the file start);
   `av_mallocz` in the required table (present in libavutil 6–9); chapters set on the format context before
@@ -61,19 +61,7 @@ was shorter than 10 seconds.
   in an older build; no import-door fix (older files have no flag). A "What OTIO export loses" row (design).
 - Idle: a chapter marker draws like a marker; the list is built when the render window opens or Copy is pressed.
 
-## Questions to the owner
+## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
 
-(Q89 of `docs/owner-checks.md`; re-read 2026-11-29.)
-
-**Q1. Which markers become chapters?** Your words: each video is "расширенная версия ролика" for YouTube; the
-chapter list must come from the timeline. Today a marker has a name and a note; the program itself will also put
-markers on the timeline (the planned picture check's "check: black", the planned subtitles' "pause" and
-"filler"), and your own markers mark cuts and sync points.
-- (a) **A marker is a chapter when you tick "Chapter" in its right-click menu; a chapter marker has its own flag on
-  the ruler** (*recommended*: only what you chose reaches the viewer's list; one click per chapter; Premiere and
-  Final Cut Pro work this way). Costs a new field in the project file (the version moves for projects that use it).
-- (b) Every marker with a name is a chapter: nothing to tick, but every named working marker — "cut here", a sync
-  point, the program's "pause" markers — appears in the viewer's chapter list unless you delete or rename it
-  before the render (Shotcut and Kdenlive work this way).
-- (c) Markers of one colour you choose in the render window are chapters (Resolve): our markers have no colour you
-  can set today (a colour only comes from foreign files), so a marker colour picker comes first.
+- Q89, line 23, whole: "Вид маркера «Глава» (рек.)" — option (a), row G18, built on the marker kinds of `marker-kinds`: a Chapter is a
+  marker of kind Chapter (design D1 rewritten), no boolean.

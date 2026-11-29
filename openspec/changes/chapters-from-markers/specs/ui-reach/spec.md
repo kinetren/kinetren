@@ -12,9 +12,9 @@ repaint.
 Why: rules 13, 16, 17, 18, 20; Q1 (a) — Premiere and Final Cut Pro make chapters a marker kind.
 
 #### Scenario: From markers to a copied list by mouse
-- **WHEN** the harness right-clicks three markers and ticks "Chapter" on each, one of them 7 s from the next, opens Render settings, reads the Chapters line, presses "Copy chapter list", moves the short chapter's marker 5 s later, presses Copy again, and renders
+- **WHEN** the harness right-clicks three markers and picks Kind › Chapter on each, one of them 7 s from the next, opens Render settings, reads the Chapters line, presses "Copy chapter list", moves the short chapter's marker 5 s later, presses Copy again, and renders
 - **THEN** the markers show the chapter flag; the Chapters line reads 3 with a red finding naming the 7 s chapter; the clipboard holds the list as it stands; after the move the finding is gone and the clipboard holds the new list; the finished render says "Chapters: 3 written"
-- **PATH** right-click the marker at 0:00 → tick "Chapter" → the marker shows the chapter flag → the same on the markers at 0:40 and 0:47 → File → Render… → the File group reads "Chapters: 3 from markers · in the file ✓ · Copy chapter list" with a red line "00:40 Import — 7 s, YouTube needs 10 s" → click "Copy chapter list" → the status hint says "Chapter list copied: 3 chapters" → close → drag the 0:47 marker to 0:52 → File → Render… → no red line → Copy → Render… → Save → Done → "Chapters: 3 written"
+- **PATH** right-click the marker at 0:00 → Kind › Chapter → the marker shows the chapter pennant → the same on the markers at 0:40 and 0:47 → File → Render… → the File group reads "Chapters: 3 from markers · in the file ✓ · Copy chapter list" with a red line "00:40 Import — 7 s, YouTube needs 10 s" → click "Copy chapter list" → the status hint says "Chapter list copied: 3 chapters" → close → drag the 0:47 marker to 0:52 → File → Render… → no red line → Copy → Render… → Save → Done → "Chapters: 3 written"
 - **TEST** t4367 (`src/apps/kt-app/src/layout_tests.rs`), planned live scenario `chapters` (t4369)
 
 #### Scenario: A list without a chapter at its start offers the fix as a gesture

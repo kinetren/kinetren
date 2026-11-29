@@ -49,3 +49,10 @@
 - [ ] 4.1 What's new line (design D15); F-TXT-012 verdict → `CAPABILITY: openspec/specs/speech/`
 - [ ] 4.2 idle measurement on the heavy showcase with voice events
 - [ ] 4.3 `scripts/finish.sh` (orchestrator), version in the report
+
+## Revision 2026-11-30 (G13, G15, G16, G19, G17)
+
+- [ ] R.1 two engines per script (Kokoro, Kyutai with alignment by the recognizer; its seed and credit line); t4409 (`src/libs/kt-speech/tests/engines.rs`)
+- [ ] R.2 D7's free-room rule, the overflow, Make room, Faster; t4407
+- [ ] R.3 D16's controls: words on the event, in-place edit, drag a word, pin to the picture, speak along, gap handles, Alt+edge pace; t4408
+- [ ] R.4 a missing take spoken again here (G17); the "spoken again" mark

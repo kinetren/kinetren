@@ -39,16 +39,13 @@ break named; region renders correct; deterministic bytes; a project without chap
 **Non-Goals:** chapter thumbnails (FCP's pin — YouTube picks its own); uploading or editing a YouTube description
 (no network work); reading the chapters of imported source files (D10, noted); DVD/Blu-ray menus.
 
-## D1. A marker kind "Chapter" (Q1 a)
+## D1. A marker of kind Chapter (Q1 a, revision 2026-11-30)
 
-`Marker.chapter: bool` (serde default false, skipped when false). `Command::SetMarkerChapter { at, on }`, one undo
-step, refused for a missing marker like its siblings. Both point and range markers may be chapters; a chapter
-starts at the marker's `t` (a range marker's length is not the chapter's end — chapters tile the time). `MoveMarker`,
-copy/paste of blocks (`ops.rs` `copy_region_block`, paste at ~498) and nest import carry the field because they
-clone the marker. A chapter marker is drawn with a chapter flag (a filled pennant on the ruler head in the theme's
-chapter colour); its name stays on the time caption row (rule 13). Under Q1 (b) there is no field and no format
-change: `chapter = !name.is_empty()`; under Q1 (c) a marker colour command comes first and the render window takes
-one colour.
+A chapter is a marker of `MarkerKind::Chapter` (change `marker-kinds`, the owner's G5 and G18). The marker's menu "Kind › Chapter"
+(`SetMarkerKind`) makes one, one undo step. Both point and range markers may be chapters; a chapter starts at the marker's `t` (a
+range marker's length is not the chapter's end — chapters tile the time). Moves, copy and paste carry the kind because they clone
+the marker. The pennant drawing and the Show menu are `marker-kinds`' D3. The former design's boolean `Marker.chapter` and its
+command do not exist.
 
 ## D2. The chapter list of a range (kt-model, pure)
 
@@ -80,7 +77,7 @@ sees):
 The list is produced even with findings (the person may want it for another site); the window shows the findings
 in the error style above the button with the line "YouTube will not show chapters until these are fixed". Nothing
 is moved, merged or added by itself (rule 20). For `NoChapterAtStart` the window offers "Add a chapter marker at the
-start" (an `AddMarker` + `SetMarkerChapter` at `r0` named "Intro", one undo step — a gesture). The rules live in
+start" (an `AddMarker` + `SetMarkerKind(Chapter)` at `r0` named "Intro", one undo step — a gesture). The rules live in
 one table `chapters::YOUTUBE_RULES` with the help page's address and the read date: when the site changes them, one
 place changes.
 
@@ -186,7 +183,7 @@ once. Nothing runs at rest; t2813 (the render window open at rest) is extended t
 
 ## D12. What's new (planned line)
 
-"Markers can be chapters: tick "Chapter" in a marker's menu, and the render writes chapters into MP4, MOV and MKV;
+"Markers can be chapters: pick Kind › Chapter in a marker's menu, and the render writes chapters into MP4, MOV and MKV;
 "Copy chapter list" gives the list for a YouTube description and says which chapter breaks YouTube's rules."
 
 ## Rejected

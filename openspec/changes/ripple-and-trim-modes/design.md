@@ -75,8 +75,7 @@ RippleScope = { tracks: Affected | All, refs: bool }      // refs = markers + na
 - **Morpher blocks and camera events** on scope tracks follow the clip rule (start `>= at` moves;
   spanning stretches by `delta` via `SetMorpher`/`SetCamera`); a camera track is in scope when `All`.
 - **Reference-mode layers** (`MorphTargets::Marks`/`Areas`): if `refs` is false and a layer's targets
-  move while its referenced window does not, refuse with `LayerDetached { morpher }`. The default until Q2 is answered:
-  `refs` = (tracks == All).
+  move while its referenced window does not, refuse with `LayerDetached { morpher }`. The modes (G7): `Tracks` → `refs` false; `TracksAndRefs` and `All` → `refs` true.
 - **Order with handles**: a rippled delete computes `restore_handles` first (on the `preview` of the
   delete), and `delta` = the length actually freed after the handles came back — otherwise the tail
   lands short by the handle's length (F-TL-001 "What gets in the way").
@@ -96,12 +95,12 @@ to ripple: the last action freed no time").
 
 ## D3. Auto-ripple mode
 
-`Workspace.ripple: Off | Tracks | All` in `user_store` (a tool's mode, the person's: UI rule 23; it starts Off in every
-session, as a mode that moves what is off the screen must be armed knowingly). The toolbar button cycles off → track →
-all; `Cmd::AutoRipple` (41), unbound. While on: the selected events'
+`Workspace.ripple: Off | Tracks | TracksAndRefs | All` in `user_store` (the owner's G7: Vegas's three modes plus off) (a tool's mode, the person's: UI rule 23; it starts Off in every
+session, as a mode that moves what is off the screen must be armed knowingly). The toolbar button cycles off → affected tracks → affected tracks with markers → all (each position its own icon and
+hint); `Cmd::AutoRipple` (41), unbound. While on: the selected events'
 outline and the playhead are drawn red (the already occupied places, UI rule 13), the status line's mode
 hint says where to turn it off (rule 19). Triggers: Delete, Cut, region cut `C`, paste/insert, edge
-trims; a move does not, until Q3 says otherwise. Each trigger builds its normal batch and appends `ripple_plan` in the same
+trims; a move never does (the owner's G8, "Перенос есть перенос"). Each trigger builds its normal batch and appends `ripple_plan` in the same
 batch — one undo step.
 
 ## D4. Identity-keeping ripple variants (invariant 3)

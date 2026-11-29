@@ -78,13 +78,14 @@ Why: one Text panel and one captions path for recorded and spoken sound (subtitl
 A take SHALL be written once as a lossless file beside the project (in the data folder before the first
 save, copied beside the project when it is saved); playback, peaks, export and bake SHALL read it and
 SHALL NOT synthesize; the 24 kHz mono take SHALL become 48 kHz stereo inside the source by a fixed
-upsampler independent of the FFmpeg version; a missing take SHALL play silence of the plan's length and
-be shown as a missing source; unused takes SHALL be removed only on the person's command.
-Why: invariant 11 — a re-made voice may differ on another machine; R.70 — no sound in the project file.
+upsampler independent of the FFmpeg version; a missing take SHALL be spoken again on this computer at rest and marked so until the
+person accepts it, playing silence of the plan's length until it lands; unused takes SHALL be removed only on the person's command.
+Why: R.70 — no sound in the project file; the owner relaxed the byte-for-byte rule on 2026-11-30 (`kkt-26.11.30.txt` line 22), so a
+missing take is re-made rather than left silent.
 
 #### Scenario: Same bytes on another path, missing take
 - **WHEN** a project with spoken sentences is saved, copied with its voice folder to another directory and its voice track rendered in both places; then one take file is removed
-- **THEN** both renders are equal byte for byte; with the file removed the event plays silence of the same length, is marked missing and offers "Speak again"
+- **THEN** both renders are equal byte for byte; with the file removed the sentence is spoken again at rest and the event is marked "spoken again on this computer"
 - **TEST** t4333 (`src/apps/kt-app/src/reach_tests.rs`)
 
 ### Requirement: Synthesis is local, a downloaded component, one sentence at a time
@@ -92,7 +93,7 @@ The engine and its runtime library SHALL be downloaded only on a click, pinned b
 checksum through the download library (`download-library`: one catalogue, one folder, one resolver), and loaded at run time by absolute path; the
 binary SHALL NOT link the runtime; synthesis SHALL run on a scheduler lane that pauses while playing
 or exporting, SHALL speak only sentences whose take key changed, and SHALL commit the take, the text,
-the event lengths and the ripple of the voice track in one undo step.
+the event lengths by the free-room rule (nothing moves or overlaps by itself) in one undo step.
 Why: the owner — the voice inside the program, heavy models on a click; invariant 10's spirit; one
 sentence re-spoken (F-TXT-012 trick 2).
 
@@ -113,11 +114,10 @@ sentence re-spoken (F-TXT-012 trick 2).
 
 ### Requirement: Two cuts speak one script
 Voice events of different cuts of one project SHALL be able to name the same sentences; re-speaking a
-sentence SHALL change every cut that names it in one undo step, each cut's voice track rippling on its
-own.
+sentence SHALL change every cut that names it in one undo step, each cut's event taking its new length into its own free room.
 Why: the owner 2026-11-20 — a narrated short and a narrated extended version.
 
 #### Scenario: Short and extended hear the same fix
 - **WHEN** the short names sentences 2–3 and the extended 1–6 of one script, and sentence 3 is re-spoken longer
-- **THEN** both cuts play the new take; the later voice events of each cut's voice track move by the delta; one Undo restores both
+- **THEN** both cuts play the new take; in each, the event grows into its free room and shows any overflow, nothing else moves; one Undo restores both
 - **TEST** t4328 (`src/libs/kt-model/tests/speech.rs`)
