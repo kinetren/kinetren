@@ -18,20 +18,24 @@ how many places use it.
 
 ## Generators
 
-**Edit → Create a generator…** adds media that has no file, at the playhead. Right-click a
-track and pick **Create a generator…** there to put it exactly where you clicked: a video
-track lists the picture kinds, an audio track the sound kinds. A generator is placed and
-edited like a clip. Its settings live on the event, and they open as the first slot of
-the event's effects window.
+**Edit → Create a generator…** (and the same item on the bin's empty space) puts a solid colour at
+the playhead — a tone when the selected event is on an audio track — and opens its window, where
+the **Kind** field shows every other kind as a picture. Right-click a track and pick **Create a
+generator…** to put it exactly where you clicked. A generator is placed and edited like a clip. Its
+settings live on the event, and they open as the first node of the event's effects window.
 
 ![A title generator](../images/titles.webp)
 
-- **Background:** Solid color, Gradient, Four-corner gradient, Noise field,
-  Transparent.
-- **Shapes:** Rectangle, Ellipse, Line.
+- **Background:** Solid color, Gradient, Four-corner gradient, Noise field, Moving gradient,
+  Plasma, Particles, Pattern (they move by themselves), Transparent.
+- **Shapes:** Rectangle, Ellipse, Line, Polygon, Star, Arrow, Border frame, Lower-third plate,
+  Progress bar; what is outside the shape is transparent.
 - **Titles and countdown:** Text, Timecode, Countdown leader.
 - **Signal check:** Checkerboard, SMPTE bars, Colour bars 75%, Colour bars 100%, Grey
-  ramp, Grey steps, Chroma plane, Level window.
+  ramp, Grey steps, Chroma plane, Level window, Sync flash (a flash and a beep on the same frame),
+  Safe areas.
+- **Reacts to sound:** Waveform, Spectrum, Level rings; each listens to the audio track you pick
+  (**Hears track**) and follows the files on it, not the track after its effects.
 - **Audio:** Tone, Audio noise (white, pink, brown), Sine sweep, Beep train, Silence. They
   have no picture and land on an audio track.
 
@@ -42,9 +46,12 @@ sounds the tone for its length once every period — the countdown's sync pip. A
 sweep or a beep can go to the left or right channel only. The sound does not change when
 you seek: playback, a render and a repeat give the same samples.
 
-**Titles.** You set the text, font, size, tracking, line spacing, alignment and anchor,
+**Titles.** The **Text** row chooses Typed, Timecode, Stopwatch or Countdown; `{}` in the text stands
+for the value. You set the text, font, size, tracking, line spacing, alignment and anchor,
 plus fill, stroke, shadow and backing, and the order they are drawn in. The presets
 (Lower third, Headline, Typewriter, Crawl, End credits) set values and curves. You can
 edit those curves like any others.
 
-Fonts are vendored, so a title renders the same on every machine.
+The program's own font (Noto Sans) is inside the program, so a title in it renders the same on every
+machine. A title may also use any font of your system: where that font is missing the program
+says so and draws the title with its own.

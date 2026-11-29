@@ -45,6 +45,7 @@ macro_rules! ffmpeg_api {
             avutil::av_frame_free: unsafe extern "C" fn(*mut *mut ffi::AVFrame),
             avutil::av_frame_clone: unsafe extern "C" fn(*const ffi::AVFrame) -> *mut ffi::AVFrame,
             avutil::av_frame_unref: unsafe extern "C" fn(*mut ffi::AVFrame),
+            avutil::av_frame_get_side_data: unsafe extern "C" fn(*const ffi::AVFrame, ffi::AVFrameSideDataType) -> *mut ffi::AVFrameSideData,
             avutil::av_frame_get_buffer: unsafe extern "C" fn(*mut ffi::AVFrame, c_int) -> c_int,
             avutil::av_frame_make_writable: unsafe extern "C" fn(*mut ffi::AVFrame) -> c_int,
             avutil::av_rescale_q: unsafe extern "C" fn(i64, ffi::AVRational, ffi::AVRational) -> i64,
@@ -160,7 +161,7 @@ macro_rules! ffmpeg_api {
 #[macro_export]
 macro_rules! ffmpeg_hw_api {
     () => {
-        $crate::declare_optional_api! {
+        $crate::declare_optional_api! { HwApi;
             av_hwdevice_ctx_create: unsafe extern "C" fn(
                 *mut *mut ffi::AVBufferRef, ffi::AVHWDeviceType, *const c_char,
                 *mut ffi::AVDictionary, c_int) -> c_int,
@@ -173,19 +174,30 @@ macro_rules! ffmpeg_hw_api {
             av_buffer_ref: unsafe extern "C" fn(*const ffi::AVBufferRef) -> *mut ffi::AVBufferRef,
             av_buffer_unref: unsafe extern "C" fn(*mut *mut ffi::AVBufferRef),
         }
+        // what hands an encoder's own surface out (export-into-surface D2): a table of its own, so a
+        // library without it still encodes on the device
+        $crate::declare_optional_api! { MapApi;
+            av_hwframe_map: unsafe extern "C" fn(*mut ffi::AVFrame, *const ffi::AVFrame, c_int) -> c_int,
+            av_buffer_get_ref_count: unsafe extern "C" fn(*const ffi::AVBufferRef) -> c_int,
+        }
+        // FFmpeg's own AV1 decoder, the one a device decodes through: libdav1d comes before it by id
+        // (device-decode-sources D2). Of libavcodec
+        $crate::declare_optional_api! { NameApi;
+            avcodec_find_decoder_by_name: unsafe extern "C" fn(*const c_char) -> *const ffi::AVCodec,
+        }
     };
 }
 
-/// Declares `HwApi` and its loaders; every function lives in libavutil.
+/// Declares an optional table and its loaders; `load` finds every function in libavutil.
 #[macro_export]
 macro_rules! declare_optional_api {
-    ($( $name:ident : $ty:ty ),* $(,)?) => {
+    ($api:ident; $( $name:ident : $ty:ty ),* $(,)?) => {
         #[allow(non_snake_case)]
-        pub struct HwApi {
+        pub struct $api {
             $( pub $name: $ty, )*
         }
 
-        impl HwApi {
+        impl $api {
             /// The names of the table, in order.
             pub const NAMES: &'static [&'static str] = &[$( stringify!($name), )*];
 
@@ -196,9 +208,9 @@ macro_rules! declare_optional_api {
             /// signature of this module's major.
             pub unsafe fn load_with(
                 mut resolve: impl FnMut(&str) -> Option<*mut core::ffi::c_void>,
-            ) -> Result<HwApi, String> {
+            ) -> Result<$api, String> {
                 unsafe {
-                    Ok(HwApi {
+                    Ok($api {
                         $( $name: {
                             let p = resolve(stringify!($name)).filter(|p| !p.is_null())
                                 .ok_or_else(|| stringify!($name).to_string())?;
@@ -210,7 +222,7 @@ macro_rules! declare_optional_api {
 
             /// # Safety
             /// As `Api::load`: the libraries are of this module's major.
-            pub unsafe fn load(libs: &$crate::loader::Libs) -> Result<HwApi, String> {
+            pub unsafe fn load(libs: &$crate::loader::Libs) -> Result<$api, String> {
                 unsafe {
                     Self::load_with(|name| {
                         libs.avutil.sym::<*mut core::ffi::c_void>(&format!("{name}\0")).ok()

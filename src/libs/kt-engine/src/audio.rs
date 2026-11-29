@@ -915,13 +915,15 @@ impl AudioRenderer {
             overrides,
         );
         let mut clips: Vec<AudioClip> = effective
+            .cells()
             .iter()
             .filter(|c| c.kind == ClipKind::Audio)
-            .map(|c: &ClipEvent| {
+            .map(|cell| {
+                let c: &ClipEvent = cell;
                 // what the event is derived from: its model text (the fingerprint's own input) and
                 // its reel context — the source address, the track's level, the instance. The same
                 // key → the last build's event, copied (edit-without-rebuild)
-                let fp = crate::incremental::hash_debug(c);
+                let fp = cell.fp();
                 let media = crate::video::clip_source_addr_in(c, salt);
                 let gain = event_gain_linear(c.gain_db) * track_gain(c.lane);
                 let nest = project

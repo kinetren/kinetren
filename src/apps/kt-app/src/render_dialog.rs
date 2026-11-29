@@ -47,6 +47,9 @@ impl LogLine {
                 format!("encoder {name} did not open (code {code})")
             }
             LogLine::Engine(ExportLog::Skipped { name, reason }) => format!("encoder {name} skipped: {reason}"),
+            LogLine::Engine(ExportLog::Surface { by_surface, by_upload, why }) => {
+                kt_engine::export::surface_line(*by_surface, *by_upload, why)
+            }
             LogLine::Engine(ExportLog::Placeholder { label }) => format!("placeholder rendered for {label}"),
             LogLine::Engine(ExportLog::IncompleteFrames { from, to, media }) => {
                 format!("no picture from {} at {}–{}", media.join(", "), tick_text(*from), tick_text(*to))
@@ -77,6 +80,12 @@ impl LogLine {
             }
             // the reason is the export's own fact, in English like an error text
             LogLine::Engine(ExportLog::Skipped { name, reason }) => crate::tf!(k::render::LOG_SKIPPED, name, reason),
+            LogLine::Engine(ExportLog::Surface { by_surface, by_upload: 0, .. }) => {
+                crate::tf!(k::render::LOG_SURFACE_ALL, by_surface, by_surface)
+            }
+            LogLine::Engine(ExportLog::Surface { by_surface, by_upload, why }) => {
+                crate::tf!(k::render::LOG_SURFACE, by_surface, by_surface + by_upload, by_upload, why)
+            }
             LogLine::Engine(ExportLog::Placeholder { label }) => crate::tf!(k::render::LOG_PLACEHOLDER, label),
             LogLine::Engine(ExportLog::IncompleteFrames { from, to, media }) => {
                 crate::tf!(k::render::LOG_INCOMPLETE, media.join(", "), tick_text(*from), tick_text(*to))
@@ -635,6 +644,8 @@ pub(crate) type Sources = Vec<(MediaId, Box<dyn MediaSource>)>;
 pub(crate) fn open_all(
     project: &Project,
     base: Option<&std::path::Path>,
+    mut db: Option<&mut kt_media::index::MediaStore>,
+    purpose: crate::util::Purpose,
 ) -> (Sources, Vec<String>) {
     let mut out = Vec::new();
     let mut missing = Vec::new();
@@ -651,8 +662,8 @@ pub(crate) fn open_all(
             }
             None => {
                 let resolved = resolve_media_path(base, &m.path);
-                match kt_media::ffmpeg::FfmpegSource::open(&resolved) {
-                    Ok(s) => Box::new(s),
+                match kt_media::factory::open_source(&resolved, db.as_deref_mut(), purpose) {
+                    Ok(s) => s,
                     Err(e) => {
                         let label = crate::util::media_label(&m.path);
                         missing.push(format!("{label}: {e}"));
@@ -664,6 +675,14 @@ pub(crate) fn open_all(
         out.push((m.id, src));
     }
     (out, missing)
+}
+
+/// The project with every media path its file.
+pub(crate) fn resolved(mut project: Project, base: Option<&std::path::Path>) -> Project {
+    for m in &mut project.media {
+        m.path = resolve_media_path(base, &m.path);
+    }
+    project
 }
 
 /// Unavailable project sources — for the warning BEFORE the render starts.
@@ -837,7 +856,8 @@ impl KtApp {
         }
         let out_path = path.to_string_lossy().to_string();
         crate::tele_journal::project_act("export started", Some(&path));
-        let project = self.model.document();
+        // its media by their files: another project may be open while it renders (found-defects 978)
+        let project = resolved(self.model.document(), self.project_path.as_deref().and_then(|p| p.parent()));
         let proj_res = (project.settings.width, project.settings.height);
         let proj_fps = project.settings.fps;
         let loudness = project.loudness;
@@ -877,11 +897,13 @@ impl KtApp {
             let settings = kt_ffmpeg::DecodeSettings {
                 decode_threads: kt_gpu::memory::decode_threads(free, rw, rh),
                 rgba_threads: kt_gpu::memory::rgba_threads(free, rw, rh),
+                device: kt_ffmpeg::decode_device(),
+                claim: true,
             };
             // what the audio-reactive generators hear, before their sources are raised
             // (gen-audio-reactive): the file never depends on whether the background job finished
             let mut db = db_path.as_ref().and_then(|p| kt_media::index::MediaStore::open(p).ok());
-            kt_engine::listen::ensure(
+            let _heard = kt_engine::listen::ensure(
                 &project,
                 &|path| resolve_media_path(base.as_deref(), path),
                 &|f| crate::util::open_source(f).ok(),
@@ -889,7 +911,11 @@ impl KtApp {
                 &|| ctl.should_stop(),
             );
             let ((a, _), (v, _)) = kt_ffmpeg::with_decode_settings(settings, || {
-                (open_all(&project, base.as_deref()), open_all(&project, base.as_deref()))
+                // the sound's sources read no picture
+                (
+                    open_all(&project, base.as_deref(), db.as_mut(), crate::util::Purpose::Facts),
+                    open_all(&project, base.as_deref(), db.as_mut(), crate::util::Purpose::Export),
+                )
             });
             // R.29: its own headless devices per job (the UI queue does not share time with the
             // export); with no engine the export fails, and the window says why (D4)
@@ -2034,4 +2060,27 @@ pub(crate) fn sound_findings(
         ui.weak(crate::tf!(k::render::FOUND_MORE, spans.len() - FOUND_SHOWN));
     }
     seek
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Test t4136 (export-into-surface D11): the log says how the frames reached a device encoder: all on the
+    /// card, or how many and why the rest — in the journal's English, and in the window's language with the
+    /// same numbers and the export's own reason.
+    #[test]
+    fn t4136_the_log_says_which_way_the_frames_went() {
+        let line = |by_surface, by_upload, why: &str| {
+            LogLine::Engine(kt_engine::export::ExportLog::Surface { by_surface, by_upload, why: why.into() })
+        };
+        let all = line(60, 0, "");
+        assert_eq!(all.english(), "handed to the encoder on the card: 60 of 60");
+        let some = line(9, 51, "from frame 10: no surface");
+        assert_eq!(some.english(), "handed to the encoder on the card: 9 of 60; by upload: 51 (from frame 10: no surface)");
+        let shown = all.shown();
+        assert!(shown.matches("60").count() == 2 && !shown.contains('{'), "{shown}");
+        let shown = some.shown();
+        assert!(["9", "60", "51", "from frame 10: no surface"].iter().all(|w| shown.contains(w)), "{shown}");
+    }
 }

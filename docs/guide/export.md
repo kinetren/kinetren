@@ -25,7 +25,8 @@ not offered: it needs a temporary file and a second full render, and the quality
 goal in one pass.
 
 The file is named after the project, region marker and length, with the container's extension,
-e.g. `kt-song-chorus-4s.mp4`. Before starting, the dialog warns about missing sources and
+e.g. `kt-song-chorus-4s.mp4`. The window says how many times more pixels than the preview it will draw and, once you have played
+the range, how long it will take. Before starting, it warns about missing sources and
 about muted or solo tracks.
 
 Rendering runs inside the editor through the system's libavcodec and libavformat. There
@@ -34,8 +35,20 @@ the preview, so the file contains what you saw. It can be paused.
 
 While it runs, the render window names the encoder it opened, shows the frames, elapsed
 and remaining time, the size and bitrate so far and a speed graph, and keeps a log. At the
-end it gives the loudness of the result (LUFS, true peak) and buttons to open the file, its
-folder or the log. If the file already exists, it asks before replacing it.
+end it gives the [loudness](#loudness) of the result and buttons to open the file, its
+folder or the log. If the file already exists, it asks before replacing it. A render on a card
+that also encodes (h264_vaapi, hevc_vaapi) hands its frames to the encoder without a copy through
+memory.
+
+## Loudness
+
+**File → Project settings… › Audio › Loudness** sets the project's target: EBU R128, ATSC, Streaming
+(−14 LUFS), Podcast or your own number, with a true-peak ceiling. **Match loudness…** in the menu of
+sound events and of an audio track sets their levels in one undo step. **Match the program** under the
+meters measures the whole edit and sets its gain, and a limiter holds the peaks under the ceiling, the
+same in the preview and in the render; after an edit it says *Changed since measured*. After a render
+the table compares integrated loudness, true peak, range and channels with the target, and names the
+places where a channel is silent or the ceiling is passed: click one to go there.
 
 ## kt-cli
 
@@ -58,6 +71,9 @@ cargo run -p kt-cli -- <command> …
 | `roundtrip <in.otio> [out.otio]` | read and write OTIO back (a check of the exchange door) |
 | `render <in.kt> <out.wav> [--allow-missing]` | render the audio |
 | `export <in.kt> <out.mp4\|.mov\|.mkv\|.webm> [encoder] [--set key=value]…` | render video and audio with the render window's settings: `--container`, `--video`, `--rate`, `--quality`, `--bitrate`, `--audio`, `--size`, `--fps`, and `--set` for any key (`keyint`, `bframes`, `speed`, `depth`, `matrix`, `range`, `maxrate`, `abitrate`, `title`, `comment`, `encoder`); the extension picks the container |
+| `trace [<dir>] loading\|loop\|during\|slow\|summary…` | read the structured trace of a run: why the preview was Loading, what ran, the slowest frames |
+| `preview <in.kt> <from_s> <to_s>` | play a range through the real player and print what was shown |
+| `cache <in.kt> [size\|prune\|clear]` | the project's cache folder |
 | `probe <in.kt> <from_s> <to_s> [--time]` | what plays in that range: effective events after morph layers, prefetch order, decode order; `--time` measures whether audio rendering keeps up with real time |
 
 `--force` lets any command overwrite an existing file. Without it, nothing is

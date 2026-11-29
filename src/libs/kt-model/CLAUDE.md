@@ -737,7 +737,26 @@ what the model holds costs nothing. A new mutation path that writes the canon mu
   list (t3296). A Merge's class and lane are its MODE's (`MergeMode::is_sound`, t3298).
 - The file is format 8 by content (`has_fx_graph`). Tests t3209–t3210, t3222–t3224.
 
+- **A rule about "the event's curves" asks `ClipEvent::curves()`/`curves_mut()`** (found-defects 838: the slots',
+  the generator's, the Geometry node's and the masks' lists; each rule forgot one, t3258, t3259).
+- **The event's speed is `fx_graph::own_warp`'s slot**, never the first warp of the list: one in an arm is that
+  arm's read. The slot the MODEL adds to a branched chain joins its trunk (`add_time_slot`, t3255, t3256).
 - **An edit that moves an event's effect slots sends `MapFxSlots` in its batch** (found-defects 906,
   `slot_addr.rs`): published parameters and links address a slot by number. Last in the batch when the
   lists beside it were taken before the move, first when they are an earlier state's own (Cancel). A model
   function that removes a slot calls `slot_addr::remap` and `slot_gone`.
+
+## Events are shared cells (shared-events)
+
+- **An event is written only through its cell**: `events[i].x = …` (IndexMut), `edit(i)`, `edit_where`, `edit_if`
+  copy the one cell when another version holds it. There is no `iter_mut`: a loop over every event that writes two
+  copies two. `edit_if(test, f)` is for a rule that usually changes nothing: the test reads, only a hit writes.
+  `edit_all` is for loaders and builders of a whole list. Guards: t3367, t3369, t3375 (`tests/shared_events.rs`).
+- **A list made anew from an old one keeps its cells**: `push_shared`, `retain_as`, `partition`, and `adopt` after a
+  pass that rebuilt equal events (`simulate` after the bands unmerge). `collect()` of cloned values makes new cells:
+  the next build hashes every one.
+- `adopt` matches by id; a sync rule over a link group asks the shared cell first and edits only a partner that
+  follows (t3275).
+- **A formula on a carrier with its own time** (a transition, a camera, a layer) is laid out by `links::resolve_layers`;
+  a layer's only over the piece it lands on (`resolve_layer_over`, t3273, t3276): block × events otherwise.
+- The key of an event is `Shared::fp()` (`hash_debug` of the value, once per version), never `hash_debug(&*c)`.

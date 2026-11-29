@@ -4121,7 +4121,7 @@ impl KtApp {
                         // any need to search for it through the tree.
                         if !held {
                             let mut p = self.player_project();
-                            if let Some(cm) = p.clips.iter_mut().find(|c| c.id == id) {
+                            if let Some(cm) = p.clips.edit_where(|c| c.id == id) {
                                 if kind == ClipKind::Audio {
                                     cm.gain_db = level_to_gain(lv);
                                 } else {

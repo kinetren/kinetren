@@ -370,3 +370,101 @@ fn t3298_a_merge_s_mode_is_its_lane_s() {
     m.apply(Command::SetFx { id: ClipId(11), fx: vec![sum] }).unwrap();
     m.apply(Command::SetFx { id: ClipId(10), fx: vec![merge()] }).unwrap();
 }
+
+/// Test t3255 (track-graph-picture; capability `automation`): the event's map of time is its OWN read's.
+/// Slowed in an arm leaves the waveform's, the filmstrip's and the trims' map linear; past the join of a
+/// chain a layer extended it is the whole event's; a layer takes to the picture the sound's own warp, not
+/// an arm's.
+#[test]
+fn t3255_the_map_of_time_is_the_events_own_read() {
+    kt_plugins_builtin::install();
+    let slowed = || FxInstance::slowed_reverb(0.5, 0.35, 100.0);
+    let arms = vec![SlotInputs::default(), main(FxIn::Source), merged(FxIn::Prev, FxIn::Slot(0))];
+    let mut c = clip(10, ClipKind::Video, None);
+    c.fx = vec![fx("blur"), slowed(), merge()];
+    assert!(clip_warp(&c).is_some(), "scene: on a line it is the event's speed");
+    c.fx_in = arms.clone();
+    assert!(clip_warp(&c).is_none() && !clip_warps_time(&c), "an arm's Slowed is the event's speed");
+    let half = kt_time::TickRange::new(Tick(450_000), Tick(900_000));
+    assert_eq!(slice_source_in(&c, half), Tick(450_000), "a cut read the trunk by the arm's speed");
+    // past the join: every path meets it
+    let mut c = clip(10, ClipKind::Video, None);
+    c.fx = vec![fx("blur"), fx("glow"), merge(), slowed()];
+    c.fx_in = arms.clone();
+    assert_eq!(clip_warp(&c).map(|w| w.used()), Some(450_000), "a warp past the join does not slow the event");
+    assert!(fx_graph::line_reads(&c.fx, &c.fx_in).is_empty(), "and it opens no read");
+    // a layer: an arm's warp of the sound is not the picture's
+    let mut patch = MorphPatch { audio_fx: vec![fx("gain"), slowed(), merge_sum()], audio_in: arms, ..Default::default() };
+    assert!(!patch.warps_time_for(ClipKind::Video), "an arm's warp of the layer's sound slowed the picture");
+    assert_eq!(patch.chain_for(ClipKind::Video).len(), patch.auto_for(ClipKind::Video).len());
+    patch.audio_in.clear();
+    assert!(patch.warps_time_for(ClipKind::Video), "scene: on a line it slows both");
+}
+
+fn merge_sum() -> FxInstance {
+    FxInstance::Merge { mode: MergeMode::Sum, mix: 1.0 }
+}
+
+/// Test t3256 (track-graph-picture; capability `automation`): what the MODEL adds to a chain that
+/// branches stands on its trunk. The linked sound's Slowed and the Datamosh sound's picture half came to
+/// the end of the branched picture, where their read would branch, and the whole gesture was refused;
+/// the slot lists, the masks and the links follow. A frame hold of such an event stands.
+#[test]
+fn t3256_the_models_own_slot_joins_the_trunk() {
+    kt_plugins_builtin::install();
+    let slowed = || FxInstance::slowed_reverb(0.5, 0.35, 100.0);
+    let led = fx("glow").auto_params().next().expect("a number of the glow").name.to_string();
+    let scene = || {
+        let mut p = project();
+        let v = &mut p.clips[0];
+        v.fx = vec![fx("blur"), fx("glow"), merge()];
+        v.fx_in = vec![SlotInputs::default(), main(FxIn::Source), merged(FxIn::Prev, FxIn::Slot(0))];
+        v.fx_bypass = vec![false, true, false];
+        v.masks.slots = vec![Vec::new(), vec![Mask::new(1, "m", MaskShape::Rect { cx: 0.5, cy: 0.5, w: 0.4, h: 0.3, rot: 0.0, round: 0.0 })]];
+        v.fx_auto = vec![vec![ParamCurve {
+            source: CurveSource::Link { path: format!("self/fx1/{led}"), expr: None, stops: Vec::new() },
+            ..ParamCurve::constant("radius", Tick(0), Tick(900_000), 1.0, Default::default())
+        }]];
+        p.ensure_tracks(LaneKind::Video, 1);
+        p.ensure_tracks(LaneKind::Audio, 1);
+        p
+    };
+    let after = |m: &TimelineModel, tag: &str| {
+        let c = get(m, 10);
+        let tags: Vec<&str> = c.fx.iter().map(FxInstance::tag).collect();
+        assert_eq!(tags, [tag, "blur", "glow", "merge"], "the added slot's place");
+        // every reader of the Source reads the added slot
+        assert_eq!(
+            c.fx_in,
+            vec![SlotInputs::default(), SlotInputs::default(), main(FxIn::Slot(0)), merged(FxIn::Prev, FxIn::Slot(1))]
+        );
+        assert_eq!(c.fx_bypass, [false, false, true, false], "a switch moved to another slot");
+        assert!(c.masks.slot(1).is_empty() && c.masks.slot(2).len() == 1, "a mask moved to another slot");
+        assert_eq!(c.fx_auto[1][0].source.link_path(), Some(&format!("self/fx2/{led}")[..]), "a link lost its leader");
+        m.project().validate().unwrap();
+    };
+    let mut m = TimelineModel::new(scene());
+    m.apply(Command::SetFx { id: ClipId(11), fx: vec![slowed()] }).expect("the pair's speed was refused");
+    after(&m, "slowed_reverb");
+    assert!(clip_warp(&get(&m, 10)).is_some() && clip_warp(&get(&m, 11)).is_some(), "one speed for the pair");
+    let mut m = TimelineModel::new(scene());
+    m.apply(Command::SetFx { id: ClipId(11), fx: vec![fx("datamosh_sound")] }).expect("the pair's half was refused");
+    after(&m, "datamosh");
+    // a frame hold: the held piece stands, its arm with it
+    let mut m = TimelineModel::new(scene());
+    m.apply(Command::FrameHold { id: ClipId(10), at: Tick(450_000), hold: Tick(450_000), hold_id: ClipId(20), hold_group: None, rest: None })
+        .expect("the hold was refused");
+    let held = get(&m, 20);
+    assert_eq!(clip_warp(&held).map(|w| w.used()), Some(0), "the piece does not stand");
+    let mut p = scene();
+    p.clips[0].fx[1] = slowed();
+    p.clips[0].fx_bypass.clear();
+    p.clips[0].masks = Default::default();
+    p.clips[0].fx_auto.clear();
+    let mut m = TimelineModel::new(p);
+    m.apply(Command::FrameHold { id: ClipId(10), at: Tick(450_000), hold: Tick(450_000), hold_id: ClipId(20), hold_group: None, rest: None })
+        .unwrap();
+    let held = get(&m, 20);
+    assert_eq!(held.fx.iter().filter(|f| f.warps_time()).count(), 1, "one warp slot per chain");
+    assert_eq!(clip_warp(&held).map(|w| w.used()), Some(0), "an arm's Slowed took the hold");
+}

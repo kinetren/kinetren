@@ -97,19 +97,45 @@ pub fn can_retune_gen(old: &kt_model::GenState, new: &kt_model::GenState) -> boo
     GeneratorSource::info_for(&old.kind) == GeneratorSource::info_for(&new.kind)
 }
 
+/// What a source is opened for (device-decode-sources D6): who reads its pictures decides what may decode them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    /// The preview's player, and what drives it.
+    Preview,
+    /// A render's pictures.
+    Export,
+    /// Facts, sound, a single picture: the processor. Opening a device's decoder and its surfaces costs more.
+    Facts,
+}
+
 /// Opening any path: pseudo: from the factory; file: FFmpeg with a sidecar
-/// index DB (the packet index from the DB if the file is unchanged, test 34).
+/// index DB (the packet index from the DB if the file is unchanged, test 34), its pictures on the card where
+/// the purpose and the file allow it.
+#[cfg(feature = "ffmpeg")]
+pub fn open_source(
+    path: &str,
+    db: Option<&mut crate::index::MediaStore>,
+    purpose: Purpose,
+) -> Result<Box<dyn MediaSource>, String> {
+    use crate::ffmpeg::FfmpegSource;
+    if let Some(r) = open_pseudo(path) {
+        return r;
+    }
+    match purpose {
+        Purpose::Facts => FfmpegSource::open_indexed(path, db),
+        Purpose::Preview | Purpose::Export => FfmpegSource::open_for_device(path, db),
+    }
+    .map(|s| Box::new(s) as _)
+    .map_err(|e| e.to_string())
+}
+
+/// [`open_source`] for facts.
 #[cfg(feature = "ffmpeg")]
 pub fn open_indexed(
     path: &str,
     db: Option<&mut crate::index::MediaStore>,
 ) -> Result<Box<dyn MediaSource>, String> {
-    if let Some(r) = open_pseudo(path) {
-        return r;
-    }
-    crate::ffmpeg::FfmpegSource::open_indexed(path, db)
-        .map(|s| Box::new(s) as _)
-        .map_err(|e| e.to_string())
+    open_source(path, db, Purpose::Facts)
 }
 
 fn starts_ci(s: &str, prefix: &str) -> bool {

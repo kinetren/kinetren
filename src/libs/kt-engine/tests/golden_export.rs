@@ -228,7 +228,7 @@ fn golden_project() -> Project {
             fx_off: false,
             fx_in: Vec::new(),
         },
-    ];
+    ].into();
     p.transitions.push(TransitionEvent {
         id: TransitionId(1),
         a: Some(ClipId(2)),
@@ -455,7 +455,7 @@ fn t67_preview_equals_export_with_fx_cold_and_warm() {
     kt_plugins_builtin::install();
     let mut p = golden_project();
     // the chain from the user's complaint about the video clip
-    for c in p.clips.iter_mut().filter(|c| c.kind == ClipKind::Video) {
+    for c in p.clips.edit_all().filter(|c| c.kind == ClipKind::Video) {
         c.fx = vec![
             kt_model::FxInstance::plugin_with("mirror", &[1.0, 0.0]).unwrap(),
             FxInstance::glow(1.0),
@@ -548,7 +548,7 @@ fn generator_project() -> (Project, Sources) {
     // the background — the whole scene; the solid enters at 30_000 (frame No. 10) as the upper layer
     let mut g2 = clip(2, 0, 30_000, 60_000, 2);
     g2.r#gen = Some(kt_model::GeneratorKind::solid(255, 136, 0));
-    p.clips = vec![clip(1, 1, 0, 90_000, 1), g2];
+    p.clips = vec![clip(1, 1, 0, 90_000, 1), g2].into();
     p.normalize(); // tracks fitted to the content (R.62)
     p.validate().unwrap();
     // the generator's source is opened by export ITSELF (R.59, stage 2): its

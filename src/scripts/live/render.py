@@ -93,6 +93,7 @@ def main(out):
             app.hover_probe("render.open_file", "Open file")
             app.hover_probe("render.open_folder", "Open folder")
             app.expect(not app.has_probe("render.open_log", tries=2), "a successful render offers no log button")
+            app.hover_probe("win.render_progress", "the progress window")
             app.step("done", "the summary line, Open file and Open folder, Close at the right")
 
             # 8) Close: the window is gone, the file is a new MP4

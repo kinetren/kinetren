@@ -23,7 +23,8 @@ The time model of the whole engine. Zero dependencies (except serde).
   `telemetry`, t2230–t2234): classes in a fixed order, lanes (FIFO, one job at a time; one-shot or a
   pump), a pool of a quarter of the cores (3 to 6) that keeps one worker for `Answer`, pause votes
   (`Vote`, dropped with their owner), tokens, per-class counters, `SchedQueue/Run/Cancel/Pause`
-  records. Workers and checkpoints wait on condvars: nothing here may wake on a clock. Std only.
+  records. Workers and checkpoints wait on condvars: nothing here may wake on a clock. Std only. A thread
+  of its own that looks at `paused()` and parks registers `when_down` (found-defects 915, t3261).
 - **`block` counts blocking calls on the threads that must not wait** (t2235): the UI and the audio
   render thread mark themselves; a call that can stand on the disk or a build opens `wait(kind)`.
 - **`work::park_until_work`** parks a watcher until any counter moves; `add` pays one relaxed load

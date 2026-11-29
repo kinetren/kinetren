@@ -1000,17 +1000,18 @@ impl Player {
                         w.project.clone()
                     } else {
                     let p = Arc::make_mut(&mut w.project);
-                    let put = |cs: &mut Vec<kt_model::ClipEvent>| {
-                        for c in cs.iter_mut().filter(|c| c.id == clip) {
-                            c.r#gen = Some(state.kind.clone());
-                            c.gen_auto = state.auto.clone();
-                        }
+                    let put = |cs: &mut kt_model::shared::Events<kt_model::ClipEvent>| {
+                        cs.edit_if(
+                            |c| c.id == clip,
+                            |c| {
+                                c.r#gen = Some(state.kind.clone());
+                                c.gen_auto = state.auto.clone();
+                            },
+                        );
                     };
                     put(&mut p.clips);
-                    for i in 0..p.sequences.len() {
-                        let mut cs = std::mem::take(&mut p.sequences[i].clips);
-                        put(&mut cs);
-                        p.sequences[i].clips = cs;
+                    for s in &mut p.sequences {
+                        put(&mut s.clips);
                     }
                     w.project.clone()
                     }
@@ -1027,7 +1028,11 @@ impl Player {
                 // first plan rebuild. The list is computed by the same
                 // `gen_sources` that raises the sources.
                 drop(p);
-                self.media.update_gen_at(addr, state, stale.clone());
+                // a curve with a formula or a link is resolved by the resync: its keys alone would show the
+                // picture without it until then (found-defects 838)
+                if !state.auto.iter().any(kt_model::ParamCurve::needs_resolve) {
+                    self.media.update_gen_at(addr, state, stale.clone());
+                }
                 // the OTHER addresses (an instance with overrides, a morpher's pieces) are the
                 // builder thread's to find: a whole `gen_sources` here resolved every reel on the UI
                 // thread per keystroke (frame-work-by-edit, found-defects 190)
@@ -2267,7 +2272,14 @@ fn pin_loop_head(cache: &BurstCache, renderer: &AudioRenderer, s: i64) {
 /// and still depend on the machine's speed. Zero in the product.
 static BUILD_HOLD_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Hold every later engine build of this process by `ms` (tests only).
+fn hold_for_tests() {
+    let hold = BUILD_HOLD_MS.load(std::sync::atomic::Ordering::Relaxed);
+    if hold > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(hold));
+    }
+}
+
+/// Hold every later engine build, and a generator's resync, of this process by `ms` (tests only).
 #[doc(hidden)]
 pub fn hold_builds_for_tests(ms: u64) {
     BUILD_HOLD_MS.store(ms, std::sync::atomic::Ordering::Relaxed);
@@ -2575,6 +2587,7 @@ fn build_loop(ctx: BuildCtx) {
         // a generator value edit's other addresses (found-defects 190): resynced here, not on the
         // UI thread; a source that had to be replaced asks a build of its own (`refresh`)
         if let Some((p, stale)) = builds.take_gen_resync() {
+            hold_for_tests();
             let wanted = crate::gen_sources(&p);
             drop(p);
             let _g = media.gen_lock.lock().unwrap();
@@ -2592,10 +2605,7 @@ fn build_loop(ctx: BuildCtx) {
         };
         let built = build_version(&media, &cache, &project, version, seq, &mut memo, Some(&builds));
         drop(project);
-        let hold = BUILD_HOLD_MS.load(std::sync::atomic::Ordering::Relaxed);
-        if hold > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(hold));
-        }
+        hold_for_tests();
         let audio = built.audio.clone();
         builds.publish(built);
         sync_probe(&probe, &audio, version);

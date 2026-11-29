@@ -695,21 +695,20 @@ pub(crate) fn with_candidate(
     };
     match place {
         Place::Clip(id) | Place::After(id, _) | Place::Arm(id, _) => {
-            if let Some(c) = p.clips.iter_mut().find(|c| c.id == id) {
+            if let Some(c) = p.clips.edit_where(|c| c.id == id) {
                 append(c);
                 let lane = c.lane;
                 solo_video(&mut p, lane);
             } else {
                 // an event of a reel (an expanded band): the frame as it is, its chain extended
-                append(p.sequences.iter_mut().flat_map(|s| s.clips.iter_mut()).find(|c| c.id == id)?);
+                append(p.sequences.iter_mut().find_map(|s| s.clips.edit_where(|c| c.id == id))?);
             }
         }
         Place::Morph(id) | Place::MorphAfter(id, _) => {
-            let m = p
-                .morphers
-                .iter_mut()
-                .chain(p.sequences.iter_mut().flat_map(|s| s.morphers.iter_mut()))
-                .find(|m| m.id == id)?;
+            let m = match p.morphers.iter().position(|m| m.id == id) {
+                Some(i) => p.morphers.edit(i),
+                None => p.sequences.iter_mut().find_map(|s| s.morphers.edit_where(|m| m.id == id))?,
+            };
             let pt = &mut m.patch;
             pt.video_bypass.resize(pt.video_fx.len(), false);
             match place {
@@ -760,12 +759,12 @@ fn with_swap(mut p: kt_model::Project, swap: &Swap) -> Option<kt_model::Project>
                 c.r#gen = Some(kind.clone());
                 c.gen_auto.clear();
             };
-            if let Some(c) = p.clips.iter_mut().find(|c| c.id == *id) {
+            if let Some(c) = p.clips.edit_where(|c| c.id == *id) {
                 set(c);
                 let lane = c.lane;
                 solo_video(&mut p, lane);
             } else {
-                set(p.sequences.iter_mut().flat_map(|s| s.clips.iter_mut()).find(|c| c.id == *id)?);
+                set(p.sequences.iter_mut().find_map(|s| s.clips.edit_where(|c| c.id == *id))?);
             }
         }
         Swap::Transition(id, kind) => {
@@ -773,14 +772,14 @@ fn with_swap(mut p: kt_model::Project, swap: &Swap) -> Option<kt_model::Project>
                 t.kind = kind.clone();
                 t.auto.clear();
             };
-            if let Some(t) = p.transitions.iter_mut().find(|t| t.id == *id) {
+            if let Some(t) = p.transitions.edit_where(|t| t.id == *id) {
                 set(t);
                 let side = t.a.or(t.b);
                 if let Some(lane) = side.and_then(|c| p.clips.iter().find(|e| e.id == c)).map(|c| c.lane) {
                     solo_video(&mut p, lane);
                 }
             } else {
-                set(p.sequences.iter_mut().flat_map(|s| s.transitions.iter_mut()).find(|t| t.id == *id)?);
+                set(p.sequences.iter_mut().find_map(|s| s.transitions.edit_where(|t| t.id == *id))?);
             }
         }
     }
@@ -835,7 +834,8 @@ impl SceneCtx {
             let s = if let Some(r) = self.project.media.iter().find(|r| r.id == m) {
                 let path = crate::util::resolve_media_path(scene.base.as_deref(), &r.path);
                 // a missing file is its placeholder, as in the editor (catch-up-shows-loading D6)
-                crate::util::open_source_or_placeholder(&path, scene.index_db.as_deref(), &crate::util::media_label(&path)).0
+                // one picture: the processor
+                crate::util::open_source_or_placeholder(&path, scene.index_db.as_deref(), &crate::util::media_label(&path), crate::util::Purpose::Facts).0
             } else if let Some((_, st)) = self.gens.iter().find(|(a, _)| *a == m) {
                 kt_media::factory::open_gen(st)
             } else {

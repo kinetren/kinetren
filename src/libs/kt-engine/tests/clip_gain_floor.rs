@@ -18,7 +18,7 @@ fn project(clips: Vec<ClipEvent>) -> Project {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips = clips;
+    p.clips = clips.into();
     p.normalize();
     p.validate().unwrap();
     p

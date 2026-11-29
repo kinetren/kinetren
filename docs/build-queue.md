@@ -36,39 +36,13 @@ merge. These changes are marked **v+**.
 | LIBRARY | `kt-app` `ffmpeg_setup.rs` → `library/`, `kt-ffmpeg/src/search.rs`, `kt-dirs` |
 | TESTS | `kt-time` test helpers, `.config/nextest.toml`, `scripts/live/kt_live.py`, `apps/kt-cli/tests/dist_guard.rs` |
 
-## Running now (2026-11-25, orch after the merges of `persistent-cache`, `shared-events` 1.1 + row 835, `loudness-norms`)
+## Running now (2026-11-25, noon; stage 24 released as kt26.11.25-3f1f9e6b; orch carries stage 25's first merges)
 
 | Change | Executor | Areas | What is left |
 |---|---|---|---|
-| row 1068 (`cached-final-render` 1.1), then ★ `export-into-surface` (A13), all sections | mosh-sharp | EXPORT, GPU (`surface.rs`, `engine.rs`, `yuv.wgsl`), kt-ffmpeg muxer, `hw_trial` | all; ★ `device-decode-sources` after it (the same files) |
-| row 1067 (`track-stream-stage` 1.0), then ★ `shared-events` | fx-graph | MODEL (all of it), `video.rs`, `audio.rs`, `worker.rs`, `player.rs` signatures | sections 1.2 on; nothing holds section 3 any more |
-| rows 1002, 911, 837, then 907, then `chroma-key-upgrade` | features-slow | `user_store.rs`, `kt-media/generator.rs`, live scripts; then COLOR-FX | all |
-
-## Small fixes between features (2026-11-25, from the open engine rows of `found-defects.md`)
-
-One branch each, ordered by what a person suffers; each is half a day to a day and takes a free slot whose areas allow it. The cause
-and the proof plan stand in the row. A red first: the proof is committed red with today's code in the report, then the fix.
-
-| # | Branch | Rows | What a person has from it | Areas | Not beside | Tests |
-|---|---|---|---|---|---|---|
-| 1 | `listen-path` | 978 | a render's sound-reactive generator hears the project's own file, not another project's of the same relative path | `kt-engine/listen.rs`, kt-app `listen.rs` | — | t4171 |
-| 2 | `sound-starts-right` | 421, 5, 48 | the first Play and the first note after an edit sound as every other: a track's effects start at their values, the pitch vocoder's first lap is as loud as the next, Datamosh's sound breaks where its picture does | `kt-fx/audio`, `fx-audio-modulation`, `fx-video-codec/sound.rs` (frozen sounds of 5 renewed) | `track-stream-stage` 2 (`sound.rs`), so before it | t4160, t4161, t4166 |
-| 3 | `cache-serials` | 335, then read again 250, 334 | a kept moment of a loop is not composed again after the cache turned over | `kt-cache` (one struct) | — | t4162 |
-| 4 | `odd-width-tail` | 4 | the last columns of a video whose width is not a multiple of 8 are not transparent | `kt-ffmpeg/source_impl.rs` `sws_to_rgba` | `device-decode-sources`, `hdr-sources-to-sdr` (the same function), so before either | t4159 |
-| 5 | `render-says-what-it-lost` | 95 with 76 (the owner decided 2026-11-07), 77, 572 | the render window says before the start that a file is shorter than its header or an event longer than its file | EXPORT, DIALOG | `export-into-surface`; after it | t4163, t4164, t4168 |
-| 6 | `not-available-cells` | 462, 581 | an effect cell or a reel strip cell that can never be drawn says so instead of Loading for ever | `reel_preview.rs`, `fx_thumbs.rs` | `scopes` (`fx_thumbs.rs`) | t4167 |
-| 7 | `pass-time-by-work` | 292, 493, 494, 670 | the first frames after a change of preview quality or of a chain do not stutter by a wrong prediction; a compute job refused for memory fails as a job | `kt-gpu/pass_time.rs`, `compute.rs` | — (`scopes` writes `engine.rs` only) | t4165, t4170 |
-| 8 | `tests-by-cause` | 919, 912, 726 with 146, 725, 650, 374, 424 with 293 | nobody; the finish stops losing hours to these | TESTS, `kt-gpu/arbiter.rs` (a test seam) | `rest-is-said` (the same test files); best as its last session | the rows' own tests |
-| 9 | `bench-is-the-app` | 175, 571, 686, 440 | nobody; what `kt-cli preview` and `probe` measure is what the program does | `preview_bench.rs`, kt-cli | — | t4172 |
-| 10 | `second-vectors` | 580, 582 after it | Datamosh's "vectors from another track" follows that track | STREAM | `track-stream-stage`, `temporal-barrier-3dnr` | t4169 |
-| 11 | `generator-crossing-measured` | 909 | a number, then a decision: hold an animated generator on the card or leave it | trace, kt-cli | — | — |
-| 12 | `notes-true` | 1055, 1058, 1060, 1100, 1102, 1103, 1104 | nobody; agents read true notes | text only, no build | — | — |
-
-**Already in a change, not a fix of its own**: 118 and 420 (`track-stage-preroll`), 771 (`durable-history-and-mix`), 773 (`cached-final-render`), 741 (`export-into-surface`), 724
-(`hdr-sources-to-sdr`), 839, 918, 958, 960, 772, 684 (`rest-is-said`), 1064 (`device-decode-sources`), 820 and 1067 (`track-stream-stage`), 641 and 192 (`shared-events`), 837 (running).
-**Closed by this reading**: 46, 331, 373, 375, 623, 722, 902. **Waits for his trace, a card or a decision, nothing to build**: 10, 52–55, 72, 96, 133, 134, 142, 144, 161, 164, 171, 291, 294, 330, 332, 400, 406,
-422, 425, 492, 561, 600, 671, 672, 680–682, 692, 694, 752 with 900 (the sound library's own thread; `rest-is-said` D1 names it), 816, 973, 1069. **Measure before anything**: 642, 643, 720 (a feature note first: proxies
-or a tier of lead-in pictures), 721.
+| ★ `device-decode-sources` (df32f135), then row 4 and `hdr-sources-to-sdr` 1–4 (fef227e1), then `cache-serials` (335) | mosh-sharp | DECODE, `kt-time` `mem.rs`, SHELL | spec-engine's review points 1–5, the second reading; `export-into-surface` and `listen-path` are merged |
+| ★ `shared-events` (39287e92) | fx-graph | MODEL, the builders' keys | 838's follower, the two cost points of the review, 6.1/6.2, archive; then rows 924, 1067 (`track-graph-picture` 699954f1) |
+| `ui-disk-calls` (3f5d28ce), `chroma-key-upgrade` (aa1a1158), `cut-and-unknown-rows` (b8420b69) | features-slow | `user_store.rs`, SHELL; COLOR-FX; MODEL `ops.rs` | their full runs wait for the owner (two commands refused in that session) |
 
 ## Built: to archive, not to build
 
@@ -125,6 +99,7 @@ A row here needs nothing unmerged except what the last column names. ★ = the o
 | `hdr-sources-to-sdr`, 8-bit stages 1–4 | M | nothing unmerged; not beside `device-decode-sources` 1–2 | DECODE (`colour.rs`, new `hdr.rs`, `source_impl.rs`, `kt-media/ffmpeg.rs`) | answered; implementation-ready 2026-11-24; his check C13 | t3800–t3807, t3810, t3811, t4142, t4143 |
 | `hdr-sources-to-sdr`, 16-bit stage 5 **v+** | XL (six sessions) | its 1–4, `shared-events`, `device-decode-sources`, `export-into-surface`, `track-stream-stage`, `scopes`, `chroma-key-upgrade` (it doubles what they write) | all core; runs with UI-only work beside it; 5.5b vendors egui-wgpu | answered B4; implementation-ready 2026-11-25 | t3877–t3899, t4155, t4156 |
 | `simulated-elements` **v+** | XL (five sessions) | `motion-driven-params`, `shared-events`; better after `track-stream-stage` 1.2 | new `kt-sim`, the plan (`video.rs`), GPU (a sprite op), MODEL (`SetSets`), PLAYER (a thread), SHELL | answered (D3); implementation-ready 2026-11-25 | t3968–t3973, t3983–t3992, t4107 |
+| `cpu-second-executor`, the measurement alone (kkt-26.11.17 S6) | S | 1.1 nothing; 1.2 `device-decode-sources`, `export-into-surface`, a machine with a card (S7) | kt-gpu `context.rs`, `lib.rs` (`export_engines`), kt-cli | answered (S6); below the threshold (30 % of the card, and the pair a fifth faster) it closes with its numbers | t4173 |
 | ★ `export-into-surface` (A13, the dma-buf half of `export-host-copy`) | L | nothing (runs); not beside `device-decode-sources` 1 (`fake_va`, `mem.rs`) | EXPORT, GPU (`surface.rs`, `engine.rs`, `yuv.wgsl`), kt-ffmpeg muxer, `hw_trial`; CACHE in section 5 | answered A13; his check C11 | t4125–t4136 |
 
 ### The model and the interface
@@ -211,7 +186,7 @@ are asked of the orchestrator. Rows run with `audit 2026-11-25` text are confirm
 
 Not a branch: 105, 112, 133, 161, 162, 254, 255, 684, 685, 769, 816, 818 (a proof plan each, in the row: a red must print a named thing first),
 752/780/900/958 (`rest-is-said`), 580 (codec, with `track-stream-stage`), 23/44/192/441/641/837/838 (a change: `preview-canvas-and-gizmos`,
-`arm-build`, `shared-events`, `memory-breakdown`, features-slow), 823 (the owner or spec-engine: a tick is not a whole number at 23.976 fps),
+`arm-build`, `shared-events`, `memory-breakdown`, features-slow), 823 (Q81),
 19, 395, 400, 671, 672, 680 (by design), 91, 92 (guide text and other programs' keys: with `controls-vegas-tile`).
 
 ## Claims of his that nothing covered until 2026-11-25 (oldest first)
@@ -224,10 +199,10 @@ Not a branch: 105, 112, 133, 161, 162, 254, 255, 684, 685, 769, 816, 818 (a proo
 | 2026-11-07 answer 8 (`.ktren`) | `project-extension-ktren` |
 | kkt-26.10.27 K7, waves W1–W7 | the seven changes above |
 | kkt-26.11.10b K9 (Datamosh keyframes by hand) | `datamosh-hand-keyframes`, his "на будущее" |
-| kkt-26.11.17 S6 (`cpu-second-executor`) | **still none: spec-engine's** (the processor as a second executor of the frame) |
+| kkt-26.11.17 S6 | `cpu-second-executor`: one task, the measurement (review R4's threshold); the design only above it |
 | v26.10 K1 (correlator), K2 (auto-blurring), FUT (MIDI, optical flow, object detection, MCP, links to videos), R2 (tracker dump) | his question marks or "future": no design without his word; K2's blur is `point-tracker` + a blur |
 | W5 `luma` by a user's image, W3's per-word | a media row in a transition (F-CMP-002) / `title-word-effects` |
-| 23.976 and 29.97 as the project's rate (F-SPD-005) | a decision on ticks first |
+| 23.976, 29.97 and 59.94 as the project's rate (F-SPD-005) | Q81, text ready (29.97 is whole in ticks, the other two are not) |
 
 ## Tests of spec-features (this round)
 
@@ -240,4 +215,4 @@ Third block t4100–t4199: device-decode-sources t4100–t4102, track-stage-prer
 persistent-cache t4106, simulated-elements t4107, durable-moment-key t4108–t4116, rest-is-said t4117–t4124,
 export-into-surface t4125–t4136, track-stream-stage t4137, cached-final-render t4138–t4141, hdr-sources-to-sdr t4142–t4143, t4155–t4156,
 rest-is-said t4144, durable-history-and-mix t4145, motion-driven-params t4146–t4147, real-3d-groups t4148–t4150, wasm-plugin-host t4151–t4152, t4157–t4158,
-openfx-host t4153–t4154. the small fixes t4159–t4172. The next free is t4173.
+openfx-host t4153–t4154. the small fixes t4159–t4172, cpu-second-executor t4173. The next free is t4174.

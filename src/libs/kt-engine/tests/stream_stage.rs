@@ -344,7 +344,7 @@ fn project_order(front: Option<f64>, after: Option<f64>) -> Project {
         assert!(f.set_param("levels", levels));
         f
     };
-    let b = p.clips.iter_mut().find(|c| c.id == ClipId(2)).unwrap();
+    let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
     if let Some(l) = front {
         b.fx.insert(0, poster(l));
     }
@@ -500,7 +500,7 @@ fn t2550_a_masked_slot_in_front_keeps_its_mask() {
     let t = Tick(38 * STEP);
     let masked = |m: Option<Mask>| {
         let mut p = project_order(Some(3.0), None);
-        let b = p.clips.iter_mut().find(|c| c.id == ClipId(2)).unwrap();
+        let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
         if let Some(m) = m {
             b.masks.list_mut(Some(0)).push(m);
         }
@@ -552,7 +552,7 @@ fn t2551_a_pan3d_in_front_has_its_camera() {
             keyframes: vec![],
             auto: vec![],
         });
-        let b = p.clips.iter_mut().find(|c| c.id == ClipId(2)).unwrap();
+        let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
         b.fx.insert(0, FxInstance::builtin("pan3d"));
         p.ensure_tracks(LaneKind::Camera, 1);
         p.validate().unwrap();
@@ -568,7 +568,7 @@ fn t2551_a_pan3d_in_front_has_its_camera() {
 fn project_second(below: Vec<FxInstance>) -> Project {
     let mut p = project(true);
     p.media.push(MediaRef::new(MediaId(3), "synth:3"));
-    let b = p.clips.iter_mut().find(|c| c.id == ClipId(2)).unwrap();
+    let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
     for f in b.fx.iter_mut() {
         if f.is_stream() {
             assert!(f.set_param("vectors_from", 2.0));
@@ -954,7 +954,7 @@ fn t3820_an_export_on_the_hosts_device_crosses_nothing() {
 fn project_arm(arm: bool) -> Project {
     use kt_model::fx_graph::{FxIn, SlotInputs};
     let mut p = project_order(Some(3.0), None);
-    let b = p.clips.iter_mut().find(|c| c.id == ClipId(2)).unwrap();
+    let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
     if arm {
         // blur(0: source)  posterize(1: source) datamosh(2)  merge(3: bg blur, fg datamosh, Normal)
         let line = std::mem::take(&mut b.fx);
@@ -1016,7 +1016,7 @@ fn t3228_datamosh_in_an_arm_keeps_its_own_history() {
     assert_eq!(of_history(&first), 0, "the memo holds the arm's history");
     let edited = |i: usize, f: FxInstance| {
         let mut p = arm.clone();
-        p.clips.iter_mut().find(|c| c.id == ClipId(2)).unwrap().fx[i] = f;
+        p.clips.edit_where(|c| c.id == ClipId(2)).unwrap().fx[i] = f;
         build(&p)
     };
     assert_eq!(of_history(&edited(0, FxInstance::blur(12))), 0, "an edit of the trunk threw the arm's history away");
@@ -1041,7 +1041,7 @@ fn t3228_datamosh_in_an_arm_keeps_its_own_history() {
     assert_eq!(of_history(&a), 0, "the run ahead did not walk the arm's history");
     // both on the trunk and in an arm: two histories, both wanted
     let mut both = arm.clone();
-    let c = both.clips.iter_mut().find(|c| c.id == ClipId(2)).unwrap();
+    let c = both.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
     let mosh = c.fx[2].clone();
     c.fx[0] = mosh;
     both.validate().unwrap();
@@ -1059,7 +1059,7 @@ fn t3263_a_zoom_in_front_of_a_stream_asks_no_decode_step() {
     }
     let zoomed = |front: bool| {
         let mut p = project(true);
-        let b = p.clips.iter_mut().find(|c| c.id == ClipId(2)).unwrap();
+        let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
         let at = if front { 0 } else { b.fx.len() };
         b.fx.insert(at, FxInstance::geometry_zoom(2.0));
         p.validate().unwrap();

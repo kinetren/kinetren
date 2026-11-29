@@ -810,3 +810,182 @@ fn t2893_untagged_sd_keeps_the_former_conversion() {
     let p = kt_ffmpeg::Source::open(&fixture("still.jpg")).unwrap().probe().clone();
     assert!(p.colour.full_range, "a JPEG is full range: {p:?}");
 }
+
+// ---- HDR and wide-gamut sources (hdr-sources-to-sdr) --------------------------------------------
+
+/// The colours of the middles of `n` patches side by side.
+fn patches(f: &kt_media::VideoFrame, n: u32) -> Vec<[u8; 3]> {
+    let (w, h) = (f.width, f.height);
+    (0..n)
+        .map(|i| {
+            let at = (((h / 2) * w + w * (2 * i + 1) / (2 * n)) * 4) as usize;
+            [f.rgba[at], f.rgba[at + 1], f.rgba[at + 2]]
+        })
+        .collect()
+}
+
+fn opened(name: &str) -> FfmpegSource {
+    FfmpegSource::open(&fixture(name)).unwrap()
+}
+
+fn native(name: &str) -> kt_media::VideoFrame {
+    opened(name).read_video_frame(Tick(0), None).unwrap()
+}
+
+/// t3800: the transfer, the primaries and the peak, the latter from the stream's first picture whichever
+/// frame is asked first.
+#[test]
+fn t3800_the_transfer_and_the_peak_are_read() {
+    use kt_ffmpeg::colour::{ColourTags, PeakFrom};
+    for (name, transfer, primaries, peak) in [
+        ("hdr_pq_cll.mp4", 16, 9, Some((4000, PeakFrom::MaxCll))),
+        ("hdr_pq_disp.mp4", 16, 9, Some((4000, PeakFrom::Mastering))),
+        ("hdr_pq.mp4", 16, 9, Some((1000, PeakFrom::Default))),
+        ("hdr_pq_late.mp4", 16, 9, Some((1000, PeakFrom::Default))),
+        ("hdr_pq_box.mp4", 16, 9, Some((4000, PeakFrom::MaxCll))),
+        ("hdr_hlg.mp4", 18, 9, None),
+        ("hdr_bt2020.mp4", 14, 9, None),
+        ("hdr_p3.mp4", 1, 12, None),
+        ("hdr_hlg_tagless.mp4", 2, 2, None),
+    ] {
+        let path = fixture(name);
+        let raw = kt_ffmpeg::Source::open(&path).unwrap();
+        let p = raw.probe();
+        let ColourTags { transfer: t, primaries: pr, .. } = p.colour_tags;
+        assert_eq!((t, pr, p.peak), (transfer, primaries, peak), "{name}");
+        let last = match name {
+            "hdr_pq_late.mp4" => 7,
+            _ => 3,
+        };
+        let frame = |s: &mut FfmpegSource, i: i64| s.read_video_frame(Tick(i * 9000 + 4500), None).unwrap().rgba;
+        let (mut on, mut back) = (opened(name), opened(name));
+        let forward: Vec<_> = (0..=last).map(|i| frame(&mut on, i)).collect();
+        for i in (0..=last).rev() {
+            assert!(frame(&mut back, i) == forward[i as usize], "{name}: frame {i} read backwards");
+        }
+    }
+    // a peak another decoder read is not asked again, and is the one that holds
+    let path = fixture("hdr_pq_late.mp4");
+    let s = kt_ffmpeg::Source::open(&path).unwrap();
+    let (a, v) = s.packet_index();
+    let prebuilt = kt_ffmpeg::PrebuiltIndex { audio_pts: a.to_vec(), video_keyframes: v.to_vec(), hdr_peak: Some((777, PeakFrom::MaxCll)) };
+    let second = kt_ffmpeg::Source::open_with_index(&path, Some(prebuilt)).unwrap();
+    assert_eq!(second.probe().peak, Some((777, PeakFrom::MaxCll)));
+}
+
+/// t3802: an SDR picture goes the way it always went: the stored colours are the former build's.
+#[test]
+fn t3802_an_sdr_source_does_not_move() {
+    for (name, want) in [("hdr_sdr709.mp4", SDR709), ("hdr_sdr601.mp4", SDR601)] {
+        let mut s = opened(name);
+        assert_eq!(s.colour().unwrap().said(), "SDR", "{name}");
+        let f = s.read_video_frame(Tick(0), None).unwrap();
+        assert_eq!(patches(&f, 8), want, "{name}");
+    }
+    for name in ["testsrc_h264.mp4", "colour709_tagged_hd.mp4", "still.jpg", "still_alpha.png", "testsrc_vp9.webm"] {
+        assert!(!opened(name).colour().unwrap().mapped(), "{name}");
+    }
+    assert!(!opened("hdr_hlg_tagless.mp4").colour().unwrap().mapped());
+}
+
+const SDR709: [[u8; 3]; 8] =
+    [[62; 3], [126; 3], [189; 3], [253; 3], [253, 0, 0], [0, 254, 0], [0, 0, 253], [229, 152, 24]];
+const SDR601: [[u8; 3]; 8] =
+    [[62; 3], [126; 3], [189; 3], [253; 3], [253, 0, 0], [0, 254, 0], [0, 0, 253], [229, 152, 25]];
+
+/// t3803: PQ and HLG patches at two sizes, by one and by four converter threads: their stored frames.
+#[test]
+fn t3803_pq_and_hlg_map_to_their_stored_frames() {
+    let codes = |name: &str, n| patches(&native(name), n);
+    for (name, want) in [
+        ("hdr_pq.mp4", &[28i32, 73, 108, 142, 189, 230, 250, 255][..]),
+        ("hdr_pq_cll.mp4", &[28, 73, 108, 142, 178, 210, 233, 250]),
+        ("hdr_hlg.mp4", &[109, 143, 230, 255]),
+    ] {
+        let got = codes(name, want.len() as u32);
+        for (c, w) in got.iter().zip(want) {
+            assert!(c.iter().all(|v| (*v as i32 - w).abs() <= 2), "{name}: {got:?}, wanted {want:?}");
+        }
+    }
+    let mut other = std::collections::BTreeSet::new();
+    for (name, w, stored) in [("hdr_pq.mp4", 256, STORED_PQ), ("hdr_pq_cll.mp4", 256, STORED_PQ_4000), ("hdr_hlg.mp4", 128, STORED_HLG)] {
+        let keys: Vec<_> = (0..4)
+            .flat_map(|i| [(w, 64), (w / 2, 32)].map(|(width, height)| (Tick(i * 9000), Quality { width, height })))
+            .collect();
+        for threads in [1, 4] {
+            let settings = kt_ffmpeg::DecodeSettings { decode_threads: 1, rgba_threads: threads, device: false, claim: false };
+            let mut s = kt_ffmpeg::with_decode_settings(settings, || opened(name));
+            let mut n = 0;
+            s.read_video_span_qualities(&keys, &mut |k, q, f| {
+                let hash = xxhash_rust::xxh3::xxh3_64(&f.rgba);
+                let want = stored[(q.width != w) as usize];
+                if hash != want {
+                    other.insert(format!("{name} {}×{}: {hash:#018x} ({k:?}, {threads} threads)", q.width, q.height));
+                }
+                n += 1;
+            })
+            .unwrap();
+            assert_eq!(n, 8, "{name}");
+        }
+    }
+    assert!(other.is_empty(), "not the stored frames: {other:#?}");
+}
+
+// full size, half size
+const STORED_PQ: [u64; 2] = [0x9411_100e_5306_8651, 0x6dba_1a19_8cae_5c72];
+const STORED_PQ_4000: [u64; 2] = [0x1b9b_9d00_777f_4993, 0x0f0b_446c_077d_dc4e];
+const STORED_HLG: [u64; 2] = [0xb638_5d8c_593f_d9bf, 0xf7e1_5ba8_f64d_8b1d];
+
+/// t3804: a 10-bit PQ ramp keeps its steps.
+#[test]
+fn t3804_a_ten_bit_gradient_keeps_its_steps() {
+    let f = native("hdr_ramp.mp4");
+    let row = &f.rgba[(8 * f.width * 4) as usize..][..(f.width * 4) as usize];
+    let g: Vec<u8> = row.chunks_exact(4).map(|p| p[1]).collect();
+    assert!(g.windows(2).all(|p| p[0] <= p[1]), "a step down: {g:?}");
+    let mut levels = g.clone();
+    levels.dedup();
+    assert!(levels.len() > 200, "{} levels", levels.len());
+}
+
+/// t3806: BT.2020 and P3 SDR files: neutrals keep their codes, the pure colours come in.
+#[test]
+fn t3806_wide_sdr_files_are_mapped() {
+    for (name, said) in [("hdr_bt2020.mp4", "wide BT.2020 → 709"), ("hdr_p3.mp4", "wide P3 → 709")] {
+        assert_eq!(opened(name).colour().unwrap().said(), said);
+        let got = patches(&native(name), 8);
+        for (c, v) in got.iter().zip([0.25, 0.5, 0.75, 1.0]) {
+            let want = (v * 255.0f64).round() as i32;
+            assert!(c.iter().all(|x| (*x as i32 - want).abs() <= 1), "{name}: {got:?}");
+        }
+        let [r, g, b] = [got[4], got[5], got[6]];
+        assert!(r[0] > 250 && r[1] > 20 && r[2] > 20, "{name}: the red moved whole: {r:?}");
+        assert!(g[1] > 200 && g[1] < 255 && g[2] > 20, "{name}: the green: {g:?}");
+        assert!(b[2] > 180 && b[0] < 60 && b[1] < 60, "{name}: the blue: {b:?}");
+        // in the gamut already: a colour of its own, not the source's numbers
+        assert_ne!(got[7], [230, 153, 26], "{name}");
+    }
+}
+
+/// t3811: the trace's record of a source's open names its path and its peak.
+#[test]
+fn t3811_the_trace_names_the_path() {
+    use kt_time::trace::{self, Ev, decode_open, testing};
+    let files = ["hdr_hlg.mp4", "hdr_pq_cll.mp4", "testsrc_h264.mp4"].map(|n| (n, fixture(n)));
+    let items = testing::capture(|| {
+        for (_, path) in &files {
+            FfmpegSource::open(path).unwrap();
+        }
+    });
+    for (name, said, peak) in [
+        ("hdr_hlg.mp4", "HDR HLG → SDR", 0),
+        ("hdr_pq_cll.mp4", "HDR PQ → SDR, peak 4000 (MaxCLL)", 4000),
+        ("testsrc_h264.mp4", "SDR", 0),
+    ] {
+        let r = testing::recs(&items)
+            .into_iter()
+            .find(|r| r.kind() == Some(Ev::DecodeOpen) && r.aux == decode_open::COLOUR && r.id == trace::name(name) as u64)
+            .unwrap_or_else(|| panic!("no record of {name}"));
+        assert_eq!((r.b, r.a), (trace::name(said) as u64, peak), "{name}");
+    }
+}

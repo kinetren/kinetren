@@ -53,7 +53,7 @@ fn open_heard(p: &Project, base: Option<&Path>) -> (crate::render_dialog::Source
     }
     let mut q = Project::new(p.settings.clone());
     q.media = p.media.iter().filter(|m| want.contains(&m.id)).cloned().collect();
-    crate::render_dialog::open_all(&q, base)
+    crate::render_dialog::open_all(&q, base, None, crate::util::Purpose::Facts)
 }
 
 /// How the stage stands against what was measured.

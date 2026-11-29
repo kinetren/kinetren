@@ -11,6 +11,8 @@
 // Uniform: u0 = (w, h, layout code, tw); u1 = (Y weights of R, G, B as i32 bits, Y offset Q15 as i32
 // bits); f0 = (Cb weights of R, G, B, chroma offset Q15) and f1 = (Cr weights, the largest sample) as
 // float VALUES — every one of them is an integer below 2^24 in magnitude, exact in f32.
+// The luma and the chroma of an encoder's NV12 surface are drawn by `fs_y` and `fs_uv` (export-into-surface D3):
+// the same two functions, a sample per fragment, into R8Uint and Rg8Uint targets of the planes' own sizes.
 // Layout codes: 0 yuv420p, 1 nv12, 2 yuv420p10le, 3 p010le, 4 yuv422p10le.
 
 fn ten_bit(pix: u32) -> bool {
@@ -125,4 +127,16 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
     let k = p.y * P.u0.w + p.x;
     let b = 4u * k;
     return vec4<u32>(packed_byte(b), packed_byte(b + 1u), packed_byte(b + 2u), packed_byte(b + 3u));
+}
+
+@fragment
+fn fs_y(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
+    let p = vec2<i32>(pos.xy);
+    return vec4<u32>(u32(luma(p.x, p.y)), 0u, 0u, 0u);
+}
+
+@fragment
+fn fs_uv(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<u32> {
+    let p = vec2<i32>(pos.xy);
+    return vec4<u32>(u32(chroma(0u, p.x, p.y, P.u0.z)), u32(chroma(1u, p.x, p.y, P.u0.z)), 0u, 0u);
 }

@@ -168,6 +168,26 @@ impl GpuContext {
         Self::headless_with(display_power_preference(), crate::errors::role::PREVIEW)
     }
 
+    /// The device of the card at this PCI address (the surface trial's process composes where the
+    /// export does).
+    pub(crate) fn new_headless_on(pci: &str) -> Result<GpuContext, GpuInitError> {
+        let g = opening();
+        let adapters = pollster::block_on(instance(&g, wgpu::Backends::VULKAN).enumerate_adapters(wgpu::Backends::VULKAN));
+        let adapter = adapters
+            .into_iter()
+            .find(|a| a.get_info().device_pci_bus_id == pci)
+            .ok_or_else(|| GpuInitError::NoAdapter(format!("no card at {pci}")))?;
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("kt-gpu headless"),
+            required_features: crate::pass_time::wanted_features(&adapter),
+            required_limits: wgpu::Limits { max_texture_dimension_2d: 8192, ..wgpu::Limits::default() },
+            ..Default::default()
+        }))
+        .map_err(|e| GpuInitError::Device(e.to_string()))?;
+        crate::errors::watch(&device, crate::errors::role::HEADLESS);
+        Ok(GpuContext { device: Arc::new(device), queue: Arc::new(queue), adapter_info: adapter.get_info() })
+    }
+
     /// The device of the D3D12 backend, whatever adapter it is; `None` where there is none.
     pub fn new_d3d12() -> Option<GpuContext> {
         let g = opening();

@@ -113,7 +113,7 @@ fn t961_hardware_functions_are_an_optional_table() {
     let lacking = |n: &str| (n != "av_hwframe_transfer_data").then_some(dummy as *mut core::ffi::c_void);
     macro_rules! major {
         ($m:ident, $dir:literal) => {{
-            use kt_ffmpeg::$m::{HwApi, ffi};
+            use kt_ffmpeg::$m::{HwApi, MapApi, ffi};
             assert!(unsafe { HwApi::load_with(all) }.is_ok(), "{}: a full resolver gives the table", $dir);
             assert_eq!(
                 unsafe { HwApi::load_with(lacking) }.err().as_deref(),
@@ -121,6 +121,12 @@ fn t961_hardware_functions_are_an_optional_table() {
                 "{}: the missing function is named",
                 $dir
             );
+            // the surfaces' table is another: a library without the map still encodes on the device
+            // (export-into-surface D2)
+            assert_eq!(MapApi::NAMES, ["av_hwframe_map", "av_buffer_get_ref_count"]);
+            let unmapped = |n: &str| (n != "av_hwframe_map").then_some(dummy as *mut core::ffi::c_void);
+            assert!(unsafe { HwApi::load_with(unmapped) }.is_ok(), "{}", $dir);
+            assert_eq!(unsafe { MapApi::load_with(unmapped) }.err().as_deref(), Some("av_hwframe_map"), "{}", $dir);
             let inc = concat!(env!("CARGO_MANIFEST_DIR"), "/vendor/", $dir, "/include/libavutil/");
             let dev = header_enum(&format!("{inc}hwcontext.h"), "AVHWDeviceType");
             let pix = header_enum(&format!("{inc}pixfmt.h"), "AVPixelFormat");

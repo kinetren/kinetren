@@ -284,7 +284,7 @@ fn max_diff(a: &[u8], b: &[u8]) -> i32 {
 fn nest_with(outer_opacity: f32, fx: Vec<FxInstance>) -> Project {
     let mut p = base();
     let mut s = Sequence::new(MediaId(100), "Piece");
-    s.clips = inner_pair();
+    s.clips = inner_pair().into();
     s.ensure_tracks(kt_model::LaneKind::Video, 2);
     p.sequences.push(s);
     let mut inst = ev(10, ClipKind::Video, 0, Tick(0), PART + PART, 100);
@@ -304,7 +304,7 @@ fn spread_with(opacity: f32, fx: Vec<FxInstance>) -> Project {
         c.opacity *= opacity;
         c.fx = fx.clone();
     }
-    p.clips = flat;
+    p.clips = flat.into();
     p.ensure_tracks(kt_model::LaneKind::Video, 2);
     p.validate().expect("an expanded project is legal");
     p
@@ -357,7 +357,7 @@ fn t439_semi_transparent_subcomposite_is_not_twice_as_dark() {
     let mut s = Sequence::new(MediaId(100), "Piece");
     let mut child = ev(2, ClipKind::Video, 0, Tick(0), PART, 1);
     child.opacity = 0.5;
-    s.clips = vec![child.clone()];
+    s.clips = vec![child.clone()].into();
     nested.sequences.push(s);
     nested.ensure_tracks(kt_model::LaneKind::Video, 2);
     // a BACKGROUND of a different color: in synthetics the color is a function of pts, so without
@@ -514,7 +514,7 @@ fn audio_nest(outer_fx: Vec<FxInstance>, inner_fx: Vec<FxInstance>) -> Project {
     let mut b = ev(3, ClipKind::Audio, 0, PART, PART, 2);
     a.fx = inner_fx.clone();
     b.fx = inner_fx;
-    s.clips = vec![a, b];
+    s.clips = vec![a, b].into();
     p.sequences.push(s);
     let mut inst = ev(10, ClipKind::Audio, 0, Tick(0), PART + PART, 100);
     inst.source_in = Tick(0);
@@ -530,7 +530,7 @@ fn spread_audio(fx: Vec<FxInstance>) -> Project {
     let mut b = ev(3, ClipKind::Audio, 0, PART, PART, 2);
     a.fx = fx.clone();
     b.fx = fx;
-    p.clips = vec![a, b];
+    p.clips = vec![a, b].into();
     p.validate().expect("an expanded project is legal");
     p
 }
@@ -665,7 +665,7 @@ fn t448_submix_is_the_same_whole_and_in_chunks() {
 fn zooming_nest(zoom: f64) -> Project {
     let mut p = base();
     let mut s = Sequence::new(MediaId(100), "Piece");
-    s.clips = vec![ev(2, ClipKind::Video, 0, Tick(0), PART, 1)];
+    s.clips = vec![ev(2, ClipKind::Video, 0, Tick(0), PART, 1)].into();
     p.sequences.push(s);
     let mut inst = ev(10, ClipKind::Video, 0, Tick(0), PART, 100);
     inst.source_in = Tick(0);
@@ -795,7 +795,7 @@ fn t452_nest_warmth_is_the_intersection_of_its_children() {
 fn t463b_transition_inside_a_reel_is_audible() {
     kt_plugins_builtin::install();
     let frames = (PART + PART).to_audio_frames() as usize;
-    let add_tr = |v: &mut Vec<TransitionEvent>| {
+    let add_tr = |v: &mut shared::Events<TransitionEvent>| {
         v.push(TransitionEvent {
             id: TransitionId(1),
             a: Some(ClipId(2)),
@@ -844,7 +844,7 @@ fn spread_audio_mirrored() -> Project {
     let mut b = ev(3, ClipKind::Audio, 0, Tick(0), PART, 2);
     a.reversed = true;
     b.reversed = true;
-    p.clips = vec![a, b];
+    p.clips = vec![a, b].into();
     p.validate().expect("a mirrored expanded project is legal");
     p
 }
@@ -1068,8 +1068,8 @@ fn facts(p: &Project) -> kt_engine::SourceFacts {
 /// Generator values live on the EVENT (R.59, stage 2): the fixture
 /// hands them to all events on procedural media.
 fn fix_gen(p: &mut Project) {
-    let put = |cs: &mut Vec<kt_model::ClipEvent>| {
-        for c in cs.iter_mut() {
+    let put = |cs: &mut kt_model::shared::Events<kt_model::ClipEvent>| {
+        for c in cs.edit_all() {
             if c.media == MediaId(GEN) {
                 c.r#gen = Some(gen_kind());
             } else if c.media == MediaId(FLAT) {
@@ -1128,7 +1128,7 @@ fn one_child_nest(
     child.source_in = Tick(0);
     child.fx = child_fx;
     child.fx_auto = child_auto;
-    s.clips = vec![child];
+    s.clips = vec![child].into();
     p.sequences.push(s);
     let mut inst = ev(10, ClipKind::Video, 0, Tick(0), Tick(PART.0 * 2), 100);
     inst.source_in = Tick(0);
@@ -1601,7 +1601,7 @@ fn t631b_chain_input_is_the_instances_own() {
     let fitted = render_checker(&twin_reel(3.0, vec![]), T_TWIN, q).0;
     let big = Quality { width: q.width * 3, height: q.height * 3 };
     let mut content = base();
-    content.clips = vec![ev(2, ClipKind::Video, 0, Tick(0), PART, 1)];
+    content.clips = vec![ev(2, ClipKind::Video, 0, Tick(0), PART, 1)].into();
     content.ensure_tracks(kt_model::LaneKind::Video, 1);
     content.validate().unwrap();
     let sub = render_checker(&content, Tick(FRAME * 5), big).0;
@@ -1709,7 +1709,7 @@ fn t723_reel_with_its_own_raster_is_conformed_like_a_file() {
     assert!((35..=37).contains(&lit), "a 36 px frame in the centre, got {lit}");
     // “fill” on the instance: no margins
     let mut fill = p.clone();
-    fill.clips.iter_mut().find(|c| c.id == ClipId(10)).unwrap().geometry.rule = Conform::Fill;
+    fill.clips.edit_where(|c| c.id == ClipId(10)).unwrap().geometry.rule = Conform::Fill;
     let (g, _) = render_video(&fill, t, q);
     assert!(g.chunks(4).all(|px| px[3] == 255), "“fill” leaves no margins");
     assert_ne!(f, g);

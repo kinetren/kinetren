@@ -320,6 +320,24 @@ pub fn held_peak(fx_in: &[SlotInputs], n: usize) -> usize {
     peak
 }
 
+/// Slot `t` stands on EVERY path to the Output: no live slot after it reads a value from before it
+/// (a trunk slot, and a slot past the join of the arms). A warp there is the speed of the whole layer,
+/// whatever branches before it; one that some path goes round is its arm's own read (design D2).
+pub fn is_whole(fx_in: &[SlotInputs], n: usize, t: usize) -> bool {
+    if is_line(fx_in) {
+        return t < n;
+    }
+    let live = reaches_output(fx_in, n);
+    t < n && live[t] && (t + 1..n).filter(|i| live[*i]).all(|i| reads_of(fx_in, i).all(|(node, _)| node.pos() >= t as isize))
+}
+
+/// The slot that sets the speed at which a layer of this chain consumes its source: the first warp on
+/// every path (`is_whole`). A warp in an arm sets the speed of its own read.
+pub fn own_warp(fx: &[FxInstance], fx_in: &[SlotInputs]) -> Option<usize> {
+    let mut warps = (0..fx.len()).filter(|i| fx[*i].warps_time());
+    if is_line(fx_in) { warps.next() } else { warps.find(|i| is_whole(fx_in, fx.len(), *i)) }
+}
+
 /// The ancestors of slot `t` (the slots its inputs reach back to), with `t`, ascending.
 pub fn ancestors(fx_in: &[SlotInputs], t: usize) -> Vec<usize> {
     let mut keep = vec![false; t + 1];
@@ -377,9 +395,19 @@ pub struct Read {
 }
 
 /// The reads a chain opens beyond its own (read 0): one per time kind that stands in an arm and
-/// reaches the Output. A graph with none reads one source, as its line does.
+/// reaches the Output. A command refuses one that stands past the join of the arms (its read would
+/// branch, `ReadBranches`); a chain a layer extended can hold it, and its readers ask `line_reads`. A graph with none reads one source, as its line does.
 pub fn reads(fx: &[FxInstance], fx_in: &[SlotInputs]) -> Vec<Read> {
     reads_owned(fx, fx_in, &(0..fx.len()).collect::<Vec<_>>(), None)
+}
+
+/// The reads the RENDER opens: the lines among them. A layer's effects follow its target's Output with
+/// no check, so a time kind can stand past the join of the target's arms: a warp there is the speed of
+/// the whole layer (`own_warp`), a stream's front would branch and the slot passes the frame.
+pub fn line_reads(fx: &[FxInstance], fx_in: &[SlotInputs]) -> Vec<Read> {
+    let mut r = reads(fx, fx_in);
+    r.retain(|r| r.fx_in.is_empty());
+    r
 }
 
 /// `idx` maps the derived chain's slots to `fx`; `own` is the derived chain's own time kind (its

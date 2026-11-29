@@ -54,7 +54,7 @@ fn raw_project(clips: Vec<ClipEvent>) -> Project {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips = clips;
+    p.clips = clips.into();
     // the tests t143 pin the conversion of overlaps into transitions/tracks — it lives in the mode
     // WITHOUT interleaving (R.28); with interleaving the import touches nothing, and this is checked
     // by test 164

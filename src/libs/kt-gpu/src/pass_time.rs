@@ -538,10 +538,13 @@ pub(crate) fn note_job(adapter: &str, job_ns: u64, dispatches: &[(&str, u64)]) {
 }
 
 /// The features every device we open asks for, where the adapter has them: `TIMESTAMP_QUERY` (the
-/// timer) and `PIPELINE_CACHE` (the disk tier of compiled pipelines, pipeline-prewarm D7).
+/// timer), `PIPELINE_CACHE` (the disk tier of compiled pipelines, pipeline-prewarm D7) and the import of a
+/// dma-buf (an encoder's surface drawn into, export-into-surface).
 pub fn wanted_features(adapter: &wgpu::Adapter) -> wgpu::Features {
     // and the disk tier of compiled pipelines where the adapter has it (pipeline-prewarm D7)
-    adapter.features() & (wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::PIPELINE_CACHE)
+    adapter.features() & (wgpu::Features::TIMESTAMP_QUERY
+            | wgpu::Features::PIPELINE_CACHE
+            | wgpu::Features::VULKAN_EXTERNAL_MEMORY_DMA_BUF)
 }
 
 #[cfg(test)]

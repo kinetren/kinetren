@@ -2072,7 +2072,7 @@ fn t139_move_plan_crossfade_and_clamp() {
     // the behavior of R.24/R.26 lives in the mode WITHOUT layering (R.28)
     p.overlap_layers = false;
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips = vec![clip(1, 0, 0, 90_000), clip(2, 0, 200_000, 90_000), clip(3, 0, 400_000, 90_000)];
+    p.clips = vec![clip(1, 0, 0, 90_000), clip(2, 0, 200_000, 90_000), clip(3, 0, 400_000, 90_000)].into();
     p.validate().unwrap();
 
     // without collisions
@@ -2381,7 +2381,7 @@ fn t163_overlap_drag_changes_nothing_but_position() {
     h.step();
     let g = h.state().tl_geom.clone().expect("no timeline geometry");
     let y = g.lane_y(ClipKind::Video, 0, 0.5);
-    let before: Vec<ClipEvent> = h.state().model.project().clips.clone();
+    let before: Vec<ClipEvent> = h.state().model.project().clips.to_vec();
 
     // we overlap with a third clip onto the first (overlap 40,000 ticks)
     let from = g.tick_to_x(200_000 + 45_000);
@@ -4321,7 +4321,7 @@ fn t210_render_with_missing_sources_warns_and_runs() {
     assert_eq!(warn, vec!["gone.mp4".to_string()], "the list for the warning is wrong: {warn:?}");
 
     // the sources for the render are ALL collected: the export starts
-    let (sources, missing) = open_all(&p, Some(dir.as_path()));
+    let (sources, missing) = open_all(&p, Some(dir.as_path()), None, crate::util::Purpose::Export);
     assert_eq!(sources.len(), 2, "the render must get a source for every media");
     assert_eq!(missing.len(), 1, "the placeholder must be named");
     assert!(missing[0].contains("gone.mp4"), "the list has no file name: {missing:?}");
@@ -4625,7 +4625,7 @@ fn t204_multi_drag_moves_the_whole_block() {
         fx_off: false,
         fx_in: Vec::new(),
     };
-    p.clips = vec![clip(1, 0), clip(2, 100_000), clip(3, 400_000)];
+    p.clips = vec![clip(1, 0), clip(2, 100_000), clip(3, 400_000)].into();
     p.overlap_layers = false; // layering-free mode: the stop is real
     let moving = [ClipId(1), ClipId(2)];
     // the block [0..50k]+[100k..150k] moves right toward an obstacle at 400k:
@@ -16079,6 +16079,62 @@ fn t759_transform_form_groups_pairs_sliders_and_reset() {
         Some(kt_model::ParamUnit::Ratio),
         "zoom is a ratio (×), not a percent"
     );
+}
+
+/// t3260 (found-defects 838): the frame over the picture stands where a formula puts the picture. The
+/// Geometry row's formula was not resolved; now the render resolves it and the frame shows the same.
+#[test]
+fn t3260_the_frame_follows_a_geometry_formula() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    use kt_model::*;
+    let (mut h, clip) = harness_geom_ctl();
+    let (g, pos) = {
+        let c = h.state().model.clip(clip).expect("event");
+        (c.geometry, c.geometry_pos)
+    };
+    let before = body_pos(&h, clip);
+    let mut curve = ParamCurve::constant("pos_x", kt_time::Tick(0), kt_time::Tick(90_000), 0.05, SegShape::Linear);
+    curve.source = CurveSource::Formula { expr: "k * 4".into() };
+    h.state_mut().apply(Command::SetGeometry { id: clip, geometry: g, pos, auto: vec![curve] });
+    h.step();
+    let shown = h.state().geom_effective(clip).expect("effective geometry").pos_x;
+    assert!((shown - 0.2).abs() < 1e-9, "the frame shows the keys under the formula: {shown}");
+    h.step();
+    let after = body_pos(&h, clip);
+    assert!(after.x > before.x + 5.0, "the frame did not move: {before:?} -> {after:?}");
+    let p = h.state().model.project();
+    let door = resolve_derived(&p.clips, 90_000 / p.settings.fps as i64);
+    let c = door.iter().find(|c| c.id == clip).expect("event");
+    assert_eq!(curve_value(&c.geometry_auto[0].keys, c.source_in), 0.2, "what the engine builds from");
+}
+
+/// t3268 (found-defects 838, the leader's half): the link menu offers the Geometry node's rows of every video
+/// event, by addresses the model reads, and what is picked leads the row.
+#[test]
+fn t3268_the_link_menu_offers_the_geometry_rows() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    use kt_model::*;
+    let (mut h, clip) = harness_geom_ctl();
+    let (g, pos) = {
+        let c = h.state().model.clip(clip).expect("event");
+        (c.geometry, c.geometry_pos)
+    };
+    let offered = crate::automation::link_events(&h.state().model.document(), clip);
+    let me = offered.iter().find(|e| e.this).expect("the event itself");
+    let zoom = me.params.iter().find(|(p, _)| p == "self/geometry/zoom").expect("the Geometry node's zoom is offered").0.clone();
+    for (p, _) in offered.iter().flat_map(|e| &e.params) {
+        assert!(links::LinkPath::parse(p).is_some(), "the menu offers {p}, which the model does not read");
+    }
+    let mut curve = ParamCurve::constant("pos_x", kt_time::Tick(0), kt_time::Tick(90_000), 0.0, SegShape::Linear);
+    curve.source = CurveSource::Link { path: zoom, expr: Some("src / 10".into()), stops: Vec::new() };
+    h.state_mut().apply(Command::SetGeometry { id: clip, geometry: g, pos, auto: vec![curve] });
+    h.step();
+    let shown = h.state().geom_effective(clip).expect("effective geometry").pos_x;
+    assert!((shown - g.zoom / 10.0).abs() < 1e-9, "the link does not lead the row: {shown}");
 }
 
 /// Test t3270 (found-defects 845; capability `distribution`): the dump's `compose.current` names the picture
