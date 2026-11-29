@@ -22624,7 +22624,7 @@ fn t3280_the_timeline_scrollbar_is_the_styles() {
     let style = h.ctx.global_style();
     let s = style.spacing.scroll;
     assert!(s.floating, "scene: the program's scroll style floats (a thin bar at rest)");
-    let handle = |h: &Harness<'_, KtApp>| crate::widgets::field_probe::rect_of("tl.vscroll.handle").expect("the bar is drawn");
+    let handle = |_: &Harness<'_, KtApp>| crate::widgets::field_probe::rect_of("tl.vscroll.handle").expect("the bar is drawn");
     let painted = |h: &Harness<'_, KtApp>, r: egui::Rect| {
         h.output().shapes.iter().find_map(|c| match &c.shape {
             egui::Shape::Rect(s) if (s.rect.min - r.min).length() < 0.5 && (s.rect.max - r.max).length() < 0.5 => Some(s.clone()),
