@@ -21,6 +21,7 @@ Why: the owner, `kkt-26.11.30.txt` line 8: "нужно наверное ввес
 #### Scenario: Shown kinds, navigation and the snap
 - **WHEN** Checks are hidden by the Show menu and the person presses D and drags an event near a hidden Check marker
 - **THEN** D skips the hidden marker and the drag does not snap to it; the ruler's hint counts each kind
+- **PATH** right-click the ruler → Show › untick Checks → the triangles disappear → press D → the playhead jumps past the hidden check to the next shown marker → drag an event near where a triangle was → it does not snap there → point at the ruler → the hint reads "Mine 3 · Chapters 2 · Checks 4 (hidden)"
 - **TEST** t4402 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: A kind is chosen by mouse
