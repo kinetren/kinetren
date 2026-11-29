@@ -166,6 +166,9 @@ pub struct LoopStats {
     /// The longest the audio render thread spent taking a new renderer in (`sync_fx` and the
     /// kept mix's recheck), in microseconds: the one part of a rebuild still on that thread.
     pub max_swap_us: AtomicU64,
+    /// Frames the render's pre-rolls (an event's `hard_seek`, a track stage's) could not read from
+    /// the cache: what the start's hold should have waited for (track-stage-preroll D2, t4103).
+    pub warmup_misses: AtomicU64,
 }
 
 pub struct Player {
@@ -3129,6 +3132,9 @@ fn audio_render_loop(ctx: RenderCtx) {
                     underruns.fetch_add(stats.underruns, Ordering::Relaxed);
                 }
                 warmups += stats.warmup_misses;
+                if stats.warmup_misses > 0 {
+                    loop_stats.warmup_misses.fetch_add(stats.warmup_misses, Ordering::Relaxed);
+                }
                 if gain != 1.0 {
                     for s in chunk.iter_mut() {
                         *s *= gain;
