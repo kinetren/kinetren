@@ -793,7 +793,7 @@ dewarp read past the sensor, and a barrel lens past the frame (camera-isp-edges)
 - **WHEN** the person adds the camera effect to a clip and opens its window
 - **THEN** the window shows the blocks in the order of the chain, each stage with its bypass and
   its rows; every passport row has its place; switching a stage's bypass reaches the model and
-  joins the window's one undo step
+  is one undo step of its own (kkt-26.11.29 F6)
 - **PATH** select a clip → the effect picker "+ effect…" → type "camera" → click "Camera ISP" (the
   window shows the blocks Source, Lens, Sensor, ISP: raw, ISP: demosaic, ISP: lens correction,
   ISP: colour, ISP: YUV; each correcting stage says which defect it removes) → turn the wheel down

@@ -1,7 +1,7 @@
 //! The FX chain window of a clip (a port of ClipFxChainWindow + FxChainEditorWidget):
 //! a strip of cards “Media → fx → fx”, a parameter form, an automation
 //! strip (diamonds: click = select, drag = move t, double-click = delete),
-//! live application via apply_coalesced (the whole session of the window = 1 undo),
+//! live application via apply_coalesced (one gesture = one undo step, kkt-26.11.29 F6; the token is the session's, `KtApp::end_gestures` cuts it),
 //! Cancel = rollback to the state at the moment of opening.
 
 use crate::app::KtApp;
@@ -1636,7 +1636,7 @@ impl KtApp {
                 self.apply_coalesced(Command::SetMasks { id, masks: m }, ed.gesture);
             }
         }
-        // the mask lists' requests: one window session — one history step
+        // the mask lists' requests: one gesture — one history step
         for (owner, list, out) in mask_ops {
             if let Some(list) = list {
                 self.commit_masks(owner, list, ed.gesture);

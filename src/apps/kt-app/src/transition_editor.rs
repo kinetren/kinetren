@@ -6,7 +6,7 @@
 //! so the window is built like the FX editor: a kind picker by category
 //! (the registry `TransitionKind::all()`), parameters — the same
 //! `widgets::params_grid` from the same `ParamSpec` as for effects,
-//! cancel rolls the whole session back in one undo step.
+//! cancel rolls the whole session back; each gesture is its own undo step (kkt-26.11.29 F6).
 
 use crate::app::KtApp;
 use crate::i18n::{Key, k, tr};

@@ -315,6 +315,8 @@ pub struct KtApp {
     pub key_clock: KeyClock,
     /// Input held back for the next frame: the moves after a button's event (`clicks::hold_back`).
     pub(crate) held_input: Vec<egui::Event>,
+    /// The field that held the focus at the last frame's end: a move of it ends a gesture (F6).
+    gesture_focus: Option<egui::Id>,
     /// Current speed-up multiplier from holding Space (None = not speeding up). After a
     /// release during playback it stays set while it decays to 1× (USABILITY 3).
     pub space_boost: Option<f32>,
@@ -1068,6 +1070,7 @@ impl KtApp {
             space_press: None,
             key_clock: KeyClock::default(),
             held_input: Vec::new(),
+            gesture_focus: None,
             space_boost: None,
             space_held_s: 0.0,
             follow_playhead: false,
@@ -1428,6 +1431,7 @@ impl KtApp {
             space_press: None,
             key_clock: KeyClock::default(),
             held_input: Vec::new(),
+            gesture_focus: None,
             space_boost: None,
             space_held_s: 0.0,
             follow_playhead: false,
@@ -2728,6 +2732,26 @@ impl KtApp {
         }
         // the next frame follows this one at once: its gap is this frame's work, not a rest
         self.key_clock.animating = delay.is_some_and(|d| d <= std::time::Duration::from_millis(33));
+        self.end_gestures(&ctx);
+    }
+
+    /// One gesture, one undo step (kkt-26.11.29 F6): a released button, Enter or Tab, or the focus moving to
+    /// another field ends what a window's edits coalesce, AFTER this frame wrote the gesture's last value.
+    fn end_gestures(&mut self, ctx: &egui::Context) {
+        let focus = ctx.memory(|m| m.focused());
+        let ended = ctx.input(|i| {
+            i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    egui::Event::PointerButton { pressed: false, .. }
+                        | egui::Event::Key { key: egui::Key::Enter | egui::Key::Tab, pressed: true, .. }
+                )
+            })
+        }) || focus != self.gesture_focus;
+        self.gesture_focus = focus;
+        if ended {
+            self.model.end_gesture();
+        }
     }
 
     /// When something on a clock needs a frame while nothing moves: the earliest of them. A new

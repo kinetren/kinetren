@@ -14626,7 +14626,7 @@ fn t870_edit_split_item_is_the_s_key_and_says_so() {
 
 /// Test 743 (R.62, change B, 4.2): the “Track properties” window. What is checked is
 /// what a person does: opens it, fixes the name, level and mode, closes —
-/// and the WHOLE session is rolled back by ONE Ctrl+Z (as with the FX window). “Cancel”
+/// and each gesture is one Ctrl+Z (kkt-26.11.29 F6; before it the whole session was one). “Cancel”
 /// returns the snapshot, the window gives focus back (rule 14), the field limits
 /// come from the passport, not from literals of the window (precedent: Gain in R.33).
 #[test]
@@ -14675,15 +14675,17 @@ fn t743_track_window_is_one_undo_step_and_gives_focus_back() {
     assert_eq!(now.name, "Titles", "name did not reach the model");
     assert_eq!(now.blend, kt_model::BlendMode::Multiply, "blend mode did not arrive");
     assert!(now.mute, "the switch did not arrive");
-    assert_eq!(
-        h.state().model.undo_depth(),
-        depth0 + 1,
-        "the window session split into several history steps: the person would press Ctrl+Z as many times as the number of fields they \
-         touched"
-    );
+    // one gesture, one history step (owner, kkt-26.11.29 F6, which replaces "the session is one step"):
+    // Ctrl+Z takes back the last thing done, not the whole window
+    assert_eq!(h.state().model.undo_depth(), depth0 + 3, "the name, the mode and the switch are three steps");
     h.state_mut().undo();
     h.step();
-    assert_eq!(props_of(&h), was, "one Ctrl+Z must restore the WHOLE window session");
+    let back = props_of(&h);
+    assert!(!back.mute && back.blend == kt_model::BlendMode::Multiply && back.name == "Titles", "one Ctrl+Z took back more than the switch");
+    h.state_mut().undo();
+    h.state_mut().undo();
+    h.step();
+    assert_eq!(props_of(&h), was, "three Ctrl+Z restore the window's whole session");
 
     // the selection is prepared IN ADVANCE: the key is pressed right after the window closes,
     // without extra frames — otherwise focus would have time to release itself and the check of
@@ -16899,8 +16901,8 @@ fn t762_crop_handles_cut_their_own_side() {
 /// background object and a compressor on the foreground object…
 /// meaningless copy-pastes of the same code pile up everywhere.”
 /// What is asserted is what is seen and done: choosing the key adds the device,
-/// the SPEECH compressor is added with one action, both edits — one session
-/// of the window and one history step, “Cancel” rolls back both.
+/// the SPEECH compressor is added with one action, each edit its own history step (kkt-26.11.29 F6),
+/// “Cancel” rolls back both.
 #[test]
 fn t775_ducking_is_two_compressors_in_the_track_window() {
     use eframe::egui::accesskit::Role;
@@ -16962,12 +16964,8 @@ fn t775_ducking_is_two_compressors_in_the_track_window() {
         "speech compressor is not set up"
     );
 
-    // BOTH edits — ONE session of the window and ONE history step
-    assert_eq!(
-        h.state().model.undo_depth(),
-        depth + 1,
-        "the track window session must be one history step"
-    );
+    // two gestures, two history steps (kkt-26.11.29 F6)
+    assert_eq!(h.state().model.undo_depth(), depth + 2, "the key and the speech compressor are a step each");
 
     // “Cancel” rolls back both the key and the speech compressor
     h.get_by_label_contains(tr(k::track::CANCEL)).click();
@@ -22975,4 +22973,49 @@ fn t3277_a_click_in_a_slow_frame_lands_where_it_happened() {
     let head = h.state().player.transport.playhead();
     assert!((head.0 - 180_000).abs() <= 3_000, "the click at 2 s on the ruler went elsewhere: the cursor is at {head:?}");
     assert!(h.state().held_input.is_empty(), "the moves after it were given back");
+}
+
+/// t3278 (kkt-26.11.29 F6; capability `ui-timeline`): in an open effects window each gesture is its own history
+/// step. The owner: "я жму ctrl+z в кривых автоматизациях - а оно всё нахуй отменяет все мои шаги там" — the
+/// window's whole session was one step, so Ctrl+Z took back every drag at once. Two drags of the radius
+/// field (it writes a key of the curve at the cursor), then Ctrl+Z: the first drag stays.
+#[test]
+fn t3278_ctrl_z_in_an_open_window_takes_back_one_gesture() {
+    let mut h = harness_with_fx_window();
+    h.state_mut().player.seek(kt_time::Tick(90_000));
+    h.step();
+    h.step();
+    let keys_of = |h: &Harness<'_, KtApp>| -> Vec<(i64, f64)> {
+        h.state().model.project().clips[0].fx_auto[0][0].keys.iter().map(|k| (k.t.0, k.v)).collect()
+    };
+    let field = crate::widgets::field_probe::rect_of("radius").expect("the radius field is drawn").center();
+    let depth = h.state().model.undo_depth();
+    let drag = |h: &mut Harness<'_, KtApp>, by: f32| {
+        h.drag_at(field);
+        h.step();
+        h.hover_at(field + egui::vec2(-8.0, 0.0));
+        h.step();
+        h.hover_at(field + egui::vec2(by, 0.0));
+        h.step();
+        h.drop_at(field + egui::vec2(by, 0.0));
+        h.step();
+        h.step();
+    };
+    let before = keys_of(&h);
+    drag(&mut h, -40.0);
+    let first = keys_of(&h);
+    assert_ne!(first, before, "scene: the first drag changed nothing");
+    drag(&mut h, -90.0);
+    assert_ne!(keys_of(&h), first, "scene: the second drag changed nothing");
+    assert_eq!(h.state().model.undo_depth(), depth + 2, "two drags are not two steps");
+    let ctrl = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+    h.key_press_modifiers(ctrl, egui::Key::Z);
+    h.step();
+    h.step();
+    assert!(h.state().fx_editors.iter().any(|e| e.open), "Ctrl+Z closed the window");
+    assert_eq!(keys_of(&h), first, "Ctrl+Z took back more (or less) than the last drag");
+    h.key_press_modifiers(ctrl, egui::Key::Z);
+    h.step();
+    h.step();
+    assert_eq!(keys_of(&h), before, "the second Ctrl+Z did not take back the first drag");
 }

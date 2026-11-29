@@ -122,6 +122,10 @@ UI invariants earned through the rounds 4–5 (details and test numbers — item
 
 ## Writing the project to disk (R.31–R.32)
 
+- **One gesture is one undo step, in a window too** (kkt-26.11.29 F6: "я жму ctrl+z в кривых автоматизациях - а оно
+  всё нахуй отменяет все мои шаги там"). A window coalesces its edits under its session's token; `KtApp::end_gestures`
+  ends the step at the frame's end when a button was released, Enter or Tab pressed, or the focus moved
+  (`TimelineModel::end_gesture`). Cancel restores the snapshot as a step of its own. t3278, live `undo_gesture`.
 - **Ctrl+S writes on the `save` lane** (one-scheduler, row 98): the text, the write and both fsyncs; `take_saved` applies the outcome, and the asterisk clears only if no edit came while the file was written. A new save path posts there too, never writes on the UI thread.
 - Periodic autosave runs IN THE BACKGROUND (serialization + writing on the `autosave` lane, which waits out playback): a synchronous write from `eframe::App::save` every 30 s dropped the FPS to zero (item 197). `App::save` is left cheap, the final write is in `on_exit`.
 - **All edits of the model from the UI go through the wrappers of `KtApp`** — `apply`, `apply_batch`, `apply_batch_restoring`, `apply_coalesced` (item 200). A direct call `self.model.apply*` bypassing them does not move `model_rev`, and on it hang both the gate of the background autosave ("the revision is the same — the asterisk is cleared") and the frame caches (coverage, names, paths). The symptom of the defect: FX edits after taking a snapshot looked saved and were lost on exit. Live paths (drag, the window session) send a command ONLY when the value has really changed — otherwise the revision grows every frame of a gesture and needlessly resets the caches. Since input-without-work the model enforces it too: a command whose result equals the canon is no edit (`TimelineModel::revision` stays, no undo step), and the doors then bump nothing and hand the player nothing (t1873, t1874). A live drag that hands the player a project itself (the level line) does so only on a frame where the value moved (t1876).

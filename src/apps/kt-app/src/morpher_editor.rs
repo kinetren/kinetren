@@ -3,7 +3,7 @@
 //! project’s media + a shift of source-in (delta or absolute — fix D4 v1); for an
 //! FX batch — editing of two chains (video/audio) acting LIVE
 //! (fix D1 v1). All edits — apply_coalesced(SetMorpher): the whole session of the
-//! window = one undo step. Automation in batch chains is not edited —
+//! window coalesces a gesture into one undo step (kkt-26.11.29 F6: a gesture, not the session). Automation in batch chains is not edited —
 //! after bake the full FX editor of the clip is available.
 
 use crate::app::KtApp;
