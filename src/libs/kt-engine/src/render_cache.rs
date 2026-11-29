@@ -912,6 +912,8 @@ pub struct RenderCache {
     last_input: AtomicU64,
     /// The prerender's park and its quiet wait.
     pub(crate) wake: crate::player::Wake,
+    /// A moment is being composed and waits for its frames: input wakes it (rest-is-said D9).
+    composing: std::sync::atomic::AtomicBool,
     /// A heavy moment was measured since the prerender last looked.
     pub(crate) news: AtomicBool,
     /// Told when what lies on disk for the bars moved.
@@ -1065,6 +1067,10 @@ impl RenderCache {
     /// The person acted (D4): an atomic stamp, no notify.
     pub fn note_input(&self) {
         self.last_input.store(trace::now_ns().max(1), Ordering::Release);
+        // a moment waiting for its frames hears it at once; at rest this stays the atomic it is
+        if self.composing.load(Ordering::Acquire) {
+            self.wake.notify();
+        }
     }
 
     /// How long until the quiet is reached; `None` — it is.
@@ -1683,13 +1689,27 @@ fn one(
     let at = std::time::Instant::now();
     let mut buf = Vec::new();
     let mut moved = (kt_plugin_api::stream::positions_walked(), parts.cache.video_inserted());
-    let mut since = std::time::Instant::now();
+    // asked once; asked again once if every request came back without the frame (rest-is-said D9: no clock decides
+    // that a source will not answer, row 839)
+    let mut asked = 0u32;
+    struct Composing<'a>(&'a RenderCache);
+    impl Drop for Composing<'_> {
+        fn drop(&mut self) {
+            self.0.composing.store(false, Ordering::Release);
+        }
+    }
+    rc.composing.store(true, Ordering::Release);
+    let _composing = Composing(rc);
     let (dk, w, h, held) = loop {
         if check() {
             span.c(2);
             return Outcome::Stopped(why());
         }
-        let missing = parts.request_layers(video, Tick(t), q, crate::Priority::Thumbnail);
+        let missing = parts.layers_missing(video, Tick(t), q);
+        if asked == 0 && missing > 0 {
+            parts.request_layers(video, Tick(t), q, crate::Priority::Thumbnail);
+            asked = 1;
+        }
         if missing == 0 {
             if video.has_stream_stages() {
                 crate::video::stop_when(trace::stop::PRERENDER, check.clone(), || video.stream_advance(&parts.cache, Tick(t), q));
@@ -1719,16 +1739,30 @@ fn one(
                 }
             }
         }
-        // waiting for a decode or a walk: give up when nothing moved for three seconds
+        // waiting for a decode or a walk: while something moved, look again at once
         let now = (kt_plugin_api::stream::positions_walked(), parts.cache.video_inserted());
         if now != moved {
             moved = now;
-            since = std::time::Instant::now();
-        } else if since.elapsed() > Duration::from_secs(3) {
-            span.c(2);
-            return Outcome::Incomplete;
+            continue;
         }
-        std::thread::sleep(Duration::from_millis(4));
+        // nothing outstanding and the frame not there: the source answered without it. Asked once more; a second
+        // answer without it is incomplete (three such and the moment is done for the state, as before)
+        if parts.layers_outstanding(video, Tick(t), q) == 0 {
+            if asked >= 2 {
+                span.c(2);
+                return Outcome::Incomplete;
+            }
+            asked += 1;
+            parts.request_layers(video, Tick(t), q, crate::Priority::Thumbnail);
+            continue;
+        }
+        // parked on the next frame or any input; the bound is only the check's own step: four looks a second
+        let w = rc.clone();
+        parts.cache.on_next_insert("prerender", Box::new(move || w.wake.notify()));
+        let seen = rc.wake.seen();
+        if parts.cache.video_inserted() == moved.1 {
+            rc.wake.wait_timeout_since(seen, Duration::from_millis(250));
+        }
     };
     let dev = exec.last_device_ns();
     let ns = if dev > 0 { dev } else { at.elapsed().as_nanos() as u64 };

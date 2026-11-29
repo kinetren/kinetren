@@ -146,6 +146,12 @@ impl Wake {
         let _ = self.cv.wait_timeout(g, d).unwrap();
     }
 
+    /// [`Wake::wait_since`] bounded by `d`: a check that must still look now and then.
+    pub fn wait_timeout_since(&self, seen: u64, d: std::time::Duration) {
+        let g = self.lock.lock().unwrap();
+        let _ = self.cv.wait_timeout_while(g, d, |n| *n == seen).unwrap();
+    }
+
     /// Park until a notify, with no clock (one-scheduler: a pause costs nothing). Every event that
     /// changes what a parked thread would do notifies: play, pause, seek, a rate, a quality, a loop
     /// region, a published build, a retuned or replaced source, the player's drop.
@@ -1939,6 +1945,22 @@ impl PreviewParts {
             }
         }
         missing
+    }
+
+    /// A moment's frames not in the cache, asking nothing.
+    pub(crate) fn layers_missing(&self, video: &VideoRenderer, t: Tick, q: Quality) -> usize {
+        video.layers_at(t, q).into_iter().filter(|(m, pts, dq)| !self.cache.contains_video(source_id(*m), Some(*dq), video_cache_idx(*pts))).count()
+    }
+
+    /// Of a moment's frames not in the cache, how many are queued or being decoded (rest-is-said D9).
+    pub(crate) fn layers_outstanding(&self, video: &VideoRenderer, t: Tick, q: Quality) -> usize {
+        let workers = self.workers.read().unwrap();
+        video
+            .layers_at(t, q)
+            .into_iter()
+            .filter(|(media, pts, dq)| !self.cache.contains_video(source_id(*media), Some(*dq), video_cache_idx(*pts)))
+            .filter(|(media, pts, dq)| workers.get(media).is_some_and(|w| w.outstanding(pts.0, Some((dq.width, dq.height)))))
+            .count()
     }
 
     /// The moment `t` at the quality `q` is kept under `key` (cached-range-plays): the bars show it.

@@ -1231,3 +1231,91 @@ fn t4115_memory_and_disk_name_a_moment_alike() {
     assert!(moments.iter().all(|t| b.disk_picture(*t).is_none()), "an unnamed source's picture is on disk");
     assert_eq!(b.render_cache().counts().0, written);
 }
+
+/// A source whose every video read is refused: the answer comes, without the frame.
+struct Refusing(Box<dyn MediaSource>, std::sync::Arc<std::sync::atomic::AtomicU64>);
+
+impl MediaSource for Refusing {
+    fn info(&self) -> &kt_media::MediaInfo {
+        self.0.info()
+    }
+    fn identity(&self) -> Option<kt_media::SourceIdent> {
+        self.0.identity()
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<kt_media::AudioBurst, kt_media::MediaError> {
+        self.0.read_audio_burst(idx)
+    }
+    fn read_video_frame(&mut self, _p: Tick, _q: Option<Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
+        self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Err(kt_media::MediaError::Decode("refused".into()))
+    }
+    fn keyframe_before(&self, p: Tick) -> Option<Tick> {
+        self.0.keyframe_before(p)
+    }
+}
+
+/// Test t4144 (rest-is-said D9, found-defects 839): a heavy moment's source held behind a gate longer than any former
+/// limit (three seconds a try, three tries) is written once it answers, with no abandon record; a source that answers
+/// without the frame is asked again once and left, with its record.
+#[test]
+fn t4144_a_source_that_answers_late_is_prepared() {
+    use kt_time::trace::{self, Ev, render_cache as rc};
+    let root = tempfile::tempdir().unwrap();
+    let Some((a, moments)) = player(root.path(), 0.47) else { return };
+    let p = (*a.project()).clone();
+    drop(a);
+    for refuse in [false, true] {
+        let gate = std::sync::Arc::new(Gate::default());
+        let reads = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let sources: Vec<(MediaId, Box<dyn MediaSource>)> = p
+            .media
+            .iter()
+            .map(|m| {
+                let s = kt_media::factory::open_pseudo(&m.path).unwrap().unwrap();
+                let s: Box<dyn MediaSource> = match refuse {
+                    false => Box::new(Stuck(s, gate.clone())),
+                    true => Box::new(Refusing(s, reads.clone())),
+                };
+                (m.id, s)
+            })
+            .collect();
+        let (b, _ring) = Player::new(p.clone(), sources);
+        b.set_preview_quality(Quality { width: 160, height: 90 });
+        b.set_video_gpu(Some(kt_gpu::test_engine().unwrap()));
+        b.render_cache().set_heavy_for_tests(Some(1));
+        b.set_render_cache(Some(Config {
+            codec: std::sync::Arc::new(kt_engine::render_cache::RawSegments),
+            root: root.path().join(if refuse { "refused" } else { "late" }),
+            made: kt_engine::render_cache::Made::of(60),
+            cap: None,
+        }));
+        let t = moments[0];
+        let items = trace::testing::capture(|| {
+            b.note_preview_cost(t, 1_000_000_000, (160, 90));
+            b.render_cache().kick();
+            let deadline = kt_time::test_deadline();
+            if refuse {
+                while !b.render_cache().settled() {
+                    assert!(Instant::now() < deadline, "the prerender never rested on a refusing source");
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            } else {
+                // longer than three tries of three seconds
+                std::thread::sleep(Duration::from_secs(10));
+                gate.open();
+                while b.disk_picture(t).is_none() {
+                    assert!(Instant::now() < deadline, "the late source's moment was never written: {:?}", b.render_cache().counts());
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+        });
+        let abandoned = trace::testing::recs(&items)
+            .iter()
+            .filter(|r| r.kind() == Some(Ev::RenderCache) && r.aux == rc::ABANDON && r.a == t.0 as u64)
+            .count();
+        match refuse {
+            false => assert_eq!(abandoned, 0, "a source that answered late was given up"),
+            true => assert_eq!(abandoned, 1, "a source that answered without the frame was not given up, once"),
+        }
+    }
+}

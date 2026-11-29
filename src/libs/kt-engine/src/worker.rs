@@ -292,6 +292,13 @@ impl MediaWorker {
     }
 
     /// true when the queue is empty and the worker is not busy decoding.
+    /// Is the frame `pts` at `quality` queued or being decoded (rest-is-said D9): a moment waiting for it waits while it
+    /// is, and an answer that came without it ends the wait.
+    pub fn outstanding(&self, pts: i64, quality: Option<(u32, u32)>) -> bool {
+        let q = self.shared.queue.lock().unwrap();
+        q.in_flight.contains(&(pts, quality)) || q.video.keys().any(|k| k.1 == pts && k.2 == quality)
+    }
+
     pub fn is_idle(&self) -> bool {
         self.shared.idle.load(Ordering::Acquire) && self.shared.queue.lock().unwrap().is_empty()
     }
