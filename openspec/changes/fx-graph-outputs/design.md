@@ -1,0 +1,65 @@
+# Design: fx-graph-outputs
+
+> DESIGN ONLY (2026-11-29), base `d51c7e21`.
+
+## Context
+
+- fx-graph-dag: `SlotInputs { main, second, matte }` of `FxIn::{Prev, Source, Slot(n)}` (`src/libs/kt-model/src/fx_graph.rs`);
+  branches are held frames (MAX_HELD); the lowered program reads `Input(k)` for reads of another time.
+- An audio node is `AudioState::process(buf, pos, key)`: one buffer, in place (`src/libs/kt-plugin-api/src/lib.rs`).
+- A barrier's GPU graph ends at one `Prev` (`barrier::check_graph`).
+
+## D1. Outputs are declared, numbered, named
+
+`OutputDecl { name_key, kind }`; output 0 is the node's line output and always exists. The registry refuses a sound kind
+with a picture output, more than 8 outputs, and a matte output on a sound kind. `FxIn::Slot(n)` becomes `Slot(n, out)`
+with `out` omitted at 0 in the file.
+
+## D2. An output is computed only when something reads it
+
+The planner walks back from Out: an extra output enters the plan only when a wire reads it; then the node's kernel is asked
+for it in the SAME pass (a picture pass writes a second target, a sound kernel fills a second buffer). A node whose only
+readers are its extra outputs still runs. Nothing changes for a graph with no extra wires (the same plan, the same bytes).
+
+## D3. Sound: buffers per output, one state
+
+`AudioState::process_split(buf, pos, key, outs: &mut [&mut [f32]])` with a default that copies `buf` into output 0 only;
+a kernel with outputs implements it and keeps ONE state (invariants 2, 3: a band's filter memory is the node's). Merge Sum
+with N inputs sums them; latency: every output of a node has the node's latency, so parallel paths stay aligned (PDC
+across branches is fx-graph-dag's rule).
+
+## D4. The class walk — effects that have parts
+
+| Effect | Parts it computes | Outputs offered | Note |
+|---|---|---|---|
+| `band_split` (new) | 2–4 bands | each band | LR4 sums flat; linear phase sums exact with latency |
+| `eq` | bands' shelf/peak contributions | none: an EQ's band is not a separable signal (its sum is not the input) | listed, refused with the reason |
+| `filter` | the filtered and the rest | "pass" and "reject" (input − pass) | sums exactly by construction |
+| `compressor`, `gate`, `limiter` | the gain reduction | "gain" (as a sound of the gain curve, 0..1) to drive another node by its Key | a key output, not a picture |
+| `slowed_reverb`, `delay` | dry, wet | "dry", "wet" | the wet alone is the tail to process apart |
+| `stereo_width` | mid, side | "mid", "side" | sum back by the inverse matrix |
+| `greenscreen` | matte, despilled picture, spill amount | "matte" (Matte), "spill" (Matte) | the pro keyer's outputs follow the same rule |
+| a channel split (new `channels`) | R, G, B, A or Y, Cb, Cr | each as a grey picture | a channel join (`channels_merge`) puts them back |
+| `vhs_tape` | luma, chroma after the tape | "luma", "chroma" | a simulation's internals as real signals |
+| `camera_isp` | stage pictures (its View) | each stage as an output | the View stays the in-node preview |
+| `datamosh` | the motion field | "vectors" (a picture of the field) | could feed a displacement (F-CMP-006's source pin) |
+| `edges`, `glow` | the edge map, the bloom | "edges", "bloom" | to combine by a blend mode |
+| `vignette`, masks | the mask itself | "mask" (Matte) | |
+| geometry, warps | — | none: a warp has no parts | listed |
+| transitions, generators | — | none here (generators' alpha is already the picture's) | out of scope |
+
+## D5. The interface
+
+A node shows its extra outputs as dots on its right edge under the main one, each with its name on hover; a wire from one is
+coloured by its kind (picture, matte, sound). Pull an output to empty space: the picker opens, as from the main output.
+The crossover's form has a band view with the frequencies dragged on the spectrum (the EQ graph's widget).
+
+## D6. Format and OTIO
+
+`Slot(n, out)` with `out != 0`, and the new kinds' ids, by content; a file without them is the same text.
+
+## Rejected
+
+- **A "multiband compressor" kind** — the owner's line is about the BUILD of effects: a crossover with outputs makes any
+  effect multiband.
+- **Duplicating a node to get a part** (After Effects' way) — two computations drift apart.

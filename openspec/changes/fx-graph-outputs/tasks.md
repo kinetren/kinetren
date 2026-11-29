@@ -1,0 +1,19 @@
+# Tasks: fx-graph-outputs
+
+> DESIGN ONLY until the orchestrator's go. After `fx-graph-dag` is archived. Tests t4304–t4308.
+
+## 1. Contract and model
+- [ ] 1.1 `OutputDecl`, the registry's refusals; `FxIn::Slot(n, out)` with `out` omitted at 0; t4304 (`src/libs/kt-plugin-api/tests/outputs.rs`)
+- [ ] 1.2 the planner computes an output only when read (D2); t4305 (`src/libs/kt-fx/tests/graph_outputs.rs`): no extra wire, the same plan
+
+## 2. Sound
+- [ ] 2.1 `process_split`, `band_split` (LR4 and linear phase), Merge Sum of N; t4306 (`src/libs/kt-engine/tests/band_split.rs`)
+- [ ] 2.2 the outputs of `filter`, `slowed_reverb`, `delay`, `stereo_width`, the dynamics' gain (D4)
+
+## 3. Picture
+- [ ] 3.1 a second target per extra output of a pass; the greenscreen's matte and spill, `channels` and `channels_merge`; t4307 (`src/libs/kt-gpu/tests/outputs.rs`)
+- [ ] 3.2 the rest of D4's picture rows
+
+## 4. Interface and close
+- [ ] 4.1 the dots, their names, the kind colours, the crossover's band view; t4308 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH); live step
+- [ ] 4.2 format by content, OTIO row; What's new; F-CMP-007 verdict; registry F10

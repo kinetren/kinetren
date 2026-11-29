@@ -10,7 +10,10 @@ animation, and no way to say "arrive like this, leave like that".
 
 ## What Changes
 
-- A title's window gets three slots: In, Out and Loop. Each takes one motion from a list of ten (fade, slide from a side ×4, rise,
+- Every event's window gets three slots, In, Out and Loop (revision 2026-11-29, the owner's E1 rule: no function is keyed to
+  one event kind): the motions that need only opacity and Geometry (fade, slide, rise, scale in, pulse, sway, float) work on
+  any picture event — a clip, a still, a generator, a composition instance; the motions that need a kind's own rows (type
+  on, soft type) are offered where those rows exist, titles today. Each takes one motion from a list of ten (fade, slide from a side ×4, rise,
   scale in, type on, soft type, blur-in; Loop: pulse, sway, float) with a length; the curves are written on the title's
   own parameters and may be edited by hand after.
 - Slots are curves and nothing else: no new field in the project, no format change.
@@ -19,7 +22,7 @@ animation, and no way to say "arrive like this, leave like that".
 
 ### Modified Capabilities
 
-- `generators`: the motion library of a title.
+- `generators`: the motion library, on every picture event (titles' own rows where they exist).
 
 ## Impact
 

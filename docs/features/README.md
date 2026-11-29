@@ -76,8 +76,8 @@ The YAML frontmatter is the only place in `docs/` with a machine-readable format
 | `help/` | HLP | hints, help, learning, documentation | 36 / 36 |
 | `resilience/` | RES | keeping work safe, recovery, behavior under load and on foreign hardware | 13 / 13 |
 | `collab/` | COL | not working alone: claim, merge, say something about a frame, hand off, distribute material, pass on the bill, depend on the other side | 46 / 46 |
-| `compositing/` | CMP | how a frame becomes a frame: transform concatenation, resampling quality, resolution of intermediate stages, transition vocabulary, blend modes, the composite as a graph (horizon) | 5 / 5 |
-| `fx/` | FX | video effects of a clip: stylization, distortions, blurs, 3D transforms, simulations; the market catalogue against ours | 19 / 19 |
+| `compositing/` | CMP | how a frame becomes a frame: transform concatenation, resampling quality, resolution of intermediate stages, transition vocabulary, blend modes, the composite as a graph (horizon), second inputs and several outputs of a node | 7 / 7 |
+| `fx/` | FX | video effects of a clip: stylization, distortions, blurs, 3D transforms, simulations; the market catalogue against ours | 20 / 20 |
 
 A subcategory is a stable taxonomy declared here; it is not created or deleted on a whim. The directories are not numbered (`01-timeline/`): adding a category would reshuffle all the paths.
 

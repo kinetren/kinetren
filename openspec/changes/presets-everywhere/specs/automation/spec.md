@@ -26,3 +26,26 @@ Why: the owner, v26.10 A2 — "без отдельного сохранения 
 - **WHEN** three selected events take from a source event its picture chain with curves (stretched) but not its masks, and one of the three is an audio event
 - **THEN** the two video events get the chain and the curves stretched to their lengths and keep their own masks; the audio event is skipped and the status line counts it; one Undo removes all
 - **TEST** t3906 (`src/libs/kt-model/tests/presets.rs`)
+
+### Requirement: Following a chain makes a shared chain of the project
+A take SHALL ask every time whether to copy or to follow. Following a chain SHALL put the source and the targets on one
+named shared chain of the project: an edit on any follower SHALL change every follower in one undo step; a follower SHALL
+have no value of its own until it is unfollowed, which makes its chain its own copy; the shared chain SHALL outlive any one
+follower and go when none is left; each follower SHALL keep its own effect state. Built-in presets SHALL exist for every
+kind with values, and each SHALL apply to an item of its kind.
+Why: the owner, 2026-11-29 (`kkt-26.11.29.txt` lines 6–7): "Спрашивать каждый раз", "Наборы для всего".
+
+#### Scenario: Forty events follow one look
+- **WHEN** event A's chain (Blur + Colour with a curve) is taken by 40 events with Follow, A's blur is changed, then one follower is unfollowed and changed, then A is deleted
+- **THEN** after the first edit all 41 have the new blur in one undo step; the unfollowed one keeps its own change alone; after A's deletion the 39 still share the chain; a project saved and read back keeps the shared chain and its followers
+- **TEST** t4301 (`src/libs/kt-model/tests/shared_chains.rs`)
+
+#### Scenario: Followers render as their own chains
+- **WHEN** two followers of a reverb chain play side by side and the shared chain's mix is edited during playback
+- **THEN** each keeps its own reverb tail across the edit (state per event), and the render equals that of two copies with the same values
+- **TEST** t4302 (`src/libs/kt-engine/tests/shared_chains.rs`)
+
+#### Scenario: Every built-in preset applies
+- **WHEN** every built-in preset of every kind is applied to an item of its kind
+- **THEN** each applies as one undo step and changes the item; none names a row its kind lacks
+- **TEST** t4303 (`src/apps/kt-app/src/user_store.rs`)
