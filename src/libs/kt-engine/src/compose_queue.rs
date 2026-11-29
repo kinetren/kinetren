@@ -90,6 +90,7 @@ impl Composer {
         use kt_time::trace::{self, Ev};
         let seq = trace::next_id();
         let old = self.ask.lock().unwrap().replace(Ask { t, present, seq, versions });
+        kt_time::rest::handed();
         self.ask_cv.notify_one();
         let replaced = old.map_or(0, |o| o.seq);
         trace::ev(Ev::FrameAsk).id(seq).a(t.0 as u64).b(replaced).aux(flags).emit();
@@ -129,6 +130,7 @@ impl Composer {
     pub(crate) fn nudge(&self) {
         if !self.nudged.swap(true, Ordering::AcqRel) {
             let _g = self.ask.lock().unwrap();
+            kt_time::rest::handed();
             self.ask_cv.notify_one();
         }
     }
@@ -201,8 +203,11 @@ fn run(c: Arc<Composer>, parts: PreviewParts) {
     let _class = kt_time::sched::with_class(kt_time::sched::Class::Now);
     let mut route = Route::default();
     let mut checked_gen = u64::MAX;
+    // rest-is-said D1: parked as the last act before each wait, after the frame before was handed out
+    let me = kt_time::rest::Actor::new("preview-compose");
     loop {
-        let Some(ask) = c.next_ask(&|| {}) else { return };
+        let Some(ask) = c.next_ask(&|| me.parked()) else { return };
+        me.working("an ask");
         let Some(ask) = ask else {
             recheck(&c, &parts, &mut checked_gen);
             continue;

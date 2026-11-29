@@ -534,11 +534,12 @@ impl Sched {
         if !st.spawned {
             st.spawned = true;
             for i in 0..self.workers {
-                let _ = std::thread::Builder::new().name(format!("sched-{i}")).spawn(move || self.worker());
+                let _ = std::thread::Builder::new().name(format!("sched-{i}")).spawn(move || self.worker(i));
             }
         }
         st.ready[lane.class as usize].push_back(lane);
         drop(st);
+        crate::rest::handed();
         self.work.notify_one();
     }
 
@@ -563,14 +564,18 @@ impl Sched {
         None
     }
 
-    fn worker(&'static self) {
+    fn worker(&'static self, i: usize) {
+        let me = crate::rest::Actor::new(&format!("sched-{i}"));
         loop {
             let lane = {
                 let mut st = self.lock();
                 loop {
                     if let Some(l) = self.pick(&mut st) {
+                        me.working("a job");
                         break l;
                     }
+                    // after the counters of the job before, under the lock a hand-over takes
+                    me.parked();
                     st = self.work.wait(st).unwrap_or_else(|e| e.into_inner());
                 }
             };

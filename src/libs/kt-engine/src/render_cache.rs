@@ -468,6 +468,7 @@ impl DiskStore {
                 .ok()?;
             *g = Some((tx, t));
         }
+        kt_time::rest::handed();
         g.as_ref()?.0.send(a).ok()
     }
 
@@ -609,7 +610,12 @@ impl Drop for DiskStore {
 /// The reader thread: the open segment readers, the most recently used kept.
 fn read_loop(codec: Arc<dyn SegmentCodec>, rx: std::sync::mpsc::Receiver<ReadAsk>) {
     let mut open: Vec<(PathBuf, Box<dyn SegmentReader>)> = Vec::new();
-    while let Ok((path, frame, w, h, fps, reply)) = rx.recv() {
+    // rest-is-said D1
+    let me = kt_time::rest::Actor::new("render-cache-read");
+    loop {
+        me.parked();
+        let Ok((path, frame, w, h, fps, reply)) = rx.recv() else { break };
+        me.working("a read");
         let i = match open.iter().position(|(p, _)| *p == path) {
             Some(i) => i,
             None => match codec.reader(&path, fps) {
@@ -1286,6 +1292,8 @@ fn open_seg(
 /// after the quiet, composes the moments [`candidates`] names one at a time and writes the heavy ones
 /// into a segment, a run of consecutive moments one video file holds.
 pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::sync::atomic::AtomicBool>) {
+    // rest-is-said D1: what it does, said after every flag of its pass
+    let me = kt_time::rest::Actor::new("render-cache");
     use std::collections::HashSet;
     let rc = parts.rc.clone();
     let mut done: HashSet<i64> = HashSet::new();
@@ -1332,15 +1340,27 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                 trace::ev(Ev::RenderCache).aux(rc::STOPPED).b(why).emit();
                 worked = false;
             }
+            {
+            me.parked();
             rc.wake.wait_since(seen);
+            me.working("a notify");
+        }
             continue;
         }
         let Some(display) = parts.display_exec() else {
+            {
+            me.parked();
             rc.wake.wait_since(seen);
+            me.working("a notify");
+        }
             continue;
         };
         let Some(store) = rc.store(display.info()) else {
+            {
+            me.parked();
             rc.wake.wait_since(seen);
+            me.working("a notify");
+        }
             continue;
         };
         // the versions before the build, and the build of them: what is looked up with an older build is
@@ -1351,7 +1371,12 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
         if built.seq < parts.builds.want_seq() || built.version != versions.0 {
             // a build in flight: its version's moments are the ones to make (it lands within a quiet)
             commit(&rc, &mut seg);
-            rc.wake.wait_timeout(QUIET);
+            {
+            let d = QUIET;
+            me.due(std::time::Instant::now() + d);
+            rc.wake.wait_timeout(d);
+            me.working("its time");
+        }
             continue;
         }
         let video = built.video.clone();
@@ -1376,7 +1401,12 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             scanned = scan(&parts, &rc, &store, &display, &video, versions, q, region, head).then_some((sk, bucket));
             if scanned.is_none() {
                 // broken off by the person: again at their rest
-                rc.wake.wait_timeout(rc.quiet_left().unwrap_or(QUIET));
+                {
+            let d = rc.quiet_left().unwrap_or(QUIET);
+            me.due(std::time::Instant::now() + d);
+            rc.wake.wait_timeout(d);
+            me.working("its time");
+        }
                 continue;
             }
         }
@@ -1386,7 +1416,11 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                 rc.flush();
             }
             rc.settled.store(true, Ordering::Release);
+            {
+            me.parked();
             rc.wake.wait_since(seen);
+            me.working("a notify");
+        }
             continue;
         }
         let costs = parts.preview_costs.lock().unwrap().at_size((q.width, q.height));
@@ -1410,13 +1444,22 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                 rc.flush();
             }
             rc.settled.store(true, Ordering::Release);
+            {
+            me.parked();
             rc.wake.wait_since(seen);
+            me.working("a notify");
+        }
             continue;
         };
         rc.settled.store(false, Ordering::Release);
         if let Some(left) = rc.quiet_left() {
             commit(&rc, &mut seg);
-            rc.wake.wait_timeout(left);
+            {
+            let d = left;
+            me.due(std::time::Instant::now() + d);
+            rc.wake.wait_timeout(d);
+            me.working("its time");
+        }
             continue;
         }
         if seg.as_ref().is_some_and(|s| (s.next != t && !s.build.is_empty()) || s.build.len() >= s.store.segment_frames(q.width, q.height)) {

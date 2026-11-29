@@ -358,6 +358,8 @@ pub fn prewarm_stream_front(ids: Vec<String>, runs: Vec<Vec<String>>) {
         return;
     }
     let _ = std::thread::Builder::new().name("front-prewarm".into()).spawn(move || {
+            // rest-is-said D1: it works for its life
+            let _me = kt_time::rest::Actor::new("front-prewarm");
         if let Some(e) = front_exec() {
             e.prewarm(&ids);
             e.prewarm_runs(&runs);

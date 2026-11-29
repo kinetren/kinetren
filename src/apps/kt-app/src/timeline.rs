@@ -1463,13 +1463,17 @@ fn write_dump(path: String, json: String) {
     let slot = SLOT.get_or_init(|| (Mutex::new(None), Condvar::new()));
     if first {
         let _ = std::thread::Builder::new().name("geom-dump".into()).spawn(move || {
+            // rest-is-said D1: a dump being written is the program's work
+            let me = kt_time::rest::Actor::new("geom-dump");
             loop {
                 let (path, json) = {
                     let mut g = slot.0.lock().unwrap();
                     loop {
                         if let Some(d) = g.take() {
+                            me.working("a dump");
                             break d;
                         }
+                        me.parked();
                         g = slot.1.wait(g).unwrap();
                     }
                 };
@@ -1478,6 +1482,7 @@ fn write_dump(path: String, json: String) {
         });
     }
     *slot.0.lock().unwrap() = Some((path, json));
+    kt_time::rest::handed();
     slot.1.notify_one();
 }
 

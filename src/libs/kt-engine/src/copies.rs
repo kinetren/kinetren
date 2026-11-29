@@ -196,6 +196,8 @@ fn export_runs() -> bool {
 }
 
 pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, stop: Arc<AtomicBool>) {
+    // rest-is-said D1: what it does, said after every flag of its pass
+    let me = kt_time::rest::Actor::new("source-copies");
     // as the prerender's: an export's end wakes it (found-defects 915)
     let heard = c.clone();
     let _end = kt_time::sched::when_down(kt_time::sched::why::EXPORT, move || heard.wake.notify());
@@ -207,16 +209,28 @@ pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, s
         let cfg = c.cfg.lock().unwrap().clone();
         let built = parts.builds.latest();
         let Some(cfg) = cfg else {
+            {
+            me.parked();
             c.wake.wait_since(seen);
+            me.working("a notify");
+        }
             continue;
         };
         if built.seq < parts.builds.want_seq() {
             // the build that lands notifies
+            {
+            me.parked();
             c.wake.wait_since(seen);
+            me.working("a notify");
+        }
             continue;
         }
         let Ok(folder) = Folder::open(&cfg.root) else {
+            {
+            me.parked();
             c.wake.wait_since(seen);
+            me.working("a notify");
+        }
             continue;
         };
         let (mode, q) = (c.mode(), parts.quality());
@@ -279,16 +293,29 @@ pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, s
         let unavailable = c.unavailable.lock().unwrap().is_some();
         let Some((id, path, f, size)) = job.filter(|_| !unavailable) else {
             c.settled.store(true, Ordering::Release);
+            {
+            me.parked();
             c.wake.wait_since(seen);
+            me.working("a notify");
+        }
             continue;
         };
         c.settled.store(false, Ordering::Release);
         if parts.transport.is_playing() || export_runs() {
+            {
+            me.parked();
             c.wake.wait_since(seen);
+            me.working("a notify");
+        }
             continue;
         }
         if let Some(left) = parts.rc.quiet_left() {
-            c.wake.wait_timeout(left);
+            {
+            let d = left;
+            me.due(std::time::Instant::now() + d);
+            c.wake.wait_timeout(d);
+            me.working("its time");
+        }
             continue;
         }
         make(&c, &cfg, &parts, &media, &folder, id, &path, &f, size, &stop);

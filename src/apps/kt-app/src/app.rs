@@ -871,6 +871,7 @@ impl KtApp {
         // its own there and takes the bytes path
         let spawned = if kt_gpu::display_is_ui_only(&rs.adapter.get_info()) {
             std::thread::Builder::new().name("engine-build".into()).spawn(move || {
+                let _me = kt_time::rest::Actor::new("engine-build");
                 let built = kt_gpu::preview_engine_off_display().ok_or_else(|| "no device for the preview".to_string());
                 let _ = tx.send(built);
                 crate::wake::now();
@@ -879,6 +880,7 @@ impl KtApp {
             // the window's one context: the compute host's too where it shares the device (D2)
             let ctx = kt_gpu::compute::share_display(&rs.device, &rs.queue, rs.adapter.get_info());
             std::thread::Builder::new().name("engine-build".into()).spawn(move || {
+                let _me = kt_time::rest::Actor::new("engine-build");
                 let _ = tx.send(kt_gpu::GpuFxEngine::new_kept(ctx).map_err(|e| e.to_string()));
                 crate::wake::now();
             })
@@ -914,6 +916,8 @@ impl KtApp {
                 let slow = self.player.slow_gpu_setter();
                 let ahead = self.player.ahead_gpu_setter();
                 let _ = std::thread::Builder::new().name("offline-engine".into()).spawn(move || {
+            // rest-is-said D1: it works for its life
+            let _me = kt_time::rest::Actor::new("offline-engine");
                     // the slow route has the offline engine to itself (effect cells, reel strips
                     // and posters compose on its sibling), and its ring bounds what stands in front
                     // of the route's frame (scheduler-followups D6, row 290)

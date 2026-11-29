@@ -1451,3 +1451,95 @@ print("ok")
         assert!(text.contains("_why.start_line("), "{name} does not print its start line");
     }
 }
+
+/// Test t4117 (rest-is-said D1, design Risks): every thread the product starts by name is an actor of `kt_time::rest`, or
+/// stands here with the reason it is none. A thread forgotten makes `rest::reached` say rest too early, as before.
+#[test]
+fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
+    const NOT_ACTORS: &[(&str, &str)] = &[
+        ("trace-writer", "recording is not work: the trace's own state, outside the rest's epoch"),
+        ("load-watch", "its second is its design; it records nothing at rest"),
+        ("audio-drop", "a drop handed off the render thread; it ends"),
+        ("app-drop", "a closed project's drop; it ends"),
+        ("journal", "writes what others did; never wakes by itself"),
+        ("tele-journal", "writes what others did; never wakes by itself"),
+        ("kt-telemetry", "sends what others did, by the person's consent; never wakes by itself"),
+        ("small-files", "writes what others asked; never wakes by itself"),
+        ("map-watch", "waits on the system's notice of a mapping; asks no work of the program"),
+        ("kt-update-check", "one fetch at the start; it ends"),
+        ("exit-watch", "the close's bound"),
+        ("close-", "the close's own writes"),
+        ("offline-park", "the close's"),
+        ("live-", "the live bench's"),
+        ("t2084-fault", "a test's"),
+        ("t2740-holder", "a test's"),
+        ("kt-cli-probe", "kt-cli's own measurement"),
+    ];
+    let root = repo().join("src");
+    let mut files = Vec::new();
+    let mut walk = vec![root.join("libs"), root.join("apps"), root.join("plugins")];
+    while let Some(d) = walk.pop() {
+        for e in std::fs::read_dir(&d).unwrap().flatten() {
+            let p = e.path();
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            if p.is_dir() && name != "tests" && name != "target" && name != "vendor" {
+                walk.push(p);
+            } else if name.ends_with(".rs") && !name.ends_with("_tests.rs") && name != "tests.rs" {
+                files.push(p);
+            }
+        }
+    }
+    // the product's part of a file: up to its first test module at zero indentation
+    let text = |p: &std::path::Path| {
+        let s = std::fs::read_to_string(p).unwrap();
+        s.find("\n#[cfg(test)]").map_or(s.clone(), |i| s[..i].to_string())
+    };
+    let literal = |s: &str, at: usize| -> Option<String> {
+        let rest = &s[at..];
+        let q = rest.find('"')?;
+        let body = &rest[q + 1..];
+        let end = body.find(|c| c == '"' || c == '{')?;
+        Some(body[..end].to_string())
+    };
+    let mut actors = Vec::new();
+    let mut threads = Vec::new();
+    for p in &files {
+        let s = text(p);
+        let mut i = 0;
+        while let Some(j) = s[i..].find("rest::Actor::new(") {
+            let at = i + j + "rest::Actor::new(".len();
+            if let Some(n) = literal(&s, at) {
+                actors.push(n);
+            }
+            i = at;
+        }
+        let mut i = 0;
+        while let Some(j) = s[i..].find("thread::Builder::new()") {
+            let at = i + j;
+            let window = &s[at..(at + 200).min(s.len())];
+            let rel = p.strip_prefix(&root).unwrap().display().to_string();
+            match window.find(".name(") {
+                Some(k) if window[k..].starts_with(".name(\"") || window[k..].starts_with(".name(format!(\"") => {
+                    threads.push((literal(window, k).unwrap(), rel));
+                }
+                // a name made at run time: its file must hold an actor
+                _ => threads.push((format!("<{rel}>"), rel)),
+            }
+            i = at + 1;
+        }
+    }
+    let mut missing = Vec::new();
+    for (name, file) in &threads {
+        let registered = if name.starts_with('<') {
+            files.iter().any(|p| p.ends_with(file) && text(p).contains("rest::Actor::new("))
+        } else {
+            actors.iter().any(|a| !a.is_empty() && name.starts_with(a.as_str()))
+                || NOT_ACTORS.iter().any(|(n, _)| name.starts_with(n))
+        };
+        if !registered {
+            missing.push(format!("{name} ({file})"));
+        }
+    }
+    assert!(threads.len() > 20, "scene guard: {} named threads found", threads.len());
+    assert!(missing.is_empty(), "a thread neither an actor nor named with its reason: {missing:#?}");
+}

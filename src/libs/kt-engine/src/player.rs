@@ -132,6 +132,7 @@ impl Wake {
     pub fn notify(&self) {
         let mut g = self.lock.lock().unwrap();
         *g = g.wrapping_add(1);
+        kt_time::rest::handed();
         self.cv.notify_all();
     }
 
@@ -2584,7 +2585,9 @@ struct BuildCtx {
 fn build_loop(ctx: BuildCtx) {
     let BuildCtx { builds, media, cache, probe, loop_region, wake, composer, render_cache, mut memo } = ctx;
     let mut done = builds.built_seq();
-    while builds.next_want(done).is_some() {
+    // rest-is-said D1
+    let me = kt_time::rest::Actor::new("engine-build");
+    while builds.next_want(done, &me).is_some() {
         builds.wait_gate();
         if builds.stop.load(Ordering::Acquire) {
             return;
@@ -2633,6 +2636,8 @@ fn build_loop(ctx: BuildCtx) {
 }
 
 fn audio_render_loop(ctx: RenderCtx) {
+    // rest-is-said D1: what it does, said after every flag of its pass
+    let me = kt_time::rest::Actor::new("audio-render");
     // this thread must not wait: a blocking call here is counted (one-scheduler)
     kt_time::block::mark(kt_time::block::role::RENDER);
     let RenderCtx {
@@ -3176,12 +3181,21 @@ fn audio_render_loop(ctx: RenderCtx) {
             // pause: the callback that was running when the pause came may still hand out a
             // block; its frames are picked up by a short pass or two, then the thread parks
             tail_passes += 1;
-            wake.wait_timeout(std::time::Duration::from_millis(100));
+            {
+            let d = std::time::Duration::from_millis(100);
+            me.due(std::time::Instant::now() + d);
+            wake.wait_timeout(d);
+            me.working("its time");
+        }
         } else {
             // parked until play/seek/rate/region/build: no clock at rest (one-scheduler; it woke
             // every 250 ms before)
             mix.store.publish(&mix_coverage);
+            {
+            me.parked();
             wake.wait_since(seen);
+            me.working("a notify");
+        }
             tail_passes = 0;
         }
         seen = wake.seen();
@@ -3635,6 +3649,8 @@ fn prefetch_loop(
     render_cache: Arc<crate::render_cache::RenderCache>,
     composer: Arc<crate::compose_queue::Composer>,
 ) {
+    // rest-is-said D1: what it does, said after every flag of its pass
+    let me = kt_time::rest::Actor::new("prefetch");
     // its stream advances and decodes are the look-ahead (gpu-arbiter D5)
     let _class = kt_time::sched::with_class(kt_time::sched::Class::Near);
     // the renderers are the player's shared build (edit-without-rebuild): this thread builds
@@ -3686,9 +3702,18 @@ fn prefetch_loop(
         // state that just moved: a pass every 100 ms; else park until something notifies (it woke
         // every 100 ms on a pause before)
         if transport.is_playing() || stream_pending || recheck_pending || !skipped {
-            wake.wait_timeout(std::time::Duration::from_millis(100));
+            {
+            let d = std::time::Duration::from_millis(100);
+            me.due(std::time::Instant::now() + d);
+            wake.wait_timeout(d);
+            me.working("its time");
+        }
         } else {
+            {
+            me.parked();
             wake.wait_since(seen);
+            me.working("a notify");
+        }
         }
         seen = wake.seen();
         if stop.load(Ordering::Acquire) {

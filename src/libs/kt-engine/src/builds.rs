@@ -86,12 +86,14 @@ impl Builds {
         w.version = version;
         w.seq += 1;
         drop(w);
+        kt_time::rest::handed();
         self.want_cv.notify_all();
     }
 
     /// Ask the same version again: the source facts changed (a source raised or replaced).
     pub fn refresh(&self) {
         self.want.lock().unwrap().seq += 1;
+        kt_time::rest::handed();
         self.want_cv.notify_all();
     }
 
@@ -106,6 +108,7 @@ impl Builds {
             }
         }
         drop(w);
+        kt_time::rest::handed();
         self.want_cv.notify_all();
     }
 
@@ -151,7 +154,7 @@ impl Builds {
     }
 
     /// The next want to build, waited for; `None` when the player stops.
-    pub fn next_want(&self, done: u64) -> Option<(Arc<Project>, u64, u64)> {
+    pub fn next_want(&self, done: u64, me: &kt_time::rest::Actor) -> Option<(Arc<Project>, u64, u64)> {
         let mut w = self.want.lock().unwrap();
         loop {
             if self.stop.load(Ordering::Acquire) {
@@ -160,7 +163,9 @@ impl Builds {
             if w.seq > done || w.gen_resync.is_some() {
                 return Some((w.project.clone(), w.version, w.seq));
             }
+            me.parked();
             w = self.want_cv.wait(w).unwrap();
+            me.working("a want");
         }
     }
 
@@ -168,6 +173,7 @@ impl Builds {
         self.stop.store(true, Ordering::Release);
         // the guards in statements of their own: notify under them, or a waiter can miss it
         drop(self.want.lock().unwrap());
+        kt_time::rest::handed();
         self.want_cv.notify_all();
         drop(self.built.lock().unwrap());
         self.built_cv.notify_all();

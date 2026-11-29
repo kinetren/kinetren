@@ -218,6 +218,7 @@ impl MediaWorker {
         }
         self.shared.idle.store(false, Ordering::Release);
         drop(q);
+        kt_time::rest::handed();
         self.shared.cond.notify_one();
     }
 
@@ -242,6 +243,7 @@ impl MediaWorker {
         q.retune = Some((r, stale));
         self.shared.idle.store(false, Ordering::Release);
         drop(q);
+        kt_time::rest::handed();
         self.shared.cond.notify_one();
     }
 
@@ -285,6 +287,7 @@ impl MediaWorker {
             kept
         });
         drop(q);
+        kt_time::rest::handed();
         self.shared.cond.notify_one();
     }
 
@@ -373,6 +376,8 @@ fn worker_loop(
 
     // The cursors “where the decoder was” — SEPARATE for audio and video (see Queue).
     let mut cursor_audio: i64 = 0;
+    // rest-is-said D1: the worker parks after the counters and the idle flag of its pass
+    let me = kt_time::rest::Actor::new(&format!("media-worker-{}", source_id.0));
     let mut cursor_video: i64 = 0;
     // when a picture was last read, and the wants for surfaces heard
     let mut read_at: Option<std::time::Instant> = None;
@@ -507,22 +512,28 @@ fn worker_loop(
                         match left {
                             None => {
                                 wanted = now;
+                                me.parked();
                                 q = shared.cond.wait(q).unwrap();
                             }
                             Some(d) if d.is_zero() => {
                                 (wanted, read_at) = (now, None);
+                                me.working("surfaces wanted");
                                 drop(q);
                                 source.rest();
                                 q = shared.queue.lock().unwrap();
                             }
                             // a want heard too early is heard once it has rested
-                            Some(d) => q = shared.cond.wait_timeout(q, d).unwrap().0,
+                            Some(d) => {
+                                me.due(std::time::Instant::now() + d);
+                                q = shared.cond.wait_timeout(q, d).unwrap().0;
+                            }
                         }
                     }
                 }
             }
         };
         shared.idle.store(false, Ordering::Release);
+        me.working("a request");
         match job {
             Job::Audio { idx } => {
                 cursor_audio = idx * kt_time::AUDIO_BURST_TICKS;

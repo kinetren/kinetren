@@ -325,6 +325,8 @@ fn output_loop<D: Device>(
     ctl: Arc<OutputCtl>,
     close_after: std::time::Duration,
 ) {
+    // rest-is-said D1: what it does, said after every flag of its pass
+    let me = kt_time::rest::Actor::new("audio-output");
     use kt_time::trace::{self, play};
     use std::time::{Duration, Instant};
     let (back, returned) = std::sync::mpsc::channel::<Feed>();
@@ -445,7 +447,12 @@ fn output_loop<D: Device>(
                     let since = *rest_since.get_or_insert_with(Instant::now);
                     let left = close_after.saturating_sub(since.elapsed());
                     if !left.is_zero() {
-                        wake.wait_timeout(left);
+                        {
+            let d = left;
+            me.due(std::time::Instant::now() + d);
+            wake.wait_timeout(d);
+            me.working("its time");
+        }
                         continue;
                     }
                     rest_since = None;
@@ -466,7 +473,12 @@ fn output_loop<D: Device>(
                 Some((calls, at, false)) => {
                     let left = PAUSE_CHECK.saturating_sub(at.elapsed());
                     if !left.is_zero() {
-                        wake.wait_timeout(left);
+                        {
+            let d = left;
+            me.due(std::time::Instant::now() + d);
+            wake.wait_timeout(d);
+            me.working("its time");
+        }
                         continue;
                     }
                     // one callback in flight at the pause may still land
@@ -502,7 +514,11 @@ fn output_loop<D: Device>(
                 }
             }
         }
-        wake.wait_since(seen);
+        {
+            me.parked();
+            wake.wait_since(seen);
+            me.working("a notify");
+        }
     }
 }
 
