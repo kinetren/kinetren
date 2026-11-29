@@ -702,7 +702,7 @@ include!(concat!(env!("OUT_DIR"), "/composite_path.rs"));
 impl Made {
     /// What this build makes with the decoder of `major`.
     pub fn of(major: u32) -> Made {
-        Made { decoder: major, composite: COMPOSITE_PATH_VERSION, pixels: kt_media::index::THUMB_PIXELS_VERSION }
+        Made { decoder: major, composite: COMPOSITE_PATH_VERSION, pixels: kt_media::index::DECODE_PIXELS_VERSION }
     }
 
     /// The salt of a plan: with the versions of the plugins whose kernels run in it.

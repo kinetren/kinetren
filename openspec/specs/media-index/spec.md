@@ -626,6 +626,11 @@ for every frame. Pipelined, glibc's arenas then held 9 GB of freed frames: 16.2 
   measured is 56 bytes)
 - **TEST** t1450 (`src/libs/kt-ffmpeg/tests/rgba_tail.rs`)
 
+#### Scenario: The last columns of a decoded picture are the picture's
+- **WHEN** flat pictures of widths two to sixteen pixels past a multiple of sixteen are decoded at their own size and scaled to such widths
+- **THEN** every column is opaque and of the picture's colour, the last as the first
+- **TEST** t4159 (`src/libs/kt-ffmpeg/tests/rgba_tail.rs`)
+
 #### Scenario: A far forward span seeks
 - **WHEN** a span is read at 0 s and the next span at 10 s of a 30 fps file with a keyframe a
   second
@@ -1248,7 +1253,7 @@ user's folder (project-cache-folder D1–D5). kkt-26.11.20b line 2 ("СУТЬ �
 
 #### Scenario: An old sidecar is imported once
 - **WHEN** a project with a `.ktindex.db` from the former build is opened, and separately one with a locked and one with a garbage sidecar
-- **THEN** the peaks, packet index, thumbnails, loudness, sync offsets and reel previews are read from the new folder without decoding, and the three sidecar files are gone; the locked one is kept for the next open, the garbage one is deleted, and nothing waited for the import
+- **THEN** the peaks, packet index, thumbnails (those of this build's pixels alone), loudness, sync offsets and reel previews are read from the new folder without decoding, and the three sidecar files are gone; the locked one is kept for the next open, the garbage one is deleted, and nothing waited for the import
 - **TEST** t3831, t3832 (`src/libs/kt-media/tests/cache_folder.rs`)
 
 #### Scenario: A full folder writes in a cycle and says so once
@@ -1361,7 +1366,7 @@ took it from the project and the disk, which may already be ahead of the decoder
 
 ### Requirement: A source copy is an intra-frame copy as long as its original
 A source copy in the persistent cache SHALL be written by an offline job with its own short-lived source as a QuickTime
-file (`media/<content id>/copy-<w>x<h>.mov`) whose video is H.264 with every frame a keyframe at the size the adaptive
+file (`media/<content id>/copy-<w>x<h>.p<version>.mov`, the version of the decode's pixels; a copy of another version SHALL not be read and SHALL go) whose video is H.264 with every frame a keyframe at the size the adaptive
 rule asks, and whose pictures carry the original's own timestamps one for one; it SHALL hold no sound: a media that
 plays from a copy SHALL read its sound from the original. It SHALL lie in the project's cache folder. The job SHALL run at background priority, pause while the transport plays or an export
 runs, be cancellable at any moment leaving no partial file, and record its binding keyed by the original's identity.

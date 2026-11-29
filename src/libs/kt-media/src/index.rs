@@ -19,8 +19,13 @@ use std::sync::Arc;
 
 /// The version of the PIXELS a media's thumbs hold (source-colour-matrix): thumbs written under
 /// another version are not read, and the first write under this one drops them. 1: the decode
-/// converts with the source's own matrix and range (before, BT.601 for every source).
-pub const THUMB_PIXELS_VERSION: u32 = 1;
+/// converts with the source's own matrix and range (before, BT.601 for every source). 2: the last columns of
+/// a width that is no multiple of 16 are the picture's (found-defects 4).
+pub const THUMB_PIXELS_VERSION: u32 = 2;
+
+/// The version of the decode's conversion of EVERY file, as the kept moments and the source copies know it. 2: the
+/// last columns (found-defects 4).
+pub const DECODE_PIXELS_VERSION: u32 = 2;
 
 // the kinds of entry files and their versions: a version moves one kind only
 const PEAKS: (&[u8; 4], u32) = (b"PEAK", 1);

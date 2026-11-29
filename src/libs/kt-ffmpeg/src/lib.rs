@@ -943,6 +943,9 @@ pub fn hw_report() -> Option<HwReport> {
     }
 }
 
+/// The widest block of pixels the RGBA conversion's kernels write at once (found-defects 4).
+pub const RGBA_BLOCK: usize = 16;
+
 /// Spare bytes after every decoded RGBA frame for `sws_scale` to overrun (export-throughput D1):
 /// its x86 yuv2rgb kernels write past the last row when the width is not a multiple of their block
 /// (32 bytes at 1080×1080 on FFmpeg 6.1 — the showcase export died of the heap corruption). Two

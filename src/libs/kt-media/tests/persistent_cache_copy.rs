@@ -99,6 +99,12 @@ fn t3440_a_copy_of_fractional_and_variable_rates_is_the_original() {
             Err(e) => panic!("{e:?}"),
         };
         assert_eq!(copy::copies_of(&folder, f.id), [size]);
+        // a copy of a former decode is none of this build's, and goes (found-defects 4)
+        let former = dest.with_file_name("copy-64x36.mov");
+        std::fs::write(&former, b"x").unwrap();
+        assert_eq!(copy::copies_of(&folder, f.id), [size]);
+        copy::drop_stale(&folder, f.id);
+        assert!(!former.exists() && dest.exists());
         let ((a, long), (b, keys)) = (times(&file), times(&dest));
         assert!(!long && keys, "every frame of the copy is a keyframe, the original's are not");
         assert_eq!(made.frames as usize, a.len());

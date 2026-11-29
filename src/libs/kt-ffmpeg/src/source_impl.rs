@@ -2080,8 +2080,11 @@ impl Rgba {
 /// `sws_scale` convert in blocks of pixels and write PAST the last row when the width is not a
 /// multiple of the block: 32 bytes at 1080×1080 on FFmpeg 6.1, and the next heap chunk's header
 /// with them — the showcase export died with `malloc(): corrupted top size`. The destination
-/// therefore carries `RGBA_TAIL_PAD` spare bytes, cut off after the conversion. An earlier row's
-/// overrun lands on the start of the next row, which the next row then overwrites.
+/// therefore carries `RGBA_TAIL_PAD` spare bytes, cut off after the conversion.
+///
+/// The same kernels DROP the last block of a row when it does not fit the line they are given: the last
+/// columns of a width that is no multiple of the block stayed as they were allocated, transparent black
+/// (found-defects 4). So a row is converted into a line padded to `RGBA_BLOCK` pixels, and its width copied out.
 fn sws_to_rgba(
     api: &Api,
     sws: *mut ffi::SwsContext,
@@ -2093,12 +2096,18 @@ fn sws_to_rgba(
 ) -> Result<Vec<u8>, FfError> {
     let row = dst_w * 4;
     let n = row * dst_h;
-    let mut rgba = vec![0u8; n + crate::RGBA_TAIL_PAD];
+    let line = dst_w.next_multiple_of(crate::RGBA_BLOCK) * 4;
+    let mut rgba = vec![0u8; line * dst_h + crate::RGBA_TAIL_PAD];
     let dst_data: [*mut u8; 4] = [rgba.as_mut_ptr(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut()];
-    let dst_linesize: [c_int; 4] = [row as c_int, 0, 0, 0];
+    let dst_linesize: [c_int; 4] = [line as c_int, 0, 0, 0];
     let r = unsafe { (api.sws_scale)(sws, src, src_linesize, 0, src_h, dst_data.as_ptr(), dst_linesize.as_ptr()) };
     if r < 0 {
         return Err(averr(api, "sws_scale", r));
+    }
+    if line != row {
+        for y in 1..dst_h {
+            rgba.copy_within(y * line..y * line + row, y * row);
+        }
     }
     rgba.truncate(n);
     Ok(rgba)
@@ -2137,8 +2146,8 @@ pub fn rgba_conversion_overrun(api: &'static Api, src: (u32, u32), dst: (u32, u3
             (api.av_frame_free)(&mut f);
             return Err(FfError::Av("sws_getContext failed".into()));
         }
-        // the same conversion with a marked tail: a write past the frame changes the marker
-        let row = dst.0 as usize * 4;
+        // the same conversion (`sws_to_rgba`'s line) with a marked tail: a write past the frame changes the marker
+        let row = (dst.0 as usize).next_multiple_of(crate::RGBA_BLOCK) * 4;
         let n = row * dst.1 as usize;
         let mut buf = vec![0xA5u8; n + 4096];
         let dst_data: [*mut u8; 4] = [buf.as_mut_ptr(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut()];
