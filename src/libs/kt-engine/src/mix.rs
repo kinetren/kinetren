@@ -715,11 +715,15 @@ impl MixPlay {
             // continuous play itself
             (at, mix::WARM_CONTINUED)
         } else {
-            // a reset, then the settle length before the chunk on the player's chunk grid; the
-            // settle covers the track stages' reach, so they take no pre-roll of their own
+            // a reset, then the settle length before the chunk on the player's chunk grid; when it
+            // covers the stages' own pre-roll they take none of their own, else they pre-roll at the
+            // window's start (a keyed stage's key chain can reach a look-ahead past `stage_reach`)
             fx.reset_all();
-            fx.mark_stages_warm();
-            (head - (settle + n - 1) / n * n, mix::WARM_WINDOW)
+            let from = head - (settle + n - 1) / n * n;
+            if head - from >= renderer.stage_preroll_before(head) {
+                fx.mark_stages_warm();
+            }
+            (from, mix::WARM_WINDOW)
         };
         let mut scratch = vec![0f32; n as usize * AUDIO_CHANNELS];
         let mut h = from;

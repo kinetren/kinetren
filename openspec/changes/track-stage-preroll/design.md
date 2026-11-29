@@ -104,6 +104,7 @@ the first play. t2373 (`tests/mix_settle.rs`), which asserted the cold start, is
 | Pitch's twin, warp | inside the event's `hard_seek` | unchanged |
 | Kept mix leaving a range (kept-mix-settle) | settle through replayed frames | unchanged |
 | Loop wrap | a seam, no pre-roll | unchanged (a stage rings across the wrap) |
+| A seek into an armed loop's first lap | the stage pre-rolls the timeline before the head | the pre-roll is LINEAR: just past `rs` it runs what lies before `rs`, not the previous lap's end — the first lap after a seek sounds as a play that came from before the region, as the first lap of a play does; from the second lap on the wrap's seam carries the lap before |
 | The program stage's limiter (loudness-norms) | primed by the mix itself at every seek | unchanged (D1a) |
 | A measure of a range (`Analyze`, the match jobs) | a fresh store | D1a |
 | Video stream stages (history walks) | a history walk | not audio; unchanged |
@@ -142,3 +143,17 @@ of a stage pre-roll and its `kt-cli trace summary` line).
   delay; the tolerance there is the envelope's.
 - Tests moved from the planned files: t3363 is in `track_mix.rs` (the product's `render_raw_audio_range`, with and
   without a program stage), t3364 in `sidechain.rs`, t4103 in `preview_throughput.rs` (`LoopStats::warmup_misses`).
+
+## D8. The review's points (spec-engine on 0a9fd7d0)
+
+- **The kept mix's settle window marks the stages warm only when it covers their pre-roll**
+  (`head − from ≥ stage_preroll_before(head)`): `settle_frames` counts `stage_reach`, and a keyed stage's key chain
+  reaches one look-ahead further; such a window lets the stages pre-roll at its start.
+- **The pre-roll has no ceiling, by the owner's A15 ("always the full tail").** The longest tail a built-in kind
+  declares is a delay at its top (1500 ms, feedback 0.9): `tail_frames_for` gives ~66 passes, ~98 s of the lane run
+  and discarded at a seek, and the start's hold asks those 98 s of the lane's sound. Its release cost was not measured
+  (task 3.1, a release build): one lane through one stage is a small part of the ~10 % of real time a dense edit's
+  whole mix costs, so ~1–2 s of render for that worst case, under the hold. A reverb's tail is seconds.
+- **When the start's grace (500 ms) runs out before the pre-roll window is cached**, the stage pre-rolls over what is
+  there: its misses are `warmup_misses`, the start is partly cold, and the kept mix does not keep that chunk nor the
+  settle length after it (the unclean rule). The play does not wait longer: invariant 6's start bound wins.
