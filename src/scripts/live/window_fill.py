@@ -34,6 +34,18 @@ def drag_corner(app, r, dx, dy):
     app.settle()
 
 
+def menu_fits(app, what):
+    """The "⋯" menu lies inside the window and over the row (kkt-26.11.29 F11: the status line's hints lay over a
+    menu that opened down onto them)."""
+    m, b = rect(app, "tb.more.menu"), rect(app, "tb.more")
+    w = app.geom()["window"]
+    app.expect(m is not None, f"{what}: the “⋯” menu opened")
+    if m and b:
+        app.expect(m["x"] >= 0 and m["y"] >= 0 and m["x"] + m["w"] <= w["w"] and m["y"] + m["h"] <= w["h"],
+                   f"{what}: the menu {m} lies inside the window {w['w']}×{w['h']}")
+        app.expect(m["y"] + m["h"] <= b["y"] + 0.5, f"{what}: the menu opens up over the row, not down onto the status line")
+
+
 def main(out):
     require_tools()
     path = os.path.join(out, "window_fill.otio")
@@ -50,7 +62,21 @@ def main(out):
         app.step("toolbar-narrow", "1100 wide: the toolbar ends with “⋯” at the right edge, nothing cut")
         app.click_probe("tb.more", "the toolbar's “⋯” button")
         app.settle()
-        app.step("toolbar-more", "the “⋯” menu: Undo, Redo, Render, Search, Diagnostics, Save")
+        menu_fits(app, "1100 wide")
+        app.step("toolbar-more", "the “⋯” menu opens up over the row: Undo, Redo, Render, Search, Diagnostics, Save")
+        app.key("Escape")
+        app.settle()
+        # a very narrow window (kkt-26.11.29 F11: in a very narrow window the folded part still did not fit): the
+        # menu wraps its groups and stays inside
+        app.resize(640, 760)
+        app.expect(app.until(lambda: app.has_probe("tb.more", tries=2)), "a 640-wide window folds the row too")
+        app.click_probe("tb.more", "the toolbar's “⋯” button")
+        app.settle()
+        menu_fits(app, "640 wide")
+        # a button of the menu hovered: its hint comes to the status line, under the menu
+        app.hover_probe("tb.more.menu", "the “⋯” menu")
+        app.expect(bool(app.geom().get("status", "")), "a button of the menu says what it does in the status line")
+        app.step("toolbar-more-narrow", "640 wide: the “⋯” menu wraps into rows, inside the window, over the row")
         app.key("Escape")
         app.settle()
 

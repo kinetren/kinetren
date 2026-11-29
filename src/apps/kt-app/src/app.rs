@@ -2869,6 +2869,16 @@ impl KtApp {
         };
         // the resting line belongs to the main window, under every window; a live one answers the
         // pointer or an action, which may be inside the window that covers the strip (window-chrome D1)
+        // The live line's layer is an AREA egui orders, shown every frame (kkt-26.11.29 F11): a layer it does not
+        // know is painted over everything, and a menu opened down to the status bar (the toolbar's "⋯", a context
+        // menu near the bottom) lay under the hint. Shown always, it never comes back to the top: a popup opened
+        // later stands over it.
+        egui::Area::new(egui::Id::new("status-hint"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(strip.min)
+            .interactable(false)
+            .fade_in(false)
+            .show(ctx, |_| {});
         let layer = if kind == HintKind::Idle {
             under_windows()
         } else {

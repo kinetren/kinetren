@@ -790,24 +790,42 @@ impl KtApp {
         }
         if keep < TB_GROUPS {
             ui.separator();
-            let (btn, _) = egui::containers::menu::MenuButton::new(
-                egui::RichText::new(crate::icons::MORE),
-            )
-            .ui(ui, |ui| {
-                ui.horizontal(|ui| {
-                    for (n, g) in (0..TB_GROUPS).filter(|g| !shown[*g]).enumerate() {
-                        if n > 0 {
-                            ui.separator();
+            // no frame around the dots, a menu that opens UP over the row, square, and as wide as the
+            // window lets it, the groups wrapping into rows (kkt-26.11.29 F11: the hints of the status
+            // line lay over a menu that opened down onto them, and a narrow window cut it)
+            let btn = ui.add(egui::Button::new(egui::RichText::new(crate::icons::MORE)).frame(false));
+            let room = ui.ctx().content_rect().shrink(MORE_MARGIN);
+            let body = egui::Popup::menu(&btn)
+                .align(egui::RectAlign::TOP_END)
+                .align_alternatives(&[egui::RectAlign::TOP_START, egui::RectAlign::TOP])
+                .gap(MORE_GAP)
+                .frame(egui::Frame::menu(ui.style()).corner_radius(0.0))
+                .show(|ui| {
+                    ui.set_max_width(room.width() - 2.0 * MORE_MARGIN);
+                    ui.horizontal_wrapped(|ui| {
+                        for (n, g) in (0..TB_GROUPS).filter(|g| !shown[*g]).enumerate() {
+                            if n > 0 {
+                                ui.separator();
+                            }
+                            self.tb_group(ui, g);
                         }
-                        self.tb_group(ui, g);
-                    }
+                    });
+                    ui.min_rect()
                 });
-            });
+            if let Some(r) = body {
+                crate::widgets::field_probe::note("tb.more.menu", r.response.rect);
+            }
             crate::widgets::field_probe::note("tb.more", btn.rect);
             self.hint(btn, tr(k::tb::MORE));
         }
     }
+}
 
+/// The gap between the row and the menu over it, and the menu's margin to the window's edges.
+const MORE_GAP: f32 = 4.0;
+const MORE_MARGIN: f32 = 6.0;
+
+impl KtApp {
     /// One group of the bottom row, drawn in the row or in its "more" menu by the same body
     /// (checklist rule 17: one action, one body).
     fn tb_group(&mut self, ui: &mut egui::Ui, g: usize) {
