@@ -38,3 +38,23 @@ threads-required = 'num-cpus'
 path = "junit.xml"
 store-failure-output = true
 store-success-output = false
+
+# The stretch (rest-is-said D4): `make test-stretch` runs this profile with KT_REST_STRETCH_MS=400, every actor holding
+# 400 ms before it says it parked. A test that opens its window at a flag of the program is red at once; one that asks
+# `rest::reached` is green. finish.sh does not run it. Exempt by name: the tests whose limit IS the check (t1671's list)
+# — a bound of a person-facing time is not a wait for rest.
+[profile.stretch]
+default-filter = '''
+all()
+- binary_id(kt-engine::video_stall)
+- binary_id(kt-engine::close_segment)
+- binary_id(kt-gpu::exit_hook)
+- binary_id(kt-gpu::arbiter)
+- (package(kt-app) & (test(/^frame_cost_tests::/) | test(/^telemetry::/) | test(/^update_check::/) | test(/^exit_watch::/)))
+- (package(kt-time) & test(/^shutdown::/))
+'''
+
+[profile.stretch.junit]
+path = "junit.xml"
+store-failure-output = true
+store-success-output = false

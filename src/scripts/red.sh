@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Keep a red test run's evidence (rest-is-said D5): nextest's junit of the last run is copied to
 # target/reds/<date>-<commit>.xml, which no later run overwrites, and each failed test's last assertion is printed.
-# Run it after a red run, BEFORE a rerun. KT_TARGET names another target directory (a test's).
+# Run it after a red run, BEFORE a rerun. KT_TARGET names another target directory (a test's), KT_NEXTEST_PROFILE
+# another profile (`make test-stretch` runs `stretch`).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 target="${KT_TARGET:-target}"
-junit="$target/nextest/default/junit.xml"
+junit="$target/nextest/${KT_NEXTEST_PROFILE:-default}/junit.xml"
 [ -f "$junit" ] || { echo "red.sh: no $junit (was the run nextest's?)" >&2; exit 1; }
 commit="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 mkdir -p "$target/reds"
