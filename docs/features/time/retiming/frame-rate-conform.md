@@ -140,7 +140,8 @@ With a or b the timecode of 29.97 is a label matter (drop-frame): `timecode-is-t
 
 **Recommended: a, stage 1 now, stage 2 when he has footage that needs it.** Stage 1 alone makes 29.97 exact with no new rule.
 
-**To put to him** (verbatim; Q81):
+**His answer** (2026-11-30, `kkt-26.11.30.txt` line 16): "п.1. дробная частота. я за breaking changes если это проще." — option (a),
+designed as the change `fractional-frame-rate` (the fraction is the simpler of the two). The text as it was put (Q81):
 
 > Частота проекта. Сейчас проект может быть только целых fps (24, 25, 30, 60…). Видео с частотой 23,976, 29,97 и 59,94 (камеры,
 > телефоны, ТВ) ложатся на целую сетку: в проекте 24 fps видео 23,976 один кадр повторяется каждые 42 с, 29,97 в 30 — каждые 33 с,
