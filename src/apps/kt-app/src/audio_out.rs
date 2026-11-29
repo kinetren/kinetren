@@ -996,19 +996,15 @@ mod tests {
         }
     }
 
-    /// Wait until the output thread has done its designed passes and stopped: no pass over 100 ms,
-    /// up to the test's guard. The pass after a close or a pause's check comes when the thread runs,
-    /// not at a time the test can name: under load it landed inside the quiet window that followed
-    /// the flag the test had read (found-defects 782). A thread that never stops fails at the guard.
-    fn settled(out: &AudioOutput) {
-        let deadline = kt_time::test_deadline();
-        loop {
-            let p0 = out.ctl().passes.load(Ordering::Relaxed);
-            std::thread::sleep(Duration::from_millis(100));
-            if out.ctl().passes.load(Ordering::Relaxed) == p0 {
-                return;
-            }
-            assert!(std::time::Instant::now() < deadline, "the output thread never stood still");
+    /// Wait until the output thread has done its designed passes and parked, as it says itself (rest-is-said D1). The
+    /// pass after a close or a pause's check comes when the thread runs, not at a time the test can name: under load
+    /// it landed inside the quiet window that followed the flag the test had read (found-defects 782); "no pass over
+    /// 100 ms" was the same race with a wider margin. A thread that never parks fails at the guard, naming it.
+    fn settled(out: &AudioOutput) -> kt_time::rest::Rest {
+        let _ = out;
+        match kt_time::rest::reached_by(kt_time::test_deadline(), |n| n == "audio-output") {
+            Ok(r) => r,
+            Err(busy) => panic!("the output thread never parked: {}", kt_time::rest::said(&busy)),
         }
     }
 
@@ -1016,10 +1012,16 @@ mod tests {
     /// designed passes ended: the flags a test waits for are set inside a pass that has one more behind it
     /// (a close, a pause's check), and under load that one landed in the window (found-defects 782, 967).
     fn parked(out: &AudioOutput, d: Duration) -> bool {
-        settled(out);
+        let rest = settled(out);
         let p0 = out.ctl().passes.load(Ordering::Relaxed);
         std::thread::sleep(d);
-        out.ctl().passes.load(Ordering::Relaxed) == p0
+        match rest.still() {
+            Ok(()) => out.ctl().passes.load(Ordering::Relaxed) == p0,
+            Err(woke) => {
+                eprintln!("woke in the window: {woke:?}");
+                false
+            }
+        }
     }
 
     /// t2380: nothing is open before Play and the output thread stands; Play opens the device and
@@ -1048,6 +1050,45 @@ mod tests {
         // quiet is measured once they are done (found-defects 782)
         assert!(parked(&out, Duration::from_millis(300)), "the output thread wakes on a pause after a play");
         assert_eq!(ctl.opens.load(Ordering::Relaxed), 1);
+    }
+
+    /// t4120 (rest-is-said D4): with every actor held 400 ms before it parks, the output thread's tests read its rest and
+    /// stay green; the former reading of a close (its flag, then a quiet window counted by passes) is red on it every run.
+    #[test]
+    fn t4120_the_stretch_tells_an_early_window() {
+        if std::env::var("KT_REST_STRETCH_MS").is_ok() {
+            return;
+        }
+        let run = |test: &str| {
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .args([test, "--exact", "--include-ignored", "--nocapture"])
+                .env("KT_REST_STRETCH_MS", "400")
+                .output()
+                .unwrap()
+        };
+        for test in ["audio_out::tests::t2380_the_device_opens_on_play_and_closes_at_rest", "audio_out::tests::t2642_the_device_pauses_at_rest_and_resumes_on_play", "audio_out::tests::t2643_a_pause_that_keeps_calling_back_is_a_close"] {
+            let out = run(test);
+            let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            assert!(out.status.success() && all.contains("1 passed"), "{test} under the stretch: {all}");
+        }
+        let out = run("audio_out::tests::t4120_former_reading");
+        let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(!out.status.success() && all.contains("the former reading"), "the flag's window was not red: {all}");
+    }
+
+    /// The reading t4120 shows red: a close's flag, then 300 ms counted by passes.
+    #[test]
+    #[ignore = "t4120 runs it under the stretch"]
+    fn t4120_former_reading() {
+        let (player, out) = player_with(Double::default(), Duration::from_millis(50));
+        let ctl = out.ctl();
+        player.play();
+        wait("Play opened the device", || ctl.open.load(Ordering::Acquire));
+        player.pause();
+        wait("the device closed at rest", || !ctl.open.load(Ordering::Acquire));
+        let p0 = ctl.passes.load(Ordering::Relaxed);
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(ctl.passes.load(Ordering::Relaxed), p0, "the former reading: a pass landed in the window");
     }
 
     /// t2381: the ring comes back when the stream closes: the next Play opens again and sounds.

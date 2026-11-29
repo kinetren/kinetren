@@ -151,11 +151,13 @@ pub fn said(busy: &[Busy]) -> String {
     busy.iter().map(|b| format!("{} ({}, {} ms)", b.name, b.state, b.since.as_millis())).collect::<Vec<_>>().join(", ")
 }
 
-/// The program at rest.
-#[derive(Debug, Clone, Copy)]
+/// The program at rest, or the actors named.
+#[derive(Debug, Clone)]
 pub struct Rest {
     epoch: u64,
     at: u64,
+    /// The actors asked of, by name; `None` — all of them.
+    only: Option<Vec<String>>,
 }
 
 /// An actor that woke after a rest: its name, when after the rest, and why.
@@ -175,7 +177,25 @@ pub fn reached(deadline: Instant) -> Result<Rest, Vec<Busy>> {
         let at = now();
         let b = busy();
         if b.is_empty() && EPOCH.load(Ordering::Acquire) == before {
-            return Ok(Rest { epoch: before, at });
+            return Ok(Rest { epoch: before, at, only: None });
+        }
+        if Instant::now() >= deadline {
+            return Err(b);
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// [`reached`] of the actors whose names `which` takes alone: a test that shares its process with others asks of what
+/// it drives. Work handed over to others does not count; theirs is not asked.
+#[must_use = "Err: they did not come to rest"]
+pub fn reached_by(deadline: Instant, which: impl Fn(&str) -> bool) -> Result<Rest, Vec<Busy>> {
+    loop {
+        let at = now();
+        let b: Vec<Busy> = busy().into_iter().filter(|b| which(&b.name)).collect();
+        if b.is_empty() {
+            let only = actors().into_iter().filter(|n| which(n)).collect();
+            return Ok(Rest { epoch: EPOCH.load(Ordering::Acquire), at, only: Some(only) });
         }
         if Instant::now() >= deadline {
             return Err(b);
@@ -187,18 +207,23 @@ pub fn reached(deadline: Instant) -> Result<Rest, Vec<Busy>> {
 impl Rest {
     /// Nothing moved since the rest; or who woke, when and why.
     pub fn still(&self) -> Result<(), Vec<Woke>> {
-        if EPOCH.load(Ordering::Acquire) == self.epoch {
+        if self.only.is_none() && EPOCH.load(Ordering::Acquire) == self.epoch {
             return Ok(());
         }
+        let asked = |n: &str| self.only.as_ref().is_none_or(|o| o.iter().any(|x| x == n));
         let all = ACTORS.lock().unwrap_or_else(|p| p.into_inner());
         let mut woke: Vec<Woke> = all
             .iter()
             .filter_map(|w| w.upgrade())
+            .filter(|s| asked(&s.name))
             .filter_map(|s| {
                 let (t, why) = *s.woke.lock().unwrap_or_else(|p| p.into_inner());
                 (t > self.at).then(|| Woke { name: s.name.clone(), after: Duration::from_nanos(t - self.at), why })
             })
             .collect();
+        if woke.is_empty() && self.only.is_some() {
+            return Ok(());
+        }
         if woke.is_empty() {
             // work handed over, or an actor that came or went
             woke.push(Woke { name: "a hand-over".into(), after: Duration::ZERO, why: "work handed to an actor" });
