@@ -52,6 +52,11 @@ goes here, with its date, in the same turn.
   unmeasured numbers. The context goes INSIDE the question text.
 - **Only questions of substance.** What the orchestrator can decide, it decides and says so.
 - When both options are reasonable he may answer "make it an option": plan for that.
+- **No option ties a function to one event kind** (2026-11-29, on Q74: "привязаться к конкретному типу
+  события=Text. Это крайне не допустимо и более я таких предложений от других агентов слышать не хочу,
+  это прямое сужение функций программы"). Before relaying a design's question, check every option: a
+  behaviour that works only for Text, a generator, a video file or any other single kind is a narrowing;
+  the design is sent back. The design starts from what is simplest for the person.
 
 ## Briefs for executors
 
