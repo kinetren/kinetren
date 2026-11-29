@@ -2345,7 +2345,7 @@ newer = "Este código es de un Kinetren más reciente: actualiza el programa y v
 
 [controls.missing]
 own = "Las teclas, la rueda y los paneles propios de Kinetren: la rueda recorre el tiempo, Ctrl+rueda hace zoom, Mayús+rueda recorre las pistas."
-vegas = "No está aquí: eventos de ajuste ni ventana del recortador; en VEGAS R crea la región, aquí I y O. Ctrl+arrastrar cambia la velocidad, como allí."
+vegas = "No está: eventos Adjustment, el recortador, R para la región (aquí I, O). Ctrl+arrastrar un borde cambia la velocidad en VEGAS; aquí solo quita el imán."
 premiere = "Aquí no hay: borrado y recorte ripple (Shift+Delete, Q, W), cuchilla (C), monitor de origen. Los medios entran arrastrando archivos a la ventana."
 resolve = "Aquí no hay: borrado ripple (Shift+Delete), cuchilla (B), páginas. Los medios entran arrastrando archivos a la ventana."
 final_cut = "Cmd aquí es Ctrl, Option es Alt. Aquí no hay: línea de tiempo magnética, cuchilla (B). Suprimir deja un hueco."

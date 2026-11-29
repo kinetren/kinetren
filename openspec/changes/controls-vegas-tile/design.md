@@ -16,7 +16,9 @@ Wheel: plain Zoom, Ctrl Tracks, Shift Time, Alt Zoom (D5 of control-layouts: Alt
 `OWN`, as built: J/K/L shuttle (the loop moves from L to Q, as in VEGAS), S split, M marker, I/O the region,
 Ctrl+←/→ the stops, Home/End and Ctrl+Home/End the project's ends, ←/→ and Alt+←/→ a frame, ↑/↓ zoom, ` the
 whole project, Ctrl+G a timecode, Ctrl+Shift+S save as, Ctrl+N/O, Ctrl+M render. What VEGAS has and we have no
-command for (R region from selection, the trimmer, Adjustment events) is in `missing.vegas`, said on the tile.
+command for (R region from selection, the trimmer, Adjustment events, Ctrl+drag of an edge changing the speed: here Ctrl
+only turns the magnet off) is in `missing.vegas`, said on the tile. Render As on Ctrl+M is from F-UI-007's source,
+not checked in a running VEGAS (found-defects 92).
 Panels: Classic. The tile has one line, its caption (`Style::caption`): ours is "Kinetren" with no "like …"; t1710
 was rewritten to that by the owner's answer, it asserted "like Vegas" before.
 

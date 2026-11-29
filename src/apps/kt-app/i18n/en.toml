@@ -2350,7 +2350,7 @@ newer = "This code comes from a newer Kinetren: update the program, then enter i
 
 [controls.missing]
 own = "Kinetren's own keys, wheel and panels: the wheel scrolls time, Ctrl+wheel zooms, Shift+wheel walks the tracks."
-vegas = "Not here: Adjustment events and the trimmer window; R makes a region in VEGAS, here I and O do. Ctrl+drag stretches the event's speed as there."
+vegas = "Not here: Adjustment events, the trimmer, R for a region (here I, O). Ctrl+drag of an edge changes speed in VEGAS; here Ctrl only turns the magnet off."
 premiere = "Not here: ripple delete and ripple trim (Shift+Delete, Q, W), the razor tool (C), the source monitor. Media comes in by dragging files onto the window."
 resolve = "Not here: ripple delete (Shift+Delete), the blade tool (B), the pages. Media comes in by dragging files onto the window."
 final_cut = "Cmd is Ctrl here, Option is Alt. Not here: the magnetic timeline, the blade tool (B). Delete leaves a gap."

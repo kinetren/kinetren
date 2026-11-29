@@ -2345,7 +2345,7 @@ newer = "此代码来自较新版本的 Kinetren：请先更新程序再输入�
 
 [controls.missing]
 own = "Kinetren 自己的按键、滚轮和面板：滚轮沿时间滚动，Ctrl+滚轮缩放，Shift+滚轮切换轨道。"
-vegas = "这里没有：调整事件（Adjustment）和修剪器窗口；VEGAS 用 R 建区域，这里用 I 和 O。Ctrl+拖动可拉伸事件速度，与那里相同。"
+vegas = "这里没有：调整事件（Adjustment）、修剪器窗口、用 R 建区域（这里用 I 和 O）。在 VEGAS 中 Ctrl+拖动边缘会改变速度；这里 Ctrl 只关闭磁吸。"
 premiere = "这里没有：波纹删除和波纹修剪（Shift+Delete、Q、W）、剃刀工具（C）、源监视器。媒体通过把文件拖到窗口导入。"
 resolve = "这里没有：波纹删除（Shift+Delete）、刀片工具（B）、页面。媒体通过把文件拖到窗口导入。"
 final_cut = "这里 Cmd 对应 Ctrl，Option 对应 Alt。这里没有：磁性时间线、刀片工具（B）。Delete 会留下间隙。"
