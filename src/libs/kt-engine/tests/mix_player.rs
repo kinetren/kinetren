@@ -97,10 +97,21 @@ fn t1935_covered_loop_replays_and_edits_do_not_stop_the_sound() {
     let (player, ring) = player(&p);
     let from = Tick::from_audio_frames(10 * SEC);
     let to = Tick::from_audio_frames(10 * SEC + SEC / 2);
+    // bursts in a lap of the region
+    let lap = (to.to_audio_frames() - from.to_audio_frames()) / kt_time::AUDIO_BURST_FRAMES as i64 + 1;
+    static PLAYED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let live0 = kt_time::work::count(kt_time::work::Work::AudioRender);
     let kept0 = kt_time::work::count(kt_time::work::Work::MixReplay);
     std::thread::scope(|s| {
         let edits = s.spawn(|| {
+            // the bench ends when this thread does, a panic included: its assertion is the red, not a hang
+            struct Stop;
+            impl Drop for Stop {
+                fn drop(&mut self) {
+                    PLAYED.store(true, std::sync::atomic::Ordering::Release);
+                }
+            }
+            let _stop = Stop;
             // edits of an event far from the region, once the loop SOUNDS: fired on a fixed delay
             // they landed in the paused warm-up under load, which is another case
             let head0 = player.transport.playhead_frames();
@@ -110,11 +121,25 @@ fn t1935_covered_loop_replays_and_edits_do_not_stop_the_sound() {
                 std::thread::sleep(std::time::Duration::from_millis(20));
             }
             std::thread::sleep(std::time::Duration::from_millis(500));
+            let built0 = player.built_seq();
             for k in 0..4 {
                 let mut q = p.clone();
                 q.clips[1500].gain_db = -1.0 - k as f32;
                 player.set_project(q);
                 std::thread::sleep(std::time::Duration::from_millis(400));
+            }
+            // the bench ends by what was played (rest-is-said D3): the last edit's build published (builds answer the
+            // newest want, whose number is the fourth after `built0`), then one whole lap more from the kept mix. Eight
+            // seconds of wall were enough on an idle machine; at a load where the builds land late the window ended
+            // before the claim was played
+            while player.built_seq() < built0 + 4 {
+                assert!(std::time::Instant::now() < deadline, "the edits' build was never published");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            let kept = kt_time::work::count(kt_time::work::Work::MixReplay);
+            while kt_time::work::count(kt_time::work::Work::MixReplay) < kept + lap as u64 {
+                assert!(std::time::Instant::now() < deadline, "no lap was replayed after the edits");
+                std::thread::sleep(std::time::Duration::from_millis(20));
             }
         });
         let r = play_range(
@@ -125,6 +150,7 @@ fn t1935_covered_loop_replays_and_edits_do_not_stop_the_sound() {
                 to,
                 loop_for: Some(std::time::Duration::from_secs(8)),
                 settle: std::time::Duration::from_millis(2000),
+                stop_when: Some(&PLAYED),
                 ..Default::default()
             },
         );
@@ -140,7 +166,6 @@ fn t1935_covered_loop_replays_and_edits_do_not_stop_the_sound() {
             r.callback_underruns, r.device_stall_underruns, r.device_late_max_ms, r.underruns
         );
         // the first lap is linear play, the second the lap; every later one comes from the store
-        let lap = (to.to_audio_frames() - from.to_audio_frames()) / kt_time::AUDIO_BURST_FRAMES as i64 + 1;
         assert!(live as i64 <= 2 * lap + 2, "only two laps render live: {live} live, {kept} kept");
         // how many laps fit in the window depends on the machine; that no lap after the second
         // renders does not
