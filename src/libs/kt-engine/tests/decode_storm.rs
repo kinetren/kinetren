@@ -1255,3 +1255,84 @@ fn t3357_a_kept_moment_on_the_bytes_path_needs_no_history() {
     assert_eq!((own(Ev::StreamRun), own(Ev::StreamWalk)), (0, 0), "no stream stage ran and the history did not walk");
     assert_eq!(own(Ev::DecReq), 0, "no decode was asked");
 }
+
+/// Lets reads through one at a time, as a disk that answers late (rest-is-said D6).
+#[derive(Default)]
+struct Trickle {
+    left: Mutex<u64>,
+    cv: Condvar,
+}
+
+impl Trickle {
+    fn take(&self) {
+        let mut l = self.left.lock().unwrap();
+        while *l == 0 {
+            l = self.cv.wait(l).unwrap();
+        }
+        *l -= 1;
+    }
+    fn give(&self, n: u64) {
+        *self.left.lock().unwrap() += n;
+        self.cv.notify_all();
+    }
+}
+
+struct Late(GopSource, Arc<Trickle>);
+
+impl MediaSource for Late {
+    fn info(&self) -> &MediaInfo {
+        self.0.info()
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<AudioBurst, MediaError> {
+        self.0.read_audio_burst(idx)
+    }
+    fn read_video_frame(&mut self, p: Tick, q: Option<Quality>) -> Result<VideoFrame, MediaError> {
+        self.1.take();
+        self.0.read_video_frame(p, q)
+    }
+    fn keyframe_before(&self, p: Tick) -> Option<Tick> {
+        self.0.keyframe_before(p)
+    }
+}
+
+/// t4123 (rest-is-said D6, found-defects 960): a paused preview on a Datamosh whose source holds every read runs no
+/// prefetch pass once its requests are out; each frame the source then hands over runs one, and the moment comes out
+/// complete.
+#[test]
+fn t4123_a_paused_prefetch_waits_for_a_frame() {
+    let _g = serial();
+    if no_device() {
+        return;
+    }
+    let trickle = Arc::new(Trickle::default());
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let late = |c: &Arc<Mutex<Counts>>| Box::new(Late(GopSource::new(Duration::ZERO, c.clone()), trickle.clone())) as Box<dyn MediaSource>;
+    let sources = vec![(MediaId(1), late(&counts)), (MediaId(2), late(&counts))];
+    let (player, _ring) =
+        Player::with_cache(mosh_project(), sources, CacheConfig { max_audio_bytes: 16 << 20, max_video_bytes: 256 << 20 });
+    player.set_preview_quality(Q);
+    player.set_video_gpu(Some(kt_gpu::testkit::engine()));
+    let t = Tick(5 * SEC);
+    player.seek(t);
+    let passes = || player.loop_stats.prefetch_passes.load(std::sync::atomic::Ordering::Relaxed);
+    // the prefetch parks: its own word, not a quiet window counted by passes
+    let deadline = kt_time::test_deadline();
+    while kt_time::rest::busy().iter().any(|b| b.name == "prefetch") {
+        assert!(std::time::Instant::now() < deadline, "the prefetch never parked: {}", kt_time::rest::said(&kt_time::rest::busy()));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let p0 = passes();
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(passes(), p0, "a paused prefetch passed while no frame came (it passed every 100 ms)");
+    // each frame the source hands over runs a pass
+    for i in 1..=3 {
+        let before = passes();
+        trickle.give(1);
+        while passes() == before {
+            assert!(std::time::Instant::now() < deadline, "frame {i} ran no pass");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    trickle.give(u64::MAX / 4);
+    present_until_complete(&player, t);
+}

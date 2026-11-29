@@ -7960,7 +7960,7 @@ impl KtApp {
                 self.incomplete_since = Some(std::time::Instant::now());
             }
             // the next insertion wakes this frame; one that landed before the arming is seen here
-            self.player.cache.on_next_insert(Box::new(crate::wake::soon));
+            self.player.cache.on_next_insert("preview", Box::new(crate::wake::soon));
             if self.player.cache.epoch() != self.compose_retry_epoch {
                 crate::wake::soon();
             }

@@ -3696,8 +3696,21 @@ fn prefetch_loop(
     let mut recheck_pending = false;
     // the last pass was skipped: nothing moved (one-scheduler: then the thread parks with no clock)
     let mut skipped = false;
+    // the near part of a paused pass is pending and moved nothing (rest-is-said D6, row 960): it waits for a frame
+    let mut near_stalled = false;
+    let mut near_seen = cache.video_inserted();
     let mut seen = wake.seen();
     while !stop.load(Ordering::Acquire) {
+        // a stall parks on the next decoded frame, with no clock; one that landed before the arming is a pass now
+        if near_stalled && !transport.is_playing() && !recheck_pending {
+            let w = wake.clone();
+            cache.on_next_insert("prefetch", Box::new(move || w.notify()));
+            if cache.video_inserted() == near_seen {
+                me.parked();
+                wake.wait_since(seen);
+                me.working("a frame or a notify");
+            }
+        } else
         // playing, a stream stage short of history (the decoder fills it, nothing notifies) or a
         // state that just moved: a pass every 100 ms; else park until something notifies (it woke
         // every 100 ms on a pause before)
@@ -3862,6 +3875,7 @@ fn prefetch_loop(
             }
         };
         let ahead = if transport.is_playing() { stream_ahead_frames(video, t0, q, interval) } else { 0 };
+        let (walked0, inserted) = (kt_plugin_api::stream::positions_walked(), cache.video_inserted());
         stream_pending = video.has_stream_stages()
             && crate::video::stop_when(kt_time::trace::stop::PREFETCH, left(), || {
                 stream_advance_ahead(video, &cache, t0, q, region_ticks, ahead, &kept)
@@ -3870,6 +3884,11 @@ fn prefetch_loop(
         // display's reach — the loop to its end and round, or well ahead — at the lowest class, once
         // the near part has nothing pending; a far walk that walked nothing over a pass that decoded
         // nothing waits for the state to move (`far_walk_again`, render-ahead D6)
+        near_stalled = stream_pending
+            && !transport.is_playing()
+            && kt_plugin_api::stream::positions_walked() == walked0
+            && inserted == near_seen;
+        near_seen = inserted;
         let far = if video.has_stream_stages() { stream_far_frames(video, t0, q, region_ticks, transport.is_playing()) } else { 0 };
         if !stream_pending && far > ahead && !far_stalled {
             let before = kt_plugin_api::stream::positions_walked();

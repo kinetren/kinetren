@@ -416,7 +416,7 @@ pub struct BurstCache {
     stats: StatCounters,
     /// What the next insertion calls (`on_next_insert`); the flag keeps an insertion with
     /// nobody waiting to one atomic read.
-    next_insert: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    next_insert: Mutex<Vec<(&'static str, Box<dyn FnOnce() + Send>)>>,
     next_armed: std::sync::atomic::AtomicBool,
     /// Its accounts in the process's memory ledger (memory-ledger): decoded frames, video and audio,
     /// the configured budgets as their bases.
@@ -459,7 +459,7 @@ impl BurstCache {
             }),
             epoch: AtomicU64::new(0),
             stats: StatCounters::default(),
-            next_insert: Mutex::new(None),
+            next_insert: Mutex::new(Vec::new()),
             next_armed: std::sync::atomic::AtomicBool::new(false),
             accounts: [
                 ledger.open(kt_time::mem::Tenant::Frames, config.max_video_bytes as u64),
@@ -528,9 +528,12 @@ impl BurstCache {
     }
 
     /// Call `f` after the next insertion, on the inserting thread: how a paused preview waits for
-    /// a frame without asking on a clock (idle-cpu). A later call replaces an earlier one.
-    pub fn on_next_insert(&self, f: Box<dyn FnOnce() + Send>) {
-        *self.next_insert.lock().unwrap() = Some(f);
+    /// a frame without asking on a clock (idle-cpu). Each waiter has its key (`"preview"`, `"prefetch"`,
+    /// `"prerender"`, rest-is-said D6), and a later call replaces the earlier one of its key only.
+    pub fn on_next_insert(&self, key: &'static str, f: Box<dyn FnOnce() + Send>) {
+        let mut w = self.next_insert.lock().unwrap();
+        w.retain(|(k, _)| *k != key);
+        w.push((key, f));
         self.next_armed.store(true, Ordering::Release);
     }
 
@@ -833,8 +836,8 @@ impl BurstCache {
         self.epoch.fetch_add(1, Ordering::AcqRel);
         drop(inner);
         if self.next_armed.load(Ordering::Acquire) && self.next_armed.swap(false, Ordering::AcqRel) {
-            let f = self.next_insert.lock().unwrap().take();
-            if let Some(f) = f {
+            let waiters = std::mem::take(&mut *self.next_insert.lock().unwrap());
+            for (_, f) in waiters {
                 f();
             }
         }
@@ -1468,15 +1471,23 @@ mod perf_counter_tests {
         use std::sync::atomic::AtomicU32;
         let cache = BurstCache::new(CacheConfig { max_audio_bytes: 1 << 20, max_video_bytes: 1 << 20 });
         let heard = Arc::new(AtomicU32::new(0));
-        let h = heard.clone();
-        cache.on_next_insert(Box::new(move || {
-            h.fetch_add(1, Ordering::Relaxed);
-        }));
+        let other = Arc::new(AtomicU32::new(0));
+        let hear = |n: &Arc<AtomicU32>| {
+            let n = n.clone();
+            Box::new(move || {
+                n.fetch_add(1, Ordering::Relaxed);
+            })
+        };
+        cache.on_next_insert("preview", hear(&other));
+        // the same key replaces its own; another key is a waiter of its own (rest-is-said D6)
+        cache.on_next_insert("preview", hear(&heard));
+        cache.on_next_insert("prefetch", hear(&other));
         assert_eq!(heard.load(Ordering::Relaxed), 0, "nothing arrived yet");
         let burst = || Arc::new(AudioBurst::silence(0));
         cache.insert_audio(SourceId(1), burst());
         cache.insert_audio(SourceId(1), burst());
         assert_eq!(heard.load(Ordering::Relaxed), 1, "one waiter, one call");
+        assert_eq!(other.load(Ordering::Relaxed), 1, "the replaced waiter is not called, the other key's is, once");
     }
 }
 
