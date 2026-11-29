@@ -749,6 +749,8 @@ pub struct KtApp {
     /// sources, and without this field the preview hung with the old frame until the
     /// first movement of the playhead (found by the live scenario `conform`).
     pub preview_project: u64,
+    /// `Player::video_gpu_epoch` of the shown frame's ask (found-defects 990).
+    pub preview_device: u64,
     /// When the preview first became incomplete (the “Loading” scrim — after 180 ms,
     /// as in v1, so it does not flicker on quick misses; item 14).
     pub incomplete_since: Option<std::time::Instant>,
@@ -1246,6 +1248,7 @@ impl KtApp {
             mask_ctl_drawn: false,
             preview_content: 0,
             preview_project: 0,
+            preview_device: 0,
             incomplete_since: None,
             preview_catching_up: 0,
             last_compose_retry: std::time::Instant::now(),
@@ -1607,6 +1610,7 @@ impl KtApp {
             mask_ctl_drawn: false,
             preview_content: 0,
             preview_project: 0,
+            preview_device: 0,
             incomplete_since: None,
             preview_catching_up: 0,
             last_compose_retry: std::time::Instant::now(),
@@ -7810,12 +7814,17 @@ impl KtApp {
         // rule in the settings window while paused touches none of the above, and the composite
         // counted as “already computed”
         let project = self.player.project_version();
+        // …and the executor (found-defects 990): a frame asked before the preview's device stood came out with no
+        // picture, and its arrival moves nothing in the cache. On a loaded llvmpipe the device stood 42 s after the
+        // opening, the retries had passed their limit, and the preview stayed empty until a click
+        let device = self.player.video_gpu_epoch();
         let changed = match self.preview_key {
             Some((pt, pq, _)) => {
                 pt != key_now.0
                     || pq != key_now.1
                     || self.preview_content != content
                     || self.preview_project != project
+                    || self.preview_device != device
             }
             None => true,
         };
@@ -7828,6 +7837,7 @@ impl KtApp {
         let need = changed || retry;
         self.preview_content = content;
         self.preview_project = project;
+        self.preview_device = device;
         let asked_now = (key_now.0, key_now.1, content, project);
         // what the UI itself spends on the picture: the ask and the take, never the composite
         let composite_cost = crate::frame_cost::span(crate::frame_cost::Stage::Composite);
