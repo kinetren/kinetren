@@ -13,12 +13,12 @@ Why: F-EXP-011 — every other editor's frame grab once came out at the preview'
 #### Scenario: The still equals the render's frame
 - **WHEN** a frame at 3.4 s of a project with a generator, an effect and a missing source is saved at full size and at 1280×720, and the export's video pass renders the same tick at the same sizes on the same device
 - **THEN** the still's pixels equal the export's frame byte for byte at both sizes; the missing source is its placeholder in both; with no device the still is refused with the export's error and nothing is written
-- **TEST** t4140 (`src/libs/kt-engine/tests/still.rs`)
+- **TEST** t4350 (`src/libs/kt-engine/tests/still.rs`)
 
 #### Scenario: The bytes are deterministic and carry no clock
 - **WHEN** the same still is encoded twice as PNG and as JPEG, and the PNG is decoded
 - **THEN** each pair of files is byte-identical; the PNG has no `tIME` or text chunk and decodes to the still's pixels exactly; the JPEG has no EXIF block
-- **TEST** t4141 (`src/libs/kt-engine/tests/still.rs`)
+- **TEST** t4351 (`src/libs/kt-engine/tests/still.rs`)
 
 ### Requirement: kt-cli saves a frame
 `kt-cli frame <project.kt> <time_s> <out.png|.jpg> [--size WxH] [--format NAME] [--version NAME]
@@ -30,7 +30,7 @@ Why: the headless interface of the same engine (export capability, t387 rule).
 #### Scenario: A frame from the command line
 - **WHEN** `kt-cli frame demo.kt 3.4 cover.png`, then the same again, then with `--force`, then `--size 1000x1000`
 - **THEN** `cover.png` at the project's size is written and its size printed; the second run exits 2 naming `--force` and the file is unchanged; `--force` rewrites the same bytes atomically; the square size exits 2 pointing at `--format`
-- **TEST** t4145 (`src/apps/kt-cli/tests/cli.rs`)
+- **TEST** t4355 (`src/apps/kt-cli/tests/cli.rs`)
 
 ### Requirement: A saved frame is named like a render and asks before replacing
 The default name SHALL be `kt-<project>[-<version>][-<format>][-<marker>]-<HH>h<MM>m<SS>s<FF>f.<ext>`,
@@ -44,7 +44,7 @@ Why: the render's name and overwrite rules (t201, t958) — a cover is a deliver
 - **WHEN** project `demo`, version Short, range marker `hook` 2–5 s, the frame at 3 s 12 frames is saved; then saved again onto the same path, answered Choose another name, then Replace; then saved with the device removed
 - **THEN** the name is `kt-demo-Short-hook-00h00m03s12f.png`; the second save asks and the file is unchanged until Replace; the device-less save leaves no file and the hint says why in the error style
 - **PATH** right click the preview → Save frame as image ▸ Full size → the save dialog offers `kt-demo-Short-hook-00h00m03s12f.png` → Save → the hint "Saved … 1080×1920" → again → the same name → the question "already exists (…) Replace it?" → Choose another name → the dialog again → Replace → the hint "Saved"
-- **TEST** t4142 (`src/apps/kt-app/src/layout_tests.rs`), t4144 (`src/apps/kt-app/src/reach_tests.rs`), t4149 (`src/apps/kt-app/src/layout_tests.rs`)
+- **TEST** t4352 (`src/apps/kt-app/src/layout_tests.rs`), t4354 (`src/apps/kt-app/src/reach_tests.rs`), t4359 (`src/apps/kt-app/src/layout_tests.rs`)
 
 ### Requirement: The saved frame is the one shown, and nothing runs before the press
 The frame saved SHALL be of what the preview shows — the current version, the frame format chosen, or the
@@ -56,4 +56,4 @@ Why: what you see is what you save; the owner's rule that the program at rest co
 - **WHEN** a 1080×1080 composition is entered and the frame saved; playback runs and the frame is saved mid-play; then the program rests
 - **THEN** the first picture is 1080×1080 of the composition's own moment; the second is the frame displayed at the press; at rest after both saves no source is open and no work counter moves
 - **PATH** double click the composition → the preview shows it → right click the preview → Save frame as image ▸ Full size (1080×1080) → Save → Space → Ctrl+Shift+E while it plays → Save → Space → rest
-- **TEST** t4146 (`src/apps/kt-app/src/layout_tests.rs`), t4147 (`src/apps/kt-app/src/idle_tests.rs`)
+- **TEST** t4356 (`src/apps/kt-app/src/layout_tests.rs`), t4357 (`src/apps/kt-app/src/idle_tests.rs`)

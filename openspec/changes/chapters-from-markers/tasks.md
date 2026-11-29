@@ -1,6 +1,6 @@
 # Tasks: chapters-from-markers
 
-> DESIGN ONLY until the owner answers Q1 (`proposal.md`). Tests reserved: t4150–t4159.
+> DESIGN ONLY until the owner answers Q1 (`proposal.md`). Tests reserved: t4360–t4369.
 
 ## 0. Notes first
 
@@ -11,21 +11,21 @@
 
 ## 1. Stage A — the model
 
-- [ ] 1.1 `Marker.chapter`, `SetMarkerChapter`, the copy/paste/move paths; t4150
-- [ ] 1.2 `chapters::list`, `youtube_text`, `YOUTUBE_RULES`, findings; t4151, t4152
-- [ ] 1.3 `has_chapter_markers`, the next free version in `version_for`; kt-otio `metadata["kt"]`; t4155, t4156
+- [ ] 1.1 `Marker.chapter`, `SetMarkerChapter`, the copy/paste/move paths; t4360
+- [ ] 1.2 `chapters::list`, `youtube_text`, `YOUTUBE_RULES`, findings; t4361, t4362
+- [ ] 1.3 `has_chapter_markers`, the next free version in `version_for`; kt-otio `metadata["kt"]`; t4365, t4366
 
 ## 2. Stage B — the file
 
-- [ ] 2.1 kt-ffmpeg: `av_mallocz` in the required table, `OutputFormat.chapters`, chapters before the header, `probe_output` reads them; t4153 on every major the CI builds (WebM verdict pinned)
-- [ ] 2.2 kt-engine: the export's list for its range, the `chapters` key; t4154
-- [ ] 2.3 kt-cli `chapters`, `--set chapters=off`; t4158
+- [ ] 2.1 kt-ffmpeg: `av_mallocz` in the required table, `OutputFormat.chapters`, chapters before the header, `probe_output` reads them; t4363 on every major the CI builds (WebM verdict pinned)
+- [ ] 2.2 kt-engine: the export's list for its range, the `chapters` key; t4364
+- [ ] 2.3 kt-cli `chapters`, `--set chapters=off`; t4368
 
 ## 3. Stage C — the interface
 
 - [ ] 3.1 the marker menu "Chapter" and "Copy chapter list (…)", the chapter flag drawing, the status hint; i18n ×5
-- [ ] 3.2 the render window's Chapters line, findings, "Add a chapter marker at the start", the finished summary; t4157
-- [ ] 3.3 live scenario `chapters` (t4159), a screenshot per step
+- [ ] 3.2 the render window's Chapters line, findings, "Add a chapter marker at the start", the finished summary; t4367
+- [ ] 3.3 live scenario `chapters` (t4369), a screenshot per step
 
 ## 4. Close
 

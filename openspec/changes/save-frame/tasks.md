@@ -2,7 +2,7 @@
 
 > DESIGN ONLY until the owner answers Q1–Q2 (`proposal.md`). Takes the shown target from
 > `edit-versions` and `frame-format-variants` when they exist; works without them on the project's
-> raster. Tests reserved: t4140–t4149.
+> raster. Tests reserved: t4350–t4359.
 
 ## 0. Notes first
 
@@ -12,17 +12,17 @@
 
 ## 1. Stage A — the still
 
-- [ ] 1.1 kt-engine `still`: `render_still` over the export pass; no device → the export's error; t4140
-- [ ] 1.2 `encode_still` PNG/JPEG, no clock chunks, deterministic; t4141
-- [ ] 1.3 kt-cli `frame` (sizes, `--format`, `--version`, `--force`); t4145
+- [ ] 1.1 kt-engine `still`: `render_still` over the export pass; no device → the export's error; t4350
+- [ ] 1.2 `encode_still` PNG/JPEG, no clock chunks, deterministic; t4351
+- [ ] 1.3 kt-cli `frame` (sizes, `--format`, `--version`, `--force`); t4355
 
 ## 2. Stage B — the program
 
-- [ ] 2.1 `Cmd::SaveFrame`, keys per style, the preview menu, File → Export, one body; t4143
-- [ ] 2.2 `frame_file_name`; t4142
-- [ ] 2.3 the job, the hint, the overwrite question, failure leaves no file; t4144, t4149
-- [ ] 2.4 the shown target (version, format, composition entered, the frame displayed while playing); t4146
-- [ ] 2.5 live scenario `save_frame`; idle after a save; t4147, t4148
+- [ ] 2.1 `Cmd::SaveFrame`, keys per style, the preview menu, File → Export, one body; t4353
+- [ ] 2.2 `frame_file_name`; t4352
+- [ ] 2.3 the job, the hint, the overwrite question, failure leaves no file; t4354, t4359
+- [ ] 2.4 the shown target (version, format, composition entered, the frame displayed while playing); t4356
+- [ ] 2.5 live scenario `save_frame`; idle after a save; t4357, t4358
 
 ## 3. Close
 

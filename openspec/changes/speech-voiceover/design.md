@@ -214,24 +214,24 @@ event's length. Every place it can act:
 
 | Subsystem / place | Risk | Rule here |
 |---|---|---|
-| kept final mix (`scene_hash`, audio.rs) | old voice replayed after a re-speak | `digest` on the event moves the fingerprint (t4109) |
+| kept final mix (`scene_hash`, audio.rs) | old voice replayed after a re-speak | `digest` on the event moves the fingerprint (t4319) |
 | burst cache / prefetch (invariant 4) | stale pre-FX bursts of the old take | the source address salt includes `digest`; a changed digest is a new source (`can_retune_gen` false when the length changes) |
 | reel previews + disk tier (`content_hash`) | a composition's strip shows the old waveform | the digest is in the event's Debug form |
 | render cache on disk (`cached-final-render`) | a cached final render with the old voice | keyed by `content_hash` — covered by the same digest |
 | waveform peaks (invariant 8) | decode on scroll, stale peaks | peaks per take key in the sidecar (`take_peaks`), the event's peaks laid out by the plan; no decode on draw |
 | loudness / sync analysis (sidecar `loudness`, `sync_offset`) | analysed by media id → a voice kind's media is shared | keyed by `digest` for speech events |
-| export (invariant 9, 11) | synthesizing during export → machine-dependent bytes | never synthesizes; refuses on drafts (t4110) |
+| export (invariant 9, 11) | synthesizing during export → machine-dependent bytes | never synthesizes; refuses on drafts (t4320) |
 | undo/redo | text and take drift apart | one command, one step (D7) |
 | autosave / recovery | a recovery names takes only in the data store | lookup order beside → data store (D4) |
-| copy/paste between projects (`block_extras`) | a pasted voice event names a script the target lacks | `ClipBlock` carries scripts, ids remapped (t4106) |
-| compositions (`swap_reel`) | scripts swapped into a reel, the root loses them | scripts stay at the root (t4106) |
+| copy/paste between projects (`block_extras`) | a pasted voice event names a script the target lacks | `ClipBlock` carries scripts, ids remapped (t4316) |
+| compositions (`swap_reel`) | scripts swapped into a reel, the root loses them | scripts stay at the root (t4316) |
 | morpher substitution | a layer substitutes a `Speech` media with no sentence range | refused with a reason in this change |
-| split / trim / reverse / speed | words desync | material-time words through `event_words` (t4105) |
-| missing files (kt-app "Missing sources") | a lost take plays wrong audio | silence + missing-source look + "Speak again" (t4123) |
+| split / trim / reverse / speed | words desync | material-time words through `event_words` (t4315) |
+| missing files (kt-app "Missing sources") | a lost take plays wrong audio | silence + missing-source look + "Speak again" (t4333) |
 | the scheduler (one-scheduler) | synthesis steals CPU from playback (invariant 6) | `Visible` lane, paused by the player's and the export's votes |
 | telemetry trace | synthesis invisible in a "why Loading" question | a `speech` slice kind per job |
 | kt-cli `probe` | a voice event printed as an unknown generator | prints script, sentences, take keys |
-| release checks (invariant 10) | onnxruntime linked by accident | `ldd` and PE import checks name onnxruntime (t4122) |
+| release checks (invariant 10) | onnxruntime linked by accident | `ldd` and PE import checks name onnxruntime (t4332) |
 | Flatpak (`flatpak-flathub`) | the download lands outside the sandbox data dir | the component root is `kt_dirs` data, as FFmpeg's |
 
 ## D13. Callers walk (grep on `fb813933`)
@@ -258,7 +258,7 @@ event's length. Every place it can act:
   needs a script) — it comes from "Place script".
 - `swap_reel` (project.rs), `block_extras` (ops.rs), `version_for` (project_file.rs): D1, D10.
 - `hash_debug` (audio.rs:849), `scene_hash`, `content_hash` (video.rs:489), `reel_row`
-  (`reel_preview.rs:412`): no change needed BECAUSE of the digest; t4109 guards it.
+  (`reel_preview.rs:412`): no change needed BECAUSE of the digest; t4319 guards it.
 
 ## D14. Idle
 
@@ -266,11 +266,11 @@ At rest nothing runs: synthesis starts only when a sentence is left after an edi
 moves only with the playhead; the underline of unknown words is computed once per sentence revision;
 the download card's progress repaints only while a download runs. The live `idle` scene adds the Script
 view open on a long script, a pause, and the mouse moving over it: no work counter but hover frames
-(t4120). Measured on the heavy showcase project with voice events placed.
+(t4330). Measured on the heavy showcase project with voice events placed.
 
 ## D15. Planned live scenario and What's new
 
-- Planned live scenario `voiceover` (t4121): New script → type two paragraphs → the card (the test
+- Planned live scenario `voiceover` (t4331): New script → type two paragraphs → the card (the test
   synthesizer stands in for the download in the bench) → Place script → two voice events → play: the
   lit word walks → edit the second sentence, leave it → "speaking…" → the event grows, the next voice
   event moves → Ctrl+Z → back. Screenshots per step.

@@ -18,12 +18,12 @@ fingerprint see a changed voice.
 #### Scenario: A sentence edit reaches every event that names it
 - **WHEN** a script of four sentences is placed as two voice events, the third sentence gets a new take one second longer, then Undo
 - **THEN** the second event's digest and duration change in the same undo step and the first event is untouched; the model refuses an event whose digest is not its plan's; Undo restores text, take, digest and duration together
-- **TEST** t4104 (`src/libs/kt-model/tests/speech.rs`)
+- **TEST** t4314 (`src/libs/kt-model/tests/speech.rs`)
 
 #### Scenario: Scripts stay at the root and travel with a copy
 - **WHEN** a voice event inside a composition is played from the root, and a voice event is copied and pasted into another project that already has a script with the same id
 - **THEN** the event inside the composition names the root script; the paste brings the script under a new id and the pasted event names it
-- **TEST** t4106 (`src/libs/kt-model/tests/speech.rs`)
+- **TEST** t4316 (`src/libs/kt-model/tests/speech.rs`)
 
 ### Requirement: Sentences are split, marked and pronounced without GPL code
 The speech crate SHALL split text into sentences (abbreviations and decimal numbers do not end one),
@@ -34,12 +34,12 @@ Why: espeak-ng is GPL-3; an unknown word must be visible, never silently mispron
 #### Scenario: Splitting, marks and pauses
 - **WHEN** "Dr. Smith paid $3.50. Kinetren [Kinetren](/kˈɪnətɹɛn/) is fast… [pause 1.5] Really?" is parsed
 - **THEN** three sentences result; the override is used for "Kinetren"; the explicit pause is 1.5 s; the ellipsis and question mark carry their pause kinds
-- **TEST** t4100 (`src/libs/kt-speech/tests/text.rs`)
+- **TEST** t4310 (`src/libs/kt-speech/tests/text.rs`)
 
 #### Scenario: Unknown words are flagged, no espeak
 - **WHEN** a sentence with a made-up word is turned into phonemes, then the word gets a typed pronunciation
 - **THEN** the word is flagged before and not after; the dependency tree of the workspace names no espeak crate or library
-- **TEST** t4102 (`src/libs/kt-speech/tests/g2p.rs`)
+- **TEST** t4312 (`src/libs/kt-speech/tests/g2p.rs`)
 
 ### Requirement: Word times come from the synthesizer, exact in ticks
 A take's words SHALL be computed from the synthesizer's per-token durations, one duration frame being
@@ -51,12 +51,12 @@ Why: the synthesizer knows its own words (F-TXT-012 trick 1); no recognizer for 
 #### Scenario: Durations become ticks with no rounding
 - **WHEN** the test synthesizer speaks a sentence of five words with known durations
 - **THEN** every word time is a multiple of 2250 ticks, the last word ends at the take's length, the take's sample count equals the duration sum × 600
-- **TEST** t4101 (`src/libs/kt-speech/tests/timing.rs`)
+- **TEST** t4311 (`src/libs/kt-speech/tests/timing.rs`)
 
 #### Scenario: The real engine, opt-in
 - **WHEN** the downloaded Kokoro model is present (`KT_SPEECH_MODEL`) and speaks a fixture sentence
 - **THEN** the take is 24 kHz mono, its word count equals the sentence's, word times are increasing and the length rule holds; without the model the test reports a skip by name
-- **TEST** t4103 (`src/libs/kt-speech/tests/kokoro.rs`)
+- **TEST** t4313 (`src/libs/kt-speech/tests/kokoro.rs`)
 
 ### Requirement: Voice words feed the transcript door
 The words of a voice event SHALL be given by the same door as a media transcript's, in the event's
@@ -67,12 +67,12 @@ Why: one Text panel and one captions path for recorded and spoken sound (subtitl
 #### Scenario: A trimmed and split voice shows its words
 - **WHEN** a voice event is split, its right half trimmed by 0.4 s and reversed
 - **THEN** each half shows exactly the words of its material window; stored take words are unchanged
-- **TEST** t4105 (`src/libs/kt-model/tests/speech.rs`)
+- **TEST** t4315 (`src/libs/kt-model/tests/speech.rs`)
 
 #### Scenario: Captions from a voice without recognition
 - **WHEN** captions are created from a placed script with no recognizer downloaded
 - **THEN** every spoken word appears in one caption in order, with its take time for the highlight
-- **TEST** t4119 (`src/libs/kt-model/tests/speech.rs`)
+- **TEST** t4329 (`src/libs/kt-model/tests/speech.rs`)
 
 ### Requirement: Stored takes are the truth of the voice
 A take SHALL be written once as a lossless file beside the project (in the data folder before the first
@@ -85,7 +85,7 @@ Why: invariant 11 — a re-made voice may differ on another machine; R.70 — no
 #### Scenario: Same bytes on another path, missing take
 - **WHEN** a project with spoken sentences is saved, copied with its voice folder to another directory and its voice track rendered in both places; then one take file is removed
 - **THEN** both renders are equal byte for byte; with the file removed the event plays silence of the same length, is marked missing and offers "Speak again"
-- **TEST** t4123 (`src/apps/kt-app/src/reach_tests.rs`)
+- **TEST** t4333 (`src/apps/kt-app/src/reach_tests.rs`)
 
 ### Requirement: Synthesis is local, a downloaded component, one sentence at a time
 The engine and its runtime library SHALL be downloaded only on a click, pinned by version, size and
@@ -99,17 +99,17 @@ sentence re-spoken (F-TXT-012 trick 2).
 #### Scenario: Only the edited sentence is spoken
 - **WHEN** one sentence of a ten-sentence script is edited and left, while playing and then on a pause
 - **THEN** no synthesis runs while playing; on the pause exactly one sentence is synthesized; the others keep their take files untouched
-- **TEST** t4113 (`src/apps/kt-app/src/reach_tests.rs`)
+- **TEST** t4323 (`src/apps/kt-app/src/reach_tests.rs`)
 
 #### Scenario: The component card and its pins
 - **WHEN** the voice is asked without the component, a download returns a file of another size, then one with a wrong checksum, then the right one
 - **THEN** the card opens instead of a job; the wrong size and wrong checksum are refused before use and leave no partial file; the right one is unpacked atomically; every voice pin passes the distribution check
-- **TEST** t4112 (`src/apps/kt-app/src/reach_tests.rs`)
+- **TEST** t4322 (`src/apps/kt-app/src/reach_tests.rs`)
 
 #### Scenario: The runtime is not linked
 - **WHEN** the release binaries are checked
 - **THEN** no onnxruntime library is a link dependency on Linux nor a PE import on Windows
-- **TEST** t4122 (`src/scripts/dist-check.py`)
+- **TEST** t4332 (`src/scripts/dist-check.py`)
 
 ### Requirement: Two cuts speak one script
 Voice events of different cuts of one project SHALL be able to name the same sentences; re-speaking a
@@ -120,4 +120,4 @@ Why: the owner 2026-11-20 — a narrated short and a narrated extended version.
 #### Scenario: Short and extended hear the same fix
 - **WHEN** the short names sentences 2–3 and the extended 1–6 of one script, and sentence 3 is re-spoken longer
 - **THEN** both cuts play the new take; the later voice events of each cut's voice track move by the delta; one Undo restores both
-- **TEST** t4118 (`src/libs/kt-model/tests/speech.rs`)
+- **TEST** t4328 (`src/libs/kt-model/tests/speech.rs`)

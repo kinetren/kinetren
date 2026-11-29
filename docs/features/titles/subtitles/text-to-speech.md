@@ -172,7 +172,7 @@ on scroll), 10 (the runtime is loaded at run time by absolute path), 11 (stored 
 | Volume | L — a whole round: model and format, the take source, the runtime and dictionaries, the panel |
 | Where the main work is | kt-model (scripts, the Speech kind, commands), a new `kt-speech` crate (sentences, G2P, the runtime, timings), kt-media (the take source), kt-engine (fingerprints), kt-app (component download, synthesis lane, the panel) |
 | Project format | the next free `.kt` version by content (`has_scripts()`) |
-| Tests that will have to be written | t4100–t4125 of the change |
+| Tests that will have to be written | t4310–t4335 of the change |
 | Depends on | F-TXT-004 (the transcript and the Text panel); `ripple-and-trim-modes` for the length rule |
 | Breaks compatibility | no: projects without scripts are byte-identical; an older build refuses a project with scripts |
 

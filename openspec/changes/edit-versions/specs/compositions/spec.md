@@ -12,4 +12,4 @@ between them; counted by the root only, it would read ×1 and be removed as unus
 - **WHEN** a composition is placed once in the main version and once in Short; "to the next place" is pressed twice on the main version's instance; the player's project is inspected in Short
 - **THEN** the badge reads ×2; the first press switched to Short and selected its instance, the second returned; the player's project holds Short at the root, the composition among the reels and no versions
 - **PATH** right click the composition's instance in Main (badge ×2) → "To the next place" → the crumb reads "Short", the instance there is selected → again → back in Main
-- **TEST** t4171 (`src/apps/kt-app/src/layout_tests.rs`)
+- **TEST** t4381 (`src/apps/kt-app/src/layout_tests.rs`)

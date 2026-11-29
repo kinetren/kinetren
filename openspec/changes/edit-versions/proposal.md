@@ -1,7 +1,7 @@
 # Proposal: edit-versions
 
 > DESIGN ONLY (spec session, 2026-11-20). Code starts on the owner's word after his answers to the
-> questions at the end. Tests reserved: t4160–t4179.
+> questions at the end. Tests reserved: t4370–t4389.
 
 ## Why
 

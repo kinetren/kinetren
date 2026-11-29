@@ -49,7 +49,7 @@ What a video needs from the program, and where each piece stands on 2026-11-20.
 | Cutting narration without leaving holes | `ripple-and-trim-modes` | designed, waits for his answers |
 | 9:16 from the same edit, Shorts safe areas | `frame-format-variants` | designed, waits for his answers |
 | Short and extended version in one project | `edit-versions` | designed, waits for his answers |
-| −14 LUFS / −1 dBTP on export | `loudness-target` | designed, waits for his answers |
+| −14 LUFS / −1 dBTP on export | `loudness-norms` (built: the project's target, Streaming −14 LUFS) | done |
 | Thumbnail: a frame saved as a picture | `save-frame` | designed, waits for his answers |
 | Chapters for the extended version | `chapters-from-markers` | designed, waits for his answers |
 | Intro, outro and lower third reused across videos | `presets-everywhere` + reels with published parameters | reels done; presets designed |
@@ -71,7 +71,7 @@ and position curves.
 - **Playlists:** *Shorts — one feature in a minute*; *Deep dives*; *Start here* (the trailer and
   video 2).
 - **Upload settings:** render preset H.264 1080p30 (or 2160p30) with AAC 48 kHz; loudness −14 LUFS
-  / −1 dBTP once `loudness-target` exists, until then measured on the render's report; chapters
+  / −1 dBTP by the project's loudness target (`loudness-norms`); chapters
   from markers; the thumbnail from `save-frame`, with a 9:16 cover for the Short.
 
 ## The rules the scripts follow
@@ -238,7 +238,7 @@ Order: what the program can already do comes first. The voice is added as soon a
   - 33 transitions on the beat;
   - the timeline reveal.
 
-### 10. "Ready for upload" (after `loudness-target`, `save-frame`, `chapters-from-markers`)
+### 10. "Ready for upload" (after `save-frame`, `chapters-from-markers`)
 
 - **Hook:** the render report reads "−14.0 LUFS · −1.0 dBTP — on target".
 - **Short script:** "Loudness on target, chapters from your markers, a thumbnail from any frame.

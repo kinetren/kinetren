@@ -3020,7 +3020,8 @@ His messages of 31.10 and 20.11 about a channel with videos about the program (n
    (`speech-voiceover`).
 4. "запись собственного окна программы пока отменяем" — recording the program's own window for UI
    footage is cancelled for now; not designed.
-5. "всё остальное - делай спеки" — design-only changes: `speech-voiceover`, `loudness-target`
+5. "всё остальное - делай спеки" — design-only changes: `speech-voiceover`, `loudness-target` (withdrawn 2026-11-29: his B6 put
+   the target in the project, built as `loudness-norms`)
    (a chosen target instead of the fixed −23 and normalization on export), `save-frame` (a frame as a
    picture for the thumbnail), `chapters-from-markers`, `edit-versions`. His questions are rows in
    `docs/owner-checks.md`; code starts on his word per change.

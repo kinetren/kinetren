@@ -12,12 +12,12 @@ every door (rule 17).
 #### Scenario: The model carries the chapter flag through every edit
 - **WHEN** a marker is made a chapter, undone and redone; moved; copied and pasted with a block; a foreign block without the flag is pasted; a marker is created by "Marker here"
 - **THEN** the flag follows undo/redo, the move and the copy; the pasted foreign marker and the new marker are not chapters
-- **TEST** t4150 (`src/libs/kt-model/tests/chapters.rs`)
+- **TEST** t4360 (`src/libs/kt-model/tests/chapters.rs`)
 
 #### Scenario: Whole project and a region
 - **WHEN** chapter markers stand at 0, 40, 95 and 160 s of a 200 s project with a working marker at 70 s; the list is built for the whole project and for the region 60–150 s
 - **THEN** the whole list is 0–40, 40–95, 95–160, 160–200 without the working marker; the region list is 0–35 (the chapter of 40 s, in effect at 60 s), 35–90 (the chapter of 95 s); the chapter of 160 s is dropped
-- **TEST** t4151 (`src/libs/kt-model/tests/chapters.rs`)
+- **TEST** t4361 (`src/libs/kt-model/tests/chapters.rs`)
 
 ### Requirement: The description list follows YouTube's rules and names every break
 "Copy chapter list" SHALL produce one line per chapter, the start floored to whole seconds as `mm:ss` (or
@@ -30,7 +30,7 @@ Why: YouTube Help "Video chapters" (read 2026-11-20): a list breaking a rule giv
 #### Scenario: A list that breaks every rule says so and stays as it is
 - **WHEN** lists are made for chapters at 0/40/95 s of 200 s; at 5/40 s; at 0/8/30 s; for a 65-minute range; with an unnamed chapter
 - **THEN** the first is `00:00 …`, `00:40 …`, `01:35 …` with no finding; the second reports "no chapter at 00:00" and "fewer than three"; the third reports the chapter at 00:00 as 8 s long; the 65-minute list writes `0:00:00` … on every line; the unnamed one is "Chapter 2" and reported; no list is changed by a finding
-- **TEST** t4152 (`src/libs/kt-model/tests/chapters.rs`)
+- **TEST** t4362 (`src/libs/kt-model/tests/chapters.rs`)
 
 ### Requirement: The render writes the chapters into the file
 The export SHALL write the range's chapter list into the output through the loaded libavformat, as chapters set on
@@ -44,14 +44,14 @@ Why: invariants 9, 10, 11; players read the file's chapters (F-EXP-012 trick 1).
 #### Scenario: Every container carries the chapters, read back
 - **WHEN** a three-chapter project is exported to MP4, MOV, MKV and WebM twice, and once with `chapters=off`
 - **THEN** the probe reads three chapters with their titles and times (± one tick) from MP4, MOV and MKV; WebM either carries them or the test pins that it does not and the window names it; the two runs are byte-equal; `chapters=off` and a project without chapter markers give the former bytes
-- **TEST** t4153 (`src/libs/kt-engine/tests/render_settings.rs`)
+- **TEST** t4363 (`src/libs/kt-engine/tests/render_settings.rs`)
 
 #### Scenario: A region render's chapters start at zero
-- **WHEN** the region 60–150 s of the t4151 project is exported to MP4
+- **WHEN** the region 60–150 s of the t4361 project is exported to MP4
 - **THEN** the file's chapters are 0–35 s and 35–90 s with the titles of the 40 s and 95 s markers
-- **TEST** t4154 (`src/libs/kt-engine/tests/export_chapters.rs`)
+- **TEST** t4364 (`src/libs/kt-engine/tests/export_chapters.rs`)
 
 #### Scenario: kt-cli prints and writes
 - **WHEN** `kt-cli chapters demo.kt` on a project with a 7 s chapter; then `kt-cli export demo.kt out.mkv`; then with `--set chapters=off`
 - **THEN** stdout holds the list, stderr names the 7 s chapter, exit 0; the first file carries the chapters, the second none
-- **TEST** t4158 (`src/apps/kt-cli/tests/cli.rs`)
+- **TEST** t4368 (`src/apps/kt-cli/tests/cli.rs`)

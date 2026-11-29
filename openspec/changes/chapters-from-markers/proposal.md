@@ -1,7 +1,7 @@
 # Proposal: chapters-from-markers
 
 > DESIGN ONLY (spec session, 2026-11-20). Code starts on the owner's word after his answers to the
-> questions at the end. Tests reserved: t4150–t4159. Note F-EXP-012. Registry row:
+> questions at the end. Tests reserved: t4360–t4369. Note F-EXP-012. Registry row:
 > `kkt-26.11.20-channel-index.md` C7.
 
 ## Why

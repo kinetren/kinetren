@@ -131,7 +131,7 @@ The owner, `docs/ktprompts/kkt-26.11.20-channel.txt`: every video exists as a sh
 | Scope | M — the marker flag and its UI; the muxer and the description list |
 | Where | kt-model (flag, command, format), kt-ffmpeg (chapters before the header, probe), kt-engine (export option), kt-app (menu, render window, copy), kt-cli, kt-otio (metadata) |
 | Project format | yes, by content: a project with a chapter marker takes the next free version |
-| Tests | t4150–t4159 (`openspec/changes/chapters-from-markers`) |
+| Tests | t4360–t4369 (`openspec/changes/chapters-from-markers`) |
 | Depends on | F-EXP-006 (render settings) |
 | Breaks compatibility | no: a project without chapters keeps its bytes |
 

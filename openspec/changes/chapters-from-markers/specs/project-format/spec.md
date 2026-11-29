@@ -10,4 +10,4 @@ Why: the R.70 format rules — an older build would drop the flag on its next sa
 #### Scenario: Version by content and the OTIO door
 - **WHEN** projects without chapter markers and with one are saved, read back, and exported to OTIO and imported again; the newer file is opened by a reader of the former highest version
 - **THEN** the first keeps its version and bytes; the second carries the new version and round-trips exactly; the older reader refuses naming the version; the OTIO marker holds `"chapter": true` in `metadata["kt"]` beside its foreign metadata, and the import restores the chapter
-- **TEST** t4155 (`src/libs/kt-model/tests/project_file.rs`), t4156 (`src/libs/kt-otio/tests/chapters.rs`)
+- **TEST** t4365 (`src/libs/kt-model/tests/project_file.rs`), t4366 (`src/libs/kt-otio/tests/chapters.rs`)

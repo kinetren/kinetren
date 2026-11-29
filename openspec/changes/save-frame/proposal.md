@@ -1,7 +1,7 @@
 # Proposal: save-frame
 
 > DESIGN ONLY (spec session, 2026-11-20). Code starts on the owner's word after his answers to the
-> questions at the end. Tests reserved: t4140–t4149.
+> questions at the end. Tests reserved: t4350–t4359.
 
 ## Why
 

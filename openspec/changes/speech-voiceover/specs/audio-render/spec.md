@@ -11,4 +11,4 @@ fingerprint (design D2, D12).
 #### Scenario: The kept mix after a re-speak
 - **WHEN** a range with a voice event is played until its mix is kept, the second sentence is re-spoken with the same length, and the range is played again
 - **THEN** the bursts of the second sentence are rendered anew and carry the new take; the bursts before it are handed out from the kept mix; the composition holding the event has a new content hash
-- **TEST** t4109 (`src/libs/kt-engine/tests/speech_mix.rs`)
+- **TEST** t4319 (`src/libs/kt-engine/tests/speech_mix.rs`)

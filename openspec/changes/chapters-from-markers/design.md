@@ -94,7 +94,7 @@ Matroska's chapter UIDs come from it under BITEXACT), `time_base = 1/90000`, `st
 crosses the boundary). `av_mallocz` joins the REQUIRED table (`api.rs`): it exists in every libavutil 6–9 (checked
 in the vendored `mem.h`), so no hardware-style optional table is needed (kt-ffmpeg CLAUDE.md).
 
-What each container gets (to be confirmed by t4153 reading the file back on every major the CI builds):
+What each container gets (to be confirmed by t4363 reading the file back on every major the CI builds):
 - **MP4** — libavformat's mov muxer writes a QuickTime chapter text track and a Nero `chpl` atom; QuickTime/Apple
   players read the first, VLC/mpv either. The extra text track is written only when chapters exist.
 - **MOV** — the chapter text track.
@@ -143,7 +143,7 @@ not errors of the tool). `kt-cli export` writes the chapters of the whole projec
   chapters in each file.
 - **picture-check** ("check: …" range markers) and **subtitles-and-text-editing** ("pause", "filler"): their
   markers are not chapters under Q1 (a); under Q1 (b) they would be — the reason (a) is recommended.
-- **loudness-target**: none (the sound pass does not read markers).
+- **loudness-norms** (built; it replaced the withdrawn `loudness-target`): none (the sound pass does not read markers).
 
 ## D9. Callers walk — every consumer of markers
 
@@ -158,7 +158,7 @@ not errors of the tool). `kt-cli export` writes the chapters of the whole projec
 - kt-otio: `convert.rs` (export ~232, import of `Marker.2`), `schema.rs` `Marker`.
 - kt-cli: `showcase.rs` (builds markers — not chapters), the new `chapters` subcommand.
 - Every place that clones a `Marker` carries the flag; every place that BUILDS one (`Marker::at`, `Marker::named`,
-  OTIO import, paste of foreign blocks) starts it false — t4150 walks the copy, paste, move and undo paths.
+  OTIO import, paste of foreign blocks) starts it false — t4360 walks the copy, paste, move and undo paths.
 
 ## D10. Class walk — "a timeline fact the delivered file drops"
 

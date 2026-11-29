@@ -11,4 +11,4 @@ Why: invariant 11 — audio byte for byte, always; rule 16 — an impossible act
 #### Scenario: Drafts stop the export, takes render identically
 - **WHEN** a project with a voice sentence still a draft is exported, then after the take lands exported twice, then the event is baked
 - **THEN** the first export refuses naming the sentence and writes nothing; the two later audio streams are equal byte for byte; the baked file decodes to the event's source samples exactly
-- **TEST** t4110 (`src/libs/kt-engine/tests/speech_export.rs`), t4124 (`src/libs/kt-engine/tests/speech_export.rs`)
+- **TEST** t4320 (`src/libs/kt-engine/tests/speech_export.rs`), t4334 (`src/libs/kt-engine/tests/speech_export.rs`)

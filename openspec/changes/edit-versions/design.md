@@ -92,7 +92,7 @@ The last version stood in is kept in `UiState.version` (convenience, rule "conte
 | `published` | none for a version (always empty, validated) | a version is nobody's instance |
 
 The guard of the reel ("a reel does not lag behind the root in content fields", t426: exhaustive
-destructuring) gains `EditVersion` as a third structure (t4162): a new root field does not compile until
+destructuring) gains `EditVersion` as a third structure (t4372): a new root field does not compile until
 it is decided for the reel AND the version.
 
 ## D3. One walker over every edit container
@@ -101,7 +101,7 @@ it is decided for the reel AND the version.
 reel (`EditRef { clips, transitions, morphers, cameras, … }`). `max_clip_id`, `max_group_id`,
 `max_morph_id`, `max_camera_id`, `max_transition_id`, `sequence_uses`, the media-in-use guard of
 `RemoveMedia`, the id-uniqueness pass of `validate` and `sync_speech_events` (`speech-voiceover`) go
-through it. A scanning guard (t4161) forbids `sequences.iter().flat_map(|s| s.clips` style walks outside
+through it. A scanning guard (t4371) forbids `sequences.iter().flat_map(|s| s.clips` style walks outside
 it in kt-model. The swap keeps the UNION unchanged (as `swap_reel` does), so any kind of project answers
 these questions the same.
 
@@ -220,14 +220,14 @@ that hands the document outward as if its root were the only cut. Every place ch
 
 | Place | Today | With versions |
 |---|---|---|
-| fresh ids `max_*_id`, `next_clip_id` (`app.rs:6655`) | root + reels | `containers()` (D3), t4161 |
+| fresh ids `max_*_id`, `next_clip_id` (`app.rs:6655`) | root + reels | `containers()` (D3), t4371 |
 | `sequence_uses`, ×N badge, "to the next place" | root + reels | + versions; a reel used only by the Short is used |
-| "Remove unused reels" (`ops::remove_unused_sequences`, Edit menu) | uses = 0 → removed | counts versions (t4161) |
+| "Remove unused reels" (`ops::remove_unused_sequences`, Edit menu) | uses = 0 → removed | counts versions (t4371) |
 | `RemoveMedia` guard, bin "unused" marks, missing-source list before render | root + reels | all containers; the render's list names the rendered version's |
 | `validate` id uniqueness, link groups, transition ends, morpher targets | per container | links never cross a version boundary (like a reel's) |
 | `reconcile_published`, `reconcile_transitions` | the batch's root | the version stood in; `apply_across` reconciles each touched version |
 | `sync_speech_events` (`speech-voiceover`) | root + reels | every container (D5) |
-| player (`player_project`, t554) | document or reel | version as root (D4), t4171 |
+| player (`player_project`, t554) | document or reel | version as root (D4), t4381 |
 | export, render dialog (`render_dialog.rs` `document()` ×2) | document | `version_document(V)` per row |
 | autosave / recovery (`write_project_guarded`) | document | document (all versions), unchanged path |
 | project lock, dirty marks | document | unchanged; a switch is `dirty_ui` |
