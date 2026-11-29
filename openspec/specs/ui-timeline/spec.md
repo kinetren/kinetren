@@ -1069,7 +1069,7 @@ two compressors"; "this is trivially more conveniently done through fx-audio on 
 
 #### Scenario: The track properties window
 - **WHEN** the window is opened twice; the name, level, mode, switches are edited; "Cancel"
-- **THEN** the edits are one undo step, "Cancel" rolls back everything, focus is released, the limits come from the passport
+- **THEN** each edit is its own undo step (kkt-26.11.29 F6), "Cancel" rolls back everything, focus is released, the limits come from the passport
 - **TEST** t743 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: The track chain in its window
@@ -1084,7 +1084,7 @@ two compressors"; "this is trivially more conveniently done through fx-audio on 
 
 #### Scenario: Ducking — two compressors, not its own form
 - **WHEN** in the window of the background audio track the key is selected — the speech track; the speech has no compressor yet; then the threshold on the background and the threshold on the speech are edited; then the window is closed with "Cancel"
-- **THEN** two compressors are shown with the same widget (the second is muted); the speech compressor is created in one history step; both edits are one window session and one step; "Cancel" rolls back both; there is no ducking window of its own, no separate ducking fields, the parameters live in the project
+- **THEN** two compressors are shown with the same widget (the second is muted); the speech compressor is created in one history step; both edits are one window session, a step each (kkt-26.11.29 F6); "Cancel" rolls back both; there is no ducking window of its own, no separate ducking fields, the parameters live in the project
 - **TEST** t775 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: The key list does not offer the impossible
