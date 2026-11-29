@@ -14,4 +14,4 @@ new window).
 - **WHEN** in a project with one version the person selects two events, sends them to a new version, opens it from the crumb, renames it "Short", and returns to the main version
 - **THEN** no crumb before the send; after it the crumb row reads "demo › Main"; the new version holds the two events; after the rename the menu lists "Main, Short"; every item is reachable by a click with no aiming; no window outside the registry opened
 - **PATH** drag a frame over two events → right click on one → "Send to version ▸ New version…" → the hint "Sent to Version 2 — click the crumb to open it", the title row reads "demo › Main" → click "Main" → the menu lists Main ✓ and Version 2 → click Version 2 → the timeline shows the two events at the playhead, the preview shows them → click the crumb → Rename… → type "Short" → Enter → the crumb reads "Short" → click it → Main → the timeline shows the full cut again
-- **TEST** t4382 (`src/apps/kt-app/src/reach_tests.rs`), live scenario `edit_versions` (t4387, `src/scripts/live/edit_versions.py`)
+- **TEST** t4382 (`src/apps/kt-app/src/reach_tests.rs`), planned live scenario `edit_versions` (t4387)
