@@ -2597,8 +2597,9 @@ fn t157_fade_edge_drag_without_neighbour() {
     h.step();
     h.hover_at(egui::pos2(x_edge + 8.0, y));
     h.step();
+    // a corner fade's inner edge is its corner handle (found-defects 1007): the same length, the same clamp
     assert!(
-        matches!(h.state().drag, Some(crate::timeline::Drag::TransitionEdge { left: false, .. })),
+        matches!(h.state().drag, Some(crate::timeline::Drag::Fade { left: true, .. })),
         "the fade edge did not grab"
     );
     let to = g.tick_to_x(90_000 + 40_000);
@@ -4581,7 +4582,7 @@ fn t207_double_click_on_marked_range_selects_it() {
 /// (item 6 of R.28).
 #[test]
 fn t204_multi_drag_moves_the_whole_block() {
-    use crate::timeline::plan_move_block;
+    use crate::timeline::plan_move_block_to;
     use kt_model::*;
     use kt_time::Tick;
 
@@ -4630,17 +4631,17 @@ fn t204_multi_drag_moves_the_whole_block() {
     let moving = [ClipId(1), ClipId(2)];
     // the block [0..50k]+[100k..150k] moves right toward an obstacle at 400k:
     // its front member (2) touches it after 250,000 ticks
-    let plan = plan_move_block(&p, &moving, 400_000);
+    let plan = plan_move_block_to(&p, &moving, 400_000, &|c| c.lane);
     assert_eq!(plan.delta, 250_000, "the block did not stop at the obstacle");
     assert_eq!(plan.blocker.map(|(s, _, _)| s), Some((400_000, 450_000)));
     // moving left, the block stops at zero (it does not go past the start of the timeline)
-    assert_eq!(plan_move_block(&p, &moving, -80_000).delta, 0);
+    assert_eq!(plan_move_block_to(&p, &moving, -80_000, &|c| c.lane).delta, 0);
     // a free move is not touched
-    let free = plan_move_block(&p, &moving, 100_000);
+    let free = plan_move_block_to(&p, &moving, 100_000, &|c| c.lane);
     assert_eq!((free.delta, free.blocker.is_none()), (100_000, true), "free movement was clamped");
     // with layering (the project default) there is no stop at all
     p.overlap_layers = true;
-    assert_eq!(plan_move_block(&p, &moving, 400_000).delta, 400_000);
+    assert_eq!(plan_move_block_to(&p, &moving, 400_000, &|c| c.lane).delta, 400_000);
 
     // ---- live gesture ----
     let (mut h, g) = harness_three_clips();
@@ -21943,16 +21944,17 @@ fn t3110_transition_kind_picker_is_a_gallery_of_cells() {
     assert!(h.query_by_label(fade).is_none(), "the gallery stayed open after the pick");
 }
 
-/// t3105 (kkt-26.11.01b B10, change region-crops-copy): a region that CROPS the one selected event
-/// copies that event's part under the region (with its partner's) and nothing of the other event it
-/// crosses; a region away from the event leaves the whole event, as t924 holds for a covering one.
+/// t3105 (kkt-26.11.01b B10, change region-crops-copy; kkt-26.11.29 F2): a region that CROPS the one
+/// event clicked AFTER it copies that event's part under the region (with its partner's) and nothing of the
+/// other event it crosses; a region set after the click (F2) copies itself with its events, cropped.
 #[test]
 fn t3105_a_region_cropping_the_selected_event_copies_its_part() {
     use kt_model::*;
     let (mut h, g) = copy_scene();
-    // event 2 (100 000–150 000, partner 4) is clicked; the region 40 000–130 000 also crosses event 1
-    clicks(&mut h, egui::pos2(g.tick_to_x(125_000), g.lane_y(ClipKind::Video, 0, 0.6)), 1);
+    // the region 40 000–130 000 crosses event 1 and event 2 (100 000–150 000, partner 4); 2 is clicked after it,
+    // away from the region's edge (a press within its grab takes the edge)
     set_region(&mut h, 40_000, 130_000);
+    clicks(&mut h, egui::pos2(g.tick_to_x(110_000), g.lane_y(ClipKind::Video, 0, 0.6)), 1);
     let (clips, note) = copy(&mut h);
     let mut ids: Vec<u64> = clips.iter().map(|c| c.id.0).collect();
     ids.sort();
@@ -21973,12 +21975,18 @@ fn t3105_a_region_cropping_the_selected_event_copies_its_part() {
         p.clips.iter().filter(|c| c.start == kt_time::Tick(600_000)).all(|c| c.duration == kt_time::Tick(30_000)),
         "the pasted parts are the region's length"
     );
-    // a region away from the event: the whole event (the paste selected what it put: select 2 again)
-    h.state_mut().selected = [ClipId(2)].into_iter().collect();
-    set_region(&mut h, 0, 40_000);
+    // F2: event 2 is selected, then a region is set over it and event 1: the region with its events, cropped
+    clicks(&mut h, egui::pos2(g.tick_to_x(110_000), g.lane_y(ClipKind::Video, 0, 0.6)), 1);
+    set_region(&mut h, 30_000, 130_000);
     let (clips, note) = copy(&mut h);
-    assert!(clips.iter().all(|c| c.duration == kt_time::Tick(50_000)), "a region away from it: the event whole");
-    assert_eq!(note, crate::tf!(k::msg::COPIED_EVENT, 2));
+    let mut got: Vec<(u64, i64)> = clips.iter().map(|c| (c.id.0, c.duration.0)).collect();
+    got.sort();
+    assert_eq!(got, vec![(1, 20_000), (2, 30_000), (4, 30_000)], "the region's events, cropped to it");
+    assert_eq!(note, crate::tf!(k::msg::COPIED_REGION, 3));
+    // F2: a region away from the selected event: the region's own events
+    set_region(&mut h, 190_000, 260_000);
+    let (clips, _) = copy(&mut h);
+    assert_eq!(clips.iter().map(|c| c.id.0).collect::<Vec<_>>(), vec![3], "the event under the region, not the selected one");
 }
 
 /// Test 3113 (marker-notes, `v26.10` U8): a marker carries a multi-line note — the marker's
@@ -22609,4 +22617,225 @@ fn t3107_render_loudness_values_stand_against_their_norms() {
     }
     assert!(h.query_by_label("L -24.0 · R silent LUFS").is_some(), "the channels row");
     assert!(crate::widgets::field_probe::rect_of("render.loud.bad").is_some(), "a bad value is marked as one");
+}
+
+/// A video event on V1 and an audio event on A1, both at 1 s for 1 s with half a second of material before
+/// them, each with a corner fade of `fade` ticks — the video a fade-in, the audio a fade-out — at `tpp`.
+fn faded_events(tpp: f64, fade: i64) -> Harness<'static, KtApp> {
+    use kt_model::*;
+    use kt_time::Tick;
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:1"));
+        for (id, kind) in [(1, ClipKind::Video), (2, ClipKind::Audio)] {
+            p.clips.push(ClipEvent {
+                r#gen: None,
+                gen_auto: Vec::new(),
+                overrides: Vec::new(),
+                geometry: Default::default(),
+                geometry_pos: 0,
+                geometry_auto: Vec::new(),
+                masks: Default::default(),
+                id: ClipId(id),
+                link_group: None,
+                kind,
+                lane: 0,
+                start: Tick(90_000),
+                duration: Tick(90_000),
+                source_in: Tick(45_000),
+                media: MediaId(1),
+                gain_db: 0.0,
+                reversed: false,
+                fx_bypass: vec![],
+                fx_auto: vec![],
+                fx: vec![],
+                opacity: 1.0,
+                fx_off: false,
+                fx_in: Vec::new(),
+            });
+        }
+        let mk = |id: u64, a: Option<u64>, b: Option<u64>, i: i64, o: i64| TransitionEvent {
+            id: TransitionId(id),
+            a: a.map(ClipId),
+            b: b.map(ClipId),
+            in_offset: Tick(i),
+            out_offset: Tick(o),
+            kind: TransitionKind::Crossfade,
+            audio: Default::default(),
+            auto: vec![],
+            invert: false,
+        };
+        p.transitions.push(mk(1, None, Some(1), 0, fade));
+        p.transitions.push(mk(2, Some(2), None, fade, 0));
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.view_start = 0.0;
+        app.ticks_per_px = tpp;
+        app.player.seek(Tick(0));
+    }
+    h.step();
+    h
+}
+
+/// A drag as a person makes it: press, a step past egui's threshold, then the target, released after a frame.
+fn drag_from_to(h: &mut Harness<'static, KtApp>, from: egui::Pos2, to: egui::Pos2) {
+    h.hover_at(from);
+    h.step();
+    h.drag_at(from);
+    h.step();
+    let dir = if to.x >= from.x { 1.0 } else { -1.0 };
+    h.hover_at(egui::pos2(from.x + 8.0 * dir, from.y));
+    h.step();
+    h.hover_at(to);
+    h.step();
+    h.drop_at(to);
+    h.step();
+}
+
+/// t3748 (kkt-26.11.29 F4, found-defects 1006): an event with a fade is lengthened by its edge. Below the top
+/// strip the fade's joint IS the edge, and it took the press as a roll that has nothing to roll; now the edge
+/// is the trim on both kinds of track, a fade-in's left edge and a fade-out's right one, and the fade stays.
+/// - **PATH** an event with a fade-in → the pointer on its left edge, below the top strip (the trim cursor) →
+///   drag left half a second → the event is half a second longer, the fade-in stands at its new start; the same
+///   on an audio event's right edge with a fade-out, a third of a second
+#[test]
+fn t3748_an_event_with_a_fade_is_lengthened_by_its_edge() {
+    use kt_model::*;
+    use kt_time::Tick;
+    let mut h = faded_events(1000.0, 10_000);
+    let g = h.state().tl_geom.clone().expect("no timeline geometry");
+    let vy = g.lane_y(ClipKind::Video, 0, 0.75);
+    drag_from_to(&mut h, egui::pos2(g.tick_to_x(90_000), vy), egui::pos2(g.tick_to_x(45_000), vy));
+    // the view may follow the edit: the geometry is read again
+    let g = h.state().tl_geom.clone().expect("no timeline geometry");
+    let ay = g.lane_y(ClipKind::Audio, 0, 0.75);
+    drag_from_to(&mut h, egui::pos2(g.tick_to_x(180_000), ay), egui::pos2(g.tick_to_x(210_000), ay));
+    let p = h.state().model.project();
+    let (v, a) = (p.clip(ClipId(1)).unwrap(), p.clip(ClipId(2)).unwrap());
+    assert!((v.start.0 - 45_000).abs() <= 1_000 && (v.duration.0 - 135_000).abs() <= 1_000, "the video's left edge: {v:?}");
+    assert!(a.start == Tick(90_000) && (a.duration.0 - 120_000).abs() <= 1_000, "the audio's right edge: {a:?}");
+    let fades: Vec<_> = p.transitions.iter().map(|t| (t.a, t.b, t.in_offset, t.out_offset)).collect();
+    assert_eq!(fades, [(None, Some(ClipId(1)), Tick(0), Tick(10_000)), (Some(ClipId(2)), None, Tick(10_000), Tick(0))], "the fades stay");
+}
+
+/// t3749 (kkt-26.11.29 F5, found-defects 1007): a fade is pushed in to nothing by its inner edge at every zoom.
+/// Below the top strip that edge was the window's, which never sent a length under the transition's minimum:
+/// at any zoom coarser than 90 ticks a pixel the fade stopped one step short and stayed. It is the corner
+/// handle's gesture now, whose last 3 px are zero.
+/// - **PATH** an event with a fade-in, any zoom → the pointer on the fade's inner edge, below the top strip →
+///   drag it to the event's corner → release: the fade is gone; the same on an audio fade-out
+#[test]
+fn t3749_a_fade_is_pushed_in_to_nothing_at_every_zoom() {
+    use kt_model::*;
+    for tpp in [2000.0, 1000.0, 300.0, 90.0, 30.0] {
+        let fade = (40.0 * tpp) as i64;
+        let mut h = faded_events(tpp, fade);
+        // each event's fade in view: at a fine zoom the event is wider than the timeline
+        h.state_mut().view_start = 90_000.0 - 100.0 * tpp;
+        h.step();
+        let g = h.state().tl_geom.clone().expect("no timeline geometry");
+        let vy = g.lane_y(ClipKind::Video, 0, 0.75);
+        drag_from_to(&mut h, egui::pos2(g.tick_to_x(90_000 + fade), vy), egui::pos2(g.tick_to_x(90_000) + 1.0, vy));
+        // the audio's end in view: at a fine zoom the event is wider than the timeline
+        h.state_mut().view_start = 180_000.0 - 300.0 * tpp;
+        h.step();
+        let g = h.state().tl_geom.clone().expect("no timeline geometry");
+        let ay = g.lane_y(ClipKind::Audio, 0, 0.75);
+        drag_from_to(&mut h, egui::pos2(g.tick_to_x(180_000 - fade), ay), egui::pos2(g.tick_to_x(180_000) - 1.0, ay));
+        let left: Vec<_> = h.state().model.project().transitions.iter().map(|t| (t.id, t.in_offset, t.out_offset)).collect();
+        assert!(left.is_empty(), "at {tpp} ticks a pixel the fades stay: {left:?}");
+    }
+}
+
+/// t3750 (kkt-26.11.29 F1, found-defects 1008): several selected events go to other tracks with the mouse. The
+/// block went only along time; now it goes as many rows down or up as the event under the pointer, the selected
+/// events of that kind with it, and stops at the first or the last track of the kind. An audio event selected
+/// with them keeps its track, as a single drag's partner does.
+/// - **PATH** Ctrl+click two video events on V1 and an audio event → drag one of the video events down a row →
+///   both video events stand on V2 at the same times shifted together, the audio event stays on A1; drag on
+///   below the last video track → they stay on V2
+#[test]
+fn t3750_several_selected_events_go_to_other_tracks() {
+    use kt_model::*;
+    let (mut h, _) = harness_three_clips_dt(Some(0.02));
+    edit_project(h.state_mut(), |p| {
+        p.ensure_tracks(LaneKind::Video, 2);
+        p.ensure_tracks(LaneKind::Audio, 1);
+        let mut a = p.clips[1].clone();
+        (a.id, a.kind, a.link_group) = (ClipId(4), ClipKind::Audio, None);
+        p.clips.push(a);
+    });
+    h.step();
+    h.step();
+    h.state_mut().selected = [ClipId(1), ClipId(3), ClipId(4)].into_iter().collect();
+    h.step();
+    let g = h.state().tl_geom.clone().expect("geometry");
+    let from = egui::pos2(g.tick_to_x(25_000), g.lane_y(ClipKind::Video, 0, 0.6));
+    let to = egui::pos2(g.tick_to_x(45_000), g.lane_y(ClipKind::Video, 1, 0.6));
+    drag_from_to(&mut h, from, to);
+    let at = |h: &Harness<'static, KtApp>, id: u64| {
+        let c = h.state().model.project().clip(ClipId(id)).cloned().unwrap();
+        (c.lane, c.start.0)
+    };
+    let (l1, s1) = at(&h, 1);
+    let (l3, s3) = at(&h, 3);
+    assert_eq!((l1, l3), (1, 1), "the selected video events went to V2");
+    assert!(s1 > 0 && s3 - s1 == 200_000, "they moved in time together: {s1}, {s3}");
+    assert_eq!(at(&h, 2), (0, 100_000), "the one not selected stays");
+    assert_eq!(at(&h, 4).0, 0, "the audio event keeps its track");
+    // past the last video track: they stop at V2
+    h.state_mut().selected = [ClipId(1), ClipId(3)].into_iter().collect();
+    h.step();
+    let g = h.state().tl_geom.clone().expect("geometry");
+    let from = egui::pos2(g.tick_to_x(s1 + 25_000), g.lane_y(ClipKind::Video, 1, 0.6));
+    let below = egui::pos2(g.tick_to_x(s1 + 25_000), g.lane_y(ClipKind::Audio, 0, 0.6));
+    drag_from_to(&mut h, from, below);
+    assert_eq!((at(&h, 1).0, at(&h, 3).0), (1, 1), "the block went past its kind's last track");
+    // and back up together
+    let up = egui::pos2(g.tick_to_x(s1 + 25_000), g.lane_y(ClipKind::Video, 0, 0.6));
+    drag_from_to(&mut h, egui::pos2(g.tick_to_x(s1 + 25_000), g.lane_y(ClipKind::Video, 1, 0.6)), up);
+    assert_eq!((at(&h, 1).0, at(&h, 3).0), (0, 0), "up again");
+}
+
+/// t3751 (kkt-26.11.29 F3, found-defects 1010): Ctrl+X cuts what Ctrl+C copies, and Ctrl+V puts it elsewhere. A
+/// region: its interior on every track goes to the clipboard and off the timeline, the parts outside it stay
+/// where they were; a selected event without a region goes whole. One undo brings it back.
+/// - **PATH** set a region over parts of two events → Ctrl+X → the region's interior is empty, the status says
+///   what was copied → move the playhead → Ctrl+V → the cut parts stand there; select one event → Ctrl+X → it
+///   is gone, Ctrl+V puts it back at the playhead
+#[test]
+fn t3751_ctrl_x_cuts_a_region_to_paste_elsewhere() {
+    use kt_model::*;
+    let (mut h, _) = copy_scene();
+    set_region(&mut h, 40_000, 130_000);
+    h.event(egui::Event::Cut);
+    h.step();
+    let p = h.state().model.project();
+    let mut got: Vec<(u64, i64)> = h.state().clipboard.clips.iter().map(|c| (c.id.0, c.duration.0)).collect();
+    got.sort();
+    assert_eq!(got, vec![(1, 10_000), (2, 30_000), (4, 30_000)], "the clipboard holds the region's parts");
+    assert!(
+        p.clips.iter().all(|c| c.start.0 >= 130_000 || c.start.0 + c.duration.0 <= 40_000),
+        "something stays inside the region: {:?}",
+        p.clips.iter().map(|c| (c.id, c.start, c.duration)).collect::<Vec<_>>()
+    );
+    let kept: i64 = p.clips.iter().filter(|c| c.kind == ClipKind::Video).map(|c| c.duration.0).sum();
+    assert_eq!(kept, 40_000 + 20_000 + 50_000, "the parts outside the region stay");
+    let n = p.clips.len();
+    h.state_mut().player.seek(kt_time::Tick(600_000));
+    h.event(egui::Event::Paste(String::new()));
+    h.step();
+    assert_eq!(h.state().model.project().clips.len(), n + 3, "Ctrl+V puts the cut parts");
+    // a selected event, no region: cut whole
+    h.state_mut().model.set_region(None);
+    h.state_mut().selected = [ClipId(3)].into_iter().collect();
+    h.step();
+    h.event(egui::Event::Cut);
+    h.step();
+    assert!(h.state().model.project().clip(ClipId(3)).is_none(), "the selected event is cut");
+    assert_eq!(h.state().clipboard.clips.len(), 1);
+    h.state_mut().undo();
+    assert!(h.state().model.project().clip(ClipId(3)).is_some(), "one undo brings it back");
 }

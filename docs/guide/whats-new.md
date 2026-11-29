@@ -5,6 +5,10 @@ month, newest first.
 
 ## kt26.11
 
+- **Ctrl+X cuts.** A region's events, cropped to it, or the selected events go to the clipboard and off the timeline; Ctrl+V puts them at the playhead. Edit › Cut does the same.
+- **A region copies its events.** A region you set after clicking an event copies everything under it, cropped, not that one event whole; click an event after setting the region to copy just the event.
+- **Several selected events move to other tracks.** Drag one of them up or down and the selected events go with it, row for row.
+- **An event with a fade can be lengthened by its edge**, and a fade pushed into the corner disappears at any zoom.
 - **The right edge of a video is no longer transparent.** A video, a preview quality or a thumbnail whose width is not a multiple of 16 could lose its last few columns: what lay under it showed through, in the preview and in a render. Thumbnails are made again once.
 - **A generator that comes back shows its picture.** Undo the delete of a title or a colour, or step into a composition and out again, and its picture could stand on Loading until you changed one of its values. It plays at once now.
 - **Video decodes on the graphics card where it can, with the same picture.** H.264, HEVC, VP9 and AV1 files are decoded by the card in the preview and in a render, after the program checked that its picture is exactly the processor's; the rest, and whatever does not fit the card's memory, go on as before. Diagnostics says which files decode where. File › Preferences… › FFmpeg › Decode video on the card turns it off.
