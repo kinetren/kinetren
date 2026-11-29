@@ -39,7 +39,7 @@
       `--font-substitute`; t3864
 - [ ] 4.3 the `speech-*` entries and the `depends` check, with `subtitles-and-text-editing`; t3860, t3861
 
-## 5. The server list (after Q4) and plugins
+## 5. The server list (Q4 answered 2026-11-30, G12: kinetren.com, the key on the owner's machine) and plugins
 
 - [ ] 5.1 the fetch, the signature, the sequence, "no longer offered"; `scripts/library-sign.py`; t3866, t3867
 - [ ] 5.2 with the wasm host: `.ktplugin` rows; t3868

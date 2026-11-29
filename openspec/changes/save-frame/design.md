@@ -156,6 +156,30 @@ Nothing exists until the press: no device opened, no source, no thread. The job 
 closed. The menus are built only when opened. The idle live scene gains a pause after a saved frame:
 no work counter.
 
+## D13. A saved frame in the bin, classic or synced (revision 2026-11-30, the owner's G20, G21)
+
+His answer (`kkt-26.11.30.txt` line 25) asks three things: the frame may go to the bin; besides the classic still that
+never changes, an OPTIONAL synced still, synced automatically or by hand; and no clutter. So:
+
+- **One command, one more choice in its submenu**: "Save frame as image ▸" gets "Into the bin" under the sizes (no new menu
+  item elsewhere). The file is written as for a file (D6, D7) into the project's folder `<project> frames/`, and a still card
+  appears in the bin, a media like any picture.
+- **The card remembers where it came from**: `MediaRef.still_of: Option<StillOrigin { at, target (version, format,
+  composition), size, key }>` where `key` is the moment's content key the render had (the persistent cache's frame key,
+  `moment_key`). A still dropped in from a file has none.
+- **Sync is a row of the card's menu**, three positions: *Off* (the classic still: never changes; the default), *Automatic*,
+  *By hand*. Nothing else is added to any window.
+  - *By hand*: when the moment's key differs from the card's `key`, the card wears a small "changed" mark and its menu offers
+    "Update the frame" (one undo step: the file is rendered again, the card's `key` follows).
+  - *Automatic*: the same render runs by itself at rest (the persistent cache's at-rest rule: after the person stops, never
+    during play or a render, cancelled by a touch), and the events placed from the card show the new picture.
+  - The key is asked only on a revision change of the project, by the index of moments the persistent cache already keeps:
+    no frame is composed to know that the frame changed.
+- **A still that contains itself** (placed inside the moment it captures) cannot sync: the card says why and stays Off.
+- **Black where nothing covers the frame** (G21), in every form: the still is the render's frame.
+- In the file: `still_of` by content (the next free version only when a card has it); OTIO: a picture media, the origin in
+  `metadata["kt"]`.
+
 ## What's new (planned line)
 
 "Save the frame under the playhead as a PNG or JPEG picture — at the full size of the video or a

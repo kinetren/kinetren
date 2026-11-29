@@ -57,3 +57,23 @@ Why: what you see is what you save; the owner's rule that the program at rest co
 - **THEN** the first picture is 1080×1080 of the composition's own moment; the second is the frame displayed at the press; at rest after both saves no source is open and no work counter moves
 - **PATH** double click the composition → the preview shows it → right click the preview → Save frame as image ▸ Full size (1080×1080) → Save → Space → Ctrl+Shift+E while it plays → Save → Space → rest
 - **TEST** t4356 (`src/apps/kt-app/src/layout_tests.rs`), t4357 (`src/apps/kt-app/src/idle_tests.rs`)
+
+### Requirement: A frame saved into the bin may follow the edit
+"Save frame as image" SHALL offer to put the frame into the bin as a still card that remembers the moment and the target it
+came from; the card's sync SHALL be Off (the classic still, the default), Automatic or By hand; by hand, a changed moment SHALL
+mark the card and offer "Update the frame"; automatic, the update SHALL run at rest only; the change SHALL be known from the
+moment's content key without composing a frame; a still placed inside the moment it captures SHALL NOT sync and SHALL say why.
+Where nothing covers the frame it SHALL be black, as in a render.
+Why: the owner, 2026-11-30 (`kkt-26.11.30.txt` lines 25–26): a synced still beside the classic one, "только без нагромождений в ui";
+"Чёрное, как в рендере".
+
+#### Scenario: Classic, by hand, automatic
+- **WHEN** three cards are saved from one moment with sync Off, By hand and Automatic, then the title at that moment is edited, the program rests, and the hand card is updated
+- **THEN** the Off card keeps its picture; the hand card is marked changed until "Update the frame" renders the new picture in one undo step; the automatic card has the new picture after the rest with no click; no frame was composed before the rest
+- **PATH** right click the preview → Save frame as image ▸ Into the bin → a still card appears → right click the card → Sync › By hand → change the title at that moment → the card shows the "changed" mark → right click → Update the frame → the card shows the new title
+- **TEST** t4392 (`src/apps/kt-app/src/reach_tests.rs`), t4393 (`src/libs/kt-engine/tests/still.rs`)
+
+#### Scenario: A still inside its own moment
+- **WHEN** a synced card is placed on the timeline at the moment it captures
+- **THEN** its sync turns Off and the card says the frame contains itself
+- **TEST** t4394 (`src/libs/kt-engine/tests/still.rs`)
