@@ -17,6 +17,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
+import kt_live  # noqa: E402
 from kt_live import Live, demo_project, require_tools  # noqa: E402
 
 # its own program: a held device must not reach the stand's next scenario
@@ -38,13 +39,13 @@ def main(out):
     require_tools()
     path = demo_project(os.path.join(out, "gl_stall.otio"))
     with Live("gl_stall", out, project=path, own_process=True) as app:
-        app.expect(app.until(lambda: app.geom()["compose"]["picture"], timeout=60.0), "the preview shows a picture")
+        app.expect(app.until(lambda: app.geom()["compose"]["picture"], timeout=kt_live.TEST_DEADLINE), "the preview shows a picture")
         app.step("open", "the demo project, the preview shows its first frame")
 
         app._ctl("gl_stall", str(HOLD_S))
         # read by a frame: no poke, which would overwrite the command
         app.wait_frame(2, what="the bench read the stall command", soft=True, poke=False)
-        app.expect(app.until(lambda: any("is held" in line for line in bench_lines(out)), timeout=30.0),
+        app.expect(app.until(lambda: any("is held" in line for line in bench_lines(out)), timeout=kt_live.TEST_DEADLINE),
                    "the bench holds the preview's device")
         start = app.geom()["frame"]
         t0 = time.time()
@@ -63,14 +64,14 @@ def main(out):
         app.expect(drawn > 8, f"the UI kept drawing while the preview's device was held: {drawn} frames")
         app.step("held", "the preview's device is held; the clicks still move the cursor and the window draws")
 
-        app.expect(app.until(lambda: any("released" in line for line in bench_lines(out)), timeout=60.0),
+        app.expect(app.until(lambda: any("released" in line for line in bench_lines(out)), timeout=kt_live.TEST_DEADLINE),
                    "the bench released the preview's device")
         # a NEW complete composite after the release: the preview's thread lives (a stalled call once
         # killed it with "Could not lock adapter context", and the old picture stayed on screen)
         taken = app.geom()["compose"]["complete_taken"]
         # a moment none of the clicks above asked (they went to 1 s … 8 s)
         app.click(app.x_at(int(11.5 * SEC)), app.ruler_y())
-        app.expect(app.until(lambda: app.geom()["compose"]["complete_taken"] > taken, timeout=60.0),
+        app.expect(app.until(lambda: app.geom()["compose"]["complete_taken"] > taken, timeout=kt_live.TEST_DEADLINE),
                    "after the release the preview composes the clicked moment")
         app.expect(app.alive(), "the program lives after the stall")
         app.step("released", "the device is free again, the preview composes the clicked moment")

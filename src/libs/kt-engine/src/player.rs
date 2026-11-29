@@ -259,6 +259,9 @@ struct VideoGpuState {
     /// Some(reason) — DeviceLost/Validation: the GPU is poisoned until the end of the
     /// session, the preview shows no picture, the UI shows a notice.
     poisoned: Option<String>,
+    /// Every `set_video_gpu` so far: a frame composed with no executor has its picture only from the next one, and the
+    /// UI's key holds this (found-defects 990).
+    epoch: u64,
 }
 
 /// Status of the video backend (for the notice and the performance panel row).
@@ -1196,6 +1199,7 @@ impl Player {
         let old = {
             let mut g = self.video_gpu.lock().unwrap();
             g.poisoned = None;
+            g.epoch += 1;
             std::mem::replace(&mut g.exec, exec)
         };
         drop(old);
@@ -1203,6 +1207,12 @@ impl Player {
         self.prewarm_now();
         // and has not been told the loop to keep (the prefetch thread tells it)
         self.wake.notify();
+    }
+
+    /// How many times the preview's executor was set (found-defects 990): a frame answered with no picture for want of
+    /// one is asked again when this moves — nothing in the cache does when the device arrives.
+    pub fn video_gpu_epoch(&self) -> u64 {
+        self.video_gpu.lock().unwrap().epoch
     }
 
     /// Status of the video backend for the notice/performance panel.

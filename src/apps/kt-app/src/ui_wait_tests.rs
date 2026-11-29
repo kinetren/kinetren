@@ -756,3 +756,55 @@ fn t2333_a_save_on_a_busy_disk_blocks_nothing() {
     assert!(named.is_empty(), "the UI thread waited: {named:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Test t3634 (found-defects 990): the preview's device stands long after the opening — on a loaded llvmpipe 42 s. A
+/// frame asked before it came out with no picture, the retries passed their limit, and the device's arrival moved
+/// nothing in the cache: the preview stayed empty until a click. The executor is part of the frame's key: once it is
+/// set the frame is asked again and shown.
+/// - **PATH** a project opens on a slow software device → the preview stays empty under Loading while the device is
+///   prepared → the device stands → the picture appears with no click
+#[test]
+fn t3634_the_preview_asks_again_when_its_device_stands() {
+    let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    let Some(engine) = kt_gpu::offline_engine() else {
+        eprintln!("skipped: no wgpu adapter");
+        return;
+    };
+    {
+        let app = h.state_mut();
+        app.push_project_to_player();
+        app.player.set_video_gpu(None);
+        app.preview_key = None;
+    }
+    // the frames asked without a device come out with no picture
+    let deadline = kt_time::test_deadline();
+    while h.state().preview_key.is_none_or(|k| k.2) {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the preview never answered without a device");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // everything decoded, so the cache brings no news (the opening's case: its frames were decoded long before)
+    while !h.state().player.decoders_idle() {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the decoders never rested");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // the retries have passed their limit: from here only news asks again
+    let app = h.state_mut();
+    app.compose_retry_gap = crate::app::COMPOSE_RETRY_MAX * 2;
+    app.compose_retry_epoch = app.player.cache.epoch();
+    let epoch = app.compose_retry_epoch;
+    for _ in 0..5 {
+        h.step();
+    }
+    assert!(h.state().preview_key.is_some_and(|k| !k.2), "scene guard: still no picture");
+    // the device stands
+    h.state().player.set_video_gpu(Some(engine as Arc<dyn kt_engine::VideoGpuExec>));
+    while !h.state().preview_key.is_some_and(|k| k.2) {
+        h.step();
+        assert!(std::time::Instant::now() < deadline, "the device stood and the frame was never asked again");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // the cache brought nothing: what asked again was the device
+    assert_eq!(h.state().player.cache.epoch(), epoch, "scene guard: the cache moved, and that asked again");
+}
