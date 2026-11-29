@@ -8,8 +8,9 @@ it lasts — an adjustment layer for both picture and sound.
 - **Targets.** A morpher acts on everything below its row by default. It can also act on
   a frozen list of events, on named range markers, or on named areas.
 - **FX batch.** Its chain starts with a purple *source* slot, followed by the effects it
-  adds to every target. Video and audio effects share one strip; each goes to the targets
-  of its own kind.
+  adds to every target. Video and audio effects share one graph; each goes to the targets
+  of its own kind. A VHS Tape, Datamosh or Camera ISP shows its sound half beside the picture half,
+  with a switch of its own.
 - **Source.** It can swap the targets' source for another file, or shift their source-in.
 - **Strength and fades.** Strength mixes the batch in. The in and out fades ramp it at
   the morpher's edges.

@@ -1,21 +1,33 @@
 # Effects and automation
 
 Double-click an event (or choose **Effects…** in its menu) to open its effects window.
-A linked pair opens as one window with a section for the picture and one for the sound.
+A video event with its linked audio opens as one window with one graph: the picture's effects on top and
+the sound's below.
 
 ## The chain
 
-The top row of each section is the chain: a master switch, then one slot per effect with
-its own switch and a cross to remove it. Drag slots to reorder them. **+ effect…** opens
-the picker, **Preset…** saves or applies a whole chain, **Copy the chain** and **Paste the
-chain** move chains between events (curves included). The first slot of a video event is
-**Geometry** — position, zoom, rotation, crop and anchor — and it cannot be removed.
+The effects of an event are a small **graph of nodes** joined by wires, in the order they run:
+the picture's effects on top and, for a linked pair, the sound's below. Each node has its own
+switch, a cross to remove it and two or three of its main sliders; its whole form stands under
+the graph when the node is selected. Drag a node onto another to change the order. **Ctrl+wheel**
+over the graph shows the full nodes or small chips, **Frame all** shows the whole graph, and with
+the mouse over it **Delete**, the mute key and the zoom keys act on the graph instead of the
+timeline. The master switch turns the whole chain off.
+
+**+ effect…** opens the picker, **Preset…** saves or applies a whole chain, and the copy and paste
+icons move chains between events (curves included). The first node of a video event is
+**Geometry** — position, zoom, rotation, crop and anchor — and it cannot be removed. The boxes
+after the event's own effects are what else changes it: the morpher layers over it and its
+track's effects; double click one to open its window.
+
+**Ctrl+Shift+click** a node (or right click it → **Show the picture after this effect**) to see the
+event as it looks right after that effect; **Esc** brings the full picture back.
 
 ![The video effect gallery](../images/video-fx.webp)
 
 ### Branches and Merge
 
-The chain is a graph of nodes, and it can branch. Every node has a dot on its right (its
+The graph can branch. Every node has a dot on its right (its
 output) and on its left (its input):
 
 - drag from an output to **empty space**: the picker opens there, and the effect you pick
@@ -46,6 +58,9 @@ Shadow, Edges, Noise, VHS, EventGrid, Vignette, Pixelate, Halftone, Glow, Pan 3D
 Cylinder 3D, Color Grade, Duotone, Posterize, Chromatic Aberration, Lens Distort, Twirl,
 Ripple, Kaleidoscope, the [simulations](#simulations) VHS Tape, Camera ISP and Datamosh —
 and Slowed+Reverb, which slows the picture too.
+
+Every colour field has a **pipette**: press it and click a colour anywhere in the program. An
+effect with a centre (Radial Blur) shows a crosshair on the preview to drag.
 
 **Audio:** Gain, Slowed+Reverb, Pitch Shift, Filter, EQ, Distortion, Bitcrusher, Tremolo,
 AutoPan, Vibrato, Chorus, Flanger, Phaser, Delay, Compressor, Gate, Limiter, Stereo
@@ -82,8 +97,10 @@ Any numeric parameter can change over time:
    - a formula.
 
    A curve can also be *linked* to another property, with an expression.
-4. Switch **Graph** / **Table** to edit the same keys as numbers.
-5. **Copy the envelope** / **Paste the envelope** move curves between parameters, events
+4. Select several keys (Shift+click, or drag across the segments) and drag one: they all move by
+   the same time and value.
+5. Switch **Graph** / **Table** to edit the same keys as numbers.
+6. **Copy the envelope** / **Paste the envelope** move curves between parameters, events
    and even different effects. Matching fields are pasted silently; for the rest you
    choose.
 
@@ -174,7 +191,9 @@ keyframes, so the previous shot is dragged by the new shot's motion; **Bloom** r
 frame's motion; **Freeze reference** holds the picture being moved; the vectors can be
 scaled, turned, swapped or taken from the track above or below (**Vectors from**); detail
 or whole blocks can be lost. These take curves: switch the mosh on and off on the beat, or
-put a **Reset** key where the picture should start clean. Presets: Cut mosh, Bloom,
+put a **Reset** key where the picture should start clean. A new Datamosh is **Sharp**: the codec
+decides the break at its own size and the picture is carried at the project's size; untick it for the
+soft picture of the codec's size. Presets: Cut mosh, Bloom,
 Transplant, Melt. A frame looks the same whether you play up to it, jump to it or render
 it.
 
@@ -188,7 +207,9 @@ and **Loss** act on the sound as on the picture. The panel adds the **audio bitr
 
 ## Track effects and ducking
 
-Every track has its own chain in the track window (right-click the header). The
+Every track has its own chain in the track window (right-click the header). VHS Tape and Camera ISP
+may stand on a whole video track: their sound is played by that track's audio track, the one of the
+same number or the one you pick in **Device sound**. Datamosh works on events and on morpher layers. The
 compressor has a sidechain key: put it on the music track, key it from the dialog track,
 and the music ducks under speech — that is the **Audio ducking** section of the track
 window.

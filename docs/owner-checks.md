@@ -40,7 +40,7 @@ a row; it does not close the row.
 
 ## Questions waiting for his decision
 
-Asked in chat together, his items quoted whole. Numbers start at Q66: the branch `claude/youtube-channel-specs`
+The ready text of every question, in Russian with computed options, is in [`owner-questions.md`](owner-questions.md) (2026-11-25). Asked in chat together, his items quoted whole. Numbers start at Q66: the branch `claude/youtube-channel-specs`
 (not merged, another session's) holds its own Q55–Q65.
 
 | # | Since | Question (the options and what each changes are in the proposal) | Change |
@@ -55,7 +55,6 @@ Asked in chat together, his items quoted whole. Numbers start at Q66: the branch
 | Q73 | 2026-11-24 | `picture-check` Q2: the flashing check | the same |
 | Q74 | 2026-11-24 | `auto-ducking-by-role` Q1: what counts as a title section (four options, an example counted; the recommended one changed on 2026-11-25) | `openspec/changes/auto-ducking-by-role/proposal.md` |
 | Q75 | 2026-11-24 | `flatpak-flathub` Open Questions 1–6 | `openspec/changes/flatpak-flathub/` |
-| Q76 | 2026-11-24 | `claude/youtube-channel-specs` (five designs of 2026-11-20, Q55–Q65 inside): merge it? Its `loudness-target` keeps the norm in the render settings, against his B6 | spec-features' report of 2026-11-24 |
 | Q77 | 2026-11-25 | `download-library` Q4: where the signed list of downloads lives and who keeps its key (holds stage 5 only) | `openspec/changes/download-library/proposal.md` |
 | Q78 | 2026-11-25 | `ripple-and-trim-modes` Q2: do markers and named areas move with the "track" mode (A9 answered Q1 only) | `openspec/changes/ripple-and-trim-modes/proposal.md` |
 | Q79 | 2026-11-25 | `ripple-and-trim-modes` Q3: does dragging an event ripple while the mode is on | the same |
@@ -70,4 +69,5 @@ Asked in chat together, his items quoted whole. Numbers start at Q66: the branch
 | — | 2026-11-19 | A1 (curve keys) and MW1 (bin drag) | kkt-26.11.18b lines 31–32, U9 |
 | Q1–Q54 | 2026-11-20 | answered in chat; verbatim `docs/ktprompts/kkt-26.11.20.txt`, rows A1–A26 | `docs/ktprompts/kkt-26.11.20-index.md`; the questions themselves in git history of this file (c5b9eb30) |
 | 2nd round | 2026-11-20..22 | answered in chat; verbatim `docs/ktprompts/kkt-26.11.20b.txt`, rows B1–B12 | `docs/ktprompts/kkt-26.11.20b-index.md` |
+| Q76 | 2026-11-24 | closed without asking on 2026-11-25: he ordered these specs (2026-11-20); a merge of documents is the orchestrator's, four things to do first | `owner-questions.md`, "Closed without asking" |
 | Q55–Q58 | 2026-11-22..23 | answered in chat; verbatim `docs/ktprompts/kkt-26.11.22.txt`, rows D1–D5 | `docs/ktprompts/kkt-26.11.22-index.md` |
