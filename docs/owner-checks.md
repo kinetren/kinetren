@@ -56,6 +56,7 @@ The ready text of every question, in Russian with computed options, is in [`owne
 | Q79 | 2026-11-25 | `ripple-and-trim-modes` Q3: does dragging an event ripple while the mode is on | the same |
 | Q80 | 2026-11-25 | `project-extension-ktren`: which release takes the breaking change he decided on 2026-11-07 ("в.8. .ktren breaking change") — a `.kt` then opens only through the import | `openspec/changes/project-extension-ktren/proposal.md` |
 | Q81 | 2026-11-25 | The project's own frame rate (23.976, 29.97, 59.94): four options with what each does to the tick invariant, to his `.kt` files and to the picture; the text to put to him is verbatim there | `docs/features/time/retiming/frame-rate-conform.md`, "The project's own rate"; found-defects 823 |
+| Q82 | 2026-11-29 | Where an effect takes its second source from (Datamosh's vectors and the seven other places): three options, all for any source | `docs/owner-questions.md`; note F-CMP-006; kkt-26.11.29 F9 |
 
 ## Answered
 

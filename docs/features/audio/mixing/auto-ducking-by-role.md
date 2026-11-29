@@ -86,7 +86,9 @@ On 2026-10-30 (question 10): "п.1. по типу клипа" and "очень в
 (`kkt-26.11.20b.txt` line 16): "наверное имеется ввиду несколько дорожек а не две. ну и да ручные правки тоже полезны. а
 вообще мне кажется там в моем тексте понятно было что написано а ты подрезал суть".
 
-2026-11-29 (search results, not every page opened): see Sources 1–5.
+NO QUOTES: of other users, verbatim. Searched 2026-11-29: Adobe's tutorials and community threads on Essential Sound
+ducking, third-party guides of Resolve's Ducker, Apple's guide on roles (Sources 1–5); the threads were read as search
+results, so their words are told above, not quoted.
 
 Earlier: no web access in that spec session (2026-11-20). The search would be the Adobe community threads on
 Essential Sound "Generate Keyframes" (some are quoted in F-AUD-002), r/premiere and r/davinciresolve for "auto

@@ -8,7 +8,7 @@ and the text here is removed.
 
 **Answered 2026-11-29** (`docs/ktprompts/kkt-26.11.29.txt`): Q66, Q68, Q69, Q74 — removed from here.
 
-**Order to ask.** One answer starts work that stands ready behind it: Q67, Q71, Q70, Q72, Q73. Defaults, work goes
+**Order to ask.** One answer starts work that stands ready behind it: Q82, Q67, Q71, Q70, Q72, Q73. Defaults, work goes
 on without them: Q78, Q79, Q75. Waiting on a decision of when: Q80, Q81, Q77.
 
 ---
@@ -88,6 +88,36 @@ on without them: Q78, Q79, Q75. Waiting on a decision of when: Q80, Q81, Q77.
   блокирует.
 - б) Выключена, включается галкой в настройках рендера: кто не попросил, тому не скажут.
 - в) Не делать.
+
+## Q82. Откуда эффект берёт второй источник (`docs/features/compositing/graph/second-input-from-any-source.md`)
+
+**Твой пункт целиком** (`docs/ktprompts/kkt-26.11.29.txt`, строка 19): «9. в datamosh (и других местах) крайне не удобно сделан
+например select motion-источника - типо own/track above/belowe - ну прям крайне дешево и топорно.. а по нормальному я не знаю как,
+предлагай»
+
+**Сейчас то же самое «откуда» решается в восьми местах по-разному:** Datamosh — свои / дорожка выше / ниже; Merge — ветка того же
+события; ключ компрессора — одна дорожка; генераторы под звук — «Слушает дорожку»; звук устройства дорожки — аудиодорожка; камера —
+слои ниже; связи кривых — адрес, внутри одной композиции; слои морфера — ниже / список / маркеры / участки. Будут ещё: luma-переход
+по картинке, карта смещения, карта времени (slit-scan).
+
+Как у других: After Effects — меню слоёв композиции у параметра и «пипетка-хлыст» (тянешь от параметра на другой слой); его карта
+смещения читает слой БЕЗ его эффектов, справка советует прекомпоз. Premiere — дорожка по имени (что на ней сейчас, то и матта).
+Nuke и Fusion — вход ноды, провод от любой ноды.
+
+Все варианты — для ЛЮБОГО источника: события любого вида, дорожки (её итог), экземпляра композиции.
+
+- **а) У ноды входной кружок «Источник»; тянешь от него провод на событие или дорожку прямо на таймлайне (как хлыст AE), в графе
+  встаёт коробка «Источник: interview.mp4 #12» (рекомендую).** В ней два переключателя: «как сделан / сырой» (с его эффектами или без)
+  и «эта вещь / это место» (за событием при переносе, или «что сейчас на дорожке 3», чтобы старые «выше/ниже» остались). Одна схема
+  для всех восьми мест. Цена: второй источник читается второй раз (декод и кэш, полосы покажут); удалил источник — коробка говорит
+  «источника нет», эффект работает как «свой»; цикл (A от B, B от A) отказывается с именем.
+- б) То же меню, но список всех событий и дорожек проекта и кнопка «Указать на таймлайне». Без графа, проще сделать; при сотне
+  событий список длинный, искать по имени.
+- в) Оставить «выше/ниже/свои» и добавить «указать вещь» щелчком. Меньше всего работы, но «как сделан / сырой» и общая схема для
+  всех мест не появятся.
+
+Источник из ДРУГОЙ композиции: во всех вариантах — через её экземпляр на этом таймлайне (её итог), внутрь чужой композиции не
+дотянуться (как ссылки сейчас).
 
 ## Q75. Flatpak: четыре вещи, построенные по умолчанию (`flatpak-flathub`)
 
@@ -195,7 +225,7 @@ change». Решено: файл проекта становится `.ktren`; `
   спеки» ordered the specs, and merging documents is the orchestrator's. Before the merge, four things are needed (the branch is of 2026-11-20, 5 commits): (1) drop
   `loudness-target`: B6 (`kkt-26.11.20b.txt` line 17, "на уровне проекта") settled its Q60, and the built `loudness-norms` has the project's
   target, "Match the program" and the limiter; its Q61 (hearing the delivered sound) is worth one re-ask; (2) its tests t4100–t4199 collide
-  with spec-engine's third block (t4100–t4156): renumber; (3) its Q55–Q65 collide with the Q55–Q58 he answered in 2026-11-22: they become Q82–Q90
+  with spec-engine's third block (t4100–t4156): renumber; (3) its Q55–Q65 collide with the Q55–Q58 he answered in 2026-11-22: they become Q83–Q91
   (nine remain: Q55–Q59, Q62–Q65); (4) re-read `speech-voiceover` against `download-library` (a model is a library item now) and
   `edit-versions` against `frame-format-variants` (A17 answers "each event by its own geometry": what is left is the Short and the long cut in one
   project). Proposed for the next round: re-read them and write the nine texts here.
