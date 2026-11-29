@@ -1,86 +1,207 @@
 # Design: project-scale
 
-> DESIGN ONLY, revision 1 (2026-11-20), base `ea0aff6f`. Q1–Q2 in `proposal.md`; defaults recommended.
+> DESIGN ONLY, revision 2 (spec-engine, 2026-11-30, base orch `de970e81`). Revision 1 (2026-11-20) asked Q70/Q71. The owner
+> answered Q71 (a) and Q70 (b) "and a streaming format", with breaking changes welcome. D2–D5 are new; D1 is kept, D6–D9
+> are rewritten.
 
 ## Context
 
-- `.kt` (R.70, `src/libs/kt-model/src/project_file.rs`): pretty JSON, line-based, version by content (1–7 today),
-  marker `kinetren` first. `from_text` does `serde_json::from_str::<Value>` then `from_value::<Envelope>`: the whole
-  file lives twice (a DOM, then the model), the DOM about 5–10× the text in memory. `to_text` builds
-  `Envelope { project: project.clone() }`.
-- Measured so far: rows 192 and 641 (`kt-cli edit-cost`, up to 41 357 events); the build-cost guard
-  (`src/libs/kt-engine/tests/build_cost.rs`, t2062) counts walked elements and allocated bytes, not wall time.
-- Change `shared-events` (design): the model's per-edit whole-project copies.
-- The owner's answers of 2026-10-30, questions 3 and 4 (`docs/user-feedback.md`).
+- **`.kt` today** (`src/libs/kt-model/src/project_file.rs`, 299 lines): the pretty serde JSON of
+  `Envelope { kinetren, otio, project }`, with versions 1–11 by content.
+  - Read: `from_str::<Value>`, then `from_value::<Envelope>`, then `normalize`, then `validate`, so the text, the DOM and the
+    model are in memory at once.
+  - Write: `to_text` clones the project; kt-app's `project_text_of` clones it once more to relativise paths.
+  - `is_project_file` parses the whole file to see the marker.
+- **Open** (`kt-app/src/app.rs`):
+  1. `ask_open` reads the text on the media lane.
+  2. `parse_project_text` runs ON THE UI THREAD.
+  3. `open_loaded` builds the player (`project.clone()`) and `TimelineModel::new` (a second clone), starts the index,
+     thumbnails and watchdog, and runs `load_sources`.
+  4. The first engine build walks every reel: `gen_sources`, `effective_clips`, and `content_hash` (the Debug text of a whole
+     reel).
+- **The model** (`shared-events`, merged): one flat `Events<T>` per kind for the whole project, with the lane a field of the
+  event; each reel holds its own vectors.
+  - Every cell is an `Arc` with a fingerprint.
+  - Undo snapshots copy pointers.
+  - The timeline draws `EventIndex::hits(view)`, local to the view already, but `EventIndex::of` is rebuilt over all clips on
+    every revision.
+- **Measured** (rows 192, 641, `build_cost.rs` t2062): up to 41 357 events. An edit cost 1.3 ms of the UI thread after
+  `shared-events` at 13 k events. There is no open-time number and nothing above 41 k.
+- **The owner's earlier constraint** (R.70, `project-format` "its own format"): text, line by line, deterministic, "against
+  binary junk". Binary, compression and single-line JSON are forbidden. G4 does not lift that: he asked for streaming, not for
+  binary. D2 keeps the reason behind the rule: a diff in units of lines per entity.
 
-## D1. The measurement
+## D1. The measurement (kept)
 
-`kt-cli scale <dir> --events N --shape flat|nested|copies [--release-only]` writes the synthetic project (media are
-generators, so no files are needed) and prints one row per path with wall time on the release build, allocations
-and peak resident memory:
+`kt-cli scale <dir> --events N --shape flat|nested|copies` writes a synthetic project (generators for media, so no files are
+needed). It prints a row per path with wall time on the release build, allocations and peak resident memory:
 
-| Path | What is timed |
-|---|---|
-| read | `from_text` |
-| open | read + normalize + validate + the first audio and video builds |
-| write / autosave | `to_text` + the atomic write |
-| edit | one move: the batch, the undo snapshot, the player's handover, the incremental build |
-| undo | one undo |
-| view middle | `EventIndex::hits` for a 10 s window in the middle |
-| view all | the timeline's events at full zoom-out (the draw path's per-event work) |
-| bin | the bin list over the media |
-| otio | the OTIO export |
+- read (the view phase and the whole, separately);
+- open (to the view, and to the whole: normalize, validate, the first builds);
+- write / autosave;
+- edit, undo;
+- the middle view;
+- the full view;
+- the bin;
+- the OTIO export.
 
-The release table at 10 k / 100 k / 1 M per shape goes into this design (revision 2) with the commit it was taken
-on. A path over the Q1 budget, or growing faster than linear, gets a found-defects row (block 1100–1149) with its
-numbers; the ones in kt-model's file code are fixed here (D2), others go to their owners (shared-events for edit and
-undo, ui-frame-cost for the view).
+The table at 10 k / 100 k / 1 M per shape goes into revision 3 of this design, with the commit it was taken on. Each path
+over the budget (D5), or growing faster than linear, gets a found-defects row:
 
-## D2. One parse, no clone
+- the file's own paths are fixed here;
+- edit and undo go to the model's owner;
+- the view and `EventIndex` per revision go to `ui-frame-cost`;
+- `content_hash` of a whole reel goes to the engine.
 
-Read: the file's first line after `{` is the marker (the envelope's field order); a small scanner reads the version
-from it, refuses a newer one, then one typed `serde_json::from_str::<Envelope>` builds the model straight from the
-text. The import door keeps its `Value` path (it repairs shapes). Write: `Envelope<'a> { project: &'a Project }`.
-Byte output unchanged (t-idempotence guards stay).
+## D2. The record stream (version 12)
 
-## D3. The chain table (C2c, option A)
+One record per line, each a compact JSON object with a fixed key order. Lines appear in this order:
 
-- A chain = the slots, their bypass flags, their curves and the chain's master switch of one carrier (an event, a
-  track, a morpher patch's two chains). Its canonical text is the serialization the file would write for it; its key
-  is xxh3-64 of that text, written as 16 hex digits.
-- On write: count chains by key; a chain seen at least twice goes into `"chains": { "<hash>": {…} }` at the END of
-  the file (sorted by key); each carrier of it writes `"chain": "<hash>"` in place of its four fields. A chain seen
-  once is written in place, as today. Deterministic: the same model gives the same bytes.
-- On read: the table is read with the body (one parse); every reference is expanded into its own copy; an unknown
-  hash is a named error with the carrier's address (the "broken section" rule). The model never sees the table: an
-  edit of one copy changes only that copy (the owner's option A).
-- Version by content: a file with a non-empty table has the next free version; a project without repeated chains is
-  byte-equal to before.
-- `git diff`: editing one copy of a referenced chain moves that carrier to its own inline chain (or to a new table
-  entry if it now matches another), a few lines; the table entry stays while two copies use it.
-- Expected effect for the owner's case (10 k copies × 100 effects with curves): the chain text once instead of
-  10 k times — the measurement in D1 states the ratio and the read time.
+```
+{"kinetren":12,"head":{"settings":{…},"otio":…}}          line 1: the marker, the version, the settings, the passthrough
+{"track":{…}}                                              one per track, in order
+{"media":{…}}                                              one per media item
+{"marker":{…}}                                             one per marker, sorted
+{"reel":{"r":1,"id":…,"own":{…},"events":N,"longest":T}}   one per reel (the root is r 0), in the model's order
+{"chain":{"h":"<16 hex>","fx":[…],"auto":{…},…}}           a chain used by ≥ 2 carriers, sorted by h
+{"ev":{"r":0,"t":1234,"id":…,"kind":"clip",…}}             every event of every kind, sorted by (r, t, kind order, id)
+{"keys":{"of":"<id or h>","path":"…","n":2,"k":[…]}}       continuation of a long curve, right after its owner's line
+```
 
-## D4. Partial read (Q1 b) — not now
+Keys `r` and `t` come first in an `ev` line, so a probe reads them without parsing the rest.
 
-A file read in parts (a per-reel index, the visible middle first) is the answer only if D1 shows the one-pass read
-over the budget at 1 M. It would need a section index in the file and a lazy model; recorded as the next step with
-the measured number that would justify it.
+- **Why one line per entity.** R.70's measurable promise is "editing one event SHALL change units of lines". One line per
+  event keeps it exactly: a move changes one line (deleted and added at its new sorted place). A 12-line pretty event becomes
+  one line of about 150 bytes, so the file is about 40 % smaller. The rule's text forbids "single-line (compact) JSON" for
+  the FILE; the delta rewrites it to "one entity a line" (its intent: no whole-file line).
+- **Why curves in chunks.** A formula layer or a hand curve of 18 000 keys on one line would make every key's edit a line of
+  hundreds of KB in a diff. Chunks of 64 keys keep a key's edit local. Chunks follow their owner, so the stream stays in
+  order.
+- **Why sorted events and no index.** A table of byte offsets (revision 1's "index at the end") goes stale on any hand edit
+  and must be trusted or rebuilt. Sorted lines ARE the index: a binary search over byte positions (seek, skip to the next
+  `\n`, read `r` and `t`) finds a time in O(log N) reads, and a hand edit that breaks the order costs only the fast view
+  (D4), never correctness.
+- **`longest`.** The longest event of a reel lets the view search start at `view_start − longest`. It is a hint: a wrong one
+  (a hand edit) can only miss an event in the view phase, which the whole read then corrects (D4).
+- **Deterministic.** The same model gives the same bytes:
+  - fixed key order;
+  - sorted maps (the passthrough's foreign order kept, as today);
+  - sorted chains;
+  - events by a total order.
+- **What is not in the file.** The view (scroll, zoom, playhead). It is remembered per project path in the program's data
+  folder, beside the recents, so scrolling never dirties the file or a diff.
 
-## D5. Class walk — "a path that is linear in the project where it could be local"
+## D3. Chains once (Q71 a)
 
-D1's table IS the walk: every path a person meets, measured at three sizes. Already known: the edit's whole-project
-copies (`shared-events`), the builds' resolve and per-event hash (row 192), the file's double parse and write clone
-(D2 here).
+As revision 1's D3, in record form:
 
-## D6. Idle
+- **A chain:** the slots, the bypass flags, their curves and the master switch of one carrier (an event, a track, either chain
+  of a morpher patch). Its key is xxh3-64 of its canonical record text.
+- **Shared chains.** A chain used by two or more carriers is a `chain` record (with its own `keys` chunks), and each carrier
+  writes `"chain":"<h>"` in place of its fields. A chain used once stays inline in its carrier's line.
+- **Read.** Every reference expands into an independent copy (the owner's option a: in the program every copy stays its own).
+  An unknown key is a named error with the carrier's address.
+- **Sharing in memory (allowed, not required).** The model may hold the expanded copies as one `Shared` cell until a copy is
+  edited (`shared-events`' copy-on-write), which makes 10 k copies × 100 effects one chain in memory too.
+- **The owner's case** (10 k copies of an event with 100 effects, ten with curves): 161 MB today, about 2.9 MB in revision 1's
+  estimate, less with one-line events. The measurement states it (task 2.5).
 
-Nothing at rest: the measurement is a command; the chain table is computed only while a file is written (on the
-save lane), expanded only while one is read.
+## D4. Opening: the view first, then the whole
+
+1. **Head.** Read line 1 (the version is checked before anything else; newer means `TooNew` naming it), then the records up to
+   the first `ev` or `keys` line. This covers settings, tracks, media, markers, reels and chains: small next to the events.
+2. **View.** Take the remembered view of this path, or the start. For the root reel, binary-search
+   `(0, view_start − longest)`, then read forward while `t < view_end + margin` (the margin is one screen each side). Do the
+   same for each reel an instance in that window places, recursively, bounded by the reel depth rule. Morphers and cameras
+   are events in the same stream, so the window brings the ones that act there. Links point to partners that overlap in time.
+3. **The view's project.** Head plus the window's events, normalised and validated as a project. The player plays it, and the
+   timeline draws it with the status "opening — N %".
+   - It is never saved, autosaved or offered to undo.
+   - An edit gesture or Ctrl+S waits for the whole, with the progress at the place of the gesture. It is not dropped and does
+     not freeze the window.
+4. **The whole.** On a background thread from the start (in parallel with steps 1–3), read every line, expand the chains,
+   build the model, `normalize`, `validate`, and run the first engine build. Then replace the view's project, which becomes
+   the project with its undo baseline. Kept composites and the kept mix are keyed by moment, so the view's work carries over
+   where the moments are equal.
+5. **Order check.** If a probe finds the lines out of order (a hand edit, a merge), the view phase is skipped: the window waits
+   for the whole, as today, with the progress. The whole read sorts what it reads, and the next save writes in order. The
+   trace says which happened.
+6. **Errors.** An error found by the whole read (a broken line, a missing chain, a validation error) closes the opening with
+   the error, as today. The view's project was never presented as the project.
+
+**Why edits wait in this round.** Applying edits to the view's project and replaying them onto the whole (commands are by
+id) is possible: a ripple is computed again on the whole, and the visible part matches. But it doubles the undo work for a
+window of at most eight seconds. It is the next step if the measurement shows the whole over its budget.
+
+## D5. Budgets
+
+On the reference machine (the mini-PC with the AMD iGPU), release build, a flat project of 1 M events:
+
+- the view in 2 s from the click (head plus window plus the first picture);
+- the whole in 10 s;
+- afterwards any edit, scroll or zoom (also zoomed fully out) in 16 ms;
+- autosave CPU under 2 s on its thread (t815's rule).
+
+Tests guard counts, not time (t1671): the view phase reads O(window + log N) lines (t4184). The wall times are rows of the
+measurement table.
+
+## D6. Old forms go through import
+
+- **The reader.** It reads version 12 only. A file of version ≤ 11 (the pretty JSON form, in `.kt` or `.ktren`) is refused
+  by "Open", naming its version and `File › Import older Kinetren project…` (R.67).
+- **The import.** The current JSON reader moves into kt-otio's import door as a branch for project files ≤ 11, with the
+  fix-ups table for the versions it covers. The result is an unnamed document whose `save_hint` is `<stem>.ktren`.
+- **Shortcuts.** The recents, the last project and recovery open an old file through the import in one click, as
+  `project-extension-ktren` D3 does.
+- **No speed promise for old files.** An old file reads whole; its first save converts it.
+- **Detection.** `is_project_file` reads line 1 only. The legacy detection keeps its own path.
+
+## D7. With `.ktren` (G10) and with fractional frame rates (G11)
+
+- **`project-extension-ktren` lands FIRST and alone.** The owner chose "the nearest release", over "together with another
+  incompatibility".
+  - It changes the name, not the content.
+  - Its `.ktren` files are version 11 JSON, and after this change they go through the import once, like `.kt`: one click
+    per project, which the recents do themselves.
+  - The extension does not change again.
+- **`fractional-frame-rate` takes the same version 12.** Its finer tick multiplies every time value in the file, so it is a
+  breaking file change too.
+  - Two breaking versions back to back would mean two imports per project. One version means one.
+  - The two changes touch different crates (kt-time and the engine against kt-model's file code), so they can be built in
+    parallel. They are released together, with the version raised once.
+  - Whichever merges first writes version 12; the import door's ≤ 11 branch does the ×4 of time values (`fractional-frame-rate`
+    D4).
+
+## D8. Class walk: "a path linear in the project before the window shows anything"
+
+| Path | Today | After |
+|---|---|---|
+| The file read | Whole, DOM then model, on the UI thread | Head and window first (D4); the whole in the background, typed, one pass |
+| `is_project_file` | Parses the whole file | Line 1 |
+| `version_for` on write | A walk per version predicate | Constant 12 |
+| `to_text` / `project_text_of` | Two clones | A borrowing writer; the relativised paths are written through a map, not a cloned project |
+| normalize / validate | Whole, before the window | On the window's project, then on the whole in the background |
+| The first engine build (`gen_sources`, `effective_clips`, `content_hash`) | Whole, before the picture | On the window's project; the whole in the background. `content_hash` of a reel is a measurement row (D1) |
+| `EventIndex::of` per revision | O(N log N) per edit | A measurement row; `ui-frame-cost` |
+| `TimelineModel::new`'s bench clone | O(N) pointers | Unchanged (pointers); measured |
+| Autosave / recovery | Same format, whole | Same format (records), whole, on its lane; measured against t815 |
+| Clipboard, presets, OTIO export | Their own forms | Unchanged; OTIO writes every chain in full (t3928) |
+| kt-cli `load_project_file` | Whole | Whole (no view phase), one pass |
+
+## D9. Idle
+
+Nothing at rest. The background read is finite and ends with the file. The chain table is computed only while a file is
+written (on the save lane), and expanded only while one is read.
 
 ## Rejected
 
-- **References kept in the model (a live link)** — the owner chose option A; live following is the composition's
-  public parameters (R.59) and links (R.61).
-- **A binary or compressed file** — forbidden by the owner (R.70).
-- **Referencing chains seen once** — a table entry and a reference cost more lines than the chain they replace.
+- **A table of byte offsets (revision 1's index at the end).** A hand edit or a merge makes it lie. Sorted lines give the same
+  search with nothing to trust.
+- **A lazy model (event bodies loaded on demand).** The engine's first build, links, morpher layers, validation and the undo
+  baseline all walk every event today (the inventory in D8). The whole is cheap enough once it is off the UI thread. Recorded
+  for a measured need above 1 M.
+- **A folder project (a file per reel).** It breaks one-file copying, the atomic write and the side lock (`durability`).
+- **Binary, compression, SQLite.** Forbidden by the owner (R.70), and not needed for the budgets.
+- **Event templates (Q71 b).** The owner chose (a).
+- **Writing the view into the file.** Scrolling would dirty the project and its diffs.
+- **Editing the view's project and replaying.** The next step, not this round (D4).
