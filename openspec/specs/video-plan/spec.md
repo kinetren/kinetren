@@ -842,6 +842,11 @@ dropped the history — a kept frame planned short and shown as "Loading".
 - **THEN** the re-insert has the serial it had, the overwrite and the insert after the invalidation have new ones
 - **TEST** t2152 (`src/libs/kt-cache/src/lib.rs`)
 
+#### Scenario: A serial is forgotten by its last eviction
+- **WHEN** an entry is evicted, decoded again and evicted again, and the cache turns over until the first eviction's place in the bounded memory is past and the second's is not; then until both are; then three entries go in and out many times
+- **THEN** decoded again the first time it has the serial it had, the second time a new one; what is remembered and its queue stay bounded
+- **TEST** t4162 (`src/libs/kt-cache/src/lib.rs`)
+
 #### Scenario: A short loop under a heavy chain plays from what is kept
 - **PATH** open our showcase with the owner's chain (Camera ISP → Datamosh gop 66, 720 lines, search 64 → VHS Tape) on the longest footage event and a 0.7 s loop over it → the paused frame is shown → press Space → the first laps compose, then the strips over the loop turn bright → no frame is composed, no burst runs the effects, nothing is decoded → press Space → the paused frame inside the loop is there, no "Loading"
 - **TEST** t2153 live scenario `src/scripts/live/heavy_loop.py`
