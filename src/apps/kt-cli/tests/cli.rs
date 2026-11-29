@@ -1290,6 +1290,8 @@ impl FakeVa {
             .env("LD_PRELOAD", &self.driver)
             .env("LIBVA_DRIVERS_PATH", &self.dir)
             .env("LIBVA_DRIVER_NAME", "ktfake")
+            // the trial's patience is for a driver that hangs, not for a busy machine (its crash writes a core first)
+            .env("KT_HW_TRIAL_TIMEOUT_MS", kt_time::TEST_WAIT.as_millis().to_string())
             .env("KINETREN_DATA_DIR", self.dir.join("data"));
         c
     }
@@ -1501,6 +1503,44 @@ fn t3311_the_decode_check_counts_differing_pictures() {
     let n: usize = all.split("decode check: ").nth(1).and_then(|t| t.split_whitespace().next()).unwrap().parse().unwrap();
     let of: usize = all.split(" pictures, ").next().and_then(|t| t.split_whitespace().last()).unwrap().parse().unwrap();
     assert!(n == of - 1 && n > 5, "{all}");
+}
+
+/// Test t3810 (hdr-sources-to-sdr D6): `probe` names how each file's colour is taken.
+#[test]
+fn t3810_probe_names_the_colour_path() {
+    kt_plugins_builtin::install();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    let made = Command::new("bash").arg(dir.join("gen.sh")).output().is_ok_and(|o| o.status.success());
+    if !made || kt_media::ffmpeg::backend_info().is_none() {
+        eprintln!("t3810 skipped: needs FFmpeg and its binary");
+        return;
+    }
+    let tmp = std::env::temp_dir().join(format!("kt-cli-t3810-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap();
+    let probe = |file: &str| {
+        let mut p = owner_grid_case();
+        p.morphers.clear();
+        p.media[0].path = dir.join("out").join(file).to_string_lossy().into_owned();
+        p.clips.truncate(1);
+        p.clips[0].fx.clear();
+        p.clips[0].link_group = None;
+        p.clips[0].kind = kt_model::ClipKind::Video;
+        p.validate().unwrap();
+        let project = tmp.join("p.kt");
+        std::fs::write(&project, kt_model::project_file::to_text(&p, None)).unwrap();
+        let r = cli().args(["probe", project.to_str().unwrap(), "0", "0.2"]).env("KINETREN_DATA_DIR", tmp.join("data")).output().unwrap();
+        String::from_utf8_lossy(&r.stdout).into_owned()
+    };
+    for (file, said) in [
+        ("hdr_hlg.mp4", "HDR HLG → SDR"),
+        ("hdr_pq_cll.mp4", "HDR PQ → SDR, peak 4000 (MaxCLL)"),
+        ("hdr_bt2020.mp4", "wide BT.2020 → 709"),
+        ("testsrc_h264.mp4", "SDR"),
+    ] {
+        let out = probe(file);
+        assert!(out.lines().any(|l| l.trim() == format!("{file}: {said}")), "{file}: {out}");
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
 }
 
 /// Test t3621 (device-decode-sources D2): a driver that faults in the decode ends a throwaway process: the program's

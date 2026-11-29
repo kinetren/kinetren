@@ -1938,6 +1938,7 @@ fn run(args: &[String]) -> i32 {
             // complaint “silence at the end”. We open the same sources as for
             // the order; unavailable ones simply stay silent.
             let mut project = project;
+            let mut colours: Vec<(kt_model::MediaId, String)> = Vec::new();
             if let Ok(mut f) = open_sources(&project, input.as_str(), false, None) {
                 let ids: Vec<kt_model::MediaId> = project.media.iter().map(|m| m.id).collect();
                 for id in ids {
@@ -1948,7 +1949,17 @@ fn run(args: &[String]) -> i32 {
                                 m.duration = Some(d);
                             }
                         }
+                        if let Some(c) = src.colour() {
+                            colours.push((id, c.said()));
+                        }
                     }
+                }
+            }
+            if !colours.is_empty() {
+                println!("-- colour --");
+                for (id, said) in &colours {
+                    let path = project.media.iter().find(|m| m.id == *id).map_or("", |m| m.path.as_str());
+                    println!("  {}: {said}", path.rsplit('/').next().unwrap_or(path));
                 }
             }
             probe_range(&project, Some(input.as_str()), from, to, timed.then_some(input.as_str()))

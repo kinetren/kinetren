@@ -12,6 +12,7 @@ pub mod api;
 pub mod colour;
 pub mod encoders;
 pub mod format;
+pub mod hdr;
 pub mod hw_trial;
 pub mod layout;
 pub mod surface;
@@ -280,6 +281,10 @@ pub struct Probe {
     /// stream-level answer; a picture's own tags, when it carries them, win at the conversion.
     pub colour_tags: colour::ColourTags,
     pub colour: colour::SourceColour,
+    /// How the stream's pictures reach the working space (hdr-sources-to-sdr D1).
+    pub path: colour::Path,
+    /// A PQ stream's peak and what states it (D2).
+    pub peak: Option<(u32, colour::PeakFrom)>,
 }
 
 /// Export configuration.
@@ -344,6 +349,8 @@ pub struct EncoderChoice {
 pub struct PrebuiltIndex {
     pub audio_pts: Vec<i64>,
     pub video_keyframes: Vec<i64>,
+    /// The peak another decoder of the file read (hdr-sources-to-sdr D2); `None` — not read yet.
+    pub hdr_peak: Option<(u32, colour::PeakFrom)>,
 }
 
 /// Frame in RGBA.
@@ -354,6 +361,53 @@ pub struct RgbaFrame {
     pub rgba: Vec<u8>,
     /// A device decoded it: its way to memory, ns. `None` — the processor did.
     pub from_device: Option<u64>,
+}
+
+/// A stream's own side data: FFmpeg 6.0 keeps it on the stream (6.1 mirrors it there), 7 and later in the codec's
+/// parameters, whose struct 6.0 ends before it.
+macro_rules! stream_side_data {
+    (6) => {
+        fn stream_side_data(st: &ffi::AVStream) -> &[ffi::AVPacketSideData] {
+            match st.nb_side_data {
+                n if n > 0 && !st.side_data.is_null() => unsafe { core::slice::from_raw_parts(st.side_data, n as usize) },
+                _ => &[],
+            }
+        }
+    };
+    ($major:literal) => {
+        fn stream_side_data(st: &ffi::AVStream) -> &[ffi::AVPacketSideData] {
+            let p = unsafe { &*st.codecpar };
+            match p.nb_coded_side_data {
+                n if n > 0 && !p.coded_side_data.is_null() => unsafe { core::slice::from_raw_parts(p.coded_side_data, n as usize) },
+                _ => &[],
+            }
+        }
+    };
+}
+pub(crate) use stream_side_data;
+
+type Peak = (u32, colour::PeakFrom);
+
+/// A file's peak, read once in the process while the file lies there as it does: every open of an HDR10 file asks,
+/// the sound's and the thumbnails' too. The file is looked at before it is opened, so a peak never stands under a
+/// newer file's facts.
+pub(crate) fn peak_once(path: &str, read: impl FnOnce() -> Option<Peak>) -> Peak {
+    const DEFAULT: Peak = (colour::PEAK_DEFAULT, colour::PeakFrom::Default);
+    type Key = (String, u64, Option<std::time::SystemTime>);
+    static SEEN: std::sync::Mutex<Vec<(Key, Peak)>> = std::sync::Mutex::new(Vec::new());
+    let Ok(md) = std::fs::metadata(path) else { return read().unwrap_or(DEFAULT) };
+    let key = (path.to_string(), md.len(), md.modified().ok());
+    if let Some((_, p)) = SEEN.lock().unwrap().iter().find(|(k, _)| *k == key) {
+        return *p;
+    }
+    // a file that could not be read now says nothing of itself
+    let Some(p) = read() else { return DEFAULT };
+    let mut seen = SEEN.lock().unwrap();
+    if seen.len() == 256 {
+        seen.remove(0);
+    }
+    seen.push((key, p));
+    p
 }
 
 /// Decoder implementation shared by all versions (included into each
@@ -381,6 +435,7 @@ macro_rules! version_module {
             /// The table that hands surfaces out (export-into-surface D2), the same way.
             pub static MAP: std::sync::OnceLock<Result<MapApi, String>> = std::sync::OnceLock::new();
             pub static NAMES: std::sync::OnceLock<Option<NameApi>> = std::sync::OnceLock::new();
+            crate::stream_side_data!($major);
             include!("source_impl.rs");
             include!("muxer_impl.rs");
             include!("surface_impl.rs");
@@ -779,6 +834,13 @@ pub struct Proof {
     pub pool: u64,
 }
 
+pub(crate) const DIFFER: &str = "the device's samples differ from the standard's";
+
+/// Is a refusal the device's own, not the file's?
+pub fn is_devices(why: &str) -> bool {
+    why.starts_with(DIFFER)
+}
+
 /// What a device says of a file: proven, or why its pictures are the processor's.
 pub type Verdict = Result<Proof, String>;
 
@@ -953,13 +1015,13 @@ pub const RGBA_BLOCK: usize = 16;
 pub const RGBA_TAIL_PAD: usize = 256;
 
 /// How far past the frame the decode's RGBA conversion of a `src` YUV420P picture to `dst` writes,
-/// in bytes (t1450); `None` — FFmpeg is not loaded.
-pub fn rgba_conversion_overrun(src: (u32, u32), dst: (u32, u32)) -> Option<Result<usize, FfError>> {
+/// in bytes (t1450), or `deep` — the 16-bit one past a plane; `None` — FFmpeg is not loaded.
+pub fn rgba_conversion_overrun(src: (u32, u32), dst: (u32, u32), deep: bool) -> Option<Result<usize, FfError>> {
     match init() {
-        Ok((Backend::V6(api), _)) => Some(v6::rgba_conversion_overrun(api, src, dst)),
-        Ok((Backend::V7(api), _)) => Some(v7::rgba_conversion_overrun(api, src, dst)),
-        Ok((Backend::V8(api), _)) => Some(v8::rgba_conversion_overrun(api, src, dst)),
-        Ok((Backend::V9(api), _)) => Some(v9::rgba_conversion_overrun(api, src, dst)),
+        Ok((Backend::V6(api), _)) => Some(v6::rgba_conversion_overrun(api, src, dst, deep)),
+        Ok((Backend::V7(api), _)) => Some(v7::rgba_conversion_overrun(api, src, dst, deep)),
+        Ok((Backend::V8(api), _)) => Some(v8::rgba_conversion_overrun(api, src, dst, deep)),
+        Ok((Backend::V9(api), _)) => Some(v9::rgba_conversion_overrun(api, src, dst, deep)),
         Err(_) => None,
     }
 }

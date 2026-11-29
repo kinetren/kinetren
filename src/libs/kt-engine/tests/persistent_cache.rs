@@ -420,7 +420,7 @@ impl FakeCopies {
 impl copy::CopyMaker for FakeCopies {
     fn facts(&self, _: &Arc<Folder>, path: &Path) -> Option<copy::CopyFacts> {
         let id = kt_media::index::ContentId(xxhash_rust::xxh3::xxh3_128(path.to_string_lossy().as_bytes()).to_le_bytes());
-        Some(copy::CopyFacts { id, size: NATIVE, long_gop: self.long_gop, frames: 30, copyable: true })
+        Some(copy::CopyFacts { id, size: NATIVE, long_gop: self.long_gop, frames: 30, copyable: true, mapped: false })
     }
     fn make(&self, _: &Path, dest: &Path, size: (u32, u32), go: &mut dyn FnMut(u64) -> copy::Go) -> Result<copy::Copied, copy::CopyError> {
         self.asked.lock().unwrap().push(size);

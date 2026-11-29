@@ -20,11 +20,12 @@ use std::sync::Arc;
 /// The version of the PIXELS a media's thumbs hold (source-colour-matrix): thumbs written under
 /// another version are not read, and the first write under this one drops them. 1: the decode
 /// converts with the source's own matrix and range (before, BT.601 for every source). 2: the last columns of
-/// a width that is no multiple of 16 are the picture's (found-defects 4).
-pub const THUMB_PIXELS_VERSION: u32 = 2;
+/// a width that is no multiple of 16 are the picture's (found-defects 4). 3: an HDR or wide-gamut file's are
+/// mapped into SDR (hdr-sources-to-sdr; a thumb is read before its file is opened, so every one moves).
+pub const THUMB_PIXELS_VERSION: u32 = 3;
 
-/// The version of the decode's conversion of EVERY file, as the kept moments and the source copies know it. 2: the
-/// last columns (found-defects 4).
+/// The version of the decode's conversion of EVERY file, as the kept moments and the source copies know it; what maps some files
+/// only moves the name of those (`MediaSource::identity`). 2: the last columns (found-defects 4).
 pub const DECODE_PIXELS_VERSION: u32 = 2;
 
 // the kinds of entry files and their versions: a version moves one kind only

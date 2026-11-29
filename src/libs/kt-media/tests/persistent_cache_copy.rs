@@ -87,7 +87,7 @@ fn t3440_a_copy_of_fractional_and_variable_rates_is_the_original() {
         let f = c.facts(&folder, &file).expect("facts");
         assert!(f.copyable && f.long_gop, "{f:?}");
         let size = f.size_at(2);
-        let rel = copy::copy_rel(f.id, size);
+        let rel = f.copy_rel(size);
         let dest = folder.root().join(&rel);
         std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
         let made = match c.make(&file, &dest, size, &mut |_| Go::On) {
@@ -98,12 +98,12 @@ fn t3440_a_copy_of_fractional_and_variable_rates_is_the_original() {
             }
             Err(e) => panic!("{e:?}"),
         };
-        assert_eq!(copy::copies_of(&folder, f.id), [size]);
+        assert_eq!(f.copies(&folder), [size]);
         // a copy of a former decode is none of this build's, and goes (found-defects 4)
         let former = dest.with_file_name("copy-64x36.mov");
         std::fs::write(&former, b"x").unwrap();
-        assert_eq!(copy::copies_of(&folder, f.id), [size]);
-        copy::drop_stale(&folder, f.id);
+        assert_eq!(f.copies(&folder), [size]);
+        f.drop_stale_copies(&folder);
         assert!(!former.exists() && dest.exists());
         let ((a, long), (b, keys)) = (times(&file), times(&dest));
         assert!(!long && keys, "every frame of the copy is a keyframe, the original's are not");

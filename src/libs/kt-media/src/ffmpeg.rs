@@ -22,6 +22,9 @@ pub struct FfmpegSource {
     /// The file as it was opened (durable-moment-key D1): a decoder made again reopens its codec; one opened
     /// later by the path is kept only while the same file lies there (`cursor_for`).
     ident: Option<crate::SourceIdent>,
+    /// What its pictures are named by (hdr-sources-to-sdr D5), and what it says of its colour.
+    named: Option<crate::SourceIdent>,
+    colour: Option<crate::ColourFacts>,
     /// What its proof on a device is kept under: the file's identity, or a segment's coding (a refusal: the file's).
     proof_key: u64,
     /// More decoders of this file, opened by a multi-quality span when one file is read at two
@@ -99,6 +102,47 @@ fn file_ident(path: &str) -> Option<crate::SourceIdent> {
     let t = md.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
     let name = p.file_name()?.to_string_lossy();
     Some(crate::SourceIdent::of(&format!("file|{name}|{}|{}", md.len(), t.as_nanos())))
+}
+
+/// What a file says of its colour (hdr-sources-to-sdr D6).
+fn colour_of(p: &kt_ffmpeg::Probe) -> Option<crate::ColourFacts> {
+    use crate::ColourPath;
+    use kt_ffmpeg::colour::{Gamut, Path, PeakFrom};
+    if !p.has_video {
+        return None;
+    }
+    let path = match p.path {
+        Path::Sdr => ColourPath::Sdr,
+        Path::Pq { .. } => ColourPath::Pq,
+        Path::Hlg { .. } => ColourPath::Hlg,
+        Path::Wide { from: Gamut::P3, .. } => ColourPath::WideP3,
+        Path::Wide { .. } => ColourPath::Wide2020,
+    };
+    let t = p.colour_tags;
+    Some(crate::ColourFacts {
+        transfer: t.transfer,
+        primaries: t.primaries,
+        matrix: t.matrix,
+        full_range: p.colour.full_range,
+        peak: p.peak.map(|(n, from)| {
+            let from = match from {
+                PeakFrom::MaxCll => "MaxCLL",
+                PeakFrom::Mastering => "mastering display",
+                PeakFrom::Default => "not stated",
+            };
+            (n, from)
+        }),
+        path,
+        unmapped: t.unmapped().filter(|_| path == ColourPath::Sdr),
+    })
+}
+
+/// The name of a source's pictures (D5): a mapped one's carries the map's version, any other's is the file's.
+fn named(i: Option<crate::SourceIdent>, p: &kt_ffmpeg::Probe) -> Option<crate::SourceIdent> {
+    match p.path {
+        kt_ffmpeg::colour::Path::Sdr => i,
+        _ => i.map(|i| crate::SourceIdent::of(&format!("map{}|{:x}", kt_ffmpeg::hdr::HDR_MAP_VERSION, i.key))),
+    }
 }
 
 /// A file's identity as kt-ffmpeg's number of it; a file with none is proven for nobody.
@@ -224,8 +268,9 @@ impl FfmpegSource {
 
     /// What a coding's files are proven by stands for all of them, what one is refused for is its own.
     fn remember(&self, proof: Option<(String, kt_ffmpeg::Verdict)>) {
-        let good = proof.as_ref().is_some_and(|p| p.1.is_ok());
-        remember(if good { self.proof_key } else { ident_key(self.ident) }, proof);
+        // (a device whose samples differ does for every file of the coding)
+        let shared = proof.as_ref().is_some_and(|p| p.1.as_ref().err().is_none_or(|why| kt_ffmpeg::is_devices(why)));
+        remember(if shared { self.proof_key } else { ident_key(self.ident) }, proof);
     }
 
     /// What decodes this source's pictures: the device only when every decoder of the file is on it
@@ -255,7 +300,7 @@ impl FfmpegSource {
             && let (Ok(Some(audio)), Ok(Some(video))) =
                 (db.packet_index(mid, "audio"), db.packet_index(mid, "video"))
         {
-            let prebuilt = kt_ffmpeg::PrebuiltIndex { audio_pts: audio, video_keyframes: video };
+            let prebuilt = kt_ffmpeg::PrebuiltIndex { audio_pts: audio, video_keyframes: video, hdr_peak: None };
             return Self::from_inner(path, kt_ffmpeg::Source::open_with_index(path, Some(prebuilt))?);
         }
         let src = Self::open(path)?;
@@ -294,13 +339,29 @@ impl FfmpegSource {
         };
         let src_size = (p.width.max(2), p.height.max(2));
         let has_alpha = p.has_alpha;
+        let colour = colour_of(p);
         let ident = file_ident(path);
+        let named = named(ident, p);
+        if let Some(c) = colour
+            && kt_time::trace::on()
+        {
+            use kt_time::trace::{self, Ev, decode_open};
+            let file = std::path::Path::new(path).file_name().map_or_else(|| path.into(), |n| n.to_string_lossy());
+            trace::ev(Ev::DecodeOpen)
+                .id(trace::name(&file) as u64)
+                .aux(decode_open::COLOUR)
+                .a(c.peak.map_or(0, |p| p.0 as u64))
+                .b(trace::name(&c.said()) as u64)
+                .emit();
+        }
         Ok(FfmpegSource {
             inner,
             info,
             src_size,
             has_alpha,
             ident,
+            named,
+            colour,
             proof_key: ident_key(ident),
             path: path.to_string(),
             cursors: Vec::new(),
@@ -337,7 +398,11 @@ impl FfmpegSource {
         let behind_all = (0..all).all(|i| at(i).is_some_and(|t| t.0 > start.0));
         if (behind_all || (0..all).all(held)) && all < cursors_for_size(self.src_size) {
             let (a, v) = self.inner.packet_index();
-            let prebuilt = kt_ffmpeg::PrebuiltIndex { audio_pts: a.to_vec(), video_keyframes: v.to_vec() };
+            let prebuilt = kt_ffmpeg::PrebuiltIndex {
+                audio_pts: a.to_vec(),
+                video_keyframes: v.to_vec(),
+                hdr_peak: self.inner.probe().peak,
+            };
             let opened = kt_ffmpeg::with_decode_settings(self.settings, || match self.hw {
                 true => kt_ffmpeg::Source::open_with_index(&self.path, Some(prebuilt)).and_then(|mut s| {
                     s.use_device(&self.path, ident_key(self.ident), self.proof_key)?;
@@ -455,7 +520,11 @@ impl MediaSource for FfmpegSource {
     }
 
     fn identity(&self) -> Option<crate::SourceIdent> {
-        self.ident
+        self.named
+    }
+
+    fn colour(&self) -> Option<crate::ColourFacts> {
+        self.colour
     }
 
     fn rest(&mut self) {

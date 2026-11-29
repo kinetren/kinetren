@@ -1461,7 +1461,7 @@ device decode error after the decision SHALL reopen that decoder on the processo
 jump, the one the jump went to), mark the file processor-only for the process and name the fault; the frames SHALL
 not change. A picture the decoder marks damaged SHALL be such an error, and a device part that fails to open SHALL
 leave the processor's decoder, never fail the read. Segments of the disk tier SHALL share one proof per device and
-coding (codec, size, parameter sets); what one is refused for SHALL be its own.
+coding (codec, size, parameter sets); what one is refused for SHALL be its own, unless the device's samples differ.
 The first file of a flavour (device, codec, profile, sample format, scan) SHALL be proven in a throwaway process
 first; where there is none (Windows), a mark SHALL lie on the disk while that proof runs, and a start that finds it
 SHALL turn "Decode video on the card" off and say so once. Whoever asks of one device or flavour at once SHALL share
@@ -1514,6 +1514,11 @@ and take the editor with it at every opening of the project.
 - **WHEN** the fake driver refuses one decoder of one of two segments of a coding
 - **THEN** every frame equals the processor's, that segment is the processor's from then on, and the other is still the device's
 - **TEST** t3629 (`src/libs/kt-media/tests/segment.rs`)
+
+#### Scenario: A device that differs is found once for a coding
+- **WHEN** two segments of one coding are opened on a driver that changes a sample of every picture
+- **THEN** the driver sees one proof and both segments decode on the processor
+- **TEST** t3630 (`src/libs/kt-media/tests/segment.rs`)
 
 #### Scenario: A verdict is asked once
 - **WHEN** eight threads ask of two things at once, and the answer is a wait that ran out; a minute later one is asked again and passes

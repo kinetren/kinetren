@@ -116,6 +116,58 @@ pub struct DecodeStats {
     pub by: Option<Result<String, String>>,
 }
 
+/// How a source's pictures reach the 8-bit working space (hdr-sources-to-sdr D6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColourPath {
+    /// As it is.
+    Sdr,
+    Pq,
+    Hlg,
+    /// BT.2020 or P3 primaries on an SDR curve.
+    Wide2020,
+    WideP3,
+}
+
+/// What a file says of its colour, as libavutil's numbers, and what becomes of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ColourFacts {
+    pub transfer: u32,
+    pub primaries: u32,
+    /// The matrix's tag.
+    pub matrix: u32,
+    pub full_range: bool,
+    /// A PQ source's peak, cd/m², and what states it.
+    pub peak: Option<(u32, &'static str)>,
+    pub path: ColourPath,
+    /// A transfer or primaries that no path maps, and which.
+    pub unmapped: Option<&'static str>,
+}
+
+impl ColourFacts {
+    pub fn mapped(&self) -> bool {
+        self.path != ColourPath::Sdr
+    }
+
+    /// For `kt-cli probe` and the trace.
+    pub fn said(&self) -> String {
+        match self.path {
+            ColourPath::Pq => match self.peak {
+                Some((n, from)) => format!("HDR PQ → SDR, peak {n} ({from})"),
+                None => "HDR PQ → SDR".into(),
+            },
+            ColourPath::Hlg => "HDR HLG → SDR".into(),
+            ColourPath::Wide2020 => "wide BT.2020 → 709".into(),
+            ColourPath::WideP3 => "wide P3 → 709".into(),
+            ColourPath::Sdr => match self.unmapped {
+                Some("primaries") => format!("SDR (primaries {} read, not mapped)", self.primaries),
+                Some("matrix") => format!("SDR (matrix {} read, not mapped)", self.matrix),
+                Some(what) => format!("SDR ({what} {} read, not mapped)", self.transfer),
+                None => "SDR".into(),
+            },
+        }
+    }
+}
+
 thread_local! {
     static PICTURE: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
@@ -149,6 +201,11 @@ pub trait MediaSource: Send {
         quality: Option<Quality>,
     ) -> Result<VideoFrame, MediaError>;
     fn keyframe_before(&self, pts: Tick) -> Option<Tick>;
+
+    /// What it says of its colour; `None` — it is no video file.
+    fn colour(&self) -> Option<ColourFacts> {
+        None
+    }
 
     /// It has rested and another decoder found no room on the device: give back what it holds there. The next read
     /// takes it again if it can.

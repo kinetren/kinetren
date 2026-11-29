@@ -235,6 +235,10 @@ empty = "пусто — перетащи медиафайлы на окно"
 group_name = "имя группы"
 loudness = "{0} LUFS, пик {1} dBTP"
 loudness_pending = "громкость ещё не измерена"
+hdr_pq = "HDR (PQ), показан в SDR"
+hdr_hlg = "HDR (HLG), показан в SDR"
+wide_2020 = "Широкий охват (BT.2020), показан в BT.709"
+wide_p3 = "Широкий охват (P3), показан в BT.709"
 
 # Media bin: context menus for card and group.
 [bin.menu]

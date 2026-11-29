@@ -32,5 +32,5 @@ Source — [`kkt-26.11.20.txt`](kkt-26.11.20.txt) (verbatim, his answers of 20.1
 | A22 | 33 | every chroma key moves to the new model (old projects look different); Analyze over five frames, a clean plate per frame, light wrap later | no: feature, changes `chroma-key-upgrade` (Q38 b) and `pro-keyer` (Q46 a, Q47 a) | executor | 24 |
 | A23 | 34 | Datamosh on a track: the cut at the incoming event, a gap ends the smear, an event's own Datamosh allowed | no: feature, change `track-stream-stage` (Q40–Q42 a) | executor | 24 |
 | A24 | 35 | Mirror: old ones keep flipping, a new one reflects; the rest of the geometry audit later | no: feature, change `geometry-fx-flex` (Q44 a, Q45 a) | executor | 24 |
-| A25 | 36 | HDR: the project's (composition's) setting decides — on, an f16 path that shows HDR right; off, the fast 8-bit path | no: feature, change `hdr-sources-to-sdr` redesigned around a per-project working depth | spec-engine | 23 |
+| A25 | 36 | HDR: the project's (composition's) setting decides — on, an f16 path that shows HDR right; off, the fast 8-bit path | partial: the fast 8-bit path maps HDR (change `hdr-sources-to-sdr` 1–4, t3800–t3811); the f16 path is its section 5 | spec-engine | 23 |
 | A26 | 37 | preview zoomed out: outlines only, the zoom not remembered | no: feature, change `preview-canvas-and-gizmos` (Q53 a, Q54 a) | executor | 24 |

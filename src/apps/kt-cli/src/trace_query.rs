@@ -520,7 +520,15 @@ fn decoders(run: &Run) -> String {
     let mut way: Vec<u64> = run.recs.iter().filter(|r| is(r, Ev::Decoded) && r.aux == 1).map(|r| r.dur).collect();
     // a sound's burst has no size
     let on_cpu = run.recs.iter().filter(|r| is(r, Ev::Decoded) && r.aux == 0 && r.c > 0).count();
-    let opens: Vec<&Rec> = run.recs.iter().filter(|r| is(r, Ev::DecodeOpen)).collect();
+    let (colours, opens): (Vec<&Rec>, Vec<&Rec>) =
+        run.recs.iter().filter(|r| is(r, Ev::DecodeOpen)).partition(|r| r.aux == d::COLOUR);
+    let mut mapped: BTreeMap<(String, String), u64> = BTreeMap::new();
+    for r in colours.iter().filter(|r| run.name_of(r.b as u32) != "SDR") {
+        *mapped.entry((run.name_of(r.id as u32).to_string(), run.name_of(r.b as u32).to_string())).or_default() += 1;
+    }
+    for ((file, said), n) in mapped {
+        let _ = writeln!(o, "colour: {file}: {said}{}", if n > 1 { format!(" ×{n}") } else { String::new() });
+    }
     if way.is_empty() && opens.is_empty() {
         return o;
     }

@@ -182,8 +182,8 @@ fn want(folder: &Folder, f: &CopyFacts, mode: CopyMode, full: bool, decode: (u32
         return Want { plays: Some(Plays::Camera(p)), make: None };
     }
     let size = f.size_at(n);
-    copy::drop_stale(folder, f.id);
-    let have = copy::copies_of(folder, f.id);
+    f.drop_stale_copies(folder);
+    let have = f.copies(folder);
     let best = copy::best_copy(&have, size);
     let held = best.is_some_and(|b| b.0 >= size.0 && b.1 >= size.1);
     let make = (!held && f.heavy(slow)).then_some(size);
@@ -308,7 +308,7 @@ fn swap(
     let source = cfg.maker.original(folder, path).and_then(|o| match &to {
         None => Ok(o),
         Some(Plays::Copy(w, h)) => {
-            let rel = copy::copy_rel(f.id, (*w, *h));
+            let rel = f.copy_rel((*w, *h));
             let s = cfg.maker.copy(&folder.root().join(&rel))?;
             Ok(Box::new(CopySource::new(o, s, Some((folder.clone(), rel)))) as _)
         }
@@ -321,8 +321,8 @@ fn swap(
             }
             // a copy smaller than the one that plays now serves nobody
             if let Some(Plays::Copy(w, h)) = to {
-                for (a, b) in copy::copies_of(folder, f.id).into_iter().filter(|c| c.0 < w && c.1 < h) {
-                    let rel = copy::copy_rel(f.id, (a, b));
+                for (a, b) in f.copies(folder).into_iter().filter(|c| c.0 < w && c.1 < h) {
+                    let rel = f.copy_rel((a, b));
                     if std::fs::remove_file(folder.root().join(&rel)).is_ok() {
                         folder.gone(&rel);
                     }
@@ -333,7 +333,7 @@ fn swap(
         Err(why) => {
             // a copy that does not open: it is made again
             if let Some(Plays::Copy(w, h)) = to {
-                let rel = copy::copy_rel(f.id, (w, h));
+                let rel = f.copy_rel((w, h));
                 let _ = std::fs::remove_file(folder.root().join(&rel));
                 folder.gone(&rel);
             }
@@ -355,7 +355,7 @@ fn make(
     size: (u32, u32),
     stop: &AtomicBool,
 ) {
-    let rel = copy::copy_rel(f.id, size);
+    let rel = f.copy_rel(size);
     let dest = folder.root().join(&rel);
     // about what an all-intra picture takes at the quality asked: the room is asked before the bytes come
     let bytes = size.0 as u64 * size.1 as u64 / 8 * f.frames.max(1);

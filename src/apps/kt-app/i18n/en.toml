@@ -235,6 +235,10 @@ empty = "empty — drop media files on the window"
 group_name = "group name"
 loudness = "{0} LUFS, peak {1} dBTP"
 loudness_pending = "loudness not measured yet"
+hdr_pq = "HDR (PQ), shown in SDR"
+hdr_hlg = "HDR (HLG), shown in SDR"
+wide_2020 = "Wide colour (BT.2020), shown in BT.709"
+wide_p3 = "Wide colour (P3), shown in BT.709"
 
 # Media bin: context menus for card and group.
 [bin.menu]

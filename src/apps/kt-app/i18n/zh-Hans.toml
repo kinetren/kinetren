@@ -235,6 +235,10 @@ empty = "空 — 把媒体文件拖到窗口上"
 group_name = "分组名称"
 loudness = "{0} LUFS，峰值 {1} dBTP"
 loudness_pending = "尚未测量响度"
+hdr_pq = "HDR（PQ），以 SDR 显示"
+hdr_hlg = "HDR（HLG），以 SDR 显示"
+wide_2020 = "广色域（BT.2020），以 BT.709 显示"
+wide_p3 = "广色域（P3），以 BT.709 显示"
 
 # Media bin: context menus for card and group.
 [bin.menu]

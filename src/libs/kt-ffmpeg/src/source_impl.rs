@@ -7,7 +7,7 @@
 // seek, so frame threads are safe), the source's own colour matrix and range into RGBA
 // (source-colour-matrix), and the platform's decode device where one is asked (hw-segment-decode).
 
-use crate::colour::{ColourTags, SourceColour};
+use crate::colour::{self, ColourTags, Kind, PeakFrom, SourceColour};
 use crate::{FfError, Probe, RgbaFrame};
 use kt_time::{AUDIO_CHANNELS, AUDIO_SAMPLE_RATE, TICK_HZ, Tick};
 use std::collections::VecDeque;
@@ -34,6 +34,7 @@ fn stream_colour_tags(par: &ffi::AVCodecParameters) -> ColourTags {
         matrix: par.color_space as u32,
         range: par.color_range as u32,
         primaries: par.color_primaries as u32,
+        transfer: par.color_trc as u32,
     }
 }
 
@@ -50,32 +51,115 @@ fn is_jpeg_format(format: c_int) -> bool {
     .any(|f| *f as c_int == format)
 }
 
-/// A pixel format whose pictures a YUV matrix applies to: three or more components, neither RGB
-/// nor a palette (grey, RGB and PAL8 pictures keep swscale's own conversion).
-fn is_yuv_format(api: &Api, format: c_int) -> bool {
-    let d = unsafe { (api.av_pix_fmt_desc_get)(format as ffi::AVPixelFormat) };
-    if d.is_null() {
-        return false;
-    }
-    let d = unsafe { &*d };
-    let other = (ffi::AV_PIX_FMT_FLAG_RGB | ffi::AV_PIX_FMT_FLAG_PAL) as u64;
-    d.nb_components >= 3 && d.flags & other == 0
-}
-
-/// The matrix and range a picture converts with, or `None` when it is swscale's own default
-/// (then the context is left untouched and the former bytes stay — invariant 11).
-fn conversion_colour(api: &Api, f: &ffi::AVFrame, stream: ColourTags) -> Option<SourceColour> {
-    if !is_yuv_format(api, f.format) {
+/// What a pixel format's samples are: YUV is three or more components, neither RGB nor a palette; grey and
+/// PAL8 pictures are neither and keep swscale's own conversion.
+fn kind_of(api: &Api, format: c_int) -> Option<Kind> {
+    let d = unsafe { (api.av_pix_fmt_desc_get)(format as ffi::AVPixelFormat).as_ref() }?;
+    let is = |flag| d.flags & flag as u64 != 0;
+    if d.nb_components < 3 || is(ffi::AV_PIX_FMT_FLAG_PAL) {
         return None;
     }
-    let jpeg = is_jpeg_format(f.format);
+    Some(if is(ffi::AV_PIX_FMT_FLAG_RGB) { Kind::Rgb } else { Kind::Yuv })
+}
+
+/// A format's alpha and the bits of a sample.
+fn alpha_and_depth(api: &Api, format: c_int) -> (bool, u32) {
+    match unsafe { (api.av_pix_fmt_desc_get)(format as ffi::AVPixelFormat).as_ref() } {
+        Some(d) => (d.flags & ffi::AV_PIX_FMT_FLAG_ALPHA as u64 != 0, d.comp[0].depth.max(1) as u32),
+        None => (false, 8),
+    }
+}
+
+/// A picture's colour tags, what it lacks taken from the stream.
+fn picture_tags(f: &ffi::AVFrame, stream: ColourTags) -> ColourTags {
     let own = ColourTags {
         matrix: f.colorspace as u32,
         range: f.color_range as u32,
         primaries: f.color_primaries as u32,
+        transfer: f.color_trc as u32,
     };
-    let c = own.or(stream).resolve(f.width.max(0) as u32, f.height.max(0) as u32, jpeg);
-    ((c.matrix, c.full_range) != SourceColour::swscale_default(jpeg)).then_some(c)
+    own.or(stream)
+}
+
+/// The matrix and range a YUV picture has.
+fn picture_colour(f: &ffi::AVFrame, tags: ColourTags) -> SourceColour {
+    tags.resolve(f.width.max(0) as u32, f.height.max(0) as u32, is_jpeg_format(f.format))
+}
+
+/// The matrix and range a picture converts with, or `None` when it is swscale's own default
+/// (then the context is left untouched and the former bytes stay — invariant 11).
+fn conversion_colour(api: &Api, f: &ffi::AVFrame, tags: ColourTags) -> Option<SourceColour> {
+    if kind_of(api, f.format) != Some(Kind::Yuv) {
+        return None;
+    }
+    let c = picture_colour(f, tags);
+    ((c.matrix, c.full_range) != SourceColour::swscale_default(is_jpeg_format(f.format))).then_some(c)
+}
+
+/// The peak a picture states, cd/m² (hdr-sources-to-sdr D2): its MaxCLL, else its mastering display's.
+fn stated_peak(api: &Api, f: *const ffi::AVFrame) -> Option<(u32, PeakFrom)> {
+    let side = |kind| unsafe {
+        (api.av_frame_get_side_data)(f, kind).as_ref().filter(|s| !s.data.is_null()).map_or(core::ptr::null(), |s| s.data as *const c_void)
+    };
+    peak_of(side(ffi::AV_FRAME_DATA_CONTENT_LIGHT_LEVEL), side(ffi::AV_FRAME_DATA_MASTERING_DISPLAY_METADATA))
+}
+
+/// The same of a stream's container.
+fn stream_peak(st: &ffi::AVStream) -> Option<(u32, PeakFrom)> {
+    let side = |kind| {
+        stream_side_data(st)
+            .iter()
+            .find(|d| d.type_ == kind && !d.data.is_null())
+            .map_or(core::ptr::null(), |d| d.data as *const c_void)
+    };
+    peak_of(side(ffi::AV_PKT_DATA_CONTENT_LIGHT_LEVEL), side(ffi::AV_PKT_DATA_MASTERING_DISPLAY_METADATA))
+}
+
+fn peak_of(light: *const c_void, display: *const c_void) -> Option<(u32, PeakFrom)> {
+    let cll = unsafe { (light as *const ffi::AVContentLightMetadata).as_ref() }.map_or(0, |l| l.MaxCLL);
+    if cll > 0 {
+        return Some((colour::clamp_peak(cll), PeakFrom::MaxCll));
+    }
+    let m = unsafe { (display as *const ffi::AVMasteringDisplayMetadata).as_ref() }?;
+    let l = m.max_luminance;
+    if m.has_luminance == 0 || l.num <= 0 || l.den <= 0 {
+        return None;
+    }
+    let nits = (l.num as i64 * 2 + l.den as i64) / (l.den as i64 * 2);
+    Some((colour::clamp_peak(nits.min(u32::MAX as i64) as u32), PeakFrom::Mastering))
+}
+
+/// The first picture of a stream, from its first key packet alone.
+fn first_picture(api: &Api, fmt: *mut ffi::AVFormatContext, stream: c_int) -> Option<*mut ffi::AVFrame> {
+    let codec = unsafe { (*(**(*fmt).streams.add(stream as usize)).codecpar).codec_id };
+    let mut dec = VideoPath::open_decoder(api, fmt, stream, codec, "1", None).ok()?;
+    let pkt = unsafe { (api.av_packet_alloc)() };
+    let mut frame = unsafe { (api.av_frame_alloc)() };
+    let got = unsafe {
+        let mut got = false;
+        while (api.av_read_frame)(fmt, pkt) >= 0 {
+            let ours = (*pkt).stream_index == stream
+                && (*pkt).flags & ffi::AV_PKT_FLAG_KEY as c_int != 0
+                && (*pkt).flags & ffi::AV_PKT_FLAG_DISCARD as c_int == 0;
+            if ours {
+                let sent = (api.avcodec_send_packet)(dec, pkt) >= 0;
+                (api.avcodec_send_packet)(dec, core::ptr::null());
+                got = sent && (api.avcodec_receive_frame)(dec, frame) >= 0;
+                (api.av_packet_unref)(pkt);
+                break;
+            }
+            (api.av_packet_unref)(pkt);
+        }
+        got
+    };
+    unsafe {
+        (api.av_packet_free)(&mut (pkt as *mut _));
+        (api.avcodec_free_context)(&mut dec);
+        if !got {
+            (api.av_frame_free)(&mut frame);
+        }
+    }
+    got.then_some(frame)
 }
 
 /// Checks that `wanted` (the index from the scan context) exists and has the
@@ -514,7 +598,7 @@ fn prove(api: &Api, path: &str, stream: c_int, codec: ffi::AVCodecID, h: &HwDeco
         let laid = Own(api, from_device(api, &on, dev.1)?);
         match differing(laid.1, sw.1, layout) {
             Some(0) => Ok(proof),
-            Some(n) => Err(format!("the device's samples differ from the standard's (first keyframe, {n} bytes)")),
+            Some(n) => Err(format!("{} (first keyframe, {n} bytes)", crate::DIFFER)),
             None => Err("the device's picture is of another size".into()),
         }
     })();
@@ -553,14 +637,20 @@ struct Rgba {
     sws_key: SwsKey,
     /// The stream's colour tags: a picture without its own takes these (source-colour-matrix).
     stream_colour: ColourTags,
+    /// A PQ stream's peak (hdr-sources-to-sdr D2): never a picture's own, or a frame would depend on where
+    /// reading began.
+    peak: u32,
+    /// The 16-bit picture on its way to the map (D3): held while a span is read, 50 MB of a 4K one.
+    deep: Vec<u16>,
+    map: Option<(colour::Path, std::sync::Arc<crate::hdr::Map>)>,
     /// Contexts of the other sizes a multi-size span converts to (export-throughput D7): the
     /// same picture to two sizes must not rebuild a context per picture.
     sws_spare: Vec<(SwsKey, *mut ffi::SwsContext)>,
 }
 
-/// A conversion context's key: destination and source size, source format, and the matrix and
-/// range set on it (`-1` = swscale's default).
-type SwsKey = (c_int, c_int, c_int, c_int, c_int, c_int, c_int);
+/// A conversion context's key: destination and source size, source format, the matrix and range set on it
+/// (`-1` = swscale's default), and the format it converts to.
+type SwsKey = (c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int);
 
 // SAFETY: a context is used by one thread at a time, as a decoder is
 unsafe impl Send for Rgba {}
@@ -651,6 +741,7 @@ impl Source {
         }
 
         let index_prebuilt = prebuilt.is_some();
+        let known_peak = prebuilt.as_ref().and_then(|p| p.hdr_peak);
         let index = match prebuilt {
             Some(p) => {
                 // The index from the DB is already sorted on persist; sorting is
@@ -737,14 +828,20 @@ impl Source {
         } else {
             (None, 0, 0, (1, 1))
         };
-        let (colour_tags, colour) = if video_idx >= 0 {
+        let (colour_tags, colour, kind) = if video_idx >= 0 {
             let st = unsafe { &**sc.streams.add(video_idx as usize) };
             let par = unsafe { &*st.codecpar };
             let tags = stream_colour_tags(par);
-            (tags, tags.resolve(src_w, src_h, is_jpeg_format(par.format)))
+            (tags, tags.resolve(src_w, src_h, is_jpeg_format(par.format)), kind_of(api, par.format))
         } else {
             let tags = ColourTags::default();
-            (tags, tags.resolve(0, 0, false))
+            (tags, tags.resolve(0, 0, false), None)
+        };
+        let pq = matches!(colour_tags.path(kind, colour::PEAK_DEFAULT), colour::Path::Pq { .. });
+        let peak = match known_peak {
+            _ if !pq => None,
+            Some(p) => Some(p),
+            None => Some(crate::peak_once(path, || VideoPath::first_peak(api, &cpath, video_idx))),
         };
         let probe = Probe {
             duration,
@@ -758,6 +855,8 @@ impl Source {
             has_alpha,
             colour_tags,
             colour,
+            path: colour_tags.path(kind, peak.map_or(colour::PEAK_DEFAULT, |p| p.0)),
+            peak,
         };
         unsafe { (api.avformat_close_input)(&mut scan) };
 
@@ -771,7 +870,9 @@ impl Source {
             None
         };
         let video = if video_idx >= 0 {
-            Some(VideoPath::open(api, &cpath, video_idx, still)?)
+            let mut v = VideoPath::open(api, &cpath, video_idx, still)?;
+            v.rgba.peak = peak.map_or(colour::PEAK_DEFAULT, |p| p.0);
+            Some(v)
         } else {
             None
         };
@@ -924,6 +1025,20 @@ impl Source {
     /// decode sizes (the showcase's sharp layer and its blurred backdrop) was decoded twice per
     /// chunk, the second time after a backward seek that recreates the decoder.
     pub fn read_video_span_sizes(
+        &mut self,
+        keys: &[(Tick, u32, u32)],
+        emit: &mut dyn FnMut(Tick, (u32, u32), RgbaFrame),
+    ) -> Result<(), FfError> {
+        let r = self.span_sizes(keys, emit);
+        // the 16-bit pictures of a mapped source are for the span's length
+        if let Some(v) = &mut self.video {
+            v.rgba.deep = Vec::new();
+            v.span_rgba.iter_mut().for_each(|r| r.deep = Vec::new());
+        }
+        r
+    }
+
+    fn span_sizes(
         &mut self,
         keys: &[(Tick, u32, u32)],
         emit: &mut dyn FnMut(Tick, (u32, u32), RgbaFrame),
@@ -1115,14 +1230,7 @@ impl Drop for Source {
             }
         }
         if let Some(v) = &mut self.video {
-            unsafe {
-                v.rgba.free(api);
-                for r in &mut v.span_rgba {
-                    r.free(api);
-                }
-                (api.avcodec_free_context)(&mut v.dec);
-                (api.avformat_close_input)(&mut v.fmt);
-            }
+            v.free(api);
         }
     }
 }
@@ -1363,7 +1471,7 @@ impl VideoPath {
             pending: core::ptr::null_mut(),
             pending_pts: i64::MIN,
             still,
-            rgba: Rgba::new(stream_colour),
+            rgba: Rgba::new(stream_colour, colour::PEAK_DEFAULT),
             span_rgba: Vec::new(),
             rgba_threads: crate::rgba_threads(),
             eof: false,
@@ -1375,6 +1483,42 @@ impl VideoPath {
             file_key: 0,
             from_device: (0, 0),
         })
+    }
+
+    /// The peak of a PQ stream, from its first picture, else its container's word (hdr-sources-to-sdr D2). A decoder
+    /// of its own on one thread, flushed after one key packet (frame threads would want as many packets as they
+    /// are): the reading one starts where it always did.
+    fn first_peak(api: &Api, path: &CString, stream_index: c_int) -> Option<(u32, PeakFrom)> {
+        let mut fmt: *mut ffi::AVFormatContext = core::ptr::null_mut();
+        let opened = unsafe { (api.avformat_open_input)(&mut fmt, path.as_ptr(), core::ptr::null(), core::ptr::null_mut()) };
+        if opened < 0 {
+            return None;
+        }
+        unsafe { (api.avformat_find_stream_info)(fmt, core::ptr::null_mut()) };
+        let mut said = None;
+        let mut read = false;
+        if let Ok(stream) = resolve_stream_index(api, fmt, stream_index, ffi::AVMEDIA_TYPE_VIDEO, "video") {
+            said = first_picture(api, fmt, stream).and_then(|mut f| {
+                read = true;
+                let p = stated_peak(api, f);
+                unsafe { (api.av_frame_free)(&mut f) };
+                p
+            });
+            said = said.or_else(|| stream_peak(unsafe { &**(*fmt).streams.add(stream as usize) }));
+        }
+        unsafe { (api.avformat_close_input)(&mut fmt) };
+        said.or(read.then_some((colour::PEAK_DEFAULT, PeakFrom::Default)))
+    }
+
+    fn free(&mut self, api: &Api) {
+        unsafe {
+            self.rgba.free(api);
+            for r in &mut self.span_rgba {
+                r.free(api);
+            }
+            (api.avcodec_free_context)(&mut self.dec);
+            (api.avformat_close_input)(&mut self.fmt);
+        }
     }
 
     fn open_decoder(
@@ -1887,7 +2031,7 @@ impl VideoPath {
             size: (u32, u32),
         }
         while self.span_rgba.len() < threads {
-            self.span_rgba.push(Rgba::new(self.rgba.stream_colour));
+            self.span_rgba.push(Rgba::new(self.rgba.stream_colour, self.rgba.peak));
         }
         let mut converters = std::mem::take(&mut self.span_rgba);
         let (start_time, time_base) = (self.start_time, self.time_base);
@@ -1968,8 +2112,16 @@ impl VideoPath {
 }
 
 impl Rgba {
-    fn new(stream_colour: ColourTags) -> Rgba {
-        Rgba { sws: core::ptr::null_mut(), sws_key: (0, 0, 0, 0, 0, 0, 0), stream_colour, sws_spare: Vec::new() }
+    fn new(stream_colour: ColourTags, peak: u32) -> Rgba {
+        Rgba {
+            sws: core::ptr::null_mut(),
+            sws_key: (0, 0, 0, 0, 0, 0, 0, 0),
+            stream_colour,
+            peak,
+            deep: Vec::new(),
+            map: None,
+            sws_spare: Vec::new(),
+        }
     }
 
     fn free(&mut self, api: &Api) {
@@ -1999,9 +2151,18 @@ impl Rgba {
         );
         // the source's matrix and range (source-colour-matrix): part of the context's key, so a
         // file whose pictures change their tags never converts with another picture's
-        let colour = conversion_colour(api, f, self.stream_colour);
+        let tags = picture_tags(f, self.stream_colour);
+        let kind = kind_of(api, f.format);
+        let path = tags.path(kind, self.peak);
+        // a mapped picture is only scaled here, to 16 bits: its matrix is the map's (hdr-sources-to-sdr D3)
+        let (colour, target) = match (path, kind) {
+            (colour::Path::Sdr, _) => (conversion_colour(api, f, tags), ffi::AV_PIX_FMT_RGBA),
+            (_, Some(Kind::Rgb)) => (None, ffi::AV_PIX_FMT_RGBA64LE),
+            _ if alpha_and_depth(api, f.format).0 => (None, ffi::AV_PIX_FMT_YUVA444P16LE),
+            _ => (None, ffi::AV_PIX_FMT_YUV444P16LE),
+        };
         let (cs, full) = colour.map_or((-1, -1), |c| (c.matrix.sws_cs(), c.full_range as c_int));
-        let key = (dst_w, dst_h, f.width, f.height, f.format, cs, full);
+        let key = (dst_w, dst_h, f.width, f.height, f.format, cs, full, target as c_int);
         if !self.sws.is_null() && self.sws_key != key {
             // keep the current context for its size; take this size's if it is kept
             let found = self.sws_spare.iter().position(|(k, _)| *k == key);
@@ -2026,7 +2187,7 @@ impl Rgba {
                     f.format as ffi::AVPixelFormat,
                     dst_w,
                     dst_h,
-                    ffi::AV_PIX_FMT_RGBA,
+                    target,
                     ffi::SWS_FAST_BILINEAR as c_int,
                     core::ptr::null_mut(),
                     core::ptr::null_mut(),
@@ -2035,6 +2196,13 @@ impl Rgba {
             };
             if self.sws.is_null() {
                 return Err(FfError::Av("sws_getContext failed".into()));
+            }
+            // the samples as they are, in either range: a `yuvj*` picture would be squeezed to the limited one
+            if path != colour::Path::Sdr && kind == Some(Kind::Yuv) {
+                unsafe {
+                    let same = (api.sws_getCoefficients)(crate::colour::SourceMatrix::Bt601.sws_cs());
+                    (api.sws_setColorspaceDetails)(self.sws, same, 0, same, 0, 0, 1 << 16, 1 << 16);
+                }
             }
             if colour.is_some() {
                 unsafe {
@@ -2048,15 +2216,41 @@ impl Rgba {
             self.sws_key = key;
         }
         let mark = std::time::Instant::now();
-        let rgba = sws_to_rgba(
-            api,
-            self.sws,
-            f.data.as_ptr() as *const *const u8,
-            f.linesize.as_ptr(),
-            f.height,
-            dst_w as usize,
-            dst_h as usize,
-        )?;
+        let rgba = if path == colour::Path::Sdr {
+            sws_to_rgba(
+                api,
+                self.sws,
+                f.data.as_ptr() as *const *const u8,
+                f.linesize.as_ptr(),
+                f.height,
+                dst_w as usize,
+                dst_h as usize,
+            )?
+        } else {
+            let (alpha, depth) = alpha_and_depth(api, f.format);
+            let planes = match (kind, alpha) {
+                (Some(Kind::Rgb), _) => 1,
+                (_, true) => 4,
+                _ => 3,
+            };
+            let from = match kind {
+                Some(Kind::Rgb) => crate::hdr::From::Rgb,
+                _ => {
+                    let c = picture_colour(f, tags.of_path(path));
+                    crate::hdr::From::Yuv(crate::hdr::Yuv::of(c.matrix, c.full_range, depth))
+                }
+            };
+            sws_to_deep(api, self.sws, f, planes, dst_w as usize, dst_h as usize, &mut self.deep)?;
+            let map = match &self.map {
+                Some((p, m)) if *p == path => m.clone(),
+                _ => {
+                    let m = crate::hdr::Map::of(path);
+                    self.map = Some((path, m.clone()));
+                    m
+                }
+            };
+            map.picture(from, depth, &self.deep, planes, dst_w as usize, dst_h as usize)
+        };
         {
             use core::sync::atomic::Ordering::Relaxed;
             crate::iostats::RGBA_NS.fetch_add(mark.elapsed().as_nanos() as u64, Relaxed);
@@ -2113,13 +2307,53 @@ fn sws_to_rgba(
     Ok(rgba)
 }
 
+/// A picture scaled to 16 bits a channel into `deep` (hdr-sources-to-sdr D3): `planes` planes of `hdr::plane`
+/// samples, or one of four interleaved.
+fn sws_to_deep(
+    api: &Api,
+    sws: *mut ffi::SwsContext,
+    f: &ffi::AVFrame,
+    planes: usize,
+    dst_w: usize,
+    dst_h: usize,
+    deep: &mut Vec<u16>,
+) -> Result<(), FfError> {
+    let (line, n) = (crate::hdr::line(planes, dst_w), crate::hdr::plane(planes, dst_w, dst_h));
+    deep.resize(n * planes, 0);
+    let mut data = [core::ptr::null_mut::<u8>(); 4];
+    let mut lines: [c_int; 4] = [0; 4];
+    for p in 0..planes {
+        data[p] = deep[p * n..].as_mut_ptr() as *mut u8;
+        lines[p] = (line * 2) as c_int;
+    }
+    let r = unsafe {
+        (api.sws_scale)(
+            sws,
+            f.data.as_ptr() as *const *const u8,
+            f.linesize.as_ptr(),
+            0,
+            f.height,
+            data.as_ptr(),
+            lines.as_ptr(),
+        )
+    };
+    if r < 0 {
+        return Err(averr(api, "sws_scale", r));
+    }
+    Ok(())
+}
+
 /// How many bytes past the frame the decode's RGBA conversion writes for a `src` YUV420P picture
 /// converted to `dst` (the guard of `RGBA_TAIL_PAD`, t1450): the spare tail is filled with a
-/// marker and the last changed byte is found.
-pub fn rgba_conversion_overrun(api: &'static Api, src: (u32, u32), dst: (u32, u32)) -> Result<usize, FfError> {
+/// marker and the last changed byte is found. `deep` — past a plane of the 16-bit conversion of a 10-bit one.
+pub fn rgba_conversion_overrun(api: &'static Api, src: (u32, u32), dst: (u32, u32), deep: bool) -> Result<usize, FfError> {
+    let (from, to) = match deep {
+        true => (ffi::AV_PIX_FMT_YUV420P10LE, ffi::AV_PIX_FMT_YUV444P16LE),
+        false => (ffi::AV_PIX_FMT_YUV420P, ffi::AV_PIX_FMT_RGBA),
+    };
     unsafe {
         let mut f = (api.av_frame_alloc)();
-        (*f).format = ffi::AV_PIX_FMT_YUV420P as c_int;
+        (*f).format = from as c_int;
         (*f).width = src.0 as c_int;
         (*f).height = src.1 as c_int;
         if (api.av_frame_get_buffer)(f, 0) < 0 {
@@ -2128,15 +2362,17 @@ pub fn rgba_conversion_overrun(api: &'static Api, src: (u32, u32), dst: (u32, u3
         }
         for (plane, h) in [(0usize, src.1), (1, src.1.div_ceil(2)), (2, src.1.div_ceil(2))] {
             let ls = (*f).linesize[plane] as usize;
-            core::ptr::write_bytes((*f).data[plane], 0x5A + plane as u8 * 0x20, ls * h as usize);
+            // (of 10 bits, not of all 16)
+            let v = if deep { 1 + plane as u8 } else { 0x5A + plane as u8 * 0x20 };
+            core::ptr::write_bytes((*f).data[plane], v, ls * h as usize);
         }
         let sws = (api.sws_getContext)(
             src.0 as c_int,
             src.1 as c_int,
-            ffi::AV_PIX_FMT_YUV420P,
+            from,
             dst.0 as c_int,
             dst.1 as c_int,
-            ffi::AV_PIX_FMT_RGBA,
+            to,
             ffi::SWS_FAST_BILINEAR as c_int,
             core::ptr::null_mut(),
             core::ptr::null_mut(),
@@ -2146,12 +2382,20 @@ pub fn rgba_conversion_overrun(api: &'static Api, src: (u32, u32), dst: (u32, u3
             (api.av_frame_free)(&mut f);
             return Err(FfError::Av("sws_getContext failed".into()));
         }
-        // the same conversion (`sws_to_rgba`'s line) with a marked tail: a write past the frame changes the marker
-        let row = (dst.0 as usize).next_multiple_of(crate::RGBA_BLOCK) * 4;
+        // the same conversion (`sws_to_rgba`'s line, `sws_to_deep`'s planes) with marked tails: a write past a plane
+        // changes its marker
+        let (planes, row) = match deep {
+            true => (3, crate::hdr::line(3, dst.0 as usize) * 2),
+            false => (1, (dst.0 as usize).next_multiple_of(crate::RGBA_BLOCK) * 4),
+        };
         let n = row * dst.1 as usize;
-        let mut buf = vec![0xA5u8; n + 4096];
-        let dst_data: [*mut u8; 4] = [buf.as_mut_ptr(), core::ptr::null_mut(), core::ptr::null_mut(), core::ptr::null_mut()];
-        let dst_linesize: [c_int; 4] = [row as c_int, 0, 0, 0];
+        let mut buf = vec![0xA5u8; (n + 4096) * planes];
+        let mut dst_data = [core::ptr::null_mut::<u8>(); 4];
+        let mut dst_linesize: [c_int; 4] = [0; 4];
+        for p in 0..planes {
+            dst_data[p] = buf[p * (n + 4096)..].as_mut_ptr();
+            dst_linesize[p] = row as c_int;
+        }
         let r = (api.sws_scale)(
             sws,
             (*f).data.as_ptr() as *const *const u8,
@@ -2166,6 +2410,7 @@ pub fn rgba_conversion_overrun(api: &'static Api, src: (u32, u32), dst: (u32, u3
         if r < 0 {
             return Err(averr(api, "sws_scale", r));
         }
-        Ok(buf[n..].iter().rposition(|b| *b != 0xA5).map_or(0, |i| i + 1))
+        let past = |p: &[u8]| p[n..].iter().rposition(|b| *b != 0xA5).map_or(0, |i| i + 1);
+        Ok(buf.chunks(n + 4096).map(past).max().unwrap_or(0))
     }
 }
