@@ -5547,26 +5547,25 @@ impl KtApp {
         }
 
         // ---- vertical scrollbar (item 12 round 6) ----
+        // Painted as the media bin's and every egui scroll area's are (kkt-26.11.29 F12): the style's width,
+        // thin at rest, its colours and opacities (`widgets::paint_scrollbar`).
         if vl.scroll_max > 0.0 {
-            let track = egui::Rect::from_min_max(
-                egui::pos2(rect.right() - 7.0, rect.top() + RULER_H + 2.0),
-                egui::pos2(rect.right() - 1.0, rect.bottom() - 2.0),
+            let scroll = ui.spacing().scroll;
+            let bar = egui::Rect::from_min_max(
+                egui::pos2(rect.right() - scroll.bar_outer_margin - scroll.bar_width, rect.top() + RULER_H + 2.0),
+                egui::pos2(rect.right() - scroll.bar_outer_margin, rect.bottom() - 2.0),
             );
-            let usable = track.height();
-            let frac_vis = (usable / vl.content_h).clamp(0.05, 1.0);
-            let knob_h = (usable * frac_vis).max(24.0);
+            let usable = bar.height();
+            let frac_vis = (usable / vl.content_h).clamp(0.0, 1.0);
+            let knob_h = (usable * frac_vis).max(scroll.handle_min_length).min(usable);
             let frac_pos = (self.tl_scroll / vl.scroll_max).clamp(0.0, 1.0);
-            let knob_y = track.top() + frac_pos * (usable - knob_h);
-            let knob = egui::Rect::from_min_size(
-                egui::pos2(track.left(), knob_y),
-                egui::vec2(track.width(), knob_h),
-            );
+            let knob_y = bar.top() + frac_pos * (usable - knob_h);
             // The grab is wider than the drawing and runs to the very edge: flush with the
             // window this strip is the East resize zone, and the record below takes it back
             // (TIMELINE 2: "either the window resize or the jump zone triggers").
             let grab = egui::Rect::from_min_max(
-                egui::pos2(rect.right() - VSCROLL_GRAB_W, track.top()),
-                egui::pos2(rect.right(), track.bottom()),
+                egui::pos2(rect.right() - VSCROLL_GRAB_W, bar.top()),
+                egui::pos2(rect.right(), bar.bottom()),
             );
             self.no_resize_rects.push(grab);
             crate::widgets::field_probe::note("tl.vscroll", grab);
@@ -5577,29 +5576,28 @@ impl KtApp {
             if resp.dragged()
                 && let Some(p) = resp.interact_pointer_pos()
             {
-                let f = ((p.y - track.top() - knob_h / 2.0) / (usable - knob_h).max(1.0))
-                    .clamp(0.0, 1.0);
+                let f = ((p.y - bar.top() - knob_h / 2.0) / (usable - knob_h).max(1.0)).clamp(0.0, 1.0);
                 self.tl_scroll = f * vl.scroll_max;
             }
             // a click beside the handle pages by what is visible, like any scrollbar
             if resp.clicked()
                 && let Some(p) = resp.interact_pointer_pos()
-                && !(knob.top()..=knob.bottom()).contains(&p.y)
+                && !(knob_y..=knob_y + knob_h).contains(&p.y)
             {
                 let page = (rect.height() - RULER_H - 6.0).max(1.0);
-                let dir = if p.y < knob.top() { -1.0 } else { 1.0 };
+                let dir = if p.y < knob_y { -1.0 } else { 1.0 };
                 self.tl_scroll = (self.tl_scroll + dir * page).clamp(0.0, vl.scroll_max);
             }
-            painter.rect_filled(track, 3.0, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 90));
-            painter.rect_filled(
-                knob,
-                3.0,
-                if resp.hovered() || resp.dragged() {
-                    egui::Color32::from_gray(120)
-                } else {
-                    egui::Color32::from_gray(80)
-                },
+            let near = ui.input(|i| i.pointer.latest_pos()).is_some_and(|p| rect.contains(p));
+            let knob = crate::widgets::paint_scrollbar(
+                ui,
+                ui.id().with("tl-vscroll-look"),
+                bar,
+                egui::Rangef::new(knob_y, knob_y + knob_h),
+                &resp,
+                near,
             );
+            crate::widgets::field_probe::note("tl.vscroll.handle", knob);
         }
 
         // ---- bare overlaps (R.51, item 399): the zone is marked with hatching ----

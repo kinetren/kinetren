@@ -23055,3 +23055,45 @@ fn t3279_the_toolbars_more_menu_opens_over_the_row_and_fits() {
     let at = order.iter().position(|l| *l == over).expect("the menu's layer");
     assert!(at > hint, "the status line's hint is painted over the menu");
 }
+
+/// t3280 (kkt-26.11.29 F12; capability `ui-timeline`): the timeline's vertical scrollbar looks like the media bin's.
+/// The owner: "у таймлайна вертикальный скролл не выглядит так же как скролл у медиа бина... это что-то
+/// кастомное??" — it was: a 6-point gray bar with its own colours. Now it is painted from egui's scroll style as
+/// every `ScrollArea` is: thin at rest, the full bar under the pointer, the style's colour and rounding.
+#[test]
+fn t3280_the_timeline_scrollbar_is_the_styles() {
+    let mut h = r72_many_rows();
+    h.state_mut().meters_w = 0.0;
+    h.step();
+    r72_view(&mut h, 30.0);
+    let style = h.ctx.global_style();
+    let s = style.spacing.scroll;
+    assert!(s.floating, "scene: the program's scroll style floats (a thin bar at rest)");
+    let handle = |_: &Harness<'_, KtApp>| crate::widgets::field_probe::rect_of("tl.vscroll.handle").expect("the bar is drawn");
+    let painted = |h: &Harness<'_, KtApp>, r: egui::Rect| {
+        h.output().shapes.iter().find_map(|c| match &c.shape {
+            egui::Shape::Rect(s) if (s.rect.min - r.min).length() < 0.5 && (s.rect.max - r.max).length() < 0.5 => Some(s.clone()),
+            _ => None,
+        })
+    };
+    // at rest, the pointer away from the timeline: the dormant width and the dormant colour
+    h.hover_at(egui::pos2(10.0, 10.0));
+    for _ in 0..20 {
+        h.step();
+    }
+    let rest = handle(&h);
+    assert!((rest.width() - s.floating_width).abs() < 0.5, "at rest the bar is {} wide, the style's is {}", rest.width(), s.floating_width);
+    let shape = painted(&h, rest).expect("the handle is painted as one rectangle");
+    let w = &style.visuals.widgets.inactive;
+    let want = if s.foreground_color { w.fg_stroke.color } else { w.bg_fill }.gamma_multiply(s.dormant_handle_opacity);
+    assert_eq!(shape.fill, want, "the handle's colour is not the style's");
+    assert_eq!(shape.corner_radius, w.corner_radius, "the handle's rounding is not the style's");
+    // under the pointer: the full bar
+    let at = egui::pos2(rest.center().x, rest.center().y);
+    h.hover_at(at);
+    for _ in 0..20 {
+        h.step();
+    }
+    let hot = handle(&h);
+    assert!((hot.width() - s.bar_width).abs() < 0.5, "under the pointer the bar is {} wide, the style's is {}", hot.width(), s.bar_width);
+}

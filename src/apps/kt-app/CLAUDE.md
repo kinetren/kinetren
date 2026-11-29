@@ -145,6 +145,8 @@ UI invariants earned through the rounds 4–5 (details and test numbers — item
 
 ## Timeline geometry
 
+- **A bar the program scrolls itself is painted by `widgets::paint_scrollbar`** (kkt-26.11.29 F12): from egui's scroll
+  style, as a `ScrollArea`'s is. A new self-scrolled area does not paint a bar of its own.
 - Mapping of positions outside draw_timeline — only through `TlGeom` (the frame cache, display rows from `Project::rows()`); do not create formulas "offset(kind)+lane" outside TlGeom (t47/t50).
 - **Rows of DIFFERENT height (R.35 item 1)**: the service rows (morph/camera) are three times lower than the clip lanes, the floor — `THIN_ROW_MIN` (a row of 5 px cannot be hit with the mouse). The rule is one — `row_height`; the tops of rows are prefix sums `row_offsets`, and they lie INSIDE `TlGeom` (a private field, filled by `new`) — they cannot diverge from `rows`.
 - **Not a single division by the row height.** "How many rows were passed" — `row_at_y_unbounded`, "where is the row" — `row_top`/`row_center_y`, "the fraction within the clip lanes" — `lane_y(kind, lane, frac)`, the zoom anchor — `anchor_at`. The formula `(rel / lane_h).floor()` is wrong for any mixed heights, and this is exactly how the clip drag computed the row.
