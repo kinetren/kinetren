@@ -18,7 +18,9 @@ goes here, with its date, in the same turn.
   defect or a choice the orchestrator can decide is decided, not handed to him.
 - **The orchestrator merges** ("сам вливай и управляй ими", 2026-11-01). The executor branch goes
   into the orchestrator's own branch first (conflicts resolved there; the full workspace tests on
-  the merged tree when both sides carry code; load-sensitive reds rerun alone), then `master`
+  the merged tree when both sides carry code; a red's evidence is kept first — `src/scripts/red.sh`
+  copies nextest's junit to `target/reds/` and prints each failed test's last assertion, finish.sh does it
+  itself — and a load-sensitive red is then rerun alone, its kept message read for the cause), then `master`
   takes it by a merge commit, `git merge --no-ff -m "<stage>: <changes merged>" orch-26-11-01`,
   never a fast-forward (2026-11-09: "все правки в master идут строго через merge, чтобы в master на
   правки было по одному коммиту, а всякие промежуточные были в петле сбоку и не мешали в

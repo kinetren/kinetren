@@ -140,6 +140,8 @@ if stage_log "workshop tests" "${WS_CMD[@]}"; then
     echo "workshop tests: ok"
 else
     cp "$STAGE_LOG" target/finish-workspace-fail.log 2>/dev/null || true
+    # each red's message kept beyond the next run, and its last assertion here (rest-is-said D5)
+    ./scripts/red.sh || true
     echo "WORKSHOP TESTS FAILED (full log: target/finish-workspace-fail.log)" >&2
     WS_FAILED=1
 fi

@@ -1543,3 +1543,30 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
     assert!(threads.len() > 20, "scene guard: {} named threads found", threads.len());
     assert!(missing.is_empty(), "a thread neither an actor nor named with its reason: {missing:#?}");
 }
+
+/// Test t4122 (rest-is-said D5): a red run's message survives the green run after it. `scripts/red.sh` copies the
+/// junit of a run with one failure; a green run then overwrites nextest's file; the copy still holds the test's
+/// name and its assertion, and the script printed them.
+#[test]
+fn t4122_a_reds_message_survives_the_rerun() {
+    if cfg!(windows) {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("kt-t4122-{}", std::process::id()));
+    let junit = dir.join("nextest/default/junit.xml");
+    std::fs::create_dir_all(junit.parent().unwrap()).unwrap();
+    let red = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="kt-engine::mix_player"><testcase name="t1935_covered_loop_replays" classname="kt-engine::mix_player"><failure message="test failed">thread 't1935' panicked at libs/kt-engine/tests/mix_player.rs:149:9:
+assertion `left == right` failed: the sound stopped (a rebuild took 902ms)</failure></testcase></testsuite></testsuites>"#;
+    std::fs::write(&junit, red).unwrap();
+    let out = Command::new("bash").arg(repo().join("src/scripts/red.sh")).env("KT_TARGET", &dir).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{said}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(said.contains("t1935_covered_loop_replays") && said.contains("the sound stopped"), "{said}");
+    // the green run after it
+    std::fs::write(&junit, r#"<?xml version="1.0"?><testsuites><testsuite name="x"><testcase name="ok"/></testsuite></testsuites>"#).unwrap();
+    let kept: Vec<_> = std::fs::read_dir(dir.join("reds")).unwrap().flatten().collect();
+    assert_eq!(kept.len(), 1);
+    let text = std::fs::read_to_string(kept[0].path()).unwrap();
+    assert!(text.contains("t1935_covered_loop_replays") && text.contains("the sound stopped"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

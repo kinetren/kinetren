@@ -30,3 +30,11 @@ threads-required = 'num-cpus'
 [[profile.default.overrides]]
 filter = 'test(t2436_)'
 threads-required = 'num-cpus'
+
+# A red keeps its message (rest-is-said D5): nextest writes every run's results here, the failures with their output.
+# It overwrites the file each run: finish.sh copies a red run's to target/reds/ (scripts/red.sh), and a hand run
+# copies it before its rerun.
+[profile.default.junit]
+path = "junit.xml"
+store-failure-output = true
+store-success-output = false
