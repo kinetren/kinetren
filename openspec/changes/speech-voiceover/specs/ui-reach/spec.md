@@ -3,8 +3,7 @@
 ### Requirement: A narration is typed, placed and fixed where the person works
 A script SHALL be made from the bin card menu "New script" and typed in the Script view of the Text
 panel; "Place script at playhead" SHALL put one voice event per paragraph on the chosen audio track;
-editing a sentence and leaving it SHALL re-speak only it and apply the new length by the voice-track
-rule in one undo step; the voice event's head in the chain strip SHALL show its voice and pace; an
+editing a sentence and leaving it SHALL re-speak only it and apply the new length into the free room before the next event (never moving or covering it) in one undo step; the voice event's head in the chain strip SHALL show its voice and pace; an
 unknown word SHALL be underlined in the error style and take a typed pronunciation; no new window SHALL
 be added. At rest the Script view SHALL cost no work.
 Why: the owner — the videos are made in this editor and the voice is inside it; UI rules 16, 20, 22.
@@ -15,10 +14,10 @@ Why: the owner — the videos are made in this editor and the voice is inside it
 - **PATH** right click on the bin → "New script" → the Text panel opens on an empty Script view → type two paragraphs → each left sentence shows "speaking…" and then its waveform-ready mark → right click on the track header → "Place script at playhead" → two voice events with waveforms on the track → Space → the lit word walks through the text
 - **TEST** t4324 (`src/apps/kt-app/src/reach_tests.rs`), planned live scenario `voiceover` (t4331)
 
-#### Scenario: A sentence re-spoken longer moves the rest of the voice
+#### Scenario: A sentence re-spoken longer takes only its free room
 - **WHEN** the second sentence of the first paragraph is extended by a clause and left, then Ctrl+Z
-- **THEN** only that sentence is spoken again; the first voice event grows by the new length; the second voice event moves right by the same amount; the video and music tracks do not move; Undo restores the text, the length and the position in one step
-- **PATH** click into the second sentence in the Script view → type ", and it keeps your pauses" → press Enter → the sentence shows "speaking…" over its span on the event → the event's right edge moves out and the next voice event slides right with it → Ctrl+Z → the old sentence, the old length and the old position are back
+- **THEN** only that sentence is spoken again; the first voice event grows up to the second voice event and shows the rest as an overflow with "Make room" and "Faster"; nothing else moves; Undo restores the text and the length in one step
+- **PATH** click into the second sentence in the Script view → type ", and it keeps your pauses" → press Enter → the sentence shows "speaking…" over its span on the event → the event's right edge moves out to the next voice event and a hatched overflow stands past it with "Make room" and "Faster" → Ctrl+Z → the old sentence and the old length are back
 - **TEST** t4325 (`src/apps/kt-app/src/reach_tests.rs`)
 
 #### Scenario: Voice and pace on the event's head
@@ -37,3 +36,22 @@ Why: the owner — the videos are made in this editor and the voice is inside it
 - **WHEN** the live `idle` scene opens the Script view on a 120-sentence script, pauses and moves the mouse over the text
 - **THEN** no work counter moves but the hover frames; no synthesis job starts
 - **TEST** t4330 (`src/scripts/live/idle.py`)
+
+### Requirement: A narration is synced on the timeline
+A voice event SHALL show its words at their times; a word SHALL be edited in place on the timeline and dragged to the moment it
+belongs to; a sentence SHALL be pinned to an event or a marker and follow it; "speak along" SHALL lay sentences out at the moments a
+key is pressed during play; a re-spoken sentence SHALL take its new length only into the free room before the next event of its track,
+the rest drawn as an overflow with "Make room" and "Faster"; nothing SHALL move or overlap by itself.
+Why: the owner, `kkt-26.11.30.txt` lines 20–21: "озвучку очень тяжело будет синхронизировать в текущем виде, нету ли вариантов улучшить
+управление? может другой подход?"; "пусть будет длинна новая но само оно там не отрастает и не наползает ни на кого".
+
+#### Scenario: A longer sentence and its overflow
+- **WHEN** a sentence with 0.4 s of room after it is re-worded to be 1.0 s longer, then "Make room" is pressed; and another is made shorter
+- **THEN** the event grows by 0.4 s and shows a 0.6 s overflow, nothing else moved; "Make room" moves the later voice events by 0.6 s in one step; the shorter one leaves a larger gap and moves nothing
+- **TEST** t4407 (`src/libs/kt-model/tests/speech.rs`)
+
+#### Scenario: Drag a word to its shot, speak along
+- **WHEN** the person drags the word "Here" of a sentence onto a cut, then plays and presses the place key four times for four sentences
+- **THEN** the sentence moves so "Here" starts at the cut; the four sentences start at the four presses, none overlapping
+- **PATH** the voice event shows its words → drag "Here" to the cut on the video track → the status line says "Here → 0:12.4" → release → the word stands at the cut → Script view › Speak along → Play → press Enter at four moments → four voice events start there
+- **TEST** t4408 (`src/apps/kt-app/src/reach_tests.rs`)

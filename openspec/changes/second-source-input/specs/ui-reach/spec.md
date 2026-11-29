@@ -16,4 +16,5 @@ Why: the owner's G1 — option (a) of Q82.
 #### Scenario: Every former place uses the source
 - **WHEN** the compressor's key, a waveform generator's hearing and a video track's device sound are set by the pick gesture
 - **THEN** each shows its source box and none shows a former track number row
+- **PATH** open the music track's window → the compressor node shows a "Key" dot → drag it onto the speech track's header → a box "Source: Speech" → open a waveform generator's window → drag its "Hears" dot onto the music event → a box "Source: music.wav #4" → open a video track's window with VHS Tape → drag its sound half's dot onto an audio track → a box; no window shows a track number row
 - **TEST** t4399 (`src/apps/kt-app/src/reach_tests.rs`)
