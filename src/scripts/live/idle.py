@@ -375,6 +375,51 @@ def main(out):
                 app.expect(not bad, f"over the deck panel: a static hover caused {bad}")
                 app.expect(not meter.engine_busy(), f"over the deck panel: the engine threads worked {meter.engine_busy()} % of a core")
                 app.step("fx-deck-hover", "the pointer went over the deck panel, the engine stayed asleep")
+        # chroma-key-upgrade: a key at the end of this chain with its Status in the Viewer. The view is
+        # one more pass of a frame that stands: at rest nothing runs, over the window and the preview
+        # nothing a hover must not
+        slots = [f["param"] for f in app.geom()["fields"] if f["param"].startswith("fx.slot.")]
+        # the deck phase left the body scrolled down: its head is brought back
+        for _ in range(15):
+            add, w = app._probe_rect("fxreg.add"), app._probe_rect("win.fx")
+            if add is None or w is None or add["y"] > w["y"] + 20:
+                break
+            app.wheel(win["x"] + int(w["x"] + w["w"] / 2), win["y"] + int(w["y"] + w["h"] / 2), -3)
+        if app.click_probe("fxreg.add", "the picker button"):
+            for ch in "green":
+                app.key(ch)
+            app.until(lambda: app.has_probe("fxreg.tpl.greenscreen", tries=1))
+            app.click_probe("fxreg.tpl.greenscreen", "the Greenscreen cell")
+            app.expect(app.has_probe("fx.key.analyze"), "the key's form is drawn")
+            key = None
+            for f in app.geom()["fields"]:
+                if f["param"].startswith("fx.slot.") and f["param"] not in slots:
+                    key = f
+            app.expect(key is not None, "the key's node is drawn")
+            if key is not None:
+                app.click(win["x"] + int(key["x"] + key["w"] / 2), win["y"] + int(key["y"] + key["h"] / 2), mods=("ctrl", "shift"))
+            app.click_probe("preview.viewer.view.status", "Status")
+            # the composite of the view comes first: the screenshot is of the matte, not of the frame before
+            wait_quiet(meter, "with the key's Status shown")
+            app.step("key-status", "a key on the heavy composition, its Status in the Viewer")
+            wait_quiet(meter, "after the screenshot of the Status")
+            work, cpu = meter.over(5.0)
+            print(f"   the key's Status, pause: {work}, {cpu:.0f} % of a core")
+            app.expect(not work, f"the key's Status on a pause runs nothing, ran {work}")
+            for name, a, b in [
+                ("effects window", (x0, y0), (x0 + 160, y0 + 100)),
+                ("preview", (cx - 90, cy - 50), (cx + 90, cy + 50)),
+            ]:
+                work, cpu = meter.over(3.0, sweep(app, a, b))
+                print(f"   over the {name} with the key's Status: {work}, {cpu:.0f} % of a core")
+                app.expect(work.get("ui_frames", 0) > 0, f"over the {name} with the key's Status: no frame saw the pointer")
+                bad = {k: v for k, v in work.items() if k in NOT_ON_HOVER}
+                app.expect(not bad, f"over the {name} with the key's Status: a static hover caused {bad}")
+                app.wait_frame(2, what=f"a frame after the sweep over the {name}", soft=True)
+                wait_quiet(meter, f"after the {name} with the key's Status")
+            app.step("key-hover", "the pointer went over the window and the preview, the program is at rest again")
+            app.key("Escape")
+            app.expect(app.wait_gone("preview.viewer"), "Esc ended the Viewer")
         app.key("Escape")
         app.settle()
         # the TRACK window of the first video track (track-device-sound: a video track and its sound

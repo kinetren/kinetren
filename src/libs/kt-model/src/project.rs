@@ -1092,6 +1092,16 @@ pub struct Sequence {
     /// (a frame is held, no blending). `None` — the project. Does not affect sound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fps: Option<u32>,
+    /// The markers and named areas of the reel's OWN timeline (found-defects 986, kkt-26.11.29 F8): they lie in its
+    /// time and on its tracks. Swapped with the root's when it is entered, as its events are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<Marker>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub areas: Vec<MarkedArea>,
+    /// The ROOT's editing length while the reel is entered (`swap_reel`); a reel has none of its own, so it is never
+    /// written.
+    #[serde(skip)]
+    pub timeline_end: Option<Tick>,
 }
 
 impl Sequence {
@@ -1118,6 +1128,9 @@ impl Sequence {
             published: Vec::new(),
             raster: None,
             fps: None,
+            markers: Vec::new(),
+            areas: Vec::new(),
+            timeline_end: None,
         }
     }
 
@@ -1776,7 +1789,7 @@ impl MorphPatch {
                 continue;
             }
             let Some(mut slot) = crate::plugin_slot::PluginSlot::new(kt_plugin_api::Family::Fx, here) else { continue };
-            slot.values = p.values.clone();
+            slot.take_rows(p);
             out.push((FxInstance::Plugin(slot), other_auto.get(i).cloned().unwrap_or_default()));
         }
         out
@@ -3528,6 +3541,32 @@ pub fn natural_insert_pos(tracks: &[Track], kind: LaneKind) -> usize {
         }
     }
     pos
+}
+
+/// Where a plugin slot sits: what the program says it by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginPlace {
+    Event(ClipId),
+    Transition(TransitionId),
+    Layer(MorphId),
+    Track(LaneKind, u32),
+}
+
+/// A plugin slot of any family, as `Project::plugin_places` meets it.
+enum PluginAt<'a> {
+    Slot(&'a crate::plugin_slot::PluginSlot),
+    Missing(&'a crate::plugin_slot::MissingSlot),
+    Own,
+}
+
+impl PluginAt<'_> {
+    fn of_fx(f: &FxInstance) -> PluginAt<'_> {
+        match f {
+            FxInstance::Plugin(p) => PluginAt::Slot(p),
+            FxInstance::Missing(m) => PluginAt::Missing(m),
+            _ => PluginAt::Own,
+        }
+    }
 }
 
 /// Index of the track of kind `kind` with rank `lane` in the vector.
@@ -5328,8 +5367,11 @@ impl FxInstance {
         matches!(self, FxInstance::LayerMix { .. })
     }
 
-    /// A STREAM source stage (datamosh-codec-path, D1/D2): the engine runs it on the event's source
-    /// in the plan's common code; the chain planner passes it through like an audio slot.
+    /// A stage the host uses for itself (`UiDecl.internal`): no project holds one.
+    pub fn is_internal(&self) -> bool {
+        matches!(self, FxInstance::Plugin(p) if p.manifest().ui.internal)
+    }
+
     pub fn is_merge(&self) -> bool {
         matches!(self, FxInstance::Merge { .. })
     }
@@ -6297,6 +6339,8 @@ pub enum ProjectError {
     Json(String),
     #[error("the loudness target or the program stage is out of range")]
     BadLoudness,
+    #[error("the effect {0:?} is a stage of the program itself: no project holds it")]
+    InternalKind(String),
     #[error("clip {0:?}: duration must be positive")]
     NonPositiveDuration(ClipId),
     #[error("clip {0:?}: negative source_in")]
@@ -6619,6 +6663,58 @@ impl Project {
         self.tracks.iter().chain(self.sequences.iter().flat_map(|s| s.tracks.iter())).any(|t| t.sound.is_some())
     }
 
+    /// A greenscreen says something an older build does not know (chroma-key-upgrade): a row of the new
+    /// model off its default, a number past the former range, a curve on a new row — the file's format 10.
+    pub fn has_key_model(&self) -> bool {
+        const ROWS: &[&str] = &["balance_auto", "balance", "choke", "soften", "despill", "repl_r", "repl_g", "repl_b"];
+        // rows whose range grew, and where it ended
+        const WIDER: &[(&str, f64)] = &[("tolerance", 200.0), ("softness", 100.0)];
+        let key = |f: &FxInstance| match f {
+            FxInstance::Plugin(p) if p.id == "greenscreen" => {
+                let m = p.manifest();
+                let off = |row: &str| {
+                    let i = m.passport.iter().position(|s| s.name == row);
+                    i.is_some_and(|i| p.values.get(i).is_some_and(|v| *v != m.row(i).store.cast(m.passport[i].default)))
+                };
+                ROWS.iter().any(|r| off(r))
+                    || WIDER.iter().any(|(row, most)| p.get(row).is_some_and(|v| v > *most))
+            }
+            _ => false,
+        };
+        // a key past the number the older build holds its row to. A formula's and a link's numbers are not
+        // known here: such a file keeps its format, the older build clamps them as it did when it was made
+        let beyond = |c: &ParamCurve, most: f64| c.keys.iter().any(|k| k.v > most);
+        let of_key = |c: &ParamCurve| {
+            ROWS.contains(&c.param.as_str()) || WIDER.iter().any(|(row, most)| c.param == *row && beyond(c, *most))
+        };
+        let curved = |fx: &[FxInstance], auto: &[Vec<ParamCurve>]| {
+            fx.iter().zip(auto).any(|(f, c)| f.tag() == "greenscreen" && c.iter().any(of_key))
+        };
+        // a published row, and what the instances of its reel set it to
+        let published = |seq: &Sequence| {
+            seq.published.iter().any(|p| {
+                let ParamOwner::FxSlot { slot } = p.target.owner else { return false };
+                let of = seq.clips.iter().find(|c| c.id == p.target.clip).and_then(|c| c.fx.get(slot));
+                if of.is_none_or(|f| f.tag() != "greenscreen") {
+                    return false;
+                }
+                let row = p.target.param.as_str();
+                let Some((_, most)) = WIDER.iter().find(|(r, _)| *r == row) else { return ROWS.contains(&row) };
+                self.reels().flat_map(|(_, r)| r.clips()).filter(|c| c.media == seq.id).flat_map(|c| &c.overrides).any(|o| {
+                    o.pub_id == p.id && (o.value.as_num().is_some_and(|v| v > *most) || o.curves.iter().any(|c| beyond(c, *most)))
+                })
+            })
+        };
+        if self.sequences.iter().any(published) {
+            return true;
+        }
+        self.reels().any(|(_, reel)| {
+            reel.clips().iter().any(|c| c.fx.iter().any(key) || curved(&c.fx, &c.fx_auto))
+                || reel.tracks().iter().any(|t| t.fx.iter().any(key) || curved(&t.fx, &t.fx_auto))
+                || reel.morphers().iter().any(|m| m.patch.video_fx.iter().any(key) || curved(&m.patch.video_fx, &m.patch.video_auto))
+        })
+    }
+
     /// Whether the document names a loudness target or has a program stage (loudness-norms): the file
     /// is then format 9.
     pub fn has_program_loudness(&self) -> bool {
@@ -6627,7 +6723,12 @@ impl Project {
 
     /// Whether a marker carries a note (marker-notes): the file is then format 5.
     pub fn has_marker_notes(&self) -> bool {
-        self.markers.iter().any(|m| !m.note.is_empty())
+        self.markers.iter().chain(self.sequences.iter().flat_map(|s| &s.markers)).any(|m| !m.note.is_empty())
+    }
+
+    /// Whether a reel has markers or named areas of its own (found-defects 986): the file is then format 10.
+    pub fn has_reel_marks(&self) -> bool {
+        self.sequences.iter().any(|s| !s.markers.is_empty() || !s.areas.is_empty())
     }
 
     /// Whether a title runs a value — a timecode, a stopwatch, a countdown (text-counter-source): the
@@ -7131,6 +7232,11 @@ impl Project {
         // would point at clips that are no longer in this reel, and `reconcile_published`
         // would wipe it at the first command.
         std::mem::swap(&mut self.published, &mut s.published);
+        // what belongs to a timeline and not to the project: its markers and named areas, and the root's editing
+        // length (found-defects 986: a marker set inside showed at the project's start, the project's showed inside)
+        std::mem::swap(&mut self.markers, &mut s.markers);
+        std::mem::swap(&mut self.areas, &mut s.areas);
+        std::mem::swap(&mut self.timeline_end, &mut s.timeline_end);
     }
 
     /// A document in which the REEL `seq` stands as the ROOT (R.56, item 452).
@@ -7600,6 +7706,14 @@ impl Project {
         }
         if self.settings.fps == 0 || kt_time::TICK_HZ % self.settings.fps as i64 != 0 {
             return Err(ProjectError::BadFps);
+        }
+        for (_, r) in self.reels() {
+            let slots = r.clips().iter().flat_map(|c| c.fx.iter());
+            let slots = slots.chain(r.tracks().iter().flat_map(|t| t.fx.iter()));
+            let slots = slots.chain(r.morphers().iter().flat_map(|m| m.patch.video_fx.iter().chain(&m.patch.audio_fx)));
+            if let Some(f) = slots.into_iter().find(|f| f.is_internal()) {
+                return Err(ProjectError::InternalKind(f.tag().to_string()));
+            }
         }
         if !self.loudness.valid() || self.program.is_some_and(|g| !g.valid()) {
             return Err(ProjectError::BadLoudness);
@@ -8224,24 +8338,62 @@ impl Project {
             .unwrap_or(0)
     }
 
-    /// The effects whose plugin this build lacks (plugin-api-stage1, D3): (the id the file names,
-    /// the event it sits on — on the event's own chain or on its track's), each pair once, in
-    /// document order. The program says them once per project; the engine passes them through.
-    pub fn missing_plugins(&self) -> Vec<(String, ClipId)> {
-        let mut out: Vec<(String, ClipId)> = Vec::new();
+    /// Every plugin slot of the document that `pick` names, with the place it sits on: an event's chain
+    /// and its generator, a transition, a morpher layer's two chains, a track's chain. Each pair once, in
+    /// document order.
+    fn plugin_places<T: PartialEq>(&self, pick: impl Fn(PluginAt<'_>) -> Option<T>) -> Vec<(T, PluginPlace)> {
+        let mut out: Vec<(T, PluginPlace)> = Vec::new();
+        let mut add = |at: PluginAt<'_>, place: PluginPlace| {
+            if let Some(t) = pick(at)
+                && !out.iter().any(|(have, of)| *have == t && *of == place)
+            {
+                out.push((t, place));
+            }
+        };
         for (_, reel) in self.reels() {
             for c in reel.clips() {
-                for fx in &c.fx {
-                    if let FxInstance::Missing(m) = fx {
-                        let item = (m.id().to_string(), c.id);
-                        if !out.contains(&item) {
-                            out.push(item);
-                        }
-                    }
+                c.fx.iter().for_each(|f| add(PluginAt::of_fx(f), PluginPlace::Event(c.id)));
+                match &c.r#gen {
+                    Some(crate::GeneratorKind::Plugin(p)) => add(PluginAt::Slot(p), PluginPlace::Event(c.id)),
+                    Some(crate::GeneratorKind::Missing(m)) => add(PluginAt::Missing(m), PluginPlace::Event(c.id)),
+                    _ => {}
                 }
+            }
+            for t in reel.transitions() {
+                match &t.kind {
+                    TransitionKind::Plugin(p) => add(PluginAt::Slot(p), PluginPlace::Transition(t.id)),
+                    TransitionKind::Missing(m) => add(PluginAt::Missing(m), PluginPlace::Transition(t.id)),
+                    TransitionKind::Crossfade => {}
+                }
+            }
+            for m in reel.morphers() {
+                let chains = m.patch.video_fx.iter().chain(&m.patch.audio_fx);
+                chains.for_each(|f| add(PluginAt::of_fx(f), PluginPlace::Layer(m.id)));
+            }
+            for (t, (kind, lane)) in reel.tracks().iter().zip(rows_of_tracks(reel.tracks())) {
+                t.fx.iter().for_each(|f| add(PluginAt::of_fx(f), PluginPlace::Track(kind, lane)));
             }
         }
         out
+    }
+
+    /// The effects, transitions and generators whose plugin this build lacks (plugin-api-stage1, D3): (the
+    /// id the file names, the place it sits on). The program says them once per project; the engine passes
+    /// them through.
+    pub fn missing_plugins(&self) -> Vec<(String, PluginPlace)> {
+        self.plugin_places(|at| match at {
+            PluginAt::Missing(m) => Some(m.id().to_string()),
+            _ => None,
+        })
+    }
+
+    /// The plugins that carry a setting this build does not read (found-defects 49): (the family, the id,
+    /// the place). It is kept and written back; it does not play.
+    pub fn newer_settings(&self) -> Vec<((kt_plugin_api::Family, String), PluginPlace)> {
+        self.plugin_places(|at| match at {
+            PluginAt::Slot(p) if p.keeps_newer() => Some((p.family, p.id.clone())),
+            _ => None,
+        })
     }
 
     /// All reels of the document: the root first, then nested ones.

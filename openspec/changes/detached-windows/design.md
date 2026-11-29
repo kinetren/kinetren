@@ -1,6 +1,7 @@
 # Design: detached-windows
 
-> DESIGN ONLY, revision 1 (2026-11-20), base `ccae9d10`. Q1–Q2 in `proposal.md`; defaults recommended.
+> DESIGN ONLY, revision 1 (2026-11-20), base `ccae9d10`. Q1 answered 2026-11-29: (a), the tools, the project's settings and
+> the render's progress stand outside, the questions stay over the main window (E5). Q2 (Wayland) in `proposal.md`.
 
 > Re-read 2026-11-25 against `fc60a5d9`: 28 windows in the registry (14 `Tool`, 12 `Dialog` with the two modals, 2 `Progress`); "detachable" is a flag of the registry row, not of `Kind` (project settings is a
 > `Dialog` and the render's progress a `Progress`, both worth a second monitor). Q1 a/b/c change that flag's rows only. `ctx.show_viewport_immediate` is used by the preview (`app.rs:2068`); the

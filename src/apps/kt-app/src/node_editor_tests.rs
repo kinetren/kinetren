@@ -922,6 +922,98 @@ fn t3207_the_viewer_shows_a_node_of_an_arm_by_its_ancestors() {
     assert_eq!(played(&h).0.len(), 3, "Esc did not give the graph back");
 }
 
+/// One video event of a checker generator, a green screen's colour against a grey "subject", with `fx`
+/// and its effects window: a picture a key can be analyzed on with no file.
+pub(crate) fn green_harness(fx: Vec<FxInstance>) -> Harness<'static, KtApp> {
+    let mut h = fx_harness(fx);
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    let rows = [("a_r", 31.0), ("a_g", 178.0), ("a_b", 64.0), ("b_r", 180.0), ("b_g", 150.0), ("b_b", 140.0)];
+    let kind = kt_model::GeneratorKind::plugin_with("checker", &rows).unwrap();
+    p.media[0] = MediaRef::new(MediaId(1), kt_model::gen_kind_path(&kind));
+    p.clips[0].r#gen = Some(kind);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.model_rev += 1;
+    app.push_project_to_player();
+    app.sync_media_sources();
+    for ed in &mut app.fx_editors {
+        ed.selected.insert(ClipId(1), crate::widgets::ChainSel::Fx(0));
+    }
+    h.step();
+    h.step();
+    h
+}
+
+/// The analysis that was asked runs to its end.
+pub(crate) fn analysis_ends(h: &mut Harness<'_, KtApp>) {
+    let wait = kt_time::test_deadline();
+    while h.state().analysis.open {
+        assert!(std::time::Instant::now() < wait, "the analysis never ended");
+        h.step();
+    }
+    h.step();
+}
+
+/// t3563 (chroma-key-upgrade D6, D7): "Analyze" sets the key in one undo step and says what it found; the
+/// Viewer's badge over the preview offers the picture, the matte, its status and, for a key, the screen;
+/// the view is the Viewer's alone and ends with it.
+/// - **PATH** effects window → the greenscreen's form → "Analyze" → the status line "Screen: green (31, 178,
+///   64)…" → Ctrl+Shift+click the key's node → the badge with four chips → "Status" → "Screen" → Esc → the
+///   composite
+#[test]
+fn t3563_a_key_is_analyzed_and_its_matte_looked_at() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let mut h = green_harness(vec![FxInstance::builtin("greenscreen")]);
+    let undo = h.state().model.project().clone();
+    let r = crate::widgets::field_probe::rect_of("fx.key.analyze").expect("no Analyze beside the key colour");
+    click_at(&mut h, r.center());
+    analysis_ends(&mut h);
+    let get = |h: &Harness<'_, KtApp>, n: &str| kt_model::HasParams::get_param(&h.state().model.clip(ClipId(1)).unwrap().fx[0], n).unwrap();
+    let key = ["key_r", "key_g", "key_b"].map(|n| get(&h, n));
+    for (got, want) in key.iter().zip([31.0, 178.0, 64.0]) {
+        assert!((got - want).abs() <= 2.0, "the key colour: {key:?}");
+    }
+    assert_eq!(get(&h, "spill"), 1.0);
+    let said = h.state().status.as_ref().map(|s| s.0.clone()).unwrap_or_default();
+    assert!(said.contains("178"), "the status does not name the screen: {said:?}");
+    assert!(h.state_mut().model.undo().is_ok());
+    assert_eq!(h.state().model.project(), &undo, "Analyze was not one undo step");
+    h.state_mut().model.redo().unwrap();
+    h.step();
+
+    let before = h.state().model.project().clone();
+    let name = crate::fx_editor::fx_display_name(&FxInstance::builtin("greenscreen")).to_string();
+    let label = node_label(&h, &name);
+    h.hover_at(label.center());
+    h.step();
+    let mods = egui::Modifiers { ctrl: true, shift: true, command: true, ..Default::default() };
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: label.center(), button: egui::PointerButton::Primary, pressed, modifiers: mods });
+    }
+    h.step();
+    h.step();
+    let played = |h: &Harness<'_, KtApp>| -> Vec<(String, Option<f64>)> {
+        let p = h.state().player.project();
+        p.clips[0].fx.iter().map(|f| (f.tag().to_string(), kt_model::HasParams::get_param(f, "mode"))).collect()
+    };
+    assert_eq!(played(&h).len(), 1, "the Viewer begins with the picture");
+    for (mode, n) in [("matte", 0.0), ("status", 1.0), ("screen", 2.0)] {
+        let chip = crate::widgets::field_probe::rect_of(&format!("preview.viewer.view.{mode}")).expect("a chip of the badge");
+        click_at(&mut h, chip.center());
+        let fx = played(&h);
+        assert_eq!(fx.last(), Some(&("matte_view".to_string(), Some(n))), "{mode}: {fx:?}");
+    }
+    assert_eq!(h.state().model.project(), &before, "the view reached the model");
+    h.key_press(egui::Key::Escape);
+    h.step();
+    h.step();
+    assert!(h.state().viewer.is_none());
+    assert_eq!(played(&h).len(), 1, "Esc did not give the composite back");
+}
+
 /// t3299 (fx-graph-dag D2, D3): the coverage strip and the picker's cells know the graph — an event
 /// with Slowed in an arm has a second row over its own line whose ticks are what that read has warm,
 /// and a candidate cell stands after the selected node of an arm, a branch's on the arm alone.

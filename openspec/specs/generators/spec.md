@@ -351,7 +351,7 @@ track a person clicked.
 
 #### Scenario: An edit reaches the model and is rolled back
 - **WHEN** a value is changed in the form; then undo; then 30 edits in a row
-- **THEN** the model and the frame of the source are updated, undo returns the picture, the session is one step, zero restarts of the source
+- **THEN** the model and the frame of the source are updated, undo returns the picture, each gesture is one step, zero restarts of the source
 - **TEST** t478, t502 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: Routing of the form and changing the kind

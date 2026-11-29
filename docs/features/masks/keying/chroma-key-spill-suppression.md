@@ -1,20 +1,20 @@
 ---
 id: F-MSK-004
 title: Chroma key: matte display, despill and edge handling
-status: candidate
+status: done
 priority: B
 cost: M
 category: masks/keying
 editors: [after-effects-26, premiere-26, resolve-21, fcp-12, vegas-pro-2026]
-we_have: partial
+we_have: yes
 crates: [kt-fx, kt-gpu, kt-model, kt-app]
 invariants: [7, 11]
 ui_rules: [4, 9, 13, 20]
-round: null
-point: null
-tests: []
+round: features-slow
+point: change chroma-key-upgrade
+tests: [t3558, t3559, t3560, t3561, t3562, t3563, t3564, t3565, t3566, t3567, t3568]
 depends_on: [F-MSK-001, F-MSK-003]
-checked: 2026-11-20
+checked: 2026-11-25
 ---
 
 # F-MSK-004 — Chroma key: matte display, despill and edge handling
@@ -91,55 +91,10 @@ What could NOT be found and why: reddit (r/editors, r/premiere, r/VideoEditing) 
 
 ## How it fits Kinotrain
 
-### Since 2026-11-20
-
-- The eyedropper is done (F-MSK-007); garbage/holdout mattes are expressible as slot masks (shape-masks,
-  F-MSK-001 done) — the "partial" above is closed for them.
-- The matte display lands through the node editor's Viewer (fx-graph v1, `src/apps/kt-app/src/node_editor.rs`):
-  a view mode on a key node, preview only.
-- The owner asked for better quality and an auto-analysis button (kkt-26.11.01b B3); the design is the
-  OpenSpec change `chroma-key-upgrade` (colour-difference model with a balance, choke/soften, despill with
-  luma restore, Analyze), the professional keyer is `pro-keyer`.
-- CAPABILITY: openspec/specs/video-fx/
-
-### What is already there
-
-- `fn greenscreen` — `src/libs/kt-fx/src/video.rs:348`. It computes the EUCLIDEAN distance `d` from the pixel to the key color in u8-RGB (in f64), `hard = tolerance − softness`; at `d ≤ hard` the alpha is zeroed, at `hard < d < tolerance` the previous alpha is MULTIPLIED by `(d−hard)/(tol−hard)`, and nothing else is touched. `has_alpha = true` on output.
-- Suppression of spill (R.33 C5, item 228): the parameter `spill` pulls the DOMINANT CHANNEL OF THE KEY toward the larger of the two neighboring ones, and only where `alpha > 0`. `spill = 0` — the former path byte for byte.
-- The parameter specification — `params_for!` in `src/libs/kt-model/src/project.rs:2340`: `key_r/key_g/key_b` (0…255, Rgb8), `tolerance` (1…200, default 70), `softness` (0…100, default 25), `spill` (0…1, default 0). All six are `Smooth`, that is, they are automated by curves on a par with the other FX (`src/libs/kt-model/src/project.rs`, t190/t191).
-- The key color in the UI is taken with an eyedropper, not with three numbers: `src/apps/kt-app/src/fx_editor.rs:567` excludes `key_r/g/b` from `params_grid`. The category of the effect is `cat::KEY` (`src/apps/kt-app/src/fx_registry.rs:36`).
-- The GPU mirror — `src/libs/kt-gpu/src/shaders/greenscreen.wgsl` (in f32), the conformance test t181 runs with the tolerance `FrameTol::THRESHOLD` (`src/libs/kt-gpu/src/lib.rs:35`): up to 0.5% of pixels may diverge BY ANY AMOUNT — these are legitimate outliers at a hard boundary.
-- The key has NO AVX2 kernels, and this is a decision, not a gap: the measurement gave ×1.29 against the usefulness threshold of 1.3 (item 198), LLVM vectorizes the loop itself. Therefore a change of the formula is scalar + WGSL, without a third copy.
-- The reference — `src/libs/kt-fx/tests/video_fx.rs`: `greenscreen` stands in the table `GOLDEN` by name (`0x18dd7db23eb92552`) plus the property `t26_greenscreen_keys_out_green_corner`; one more instance is in the chains of `simd_parity`/`golden_export`.
-- Composite: FX are computed PER LAYER, then `alpha_over` with a STRAIGHT alpha over black (`src/libs/kt-engine/src/video.rs:908`, the plan — `src/libs/kt-engine/src/video_plan.rs`).
-- A useful property worth knowing: two `Greenscreen` in one chain give the INTERSECTION of opaque areas (the second multiplies the alpha of the first) — that is, a two-color key (two screens in the frame) already works, as in the "Two Color Chroma-Key" technique of Premiere. There is no union or subtraction of mattes at all.
-
-### What is missing
-
-1. **Display of the matte — none at all.** `Greenscreen` writes straight into the alpha, and the preview shows the COMPOSITE: `draw_preview` (`src/apps/kt-app/src/app.rs:3095`) pours the result into a texture through `ColorImage::from_rgba_unmultiplied`, therefore the transparent place is simply the background of the egui panel. One cannot tune `tolerance`/`softness` by such a picture: gray dirt in the background and semi-transparency on the shoulders look the same — "nothing is visible".
-2. Operations on the matte: clip black / clip white, shrink-grow (choke), blurring ONLY of the alpha, removal of point garbage. Our `Blur` (`src/libs/kt-fx/src/video.rs:332`) blurs all four channels at once — as a "blur of the matte" it is suitable only at the price of blurring the picture.
-3. Despill is poor: channel clamping without balance (there is no analogue of Screen Balance — the distance is Euclidean and symmetric across channels), without bias for skin/hair and without "what to replace with" (Replace Method).
-4. There are no garbage/holdout masks, because **spatial masks do not exist in the product at all**: `Area` in `src/libs/kt-model/src/project.rs` is TIME × TRACKS, not a shape in the frame. This is the territory of F-MSK-001, and without it half of the real frames (a lamp stand, the edge of the screen, a hand that went beyond the green) cannot be keyed in principle. The second possible source of such a mask is the alpha of a FOREIGN clip (F-MSK-003): in Keylight Inside/Outside are precisely INPUTS, not the node's own shapes.
-5. There is no clean plate (compensation of an unevenly lit screen), no light wrap, and no multipass key with an intermediate result.
-
-### What gets in the way
-
-- **The display mode of the matte is the output of the render, not a state of the window.** Invariant 7: the composition code is ONE for the preview and the export (`VideoRenderer::frame_plan`), the backend is a parameter of execution, not a second path. So there are exactly three honest variants, and all three have a price:
-  (a) a field of the effect — then the matte travels into the export, as Output = Alpha Channel travels in Ultra Key (a footgun, but one code);
-  (b) a parameter of the frame PLAN, which only the preview call sets — closest to our architecture, but it is the first case in the project where the preview and the export ask one code for different pictures, and the UI rule 20 ("nothing grows or switches off by itself") requires that the mode be switched off explicitly and be visible;
-  (c) a separate video FX "show alpha" at the end of the chain — cheap, honest with respect to No. 7, but it does not distinguish the matte of THIS key from the total alpha of the layer.
-- **Transparent pixels in our code keep the original green RGB.** The alpha is zeroed, the color is not, and `spill` deliberately does not touch pixels with `alpha == 0`. Everything after the key that interpolates the frame works with the STRAIGHT alpha channel by channel: `bilinear_into_scalar` (`src/libs/kt-fx/src/video.rs:251`, and hence `Blur`, `Pan`, `Glow`, `EventGrid`), `dissolve_into` and `transitions::mix_into` (`src/libs/kt-engine/src/transitions.rs:174`). The result: any blur, zoom or transition after a chroma key drags the green back into the edge. This is why Keylight has a Replace Method and a premultiplied Final Result — these are not decorations but protection against exactly this.
-- **The key is computed on a PREVIEW-QUALITY frame.** The decoder gives an already scaled frame: `to_rgba(api, frame, width, height)` with `SWS_FAST_BILINEAR` (`src/libs/kt-ffmpeg/src/source_impl.rs:928`), and `Quality` is part of the worker's request (`src/libs/kt-engine/src/worker.rs:47`) and part of the cache key (invariant 4). A threshold selected on a draft is not the same threshold on the export. All five set up the key at full resolution.
-- **Color space.** `sws_getContext` is called without `sws_setColorspaceDetails`, that is, YUV→RGBA goes with the default coefficients, while the key measures the Euclidean distance in the NONLINEAR u8-RGB. Professional keys work by color differences, and Screen Balance is a direct consequence of this. The practical cost of our scheme: on a blue screen and on dark saturated tones the threshold behaves worse than on a green one, and the "sphere" around the key is equally wide along all three axes, while the real spread of the screen is an ellipse stretched along brightness.
-- **The rule of the crate kt-fx**: the default of a new parameter = the former behavior BYTE FOR BYTE, the goldens (t26, GOLDEN_VIDEO) are not regenerated; a change of the formula is scalar and WGSL in one commit. For the key this is feasible (all new handles are neutral at zero), but it means an explicit "prev" branch in the core, as was done for `spill`.
-- **UI**: a numeric parameter is drawn ONLY by `widgets::param_row` according to `ParamSpec` — but "display mode" is not a number, it needs its own control next to it (a precedent — the combo `PanMode` in `src/apps/kt-app/src/fx_editor.rs:580`) plus strings in the five catalogs `src/apps/kt-app/i18n/*.toml`, font subsets (`scripts/subset-fonts.py`) and tests t100/t125.
-
-### Which invariants it touches
-
-- No. 7 (one composition code path) — directly, and at its most sensitive point: a matte display mode by definition makes the preview NOT equal to the export.
-- No. 11 (determinism) — new thresholds over the matte widen the zone where CPU and GPU diverge; the key already has the widest tolerance of all (`FrameTol::THRESHOLD`), and every new hard threshold adds pixels on top of it. Exact comparison is only CPU against the committed reference.
-- No. 4 (the cache is the single source of truth about coverage) — indirectly: `Quality` is part of the cache key, so "tuned on the draft, got something different on export" is fixed not by the cache but by a decision about preview quality.
-- UI rules: 4 (the default is useful — matte display is off), 9 (nothing superfluous: eight modes, like Keylight, are not needed by us), 13 (look for room for the switch in the already occupied FX slot row), 20 (the display mode must not "stay on by itself").
+CAPABILITY: openspec/specs/video-fx/ — the contract is in `spec.md`, the "why" in `design.md`.
+One key for green and blue by colour difference with a balance, in the fused series and at a barrier; choke,
+soften, despill with the luma restored; Analyze in the form of an event, a layer and a track; Matte, Status and
+Screen in the Viewer's badge (ui-reach). Garbage and holdout mattes are the slot's masks (F-MSK-001).
 
 ## Estimate
 

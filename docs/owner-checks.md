@@ -45,26 +45,36 @@ The ready text of every question, in Russian with computed options, is in [`owne
 
 | # | Since | Question (the options and what each changes are in the proposal) | Change |
 |---|---|---|---|
-| Q66 | 2026-11-24 | `detached-windows` Q1: which windows stand outside (three options, counted) | `openspec/changes/detached-windows/proposal.md` |
-| Q67 | 2026-11-24 | `detached-windows` Q2: Wayland places windows itself | the same |
-| Q68 | 2026-11-24 | `presets-everywhere` Q1: "взять кривую/пресет … из другого события(ссылка)": a copy or a live link | `openspec/changes/presets-everywhere/proposal.md` |
-| Q69 | 2026-11-24 | `presets-everywhere` Q2: which built-in presets first | the same |
-| Q70 | 2026-11-24 | `project-scale` Q1: the budget at a million events (sizes computed) | `openspec/changes/project-scale/proposal.md` |
-| Q71 | 2026-11-24 | `project-scale` Q2: references for chains, or for whole events too | the same |
-| Q72 | 2026-11-24 | `picture-check` Q1: findings as markers | `openspec/changes/picture-check/proposal.md` |
-| Q73 | 2026-11-24 | `picture-check` Q2: the flashing check | the same |
-| Q74 | 2026-11-24 | `auto-ducking-by-role` Q1: what counts as a title section (four options, an example counted; the recommended one changed on 2026-11-25) | `openspec/changes/auto-ducking-by-role/proposal.md` |
-| Q75 | 2026-11-24 | `flatpak-flathub` Open Questions 1–6 | `openspec/changes/flatpak-flathub/` |
-| Q77 | 2026-11-25 | `download-library` Q4: where the signed list of downloads lives and who keeps its key (holds stage 5 only) | `openspec/changes/download-library/proposal.md` |
-| Q78 | 2026-11-25 | `ripple-and-trim-modes` Q2: do markers and named areas move with the "track" mode (A9 answered Q1 only) | `openspec/changes/ripple-and-trim-modes/proposal.md` |
-| Q79 | 2026-11-25 | `ripple-and-trim-modes` Q3: does dragging an event ripple while the mode is on | the same |
-| Q80 | 2026-11-25 | `project-extension-ktren`: which release takes the breaking change he decided on 2026-11-07 ("в.8. .ktren breaking change") — a `.kt` then opens only through the import | `openspec/changes/project-extension-ktren/proposal.md` |
-| Q81 | 2026-11-25 | The project's own frame rate (23.976, 29.97, 59.94): four options with what each does to the tick invariant, to his `.kt` files and to the picture; the text to put to him is verbatim there | `docs/features/time/retiming/frame-rate-conform.md`, "The project's own rate"; found-defects 823 |
 
 ## Answered
 
 | # | Asked | Answer | Went to |
 |---|---|---|---|
+| Q67 | 2026-11-24 | `detached-windows` Q2: Wayland places windows itself | the same — answered 2026-11-30 → kkt-26.11.30 G2 |
+| Q70 | 2026-11-24 | `project-scale` Q1: the budget at a million events (sizes computed) | `openspec/changes/project-scale/proposal.md` — answered 2026-11-30 → kkt-26.11.30 G4 |
+| Q71 | 2026-11-24 | `project-scale` Q2: references for chains, or for whole events too | the same — answered 2026-11-30 → kkt-26.11.30 G3 |
+| Q72 | 2026-11-24 | `picture-check` Q1: findings as markers | `openspec/changes/picture-check/proposal.md` — answered 2026-11-30 → kkt-26.11.30 G5 |
+| Q73 | 2026-11-24 | `picture-check` Q2: the flashing check | the same — answered 2026-11-30 → kkt-26.11.30 G6 |
+| Q75 | 2026-11-24 | `flatpak-flathub` Open Questions 1–6 | `openspec/changes/flatpak-flathub/` — answered 2026-11-30 → kkt-26.11.30 G9 |
+| Q77 | 2026-11-25 | `download-library` Q4: where the signed list of downloads lives and who keeps its key (holds stage 5 only) | `openspec/changes/download-library/proposal.md` — answered 2026-11-30 → kkt-26.11.30 G12 |
+| Q78 | 2026-11-25 | `ripple-and-trim-modes` Q2: do markers and named areas move with the "track" mode (A9 answered Q1 only) | `openspec/changes/ripple-and-trim-modes/proposal.md` — answered 2026-11-30 → kkt-26.11.30 G7 |
+| Q79 | 2026-11-25 | `ripple-and-trim-modes` Q3: does dragging an event ripple while the mode is on | the same — answered 2026-11-30 → kkt-26.11.30 G8 |
+| Q80 | 2026-11-25 | `project-extension-ktren`: which release takes the breaking change he decided on 2026-11-07 ("в.8. .ktren breaking change") — a `.kt` then opens only through the import | `openspec/changes/project-extension-ktren/proposal.md` — answered 2026-11-30 → kkt-26.11.30 G10 |
+| Q81 | 2026-11-25 | The project's own frame rate (23.976, 29.97, 59.94): four options with what each does to the tick invariant, to his `.kt` files and to the picture; the text to put to him is verbatim there | `docs/features/time/retiming/frame-rate-conform.md`, "The project's own rate"; found-defects 823 — answered 2026-11-30 → kkt-26.11.30 G11 |
+| Q82 | 2026-11-29 | Where an effect takes its second source from (Datamosh's vectors and the seven other places): three options, all for any source | `docs/owner-questions.md`; note F-CMP-006; kkt-26.11.29 F9 — answered 2026-11-30 → kkt-26.11.30 G1 |
+| Q83 | 2026-11-29 | which voice engine is downloaded (Kokoro / Kyutai / both) | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G13 |
+| Q84 | 2026-11-29 | where the narration script is typed | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G15 |
+| Q85 | 2026-11-29 | a re-spoken sentence changes length: what moves | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G16 |
+| Q86 | 2026-11-29 | other languages of the voice now or later | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G19 |
+| Q87 | 2026-11-29 | where the spoken takes are kept | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G17 |
+| Q88 | 2026-11-29 | Short and extended version: what a fix in one does to the other | `docs/owner-questions.md`; `edit-versions` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G14 |
+| Q89 | 2026-11-29 | which markers become chapters | `docs/owner-questions.md`; `chapters-from-markers` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G18 |
+| Q90 | 2026-11-29 | a saved frame into the bin too? | `docs/owner-questions.md`; `save-frame` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G20 |
+| Q91 | 2026-11-29 | what a saved frame holds where nothing covers it | `docs/owner-questions.md`; `save-frame` on `claude/channel-specs-r2` — answered 2026-11-30 → kkt-26.11.30 G21 |
+| Q66 | 2026-11-24 | `detached-windows` Q1: which windows stand outside (three options, counted) | `openspec/changes/detached-windows/proposal.md` — answered 2026-11-29: "Инструменты и ход (рек.)" → kkt-26.11.29 E5, `detached-windows` Q1 a |
+| Q68 | 2026-11-24 | `presets-everywhere` Q1: "взять кривую/пресет … из другого события(ссылка)": a copy or a live link | `openspec/changes/presets-everywhere/proposal.md` — answered 2026-11-29: "Спрашивать каждый раз" → kkt-26.11.29 E3, `presets-everywhere` Q1 c |
+| Q69 | 2026-11-24 | `presets-everywhere` Q2: which built-in presets first | the same — answered 2026-11-29: "Наборы для всего" → kkt-26.11.29 E4, `presets-everywhere` Q2 b |
+| Q74 | 2026-11-24 | `auto-ducking-by-role` Q1: what counts as a title section (four options, an example counted; the recommended one changed on 2026-11-25) | `openspec/changes/auto-ducking-by-role/proposal.md` — answered 2026-11-29: no event kind, "только помеченное" is the minimum, design for the person → kkt-26.11.29 E1, E2, `auto-ducking-by-role` redesign |
 | — | 2026-11-18 | fx-graph questions (layout, sliders, boxes, sound) | kkt-26.11.18b lines 26–29, U8 |
 | — | 2026-11-19 | A1 (curve keys) and MW1 (bin drag) | kkt-26.11.18b lines 31–32, U9 |
 | Q1–Q54 | 2026-11-20 | answered in chat; verbatim `docs/ktprompts/kkt-26.11.20.txt`, rows A1–A26 | `docs/ktprompts/kkt-26.11.20-index.md`; the questions themselves in git history of this file (c5b9eb30) |

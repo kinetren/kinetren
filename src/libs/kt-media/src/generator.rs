@@ -56,6 +56,15 @@ pub fn gen_rev(kind: &Option<kt_model::GeneratorKind>, auto: &Vec<kt_model::Para
     // a kind that hears nothing keeps its former revision, byte for byte
     let text = format!("{kind:?}|{auto:?}");
     let text = if heard == 0 { text } else { format!("{text}|{heard}") };
+    // a title is also the face its family came to on this machine (found-defects 837): a frame drawn with
+    // the substitute is not the family's once it is installed; the vendored face keeps the former revision
+    let text = match kind {
+        Some(GeneratorKind::Text { family, bold, .. }) => match kt_text::face_key(family, *bold) {
+            0 => text,
+            face => format!("{text}|face {face:016x}"),
+        },
+        _ => text,
+    };
     xxhash_rust::xxh3::xxh3_64(text.as_bytes())
 }
 

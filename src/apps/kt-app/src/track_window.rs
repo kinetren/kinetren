@@ -150,6 +150,8 @@ impl KtApp {
         let name_id = egui::Id::new(("track_name", w.id.0));
         let mut open = w.open;
         let mut cancel = false;
+        // the key whose "Analyze" was pressed (chroma-key-upgrade D7)
+        let mut analyze: Option<usize> = None;
         let mut props = track.props();
         let (mut fx, mut bypass) = (track.fx.clone(), track.fx_bypass.clone());
         let mut fx_off = track.fx_off;
@@ -400,6 +402,20 @@ impl KtApp {
                     );
                     changed_fx |= ch.any();
                     fx_off = !chain_on;
+                    // THE SELECTED SLOT'S FORM, as in the event's window (found-defects 1004): the node shows
+                    // three main rows, and a key has fourteen. The ducking compressor has its own below
+                    if let crate::widgets::ChainSel::Fx(i) = w.selected
+                        && let Some(f) = fx.get_mut(i)
+                        && !(audio && is_comp(f))
+                        && let Some(p) = crate::widgets::group(ui, "track.params", tr(k::grp::PARAMS), |ui| {
+                            crate::fx_editor::draw_video_fx_params(ui, f, None, &[], track.kind == LaneKind::Video, &mut hover, None)
+                        })
+                    {
+                        changed_fx |= p.any();
+                        if p.analyze {
+                            analyze = Some(i);
+                        }
+                    }
                     if let Some(why) = ch.refused.clone() {
                         graph_refused = Some(why);
                     }
@@ -764,6 +780,9 @@ impl KtApp {
             if soff != st.fx_off {
                 self.apply_coalesced(Command::SetTrackFxOff { id: sid, off: soff }, w.gesture);
             }
+        }
+        if let Some(i) = analyze.filter(|_| !cancel) {
+            self.analyze_key(crate::key_analyze::KeyOwner::Track(w.id, i));
         }
         if open && w.open {
             self.track_win = Some(w);

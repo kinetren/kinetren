@@ -221,7 +221,7 @@ a point one; two entries with two copies — the same "two tracks from one +M".
 
 #### Scenario: The consumer window draws each type with its own widget
 - **WHEN** the instance's window of composition parameters is open with handles of all types
-- **THEN** each type is drawn with its own widget, reset sends the removal of the override, a number with a curve places a key in the material of the INSTANCE; the window session is one history step
+- **THEN** each type is drawn with its own widget, reset sends the removal of the override, a number with a curve places a key in the material of the INSTANCE; each gesture is one history step (kkt-26.11.29 F6)
 - **TEST** t683 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: The author's name is drawn verbatim and does not move with the language
@@ -402,7 +402,7 @@ transition windows, and on another system it grew wider by itself.
 
 #### Scenario: Esc closes every window
 - **WHEN** each window of the registry is opened in its own scene (the morpher, transition and camera windows in a scene with a morpher layer, a transition and a camera event; the dialogs from their own gesture) and Esc is pressed once
-- **THEN** the window is gone; a tool window's edits made before Esc are still in the model and its session is one undo step; a dialog left no trace (no command, no paste, no rename) and focus is released, so Space starts playback at once; the declared exceptions (export progress, analysis progress) stay open with their job running, and each has a reason of at least 25 characters; the camera window — the owner's case — closes
+- **THEN** the window is gone; a tool window's edits made before Esc are still in the model, each gesture its own undo step; a dialog left no trace (no command, no paste, no rename) and focus is released, so Space starts playback at once; the declared exceptions (export progress, analysis progress) stay open with their job running, and each has a reason of at least 25 characters; the camera window — the owner's case — closes
 - **PATH** double-click the camera block on the camera track → the camera window opens over the timeline → change the zoom field → press Esc → the window is gone, the camera block keeps the new zoom, Ctrl+Z returns the old zoom in one step
 - **TEST** t919 (`src/apps/kt-app/src/reach_tests.rs`)
 

@@ -11,6 +11,11 @@
 //! Here a triple is a triple only when the click before it was itself a double; otherwise the click
 //! is a double when it follows the click before within the window, as egui judges a double. Every
 //! double and triple click in the program is read through [`double`] and [`triple`].
+//!
+//! A press or a release is judged where it happened (found-defects 924): egui decides what is under a
+//! button by the pointer's LAST position in the frame, so a slow frame that reads a move to the ruler, a
+//! click and a move away gave the click to whatever the pointer went to. [`hold_back`] leaves the moves
+//! after a button's event for the next frame.
 
 use eframe::egui;
 use std::cell::Cell;
@@ -105,4 +110,17 @@ pub fn double(r: &egui::Response) -> bool {
 /// The widget was triple clicked: three clicks of one gesture.
 pub fn triple(r: &egui::Response) -> bool {
     r.triple_clicked() && now() == 3
+}
+
+/// Keep `events` up to the first pointer move (or the pointer leaving) that follows a button's press or
+/// release, and return the rest for the next frame, in order: within one frame a button is judged at the
+/// pointer's last position, so a move after it would move the button with it (found-defects 924).
+pub fn hold_back(events: &mut Vec<egui::Event>) -> Vec<egui::Event> {
+    let Some(button) = events.iter().position(|e| matches!(e, egui::Event::PointerButton { .. })) else {
+        return Vec::new();
+    };
+    match events[button..].iter().position(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::PointerGone)) {
+        Some(k) => events.split_off(button + k),
+        None => Vec::new(),
+    }
 }

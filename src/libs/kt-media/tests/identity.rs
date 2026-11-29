@@ -107,6 +107,34 @@ fn t4111_a_file_is_its_name_size_and_time_as_it_was_opened() {
     assert_eq!(src.decoders(), 1, "a decoder of the new file was kept");
 }
 
+/// t3734 (found-defects 837): a title's identity is also what its family came to on this machine: the
+/// vendored face keeps the former revision, a substitution has one of its own — so the frame drawn with it
+/// is not shown as the family's when the font is there — and the source and the renderer agree.
+#[test]
+fn t3734_a_title_knows_its_font_file() {
+    kt_plugins_builtin::install();
+    let title = |to: &str| {
+        let mut k = GeneratorKind::default_text();
+        if let GeneratorKind::Text { family, .. } = &mut k {
+            *family = to.to_string();
+        }
+        k
+    };
+    // the values alone, as every title's revision was
+    let values = |k: &GeneratorKind| {
+        let text = format!("{:?}|{:?}", Some(k.clone()), Vec::<kt_model::ParamCurve>::new());
+        xxhash_rust::xxh3::xxh3_64(text.as_bytes())
+    };
+    let (ours, gone) = (title("Noto Sans"), title("Kinetren No Such Family"));
+    assert_eq!(kt_text::resolve_family("Noto Sans", false), kt_text::FontResolve::Vendored);
+    for (k, plain) in [(&ours, true), (&gone, false)] {
+        let rev = gen_rev(&Some(k.clone()), &Vec::new(), 0);
+        assert_eq!(rev == values(k), plain, "{k:?}");
+        let id = GeneratorSource::new(k.clone()).identity().unwrap();
+        assert!(id.key == rev && id.durable, "the source and the renderer disagree");
+    }
+}
+
 /// t4143 (hdr-sources-to-sdr D5): only a mapped source is renamed; what lies under its path is still compared by
 /// the file; a copy made of unmapped pictures is none of its copies.
 #[cfg(feature = "ffmpeg")]

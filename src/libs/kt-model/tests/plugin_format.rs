@@ -938,3 +938,202 @@ fn t2977_a_new_datamosh_is_sharp_an_old_one_keeps_its_look() {
     let FxInstance::Plugin(s) = FxInstance::builtin("datamosh_sound") else { panic!("a plugin slot") };
     assert_eq!(s.get("sharp"), Some(1.0));
 }
+
+/// t4297 (found-defects 49): what this build does not read of a slot it knows is kept and written back — a
+/// row a newer build added, to an effect, a transition and a generator; a choice it does not have, which
+/// reads as the default until the row is set, and then is the value set. A slot this build reads whole
+/// keeps nothing and prints as before; a project with such rows opens, saves and opens again the same.
+#[test]
+fn t4297_unknown_rows_and_choices_are_written_back() {
+    kt_plugins_builtin::install();
+    let fx = r#"{"kind":"posterize","levels":5,"dither":0.75,"palette":{"colours":[1,2,3]}}"#;
+    let f: FxInstance = serde_json::from_str(fx).unwrap();
+    assert!(matches!(&f, FxInstance::Plugin(_)), "the kind is this build's: {f:?}");
+    assert_eq!(serde_json::to_string(&f).unwrap(), fx, "an effect's unknown rows");
+    let mut set = f.clone();
+    assert!(set.set_param("levels", 9.0));
+    assert_eq!(serde_json::to_string(&set).unwrap(), fx.replace(":5", ":9"), "a known row's edit keeps them");
+
+    let choice = r#"{"kind":"filter","mode":"notch_of_tomorrow","cutoff_hz":500.0}"#;
+    let mut f: FxInstance = serde_json::from_str(choice).unwrap();
+    let text = serde_json::to_string(&f).unwrap();
+    assert!(text.contains("notch_of_tomorrow"), "the choice is lost: {text}");
+    assert_eq!(f.get_param("mode"), FxInstance::builtin("filter").get_param("mode"), "it reads as the default");
+    assert!(f.set_param("mode", 1.0));
+    let text = serde_json::to_string(&f).unwrap();
+    assert!(!text.contains("notch_of_tomorrow") && text.matches("\"mode\"").count() == 1, "the value set is the row's: {text}");
+
+    let t = r#"{"kind":"wipe","sparkle":0.5}"#;
+    let k: TransitionKind = serde_json::from_str(t).unwrap();
+    assert!(serde_json::to_string(&k).unwrap().contains(r#""sparkle":0.5"#), "a transition's unknown row");
+    let g: GeneratorKind = serde_json::from_str(r#"{"kind":"checker","cols":4,"glitter":true}"#).unwrap();
+    assert!(serde_json::to_string(&g).unwrap().contains(r#""glitter":true"#), "a generator's unknown row");
+
+    let FxInstance::Plugin(whole) = FxInstance::builtin("posterize") else { panic!("a plugin slot") };
+    assert!(whole.extra.is_empty() && !format!("{whole:?}").contains("extra"));
+
+    let mut p = project_with(vec![serde_json::from_str(fx).unwrap()]);
+    p.tracks.iter_mut().filter(|t| t.kind == LaneKind::Video).for_each(|t| t.fx = vec![serde_json::from_str(fx).unwrap()]);
+    let once = to_text(&p, None);
+    let again = to_text(&from_text(&once).expect("the project opens").project, None);
+    assert_eq!(once, again, "a second save is another text");
+    assert_eq!(again.matches("dither").count(), 2, "the rows of an event and of a track");
+}
+
+/// t3746 (review of found-defects 49): a setting of a newer build and a plugin this build lacks are named
+/// wherever a plugin sits — an event's chain, its generator, a transition, both chains of a morpher layer
+/// and a track, in the root and in a nested reel — each place once. A whole slot is not named.
+#[test]
+fn t3746_newer_settings_and_missing_plugins_are_named_at_every_place() {
+    kt_plugins_builtin::install();
+    let fx = |kind: &str| -> FxInstance { serde_json::from_str(&format!(r#"{{"kind":"{kind}","row_of_tomorrow":1}}"#)).unwrap() };
+    let project = |kind: &str, trans: &str, r#gen: &str| {
+        let mut p = project_with(vec![FxInstance::builtin("glow"), fx(kind), fx(kind)]);
+        p.clips[0].r#gen = Some(serde_json::from_str(&format!(r#"{{"kind":"{gen}","row_of_tomorrow":1}}"#)).unwrap());
+        p.transitions.push(TransitionEvent {
+            id: TransitionId(3),
+            a: Some(ClipId(1)),
+            b: None,
+            in_offset: Tick(3_000),
+            out_offset: Tick(0),
+            kind: serde_json::from_str(&format!(r#"{{"kind":"{trans}","row_of_tomorrow":1}}"#)).unwrap(),
+            audio: Default::default(),
+            auto: vec![],
+            invert: false,
+        });
+        let layer = r#"{"id":4,"lane":0,"start":0,"duration":90000}"#;
+        let mut layer: MorpherEvent = serde_json::from_str(layer).unwrap();
+        layer.patch.video_fx = vec![fx(kind)];
+        p.morphers.push(layer.clone());
+        layer.id = MorphId(5);
+        layer.patch = MorphPatch { audio_fx: vec![fx(kind)], ..Default::default() };
+        p.morphers.push(layer);
+        p.tracks = vec![Track { kind: LaneKind::Audio, fx: vec![fx(kind)], ..Default::default() }];
+        p.tracks.push(Track { kind: LaneKind::Audio, fx: vec![fx(kind)], ..Default::default() });
+        let mut inner = p.clips[0].clone();
+        (inner.id, inner.r#gen, inner.fx) = (ClipId(20), None, vec![fx(kind)]);
+        let mut reel = Sequence::new(MediaId(9), "Reel");
+        reel.clips.push(inner);
+        p.sequences.push(reel);
+        p
+    };
+    let places = |fx: &str, generator: &str, transition: &str| -> Vec<(String, PluginPlace)> {
+        use PluginPlace::*;
+        let at = |id: &str, p: PluginPlace| (id.to_string(), p);
+        vec![
+            at(fx, Event(ClipId(1))),
+            at(generator, Event(ClipId(1))),
+            at(transition, Transition(TransitionId(3))),
+            at(fx, Layer(MorphId(4))),
+            at(fx, Layer(MorphId(5))),
+            at(fx, Track(LaneKind::Audio, 0)),
+            at(fx, Track(LaneKind::Audio, 1)),
+            at(fx, Event(ClipId(20))),
+        ]
+    };
+    let newer = project("posterize", "wipe", "checker");
+    let found: Vec<_> = newer.newer_settings().into_iter().map(|((_, id), p)| (id, p)).collect();
+    assert_eq!(found, places("posterize", "checker", "wipe"));
+    assert!(newer.missing_plugins().is_empty());
+    let missing = project("wobble_x", "wobble_t", "wobble_g");
+    assert_eq!(missing.missing_plugins(), places("wobble_x", "wobble_g", "wobble_t"));
+    assert!(missing.newer_settings().is_empty());
+}
+
+/// A one-second video event with `fx`.
+fn one_clip(fx: Vec<FxInstance>) -> ClipEvent {
+    let v = serde_json::json!({
+        "id": 1, "kind": "video", "lane": 0, "start": 0, "duration": 90_000, "source_in": 0, "media": 1, "gain_db": 0.0,
+        "fx": []
+    });
+    let mut c: ClipEvent = serde_json::from_value(v).expect("an event");
+    c.fx = fx;
+    c
+}
+
+/// t3561 (chroma-key-upgrade): an old key keeps its text and its format, a curve on `tolerance` still drives
+/// it; a row of the new model or a number past the former range raises the file to
+/// format 10, which a reader of less refuses by its number.
+#[test]
+fn t3561_the_key_model_is_written_by_content() {
+    use kt_model::*;
+    kt_plugins_builtin::install();
+    let mut p = Project::new(ProjectSettings {
+        fps: 30,
+        width: 320,
+        height: 180,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.ensure_tracks(LaneKind::Video, 1);
+    let key = FxInstance::plugin_with("greenscreen", &[0.0, 255.0, 0.0, 70.0, 25.0, 0.5]).unwrap();
+    p.track_at_mut(LaneKind::Video, 0).unwrap().fx = vec![key];
+    p.normalize();
+    p.validate().unwrap();
+    let text = |p: &Project| project_file::to_text(p, None);
+    assert_eq!(project_file::version_for(&p), 1, "an old key keeps format 1");
+    let old = text(&p);
+    for row in ["balance", "choke", "soften", "despill", "repl_"] {
+        assert!(!old.contains(row), "a default row is written: {old}");
+    }
+    assert_eq!(text(&project_file::from_text(&old).unwrap().project), old);
+    let with = |name: &str, v: f64| {
+        let mut q = p.clone();
+        assert!(q.track_at_mut(LaneKind::Video, 0).unwrap().fx[0].set_param(name, v), "{name}");
+        q
+    };
+    for (name, v) in [("choke", 2.0), ("soften", 3.0), ("balance_auto", 0.0), ("despill", 2.0), ("repl_r", 9.0), ("tolerance", 220.0)] {
+        let q = with(name, v);
+        assert_eq!(project_file::version_for(&q), project_file::PROJECT_FILE_VERSION_KEY, "{name}");
+        let back = project_file::from_text(&text(&q)).unwrap().project;
+        assert_eq!(back.tracks, q.tracks, "{name}: the round trip");
+    }
+    for (name, v) in [("tolerance", 200.0), ("softness", 100.0)] {
+        assert_eq!(project_file::version_for(&with(name, v)), 1, "{name} {v} is a number the older build has");
+    }
+    // a curve on an event's key: within the older build's numbers the file keeps its format and the curve,
+    // past them, or where the number is not known, it is the new one
+    let drive = |vals: [f64; 2], source: CurveSource| {
+        let mut q = p.clone();
+        q.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut c = one_clip(q.track_at(LaneKind::Video, 0).unwrap().fx.clone());
+        c.media = MediaId(1);
+        let keys = AutoKey::linear(vec![AutoKey::at(Tick(0), vals[0]), AutoKey::at(Tick(45_000), vals[1])]);
+        c.fx_auto = vec![vec![ParamCurve { param: "tolerance".into(), keys, source }]];
+        q.clips = vec![c].into();
+        q
+    };
+    for (vals, want) in [([40.0, 200.0], 1), ([40.0, 201.0], project_file::PROJECT_FILE_VERSION_KEY)] {
+        let q = drive(vals, CurveSource::Keys);
+        assert_eq!(project_file::version_for(&q), want, "a curve over {vals:?}");
+        assert_eq!(project_file::from_text(&text(&q)).unwrap().project.clips, q.clips, "the curve is kept");
+    }
+    let f = drive([1.0, 2.0], CurveSource::Formula { expr: "k * 300".into() });
+    assert_eq!(project_file::version_for(&f), 1, "a formula of an older file is no new row");
+    assert_eq!(project_file::from_text(&text(&f)).unwrap().project.clips, f.clips);
+    // a published row of a key inside a reel, and what its instance sets it to
+    let reel = |param: &str, over: Option<f64>| {
+        let mut q = p.clone();
+        let mut s = Sequence::new(MediaId(9), "reel");
+        let inner = one_clip(q.track_at(LaneKind::Video, 0).unwrap().fx.clone());
+        let target = ParamAddr::new(inner.id, ParamOwner::FxSlot { slot: 0 }, param);
+        s.clips = vec![inner].into();
+        s.published = vec![PublishedParam { id: PubId(1), name: "p".into(), target, ty: ParamType::Num, range: Default::default() }];
+        q.sequences = vec![s];
+        let mut c = one_clip(Vec::new());
+        (c.id, c.media) = (ClipId(2), MediaId(9));
+        c.overrides = over.map(|v| Override::value(PubId(1), ParamValue::Num(v))).into_iter().collect();
+        q.clips = vec![c].into();
+        project_file::version_for(&q)
+    };
+    assert_eq!(reel("choke", None), project_file::PROJECT_FILE_VERSION_KEY, "a published new row");
+    assert_eq!(reel("tolerance", Some(250.0)), project_file::PROJECT_FILE_VERSION_KEY, "an instance past the old range");
+    assert_eq!((reel("tolerance", Some(150.0)), reel("tolerance", None)), (1, 1), "an instance within it");
+    let above = project_file::PROJECT_FILE_READS + 1;
+    let t = text(&with("choke", 2.0)).replacen("\": 10", &format!("\": {above}"), 1);
+    let refused = format!("{:?}", project_file::from_text(&t).expect_err("a newer format is refused"));
+    assert!(refused.contains(&above.to_string()), "{refused}");
+}

@@ -521,7 +521,8 @@ pub(crate) struct BlockPlan {
 /// so the stop is computed from the first contact of any participant with a foreign
 /// event on its track. With overlapping (the project default) only foreign placeholders
 /// get in the way — they may never be laid over.
-pub(crate) fn plan_move_block(p: &Project, moving: &[ClipId], want: i64) -> BlockPlan {
+/// The block's events stand on the tracks `lane_of` gives them (kkt-26.11.29 F1: a block changes tracks too).
+pub(crate) fn plan_move_block_to(p: &Project, moving: &[ClipId], want: i64, lane_of: &dyn Fn(&ClipEvent) -> u32) -> BlockPlan {
     let block: Vec<&ClipEvent> = p.clips.iter().filter(|c| moving.contains(&c.id)).collect();
     if block.is_empty() {
         return BlockPlan { delta: want, blocker: None };
@@ -532,15 +533,16 @@ pub(crate) fn plan_move_block(p: &Project, moving: &[ClipId], want: i64) -> Bloc
     let mut blocker = None;
     for m in &block {
         let (s, e) = (m.start.0, m.start.0 + m.duration.0);
+        let lane = lane_of(m);
         let others = p
             .clips
             .iter()
-            .filter(|c| !moving.contains(&c.id) && c.kind == m.kind && c.lane == m.lane)
+            .filter(|c| !moving.contains(&c.id) && c.kind == m.kind && c.lane == lane)
             .map(|c| (c.start.0, c.start.0 + c.duration.0, false))
             .chain(
                 p.foreign
                     .iter()
-                    .filter(|f| f.kind == m.kind && f.lane == m.lane)
+                    .filter(|f| f.kind == m.kind && f.lane == lane)
                     .map(|f| (f.start.0, (f.start + f.duration).0, true)),
             );
         for (o0, o1, foreign) in others {
@@ -551,18 +553,41 @@ pub(crate) fn plan_move_block(p: &Project, moving: &[ClipId], want: i64) -> Bloc
                 let cap = o0 - e;
                 if cap < delta {
                     delta = cap;
-                    blocker = Some(((o0, o1), m.kind, m.lane));
+                    blocker = Some(((o0, o1), m.kind, lane));
                 }
             } else if delta < 0 && o1 <= s {
                 let cap = o1 - s;
                 if cap > delta {
                     delta = cap;
-                    blocker = Some(((o0, o1), m.kind, m.lane));
+                    blocker = Some(((o0, o1), m.kind, lane));
                 }
             }
         }
     }
     BlockPlan { delta, blocker }
+}
+
+/// Does the block, shifted by `delta` onto the tracks `lane_of` gives, lie over something it may not: a foreign
+/// placeholder always, another event where events do not overlap. The first such thing.
+pub(crate) fn block_lands_on(
+    p: &Project,
+    moving: &[ClipId],
+    delta: i64,
+    lane_of: &dyn Fn(&ClipEvent) -> u32,
+) -> Option<((i64, i64), ClipKind, u32)> {
+    for m in p.clips.iter().filter(|c| moving.contains(&c.id)) {
+        let (s, e, lane) = (m.start.0 + delta, m.start.0 + m.duration.0 + delta, lane_of(m));
+        let events = p
+            .clips
+            .iter()
+            .filter(|c| !p.overlap_layers && !moving.contains(&c.id) && c.kind == m.kind && c.lane == lane)
+            .map(|c| (c.start.0, c.start.0 + c.duration.0));
+        let foreign = p.foreign.iter().filter(|f| f.kind == m.kind && f.lane == lane).map(|f| (f.start.0, (f.start + f.duration).0));
+        if let Some(o) = events.chain(foreign).find(|(o0, o1)| *o0 < e && s < *o1) {
+            return Some((o, m.kind, lane));
+        }
+    }
+    None
 }
 
 /// Rectangle of the transition window in the track row. Pure function — test 140.
@@ -1235,12 +1260,17 @@ impl KtApp {
             .iter()
             .map(|c| {
                 // the chain's length: a scenario reads an added or undone effect off the live model
+                // the track and its fades: a scenario reads a block moved across tracks and a fade gone
+                let fades = self.model.project().transitions.iter().filter(|t| t.is_fade() && (t.a == Some(c.id) || t.b == Some(c.id))).count();
                 format!(
-                    "{{\"id\":{},\"start\":{},\"dur\":{},\"fx\":{}}}",
+                    "{{\"id\":{},\"start\":{},\"dur\":{},\"fx\":{},\"lane\":{},\"audio\":{},\"fades\":{}}}",
                     c.id.0,
                     c.start.0,
                     c.duration.0,
-                    c.fx.len()
+                    c.fx.len(),
+                    c.lane,
+                    c.kind == ClipKind::Audio,
+                    fades
                 )
             })
             .collect();
@@ -1255,8 +1285,10 @@ impl KtApp {
         // WHERE WE STAND (R.50, B4): without this all future scenarios would silently
         // check the wrong list of events — `clips` above gives the content of the CURRENT reel,
         // and from outside that is the root, and inside it the reel.
+        // and the loop the PLAYER holds (found-defects 987): the region drawn is the model's, what plays is this
+        let held = self.player.loop_region().map_or("null".to_string(), |r| format!("[{},{}]", r.start.0, r.end.0));
         let nest = format!(
-            "{{\"depth\":{},\"seq\":{},\"name\":\"{}\",\"uses\":{}}}",
+            "{{\"depth\":{},\"seq\":{},\"name\":\"{}\",\"uses\":{},\"loop\":{held}}}",
             self.nest_path.len(),
             self.model.editing().map(|m| m.0 as i64).unwrap_or(-1),
             self.nest_crumbs().last().cloned().unwrap_or_default().replace('"', "'"),
@@ -1858,7 +1890,32 @@ pub struct RubberHits {
     pub cameras: Vec<kt_model::CameraId>,
 }
 
+/// The track of a block's event shifted by `shift` rows: the anchor and the other SELECTED events of the anchor's
+/// kind move, the rest keep theirs (kkt-26.11.29 F1).
+pub(crate) fn block_lane(d: &DragState, shift: i64, c: &ClipEvent) -> u32 {
+    let seed = c.id == d.id || d.extra.iter().any(|(id, _)| *id == c.id);
+    if seed && c.kind == d.orig.kind { (c.lane as i64 + shift).max(0) as u32 } else { c.lane }
+}
+
 impl KtApp {
+    /// `want` rows for the block, limited so its events of the anchor's kind stay on that kind's tracks.
+    pub(crate) fn block_shift_limit(&self, d: &DragState, want: i64) -> i64 {
+        let p = self.model.project();
+        let kind = match d.orig.kind {
+            ClipKind::Video => LaneKind::Video,
+            ClipKind::Audio => LaneKind::Audio,
+        };
+        let tracks = p.rows().iter().filter(|(k, _)| *k == kind).count() as i64;
+        let lanes: Vec<i64> = std::iter::once(d.id)
+            .chain(d.extra.iter().map(|(id, _)| *id))
+            .filter_map(|id| self.model.clip(id))
+            .filter(|c| c.kind == d.orig.kind)
+            .map(|c| c.lane as i64)
+            .collect();
+        let (lo, hi) = (lanes.iter().copied().min().unwrap_or(0), lanes.iter().copied().max().unwrap_or(0));
+        want.clamp(-lo, (tracks - 1 - hi).max(-lo))
+    }
+
     /// All events that travel with this drag: the anchor, its other
     /// selected neighbors and the link partners of all of them listed.
     pub(crate) fn moving_block_ids(&self, d: &DragState) -> Vec<ClipId> {
@@ -3183,13 +3240,19 @@ impl KtApp {
                 }
                 let Some(joint) = t.joint(&ix).map(|j| j.0) else { continue };
                 let xj = tick_to_x(joint);
-                if (pos.x - xj).abs() <= EDGE_GRAB_PX {
+                // a fade's joint is its event's edge, and nothing rolls there: the edge is the event's
+                // trim (found-defects 1006). A window edge that stands on the joint (a corner fade's
+                // outer one) is the same edge, so it is the trim's too.
+                let at_joint = |x: f32| (x - xj).abs() < 0.5;
+                if (pos.x - xj).abs() <= EDGE_GRAB_PX && !t.is_fade() {
                     return Some((t.id, TransZone::Joint));
                 }
-                if (pos.x - tick_to_x(joint - t.in_offset.0)).abs() <= EDGE_GRAB_PX {
+                let left = tick_to_x(joint - t.in_offset.0);
+                if (pos.x - left).abs() <= EDGE_GRAB_PX && !(t.is_fade() && at_joint(left)) {
                     return Some((t.id, TransZone::EdgeLeft));
                 }
-                if (pos.x - tick_to_x(joint + t.out_offset.0)).abs() <= EDGE_GRAB_PX {
+                let right = tick_to_x(joint + t.out_offset.0);
+                if (pos.x - right).abs() <= EDGE_GRAB_PX && !(t.is_fade() && at_joint(right)) {
                     return Some((t.id, TransZone::EdgeRight));
                 }
             }
@@ -3657,12 +3720,26 @@ impl KtApp {
                             }
                         }
                         TransZone::EdgeLeft | TransZone::EdgeRight => {
-                            self.gesture_counter += 1;
-                            self.drag = Some(Drag::TransitionEdge {
-                                id: tid,
-                                left: tz == TransZone::EdgeLeft,
-                                gesture: self.gesture_counter,
+                            // the inner edge of a corner fade is its corner handle (found-defects 1007): the
+                            // same gesture as the handle in the top strip, which reaches zero at any zoom
+                            let corner = self.model.project().transitions.iter().find(|t| t.id == tid).and_then(|t| {
+                                let left = tz == TransZone::EdgeLeft;
+                                match (t.a, t.b) {
+                                    (None, Some(b)) if !left && t.in_offset.0 == 0 => Some((b, true, t.out_offset.0)),
+                                    (Some(a), None) if left && t.out_offset.0 == 0 => Some((a, false, t.in_offset.0)),
+                                    _ => None,
+                                }
                             });
+                            if let Some((id, left, len)) = corner {
+                                self.drag = Some(Drag::Fade { id, left, len, moved: false });
+                            } else {
+                                self.gesture_counter += 1;
+                                self.drag = Some(Drag::TransitionEdge {
+                                    id: tid,
+                                    left: tz == TransZone::EdgeLeft,
+                                    gesture: self.gesture_counter,
+                                });
+                            }
                         }
                     }
                 } else if response.clicked() {
@@ -3868,16 +3945,26 @@ impl KtApp {
                                 let row = geom.row_at_y_unbounded(pos.y).max(0);
                                 d.cur_lane = geom.nearest_lane(d.orig.kind, row);
                             } else {
-                                // the group moves only in time: its events have
-                                // different kinds and tracks, so the “nearest row”
-                                // is not defined for a block
-                                d.cur_lane = d.orig.lane;
+                                // the block moves in time and across the tracks of the anchor's kind by as many
+                                // rows as the anchor (kkt-26.11.29 F1, found-defects 1008): the events of the
+                                // other kind and the link partners keep their tracks, as a single drag's do.
+                                // A shift that would push an event past the first or the last track of its
+                                // kind stops there; one through an occupied spot is not pushed through
+                                let row = geom.row_at_y_unbounded(pos.y).max(0);
+                                let want = geom.nearest_lane(d.orig.kind, row) as i64 - d.orig.lane as i64;
+                                let shift = self.block_shift_limit(&d, want);
                                 let moving = self.moving_block_ids(&d);
-                                let plan = plan_move_block(
-                                    self.model.project(),
-                                    &moving,
-                                    d.cur_start - d.orig.start.0,
-                                );
+                                let want_dt = d.cur_start - d.orig.start.0;
+                                let p = self.model.project();
+                                let dr = &d;
+                                let on = |shift: i64| move |c: &ClipEvent| block_lane(dr, shift, c);
+                                let mut plan = plan_move_block_to(p, &moving, want_dt, &on(shift));
+                                let mut shift = shift;
+                                if shift != 0 && (plan.delta != want_dt || block_lands_on(p, &moving, plan.delta, &on(shift)).is_some()) {
+                                    shift = 0;
+                                    plan = plan_move_block_to(p, &moving, want_dt, &on(0));
+                                }
+                                d.cur_lane = (d.orig.lane as i64 + shift) as u32;
                                 d.cur_start = d.orig.start.0 + plan.delta;
                                 d.cur_end = d.cur_start + dur;
                                 if let Some((span, kind, lane)) = plan.blocker {
@@ -4149,7 +4236,8 @@ impl KtApp {
                 // overlap — the block moves as it is (R.33 item 7)
                 Some(Drag::Clip(d)) if d.moved && !d.extra.is_empty() => {
                     let delta = d.cur_start - d.orig.start.0;
-                    if delta != 0 {
+                    if delta != 0 || d.cur_lane != d.orig.lane {
+                        let shift = d.cur_lane as i64 - d.orig.lane as i64;
                         let cmds: Vec<Command> = std::iter::once((d.id, d.orig.start.0))
                             .chain(d.extra.iter().copied())
                             .map(|(id, orig_start)| Command::MoveClip {
@@ -4157,7 +4245,7 @@ impl KtApp {
                                 // from the ORIGINAL starts: the command moves the whole
                                 // link group, and a repeat on its member is a no-op
                                 new_start: Tick(orig_start + delta),
-                                new_lane: self.model.clip(id).map_or(d.orig.lane, |c| c.lane),
+                                new_lane: self.model.clip(id).map_or(d.orig.lane, |c| block_lane(&d, shift, c)),
                             })
                             .collect();
                         self.apply_batch_restoring(cmds);
@@ -4487,7 +4575,8 @@ impl KtApp {
                 // the other events of the group move by the same shift (R.33 item 7)
                 Some(Drag::Clip(d)) if d.extra.iter().any(|(id, _)| *id == c.id) => {
                     let delta = d.cur_start - d.orig.start.0;
-                    (c.start.0 + delta, c.start.0 + c.duration.0 + delta, c.lane)
+                    let lane = block_lane(d, d.cur_lane as i64 - d.orig.lane as i64, c);
+                    (c.start.0 + delta, c.start.0 + c.duration.0 + delta, lane)
                 }
                 _ => (c.start.0, c.start.0 + c.duration.0, c.lane),
             };
@@ -5458,26 +5547,25 @@ impl KtApp {
         }
 
         // ---- vertical scrollbar (item 12 round 6) ----
+        // Painted as the media bin's and every egui scroll area's are (kkt-26.11.29 F12): the style's width,
+        // thin at rest, its colours and opacities (`widgets::paint_scrollbar`).
         if vl.scroll_max > 0.0 {
-            let track = egui::Rect::from_min_max(
-                egui::pos2(rect.right() - 7.0, rect.top() + RULER_H + 2.0),
-                egui::pos2(rect.right() - 1.0, rect.bottom() - 2.0),
+            let scroll = ui.spacing().scroll;
+            let bar = egui::Rect::from_min_max(
+                egui::pos2(rect.right() - scroll.bar_outer_margin - scroll.bar_width, rect.top() + RULER_H + 2.0),
+                egui::pos2(rect.right() - scroll.bar_outer_margin, rect.bottom() - 2.0),
             );
-            let usable = track.height();
-            let frac_vis = (usable / vl.content_h).clamp(0.05, 1.0);
-            let knob_h = (usable * frac_vis).max(24.0);
+            let usable = bar.height();
+            let frac_vis = (usable / vl.content_h).clamp(0.0, 1.0);
+            let knob_h = (usable * frac_vis).max(scroll.handle_min_length).min(usable);
             let frac_pos = (self.tl_scroll / vl.scroll_max).clamp(0.0, 1.0);
-            let knob_y = track.top() + frac_pos * (usable - knob_h);
-            let knob = egui::Rect::from_min_size(
-                egui::pos2(track.left(), knob_y),
-                egui::vec2(track.width(), knob_h),
-            );
+            let knob_y = bar.top() + frac_pos * (usable - knob_h);
             // The grab is wider than the drawing and runs to the very edge: flush with the
             // window this strip is the East resize zone, and the record below takes it back
             // (TIMELINE 2: "either the window resize or the jump zone triggers").
             let grab = egui::Rect::from_min_max(
-                egui::pos2(rect.right() - VSCROLL_GRAB_W, track.top()),
-                egui::pos2(rect.right(), track.bottom()),
+                egui::pos2(rect.right() - VSCROLL_GRAB_W, bar.top()),
+                egui::pos2(rect.right(), bar.bottom()),
             );
             self.no_resize_rects.push(grab);
             crate::widgets::field_probe::note("tl.vscroll", grab);
@@ -5488,29 +5576,28 @@ impl KtApp {
             if resp.dragged()
                 && let Some(p) = resp.interact_pointer_pos()
             {
-                let f = ((p.y - track.top() - knob_h / 2.0) / (usable - knob_h).max(1.0))
-                    .clamp(0.0, 1.0);
+                let f = ((p.y - bar.top() - knob_h / 2.0) / (usable - knob_h).max(1.0)).clamp(0.0, 1.0);
                 self.tl_scroll = f * vl.scroll_max;
             }
             // a click beside the handle pages by what is visible, like any scrollbar
             if resp.clicked()
                 && let Some(p) = resp.interact_pointer_pos()
-                && !(knob.top()..=knob.bottom()).contains(&p.y)
+                && !(knob_y..=knob_y + knob_h).contains(&p.y)
             {
                 let page = (rect.height() - RULER_H - 6.0).max(1.0);
-                let dir = if p.y < knob.top() { -1.0 } else { 1.0 };
+                let dir = if p.y < knob_y { -1.0 } else { 1.0 };
                 self.tl_scroll = (self.tl_scroll + dir * page).clamp(0.0, vl.scroll_max);
             }
-            painter.rect_filled(track, 3.0, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 90));
-            painter.rect_filled(
-                knob,
-                3.0,
-                if resp.hovered() || resp.dragged() {
-                    egui::Color32::from_gray(120)
-                } else {
-                    egui::Color32::from_gray(80)
-                },
+            let near = ui.input(|i| i.pointer.latest_pos()).is_some_and(|p| rect.contains(p));
+            let knob = crate::widgets::paint_scrollbar(
+                ui,
+                ui.id().with("tl-vscroll-look"),
+                bar,
+                egui::Rangef::new(knob_y, knob_y + knob_h),
+                &resp,
+                near,
             );
+            crate::widgets::field_probe::note("tl.vscroll.handle", knob);
         }
 
         // ---- bare overlaps (R.51, item 399): the zone is marked with hatching ----
