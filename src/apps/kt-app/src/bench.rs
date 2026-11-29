@@ -146,6 +146,10 @@ pub(crate) enum Cmd {
     /// own, as a GL call of ours stalled by the system would (gl-context-holder, live `gl_stall`).
     /// The bench alone asks for it.
     GlStall(u64),
+    /// Hold the UI thread for N ms in the frame that reads it, as a slow frame does: the input that
+    /// comes meanwhile lands in one frame (found-defects 924, live `click_slow_frame`). The bench alone
+    /// asks for it.
+    UiStall(u64),
 }
 
 /// `Cmd::GpuBusy`: clear a large target on the window's device `count` times, two submissions in
@@ -250,6 +254,7 @@ pub(crate) fn poll() -> Option<(u64, Cmd)> {
         "fault" => Cmd::Fault,
         "gpu_busy" => Cmd::GpuBusy(it.next()?.trim().parse().ok()?),
         "gl_stall" => Cmd::GlStall(it.next()?.trim().parse().ok()?),
+        "ui_stall" => Cmd::UiStall(it.next()?.trim().parse().ok()?),
         _ => return None,
     };
     Some((seq, cmd))

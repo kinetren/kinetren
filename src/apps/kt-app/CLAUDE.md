@@ -472,6 +472,9 @@ The rules above were written down — and did not work: the R.38 mechanism turne
   egui's double click and click) widens by `KeyClock::busy`, the smoothed gap before a frame the one
   before asked for at once. A new gesture with a time window measures it on `key_clock.frame_at` and
   widens it the same way (t2211–t2214).
+- **A button is judged where it happened** (found-defects 924): egui hits a press at the pointer's LAST position in
+  the frame, so `raw_input_hook` holds back the moves after a button's event (`clicks::hold_back`). Input fed to
+  a harness test in one frame goes through `KtApp::hold_back_input` the same way (t3277).
 - **A live "rest" names who woke it** (`bench::rest_wakes`, the dump's `rest_wakes`): frames with no
   input counted by egui's repaint cause, the bench only. A new rest check prints `idle.woke`.
 - **A hotkey chord is what was held when its key went down**, read from `Event::Key`, not from
