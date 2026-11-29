@@ -61,30 +61,11 @@ Byte output unchanged (t-idempotence guards stay).
 - Expected effect for the owner's case (10 k copies × 100 effects with curves): the chain text once instead of
   10 k times — the measurement in D1 states the ratio and the read time.
 
-## D4. A streaming project file (Q1 b, the owner's G4; revision 2026-11-30)
+## D4. Partial read (Q1 b) — not now
 
-He asked "почему нельзя сделать стриминговый формат" — it can be made; the cost is that the file is no longer one JSON body.
-
-- **Layout** (still text, still line-based for git): a HEADER section (the version, settings, the bin's media, compositions' own
-  settings, the chain table of D3, published parameters), then the edit in CHUNKS, then an INDEX section at the end. A chunk is the
-  events, transitions, morpher blocks and markers of one track (or one composition's track) whose starts lie in one time window
-  (10 s, or 2 000 events, whichever is smaller), each event a line as today. The index lists per chunk: its container, track, time
-  window, the byte offset and length, and the xxh3 of its text.
-- **Open within 2 s at a million events**: read the header and the index; read the chunks the view needs (the playhead's window ± one
-  screen, all tracks) and build the model's skeleton; the window is alive with those; the other chunks stream in on the index lane,
-  newest view first, each verified by its hash; the timeline draws a not-yet-loaded stretch hatched (no event is invented).
-- **Edits while streaming**: an edit whose footprint (its event, its ripple or region) touches an unloaded chunk waits for that chunk
-  (a short "loading this part" note, a few ms on a local disk); edits elsewhere run. Whole-document questions (find, render, OTIO
-  export, "remove unused") wait for the end of the stream and say so. The engine's builders (`shared-events`) take chunks as they
-  land; the renderer plays only loaded stretches (the rest is Loading, not black).
-- **Hand edits of the text**: the index carries each chunk's hash; a chunk whose bytes no longer match is read by a scan of the whole
-  file (slower, correct) and the index is rewritten at the next save; the reader never trusts an offset it cannot verify.
-- **Save**: unchanged chunks are copied byte for byte from the old file, changed ones are written anew, the index last; the write is
-  atomic (tmp + rename + fsync, R.49) and its time is proportional to the changes plus a copy, not to a re-serialization.
-- **Determinism**: a project saved twice is byte-equal (chunk windows and order fixed by content).
-
-Rejected: a binary database (sqlite) as the project — the file must stay text and readable by git (R.70); a separate index file
-beside the project — two files that can part.
+A file read in parts (a per-reel index, the visible middle first) is the answer only if D1 shows the one-pass read
+over the budget at 1 M. It would need a section index in the file and a lazy model; recorded as the next step with
+the measured number that would justify it.
 
 ## D5. Class walk — "a path that is linear in the project where it could be local"
 
