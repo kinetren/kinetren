@@ -1255,8 +1255,10 @@ impl KtApp {
         // WHERE WE STAND (R.50, B4): without this all future scenarios would silently
         // check the wrong list of events — `clips` above gives the content of the CURRENT reel,
         // and from outside that is the root, and inside it the reel.
+        // and the loop the PLAYER holds (found-defects 987): the region drawn is the model's, what plays is this
+        let held = self.player.loop_region().map_or("null".to_string(), |r| format!("[{},{}]", r.start.0, r.end.0));
         let nest = format!(
-            "{{\"depth\":{},\"seq\":{},\"name\":\"{}\",\"uses\":{}}}",
+            "{{\"depth\":{},\"seq\":{},\"name\":\"{}\",\"uses\":{},\"loop\":{held}}}",
             self.nest_path.len(),
             self.model.editing().map(|m| m.0 as i64).unwrap_or(-1),
             self.nest_crumbs().last().cloned().unwrap_or_default().replace('"', "'"),

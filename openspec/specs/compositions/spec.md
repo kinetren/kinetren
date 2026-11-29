@@ -321,7 +321,7 @@ Why: at rate 0.5 two neighbouring frames received one internal tick, so titles, 
 - **TEST** t724 (`src/libs/kt-engine/tests/nest_render.rs`), t724b (`src/libs/kt-gpu/tests/gpu_render.rs`)
 
 ### Requirement: Edit context — swap of content; the document goes outward; the reel plays
-Entering a reel SHALL be done by exchanging the content of the reel and the root, not by a parameter on commands; a command edits the reel you are standing in. There are three kinds of project: the working view (the whole interface), the document (file, export), and the current reel as root (the player inside the reel, offline count). Only the document SHALL go outward (file, export). What the player plays SHALL be decided in one place; inside a full entry the reel itself plays from its start. Every undo snapshot SHALL remember its context, and undo returns to where the edit was made. On entry and exit the cursor SHALL be translated (`t_in = source_in + (t_out − start)`) and clamped to the content of the reel; the view is aligned to the cursor; exit restores the whole view.
+Entering a reel SHALL be done by exchanging the content of the reel and the root, not by a parameter on commands; a command edits the reel you are standing in. What belongs to a timeline (its events, tracks, layers, handles, markers, named areas, region and loop) SHALL be the reel's inside it and the root's outside, and the player SHALL be told the loop of the timeline it plays. There are three kinds of project: the working view (the whole interface), the document (file, export), and the current reel as root (the player inside the reel, offline count). Only the document SHALL go outward (file, export). What the player plays SHALL be decided in one place; inside a full entry the reel itself plays from its start. Every undo snapshot SHALL remember its context, and undo returns to where the edit was made. On entry and exit the cursor SHALL be translated (`t_in = source_in + (t_out − start)`) and clamped to the content of the reel; the view is aligned to the cursor; exit restores the whole view.
 Why: "the current reel" across sixty command call sites — one missed call site silently sends the edit to the root; handing the working view outward means writing to disk a project with swapped containers; eight `set_project` call sites that took the document returned the player to the root on the first edit inside.
 
 #### Scenario: Commands edit the reel you are standing in
@@ -343,6 +343,18 @@ Why: "the current reel" across sixty command call sites — one missed call site
 - **WHEN** entering an instance with a shifted start, and exiting
 - **THEN** the cursor is translated (the scene is not degenerate: `want != outside`), the view is aligned to the cursor and clamped to the content; exit restores the zoom/scroll/region/selection
 - **TEST** t456 (`src/apps/kt-app/src/layout_tests.rs`), t553 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: The loop belongs to its timeline
+- **PATH** set a loop region over the project's second clip, turn Loop on → Enter twice on the composition: no loop region is drawn inside, Play runs on → set a region inside and turn Loop on → Esc leaves the composition: the project's region is drawn and Play loops it → Enter twice again: the composition's region is back
+- **WHEN** a loop region is set in the project, a composition is entered, a region is set there, and Esc leaves
+- **THEN** inside, the player loops the composition's region or none; outside, the project's again; the composition's comes back on entering (found-defects 987, kkt-26.11.29 F7)
+- **TEST** t3631 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: Markers belong to their timeline
+- **PATH** M at 1 s in the project: a marker on the ruler → Enter twice on the composition: the ruler inside has no marker → M at 0.1 s inside: a marker there → Esc twice: the project's ruler shows only its marker at 1 s → Enter twice: the composition's marker at 0.1 s is there
+- **WHEN** markers and named areas are set in the project and inside a composition, the file is written and read
+- **THEN** each timeline shows its own; the composition's are its own in the file (format 10 by content), and undo inside undoes the composition's (found-defects 986, kkt-26.11.29 F8)
+- **TEST** t3632 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: A nested reel is its own entity with the verb "open"
 - **WHEN** the table of verbs for timeline entities is checked

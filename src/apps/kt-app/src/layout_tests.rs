@@ -22610,3 +22610,107 @@ fn t3107_render_loudness_values_stand_against_their_norms() {
     assert!(h.query_by_label("L -24.0 · R silent LUFS").is_some(), "the channels row");
     assert!(crate::widgets::field_probe::rect_of("render.loud.bad").is_some(), "a bad value is marked as one");
 }
+
+/// Test t3631 (found-defects 987, kkt-26.11.29 F7): the region and the loop belong to their timeline. Inside a
+/// composition the player loops the composition's region or none; left by Esc, it loops the project's again, and
+/// the composition's own comes back when it is entered again.
+///
+/// - **PATH** set a loop region over the project's second clip, turn Loop on → Enter twice on the composition: no
+///   loop region is drawn inside, Play runs on → set a region inside and turn Loop on → Esc leaves the composition:
+///   the project's region is drawn and Play loops it → Enter twice again: the composition's region is back
+#[test]
+fn t3631_the_loop_belongs_to_its_timeline() {
+    use kt_model::Region;
+    use kt_time::{Tick, TickRange};
+    let (mut h, _g, seq) = harness_with_nest();
+    let inst = h.state().model.project().clips.iter().find(|c| c.media == seq).unwrap().id;
+    let root = Region { start: Tick(90_000), end: Tick(180_000) };
+    let app = h.state_mut();
+    app.model.set_region(Some(root));
+    app.model.set_loop_enabled(true);
+    app.on_region_changed();
+    h.state_mut().player.seek(Tick(120_000));
+    h.step();
+    let as_range = |r: Region| Some(TickRange::new(r.start, r.end));
+    let held = |h: &Harness<'static, KtApp>| h.state().player.loop_region().map(|r| (r.start.0 / 2, r.end.0 / 2));
+    let near = |r: Option<TickRange>| r.map(|r| (r.start.0 / 2, r.end.0 / 2));
+    assert_eq!(held(&h), near(as_range(root)), "scene: the project's loop");
+
+    h.state_mut().enter_nest(inst);
+    h.step();
+    assert_eq!(h.state().model.project().region, None);
+    assert_eq!(held(&h), None, "inside, the project's region was looped in the composition's time");
+    let inner = Region { start: Tick(9_000), end: Tick(27_000) };
+    let app = h.state_mut();
+    app.model.set_region(Some(inner));
+    app.toggle_loop();
+    h.step();
+    assert_eq!(held(&h), near(as_range(inner)));
+    // the person leaves by Esc: the first clears the region inside, the second leaves the composition
+    h.key_press(egui::Key::Escape);
+    h.step();
+    assert_eq!((h.state().model.editing(), h.state().model.project().region), (Some(seq), None), "the first Esc");
+    h.key_press(egui::Key::Escape);
+    h.step();
+    assert_eq!(h.state().model.editing(), None, "Esc did not leave the composition");
+    assert_eq!(h.state().model.project().region, Some(root));
+    assert!(h.state().model.project().loop_enabled);
+    assert_eq!(held(&h), near(as_range(root)), "back in the project, Play ran through its loop region");
+
+    h.state_mut().enter_nest(inst);
+    h.step();
+    assert_eq!(held(&h), None, "Esc cleared the composition's region before it left: none comes back");
+    let app = h.state_mut();
+    app.model.set_region(Some(inner));
+    app.on_region_changed();
+    app.leave_nest();
+    h.step();
+    h.state_mut().enter_nest(inst);
+    h.step();
+    assert_eq!(h.state().model.project().region, Some(inner), "the composition's own region");
+    assert_eq!(held(&h), near(as_range(inner)));
+}
+
+/// Test t3632 (found-defects 986, kkt-26.11.29 F8): markers and named areas belong to their timeline. One set in the
+/// project is not shown inside a composition, one set inside is not shown in the project, each comes back where it
+/// was, and the file keeps the composition's in the composition.
+///
+/// - **PATH** M at 1 s in the project: a marker on the ruler → Enter twice on the composition: the ruler inside has
+///   no marker → M at 0.1 s inside: a marker there → Esc twice: the project's ruler shows only its marker at 1 s →
+///   Enter twice: the composition's marker at 0.1 s is there
+#[test]
+fn t3632_markers_belong_to_their_timeline() {
+    use kt_model::Command;
+    use kt_time::Tick;
+    let (mut h, _g, seq) = harness_with_nest();
+    let inst = h.state().model.project().clips.iter().find(|c| c.media == seq).unwrap().id;
+    let at = |h: &Harness<'static, KtApp>| h.state().model.project().markers.iter().map(|m| m.t).collect::<Vec<_>>();
+    assert!(h.state_mut().apply(Command::AddMarker { at: Tick(90_000), duration: Tick(0) }));
+    h.step();
+    h.state_mut().enter_nest(inst);
+    h.step();
+    assert_eq!(at(&h), Vec::<Tick>::new(), "the project's marker shows inside the composition");
+    assert!(h.state_mut().apply(Command::AddMarker { at: Tick(9_000), duration: Tick(0) }));
+    h.step();
+    assert_eq!(at(&h), [Tick(9_000)]);
+    h.state_mut().leave_nest();
+    h.step();
+    assert_eq!(at(&h), [Tick(90_000)], "the composition's marker shows in the project");
+    let doc = h.state().model.document();
+    assert_eq!(doc.sequence(seq).unwrap().markers.iter().map(|m| m.t).collect::<Vec<_>>(), [Tick(9_000)]);
+    let text = kt_model::project_file::to_text(&doc, None);
+    assert!(text.contains(&format!("\"{}\": 10", kt_model::project_file::MARKER)), "format 10 by content");
+    let back = kt_model::project_file::from_text(&text).unwrap().project;
+    assert_eq!(back.sequence(seq).unwrap().markers, doc.sequence(seq).unwrap().markers);
+    assert_eq!(back.markers, doc.markers);
+    h.state_mut().enter_nest(inst);
+    h.step();
+    assert_eq!(at(&h), [Tick(9_000)], "the composition's marker did not come back");
+    // undo inside undoes the composition's marker, and the project's stays
+    h.state_mut().undo();
+    h.step();
+    assert_eq!(at(&h), Vec::<Tick>::new());
+    h.state_mut().leave_nest();
+    h.step();
+    assert_eq!(at(&h), [Tick(90_000)]);
+}

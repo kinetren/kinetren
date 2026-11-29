@@ -128,6 +128,8 @@ pub struct NestStep {
     pub tl_scroll: f32,
     pub cursor: Tick,
     pub region: Option<kt_model::Region>,
+    /// The loop of the context left, with its region (found-defects 987).
+    pub loop_on: bool,
     pub selected: std::collections::BTreeSet<ClipId>,
     /// Selection of service rows. Stored for exactly the same reason as
     /// `selected`: `enter_nest` clears it (inside a reel it is meaningless),
@@ -681,6 +683,9 @@ pub struct KtApp {
     /// `NestStep::band` (that one remembers the band of the LEAVING context at
     /// entry, this one — at exit). The id is stored: the band is recomputed.
     pub reel_bands: std::collections::HashMap<kt_model::MediaId, ClipId>,
+    /// The region and the loop of each reel's timeline, kept when it is left and given back when it is entered
+    /// (found-defects 987): they lie in the reel's time. The root's ride in `NestStep`.
+    pub reel_regions: std::collections::HashMap<kt_model::MediaId, (Option<kt_model::Region>, bool)>,
     /// Reels about which “stands in N places” has already been said (R.55, C5).
     /// PER REEL, not for the whole session: two different shared reels — two
     /// different warnings, and that is honest. Not written to the file.
@@ -1203,6 +1208,7 @@ impl KtApp {
             published_win: None,
             nest_path: Vec::new(),
             reel_bands: std::collections::HashMap::new(),
+            reel_regions: std::collections::HashMap::new(),
             shared_warned: Default::default(),
             pending_drop: None,
             presets: Default::default(),
@@ -1558,6 +1564,7 @@ impl KtApp {
             published_win: None,
             nest_path: Vec::new(),
             reel_bands: std::collections::HashMap::new(),
+            reel_regions: std::collections::HashMap::new(),
             shared_warned: Default::default(),
             pending_drop: None,
             presets: Default::default(),
@@ -4137,6 +4144,7 @@ impl KtApp {
             tl_scroll: self.tl_scroll,
             cursor: here,
             region: self.model.project().region,
+            loop_on: self.model.project().loop_enabled,
             selected: std::mem::take(&mut self.selected),
             selected_morph: std::mem::take(&mut self.selected_morph),
             selected_camera: std::mem::take(&mut self.selected_camera),
@@ -4147,9 +4155,13 @@ impl KtApp {
         if let Some(inst) = self.reel_bands.get(&seq.0).copied() {
             self.model.expand_band(inst);
         }
-        // the region lives in the TIME AXIS of the reel, and outside it was in the root’s axis:
-        // carrying it inside would cover the wrong place
-        self.model.set_region(None);
+        // the region and the loop live in the TIME AXIS of the reel, and outside they were in the root’s axis:
+        // carrying them inside would cover the wrong place. The reel's own come back, and the player is told
+        // (found-defects 987: it kept the region it had, and after the way back played through the loop)
+        let (region, loop_on) = self.reel_regions.get(&seq.0).copied().unwrap_or((None, false));
+        self.model.set_region(region);
+        self.model.set_loop_enabled(loop_on);
+        self.on_region_changed();
         // a selection outside, inside is meaningless: there are other events there
         // (the sets themselves are already taken into the snapshot above)
         self.selected.clear();
@@ -4187,6 +4199,8 @@ impl KtApp {
         // the disclosure of THIS reel is remembered before exit: `set_editing` would
         // wipe it, and the person may come back here (R.58, item 461)
         if let Some(cur) = self.model.editing() {
+            let p = self.model.project();
+            self.reel_regions.insert(cur, (p.region, p.loop_enabled));
             match self.model.bands().first().map(|b| b.inst) {
                 Some(inst) => {
                     self.reel_bands.insert(cur, inst);
@@ -4198,6 +4212,8 @@ impl KtApp {
         }
         self.model.set_editing(step.parent);
         self.model.set_region(step.region);
+        self.model.set_loop_enabled(step.loop_on);
+        self.on_region_changed();
         self.view_start = step.view_start;
         self.ticks_per_px = step.ticks_per_px;
         self.tl_scroll = step.tl_scroll;

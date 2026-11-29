@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.11
 
+- **A composition keeps its own markers and loop.** A marker set inside a composition stays there and no longer appears at the project's start, the project's markers no longer show inside; after leaving a composition, Play loops the project's region again.
 - **The right edge of a video is no longer transparent.** A video, a preview quality or a thumbnail whose width is not a multiple of 16 could lose its last few columns: what lay under it showed through, in the preview and in a render. Thumbnails are made again once.
 - **A generator that comes back shows its picture.** Undo the delete of a title or a colour, or step into a composition and out again, and its picture could stand on Loading until you changed one of its values. It plays at once now.
 - **Video decodes on the graphics card where it can, with the same picture.** H.264, HEVC, VP9 and AV1 files are decoded by the card in the preview and in a render, after the program checked that its picture is exactly the processor's; the rest, and whatever does not fit the card's memory, go on as before. Diagnostics says which files decode where. File › Preferences… › FFmpeg › Decode video on the card turns it off.
