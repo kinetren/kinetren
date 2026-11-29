@@ -1,0 +1,34 @@
+# Tasks: determinism-relaxed
+
+> The owner's G17. Tests: t4180–t4183. ORDER: section 1 before section 2 (the references must exist before the math moves
+> the bits); section 3 any time after 1. `arm-build` takes D7's simplification when it starts.
+
+## 0. Notes
+
+- [x] 0.1 proposal, design (D1–D7), deltas `video-plan`, `export`, `audio-render`, `audio-fx`, `plugins`; `openspec validate determinism-relaxed --strict`
+
+## 1. The references and the classes
+
+- [ ] 1.1 `AudioTol` and `assert_audio_close` in kt-engine's testkit; the class table by kind; t4180
+- [ ] 1.2 measure the differences (glibc, mingw under wine, the AVX2 and baseline paths) and set the thresholds at ×2; the numbers into this design (revision 2)
+- [ ] 1.3 stored references replace the hashes: t11, t859, t485, t662, t973c, t1019, t1048, t1105, t1155, t328, t544, t1269; the regeneration tool and t4182; `hash_holds` and the per-platform table removed
+- [ ] 1.4 t1981, t2171, t2173 rewritten to "each path repeatable, the paths within the class"
+
+## 2. What goes
+
+- [ ] 2.1 `kt_plugin_api::math` becomes forwards to `std` (with `mul_add`); t4181; t1065, t1066 and its scanner deleted
+- [ ] 2.2 `powf_neg_half`, `exp10f`: the fallback branches and t1982, t2682 deleted (the cheaper forms stay, held by their kinds' references)
+- [ ] 2.3 `kt-fx/src/audio/sinc.rs` and t1067 deleted; rubato's interpolator in the warp; the warp's reference holds within `CLOSE`
+- [ ] 2.4 the references re-stored ONCE after 2.1–2.3, with the measured differences written beside them
+
+## 3. Rules and salts
+
+- [ ] 3.1 CLAUDE.md invariant 11 and the caches rule; the crate CLAUDE.md files (kt-plugin-api, kt-fx, kt-engine, kt-gpu, kt-text, kt-ffmpeg)
+- [ ] 3.2 the durable stores' salts carry the kinds' reference versions (D4); t4183
+- [ ] 3.3 the shaper pins loosened to patch releases (D3)
+
+## 4. Close
+
+- [ ] 4.1 What's new: no line (a person notices nothing; the speedups that follow write their own)
+- [ ] 4.2 registry `kkt-26.11.30-index.md` G17 moved
+- [ ] 4.3 `finish.sh` (orchestrator), version in the report
