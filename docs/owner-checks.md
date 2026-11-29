@@ -57,6 +57,15 @@ The ready text of every question, in Russian with computed options, is in [`owne
 | Q80 | 2026-11-25 | `project-extension-ktren`: which release takes the breaking change he decided on 2026-11-07 ("в.8. .ktren breaking change") — a `.kt` then opens only through the import | `openspec/changes/project-extension-ktren/proposal.md` |
 | Q81 | 2026-11-25 | The project's own frame rate (23.976, 29.97, 59.94): four options with what each does to the tick invariant, to his `.kt` files and to the picture; the text to put to him is verbatim there | `docs/features/time/retiming/frame-rate-conform.md`, "The project's own rate"; found-defects 823 |
 | Q82 | 2026-11-29 | Where an effect takes its second source from (Datamosh's vectors and the seven other places): three options, all for any source | `docs/owner-questions.md`; note F-CMP-006; kkt-26.11.29 F9 |
+| Q83 | 2026-11-29 | which voice engine is downloaded (Kokoro / Kyutai / both) | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` |
+| Q84 | 2026-11-29 | where the narration script is typed | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` |
+| Q85 | 2026-11-29 | a re-spoken sentence changes length: what moves | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` |
+| Q86 | 2026-11-29 | other languages of the voice now or later | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` |
+| Q87 | 2026-11-29 | where the spoken takes are kept | `docs/owner-questions.md`; `speech-voiceover` on `claude/channel-specs-r2` |
+| Q88 | 2026-11-29 | Short and extended version: what a fix in one does to the other | `docs/owner-questions.md`; `edit-versions` on `claude/channel-specs-r2` |
+| Q89 | 2026-11-29 | which markers become chapters | `docs/owner-questions.md`; `chapters-from-markers` on `claude/channel-specs-r2` |
+| Q90 | 2026-11-29 | a saved frame into the bin too? | `docs/owner-questions.md`; `save-frame` on `claude/channel-specs-r2` |
+| Q91 | 2026-11-29 | what a saved frame holds where nothing covers it | `docs/owner-questions.md`; `save-frame` on `claude/channel-specs-r2` |
 
 ## Answered
 
