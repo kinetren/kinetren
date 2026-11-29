@@ -1374,7 +1374,8 @@ pub fn install(cfg: Config) {
 
 /// Stop recording (tests): records made after this are not stored.
 pub fn uninstall() {
-    flush();
+    // a test's: it waits for the writer as long as a test waits
+    let _ = flush_until(crate::test_deadline());
     ON.store(false, Ordering::Release);
 }
 
@@ -1383,6 +1384,7 @@ pub const FLUSH_LIMIT: Duration = Duration::from_secs(2);
 
 /// Wait until everything recorded so far is in the file (a panic hook, a close), at most
 /// [`FLUSH_LIMIT`]. `false` — the writer stands (a busy disk) and the tail is not there yet.
+#[must_use = "false: the records are not in the file yet"]
 pub fn flush() -> bool {
     flush_until(Instant::now() + FLUSH_LIMIT)
 }
@@ -1727,9 +1729,20 @@ pub mod testing {
     }
 
     /// Everything recorded so far is in the file or the capture. [`super::flush`] gives up after
-    /// [`FLUSH_LIMIT`]: on a busy disk a test then read what the writer had not written (found-defects 918).
+    /// [`FLUSH_LIMIT`]: on a busy disk a test then read what the writer had not written (found-defects 918, 961).
     pub fn flush() {
-        assert!(super::flush_until(crate::test_deadline()), "the trace's writer stands");
+        flush_until(crate::test_deadline());
+    }
+
+    /// [`flush`] up to `until`; past it, a failure that names the writer and what it has not written.
+    pub fn flush_until(until: Instant) {
+        let target = (HEAD.load(Ordering::Acquire), TEXTS_PUSHED.load(Ordering::Acquire));
+        if !super::flush_until(until) {
+            let left = target.0.saturating_sub(DRAINED.load(Ordering::Acquire));
+            let texts = target.1.saturating_sub(TEXTS_DONE.load(Ordering::Acquire));
+            let held = if PAUSED.load(Ordering::Acquire) { "held (pause_writer)" } else { "busy" };
+            panic!("the trace's writer stands, {held}: {left} records and {texts} texts not written; {}", crate::testing::context());
+        }
     }
 
     /// The records of a capture.

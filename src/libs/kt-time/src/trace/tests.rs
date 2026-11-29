@@ -155,3 +155,33 @@ fn t2143_a_full_ring_drops_and_says_so() {
     let said: u64 = testing::recs(&items).iter().filter(|r| r.kind() == Some(Ev::Dropped)).map(|r| r.a).sum();
     assert!(said >= 5000, "the writer said it lost {said}");
 }
+
+/// Test t4119 (rest-is-said D2): a writer held past the flush's limit: the product's flush answers no, the tests' one
+/// returns once the records are written, and asked with a deadline already past it names the writer and what is left.
+#[test]
+fn t4119_a_held_writer_is_named_not_read_past() {
+    let _g = testing::lock();
+    let dir = tmp("t4119");
+    install(Config::new(Some(dir.clone()), "t4119"));
+    testing::flush();
+    let id = next_id();
+    let p = testing::pause_writer();
+    for k in 0..50 {
+        ev(Ev::Edit).id(id).a(k).emit();
+    }
+    let t0 = Instant::now();
+    assert!(!flush(), "the product's flush said the records were written");
+    assert!(t0.elapsed() >= FLUSH_LIMIT);
+    let said = std::panic::catch_unwind(|| testing::flush_until(Instant::now())).expect_err("a deadline past");
+    let said = said.downcast_ref::<String>().cloned().unwrap_or_default();
+    assert!(said.contains("held (pause_writer)") && said.contains("50 records") && said.contains("load "), "{said}");
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(FLUSH_LIMIT + Duration::from_millis(500));
+        drop(p);
+    });
+    testing::flush();
+    release.join().unwrap();
+    let runs = load(&dir).unwrap();
+    assert_eq!(runs.iter().flat_map(|r| &r.recs).filter(|r| r.id == id).count(), 50);
+    let _ = std::fs::remove_dir_all(&dir);
+}

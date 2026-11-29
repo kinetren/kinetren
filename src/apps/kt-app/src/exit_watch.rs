@@ -50,7 +50,9 @@ fn forced() {
     );
     crate::journal::flush(Duration::from_millis(500));
     crate::later::flush(Duration::from_millis(500));
-    kt_time::trace::flush();
+    if !kt_time::trace::flush() {
+        eprintln!("the trace's last records were not written: its writer stands");
+    }
 }
 
 /// The product's end of a forced exit: no C exit hooks, no destructors.

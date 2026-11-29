@@ -25,6 +25,10 @@ The time model of the whole engine. Zero dependencies (except serde).
   (`Vote`, dropped with their owner), tokens, per-class counters, `SchedQueue/Run/Cancel/Pause`
   records. Workers and checkpoints wait on condvars: nothing here may wake on a clock. Std only. A thread
   of its own that looks at `paused()` and parks registers `when_down` (found-defects 915, t3261).
+- **`rest` is the one statement of rest** (rest-is-said D1, t4117, t4118): a background thread or service holds a
+  `rest::Actor`, says `working(why)` when it takes work and `parked()`/`due(at)` as the LAST act of its pass, after every flag
+  and counter. A hand-over that does not go through an actor's own wake calls `rest::handed()`. A test asks
+  `rest::reached`, never a flag of the program; a quiet window is a `Rest`, a sleep and `still()`.
 - **`block` counts blocking calls on the threads that must not wait** (t2235): the UI and the audio
   render thread mark themselves; a call that can stand on the disk or a build opens `wait(kind)`.
 - **`work::park_until_work`** parks a watcher until any counter moves; `add` pays one relaxed load
