@@ -128,6 +128,7 @@ fn t1935_covered_loop_replays_and_edits_do_not_stop_the_sound() {
                 ..Default::default()
             },
         );
+        assert_eq!(r.gave_up, None, "the bench gave up");
         edits.join().unwrap();
         let live = kt_time::work::count(kt_time::work::Work::AudioRender) - live0;
         let kept = kt_time::work::count(kt_time::work::Work::MixReplay) - kept0;

@@ -421,6 +421,7 @@ fn t2044_a_short_loop_over_a_mosh_plays() {
             ..Default::default()
         },
     );
+    assert_eq!(r.gave_up, None, "the bench gave up");
     let c = counts.lock().unwrap();
     eprintln!(
         "history {history}: shown {}, incomplete {}, dropped unread {}, pictures {}, reopens {}",
@@ -451,6 +452,7 @@ fn t2459_the_bench_names_a_frame_behind_its_history() {
         ring,
         BenchOptions { from: Tick(5 * SEC), to: Tick(5 * SEC + 8 * STEP), settle: Duration::ZERO, ..Default::default() },
     );
+    assert_eq!(r.gave_up, None, "the bench gave up");
     assert!(r.incomplete > 0, "scene guard: the cold start's composites were incomplete");
     assert!(!r.catching_up.is_empty(), "{} incomplete composites, none named as catching up", r.incomplete);
     assert!(r.catching_up.iter().all(|&(_, n)| n > 0));
