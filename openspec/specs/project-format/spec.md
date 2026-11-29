@@ -686,3 +686,14 @@ events), and one `apply_batch` made four to five whole-project copies plus a ful
 - **WHEN** a number of another effect of one event of a group of sixty is dragged, and then its speed changes
 - **THEN** a step of the drag copies one event, and the change of the speed reaches the whole group
 - **TEST** t3275 (`src/libs/kt-model/tests/shared_events.rs`)
+
+### Requirement: A composition's markers raise the file by content
+A composition's own markers and named areas SHALL be written in the composition, and the file SHALL then be format 10;
+a project without them SHALL be written as before, byte for byte. An older build SHALL refuse a format-10 file naming
+the version.
+Why: found-defects 986 — markers were the project's alone, and a composition read and wrote the project's.
+
+#### Scenario: A composition's marker is its own in the file
+- **WHEN** a marker is set inside a composition and the project is written and read
+- **THEN** the file is format 10, the composition holds its marker, the project's are unchanged
+- **TEST** t3632 (`src/apps/kt-app/src/layout_tests.rs`)

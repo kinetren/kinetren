@@ -1092,6 +1092,16 @@ pub struct Sequence {
     /// (a frame is held, no blending). `None` — the project. Does not affect sound.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fps: Option<u32>,
+    /// The markers and named areas of the reel's OWN timeline (found-defects 986, kkt-26.11.29 F8): they lie in its
+    /// time and on its tracks. Swapped with the root's when it is entered, as its events are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<Marker>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub areas: Vec<MarkedArea>,
+    /// The ROOT's editing length while the reel is entered (`swap_reel`); a reel has none of its own, so it is never
+    /// written.
+    #[serde(skip)]
+    pub timeline_end: Option<Tick>,
 }
 
 impl Sequence {
@@ -1118,6 +1128,9 @@ impl Sequence {
             published: Vec::new(),
             raster: None,
             fps: None,
+            markers: Vec::new(),
+            areas: Vec::new(),
+            timeline_end: None,
         }
     }
 
@@ -6627,7 +6640,12 @@ impl Project {
 
     /// Whether a marker carries a note (marker-notes): the file is then format 5.
     pub fn has_marker_notes(&self) -> bool {
-        self.markers.iter().any(|m| !m.note.is_empty())
+        self.markers.iter().chain(self.sequences.iter().flat_map(|s| &s.markers)).any(|m| !m.note.is_empty())
+    }
+
+    /// Whether a reel has markers or named areas of its own (found-defects 986): the file is then format 10.
+    pub fn has_reel_marks(&self) -> bool {
+        self.sequences.iter().any(|s| !s.markers.is_empty() || !s.areas.is_empty())
     }
 
     /// Whether a title runs a value — a timecode, a stopwatch, a countdown (text-counter-source): the
@@ -7131,6 +7149,11 @@ impl Project {
         // would point at clips that are no longer in this reel, and `reconcile_published`
         // would wipe it at the first command.
         std::mem::swap(&mut self.published, &mut s.published);
+        // what belongs to a timeline and not to the project: its markers and named areas, and the root's editing
+        // length (found-defects 986: a marker set inside showed at the project's start, the project's showed inside)
+        std::mem::swap(&mut self.markers, &mut s.markers);
+        std::mem::swap(&mut self.areas, &mut s.areas);
+        std::mem::swap(&mut self.timeline_end, &mut s.timeline_end);
     }
 
     /// A document in which the REEL `seq` stands as the ROOT (R.56, item 452).

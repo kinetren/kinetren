@@ -308,6 +308,10 @@ fn t426_sequence_does_not_lag_behind_the_root() {
         // is played by `settings`
         raster: _,
         fps: _,
+        // the reel's own timeline (found-defects 986): swapped as its content is
+        markers: _,
+        areas: _,
+        timeline_end: _,
     } = s;
 
     // the defaults of the reel coincide with the defaults of the root: an empty reel and an empty
