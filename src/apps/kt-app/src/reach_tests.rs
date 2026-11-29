@@ -8102,8 +8102,7 @@ fn t3266_next_lesson_waits_for_no_disk() {
 /// pipeline. A person adds "Camera ISP" from the picker by typing; the window shows the blocks of the
 /// chain in order (source, lens, sensor, the ISP's raw front, demosaic, lens correction, colour, YUV),
 /// each stage with its bypass and each correcting stage with the defect it removes; unticking
-/// "White balance" (after turning the wheel to it) turns that stage off in the model, inside the
-/// window's one undo step.
+/// "White balance" (after turning the wheel to it) turns that stage off in the model, as one undo step.
 #[test]
 fn t1219_the_camera_window_is_the_pipeline() {
     use crate::i18n::{k, tr};
@@ -8181,8 +8180,8 @@ fn t1219_the_camera_window_is_the_pipeline() {
     let f = &h.state().model.project().clips[0].fx[at];
     let FxInstance::Plugin(p) = f else { panic!("not a plugin slot") };
     assert_eq!(p.get("wb"), Some(0.0), "the bypass did not reach the model");
-    // the effects window's session is ONE undo step (fx_editor: apply_coalesced): the bypass joins it
-    assert_eq!(h.state().model.undo_depth(), depth, "the bypass opened an undo step of its own inside the window's session");
+    // the bypass is a gesture of its own: its own undo step (kkt-26.11.29 F6)
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the bypass is not one undo step");
 }
 
 /// S1: "a convenient way to 'stop' an event: I want a freeze frame, and then continue it". The

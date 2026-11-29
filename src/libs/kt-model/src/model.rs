@@ -1870,6 +1870,13 @@ impl TimelineModel {
         Ok(true)
     }
 
+    /// The person's gesture ended (a button released, a field left): the next coalesced edit is a new
+    /// undo step even under the same token. A window's session is many gestures, each its own step
+    /// (owner, kkt-26.11.29 F6: "я жму ctrl+z в кривых автоматизациях - а оно всё нахуй отменяет").
+    pub fn end_gesture(&mut self) {
+        self.last_gesture = None;
+    }
+
     fn push_undo(&mut self) {
         self.undo.push(Snapshot {
             project: self.project.clone(),

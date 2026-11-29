@@ -479,7 +479,7 @@ interface, space does not lead to pause until I close the effect window".
 
 #### Scenario: Automation in the FX window — one history step
 - **WHEN** a curve is added, keys are added, slots are moved, Cancel is pressed
-- **THEN** the curves move in parallel with the chain; the whole session is one undo step; Cancel returns both the chain and the curves
+- **THEN** the curves move in parallel with the chain; each gesture is one undo step; Cancel returns both the chain and the curves
 - **TEST** t193 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: Automation widget: mapping and stable input
@@ -494,7 +494,7 @@ interface, space does not lead to pause until I close the effect window".
 
 #### Scenario: Transition window
 - **WHEN** double-click on the transition window; choice of the look and the audio curve; "Cancel"; the transition dies
-- **THEN** the look and the curve reach the model on the same parameter grid; the rollback returns the original look; the session is one history step; the window of the dead transition closes by itself
+- **THEN** the look and the curve reach the model on the same parameter grid; the rollback returns the original look; each gesture is one history step; the window of the dead transition closes by itself
 - **TEST** t227 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: Camera window
@@ -924,7 +924,7 @@ therefore the reference is a group in the block, and completion is Tab in place.
 
 #### Scenario: The formula layer over the keys, in the graph and in the field
 - **WHEN** on a curve with keys and a zigzag, `k * 0.5 + 0.1` is typed into the layer field and Enter is pressed; then the field is cleared and Enter pressed
-- **THEN** the graph shows two lines: `k` (solid, the keys with diamonds) and the result (dashed); the keys and the zigzag are intact; after clearing, there is no dashed line, `k` is as before; the edits go into the session of the FX window (one history step per session, as for the whole window); when the field is closed, focus is released (Space again sets pause)
+- **THEN** the graph shows two lines: `k` (solid, the keys with diamonds) and the result (dashed); the keys and the zigzag are intact; after clearing, there is no dashed line, `k` is as before; the edits go into the session of the FX window (one history step per gesture, as for the whole window); when the field is closed, focus is released (Space again sets pause)
 - **PATH** curve block → "Layer" field → type `k*0.5+0.1` → Enter → a dashed line half as low appears above the keys → erase → Enter → the dashed line disappears
 - **TEST** t787e (`src/apps/kt-app/src/layout_tests.rs`), live scenario `src/scripts/live/curves.py`
 
@@ -1039,7 +1039,7 @@ repeatedly and during playback. The same verbs SHALL be in the right-click menu 
 hotkeys ALT+M / ALT+S — one body (rule 17); bare M and S remain with the marker and the cut
 (the owner's bindings), and the target of the key is the track of the SELECTED event; without a
 selection — the row under the pointer. The "Track properties" window SHALL edit the name, level,
-blend mode, switches AND THE CHAIN in one session and one undo step, release focus and
+blend mode, switches AND THE CHAIN in one session, each gesture one undo step, release focus and
 close with the Esc cascade. The track chain SHALL be drawn by the same strip widget as that of the
 event and the morpher; a track has no automation widget, and envelopes that arrived
 with an inserted chain SHALL be rejected with a reason and the address where to put them. A gesture over an

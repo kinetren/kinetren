@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.11
 
+- **Ctrl+Z in an open window takes back your last gesture.** In the effects window (curves, the graph, Geometry, masks), the morpher, transition, camera and track windows, Ctrl+Z took back everything done since the window opened; now each drag, typed number or click is its own step. Cancel still restores the state the window opened on.
 - **The right edge of a video is no longer transparent.** A video, a preview quality or a thumbnail whose width is not a multiple of 16 could lose its last few columns: what lay under it showed through, in the preview and in a render. Thumbnails are made again once.
 - **A generator that comes back shows its picture.** Undo the delete of a title or a colour, or step into a composition and out again, and its picture could stand on Loading until you changed one of its values. It plays at once now.
 - **Video decodes on the graphics card where it can, with the same picture.** H.264, HEVC, VP9 and AV1 files are decoded by the card in the preview and in a render, after the program checked that its picture is exactly the processor's; the rest, and whatever does not fit the card's memory, go on as before. Diagnostics says which files decode where. File › Preferences… › FFmpeg › Decode video on the card turns it off.

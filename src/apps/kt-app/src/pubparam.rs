@@ -534,7 +534,7 @@ impl KtApp {
                         done = true;
                     }
                     // “Cancel” returns the set under the SAME gesture token —
-                    // the whole session of the window remains one history step
+                    // one gesture, one history step (`KtApp::end_gestures`, kkt-26.11.29 F6)
                     if ui.button(tr(k::fx::CANCEL)).clicked() {
                         cancel = true;
                     }
