@@ -47,6 +47,13 @@ range marker's length is not the chapter's end — chapters tile the time). Move
 the marker. The pennant drawing and the Show menu are `marker-kinds`' D3. The former design's boolean `Marker.chapter` and its
 command do not exist.
 
+Built (2026-11-30): `marker-kinds` landed first and already carries the kind, its menu item (Kind › Chapter), its pennant,
+the format version by content (`has_marker_kinds`, format 12) and the OTIO door (`metadata["kt"]["kind"]`, t4401): D7
+needs nothing more and its tests t4365/t4366 are not taken (the numbers return to the block). One path lost the kind:
+`ops::paste_block` re-made a marker by `AddMarker` + name + note, so a pasted chapter came in as Mine; it now sends
+`SetMarkerKind` for a person's kinds (Chapter, Section) and leaves a program's kind (Check, Speech) as Mine, since a
+paste is not a run of a check (t4360).
+
 ## D2. The chapter list of a range (kt-model, pure)
 
 ```text
