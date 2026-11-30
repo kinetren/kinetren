@@ -3,6 +3,10 @@
 > IMPLEMENTATION-READY (revision 3, 2026-11-25, orch `fc60a5d9`; the owner's B7 decided). Tests: t3947–t3951, t3967, t4146, t4147. Areas: MODEL (`project.rs` `CurveSource`, `autoplan.rs`, `links.rs`, new `outer.rs`, **v+**), `video.rs`, `video_stream.rs`,
 > AUDIO (`audio.rs`), FX-UI (`automation.rs`). After `shared-events` (MODEL, the builders' keys); not beside `track-stream-stage` 1.2–2.2 (`layer_src`, `PlanCtx`). Read: design D1–D4; kt-model and kt-engine `CLAUDE.md`. Commit per section; target-prune after each.
 > ORDER (spec-engine, 2026-11-29, orch `4ab8449c`): sections 1–2 before `track-stream-stage` 1.2–5; section 3 after `track-stage-preroll` and `durable-history-and-mix` (`audio.rs`) — build queue, "The plan's two rewrites".
+> RE-BASE (spec-engine, 2026-11-30, orch `98e6fe99`): `second-source-input` lands first. Its source reads (event, track, instance, place; Datamosh's
+> vectors in `video_stream.rs`; a sound source in the key mix) are a fourth caller of D3's rule: 2.1 gives each the sub-context's `PlanCtx.outer` and
+> `LayerSrc.outer`, 2.2 the vectors source's `OuterPath::first`, 3.1 the key-mix source's path in the nest key and `fp`; t3948/t4146 gain a source read inside a
+> driven reel; 1.3 writes into format 13 (`KT_FIXUPS`). Build queue, the 2026-11-30 note.
 
 ## 0. Notes
 
