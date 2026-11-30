@@ -95,9 +95,41 @@ fn integrated(stream: &[f32]) -> Option<f64> {
     m.finish().lufs
 }
 
+/// What lies between two streams, in every class's measures (determinism-relaxed 1.2: the thresholds are set at twice
+/// what a platform, a path or the math moved): max |Δ|, the RMS of Δ in dBFS, the loudness difference in LU and the
+/// worst third-octave band above −60 dBFS. `KT_PRINT_DIFF=1` prints it from every `assert_audio_close`, `KT_PRINT_DIFF=only`
+/// prints and judges nothing (a measuring run).
+pub fn audio_diff(got: &[f32], reference: &[f32]) -> String {
+    let (mut worst, mut sum) = (0f32, 0f64);
+    for (a, b) in got.iter().zip(reference) {
+        let d = (a - b).abs();
+        worst = if d.is_nan() { f32::INFINITY } else { worst.max(d) };
+        sum += (d as f64) * (d as f64);
+    }
+    let rms = rms_dbfs(sum / got.len().max(1) as f64);
+    let lu = match (integrated(got), integrated(reference)) {
+        (Some(a), Some(b)) => (a - b).abs(),
+        _ => 0.0,
+    };
+    let band = third_octaves(got)
+        .iter()
+        .zip(&third_octaves(reference))
+        .filter(|(_, (_, r))| *r >= -60.0)
+        .map(|((_, g), (_, r))| (g - r).abs())
+        .fold(0.0f64, f64::max);
+    format!("max {worst:e}\trms {rms:.1} dBFS\tlu {lu:.4}\tband {band:.4} dB")
+}
+
 /// Compare `got` with `reference` by `tol`; a failure says where and by how much. Interleaved 48 kHz stereo f32.
 pub fn assert_audio_close(got: &[f32], reference: &[f32], tol: AudioTol, label: &str) {
     assert_eq!(got.len(), reference.len(), "{label}: {} samples against the reference's {}", got.len(), reference.len());
+    if std::env::var_os("KT_PRINT_DIFF").is_some() {
+        eprintln!("KT_DIFF audio\t{label}\t{}", audio_diff(got, reference));
+        // `only`: a measuring run reads every case and judges none
+        if std::env::var_os("KT_PRINT_DIFF").is_some_and(|v| v == "only") {
+            return;
+        }
+    }
     match tol {
         AudioTol::Exact => {
             if let Some(i) = got.iter().zip(reference).position(|(a, b)| a.to_bits() != b.to_bits()) {

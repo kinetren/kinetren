@@ -32,7 +32,7 @@ smoothers stand still; the compressor below `below_threshold(thr)` (the threshol
 takes the make-up gain without its `log10` and `pow`; the camera microphone's resampler reads doubled
 rings instead of shifting its histories. Every audio kind, at rest and moving, repeats its bytes on each of
 the specialized, the general (`cpu::with_general`, the form before these variants) and the baseline path, the three are
-within the kind's `AudioTol` class of each other (determinism-relaxed), and a variant that is taken costs measurably less
+within the kind's `AudioTol` class of each other and the specialized path of its stored reference (determinism-relaxed), and a variant that is taken costs measurably less
 than the general path in the same run. Phaser's per-sample
 filter stays (row 128, the owner's decision).
 Why: the owner, 2026-11-09 (kkt-26.11.09 I9); engine-audit §3.2 "Audio DSP per sample"; found-defects
@@ -40,7 +40,7 @@ row 129 (the compressor's `log10` per sample).
 
 #### Scenario: Every kind keeps its bytes at rest and moving
 - **WHEN** every audio kind runs quiet material, material with silent gaps, its knobs moved to the middle and back halfway, a switch to its heavy settings, and the camera's two decimating codecs, specialized, general and baseline
-- **THEN** each path gives the same bytes on two runs, and the general and the baseline outputs are within the kind's class of the specialized one
+- **THEN** each path gives the same bytes on two runs, the general and the baseline outputs are within the kind's class of the specialized one, and the specialized one (half a second a case) within the class of its stored reference `t2171_<kind>`
 - **TEST** t2171 (`src/libs/kt-engine/tests/kernel_specialization.rs`)
 
 #### Scenario: Below the safe level the compressor's gain is the make-up gain to the bit
