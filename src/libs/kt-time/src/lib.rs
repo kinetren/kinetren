@@ -11,6 +11,7 @@ mod libm_fix;
 pub mod block;
 pub mod cost;
 pub mod mem;
+pub mod prio;
 pub mod rest;
 pub mod sched;
 pub mod shutdown;

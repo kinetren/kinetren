@@ -516,7 +516,11 @@ impl Player {
             parts.rc.wake.heard_by(&me);
             std::thread::Builder::new()
                 .name("render-cache".into())
-                .spawn(move || crate::render_cache::run_prerender(parts, stop, me))
+                .spawn(move || {
+                    // deadline-thread-priority D6: no deadline, so it loses to the render under contention
+                    let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
+                    crate::render_cache::run_prerender(parts, stop, me)
+                })
                 .expect("spawn render-cache")
         };
         let copies_thread = {
@@ -525,7 +529,11 @@ impl Player {
             c.wake.heard_by(&me);
             std::thread::Builder::new()
                 .name("source-copies".into())
-                .spawn(move || crate::copies::run(c, parts, media, stop, me))
+                .spawn(move || {
+                    // deadline-thread-priority D6: no deadline, so it loses to the render under contention
+                    let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
+                    crate::copies::run(c, parts, media, stop, me)
+                })
                 .expect("spawn source-copies")
         };
         let composer = crate::compose_queue::Composer::new();
@@ -2729,6 +2737,9 @@ fn build_loop(ctx: BuildCtx) {
 fn audio_render_loop(ctx: RenderCtx) {
     // this thread must not wait: a blocking call here is counted (one-scheduler)
     kt_time::block::mark(kt_time::block::role::RENDER);
+    // its deadline is the ring (deadline-thread-priority D1): raised, never real time on Linux (a long pass would be
+    // killed); Windows MMCSS "Pro Audio". The host answers; a test installs none
+    let _ = kt_time::prio::ask(kt_time::prio::Want::Render);
     let RenderCtx {
         me,
         mut producer,

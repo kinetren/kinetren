@@ -148,6 +148,8 @@ impl Seeds {
         let spawned = std::thread::Builder::new().name("pass-times".into()).spawn(move || {
             // rest-is-said D1: it works for its life
             let _me = kt_time::rest::Actor::new("pass-times");
+            // deadline-thread-priority D6: no deadline, so it loses to the render under contention
+            let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
             me.sync(false);
             me.table().working = false;
         });

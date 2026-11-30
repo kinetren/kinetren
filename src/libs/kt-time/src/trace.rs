@@ -242,6 +242,11 @@ pub enum Ev {
     GpuWait = 126,
     /// A file's decoder and a device (device-decode-sources D7): `id` the file's [`name`], `aux` [`decode_open`].
     DecodeOpen = 127,
+    /// A thread's priority asked of the system (deadline-thread-priority D1): `a` the [`crate::prio::Want`], `aux` 0 — off
+    /// (no host or `KT_THREAD_PRIORITY=off`), 1 — granted, 2 — refused; `b` the level read back (a real-time priority,
+    /// a nice value, a Windows thread priority; two's complement), `c` the tid asked for (0 — the recording thread), `id`
+    /// the [`name`] of who granted it or why not.
+    Priority = 130,
 }
 
 /// The shortest wait a [`Ev::GpuWait`] is written for: shorter ones are the call itself.
@@ -275,7 +280,7 @@ pub mod cross {
 }
 
 impl Ev {
-    pub const ALL: [Ev; 62] = [
+    pub const ALL: [Ev; 63] = [
         Ev::FrameAsk,
         Ev::FrameLayer,
         Ev::FrameDrop,
@@ -338,6 +343,7 @@ impl Ev {
         Ev::CacheFolder,
         Ev::GpuWait,
         Ev::DecodeOpen,
+        Ev::Priority,
     ];
 
     pub fn from_u16(v: u16) -> Option<Ev> {
@@ -408,6 +414,7 @@ impl Ev {
             Ev::CacheFolder => "cache_folder",
             Ev::GpuWait => "gpu_wait",
             Ev::DecodeOpen => "decode_open",
+            Ev::Priority => "priority",
         }
     }
 }
@@ -1436,6 +1443,8 @@ struct Writer {
 }
 
 fn writer() {
+    // deadline-thread-priority D6: recording is not work; the writer loses to the render under contention
+    let _ = crate::prio::ask(crate::prio::Want::Background);
     let mut w = Writer { seg: None, dir: None, seq: 0, heads: Vec::new(), lost_said: 0 };
     let mut recs = Vec::with_capacity(4096);
     let mut buf: Vec<u8> = Vec::with_capacity(1 << 20);

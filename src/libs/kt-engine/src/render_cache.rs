@@ -626,6 +626,8 @@ impl Drop for DiskStore {
 
 /// The reader thread: the open segment readers, the most recently used kept.
 fn read_loop(codec: Arc<dyn SegmentCodec>, rx: std::sync::mpsc::Receiver<ReadAsk>, me: kt_time::rest::Actor, asks: Arc<AtomicU64>) {
+    // deadline-thread-priority D6: no deadline, so it loses to the render under contention
+    let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
     let mut open: Vec<(PathBuf, Box<dyn SegmentReader>)> = Vec::new();
     loop {
         me.park_unless(&asks);

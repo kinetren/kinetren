@@ -2201,6 +2201,7 @@ dependencies = [
  "kt-otio",
  "kt-plugin-api",
  "kt-plugins-builtin",
+ "kt-prio",
  "kt-text",
  "kt-time",
  "kt-version",
@@ -2243,6 +2244,7 @@ dependencies = [
  "kt-otio",
  "kt-plugin-api",
  "kt-plugins-builtin",
+ "kt-prio",
  "kt-time",
  "kt-version",
  "libc",
@@ -2418,6 +2420,15 @@ dependencies = [
  "transitions-basic",
  "transitions-styled",
  "transitions-volume",
+]
+
+[[package]]
+name = "kt-prio"
+version = "0.1.0"
+dependencies = [
+ "kt-time",
+ "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

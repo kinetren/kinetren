@@ -151,6 +151,8 @@ pub fn unavailable_now() -> Option<String> {
                 let _ = std::thread::Builder::new().name("compute-open".into()).spawn(|| {
             // rest-is-said D1: it works for its life
             let _me = kt_time::rest::Actor::new("compute-open");
+            // deadline-thread-priority D6: no deadline, so it loses to the render under contention
+            let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
                     let _ = host();
                 });
             }
@@ -192,6 +194,8 @@ pub fn prewarm(shaders: Vec<Shader>) {
     let _ = std::thread::Builder::new().name("compute-warm".into()).spawn(move || {
             // rest-is-said D1: it works for its life
             let _me = kt_time::rest::Actor::new("compute-warm");
+            // deadline-thread-priority D6: no deadline, so it loses to the render under contention
+            let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
         if let Some(h) = host() {
             for s in &new {
                 let _ = h.prepare(s);
