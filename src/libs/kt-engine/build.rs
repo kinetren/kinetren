@@ -44,10 +44,27 @@ const PATHS: &str = include_str!("composite-path.txt");
 /// The kept mix's files, the same way. t4145 reads the same list.
 const AUDIO_PATHS: &str = include_str!("audio-path.txt");
 
-/// FNV-1a of the files a list names.
+/// The Cargo.lock entry of a crate: its name, version and checksum lines.
+fn lock_entry(libs: &Path, name: &str) -> String {
+    let lock = libs.join("../Cargo.lock");
+    println!("cargo:rerun-if-changed={}", lock.display());
+    let text = std::fs::read_to_string(&lock).unwrap_or_else(|e| panic!("{}: {e}", lock.display()));
+    let head = format!("name = \"{name}\"");
+    text.split("[[package]]")
+        .find(|b| b.lines().any(|l| l.trim() == head))
+        .map(|b| b.lines().filter(|l| l.starts_with("name") || l.starts_with("version") || l.starts_with("checksum")).collect::<Vec<_>>().join("\n"))
+        .unwrap_or_else(|| panic!("audio-path.txt names crate {name}, which Cargo.lock does not have"))
+}
+
+/// FNV-1a of the files a list names, and of the Cargo.lock entries of its `crate:` lines.
 fn version_of(libs: &Path, list: &str) -> u64 {
     let mut all = Vec::new();
+    let mut crates = Vec::new();
     for p in list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        if let Some(c) = p.strip_prefix("crate:") {
+            crates.push(lock_entry(libs, c));
+            continue;
+        }
         let p = libs.join(p);
         if p.is_dir() {
             files(&p, &mut all);
@@ -58,6 +75,11 @@ fn version_of(libs: &Path, list: &str) -> u64 {
     let mut h = FNV;
     for f in &all {
         hash_file(&mut h, f);
+    }
+    for c in &crates {
+        for b in c.bytes().chain(*b"\n") {
+            h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        }
     }
     h
 }

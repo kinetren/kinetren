@@ -25,7 +25,7 @@
       manifest per run) to `mix/v<FORMAT>/` through the folder's header and `ask_room`
 - [x] 2.2 the prefetch thread asks the lane; the ring; the drain in `audio_render_loop` into `MixStore::write` as first recordings; the render thread never opens a file; t3346–t3350, t2684 green
 - [x] 2.3 the bars' scan at rest adds restorable bursts; the export never reads the tier; t3351, t3352
-- [ ] 2.4 `cargo test -p kt-engine -p kt-cli`; clippy; the idle check on the heavy showcase (after the writes,
+- [x] 2.4 `cargo test -p kt-engine -p kt-cli`; clippy; the idle check on the heavy showcase (after the writes,
       nothing at rest); kt-engine `CLAUDE.md` ("the render thread never reads a file; a new kept result names its
       durable salt"); What's new line ("a restart no longer renders the covered sound again"); found-defects 770
       and 771 moved; commit; the report's "Найдено, не исправлено"

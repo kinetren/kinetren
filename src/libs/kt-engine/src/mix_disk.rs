@@ -29,8 +29,12 @@ pub const BLOCK: i64 = 64;
 const KIND_BLK: &[u8; 4] = b"KMXB";
 const KIND_MAN: &[u8; 4] = b"KMXM";
 const UNIT_SAMPLES: usize = AUDIO_BURST_FRAMES * AUDIO_CHANNELS;
-/// Whole bursts handed to the writer and not written yet, at most (8 MiB): past it the oldest go.
-const PENDING_MAX: usize = 1024;
+/// Whole bursts handed to the writer and not written yet, at most: the store's base in bursts (64 MB,
+/// 2.9 minutes). The samples are the store's own `Arc`s, so this holds no copy while the store keeps them;
+/// past it the oldest go (a play longer than that between two rests keeps its last 2.9 minutes on disk).
+const PENDING_MAX: usize = crate::mix::MIX_BUDGET_BYTES / (UNIT_SAMPLES * 4);
+/// Blocks remembered as asked; past it the memory starts again (a block is then asked once more).
+const ASKED_MAX: usize = 4096;
 /// Restored bursts in flight to the render thread.
 const RING: usize = 256;
 
@@ -105,7 +109,9 @@ pub fn write_block(folder: &Folder, ctx: MixCtx, block: i64, units: &[(usize, u6
         return false;
     }
     // the manifest goes first so that a torn write leaves a block whose manifest names nothing new
-    let _ = std::fs::remove_file(folder.root().join(rel(ctx, block, "man")));
+    if std::fs::remove_file(folder.root().join(rel(ctx, block, "man"))).is_ok() {
+        folder.gone(&rel(ctx, block, "man"));
+    }
     let ok = folder.write(&rel(ctx, block, "blk"), KIND_BLK, FORMAT, &blk).is_ok()
         && folder.write(&rel(ctx, block, "man"), KIND_MAN, FORMAT, &mb).is_ok();
     if ok {
@@ -247,6 +253,9 @@ impl MixDisk {
     pub fn post_reads(self: &Arc<Self>, folder: Arc<Folder>, asks: Vec<Ask>, wake: impl Fn() + Send + 'static) {
         let asks: Vec<Ask> = {
             let mut asked = self.asked.lock().unwrap();
+            if asked.len() > ASKED_MAX {
+                asked.clear();
+            }
             asks.into_iter()
                 .filter(|a| {
                     let set = a.want.iter().fold(0u64, |h, (_, _, d)| h.rotate_left(5) ^ d);
@@ -272,14 +281,31 @@ impl MixDisk {
                     continue;
                 }
                 let Some(samples) = read_samples(&folder, a.ctx, a.block) else { continue };
-                let mut ring = me.ring_in.lock().unwrap();
+                // a block rewritten between the two reads: its manifest moved, and what was read is not it
+                if read_manifest(&folder, a.ctx, a.block).as_deref() != Some(&man[..]) {
+                    continue;
+                }
                 for (slot, scene, d) in &a.want {
-                    if man[*slot] != *d || ring.is_full() {
+                    if man[*slot] != *d {
                         continue;
                     }
                     let data: Arc<[f32]> = samples[slot * UNIT_SAMPLES..(slot + 1) * UNIT_SAMPLES].into();
                     let k = a.block * BLOCK + *slot as i64;
-                    let _ = ring.push(Whole { ctx: a.ctx, k, scene: *scene, data });
+                    let mut w = Whole { ctx: a.ctx, k, scene: *scene, data };
+                    // the loader waits for room, the render thread never does: a full ring is drained at its
+                    // next pass, which the wake asks for
+                    loop {
+                        match me.ring_in.lock().unwrap().push(w) {
+                            Ok(()) => break,
+                            Err(rtrb::PushError::Full(back)) => w = back,
+                        }
+                        if ctx.cancelled() || kt_time::shutdown::ending() {
+                            me.reads_done.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+                            return;
+                        }
+                        wake();
+                        std::thread::sleep(std::time::Duration::from_millis(4));
+                    }
                     put += 1;
                 }
             }
@@ -309,11 +335,11 @@ impl MixDisk {
         self.folder.lock().unwrap().is_some()
     }
 
-    fn salted(&self, r: &crate::audio::AudioRenderer, k: i64, scene: u64) -> Option<u64> {
+    fn salted(&self, r: &crate::audio::AudioRenderer, k: i64, scene: u64, reels: &mut HashMap<usize, Option<u64>>) -> Option<u64> {
         let base = self.folder.lock().unwrap().as_ref()?.1;
         let ident = self.ident.lock().unwrap().clone()?;
         let u = AUDIO_BURST_FRAMES as i64;
-        let salt = r.sound_salt(k * u..(k + 1) * u, &*ident)?;
+        let salt = r.sound_salt(k * u..(k + 1) * u, &*ident, reels)?;
         Some(durable(scene, base ^ salt.rotate_left(17)))
     }
 
@@ -324,11 +350,12 @@ impl MixDisk {
         let u = AUDIO_BURST_FRAMES as i64;
         let mut blocks: HashMap<(MixCtx, i64), Slots> = HashMap::new();
         let mut n = 0;
+        let mut reels = HashMap::new();
         for w in self.take_pending() {
             if r.scene_hash(w.k * u..(w.k + 1) * u) != w.scene {
                 continue;
             }
-            let Some(d) = self.salted(r, w.k, w.scene) else { continue };
+            let Some(d) = self.salted(r, w.k, w.scene, &mut reels) else { continue };
             let (b, slot) = block_of(w.k);
             blocks.entry((w.ctx, b)).or_default().push((slot, d, w.data));
             n += 1;
@@ -369,12 +396,13 @@ impl MixDisk {
         want.sort_unstable();
         want.dedup();
         let mut asks: HashMap<(MixCtx, i64), Vec<Want>> = HashMap::new();
+        let mut reels = HashMap::new();
         for (ctx, k) in want {
             if held.covers(ctx, k * u..(k + 1) * u) {
                 continue;
             }
             let scene = r.scene_hash(k * u..(k + 1) * u);
-            let Some(d) = self.salted(r, k, scene) else { continue };
+            let Some(d) = self.salted(r, k, scene, &mut reels) else { continue };
             let (b, slot) = block_of(k);
             asks.entry((ctx, b)).or_default().push((slot, scene, d));
         }

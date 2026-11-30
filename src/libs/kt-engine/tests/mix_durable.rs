@@ -12,7 +12,9 @@ use kt_time::Tick;
 fn t4145_the_mix_salt_follows_its_code_and_the_sound_is_the_originals() {
     let libs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let list = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("audio-path.txt")).unwrap();
-    let named: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    let all_named: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    let named: Vec<&str> = all_named.iter().copied().filter(|l| !l.starts_with("crate:")).collect();
+    let crates: Vec<&str> = all_named.iter().filter_map(|l| l.strip_prefix("crate:")).collect();
     let mut files: Vec<std::path::PathBuf> = Vec::new();
     fn all(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
         let mut v: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
@@ -41,7 +43,22 @@ fn t4145_the_mix_salt_follows_its_code_and_the_sound_is_the_originals() {
             }
         }
     }
-    assert_eq!(h, kt_engine::mix::AUDIO_PATH_VERSION, "the version is not the hash of the files: {named:?}");
+    let lock = std::fs::read_to_string(libs.join("../Cargo.lock")).unwrap();
+    for c in &crates {
+        let head = format!("name = \"{c}\"");
+        let entry = lock
+            .split("[[package]]")
+            .find(|b| b.lines().any(|l| l.trim() == head))
+            .unwrap_or_else(|| panic!("audio-path.txt names crate {c}, which Cargo.lock does not have"));
+        let e = entry.lines().filter(|l| l.starts_with("name") || l.starts_with("version") || l.starts_with("checksum")).collect::<Vec<_>>().join("\n");
+        for b in e.bytes().chain(*b"\n") {
+            h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    assert_eq!(h, kt_engine::mix::AUDIO_PATH_VERSION, "the version is not the hash of the files and crates: {all_named:?}");
+    for c in ["rubato", "realfft", "rustfft"] {
+        assert!(crates.contains(&c), "the crate {c} makes samples and is not in audio-path.txt");
+    }
     let has = |f: &str| named.iter().any(|n| f == *n || f.starts_with(&format!("{n}/")));
     for f in [
         "kt-engine/src/audio.rs",
@@ -53,6 +70,7 @@ fn t4145_the_mix_salt_follows_its_code_and_the_sound_is_the_originals() {
         "kt-ffmpeg/src/source_impl.rs",
         "kt-plugin-api/src/math.rs",
         "kt-plugin-api/src/dsp.rs",
+        "kt-plugin-api/src/generator.rs",
     ] {
         assert!(has(f), "{f} makes the final mix and is not in audio-path.txt");
     }
@@ -266,8 +284,9 @@ fn t3348_laps_and_linear_play_stay_apart() {
     assert_eq!(both.iter().filter(|w| w.ctx == MixCtx::Lap(rs, re)).count(), 10);
 }
 
-/// Test t3350 (D5): the hand-off never blocks the render thread — a full ring drops what does not fit
-/// (the burst is rendered live) and the drain takes at most what it asks.
+/// Test t3350 (D5, review B2): the hand-off never blocks the render thread, and nothing read is thrown away —
+/// with the ring full the loader waits for the render thread's drain, which takes at most what it asks;
+/// every burst the disk holds comes through, more than the ring holds at once.
 #[test]
 fn t3350_the_handoff_never_blocks() {
     let dir = tempfile::tempdir().unwrap();
@@ -277,14 +296,18 @@ fn t3350_the_handoff_never_blocks() {
     write(&tier(&folder, 60, 7), &r, kept(&r, MixCtx::Linear, ks.clone()));
     let d = tier(&folder, 60, 7);
     d.plan(&r, 1, 0, Some((0, 330 * U)), &Default::default(), || {});
-    wait("the reads put bursts in", || d.restored.load(Ordering::Relaxed) > 0);
-    // the ring holds at most its capacity, the rest is not waited for
-    let mut n = 0;
-    d.drain(10, |_| n += 1);
-    assert!(n <= 10, "the drain took {n} past what it asked");
-    let mut all = 0;
-    d.drain(10_000, |_| all += 1);
-    assert!(n + all <= 256, "more than the ring holds came through: {}", n + all);
+    let mut got = std::collections::BTreeSet::new();
+    wait("every burst came through the ring", || {
+        let mut n = 0;
+        d.drain(10, |w| {
+            n += 1;
+            got.insert(w.k);
+        });
+        assert!(n <= 10, "the drain took {n} past what it asked");
+        got.len() == 330
+    });
+    assert!(got.len() > 256, "scene guard: more than the ring holds");
+    wait("the reads ended", || d.reads_done.load(Ordering::Acquire) >= d.reads_posted.load(Ordering::Acquire));
 }
 
 /// Test t3352 (D5): the audio export never reads the tier — over a filled folder its samples are the same
@@ -394,4 +417,36 @@ fn t3349_leaving_a_restored_range_settles_the_effects() {
         }
     }
     assert_eq!(replayed, (edge - a) as usize, "the restored range played from the store");
+}
+
+/// Test t3347b (review B1): a generator's sound is its plugin's code, not only its values — its key carries
+/// its kind's kernel version, so an update of the tone's code makes its kept mix a miss; a file's key is
+/// its sound identity alone.
+#[test]
+fn t3347b_a_generators_sound_key_names_its_plugin() {
+    kt_plugins_builtin::install();
+    let mut kind = GeneratorKind::all().into_iter().find(|k| k.tag() == "tone").expect("the tone kind");
+    if let GeneratorKind::Plugin(pl) = &mut kind {
+        assert!(pl.set("freq", 1000.0));
+    }
+    let mut p = project(vec![]);
+    p.media.push(MediaRef::new(MediaId(2), gen_kind_path(&kind)));
+    p.ensure_tracks(LaneKind::Audio, 2);
+    let mut c = p.clips[0].clone();
+    c.id = ClipId(2);
+    c.lane = 1;
+    c.media = MediaId(2);
+    c.r#gen = Some(kind);
+    p.clips.push(c);
+    p.validate().expect("a legal project");
+    let (player, _ring) = kt_engine::Player::new(
+        p.clone(),
+        vec![(MediaId(1), Box::new(SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Sine { hz: 220.0 })) as _)],
+    );
+    let (addr, state) = kt_engine::gen_sources(&p).into_iter().next().expect("the tone's source");
+    let raw = kt_media::factory::open_gen(&state).sound_identity().expect("a generator names its sound");
+    let key = player.sound_key(addr).expect("the tone keeps its mix on disk");
+    assert_ne!(key, raw.key, "the tone's key does not carry its plugin's version");
+    let file = SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Sine { hz: 220.0 }).sound_identity().unwrap();
+    assert_eq!(player.sound_key(MediaId(1)), Some(file.key), "a file's key is its sound identity");
 }

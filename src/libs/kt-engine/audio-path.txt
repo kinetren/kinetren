@@ -14,3 +14,8 @@ kt-plugin-api/src/math.rs
 kt-plugin-api/src/dsp.rs
 kt-plugin-api/src/curves.rs
 kt-model/src/warp.rs
+kt-plugin-api/src/generator.rs
+# The external crates whose code makes samples: their Cargo.lock entries (name, version, checksum) are hashed.
+crate:rubato
+crate:realfft
+crate:rustfft

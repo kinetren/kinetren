@@ -2,11 +2,11 @@
 
 ### Requirement: The kept final mix survives a restart, loaded off the render thread
 The kept final mix SHALL have a durable tier, the `mix/` tenant of the project's cache folder (capability
-`media-index`): kept bursts SHALL be written at rest as runs of raw f32 per
-context (linear play, a loop region's laps), keyed by `(context, burst, mix(scene_hash, salt))` with the salt
-naming the decoder's major, what makes the sound (the audio path's code and the audio plugins of the chains, not the whole build) and the identities of the SOUNDS heard in the burst's
-widened range (a source whose picture plays from a copy keeps its original's). After a restart a lane of its own SHALL read the runs matching the current scenes ahead of
-the playhead and the loop region and hand them to the render thread through a bounded lock-free channel; neither the prefetch thread nor the render thread SHALL call the disk for it;
+`media-index`): kept bursts SHALL be written at rest in grid-aligned blocks of 64 bursts of raw f32 per
+context (linear play, a loop region's laps), a manifest per block written last, keyed by `(context, burst, mix(scene_hash, salt))` with the salt
+naming the decoder's major, what makes the sound (the audio path's code and the external crates that make samples, the audio plugins of the chains, a sounding generator's plugin — not the whole build) and the identities of the SOUNDS heard in the burst's
+widened range (a source whose picture plays from a copy keeps its original's). After a restart a lane of its own SHALL read the blocks matching the current scenes 8 s ahead of
+the playhead and over the loop region and hand them to the render thread through a bounded lock-free channel, waiting for room when it is full; neither the prefetch thread nor the render thread SHALL call the disk for it;
 the render thread SHALL take them into its store as first recordings at the start of a chunk and SHALL
 never read a file (invariant 2). A restored burst SHALL behave as a kept one, its leaving settled as the
 continuous play (kept-mix-settle). The export SHALL never read it.
@@ -24,9 +24,9 @@ live again after a restart; durable-history-and-mix D5.
 - **TEST** t3347 (`src/libs/kt-engine/tests/mix_durable.rs`)
 
 #### Scenario: A copy of the picture does not lose the kept sound
-- **WHEN** a heavy clip's mix is written, its picture is then swapped for its copy's and back, and the player is opened again with the copy present
-- **THEN** the runs are restored each time; a source whose ORIGINAL file was replaced is a miss
-- **TEST** t4145 (`src/libs/kt-engine/tests/mix_durable.rs`)
+- **WHEN** a source reads its picture from a copy, and the salt's list is compared with its code
+- **THEN** its sound identity is its original's (the kept mix stays when the copy comes or goes), a plain source's is its identity, a sounding generator's key carries its plugin's version, and `AUDIO_PATH_VERSION` is the hash of the files and crate entries `audio-path.txt` names
+- **TEST** t4145, t3347b (`src/libs/kt-engine/tests/mix_durable.rs`)
 
 #### Scenario: Laps and linear play stay apart on disk
 - **WHEN** a loop is played for three laps and linear play passes the same range, both written and restored
@@ -39,8 +39,8 @@ live again after a restart; durable-history-and-mix D5.
 - **TEST** t3349 (`src/libs/kt-engine/tests/mix_durable.rs`)
 
 #### Scenario: The handoff never blocks the render thread
-- **WHEN** the channel is full and the loader keeps sending while the render thread renders under a test clock, and the lane's read stands for ten seconds
-- **THEN** the loader waits, the prefetch passes go on, the render thread never waits and allocates nothing in its drain
+- **WHEN** more restored bursts than the channel holds are read, and the render thread drains ten at a time
+- **THEN** the loader waits for room and throws nothing away, every burst the disk holds comes through, and the drain never takes more than it asked
 - **TEST** t3350 (`src/libs/kt-engine/tests/mix_durable.rs`)
 
 #### Scenario: The bars show restorable bursts

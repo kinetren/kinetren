@@ -399,7 +399,7 @@ impl Player {
         {
             // a burst is kept on disk under the durable sound identities of what is heard in it
             let media = media.clone();
-            mix_coverage.disk.set_ident(Arc::new(move |m| media.sound_identity(m).filter(|i| i.durable).map(|i| i.key)));
+            mix_coverage.disk.set_ident(Arc::new(move |m| media.sound_key(m)));
         }
         {
             // the ledger took the kept mix's grant back: the render thread, its keeper, evicts when woken
@@ -754,6 +754,12 @@ impl Player {
 
     /// The disk tier of preview composites (render-cache-disk): `Some` — the project's cache folder and
     /// what makes its pixels; `None` — off (the default: tests, a CLI without the flag).
+    /// The durable key of a medium's sound the kept mix is stored under (tests: durable-history-and-mix D5).
+    #[doc(hidden)]
+    pub fn sound_key(&self, media: MediaId) -> Option<u64> {
+        self.media.sound_key(media)
+    }
+
     pub fn set_render_cache(&self, cfg: Option<crate::render_cache::Config>) {
         self.render_cache.set_config(cfg);
     }
@@ -2391,6 +2397,22 @@ impl MediaParts {
     /// The media's sound identity (`MediaSource::sound_identity` at its raise).
     pub(crate) fn sound_identity(&self, media: MediaId) -> Option<kt_cache::SourceIdent> {
         self.sounds.lock().unwrap().get(&media).copied()
+    }
+
+    /// The durable key of what the media's sound is (durable-history-and-mix D5): its sound identity, and for
+    /// a generator the version of its kind's plugin — the host's tone and a plugin's sound are its code, not
+    /// its values. `None` — nothing durable names it.
+    pub(crate) fn sound_key(&self, media: MediaId) -> Option<u64> {
+        let ident = self.sound_identity(media).filter(|i| i.durable)?;
+        let kind = self.gen_states.lock().unwrap().get(&media).map(|s| s.kind.tag());
+        Some(match kind {
+            None => ident.key,
+            Some(tag) => {
+                let reg = kt_model::plugin_slot::registry();
+                let v = crate::render_cache::kernel_version(reg, kt_plugin_api::Family::Generator, tag);
+                ident.key ^ v.rotate_left(29)
+            }
+        })
     }
 
     fn note_sound(&self, media: MediaId, source: &dyn kt_media::MediaSource) {

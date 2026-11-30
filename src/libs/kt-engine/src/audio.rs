@@ -1104,7 +1104,14 @@ impl AudioRenderer {
     /// same widened range as [`Self::scene_hash`], the sound identity of every medium heard (`ident`), a
     /// reel's inner media all of them, and the kernel version of every audio plugin in their chains and the
     /// track stages. `None` — a medium heard has no identity: the burst is not kept on disk.
-    pub fn sound_salt(&self, range: std::ops::Range<i64>, ident: &dyn Fn(kt_model::MediaId) -> Option<u64>) -> Option<u64> {
+    /// `reels` — the salts of the nested reels met so far in one caller's pass (a reel is walked once, not
+    /// per burst).
+    pub fn sound_salt(
+        &self,
+        range: std::ops::Range<i64>,
+        ident: &dyn Fn(kt_model::MediaId) -> Option<u64>,
+        reels: &mut std::collections::HashMap<usize, Option<u64>>,
+    ) -> Option<u64> {
         let (tail, la) = self.stage_reach;
         let wide = range.start - tail..range.end + la;
         let mut ids: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
@@ -1115,7 +1122,28 @@ impl AudioRenderer {
         for i in self.active_clips(&wide) {
             let c = &self.clips[i];
             match c.nest.and_then(|k| self.nests.get(&k)) {
-                Some(sub) => h.update(&sub.all_sounds(ident, &mut ids)?.to_le_bytes()),
+                Some(sub) => {
+                    let at = sub as *const AudioRenderer as usize;
+                    let salt = match reels.get(&at) {
+                        Some(s) => *s,
+                        None => {
+                            let mut sub_ids = std::collections::BTreeSet::new();
+                            let s = sub.all_sounds(ident, &mut sub_ids).map(|s| {
+                                let reg = kt_model::plugin_slot::registry();
+                                let mut h = xxhash_rust::xxh3::Xxh3::new();
+                                h.update(&s.to_le_bytes());
+                                for id in sub_ids {
+                                    h.update(id.as_bytes());
+                                    h.update(&crate::render_cache::kernel_version(reg, kt_plugin_api::Family::Fx, id).to_le_bytes());
+                                }
+                                h.digest()
+                            });
+                            reels.insert(at, s);
+                            s
+                        }
+                    };
+                    h.update(&salt?.to_le_bytes());
+                }
                 None => h.update(&ident(c.media)?.to_le_bytes()),
             }
             plugin_ids(&c.fx, &mut ids);

@@ -142,3 +142,27 @@ keep only the final frames and recompute the history from the cut on a miss; he 
   elsewhere on disk show once the playhead nears them. No separate "restorable" layer.
 - **The restart line (section 1) is not built here**: the orchestrator asked for the mix tier alone; the
   `render_cache` trace kinds `MIX_WRITE` and `MIX_RESTORE` carry the tier's counts.
+
+### D11, after spec-engine's review (e7837754)
+
+- **B1** A sounding generator's key carries its kind's plugin version (`MediaParts::sound_key`), and the host's
+  generator helpers (`kt-plugin-api/src/generator.rs`) are in `audio-path.txt`: a tone's code update is a miss (t3347b).
+- **B2** The loader WAITS for room in the ring (it wakes the render thread and polls every 4 ms, stopping on
+  cancellation or the process's end); nothing read is thrown away (t3350).
+- **B3** The bursts handed for writing are bounded by the store's base in bursts (64 MB, 2.9 minutes): the samples
+  are the store's own `Arc`s, so the bound holds no copy while the store keeps them; past it the oldest go. A play
+  longer than that between two rests keeps its last 2.9 minutes on disk.
+- **B4** `audio-path.txt` names the external crates that make samples (`crate:rubato`, `crate:realfft`,
+  `crate:rustfft`): their `Cargo.lock` entries are hashed. rustfft picks its SIMD path at run time; a folder carried to
+  a machine with another path restores the first machine's render — another rounding of the same sound, which the
+  owner's relaxed determinism (G17, kkt-26.11.30) accepts; the salt does not name the CPU.
+- **M1** A nested reel's salt is computed once per pass of the writer or the planner (`sound_salt`'s `reels` memo), not per burst.
+- **M2** A mix entry is written with no render cost (`cost_us` 0): in the folder's one order by value it goes before
+  the frames and the copies. Known, left: the render time is not carried in a `Whole`.
+- **L1** A read checks the manifest again after the samples: a block rewritten between them is skipped. **L2** The
+  manifest's removal is told to the folder (`gone`). **L3** The asked set starts again past 4096 blocks.
+- **L4** A restored burst goes through the same admission as a kept one (`drop_one(Some(key))`): a lap burst past the
+  kept prefix is not admitted. **L5** The decoder is named by its major only, as the frames' salt. **L6** The drain
+  inserts into the store's maps (as a kept burst does): "allocates nothing" is not claimed for it.
+- **The idle check** ran as the live `idle` and `edit_drag` on the heavy project: every rest check ran nothing, with
+  the tier writing during `edit_drag`.
