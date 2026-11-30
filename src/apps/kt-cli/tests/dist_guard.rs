@@ -1463,9 +1463,9 @@ fn t3633_the_showcase_is_cut_from_a_named_list() {
     let list = std::fs::read_to_string(src.join("fixtures/showcase-sources.txt")).unwrap();
     let names: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
     assert!(names.len() >= 4, "the list names {names:?}");
-    let gen = std::fs::read_to_string(src.join("fixtures/gen.sh")).unwrap();
+    let gen_sh = std::fs::read_to_string(src.join("fixtures/gen.sh")).unwrap();
     for n in &names {
-        assert!(gen.contains(n), "{n} is listed but gen.sh does not make it");
+        assert!(gen_sh.contains(n), "{n} is listed but gen.sh does not make it");
     }
     for (file, reads) in [
         ("scripts/live/readme_shots.py", "showcase-sources.txt"),
