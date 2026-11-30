@@ -252,7 +252,10 @@ const DIGESTS: &[(&str, u64)] = &[
     ("twin and laps wsola", 0x14018a798afb000d),
     ("twin and laps vocoder", 0x77c54984054a9605),
     ("vocoder curved", 0x142ff2ef743e216d),
-    ("track key", 0x66e16dfeecc1134b),
+    // re-pinned by track-stage-preroll (D7): a cold track stage is reset before its first render, so a
+    // fresh store's limiter and compressor start at their values instead of smoothing from the
+    // passport's defaults over the first 20 ms, as the same place after a seek does
+    ("track key", 0x64c03f41b4c12cbc),
     ("nested reel", 0x1537c5126e3e777b),
     ("phaser rate curved", 0x74533d2774beaebd),
     ("phaser depth curved", 0xe79b0a39ce6ef0f1),
