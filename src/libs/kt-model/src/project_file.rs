@@ -116,11 +116,15 @@ pub const PROJECT_FILE_VERSION_REEL_MARKS: u32 = 11;
 pub const PROJECT_FILE_VERSION_MARKER_KINDS: u32 = 12;
 
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_MARKER_KINDS;
+/// A slot reads a source (second-source-input): another event, a track, an instance or a place.
+pub const PROJECT_FILE_VERSION_SOURCES: u32 = 13;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_SOURCES;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_marker_kinds() {
+    if project.has_sources() {
+        PROJECT_FILE_VERSION_SOURCES
+    } else if project.has_marker_kinds() {
         PROJECT_FILE_VERSION_MARKER_KINDS
     } else if project.has_reel_marks() {
         PROJECT_FILE_VERSION_REEL_MARKS

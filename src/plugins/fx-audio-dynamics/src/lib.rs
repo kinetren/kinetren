@@ -13,7 +13,7 @@ use std::sync::Arc;
 use kt_plugin_api::dsp::{AUDIO_SAMPLE_RATE, CH, EnvFollower, Memo, SmoothedParam};
 use kt_plugin_api::{
     AudioKernel, AudioState, Decl, HostOpts, Manifest, Media, ParamKind, ParamSpec, ParamUnit,
-    ParamValues, Plugin, RowDecl, RowRole, SlotCurves, Store, UiDecl,
+    ParamValues, Plugin, RowDecl, RowRole, SlotCurves, SourceDecl, SourceKind, Store, UiDecl,
 };
 
 /// The plugins of this family, in the assembler's order.
@@ -546,7 +546,12 @@ impl Compressor {
                     row(true),
                     RowDecl { store: Store::Ref(RowRole::SidechainKey), omit_default: true },
                 ],
-                decl: Decl { state: true, ..Decl::default() },
+                decl: Decl {
+                    state: true,
+                    // what keys the detector (second-source-input): any sound
+                    sources: &[SourceDecl { name_key: "fxsrc.key", kind: SourceKind::Sound }],
+                    ..Decl::default()
+                },
                 ui: UiDecl { name: "Compressor", category_key: "fxreg.cat.dynamics", keywords_key: "fxreg.kw.compressor", ..UiDecl::default() },
             },
         }

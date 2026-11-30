@@ -67,3 +67,15 @@ versions before this change: `own` → no source; `track_above` → `Place::Abov
 
 - **Keeping the relative modes as rows beside the pin** — he asked them removed; a `Place` source keeps what they did.
 - **A menu of every event** (Q82 b) — he chose a.
+
+## D7. What stage 1.1 decided (2026-11-30)
+
+- **One source a slot**: `SlotInputs.source: Option<SourceRef>`, the kind's FIRST declared source. `SlotInputs` stays
+  `Copy` (the graph code copies it everywhere) and every kind declares one source today; a second index is a later
+  change of this field, not of its users. The source travels with its slot through every graph rewrite (`remove_slot`,
+  `insert_slot`, the strip's `Links`).
+- **The address's file form**: format 13 by content (`has_sources`); `as` is written only when `raw`.
+- **The checks per reel** (`sources::check_reel`, from `validate`): not declared, wrong kind, outside the reel, not an
+  instance, no such place, and a cycle through events — a track or a place source reads every event on its row.
+- **Declared now**: Datamosh "Vectors" (picture), the compressor "Key" (sound). Their catalog keys (`fxsrc.*`) and the
+  reactive generators' "Hears" come with the interface (3.1/3.2): an unused key turns t125 red, a new glyph t100.

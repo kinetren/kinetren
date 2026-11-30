@@ -1,0 +1,131 @@
+//! second-source-input 1.1: a slot's source input — one address for "where from" (the owner's G1). t4395.
+
+use kt_model::fx_graph::SlotInputs;
+use kt_model::sources::{Place, SourceAs, SourceOf, SourceRef, SourceWhy};
+use kt_model::*;
+use kt_time::Tick;
+
+fn clip(id: u64, kind: ClipKind, lane: u32, fx: Vec<FxInstance>) -> ClipEvent {
+    ClipEvent {
+        r#gen: None,
+        gen_auto: Vec::new(),
+        overrides: Vec::new(),
+        geometry: Default::default(),
+        geometry_pos: 0,
+        geometry_auto: Vec::new(),
+        masks: Default::default(),
+        id: ClipId(id),
+        link_group: None,
+        kind,
+        lane,
+        start: Tick(0),
+        duration: Tick(900_000),
+        source_in: Tick(0),
+        media: MediaId(1),
+        gain_db: 0.0,
+        reversed: false,
+        fx_bypass: vec![],
+        fx_auto: vec![],
+        fx,
+        opacity: 1.0,
+        fx_off: false,
+        fx_in: Vec::new(),
+    }
+}
+
+fn fx(id: &str) -> FxInstance {
+    kt_plugins_builtin::install();
+    FxInstance::plugin(id).unwrap_or_else(|| panic!("{id} is not registered"))
+}
+
+/// Two video events on rows 0 and 1, two audio events on rows 0 and 1; event 10 carries a Datamosh, event 20
+/// a compressor.
+fn project() -> Project {
+    let mut p = Project::new(ProjectSettings {
+        fps: 25,
+        width: 1280,
+        height: 720,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.media.push(MediaRef::new(MediaId(1), "a.mp4"));
+    p.clips.push(clip(10, ClipKind::Video, 0, vec![fx("datamosh")]));
+    p.clips.push(clip(11, ClipKind::Video, 1, vec![fx("datamosh")]));
+    p.clips.push(clip(20, ClipKind::Audio, 0, vec![fx("compressor")]));
+    p.clips.push(clip(21, ClipKind::Audio, 1, vec![]));
+    p.ensure_tracks(LaneKind::Video, 2);
+    p.ensure_tracks(LaneKind::Audio, 2);
+    p.validate().expect("scene guard: a legal project");
+    p
+}
+
+fn with_source(mut p: Project, id: u64, slot: usize, of: SourceOf) -> Project {
+    let i = p.clips.iter().position(|c| c.id == ClipId(id)).unwrap();
+    let mut c = p.clips[i].clone();
+    c.fx_in.resize(slot + 1, SlotInputs::default());
+    c.fx_in[slot].source = Some(SourceRef::new(of));
+    p.clips[i] = c;
+    p
+}
+
+fn why(p: &Project) -> Option<SourceWhy> {
+    match p.validate() {
+        Err(ProjectError::BadSource(_, _, w)) => Some(w),
+        Err(e) => panic!("another refusal: {e}"),
+        Ok(()) => None,
+    }
+}
+
+/// Test t4395: a slot reads a source — an event, a track, a place — of the kind it declares; every other
+/// address is refused by name, a cycle through events is refused with its path, and the address survives
+/// the project file (format 13).
+#[test]
+fn t4395_a_slot_reads_a_source_of_its_kind() {
+    let video_track = |p: &Project, lane| p.track_at(LaneKind::Video, lane).unwrap().id;
+    let audio_track = |p: &Project, lane| p.track_at(LaneKind::Audio, lane).unwrap().id;
+    // legal: Datamosh's vectors from another video event, a track, the row below; the key from a sound
+    let p = project();
+    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Event(ClipId(11)))), None);
+    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Track(video_track(&p, 1)))), None);
+    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Place(Place::Below(1)))), None);
+    assert_eq!(why(&with_source(project(), 20, 0, SourceOf::Event(ClipId(21)))), None);
+    assert_eq!(why(&with_source(project(), 20, 0, SourceOf::Track(audio_track(&p, 1)))), None);
+    // the kinds: a sound into a picture input and the reverse
+    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Event(ClipId(21)))), Some(SourceWhy::WrongKind));
+    assert_eq!(why(&with_source(project(), 20, 0, SourceOf::Track(video_track(&p, 1)))), Some(SourceWhy::WrongKind));
+    // a slot whose kind declares no source
+    let mut q = project();
+    let i = q.clips.iter().position(|c| c.id == ClipId(21)).unwrap();
+    let mut c = q.clips[i].clone();
+    c.fx = vec![fx("gain")];
+    q.clips[i] = c;
+    assert_eq!(why(&with_source(q, 21, 0, SourceOf::Event(ClipId(20)))), Some(SourceWhy::NotDeclared));
+    // not on this timeline, not an instance, a place that is not there
+    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Event(ClipId(999)))), Some(SourceWhy::OutsideReel));
+    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Instance(ClipId(11)))), Some(SourceWhy::NotAnInstance));
+    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Place(Place::Above(1)))), Some(SourceWhy::NoSuchPlace));
+    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Place(Place::Number(7)))), Some(SourceWhy::NoSuchPlace));
+    // a cycle: 10 reads 11, 11 reads the row that holds 10
+    let cyc = with_source(with_source(project(), 10, 0, SourceOf::Event(ClipId(11))), 11, 0, SourceOf::Place(Place::Above(1)));
+    match cyc.validate() {
+        Err(ProjectError::SourceCycle(path)) => {
+            assert!(path.contains(&ClipId(10)) && path.contains(&ClipId(11)), "the path names both: {path:?}")
+        }
+        other => panic!("a cycle was not refused: {other:?}"),
+    }
+    // the file: format 13, the address back as it was, `Raw` kept
+    let mut f = with_source(project(), 10, 0, SourceOf::Event(ClipId(11)));
+    let i = f.clips.iter().position(|c| c.id == ClipId(10)).unwrap();
+    let mut c = f.clips[i].clone();
+    c.fx_in[0].source = Some(SourceRef { of: SourceOf::Event(ClipId(11)), as_: SourceAs::Raw });
+    f.clips[i] = c;
+    assert_eq!(project_file::version_for(&f), project_file::PROJECT_FILE_VERSION_SOURCES);
+    let back = project_file::from_text(&project_file::to_text(&f, None)).expect("the file reads back").project;
+    let src = back.clips.iter().find(|c| c.id == ClipId(10)).unwrap().fx_in[0].source;
+    assert_eq!(src, Some(SourceRef { of: SourceOf::Event(ClipId(11)), as_: SourceAs::Raw }));
+    // a project with no source stays at its former format
+    assert!(project_file::version_for(&project()) < project_file::PROJECT_FILE_VERSION_SOURCES);
+}

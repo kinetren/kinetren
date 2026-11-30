@@ -2476,7 +2476,7 @@ mod graph_tests {
             kt_model::FxInstance::Merge { mode: kt_model::MergeMode::default(), mix: 1.0 },
         ];
         let src = SlotInputs { main: FxIn::Source, ..Default::default() };
-        c.fx_in = vec![SlotInputs::default(), src, src, SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None }];
+        c.fx_in = vec![SlotInputs::default(), src, src, SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, source: None }];
         assert_eq!(
             super::graph_lines(&c.fx, &c.fx_in),
             [

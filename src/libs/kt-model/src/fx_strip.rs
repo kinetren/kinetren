@@ -11,11 +11,13 @@ pub struct Links {
     pub main: Node,
     pub second: Option<Node>,
     pub matte: Option<(Node, MatteFrom)>,
+    /// The slot's source input (second-source-input): it travels with its slot through every move.
+    pub source: Option<crate::sources::SourceRef>,
 }
 
 impl Links {
     pub fn line(main: Node) -> Links {
-        Links { main, second: None, matte: None }
+        Links { main, second: None, matte: None, source: None }
     }
 
     /// Every input with its socket.
@@ -63,6 +65,7 @@ pub fn links_of(fx_in: &[SlotInputs], n: usize, base: usize) -> Vec<Links> {
             if let (Some(m), Some(x)) = (l.matte.as_mut(), crate::fx_graph::inputs(fx_in, i).matte) {
                 m.1 = x.by;
             }
+            l.source = crate::fx_graph::inputs(fx_in, i).source;
             l
         })
         .collect()
@@ -410,6 +413,7 @@ pub fn wiring_of(links: &[Links], lanes: &[u8], lane: u8) -> Vec<SlotInputs> {
                 main: encode(k, at(l.main)),
                 second: l.second.map(|n| encode(k, at(n))),
                 matte: l.matte.map(|(n, by)| Matte { from: encode(k, at(n)), by }),
+                source: l.source,
             }
         })
         .collect();

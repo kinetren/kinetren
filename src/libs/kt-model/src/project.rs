@@ -6527,6 +6527,10 @@ pub enum ProjectError {
     BadTrackGraph(TrackId, usize, crate::fx_graph::GraphWhy),
     #[error("morpher {0:?}: the effect graph is refused at slot {1}: {2:?}")]
     BadPatchGraph(MorphId, usize, crate::fx_graph::GraphWhy),
+    #[error("clip {0:?}: the source of slot {1} is refused: {2:?}")]
+    BadSource(ClipId, usize, crate::sources::SourceWhy),
+    #[error("a source reads its own event back: {0:?}")]
+    SourceCycle(Vec<ClipId>),
     #[error("track {0:?}: {1}")]
     BadTrackMasks(TrackId, crate::mask::MaskError),
     #[error("track {0:?}: masks belong to video tracks")]
@@ -6830,6 +6834,12 @@ impl Project {
 
     /// Whether a chain anywhere is a graph — wired inputs or a Merge (fx-graph-dag D7): the file is
     /// then format 8.
+    /// Whether a slot reads a source (second-source-input): the file is then format 13.
+    pub fn has_sources(&self) -> bool {
+        let reel = |clips: &Events<ClipEvent>| clips.iter().any(|c| c.fx_in.iter().any(|i| i.source.is_some()));
+        reel(&self.clips) || self.sequences.iter().any(|s| reel(&s.clips))
+    }
+
     pub fn has_fx_graph(&self) -> bool {
         let merge = |fx: &[FxInstance]| fx.iter().any(FxInstance::is_merge);
         let reel = |clips: &Events<ClipEvent>, tracks: &[Track], morphers: &Events<MorpherEvent>| {
@@ -7918,6 +7928,10 @@ impl Project {
                 check_clip_masks(c)?;
                 check_clip_graph(c)?;
             }
+            crate::sources::check_reel(reel, &|m| self.sequence(m).is_some()).map_err(|e| match e {
+                crate::sources::SourceError::Bad { clip, slot, why } => ProjectError::BadSource(clip, slot, why),
+                crate::sources::SourceError::Cycle { path } => ProjectError::SourceCycle(path),
+            })?;
             for m in reel.morphers() {
                 for (fx, fx_in, sound) in [(&m.patch.video_fx, &m.patch.video_in, false), (&m.patch.audio_fx, &m.patch.audio_in, true)] {
                     crate::fx_graph::check_lane(fx, fx_in, 0, sound).map_err(|e| ProjectError::BadPatchGraph(m.id, e.slot, e.why))?;

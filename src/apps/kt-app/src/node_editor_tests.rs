@@ -766,7 +766,7 @@ fn t3219_disconnect_insert_on_a_wire_and_remove() {
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
         SlotInputs::default(),
-        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None },
+        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, source: None },
     ];
     let fx = vec![FxInstance::builtin("vignette"), FxInstance::builtin("glow"), FxInstance::blur(3), merge];
     assert!(h.state_mut().apply_batch(vec![
@@ -827,7 +827,7 @@ fn t3220_refusals_name_their_reason_and_change_nothing() {
     let mosh = FxInstance::plugin("datamosh").unwrap();
     let merge = || FxInstance::Merge { mode: MergeMode::default(), mix: 1.0 };
     let src = || SlotInputs { main: FxIn::Source, ..Default::default() };
-    let onto = |main: u32| SlotInputs { main: FxIn::Slot(main), second: Some(FxIn::Prev), matte: None };
+    let onto = |main: u32| SlotInputs { main: FxIn::Slot(main), second: Some(FxIn::Prev), matte: None, source: None };
     // three Datamosh arms merged one by one over a blur: four reads
     let fx = vec![FxInstance::blur(3), mosh.clone(), merge(), mosh.clone(), merge(), mosh, merge()];
     let w = vec![SlotInputs::default(), src(), onto(0), src(), onto(2), src(), onto(4)];
@@ -893,7 +893,7 @@ fn t3207_the_viewer_shows_a_node_of_an_arm_by_its_ancestors() {
     let w = vec![
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
-        SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None },
+        SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, source: None },
     ];
     assert!(h.state_mut().apply_batch(vec![Command::SetFx { id: ClipId(1), fx }, Command::SetFxIn { id: ClipId(1), fx_in: w }]));
     h.step();
@@ -1029,7 +1029,7 @@ fn t3299_a_read_has_its_row_and_a_cell_its_place() {
     let w = vec![
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
-        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None },
+        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, source: None },
     ];
     assert!(h.state_mut().apply_batch(vec![Command::SetFx { id: ClipId(1), fx }, Command::SetFxIn { id: ClipId(1), fx_in: w }]));
     let wait = kt_time::test_deadline();

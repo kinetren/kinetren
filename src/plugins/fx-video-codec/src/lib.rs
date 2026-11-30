@@ -18,7 +18,8 @@ use std::sync::Arc;
 
 use kt_plugin_api::stream::{SecondFrom, Side, StreamInput, StreamKernel, StreamLayout, StreamMemo, StreamOut};
 use kt_plugin_api::{
-    Decl, Manifest, Media, ParamKind, ParamSpec, ParamUnit, Plugin, RowDecl, Store, UiDecl, UiVariant, VideoClass,
+    Decl, Manifest, Media, ParamKind, ParamSpec, ParamUnit, Plugin, RowDecl, SourceDecl, SourceKind, Store, UiDecl, UiVariant,
+    VideoClass,
 };
 
 /// The plugins of this family, in the assembler's order.
@@ -142,6 +143,8 @@ impl Datamosh {
                 rows: Datamosh::rows(),
                 decl: Decl {
                     video_class: Some(VideoClass::Stream),
+                    // where the vectors come from (second-source-input): any event, track, instance or place
+                    sources: &[SourceDecl { name_key: "fxsrc.vectors", kind: SourceKind::Picture }],
                     // the stream's audio packets ride beside the picture's (sim-audio-pairs)
                     pair: Some("datamosh_sound"),
                     // the stream's sound rows: the picture never reads them

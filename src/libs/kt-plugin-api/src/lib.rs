@@ -971,6 +971,29 @@ pub struct Decl {
     /// passport's default, so a project saved before keeps its look (`project-format`); the registry
     /// refuses a name the passport lacks.
     pub fresh: &'static [(&'static str, f64)],
+    /// The kind's SOURCE inputs (second-source-input, the owner's G1): what it reads from another event,
+    /// track or composition — Datamosh's vectors, a compressor's key, what a reactive generator hears. The
+    /// host keeps the address on the slot and hands the source in as a read; the kind names only what it
+    /// takes. Index 0 is the one the model stores today.
+    pub sources: &'static [SourceDecl],
+}
+
+/// What a source input takes (second-source-input D1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceKind {
+    /// A picture: an event's frame, a track's or a composition's composite.
+    Picture,
+    /// A picture read as a coverage.
+    Matte,
+    /// A sound: an event's, a track's or a composition's.
+    Sound,
+}
+
+/// One source input of a kind: its name (a catalog key path) and what it takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SourceDecl {
+    pub name_key: &'static str,
+    pub kind: SourceKind,
 }
 
 /// A time-warp declaration (D11.5): which rows the host's warp machinery reads.
@@ -1002,6 +1025,7 @@ impl Default for Decl {
             pair: None,
             foreign_rows: &[],
             fresh: &[],
+            sources: &[],
         }
     }
 }

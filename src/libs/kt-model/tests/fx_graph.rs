@@ -64,7 +64,7 @@ fn main(main: FxIn) -> SlotInputs {
 }
 
 fn merged(main: FxIn, second: FxIn) -> SlotInputs {
-    SlotInputs { main, second: Some(second), matte: None }
+    SlotInputs { main, second: Some(second), matte: None, source: None }
 }
 
 fn get(m: &TimelineModel, id: u64) -> ClipEvent {

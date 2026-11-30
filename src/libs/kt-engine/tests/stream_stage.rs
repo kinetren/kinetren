@@ -965,7 +965,7 @@ fn project_arm(arm: bool) -> Project {
             SlotInputs::default(),
             SlotInputs { main: FxIn::Source, ..Default::default() },
             SlotInputs::default(),
-            SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None },
+            SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, source: None },
         ];
     }
     p.validate().unwrap();

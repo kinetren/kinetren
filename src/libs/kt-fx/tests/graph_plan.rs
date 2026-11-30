@@ -56,7 +56,7 @@ fn t3203_a_graph_lowers_to_a_straight_program() {
         SlotInputs::default(),
         main(FxIn::Slot(0)),
         SlotInputs::default(),
-        SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Prev), matte: None },
+        SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Prev), matte: None, source: None },
     ];
     assert_eq!(
         graph_ops(&fx, &fx_in),

@@ -3,7 +3,7 @@
 > DESIGN ONLY until the orchestrator's go. After `fx-graph-dag` is archived. Tests t4395–t4399.
 
 ## 1. Contract and model
-- [ ] 1.1 `SourceDecl`, `SourceRef`, sources on slots, generators and a track's device half; the refusals; t4395 (`src/libs/kt-model/tests/sources.rs`)
+- [x] 1.1 `SourceDecl`, `SourceRef`, sources on slots, generators and a track's device half; the refusals; t4395 (`src/libs/kt-model/tests/sources.rs`)
 - [ ] 1.2 the import door's fixes for the removed rows; the plain reader refuses with the item's name; t4396 (`src/libs/kt-otio/tests/legacy_import.rs`)
 
 ## 2. Engine

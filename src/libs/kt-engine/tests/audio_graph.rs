@@ -24,7 +24,7 @@ fn sum() -> FxInstance {
 }
 
 fn wire(main: FxIn, second: Option<FxIn>) -> SlotInputs {
-    SlotInputs { main, second, matte: None }
+    SlotInputs { main, second, matte: None, source: None }
 }
 
 fn project(fx: Vec<FxInstance>, fx_in: Vec<SlotInputs>) -> Project {
