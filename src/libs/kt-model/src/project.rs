@@ -2795,6 +2795,86 @@ pub struct Marker {
     /// phrase. OTIO Marker.2 `comment` carries it. A file with a note is format 5.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// Whose marker it is (marker-kinds, the owner's G5: "нужно наверное ввести типизацию маркеров, чтобы не
+    /// запутаться в своих маркерах кашу не устроить"). Every marker a person makes and every marker of an older
+    /// file is Mine; the program makes only its own kinds and never touches Mine. A file with another kind is
+    /// format 12.
+    #[serde(default, skip_serializing_if = "MarkerKind::is_mine")]
+    pub kind: MarkerKind,
+}
+
+/// Whose a marker is and what it marks (marker-kinds D1). A closed list the program owns; a person's own label is
+/// his marker's colour, never its kind.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "of", rename_all = "snake_case")]
+pub enum MarkerKind {
+    /// The person's: a key, a menu, a paste.
+    #[default]
+    Mine,
+    /// A chapter of the program (the owner's Q89).
+    Chapter,
+    /// A finding of a check, named by the check's id; the next run of that check replaces them.
+    Check { check: String },
+    /// A pause or a filler of the transcript; the next transcript replaces them.
+    Speech { what: SpeechMark },
+    /// A span with a role (auto-ducking-by-role); its role names it.
+    Section { role: String },
+}
+
+/// What a Speech marker marks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpeechMark {
+    Pause,
+    Filler,
+}
+
+/// The kinds a ruler shows and hides as one row of its Show menu (marker-kinds D3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MarkerShow {
+    Mine,
+    Chapters,
+    Checks,
+    Speech,
+    Sections,
+}
+
+impl MarkerShow {
+    pub const ALL: [MarkerShow; 5] =
+        [MarkerShow::Mine, MarkerShow::Chapters, MarkerShow::Checks, MarkerShow::Speech, MarkerShow::Sections];
+}
+
+impl MarkerKind {
+    pub fn is_mine(&self) -> bool {
+        *self == MarkerKind::Mine
+    }
+
+    /// The program's own kinds: made by a run, replaced by the next run of the same source.
+    pub fn is_programs(&self) -> bool {
+        matches!(self, MarkerKind::Check { .. } | MarkerKind::Speech { .. })
+    }
+
+    /// The row of the Show menu this kind belongs to.
+    pub fn show(&self) -> MarkerShow {
+        match self {
+            MarkerKind::Mine => MarkerShow::Mine,
+            MarkerKind::Chapter => MarkerShow::Chapters,
+            MarkerKind::Check { .. } => MarkerShow::Checks,
+            MarkerKind::Speech { .. } => MarkerShow::Speech,
+            MarkerKind::Section { .. } => MarkerShow::Sections,
+        }
+    }
+
+    /// Whether `self` comes from the same run as `of`: the same check, any Speech mark of the transcript, the same
+    /// role. What `ReplaceMarkersOfKind` replaces.
+    pub fn same_source(&self, of: &MarkerKind) -> bool {
+        match (self, of) {
+            (MarkerKind::Check { check: a }, MarkerKind::Check { check: b }) => a == b,
+            (MarkerKind::Speech { .. }, MarkerKind::Speech { .. }) => true,
+            (MarkerKind::Section { role: a }, MarkerKind::Section { role: b }) => a == b,
+            (a, b) => a == b,
+        }
+    }
 }
 
 fn tick_is_zero(t: &Tick) -> bool {
@@ -2852,10 +2932,10 @@ pub fn unique_name(taken: &[String], wanted: &str, stem: &str) -> String {
 
 impl Marker {
     pub fn at(t: Tick) -> Marker {
-        Marker { t, duration: Tick::ZERO, name: String::new(), color: None, note: String::new() }
+        Marker { t, duration: Tick::ZERO, name: String::new(), color: None, note: String::new(), kind: MarkerKind::Mine }
     }
     pub fn named(t: Tick, name: impl Into<String>) -> Marker {
-        Marker { t, duration: Tick::ZERO, name: name.into(), color: None, note: String::new() }
+        Marker { t, duration: Tick::ZERO, name: name.into(), ..Marker::at(t) }
     }
     /// End of the range (== the start for a point marker).
     pub fn end(&self) -> Tick {
@@ -2884,12 +2964,14 @@ impl<'de> Deserialize<'de> for Marker {
                 color: Option<String>,
                 #[serde(default)]
                 note: String,
+                #[serde(default)]
+                kind: MarkerKind,
             },
         }
         Ok(match Repr::deserialize(d)? {
             Repr::Bare(t) => Marker::at(Tick(t)),
-            Repr::Full { t, duration, name, color, note } => {
-                Marker { t: Tick(t), duration: Tick(duration.max(0)), name, color, note }
+            Repr::Full { t, duration, name, color, note, kind } => {
+                Marker { t: Tick(t), duration: Tick(duration.max(0)), name, color, note, kind }
             }
         })
     }
@@ -6724,6 +6806,12 @@ impl Project {
     /// Whether a marker carries a note (marker-notes): the file is then format 5.
     pub fn has_marker_notes(&self) -> bool {
         self.markers.iter().chain(self.sequences.iter().flat_map(|s| &s.markers)).any(|m| !m.note.is_empty())
+    }
+
+    /// Whether a marker is of a kind other than Mine (marker-kinds): the file is then format 12. An older build
+    /// would read the program's markers as the person's.
+    pub fn has_marker_kinds(&self) -> bool {
+        self.markers.iter().chain(self.sequences.iter().flat_map(|s| &s.markers)).any(|m| !m.kind.is_mine())
     }
 
     /// Whether a reel has markers or named areas of its own (found-defects 986): the file is then format 10.

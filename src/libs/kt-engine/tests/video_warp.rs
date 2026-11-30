@@ -197,6 +197,7 @@ fn t247_layer_never_slices_a_stretched_clip() {
             name: "Insert".into(),
             color: None,
             note: String::new(),
+            kind: Default::default(),
         });
         p.ensure_tracks(kt_model::LaneKind::Morph, 1);
         p.morphers.push(MorpherEvent {

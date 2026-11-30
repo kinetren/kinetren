@@ -112,6 +112,7 @@ fn rich_project() -> Project {
         name: "scene".into(),
         color: Some("blue".into()),
         note: String::new(),
+        kind: Default::default(),
     });
     p.region = Some(Region { start: Tick(0), end: Tick(100_000) });
     p.loop_enabled = true;

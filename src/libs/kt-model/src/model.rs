@@ -747,6 +747,20 @@ pub enum Command {
         at: Tick,
         duration: Tick,
     },
+    /// The marker's kind (marker-kinds): the person turns Mine into Chapter or Section and back, and keeps a program
+    /// marker as Mine. Check and Speech are never set by it: they are made by a run (`ReplaceMarkersOfKind`).
+    SetMarkerKind {
+        at: Tick,
+        kind: MarkerKind,
+    },
+    /// A run of the program (marker-kinds D2): every marker from the same source as `kind` (that check, the
+    /// transcript, that role) goes and `markers` come, each of that source, in one undo step. A marker that would
+    /// land on another marker's tick stands a frame after it: a marker's address is its tick, and the person's
+    /// marker there is never moved or replaced.
+    ReplaceMarkersOfKind {
+        kind: MarkerKind,
+        markers: Vec<Marker>,
+    },
     /// Insert an empty track of the kind `kind` with rank `at` (R.62: one
     /// command for all four kinds); the content numbers of the kind ≥ at shift
     /// by +1, the row is placed right above the former `at` (at the end, if there is none).
@@ -1083,6 +1097,8 @@ impl Command {
             | Command::SetMarkerNote { .. }
             | Command::MoveMarker { .. }
             | Command::SetMarkerDuration { .. }
+            | Command::SetMarkerKind { .. }
+            | Command::ReplaceMarkersOfKind { .. }
             | Command::InsertTrack { .. }
             | Command::SetTrackProps { .. }
             | Command::SetTrackFx { .. }
@@ -1150,6 +1166,8 @@ impl Command {
             | Command::SetMarkerNote { .. }
             | Command::MoveMarker { .. }
             | Command::SetMarkerDuration { .. }
+            | Command::SetMarkerKind { .. }
+            | Command::ReplaceMarkersOfKind { .. }
             | Command::InsertTrack { .. }
             | Command::RemoveTrack { .. }
             | Command::SetTrackProps { .. }
@@ -1228,6 +1246,9 @@ pub enum CommandError {
     MarkerNotFound(Tick),
     #[error("marker at {0:?} already exists")]
     MarkerExists(Tick),
+    /// marker-kinds: the person's own kind is never made by a run, and a run's kind is never chosen by hand.
+    #[error("marker kind refused: {0}")]
+    MarkerKindRefused(&'static str),
     #[error("media {0:?} is used by clips")]
     MediaInUse(MediaId),
     #[error("sidechain key {0:?} is not an audio track of this reel (or is the track itself)")]
@@ -1412,6 +1433,10 @@ impl Band {
                 | Command::SetMarkerNote { .. }
                 | Command::MoveMarker { .. }
                 | Command::SetMarkerDuration { .. }
+                | Command::SetMarkerKind { .. }
+                | Command::ReplaceMarkersOfKind { .. }
+            | Command::SetMarkerKind { .. }
+            | Command::ReplaceMarkersOfKind { .. }
                 | Command::RemoveMedia { .. }
                 | Command::SetSettings { .. }
                 | Command::SetLoudness { .. }
@@ -2225,6 +2250,22 @@ impl TimelineModel {
                     return Err(CommandError::MarkerNotFound(*at));
                 }
             }
+            Command::SetMarkerKind { at, kind } => {
+                if !p.markers.iter().any(|m| m.t == *at) {
+                    return Err(CommandError::MarkerNotFound(*at));
+                }
+                if kind.is_programs() {
+                    return Err(CommandError::MarkerKindRefused("a check's or a transcript's marker is made by its run"));
+                }
+            }
+            Command::ReplaceMarkersOfKind { kind, markers } => {
+                if kind.is_mine() {
+                    return Err(CommandError::MarkerKindRefused("a run never makes or removes the person's markers"));
+                }
+                if markers.iter().any(|m| !m.kind.same_source(kind) || m.duration.0 < 0) {
+                    return Err(CommandError::MarkerKindRefused("a run's marker of another source"));
+                }
+            }
             Command::SetMarkerDuration { at, duration } => {
                 if !p.markers.iter().any(|m| m.t == *at) {
                     return Err(CommandError::MarkerNotFound(*at));
@@ -2961,6 +3002,22 @@ impl TimelineModel {
             Command::SetMarkerDuration { at, duration } => {
                 if let Some(m) = p.markers.iter_mut().find(|m| m.t == at) {
                     m.duration = duration;
+                }
+            }
+            Command::SetMarkerKind { at, kind } => {
+                if let Some(m) = p.markers.iter_mut().find(|m| m.t == at) {
+                    m.kind = kind;
+                }
+            }
+            Command::ReplaceMarkersOfKind { kind, markers } => {
+                p.markers.retain(|m| !m.kind.same_source(&kind));
+                let step = Tick(90_000 / p.settings.fps.max(1) as i64);
+                for mut m in markers {
+                    while p.markers.iter().any(|o| o.t == m.t) {
+                        m.t = m.t + step;
+                    }
+                    let i = p.markers.partition_point(|o| o.t < m.t);
+                    p.markers.insert(i, m);
                 }
             }
             Command::InsertTrack { kind, at } => {

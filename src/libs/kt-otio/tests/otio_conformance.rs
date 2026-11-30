@@ -91,6 +91,7 @@ fn sample() -> Project {
         name: "range".into(),
         color: None,
         note: String::new(),
+        kind: Default::default(),
     });
     p.region = Some(Region { start: Tick(10_000), end: Tick(60_000) });
     p.loop_enabled = true;

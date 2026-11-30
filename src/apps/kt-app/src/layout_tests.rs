@@ -4510,9 +4510,9 @@ fn t207_double_click_on_marked_range_selects_it() {
 
     // ---- pure part: which range is under the click ----
     let markers = vec![
-        Marker { t: Tick(30_000), duration: Tick(60_000), name: "a".into(), color: None, note: String::new() },
-        Marker { t: Tick(60_000), duration: Tick(60_000), name: "b".into(), color: None, note: String::new() },
-        Marker { t: Tick(500_000), duration: Tick::ZERO, name: "point".into(), color: None, note: String::new() },
+        Marker { t: Tick(30_000), duration: Tick(60_000), name: "a".into(), color: None, note: String::new(), kind: Default::default() },
+        Marker { t: Tick(60_000), duration: Tick(60_000), name: "b".into(), color: None, note: String::new(), kind: Default::default() },
+        Marker { t: Tick(500_000), duration: Tick::ZERO, name: "point".into(), color: None, note: String::new(), kind: Default::default() },
     ];
     let tol = 4_000;
     assert_eq!(
@@ -4543,6 +4543,7 @@ fn t207_double_click_on_marked_range_selects_it() {
             name: "chorus".into(),
             color: None,
             note: String::new(),
+            kind: Default::default(),
         }];
         app.model = kt_model::TimelineModel::new(p);
     }
@@ -4752,6 +4753,7 @@ fn t201_render_file_name_follows_template() {
         name: "chorus".into(),
         color: None,
         note: String::new(),
+        kind: Default::default(),
     });
     p.region = Some(Region { start: kt_time::Tick(90_000), end: kt_time::Tick(90_000 * 5) });
     app.model = kt_model::TimelineModel::new(p);
@@ -19416,6 +19418,7 @@ fn t926_copy_after_a_range_marker_double_click() {
                     name: "m".into(),
                     color: None,
                     note: String::new(),
+                    kind: Default::default(),
                 }];
             });
         }
