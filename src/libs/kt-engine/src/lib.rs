@@ -14,6 +14,7 @@ pub mod export_settings;
 pub mod fetch;
 pub mod flight;
 pub mod mix;
+pub mod mix_disk;
 pub mod fxstore;
 pub mod incremental;
 pub mod listen;

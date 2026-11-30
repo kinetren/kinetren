@@ -241,6 +241,11 @@ impl MediaSource for CopySource {
         Some(SourceIdent::of(&format!("copy|{:x}|{:x}", o.key, c.key)))
     }
 
+    /// The sound is the original's: a kept mix stays when the copy comes or goes.
+    fn sound_identity(&self) -> Option<SourceIdent> {
+        self.original.identity()
+    }
+
     fn colour(&self) -> Option<crate::ColourFacts> {
         self.original.colour()
     }

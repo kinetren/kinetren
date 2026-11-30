@@ -97,6 +97,7 @@ const FILES: &[&str] = &[
     "src/libs/kt-engine/tests/player_dynamic.rs",
     "src/libs/kt-engine/tests/play_start.rs",
     "src/libs/kt-engine/tests/decode_storm.rs",
+    "src/libs/kt-engine/tests/mix_durable.rs",
 ];
 
 fn copy_tree(tag: &str) -> PathBuf {

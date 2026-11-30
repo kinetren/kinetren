@@ -373,8 +373,12 @@ impl Player {
         // native source sizes (R.46, item 321): the decode scale step lives
         // in the renderer, and the native size can be learned only from an open source
         let mut nat = crate::video::SourceFacts::default();
+        let mut sounds = HashMap::new();
         for (media, src) in sources {
             nat.observe(media, src.info());
+            if let Some(s) = src.sound_identity() {
+                sounds.insert(media, s);
+            }
             workers.insert(
                 media,
                 MediaWorker::spawn_with_stats(media, src, cache.clone(), decode_stats.clone()),
@@ -402,6 +406,7 @@ impl Player {
             gen_lock: Mutex::new(()),
             raised: Mutex::default(),
             copies: copies.clone(),
+            sounds: Mutex::new(sounds),
         });
         // The opening builds once, here; every later version is built on `engine-build`. The
         // generator sources are raised by the player ITSELF, inside the build: their addresses are
@@ -424,6 +429,11 @@ impl Player {
         let underruns = Arc::new(AtomicU64::new(0));
         let flight = Arc::new(crate::flight::FlightRecorder::new());
         let mix_coverage = crate::mix::MixCoverage::default();
+        {
+            // a burst is kept on disk under the durable sound identities of what is heard in it
+            let media = media.clone();
+            mix_coverage.disk.set_ident(Arc::new(move |m| media.sound_key(m)));
+        }
         {
             // the ledger took the kept mix's grant back: the render thread, its keeper, evicts when woken
             let wake = wake.clone();
@@ -504,6 +514,8 @@ impl Player {
             ahead: ahead.clone(),
             rc: render_cache.clone(),
             loop_region: loop_region.clone(),
+            mix: mix_coverage.clone(),
+            wake: wake.clone(),
         };
         // playing, the moments ahead of the frame on screen are composed and kept (render-ahead)
         ahead.start(parts.clone(), loop_region.clone());
@@ -790,6 +802,12 @@ impl Player {
 
     /// The disk tier of preview composites (render-cache-disk): `Some` — the project's cache folder and
     /// what makes its pixels; `None` — off (the default: tests, a CLI without the flag).
+    /// The durable key of a medium's sound the kept mix is stored under (tests: durable-history-and-mix D5).
+    #[doc(hidden)]
+    pub fn sound_key(&self, media: MediaId) -> Option<u64> {
+        self.media.sound_key(media)
+    }
+
     pub fn set_render_cache(&self, cfg: Option<crate::render_cache::Config>) {
         self.render_cache.set_config(cfg);
     }
@@ -1462,6 +1480,8 @@ impl Player {
             ahead: self.ahead.clone(),
             rc: self.render_cache.clone(),
             loop_region: self.loop_region.clone(),
+            mix: self.mix_coverage.clone(),
+            wake: self.wake.clone(),
         }
     }
 
@@ -1555,6 +1575,10 @@ pub(crate) struct PreviewParts {
     pub(crate) rc: Arc<crate::render_cache::RenderCache>,
     /// The loop region in 48k frames (the prerender's order).
     pub(crate) loop_region: Arc<Mutex<Option<(i64, i64)>>>,
+    /// The kept mix's coverage and its disk tier (the prerender writes it at rest).
+    pub(crate) mix: crate::mix::MixCoverage,
+    /// The render and prefetch threads' wake: the tier's folder opened, the restore may begin.
+    pub(crate) wake: Arc<Wake>,
 }
 
 impl PreviewParts {
@@ -2439,9 +2463,42 @@ pub(crate) struct MediaParts {
     /// to a raise.
     raised: Mutex<HashMap<MediaId, u64>>,
     copies: Arc<crate::copies::Copies>,
+    /// What each media's SOUND is, taken at its raise (durable-history-and-mix D5): a picture swapped for
+    /// a copy keeps it, a retuned generator loses it (its sound moved with values the raise did not
+    /// name). A media without one keeps no mix on disk.
+    sounds: Mutex<HashMap<MediaId, kt_cache::SourceIdent>>,
 }
 
 impl MediaParts {
+    /// The media's sound identity (`MediaSource::sound_identity` at its raise).
+    pub(crate) fn sound_identity(&self, media: MediaId) -> Option<kt_cache::SourceIdent> {
+        self.sounds.lock().unwrap().get(&media).copied()
+    }
+
+    /// The durable key of what the media's sound is (durable-history-and-mix D5): its sound identity, and for
+    /// a generator the version of its kind's plugin — the host's tone and a plugin's sound are its code, not
+    /// its values. `None` — nothing durable names it.
+    pub(crate) fn sound_key(&self, media: MediaId) -> Option<u64> {
+        let ident = self.sound_identity(media).filter(|i| i.durable)?;
+        let kind = self.gen_states.lock().unwrap().get(&media).map(|s| s.kind.tag());
+        Some(match kind {
+            None => ident.key,
+            Some(tag) => {
+                let reg = kt_model::plugin_slot::registry();
+                let v = crate::render_cache::kernel_version(reg, kt_plugin_api::Family::Generator, tag);
+                ident.key ^ v.rotate_left(29)
+            }
+        })
+    }
+
+    fn note_sound(&self, media: MediaId, source: &dyn kt_media::MediaSource) {
+        let mut s = self.sounds.lock().unwrap();
+        match source.sound_identity() {
+            Some(i) => s.insert(media, i),
+            None => s.remove(&media),
+        };
+    }
+
     pub(crate) fn raised(&self, media: MediaId) -> u64 {
         self.raised.lock().unwrap().get(&media).copied().unwrap_or(0)
     }
@@ -2489,6 +2546,7 @@ impl MediaParts {
 
     fn add_media(&self, media: kt_model::MediaId, source: Box<dyn kt_media::MediaSource>) {
         self.worker_spawns.fetch_add(1, Ordering::AcqRel);
+        self.note_sound(media, &*source);
         self.natives.write().unwrap().observe(media, source.info());
         self.note_raised(media);
         let w = MediaWorker::spawn_with_stats(media, source, self.cache.clone(), self.decode_stats.clone());
@@ -2507,6 +2565,7 @@ impl MediaParts {
     fn replace_media(&self, media: kt_model::MediaId, source: Box<dyn kt_media::MediaSource>) {
         self.worker_spawns.fetch_add(1, Ordering::AcqRel);
         self.note_raised(media);
+        self.note_sound(media, &*source);
         let old = self.workers.write().unwrap().remove(&media);
         if let Some(old) = old {
             old.shutdown();
@@ -2531,6 +2590,7 @@ impl MediaParts {
             w.shutdown();
         }
         self.natives.write().unwrap().forget(media);
+        self.sounds.lock().unwrap().remove(&media);
         // no source, no values set in it: kept, an address that comes back with the same values looked
         // raised and got no worker (found-defects 921: the undo of a delete stood in Loading)
         self.gen_states.lock().unwrap().remove(&media);
@@ -2604,6 +2664,7 @@ impl MediaParts {
 
     fn update_gen_at(&self, addr: MediaId, state: kt_model::GenState, stale: Vec<kt_cache::SourceId>) {
         self.gen_states.lock().unwrap().insert(addr, state.clone());
+        self.sounds.lock().unwrap().remove(&addr);
         let workers = self.workers.read().unwrap();
         let Some(w) = workers.get(&addr) else { return };
         w.retune_gen(state, stale);
@@ -2842,6 +2903,24 @@ fn audio_render_loop(ctx: RenderCtx) {
         }
         if have >= wanted {
             build_holds_start = false;
+        }
+        // the kept mix the restore lane read from disk: first recordings at the scene this renderer gives
+        // (durable-history-and-mix D5); this thread opens no file
+        {
+            let mut restored = 0u64;
+            let u = AUDIO_BURST_FRAMES as i64;
+            mix_coverage.disk.drain(64, |w| {
+                if renderer.scene_hash(w.k * u..(w.k + 1) * u) == w.scene && mix.store.restore(w) {
+                    restored += 1;
+                }
+            });
+            if restored > 0 {
+                mix.store.publish(&mix_coverage);
+                kt_time::trace::ev(kt_time::trace::Ev::RenderCache)
+                    .aux(kt_time::trace::render_cache::MIX_RESTORE)
+                    .b(restored)
+                    .emit();
+            }
         }
         // The source could appear AFTER the stream started (opening the project,
         // a missing file coming back), be replaced (a changed path: the same id) or go: the
@@ -3765,7 +3844,8 @@ fn prefetch_loop(
     // (law P, R.53 item 411).
     // The build the pass reads is in it too: a version's build lands after its edit
     // (edit-without-rebuild), and a pause must not skip the pass that takes it.
-    type PassState = (i64, u64, u64, u64, Quality, Option<(i64, i64)>, u64);
+    // And the kept mix's disk tier opening: a restart's restore begins at rest (durable-history-and-mix D5).
+    type PassState = (i64, u64, u64, u64, Quality, Option<(i64, i64)>, u64, bool);
     let mut last_state: Option<PassState> = None;
     // a stream stage at the frame on screen still lacks history (decode-request-storm): the pass
     // runs again while it does, paused or not — the decoder fills the window, this thread advances
@@ -3840,6 +3920,7 @@ fn prefetch_loop(
                 *preview_quality.lock().unwrap(),
                 *loop_region.lock().unwrap(),
                 builds.built_seq(),
+                mix.disk.has_folder(),
             );
             if !transport.is_playing() && last_state == Some(state) && !stream_pending && !recheck_pending {
                 skipped = true;
@@ -3878,6 +3959,12 @@ fn prefetch_loop(
             loop_kept = Some(region);
             mix.budget.ask(crate::mix::mix_want(region));
             cache.keep_loop(region.is_some());
+        }
+        // the kept mix of an earlier run, ahead of the playhead and over the loop, from the project's cache
+        // folder: read on the restore lane, handed to the render thread over its ring (durable-history-and-mix D5)
+        if mix.disk.has_folder() {
+            let w = wake.clone();
+            mix.disk.plan(renderer, built.seq, head, region, &mix.get(), move || w.notify());
         }
         // what the final-mix store holds is not ordered (cached-range-plays)
         let held = mix.get().playing(region);
