@@ -360,8 +360,6 @@ pub fn prewarm_stream_front(ids: Vec<String>, runs: Vec<Vec<String>>) {
     let _ = std::thread::Builder::new().name("front-prewarm".into()).spawn(move || {
             // rest-is-said D1: it works for its life
             let _me = kt_time::rest::Actor::new("front-prewarm");
-            // deadline-thread-priority D6: no deadline, so it loses to the render under contention
-            let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
         if let Some(e) = front_exec() {
             e.prewarm(&ids);
             e.prewarm_runs(&runs);

@@ -137,6 +137,14 @@ reads it as starvation.
 | the export's threads | none (offline) | unchanged: an export a person waits for should not lose to a thumbnail; it never runs beside playback (the player pauses) |
 | the trace writer | none | **lowered** |
 
+**Amended while building (task 1.3):** on Linux a new thread inherits its creator's nice. A thread that opens or warms a
+device (`compute-open`, `compute-warm`, `front-prewarm`, `pipeline-warm`, `pass-times`) starts the driver's threads
+(llvmpipe, lavapipe), and those serve the preview: lowered, it lowered them (a `pipeline-warm` started at nice 9 was seen,
+and the live `heavy_loop`'s paused frame missed its 120 s on its first try). `bg.rs`'s own-thread jobs are an export, a
+clipboard read and a download, what a person waits for; the export's pipelines would inherit it. These stay unchanged.
+The rule: **a thread is lowered only if every thread it starts is background too** (the prerender's and the copies'
+encoders and decoders, the cache reader's segment readers, the trace writer, fonts, the poster load).
+
 A lowered thread loses only under contention: alone on an idle machine it runs at full speed. The `rest-is-said` registry
 (`dist_guard` t4117) lists every thread. A new thread names its class in the same table as its actor's, so the walk cannot
 fall behind silently (task 1.4).

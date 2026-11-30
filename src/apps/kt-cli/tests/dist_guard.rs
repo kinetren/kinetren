@@ -1608,7 +1608,9 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
     assert!(threads.len() > 20, "scene guard: {} named threads found", threads.len());
     assert!(missing.is_empty(), "a thread neither an actor nor named with its reason: {missing:#?}");
 
-    // deadline-thread-priority D6 (task 1.4): every actor names its priority class. "background" and "render" are asked
+    // deadline-thread-priority D6 (task 1.4): every actor names its priority class. A thread is lowered only if it starts
+    // no thread that outlives it: on Linux a new thread inherits its creator's nice, and a lowered device opener lowered
+    // the driver's threads that serve the preview (found on heavy_loop's first try). "background" and "render" are asked
     // where the actor is made (`Want::Background`, `Want::Render`); the rest say why they stay as they are. A new actor
     // without a row is red: the walk of who competes with the sound cannot fall behind silently.
     const CLASSES: &[(&str, &str)] = &[
@@ -1625,14 +1627,14 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("render-cache", "background"),
         ("render-cache-read", "background"),
         ("source-copies", "background"),
-        ("job-", "background"),
+        ("job-", "unchanged: an export, a clipboard read, a download — what a person waits for; the export's threads inherit its priority"),
         ("fonts", "background"),
         ("kt-poster-load", "background"),
-        ("front-prewarm", "background"),
-        ("pipeline-warm", "background"),
-        ("pass-times", "background"),
-        ("compute-open", "background"),
-        ("compute-warm", "background"),
+        ("front-prewarm", "unchanged: it may make a device, whose driver threads inherit its priority and serve the preview"),
+        ("pipeline-warm", "unchanged: a driver compiles on it and may start threads that inherit its priority"),
+        ("pass-times", "unchanged: it times the display device's passes; a lowered one would time the wrong device"),
+        ("compute-open", "unchanged: it opens the compute device, whose driver threads inherit its priority"),
+        ("compute-warm", "unchanged: it opens and warms the compute device, whose driver threads inherit its priority"),
     ];
     let mut unclassed = Vec::new();
     for (name, text) in &actor_files {
