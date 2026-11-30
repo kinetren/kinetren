@@ -1919,6 +1919,28 @@ fn run(args: &[String]) -> i32 {
             );
             0
         }
+        // the chapter list of the whole project as a YouTube description takes it (chapters-from-markers D6): the
+        // list on stdout, each break of YouTube's rules on stderr; a finding is not the tool's error
+        Some("chapters") => {
+            let Some(input) = args.get(1) else {
+                eprintln!("usage: kt-cli chapters <in.ktren>");
+                return 2;
+            };
+            let project = match load_project_file(input) {
+                Ok((p, _)) => p,
+                Err(code) => return code,
+            };
+            let list = kt_model::chapters::list(&project, kt_time::Tick::ZERO, kt_engine::export::project_range(&project));
+            print!("{}", kt_model::chapters::youtube_text(&list));
+            let long = kt_model::chapters::long(&list);
+            for f in &list.findings {
+                eprintln!("{}", kt_model::chapters::describe(f, long));
+            }
+            if list.items.is_empty() {
+                eprintln!("no chapter markers");
+            }
+            0
+        }
         // Diagnostics of “what sounds at this place” (R.43): for a complaint of the kind
         // “here the sound comes from another event” the first thing is to find out which
         // MEDIA the engine is going to read at all in this range. The answer is

@@ -123,6 +123,8 @@ pub struct ExportStats {
     /// Where the export's time went, one line (render-speed D2, `ExportProfile::summary`): the render
     /// window writes it into the telemetry journal. Empty for render_raw_*.
     pub stages: String,
+    /// The chapters written into the file (chapters-from-markers D4); 0 — none.
+    pub chapters: usize,
 }
 
 /// What the program stage did to the mix (loudness-norms D9).
@@ -795,6 +797,9 @@ pub struct ExportOptions {
     pub format: kt_media::muxer::OutputFormat,
     /// The frame rate of the file, `None` — the project's (render-settings D1).
     pub fps: Option<u32>,
+    /// Write the range's chapter markers as the file's chapters (chapters-from-markers D4): on by default, acting
+    /// only where the range has chapter markers.
+    pub chapters: bool,
 }
 
 impl Default for ExportOptions {
@@ -812,6 +817,7 @@ impl Default for ExportOptions {
             profile: None,
             format: Default::default(),
             fps: None,
+            chapters: true,
         }
     }
 }
@@ -910,8 +916,9 @@ pub fn export_mp4_with_backends(
         audio_bitrate: opts.audio_bitrate,
         force_encoder: opts.force_encoder.clone(),
         threads: opts.encoder_threads.unwrap_or(if opts.serial { 1 } else if opts.tight { 4 } else { 0 }),
-        format: opts.format.clone(),
+        format: kt_media::muxer::OutputFormat { chapters: out_chapters(project, opts, r0, r1), ..opts.format.clone() },
     };
+    let chapters = config.format.chapters.len();
     // where the composing device is the encoder's card, frames are drawn into its surfaces
     // (export-into-surface D5); each export asks again, its driver first in a throwaway process
     let devices: Vec<&Arc<dyn VideoGpuExec>> = backends.video_gpu.iter().chain(&backends.video_gpu_more).collect();
@@ -1174,7 +1181,21 @@ pub fn export_mp4_with_backends(
         program: astats.program,
         spans: astats.spans,
         stages: own_profile.summary(vstats.video_frames, timeline_ns, (quality.width, quality.height)),
+        chapters,
     })
+}
+
+/// The file's chapters of `[r0, r1)` (chapters-from-markers D2, D4): the one list the render window and the clipboard
+/// read, in ticks from the file's start; none when the setting is off.
+pub fn out_chapters(project: &Project, opts: &ExportOptions, r0: Tick, r1: Tick) -> Vec<kt_media::muxer::OutChapter> {
+    if !opts.chapters {
+        return Vec::new();
+    }
+    kt_model::chapters::list(project, r0, r1)
+        .items
+        .into_iter()
+        .map(|c| kt_media::muxer::OutChapter { start: c.start.0, end: c.end.0, title: c.title })
+        .collect()
 }
 
 /// The pipelined export of `project` into any sink (export-throughput D2, t1451): the product
@@ -1254,6 +1275,7 @@ pub fn render_pipelined_budget<S: ExportSink>(
         spans: a.spans,
         encoder: String::new(),
         stages: String::new(),
+        chapters: 0,
     })
 }
 

@@ -116,6 +116,16 @@ pub struct OutputFormat {
     /// File metadata; empty — not written.
     pub title: String,
     pub comment: String,
+    /// The chapters (chapters-from-markers D4), ticks from the file's start; empty — none written, the former bytes.
+    pub chapters: Vec<OutChapter>,
+}
+
+/// One chapter of the output: `[start, end)` in ticks (1/90000 s) from the file's start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutChapter {
+    pub start: i64,
+    pub end: i64,
+    pub title: String,
 }
 
 impl Default for OutputFormat {
@@ -134,6 +144,7 @@ impl Default for OutputFormat {
             audio: AudioCodec::Aac,
             title: String::new(),
             comment: String::new(),
+            chapters: Vec::new(),
         }
     }
 }
@@ -360,6 +371,8 @@ pub struct OutputProbe {
     pub audio_bits: i32,
     pub title: Option<String>,
     pub comment: Option<String>,
+    /// The chapters read back: (start s, end s, title).
+    pub chapters: Vec<(f64, f64, String)>,
     /// The video packets in decode order: (pts, dts, keyframe, size).
     pub packets: Vec<(i64, i64, bool, u32)>,
     /// Seconds of video (the packets' span at the stream's time base).

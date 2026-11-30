@@ -106,7 +106,14 @@ What each container gets (to be confirmed by t4363 reading the file back on ever
 - **WebM** — if libavformat keeps chapters in WebM the test pins it; if it drops them the render window says "WebM
   keeps no chapters" in the Chapters line and the list can still be copied.
 
-`probe_output` gains `chapters: Vec<(start_s, end_s, title)>` for the tests. The render setting `chapters=on|off`
+`probe_output` gains `chapters: Vec<(start_s, end_s, title)>` for the tests.
+
+Built (2026-11-30): MP4, MOV, MKV and WebM all carry the chapters read back by our own reader, two runs byte-equal,
+`chapters=off` and a project without chapter markers the former bytes (t4363 on this machine's FFmpeg; a container
+whose encoder this FFmpeg lacks is skipped and said). WebM keeps them, so the render window names no container. The
+setting's text writes `chapters=off` only when off: every former preset reads and writes as before.
+`ExportStats.chapters` counts what the file got; `export::out_chapters` is the one call the muxer config and the render
+window share. The render setting `chapters=on|off`
 (text form key, default on — rule 4; it acts only when the range has chapter markers).
 
 ## D5. The render window and the menus

@@ -17,9 +17,9 @@
 
 ## 2. Stage B — the file
 
-- [ ] 2.1 kt-ffmpeg: `av_mallocz` in the required table, `OutputFormat.chapters`, chapters before the header, `probe_output` reads them; t4363 on every major the CI builds (WebM verdict pinned)
-- [ ] 2.2 kt-engine: the export's list for its range, the `chapters` key; t4364
-- [ ] 2.3 kt-cli `chapters`, `--set chapters=off`; t4368
+- [x] 2.1 kt-ffmpeg: `av_mallocz` in the required table, `OutputFormat.chapters`, chapters before the header, `probe_output` reads them; t4363 on every major the CI builds (WebM verdict pinned)
+- [x] 2.2 kt-engine: the export's list for its range, the `chapters` key; t4364
+- [x] 2.3 kt-cli `chapters`, `--set chapters=off`; t4368
 
 ## 3. Stage C — the interface
 

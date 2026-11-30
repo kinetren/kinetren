@@ -47,9 +47,9 @@ Why: invariants 9, 10, 11; players read the file's chapters (F-EXP-012 trick 1).
 - **TEST** t4363 (`src/libs/kt-engine/tests/render_settings.rs`)
 
 #### Scenario: A region render's chapters start at zero
-- **WHEN** the region 60–150 s of the t4361 project is exported to MP4
-- **THEN** the file's chapters are 0–35 s and 35–90 s with the titles of the 40 s and 95 s markers
-- **TEST** t4364 (`src/libs/kt-engine/tests/export_chapters.rs`)
+- **WHEN** a project with chapter markers at 0, 2 and 4 s and a plain marker at 3 s is exported to MP4 for the region 1.5–3.5 s
+- **THEN** the file's chapters are 0–0.5 s and 0.5–2 s with the titles of the 0 s and 2 s markers; the chapter at 4 s is dropped
+- **TEST** t4364 (`src/libs/kt-engine/tests/render_settings.rs`)
 
 #### Scenario: kt-cli prints and writes
 - **WHEN** `kt-cli chapters demo.kt` on a project with a 7 s chapter; then `kt-cli export demo.kt out.mkv`; then with `--set chapters=off`

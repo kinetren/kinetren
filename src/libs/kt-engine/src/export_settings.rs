@@ -7,9 +7,9 @@ use crate::export::ExportOptions;
 use kt_media::muxer::format::{AudioCodec, BitDepth, Container, Matrix, Range, RateMode, Speed, VideoCodec};
 
 /// Every key, in the order `pairs` writes them.
-pub const KEYS: [&str; 19] = [
+pub const KEYS: [&str; 20] = [
     "container", "video", "encoder", "rate", "quality", "bitrate", "maxrate", "keyint", "bframes", "speed", "depth",
-    "matrix", "range", "audio", "abitrate", "size", "fps", "title", "comment",
+    "matrix", "range", "audio", "abitrate", "size", "fps", "title", "comment", "chapters",
 ];
 
 /// The bitrate a rate mode starts from when none was given.
@@ -123,6 +123,10 @@ pub fn pairs(o: &ExportOptions) -> Vec<(String, String)> {
     if !f.comment.is_empty() {
         out.push(("comment", f.comment.clone()));
     }
+    // written only when off: the default keeps every former preset's text
+    if !o.chapters {
+        out.push(("chapters", "off".into()));
+    }
     out.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
@@ -215,6 +219,13 @@ pub fn apply(o: &mut ExportOptions, key: &str, v: &str) -> Result<(), String> {
         }
         "title" => f.title = v.to_string(),
         "comment" => f.comment = v.to_string(),
+        "chapters" => {
+            o.chapters = match v {
+                "on" => true,
+                "off" => false,
+                _ => return Err(bad("on or off")),
+            }
+        }
         _ => return Err(format!("{key}: not a render setting (known: {})", KEYS.join(", "))),
     }
     Ok(())
