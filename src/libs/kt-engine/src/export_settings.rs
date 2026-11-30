@@ -281,13 +281,16 @@ mod tests {
                 audio: AudioCodec::Flac,
                 title: "A = b".into(),
                 comment: "two words".into(),
+                chapters: Vec::new(),
             },
+            chapters: false,
             ..Default::default()
         };
         let p = pairs(&o);
         let back = from_pairs(ExportOptions::default(), p.iter().map(|(k, v)| (k.as_str(), v.as_str()))).unwrap();
         assert_eq!(pairs(&back), p);
         assert_eq!(back.format, o.format);
+        assert!(!back.chapters, "chapters=off did not round-trip");
         assert_eq!((back.quality, back.video_bitrate, back.audio_bitrate), (30, Some(6_500_000), 256_000));
         assert_eq!((back.force_encoder.as_deref(), back.resolution, back.fps), (Some("libx265"), Some((1280, 720)), Some(25)));
         for (k, _) in &p {
