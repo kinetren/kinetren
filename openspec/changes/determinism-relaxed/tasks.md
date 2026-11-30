@@ -9,7 +9,7 @@
 
 ## 1. The references and the classes
 
-- [ ] 1.1 `AudioTol` and `assert_audio_close` in kt-engine's testkit; the class table by kind; t4180
+- [ ] 1.1 (built: `kt_engine::testkit` — `AudioTol`, `assert_audio_close`, `third_octaves`, `audio_class` by tag; the classes' own test; t4180's reference half waits for 1.3) `AudioTol` and `assert_audio_close` in kt-engine's testkit; the class table by kind; t4180
 - [ ] 1.2 measure the differences (glibc, mingw under wine, the AVX2 and baseline paths) and set the thresholds at ×2; the numbers into this design (revision 2)
 - [ ] 1.3 stored references replace the hashes: t11, t859, t485, t662, t973c, t1019, t1048, t1105, t1155, t328, t544, t1269; the regeneration tool and t4182; `hash_holds` and the per-platform table removed
 - [ ] 1.4 t1981, t2171, t2173 rewritten to "each path repeatable, the paths within the class"

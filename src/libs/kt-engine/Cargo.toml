@@ -17,6 +17,8 @@ rtrb = { workspace = true }
 thiserror = { workspace = true }
 # the transition kernels' shared helpers (plugin-api-stage1, D12)
 kt-plugin-api = { workspace = true }
+# the third-octave spectrum of `testkit`'s SIGNAL class (determinism-relaxed D2): pure Rust, no device
+realfft = { workspace = true }
 
 [dev-dependencies]
 # the compute host for the Datamosh tests (compute-kernels; dev only)
@@ -24,5 +26,4 @@ kt-gpu = { workspace = true }
 # the built-in plugin set for the tests (plugin-api-stage1; dev only — t975)
 kt-plugins-builtin = { workspace = true }
 serde_json = { workspace = true }
-realfft = { workspace = true }
 tempfile = "3.27.0"
