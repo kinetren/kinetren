@@ -7,85 +7,65 @@
 //! allocation, a walk) and is a finding, not noise.
 //!
 //! t1981 — the outputs the optimisations of audio-fx-cost had to keep: every kind at its defaults
-//! and at its heavy settings, and three VHS Tape output switches mid-stream, as digests printed on
-//! the tree BEFORE them (`kt-cli fx-cost --digest --secs 2` at db6df6eb), on the CPU's path AND
-//! on the baseline path (`kt_plugin_api::cpu`): the AVX2 copy of a kernel is the same bytes.
+//! and at its heavy settings, and three VHS Tape output switches mid-stream, on the CPU's path AND
+//! on the baseline path (`kt_plugin_api::cpu`). Each path repeats its bytes (level 2); the two are
+//! within the kind's `AudioTol` class of each other and of the stored reference (determinism-relaxed
+//! D5; the references were stored from the tree whose digests were printed at db6df6eb).
 
 use kt_fx::audio::cost;
 use kt_model::FxInstance;
-
-/// (kind, the digest at its defaults, at its heavy settings — 0: none), printed at db6df6eb.
-#[rustfmt::skip]
-const DIGESTS: &[(&str, u64, u64)] = &[
-    ("gain", 0x4ee9c946f69552fa, 0x0000000000000000),
-    ("slowed_reverb", 0x86dd5ff75fc3435c, 0x708185736c7b3ba2),
-    ("filter", 0xcc07af326450cf66, 0x0000000000000000),
-    ("eq", 0x4ee9c946f69552fa, 0x91895a51b045f2fd),
-    ("distortion", 0x55be375a8677dd5a, 0x0000000000000000),
-    ("bitcrusher", 0x2e4ef7e94722c985, 0x0000000000000000),
-    ("stereo_width", 0x4ee9c946f69552fa, 0x0000000000000000),
-    ("tremolo", 0xc035c46e4e37188a, 0x0000000000000000),
-    ("auto_pan", 0xdb6ae54e1f49a255, 0x0000000000000000),
-    ("vibrato", 0x9c9ac92554dbab27, 0x0000000000000000),
-    ("chorus", 0xaab302e0dd1e6a8b, 0xf6871274bd02e331),
-    ("flanger", 0x886423b1d7b96bce, 0x73db52203425ddb8),
-    ("phaser", 0x28a0ac3472dd93db, 0x9d092c3547b592e4),
-    ("delay", 0x20e6f9d497a42094, 0xb0794a8889ff1a07),
-    ("compressor", 0x85f9ca723cf3c1c9, 0xe446f6df4e588e14),
-    ("gate", 0xb3ae677014ace8d9, 0x0000000000000000),
-    ("limiter", 0x9d130a1b5aa9b35b, 0x1e00d6d36c84513d),
-    ("pitch_shift", 0x4ee9c946f69552fa, 0x1090d8cc9acff169),
-    ("vhs_tape_sound", 0x55fbde11f47961eb, 0x3ea02914091a2f8e),
-    ("datamosh_sound", 0x10fcfdc90decab48, 0xea7f59dfad3b03f7),
-    ("camera_isp_sound", 0x083b0b916e9562a5, 0x4eefa7bd0380369d),
-];
-
-/// (switch, its digest, 0), printed at db6df6eb.
-#[rustfmt::skip]
-const SWITCHES: &[(&str, u64, u64)] = &[
-    ("vhs hifi->normal", 0x3db74b35af7304df, 0),
-    ("vhs mix->hifi", 0x811d36f06ffbc5ad, 0),
-    ("vhs hifi->mix stereo", 0x78d252394c15d3ae, 0),
-];
 
 fn audio_kinds() -> Vec<&'static FxInstance> {
     kt_plugins_builtin::install();
     FxInstance::all().iter().filter(|f| f.is_audio()).collect()
 }
 
-fn digests() -> Vec<String> {
-    let input = cost::stimulus(2 * 48_000);
-    let mut bad = Vec::new();
+/// Half a second: the length of t973c's references, long enough for every kind's envelopes and modulators.
+const SECS_FRAMES: usize = 24_000;
+
+/// (reference name, class tag, output) on the path the thread runs: per kind its defaults then its heavy
+/// settings, then VHS Tape's three switches.
+fn outputs() -> Vec<(String, String, Vec<f32>)> {
+    let input = cost::stimulus(SECS_FRAMES);
+    let mut v = Vec::new();
     for f in audio_kinds() {
-        let Some((_, d, h)) = DIGESTS.iter().find(|(t, _, _)| *t == f.tag()) else {
-            bad.push(format!("{}: no row (a new kind prints its row with kt-cli fx-cost --digest)", f.tag()));
-            continue;
-        };
-        let got = cost::digest(&cost::chain_output(std::slice::from_ref(f), &input));
-        if got != *d {
-            bad.push(format!("{} default: 0x{got:016x}, want 0x{d:016x}", f.tag()));
+        let mut out = cost::chain_output(std::slice::from_ref(f), &input);
+        if let Some(h) = cost::heavy(f) {
+            out.extend(cost::chain_output(&[h], &input));
         }
-        let got_h = cost::heavy(f).map_or(0, |hv| cost::digest(&cost::chain_output(&[hv], &input)));
-        if got_h != *h {
-            bad.push(format!("{} heavy: 0x{got_h:016x}, want 0x{h:016x}", f.tag()));
-        }
+        v.push((format!("t1981_{}", f.tag()), f.tag().to_string(), out));
     }
-    for (name, a, b) in cost::switches() {
-        let want = SWITCHES.iter().find(|(n, _, _)| *n == name).map(|r| r.1);
-        let got = cost::digest(&cost::switched_output(&a, &b, &input));
-        if want != Some(got) {
-            bad.push(format!("{name}: 0x{got:016x}, want {want:x?}"));
-        }
+    let mut sw = Vec::new();
+    for (_, a, b) in cost::switches() {
+        sw.extend(cost::switched_output(&a, &b, &input));
     }
-    bad
+    v.push(("t1981_vhs_switches".into(), "vhs_tape_sound".into(), sw));
+    v
+}
+
+fn bits(v: &[f32]) -> Vec<u32> {
+    v.iter().map(|x| x.to_bits()).collect()
 }
 
 #[test]
 fn t1981_the_optimised_kernels_keep_their_bytes_on_both_paths() {
-    let fast = digests();
-    assert!(fast.is_empty(), "the CPU's path moved bytes: {fast:#?}");
-    let base = kt_plugin_api::cpu::with_baseline(digests);
-    assert!(base.is_empty(), "the baseline path moved bytes: {base:#?}");
+    use kt_engine::testkit::{assert_audio_close, audio_class};
+    use kt_time::testing::{bytes_f32, f32_bytes, reference};
+    let refs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references");
+    let fast = outputs();
+    let base = kt_plugin_api::cpu::with_baseline(outputs);
+    for (path, run, again) in [("CPU's", &fast, outputs()), ("baseline", &base, kt_plugin_api::cpu::with_baseline(outputs))] {
+        for ((name, _, a), (_, _, b)) in run.iter().zip(&again) {
+            assert!(bits(a) == bits(b), "{name}: the {path} path does not repeat its bytes");
+        }
+    }
+    for ((name, tag, f), (_, _, b)) in fast.iter().zip(&base) {
+        let tol = audio_class(tag).unwrap_or_else(|| panic!("{tag} has no class (t4180)"));
+        let want = bytes_f32(&reference(&refs, name, || f32_bytes(f)));
+        assert_audio_close(f, &want, tol, &format!("{name} on the CPU's path"));
+        assert_audio_close(b, &want, tol, &format!("{name} on the baseline path"));
+        assert_audio_close(b, f, tol, &format!("{name}: the baseline path against the CPU's"));
+    }
 }
 
 /// (kind, its bound at the defaults, at the heavy settings) in units of the reference kernel: twice

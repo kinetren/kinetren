@@ -38,8 +38,8 @@ platform and every optimisation; the owner relaxed that (2026-11-30, Q87).
 
 #### Scenario: Regenerating a reference that did not change gives the same bytes
 - **WHEN** the reference tool renders the stored streams again on the machine that stored them, with nothing changed
-- **THEN** the result equals the stored file byte for byte
-- **TEST** t4182 (`src/libs/kt-engine/tests/golden_export.rs`)
+- **THEN** the result equals the stored file byte for byte, and stores made at once by separate test processes keep every file's provenance row (the list is rewritten under a lock)
+- **TEST** t4182 (`src/libs/kt-engine/tests/golden_export.rs`), t3637 (`src/libs/kt-time/tests/reference_store.rs`)
 
 ## REMOVED Requirements
 

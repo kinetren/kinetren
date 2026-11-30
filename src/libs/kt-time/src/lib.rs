@@ -62,6 +62,10 @@ pub mod testing {
         std::fs::create_dir_all(dir).expect("the references folder");
         std::fs::write(dir.join(format!("{name}.bin")), bytes).expect("a reference written");
         let list = dir.join("PROVENANCE");
+        // test processes store at once (nextest runs each test as a process): the list is read and written under a lock,
+        // or one process's rewrite drops the rows another just added
+        let lock = std::fs::File::create(dir.join(".PROVENANCE.lock")).expect("the provenance lock");
+        lock.lock().expect("the provenance lock taken");
         let old = std::fs::read_to_string(&list).unwrap_or_default();
         let mut rows: Vec<String> =
             old.lines().filter(|l| l.split('\t').next() != Some(name)).map(str::to_string).collect();
