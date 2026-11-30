@@ -116,7 +116,7 @@ with libav*"), `export` (the encoder cascade).
   `(matrix, range)` is part of `SwsKey`. A new conversion to RGBA goes through `Rgba::convert` or
   resolves the colour the same way.
 - **PQ, HLG and wide primaries are mapped at the decode** (`hdr.rs`, hdr-sources-to-sdr): swscale only scales, to 16 bits; matrix,
-  light, tone map, gamut and codes are f32 additions, products and divisions in a written order (no FMA, no libm) over tables of the frozen math. A moved byte moves `HDR_MAP_VERSION`, which is
+  light, tone map, gamut and codes are f32 additions, products and divisions in a written order over tables of `kt_plugin_api::math` (std since determinism-relaxed). A change that moves the picture past its class moves `HDR_MAP_VERSION`, which is
   in the name of every mapped source. The peak is the STREAM's (`PrebuiltIndex.hdr_peak`), never a picture's. t3800–t3807, t4142.
 - `read_video_span_sizes` decodes each picture once for every size asked at it (D7, t1454);
   `video_cursor` says where the decoder stands, for a caller choosing among decoders of one file;

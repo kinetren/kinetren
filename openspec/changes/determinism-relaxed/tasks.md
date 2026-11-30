@@ -23,7 +23,7 @@
 
 ## 3. Rules and salts
 
-- [ ] 3.1 CLAUDE.md invariant 11 and the caches rule; the crate CLAUDE.md files (kt-plugin-api, kt-fx, kt-engine, kt-gpu, kt-text, kt-ffmpeg)
+- [x] 3.1 CLAUDE.md invariant 11 and the caches rule; the crate CLAUDE.md files (kt-plugin-api, kt-fx, kt-engine, kt-gpu, kt-text, kt-ffmpeg)
 - [ ] 3.2 the durable stores' salts carry the kinds' reference versions (D4); t4183
 - [ ] 3.3 the shaper pins loosened to patch releases (D3)
 

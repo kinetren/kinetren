@@ -97,7 +97,8 @@ the GPU full pass).
 
 - The video kernels left for the GPU (compute-kernels-render); `simd.rs` picks the level of the audio
   kernels. `KT_SIMD=0` — forced scalar.
-- **A SIMD kernel MUST be BYTE-FOR-BYTE equal to the scalar one on any CPU** (invariant 11).
+- **A SIMD kernel is within its kind's class of the scalar one, and each repeats its bytes on its machine**
+  (invariant 11, determinism-relaxed). FMA and a new order of sums are allowed.
 - Any new division/rounding trick is closed by an EXHAUSTIVE micro-test: `/255` is the magic
   `(x*0x8080_8081)>>39` (the common `(t+(t>>8))>>8` is wrong at 255³!).
 
@@ -365,8 +366,8 @@ frozen form follow from `FxInstance::all()`; the semantic test — in geo_fuse (
 ## Shape masks (shape-masks)
 
 - `mask.rs` is the ONE rasterizer: an ordered mask list + `MaskSpace` (reference px → raster px,
-  `MaskSpace::placed` over a Geometry node's `Placement`) → an 8-bit `Coverage`. Exact IEEE ops and
-  the frozen math only; the bytes are frozen by t1269. A wide band is sampled on a coarser grid
+  `MaskSpace::placed` over a Geometry node's `Placement`) → an 8-bit `Coverage`. The coverage repeats its
+  bytes on one machine and holds its stored reference within BILINEAR (t1269). A wide band is sampled on a coarser grid
   (the distance field is 1-Lipschitz) — keep the cost O(perimeter).
 - **One mask px** is a project pixel of the reference frame's height on the raster (`px_of`) — not a
   raster or a native pixel: the interface and the engine use different reference sizes and must
