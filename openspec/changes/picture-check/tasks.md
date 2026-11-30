@@ -11,7 +11,7 @@
 ## 1. Build
 
 - [x] 1.1 kt-model `lint::check` (flash, gap, missing, bars); t3909
-- [ ] 1.2 kt-engine per-frame statistics on collected frames, the span reducer, `ExportReport.picture`; t3908
+- [x] 1.2 kt-engine per-frame statistics on collected frames, the span reducer, `ExportReport.picture`; t3908
 - [ ] 1.3 kt-app: the render window's Picture section, Edit → Check the edit (Diagnostics section), jumps, Mark all; i18n ×5; t3910
 
 ## 2. Close

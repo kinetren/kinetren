@@ -38,6 +38,13 @@ Per collected frame (integer Rec.709 luma over every 2nd row/column):
 - `flash` = the mean luma changes by more than 10 % of the range against the previous frame over more than a
   quarter of the frame area (a 4×4 block grid) in opposite directions within 0.5 s → one flash; > 3 flashes in any
   1 s window flags the span (the Harding/BT.1702 shape, simplified and stated as a warning).
+Built (2026-11-30): the frame is reduced where it is on the host — the worker's RGBA, or the luma plane the device
+converted (`FrameStats::of_planes`); a frame a device encoder takes straight from the card leaves the report unmeasured,
+said so, never "clean". "Intended hold" is read from the plan: `VideoRenderer::moving_at` lists the footage with a grid
+of its own under the frame (a file's video; not a generator, a still, a placeholder or a reel's time) and its source
+moment; a repeat is frozen only when that list moved and is not empty. A placeholder is then not frozen footage: the
+edit check lists it as missing media. **Levels** are highlights above 235 only: a composite's 0 is the legal black once
+encoded to the limited range, so "below 16" flagged every gap and fade.
 A reducer turns flagged frames into spans (black and freeze ≥ 0.5 s; range ≥ 1 frame; flash as computed). The
 numbers depend only on the frames (invariant 11: the same report every run), computed after the frame is
 written, never steering anything.

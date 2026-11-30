@@ -120,6 +120,8 @@ pub struct ExportStats {
     pub program: Option<ProgramReport>,
     /// What the sound says at its times: over the ceiling, a silent channel, an imbalance.
     pub spans: Vec<kt_fx::audio::findings::SoundSpan>,
+    /// What the picture says at its times (picture-check D2): black, frozen footage, levels, flashing.
+    pub picture: crate::picture::PictureReport,
     /// Where the export's time went, one line (render-speed D2, `ExportProfile::summary`): the render
     /// window writes it into the telemetry journal. Empty for render_raw_*.
     pub stages: String,
@@ -795,6 +797,8 @@ pub struct ExportOptions {
     pub format: kt_media::muxer::OutputFormat,
     /// The frame rate of the file, `None` — the project's (render-settings D1).
     pub fps: Option<u32>,
+    /// Which picture checks run in the export pass (picture-check D6): one that is off is not computed.
+    pub picture: crate::picture::PictureChecks,
 }
 
 impl Default for ExportOptions {
@@ -812,6 +816,7 @@ impl Default for ExportOptions {
             profile: None,
             format: Default::default(),
             fps: None,
+            picture: Default::default(),
         }
     }
 }
@@ -1115,6 +1120,7 @@ pub fn export_mp4_with_backends(
             budget: EXPORT_VIDEO_CACHE_BYTES / if opts.tight { 2 } else { 1 },
             incomplete: &incomplete,
             surfaces: surfaces.as_ref(),
+            picture: opts.picture,
         };
         crate::export_pipeline::run(
             project,
@@ -1173,6 +1179,7 @@ pub fn export_mp4_with_backends(
         loudness: astats.loudness,
         program: astats.program,
         spans: astats.spans,
+        picture: vstats.picture,
         stages: own_profile.summary(vstats.video_frames, timeline_ns, (quality.width, quality.height)),
     })
 }
@@ -1220,6 +1227,36 @@ pub fn render_pipelined_budget<S: ExportSink>(
     budget: usize,
     sink: &mut S,
 ) -> std::io::Result<ExportStats> {
+    render_pipelined_checked(
+        project,
+        audio_sources,
+        video_sources,
+        quality,
+        range,
+        backends,
+        cancel,
+        profile,
+        budget,
+        crate::picture::PictureChecks::default(),
+        sink,
+    )
+}
+
+/// The same, with the picture checks the person left on (picture-check D6).
+#[allow(clippy::too_many_arguments)]
+pub fn render_pipelined_checked<S: ExportSink>(
+    project: &Project,
+    audio_sources: Vec<(MediaId, Box<dyn MediaSource>)>,
+    video_sources: Vec<(MediaId, Box<dyn MediaSource>)>,
+    quality: Quality,
+    range: Option<(Tick, Tick)>,
+    backends: &ExportBackends,
+    cancel: &Arc<AtomicBool>,
+    profile: Option<&ExportProfile>,
+    budget: usize,
+    picture: crate::picture::PictureChecks,
+    sink: &mut S,
+) -> std::io::Result<ExportStats> {
     let hooks = crate::export_pipeline::Hooks {
         wait_paused: &|| {},
         video_done: &|_| {},
@@ -1230,6 +1267,7 @@ pub fn render_pipelined_budget<S: ExportSink>(
         budget,
         incomplete: &|_, _| {},
         surfaces: None,
+        picture,
     };
     let (v, a) = crate::export_pipeline::run(
         project,
@@ -1252,6 +1290,7 @@ pub fn render_pipelined_budget<S: ExportSink>(
         loudness: a.loudness,
         program: a.program,
         spans: a.spans,
+        picture: v.picture,
         encoder: String::new(),
         stages: String::new(),
     })
