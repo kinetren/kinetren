@@ -32,8 +32,8 @@ What the scheduler does with a priority (Linux, CFS/EEVDF):
 | Thread | Its deadline | Its work per wake | Class | Why |
 |---|---|---|---|---|
 | cpal's callback thread | the device period (~10 ms) | a copy out of the ring: bounded, no allocation, no lock (invariant 6) | **real time**: Linux `SCHED_RR` at rtkit priority 10 (below PipeWire's own data thread); Windows `TIME_CRITICAL` | it never runs long, so `RLIMIT_RTTIME` cannot fire; and only real time holds against a load in another group |
-| `audio-render` (kt-engine `audio_render_loop`) | the ring: 341 ms ahead of the callback | unbounded: an effect chain, a seek's pre-roll of a track stage (`track-stage-preroll`: P can be seconds), 112 % of real time in debug on a dense edit (item 301) | **raised, not real time**: Linux nice −10 by rtkit `MakeThreadHighPriority`; Windows MMCSS "Pro Audio" | a real-time render that runs a heavy pass past 200 ms is killed with the program (Rejected); MMCSS caps itself (`SystemResponsiveness`, 20 % kept for the system), so the same thread is safe there |
-| everything background for life (D6) | none | long | **lowered**: Linux nice +10 (`setpriority` on the tid); Windows `THREAD_PRIORITY_BELOW_NORMAL` | lowering needs no permission and gives the render room against our own work, which is the part a person always has |
+| `audio-render` (kt-engine `audio_render_loop`) | the ring: 341 ms ahead of the callback | unbounded: an effect chain, a seek's pre-roll of a track stage (`track-stage-preroll`: P can be seconds), 112 % of real time in debug on a dense edit (item 301) | **raised, not real time**: Linux nice −10 by rtkit `MakeThreadHighPriority`; Windows `THREAD_PRIORITY_HIGHEST` (superseded MMCSS "Pro Audio", D5) | a real-time render that runs a heavy pass past 200 ms is killed with the program (Rejected); on Windows the render stays below the device thread it feeds |
+| the LEAVES among the background threads (D6, as built) | none | long | **lowered**: Linux nice +10 (`setpriority` on the tid); Windows `THREAD_PRIORITY_BELOW_NORMAL` | lowering needs no permission and gives the render room against our own work; only a thread that starts no shared thread and serves no wait of the preview (a new thread inherits its creator's nice) |
 | the rest (D6) | soft or none | — | unchanged | each reason in D6 |
 
 ## D2. The device thread without a call in the callback
@@ -139,8 +139,8 @@ reads it as starvation.
 | `preview-compose` and the GPU submit | a frame (41 ms) | unchanged: the owner's rule, "a slow effect costs frames, never the response"; a late frame is skipped, sound is not |
 | the UI thread | input | unchanged |
 | `engine-build` | none (an edit's build, off the UI) | unchanged |
-| `render-cache` (prerender), `render-cache-read`, `source-copies` (`render_cache.rs`, `copies.rs`) | none | **lowered** |
-| `bg.rs` jobs (`job-*`), `fonts`, `kt-poster-load`, `front-prewarm`, `pipeline-warm`, `pass-times`, `compute-open`, `compute-warm` | none | **lowered** |
+| `render-cache` (prerender), `render-cache-read`, `source-copies` (`render_cache.rs`, `copies.rs`) | none | ~~lowered~~ **unchanged, as built**: the prerender wakes the pool and the compute host, the reader decodes the preview's restored moments, a copy swap starts a media worker (the reviews' B1, B2, R1) |
+| `bg.rs` jobs (`job-*`), `fonts`, `kt-poster-load`, `front-prewarm`, `pipeline-warm`, `pass-times`, `compute-open`, `compute-warm` | none | **as built:** `fonts`, `kt-poster-load` lowered; the jobs (an export, a clipboard read, a download) and the device openers and warmers unchanged (their pipelines and driver threads inherit) |
 | the export's threads | none (offline) | unchanged: an export a person waits for should not lose to a thumbnail; it never runs beside playback (the player pauses) |
 | the trace writer | none | **lowered** |
 
