@@ -48,7 +48,7 @@ src = 2·c − p                            s < 0 and along      (mirrored, and 
 ```
 θ = 90°: n = (0, 1) on the screen, the line is HORIZONTAL and the upper half is kept ("top → bottom"); θ = 0°: a vertical line, the
 left kept. (Revision 1 had the angle of the normal and of the line mixed.) The form names them: "Line: horizontal / vertical / 33°".
-Points mapped outside the stage clamp to its edge as Pan does. Trigonometry by `FrozenMath`, once, on the host; primitive kind 6, two
+Points mapped outside the stage clamp to its edge as Pan does. Trigonometry by `FrozenMath` (a forward to `std` since `determinism-relaxed`), once, on the host; primitive kind 6, two
 slots. A seam has no gap: both branches agree on s = 0.
 
 Picker: `template: [("reflect", 1)]`; variants: today's three flips (with `reflect` 0), "Reflect top to bottom", "Reflect left to right",

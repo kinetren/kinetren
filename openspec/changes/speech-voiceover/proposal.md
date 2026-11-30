@@ -1,7 +1,7 @@
 # Proposal: speech-voiceover
 
-> DESIGN ONLY (spec session, 2026-11-20). Code starts on the owner's word after his answers to the
-> questions at the end. Tests reserved: t4310–t4339.
+> DESIGN ONLY (spec session, 2026-11-20; revised 2026-11-30 from the owner's answers, the section near the end).
+> Code starts on the orchestrator's go. Tests reserved: t4310–t4339, t4407–t4409.
 
 ## Why
 

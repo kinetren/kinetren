@@ -78,7 +78,7 @@ Why: one Text panel and one captions path for recorded and spoken sound (subtitl
 A take SHALL be written once as a lossless file beside the project (in the data folder before the first
 save, copied beside the project when it is saved); playback, peaks, export and bake SHALL read it and
 SHALL NOT synthesize; the 24 kHz mono take SHALL become 48 kHz stereo inside the source by a fixed
-upsampler independent of the FFmpeg version; a missing take SHALL be spoken again on this computer at rest and marked so until the
+upsampler of the engine (the same bytes on one machine, within the audio tolerance across machines); a missing take SHALL be spoken again on this computer at rest and marked so until the
 person accepts it, playing silence of the plan's length until it lands; unused takes SHALL be removed only on the person's command.
 Why: R.70 — no sound in the project file; the owner relaxed the byte-for-byte rule on 2026-11-30 (`kkt-26.11.30.txt` line 22), so a
 missing take is re-made rather than left silent.
