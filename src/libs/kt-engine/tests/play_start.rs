@@ -110,6 +110,7 @@ fn t2645_the_first_sound_waits_for_the_device_and_is_reported() {
         ));
     });
     let r = r.unwrap();
+    assert_eq!(r.gave_up, None, "the bench gave up");
     eprintln!("play → first sound {:.1} ms with a device that opens in {open:?}", r.first_sound_ms);
     assert!(r.first_sound_ms >= open.as_secs_f64() * 1e3, "the first sound came before the device opened: {:.1} ms", r.first_sound_ms);
     let recs = kt_time::trace::testing::recs(&items);

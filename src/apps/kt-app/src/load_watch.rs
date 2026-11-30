@@ -268,10 +268,13 @@ fn bench_dump(path: &str, totals: &[u64], ticks: &std::collections::BTreeMap<Str
         .zip(st.classes)
         .map(|(c, n)| format!("\"{}\":[{},{},{},{}]", c.name(), n.queued, n.started, n.done, n.cancelled))
         .collect();
+    // who of the program is not at rest, by its own word (rest-is-said D1): empty is rest
+    let rest: Vec<String> = kt_time::rest::busy().iter().map(|b| format!("\"{}\"", b.name)).collect();
     let json = format!(
-        "{{\"work\":{{{}}},\"ticks\":{{{}}},\"frame\":{{\"frames\":{frames},\"ns\":{{{}}}}},\"sched\":{{\"paused\":{},\"running\":{},\"waiting\":{},\"classes\":{{{}}}}},\"block\":{{\"ui\":{},\"render\":{}}}}}\n",
+        "{{\"work\":{{{}}},\"ticks\":{{{}}},\"rest\":[{}],\"frame\":{{\"frames\":{frames},\"ns\":{{{}}}}},\"sched\":{{\"paused\":{},\"running\":{},\"waiting\":{},\"classes\":{{{}}}}},\"block\":{{\"ui\":{},\"render\":{}}}}}\n",
         work.join(","),
         threads.join(","),
+        rest.join(","),
         stages.join(","),
         st.paused,
         st.running,

@@ -63,6 +63,8 @@ pub(crate) struct Builds {
     gate: Mutex<bool>,
     gate_cv: Condvar,
     pub stop: AtomicBool,
+    /// The builder thread's address (rest-is-said, the review's finding 1): a want hands over to it under `want`.
+    builder: Mutex<Option<kt_time::rest::Hand>>,
 }
 
 impl Builds {
@@ -76,6 +78,19 @@ impl Builds {
             gate: Mutex::new(false),
             gate_cv: Condvar::new(),
             stop: AtomicBool::new(false),
+            builder: Mutex::new(None),
+        }
+    }
+
+    /// The builder thread's actor, told before the thread runs.
+    pub fn builder_is(&self, me: &kt_time::rest::Actor) {
+        *self.builder.lock().unwrap() = Some(me.hand());
+    }
+
+    /// A want for the builder, said under `want`'s lock before the notify.
+    fn hand(&self) {
+        if let Some(h) = self.builder.lock().unwrap().as_ref() {
+            h.hand("a want");
         }
     }
 
@@ -85,13 +100,17 @@ impl Builds {
         w.project = project;
         w.version = version;
         w.seq += 1;
+        self.hand();
         drop(w);
         self.want_cv.notify_all();
     }
 
     /// Ask the same version again: the source facts changed (a source raised or replaced).
     pub fn refresh(&self) {
-        self.want.lock().unwrap().seq += 1;
+        let mut w = self.want.lock().unwrap();
+        w.seq += 1;
+        self.hand();
+        drop(w);
         self.want_cv.notify_all();
     }
 
@@ -105,6 +124,7 @@ impl Builds {
                 all.push(s);
             }
         }
+        self.hand();
         drop(w);
         self.want_cv.notify_all();
     }
@@ -151,23 +171,27 @@ impl Builds {
     }
 
     /// The next want to build, waited for; `None` when the player stops.
-    pub fn next_want(&self, done: u64) -> Option<(Arc<Project>, u64, u64)> {
+    pub fn next_want(&self, done: u64, me: &kt_time::rest::Actor) -> Option<(Arc<Project>, u64, u64)> {
         let mut w = self.want.lock().unwrap();
         loop {
             if self.stop.load(Ordering::Acquire) {
                 return None;
             }
             if w.seq > done || w.gen_resync.is_some() {
+                me.working("a want");
                 return Some((w.project.clone(), w.version, w.seq));
             }
-            w = self.want_cv.wait(w).unwrap();
+            w = me.park_wait(&self.want_cv, w);
         }
     }
 
     pub fn shutdown(&self) {
         self.stop.store(true, Ordering::Release);
         // the guards in statements of their own: notify under them, or a waiter can miss it
-        drop(self.want.lock().unwrap());
+        {
+            let _w = self.want.lock().unwrap();
+            self.hand();
+        }
         self.want_cv.notify_all();
         drop(self.built.lock().unwrap());
         self.built_cv.notify_all();

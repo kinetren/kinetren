@@ -15,6 +15,11 @@ The scenario gets a directory for artifacts and works like this:
 The main difference from harness tests: here it is the real binary, a real X and
 a real wgpu. The main difference from a manual check: the scenario checks itself
 and prints what exactly diverged.
+
+A scenario that waits for the program to finish its work asks the program's own word of rest: the dump's
+`rest` is the list of background threads that still work or have a wake due (rest-is-said D1), empty at rest.
+`idle.wait_quiet` asks it first; a scenario waiting for one thread names it (`"render-cache" not in rest`).
+Never a fixed sleep after a gesture, nor a flag the program sets inside its pass.
 """
 import atexit
 import importlib.util

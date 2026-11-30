@@ -969,8 +969,11 @@ fn t4133_a_segment_is_drawn_into_the_encoders_surfaces() {
         assert!(mean < 3.0, "moment {}: read back {mean:.2} from its composite", t.0);
     }
     drop(p);
+    player_gone();
+    // what the first player wrote, its neighbours' runs included, all of it: its threads have ended
+    let planes0 = planes.load(Relaxed);
     // a player that uploads finds them by its own keys
-    // SAFETY: the child runs one test; the player's threads are joined
+    // SAFETY: the child runs one test; the player's threads have ended (above)
     unsafe { std::env::set_var("KT_EXPORT_SURFACE", "off") };
     let Some((b, _)) = player_by(root.path(), 0.68, codec()) else { return };
     let deadline = kt_time::test_deadline();
@@ -978,7 +981,13 @@ fn t4133_a_segment_is_drawn_into_the_encoders_surfaces() {
         assert!(Instant::now() < deadline, "the moments are not found");
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(planes.load(Relaxed) <= segments, "the moments were written again");
+    // and writes nothing again once its own prerender has looked (counted from the first player's end: under the
+    // stretch that player's neighbour runs were still writing after the moments were found, rest-is-said 2.4)
+    while !b.render_cache().settled() {
+        assert!(Instant::now() < deadline, "the second player's prerender never rested");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(planes.load(Relaxed), planes0, "the moments were written again");
     drop(b);
     assert_eq!(kt_gpu::testkit::surfaces_alive(), 0, "an imported surface is left");
 }
@@ -1230,4 +1239,216 @@ fn t4115_memory_and_disk_name_a_moment_alike() {
     }
     assert!(moments.iter().all(|t| b.disk_picture(*t).is_none()), "an unnamed source's picture is on disk");
     assert_eq!(b.render_cache().counts().0, written);
+}
+
+/// A source whose every video read is refused: the answer comes, without the frame.
+struct Refusing(Box<dyn MediaSource>, std::sync::Arc<std::sync::atomic::AtomicU64>);
+
+impl MediaSource for Refusing {
+    fn info(&self) -> &kt_media::MediaInfo {
+        self.0.info()
+    }
+    fn identity(&self) -> Option<kt_media::SourceIdent> {
+        self.0.identity()
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<kt_media::AudioBurst, kt_media::MediaError> {
+        self.0.read_audio_burst(idx)
+    }
+    fn read_video_frame(&mut self, _p: Tick, _q: Option<Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
+        self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Err(kt_media::MediaError::Decode("refused".into()))
+    }
+    fn keyframe_before(&self, p: Tick) -> Option<Tick> {
+        self.0.keyframe_before(p)
+    }
+}
+
+/// Test t4144 (rest-is-said D9, found-defects 839): a heavy moment's source held behind a gate longer than any former
+/// limit (three seconds a try, three tries) is written once it answers, with no abandon record; a source that answers
+/// without the frame is asked again once and left, with its record.
+#[test]
+fn t4144_a_source_that_answers_late_is_prepared() {
+    use kt_time::trace::{self, Ev, render_cache as rc};
+    let root = tempfile::tempdir().unwrap();
+    let Some((a, moments)) = player(root.path(), 0.47) else { return };
+    let p = (*a.project()).clone();
+    drop(a);
+    for refuse in [false, true] {
+        let gate = std::sync::Arc::new(Gate::default());
+        let reads = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let sources: Vec<(MediaId, Box<dyn MediaSource>)> = p
+            .media
+            .iter()
+            .map(|m| {
+                let s = kt_media::factory::open_pseudo(&m.path).unwrap().unwrap();
+                let s: Box<dyn MediaSource> = match refuse {
+                    false => Box::new(Stuck(s, gate.clone())),
+                    true => Box::new(Refusing(s, reads.clone())),
+                };
+                (m.id, s)
+            })
+            .collect();
+        let (b, _ring) = Player::new(p.clone(), sources);
+        b.set_preview_quality(Quality { width: 160, height: 90 });
+        b.set_video_gpu(Some(kt_gpu::test_engine().unwrap()));
+        b.render_cache().set_heavy_for_tests(Some(1));
+        b.set_render_cache(Some(Config {
+            codec: std::sync::Arc::new(kt_engine::render_cache::RawSegments),
+            root: root.path().join(if refuse { "refused" } else { "late" }),
+            made: kt_engine::render_cache::Made::of(60),
+            cap: None,
+        }));
+        let t = moments[0];
+        let items = trace::testing::capture(|| {
+            b.note_preview_cost(t, 1_000_000_000, (160, 90));
+            b.render_cache().kick();
+            let deadline = kt_time::test_deadline();
+            if refuse {
+                while !b.render_cache().settled() {
+                    assert!(Instant::now() < deadline, "the prerender never rested on a refusing source");
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            } else {
+                // longer than three tries of three seconds
+                std::thread::sleep(Duration::from_secs(10));
+                gate.open();
+                while b.disk_picture(t).is_none() {
+                    assert!(Instant::now() < deadline, "the late source's moment was never written: {:?}", b.render_cache().counts());
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+        });
+        let abandoned = trace::testing::recs(&items)
+            .iter()
+            .filter(|r| r.kind() == Some(Ev::RenderCache) && r.aux == rc::ABANDON && r.a == t.0 as u64)
+            .count();
+        match refuse {
+            false => assert_eq!(abandoned, 0, "a source that answered late was given up"),
+            true => assert_eq!(abandoned, 1, "a source that answered without the frame was not given up, once"),
+        }
+    }
+}
+
+/// A source whose every picture takes `.1` to decode (t3635).
+struct Slow(Box<dyn MediaSource>, Duration);
+
+impl MediaSource for Slow {
+    fn info(&self) -> &kt_media::MediaInfo {
+        self.0.info()
+    }
+    fn identity(&self) -> Option<kt_media::SourceIdent> {
+        self.0.identity()
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<kt_media::AudioBurst, kt_media::MediaError> {
+        self.0.read_audio_burst(idx)
+    }
+    fn read_video_frame(&mut self, p: Tick, q: Option<Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
+        std::thread::sleep(self.1);
+        self.0.read_video_frame(p, q)
+    }
+    fn keyframe_before(&self, p: Tick) -> Option<Tick> {
+        self.0.keyframe_before(p)
+    }
+}
+
+/// Test t3635 (rest-is-said, the review of 666d2620, finding 2): a heavy Datamosh moment whose history decodes slowly is
+/// written, with no abandon record. Its own layers are cached long before its history: a compose short of history with
+/// nothing of the moment outstanding read as "the source answered without the frame", and three such gave it up in
+/// microseconds.
+#[test]
+fn t3635_a_mosh_moment_with_a_slow_history_is_prepared() {
+    use kt_time::trace::{self, Ev, render_cache as rc};
+    kt_plugins_builtin::install();
+    // a stream stage composes through the compute host: installed here, or the test passes only where an earlier test
+    // of the process installed it (`cargo test`), and stands for ever alone (nextest)
+    kt_plugin_api::compute::install(kt_gpu::compute::open);
+    let Some(engine) = kt_gpu::test_engine() else { return };
+    let root = tempfile::tempdir().unwrap();
+    let mut p = Project::new(ProjectSettings {
+        fps: 30,
+        width: 320,
+        height: 180,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut mosh = FxInstance::plugin("datamosh").expect("datamosh is built in");
+    for (name, v) in [("lines", 0.0), ("before", 12.0), ("mosh", 1.0), ("gop", 12.0)] {
+        assert!(mosh.set_param(name, v), "{name}");
+    }
+    let sec = 90_000i64;
+    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
+        r#gen: None,
+        gen_auto: Vec::new(),
+        overrides: Vec::new(),
+        geometry: Default::default(),
+        geometry_pos: 0,
+        geometry_auto: Vec::new(),
+        id: ClipId(id),
+        link_group: None,
+        kind: ClipKind::Video,
+        lane: 0,
+        start: Tick(start),
+        duration: Tick(sec),
+        source_in: Tick(0),
+        media: MediaId(1),
+        gain_db: 0.0,
+        reversed: false,
+        fx_bypass: vec![],
+        fx_auto: vec![],
+        fx,
+        opacity: 1.0,
+        fx_off: false,
+        masks: Default::default(),
+        fx_in: Vec::new(),
+    };
+    p.clips.push(clip(1, 0, vec![]));
+    p.clips.push(clip(2, sec, vec![mosh]));
+    p.validate().unwrap();
+    let sources: Vec<(MediaId, Box<dyn MediaSource>)> = vec![(
+        MediaId(1),
+        Box::new(Slow(kt_media::factory::open_pseudo("synth:ramp").unwrap().unwrap(), Duration::from_millis(15))),
+    )];
+    let (b, _ring) = Player::new(p, sources);
+    b.set_preview_quality(Quality { width: 160, height: 90 });
+    b.set_video_gpu(Some(engine));
+    b.render_cache().set_heavy_for_tests(Some(1));
+    b.set_render_cache(Some(Config {
+        codec: std::sync::Arc::new(kt_engine::render_cache::RawSegments),
+        root: root.path().join("mosh"),
+        made: kt_engine::render_cache::Made::of(60),
+        cap: None,
+    }));
+    // deep in the mosh: its history reaches back to the event's start
+    let t = Tick(sec + sec / 2);
+    let items = trace::testing::capture(|| {
+        b.note_preview_cost(t, 1_000_000_000, (160, 90));
+        b.render_cache().kick();
+        let deadline = kt_time::test_deadline();
+        while b.disk_picture(t).is_none() {
+            assert!(Instant::now() < deadline, "the mosh moment was never written: {:?}", b.render_cache().counts());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let abandoned = trace::testing::recs(&items)
+        .iter()
+        .filter(|r| r.kind() == Some(Ev::RenderCache) && r.aux == rc::ABANDON && r.a == t.0 as u64)
+        .count();
+    assert_eq!(abandoned, 0, "the mosh moment was given up while its history decoded");
+}
+
+/// The dropped player's threads have ENDED (rest-is-said): a bounded close returns while a thread it left behind still
+/// runs, and the window after the drop must not hold that thread's work.
+fn player_gone() {
+    let ours = |n: &str| {
+        ["engine-build", "audio-render", "prefetch", "preview-compose", "source-copies", "render-cache", "render-cache-read"]
+            .contains(&n)
+            || n.starts_with("media-worker-")
+    };
+    if let Err(left) = kt_time::rest::gone(kt_time::test_deadline(), ours) {
+        panic!("the dropped player's threads are still there: {left:?}");
+    }
 }

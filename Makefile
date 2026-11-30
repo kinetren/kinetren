@@ -11,7 +11,7 @@ DIST     := $(RUST)/target/dist-out
 # release-build.sh clears dist-out before packing)
 STAGEDIR  = $(firstword $(patsubst %/kinetren,%,$(wildcard $(DIST)/kinetren-*-linux-*/kinetren)))
 
-.PHONY: all build install run test clean help docker-check windows windows-test ffmpeg-test hw-test flatpak-sources flatpak
+.PHONY: all build install run test clean help docker-check windows windows-test ffmpeg-test hw-test test-stretch flatpak-sources flatpak
 
 all: build ## the default: same as `make build`
 
@@ -62,6 +62,11 @@ test: ## developers: cargo test on the host (needs Rust, clang, libasound2-dev, 
 	  echo "      pkg-config, libasound2-dev and ffmpeg — see CONTRIBUTING.md"; \
 	  exit 1; }
 	cd $(RUST) && cargo test --workspace
+
+test-stretch: ## developers: the tests with every background thread 400 ms late to say it rests (rest-is-said D4)
+	@command -v cargo-nextest > /dev/null || { echo "make: \`make test-stretch\` needs cargo-nextest"; exit 1; }
+	cd $(RUST) && KT_REST_STRETCH_MS=400 cargo nextest run --workspace --no-fail-fast --profile stretch \
+	  || { KT_NEXTEST_PROFILE=stretch ./scripts/red.sh; exit 1; }
 
 clean: ## remove the tarball and the container's build directory (keeps the crate cache)
 	rm -rf $(DIST) $(RUST)/target/dist-container

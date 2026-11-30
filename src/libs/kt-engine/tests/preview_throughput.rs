@@ -376,7 +376,9 @@ fn played(p: Project, src: GopSource) -> kt_engine::preview_bench::BenchReport {
         software: true,
         driver: String::new(),
     }))));
-    play_range(&player, ring, BenchOptions { from: Tick(0), to: Tick(4 * SEC), ..Default::default() })
+    let r = play_range(&player, ring, BenchOptions { from: Tick(0), to: Tick(4 * SEC), ..Default::default() });
+    assert_eq!(r.gave_up, None, "the bench gave up");
+    r
 }
 
 /// t1524: the consequence, in the performance panel's terms. A file that takes 12 ms a picture
@@ -485,6 +487,7 @@ fn t1537_a_cold_start_begins_with_its_sound() {
     let o =
         BenchOptions { from: Tick(0), to: Tick(SEC), settle: Duration::ZERO, ..Default::default() };
     let r = play_range(&player, ring, o);
+    assert_eq!(r.gave_up, None, "the bench gave up");
     assert_eq!(r.underruns, 0, "silence at the start: {:?}", r.underrun_at);
     assert!(r.wall_s >= 0.9, "the range played in real time: {} s", r.wall_s);
 }
@@ -498,6 +501,7 @@ fn t1538_a_dead_source_does_not_stop_the_start() {
     let o =
         BenchOptions { from: Tick(0), to: Tick(SEC), settle: Duration::ZERO, ..Default::default() };
     let r = play_range(&player, ring, o);
+    assert_eq!(r.gave_up, None, "the bench gave up");
     *dead.0.lock().unwrap() = true;
     dead.1.notify_all();
     assert!(r.underruns > 0, "scene guard: the source really gave nothing");

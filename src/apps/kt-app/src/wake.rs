@@ -22,6 +22,12 @@ pub fn news() -> u64 {
     if cfg!(test) { 0 } else { NEWS.load(Ordering::Relaxed) }
 }
 
+/// Every wake so far, in a test too: a test that owns its process asks whether a waiter woke the UI (t4124).
+#[cfg(test)]
+pub fn count() -> u64 {
+    NEWS.load(Ordering::Relaxed)
+}
+
 /// One context for the life of the process (`app::run`); the harness has none and steps by itself.
 pub fn install(ctx: &egui::Context) {
     let _ = CTX.set(ctx.clone());

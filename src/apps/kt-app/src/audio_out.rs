@@ -62,6 +62,9 @@ pub struct OutputCtl {
     /// An error the UI has not shown yet (an open at Play, or the stream's own while open).
     has_error: AtomicBool,
     error: Mutex<Option<String>>,
+    /// The output thread's address, for a test that asks whether THIS output rests (the review's finding 3: every
+    /// player's output thread is named "audio-output", and a binary's tests share the process).
+    pub(crate) thread: Mutex<Option<kt_time::rest::Hand>>,
 }
 
 impl OutputCtl {
@@ -294,9 +297,13 @@ pub fn start_with<D: Device>(
     let ctl = Arc::new(OutputCtl::default());
     let thread = {
         let (ctl, wake) = (ctl.clone(), wake.clone());
+        // rest-is-said D1: registered before it runs (the second reading's A)
+        let me = kt_time::rest::Actor::new("audio-output");
+        wake.heard_by(&me);
+        *ctl.thread.lock().unwrap() = Some(me.hand());
         std::thread::Builder::new()
             .name("audio-output".into())
-            .spawn(move || output_loop(device, Feed { ring }, shared, transport, wake, ctl, close_after))
+            .spawn(move || output_loop(device, Feed { ring }, shared, transport, wake, ctl, close_after, me))
             .expect("the audio output thread starts")
     };
     AudioOutput { ctl, wake, thread: Some(thread) }
@@ -324,7 +331,9 @@ fn output_loop<D: Device>(
     wake: Arc<kt_engine::Wake>,
     ctl: Arc<OutputCtl>,
     close_after: std::time::Duration,
+    me: kt_time::rest::Actor,
 ) {
+    // rest-is-said D1: what it does, said after every flag of its pass
     use kt_time::trace::{self, play};
     use std::time::{Duration, Instant};
     let (back, returned) = std::sync::mpsc::channel::<Feed>();
@@ -445,7 +454,11 @@ fn output_loop<D: Device>(
                     let since = *rest_since.get_or_insert_with(Instant::now);
                     let left = close_after.saturating_sub(since.elapsed());
                     if !left.is_zero() {
-                        wake.wait_timeout(left);
+                        {
+            let d = left;
+            wake.due_for(&me, d);
+            me.working("its time");
+        }
                         continue;
                     }
                     rest_since = None;
@@ -466,7 +479,11 @@ fn output_loop<D: Device>(
                 Some((calls, at, false)) => {
                     let left = PAUSE_CHECK.saturating_sub(at.elapsed());
                     if !left.is_zero() {
-                        wake.wait_timeout(left);
+                        {
+            let d = left;
+            wake.due_for(&me, d);
+            me.working("its time");
+        }
                         continue;
                     }
                     // one callback in flight at the pause may still land
@@ -502,7 +519,10 @@ fn output_loop<D: Device>(
                 }
             }
         }
-        wake.wait_since(seen);
+        {
+            wake.park_since(&me, seen);
+            me.working("a notify");
+        }
     }
 }
 
@@ -980,19 +1000,22 @@ mod tests {
         }
     }
 
-    /// Wait until the output thread has done its designed passes and stopped: no pass over 100 ms,
-    /// up to the test's guard. The pass after a close or a pause's check comes when the thread runs,
-    /// not at a time the test can name: under load it landed inside the quiet window that followed
-    /// the flag the test had read (found-defects 782). A thread that never stops fails at the guard.
-    fn settled(out: &AudioOutput) {
+    /// Wait until the output thread has done its designed passes and parked, as it says itself (rest-is-said D1). The
+    /// pass after a close or a pause's check comes when the thread runs, not at a time the test can name: under load
+    /// it landed inside the quiet window that followed the flag the test had read (found-defects 782); "no pass over
+    /// 100 ms" was the same race with a wider margin. A thread that never parks fails at the guard, naming it.
+    fn settled(out: &AudioOutput) -> kt_time::rest::Rest {
         let deadline = kt_time::test_deadline();
-        loop {
-            let p0 = out.ctl().passes.load(Ordering::Relaxed);
-            std::thread::sleep(Duration::from_millis(100));
-            if out.ctl().passes.load(Ordering::Relaxed) == p0 {
-                return;
+        let hand = loop {
+            if let Some(h) = out.ctl().thread.lock().unwrap().clone() {
+                break h;
             }
-            assert!(std::time::Instant::now() < deadline, "the output thread never stood still");
+            assert!(std::time::Instant::now() < deadline, "the output thread never started");
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        match kt_time::rest::reached_for(deadline, &[&hand]) {
+            Ok(r) => r,
+            Err(busy) => panic!("the output thread never parked: {}", kt_time::rest::said(&busy)),
         }
     }
 
@@ -1000,10 +1023,16 @@ mod tests {
     /// designed passes ended: the flags a test waits for are set inside a pass that has one more behind it
     /// (a close, a pause's check), and under load that one landed in the window (found-defects 782, 967).
     fn parked(out: &AudioOutput, d: Duration) -> bool {
-        settled(out);
+        let rest = settled(out);
         let p0 = out.ctl().passes.load(Ordering::Relaxed);
         std::thread::sleep(d);
-        out.ctl().passes.load(Ordering::Relaxed) == p0
+        match rest.still() {
+            Ok(()) => out.ctl().passes.load(Ordering::Relaxed) == p0,
+            Err(woke) => {
+                eprintln!("woke in the window: {woke:?}");
+                false
+            }
+        }
     }
 
     /// t2380: nothing is open before Play and the output thread stands; Play opens the device and
@@ -1032,6 +1061,48 @@ mod tests {
         // quiet is measured once they are done (found-defects 782)
         assert!(parked(&out, Duration::from_millis(300)), "the output thread wakes on a pause after a play");
         assert_eq!(ctl.opens.load(Ordering::Relaxed), 1);
+    }
+
+    /// t4120 (rest-is-said D4): with every actor held 400 ms before it parks, the output thread's tests read its rest and
+    /// stay green; the former reading of a close (its flag, then a quiet window counted by passes) is red on it every run.
+    #[test]
+    fn t4120_the_stretch_tells_an_early_window() {
+        if std::env::var("KT_REST_STRETCH_MS").is_ok() {
+            return;
+        }
+        let run = |test: &str| {
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .args([test, "--exact", "--include-ignored", "--nocapture"])
+                .env("KT_REST_STRETCH_MS", "400")
+                .output()
+                .unwrap()
+        };
+        for test in ["audio_out::tests::t2380_the_device_opens_on_play_and_closes_at_rest", "audio_out::tests::t2642_the_device_pauses_at_rest_and_resumes_on_play", "audio_out::tests::t2643_a_pause_that_keeps_calling_back_is_a_close"] {
+            let out = run(test);
+            let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            assert!(out.status.success() && all.contains("1 passed"), "{test} under the stretch: {all}");
+        }
+        let out = run("audio_out::tests::t4120_former_reading");
+        let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(!out.status.success() && all.contains("the former reading"), "the flag's window was not red: {all}");
+    }
+
+    /// The reading t4120 shows red: a close's flag taken as the thread's rest. The stretch holds the thread between its
+    /// last flag and its park, so a reading that believes the flag is red on it every run. (A window counted by passes
+    /// from the flag is not: the pass after a close starts at once, before the park the stretch delays — the review of
+    /// 666d2620, finding 4. That reading is cured by asking the rest, as `settled` does, not shown by the stretch.)
+    #[test]
+    #[ignore = "t4120 runs it under the stretch"]
+    fn t4120_former_reading() {
+        let (player, out) = player_with(Double::default(), Duration::from_millis(50));
+        let ctl = out.ctl();
+        player.play();
+        wait("Play opened the device", || ctl.open.load(Ordering::Acquire));
+        player.pause();
+        wait("the device closed at rest", || !ctl.open.load(Ordering::Acquire));
+        let hand = ctl.thread.lock().unwrap().clone().expect("the output thread's address");
+        let at_rest = kt_time::rest::reached_for(std::time::Instant::now(), &[&hand]);
+        assert!(at_rest.is_ok(), "the former reading: the flag stood, the thread had not parked");
     }
 
     /// t2381: the ring comes back when the stream closes: the next Play opens again and sounds.

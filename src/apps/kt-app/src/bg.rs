@@ -148,6 +148,8 @@ impl<P: Send + 'static, R: Send + 'static> BgJob<P, R> {
         std::thread::Builder::new()
             .name(name.to_string())
             .spawn(move || {
+                // rest-is-said D1: a job of its own works for its life (an export, a download)
+                let _me = kt_time::rest::Actor::new(&format!("job-{kind:?}"));
                 // the job in the trace (structured-telemetry): its kind from its name
                 let r = {
                     let mut span = kt_time::trace::span(kt_time::trace::Ev::Job);

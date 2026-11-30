@@ -65,6 +65,7 @@ fn t2216_a_starts_pass_reaches_the_device_whole() {
         ring,
         BenchOptions { from: Tick(90_000), to: Tick(90_000 * 3), ..Default::default() },
     );
+    assert_eq!(r.gave_up, None, "the bench gave up");
     kt_engine::hold_start_bursts_for_tests(0);
     eprintln!(
         "callback underruns {}, the device at most {:.0} ms late, render underruns {}",

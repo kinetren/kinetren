@@ -176,7 +176,8 @@ mod end {
         for s in steps {
             s();
         }
-        super::super::trace::flush();
+        // the process ends either way; the trace's reader sees the run end where its records do
+        let _ = super::super::trace::flush();
         // SAFETY: plain C calls at the end of the process; `fflush(NULL)` flushes every stream
         unsafe {
             fflush(core::ptr::null_mut());

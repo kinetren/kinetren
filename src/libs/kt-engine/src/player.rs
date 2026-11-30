@@ -126,13 +126,38 @@ pub struct Wake {
     /// between its last look at the state and its wait is never lost.
     lock: Mutex<u64>,
     cv: std::sync::Condvar,
+    /// The actors that park on it (rest-is-said, the review's finding 1): a notify marks each working under `lock`, and
+    /// each says its park under `lock` (`park_since`, `due_for`), so a notify the thread has not yet run is not rest.
+    heard_by: Mutex<Vec<kt_time::rest::Hand>>,
 }
 
 impl Wake {
     pub fn notify(&self) {
         let mut g = self.lock.lock().unwrap();
         *g = g.wrapping_add(1);
+        for h in self.heard_by.lock().unwrap().iter() {
+            h.hand("a notify");
+        }
         self.cv.notify_all();
+    }
+
+    /// `me` parks on this wake: its notifies are hand-overs to it.
+    pub fn heard_by(&self, me: &kt_time::rest::Actor) {
+        self.heard_by.lock().unwrap().push(me.hand());
+    }
+
+    /// Park until a notify after `seen`, the park said under the lock a notify takes.
+    pub fn park_since(&self, me: &kt_time::rest::Actor, seen: u64) {
+        let mut g = self.lock.lock().unwrap();
+        while *g == seen {
+            g = me.park_wait(&self.cv, g);
+        }
+    }
+
+    /// Wait `d` for designed work, or until a notify, the wake due said under the lock a notify takes.
+    pub fn due_for(&self, me: &kt_time::rest::Actor, d: std::time::Duration) {
+        let g = self.lock.lock().unwrap();
+        drop(me.due_wait(&self.cv, g, d));
     }
 
     /// The notify count now: taken before a thread looks at the state it may park on.
@@ -143,6 +168,12 @@ impl Wake {
     pub fn wait_timeout(&self, d: std::time::Duration) {
         let g = self.lock.lock().unwrap();
         let _ = self.cv.wait_timeout(g, d).unwrap();
+    }
+
+    /// [`Wake::wait_since`] bounded by `d`: a check that must still look now and then.
+    pub fn wait_timeout_since(&self, seen: u64, d: std::time::Duration) {
+        let g = self.lock.lock().unwrap();
+        let _ = self.cv.wait_timeout_while(g, d, |n| *n == seen).unwrap();
     }
 
     /// Park until a notify, with no clock (one-scheduler: a pause costs nothing). Every event that
@@ -172,6 +203,8 @@ pub struct LoopStats {
 }
 
 pub struct Player {
+    /// The prefetch thread's address: a test asks whether it rests (`rest::reached_for`).
+    prefetch_hand: kt_time::rest::Hand,
     /// The scheduler's pause vote (one-scheduler, the owner's "Да", kkt-26.11.08 H15): while this
     /// player plays, thumbnails, effect cells, posters, reel strips, analysis and the index start
     /// nothing; dropped with the player.
@@ -352,7 +385,7 @@ impl Player {
         let video_gpu = Arc::new(Mutex::new(VideoGpuState::default()));
         let model_dirty = Arc::new(AtomicBool::new(true));
         let asked_on_pause = Arc::new(AtomicBool::new(false));
-        let wake = Arc::new(Wake { lock: Mutex::new(0), cv: std::sync::Condvar::new() });
+        let wake = Arc::new(Wake::default());
         let project_version = Arc::new(AtomicU64::new(0));
         let content_version = Arc::new(AtomicU64::new(0));
         let worker_spawns = Arc::new(AtomicU64::new(0));
@@ -418,10 +451,13 @@ impl Player {
             let flight_r = flight.clone();
             let natives_r = natives.clone();
             let mix_r = mix_coverage.clone();
+            let me = kt_time::rest::Actor::new("audio-render");
+            wake.heard_by(&me);
             std::thread::Builder::new()
                 .name("audio-render".into())
                 .spawn(move || {
                     audio_render_loop(RenderCtx {
+                        me,
                         producer,
                         cache,
                         transport,
@@ -475,19 +511,25 @@ impl Player {
         let render_cache_thread = {
             let parts = parts.clone();
             let stop = stop.clone();
+            // registered before it runs (the second reading's A): a thread not yet an actor reads as rest
+            let me = kt_time::rest::Actor::new("render-cache");
+            parts.rc.wake.heard_by(&me);
             std::thread::Builder::new()
                 .name("render-cache".into())
-                .spawn(move || crate::render_cache::run_prerender(parts, stop))
+                .spawn(move || crate::render_cache::run_prerender(parts, stop, me))
                 .expect("spawn render-cache")
         };
         let copies_thread = {
             let (c, parts, media, stop) = (copies.clone(), parts.clone(), media.clone(), stop.clone());
+            let me = kt_time::rest::Actor::new("source-copies");
+            c.wake.heard_by(&me);
             std::thread::Builder::new()
                 .name("source-copies".into())
-                .spawn(move || crate::copies::run(c, parts, media, stop))
+                .spawn(move || crate::copies::run(c, parts, media, stop, me))
                 .expect("spawn source-copies")
         };
         let composer = crate::compose_queue::Composer::new();
+        let prefetch_hand;
         let prefetch_thread = {
             let wake_p = wake.clone();
             let stats_p = loop_stats.clone();
@@ -507,11 +549,14 @@ impl Player {
             let ahead_p = ahead.clone();
             let disk_p = render_cache.clone();
             let composer_p = composer.clone();
+            let me = kt_time::rest::Actor::new("prefetch");
+            wake_p.heard_by(&me);
+            prefetch_hand = me.hand();
             std::thread::Builder::new()
                 .name("prefetch".into())
                 .spawn(move || {
                     prefetch_loop(
-                        cache, transport, workers, builds, quality, stop, wake_p,
+                        me, cache, transport, workers, builds, quality, stop, wake_p,
                         stats_p, version_p, content_p, region_p, shared_p, mix_p, shown_p, gpu_p, ahead_p, disk_p,
                         composer_p,
                     )
@@ -531,10 +576,13 @@ impl Player {
                 composer: composer.clone(),
                 render_cache: render_cache.clone(),
                 memo,
+                me: kt_time::rest::Actor::new("engine-build"),
             };
+            builds.builder_is(&ctx.me);
             std::thread::Builder::new().name("engine-build".into()).spawn(move || build_loop(ctx)).expect("spawn the engine builder")
         };
         let player = Player {
+            prefetch_hand,
             bg_pause: kt_time::sched::Vote::new(kt_time::sched::why::PLAYING),
             cache,
             natives,
@@ -1213,6 +1261,11 @@ impl Player {
         self.prewarm_now();
         // and has not been told the loop to keep (the prefetch thread tells it)
         self.wake.notify();
+    }
+
+    /// The prefetch thread's address, for a test that asks whether it rests (rest-is-said D1).
+    pub fn prefetch_hand(&self) -> kt_time::rest::Hand {
+        self.prefetch_hand.clone()
     }
 
     /// How many times the preview's executor was set (found-defects 990): a frame answered with no picture for want of
@@ -1956,6 +2009,27 @@ impl PreviewParts {
         missing
     }
 
+    /// A moment's frames not in the cache, asking nothing.
+    pub(crate) fn layers_missing(&self, video: &VideoRenderer, t: Tick, q: Quality) -> usize {
+        video.layers_at(t, q).into_iter().filter(|(m, pts, dq)| !self.cache.contains_video(source_id(*m), Some(*dq), video_cache_idx(*pts))).count()
+    }
+
+    /// Some media worker has requests queued or a span in its hands.
+    pub(crate) fn decoders_busy(&self) -> bool {
+        self.workers.read().unwrap().values().any(|w| !w.is_idle())
+    }
+
+    /// Of a moment's frames not in the cache, how many are queued or being decoded (rest-is-said D9).
+    pub(crate) fn layers_outstanding(&self, video: &VideoRenderer, t: Tick, q: Quality) -> usize {
+        let workers = self.workers.read().unwrap();
+        video
+            .layers_at(t, q)
+            .into_iter()
+            .filter(|(media, pts, dq)| !self.cache.contains_video(source_id(*media), Some(*dq), video_cache_idx(*pts)))
+            .filter(|(media, pts, dq)| workers.get(media).is_some_and(|w| w.outstanding(pts.0, Some((dq.width, dq.height)))))
+            .count()
+    }
+
     /// The moment `t` at the quality `q` is kept under `key` (cached-range-plays): the bars show it.
     pub(crate) fn note_kept(&self, t: Tick, key: u64, q: Quality) {
         let state = self.kept_state(q);
@@ -2210,6 +2284,8 @@ impl Drop for Player {
 }
 
 struct RenderCtx {
+    /// rest-is-said D1: made before the spawn, what it does said after every flag of its pass
+    me: kt_time::rest::Actor,
     producer: rtrb::Producer<f32>,
     cache: Arc<BurstCache>,
     transport: Arc<Transport>,
@@ -2584,6 +2660,8 @@ fn build_version(
 }
 
 struct BuildCtx {
+    /// rest-is-said D1: made before the spawn
+    me: kt_time::rest::Actor,
     builds: Arc<crate::builds::Builds>,
     media: Arc<MediaParts>,
     cache: Arc<BurstCache>,
@@ -2598,9 +2676,9 @@ struct BuildCtx {
 /// The `engine-build` thread: the newest want, built once and published; the probe's states
 /// synced and the loop's head pinned with the new renderer; the render thread and the UI woken.
 fn build_loop(ctx: BuildCtx) {
-    let BuildCtx { builds, media, cache, probe, loop_region, wake, composer, render_cache, mut memo } = ctx;
+    let BuildCtx { builds, media, cache, probe, loop_region, wake, composer, render_cache, mut memo, me } = ctx;
     let mut done = builds.built_seq();
-    while builds.next_want(done).is_some() {
+    while builds.next_want(done, &me).is_some() {
         builds.wait_gate();
         if builds.stop.load(Ordering::Acquire) {
             return;
@@ -2652,6 +2730,7 @@ fn audio_render_loop(ctx: RenderCtx) {
     // this thread must not wait: a blocking call here is counted (one-scheduler)
     kt_time::block::mark(kt_time::block::role::RENDER);
     let RenderCtx {
+        me,
         mut producer,
         cache,
         transport,
@@ -3202,12 +3281,19 @@ fn audio_render_loop(ctx: RenderCtx) {
             // pause: the callback that was running when the pause came may still hand out a
             // block; its frames are picked up by a short pass or two, then the thread parks
             tail_passes += 1;
-            wake.wait_timeout(std::time::Duration::from_millis(100));
+            {
+            let d = std::time::Duration::from_millis(100);
+            wake.due_for(&me, d);
+            me.working("its time");
+        }
         } else {
             // parked until play/seek/rate/region/build: no clock at rest (one-scheduler; it woke
             // every 250 ms before)
             mix.store.publish(&mix_coverage);
-            wake.wait_since(seen);
+            {
+            wake.park_since(&me, seen);
+            me.working("a notify");
+        }
             tail_passes = 0;
         }
         seen = wake.seen();
@@ -3642,6 +3728,7 @@ const RECHECK_GRACE: std::time::Duration = std::time::Duration::from_millis(200)
 
 #[allow(clippy::too_many_arguments)]
 fn prefetch_loop(
+    me: kt_time::rest::Actor,
     cache: Arc<BurstCache>,
     transport: Arc<Transport>,
     workers: Workers,
@@ -3706,15 +3793,34 @@ fn prefetch_loop(
     let mut recheck_pending = false;
     // the last pass was skipped: nothing moved (one-scheduler: then the thread parks with no clock)
     let mut skipped = false;
+    // the near part of a paused pass is pending and moved nothing (rest-is-said D6, row 960): it waits for a frame
+    let mut near_stalled = false;
+    let mut near_seen = cache.video_inserted();
     let mut seen = wake.seen();
     while !stop.load(Ordering::Acquire) {
+        // a stall parks on the next decoded frame, with no clock; one that landed before the arming is a pass now
+        if near_stalled && !transport.is_playing() && !recheck_pending {
+            let w = wake.clone();
+            cache.on_next_insert("prefetch", Box::new(move || w.notify()));
+            if cache.video_inserted() == near_seen {
+                wake.park_since(&me, seen);
+                me.working("a frame or a notify");
+            }
+        } else
         // playing, a stream stage short of history (the decoder fills it, nothing notifies) or a
         // state that just moved: a pass every 100 ms; else park until something notifies (it woke
         // every 100 ms on a pause before)
         if transport.is_playing() || stream_pending || recheck_pending || !skipped {
-            wake.wait_timeout(std::time::Duration::from_millis(100));
+            {
+            let d = std::time::Duration::from_millis(100);
+            wake.due_for(&me, d);
+            me.working("its time");
+        }
         } else {
-            wake.wait_since(seen);
+            {
+            wake.park_since(&me, seen);
+            me.working("a notify");
+        }
         }
         seen = wake.seen();
         if stop.load(Ordering::Acquire) {
@@ -3863,6 +3969,7 @@ fn prefetch_loop(
             }
         };
         let ahead = if transport.is_playing() { stream_ahead_frames(video, t0, q, interval) } else { 0 };
+        let (walked0, inserted) = (kt_plugin_api::stream::positions_walked(), cache.video_inserted());
         stream_pending = video.has_stream_stages()
             && crate::video::stop_when(kt_time::trace::stop::PREFETCH, left(), || {
                 stream_advance_ahead(video, &cache, t0, q, region_ticks, ahead, &kept)
@@ -3871,6 +3978,11 @@ fn prefetch_loop(
         // display's reach — the loop to its end and round, or well ahead — at the lowest class, once
         // the near part has nothing pending; a far walk that walked nothing over a pass that decoded
         // nothing waits for the state to move (`far_walk_again`, render-ahead D6)
+        near_stalled = stream_pending
+            && !transport.is_playing()
+            && kt_plugin_api::stream::positions_walked() == walked0
+            && inserted == near_seen;
+        near_seen = inserted;
         let far = if video.has_stream_stages() { stream_far_frames(video, t0, q, region_ticks, transport.is_playing()) } else { 0 };
         if !stream_pending && far > ahead && !far_stalled {
             let before = kt_plugin_api::stream::positions_walked();

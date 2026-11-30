@@ -455,6 +455,8 @@ impl Posters {
         self.rx = Some(rx);
         let ctx = ctx.clone();
         let _ = std::thread::Builder::new().name("kt-poster-load".into()).spawn(move || {
+            // rest-is-said D1: it works for its life
+            let _me = kt_time::rest::Actor::new("kt-poster-load");
             for (key, png) in rows {
                 let Ok(bytes) = std::fs::read(&png) else { continue };
                 let Ok(img) = image::load_from_memory(&bytes) else { continue };

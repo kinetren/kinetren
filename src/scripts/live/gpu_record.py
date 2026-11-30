@@ -51,9 +51,13 @@ def main(out):
         app.until(lambda: not app.playing())
         t1 = datetime.datetime.now().astimezone()
         app.step("paused", "paused")
-        # three load-watch seconds after the pause, busy or not: nothing composes in them, so none may
-        # carry a GPU record (the UI's own frames are not the device's work this record is about)
-        quiet = t1 + datetime.timedelta(seconds=1)
+        # the program's own word that it rests (rest-is-said D1): every actor parked, none composing. A second
+        # after the pause guessed it, and a composite still running under load landed in the "rest" window
+        app.expect(app.until(lambda: not app.geom().get("rest"), timeout=60.0),
+                   f"the program came to rest after the pause: {app.geom().get('rest')}")
+        # three load-watch seconds after it, busy or not: nothing composes in them, so none may carry a GPU
+        # record (the UI's own frames are not the device's work this record is about)
+        quiet = datetime.datetime.now().astimezone() + datetime.timedelta(seconds=1)
         app.expect(
             app.until(lambda: sum(1 for a, k, _ in records(journal) if k == "LOAD" and a >= quiet) >= 3, timeout=30.0),
             "the load watch went on recording after the pause",
