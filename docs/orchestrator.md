@@ -184,6 +184,10 @@ for the owner and another 50 minutes unmerged, while the last word to him was "t
 - Check `df -h /media/e/developer` (not `/`) before a merge test. Borrow the target of the executor
   being merged; archive its session only after the merge test (the app deletes archived
   worktrees). Prune targets; remove merged worktrees.
+- **A target stays under 40 GB** (2026-12-01: the disk hit 100 % twice in a day with three executors
+  building; builds died with ENOSPC and a written file came out empty). After every commit an executor
+  runs target-prune and deletes `target/debug/incremental`; over 40 GB it deletes `target/debug/deps`
+  too. Feature switches that double the artefacts (frozen vs std math) are built one at a time.
 
 ## Reports to the owner
 
