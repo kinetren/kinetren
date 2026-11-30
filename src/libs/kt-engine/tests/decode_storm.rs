@@ -1343,13 +1343,15 @@ fn t4123_a_paused_prefetch_waits_for_a_frame() {
     player.seek(t);
     let passes = || player.loop_stats.prefetch_passes.load(std::sync::atomic::Ordering::Relaxed);
     // the prefetch parks: its own word, not a quiet window counted by passes
+    // asked of THIS player's prefetch, by its address: a name is shared by every player of the process
     let deadline = kt_time::test_deadline();
-    while kt_time::rest::busy().iter().any(|b| b.name == "prefetch") {
-        assert!(std::time::Instant::now() < deadline, "the prefetch never parked: {}", kt_time::rest::said(&kt_time::rest::busy()));
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    let rest = match kt_time::rest::reached_for(deadline, &[&player.prefetch_hand()]) {
+        Ok(r) => r,
+        Err(busy) => panic!("the prefetch never parked: {}", kt_time::rest::said(&busy)),
+    };
     let p0 = passes();
     std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(rest.still(), Ok(()), "the paused prefetch woke while no frame came");
     assert_eq!(passes(), p0, "a paused prefetch passed while no frame came (it passed every 100 ms)");
     // each frame the source hands over runs a pass
     for i in 1..=3 {

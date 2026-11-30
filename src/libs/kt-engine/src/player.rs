@@ -200,6 +200,8 @@ pub struct LoopStats {
 }
 
 pub struct Player {
+    /// The prefetch thread's address: a test asks whether it rests (`rest::reached_for`).
+    prefetch_hand: kt_time::rest::Hand,
     /// The scheduler's pause vote (one-scheduler, the owner's "Да", kkt-26.11.08 H15): while this
     /// player plays, thumbnails, effect cells, posters, reel strips, analysis and the index start
     /// nothing; dropped with the player.
@@ -443,10 +445,13 @@ impl Player {
             let flight_r = flight.clone();
             let natives_r = natives.clone();
             let mix_r = mix_coverage.clone();
+            let me = kt_time::rest::Actor::new("audio-render");
+            wake.heard_by(&me);
             std::thread::Builder::new()
                 .name("audio-render".into())
                 .spawn(move || {
                     audio_render_loop(RenderCtx {
+                        me,
                         producer,
                         cache,
                         transport,
@@ -500,19 +505,25 @@ impl Player {
         let render_cache_thread = {
             let parts = parts.clone();
             let stop = stop.clone();
+            // registered before it runs (the second reading's A): a thread not yet an actor reads as rest
+            let me = kt_time::rest::Actor::new("render-cache");
+            parts.rc.wake.heard_by(&me);
             std::thread::Builder::new()
                 .name("render-cache".into())
-                .spawn(move || crate::render_cache::run_prerender(parts, stop))
+                .spawn(move || crate::render_cache::run_prerender(parts, stop, me))
                 .expect("spawn render-cache")
         };
         let copies_thread = {
             let (c, parts, media, stop) = (copies.clone(), parts.clone(), media.clone(), stop.clone());
+            let me = kt_time::rest::Actor::new("source-copies");
+            c.wake.heard_by(&me);
             std::thread::Builder::new()
                 .name("source-copies".into())
-                .spawn(move || crate::copies::run(c, parts, media, stop))
+                .spawn(move || crate::copies::run(c, parts, media, stop, me))
                 .expect("spawn source-copies")
         };
         let composer = crate::compose_queue::Composer::new();
+        let prefetch_hand;
         let prefetch_thread = {
             let wake_p = wake.clone();
             let stats_p = loop_stats.clone();
@@ -532,11 +543,14 @@ impl Player {
             let ahead_p = ahead.clone();
             let disk_p = render_cache.clone();
             let composer_p = composer.clone();
+            let me = kt_time::rest::Actor::new("prefetch");
+            wake_p.heard_by(&me);
+            prefetch_hand = me.hand();
             std::thread::Builder::new()
                 .name("prefetch".into())
                 .spawn(move || {
                     prefetch_loop(
-                        cache, transport, workers, builds, quality, stop, wake_p,
+                        me, cache, transport, workers, builds, quality, stop, wake_p,
                         stats_p, version_p, content_p, region_p, shared_p, mix_p, shown_p, gpu_p, ahead_p, disk_p,
                         composer_p,
                     )
@@ -556,10 +570,13 @@ impl Player {
                 composer: composer.clone(),
                 render_cache: render_cache.clone(),
                 memo,
+                me: kt_time::rest::Actor::new("engine-build"),
             };
+            builds.builder_is(&ctx.me);
             std::thread::Builder::new().name("engine-build".into()).spawn(move || build_loop(ctx)).expect("spawn the engine builder")
         };
         let player = Player {
+            prefetch_hand,
             bg_pause: kt_time::sched::Vote::new(kt_time::sched::why::PLAYING),
             cache,
             natives,
@@ -1234,6 +1251,11 @@ impl Player {
         self.prewarm_now();
         // and has not been told the loop to keep (the prefetch thread tells it)
         self.wake.notify();
+    }
+
+    /// The prefetch thread's address, for a test that asks whether it rests (rest-is-said D1).
+    pub fn prefetch_hand(&self) -> kt_time::rest::Hand {
+        self.prefetch_hand.clone()
     }
 
     /// Status of the video backend for the notice/performance panel.
@@ -2246,6 +2268,8 @@ impl Drop for Player {
 }
 
 struct RenderCtx {
+    /// rest-is-said D1: made before the spawn, what it does said after every flag of its pass
+    me: kt_time::rest::Actor,
     producer: rtrb::Producer<f32>,
     cache: Arc<BurstCache>,
     transport: Arc<Transport>,
@@ -2620,6 +2644,8 @@ fn build_version(
 }
 
 struct BuildCtx {
+    /// rest-is-said D1: made before the spawn
+    me: kt_time::rest::Actor,
     builds: Arc<crate::builds::Builds>,
     media: Arc<MediaParts>,
     cache: Arc<BurstCache>,
@@ -2634,10 +2660,8 @@ struct BuildCtx {
 /// The `engine-build` thread: the newest want, built once and published; the probe's states
 /// synced and the loop's head pinned with the new renderer; the render thread and the UI woken.
 fn build_loop(ctx: BuildCtx) {
-    let BuildCtx { builds, media, cache, probe, loop_region, wake, composer, render_cache, mut memo } = ctx;
+    let BuildCtx { builds, media, cache, probe, loop_region, wake, composer, render_cache, mut memo, me } = ctx;
     let mut done = builds.built_seq();
-    // rest-is-said D1
-    let me = kt_time::rest::Actor::new("engine-build");
     while builds.next_want(done, &me).is_some() {
         builds.wait_gate();
         if builds.stop.load(Ordering::Acquire) {
@@ -2687,11 +2711,10 @@ fn build_loop(ctx: BuildCtx) {
 }
 
 fn audio_render_loop(ctx: RenderCtx) {
-    // rest-is-said D1: what it does, said after every flag of its pass
-    let me = kt_time::rest::Actor::new("audio-render");
     // this thread must not wait: a blocking call here is counted (one-scheduler)
     kt_time::block::mark(kt_time::block::role::RENDER);
     let RenderCtx {
+        me,
         mut producer,
         cache,
         transport,
@@ -2711,7 +2734,6 @@ fn audio_render_loop(ctx: RenderCtx) {
         mix_coverage,
         asked_on_pause,
     } = ctx;
-    wake.heard_by(&me);
     let mut store = FxStateStore::new();
     // the opening's build IS the first model: the flag the player starts with asks for nothing
     dirty.store(false, Ordering::Release);
@@ -3680,6 +3702,7 @@ const RECHECK_GRACE: std::time::Duration = std::time::Duration::from_millis(200)
 
 #[allow(clippy::too_many_arguments)]
 fn prefetch_loop(
+    me: kt_time::rest::Actor,
     cache: Arc<BurstCache>,
     transport: Arc<Transport>,
     workers: Workers,
@@ -3699,9 +3722,6 @@ fn prefetch_loop(
     render_cache: Arc<crate::render_cache::RenderCache>,
     composer: Arc<crate::compose_queue::Composer>,
 ) {
-    // rest-is-said D1: what it does, said after every flag of its pass
-    let me = kt_time::rest::Actor::new("prefetch");
-    wake.heard_by(&me);
     // its stream advances and decodes are the look-ahead (gpu-arbiter D5)
     let _class = kt_time::sched::with_class(kt_time::sched::Class::Near);
     // the renderers are the player's shared build (edit-without-rebuild): this thread builds

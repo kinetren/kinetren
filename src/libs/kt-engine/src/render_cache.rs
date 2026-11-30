@@ -1313,12 +1313,9 @@ fn open_seg(
 /// The player's `render-cache` thread (D4): parks with no clock while there is nothing to do; at rest,
 /// after the quiet, composes the moments [`candidates`] names one at a time and writes the heavy ones
 /// into a segment, a run of consecutive moments one video file holds.
-pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::sync::atomic::AtomicBool>) {
-    // rest-is-said D1: what it does, said after every flag of its pass
-    let me = kt_time::rest::Actor::new("render-cache");
+pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::sync::atomic::AtomicBool>, me: kt_time::rest::Actor) {
     use std::collections::HashSet;
     let rc = parts.rc.clone();
-    rc.wake.heard_by(&me);
     let mut done: HashSet<i64> = HashSet::new();
     let mut tries: HashMap<i64, u32> = HashMap::new();
     let mut state: Option<StateKey> = None;

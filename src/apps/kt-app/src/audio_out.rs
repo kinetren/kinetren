@@ -297,9 +297,13 @@ pub fn start_with<D: Device>(
     let ctl = Arc::new(OutputCtl::default());
     let thread = {
         let (ctl, wake) = (ctl.clone(), wake.clone());
+        // rest-is-said D1: registered before it runs (the second reading's A)
+        let me = kt_time::rest::Actor::new("audio-output");
+        wake.heard_by(&me);
+        *ctl.thread.lock().unwrap() = Some(me.hand());
         std::thread::Builder::new()
             .name("audio-output".into())
-            .spawn(move || output_loop(device, Feed { ring }, shared, transport, wake, ctl, close_after))
+            .spawn(move || output_loop(device, Feed { ring }, shared, transport, wake, ctl, close_after, me))
             .expect("the audio output thread starts")
     };
     AudioOutput { ctl, wake, thread: Some(thread) }
@@ -327,11 +331,9 @@ fn output_loop<D: Device>(
     wake: Arc<kt_engine::Wake>,
     ctl: Arc<OutputCtl>,
     close_after: std::time::Duration,
+    me: kt_time::rest::Actor,
 ) {
     // rest-is-said D1: what it does, said after every flag of its pass
-    let me = kt_time::rest::Actor::new("audio-output");
-    wake.heard_by(&me);
-    *ctl.thread.lock().unwrap() = Some(me.hand());
     use kt_time::trace::{self, play};
     use std::time::{Duration, Instant};
     let (back, returned) = std::sync::mpsc::channel::<Feed>();

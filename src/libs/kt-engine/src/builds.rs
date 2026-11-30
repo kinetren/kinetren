@@ -82,6 +82,11 @@ impl Builds {
         }
     }
 
+    /// The builder thread's actor, told before the thread runs.
+    pub fn builder_is(&self, me: &kt_time::rest::Actor) {
+        *self.builder.lock().unwrap() = Some(me.hand());
+    }
+
     /// A want for the builder, said under `want`'s lock before the notify.
     fn hand(&self) {
         if let Some(h) = self.builder.lock().unwrap().as_ref() {
@@ -168,7 +173,6 @@ impl Builds {
     /// The next want to build, waited for; `None` when the player stops.
     pub fn next_want(&self, done: u64, me: &kt_time::rest::Actor) -> Option<(Arc<Project>, u64, u64)> {
         let mut w = self.want.lock().unwrap();
-        self.builder.lock().unwrap().get_or_insert_with(|| me.hand());
         loop {
             if self.stop.load(Ordering::Acquire) {
                 return None;

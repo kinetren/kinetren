@@ -31,7 +31,9 @@ The time model of the whole engine. Zero dependencies (except serde).
   stretch then waits with the lock released) or kt-engine's `Wake::park_since`/`due_for`, and a producer calls the
   receiver's `Hand::hand(why)` under that lock before the notify (a channel's receiver uses `park_unless` over a count the
   sender raises first). A global "something was handed" let a receiver not yet scheduled read as parked (the review of
-  666d2620). A test asks `rest::reached_for` its own actors (a binary's tests share the process), never a flag of the
+  666d2620). An actor is made before its thread is spawned and moved in (a thread not yet registered reads as rest);
+  an actor a `Wake` hears (`heard_by`) parks only on that `Wake`, or a notify marks it busy until its next park there.
+  A test asks `rest::reached_for` its own actors (a binary's tests share the process), never a flag of the
   program; a quiet window is a `Rest`, a sleep and `still()`.
 - **`block` counts blocking calls on the threads that must not wait** (t2235): the UI and the audio
   render thread mark themselves; a call that can stand on the disk or a build opens `wait(kind)`.

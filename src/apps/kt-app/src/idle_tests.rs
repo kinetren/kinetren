@@ -1027,7 +1027,7 @@ fn t4124_a_frame_wakes_the_preview_and_the_prefetch() {
         std::thread::sleep(Duration::from_millis(20));
         assert!(std::time::Instant::now() < deadline, "the held moment never came out incomplete");
     }
-    let rest = match kt_time::rest::reached_by(deadline, |n| n == "prefetch") {
+    let rest = match kt_time::rest::reached_for(deadline, &[&h.state().player.prefetch_hand()]) {
         Ok(r) => r,
         Err(busy) => panic!("the prefetch never parked: {}", kt_time::rest::said(&busy)),
     };

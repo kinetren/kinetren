@@ -195,10 +195,7 @@ fn export_runs() -> bool {
     kt_time::sched::paused() & kt_time::sched::why::EXPORT != 0
 }
 
-pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, stop: Arc<AtomicBool>) {
-    // rest-is-said D1: what it does, said after every flag of its pass
-    let me = kt_time::rest::Actor::new("source-copies");
-    c.wake.heard_by(&me);
+pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, stop: Arc<AtomicBool>, me: kt_time::rest::Actor) {
     // as the prerender's: an export's end wakes it (found-defects 915)
     let heard = c.clone();
     let _end = kt_time::sched::when_down(kt_time::sched::why::EXPORT, move || heard.wake.notify());

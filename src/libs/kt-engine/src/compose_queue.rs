@@ -162,9 +162,6 @@ impl Composer {
     /// after each look at the state, before the wait (a test's seam; the product passes nothing).
     fn next_ask(&self, me: Option<&kt_time::rest::Actor>, between: &dyn Fn()) -> Option<Option<Ask>> {
         let mut g = self.ask.lock().unwrap();
-        if let Some(me) = me {
-            self.thread.lock().unwrap().get_or_insert_with(|| me.hand());
-        }
         loop {
             if self.stop.load(Ordering::Acquire) {
                 return None;
@@ -209,23 +206,25 @@ impl Route {
 }
 
 pub(crate) fn spawn(composer: Arc<Composer>, parts: PreviewParts) -> std::thread::JoinHandle<()> {
+    // rest-is-said D1: registered before it runs, its address told to the asks
+    let me = kt_time::rest::Actor::new("preview-compose");
+    *composer.thread.lock().unwrap() = Some(me.hand());
     std::thread::Builder::new()
         .name("preview-compose".into())
-        .spawn(move || run(composer, parts))
+        .spawn(move || run(composer, parts, me))
         .expect("spawn the preview's thread")
 }
 
 /// Kept moments checked per pass between frames: a plan with a stream stage runs its kernel.
 const RECHECK_PER_PASS: usize = 8;
 
-fn run(c: Arc<Composer>, parts: PreviewParts) {
+fn run(c: Arc<Composer>, parts: PreviewParts, me: kt_time::rest::Actor) {
     // the frame the person looks at: its stage runs and slow-route frames come first on every ring
     // (gpu-arbiter D5); the kept-moment recheck between frames runs as near
     let _class = kt_time::sched::with_class(kt_time::sched::Class::Now);
     let mut route = Route::default();
     let mut checked_gen = u64::MAX;
     // rest-is-said D1: parked as the last act before each wait, after the frame before was handed out
-    let me = kt_time::rest::Actor::new("preview-compose");
     loop {
         let Some(ask) = c.next_ask(Some(&me), &|| {}) else { return };
         me.working("an ask");

@@ -10,7 +10,9 @@
 //! that only moved a global count left the receiver "parked" until it ran). **The park and the hand-over are said under
 //! the lock of the condition the receiver waits on**: a park said outside it could land after a hand-over and stand over
 //! it. So a receiver parks through [`Actor::park_wait`] (its own condvar) or a waiter that says the park under its lock
-//! (kt-engine's `Wake::park_since`), and a producer hands over under the same lock.
+//! (kt-engine's `Wake::park_since`), and a producer hands over under the same lock. There is no bare `parked()`: a park
+//! said outside the lock is the false rest this module exists against. An actor is made before its thread is spawned
+//! and moved into it: a thread not yet registered reads as rest (the second reading, A).
 //!
 //! `KT_REST_STRETCH_MS=n` (read once) holds every actor `n` ms right before it parks (D4): a test that measures from a flag
 //! is then red every run; one that asks [`reached`] is green at any `n`. An actor that parks under a lock parks through
@@ -103,23 +105,6 @@ impl Actor {
     /// It works from now on, because of `why`.
     pub fn working(&self, why: &'static str) {
         self.0.wake(why);
-    }
-
-    /// The last act of its pass: it parks with nothing due. Under the lock its producers hand over under; a thread that
-    /// waits on a condvar parks through [`Actor::park_wait`].
-    pub fn parked(&self) {
-        if let Some(d) = stretch() {
-            std::thread::sleep(d);
-        }
-        self.0.rest(PARKED);
-    }
-
-    /// The last act of its pass: it parks, and a timed wake that does designed work is due at `at`.
-    pub fn due(&self, at: Instant) {
-        if let Some(d) = stretch() {
-            std::thread::sleep(d);
-        }
-        self.0.rest(at.saturating_duration_since(origin()).as_nanos() as u64 + 2);
     }
 
     /// Park on `cv` under its lock: the stretch waits with the lock released, and a notify inside it ends the pass
