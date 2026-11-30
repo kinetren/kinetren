@@ -26,10 +26,12 @@ pub enum AudioTol {
 
 impl AudioTol {
     pub const EXACT: AudioTol = AudioTol::Exact;
-    /// Twice phaser's 4.17e-7 (the largest of a CLOSE kind, `std` against the frozen math); the RMS 6 dB above its −148.1 dBFS.
-    pub const CLOSE: AudioTol = AudioTol::Close { max_abs: 8.4e-7, rms_dbfs: -142.0 };
-    /// Twice pitch shift's 5.1e-6 LU and 6.5e-6 dB (the largest of a SIGNAL kind, `std` against the frozen math).
-    pub const SIGNAL: AudioTol = AudioTol::Signal { lu: 1.1e-5, band_db: 1.3e-5, floor_dbfs: -60.0 };
+    /// Twice phaser's 5.25e-7 (the largest of a CLOSE kind, t2171's moving knobs, `std` against the frozen math); the RMS
+    /// 6 dB above its −148.0 dBFS.
+    pub const CLOSE: AudioTol = AudioTol::Close { max_abs: 1.05e-6, rms_dbfs: -142.0 };
+    /// Twice pitch shift's 5.1e-6 LU (WSOLA, t973c) and its vocoder's 8.8e-4 dB a band (t2680's laps), the largest of a
+    /// SIGNAL kind, `std` against the frozen math.
+    pub const SIGNAL: AudioTol = AudioTol::Signal { lu: 1.1e-5, band_db: 1.8e-3, floor_dbfs: -60.0 };
 }
 
 /// The class of every audio kind by its tag (t4180: a kind without a row fails). A new audio kind adds its row with the

@@ -15,7 +15,7 @@ trait LnSafe {
     fn ln_safe(self) -> f64;
 }
 impl LnSafe for f64 {
-    /// The natural log through our frozen log10 (t1066 covers the crate's tests too).
+    /// The natural log through `math`'s log10.
     fn ln_safe(self) -> f64 {
         self.max(1e-12).flog10() * std::f64::consts::LN_10
     }

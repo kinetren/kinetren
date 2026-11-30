@@ -5,7 +5,8 @@
 //! of a pitched event, a track stage with a sidechain key, a nested reel's sub-mix, Pitch's vocoder,
 //! Phaser, Chorus and Flanger with a curved rate, the EQ and the filter with curved bands, Freeverb
 //! and the delay with moving times. Each renders through the real renderer in odd slices, as
-//! digests printed on the tree BEFORE per-sample-costs (`KT_PRINT_DIGESTS=1`), on the CPU's path,
+//! stored references within each case's class (determinism-relaxed D5; the former digests were printed before
+//! per-sample-costs), on the CPU's path,
 //! on the baseline path and on the general path.
 
 use kt_engine::{AudioRenderer, DirectFetcher, FxStateStore};
@@ -243,59 +244,51 @@ fn cases() -> Vec<(&'static str, Box<dyn Fn() -> Vec<f32>>)> {
     v
 }
 
-/// (case, digest) printed on the tree before per-sample-costs (8cc06ecf).
-#[rustfmt::skip]
-const DIGESTS: &[(&str, u64)] = &[
-    ("warp curved", 0x81e7de07ceb3ae49),
-    ("warp extended", 0xa7f21d20a6a00ebb),
-    ("strength", 0x1582082b7b2d4f99),
-    ("twin and laps wsola", 0x14018a798afb000d),
-    ("twin and laps vocoder", 0x77c54984054a9605),
-    ("vocoder curved", 0x142ff2ef743e216d),
-    // re-pinned by track-stage-preroll (D7): a cold track stage is reset before its first render, so a
-    // fresh store's limiter and compressor start at their values instead of smoothing from the
-    // passport's defaults over the first 20 ms, as the same place after a seek does
-    ("track key", 0x64c03f41b4c12cbc),
-    ("nested reel", 0x1537c5126e3e777b),
-    ("phaser rate curved", 0x74533d2774beaebd),
-    ("phaser depth curved", 0xe79b0a39ce6ef0f1),
-    ("chorus rate curved", 0x16cf37b52a572dc2),
-    ("flanger rate curved", 0x49ad6d8de1666435),
-    ("tremolo rate curved", 0xb85faf259e0ad55d),
-    ("filter curved", 0xbf28395e0bbc2279),
-    ("delay time curved", 0x451dad66f6d6ac79),
-    ("compressor curved", 0x220219e5b2a3b259),
-    ("eq curved", 0x6f6b8b8cc7427545),
-    ("freeverb moving", 0x9886817b505845d0),
-];
-
-fn digests() -> Vec<String> {
-    let print = std::env::var("KT_PRINT_DIGESTS").is_ok();
-    let mut bad = Vec::new();
-    for (name, run) in cases() {
-        let got = kt_fx::audio::cost::digest(&run());
-        if print {
-            println!("    (\"{name}\", 0x{got:016x}),");
-        }
-        match DIGESTS.iter().find(|(n, _)| *n == name) {
-            Some((_, want)) if *want == got => {}
-            Some((_, want)) => bad.push(format!("{name}: 0x{got:016x}, want 0x{want:016x}")),
-            None => bad.push(format!("{name}: no row (KT_PRINT_DIGESTS=1 prints it)")),
-        }
-    }
-    bad
+/// Half a second from the middle of a case's output: the stored reference's window, where the curves move
+/// (determinism-relaxed D5: a reference is sized by what it must catch; the whole length is compared between the paths).
+fn middle(out: &[f32]) -> &[f32] {
+    let half = out.len() / 2 / CH * CH;
+    let w = 24_000 * CH;
+    &out[half.saturating_sub(w / 2)..(half + w / 2).min(out.len())]
 }
 
+fn bits(v: &[f32]) -> Vec<u32> {
+    v.iter().map(|x| x.to_bits()).collect()
+}
+
+/// A case's class: SIGNAL where a pitch, a compressor or a limiter decides, CLOSE where the processing is linear.
+fn class(name: &str) -> kt_engine::testkit::AudioTol {
+    use kt_engine::testkit::AudioTol;
+    let signal = ["twin and laps wsola", "twin and laps vocoder", "vocoder curved", "track key", "compressor curved"];
+    if signal.contains(&name) { AudioTol::SIGNAL } else { AudioTol::CLOSE }
+}
+
+fn outputs() -> Vec<(&'static str, Vec<f32>)> {
+    cases().into_iter().map(|(name, run)| (name, run())).collect()
+}
+
+/// Each path (the CPU's, the baseline, the general) repeats its bytes; the baseline and the general path are within the
+/// case's class of the CPU's, and the CPU's middle half second within it of its stored reference `t2680_<case>`
+/// (determinism-relaxed D5; stored from the tree whose digests were printed at 8cc06ecf, "track key" re-pinned by
+/// track-stage-preroll D7).
 #[test]
 fn t2680_the_inner_loops_keep_their_bytes() {
+    use kt_engine::testkit::assert_audio_close;
+    use kt_time::testing::{bytes_f32, f32_bytes, reference};
     kt_plugins_builtin::install();
-    let fast = digests();
-    if std::env::var("KT_PRINT_DIGESTS").is_ok() {
-        return;
+    let refs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references");
+    let fast = outputs();
+    for ((name, a), (_, b)) in fast.iter().zip(outputs()) {
+        assert!(bits(a) == bits(&b), "{name}: the CPU's path does not repeat its bytes");
     }
-    assert!(fast.is_empty(), "the CPU's path moved bytes: {fast:#?}");
-    let base = kt_plugin_api::cpu::with_baseline(digests);
-    assert!(base.is_empty(), "the baseline path moved bytes: {base:#?}");
-    let general = kt_plugin_api::cpu::with_general(digests);
-    assert!(general.is_empty(), "the general path moved bytes: {general:#?}");
+    let base = kt_plugin_api::cpu::with_baseline(outputs);
+    let general = kt_plugin_api::cpu::with_general(outputs);
+    for (((name, f), (_, b)), (_, g)) in fast.iter().zip(&base).zip(&general) {
+        let tol = class(name);
+        assert_audio_close(b, f, tol, &format!("{name}: the baseline path against the CPU's"));
+        assert_audio_close(g, f, tol, &format!("{name}: the general path against the CPU's"));
+        let stored = format!("t2680_{}", name.replace(' ', "_"));
+        let want = bytes_f32(&reference(&refs, &stored, || f32_bytes(middle(f))));
+        assert_audio_close(middle(f), &want, tol, &format!("{name} against its reference"));
+    }
 }

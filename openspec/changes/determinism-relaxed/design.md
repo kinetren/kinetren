@@ -102,13 +102,15 @@ references stored on glibc with the frozen math:
 | mingw under wine, `std` forwards | 3 of 373 (the GPU tests skip) | 7.1e-15 | 0 of 4 | transitions 1.9e-21 relative |
 | the AVX2 against the baseline path (t1981, t2171, t2173, both libms) | 0 | — | — | — |
 
-The worst cases by kind (`std` on glibc): phaser 4.17e-7 (t2171's moving knobs), 3.28e-7 (t1981); filter 8.9e-8; EQ and
+The worst cases by kind (`std` on glibc): Pitch's vocoder 2.8e-3 max\|Δ\| (SIGNAL, t2680); phaser 5.25e-7 (t2171's 2 s cases), 4.17e-7 (t2171's moving knobs), 3.28e-7 (t1981); filter 8.9e-8; EQ and
 compressor 6.0e-8; slowed reverb 3.7e-9; the export (t11) 3.6e-12. The rest were the same bits.
 
 Thresholds, ×2 the largest:
-- `CLOSE`: max\|Δ\| ≤ 8.4e-7, RMS ≤ −142 dBFS (was 2⁻¹⁶ and −120);
-- `SIGNAL`: ±1.1e-5 LU, ±1.3e-5 dB a band above −60 dBFS (was ±0.1 LU and ±0.5 dB). No decision flipped in any case; a
-  flip would be a measured difference, and the class takes it at that point;
+- `CLOSE`: max\|Δ\| ≤ 1.05e-6, RMS ≤ −142 dBFS (was 2⁻¹⁶ and −120): twice phaser's 5.25e-7 in t2171's 2 s cases;
+- `SIGNAL`: ±1.1e-5 LU, ±1.8e-3 dB a band above −60 dBFS (was ±0.1 LU and ±0.5 dB). The band is twice Pitch's vocoder in
+  t2680's loop laps (8.8e-4 dB, max\|Δ\| 2.8e-3: its phase estimate moves with the last bits), measured in section 2's
+  workspace run: t2315, t2680 and t2317 were still digests in 1.2's sweep and are references now, stored from the
+  frozen math and measured against it. The rest of them stayed under the CLOSE and SIGNAL numbers above;
 - the meter (t2174): 2.5e-8 LU/dB;
 - the transitions' numbers (t1019): ×2 is below the type, so the floor is two f32 ulps relative (2⁻²²);
 - `FrameTol`: unchanged. The math moved no frame; the video classes were measured on the devices (`video-plan`).
@@ -118,6 +120,10 @@ What this does not cover:
   wine moved almost nothing. Windows' own ucrt is measured by the windows-latest CI job; a red there is that platform's
   measurement, and the class is set at ×2 of it (an investigation, never a tweak).
 - **aarch64** is measured when `arm-build` runs.
+- **rustfft's own run-time path** (spec-engine's third reading): Pitch builds its plans with `RealFftPlanner::new()`, and
+  rustfft picks AVX, SSE or NEON by the CPU itself; `cpu::with_baseline` does not reach it. "AVX2 against baseline 0"
+  therefore does not cover the FFT, and the SSE path of a CPU without AVX is not measured against SIGNAL. One run under
+  `qemu-x86_64 -cpu Nehalem` (SSE4.2, no AVX) measures it.
 - **2.3's warp** (rubato's interpolator for our sinc copy) changes the arithmetic, not the platform: its difference is
   written beside the one re-store of 2.4, and the thresholds are not moved for it.
 

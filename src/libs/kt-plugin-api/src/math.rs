@@ -1,172 +1,138 @@
-//! The ONE math of the frozen paths (change ci-green-again, invariant 11): every transcendental
-//! function an audio or pixel kernel, a generator, a curve or the engine calls on a path whose
-//! bytes are frozen comes from here, never from `f32::sin`/`f64::powf` and their kin.
+//! The one door to transcendental math for the kernels, the curves, the generators and the engine
+//! (determinism-relaxed D3): `#[inline]` forwards to `std`, i.e. the platform's libm, with `mul_add`.
 //!
-//! Why: `f32::sin` and friends call the PLATFORM's libm — glibc on Linux, the mingw/msvcrt one
-//! on Windows — and the two round differently in the last bit on some inputs. The references
-//! printed on Linux failed on windows-latest (t973c, t1019, t1048 on 94e36e9e). The owner's
-//! decision (01.11): "own math, close to Linux, where Linux is the more accurate one".
-//!
-//! The implementation is the pure-Rust `libm` crate (a port of musl's FreeBSD routines), pinned by
-//! Cargo.lock and compiled into our binary: the same bytes on every platform and every CPU. Its
-//! arch path is used only for `sqrt` and `fma`, which IEEE 754 defines exactly.
-//!
-//! "Close to Linux": glibc's float functions are nearly correctly rounded, libm's float ones are
-//! not (a tenth of `expf`/`powf` results were a ulp off glibc's on t1065's sweep). So every `f32`
-//! function here is the `f64` one rounded once to `f32` — correctly rounded except when the true
-//! value lies within an `f64` ulp of an `f32` midpoint (about 2⁻²⁸ of inputs), i.e. glibc's result
-//! wherever glibc is correctly rounded. The `f64` functions are libm's, within one ulp of glibc.
-//! t1065 holds both on a sweep; t1066 refuses a direct std call in the kernels.
-//!
-//! What is NOT here: `sqrt`, `abs`, `floor`/`ceil`/`round`/`trunc`, `rem_euclid`, `powi`,
-//! `to_radians`/`to_degrees`, `min`/`max`/`clamp` — exact (or plain arithmetic) on every
-//! platform, so the std methods stay.
+//! It was the frozen math of ci-green-again — the pure-Rust `libm` crate, so Linux and Windows gave the
+//! same bytes. The owner relaxed "byte for byte" (2026-11-30, Q87): a platform's last bit is within
+//! the kinds' classes (`AudioTol`, `FrameTol`), measured in determinism-relaxed 1.2. The call sites
+//! stay as they were (`x.fsin()`, `10f32.fpowf(…)`); new code may call `std` directly. t4181 holds the
+//! forwards within two ulps of the former functions over the ranges the kernels use: an accuracy
+//! floor that catches a wrong libm, not one that rounds differently.
 
 /// `sin` of an `f32`.
 #[inline]
 pub fn sinf(x: f32) -> f32 {
-    libm::sin(x as f64) as f32
+    x.sin()
 }
 
 /// `cos` of an `f32`.
 #[inline]
 pub fn cosf(x: f32) -> f32 {
-    libm::cos(x as f64) as f32
+    x.cos()
 }
 
 /// `(sin, cos)` of an `f32`, as `f32::sin_cos`.
 #[inline]
 pub fn sincosf(x: f32) -> (f32, f32) {
-    let (s, c) = libm::sincos(x as f64);
-    (s as f32, c as f32)
+    x.sin_cos()
 }
 
 /// `tan` of an `f32`.
 #[inline]
 pub fn tanf(x: f32) -> f32 {
-    libm::tan(x as f64) as f32
+    x.tan()
 }
 
 /// `e^x` of an `f32`.
 #[inline]
 pub fn expf(x: f32) -> f32 {
-    libm::exp(x as f64) as f32
+    x.exp()
 }
 
 /// `x^y` of `f32`s.
 #[inline]
 pub fn powf(x: f32, y: f32) -> f32 {
-    libm::pow(x as f64, y as f64) as f32
+    x.powf(y)
 }
 
-/// `powf(x, -0.5)` to the bit, without the `pow` (audio-fx-cost: a compander's gain per sample).
-/// `1 / sqrt(x)` in `f64` and `pow`'s `f64` result both lie within an `f64` ulp or so of the true
-/// value, so they round to the same `f32` unless that value is near a boundary between two `f32`
-/// roundings (the low 29 bits of the `f64` mantissa near the half); there, and outside the
-/// positive finite numbers, `powf` itself answers. t1982 holds it equal to `powf(x, -0.5)` on
-/// every positive `f32`.
+/// `powf(x, -0.5)` without the `pow` (audio-fx-cost: a compander's gain per sample): `1 / sqrt(x)` in
+/// `f64`, rounded once. Outside the positive finite numbers `powf` answers.
 #[inline]
 pub fn powf_neg_half(x: f32) -> f32 {
     if !(x > 0.0 && x.is_finite()) {
         return powf(x, -0.5);
     }
-    let r = 1.0 / (x as f64).sqrt();
-    let low = r.to_bits() & ((1u64 << 29) - 1);
-    if low.abs_diff(1 << 28) <= 1 << 8 {
-        return powf(x, -0.5);
-    }
-    r as f32
+    (1.0 / (x as f64).sqrt()) as f32
 }
 
-/// `10^y` to the bit — `powf(10.0, y)` — through `exp` (per-sample-costs: Phaser's sweep and the
-/// compressor's gain take it per sample, and `pow` costs seven times `exp`). `exp(y·ln 10)` in `f64`
-/// lies within some 2⁶ `f64` ulps of the true value for `|y| ≤ 37` (the product's rounding grows
-/// with the argument), and `pow`'s result within one: both round to the same `f32` unless that
-/// value is near a boundary between two `f32` roundings (the low 29 bits of the `f64` mantissa
-/// within 2¹⁰ of the half); there, and outside `|y| ≤ 37` (the subnormal and infinite results,
-/// NaN), `powf` itself answers. t2682 holds it equal to `powf(10.0, y)` on every `f32`.
+/// `10^y` through `exp` (per-sample-costs: Phaser's sweep and the compressor's gain take it per sample,
+/// and `pow` costs several times `exp`): `exp(y·ln 10)` in `f64`, rounded once. Outside `|y| ≤ 37`
+/// (the subnormal and infinite results, NaN) `powf` answers.
 #[inline]
 pub fn exp10f(y: f32) -> f32 {
     if !(y.abs() <= 37.0) {
         return powf(10.0, y);
     }
-    let e = libm::exp(y as f64 * std::f64::consts::LN_10);
-    let low = e.to_bits() & ((1u64 << 29) - 1);
-    if low.abs_diff(1 << 28) <= 1 << 10 {
-        return powf(10.0, y);
-    }
-    e as f32
+    (y as f64 * std::f64::consts::LN_10).exp() as f32
 }
 
 /// `log10` of an `f32`.
 #[inline]
 pub fn log10f(x: f32) -> f32 {
-    libm::log10(x as f64) as f32
+    x.log10()
 }
 
 /// `atan2(y, x)` of `f32`s, as `y.atan2(x)`.
 #[inline]
 pub fn atan2f(y: f32, x: f32) -> f32 {
-    libm::atan2(y as f64, x as f64) as f32
+    y.atan2(x)
 }
 
 /// `asin` of an `f32`.
 #[inline]
 pub fn asinf(x: f32) -> f32 {
-    libm::asin(x as f64) as f32
+    x.asin()
 }
 
-/// `x * y + z` with one rounding, as `f32::mul_add` — exact by IEEE 754 on every platform here,
-/// where `f32::mul_add` without the `fma` target feature calls the platform's `fmaf`.
+/// `x * y + z` with one rounding, as `f32::mul_add`.
 #[inline]
 pub fn fmaf(x: f32, y: f32, z: f32) -> f32 {
-    libm::fmaf(x, y, z)
+    x.mul_add(y, z)
 }
 
 /// `sin` of an `f64`.
 #[inline]
 pub fn sin(x: f64) -> f64 {
-    libm::sin(x)
+    x.sin()
 }
 
 /// `cos` of an `f64`.
 #[inline]
 pub fn cos(x: f64) -> f64 {
-    libm::cos(x)
+    x.cos()
 }
 
 /// `(sin, cos)` of an `f64`, as `f64::sin_cos`.
 #[inline]
 pub fn sincos(x: f64) -> (f64, f64) {
-    libm::sincos(x)
+    x.sin_cos()
 }
 
 /// `e^x` of an `f64`.
 #[inline]
 pub fn exp(x: f64) -> f64 {
-    libm::exp(x)
+    x.exp()
 }
 
 /// `x^y` of `f64`s.
 #[inline]
 pub fn pow(x: f64, y: f64) -> f64 {
-    libm::pow(x, y)
+    x.powf(y)
 }
 
 /// `log10` of an `f64`.
 #[inline]
 pub fn log10(x: f64) -> f64 {
-    libm::log10(x)
+    x.log10()
 }
 
 /// `atan2(y, x)` of `f64`s, as `y.atan2(x)`.
 #[inline]
 pub fn atan2(y: f64, x: f64) -> f64 {
-    libm::atan2(y, x)
+    y.atan2(x)
 }
 
-/// The same functions as methods, named after std's with an `f` ("frozen") in front, so a kernel
-/// reads as before: `x.fsin()` for `x.sin()`, `10f32.fpowf(db / 20.0)` for `10f32.powf(…)`.
+/// The same functions as methods, named after std's with an `f` in front (kept from the frozen math so
+/// no call site moved): `x.fsin()` is `x.sin()`, `10f32.fpowf(db / 20.0)` is `10f32.powf(…)`.
 /// `use kt_plugin_api::math::FrozenMath;` brings them in for `f32` and `f64` alike.
 pub trait FrozenMath: Sized {
     fn fsin(self) -> Self;
@@ -227,7 +193,7 @@ impl FrozenMath for f64 {
         sincos(self)
     }
     fn ftan(self) -> f64 {
-        libm::tan(self)
+        self.tan()
     }
     fn fexp(self) -> f64 {
         exp(self)
@@ -242,9 +208,9 @@ impl FrozenMath for f64 {
         atan2(self, x)
     }
     fn fasin(self) -> f64 {
-        libm::asin(self)
+        self.asin()
     }
     fn fmul_add(self, a: f64, b: f64) -> f64 {
-        libm::fma(self, a, b)
+        self.mul_add(a, b)
     }
 }
