@@ -18,6 +18,11 @@ only; elsewhere `install` is a no-op and `symbolize` returns its input.
   and a core dump are what they were without the handler (t2080, t2081, t2082).
 - **Bounded.** An alarm of 20 s guards the handler: a hung unwinder or symbolizer ends the process
   by the ORIGINAL signal. The signal and thread lines are written first.
+- **Every other thread's stack is asked of that thread** (found-defects 994): the owner sends each a
+  real-time signal (`SIGRTMAX-3`, `PEER_SIG`) by `tgkill` and waits a bound for its answer; that thread's
+  `on_peer` walks its own stack into `PEER` and says done. One at a time, so `PEER` has one writer; a thread
+  that blocks the signal or whose walk hangs is "no answer" (a late answer can only write while it is the
+  one asked). A new library that takes that signal for itself moves `PEER_SIG`.
 - **No `SA_ONSTACK`.** Rust's per-thread alternate stack is a few KiB, too small for the unwinder;
   a C library's thread has none. A stack overflow therefore ends without this report (the
   supervisor still names the signal) — design.md says why that trade is the right one.
