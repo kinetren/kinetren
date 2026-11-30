@@ -330,6 +330,7 @@ fn t3445_an_export_never_reads_the_store() {
     let folder = Folder::peek(root.path()).expect("the store's folder");
     // the preview's own reads end with it: what is counted now is the export's
     drop(player);
+    player_gone();
     let reads = || [Tenant::Frames, Tenant::Copy].map(|t| (folder.counts(t).0, folder.counts(t).1));
     let at_start = reads();
     let again = export();
@@ -624,4 +625,17 @@ fn t3446_the_disk_tier_keeps_copy_and_original_apart() {
     player.copies().set_mode(copy::CopyMode::AsPreview);
     wait("the copy came back", || card(&player) == copy_at(8));
     assert_eq!(shade(&player), Some(190), "and the copy's is there still");
+}
+
+/// The dropped player's threads have ENDED (rest-is-said): a bounded close returns while a thread it left behind still
+/// runs, and the window after the drop must not hold that thread's work.
+fn player_gone() {
+    let ours = |n: &str| {
+        ["engine-build", "audio-render", "prefetch", "preview-compose", "source-copies", "render-cache", "render-cache-read"]
+            .contains(&n)
+            || n.starts_with("media-worker-")
+    };
+    if let Err(left) = kt_time::rest::gone(kt_time::test_deadline(), ours) {
+        panic!("the dropped player's threads are still there: {left:?}");
+    }
 }

@@ -282,6 +282,23 @@ pub fn reached_by(deadline: Instant, which: impl Fn(&str) -> bool) -> Result<Res
     settle(deadline, live().into_iter().filter(|s| which(&s.name)).collect())
 }
 
+/// Wait until no live actor whose name `which` takes is left, or say who is by `deadline`: a test that dropped an owner
+/// asks that its threads ENDED, not that the drop returned (a bounded close leaves a thread behind and goes on; under the
+/// stretch the prerender outlived its player and read its store in the next window).
+#[must_use = "Err: they are still there"]
+pub fn gone(deadline: Instant, which: impl Fn(&str) -> bool) -> Result<(), Vec<String>> {
+    loop {
+        let left: Vec<String> = live().iter().filter(|s| which(&s.name)).map(|s| s.name.clone()).collect();
+        if left.is_empty() {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(left);
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 fn settle(deadline: Instant, slots: Vec<Arc<Slot>>) -> Result<Rest, Vec<Busy>> {
     loop {
         let at = now();

@@ -25,7 +25,7 @@
       `render_cache.rs`; kt-plugin-api's compute walk; kt-gpu `compiled.rs`; kt-app `audio_out.rs`
 - [x] 2.3 `audio_out.rs`'s `settled` and `parked` read `Rest` (their tests unchanged); the writer's `/proc` reading of t2142 and
       t1964 replaced; the kt-app dump's `rest`, `idle.wait_quiet`, `gpu_record`, `render_cache`; t4120
-- [ ] 2.4 (built: `make test-stretch`, the `stretch` profile; the run and its list wait for the machine) the stretch (D4), `make test-stretch`; every red it shows cured or rowed; the list in the report
+- [x] 2.4 (run on 3cde678a: 2415 tests, 3 red — t3445 and t4133 cured (row above, `rest::gone`), t3735 red without the stretch too, a display it needs, rowed) the stretch (D4), `make test-stretch`; every red it shows cured or rowed; the list in the report
 
 ## 3. The bench
 

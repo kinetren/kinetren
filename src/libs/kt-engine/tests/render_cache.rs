@@ -969,8 +969,11 @@ fn t4133_a_segment_is_drawn_into_the_encoders_surfaces() {
         assert!(mean < 3.0, "moment {}: read back {mean:.2} from its composite", t.0);
     }
     drop(p);
+    player_gone();
+    // what the first player wrote, its neighbours' runs included, all of it: its threads have ended
+    let planes0 = planes.load(Relaxed);
     // a player that uploads finds them by its own keys
-    // SAFETY: the child runs one test; the player's threads are joined
+    // SAFETY: the child runs one test; the player's threads have ended (above)
     unsafe { std::env::set_var("KT_EXPORT_SURFACE", "off") };
     let Some((b, _)) = player_by(root.path(), 0.68, codec()) else { return };
     let deadline = kt_time::test_deadline();
@@ -978,7 +981,13 @@ fn t4133_a_segment_is_drawn_into_the_encoders_surfaces() {
         assert!(Instant::now() < deadline, "the moments are not found");
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(planes.load(Relaxed) <= segments, "the moments were written again");
+    // and writes nothing again once its own prerender has looked (counted from the first player's end: under the
+    // stretch that player's neighbour runs were still writing after the moments were found, rest-is-said 2.4)
+    while !b.render_cache().settled() {
+        assert!(Instant::now() < deadline, "the second player's prerender never rested");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(planes.load(Relaxed), planes0, "the moments were written again");
     drop(b);
     assert_eq!(kt_gpu::testkit::surfaces_alive(), 0, "an imported surface is left");
 }
@@ -1429,4 +1438,17 @@ fn t3635_a_mosh_moment_with_a_slow_history_is_prepared() {
         .filter(|r| r.kind() == Some(Ev::RenderCache) && r.aux == rc::ABANDON && r.a == t.0 as u64)
         .count();
     assert_eq!(abandoned, 0, "the mosh moment was given up while its history decoded");
+}
+
+/// The dropped player's threads have ENDED (rest-is-said): a bounded close returns while a thread it left behind still
+/// runs, and the window after the drop must not hold that thread's work.
+fn player_gone() {
+    let ours = |n: &str| {
+        ["engine-build", "audio-render", "prefetch", "preview-compose", "source-copies", "render-cache", "render-cache-read"]
+            .contains(&n)
+            || n.starts_with("media-worker-")
+    };
+    if let Err(left) = kt_time::rest::gone(kt_time::test_deadline(), ours) {
+        panic!("the dropped player's threads are still there: {left:?}");
+    }
 }
