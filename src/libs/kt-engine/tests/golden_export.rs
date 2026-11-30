@@ -22,10 +22,6 @@ fn fnv(bytes: &[u8]) -> u64 {
     h
 }
 
-fn f32s_as_bytes(s: &[f32]) -> Vec<u8> {
-    s.iter().flat_map(|v| v.to_le_bytes()).collect()
-}
-
 /// Test 11 project: concatenation + crossfade + slowed with automation.
 fn golden_project() -> Project {
     let mut p = Project::new(ProjectSettings {
@@ -265,29 +261,26 @@ fn all_sources() -> Vec<(MediaId, Box<dyn MediaSource>)> {
     ])
 }
 
-fn run_export_hashes() -> (u64, u64, u64, u64) {
+/// The export's two streams: the audio samples and the video frames (128×72 RGBA, in order).
+fn run_export_streams() -> (Vec<f32>, Vec<Vec<u8>>) {
     let p = golden_project();
-    let mut audio_hash = 0xcbf29ce484222325u64;
-    let mut audio_frames = 0u64;
+    let mut audio = Vec::new();
     let astats = render_raw_audio(&p, all_sources(), |chunk| {
-        let b = f32s_as_bytes(chunk);
-        audio_hash ^= fnv(&b);
-        audio_hash = audio_hash.wrapping_mul(0x100000001b3);
-        audio_frames += (chunk.len() / 2) as u64;
+        audio.extend_from_slice(chunk);
         Ok(())
     })
     .unwrap();
     let q = Quality { width: 128, height: 72 };
-    let mut video_hash = 0xcbf29ce484222325u64;
+    let mut video = Vec::new();
     let vstats = kt_gpu::testkit::render(&p, all_sources(), q, |rgba| {
-        video_hash ^= fnv(rgba);
-        video_hash = video_hash.wrapping_mul(0x100000001b3);
+        video.push(rgba.to_vec());
         Ok(())
     })
     .unwrap();
     assert_eq!(astats.underruns, 0);
     assert_eq!(vstats.missing_video_layers, 0);
-    (audio_hash, video_hash, astats.audio_frames, vstats.video_frames)
+    assert_eq!((astats.audio_frames, vstats.video_frames), ((audio.len() / 2) as u64, video.len() as u64));
+    (audio, video)
 }
 
 #[test]
@@ -296,108 +289,95 @@ fn t11_streams_are_deterministic_across_runs() {
         return;
     }
     kt_plugins_builtin::install();
-    let a = run_export_hashes();
-    let b = run_export_hashes();
-    assert_eq!(a, b, "export must be reproducible byte for byte");
-    // 2.5 seconds of the timeline (the end of the crossfade clip): 120000 audio frames,
-    // 75 video frames
-    assert_eq!(a.2, 120_000);
-    assert_eq!(a.3, 75);
+    let a = run_export_streams();
+    let b = run_export_streams();
+    // level 2 (determinism-relaxed D1): the same program on the same machine, the same bytes
+    let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert!(bits(&a.0) == bits(&b.0) && a.1 == b.1, "export must be reproducible byte for byte on one machine");
+    // 2.5 seconds of the timeline (the end of the crossfade clip): 120000 audio frames, 75 video frames
+    assert_eq!(a.0.len(), 120_000 * 2);
+    assert_eq!(a.1.len(), 75);
 }
 
 /// The platforms people get a build for (capability `distribution`).
 pub const DELIVERED: [(&str, &str); 2] = [("linux", "x86_64"), ("windows", "x86_64")];
 
-/// The committed references PER PLATFORM (windows-build, export spec): (os, arch, audio,
-/// video, where they were taken). libm differs between platforms and may move the last bit;
-/// a platform's row changes only by a deliberate decision, like the values themselves.
-const GOLDEN: &[(&str, &str, u64, u64, &str)] = &[
-    ("linux", "x86_64", GOLDEN_AUDIO, GOLDEN_VIDEO, "linux/x86_64 workshop, 2026-09-07 (R.37); audio re-based 2026-11-01 (ci-green-again)"),
-    (
-        "windows",
-        "x86_64",
-        // ONE audio reference since ci-green-again: the kernels no longer call the C runtime's
-        // transcendentals, and the value is the one windows-latest measured before (CI logs
-        // 108933450618, 2026-10-25) — there msvcrt was correctly rounded, glibc an ulp off
-        GOLDEN_AUDIO,
-        GOLDEN_VIDEO,
-        "audio = linux since ci-green-again (2026-11-01), first measured on windows-latest \
-         (CI logs 108933450618, 2026-10-25); video equal to linux, confirmed on windows-latest \
-         (CI logs 108938035781, 2026-10-25)",
-    ),
-];
+fn refs() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references")
+}
 
+/// The scene's worst audio kind is the Slowed+Reverb of clip 4 (its warp's resampler and the reverb): CLOSE.
+const EXPORT_AUDIO_TOL: kt_engine::testkit::AudioTol = kt_engine::testkit::AudioTol::CLOSE;
+
+/// t11 (determinism-relaxed D5): the export's streams held to ONE stored reference on every platform, the audio by its
+/// class, the video frame by frame within `FrameTol::BILINEAR`. The former per-platform hash table is gone: a platform's
+/// libm or a device's last bit moves nothing outside the class. The references were stored from the tree whose hashes
+/// were GOLDEN_AUDIO 0x0a9c8e22f9f1e8c2, GOLDEN_VIDEO 0x95b790352d74f586 (the history of those values: git log of this file).
 #[test]
 fn t11_streams_match_committed_golden() {
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
         return;
     }
     kt_plugins_builtin::install();
-    let (audio, video, _, _) = run_export_hashes();
-    let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
-    let Some(&(_, _, ga, gv, prov)) = GOLDEN.iter().find(|g| g.0 == os && g.1 == arch) else {
-        eprintln!("skipped: no committed reference for {os}/{arch}; measured audio 0x{audio:016x}, video 0x{video:016x}");
-        return;
-    };
-    // A deliberate change of the render algorithms = a deliberate update of the references
-    // (with listening!). Both streams in one assertion: a new platform's row is corrected
-    // from ONE run's log.
-    let video = if kt_gpu::testkit::hash_holds() { video } else { gv };
-    assert_eq!(
-        (audio, video),
-        (ga, gv),
-        "the streams diverged from the {os}/{arch} reference ({prov}): measured audio \
-         0x{audio:016x}, video 0x{video:016x}"
-    );
-}
-
-/// t859 (windows-build, export): every delivered platform has its row in the reference
-/// tables (export here, the title in title_golden.rs), each with where it was taken; a
-/// platform without one would be compared against nothing and pass silently.
-#[test]
-fn t859_every_delivered_platform_has_references() {
-    kt_plugins_builtin::install();
-    // whitespace-insensitive: rustfmt may lay the rows out over lines
-    let title: String = include_str!("title_golden.rs").chars().filter(|c| !c.is_whitespace()).collect();
-    for (os, arch) in DELIVERED {
-        let row = GOLDEN.iter().find(|g| g.0 == os && g.1 == arch);
-        assert!(row.is_some_and(|r| !r.4.is_empty()), "no export reference row for {os}/{arch}");
-        assert!(
-            title.contains(&format!("(\"{os}\",\"{arch}\",GOLDEN_TITLE_VIDEO")),
-            "no title reference row for {os}/{arch} in title_golden.rs"
-        );
+    let (audio, video) = run_export_streams();
+    let stored_audio =
+        kt_time::testing::bytes_f32(&kt_time::testing::reference(&refs(), "t11_audio", || kt_time::testing::f32_bytes(&audio)));
+    kt_engine::testkit::assert_audio_close(&audio, &stored_audio, EXPORT_AUDIO_TOL, "t11 export audio");
+    let stored_video = kt_time::testing::reference(&refs(), "t11_video", || video.concat());
+    let frame = 128 * 72 * 4;
+    assert_eq!(stored_video.len(), video.len() * frame, "the stored frames are not the export's count");
+    for (k, (got, want)) in video.iter().zip(stored_video.chunks_exact(frame)).enumerate() {
+        kt_gpu::assert_frames_close(want, got, 128, 72, kt_gpu::FrameTol::BILINEAR, &format!("t11 export frame {k}"));
     }
 }
 
-// REGENERATED 2026-09-07 (the second and last time): the automation axis was
-// moved from the SOURCE domain to the EVENT domain by the user's explicit decision
-// (item 1 of R.37, test 31) — the clip's sound with automation changed deliberately.
-// The former value was 0x469c89aa2adc3b14.
-//
-// The shift was computed by hand BEFORE the run and matched: clip 4 has a rate curve
-// 1.0 → 0.5 on the 0.3/0.7 fractions, so S(1) went from ≈0.7728 (the ODE solution over the
-// material) to exactly 0.75 (the time trapezoid: 0.3·1 + 0.4·0.75 + 0.3·0.5)
-// — about 2200 source frames, plus the mix curve was re-timed.
-//
-// The video reference did NOT change and must not: the project's video clips have `fx: vec![]`,
-// and the warp branch is enabled only with slowed in the chain.
-//
-// RE-BASED by ci-green-again (2026-11-01, invariant 11): the kernels call `kt_plugin_api::math`
-// (correctly rounded in f32) instead of the platform libm, and the audio moved from glibc's
-// 0x5a83eef245ab43f0 to 0x0a9c8e22f9f1e8c2 — EXACTLY the value windows-latest had measured with
-// msvcrt (the Windows row before). glibc was the side an ulp off; both platforms now give this.
-const GOLDEN_AUDIO: u64 = 0x0a9c_8e22_f9f1_e8c2;
-const GOLDEN_VIDEO: u64 = 0x95b790352d74f586;
-
+/// t859 (windows-build, export; determinism-relaxed D5): every delivered platform is held by the stored references of
+/// the export and of the title — one each, for every platform, so none is compared against nothing.
 #[test]
-#[ignore = "reference generator: cargo test -- --ignored t11_print"]
-fn t11_print_golden() {
+fn t859_every_delivered_platform_has_references() {
+    assert!(!DELIVERED.is_empty());
+    for name in ["t11_audio", "t11_video", "t485_title_video"] {
+        assert!(refs().join(format!("{name}.bin")).is_file(), "no stored reference {name}: every platform needs it");
+        assert!(kt_time::testing::provenance(&refs(), name).is_some(), "the stored reference {name} has no provenance row");
+    }
+    // every stored file of the crates that keep references has its row (the machine and the day)
+    for dir in ["", "../kt-media", "../kt-fx"] {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(dir).join("references");
+        for e in std::fs::read_dir(&dir).unwrap() {
+            let path = e.unwrap().path();
+            if path.extension().is_some_and(|x| x == "bin") {
+                let name = path.file_stem().unwrap().to_string_lossy();
+                assert!(kt_time::testing::provenance(&dir, &name).is_some(), "{} has no provenance row", path.display());
+            }
+        }
+    }
+}
+
+/// t4182 (determinism-relaxed D5): the reference tool regenerates what it replaces when nothing changed. The export's
+/// streams are stored through the tool into a folder of their own, rendered again and stored again: the files are the
+/// same bytes, the provenance keeps one row per name, and reading gives back what was stored.
+#[test]
+fn t4182_a_regenerated_reference_equals_the_stored_one() {
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
         return;
     }
     kt_plugins_builtin::install();
-    let (a, v, af, vf) = run_export_hashes();
-    println!("GOLDEN_AUDIO = 0x{a:016x}; GOLDEN_VIDEO = 0x{v:016x}; frames a={af} v={vf}");
+    let dir = tempfile::tempdir().unwrap();
+    let store = |dir: &std::path::Path| {
+        let (audio, video) = run_export_streams();
+        kt_time::testing::store(dir, "t11_audio", &kt_time::testing::f32_bytes(&audio));
+        kt_time::testing::store(dir, "t11_video", &video.concat());
+    };
+    store(dir.path());
+    let first = ["t11_audio", "t11_video"].map(|n| std::fs::read(dir.path().join(format!("{n}.bin"))).unwrap());
+    store(dir.path());
+    for (n, was) in ["t11_audio", "t11_video"].iter().zip(&first) {
+        let now = std::fs::read(dir.path().join(format!("{n}.bin"))).unwrap();
+        assert!(&now == was, "{n}: regenerating with nothing changed gave other bytes");
+        assert_eq!(kt_time::testing::reference(dir.path(), n, || now.clone()), now, "{n}: the read is the stored file");
+    }
+    let rows = std::fs::read_to_string(dir.path().join("PROVENANCE")).unwrap();
+    assert_eq!(rows.lines().count(), 2, "one provenance row per name: {rows}");
 }
 
 #[test]

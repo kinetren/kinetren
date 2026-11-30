@@ -329,7 +329,8 @@ is no picture, and an export refuses.
 - **The picture is held by stored frames** (compute-kernels-render, D5): `references/` keeps the last
   output of the deleted CPU composite, one file per test, read through `reference.rs` with the same
   `FrameTol`. The tests of other crates compose through `testkit.rs`: one engine per test process.
-  Byte hashes of video (t11, t485, t946) hold on a software adapter only (`hash_holds`).
+  No video hash is a reference (determinism-relaxed D5): t11, t485 and t946 keep their frames in their crate's
+  `references/` too, compared within the kernel's `FrameTol` on every device.
 - `tests/parity.rs` — t181 (each effect and the chains, tolerances by the kind
   of arithmetic), t182 (the composite byte-for-byte), t183 (determinism on the
   device + a "dirty" pool of textures).

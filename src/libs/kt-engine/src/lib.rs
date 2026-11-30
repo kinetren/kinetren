@@ -35,6 +35,7 @@ pub mod video_plan;
 
 pub mod worker;
 pub mod surface;
+pub mod testkit;
 pub mod yuv;
 
 pub use audio::{AudioRenderer, RenderStats, db_to_linear, event_gain_linear};
