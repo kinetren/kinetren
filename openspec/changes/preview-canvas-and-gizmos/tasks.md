@@ -21,7 +21,7 @@
 
 ## 3. Close
 
-- [ ] 3.1 i18n ×5; live scenario `viewer_zoom` (a step and a screenshot: Geometry zoom 3, Ctrl+wheel to 33 %, a corner, the rotation, the pan, Shift+0, a corner pin); `docs/guide/shortcuts.md`
-- [ ] 3.2 the load check: paused on the heavy showcase at 33 % with the mouse moving, an effects window with a Twirl selected
-- [ ] 3.3 What's new; F-UI-011 verdict; registry B9, A26
+- [x] 3.1 i18n ×5; live scenario `viewer_zoom` (a step and a screenshot: Geometry zoom 3, Ctrl+wheel to 33 %, a corner, the rotation, the pan, Shift+0, a corner pin); `docs/guide/shortcuts.md`
+- [x] 3.2 the load check: paused on the heavy showcase at 33 % with the mouse moving, an effects window with a Twirl selected
+- [x] 3.3 What's new; F-UI-011 verdict; registry B9, A26
 - [ ] 3.4 `src/scripts/finish.sh` (orchestrator), version in the report

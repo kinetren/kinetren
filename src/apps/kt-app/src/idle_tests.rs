@@ -1017,5 +1017,11 @@ fn t3599_a_look_at_the_preview_composes_nothing() {
         h.step();
     }
     assert!(next_repaint(&h) > Duration::from_secs(3600), "after the look a frame is asked in {:?}", next_repaint(&h));
+    // the pointer resting over the zoomed preview, its corner button shown: nothing is asked either
+    h.hover_at(at);
+    for _ in 0..4 {
+        h.step();
+    }
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "the pointer resting over the zoomed preview asks a frame in {:?}", next_repaint(&h));
     assert_eq!(seen(&h), before, "nothing was composed after the look");
 }
