@@ -4,7 +4,8 @@
 A plugin package (a manifest, a WebAssembly module, WGSL files) SHALL be checked by the same manifest check as a
 built-in plugin and registered in the same registry by family; its audio, generator and transition kernels SHALL run
 in the module, its video passes SHALL run as WGSL on the one GPU path, and a project SHALL use its kinds by id exactly
-as built-in kinds; the same inputs SHALL give the same bytes on every machine.
+as built-in kinds; the same inputs SHALL give the same bytes run to run on one machine and build, and results within tolerance across
+machines (determinism-relaxed).
 Why: the owner, v26.10 P5 — "rust+wasm свой плагин собрать … собирать и запускать(в тот же wasm)"; invariants 7, 11.
 
 #### Scenario: The template plugin plays and renders like a built-in
@@ -13,7 +14,7 @@ Why: the owner, v26.10 P5 — "rust+wasm свой плагин собрать �
 - **TEST** t3957 (`src/libs/kt-plugin-wasm/tests/host.rs`)
 
 ### Requirement: A wasm plugin is sandboxed by its imports, and a fault switches only it off
-A module SHALL import only the host's log, the frozen math and bounded memory; a module importing anything else SHALL
+A module SHALL import only the host's log, the program's math door and bounded memory; a module importing anything else SHALL
 be refused at registration naming the import; a trap or an exhausted fuel budget SHALL return a neutral result, switch
 that kind off for the session with one notice naming the plugin, and leave the rest of the project playing; an export with a kind switched off SHALL not start, and a fault during one SHALL end it, both named.
 Why: F-EXT-003 — "a panic can be caught, a segfault cannot"; a plugin never ends the program.
