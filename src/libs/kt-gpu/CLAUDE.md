@@ -505,5 +505,7 @@ is no picture, and an export refuses.
 - **Below wgpu go `surface.rs` and `holds.rs` only** (export-into-surface): the import of an encoder's
   dma-buf is wgpu-hal's (`texture_from_dmabuf_fd`, after `renders` asked the device for exactly that image),
   the two barriers around a frame drawn into it are raw Vulkan in encoders that record nothing else, and the
-  three buffers are ONE `queue.submit`. A wgpu upgrade recompiles it; t4135 (opt-in `KT_EXPECT_DMABUF=1`) is
+  three buffers are ONE `queue.submit`. With the picture checks on (`submit_surface_measured`, picture-check D6) the composite is also
+  resampled to `picture::reduced_size` and copied into a slot of `checks` (one per surface in flight, made at first use);
+  `collect` brings that reduction and nothing else of the frame. A wgpu upgrade recompiles it; t4135 (opt-in `KT_EXPECT_DMABUF=1`) is
   its one test on real memory, `KT_SURFACE_COPY=1` the test's stand-in (a copy into the exported memory).

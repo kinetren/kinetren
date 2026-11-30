@@ -199,7 +199,7 @@ pub fn clock_text(d: std::time::Duration) -> String {
 }
 
 /// A time on the timeline in the log.
-fn tick_text(t: kt_time::Tick) -> String {
+pub(crate) fn tick_text(t: kt_time::Tick) -> String {
     clock_text(std::time::Duration::from_secs_f64(t.0.max(0) as f64 / 90_000.0))
 }
 
@@ -912,6 +912,8 @@ impl KtApp {
                 let (w, h) = self.render_setup.resolution.unwrap_or(proj_res);
                 kt_gpu::memory::tight(kt_gpu::memory::available(), w, h)
             },
+            // the picture checks the person left on (picture-check D6)
+            picture: self.picture_checks(),
             ..self.render_setup.options()
         };
         // the next opening starts from these settings (rule 23); a store that cannot be written
@@ -1002,6 +1004,7 @@ impl KtApp {
         let cost = self.render_cost();
         let out_res = opts.resolution.unwrap_or(proj_res);
         let file_fps = opts.fps.unwrap_or(proj_fps);
+        self.render_found = None;
         self.render_job = Some(RenderJob::new(
             job,
             out_path,
@@ -1051,6 +1054,8 @@ impl KtApp {
                 flow.card(|ui| self.render_audio_group(ui));
                 let cost = self.render_cost();
                 flow.card(|ui| self.render_file_group(ui, region, full_len, &cost));
+                // a switch per check, the edit's findings now (picture-check D6)
+                flow.card(|ui| self.compliance_group(ui));
                 flow.end(ui);
                 if !self.render_setup.missing.is_empty() {
                     ui.add_space(4.0);
@@ -1604,6 +1609,17 @@ impl KtApp {
 
     pub fn draw_render_dialog(&mut self, ctx: &egui::Context) {
         self.draw_render_setup(ctx);
+        // the result's findings as rows, made once when it arrives (picture-check D3): the window draws them every frame
+        if self.render_found.is_none()
+            && let Some(job) = &self.render_job
+            && let Some(Ok(stats)) = &job.result
+        {
+            let rows: std::sync::Arc<[crate::compliance::Row]> = self.export_rows(stats, job.from, job.fps).into();
+            self.render_found = Some((self.model.revision(), rows));
+        }
+        let pic_any = self.picture_checks().any();
+        // the same rows, no copy; edited since, the list says its times are of that render
+        let found_rows = self.render_found.as_ref().map(|(rev, rows)| (*rev != self.model.revision(), rows.clone()));
         let Some(job) = &mut self.render_job else { return };
         let job_container = job.opts.format.container.label();
         if job.poll() {
@@ -1651,7 +1667,8 @@ impl KtApp {
             None if matches!(job.result, Some(Err(_))) => tr(k::render::NO_ENCODER).to_string(),
             None => tr(k::render::CHOOSING).to_string(),
         };
-        let mut seek = None;
+        let mut found: Option<std::sync::Arc<[crate::compliance::Row]>> = None;
+        let mut found_act = None;
         let out_rows: Vec<(&str, String)> = vec![
             (tr(k::render::ROW_RESOLUTION), format!("{}×{}", job.out_res.0, job.out_res.1)),
             (tr(k::render::ROW_FPS), crate::tf!(k::render::FPS_VALUE, job.fps)),
@@ -1794,7 +1811,23 @@ impl KtApp {
                             // нормой у каждого параметра")
                             if let Some(l) = stats.loudness {
                                 loudness_table(ui, &l, &job.loudness, stats.program.as_ref());
-                                seek = seek.or(sound_findings(ui, &stats.spans, job.from));
+                            }
+                            // the picture's and the sound's findings in one list (picture-check D3); a picture the
+                            // encoder took from the card is said to be unmeasured, never clean
+                            if !stats.picture.measured && pic_any {
+                                ui.weak(tr(k::compliance::UNMEASURED));
+                            }
+                            if let Some((edited, rows)) = &found_rows {
+                                if *edited {
+                                    ui.weak(tr(k::compliance::OF_THAT_RENDER));
+                                }
+                                found_act = crate::compliance::findings_list(
+                                    ui,
+                                    rows,
+                                    crate::compliance::ListAt::RenderFound,
+                                    &[crate::compliance::Group::Picture, crate::compliance::Group::Sound],
+                                );
+                                found = found_act.is_some().then(|| rows.clone());
                             }
                             let (frames, sound) = stats.short();
                             if let Some((n, of)) = frames {
@@ -1904,9 +1937,9 @@ impl KtApp {
         if let Some(h) = hover {
             self.hover_hint = Some(h);
         }
-        // a finding's row moves the playhead to its place
-        if let Some(t) = seek {
-            self.player.seek(t);
+        // a finding's row moves the playhead to its place, "Mark" puts its check's findings on the ruler
+        if let Some(rows) = found {
+            self.findings_act(&rows, found_act);
         }
         let Some(job) = &mut self.render_job else { return };
         match act {
@@ -2093,34 +2126,6 @@ pub(crate) fn finding_text(s: &kt_fx::audio::findings::SoundSpan) -> String {
         F::Louder(0) => crate::tf!(k::render::FOUND_LOUDER_L, format!("{:.0}", s.value)),
         F::Louder(_) => crate::tf!(k::render::FOUND_LOUDER_R, format!("{:.0}", s.value)),
     }
-}
-
-/// Findings shown; more are counted.
-const FOUND_SHOWN: usize = 12;
-
-/// The findings at their times, under the table: a click moves the playhead there.
-pub(crate) fn sound_findings(
-    ui: &mut egui::Ui,
-    spans: &[kt_fx::audio::findings::SoundSpan],
-    from: kt_time::Tick,
-) -> Option<kt_time::Tick> {
-    let mut seek = None;
-    for (i, s) in spans.iter().take(FOUND_SHOWN).enumerate() {
-        let at = from + kt_time::Tick::from_audio_frames(s.from as i64);
-        let to = from + kt_time::Tick::from_audio_frames(s.to as i64);
-        let text = format!("{}–{}  {}", tick_text(at), tick_text(to), finding_text(s));
-        let r = ui.link(egui::RichText::new(text).color(egui::Color32::from_rgb(255, 190, 120)));
-        if i == 0 {
-            crate::widgets::field_probe::note("render.found", r.rect);
-        }
-        if r.clicked() {
-            seek = Some(at);
-        }
-    }
-    if spans.len() > FOUND_SHOWN {
-        ui.weak(crate::tf!(k::render::FOUND_MORE, spans.len() - FOUND_SHOWN));
-    }
-    seek
 }
 
 #[cfg(test)]

@@ -22,6 +22,7 @@ pub mod render_ahead;
 pub mod moment_key;
 pub mod render_cache;
 pub mod compose_queue;
+pub mod picture;
 pub mod player;
 pub mod prefetch;
 pub mod prewarm;
