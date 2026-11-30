@@ -89,6 +89,7 @@ fn t4400_a_check_replaces_its_own_markers_only() {
 
     // what a run may not do
     assert!(m.apply(Command::ReplaceMarkersOfKind { kind: MarkerKind::Mine, markers: vec![] }).is_err(), "a run removed Mine markers");
+    assert!(m.apply(Command::ReplaceMarkersOfKind { kind: MarkerKind::Chapter, markers: vec![] }).is_err(), "a run removed the chapters");
     assert!(
         m.apply(Command::ReplaceMarkersOfKind { kind: black.clone(), markers: vec![Marker::at(Tick(5))] }).is_err(),
         "a run made a Mine marker"

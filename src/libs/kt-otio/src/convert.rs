@@ -244,9 +244,15 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 .map(|(_, e)| e.clone())
                 .unwrap_or_default();
             // the kind (marker-kinds D5) in metadata["kt"]: a foreign editor sees a plain marker, a Chapter among them
+            // merged into a "kt" object the passthrough kept, never over it
             let mut metadata = ex.metadata;
             if !m.kind.is_mine() {
-                metadata.insert("kt".into(), serde_json::json!({ "kind": m.kind }));
+                let kt = metadata.entry("kt").or_insert_with(|| serde_json::json!({}));
+                if let Some(o) = kt.as_object_mut() {
+                    o.insert("kind".into(), serde_json::to_value(&m.kind).unwrap_or_default());
+                } else {
+                    *kt = serde_json::json!({ "kind": m.kind });
+                }
             }
             MarkerNode::Marker(Marker {
                 name: m.name.clone(),
@@ -1601,12 +1607,17 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
             MarkerNode::Marker(mk) => {
                 // the comment is the marker's NOTE (marker-notes): the model holds it, the extras
                 // keep only what the model does not know; our kind (marker-kinds) is the model's too
+                // only our key leaves the "kt" object; anything else in it stays in the passthrough
                 let mut metadata = mk.metadata.clone();
                 let kind = metadata
-                    .remove("kt")
-                    .and_then(|k| k.get("kind").cloned())
+                    .get_mut("kt")
+                    .and_then(|k| k.as_object_mut())
+                    .and_then(|o| o.remove("kind"))
                     .and_then(|k| serde_json::from_value::<kt_model::MarkerKind>(k).ok())
                     .unwrap_or_default();
+                if metadata.get("kt").is_some_and(|k| k.as_object().is_some_and(|o| o.is_empty())) {
+                    metadata.remove("kt");
+                }
                 if !metadata.is_empty() || !mk.extra.is_empty() {
                     retained.stack_marker_extras.push((
                         p.markers.len(),
