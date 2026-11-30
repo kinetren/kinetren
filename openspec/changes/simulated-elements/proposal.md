@@ -60,7 +60,8 @@ Slowed&Reverb, an instance's speed), not the playhead — the B7 lesson.
   - a tracker's motion;
   - other sets' elements, for collision and attraction (an ordered graph, cycles refused).
 - **A function of the edit.** The state at any moment is integrated from the owner's start with a fixed absolute step
-  in the owner's outer time, per instance path. It uses the frozen math, so the bytes are the same on every machine.
+  in the owner's outer time, per instance path. Its structure (which elements, which steps, in what order) is exact everywhere; its poses are repeatable on one machine
+  and build, and across machines within the simulation's tolerance (determinism-relaxed, the owner's rule of 2026-11-30).
   Checkpoints are kept in memory only: they never change a byte and are never written to disk (the owner's D1/D2:
   nothing intermediate is stored).
 - **In the plan, as numbers.** Simulation runs while the frame plan is built (CPU, before the GPU), and the plan
@@ -91,7 +92,7 @@ Slowed&Reverb, an instance's speed), not the playhead — the B7 lesson.
 
 - New crate `kt-sim` (depends on kt-time and kt-plugin-api only): `ElementSet`, `Pose`, the integrator, checkpoints,
   the dependency order.
-- kt-plugin-api: the `sim` family (`SimKernel`), its registry; the frozen math.
+- kt-plugin-api: the `sim` family (`SimKernel`), its registry; the math door (`kt_plugin_api::math`, forwards to `std` after determinism-relaxed).
 - New plugin crate `plugins/sim-basic`: spring, pendulum, rope, fall-and-collide, particles.
 - kt-model:
   - `ElementSource` addresses (title clusters/words/lines, mask vertices, tracker points, composition layers, 3D

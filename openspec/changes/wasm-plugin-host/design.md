@@ -34,7 +34,7 @@ alpha = "preserves" | "produces"         # as AlphaRel
 
 ## D2. The module's imports (all it can call)
 
-`kt.log(level, ptr, len)` (the journal, at most 20 lines a second a package), `kt.math_{sin,cos,tan,exp,pow,log10,atan2}{,f}` (the frozen math: a plugin's sine is the program's). Nothing else: no clock, no random (a seed is a row), no files, no network, no threads, no WASI. A module importing anything else is refused at registration naming the import.
+`kt.log(level, ptr, len)` (the journal, at most 20 lines a second a package), `kt.math_{sin,cos,tan,exp,pow,log10,atan2}{,f}` (the math door: a plugin's sine is the program's, a forward to `std` after determinism-relaxed). Nothing else: no clock, no random (a seed is a row), no files, no network, no threads, no WASI. A module importing anything else is refused at registration naming the import.
 
 **wasmtime 48, `default-features = false`, features `runtime`, `cranelift`, `std`, `parallel-compilation`**: no WASI, no cache, no async, no component model. Configuration, each for a reason:
 - `signals_based_traps(false)`: traps are explicit checks; kt-crash's handlers stay the only ones;

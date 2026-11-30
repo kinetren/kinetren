@@ -29,8 +29,8 @@ Stage 1 moved every picked effect, transition and generator into plugin crates a
   no network; a trap (a panic, an out-of-bounds read) is caught, the plugin's kind is switched off with a notice
   naming it, and the project keeps playing with that slot bypassed; a block that runs past its budget is stopped the
   same way (fuel, counted in instructions, not in time). A new package first meets a throwaway process of our own (a trial), so a
-  shader that never ends cannot take the window's device. Determinism: the module is pure and its floats are wasm's (IEEE, no fast-math), so the same bytes
-  on every machine.
+  shader that never ends cannot take the window's device. Determinism (determinism-relaxed): the module is pure and its floats are wasm's (IEEE, no fast-math), so it repeats
+  byte for byte on one machine and build, and across machines it is held to the tolerance like any kernel.
 - **A plugin SDK for Rust**: a crate `kt-plugin-sdk` (the passport macros and kernel traits re-exported for
   `wasm32-unknown-unknown`) and a template, so "write in Rust, build, run" is `cargo build --target wasm32` and a
   drop into the library. An installed plugin works from the next start.
