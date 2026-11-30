@@ -1,10 +1,11 @@
 //! Test 1019 (plugin-api-stage1, stage 5; capability `plugins`): the transition kinds keep their
 //! pixels when they move into plugins.
 //!
-//! Every kind's digest — its packed numbers (`TransMix::of`) and the volumetric panels
-//! (`trans_ext`) at five phases, at the defaults and with every number row at 70 % of its range —
-//! is frozen here. The pixels are t224's (the stored CPU frames per mode) and t459's (the closed
-//! form on ramps).
+//! Every kind's numbers — its packed numbers (`TransMix::of`) and the volumetric panels (`trans_ext`) at five phases, at
+//! the defaults and with every number row at 70 % of its range — are held to their stored values
+//! (`references/t1019_<tag>.bin`) within a relative 1e-5, far under a pixel (determinism-relaxed D5: a platform's `sin`
+//! or `atan2` may move a last bit). The pixels are t224's (the stored frames per mode) and t459's (the closed form on
+//! ramps).
 
 use kt_engine::transitions::{TransMix, trans_ext};
 use kt_model::TransitionKind;
@@ -19,76 +20,41 @@ fn tuned(kind: &TransitionKind) -> TransitionKind {
     k
 }
 
-fn digest(kind: &TransitionKind) -> u64 {
-    let mut text = String::new();
-    for (case, kk) in [("default", kind.clone()), ("tuned", tuned(kind))] {
+/// The kind's numbers, in a fixed order: the packed numbers and the five phases' panels, default then tuned.
+fn numbers(kind: &TransitionKind) -> Vec<f32> {
+    let mut out = Vec::new();
+    for kk in [kind.clone(), tuned(kind)] {
         let m = TransMix::of(&kk);
-        // the mode number is a function of the registry (D12), not of the pixels: it moves with a kind
-        text.push_str(&format!("{case} p={:?}\n", m.p.map(f32::to_bits)));
+        out.extend_from_slice(&m.p);
         for k in [0u32, 1024, 2048, 3072, 4096] {
-            let ext = trans_ext(&m, k);
-            text.push_str(&format!("  ext({k})={:?}\n", ext.map(f32::to_bits)));
+            out.extend_from_slice(&trans_ext(&m, k));
         }
     }
-    xxhash_rust::xxh3::xxh3_64(text.as_bytes())
+    out
 }
 
-/// (tag, digest) — printed with `KT_PRINT_GOLDEN=1`; reprinted without the pixels when the CPU
-/// composite went (compute-kernels-render).
-#[rustfmt::skip]
-const GOLDEN: &[(&str, u64)] = &[
-    ("crossfade", 0xc2d4bf8577cc473c),
-    ("wipe", 0x5174933fec4f07d4),
-    ("iris", 0xb8c419533649a3de),
-    ("clock", 0xb8c419533649a3de),
-    ("barn", 0xc21834c25a1ed4ba),
-    ("luma", 0xc21834c25a1ed4ba),
-    ("push", 0x21d846b7896ffdac),
-    ("slide", 0x21d846b7896ffdac),
-    ("zoom", 0x6fed622adaaf5139),
-    ("spin", 0xb5cf4ff94243b84d),
-    ("whip", 0xdf7b883e25d8dfc5),
-    ("blur_dissolve", 0x03e40dae38b8e7b6),
-    ("pixelate", 0x6068f0f5fe1cc1c5),
-    ("glitch", 0x6da3190202c3f57e),
-    ("flash", 0xd545111520031057),
-    ("dip", 0x3a435d5aa6f5c0fd),
-    ("blinds", 0x799cceb756f67eb2),
-    ("checker", 0x2cbc7d9f31d14e29),
-    ("blocks", 0x305ed0e2d9c1b329),
-    ("spiral", 0x34a435e14fd9f43d),
-    ("split", 0xc2d4bf8577cc473c),
-    ("squeeze", 0x21d846b7896ffdac),
-    ("stretch", 0xc2d4bf8577cc473c),
-    ("swap", 0x5f4111d50d80cd4d),
-    ("shake", 0x8a231e2a480c9367),
-    ("film_burn", 0x2bc6f9bb20f574ab),
-    ("light_leaks", 0x1019f99e0a78952e),
-    ("zoom_blur", 0xf026587c68ab036a),
-    ("flip", 0xa00ba0bbea2a73da),
-    ("cube", 0x8c2b70f87ab2503d),
-    ("door", 0xd17df8510cd788fb),
-    ("page_peel", 0x14ce1e54694ad8bd),
-    ("page_roll", 0x14ce1e54694ad8bd),
-];
+fn refs() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references")
+}
 
 #[test]
 fn t1019_a_moved_transition_kind_keeps_its_pixels() {
     kt_plugins_builtin::install();
-    let kinds = TransitionKind::all();
-    if std::env::var("KT_PRINT_GOLDEN").is_ok() {
-        for k in kinds {
-            println!("    (\"{}\", 0x{:016x}),", k.tag(), digest(k));
-        }
-        return;
-    }
     let mut problems = Vec::new();
-    for k in kinds {
-        match GOLDEN.iter().find(|(t, _)| *t == k.tag()) {
-            None => problems.push(format!("{}: no golden row (completeness lock)", k.tag())),
-            Some((_, want)) if digest(k) != *want => problems.push(format!("{}: the numbers moved", k.tag())),
-            _ => {}
+    for k in TransitionKind::all() {
+        let got = numbers(k);
+        let name = format!("t1019_{}", k.tag());
+        let want = kt_time::testing::bytes_f32(&kt_time::testing::reference(&refs(), &name, || kt_time::testing::f32_bytes(&got)));
+        if want.len() != got.len() {
+            problems.push(format!("{}: {} numbers, the reference {}", k.tag(), got.len(), want.len()));
+            continue;
+        }
+        for (i, (g, w)) in got.iter().zip(&want).enumerate() {
+            if !((g - w).abs() <= 1e-5 * w.abs().max(1.0)) {
+                problems.push(format!("{} number {i}: {g} against {w}", k.tag()));
+                break;
+            }
         }
     }
-    assert!(problems.is_empty(), "{problems:#?}");
+    assert!(problems.is_empty(), "a transition kind's numbers moved: {problems:#?}");
 }
