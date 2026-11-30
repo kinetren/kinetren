@@ -843,8 +843,8 @@ impl AudioRenderer {
                     // (lane) is computed by its rank among the audio tracks — in the same way
                     // as the rest of the mix computes it.
                     // the key is the slot's SOUND source (second-source-input): a track by id, a place
-                    // counted from this track's row, or one audio event (its own effects, not its track's
-                    // chain); an instance's sound keys nothing yet
+                    // counted from this track's row, one audio event or a composition instance (as made: its own
+                    // effects, not its track's chain)
                     let audio: Vec<kt_model::TrackId> =
                         tracks.iter().filter(|t| t.kind == kt_model::LaneKind::Audio).map(|t| t.id).collect();
                     let keys: Vec<(usize, kt_model::TrackId, u32, Option<kt_model::ClipId>)> =
@@ -857,13 +857,14 @@ impl AudioRenderer {
                                     SourceOf::Place(Place::Above(n)) => ((lane as usize).checked_sub(n as usize)?, None),
                                     SourceOf::Place(Place::Below(n)) => (lane as usize + n as usize, None),
                                     SourceOf::Place(Place::Number(n)) => (n as usize, None),
-                                    SourceOf::Event(id) => {
+                                    // an event, or a composition instance: its sub-mix is the instance's sound, summed
+                                    // as any event of its row is
+                                    SourceOf::Event(id) | SourceOf::Instance(id) => {
                                         let e = effective.iter().find(|c| {
                                             kt_model::same_clip(c.id, id) && c.kind == kt_model::ClipKind::Audio
                                         })?;
                                         (e.lane as usize, Some(id))
                                     }
-                                    SourceOf::Instance(_) => return None,
                                 };
                                 let k = *audio.get(at)?;
                                 // a track keyed by itself would read its own output; an event of its own

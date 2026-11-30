@@ -156,3 +156,7 @@ versions before this change: `own` → no source; `track_above` → `Place::Abov
   generator form's interim combo of 2.1 is gone. `genp.track` left the catalogs.
 - **Not yet** (3.2): a bin card or an expanded band as a pick target, a double click on the box selecting the
   source, a track's device sound half.
+- **2026-12-01, an instance as a key**: a composition instance is an event of its row whose sound is its sub-mix,
+  so the key branch sums it as an event key (`sum_lane_of` by id); t4397's instance case. An instance's PICTURE for
+  the stream (it decodes file frames, a sub-composite is not one) and its sound for the generators' feed (a file's
+  series) stay out.

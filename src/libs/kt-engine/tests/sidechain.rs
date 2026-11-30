@@ -535,3 +535,36 @@ fn t4397_a_key_from_one_event_hears_that_event_only() {
         assert!((rms(&a, k) - rms(&b, k)).abs() < rms(&b, k) * 0.05, "burst {k}: a deleted key still ducks");
     }
 }
+
+/// Test t4397 (the sound half: a key from a composition INSTANCE): the speech moved into a composition, its
+/// instance on audio track 2; the music's compressor keyed on the instance ducks under the composition's lines and
+/// returns between them, as with the speech on the track itself.
+#[test]
+fn t4397_a_key_from_an_instance_hears_the_composition() {
+    install();
+    let (mut p, music, _) = scene(false);
+    // the two lines go into a composition; its instance stands on the speech's row for the whole run
+    let lines: Vec<ClipEvent> = p.clips.iter().filter(|c| c.lane == 1).cloned().collect();
+    p.clips.retain(|c| c.lane != 1);
+    let mut s = Sequence::new(MediaId(100), "Speech");
+    for mut c in lines {
+        c.lane = 0;
+        s.clips.push(c);
+    }
+    s.ensure_tracks(A, 1);
+    p.sequences.push(s);
+    let mut inst = clip(9, 1, 0, 12 * D, 100);
+    inst.source_in = Tick(0);
+    p.clips.push(inst);
+    p.validate().unwrap();
+    let plain = stream(&p, &mut sources(), 12);
+    keyed_by(p.track_mut(music).unwrap(), vec![ducker()], Some(sources::SourceOf::Instance(ClipId(9))));
+    p.validate().unwrap();
+    let out = stream(&p, &mut sources(), 12);
+    for b in [1usize, 2, 7, 8] {
+        assert!(rms(&out, b) < rms(&plain, b) * 0.9, "burst {b}: no dip under the composition's line ({} against {})", rms(&out, b), rms(&plain, b));
+    }
+    for b in [5usize, 6] {
+        assert!((rms(&out, b) - rms(&plain, b)).abs() < rms(&plain, b) * 0.05, "burst {b}: the music did not return between the lines");
+    }
+}
