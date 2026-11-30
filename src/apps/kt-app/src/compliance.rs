@@ -286,12 +286,6 @@ impl KtApp {
                         }
                     }
                 });
-                // said BEFORE the render (told-before-render, the owner's 07.11): a picture check reads every frame
-                // on the computer, so an encoder on the graphics card takes the slower way
-                if g == Group::Picture && CHECKS.iter().any(|c| c.group == Group::Picture && self.check_on(c.id)) {
-                    let r = ui.weak(tr(k::compliance::PICTURE_ON_HOST));
-                    crate::widgets::field_probe::note("render.picture_on_host", r.rect);
-                }
             }
             ui.add_space(4.0);
             act = findings_list(ui, &rows, ListAt::RenderEdit, &[Group::Edit]);

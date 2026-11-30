@@ -23,3 +23,4 @@
 
 - [x] R.1 the Compliance section, one switch per check, off means not computed (D6); t4405, t4406
 - [x] R.2 "Mark" as `MarkerKind::Check` markers replaced per check (after `marker-kinds`)
+- [x] R.3 a device export keeps its surfaces with the checks on: the card reduces the frame for them (D2, D6); t3753

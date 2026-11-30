@@ -516,7 +516,7 @@ fn render_raw_video_planes(
                 }
                 let plan = video.frame_plan(&cache, t, quality);
                 complete = match (&drawn, &layout) {
-                    (Some((_, target)), Some(l)) => crate::surface::draw_again(&**gpu, &plan, l, target),
+                    (Some((_, target)), Some(l)) => crate::surface::draw_again(&**gpu, &plan, l, target, &mut frame_buf),
                     _ => once(&plan, &mut frame_buf),
                 }
                 .map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
@@ -996,9 +996,6 @@ pub fn export_mp4_with_backends(
         }
     };
     let (surfaces, no_way) = match way {
-        // a picture check reads every frame on the host (picture-check D6): the frames go by upload, and the
-        // render window says so before the render
-        Ok(_) if opts.picture.any() => (None, Some("the picture checks read the frames on the host".to_string())),
         Ok(way) => (Some(crate::surface::Run::new(way)), None),
         Err(why) => (None, Some(why).filter(|w| !w.is_empty())),
     };

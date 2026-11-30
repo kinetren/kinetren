@@ -1064,13 +1064,16 @@ struct BySurface {
 struct SurfaceRun {
     serial: bool,
     off: bool,
+    picture: kt_engine::picture::PictureChecks,
+    /// The event ends at one second and the second after it is black: a picture check has a finding.
+    black_end: bool,
     seam: kt_media::muxer::hw_seam::Seam,
     backends: kt_engine::export::ExportBackends,
 }
 
 impl Default for SurfaceRun {
     fn default() -> SurfaceRun {
-        SurfaceRun { serial: false, off: false, seam: Default::default(), backends: kt_gpu::testkit::backends() }
+        SurfaceRun { serial: false, off: false, picture: Default::default(), black_end: false, seam: Default::default(), backends: kt_gpu::testkit::backends() }
     }
 }
 
@@ -1093,6 +1096,7 @@ impl SurfaceRun {
             force_encoder: Some("h264_vaapi".into()),
             serial: self.serial,
             profile: Some(profile.clone()),
+            picture: self.picture,
             ..Default::default()
         };
         kt_media::muxer::hw_seam::set(self.seam);
@@ -1104,8 +1108,16 @@ impl SurfaceRun {
             }
         }
         let cancel = Arc::new(AtomicBool::new(false));
+        let mut project = two_seconds();
+        if self.black_end {
+            for c in project.clips.edit_all() {
+                c.duration = Tick(90_000);
+            }
+            project.timeline_end = Some(Tick(2 * 90_000));
+            project.validate().unwrap();
+        }
         let stats = kt_engine::export_mp4_with_backends(
-            &two_seconds(),
+            &project,
             sources(),
             video,
             &out,
@@ -1174,6 +1186,35 @@ fn t4127_the_file_is_the_upload_paths_file() {
         files.push(r.packets);
     }
     assert!(files.iter().all(|f| *f == files[0]), "the files differ");
+    assert_eq!(kt_gpu::testkit::surfaces_alive(), 0, "an imported surface is left");
+}
+
+/// Test t3753 (picture-check D6): with every picture check ticked, a device export still draws every frame into
+/// the encoder's surfaces, nothing leaves the card but the reduction, and the report is measured: the same
+/// findings as the export by upload. With every check off no reduction is made and the report says nothing.
+#[test]
+fn t3753_the_picture_checks_keep_the_surfaces() {
+    if in_fake_driver("t3753_the_picture_checks_keep_the_surfaces", "").is_some() || !surface_child() {
+        return;
+    }
+    use std::sync::atomic::Ordering::Relaxed;
+    let on = kt_engine::picture::PictureChecks::default();
+    assert!(on.any(), "the checks are on by default");
+    let by_upload = SurfaceRun { off: true, black_end: true, ..Default::default() }.export(sources());
+    assert!(by_upload.stats.picture.measured, "the upload path measures");
+    assert!(by_upload.stats.picture.spans.iter().any(|s| s.what == kt_engine::picture::PictureFinding::Black), "{:?}", by_upload.stats.picture);
+    let r = SurfaceRun { picture: on, black_end: true, ..Default::default() }.export(sources());
+    assert_eq!(r.said, Some((60, 0, String::new())), "a picture check sent frames by upload");
+    let p = &r.profile;
+    assert_eq!([&p.copy_ns, &p.convert_ns, &p.surface_upload_ns].map(|n| n.load(Relaxed)), [0; 3], "a frame went through host memory");
+    assert!(r.stats.picture.measured, "the surfaces' frames were not measured");
+    let what = |rep: &kt_engine::picture::PictureReport| rep.spans.iter().map(|s| (s.what, s.from, s.to)).collect::<Vec<_>>();
+    assert_eq!(what(&r.stats.picture), what(&by_upload.stats.picture), "the card's findings are the host's");
+    assert!(r.packets == by_upload.packets, "the file differs");
+    let off = kt_engine::picture::PictureChecks { black: false, frozen: false, levels: false, flashing: false };
+    let r = SurfaceRun { picture: off, black_end: true, ..Default::default() }.export(sources());
+    assert_eq!(r.said, Some((60, 0, String::new())));
+    assert_eq!(r.stats.picture, Default::default(), "checks off measure nothing");
     assert_eq!(kt_gpu::testkit::surfaces_alive(), 0, "an imported surface is left");
 }
 

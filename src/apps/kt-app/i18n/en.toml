@@ -2529,4 +2529,3 @@ mark_all_hint = "Put every finding on the ruler as its check's markers, replacin
 unmeasured = "The picture was not measured: the encoder took the frames straight from the card"
 edit_check = "Edit check"
 of_that_render = "Found in that render: the edit has changed since"
-picture_on_host = "The picture checks read every frame on this computer: with an encoder on the graphics card the render is slower. Untick them for the fastest render"

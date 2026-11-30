@@ -683,8 +683,9 @@ enum Job<'a> {
     Planned { t: Tick, plan: crate::video_plan::FramePlan<'a> },
     /// The device's readback: RGBA, or the encoder's packed planes (export-host-copy D3).
     Convert { t: Tick, rgba: Vec<u8>, planes: bool, complete: bool },
-    /// A frame drawn into the encoder's surface: handed on in its place (export-into-surface D4).
-    Surface { t: Tick, held: crate::surface::Held, complete: bool },
+    /// A frame drawn into the encoder's surface: handed on in its place (export-into-surface D4), with what
+    /// the picture checks measured of it on the device (picture-check D6).
+    Surface { t: Tick, held: crate::surface::Held, complete: bool, pic: Option<crate::picture::FrameStats> },
 }
 
 enum Ready<F> {
@@ -969,9 +970,9 @@ pub(crate) fn run<S: ExportSink>(
                             (t, buf, layout.is_some(), complete)
                         }
                         Job::Convert { t, rgba, planes, complete } => (t, rgba, planes, complete),
-                        Job::Surface { t, held, complete } => {
+                        Job::Surface { t, held, complete, pic } => {
                             let lost = (!complete).then(|| (t, video_ref.absent_layers(cache_ref, t, quality)));
-                            if dt.send(Done { frame: Ready::Surface(held), lost, pic: None }).is_err() {
+                            if dt.send(Done { frame: Ready::Surface(held), lost, pic }).is_err() {
                                 break;
                             }
                             continue;
@@ -1049,6 +1050,12 @@ pub(crate) fn run<S: ExportSink>(
                     p.latency_max_ns.fetch_max(back, Ordering::Relaxed);
                     p.latency_frames.fetch_add(1, Ordering::Relaxed);
                 }
+                // a frame drawn into a surface came back as the device's reduction for the picture checks
+                // (picture-check D6): `(bytes, w, h, reduced)`; composed again, as the whole frame
+                let mut measured = (drawn.is_some() && !buf.is_empty()).then(|| {
+                    let (w, h) = crate::picture::reduced_size(quality.width, quality.height);
+                    (w, h, true)
+                });
                 // composed again before it is written (gpu-leftovers D5)
                 for _ in 0..crate::export::RETRIES {
                     if complete {
@@ -1056,14 +1063,26 @@ pub(crate) fn run<S: ExportSink>(
                     }
                     let plan = video_ref.frame_plan(cache_ref, frame_tick(i), quality);
                     complete = match (&drawn, &layout) {
-                        (Some((_, target)), Some(l)) => crate::surface::draw_again(&**gpu, &plan, l, target),
+                        (Some((_, target)), Some(l)) => {
+                            let c = crate::surface::draw_again(&**gpu, &plan, l, target, &mut buf);
+                            measured = (picture.any() && c.is_ok()).then_some((plan.out_w, plan.out_h, false));
+                            c
+                        }
                         _ => once(gpu, &plan, &mut buf, ring_planes.get()),
                     }
                     .map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
                 }
                 ExportProfile::add(prof.map(|p| &p.readback_ns), mark);
                 if let Some((held, _)) = drawn {
-                    return Ok(send(i, Job::Surface { t: frame_tick(i), held, complete }));
+                    let t = frame_tick(i);
+                    let pic = measured.map(|(w, h, reduced)| {
+                        let moving = crate::picture::moving_hash(&video_ref.moving_at(t));
+                        match reduced {
+                            true => crate::picture::FrameStats::of_reduced(&buf, w, h, moving),
+                            false => crate::picture::FrameStats::of_rgba(&buf, w, h, moving),
+                        }
+                    });
+                    return Ok(send(i, Job::Surface { t, held, complete, pic }));
                 }
                 Ok(send(i, Job::Convert { t: frame_tick(i), rgba: buf, planes: ring_planes.get(), complete }))
             };
@@ -1151,7 +1170,11 @@ pub(crate) fn run<S: ExportSink>(
                                     return Ok(());
                                 }
                             }
-                            let submitted = drawn.map(|d| (gpu.submit_surface(&plan, l, &d.1), d));
+                            // the picture checks measure on the card: the surface stays (picture-check D6)
+                            let submitted = drawn.map(|d| match picture.any() {
+                                true => (gpu.submit_surface_measured(&plan, l, &d.1), d),
+                                false => (gpu.submit_surface(&plan, l, &d.1), d),
+                            });
                             match submitted {
                                 Some((Ok(ticket), drawn)) => {
                                     run.drew();

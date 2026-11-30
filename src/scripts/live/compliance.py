@@ -69,7 +69,6 @@ def main(out):
             app.scroll_probe_into_view("render.check.flashing", "render.audio", "the Compliance card comes into view",
                                        below="render.start")
             app.expect(app.has_probe("grp.compliance"), "the settings window has the Compliance card")
-            app.expect(app.has_probe("render.picture_on_host"), "before the render the card says the picture checks read the frames here")
             app.step("compliance", "the Compliance card: a tick per check under Edit, Picture and Sound")
             app.scroll_probe_into_view("render.edit_found", "render.audio", "the edit's findings in the card come into view",
                                        below="render.start")

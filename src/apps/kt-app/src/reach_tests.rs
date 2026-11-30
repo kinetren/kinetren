@@ -9325,8 +9325,6 @@ fn t4405_two_checks_off_one_marked_twice() {
     }
     let checks = h.state().picture_checks();
     assert!(!checks.flashing && !checks.levels && checks.black && checks.frozen, "the switches did not turn the two off: {checks:?}");
-    // said before the render: a picture check on reads every frame on the computer
-    assert!(crate::widgets::field_probe::rect_of("render.picture_on_host").is_some(), "the card does not say the picture checks read the frames on the host");
     assert_eq!(h.state().workspace.compliance_off, vec!["flashing".to_string(), "levels".to_string()], "the choice is not remembered");
 
     // a finished render: two black spans, marked

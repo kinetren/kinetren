@@ -96,6 +96,17 @@ const FLASH_STEP: u32 = 26;
 /// Findings kept of one export.
 const KEPT: usize = 200;
 
+/// The width a frame drawn into an encoder's surface is reduced to on the device for the checks
+/// (picture-check D6): 128×72 at 16:9, 36 KB a frame.
+pub const REDUCED_W: u32 = 128;
+
+/// The size of that reduction for a `w`×`h` frame: the aspect kept, never wider than the frame.
+pub fn reduced_size(w: u32, h: u32) -> (u32, u32) {
+    let rw = REDUCED_W.min(w.max(1));
+    let rh = ((h as u64 * rw as u64 + w.max(1) as u64 / 2) / w.max(1) as u64).clamp(1, h.max(1) as u64) as u32;
+    (rw, rh)
+}
+
 /// One frame, reduced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct FrameStats {
@@ -143,9 +154,19 @@ impl Acc {
 impl FrameStats {
     /// From the composite's RGBA (`w × h × 4`).
     pub fn of_rgba(rgba: &[u8], w: u32, h: u32, moving: u64) -> FrameStats {
+        Self::sampled(rgba, w, h, 2, moving)
+    }
+
+    /// From a frame the device reduced to `reduced_size` (a frame drawn into an encoder's surface,
+    /// picture-check D6): every pixel is a sample.
+    pub fn of_reduced(rgba: &[u8], w: u32, h: u32, moving: u64) -> FrameStats {
+        Self::sampled(rgba, w, h, 1, moving)
+    }
+
+    fn sampled(rgba: &[u8], w: u32, h: u32, step: usize, moving: u64) -> FrameStats {
         let mut a = Acc::new();
-        for y in (0..h).step_by(2) {
-            for x in (0..w).step_by(2) {
+        for y in (0..h).step_by(step) {
+            for x in (0..w).step_by(step) {
                 let i = ((y * w + x) * 4) as usize;
                 let Some(p) = rgba.get(i..i + 3) else { continue };
                 let l = (13_933 * p[0] as u32 + 46_871 * p[1] as u32 + 4_732 * p[2] as u32) >> 16;

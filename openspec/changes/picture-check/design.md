@@ -39,8 +39,13 @@ Per collected frame (integer Rec.709 luma over every 2nd row/column):
   quarter of the frame area (a 4×4 block grid) in opposite directions within 0.5 s → one flash; > 3 flashes in any
   1 s window flags the span (the Harding/BT.1702 shape, simplified and stated as a warning).
 Built (2026-11-30): the frame is reduced where it is on the host — the worker's RGBA, or the luma plane the device
-converted (`FrameStats::of_planes`); a frame a device encoder takes straight from the card leaves the report unmeasured,
-said so, never "clean". "Intended hold" is read from the plan: `VideoRenderer::moving_at` lists the footage with a grid
+converted (`FrameStats::of_planes`). A frame drawn into a device encoder's own surface never comes to the host: the card
+reduces it (`submit_surface_measured`: the resample pass into `picture::reduced_size`, 128×72 at 16:9, 36 KB copied
+back beside the surface, `FrameStats::of_reduced` over every pixel of it), and only that leaves the card; a frame
+composed again into its surface is measured from the picture drawn. An executor that cannot reduce leaves the report
+unmeasured, said so, never "clean". The two ways read different samples (every 2nd pixel of the frame against a
+bilinear point per 15 pixels at 1080p): a span's edges can differ by a frame between them, each way is the same on
+every run. "Intended hold" is read from the plan: `VideoRenderer::moving_at` lists the footage with a grid
 of its own under the frame (a file's video; not a generator, a still, a placeholder or a reel's time) and its source
 moment; a repeat is frozen only when that list moved and is not empty. A placeholder is then not frozen footage: the
 edit check lists it as missing media. **Levels** are highlights above 235 only: a composite's 0 is the legal black once
@@ -74,9 +79,10 @@ revision, the checks off, the sources' facts (`Player::sources_epoch`: a size th
 replaced), the missing set and the language: all five are its key (`CheckCache`), held as `Arc<[Row]>`, compared without a
 copy. The render's list is made once when its result arrives (`render_found`) with the revision then; edited since, it
 says its times are of that render.
-**Before the render** (spec-features' review, told-before-render's 07.11 "это надо говорить ПЕРЕД рендером"): a frame a device
-encoder takes straight from the card never reaches the host, so with any picture check on the export takes the upload way
-(`surfaces` off, the log says why) and the card says so before Render; unticking the picture checks gives the card's way back. One list body
+**The checks keep the card's way** (spec-features' review, the owner's "Сделать сейчас" of the dma-buf way, kkt-26.11.20
+line 21): a picture check measures on the card (D2), so a device export with the checks on still draws every frame into
+the encoder's surfaces and the card says nothing extra before Render. Rejected: the upload way whenever a check is on
+(it undid his choice for every render), and checks off by default on the surface way. One list body
 (`findings_list`) for the render window and the Diagnostics window's Edit check section; "Mark all" covers every check
 of its scope that is on, so a check with nothing found now clears its former markers.
 

@@ -2524,4 +2524,3 @@ mark_all_hint = "Poner todos los hallazgos en la regla como marcadores de su com
 unmeasured = "La imagen no se midió: el codificador tomó los fotogramas directamente de la tarjeta"
 edit_check = "Comprobación de la edición"
 of_that_render = "Hallado en ese render: la edición ha cambiado desde entonces"
-picture_on_host = "Las comprobaciones de imagen leen cada fotograma en este equipo: con un codificador en la tarjeta el render es más lento. Desmárquelas si urge"
