@@ -521,6 +521,9 @@ pub struct RenderSetup {
     pub restored: bool,
     /// Write the range's chapter markers as the file's chapters (chapters-from-markers D4).
     pub chapters: bool,
+    /// The Chapters line's list, by (the model's revision, the range): a frame of the open window builds nothing
+    /// (invariant 12); an edit or another range builds it once.
+    pub chapters_memo: Option<(u64, (Tick, Tick), std::sync::Arc<kt_model::chapters::ChapterList>)>,
 }
 
 impl Default for RenderSetup {
@@ -551,6 +554,7 @@ impl Default for RenderSetup {
             new_name: String::new(),
             restored: false,
             chapters: true,
+            chapters_memo: None,
         }
     }
 }
@@ -1534,7 +1538,15 @@ impl KtApp {
             Some(r) if !self.render_setup.whole => r,
             _ => (Tick(0), full_len),
         };
-        let chapters = kt_model::chapters::list(self.model.doc(), range.0, range.1);
+        let rev = self.model.revision();
+        let chapters = match &self.render_setup.chapters_memo {
+            Some((r, at, l)) if *r == rev && *at == range => l.clone(),
+            _ => {
+                let l = std::sync::Arc::new(kt_model::chapters::list(self.model.doc(), range.0, range.1));
+                self.render_setup.chapters_memo = Some((rev, range, l.clone()));
+                l
+            }
+        };
         let mut chap_act = None;
         crate::widgets::group(ui, "render.file", tr(k::grp::FILE), |ui| {
             let s = &mut self.render_setup;

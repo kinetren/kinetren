@@ -88,7 +88,7 @@ struct Calibration {
 }
 
 /// What a calibration's empty submission claims on the ring: one timestamp write.
-const CALIBRATION_NS: u64 = 20_000;
+pub const CALIBRATION_NS: u64 = 20_000;
 
 /// What the warm-up's one workgroup claims on the ring.
 const WARM_NS: u64 = 100_000;

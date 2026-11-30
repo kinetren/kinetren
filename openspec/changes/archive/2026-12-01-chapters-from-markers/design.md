@@ -110,7 +110,12 @@ What each container gets (to be confirmed by t4363 reading the file back on ever
 
 Built (2026-11-30): MP4, MOV, MKV and WebM all carry the chapters read back by our own reader, two runs byte-equal,
 `chapters=off` and a project without chapter markers the former bytes (t4363 on this machine's FFmpeg; a container
-whose encoder this FFmpeg lacks is skipped and said). WebM keeps them, so the render window names no container. The
+whose encoder this FFmpeg lacks is skipped and said). WebM keeps them, so the render window names no container. In MP4 and MOV libavformat's mov muxer writes the
+chapters twice: as a QuickTime chapter TEXT TRACK (one more stream, a `text` data track that is not default, named by
+the video track's `tref`/`chap`), which QuickTime and Apple players read, and in MP4 also as a Nero `chpl` atom, which
+VLC and mpv read; a player that lists streams may show the text track as a data stream, none plays it as subtitles. A
+file without chapters has neither (the former bytes, t4363). Read on this machine's FFmpeg with `ffprobe` and the
+atoms of a two-chapter MP4 (2026-12-01). The
 setting's text writes `chapters=off` only when off: every former preset reads and writes as before.
 `ExportStats.chapters` counts what the file got; `export::out_chapters` is the one call the muxer config and the render
 window share. The render setting `chapters=on|off`

@@ -238,6 +238,10 @@ fn t2254_the_displays_latency_on_a_shared_device_is_bounded() {
 /// never drains) until both wait, and the order is the arbiter's own: its admission records. A long
 /// job as the holder and the order the jobs finished in were the machine's (stage 11: under the full
 /// run the holder ended before the frame's job came to wait, or the frame's thread recorded late).
+/// A job's own clock calibration is admitted on the ring in its class too, when the one made before the
+/// capture is older than `CALIBRATION_AGE` (a test slowed past 10 s by a loaded machine): those
+/// admissions claim `CALIBRATION_NS` and are not the jobs' order (found-defects: t2255 red at load 68,
+/// `[0, 2, 2]` with the test held 11 s).
 #[test]
 fn t2255_the_compute_host_admits_the_frame_on_screen_first() {
     use kt_time::trace::{self, Ev};
@@ -281,7 +285,7 @@ fn t2255_the_compute_host_admits_the_frame_on_screen_first() {
     let since = *held.lock().unwrap();
     let mut admitted: Vec<(u64, u32)> = trace::testing::recs(&items)
         .into_iter()
-        .filter(|r| r.kind() == Some(Ev::GpuAdmit) && r.id == ring.id() && r.t >= since)
+        .filter(|r| r.kind() == Some(Ev::GpuAdmit) && r.id == ring.id() && r.t >= since && r.a != kt_gpu::compute::CALIBRATION_NS)
         .filter(|r| r.aux == Class::Now as u32 || r.aux == Class::Near as u32)
         .map(|r| (r.t + r.dur, r.aux))
         .collect();
