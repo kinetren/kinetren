@@ -7,12 +7,12 @@ preview, it looks cheap.
 
 PATH (ui-timeline "A 3× pan is edited at 33 %", ui-reach "Twirl and Corner Pin by their handles"):
 
-1. a striped event zoomed 3×, selected: its frame runs off the preview;
+1. a striped event zoomed 2×, selected: its frame runs off the preview;
 2. Ctrl+wheel down over the preview: the canvas shrinks, grey around it, the frame and its handles in view;
 3. a corner of the frame is dragged inward on the grey: the zoom follows;
 4. the rotation handle is dragged: the layer turns;
 5. Shift+0: the whole picture again (Fit);
-6. a Corner Pin is added in the effects window: four corners stand on the preview, one is dragged;
+6. a Corner Pin is added in the effects window: four corners stand on the preview, the bottom right one is dragged;
 7. the saved project holds the smaller zoom, the turn and the moved corner.
 """
 import json
@@ -52,13 +52,13 @@ def main(out):
     require_tools()
     bars = pattern_media(out, "bars", 6)
     path = project_with_clips(os.path.join(out, "viewer_zoom.otio"), [(0.0, 6.0, bars)])
-    # the event zoomed 3×: its frame runs off the preview at Fit
+    # the event zoomed 2×: its frame runs off the preview at Fit, and at 25 % it is whole with its rotation handle
     with open(path) as f:
         doc = json.load(f)
     for t in doc["tracks"]["children"]:
         for c in t.get("children", []):
             if c.get("OTIO_SCHEMA", "").startswith("Clip"):
-                c["metadata"]["kt"]["geometry"] = {"zoom": 3.0}
+                c["metadata"]["kt"]["geometry"] = {"zoom": 2.0}
     with open(path, "w") as f:
         json.dump(doc, f, indent=4)
     os.environ["KT_AUTOSAVE_SECS"] = "600"
@@ -68,7 +68,7 @@ def main(out):
         app.expect(app.has_probe("geom.frame"), "the selected event's frame is drawn")
         pv = field(app, "preview.frame")
         br = field(app, "geom.br")
-        app.step("zoomed", "the 3× event selected: its frame runs off the preview")
+        app.step("zoomed", "the 2× event selected: its frame runs off the preview")
         if not (pv and br):
             return app.done()
         cx, cy = centre(pv)
@@ -128,13 +128,14 @@ def main(out):
         app.expect(cell, "the gallery shows Corner Pin")
         if not cell or not app.click_probe("fxreg.tpl.corner_pin", "the Corner Pin cell"):
             return app.done()
-        app.expect(app.has_probe("fx.handle.quad.x0"), "the Corner Pin's corners stand on the preview")
-        c0 = field(app, "fx.handle.quad.x0")
+        app.expect(app.has_probe("fx.handle.quad.x3"), "the Corner Pin's corners stand on the preview")
+        # the bottom right one: the effects window stands over the top left
+        c0 = field(app, "fx.handle.quad.x3")
         app.step("corners", "Corner Pin added: four corners on the preview")
         if c0:
             x, y = centre(c0)
-            app.drag(x, y, x + 50, y + 30)
-            app.step("pinned", "the top left corner dragged: the picture is pinned there")
+            app.drag(x, y, x - 50, y - 30)
+            app.step("pinned", "the bottom right corner dragged inward: the picture is pinned there")
         # a Twirl's ring and dial
         if app.click_probe("fxreg.add", "the picker button"):
             for ch in "twirl":
@@ -154,8 +155,8 @@ def main(out):
             app.step("twirled", "the ring dragged outward, the dial turned: the twist is wider and stronger")
         text = app.saved_text()
         app.expect(re.search(r'"radius":\s*(0\.8[1-9]|0\.9|1\.)', text) is not None, "the saved Twirl's radius grew")
-        x0 = re.search(r'"x0":\s*(-?[0-9.]+)', text)
-        app.expect(x0 is not None and float(x0.group(1)) > 0.01, f"the saved corner moved: {x0.group(1) if x0 else None}")
+        x3 = re.search(r'"x3":\s*(-?[0-9.]+)', text)
+        app.expect(x3 is not None and float(x3.group(1)) < 0.99, f"the saved corner moved: {x3.group(1) if x3 else None}")
     return app.done()
 
 

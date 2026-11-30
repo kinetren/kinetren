@@ -11,7 +11,7 @@ Why: the owner's B9 — "нет возможности отзумиться в �
 "Контуры; не запоминать".
 
 #### Scenario: A 3× pan is edited at 33 %
-- **WHEN** an event's Geometry zoom runs its frame off the preview (3 in the live scenario), the preview is zoomed out with Ctrl+wheel until the frame is in view, a corner handle and the rotation handle are dragged on the pasteboard, then Fit is pressed
+- **WHEN** an event's Geometry zoom runs its frame off the preview (2 in the live scenario), the preview is zoomed out with Ctrl+wheel until the frame is in view, a corner handle and the rotation handle are dragged on the pasteboard, then Fit is pressed
 - **THEN** the whole frame and its handles stand around the small canvas; the drags change the zoom and the angle to the numbers the form shows, one undo step each; Fit returns the preview
 - **PATH** select the zoomed event → its frame runs off the preview → Ctrl+wheel down over the preview → the canvas shrinks to 33 %, grey around it, the frame and the handles visible → drag a corner → the zoom field follows → drag the rotation handle → the picture turns → Shift+0 → Fit
 - **TEST** t3597 (`src/apps/kt-app/src/layout_tests.rs`), live scenario `viewer_zoom`
