@@ -7,7 +7,7 @@
 //! The project file is its OWN `.kt` format (R.70); OpenTimelineIO is a door in
 //! (`import`) and out (`export-otio`), and `roundtrip` checks the door itself.
 //!
-//! `probe <project.kt> <from_s> <to_s>` (R.43) answers the question “what
+//! `probe <project.ktren> <from_s> <to_s>` (R.43) answers the question “what
 //! sounds at this place”: the effective events AFTER the morpher layers, the prefetch
 //! order and, on a separate line, the foreign media in it. It is computed purely
 //! by the model — no decode, no FFmpeg, no audio hardware. For a complaint “here
@@ -1605,7 +1605,7 @@ fn load_project_file(input: &str) -> Result<(Project, Retained), i32> {
                 FileKind::FormerName => "a project of Kinotrain (the former name of Kinetren)",
             };
             eprintln!(
-                "{input}: {what}, not a project — run `kt-cli import {input} <out.kt>` first"
+                "{input}: {what}, not a project — run `kt-cli import {input} <out.ktren>` first"
             );
             Err(1)
         }
@@ -1638,7 +1638,7 @@ fn cache_command(project: &str, what: &str) -> i32 {
         "prune" => println!("dropped {} bytes", folder.prune()),
         "clear" => println!("dropped {} bytes", folder.clear(None)),
         _ => {
-            eprintln!("usage: kt-cli cache <in.kt> [size|prune|clear]");
+            eprintln!("usage: kt-cli cache <in.ktren> [size|prune|clear]");
             return 2;
         }
     }
@@ -1742,7 +1742,7 @@ fn run(args: &[String]) -> i32 {
         }
         Some("new") => {
             let Some(path) = args.get(1) else {
-                eprintln!("usage: kt-cli new <out.kt> [--force]");
+                eprintln!("usage: kt-cli new <out.ktren> [--force]");
                 return 2;
             };
             let p = Project::new(ProjectSettings {
@@ -1769,7 +1769,7 @@ fn run(args: &[String]) -> i32 {
         // of the project in its own format. The source is not touched.
         Some("import") => {
             let (Some(input), Some(output)) = (args.get(1), args.get(2)) else {
-                eprintln!("usage: kt-cli import <in.otio|in.ktproj> <out.kt> [--force]");
+                eprintln!("usage: kt-cli import <in.otio|in.ktproj> <out.ktren> [--force]");
                 return 2;
             };
             let text = match std::fs::read_to_string(input) {
@@ -1815,7 +1815,7 @@ fn run(args: &[String]) -> i32 {
         // inline in each instance, the foreign passthrough is returned.
         Some("export-otio") => {
             let (Some(input), Some(output)) = (args.get(1), args.get(2)) else {
-                eprintln!("usage: kt-cli export-otio <in.kt> <out.otio> [--force]");
+                eprintln!("usage: kt-cli export-otio <in.ktren> <out.otio> [--force]");
                 return 2;
             };
             let (mut p, retained) = match load_project_file(input) {
@@ -1853,7 +1853,7 @@ fn run(args: &[String]) -> i32 {
         }
         Some("demo") => {
             let Some(path) = args.get(1) else {
-                eprintln!("usage: kt-cli demo <out.kt> [--files | --generators] [--force]");
+                eprintln!("usage: kt-cli demo <out.ktren> [--files | --generators] [--force]");
                 return 2;
             };
             // By default the demo refers to SYNTHETIC sources (R.49,
@@ -1923,7 +1923,7 @@ fn run(args: &[String]) -> i32 {
         Some("probe") => {
             let (Some(input), Some(from), Some(to)) = (args.get(1), args.get(2), args.get(3))
             else {
-                eprintln!("usage: kt-cli probe <in.kt> <from_s> <to_s> [--time] [--decode-check]");
+                eprintln!("usage: kt-cli probe <in.ktren> <from_s> <to_s> [--time] [--decode-check]");
                 return 2;
             };
             let (Ok(from), Ok(to)) = (from.parse::<f64>(), to.parse::<f64>()) else {
@@ -1976,7 +1976,7 @@ fn run(args: &[String]) -> i32 {
             let (Some(input), Some(from), Some(to)) = (args.get(1), args.get(2), args.get(3))
             else {
                 eprintln!(
-                    "usage: kt-cli preview <in.kt> <from_s> <to_s> [--size WxH] [--ui-ms N] [--free-running] [--cold] [--loop S] [--wav out.wav] [--device-open-ms N] [--render-cache DIR] [--copies DIR] [--one-device]"
+                    "usage: kt-cli preview <in.ktren> <from_s> <to_s> [--size WxH] [--ui-ms N] [--free-running] [--cold] [--loop S] [--wav out.wav] [--device-open-ms N] [--render-cache DIR] [--copies DIR] [--one-device]"
                 );
                 return 2;
             };
@@ -2014,7 +2014,7 @@ fn run(args: &[String]) -> i32 {
         // What a frame's questions cost, and whether events no frame shows move it (frame-work-by-edit)
         Some("frame-cost") => {
             let (Some(input), Some(from), Some(to)) = (args.get(1), args.get(2), args.get(3)) else {
-                eprintln!("usage: kt-cli frame-cost <in.kt> <from_s> <to_s> [--far N] [--size WxH]");
+                eprintln!("usage: kt-cli frame-cost <in.ktren> <from_s> <to_s> [--far N] [--size WxH]");
                 return 2;
             };
             let (Ok(from), Ok(to)) = (from.parse::<f64>(), to.parse::<f64>()) else {
@@ -2042,7 +2042,7 @@ fn run(args: &[String]) -> i32 {
         // What one edit and one slider step cost the player (edit-without-rebuild)
         Some("edit-cost") => {
             let Some(input) = args.get(1) else {
-                eprintln!("usage: kt-cli edit-cost <in.kt> [--steps N] [--far N]");
+                eprintln!("usage: kt-cli edit-cost <in.ktren> [--steps N] [--far N]");
                 return 2;
             };
             let mut project = match load_project_resolved(input) {
@@ -2070,7 +2070,7 @@ fn run(args: &[String]) -> i32 {
         // What a stream stage costs over a range, lap after lap (stream-layout-per-build)
         Some("stream-cost") => {
             let (Some(input), Some(from), Some(to)) = (args.get(1), args.get(2), args.get(3)) else {
-                eprintln!("usage: kt-cli stream-cost <in.kt> <from_s> <to_s> [--laps N] [--size WxH] [--loop] [--drop-lru]");
+                eprintln!("usage: kt-cli stream-cost <in.ktren> <from_s> <to_s> [--laps N] [--size WxH] [--loop] [--drop-lru]");
                 return 2;
             };
             let (Ok(from), Ok(to)) = (from.parse::<f64>(), to.parse::<f64>()) else {
@@ -2097,14 +2097,14 @@ fn run(args: &[String]) -> i32 {
         }
         Some("cache") => {
             let (Some(input), what) = (args.get(1), args.get(2).map_or("size", String::as_str)) else {
-                eprintln!("usage: kt-cli cache <in.kt> [size|prune|clear]");
+                eprintln!("usage: kt-cli cache <in.ktren> [size|prune|clear]");
                 return 2;
             };
             cache_command(input, what)
         }
         Some("pause-scan") => {
             let (Some(input), Some(step)) = (args.get(1), args.get(2).and_then(|s| s.parse::<f64>().ok())) else {
-                eprintln!("usage: kt-cli pause-scan <in.kt> <step_s> [--size WxH] [--wait-s N] [--from S] [--to S]");
+                eprintln!("usage: kt-cli pause-scan <in.ktren> <step_s> [--size WxH] [--wait-s N] [--from S] [--to S]");
                 return 2;
             };
             let project = match load_project_resolved(input) {
@@ -2128,7 +2128,7 @@ fn run(args: &[String]) -> i32 {
         }
         Some("render") => {
             let (Some(input), Some(output)) = (args.get(1), args.get(2)) else {
-                eprintln!("usage: kt-cli render <in.kt> <out.wav> [--allow-missing]");
+                eprintln!("usage: kt-cli render <in.ktren> <out.wav> [--allow-missing]");
                 return 2;
             };
             let project = match load_project_resolved(input) {
@@ -2140,7 +2140,7 @@ fn run(args: &[String]) -> i32 {
         Some("export") => {
             let (Some(input), Some(output)) = (args.get(1), args.get(2)) else {
                 eprintln!(
-                    "usage: kt-cli export <in.kt> <out.mp4|.mov|.mkv|.webm> [encoder] [--time] [--serial] [--encoder-threads N] [--range FROM_S TO_S]\n\
+                    "usage: kt-cli export <in.ktren> <out.mp4|.mov|.mkv|.webm> [encoder] [--time] [--serial] [--encoder-threads N] [--range FROM_S TO_S]\n\
                      \x20      [--container C] [--video V] [--rate R] [--quality Q] [--bitrate B] [--audio A] [--size WxH] [--fps N]\n\
                      \x20      [--set key=value]…   keys: {}",
                     kt_engine::export_settings::KEYS.join(", ")

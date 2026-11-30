@@ -160,7 +160,7 @@ a **Falloff** (Smooth or Linear) and **Expansion**. Opacity, feather and expansi
 curves like any parameter. The stopwatch **Animate the shape** keys the whole shape at the
 playhead; after that, dragging a point at another moment keys the shape there.
 
-A project with masks is saved as `.kt` format 2; older versions of the program cannot
+A project with masks is saved as `.ktren` format 2; older versions of the program cannot
 open it.
 
 ## Simulations

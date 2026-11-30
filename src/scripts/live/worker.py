@@ -206,7 +206,7 @@ class Bench:
         self.ctl = os.path.join(self.chan, "ctl")
         self.geom = os.path.join(self.chan, "geom.json")
         self.store = os.path.join(self.dir, "store")
-        self.blank = os.path.join(self.dir, "blank.kt")
+        self.blank = os.path.join(self.dir, "blank.ktren")
         self.proc = None
 
     def env(self):

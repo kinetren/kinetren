@@ -36,7 +36,7 @@ def frame_ms(a, b):
 def main(out):
     require_tools()
     sources = fixture_sources(os.path.join(out, "sources"))
-    proj = os.path.join(out, "heavy.kt")
+    proj = os.path.join(out, "heavy.ktren")
     subprocess.run(
         [kt_live.KT_CLI, "showcase", proj, "--sources", sources, "--heavy", "--force"],
         check=True, capture_output=True,

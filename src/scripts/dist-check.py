@@ -812,7 +812,7 @@ def check_cargo_sources(r):
 
 def check_mime(r):
     """The MIME file names our files and only ours (change i18n-gaps, D2): `*.kt` is shared with
-    Kotlin, so the project type carries a magic rule on its root marker; `*.ktproj` is the older
+    Kotlin's, so the project is `*.ktren` and `*.kt` is never ours; `*.ktproj` is the older
     format's own type; the desktop entry opens exactly our three types."""
     mime = r.read(MIME)
     if mime is None:
@@ -823,10 +823,12 @@ def check_mime(r):
         if m:
             blocks[m.group(1)] = b.split("</mime-type>")[0]
     proj = blocks.get("application/x-kinetren-project", "")
-    if '<glob pattern="*.kt"/>' not in proj:
-        r.err(MIME, "the project type must glob `*.kt`")
+    if '<glob pattern="*.ktren"/>' not in proj:
+        r.err(MIME, "the project type must glob `*.ktren`")
+    if '<glob pattern="*.kt"/>' in mime:
+        r.err(MIME, "our package must not claim `*.kt`: it is Kotlin's glob (project-extension-ktren D4)")
     if not re.search(r'<match type="string" value="&quot;kinetren&quot;" offset="0:\d+"/>', proj):
-        r.err(MIME, "the project type needs the magic rule on its root marker \"kinetren\" (Kotlin shares `*.kt`)")
+        r.err(MIME, "the project type needs the magic rule on its root marker \"kinetren\" (a renamed project)")
     for ty, b in blocks.items():
         if '<glob pattern="*.ktproj"/>' in b and ty != "application/x-kinotrain-legacy-project":
             r.err(MIME, f"`*.ktproj` belongs to the legacy type only, not {ty}")

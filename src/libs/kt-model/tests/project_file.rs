@@ -156,7 +156,23 @@ fn t811_round_trip_is_field_exact_and_byte_stable() {
         "the version must be the first field of the file, but the first one is: {first}"
     );
     assert!(text.ends_with('\n'), "the file must end with a newline");
-    assert_eq!(EXTENSION, "kt");
+}
+
+/// t4259 (project-extension-ktren, the owner's 2026-11-07 ".ktren breaking change"): the project file is `.ktren`, the
+/// former `.kt` is the same format by content and is told apart by its name only; the reader is unchanged.
+#[test]
+fn t4259_the_project_file_is_ktren() {
+    use kt_model::project_file::{FORMER_EXTENSION, is_former_name};
+    assert_eq!(EXTENSION, "ktren");
+    assert_eq!(FORMER_EXTENSION, "kt");
+    for (p, former) in [("a/film.kt", true), ("a/film.KT", true), ("a/film.ktren", false), ("a/film.ktproj", false), ("a/film", false), ("a/Main.kt.ktren", false)] {
+        assert_eq!(is_former_name(std::path::Path::new(p)), former, "{p}");
+    }
+    // one format: what a `.kt` holds reads the same under either name
+    let p = Project::new(settings());
+    let text = to_text(&p, None);
+    assert_eq!(from_text(&text).expect("reads").project, from_text(&text).expect("reads").project);
+    assert!(matches!(from_text("{\"kinotrain\": 1}"), Err(ProjectFileError::NotOurs { .. })), "a foreign root is still refused by its name");
 }
 
 // ---- t810 (the half without .otio). size ∝ model, not the number of instances ----

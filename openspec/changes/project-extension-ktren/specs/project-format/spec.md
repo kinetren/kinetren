@@ -18,7 +18,7 @@ Why: the owner, 2026-11-07: ".ktren breaking change"; `*.kt` is Kotlin's glob an
 - **WHEN** a `.kt` is dropped on the window, opened by the dialog and given as the argument
 - **THEN** each time the window stays as it was and the notice names the import item; nothing is written
 - **PATH** drag `old.kt` from the file manager onto the window → the notice "Projects of this format are opened through File › Import older Kinetren project…" → File menu → Import older Kinetren project… → pick `old.kt` → the title shows `old.ktren*` (unnamed) and the timeline is the same → Ctrl+S → the dialog offers `old.ktren` in the same folder → Save → the title shows `old.ktren`, the `.kt` is as it was
-- **TEST** t4260 (`src/apps/kt-app/src/layout_tests.rs`)
+- **TEST** t4260 (`src/apps/kt-app/src/layout_tests.rs`), live scenario `import_kt`
 
 #### Scenario: The recents import, with the media resolved
 - **WHEN** a `.kt` is imported from the recents with relative media beside it, and by the start

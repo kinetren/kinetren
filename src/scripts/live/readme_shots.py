@@ -85,7 +85,7 @@ def fixture_sources(dest):
 
 
 def build_project(kt_cli, sources, work):
-    path = os.path.join(work, "showcase.kt")
+    path = os.path.join(work, "showcase.ktren")
     r = subprocess.run([kt_cli, "showcase", path, "--sources", sources, "--force"],
                        capture_output=True, text=True)
     if r.returncode != 0:
@@ -545,7 +545,7 @@ class Shooter:
         at = self.tg["morph_at"]
         doc = json.load(open(self.project))
         doc["project"]["morphers"][0]["enabled"] = False
-        before_project = self.project.replace(".kt", "-no-morpher.kt")
+        before_project = self.project.replace(".ktren", "-no-morpher.ktren")
         with open(before_project, "w") as f:
             json.dump(doc, f, indent=2, ensure_ascii=False)
             f.write("\n")

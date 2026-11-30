@@ -27,7 +27,7 @@ fn store_with_recent(dir: &std::path::Path, n: usize) -> crate::user_store::Star
     let mut s = crate::user_store::StartStore::at(Some(dir.to_path_buf()));
     s.begin_session(None);
     for i in (0..n).rev() {
-        s.touch_recent(&dir.join(format!("p{i}.kt")), None);
+        s.touch_recent(&dir.join(format!("p{i}.ktren")), None);
     }
     s
 }
@@ -609,7 +609,7 @@ fn t4100_the_checkbox_turns_card_decoding_off_and_on() {
         fx_in: Vec::new(),
     });
     p.validate().unwrap();
-    let path = dir.join("t4100.kt");
+    let path = dir.join("t4100.ktren");
     std::fs::write(&path, crate::app::project_text_of(&p, &Default::default(), None)).unwrap();
     crate::i18n::set_lang(crate::i18n::Lang::En);
     let mut app = KtApp::open(&path).expect("the project must open");

@@ -42,7 +42,7 @@ def main(out):
         os.path.join(out, "crash.otio"),
         [(0.0, 2.0, "synth:Ramp"), (3.0, 2.0, "synth:Ramp")],
     ))
-    rec = proj + ".recovery.kt"
+    rec = proj + ".recovery.ktren"
     if os.path.exists(rec):
         os.remove(rec)
     # a NEW editor process executes the last bench command it finds (its counter starts at zero):
@@ -124,7 +124,7 @@ def main(out):
             not any("ended abnormally" in n for n in g.get("notices", [])),
             f"the shown crash is not announced again: {g.get('notices')}",
         )
-        app.expect(g.get("project", "").endswith("crash.kt"),
+        app.expect(g.get("project", "").endswith("crash.ktren"),
                    f"the restored edit is under its project's name: {g.get('project')}")
         return app.done()
 

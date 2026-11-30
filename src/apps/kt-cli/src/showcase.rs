@@ -683,7 +683,7 @@ fn mosh_lines(v: &str) -> f64 {
     keys.iter().position(|k| *k == v).unwrap_or_else(|| panic!("--mosh-lines takes one of {keys:?}")) as f64
 }
 
-/// `kt-cli showcase <out.kt> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--force]`. `--heavy` lays Slowed, VHS
+/// `kt-cli showcase <out.ktren> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--force]`. `--heavy` lays Slowed, VHS
 /// Tape and Camera ISP over both instances of the reel: the project of the idle-load guard (idle-cpu).
 /// `--mosh` puts Datamosh at the head of every styled montage cut (gpu-arbiter), `--mosh-behind` after
 /// its first look (stream-input-order), `--mosh-lines` codes its stream at N lines (stream-round-trips:
@@ -693,7 +693,7 @@ pub fn run(args: &[String], force: bool) -> i32 {
     let out = args.get(1).filter(|a| !a.starts_with("--"));
     let dir = args.iter().position(|a| a == "--sources").and_then(|i| args.get(i + 1));
     let (Some(out), Some(dir)) = (out, dir) else {
-        eprintln!("usage: kt-cli showcase <out.kt> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--force]");
+        eprintln!("usage: kt-cli showcase <out.ktren> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--force]");
         return 2;
     };
     let src = match scan(dir) {

@@ -16,7 +16,7 @@ Columns and states — as in [`v26.10-index.md`](v26.10-index.md).
 | G7 | 10 | Q78: three ripple modes as in Vegas (track; track with markers; all) | no: feature, change `ripple-and-trim-modes` (Q2 c) | spec session | designed 2026-11-30 |
 | G8 | 11 | Q79: a dragged event stays a move under ripple | no: feature, change `ripple-and-trim-modes` (Q3 a) | spec session | designed 2026-11-30 |
 | G9 | 12–14 | Q75: Flatpak with whole-disk access, the store page in English, no settings carried from the tar.gz; the runtime branch as built | no: feature, change `flatpak-flathub` (1 a, 2 English only, 3 a, 4 as built) | executor | decided 2026-11-30 (flatpak design) |
-| G10 | 15 | Q80: `.ktren` in the nearest release | no: feature, change `project-extension-ktren` (Q1 a) | executor | ready |
+| G10 | 15 | Q80: `.ktren` in the nearest release | done `project-extension-ktren`, t4259–t4262, live `import_kt`: projects are `.ktren`; a `.kt` is refused by Open, a drop and the argument with the import item named; the recents, the last project and the recovery import it in one click; the association claims `*.ktren` only | `project-extension-ktren` | features-slow |
 | G11 | 16 | Q81: fractional project frame rates; breaking changes are fine if simpler | no: feature, note F-SPD-005 (`docs/features/time/retiming/frame-rate-conform.md`) (option a, or the finer tick if it is simpler), a change to be proposed | spec session | later |
 | G12 | 17 | Q77: the signed list on kinetren.com, the key on his machine | no: feature, change `download-library` (Q4 a) | spec session | designed 2026-11-30 |
 | G13 | 18 | Q83: both voice engines, chosen per text | no: feature, change `speech-voiceover` (Q1 c) | spec session | designed 2026-11-30 (D3) |

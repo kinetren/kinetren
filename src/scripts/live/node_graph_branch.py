@@ -103,7 +103,7 @@ def pick(app, text, probe):
 
 def main(out):
     require_tools()
-    proj = scene(os.path.join(out, "node_graph_branch.kt"))
+    proj = scene(os.path.join(out, "node_graph_branch.ktren"))
     # the strip (Geometry is its slot 0): Duotone 1
     with Live("node_graph_branch", out, project=proj) as app:
         # the owner's working width: at 1440 the bottom row cuts the gauge button off
