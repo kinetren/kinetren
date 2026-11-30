@@ -1131,3 +1131,40 @@ fn t4104_the_summary_sums_the_stage_prerolls() {
     assert!(line.contains("3.0 s of sound"), "{line}");
     assert_eq!(play_name(play::STAGE_PREROLL), "stage_preroll");
 }
+
+/// t3336 (durable-history-and-mix D1): the summary says what a restart cost over the run's first minute —
+/// the history positions walked and their time, the audio bursts rendered live, the bursts restored — and
+/// counts nothing past that minute.
+#[test]
+fn t3336_the_summary_says_what_a_restart_cost() {
+    use kt_time::trace::render_cache as rc;
+    let run = run_of(vec![
+        rec(Ev::StreamAdvance, MS, |r| (r.c, r.dur) = (40, 120 * MS)),
+        rec(Ev::StreamAdvance, 2 * MS, |r| (r.c, r.dur) = (10, 30 * MS)),
+        rec(Ev::MixChunk, 3 * MS, |r| (r.aux, r.b) = (mix::KEPT, 2048)),
+        rec(Ev::MixChunk, 4 * MS, |r| (r.aux, r.b) = (mix::REPLAY, 2048)),
+        rec(Ev::RenderCache, 5 * MS, |r| (r.aux, r.b) = (rc::MIX_RESTORE, 64)),
+        // past the first minute
+        rec(Ev::StreamAdvance, 61_000 * MS, |r| (r.c, r.dur) = (999, MS)),
+    ]);
+    let s = summary(&run);
+    let line = s.lines().find(|l| l.contains("after the start")).unwrap_or_else(|| panic!("no restart line:\n{s}"));
+    assert!(line.contains("50 history positions walked"), "{line}");
+    assert!(line.contains("150.0 ms of walking") || line.contains("150 ms of walking"), "{line}");
+    assert!(line.contains("2 audio bursts rendered live"), "{line}");
+    assert!(line.contains("64 restored from disk"), "{line}");
+    assert!(!summary(&run_of(vec![rec(Ev::Play, MS, |r| r.aux = play::PLAY)])).contains("after the start"), "nothing to say, no line");
+}
+
+/// t3337 (durable-history-and-mix D1): `kt-cli trace cache` names the kept mix's bursts written and restored,
+/// with their bytes.
+#[test]
+fn t3337_trace_cache_names_the_kept_mix() {
+    use kt_time::trace::render_cache as rc;
+    let run = run_of(vec![
+        rec(Ev::RenderCache, MS, |r| (r.aux, r.b) = (rc::MIX_WRITE, 128)),
+        rec(Ev::RenderCache, 2 * MS, |r| (r.aux, r.b) = (rc::MIX_RESTORE, 64)),
+    ]);
+    let out = cache(&run);
+    assert!(out.contains("kept mix: 128 bursts written (1.0 MB), 64 restored (0.5 MB)"), "{out}");
+}

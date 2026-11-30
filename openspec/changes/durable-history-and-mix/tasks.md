@@ -12,10 +12,10 @@
 
 ## 1. The restart line (telemetry)
 
-- [ ] 1.1 a restart recorder over the first minute after open: history positions walked (`walked()`
+- [x] 1.1 a restart recorder over the first minute after open: history positions walked (`walked()`
       `stream.rs:124`, `positions_walked()` `:141`) with device time, covered bursts rendered again, bursts
       restored; `kt-cli trace summary` line (`trace_query.rs:466`); t3336
-- [ ] 1.2 record kinds for mix runs in `kt_time::trace::render_cache` (`trace.rs:631`), with their bytes;
+- [x] 1.2 record kinds for mix runs in `kt_time::trace::render_cache` (`trace.rs:631`), with their bytes;
       `kt-cli trace cache` (`trace_query.rs:130`) prints them; t3337
 
 ## 2. The mix tier

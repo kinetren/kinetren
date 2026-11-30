@@ -152,6 +152,13 @@ pub fn cache(run: &Run) -> String {
         if encoders.is_empty() { String::new() } else { format!(", encoder {}", encoders.join(", ")) }
     );
     let _ = writeln!(o, "evicted {} moments in {} segments ({})", moments(k::EVICT), count(k::EVICT), mb(bytes(k::EVICT)));
+    // the kept mix's runs (durable-history-and-mix D1): a burst is 1024 frames of f32 stereo
+    let bursts = |kind: u32| recs.iter().filter(|r| r.aux == kind).map(|r| r.b).sum::<u64>();
+    let (w, rs) = (bursts(k::MIX_WRITE), bursts(k::MIX_RESTORE));
+    if w + rs > 0 {
+        let burst = (kt_time::AUDIO_BURST_FRAMES * kt_time::AUDIO_CHANNELS * 4) as u64;
+        let _ = writeln!(o, "kept mix: {w} bursts written ({}), {rs} restored ({})", mb(w * burst), mb(rs * burst));
+    }
     for r in recs.iter().filter(|r| r.aux == k::STOPPED && r.b == k::why::NO_ENCODER) {
         let _ = writeln!(o, "the cache writes nothing here: {}", run.name_of(r.id as u32));
     }
@@ -581,11 +588,40 @@ pub fn summary(run: &Run) -> String {
     });
     let _ = writeln!(o, "  journal lines: {}", run.texts.len());
     o.push_str(&starts(run));
+    o.push_str(&restart(run));
     // the machine under the counts: what the load report's header said (load-report-into-trace)
     for line in machine(run).lines() {
         let _ = writeln!(o, "  {line}");
     }
     o
+}
+
+/// What a restart cost (durable-history-and-mix D1), over the run's first minute: the stream history walked
+/// from its cut (the price of keeping final frames only, the owner's D6), the audio bursts rendered live and the
+/// kept mix's bursts restored from disk; empty when none of them happened.
+fn restart(run: &Run) -> String {
+    use kt_time::trace::{mix, render_cache as k};
+    let Some(t0) = run.recs.iter().map(|r| r.t).min() else { return String::new() };
+    let first = |r: &&Rec| r.t < t0 + 60_000_000_000;
+    let walks: Vec<&Rec> = run.recs.iter().filter(first).filter(|r| is(r, Ev::StreamAdvance)).collect();
+    let walked: u64 = walks.iter().map(|r| r.c).sum();
+    let walk_ns: u64 = walks.iter().map(|r| r.dur).sum();
+    let live: u64 = run
+        .recs
+        .iter()
+        .filter(first)
+        .filter(|r| is(r, Ev::MixChunk) && matches!(r.aux, mix::KEPT | mix::NOT_CLEAN | mix::UNSETTLED | mix::ALREADY | mix::PASSED))
+        .map(|r| r.b.div_ceil(kt_time::AUDIO_BURST_FRAMES as u64))
+        .sum();
+    let restored: u64 =
+        run.recs.iter().filter(first).filter(|r| is(r, Ev::RenderCache) && r.aux == k::MIX_RESTORE).map(|r| r.b).sum();
+    if walked + live + restored == 0 {
+        return String::new();
+    }
+    format!(
+        "  after the start: {walked} history positions walked ({} of walking), {live} audio bursts rendered live, {restored} restored from disk\n",
+        ms(walk_ns)
+    )
 }
 
 /// What Play waited for (play-start-and-prefetch D5): Play → the first sound, the device's opens and
