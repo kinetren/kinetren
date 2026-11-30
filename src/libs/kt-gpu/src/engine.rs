@@ -108,6 +108,22 @@ struct InFlight {
     drawn: Option<(Arc<std::sync::atomic::AtomicBool>, Arc<crate::surface::Surface>)>,
 }
 
+/// The picture checks' reduction of a `w`×`h` composite, step by step (picture-check D6): halvings while both sides
+/// stay at least twice the reduction's, then the reduction itself. Every pass takes one uniform slot.
+fn check_steps(w: u32, h: u32) -> Vec<(u32, u32)> {
+    let (rw, rh) = kt_engine::picture::reduced_size(w, h);
+    let (mut w, mut h) = (w, h);
+    let mut out = Vec::new();
+    while w / 2 >= rw && h / 2 >= rh && w / 2 > 0 && h / 2 > 0 {
+        (w, h) = (w / 2, h / 2);
+        out.push((w, h));
+    }
+    if out.last() != Some(&(rw, rh)) {
+        out.push((rw, rh));
+    }
+    out
+}
+
 /// Where a submitted frame goes.
 #[derive(Clone, Copy)]
 enum Out<'a> {
@@ -2401,7 +2417,10 @@ impl Inner {
             return Ok(ticket);
         }
         // the conversion pass takes one uniform slot, the picture checks' reduction another
-        let total: u32 = jobs.iter().map(|j| j.slot_units()).sum::<u32>() + !matches!(to, Out::Rgba) as u32 + matches!(to, Out::Surface(_, _, true)) as u32;
+        let total: u32 = jobs.iter().map(|j| j.slot_units()).sum::<u32>() + !matches!(to, Out::Rgba) as u32 + match to {
+                Out::Surface(_, _, true) => check_steps(ow, oh).len() as u32,
+                _ => 0,
+            };
         if total > self.arena_slots {
             let slots = total.next_power_of_two();
             crate::created();
@@ -2612,14 +2631,27 @@ impl Inner {
                 mapped: Default::default(),
             });
         }
-        let t = self.pool.acquire(&self.device, rw, rh);
+        // an AREA mean: exact halvings (a bilinear tap at a ratio of 2 is the mean of a 2×2 cell), then one step
+        // under a ratio of 2 whose taps touch every pixel left. A single resample at 15:1 read one pixel of 225, and
+        // a cursor or a typed word between the sample points made changing frames hash equal (spec-features' review)
         let dummy = self.dummy.view.clone();
-        let u = UniformData {
-            u: [rw, rh, ow, oh, 0, 0, 0, 0],
-            f: [0.0, 0.0, ow as f32, oh as f32, 0.0, 0.0, 0.0, 0.0],
-            ..Default::default()
-        };
-        self.pass(enc, Pipe::Resample, &t.view, &result.view, &dummy, &dummy, u);
+        let (mut w, mut h) = (ow, oh);
+        let mut held: Option<Tex> = None;
+        for (tw, th) in check_steps(ow, oh) {
+            let t = self.pool.acquire(&self.device, tw, th);
+            let u = UniformData {
+                u: [tw, th, w, h, 0, 0, 0, 0],
+                f: [0.0, 0.0, w as f32, h as f32, 0.0, 0.0, 0.0, 0.0],
+                ..Default::default()
+            };
+            let src = held.as_ref().map_or_else(|| result.view.clone(), |s| s.view.clone());
+            self.pass(enc, Pipe::Resample, &t.view, &src, &dummy, &dummy, u);
+            if let Some(s) = held.replace(t) {
+                self.pool.release(s);
+            }
+            (w, h) = (tw, th);
+        }
+        let t = held.expect("at least one step");
         let c = self.checks[i].as_ref().unwrap();
         enc.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo { texture: &t.texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },

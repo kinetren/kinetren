@@ -1218,6 +1218,61 @@ fn t3753_the_picture_checks_keep_the_surfaces() {
     assert_eq!(kt_gpu::testkit::surfaces_alive(), 0, "an imported surface is left");
 }
 
+/// Footage where only one pixel changes: a white dot on a flat grey ground, two rows down each frame in the
+/// third column (picture-check D6). A reduction that reads one pixel of every cell never sees it there.
+struct DotSource {
+    inner: Box<dyn MediaSource>,
+    moves: bool,
+}
+
+impl MediaSource for DotSource {
+    fn info(&self) -> &kt_media::MediaInfo {
+        self.inner.info()
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<kt_media::AudioBurst, kt_media::MediaError> {
+        self.inner.read_audio_burst(idx)
+    }
+    fn read_video_frame(&mut self, pts: Tick, quality: Option<Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
+        let q = quality.unwrap_or(Quality { width: 320, height: 180 });
+        let k = pts.0.div_euclid(3_000);
+        let mut rgba = vec![128u8; (q.width * q.height * 4) as usize];
+        let y = if self.moves { (2 * k).rem_euclid(q.height as i64) as u32 } else { 40 };
+        let at = ((y * q.width + 2) * 4) as usize;
+        rgba[at..at + 3].copy_from_slice(&[255, 255, 255]);
+        Ok(kt_media::VideoFrame { pts: Tick(k * 3_000), width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+    }
+    fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
+        Some(Tick(pts.0.max(0)))
+    }
+}
+
+fn dot(moves: bool) -> Vec<(MediaId, Box<dyn MediaSource>)> {
+    sources().into_iter().map(|(m, inner)| (m, Box::new(DotSource { inner, moves }) as Box<dyn MediaSource>)).collect()
+}
+
+/// Test t3753, its second half (spec-features' review): a picture where only a one-pixel dot moves is not frozen,
+/// measured on the card or by upload — the card's reduction is a mean of every pixel, not one pixel of each cell.
+#[test]
+fn t3753b_a_small_change_is_not_frozen_on_the_card() {
+    if in_fake_driver("t3753b_a_small_change_is_not_frozen_on_the_card", "").is_some() || !surface_child() {
+        return;
+    }
+    let frozen = |r: &kt_engine::picture::PictureReport| r.spans.iter().filter(|s| s.what == kt_engine::picture::PictureFinding::Frozen).count();
+    let by_upload = SurfaceRun { off: true, ..Default::default() }.export(dot(true));
+    assert!(by_upload.stats.picture.measured);
+    assert_eq!(frozen(&by_upload.stats.picture), 0, "the upload path calls a moving dot frozen: {:?}", by_upload.stats.picture);
+    let r = SurfaceRun::default().export(dot(true));
+    assert_eq!(r.said, Some((60, 0, String::new())));
+    assert!(r.stats.picture.measured);
+    assert_eq!(frozen(&r.stats.picture), 0, "the card calls a moving dot frozen: {:?}", r.stats.picture);
+    // the control: the same ground with the dot standing still is frozen on both
+    for off in [true, false] {
+        let r = SurfaceRun { off, ..Default::default() }.export(dot(false));
+        assert!(frozen(&r.stats.picture) > 0, "off {off}: a still picture is not frozen: {:?}", r.stats.picture);
+    }
+    assert_eq!(kt_gpu::testkit::surfaces_alive(), 0, "an imported surface is left");
+}
+
 /// Test t4128 (D4): an encoder that keeps every surface but one, then one that gives none back until its next
 /// frame: the export goes on, the frames with no surface by upload, and ends whole. Cancelled midway it
 /// leaves no surface behind.

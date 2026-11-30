@@ -40,12 +40,17 @@ Per collected frame (integer Rec.709 luma over every 2nd row/column):
   1 s window flags the span (the Harding/BT.1702 shape, simplified and stated as a warning).
 Built (2026-11-30): the frame is reduced where it is on the host — the worker's RGBA, or the luma plane the device
 converted (`FrameStats::of_planes`). A frame drawn into a device encoder's own surface never comes to the host: the card
-reduces it (`submit_surface_measured`: the resample pass into `picture::reduced_size`, 128×72 at 16:9, 36 KB copied
-back beside the surface, `FrameStats::of_reduced` over every pixel of it), and only that leaves the card; a frame
-composed again into its surface is measured from the picture drawn. An executor that cannot reduce leaves the report
-unmeasured, said so, never "clean". The two ways read different samples (every 2nd pixel of the frame against a
-bilinear point per 15 pixels at 1080p): a span's edges can differ by a frame between them, each way is the same on
-every run. "Intended hold" is read from the plan: `VideoRenderer::moving_at` lists the footage with a grid
+reduces it (`submit_surface_measured`: `picture::reduced_size`, 128×72 at 16:9, 36 KB copied back beside the surface,
+`FrameStats::of_reduced` over every pixel of it), and only that leaves the card; a frame composed again into its surface
+is measured from the picture drawn. The reduction is an AREA mean: exact halvings (a bilinear tap at a ratio of 2 is
+the mean of a 2×2 cell) while both sides stay twice the reduction's, then one step under a ratio of 2 whose taps touch
+every pixel left (`check_steps`). A single resample at 15:1 read one pixel of 225, and a cursor, a typed word or a
+pointer between its sample points made changing frames hash equal — "frozen" on a picture a person sees change
+(spec-features' review, t3753b: a one-pixel dot in a column the single step never read). With means, the two ways
+see the same changes; a span's edges can still differ by a frame between them, each way is the same on every run. An
+executor that cannot reduce leaves the report unmeasured, said so, never "clean". The serial export
+(`ExportOptions.serial`, the pipelined export's reference, reached by kt-cli `--serial` and tests only) measures
+nothing: its report is unmeasured. "Intended hold" is read from the plan: `VideoRenderer::moving_at` lists the footage with a grid
 of its own under the frame (a file's video; not a generator, a still, a placeholder or a reel's time) and its source
 moment; a repeat is frozen only when that list moved and is not empty. A placeholder is then not frozen footage: the
 edit check lists it as missing media. **Levels** are highlights above 235 only: a composite's 0 is the legal black once
