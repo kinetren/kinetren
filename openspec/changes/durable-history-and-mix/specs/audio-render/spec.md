@@ -41,7 +41,7 @@ live again after a restart; durable-history-and-mix D5.
 #### Scenario: The handoff never blocks the render thread
 - **WHEN** the channel is full and the loader keeps sending while the render thread renders under a test clock, and the lane's read stands for ten seconds
 - **THEN** the loader waits, the prefetch passes go on, the render thread never waits and allocates nothing in its drain
-- **TEST** t3350 (`src/libs/kt-engine/src/mix.rs`)
+- **TEST** t3350 (`src/libs/kt-engine/tests/mix_durable.rs`)
 
 #### Scenario: The bars show restorable bursts
 - **WHEN** after a restart the scan at rest finds runs for the current scenes

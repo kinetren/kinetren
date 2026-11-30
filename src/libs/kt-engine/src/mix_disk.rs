@@ -156,6 +156,9 @@ pub struct MixDisk {
     /// Bursts written and restored so far (tests, the trace).
     pub written: std::sync::atomic::AtomicU64,
     pub restored: std::sync::atomic::AtomicU64,
+    /// Read jobs posted and ended (tests wait for the lane by them).
+    pub reads_posted: std::sync::atomic::AtomicU64,
+    pub reads_done: std::sync::atomic::AtomicU64,
 }
 
 impl Default for MixDisk {
@@ -173,6 +176,8 @@ impl Default for MixDisk {
             reads: Mutex::default(),
             written: Default::default(),
             restored: Default::default(),
+            reads_posted: Default::default(),
+            reads_done: Default::default(),
         }
     }
 }
@@ -253,6 +258,7 @@ impl MixDisk {
             return;
         }
         let me = self.clone();
+        self.reads_posted.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         let mut lane = self.reads.lock().unwrap();
         let lane = lane.get_or_insert_with(|| kt_time::sched::Lane::open("mix-restore", kt_time::sched::Class::Near));
         lane.post(move |ctx| {
@@ -281,6 +287,7 @@ impl MixDisk {
                 me.restored.fetch_add(put, std::sync::atomic::Ordering::Relaxed);
                 wake();
             }
+            me.reads_done.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         });
     }
 }

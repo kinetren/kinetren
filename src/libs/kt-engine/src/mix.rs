@@ -320,8 +320,9 @@ impl MixStore {
             match self.units.get_mut(&key) {
                 Some(u) if u.scene == sc => {
                     // joins the run: the new frames outside [lo, hi) are kept
-                    if b >= u.lo && a <= u.hi {
-                        // a partial burst was never handed over: the store holds its samples alone
+                    if b >= u.lo && a <= u.hi && (a < u.lo || b > u.hi) {
+                        // only a partial burst grows, and one was never handed over: the store holds its
+                        // samples alone (a whole one may be the disk tier's too, and is never written again)
                         let data = Arc::get_mut(&mut u.data).expect("a partial burst is the store's alone");
                         if a < u.lo {
                             let m = (u.lo - a) as usize * AUDIO_CHANNELS;

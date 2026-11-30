@@ -124,3 +124,21 @@ keep only the final frames and recompute the history from the cut on a miss; he 
 
 - A restored run slower to read than the live render it replaces (a spinning disk): the trace shows restore time
   against render time per run, and `KT_RENDER_CACHE=off` turns it off.
+
+## D11. What the implementation decided (2026-11-30, branch `durable-mix`)
+
+- **Blocks, not runs.** A file is a grid-aligned block of 64 bursts of one context: `<block>.blk` the samples (a
+  whole burst per slot), `<block>.man` the durable scene per slot (0 — empty), written last; one entry of the folder
+  by their common stem. A restore reads the manifest, then the samples only when a slot matches. A write merges
+  into the block it lands in.
+- **Two lanes.** Writes go on `mix-disk` (class background, at rest anyway); reads on `mix-restore`, class NEAR:
+  a background lane waits out playback, and the restore is the look-ahead of a play.
+- **A reel's salt is all its sources**: `sound_salt` takes every medium and audio plugin of a nested reel, not the
+  ones heard in the burst (the reel's own time would have to be mapped); a superset only makes more misses.
+- **A retuned generator loses its sound identity** for the rest of the process (its sound moved with values its
+  raise did not name): its bursts are not written until it is raised again.
+- **The bars show what is restored**: the planner reads 8 s ahead of the playhead and the loop region as soon as the
+  prefetch passes, at rest too (the folder's opening is in the pass state), so the kept band is the store's runs; runs
+  elsewhere on disk show once the playhead nears them. No separate "restorable" layer.
+- **The restart line (section 1) is not built here**: the orchestrator asked for the mix tier alone; the
+  `render_cache` trace kinds `MIX_WRITE` and `MIX_RESTORE` carry the tier's counts.
