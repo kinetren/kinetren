@@ -1350,6 +1350,9 @@ impl MediaSource for Slow {
 fn t3635_a_mosh_moment_with_a_slow_history_is_prepared() {
     use kt_time::trace::{self, Ev, render_cache as rc};
     kt_plugins_builtin::install();
+    // a stream stage composes through the compute host: installed here, or the test passes only where an earlier test
+    // of the process installed it (`cargo test`), and stands for ever alone (nextest)
+    kt_plugin_api::compute::install(kt_gpu::compute::open);
     let Some(engine) = kt_gpu::test_engine() else { return };
     let root = tempfile::tempdir().unwrap();
     let mut p = Project::new(ProjectSettings {

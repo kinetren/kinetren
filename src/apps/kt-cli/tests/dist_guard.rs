@@ -90,6 +90,13 @@ const FILES: &[&str] = &[
     "src/libs/kt-engine/tests/pitch_edges.rs",
     "src/libs/kt-gpu/tests/camera_isp.rs",
     "src/libs/kt-gpu/tests/compute_start.rs",
+    // the wall-clock benches that run with the machine (render-starve, found-defects 933)
+    "src/libs/kt-engine/tests/decode_storm.rs",
+    "src/libs/kt-engine/tests/mix_player.rs",
+    "src/libs/kt-engine/tests/player_dynamic.rs",
+    "src/libs/kt-engine/tests/play_start.rs",
+    "src/libs/kt-engine/tests/preview_throughput.rs",
+    "src/libs/kt-engine/tests/start_pass.rs",
 ];
 
 fn copy_tree(tag: &str) -> PathBuf {
