@@ -7,6 +7,13 @@
 //! Bounded: an alarm guards the whole handler. If the unwinder or the symbolizer child hangs, the
 //! alarm ends the process by the original signal; what was written by then stays written, and the
 //! signal and thread lines come first.
+//!
+//! Every other thread's stack is asked of that thread (found-defects 994): the faulting thread sends it
+//! `PEER_SIG` by `tgkill`, and the thread's own handler walks its stack from the signal frame into a
+//! static buffer and says it is done. One thread at a time, each waited for a bounded time and the whole
+//! round within `PEERS_MS`: a thread that blocks the signal, or whose walk hangs, is written as no
+//! answer and the report goes on. A heap corruption is found in the thread that trips over it; the one
+//! that made it is usually another, and its stack is what tells it.
 
 use std::cell::UnsafeCell;
 use std::ffi::{CString, c_int, c_void};
@@ -22,6 +29,11 @@ const MAX_SCAN: usize = 64;
 const SCAN_BYTES: usize = 128 * 1024;
 const MAPS_BYTES: usize = 1 << 20;
 const MAX_RANGES: usize = 4096;
+/// The frames kept of each other thread.
+const PEER_FRAMES: usize = 64;
+/// How long one other thread is waited for, and the whole round of them (ms).
+const PEER_MS: i64 = 300;
+const PEERS_MS: i64 = 8000;
 
 struct Static<T>(UnsafeCell<T>);
 // SAFETY: written once by `install` before any handler can run; the handler's buffers are used by
@@ -57,6 +69,18 @@ static RANGES: Static<[(usize, usize); MAX_RANGES]> = Static::new([(0, 0); MAX_R
 static FRAMES: Static<[usize; MAX_FRAMES]> = Static::new([0; MAX_FRAMES]);
 static SCAN: Static<[u8; 4096]> = Static::new([0; 4096]);
 static DENTS: Static<[u8; 8192]> = Static::new([0; 8192]);
+/// The signal another thread is asked its stack by (0: not installed).
+static PEER_SIG: AtomicI32 = AtomicI32::new(0);
+/// The thread asked now (0: none), and the thread that answered last.
+static PEER_ASK: AtomicI32 = AtomicI32::new(0);
+static PEER_DONE: AtomicI32 = AtomicI32::new(0);
+/// The asked threads' frames, a slot per ask: written by the asked thread between the ask and its
+/// answer, read by the owner after. A slot whose thread did not answer is never given again: a walk
+/// that ends late writes into its own slot, not over the next thread's answer.
+const PEER_SLOTS: usize = 4;
+static PEER: Static<[([usize; PEER_FRAMES], usize, usize); PEER_SLOTS]> = Static::new([([0; PEER_FRAMES], 0, 0); PEER_SLOTS]);
+/// The slot of the thread asked now.
+static PEER_SLOT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 pub fn install(cfg: &crate::Config) -> bool {
     if INSTALLED.swap(true, Ordering::AcqRel) {
@@ -94,6 +118,19 @@ pub fn install(cfg: &crate::Config) -> bool {
             libc::sigaction(sig, &sa, std::ptr::null_mut());
         }
     }
+    // the signal another thread is asked its stack by: high in the real-time range, away from the
+    // C library's own (the lowest) and from what a sound or display library takes first
+    let peer = libc::SIGRTMAX() - 3;
+    // SAFETY: a plain sigaction with a handler of the right signature
+    unsafe {
+        let mut sa: libc::sigaction = std::mem::zeroed();
+        sa.sa_sigaction = on_peer as *const () as usize;
+        sa.sa_flags = libc::SA_SIGINFO | libc::SA_RESTART;
+        libc::sigemptyset(&mut sa.sa_mask);
+        if libc::sigaction(peer, &sa, std::ptr::null_mut()) == 0 {
+            PEER_SIG.store(peer, Ordering::Release);
+        }
+    }
     true
 }
 
@@ -126,6 +163,113 @@ extern "C" fn take_frame(ctx: *mut c_void, arg: *mut c_void) -> c_int {
         w.n += 1;
     }
     URC_NO_REASON
+}
+
+/// A walk into one slot of PEER.
+struct PeerWalk {
+    n: usize,
+    slot: usize,
+}
+
+extern "C" fn take_peer_frame(ctx: *mut c_void, arg: *mut c_void) -> c_int {
+    // SAFETY: `arg` is the asked thread's `PeerWalk`; its slot belongs to it until it answers, and
+    // for good if it does not
+    unsafe {
+        let w = &mut *(arg as *mut PeerWalk);
+        if w.n >= PEER_FRAMES {
+            return URC_END_OF_STACK;
+        }
+        PEER.get()[w.slot].0[w.n] = _Unwind_GetIP(ctx);
+        w.n += 1;
+    }
+    URC_NO_REASON
+}
+
+/// Another thread asked its stack by the faulting one: its own walk, from this signal frame, into PEER.
+extern "C" fn on_peer(_sig: c_int, _info: *mut libc::siginfo_t, uc: *mut c_void) {
+    let tid = gettid();
+    if PEER_ASK.load(Ordering::Acquire) != tid {
+        return;
+    }
+    let slot = PEER_SLOT.load(Ordering::Acquire);
+    let (pc, _) = pc_sp(uc);
+    let mut walk = PeerWalk { n: 0, slot };
+    // SAFETY: the unwinder was primed at install; the slot is this thread's
+    unsafe {
+        _Unwind_Backtrace(take_peer_frame, (&raw mut walk).cast());
+        let peer = &mut PEER.get()[slot];
+        peer.1 = walk.n;
+        peer.2 = pc;
+    }
+    PEER_DONE.store(tid, Ordering::Release);
+}
+
+fn now_ms() -> i64 {
+    let mut ts: libc::timespec = unsafe { std::mem::zeroed() };
+    // SAFETY: a system call into our own timespec
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+    ts.tv_sec * 1000 + ts.tv_nsec / 1_000_000
+}
+
+/// Each other thread's stack, asked of it: "--- peer <tid> ---" and its frames (the interrupted pc
+/// first), or "no answer".
+fn peer_stacks(out: &Out, me: i32) {
+    let sig = PEER_SIG.load(Ordering::Acquire);
+    if sig == 0 {
+        return;
+    }
+    let end = now_ms() + PEERS_MS;
+    // the slots still clean: a thread that did not answer keeps its slot
+    let mut dirty = [false; PEER_SLOTS];
+    each_task(|name| {
+        let tid = name.iter().fold(0i32, |a, &c| a * 10 + (c - b'0') as i32);
+        if tid == me {
+            return;
+        }
+        out.bytes(b"--- peer ");
+        out.bytes(name);
+        out.bytes(b" ---\n");
+        if now_ms() >= end {
+            out.bytes(b"no answer (the round's time is spent)\n");
+            return;
+        }
+        let Some(slot) = dirty.iter().position(|d| !d) else {
+            out.bytes(b"no answer (not asked: earlier threads did not answer)\n");
+            return;
+        };
+        PEER_DONE.store(0, Ordering::Release);
+        PEER_SLOT.store(slot, Ordering::Release);
+        PEER_ASK.store(tid, Ordering::Release);
+        // SAFETY: a signal to a thread of this process
+        let sent = unsafe { libc::syscall(libc::SYS_tgkill, libc::getpid(), tid, sig) } == 0;
+        let until = (now_ms() + PEER_MS).min(end);
+        while sent && PEER_DONE.load(Ordering::Acquire) != tid && now_ms() < until {
+            let ts = libc::timespec { tv_sec: 0, tv_nsec: 1_000_000 };
+            // SAFETY: a sleep
+            unsafe { libc::nanosleep(&ts, std::ptr::null_mut()) };
+        }
+        // a late answer must not write over the next thread's frames: no one is asked from here
+        PEER_ASK.store(0, Ordering::Release);
+        if PEER_DONE.load(Ordering::Acquire) != tid {
+            dirty[slot] = true;
+            out.bytes(b"no answer\n");
+            return;
+        }
+        // SAFETY: the asked thread answered and writes nothing more
+        let (frames, n, pc) = unsafe {
+            let p = &PEER.get()[slot];
+            (&p.0[..p.1], p.1, p.2)
+        };
+        out.hex(pc);
+        out.bytes(b"\n");
+        // the frames before the interrupted pc are its handler's and the unwinder's
+        if let Some(i) = frames[..n].iter().position(|&f| f == pc) {
+            for &f in &frames[i + 1..] {
+                out.hex(f);
+                out.bytes(b"\n");
+            }
+        }
+    });
 }
 
 /// A writer over a file descriptor: bytes, hex and decimal numbers, no allocation.
@@ -277,6 +421,26 @@ fn scan_stack(out: &Out, sp: usize, ranges: usize) {
 
 /// `/proc/self/task/<tid>/comm` for each thread: "tid name" lines.
 fn thread_names(out: &Out) {
+    each_task(|name| {
+        let mut path = [0u8; 64];
+        let pre = b"/proc/self/task/";
+        let suf = b"/comm\0";
+        if pre.len() + name.len() + suf.len() <= path.len() {
+            path[..pre.len()].copy_from_slice(pre);
+            path[pre.len()..pre.len() + name.len()].copy_from_slice(name);
+            path[pre.len() + name.len()..pre.len() + name.len() + suf.len()].copy_from_slice(suf);
+            let mut comm = [0u8; 32];
+            let len = read_file(&path, &mut comm);
+            out.bytes(name);
+            out.bytes(b" ");
+            out.bytes(comm[..len].strip_suffix(b"\n").unwrap_or(&comm[..len]));
+            out.bytes(b"\n");
+        }
+    });
+}
+
+/// Each thread of the process, by its tid's digits (`/proc/self/task`).
+fn each_task(mut f: impl FnMut(&[u8])) {
     // SAFETY: the handler's owner
     let dents = unsafe { DENTS.get() };
     let fd = unsafe { libc::open(c"/proc/self/task".as_ptr(), libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC) };
@@ -296,20 +460,11 @@ fn thread_names(out: &Out) {
             let name = &dents[off + 19..off + reclen];
             let name = &name[..name.iter().position(|&c| c == 0).unwrap_or(name.len())];
             if !name.is_empty() && name[0].is_ascii_digit() {
-                let mut path = [0u8; 64];
-                let pre = b"/proc/self/task/";
-                let suf = b"/comm\0";
-                if pre.len() + name.len() + suf.len() <= path.len() {
-                    path[..pre.len()].copy_from_slice(pre);
-                    path[pre.len()..pre.len() + name.len()].copy_from_slice(name);
-                    path[pre.len() + name.len()..pre.len() + name.len() + suf.len()].copy_from_slice(suf);
-                    let mut comm = [0u8; 32];
-                    let len = read_file(&path, &mut comm);
-                    out.bytes(name);
-                    out.bytes(b" ");
-                    out.bytes(comm[..len].strip_suffix(b"\n").unwrap_or(&comm[..len]));
-                    out.bytes(b"\n");
-                }
+                // a copy: the callback may read the directory again (DENTS is reused by nobody else)
+                let mut tid = [0u8; 16];
+                let len = name.len().min(tid.len());
+                tid[..len].copy_from_slice(&name[..len]);
+                f(&tid[..len]);
             }
             off += reclen;
         }
@@ -472,6 +627,7 @@ fn report(sig: c_int, info: *mut libc::siginfo_t, uc: *mut c_void, tid: i32) {
     }
     o.bytes(b"--- threads ---\n");
     thread_names(&o);
+    peer_stacks(&o, tid);
     o.bytes(b"--- maps ---\n");
     exec_lines(&maps[..maps_len], Some(&o));
     o.bytes(b"--- end ---\n");

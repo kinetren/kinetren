@@ -32,6 +32,8 @@ pub(crate) struct Raw {
     stack: Vec<usize>,
     scan: Vec<usize>,
     threads: Vec<(i64, String)>,
+    /// Each other thread's stack as it answered (the interrupted pc first); empty — no answer.
+    peers: Vec<(i64, Vec<usize>)>,
     maps: Vec<Map>,
 }
 
@@ -47,13 +49,24 @@ pub(crate) fn parse(text: &str) -> Option<Raw> {
         if let Some(s) = line.strip_prefix("--- ").and_then(|s| s.strip_suffix(" ---")) {
             section = match s {
                 "stack" | "scan" | "threads" | "maps" | "end" => s,
-                _ => "",
+                _ => match s.strip_prefix("peer ").and_then(|t| t.trim().parse::<i64>().ok()) {
+                    Some(tid) => {
+                        r.peers.push((tid, Vec::new()));
+                        "peer"
+                    }
+                    None => "",
+                },
             };
             continue;
         }
         match section {
             "stack" => r.stack.extend(hex(line)),
             "scan" => r.scan.extend(hex(line)),
+            "peer" => {
+                if let Some(p) = r.peers.last_mut() {
+                    p.1.extend(hex(line));
+                }
+            }
             "threads" => {
                 if let Some((t, n)) = line.split_once(' ') {
                     r.threads.push((t.parse().unwrap_or(0), n.to_string()));
@@ -326,6 +339,20 @@ pub(crate) fn symbolize(raw: &str) -> String {
         let mark = if *tid == r.tid { "  ← faulted" } else { "" };
         out.push_str(&format!("  {tid:>8} {name}{mark}\n"));
     }
+    // the other threads' stacks: the one that made a corruption is usually not the one that met it
+    if !r.peers.is_empty() {
+        out.push_str("\nstacks of the other threads:\n");
+        for (tid, frames) in &r.peers {
+            let name = r.threads.iter().find(|t| t.0 == *tid).map_or("?", |t| t.1.as_str());
+            out.push_str(&format!("\n  thread {name} (tid {tid}):\n"));
+            if frames.is_empty() {
+                out.push_str("  no answer (it blocks the signal, or its walk did not end in time)\n");
+            }
+            for (i, &a) in frames.iter().enumerate().filter(|(i, a)| *i == 0 || **a != 0) {
+                push_frame(&mut out, i, a, namer.name(a, i > 0));
+            }
+        }
+    }
     out
 }
 
@@ -370,19 +397,26 @@ mod tests {
     fn t2083_raw_report_parses_and_hashes_are_dropped() {
         let raw = "kinetren v1\nraw crash report\nsignal: 11\ncode: 1\naddress: 0x0000000000000000\npid: 7\nunix: 1\n\
                    thread: audio-render\ntid: 9\npc: 0x0000000000001000\nsp: 0x0\n--- stack ---\n0x0000000000001000\n\
-                   0x0000000000002000\n--- threads ---\n7 kinetren\n9 audio-render\n--- maps ---\n\
+                   0x0000000000002000\n--- threads ---\n7 kinetren\n9 audio-render\n--- peer 7 ---\n0x0000000000001800\n\
+                   0x0000000000002800\n--- maps ---\n\
                    00001000-00003000 r-xp 00000000 00:00 0 /nonexistent/kinetren\n--- end ---\n";
         let r = parse(raw).expect("a raw report");
         assert_eq!((r.signal, r.code, r.tid, r.pid), (11, 1, 9, 7));
         assert_eq!(r.thread, "audio-render");
         assert_eq!(r.stack, vec![0x1000, 0x2000]);
         assert_eq!(r.threads.len(), 2);
+        assert_eq!(r.peers, vec![(7, vec![0x1800, 0x2800])]);
         assert_eq!(r.maps[0].path, "/nonexistent/kinetren");
         assert_eq!(r.header, vec!["kinetren v1".to_string()]);
         let text = symbolize(raw);
         assert!(text.contains("SIGSEGV (segmentation fault), code 1 (address not mapped), address 0x0"), "{text}");
         assert!(text.contains("thread: audio-render (tid 9, pid 7)"), "{text}");
         assert!(text.contains("kinetren+0x1000") && text.contains("← faulted"), "{text}");
+        // the other thread's stack, by its name, its frames named like the faulting one's
+        assert!(text.contains("stacks of the other threads:\n\n  thread kinetren (tid 7):\n"), "{text}");
+        assert!(text.contains("kinetren+0x800") && text.contains("kinetren+0x1800"), "{text}");
+        let silent = raw.replace("--- peer 7 ---\n0x0000000000001800\n0x0000000000002800\n", "--- peer 7 ---\nno answer\n");
+        assert!(symbolize(&silent).contains("thread kinetren (tid 7):\n  no answer"), "{}", symbolize(&silent));
         assert_eq!(summary(raw).as_deref(), Some("SIGSEGV in thread \"audio-render\" at kinetren+0x0"));
         assert_eq!(strip_hash("kt_gpu::engine::run::h0123456789abcdef"), "kt_gpu::engine::run");
         assert_eq!(strip_hash("kt_gpu::engine::run"), "kt_gpu::engine::run");
