@@ -1,20 +1,17 @@
-//! The warp's sinc interpolator (change ci-green-again, invariant 11): rubato's arithmetic with
-//! a table and a dot product that give the same bytes on every platform and every CPU.
+//! The warp's sinc interpolator: rubato's windowed-sinc table (BlackmanHarris2, periodic, normalised by the sum over
+//! the oversampling) built ONCE per (length, oversampling, cutoff) and shared, and its dot product.
 //!
-//! rubato builds its windowed-sinc table (128 × 128 points for the warp) with `f32::sin`/`cos`,
-//! that is the PLATFORM's libm, and picks its dot product by the CPU at run time — AVX+FMA, SSE
-//! without FMA, or scalar, three different roundings. Slowed+Reverb printed on Linux failed on
-//! windows-latest in all four cases of t973c. This is rubato's `make_sincs` (BlackmanHarris2,
-//! periodic, normalised by the sum over the oversampling) evaluated with `kt_plugin_api::math`,
-//! and its AVX+FMA product as the ONE rounding: eight lanes of fused multiply-adds, then
-//! `(l0+l4 + l1+l5) + (l2+l6 + l3+l7)`. A fused multiply-add is exact by IEEE 754, so the AVX2
-//! path (when the CPU has it and `KT_SIMD` allows) and the portable path are byte-for-byte equal.
+//! It was the frozen copy of ci-green-again (the table on the frozen math, the AVX+FMA product as the one rounding, t1067).
+//! determinism-relaxed dropped the bit-equality: the AVX path (`fmadd`) and the portable path (a plain multiply-add)
+//! agree within CLOSE and each repeats its bytes on its machine. The copy stays for the cost: rubato's own interpolators
+//! build their 16 384-point table at every construction, and a warp is built at every seek, fresh entry and lap entry
+//! (local-cost-queue).
 
-use kt_plugin_api::math::{FrozenMath, fmaf};
+use kt_plugin_api::math::FrozenMath;
 use rubato::sinc_interpolator::SincInterpolator;
 use std::f32::consts::PI;
 
-pub(crate) struct FrozenSinc {
+pub(crate) struct WarpSinc {
     /// `sincs[sub][tap]`, `tap < len`, as rubato's table (shared: `sincs_of`)
     sincs: std::sync::Arc<Vec<Vec<f32>>>,
     len: usize,
@@ -22,13 +19,13 @@ pub(crate) struct FrozenSinc {
     avx: bool,
 }
 
-impl FrozenSinc {
+impl WarpSinc {
     /// As rubato's `make_interpolator` for the warp: `sinc_len` rounded up to eight, the cutoff
     /// scaled by the ratio when it slows down (`ratio` < 1 is fewer outputs than inputs).
-    pub(crate) fn new(sinc_len: usize, ratio: f64, f_cutoff: f32, oversampling: usize) -> FrozenSinc {
+    pub(crate) fn new(sinc_len: usize, ratio: f64, f_cutoff: f32, oversampling: usize) -> WarpSinc {
         let len = 8 * sinc_len.div_ceil(8);
         let f_cutoff = if ratio >= 1.0 { f_cutoff } else { f_cutoff * ratio as f32 };
-        FrozenSinc {
+        WarpSinc {
             sincs: sincs_of(len, oversampling, f_cutoff),
             len,
             nbr_sincs: oversampling,
@@ -36,12 +33,13 @@ impl FrozenSinc {
         }
     }
 
-    /// The portable product — the reference the AVX path equals.
+    /// The portable product: eight lanes, as the AVX path sums them (a multiply then an add: the shipped SSE2 build has
+    /// no fused one, and `mul_add` there is a C-library call per tap).
     fn dot(wave: &[f32], sinc: &[f32]) -> f32 {
         let mut acc = [0f32; 8];
         for (w, s) in wave.chunks_exact(8).zip(sinc.chunks_exact(8)) {
             for l in 0..8 {
-                acc[l] = fmaf(w[l], s[l], acc[l]);
+                acc[l] += w[l] * s[l];
             }
         }
         let a: [f32; 4] = std::array::from_fn(|i| acc[4 + i] + acc[i]);
@@ -75,7 +73,7 @@ unsafe fn dot_avx(wave: &[f32], sinc: &[f32]) -> f32 {
     _mm_cvtss_f32(_mm_hadd_ps(pair, pair))
 }
 
-impl SincInterpolator<f32> for FrozenSinc {
+impl SincInterpolator<f32> for WarpSinc {
     fn get_sinc_interpolated(&self, wave: &[f32], index: usize, subindex: usize) -> f32 {
         let wave = &wave[index..index + self.len];
         let sinc = &self.sincs[subindex];
@@ -84,7 +82,7 @@ impl SincInterpolator<f32> for FrozenSinc {
             // SAFETY: `avx` is set only when the CPU has AVX and FMA
             return unsafe { dot_avx(wave, sinc) };
         }
-        FrozenSinc::dot(wave, sinc)
+        WarpSinc::dot(wave, sinc)
     }
 
     fn len(&self) -> usize {
@@ -119,8 +117,7 @@ fn sincs_of(npoints: usize, factor: usize, f_cutoff: f32) -> std::sync::Arc<Vec<
     t
 }
 
-/// rubato's `make_sincs::<f32>(npoints, factor, f_cutoff, BlackmanHarris2)`, its operations in its
-/// order, on our math.
+/// rubato's `make_sincs::<f32>(npoints, factor, f_cutoff, BlackmanHarris2)`, its operations in its order.
 fn make_sincs(npoints: usize, factor: usize, f_cutoff: f32) -> Vec<Vec<f32>> {
     let total = npoints * factor;
     let np = total as f32;
@@ -146,27 +143,4 @@ fn make_sincs(npoints: usize, factor: usize, f_cutoff: f32) -> Vec<Vec<f32>> {
         }
     }
     sincs
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// t1067 (ci-green-again): the AVX2 product equals the portable one bit for bit — a fused
-    /// multiply-add is exact by IEEE 754, so the CPU picks the speed, never the bytes.
-    #[test]
-    fn t1067_the_warp_sinc_product_is_one_rounding() {
-        let s = FrozenSinc::new(128, 0.7, 0.95, 128);
-        let wave: Vec<f32> = (0..1024).map(|i| ((i * 7919) % 2003) as f32 / 1001.0 - 1.0).collect();
-        #[cfg(target_arch = "x86_64")]
-        if std::is_x86_feature_detected!("avx") && std::is_x86_feature_detected!("fma") {
-            for sub in [0, 17, 127] {
-                for idx in [0, 3, 500] {
-                    let p = FrozenSinc::dot(&wave[idx..idx + s.len], &s.sincs[sub]);
-                    let v = unsafe { dot_avx(&wave[idx..idx + s.len], &s.sincs[sub]) };
-                    assert_eq!(p.to_bits(), v.to_bits(), "sub {sub} idx {idx}");
-                }
-            }
-        }
-    }
 }
