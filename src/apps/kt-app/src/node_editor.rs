@@ -963,7 +963,7 @@ pub fn chain_graph(
         let resp = ui.interact(r.intersect(canvas), egui::Id::new((&id, "src", lane_slots(l))), egui::Sense::drag());
         painter.circle_filled(at, if resp.hovered() { 5.0 } else { 3.0 }, lane_color(l));
         let resp = crate::app::hint_into(hover, resp, tr(k::fx::graph::OUT_SOCKET_HINT));
-        if resp.drag_started() {
+        if resp.drag_started_by(egui::PointerButton::Primary) {
             egui::DragAndDrop::set_payload(ui.ctx(), WireDrag { view: view_id, lane: lane_slots(l) as u8, from: Node::Source, was: None });
         }
     }
@@ -1144,7 +1144,7 @@ pub fn chain_graph(
                     view.detail = Some(true);
                     view.pan = ((r.left() - canvas.left()) - aw * 0.5).max(0.0);
                 }
-                if resp.drag_started() {
+                if resp.drag_started_by(egui::PointerButton::Primary) {
                     egui::DragAndDrop::set_payload(ui.ctx(), NodeDrag { view: view_id, slot: i, lane: of[i] });
                 }
                 if name.chars().count() > crate::widgets::SLOT_NAME_CHARS {
@@ -1248,7 +1248,7 @@ pub fn chain_graph(
         let resp = ui.interact(sr.intersect(canvas), egui::Id::new((&id, "out", i)), egui::Sense::drag());
         painter.circle_filled(at, if resp.hovered() { 5.0 } else { 3.5 }, lane_color(lane));
         let resp = crate::app::hint_into(hover, resp, tr(k::fx::graph::OUT_SOCKET_HINT));
-        if resp.drag_started() {
+        if resp.drag_started_by(egui::PointerButton::Primary) {
             egui::DragAndDrop::set_payload(ui.ctx(), WireDrag { view: view_id, lane: of[i], from: Node::Slot(i), was: None });
         }
         let mine = sockets(&edit, i);
@@ -1272,7 +1272,7 @@ pub fn chain_graph(
                 painter.circle_stroke(at, radius, egui::Stroke::new(1.2, lane_color(lane)));
             }
             let resp = crate::app::hint_into(hover, resp, &crate::tf!(k::fx::graph::IN_SOCKET_HINT, socket_name(&edit.fx[i], sk)));
-            if resp.drag_started()
+            if resp.drag_started_by(egui::PointerButton::Primary)
                 && let Some(from) = wired
             {
                 egui::DragAndDrop::set_payload(ui.ctx(), WireDrag { view: view_id, lane: of[i], from, was: Some((i, sk)) });

@@ -2,7 +2,7 @@
 
 > DESIGN ONLY until the orchestrator's go; no open question. Revision 2. Tests: t3597–t3599, t4229–t4231.
 > Areas: PREVIEW-UI (`app.rs` `draw_preview`, `geomctl.rs`, `maskctl.rs`, `centerctl.rs`), `controls.rs` (appends command
-> 38: another change appending a command takes the next number), kt-plugin-api `UiDecl`. Needs nothing unmerged.
+> 42 (38–41 went to Cut and the scale keys): another change appending one takes the next number), kt-plugin-api `UiDecl`. Needs nothing unmerged.
 
 ## 0. Notes
 
@@ -11,13 +11,13 @@
 
 ## 1. The viewer
 
-- [ ] 1.1 `viewer.rs`, `draw_preview` through it, gestures, the corner menu, `Cmd::PreviewFit`; t3597, t4229, t1702 (the settings code keeps old codes)
-- [ ] 1.2 the zones of D2; the title's layout once; t3599, t4230; t495, t760, t760b, t1282 unchanged
+- [x] 1.1 `viewer.rs`, `draw_preview` through it, gestures, the corner menu, `Cmd::PreviewFit`; t3597, t4229, t1702 (the settings code keeps old codes)
+- [x] 1.2 the zones of D2; the title's layout once; t3599, t4230; t495, t760, t760b, t1282 unchanged
 
 ## 2. Handles
 
-- [ ] 2.1 `HandleDecl` in `UiDecl`, the checks of `register`, the six declarations; t4231
-- [ ] 2.2 `handlectl.rs` over the three owners; t3598; the centre's tests and live `fx_center` unchanged
+- [x] 2.1 `HandleDecl` in `UiDecl`, the checks of `register`, the six declarations; t4231
+- [x] 2.2 `handlectl.rs` over the three owners; t3598; the centre's tests and live `fx_center` unchanged
 
 ## 3. Close
 
