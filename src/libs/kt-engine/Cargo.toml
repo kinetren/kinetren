@@ -21,6 +21,8 @@ kt-plugin-api = { workspace = true }
 realfft = { workspace = true }
 
 [dev-dependencies]
+# the thread priorities a player's threads end with (deadline-thread-priority, t3636; dev only)
+kt-prio = { workspace = true }
 # the compute host for the Datamosh tests (compute-kernels; dev only)
 kt-gpu = { workspace = true }
 # the built-in plugin set for the tests (plugin-api-stage1; dev only — t975)

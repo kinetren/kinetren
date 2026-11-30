@@ -3,7 +3,7 @@
 > The crate's contracts and mandatory tests — `openspec/specs/durability/spec.md` (the native-crash
 > report); the reasons — `design.md` next to it.
 
-The native-crash report (segv-crashes): a handler on SIGSEGV, SIGBUS, SIGILL, SIGFPE and SIGABRT
+The native-crash report (segv-crashes): a handler on SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT and SIGXCPU (a real-time thread past its `RLIMIT_RTTIME` soft limit, deadline-thread-priority)
 writes a RAW report at the signal; `symbolize` names its frames later, in a healthy process. Linux
 only; elsewhere `install` is a no-op and `symbolize` returns its input.
 

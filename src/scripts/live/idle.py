@@ -212,7 +212,7 @@ def main(out):
     # stand runs with the same 600 s
     os.environ.setdefault("KT_AUTOSAVE_SECS", "600")
     sources = fixture_sources(os.path.join(out, "sources"))
-    proj = os.path.join(out, "heavy.kt")
+    proj = os.path.join(out, "heavy.ktren")
     # KT_LIVE_SHOWCASE: more showcase flags (`--mosh-behind`: an effect in front of a Datamosh on every
     # styled cut, stream-front-on-device), the same verdicts on that project
     more = os.environ.get("KT_LIVE_SHOWCASE", "").split()

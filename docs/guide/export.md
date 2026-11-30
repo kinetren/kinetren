@@ -63,18 +63,18 @@ cargo run -p kt-cli -- <command> …
 |---|---|
 | `version` | print the version |
 | `ffmpeg [--probe-encoders]` | which FFmpeg was loaded and which folders were rejected and why; `--probe-encoders` opens every hardware encoder to see which work |
-| `new <out.kt>` | an empty project |
-| `demo <out.kt> [--files \| --generators]` | a demo project on synthetic sources (renders with no media at all); `--generators` draws every picture with generators, as the tour does |
-| `showcase <out.kt> --sources <dir>` | a dense montage cut from every video in a directory — the README project |
-| `import <in.otio\|in.ktproj> <out.kt>` | import OpenTimelineIO or an old Kinetren project |
-| `export-otio <in.kt> <out.otio>` | export OpenTimelineIO |
+| `new <out.ktren>` | an empty project |
+| `demo <out.ktren> [--files \| --generators]` | a demo project on synthetic sources (renders with no media at all); `--generators` draws every picture with generators, as the tour does |
+| `showcase <out.ktren> --sources <dir>` | a dense montage cut from every video in a directory — the README project |
+| `import <in.otio\|in.ktproj> <out.ktren>` | import OpenTimelineIO or an old Kinetren project |
+| `export-otio <in.ktren> <out.otio>` | export OpenTimelineIO |
 | `roundtrip <in.otio> [out.otio]` | read and write OTIO back (a check of the exchange door) |
-| `render <in.kt> <out.wav> [--allow-missing]` | render the audio |
-| `export <in.kt> <out.mp4\|.mov\|.mkv\|.webm> [encoder] [--set key=value]…` | render video and audio with the render window's settings: `--container`, `--video`, `--rate`, `--quality`, `--bitrate`, `--audio`, `--size`, `--fps`, and `--set` for any key (`keyint`, `bframes`, `speed`, `depth`, `matrix`, `range`, `maxrate`, `abitrate`, `title`, `comment`, `encoder`); the extension picks the container |
+| `render <in.ktren> <out.wav> [--allow-missing]` | render the audio |
+| `export <in.ktren> <out.mp4\|.mov\|.mkv\|.webm> [encoder] [--set key=value]…` | render video and audio with the render window's settings: `--container`, `--video`, `--rate`, `--quality`, `--bitrate`, `--audio`, `--size`, `--fps`, and `--set` for any key (`keyint`, `bframes`, `speed`, `depth`, `matrix`, `range`, `maxrate`, `abitrate`, `title`, `comment`, `encoder`); the extension picks the container |
 | `trace [<dir>] loading\|loop\|during\|slow\|summary…` | read the structured trace of a run: why the preview was Loading, what ran, the slowest frames |
-| `preview <in.kt> <from_s> <to_s>` | play a range through the real player and print what was shown |
-| `cache <in.kt> [size\|prune\|clear]` | the project's cache folder |
-| `probe <in.kt> <from_s> <to_s> [--time]` | what plays in that range: effective events after morph layers, prefetch order, decode order; `--time` measures whether audio rendering keeps up with real time |
+| `preview <in.ktren> <from_s> <to_s>` | play a range through the real player and print what was shown |
+| `cache <in.ktren> [size\|prune\|clear]` | the project's cache folder |
+| `probe <in.ktren> <from_s> <to_s> [--time]` | what plays in that range: effective events after morph layers, prefetch order, decode order; `--time` measures whether audio rendering keeps up with real time |
 
 `--force` lets any command overwrite an existing file. Without it, nothing is
 overwritten.
@@ -90,4 +90,4 @@ is several times slower.
 - Kinetren's own data under `metadata["kt"]`;
 - data from other programs kept untouched.
 
-**File → Import older Kinetren project…** reads an `.otio` back into a new `.kt`.
+**File → Import older Kinetren project…** reads an `.otio` back into a new `.ktren`.

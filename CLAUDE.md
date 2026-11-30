@@ -19,7 +19,7 @@ cargo test                 # conformance on real fixtures is on by default
 cargo clippy --all-targets
 cargo run -p kt-app        # GUI
 cargo run -p kt-cli -- …   # headless render/export
-cargo run -p kt-cli -- probe <project.kt> <from_s> <to_s> [--time]
+cargo run -p kt-cli -- probe <project.ktren> <from_s> <to_s> [--time]
                            # "what sounds at this spot" (R.43): effective events
                            # AFTER morpher layers, the prefetch order, foreign media in it
                            # and the engine build cost. The first thing to ask
@@ -27,7 +27,7 @@ cargo run -p kt-cli -- probe <project.kt> <from_s> <to_s> [--time]
                            # --time: does the audio render keep up with real time
                            # (judge SPEED only on a RELEASE build — debug
                            # is 9 times slower, item 301)
-cargo run -p kt-cli -- pause-scan <project.kt> <step_s> [--size WxH] [--wait-s N]
+cargo run -p kt-cli -- pause-scan <project.ktren> <step_s> [--size WxH] [--wait-s N]
                            # seeks every step and composes as a paused preview does: a moment
                            # that never comes out complete is a frame that retries for ever
 cargo run -p kt-cli -- trace [<dir>] loading|loop|during <a> <b>|slow|frame <id>|summary|machine|dump|chrome <out.json>
@@ -35,10 +35,10 @@ cargo run -p kt-cli -- trace [<dir>] loading|loop|during <a> <b>|slow|frame <id>
                            # was Loading, pass by pass over a loop, what ran in a window, the slowest
                            # frames' critical path. The owner's file: <data>/trace (send the folder).
                            # `--trace DIR` on any kt-cli command records that run's trace there
-cargo run -p kt-cli -- showcase <out.kt> --sources <dir> --heavy
+cargo run -p kt-cli -- showcase <out.ktren> --sources <dir> --heavy
                            # the project of the idle-load guard: ten releases of a composition
                            # under Slowed, VHS Tape and Camera ISP, and a dense edit
-cargo run -p kt-cli -- preview <project.kt> <from_s> <to_s> [--size WxH]
+cargo run -p kt-cli -- preview <project.ktren> <from_s> <to_s> [--size WxH]
                            # plays a range through the real player against a wall-clock
                            # output device: V-fps and V-skipped as the performance panel
                            # counts them, and a frame's time stage by stage. On a RELEASE
@@ -75,7 +75,7 @@ src/apps/kt-cli     headless render (determinism, golden tests, CI)
 src/libs/kt-time    90 kHz ticks, ranges, fps/audio-burst grids (no dependencies)
 src/libs/kt-model   timeline model, commands, undo
 src/libs/kt-otio    OpenTimelineIO (.otio) exchange DOORS: import/export, schemas+passthrough,
-                     metadata["kt"]; the PROJECT file is our own `.kt` (kt-model::project_file, R.70)
+                     metadata["kt"]; the PROJECT file is our own `.ktren` (a `.kt` of an earlier build comes in through import) (kt-model::project_file, R.70)
 src/libs/kt-media   MediaSource trait, bridge to kt-ffmpeg, SyntheticSource, sidecar index DB
 src/libs/kt-text    title rasterization: harfrust+ab_glyph, vendored Noto Sans (R.52)
 src/libs/kt-cache   burst cache + coverage (the only truth about "warmth")
@@ -141,7 +141,7 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
   CORE section of `ktprompts_v26.10`: "any agent that adds any new feature that breaks otio must
   record it in a separate list"): a row in that section of `docs/ktprompts/v26.10-index.md` — since
   which change, what the model has, what the `.otio` export does with it (drops, flattens, writes
-  into `metadata["kt"]`). The project lives in `.kt`; OTIO is only a door, supported last.
+  into `metadata["kt"]`). The project lives in `.ktren`; OTIO is only a door, supported last.
 - **The owner's claims files are indexed** (R.71): every `docs/ktprompts/<name>.txt` (verbatim) has
   `<name>-index.md` — a row per numbered item with its source line, a state from the closed set
   (`done` R.NN + a live test / `partial` / `no` → capability or note / `question` / `future`) and a

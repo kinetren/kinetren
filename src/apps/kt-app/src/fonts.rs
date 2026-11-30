@@ -17,6 +17,8 @@ fn ask(family: &str, bold: bool) {
     let started = std::thread::Builder::new().name("fonts".into()).spawn(move || {
             // rest-is-said D1: it works for its life
             let _me = kt_time::rest::Actor::new("fonts");
+            // deadline-thread-priority D6: no deadline, so it loses to the render under contention
+            let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
         if key.0.is_empty() {
             let _ = kt_text::system_families();
         } else {

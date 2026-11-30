@@ -27,8 +27,8 @@ fi
 # 3. and our decoder reads the file to its last frame — inside the sandbox
 work=$(mktemp -d -p "$HOME" kt-flatpak-check.XXXXXX)
 trap 'rm -rf "$work"' EXIT
-cp packaging/flatpak/check.kt "$work/check.kt"
-run export "$work/check.kt" "$work/check.mp4" libx264
+cp packaging/flatpak/check.ktren "$work/check.ktren"
+run export "$work/check.ktren" "$work/check.mp4" libx264
 run decode "$work/check.mp4" | tee "$work/decode.txt"
 grep -q "^decoded 60 video frames" "$work/decode.txt" || {
     echo "flatpak-check: the export does not decode to its 60th frame" >&2

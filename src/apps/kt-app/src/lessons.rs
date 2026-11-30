@@ -613,7 +613,7 @@ impl crate::app::KtApp {
             .dir()
             .map(|d| d.join("lessons"))
             .unwrap_or_else(|| std::env::temp_dir().join(format!("kt-lessons-{}", std::process::id())));
-        let path = dir.join(format!("lesson-{lesson}.kt"));
+        let path = dir.join(format!("lesson-{lesson}.ktren"));
         if fresh {
             self.start.store.reset_tour();
         }

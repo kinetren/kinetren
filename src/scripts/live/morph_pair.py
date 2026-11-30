@@ -69,7 +69,7 @@ def kinds(chain):
 
 def main(out):
     require_tools()
-    proj = layer_with_tape(os.path.join(out, "morph_pair.kt"))
+    proj = layer_with_tape(os.path.join(out, "morph_pair.ktren"))
 
     with Live("morph_pair", out, project=proj) as app:
         y = app.lane_y("morph", 0, frac=0.5)

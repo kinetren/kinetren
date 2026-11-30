@@ -15,24 +15,24 @@
 
 ## 1. The hooks and the background
 
-- [ ] 1.1 `kt_time::prio`:
+- [x] 1.1 `kt_time::prio`:
   - `enum Want { Device, Render, Background }`
   - `install(&'static dyn Prio)`
   - `ask(Want) -> Got`, a no-op by default
   - `Got` is said in the trace (`Ev::Priority`: want, got, reason)
-- [ ] 1.2 `kt-prio`: `setpriority` +10 / `BELOW_NORMAL` for Background, its read-back; t4176
-- [ ] 1.3 the threads of D6's "lowered" rows call `ask(Background)` at their start
-- [ ] 1.4 t4117's table gains the class column: a new actor without one is red
+- [x] 1.2 `kt-prio`: `setpriority` +10 / `BELOW_NORMAL` for Background, its read-back; t4176
+- [x] 1.3 the threads of D6's "lowered" rows call `ask(Background)` at their start
+- [x] 1.4 t4117's table gains the class column: a new actor without one is red
 
 ## 2. The device and the render
 
-- [ ] 2.1 `kt-prio::dbus`: the one-call client; rtkit and the portal (`/.flatpak-info`); `RLIMIT_RTTIME` from `RTTimeUSecMax`;
+- [x] 2.1 `kt-prio::dbus`: the one-call client; rtkit and the portal (`/.flatpak-info`); `RLIMIT_RTTIME` from `RTTimeUSecMax`;
   `sched_setscheduler` tried first; t4175 (the marshalled bytes against stored ones)
-- [ ] 2.2 the render thread asks `Render` at its start (Linux nice by rtkit; Windows MMCSS through `LoadLibraryW("avrt.dll")`,
+- [x] 2.2 the render thread asks `Render` at its start (Linux nice by rtkit; Windows MMCSS through `LoadLibraryW("avrt.dll")`,
   HIGHEST without it)
-- [ ] 2.3 the callback stores its tid; `audio-output` asks `Device` for it after each open; the read-back in the trace; t4174,
+- [x] 2.3 (t4177 compiled for Windows only on the CI runner: this host has no Windows target) the callback stores its tid; `audio-output` asks `Device` for it after each open; the read-back in the trace; t4174,
   t4177 (the Windows read-back on the CI runner)
-- [ ] 2.4 `KT_THREAD_PRIORITY=off|nice`; the PE guard's avrt line in `dist_guard`
+- [x] 2.4 `KT_THREAD_PRIORITY=off|nice`; the PE guard's avrt line in `dist_guard`
 
 ## 3. Say it and measure it
 

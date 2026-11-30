@@ -2788,6 +2788,10 @@ fn build_loop(ctx: BuildCtx) {
 }
 
 fn audio_render_loop(ctx: RenderCtx) {
+    // its deadline is the ring (deadline-thread-priority D1): raised, never real time on Linux (a long pass would be
+    // killed). Asked before the thread marks itself as one that must not wait: the bus call may take a while, and it is
+    // the start's, not a pass's (the review's M2). The host answers; a test installs none
+    let _ = kt_time::prio::ask(kt_time::prio::Want::Render);
     // this thread must not wait: a blocking call here is counted (one-scheduler)
     kt_time::block::mark(kt_time::block::role::RENDER);
     let RenderCtx {
@@ -2897,7 +2901,11 @@ fn audio_render_loop(ctx: RenderCtx) {
             // dropping a whole renderer is not this thread's work either; the others may still
             // hold it, and then the last of them frees it
             if Arc::strong_count(&old) == 1 {
-                let _ = std::thread::Builder::new().name("audio-drop".into()).spawn(move || drop(old));
+                let _ = std::thread::Builder::new().name("audio-drop".into()).spawn(move || {
+                    // born with the render's raised nice (deadline-thread-priority, the review's L4): a drop has no deadline
+                    let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
+                    drop(old)
+                });
             }
             loop_stats.max_swap_us.fetch_max(swap.elapsed().as_micros() as u64, Ordering::Relaxed);
         }

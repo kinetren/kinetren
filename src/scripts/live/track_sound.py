@@ -57,7 +57,7 @@ def has(app, name):
 
 def main(out):
     require_tools()
-    proj = scene(os.path.join(out, "track_sound.kt"))
+    proj = scene(os.path.join(out, "track_sound.ktren"))
 
     with Live("track_sound", out, project=proj) as app:
         if not app.click_probe("track.v1.fx", "the FX badge of Video 1"):

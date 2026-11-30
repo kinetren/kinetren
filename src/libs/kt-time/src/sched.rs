@@ -523,6 +523,16 @@ fn sched() -> &'static Sched {
 /// The pool's size, from this machine's cores at run time: a quarter of them, at least three (one
 /// is always kept for the person's answers, and two background lanes may run side by side), at
 /// most six (the background work is decode- and device-bound; more threads only wait).
+/// Start the pool now, on the calling thread's priority (deadline-thread-priority, the review of 73b25c86, B2): a new
+/// thread inherits its creator's nice, so a pool started lazily by a lowered thread's first post would run every class,
+/// the person's answers too, lowered for the process's life. The hosts call it at their start; without it the first post
+/// starts the pool as before.
+pub fn start() {
+    let s = sched();
+    let mut st = s.lock();
+    s.spawn_once(&mut st);
+}
+
 pub fn workers() -> usize {
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     (cores / 4).clamp(3, 6)
@@ -533,14 +543,19 @@ impl Sched {
         self.st.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn ready(&'static self, lane: Arc<Lane>) {
-        let mut st = self.lock();
+    /// The pool's threads, once (under `st`).
+    fn spawn_once(&'static self, st: &mut St) {
         if !st.spawned {
             st.spawned = true;
             for i in 0..self.workers {
                 let _ = std::thread::Builder::new().name(format!("sched-{i}")).spawn(move || self.worker(i));
             }
         }
+    }
+
+    fn ready(&'static self, lane: Arc<Lane>) {
+        let mut st = self.lock();
+        self.spawn_once(&mut st);
         st.ready[lane.class as usize].push_back(lane);
         self.queue.working("a lane ready");
         drop(st);

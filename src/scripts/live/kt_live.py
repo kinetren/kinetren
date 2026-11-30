@@ -49,6 +49,8 @@ from _channel import channel_dir, keep_channel  # noqa: E402,F401
 import _why  # noqa: E402
 
 KT_CLI = os.path.join(RUST, "target", "debug", "kt-cli")
+# the project file's extension (project-extension-ktren): one place for every scenario
+PROJECT_EXT = ".ktren"
 
 # ui-probe.py — the ready-made mouse/keyboard driver (python3-xlib + XTest);
 # a name with a hyphen is not imported by an ordinary import
@@ -90,7 +92,7 @@ class Timeline:
     are counted by the order of the children of the track (Gap moves the cursor, Transition —
     does not), so the scenario can aim at the JOINT, not at a number from the head.
 
-    R.70: the project on disk is its OWN `.kt` format. Scenarios read it through
+    R.70: the project on disk is its OWN `.ktren` format. Scenarios read it through
     the door of export (`kt-cli export-otio`): so `doc` remains the same OTIO with the
     envelope `metadata.kt` as before, and each parse also
     runs the real export. `otio_path` — where it landed."""
@@ -1929,7 +1931,7 @@ def _cli(*args):
 
 def project_kt_path(otio_path):
     """Name of the PROJECT file next to the scenario’s exchange file: `x.otio` → `x.kt`."""
-    return os.path.splitext(otio_path)[0] + ".kt"
+    return os.path.splitext(otio_path)[0] + PROJECT_EXT
 
 
 def import_project(src, dest=None):
@@ -1937,7 +1939,7 @@ def import_project(src, dest=None):
     `File → Import` (R.70). Idempotent: a `.kt` that is NEWER than the source
     is not overwritten — it may hold what the program saved
     (a second `with Live` of the same scenario must not overwrite it)."""
-    if src.endswith(".kt"):
+    if src.endswith(PROJECT_EXT) or src.endswith(".kt"):
         return src
     dest = dest or project_kt_path(src)
     if not os.path.exists(dest) or os.path.getmtime(dest) < os.path.getmtime(src):
@@ -1955,7 +1957,7 @@ def export_project(kt_path, dest=None):
 def new_otio(dest):
     """Empty EXCHANGE FILE for editing by a scenario: `kt-cli new` writes the project,
     export gives OTIO with a kt envelope — the format stays with the library."""
-    tmp = dest + ".new.kt"
+    tmp = dest + ".new" + PROJECT_EXT
     _cli("new", tmp, "--force")
     _cli("export-otio", tmp, dest, "--force")
     os.remove(tmp)
@@ -1964,7 +1966,7 @@ def new_otio(dest):
 
 def demo_otio(dest):
     """Demo project as an EXCHANGE FILE (see `new_otio`)."""
-    tmp = dest + ".demo.kt"
+    tmp = dest + ".demo" + PROJECT_EXT
     _cli("demo", tmp, "--force")
     _cli("export-otio", tmp, dest, "--force")
     os.remove(tmp)

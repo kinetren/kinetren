@@ -987,8 +987,8 @@ open_folder = "La carpeta del diario de telemetría: se queda en este equipo y n
 pitch_engine = "Motor de tono para todo el proyecto: WSOLA conserva los transitorios, el vocoder suaviza las armonías"
 project_settings = "Tamaño de cuadro, fps, regla de cuadro, motor de tono y forma de claves del proyecto"
 preferences = "Preferencias del programa: ventana de bienvenida al inicio, idioma, interfaz económica, estadísticas, actualizaciones, FFmpeg"
-import_older = "Abrir un .ktproj antiguo o un archivo OpenTimelineIO (Kinetren anterior u otro editor): al importar pasa a ser un proyecto .kt"
-export_otio = "Archivo de intercambio autónomo para otros editores; el proyecto sigue siendo .kt"
+import_older = "Abrir un proyecto .kt de una versión anterior, un .ktproj antiguo o un archivo OpenTimelineIO: se convierte en un proyecto .ktren"
+export_otio = "Archivo de intercambio autónomo para otros editores; el proyecto sigue siendo .ktren"
 
 [search]
 field = "marcador, medio, pista…"
@@ -1024,6 +1024,7 @@ paste_prefix_label = "Palabra:"
 paste_prefix_note = "Las áreas y los rangos con nombre reciben esta palabra al final (o delante); los nombres siguen siendo únicos."
 paste_do = "Pegar"
 ktproj_import_only = "El .ktproj antiguo no es un archivo de proyecto: ábralo con Archivo / {0}"
+kt_import_only = "Un proyecto .kt de una versión anterior se abre con Archivo / {0}: luego se guarda como .ktren"
 otio_import_only = "{0} es un archivo OpenTimelineIO, no un proyecto: ábralo con Archivo / {1}"
 former_name_import_only = "{0} es un proyecto de Kinotrain, el nombre anterior de Kinetren: ábralo con Archivo / {1}"
 project_too_new = "proyecto escrito por un Kinetren más nuevo (formato {0}): actualice el programa"

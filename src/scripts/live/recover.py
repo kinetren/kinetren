@@ -29,7 +29,7 @@ SEC = 90000
 
 
 def recovery_of(project):
-    return project + ".recovery.kt"
+    return project + ".recovery.ktren"
 
 
 def wait_file(path, timeout=90.0, what="file"):

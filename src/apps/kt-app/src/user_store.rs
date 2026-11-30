@@ -439,14 +439,14 @@ mod tests {
         let mut w = Workspace::default();
         w.meters_w = 123.0;
         w.set_view(
-            Some(std::path::Path::new("/tmp/p.kt")),
+            Some(std::path::Path::new("/tmp/p.ktren")),
             ProjectView { view_start: 5.0, ticks_per_px: 700.0, cursor: 4242 },
         );
         save_workspace_at(&path, &w);
         let back = load_workspace_at(&path);
         assert_eq!(back.meters_w, 123.0, "meter width did not survive the round trip through the file");
         assert_eq!(
-            back.view_of(Some(std::path::Path::new("/tmp/p.kt")))
+            back.view_of(Some(std::path::Path::new("/tmp/p.ktren")))
                 .map(|v| (v.ticks_per_px, v.cursor)),
             Some((700.0, 4242)),
             "the project kind did not survive the round trip"
@@ -457,7 +457,7 @@ mod tests {
         std::fs::write(&old, "{\"version\":1,\"meters_w\":77.0,\"views\":[]}\n").unwrap();
         let back = load_workspace_at(&old);
         assert_eq!(back.meters_w, 77.0);
-        assert!(back.view_of(Some(std::path::Path::new("/tmp/p.kt"))).is_none());
+        assert!(back.view_of(Some(std::path::Path::new("/tmp/p.ktren"))).is_none());
         let _ = std::fs::remove_dir_all(&d);
     }
 }
@@ -1204,7 +1204,7 @@ mod records_tests {
         let mut s = StartStore::at(Some(store.clone()));
         let mut paths = Vec::new();
         for i in 0..14 {
-            let p = projects.join(format!("p{i:02}.kt"));
+            let p = projects.join(format!("p{i:02}.ktren"));
             std::fs::write(&p, "x").unwrap();
             s.touch_recent(&p, Some("1080p30"));
             // the poster job's product (its own half of t985 runs the real render)
@@ -1236,7 +1236,7 @@ mod records_tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         names.sort();
-        assert!(names.iter().all(|n| n.ends_with(".kt")), "a foreign file in the project folder: {names:?}");
+        assert!(names.iter().all(|n| n.ends_with(".ktren")), "a foreign file in the project folder: {names:?}");
         // Clear: the list empties, the posters it owned go
         let mut back = back;
         back.clear_recent();
@@ -1271,7 +1271,7 @@ mod records_tests {
 
         // a file of version 99: read, never overwritten
         let future = tmp("t985-future");
-        let text = r#"{"version":99,"recent":[{"path":"/x/a.kt","name":"a","opened":5}]}"#;
+        let text = r#"{"version":99,"recent":[{"path":"/x/a.ktren","name":"a","opened":5}]}"#;
         std::fs::write(future.join("recent.json"), text).unwrap();
         let mut s = StartStore::at(Some(future.clone()));
         assert_eq!(s.recent.len(), 1, "a future file is read");
@@ -1292,7 +1292,7 @@ mod records_tests {
         crate::plugins::install();
         let store = tmp("t985p-store");
         let projects = tmp("t985p-projects");
-        let path = projects.join("edit.kt");
+        let path = projects.join(format!("edit.{}", kt_model::project_file::EXTENSION));
         let text = crate::app::project_text_of(&crate::lessons::lesson_project(), &Default::default(), Some(&projects));
         crate::app::write_project_atomic(&path, &text).unwrap();
         let mut app = crate::app::KtApp::open(&path).expect("open");
@@ -1317,7 +1317,7 @@ mod records_tests {
         names.sort();
         assert!(
             // the project's own cache folder is the project's, not the poster's
-            names.iter().all(|n| n == "edit.kt" || n == kt_media::cache_folder::DIR_NAME),
+            names.iter().all(|n| (n.starts_with("edit") && n.ends_with(kt_model::project_file::EXTENSION)) || n == kt_media::cache_folder::DIR_NAME),
             "a poster file appeared next to the project: {names:?}"
         );
         assert!(!names.iter().any(|n| n.ends_with(".png")), "a PNG in the project folder: {names:?}");

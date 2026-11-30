@@ -35,6 +35,11 @@ The time model of the whole engine. Zero dependencies (except serde).
   an actor a `Wake` hears (`heard_by`) parks only on that `Wake`, or a notify marks it busy until its next park there.
   A test asks `rest::reached_for` its own actors (a binary's tests share the process), never a flag of the
   program; a quiet window is a `Rest`, a sleep and `still()`.
+- **`prio` is the question, not the answer** (deadline-thread-priority D1, D7): a thread that keeps a deadline asks
+  `prio::ask(Want::Render)` (the render) or is asked for (`ask_for(Want::Device, tid)`, the sound callback's thread, by the
+  thread that opened the device — never inside the callback); a thread with no deadline asks `Want::Background` at its
+  start. With no host installed (every test, every offline path) nothing is asked and `Got::Off` comes back. Every answer
+  is an `Ev::Priority` record. A new actor names its class in t4117's table, or the test is red.
 - **`block` counts blocking calls on the threads that must not wait** (t2235): the UI and the audio
   render thread mark themselves; a call that can stand on the disk or a build opens `wait(kind)`.
 - **`work::park_until_work`** parks a watcher until any counter moves; `add` pays one relaxed load

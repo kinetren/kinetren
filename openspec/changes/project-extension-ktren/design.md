@@ -35,6 +35,17 @@ The `.kt` glob leaves our package, which is the defect's whole cure: Kotlin keep
 Fixtures and live scenarios write `.kt` projects into their own folders (39 live scripts): `kt_live.py`'s writer takes
 the extension from one constant, so one place changes; t925–t935's packaging guards move to the new glob.
 
+### Built (2026-11-30)
+
+- A save under a name of the former extension writes `.ktren` (a `.kt` written now would be refused by this build's
+  own Open); a recovery file is `.ktren`, the list takes both by their common stem.
+- Open's refusal of a `.kt` keeps what the content says first (a file of the former program's root, a newer version).
+- Windows: the portable zip registers no association, so nothing there names `.kt`.
+- The places walked: kt-model's constant; kt-app's Open, drop, argument, start, recents, recovery, lesson sandbox,
+  save; kt-cli's usage lines (it reads both by content); the MIME package, its guards (dist-check, t931, t935), the CI
+  comment; the Flatpak check's project; `kt_live.PROJECT_EXT` and 22 live scenarios; the guide, README,
+  CONTRIBUTING and the root CLAUDE.md.
+
 ## Risks / Trade-offs
 
 - [A person shares a `.kt` with someone on the old build] → nothing changes for them; a `.ktren` opens in no older
