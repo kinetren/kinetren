@@ -50,7 +50,8 @@ fn t1019_a_moved_transition_kind_keeps_its_pixels() {
             continue;
         }
         for (i, (g, w)) in got.iter().zip(&want).enumerate() {
-            if !((g - w).abs() <= 1e-5 * w.abs().max(1.0)) {
+            let d = (g - w).abs();
+            if d.is_nan() || d > 1e-5 * w.abs().max(1.0) {
                 problems.push(format!("{} number {i}: {g} against {w}", k.tag()));
                 break;
             }

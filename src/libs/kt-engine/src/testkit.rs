@@ -114,7 +114,7 @@ pub fn assert_audio_close(got: &[f32], reference: &[f32], tol: AudioTol, label: 
             let (mut worst, mut at, mut sum) = (0f32, 0usize, 0f64);
             for (i, (a, b)) in got.iter().zip(reference).enumerate() {
                 let d = (a - b).abs();
-                if !(d <= worst) {
+                if d.is_nan() || d > worst {
                     // a NaN on either side is the worst there is
                     worst = if d.is_nan() { f32::INFINITY } else { d };
                     at = i;

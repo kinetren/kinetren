@@ -338,7 +338,46 @@ fn t859_every_delivered_platform_has_references() {
     assert!(!DELIVERED.is_empty());
     for name in ["t11_audio", "t11_video", "t485_title_video"] {
         assert!(refs().join(format!("{name}.bin")).is_file(), "no stored reference {name}: every platform needs it");
+        assert!(kt_time::testing::provenance(&refs(), name).is_some(), "the stored reference {name} has no provenance row");
     }
+    // every stored file of the crates that keep references has its row (the machine and the day)
+    for dir in ["", "../kt-media", "../kt-fx"] {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(dir).join("references");
+        for e in std::fs::read_dir(&dir).unwrap() {
+            let path = e.unwrap().path();
+            if path.extension().is_some_and(|x| x == "bin") {
+                let name = path.file_stem().unwrap().to_string_lossy();
+                assert!(kt_time::testing::provenance(&dir, &name).is_some(), "{} has no provenance row", path.display());
+            }
+        }
+    }
+}
+
+/// t4182 (determinism-relaxed D5): the reference tool regenerates what it replaces when nothing changed. The export's
+/// streams are stored through the tool into a folder of their own, rendered again and stored again: the files are the
+/// same bytes, the provenance keeps one row per name, and reading gives back what was stored.
+#[test]
+fn t4182_a_regenerated_reference_equals_the_stored_one() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    kt_plugins_builtin::install();
+    let dir = tempfile::tempdir().unwrap();
+    let store = |dir: &std::path::Path| {
+        let (audio, video) = run_export_streams();
+        kt_time::testing::store(dir, "t11_audio", &kt_time::testing::f32_bytes(&audio));
+        kt_time::testing::store(dir, "t11_video", &video.concat());
+    };
+    store(dir.path());
+    let first = ["t11_audio", "t11_video"].map(|n| std::fs::read(dir.path().join(format!("{n}.bin"))).unwrap());
+    store(dir.path());
+    for (n, was) in ["t11_audio", "t11_video"].iter().zip(&first) {
+        let now = std::fs::read(dir.path().join(format!("{n}.bin"))).unwrap();
+        assert!(&now == was, "{n}: regenerating with nothing changed gave other bytes");
+        assert_eq!(kt_time::testing::reference(dir.path(), n, || now.clone()), now, "{n}: the read is the stored file");
+    }
+    let rows = std::fs::read_to_string(dir.path().join("PROVENANCE")).unwrap();
+    assert_eq!(rows.lines().count(), 2, "one provenance row per name: {rows}");
 }
 
 #[test]

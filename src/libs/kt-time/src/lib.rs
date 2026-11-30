@@ -47,13 +47,56 @@ pub mod testing {
         let path = dir.join(format!("{name}.bin"));
         if storing(name) {
             let bytes = made();
-            std::fs::create_dir_all(dir).expect("the references folder");
-            std::fs::write(&path, &bytes).expect("a reference written");
+            store(dir, name, &bytes);
             return bytes;
         }
         std::fs::read(&path).unwrap_or_else(|e| {
             panic!("no stored reference {} ({e}): store it with KT_STORE_REFERENCES={name}", path.display())
         })
+    }
+
+    /// The tool's write (determinism-relaxed D5): `<dir>/<name>.bin` and its row in `<dir>/PROVENANCE` — the name, the
+    /// machine (processor, system, architecture) and the day it was stored. The measured differences that made a change
+    /// re-store it are written in that change's design, which the row's day finds.
+    pub fn store(dir: &std::path::Path, name: &str, bytes: &[u8]) {
+        std::fs::create_dir_all(dir).expect("the references folder");
+        std::fs::write(dir.join(format!("{name}.bin")), bytes).expect("a reference written");
+        let list = dir.join("PROVENANCE");
+        let old = std::fs::read_to_string(&list).unwrap_or_default();
+        let mut rows: Vec<String> =
+            old.lines().filter(|l| l.split('\t').next() != Some(name)).map(str::to_string).collect();
+        rows.push(format!("{name}\t{}\t{}", machine(), today()));
+        rows.sort();
+        std::fs::write(&list, rows.join("\n") + "\n").expect("the provenance written");
+    }
+
+    /// A stored reference's provenance row, if it has one.
+    pub fn provenance(dir: &std::path::Path, name: &str) -> Option<String> {
+        let list = std::fs::read_to_string(dir.join("PROVENANCE")).ok()?;
+        list.lines().find(|l| l.split('\t').next() == Some(name)).map(str::to_string)
+    }
+
+    fn machine() -> String {
+        let cpu = std::fs::read_to_string("/proc/cpuinfo")
+            .ok()
+            .and_then(|c| c.lines().find(|l| l.starts_with("model name")).map(|l| l.split(':').nth(1).unwrap_or("").trim().to_string()))
+            .unwrap_or_else(|| "?".into());
+        format!("{cpu}, {}/{}", std::env::consts::OS, std::env::consts::ARCH)
+    }
+
+    /// The UTC day, `YYYY-MM-DD` (the civil calendar from days since 1970).
+    fn today() -> String {
+        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
+        let z = secs.div_euclid(86_400) + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z - era * 146_097;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let y = yoe + era * 400 + i64::from(m <= 2);
+        format!("{y:04}-{m:02}-{d:02}")
     }
 
     /// Interleaved samples as a reference's bytes (little-endian f32), and back.
