@@ -988,7 +988,7 @@ pitch_engine = "整个项目的变调引擎：WSOLA 保留瞬态，声码器在�
 project_settings = "本项目的画面尺寸、帧率、适配规则、音高引擎与关键帧形状"
 preferences = "程序首选项：启动时的欢迎窗口、语言、省电界面、统计、更新、FFmpeg"
 import_older = "打开早期版本的 .kt 项目、旧版 .ktproj 或 OpenTimelineIO 文件：导入时转换为 .ktren 项目"
-export_otio = "供其他编辑器使用的独立交换文件；项目本身仍是 .kt"
+export_otio = "供其他编辑器使用的独立交换文件；项目本身仍是 .ktren"
 
 [search]
 field = "标记、媒体、轨道…"

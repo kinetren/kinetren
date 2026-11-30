@@ -988,7 +988,7 @@ pitch_engine = "Pitch engine for the whole project: WSOLA keeps transients, the 
 project_settings = "Frame size, fps, frame rule, pitch engine and key shape of this project"
 preferences = "The program's preferences: the welcome window at start, language, Economy UI, statistics, updates, FFmpeg"
 import_older = "Open a .kt project of an earlier build, a legacy .ktproj or an OpenTimelineIO file: converted on import into a .ktren project"
-export_otio = "Self-contained interchange file for other editors; the project itself stays .kt"
+export_otio = "Self-contained interchange file for other editors; the project itself stays .ktren"
 
 [search]
 field = "marker, media, track…"

@@ -92,7 +92,7 @@ class Timeline:
     are counted by the order of the children of the track (Gap moves the cursor, Transition —
     does not), so the scenario can aim at the JOINT, not at a number from the head.
 
-    R.70: the project on disk is its OWN `.kt` format. Scenarios read it through
+    R.70: the project on disk is its OWN `.ktren` format. Scenarios read it through
     the door of export (`kt-cli export-otio`): so `doc` remains the same OTIO with the
     envelope `metadata.kt` as before, and each parse also
     runs the real export. `otio_path` — where it landed."""
