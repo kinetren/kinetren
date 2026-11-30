@@ -133,9 +133,8 @@ pronunciation source without GPL (the owner's G19).
   name takes by key; lookup order: beside the project, then the data store.
 - **The stored samples are the truth** (invariant 11): playback, peaks, export and bake read the file;
   nothing re-synthesizes to play. FLAC is lossless, so any FFmpeg 6–9 decodes the same samples.
-- **24 kHz mono → 48 kHz stereo inside the source** (invariant 1) by a FIXED 2× half-band FIR in
-  kt-media with `kt_plugin_api::math` arithmetic — not swr — so the 48 kHz bytes do not depend on the
-  FFmpeg version.
+- **24 kHz mono → 48 kHz stereo inside the source** (invariant 1) by the engine's own resampler (rubato, as
+  `determinism-relaxed` sets it): the same bytes on one machine, within `AudioTol` across machines (the owner relaxed the byte-for-byte rule on 2026-11-30, `determinism-relaxed`).
 - A missing take file (the project moved without its folder): the sentence is spoken again here at rest (the owner relaxed
   the byte-for-byte rule, G17), the event is marked "spoken again on this computer" until the person accepts it; before the new
   take lands it plays silence of the plan's length. A changed engine version re-speaks only on "Re-speak".

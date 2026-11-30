@@ -42,7 +42,7 @@ read at the seed every frame, so a change of light moves with it.
 5. the field `tol − distance` (its sign forced by membership, at least half a unit), marching squares with linear
    interpolation: the contour runs where the colour crosses the tolerance, between pixels. This is the anti-aliased
    edge; a saddle takes the mean's side.
-Integers until step 5, IEEE-exact operations there. Same bytes on every platform (t3537).
+Integers until step 5. The same bytes on one machine from run to run; across machines within the mask class of `FrameTol` (the owner relaxed the byte-for-byte rule on 2026-11-30, `determinism-relaxed`) (t3537).
 
 `rasterize` draws a wand as it draws any mask: `polyline` becomes `contours_of(m, sp, step, pixels) -> Vec<Vec<Pt>>`
 (one contour for the old shapes, the same numbers), `crossings` and the distance pass walk all of them, the winding is

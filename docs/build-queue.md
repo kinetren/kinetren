@@ -143,7 +143,7 @@ task 2.1's, and 6.x after `durable-history-and-mix`. `motion-driven-params` 3 (`
 | `multicam` **v+** | L | `shared-events` | MODEL, TIMELINE-UI, `kt-engine` `fxstore.rs` (a stream handed on), kt-ffmpeg (timecode), the preview area | answered A18; implementation-ready 2026-11-25 | t3505–t3514, t4247–t4249 |
 | `motion-driven-params` **v+** | M | `shared-events`; not beside `track-stream-stage` 1.2–2.2 | MODEL (`CurveSource`, `autoplan.rs`, `outer.rs`), `video.rs`, `video_stream.rs`, AUDIO, FX-UI (`automation.rs`) | answered B7; implementation-ready 2026-11-25 | t3947–t3951, t3967, t4146, t4147 |
 | `real-3d-groups` **v+** | L | `shared-events`; not beside `track-stream-stage` 1.2–2.2, `scopes` (`engine.rs`) | MODEL, the plan, GPU (`mesh.rs`), GEOM (`pan3d.rs`), PREVIEW-UI, TIMELINE-UI | answered B10; implementation-ready 2026-11-25 | t3952–t3956, t4148–t4150 |
-| `auto-ducking-by-role` **v+** | M | `shared-events` | MODEL (`AudioRole`), AUDIO, `track_window.rs` | **open: Q74** | t3911–t3918 |
+| `auto-ducking-by-role` **v+** | M | `shared-events` | MODEL (`AudioRole`), AUDIO, `track_window.rs` | answered E1/E2 (2026-11-29), revision 4: any event can be marked | t3911–t3918, t4300 |
 | `project-scale` **v+** (revision 2: the record stream, view first) | L | 1 nothing; 2–3 after `project-extension-ktren`; released with `fractional-frame-rate` 4 | MODEL (`project_file.rs`), kt-otio import door, SHELL (the open path in `app.rs`), kt-cli | answered G3/G4 (2026-11-30: Q71 a, Q70 b streaming) | t3924–t3931, t4184–t4188 |
 | `magic-wand-mask` **v+** | M | — | MASKS, PREVIEW-UI (`maskctl.rs`: not beside `preview-canvas-and-gizmos`) | answered A20; implementation-ready 2026-11-24 | t3535–t3543 |
 | `title-word-effects` **v+** | M | `shared-events`; not beside `magic-wand-mask` (MASKS) | MASKS, `kt-text` | answered B8; implementation-ready 2026-11-25. **May start now:** `kt_text::id_map`, `Isolate` with an ordinary shape | t3942–t3946, t4246 |
@@ -151,7 +151,7 @@ task 2.1's, and 6.x after `durable-history-and-mix`. `motion-driven-params` 3 (`
 | `geometry-fx-flex` **v+** | M | `preview-canvas-and-gizmos` | GEOM, kt-plugin-api (`HandleDecl::Rect`), PREVIEW-UI | answered A24; implementation-ready 2026-11-24 | t3570–t3576, t4245 |
 | `ripple-and-trim-modes` | L | `multicam` (TIMELINE-UI) | MODEL (`ops::ripple_plan`), TIMELINE-UI | answered A9 (owner check C9); **two questions, Q2 and Q3 of its proposal (defaults only, they hold nothing)**; implementation-ready 2026-11-24 | t3415–t3432, t4239–t4242 |
 | `subtitles-and-text-editing` **v+** | XL | stage A: `shared-events`; stage B: `download-library` 2 and 4; Delete by text: `ripple-and-trim-modes` | MODEL (`Track.sub`), `kt-media`, a new crate `kt-speech`, `kt-text`, SHELL | answered A11; implementation-ready 2026-11-25. **May start now:** SRT/VTT (1.2) | t3460–t3474, t4210, t4250–t4252 |
-| `presets-everywhere` | M | `fx-preset-change` | MODEL `ops.rs`, FX-UI, the user store | **open: Q1, Q2** | t3904–t3907 |
+| `presets-everywhere` | M | `fx-preset-change` | MODEL `ops.rs`, FX-UI, the user store | answered Q68/Q69 (2026-11-29), revision 2: Copy/Follow, shared chains, sets | t3904–t3907, t4301–t4303 |
 | `detached-windows` | M | — | SHELL | **open: Q1, Q2** | t3901–t3903 |
 | `scopes` | M | — (v2d is merged); not beside `export-into-surface` | GPU (`engine.rs`, `display.wgsl`), `compose_queue.rs`, `fx_thumbs.rs`, SHELL | answered A8; implementation-ready 2026-11-24 | t3400–t3405, t3410–t3412 |
 | `memory-breakdown` | M | — | `kt-time` `mem.rs`, kt-gpu `memory.rs`, wgpu's `counters`, SHELL | answered B12; implementation-ready 2026-11-24 | t3962–t3965, t4232–t4234 |
@@ -162,7 +162,7 @@ task 2.1's, and 6.x after `durable-history-and-mix`. `motion-driven-params` 3 (`
 |---|---|---|---|---|---|
 | `pause-detection` | M | — (Delete waits for `ripple-and-trim-modes`) | kt-media (`pauses.rs`, the pyramid's tail), a window | none; implementation-ready 2026-11-25, **all but Delete may start now** | t3466, t4204–t4209 |
 | `edit-analysis` **v+** | L | 1.3 and A4 `shared-events`; A4 the link owner `geo`; "Cut on the beat" `ripple-and-trim-modes`; `speech` `pause-detection`; stage B `download-library`. **May start now:** A1 without 1.3, A2, Find moments | kt-plugin-api (`measure.rs`), kt-media, TIMELINE overlay and snap, links, a bin tab | none | t4211–t4228 |
-| `picture-check` | M | — (`loudness-norms` is in) | EXPORT, MODEL `lint`, DIALOG | **open: Q1, Q2** | t3908–t3910 |
+| `picture-check` | M | `marker-kinds` (findings as typed markers) | EXPORT, MODEL `lint`, DIALOG | answered Q72/Q73 (2026-11-30): a Compliance section with a check per test | t3908–t3910, t4405–t4406 |
 | `chroma-key-upgrade` **v+** | M | **merged** (`5f85e3d1`; to archive) | — | — | t3558–t3567 |
 | `pro-keyer` | L | `chroma-key-upgrade` | COLOR-FX, GPU, `BarrierKernel::held`, `video.rs` (`held_keys`) | answered A22; implementation-ready 2026-11-25 | t3585–t3590, t4254 |
 | `temporal-barrier-3dnr` **v+** | L | — for events (not beside `track-stream-stage`: STREAM); a track's camera after it | STREAM, GPU (a held RGBA), `plugins/fx-video-camera` | answered A21; implementation-ready 2026-11-25 | t3545–t3551, t4253 |
@@ -181,6 +181,13 @@ task 2.1's, and 6.x after `durable-history-and-mix`. `motion-driven-params` 3 (`
 | `controls-vegas-tile` | M | — | `controls.rs`, the Layout & Controls window, SHELL (the scale keys) | answered 2026-11-07 (items 1–3); **may start now** | t4256–t4258 |
 | `project-extension-ktren` | M | — (not beside anything renaming fixtures) | `kt-model` (one constant), `app.rs` doors, packaging | answered 2026-11-07 (item 8) and G10 (2026-11-30: "Ближайший выпуск"); **may start now, alone in the nearest release** | t4259–t4262 |
 | `told-before-render` | S | — (its `lint` module is `picture-check`'s too: whoever is second extends it) | MODEL `lint`, DIALOG, the export's log | answered 2026-11-07 (item 6); **may start now** | t4263–t4265 |
+| `fx-graph-outputs` (F10) | L | `fx-graph-dag` archived; not beside `second-source-input` (both touch `fx_graph.rs` and the graph's sockets) | kt-plugin-api (`outputs` in the manifest), kt-model `fx_graph` (an input names `(slot, output)`), kt-fx/kt-engine plans (an output held, audio buffers per output), GPU (a second target per pass), FX-UI (sockets) | none (his example, kkt-26.11.29 line 20); design 2026-11-29 | t4304–t4308 |
+| `second-source-input` (G1) | L | `fx-graph-dag` archived; replaces Datamosh's own/above/below (breaking, his word) | kt-model (a source address, cycles), kt-engine (reads of other events in the order), FX-UI (the pin, the pick gesture), STREAM (`mosh::FROM`) | answered Q82 (a) 2026-11-30 | t4395–t4399 |
+| `marker-kinds` (G5/G18) | M | — ; before `picture-check` and `chapters-from-markers` | MODEL (`MarkerKind`), the ruler, `.kt` (a kind per marker), OTIO (metadata) | answered Q72/Q89 2026-11-30; **may start now** | t4400–t4404 |
+| `chapters-from-markers` | M | `marker-kinds` | MODEL (`MarkerKind::Chapter`), kt-ffmpeg (chapters in the output), DIALOG | answered Q89 (a) 2026-11-30 | t4360–t4369 |
+| `edit-versions` (revision 2, G14) | L | `frame-format-variants`, `shared-events` | MODEL (deliverable compositions, the context system), SHELL, EXPORT | answered Q88 2026-11-30 | t4370–t4389 |
+| `speech-voiceover` | L | `subtitles-and-text-editing` (or builds the panel frame), `ripple-and-trim-modes` (`ripple_plan`), `download-library` (the engines' rows) | kt-media (take source), a new speech crate, MODEL (`GeneratorKind::Speech`), the Text panel, the timeline controls (D16) | answered Q83–Q87 2026-11-30 | t4310–t4335, t4407–t4409 |
+| `save-frame` | M | — (takes the target from `edit-versions` and `frame-format-variants` when they exist) | kt-app (encode, the menu), MODEL (a synced still, D13) | answered Q90/Q91 2026-11-30; **may start now** | t4350–t4359, t4392–t4394 |
 | `flatpak-flathub` | M | his Open Questions 1–6 | packaging | **open** | — |
 
 ## Findings while ordering (for the orchestrator)
@@ -236,8 +243,9 @@ Not a branch: 105, 112, 133, 161, 162, 254, 255, 684, 685, 769, 816, 818 (a proo
 
 ## Tests of spec-features (this round)
 
-t4256–t4265 and t4267–t4294 are reserved by the changes above; t4266 by `small-decided`; t4295–t4299, t3544, t3568, t3569 by the branches above; t3999 is
-the only free one left of mine: a new block is asked of the orchestrator.
+t4256–t4265 and t4267–t4294 are reserved by the changes above; t4266 by `small-decided`; t4295–t4299, t3544, t3568, t3569 by the branches above.
+Blocks t4300–t4399 and t4400–t4499 are mine: used t4300–t4308, t4310–t4389, t4392–t4399, t4400–t4409; free t4309, t4390, t4391,
+t4410–t4499 (t4410–t4412 returned by spec-engine). The next block after them is t4500.
 
 ## Tests of spec-engine
 

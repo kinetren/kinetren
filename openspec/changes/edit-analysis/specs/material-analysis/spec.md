@@ -2,8 +2,9 @@
 
 ### Requirement: A measure of a file is a named series anyone can read
 A measure SHALL be declared with an id, a version, its cadence and the measures it reads, computed by an offline job on
-request, kept in the cache folder under the file's content id, and SHALL be the same bytes on every machine for the same
-decoded material. One pass SHALL serve every measure asked of it; a measure read from others SHALL cost no decode; a cycle
+request, kept in the cache folder under the file's content id, and SHALL be the same bytes on one machine for the same
+decoded material; across machines an integer measure SHALL be the same bytes and a measure through the FFT SHALL agree
+within one step of its record (`determinism-relaxed`). One pass SHALL serve every measure asked of it; a measure read from others SHALL cost no decode; a cycle
 SHALL be refused at registration. Scroll, zoom and a closed switch SHALL ask for none.
 Why: the owner, v26.10 line 90 — "даже тот же md sad уже полезен для построения более сложного анализа".
 
@@ -28,9 +29,9 @@ Why: "темпа/бита, чтобы делать динамический мо
 - **THEN** every beat of the first lies within 10 ms of its click and of the second within 20 ms; the third gives no grid
 - **TEST** t4213 (`src/libs/kt-media/tests/beats.rs`)
 
-#### Scenario: The same on every machine and in any pieces
+#### Scenario: The same in any pieces, the integer ones on every machine
 - **WHEN** `onset` and `beats` are computed with the pass stopped and resumed at several bursts, and with the CPU's levels forced down
-- **THEN** the bytes are equal
+- **THEN** the bytes are equal for the pieces; with the CPU's levels forced down the integer measures are equal and `onset` agrees within one step of its byte
 - **TEST** t4214 (`src/libs/kt-media/tests/beats.rs`)
 
 #### Scenario: Corrections

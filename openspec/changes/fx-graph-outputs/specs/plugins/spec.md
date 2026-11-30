@@ -5,7 +5,7 @@ A plugin SHALL declare its outputs beyond the first, each with a name and a kind
 let a wire start from any declared output; an output SHALL be computed only when a wire reads it, in the same pass as the
 node's main output, so a graph without such wires plans and renders as before. A sound node's outputs SHALL share its one
 state and its latency. The crossover `band_split` SHALL give two to four bands that, merged by Sum with nothing between,
-equal the input within its class (flat magnitude for the minimum-phase split, sample-exact for the linear-phase one).
+equal the input within its class (flat magnitude for the minimum-phase split, within the audio tolerance class for the linear-phase one).
 Why: the owner, `kkt-26.11.29.txt` line 20 — "filter частот так, чтобы у него было несколько выходных компонент, которые
 можно дальше чейнить.. это только пример того как вообще разные фильтры должны быть устроены".
 
@@ -21,7 +21,7 @@ Why: the owner, `kkt-26.11.29.txt` line 20 — "filter частот так, чт
 
 #### Scenario: Three bands, the lows compressed
 - **WHEN** a sound is split into three bands and merged by Sum, then the low band passes a compressor before the merge, then the linear-phase split is merged
-- **THEN** the first is the input within 0.01 dB of magnitude at every frequency; in the second only the low band's level changes; the third equals the input sample for sample after the reported latency
+- **THEN** the first is the input within 0.01 dB of magnitude at every frequency; in the second only the low band's level changes; the third equals the input within the audio tolerance class after the reported latency
 - **TEST** t4306 (`src/libs/kt-engine/tests/band_split.rs`)
 
 #### Scenario: A key's matte and a picture's channels as outputs

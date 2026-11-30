@@ -38,8 +38,8 @@ exports"); and a broken track is the normal case, so tracking is a session with 
   A run is an offline job (its own source, invariant 5), background class, paused while playing.
 - **The algorithm is deterministic**: zero-mean normalized cross-correlation of the feature against the
   search box on a luma pyramid, coarse to fine, sub-pixel by a parabola fit of the peak; the reference
-  template adapts only when confidence is high. The project's own math (`kt_plugin_api::math`), so two
-  machines produce the same samples.
+  template adapts only when confidence is high. The project's own math (`kt_plugin_api::math`): one machine
+  repeats its samples, two machines agree within 0.01 px, and renders read the stored samples.
 - **The result is an address**: every point exposes `x`, `y`, `conf`; two points add `angle`, `scale`;
   any numeric property can LINK to them (the existing link mechanism with a new owner `tracker`).
 - **Apply in one gesture** (AE's "Apply", VEGAS's "Transfer Motion Data"): "Attach event…" (another

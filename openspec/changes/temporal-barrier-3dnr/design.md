@@ -84,7 +84,7 @@ Masks of the slot, its strength and mute: a masked stream slot is mixed after th
   slots BEFORE the camera, so with it the front is split once more: `camera_isp_scene` (s00–s01) → blend → `camera_isp_front` (s02–s08) as a compute-side
   front plan. Order: scene(N−1), scene(N) → blend → front → TNR. `needs(n)` gains one frame before.
 - **Flicker** (`flicker_hz` 0/50/60, `flicker_depth`): light at row y `1 − depth·(1 − |cos(2π·f·t_y)|)`, `t_y = N/fps + readout·y/H`, a factor in s02 from a uniform (the frame's time is `N/fps`, exact rational
-  arithmetic, `FrozenMath`). No history: with it alone the slot stays a barrier.
+  arithmetic, `FrozenMath`, a forward to `std` since `determinism-relaxed`). No history: with it alone the slot stays a barrier.
 
 ## D5. Rows, window, sound
 

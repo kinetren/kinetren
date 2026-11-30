@@ -25,7 +25,8 @@ motion cannot be seen, snapped to, marked or linked.
 ## What Changes
 
 - **Measures of a file** (`material-analysis`): named time series in material time, computed on request by an offline job,
-  kept in the cache folder, the same bytes on every machine:
+  kept in the cache folder, the same bytes on one machine (the integer ones on every machine, the FFT ones within
+  one step across machines, as `determinism-relaxed` sets):
   - sound: level and bands (exist), **onsets**, **beats and tempo** (a grid that follows a changing tempo), bars;
   - picture: **motion** of what moves in the frame with the camera's own motion taken out (block SAD), the **camera's
     motion**, **cuts** (flashes are not cuts), brightness, sharpness.
