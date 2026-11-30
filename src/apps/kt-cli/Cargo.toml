@@ -23,6 +23,7 @@ serde_json = { workspace = true }
 kt-otio = { workspace = true }
 # the native-crash report (segv-crashes)
 kt-crash = { workspace = true }
+kt-prio = { workspace = true }
 
 # the advancing thread's processor time (`stream-cost`)
 [target.'cfg(unix)'.dependencies]

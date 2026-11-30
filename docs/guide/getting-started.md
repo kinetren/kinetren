@@ -38,7 +38,7 @@ This page takes you from an empty window to an exported MP4. For installation se
    **+ effect…** — see [Effects and automation](effects-and-automation.md).
 5. **Mark a region.** Drag on the ruler, or press **I** and **O** at the start and end.
    **L** loops it.
-6. **Save.** **Ctrl+S** writes a `.kt` project file. Autosave keeps a recovery copy in
+6. **Save.** **Ctrl+S** writes a `.ktren` project file. Autosave keeps a recovery copy in
    the background. If the program crashes, a window says so at once, with the error and
    the last lines of the log: **Restore the project** starts it again and offers the
    unsaved work; **File → Recover unsaved work…** does the same later.
@@ -46,8 +46,8 @@ This page takes you from an empty window to an exported MP4. For installation se
 
 ## Projects
 
-**File → New** and **File → Open…** work with `.kt` projects. Files from other
-programs (`.otio`) and from older Kinetren versions (`.ktproj`) come in through
+**File → New** and **File → Open…** work with `.ktren` projects. Files from other
+programs (`.otio`) and from older Kinetren versions (`.kt` and `.ktproj`) come in through
 **File → Import older Kinetren project…**, which creates a new project and leaves the
 original untouched. **File → Project settings…** sets frame rate, size, the rule for
 fitting sources of another size (fit with transparent borders, fill, stretch, or as is) and the

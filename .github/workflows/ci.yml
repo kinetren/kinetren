@@ -57,7 +57,7 @@ jobs:
         # explicitly instead of depending on what the runner image carries;
         # x11-utils, x11-apps, imagemagick: xdpyinfo, xwd and convert, which t809 calls
         # to read the screen it compares against; shared-mime-info, xdg-utils:
-        # update-mime-database and xdg-mime, which t935 runs to tell our `.kt` from Kotlin;
+        # update-mime-database and xdg-mime, which t935 runs to tell our `.ktren` from Kotlin;
         # libfile-mimeinfo-perl: `mimetype`, which xdg-mime asks without a desktop (a Recommends
         # of xdg-utils — without it libmagic called our project JSON; dist-check, t1060);
         # libglib2.0-bin: `gio`, the oracle t935 asks as a file manager does (perl's `mimetype`

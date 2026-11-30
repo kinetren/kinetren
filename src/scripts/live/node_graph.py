@@ -92,7 +92,7 @@ def kinds(chain):
 
 def main(out):
     require_tools()
-    proj = scene(os.path.join(out, "node_graph.kt"))
+    proj = scene(os.path.join(out, "node_graph.ktren"))
 
     with Live("node_graph", out, project=proj) as app:
         app.double_click(app.x_at(3 * SEC), app.lane_y("morph", 0, frac=0.5))

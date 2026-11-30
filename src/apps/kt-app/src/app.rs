@@ -1318,8 +1318,18 @@ impl KtApp {
         Self::open_text(path, text)
     }
 
-    /// The body of an Open once its file is read: parse, then the app (it opens nothing).
+    /// The body of an Open once its file is read: parse, then the app (it opens nothing). A `.kt` of the former
+    /// build is refused here and named the import item (project-extension-ktren D1): the recents, the start and the
+    /// recovery import it themselves.
     fn open_text(path: &Path, text: String) -> Result<KtApp, String> {
+        if kt_model::project_file::is_former_name(path) {
+            // what the content says comes first (a file of the former program's name, a newer version); a file
+            // that reads is named the import door
+            return Err(match parse_project_text(path, text) {
+                Err(e) => e,
+                Ok(_) => crate::tf!(k::msg::KT_IMPORT_ONLY, tr(k::menu::file::IMPORT_OLDER)),
+            });
+        }
         let (project, retained, notices) = parse_project_text(path, text)?;
         crate::telemetry::signal(crate::telemetry::Signal::ProjectOpened(OpenHow::Open, &project));
         crate::tele_journal::project_act("project opened", Some(path));
@@ -1329,10 +1339,10 @@ impl KtApp {
     /// IMPORT DOOR (R.67, R.70): legacy `.ktproj`, our `.otio` of any
     /// envelope version (repairs of old forms are done by `kt_otio::import_older`)
     /// and a foreign `.otio`. The result is a document of ITS OWN format without a name, with
-    /// the edit flag raised and a hint “save as `<name>.kt` next to it”;
+    /// the edit flag raised and a hint “save as `<name>.ktren` next to it”; a project of the former `.kt`
+    /// extension comes here too (project-extension-ktren);
     /// the source file is never touched by the import. A project file does not go here —
     /// it has the “Open” door.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn open_older(path: &Path) -> Result<KtApp, String> {
         let text = read_project_text(path)?;
         Self::import_text(path, &text)
@@ -1353,6 +1363,20 @@ impl KtApp {
         };
         let b = match kt_otio::import_interchange(&text, path.parent()) {
             Ok(b) => b,
+            // a project of the former extension (project-extension-ktren D2): the same reader by content, the
+            // document unnamed, its media resolved against its own folder, the original untouched
+            Err(kt_otio::Error::ProjectFile) if kt_model::project_file::is_former_name(path) => {
+                let (project, retained, notices) = parse_project_text(path, text.clone())?;
+                let version = kt_model::project_file::version_for(&project);
+                crate::telemetry::signal(crate::telemetry::Signal::ProjectOpened(OpenHow::Import, &project));
+                crate::tele_journal::project_act("project imported", Some(path));
+                let mut app = Self::open_loaded(path, project, retained, notices)?;
+                app.project_path = None;
+                app.save_hint = Some(path.with_extension(kt_model::project_file::EXTENSION));
+                app.dirty_content = true;
+                app.note(crate::tf!(k::msg::IMPORT_OLDER_DONE, version));
+                return Ok(app);
+            }
             Err(kt_otio::Error::ProjectFile) => {
                 return Err(crate::tf!(k::msg::ALREADY_PROJECT, tr(k::menu::file::OPEN)));
             }
@@ -4595,6 +4619,14 @@ impl KtApp {
                 Err(e) => self.warn(format!("{}: {e}", path.display())),
             },
             OpenThen::Recovery(c) => self.restore_recovery_text(c, text),
+            // a recent row of the former extension imports in one click (project-extension-ktren D3)
+            OpenThen::Recent if kt_model::project_file::is_former_name(&path) => match Self::import_text(&path, &text) {
+                Ok(app) => {
+                    self.replace_with(app);
+                    self.start.welcome.open = false;
+                }
+                Err(e) => self.note(crate::tf!(k::msg::OPEN_FAILED, e)),
+            },
             then => match Self::open_text(&path, text) {
                 Ok(app) => {
                     if matches!(then, OpenThen::Rig) {
@@ -6732,7 +6764,9 @@ impl KtApp {
                     self.after_save = None;
                     return;
                 };
-                let p = if p.extension().is_none() {
+                // a name of the former extension is saved as `.ktren` (project-extension-ktren): a `.kt` written now
+                // would be refused by this build's own Open
+                let p = if p.extension().is_none() || kt_model::project_file::is_former_name(&p) {
                     p.with_extension(kt_model::project_file::EXTENSION)
                 } else {
                     p
@@ -9294,6 +9328,9 @@ impl KtApp {
             if ext.as_deref() == Some("ktproj") {
                 // R.24 item 12: .ktproj does not open as a project — the import door
                 self.note(crate::tf!(k::msg::KTPROJ_IMPORT_ONLY, tr(k::menu::file::IMPORT_OLDER)));
+            } else if ext.as_deref() == Some(kt_model::project_file::FORMER_EXTENSION) {
+                // project-extension-ktren D1: a project of the former extension goes through the import door
+                self.note(crate::tf!(k::msg::KT_IMPORT_ONLY, tr(k::menu::file::IMPORT_OLDER)));
             } else if ext.as_deref() == Some("otio") {
                 // R.70: an exchange file is not a project; its door is import, and
                 // the notification names it by the menu item name (rule 19)
@@ -10999,7 +11036,7 @@ pub fn recovery_candidates_at(project: Option<&Path>, anon: &Path) -> Vec<Recove
 
     if let Some(proj) = project {
         let base = recovery_path_for(Some(proj));
-        let stem = base.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let stem = recovery_stem(&base);
         let proj_time = mtime(proj);
         if let Some(dir) = base.parent()
             && let Ok(rd) = std::fs::read_dir(dir)
@@ -11008,7 +11045,7 @@ pub fn recovery_candidates_at(project: Option<&Path>, anon: &Path) -> Vec<Recove
                 let name = e.file_name().to_string_lossy().into_owned();
                 // both `<name>.recovery.kt` itself and the files of second copies
                 // `<name>.recovery.kt.<pid>.kt`
-                if !name.starts_with(&stem) || !name.ends_with(RECOVERY_EXT) {
+                if !name.starts_with(&stem) || !is_recovery_name(&name) {
                     continue;
                 }
                 let path = e.path();
@@ -11022,13 +11059,13 @@ pub fn recovery_candidates_at(project: Option<&Path>, anon: &Path) -> Vec<Recove
     }
 
     // unnamed work — in the data directory
-    let stem = anon.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = recovery_stem(anon);
     if let Some(dir) = anon.parent()
         && let Ok(rd) = std::fs::read_dir(dir)
     {
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
-            if !name.starts_with(&stem) || !name.ends_with(RECOVERY_EXT) {
+            if !name.starts_with(&stem) || !is_recovery_name(&name) {
                 continue;
             }
             let path = e.path();
@@ -11043,13 +11080,27 @@ pub fn recovery_candidates_at(project: Option<&Path>, anon: &Path) -> Vec<Recove
 }
 
 /// The project file extension, with the dot — recovery files end with it too.
-const RECOVERY_EXT: &str = ".kt";
+const RECOVERY_EXT: &str = ".ktren";
+/// The former build's recovery files end with the former extension: still offered (project-extension-ktren D3).
+const FORMER_RECOVERY_EXT: &str = ".kt";
 /// Default name in the save dialog of an unnamed project.
-const UNTITLED_PROJECT: &str = "untitled.kt";
+const UNTITLED_PROJECT: &str = concat!("untitled", ".ktren");
 const _: () = assert!(RECOVERY_EXT.len() == kt_model::project_file::EXTENSION.len() + 1);
 const _: () = assert!(UNTITLED_PROJECT.len() == "untitled".len() + RECOVERY_EXT.len());
 
-/// Recovery file for this project: `<full name>.recovery.kt`
+/// A recovery file's name without its extension: the former build's (`.kt`) and this build's (`.ktren`) files of
+/// one project share it.
+fn recovery_stem(base: &Path) -> String {
+    let name = base.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    name.strip_suffix(RECOVERY_EXT).map(str::to_string).unwrap_or(name)
+}
+
+/// A recovery file of this build or of the former one (a crash before the update is recoverable after it).
+fn is_recovery_name(name: &str) -> bool {
+    name.ends_with(RECOVERY_EXT) || name.ends_with(FORMER_RECOVERY_EXT)
+}
+
+/// Recovery file for this project: `<full name>.recovery.ktren`
 /// NEXT TO the project, of the SAME format as the project (R.70: writing megabytes
 /// of the exchange format every half minute — both a delay and a loss window).
 /// The suffix is appended to the FULL name, rather than replacing the extension (lesson
@@ -11366,7 +11417,7 @@ pub(crate) fn pick_file(title: &str, filter: &str, exts: &[&str]) -> Option<std:
 /// The SAVE dialog — the same `KT_FILE_PICK` seam as `pick_file`:
 /// the virtual screen of live scenarios has no dialog, while the menu item
 /// is clicked for real. `hint` — where and under what name to suggest it
-/// (after importing `film.otio` — `film.kt` next to it).
+/// (after importing `film.otio` — `film.ktren` next to it).
 pub(crate) fn pick_save(
     title: &str,
     filter: &str,
@@ -12435,6 +12486,11 @@ pub fn run() -> eframe::Result {
             let offer_controls = plan.offer_controls;
             let (window, after_ffmpeg, restored) = (plan.window, plan.after_ffmpeg, plan.open);
             let mut app = match restored {
+                // the last project of the former build is imported (project-extension-ktren D3); the argument names a
+                // file on purpose, and Open's door says where a `.kt` goes
+                Some(path) if kt_model::project_file::is_former_name(&path) && arg.as_deref().map(PathBuf::from) != Some(path.clone()) => {
+                    KtApp::open_older(&path).unwrap_or_else(|e| KtApp::new_empty(Some(e)))
+                }
                 Some(path) => {
                     let mut a = KtApp::open(&path).unwrap_or_else(|e| KtApp::new_empty(Some(e)));
                     a.claim_project_later(&path);
@@ -12743,8 +12799,8 @@ impl KtApp {
     fn import_older_dialog_now(&mut self) {
         let Some(p) = pick_file(
             tr(k::dialog::IMPORT_OLDER),
-            "OpenTimelineIO / legacy .ktproj",
-            &["otio", "ktproj"],
+            "Kinetren .kt / OpenTimelineIO / legacy .ktproj",
+            &[kt_model::project_file::FORMER_EXTENSION, "otio", "ktproj"],
         ) else {
             return;
         };

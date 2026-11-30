@@ -64,7 +64,7 @@ def heavy_loop(path):
 
 def build(out):
     sources = fixture_sources(os.path.join(out, "sources"))
-    proj = os.path.join(out, "heavy-loop.kt")
+    proj = os.path.join(out, "heavy-loop.ktren")
     subprocess.run([kt_live.KT_CLI, "showcase", proj, "--sources", sources, "--heavy", "--force"],
                    check=True, capture_output=True)
     return (proj,) + heavy_loop(proj)

@@ -65,6 +65,11 @@ pub struct OutputCtl {
     /// The output thread's address, for a test that asks whether THIS output rests (the review's finding 3: every
     /// player's output thread is named "audio-output", and a binary's tests share the process).
     pub(crate) thread: Mutex<Option<kt_time::rest::Hand>>,
+    /// The thread of the device's callback, stored by its first callback after an open (a syscall: no lock, no
+    /// allocation); 0 — none yet. The output thread asks real time for it (deadline-thread-priority D2).
+    pub callback_tid: std::sync::atomic::AtomicI64,
+    /// What the system granted the callback's thread, said for a person (the performance panel).
+    pub device_priority: Mutex<String>,
 }
 
 impl OutputCtl {
@@ -136,6 +141,11 @@ impl Sink {
     /// allocations, no locks; the playhead advances by the engine frames handed out.
     pub fn fill(&mut self, edge: &mut OutputEdge, data: &mut [f32], device_channels: usize) {
         self.ctl.callbacks.fetch_add(1, Ordering::Relaxed);
+        // its thread, once per open: the output thread asks real time for it, not this callback (invariant 6)
+        if self.ctl.callback_tid.load(Ordering::Relaxed) == 0 {
+            // Release: the output thread that reads it (Acquire) after `first` sees it whole on every processor
+            self.ctl.callback_tid.store(kt_prio::current_tid(), Ordering::Release);
+        }
         if self.first.load(Ordering::Relaxed) == 0 {
             let now = self.epoch.elapsed().as_nanos() as u64;
             self.first.store(now.saturating_sub(self.started_ns.load(Ordering::Relaxed)).max(1), Ordering::Relaxed);
@@ -323,6 +333,7 @@ struct Held {
 
 /// The output thread: parks on the player's wake with no clock; opens on the first Play, pauses the
 /// stream after rest and resumes it on the next Play (play-start-and-prefetch D6).
+#[allow(clippy::too_many_arguments)] // its actor joined the parts the thread owns (rest-is-said: made before the spawn)
 fn output_loop<D: Device>(
     mut device: D,
     feed: Feed,
@@ -369,9 +380,21 @@ fn output_loop<D: Device>(
     };
     // the consumer drains every flush itself: a start holds its pass until it has (D3)
     shared.drains_flush.store(true, Ordering::Release);
+    // the callback thread asked real time for, this open (0: none yet)
+    let mut asked_tid = 0i64;
     loop {
         let seen = wake.seen();
         ctl.passes.fetch_add(1, Ordering::Relaxed);
+        // a stream's callback thread, named by its first callback: asked once per open, after it (D2), at whatever
+        // pass sees it first — the open's own, or a later one when the first callback came late (the review's M1)
+        if stream.is_some() {
+            let tid = ctl.callback_tid.load(Ordering::Acquire);
+            if tid != 0 && tid != asked_tid {
+                asked_tid = tid;
+                let got = kt_time::prio::ask_for(kt_time::prio::Want::Device, Some(tid));
+                *ctl.device_priority.lock().unwrap() = got.said(kt_time::prio::Want::Device);
+            }
+        }
         if ctl.stop.load(Ordering::Acquire) {
             break;
         }
@@ -415,6 +438,10 @@ fn output_loop<D: Device>(
                     continue;
                 };
                 mark(&first);
+                // a new stream is a new thread of the library's: its first callback says which
+                ctl.callback_tid.store(0, Ordering::Release);
+                asked_tid = 0;
+                *ctl.device_priority.lock().unwrap() = String::new();
                 let opened = Instant::now();
                 let sink = Sink {
                     feed: Some(f),
@@ -440,6 +467,16 @@ fn output_loop<D: Device>(
                         ctl.open.store(true, Ordering::Release);
                         trace::ev(trace::Ev::Play).b(open_us).c(first_us).aux(play::DEVICE_OPEN).emit();
                         stream = Some(Held { s, opened, paused: None });
+                        // real time for the callback's thread (deadline-thread-priority D2): asked once its first
+                        // callback named it; one that came later than the wait above is asked at the next pass
+                        let tid = ctl.callback_tid.load(Ordering::Acquire);
+                        if tid == 0 {
+                            *ctl.device_priority.lock().unwrap() = "not asked yet: no callback within a second of the open".into();
+                        } else {
+                            asked_tid = tid;
+                            let got = kt_time::prio::ask_for(kt_time::prio::Want::Device, Some(tid));
+                            *ctl.device_priority.lock().unwrap() = got.said(kt_time::prio::Want::Device);
+                        }
                     }
                     Err(e) => {
                         failed = Some(plays);
@@ -1103,6 +1140,47 @@ mod tests {
         let hand = ctl.thread.lock().unwrap().clone().expect("the output thread's address");
         let at_rest = kt_time::rest::reached_for(std::time::Instant::now(), &[&hand]);
         assert!(at_rest.is_ok(), "the former reading: the flag stood, the thread had not parked");
+    }
+
+    /// What a host was asked: (want, tid).
+    static ASKED: Mutex<Vec<(kt_time::prio::Want, Option<i64>)>> = Mutex::new(Vec::new());
+
+    struct Recording;
+    impl kt_time::prio::Prio for Recording {
+        fn ask(&self, want: kt_time::prio::Want, tid: Option<i64>) -> kt_time::prio::Got {
+            ASKED.lock().unwrap().push((want, tid));
+            kt_time::prio::Got::Granted { by: "test", level: 7 }
+        }
+    }
+
+    /// t4174 (deadline-thread-priority D2): the device's callback thread is named by its first callback and asked real
+    /// time by the output thread after each open, never inside the callback; the answer is in the trace and in the line
+    /// the performance panel shows. A second open (after a close) is a new thread, asked again.
+    #[test]
+    fn t4174_the_callback_thread_is_asked_real_time_after_each_open() {
+        crate::alone::own_process!();
+        kt_time::prio::install(&Recording);
+        let (player, out) = player_with(Double::default(), Duration::from_millis(50));
+        let ctl = out.ctl();
+        let items = kt_time::trace::testing::capture(|| {
+            for round in 1..=2u64 {
+                player.play();
+                wait("Play opened the device", || ctl.opens.load(Ordering::Relaxed) == round);
+                wait("the callback's thread was asked", || {
+                    ASKED.lock().unwrap().iter().filter(|(w, _)| *w == kt_time::prio::Want::Device).count() as u64 == round
+                });
+                player.pause();
+                wait("the device closed at rest", || !ctl.open.load(Ordering::Acquire));
+            }
+        });
+        let asked: Vec<_> = ASKED.lock().unwrap().iter().filter(|(w, _)| *w == kt_time::prio::Want::Device).cloned().collect();
+        // a thread of the device, named: not the test's, not none; two opens, two threads
+        assert!(asked.iter().all(|(_, t)| t.is_some_and(|t| t != 0 && t != kt_prio::current_tid())), "{asked:?}");
+        assert_ne!(asked[0].1, asked[1].1, "the second open's thread was not asked anew");
+        assert_eq!(*ctl.device_priority.lock().unwrap(), "real-time 7 (test)");
+        let recs = kt_time::trace::testing::recs(&items);
+        let said = recs.iter().filter(|r| r.kind() == Some(kt_time::trace::Ev::Priority) && r.a == kt_time::prio::Want::Device as u64);
+        assert_eq!(said.filter(|r| r.aux == 1 && r.b == 7).count(), 2, "the grants are not in the trace");
     }
 
     /// t2381: the ring comes back when the stream closes: the next Play opens again and sounds.

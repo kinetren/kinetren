@@ -32,8 +32,8 @@ What the scheduler does with a priority (Linux, CFS/EEVDF):
 | Thread | Its deadline | Its work per wake | Class | Why |
 |---|---|---|---|---|
 | cpal's callback thread | the device period (~10 ms) | a copy out of the ring: bounded, no allocation, no lock (invariant 6) | **real time**: Linux `SCHED_RR` at rtkit priority 10 (below PipeWire's own data thread); Windows `TIME_CRITICAL` | it never runs long, so `RLIMIT_RTTIME` cannot fire; and only real time holds against a load in another group |
-| `audio-render` (kt-engine `audio_render_loop`) | the ring: 341 ms ahead of the callback | unbounded: an effect chain, a seek's pre-roll of a track stage (`track-stage-preroll`: P can be seconds), 112 % of real time in debug on a dense edit (item 301) | **raised, not real time**: Linux nice −10 by rtkit `MakeThreadHighPriority`; Windows MMCSS "Pro Audio" | a real-time render that runs a heavy pass past 200 ms is killed with the program (Rejected); MMCSS caps itself (`SystemResponsiveness`, 20 % kept for the system), so the same thread is safe there |
-| everything background for life (D6) | none | long | **lowered**: Linux nice +10 (`setpriority` on the tid); Windows `THREAD_PRIORITY_BELOW_NORMAL` | lowering needs no permission and gives the render room against our own work, which is the part a person always has |
+| `audio-render` (kt-engine `audio_render_loop`) | the ring: 341 ms ahead of the callback | unbounded: an effect chain, a seek's pre-roll of a track stage (`track-stage-preroll`: P can be seconds), 112 % of real time in debug on a dense edit (item 301) | **raised, not real time**: Linux nice −10 by rtkit `MakeThreadHighPriority`; Windows `THREAD_PRIORITY_HIGHEST` (superseded MMCSS "Pro Audio", D5) | a real-time render that runs a heavy pass past 200 ms is killed with the program (Rejected); on Windows the render stays below the device thread it feeds |
+| the LEAVES among the background threads (D6, as built) | none | long | **lowered**: Linux nice +10 (`setpriority` on the tid); Windows `THREAD_PRIORITY_BELOW_NORMAL` | lowering needs no permission and gives the render room against our own work; only a thread that starts no shared thread and serves no wait of the preview (a new thread inherits its creator's nice) |
 | the rest (D6) | soft or none | — | unchanged | each reason in D6 |
 
 ## D2. The device thread without a call in the callback
@@ -49,6 +49,8 @@ allocation. A D-Bus call there is both.
   the handle.
 - **On every device open.** A close and an open make a new cpal thread, so the tid is stored again and asked again. This is
   at most once per Play from rest (`kept-mix-settle` D5 opens the device on Play).
+- **A first callback later than the open's one-second wait** is asked at the output thread's next pass, which is its next
+  wake (Play, pause, seek), not at once: the panel says "not asked yet" meanwhile (the second reading, R3).
 - **Before the first callback** the thread runs at its birth priority. That is one period, inside the start's hold (`A start
   begins with its sound`).
 
@@ -105,6 +107,11 @@ Rejected:
 
 ## D5. Windows: MMCSS loaded at run time
 
+> **Amended after the review of 73b25c86 (L1, L2): MMCSS is not used.** "Pro Audio" lifts the calling thread above
+> `TIME_CRITICAL`, so the render would outrank the device callback it feeds, and the callback's thread is cpal's, out of
+> MMCSS's reach (`AvSetMmThreadCharacteristicsW` takes the calling thread only). The render gets `HIGHEST`, the device
+> `TIME_CRITICAL`; with no MMCSS there is nothing to revert and no avrt.dll to load. The text below is the first plan.
+
 The render thread calls `AvSetMmThreadCharacteristicsW("Pro Audio", &task)` at its start and
 `AvRevertMmThreadCharacteristics` at its end.
 
@@ -132,10 +139,28 @@ reads it as starvation.
 | `preview-compose` and the GPU submit | a frame (41 ms) | unchanged: the owner's rule, "a slow effect costs frames, never the response"; a late frame is skipped, sound is not |
 | the UI thread | input | unchanged |
 | `engine-build` | none (an edit's build, off the UI) | unchanged |
-| `render-cache` (prerender), `render-cache-read`, `source-copies` (`render_cache.rs`, `copies.rs`) | none | **lowered** |
-| `bg.rs` jobs (`job-*`), `fonts`, `kt-poster-load`, `front-prewarm`, `pipeline-warm`, `pass-times`, `compute-open`, `compute-warm` | none | **lowered** |
+| `render-cache` (prerender), `render-cache-read`, `source-copies` (`render_cache.rs`, `copies.rs`) | none | ~~lowered~~ **unchanged, as built**: the prerender wakes the pool and the compute host, the reader decodes the preview's restored moments, a copy swap starts a media worker (the reviews' B1, B2, R1) |
+| `bg.rs` jobs (`job-*`), `fonts`, `kt-poster-load`, `front-prewarm`, `pipeline-warm`, `pass-times`, `compute-open`, `compute-warm` | none | **as built:** `fonts`, `kt-poster-load` lowered; the jobs (an export, a clipboard read, a download) and the device openers and warmers unchanged (their pipelines and driver threads inherit) |
 | the export's threads | none (offline) | unchanged: an export a person waits for should not lose to a thumbnail; it never runs beside playback (the player pauses) |
 | the trace writer | none | **lowered** |
+
+**Amended while building (task 1.3):** on Linux a new thread inherits its creator's nice. A thread that opens or warms a
+device (`compute-open`, `compute-warm`, `front-prewarm`, `pipeline-warm`, `pass-times`) starts the driver's threads
+(llvmpipe, lavapipe), and those serve the preview: lowered, it lowered them (a `pipeline-warm` started at nice 9 was seen,
+and the live `heavy_loop`'s paused frame missed its 120 s on its first try). `bg.rs`'s own-thread jobs are an export, a
+clipboard read and a download, what a person waits for; the export's pipelines would inherit it. These stay unchanged.
+The rule: **a thread is lowered only if it is a LEAF**: it starts no shared thread, directly or by waking a lazy one.
+
+**Amended after the review of 73b25c86 (B1–B3).** The rule above was checked on direct starts only:
+- the copies' swap starts the source's media worker, which serves playback (B1);
+- the prerender's first lane post could start the scheduler's whole pool, Answer included, and its decodes and composites
+  can reach the lazily opened compute host (B2).
+
+So the prerender and the source copies stay unchanged, and `kt_prio::install` starts the scheduler's pool on the main
+thread. The second reading (R1): the disk tier's reader is no leaf either: the preview's restored moments are decoded on
+it while a composite waits (`restore_from_disk` → `DiskStore::get`), so it stays unchanged too. Lowered now: the trace
+writer, fonts, the poster load, and `audio-drop` (born at the render's raised nice). t3636 plays, composes and prerenders a player with the host installed and reads every thread's nice
+from `/proc`: no shared thread above the process's (it is red with the prerender lowered).
 
 A lowered thread loses only under contention: alone on an idle machine it runs at full speed. The `rest-is-said` registry
 (`dist_guard` t4117) lists every thread. A new thread names its class in the same table as its actor's, so the walk cannot

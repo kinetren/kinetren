@@ -136,7 +136,7 @@ Breaking any of them is a regression, and each has a test; the full text is in
 12. The video display is not quantised by the audio callback, and an idle UI does not repaint.
 
 The workspace: `apps/kt-app` (GUI), `apps/kt-cli` (headless), and `libs/` — `kt-time`
-(90 kHz ticks), `kt-model` (timeline model, undo, the `.kt` format), `kt-otio`
+(90 kHz ticks), `kt-model` (timeline model, undo, the `.ktren` format), `kt-otio`
 (OpenTimelineIO), `kt-ffmpeg` (dlopen of FFmpeg), `kt-media` (sources, sidecar index),
 `kt-text` (titles), `kt-cache`, `kt-fx` (the effect host, masks), `kt-gpu` (wgpu),
 `kt-engine` (render graph, transport, export), `kt-plugin-api` (the plugin contract) and

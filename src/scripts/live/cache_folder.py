@@ -31,7 +31,7 @@ def main(out):
     sources = fixture_sources(os.path.join(out, "sources"))
     home = os.path.join(out, "film")
     os.makedirs(home, exist_ok=True)
-    proj = os.path.join(home, "film.kt")
+    proj = os.path.join(home, "film.ktren")
     subprocess.run([kt_live.KT_CLI, "showcase", proj, "--sources", sources, "--force"], check=True, capture_output=True)
     root = os.path.join(home, "kinetren-cache")
     text = open(proj).read()

@@ -3421,7 +3421,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
     assert_eq!(app.project_path, None, "after import the document has no path: the project file is not yet written");
     assert_eq!(
         app.save_hint.as_deref(),
-        Some(path.with_extension("kt").as_path()),
+        Some(path.with_extension("ktren").as_path()),
         "save hint — .kt next to the source"
     );
     assert!(app.dirty_content, "after import the document is marked with edits (asterisk)");
@@ -3441,7 +3441,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
 
     // --- saving writes ITS OWN format, and “Open” already reads it itself -------
     let out = crate::app::project_text_of(doc, &Default::default(), None);
-    let out_path = dir.join("saved.kt");
+    let out_path = dir.join("saved.ktren");
     std::fs::write(&out_path, &out).unwrap();
     let reopened = KtApp::open(&out_path).expect("after import and save the file reads by itself");
     assert_eq!(reopened.model.project().morphers[0].targets, MorphTargets::Below);
@@ -4659,7 +4659,7 @@ fn t818_open_accepts_only_the_project_format_and_names_the_import_door() {
     let p = r70_project();
 
     // its own format — opens, model field-by-field
-    let ours = dir.join("film.kt");
+    let ours = dir.join("film.ktren");
     std::fs::write(&ours, crate::app::project_text_of(&p, &Default::default(), None)).unwrap();
     let app = crate::app::KtApp::open(&ours).expect("own file must open");
     assert_eq!(app.model.project().clips, p.clips);
@@ -4685,7 +4685,7 @@ fn t818_open_accepts_only_the_project_format_and_names_the_import_door() {
     let text = std::fs::read_to_string(&ours).unwrap();
     let newer = text.replacen("\"kinetren\": 1", "\"kinetren\": 99", 1);
     assert_ne!(newer, text);
-    let future = dir.join("future.kt");
+    let future = dir.join("future.ktren");
     std::fs::write(&future, newer).unwrap();
     let err3 = crate::app::KtApp::open(&future).err().expect("a file of a future version must not be read");
     assert!(err3.contains("99"), "error does not name the version: {err3}");
@@ -4742,7 +4742,7 @@ fn t819_the_import_door_takes_legacy_old_and_foreign_and_yields_a_project() {
         assert_eq!(app.project_path, None, "{what}: the imported document must not have a path");
         assert_eq!(
             app.save_hint.as_deref(),
-            Some(src.with_extension("kt").as_path()),
+            Some(src.with_extension("ktren").as_path()),
             "{what}: save hint — .kt next to the source"
         );
         assert!(app.dirty_content, "{what}: asterisk after import");
@@ -4752,7 +4752,7 @@ fn t819_the_import_door_takes_legacy_old_and_foreign_and_yields_a_project() {
     assert!(!h.state().retained.is_empty(), "foreign passthrough was lost on import");
 
     // a project file does not go into the import door: the error names “Open”
-    let ours = dir.join("ours.kt");
+    let ours = dir.join("ours.ktren");
     std::fs::write(&ours, crate::app::project_text_of(&r70_project(), &Default::default(), None)).unwrap();
     let n0 = h.state().notices.len();
     h.state_mut().import_older_path(&ours);
@@ -4803,7 +4803,7 @@ fn t820_export_otio_is_a_named_menu_action_and_leaves_the_project_alone() {
     std::fs::write(&foreign, r70_foreign_otio()).unwrap();
     h.state_mut().import_older_path(&foreign);
     h.step();
-    let kt = dir.join("film.kt");
+    let kt = dir.join("film.ktren");
     {
         let app = h.state_mut();
         let text = app.project_text(&app.model.document(), kt.parent());
@@ -4867,7 +4867,7 @@ fn t821_dropping_three_kinds_of_files_gives_three_named_outcomes() {
     use crate::i18n::{k, tr};
     let dir = r70_dir("t821");
     let p = r70_project();
-    let kt = dir.join("film.kt");
+    let kt = dir.join("film.ktren");
     std::fs::write(&kt, crate::app::project_text_of(&p, &Default::default(), None)).unwrap();
     let otio = dir.join("film.otio");
     std::fs::write(&otio, kt_otio::save_project(&p, &Default::default(), None)).unwrap();
@@ -4920,7 +4920,7 @@ fn t832_project_of_the_former_name_comes_in_through_the_import_door() {
     let dir = r70_dir("t832");
     let p = r70_project();
     let text = crate::app::project_text_of(&p, &Default::default(), None);
-    let old = dir.join("old.kt");
+    let old = dir.join("old.ktren");
     std::fs::write(&old, text.replacen("\"kinetren\"", "\"kinotrain\"", 1)).unwrap();
     let before = std::fs::read(&old).unwrap();
     assert_ne!(before, text.as_bytes(), "the scene must carry the former marker");
@@ -4936,7 +4936,7 @@ fn t832_project_of_the_former_name_comes_in_through_the_import_door() {
     assert_eq!(app.model.project().clips, p.clips, "events equal to the file");
     assert_eq!(app.model.project().sequences.len(), p.sequences.len());
     assert_eq!(app.project_path, None, "an imported document has no path");
-    assert_eq!(app.save_hint.as_deref(), Some(old.with_extension("kt").as_path()));
+    assert_eq!(app.save_hint.as_deref(), Some(old.with_extension("ktren").as_path()));
     assert!(app.dirty_content, "the star after the import");
     assert_eq!(std::fs::read(&old).unwrap(), before, "the import touched the source");
 }
@@ -5141,7 +5141,7 @@ fn t850_ffmpeg_window_from_not_found_to_playing() {
 
     // a project with one video clip on a real fixture file
     let video = crate::util::tests::fixture("testsrc_h264.mp4");
-    let path = dir.join("p.kt");
+    let path = dir.join("p.ktren");
     let mut p = kt_model::Project::new(kt_model::ProjectSettings {
         fps: 25,
         width: 320,
@@ -6525,7 +6525,7 @@ fn welcome_store(tag: &str) -> std::path::PathBuf {
 /// A real project file made of generators (so it opens with a picture and nothing missing).
 fn welcome_project(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
     let p = crate::lessons::lesson_project();
-    let path = dir.join(format!("{name}.kt"));
+    let path = dir.join(format!("{name}.ktren"));
     let text = crate::app::project_text_of(&p, &Default::default(), Some(dir));
     crate::app::write_project_atomic(&path, &text).unwrap();
     path
@@ -7394,11 +7394,11 @@ fn t884_real_ui_paths_move_the_counters() {
     h.step();
     let dir = std::env::temp_dir().join(format!("kt-t884-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
-    h.state_mut().project_path = Some(dir.join("p.kt"));
+    h.state_mut().project_path = Some(dir.join("p.ktren"));
     h.key_press_modifiers(ctrl, egui::Key::S);
     h.step();
     h.step();
-    assert!(dir.join("p.kt").exists(), "Ctrl+S wrote the project");
+    assert!(dir.join("p.ktren").exists(), "Ctrl+S wrote the project");
 
     let s = t.snapshot();
     assert_eq!(s.media_imported.get("video"), Some(&1), "{s:?}");
@@ -8544,7 +8544,7 @@ fn t3609_a_disk_call_of_the_close_is_bounded_and_named() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut h = crate::layout_tests::harness();
-    h.state_mut().project_path = Some(dir.join("film.kt"));
+    h.state_mut().project_path = Some(dir.join("film.ktren"));
     h.state_mut().workspace_file = Some(dir.join("workspace.json"));
     h.state_mut().dirty_content = true;
     let synced = kt_time::block::here();
@@ -8584,7 +8584,7 @@ fn t3447_a_heavy_range_survives_an_edit_beside_it_and_the_store_says_so() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let app = h.state_mut();
-    app.project_path = Some(dir.join("film.kt"));
+    app.project_path = Some(dir.join("film.ktren"));
     let root = app.cache_folder().unwrap();
     app.player.set_preview_quality(kt_media::Quality { width: 160, height: 90 });
     let mut p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Generators);
@@ -8877,7 +8877,7 @@ fn t3566_the_matte_view_is_nowhere_to_be_picked() {
     let mut p = h.state().model.project().clone();
     p.clips[0].fx = vec![stage()];
     let text = kt_model::project_file::to_text(&p, None);
-    let e = crate::app::parse_project_text(std::path::Path::new("/nowhere/stage.kt"), text).expect_err("a file with the stage opened");
+    let e = crate::app::parse_project_text(std::path::Path::new("/nowhere/stage.ktren"), text).expect_err("a file with the stage opened");
     assert!(e.contains("matte_view"), "the refusal does not name the stage: {e}");
 }
 

@@ -101,7 +101,7 @@ pub(crate) fn harness_sized(w: f32, h: f32) -> Harness<'static, KtApp> {
 pub(crate) fn unwritable_path(tag: &str) -> std::path::PathBuf {
     let f = std::env::temp_dir().join(format!("kt-unwritable-{tag}-{}", std::process::id()));
     std::fs::write(&f, b"a file, not a directory").unwrap();
-    f.join("sub").join("x.kt")
+    f.join("sub").join("x.ktren")
 }
 
 /// The ACTUAL rectangle of the panel (not the requested size: the egui separator
@@ -2731,15 +2731,15 @@ fn t150_project_io_is_otio() {
     // (item 352) the name also has the process number — see t363
     let pid = std::process::id();
     assert_eq!(
-        kt_otio::atomic_tmp_path(Path::new("/x/a.kt")),
-        PathBuf::from(format!("/x/a.kt.{pid}.tmp"))
+        kt_otio::atomic_tmp_path(Path::new("/x/a.ktren")),
+        PathBuf::from(format!("/x/a.ktren.{pid}.tmp"))
     );
     assert_eq!(
-        kt_otio::atomic_tmp_path(Path::new("/x/a.b.kt")),
-        PathBuf::from(format!("/x/a.b.kt.{pid}.tmp"))
+        kt_otio::atomic_tmp_path(Path::new("/x/a.b.ktren")),
+        PathBuf::from(format!("/x/a.b.ktren.{pid}.tmp"))
     );
     // recovery of an unnamed project — also .kt
-    assert!(crate::app::autosave_path().to_string_lossy().ends_with("autosave-project.kt"));
+    assert!(crate::app::autosave_path().to_string_lossy().ends_with("autosave-project.ktren"));
 
     let dir = std::env::temp_dir().join(format!("kt-t150-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -2757,7 +2757,7 @@ fn t150_project_io_is_otio() {
 
         settings_explicit: false,
     });
-    let otio = dir.join("ok.kt");
+    let otio = dir.join("ok.ktren");
     std::fs::write(&otio, crate::app::project_text_of(&p, &Default::default(), None))
         .unwrap();
     let (loaded, _, _) = crate::app::load_project_file(&otio).expect("otio opens");
@@ -3308,7 +3308,7 @@ fn t3819_a_lost_shared_device_poisons_both_and_the_work_is_saved() {
     let dir = std::env::temp_dir().join(format!("kt-t3819-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("lost.kt");
+    let path = dir.join("lost.ktren");
     let mut h = harness();
     {
         let app = h.state_mut();
@@ -3825,7 +3825,7 @@ fn t194_autosave_runs_in_background() {
     use kt_model::*;
     let dir = std::env::temp_dir().join(format!("kt-t194-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t194.kt");
+    let target = dir.join("t194.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -4091,7 +4091,7 @@ fn t211_returned_source_replaces_its_placeholder() {
     use kt_time::Tick;
     let dir = std::env::temp_dir().join(format!("kt-t211-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("t211.kt");
+    let path = dir.join("t211.ktren");
 
     let mut p = Project::new(ProjectSettings {
         fps: 30,
@@ -4184,7 +4184,7 @@ fn t2541_a_returned_file_gets_its_waveform() {
     let dir = std::env::temp_dir().join(format!("kt-t2541-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("t2541.kt");
+    let path = dir.join("t2541.ktren");
     let mut p = Project::new(ProjectSettings {
         fps: 30,
         width: 320,
@@ -4339,7 +4339,7 @@ fn t210_render_with_missing_sources_warns_and_runs() {
     {
         let app = h.state_mut();
         app.model = kt_model::TimelineModel::new(p);
-        app.project_path = Some(dir.join("t210.kt"));
+        app.project_path = Some(dir.join("t210.ktren"));
         app.start_render();
     }
     h.step();
@@ -4365,7 +4365,7 @@ fn t209_missing_source_opens_with_placeholder_and_notices() {
     use kt_time::Tick;
     let dir = std::env::temp_dir().join(format!("kt-t209-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("t209.kt");
+    let path = dir.join("t209.ktren");
 
     let mut p = Project::new(ProjectSettings {
         fps: 30,
@@ -4757,7 +4757,7 @@ fn t201_render_file_name_follows_template() {
     });
     p.region = Some(Region { start: kt_time::Tick(90_000), end: kt_time::Tick(90_000 * 5) });
     app.model = kt_model::TimelineModel::new(p);
-    app.project_path = Some(std::path::PathBuf::from("/tmp/kt-t201/song.kt"));
+    app.project_path = Some(std::path::PathBuf::from("/tmp/kt-t201/song.ktren"));
     assert_eq!(app.default_render_name(), "kt-song-chorus-4s.mp4");
 
     // the region did not match the marker — the segment of the region is dropped (the name does not lie)
@@ -4779,7 +4779,7 @@ fn t200_coalesced_edits_bump_revision_and_keep_dirty() {
     use kt_model::*;
     let dir = std::env::temp_dir().join(format!("kt-t200-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t200.kt");
+    let target = dir.join("t200.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -4850,7 +4850,7 @@ fn t200_coalesced_edits_bump_revision_and_keep_dirty() {
 fn t199_guarded_write_never_goes_backwards() {
     let dir = std::env::temp_dir().join(format!("kt-t199g-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let f = dir.join("p.kt");
+    let f = dir.join("p.ktren");
     let guard = std::sync::Mutex::new(0u64);
 
     use crate::app::SaveOutcome;
@@ -4876,7 +4876,7 @@ fn t199_background_autosave_never_overwrites_newer_save() {
     use kt_model::*;
     let dir = std::env::temp_dir().join(format!("kt-t199-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t199.kt");
+    let target = dir.join("t199.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -4974,7 +4974,7 @@ fn t390_workspace_does_not_travel_in_the_project_file() {
     let dir = std::env::temp_dir().join(format!("kt-t390-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t390.kt");
+    let target = dir.join("t390.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -5025,7 +5025,7 @@ fn t391_workspace_falls_back_to_file_and_project_keeps_its_own() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let ws = dir.join("workspace.json");
-    let proj = dir.join("p.kt");
+    let proj = dir.join("p.ktren");
 
     // an empty store imposes nothing
     let w = load_workspace_at(&ws);
@@ -5042,7 +5042,7 @@ fn t391_workspace_falls_back_to_file_and_project_keeps_its_own() {
     let v = back.view_of(Some(&proj)).expect("the view was not read");
     assert_eq!((v.view_start, v.ticks_per_px, v.cursor), (7.0, 13.0, 42));
     // the view of another project is not overwritten
-    assert!(back.view_of(Some(&dir.join("other.kt"))).is_none());
+    assert!(back.view_of(Some(&dir.join("other.ktren"))).is_none());
 
     // a broken file does not bring the program down and does not impose junk
     std::fs::write(&ws, "{ this is not json").unwrap();
@@ -5732,7 +5732,7 @@ fn t372_drop_is_the_last_line_of_defence() {
     let dir = std::env::temp_dir().join(format!("kt-t372-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let proj = dir.join("t372.kt");
+    let proj = dir.join("t372.ktren");
     let rec = crate::app::recovery_path_for(Some(&proj));
 
     {
@@ -5783,9 +5783,9 @@ fn t365_recovery_candidates_are_picked_by_time() {
     let dir = std::env::temp_dir().join(format!("kt-t365-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let proj = dir.join("film.kt");
+    let proj = dir.join("film.ktren");
     let rec = crate::app::recovery_path_for(Some(&proj));
-    let anon = dir.join("anon").join("autosave-project.kt");
+    let anon = dir.join("anon").join("autosave-project.ktren");
     std::fs::create_dir_all(anon.parent().unwrap()).unwrap();
 
     let touch = |p: &std::path::Path, secs_ago: u64| {
@@ -5827,9 +5827,9 @@ fn t366_unnamed_work_is_offered_even_when_project_opens() {
     let dir = std::env::temp_dir().join(format!("kt-t366-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let proj = dir.join("A.kt");
+    let proj = dir.join("A.ktren");
     std::fs::write(&proj, "{}").unwrap();
-    let anon = dir.join("data").join("autosave-project.kt");
+    let anon = dir.join("data").join("autosave-project.ktren");
     std::fs::create_dir_all(anon.parent().unwrap()).unwrap();
     std::fs::write(&anon, "{}").unwrap();
 
@@ -5861,7 +5861,7 @@ fn t367_restore_puts_work_in_editor_and_repeats() {
     let dir = std::env::temp_dir().join(format!("kt-t367-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let proj = dir.join("t367.kt");
+    let proj = dir.join("t367.ktren");
     std::fs::write(&proj, "the original file of the user").unwrap();
 
     // in the recovery file — work with three media
@@ -5947,8 +5947,8 @@ fn t368_forget_removes_file_and_later_keeps_it() {
     let dir = std::env::temp_dir().join(format!("kt-t368-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let a = dir.join("a.recovery.kt");
-    let b = dir.join("b.recovery.kt");
+    let a = dir.join("a.recovery.ktren");
+    let b = dir.join("b.recovery.ktren");
     std::fs::write(&a, "{}").unwrap();
     std::fs::write(&b, "{}").unwrap();
     let cand = |p: &std::path::Path| crate::app::RecoveryCandidate {
@@ -6003,10 +6003,10 @@ fn t1076_sandbox_is_never_the_last_project() {
     let dir = std::env::temp_dir().join(format!("kt-t1076-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("lessons")).unwrap();
-    let lesson = dir.join("lessons").join("lesson-5.kt");
+    let lesson = dir.join("lessons").join("lesson-5.ktren");
     std::fs::write(&lesson, "{}").unwrap();
     assert!(crate::lessons::is_sandbox(&lesson), "the scene's path is not a sandbox");
-    let film = dir.join("film.kt");
+    let film = dir.join("film.ktren");
     std::fs::write(&film, "{}").unwrap();
 
     let mut h = harness();
@@ -6065,13 +6065,13 @@ fn t1077_restore_raises_the_restored_sources() {
     let gone = dir.join("gone").join("2026-09-19 20-16-02.mkv");
     let mut work = Project::new(settings());
     work.media.push(MediaRef::new(MediaId(1), gone.to_string_lossy().to_string()));
-    let anon = dir.join("data").join("autosave-project.kt");
+    let anon = dir.join("data").join("autosave-project.ktren");
     std::fs::create_dir_all(anon.parent().unwrap()).unwrap();
     std::fs::write(&anon, crate::app::project_text_of(&work, &Default::default(), None)).unwrap();
 
     let mut app = KtApp::new_with_project(None, lesson.clone());
     app.recovery_on_drop = false;
-    app.project_path = Some(dir.join("lessons").join("lesson-5.kt"));
+    app.project_path = Some(dir.join("lessons").join("lesson-5.ktren"));
     assert!(app.placeholder_media.is_empty(), "the scene: the lesson's source is a real one");
     app.offer_recovery_list(crate::app::recovery_candidates_at(None, &anon), true);
     assert_eq!(app.recovery_offer.len(), 1);
@@ -6088,7 +6088,7 @@ fn t1077_restore_raises_the_restored_sources() {
     assert!(!app.recovery_on_drop, "the harness's drop barrier was not carried over");
 
     // a project's recovery restores under that project's name
-    let proj = dir.join("film.kt");
+    let proj = dir.join("film.ktren");
     std::fs::write(&proj, "the user's file").unwrap();
     let rec = crate::app::recovery_path_for(Some(&proj));
     std::fs::write(&rec, crate::app::project_text_of(&work, &Default::default(), None)).unwrap();
@@ -6115,7 +6115,7 @@ fn t1077_restore_raises_the_restored_sources() {
 #[test]
 fn t363_second_copy_has_its_own_tmp_and_recovery() {
     let pid = std::process::id();
-    let tmp = kt_otio::atomic_tmp_path(std::path::Path::new("/w/film.kt"));
+    let tmp = kt_otio::atomic_tmp_path(std::path::Path::new("/w/film.ktren"));
     assert!(
         tmp.to_string_lossy().contains(&pid.to_string()),
         "the temporary name has no process number: {}",
@@ -6124,20 +6124,20 @@ fn t363_second_copy_has_its_own_tmp_and_recovery() {
     assert!(tmp.to_string_lossy().ends_with(".tmp"));
     // the file name, not the whole path: Windows rebuilds the path with its own separator
     let tmp_name = tmp.file_name().unwrap().to_string_lossy().to_string();
-    assert!(tmp_name.starts_with("film.kt."), "part of the project name was eaten");
+    assert!(tmp_name.starts_with("film.ktren."), "part of the project name was eaten");
     assert_eq!(tmp.parent(), Some(std::path::Path::new("/w")), "the temporary file lives next to the project");
 
     let mut h = harness();
     let app = h.state_mut();
-    app.project_path = Some(std::path::PathBuf::from("/w/film.kt"));
+    app.project_path = Some(std::path::PathBuf::from("/w/film.ktren"));
     let owner = app.recovery_target();
-    assert_eq!(owner, std::path::Path::new("/w/film.kt.recovery.kt"));
+    assert_eq!(owner, std::path::Path::new("/w/film.ktren.recovery.ktren"));
     // the same program, but the project is held by someone else
     app.lock_holder = Some(Some(4242));
     let second = app.recovery_target();
     assert_ne!(owner, second, "the second copy writes into another recovery file");
     assert!(second.to_string_lossy().contains(&pid.to_string()));
-    assert!(second.to_string_lossy().ends_with(".kt"), "the recovery must be .kt");
+    assert!(second.to_string_lossy().ends_with(".ktren"), "the recovery must be .ktren");
 }
 
 /// Test 364 (R.49 A4): a second copy is not forbidden, but degrades honestly.
@@ -6150,7 +6150,7 @@ fn t364_locked_project_asks_before_first_save() {
     let dir = std::env::temp_dir().join(format!("kt-t364-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t364.kt");
+    let target = dir.join("t364.ktren");
     std::fs::write(&target, "foreign content").unwrap();
 
     let mut h = harness();
@@ -6215,10 +6215,10 @@ fn t364_locked_project_asks_before_first_save() {
 #[test]
 fn t357_recovery_path_appends_to_full_name() {
     use crate::app::recovery_path_for;
-    let a = recovery_path_for(Some(std::path::Path::new("/w/film.kt")));
-    let b = recovery_path_for(Some(std::path::Path::new("/w/film.mp4.kt")));
-    assert_eq!(a, std::path::Path::new("/w/film.kt.recovery.kt"));
-    assert_eq!(b, std::path::Path::new("/w/film.mp4.kt.recovery.kt"));
+    let a = recovery_path_for(Some(std::path::Path::new("/w/film.ktren")));
+    let b = recovery_path_for(Some(std::path::Path::new("/w/film.mp4.ktren")));
+    assert_eq!(a, std::path::Path::new("/w/film.ktren.recovery.ktren"));
+    assert_eq!(b, std::path::Path::new("/w/film.mp4.ktren.recovery.ktren"));
     assert_ne!(a, b, "two different projects share one recovery file");
     assert_eq!(a.parent(), Some(std::path::Path::new("/w")), "the recovery lies next to it");
     assert_eq!(
@@ -6237,7 +6237,7 @@ fn t358_autosave_writes_recovery_not_project() {
     let dir = std::env::temp_dir().join(format!("kt-t358-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t358.kt");
+    let target = dir.join("t358.ktren");
     std::fs::write(&target, "the original file of the user").unwrap();
 
     let mut h = harness();
@@ -6277,9 +6277,9 @@ fn t359_save_drops_only_own_recovery() {
     let dir = std::env::temp_dir().join(format!("kt-t359-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t359.kt");
+    let target = dir.join("t359.ktren");
     let mine = crate::app::recovery_path_for(Some(&target));
-    let alien = dir.join("other.kt.recovery.kt");
+    let alien = dir.join("other.kt.recovery.ktren");
     std::fs::write(&mine, "my snapshot").unwrap();
     std::fs::write(&alien, "unsaved work of another").unwrap();
 
@@ -6308,7 +6308,7 @@ fn t360_viewport_drift_does_not_write() {
     let dir = std::env::temp_dir().join(format!("kt-t360-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t360.kt");
+    let target = dir.join("t360.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -6347,7 +6347,7 @@ fn t361_recovery_guard_does_not_block_save() {
     let dir = std::env::temp_dir().join(format!("kt-t361-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t361.kt");
+    let target = dir.join("t361.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -6384,7 +6384,7 @@ fn t355_save_reports_skipped_and_keeps_dirty() {
     use kt_model::*;
     let dir = std::env::temp_dir().join(format!("kt-t355-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t355.kt");
+    let target = dir.join("t355.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -10930,7 +10930,7 @@ fn t576_dropping_a_project_asks_and_keeps_the_work() {
     let (mut h, _) = harness_three_clips();
     let dir = std::env::temp_dir().join("kt-t576");
     let _ = std::fs::create_dir_all(&dir);
-    let foreign = dir.join("foreign.kt");
+    let foreign = dir.join("foreign.ktren");
     {
         // a foreign project on disk — minimal, but legitimate
         let mut p = kt_model::Project::new(h.state().model.project().settings.clone());
@@ -10993,7 +10993,7 @@ fn t577_dropping_a_project_can_insert_it_as_a_composition() {
     let (mut h, _) = harness_three_clips();
     let dir = std::env::temp_dir().join("kt-t577");
     let _ = std::fs::create_dir_all(&dir);
-    let foreign = dir.join("foreign.kt");
+    let foreign = dir.join("foreign.ktren");
     {
         let mut p = kt_model::Project::new(h.state().model.project().settings.clone());
         p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "synth:1"));
@@ -11542,7 +11542,7 @@ fn t640_reel_preview_survives_reopen_from_sidecar() {
     let dir = std::env::temp_dir().join(format!("kt-t640-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("t640.kt");
+    let path = dir.join("t640.ktren");
     // a source file, so that the media fingerprint has something to sniff: the content
     // of the role does not matter (it cannot be opened — the clip is honestly empty); the path,
     // size and mtime are what matter
@@ -14469,7 +14469,7 @@ fn t1672_a_chord_read_on_a_stalled_frame_stays_a_chord() {
     let dir = std::env::temp_dir().join(format!("kt-t1672-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("chord.kt");
+    let path = dir.join("chord.ktren");
     {
         let app = h.state_mut();
         app.project_path = Some(path.clone());
@@ -18048,7 +18048,7 @@ fn t795_reel_frames_reach_the_disk_and_cancel_is_not_a_failure() {
     let dir = std::env::temp_dir().join(format!("kt-t795-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("t795.kt");
+    let path = dir.join("t795.ktren");
     let seq = {
         let (h, _g, seq) = harness_with_nest();
         let mut doc = h.state().model.document().clone();
@@ -18149,7 +18149,7 @@ fn harness_still_of(
     if let Some(fixture) = fixture {
         std::fs::copy(crate::util::tests::fixture(fixture), &img).expect("copy of the fixture");
     }
-    let path = dir.join("still.kt");
+    let path = dir.join("still.ktren");
     let mut p = Project::new(ProjectSettings {
         fps: 30,
         width: 320,
@@ -18390,7 +18390,7 @@ fn t797_added_media_path_becomes_absolute() {
     p.ensure_tracks(LaneKind::Video, 1);
     p.validate().unwrap();
     // the project LIES NEXT TO THE PICTURE, in the same `sources/`
-    let proj = dir.join("sources/p.kt");
+    let proj = dir.join("sources/p.ktren");
     let text = crate::app::project_text_of(&p, &Default::default(), proj.parent());
     std::fs::write(&proj, &text).unwrap();
     let doc: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -18496,7 +18496,7 @@ fn t815_recovery_of_a_nested_scene_is_orders_of_magnitude_smaller() {
     let dir = std::env::temp_dir().join(format!("kt-t815-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("big.kt");
+    let target = dir.join("big.ktren");
     let mut h = harness();
     let app = h.state_mut();
     app.project_path = Some(target.clone());
@@ -20201,7 +20201,7 @@ fn t1413_reel_preview_does_not_mark_the_project_edited() {
     let dir = std::env::temp_dir().join(format!("kt-t1413-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("t1413.kt");
+    let path = dir.join("t1413.ktren");
     let seq = {
         let (h, _g, seq) = harness_with_nest();
         let p = h.state().model.document().clone();
@@ -22517,7 +22517,7 @@ fn t3842_preferences_list_the_cache_folders() {
     let make = |n: &str, project: bool| {
         let d = dir.join(n);
         std::fs::create_dir_all(&d).unwrap();
-        let kt = d.join("film.kt");
+        let kt = d.join("film.ktren");
         if project {
             std::fs::write(&kt, b"x").unwrap();
         }
@@ -23387,4 +23387,115 @@ fn t4402_shown_kinds_navigation_and_the_snap() {
     h.step();
     assert!(crate::widgets::field_probe::rect_of("tl.marker.checks.170000").is_some(), "shown again, the finding is not drawn");
     assert!(h.state().snap_targets(None).contains(&170_000));
+}
+
+/// A project file of the former build (`.kt`) with a media file beside it named relatively, in its own folder.
+fn former_project(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    use kt_model::*;
+    let dir = std::env::temp_dir().join(format!("kt-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("media")).unwrap();
+    let mut p = Project::new(ProjectSettings {
+        fps: 30,
+        width: 320,
+        height: 180,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.media.push(MediaRef::new(MediaId(1), "media/shot.mp4"));
+    let path = dir.join("old.kt");
+    std::fs::write(&path, kt_model::project_file::to_text(&p, None)).unwrap();
+    (dir, path)
+}
+
+/// t4260 (project-extension-ktren D1): a `.kt` dropped, opened by the dialog's door or by Open's body is refused and
+/// the notice names the import item; the window stays as it was and nothing is written.
+#[test]
+fn t4260_a_kt_is_refused_by_open_and_named_by_the_door() {
+    use crate::i18n::{k, tr};
+    let (dir, path) = former_project("t4260");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut h = harness_lang(crate::i18n::Lang::En);
+    h.step();
+    let clips = h.state().model.project().clips.len();
+    let item = tr(k::menu::file::IMPORT_OLDER);
+    // the drop
+    h.state_mut().route_dropped(path.clone(), None, None);
+    h.step();
+    assert!(h.state().notices.back().is_some_and(|n| n.text.contains(item)), "the drop did not name the import item");
+    assert!(h.state().ask.is_none() && h.state().pending_drop.is_none(), "a .kt drop asked to open or insert it");
+    // the Open dialog's door
+    h.state_mut().ask_open(path.clone(), crate::app::OpenThen::Open, None);
+    step_until(&mut h, "the read", |a| a.opening.is_none());
+    h.step();
+    assert!(h.state().project_path.is_none(), "Open opened a .kt");
+    assert!(h.state().notices.iter().rev().take(3).any(|n| n.text.contains(item)), "Open did not name the import item");
+    assert_eq!(h.state().model.project().clips.len(), clips, "the window changed");
+    // Open's body (the editor's argument goes through it)
+    let e = KtApp::open(&path).err().expect("KtApp::open took a .kt");
+    assert!(e.contains(item), "the refusal does not name the import item: {e}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "the .kt was written");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "something was written beside it");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// t4261 (project-extension-ktren D2, D3): a `.kt` row of the recents imports in one click: an unnamed document whose
+/// save name is `old.ktren` beside it, its relative media resolved against its own folder, the original untouched;
+/// File › Import older takes it the same way.
+#[test]
+fn t4261_the_recents_import_a_kt_with_its_media() {
+    let (dir, path) = former_project("t4261");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut h = harness_lang(crate::i18n::Lang::En);
+    h.step();
+    h.state_mut().ask_open(path.clone(), crate::app::OpenThen::Recent, None);
+    step_until(&mut h, "the import", |a| a.opening.is_none() && a.model.project().media.len() == 1);
+    h.step();
+    let app = h.state();
+    assert!(app.project_path.is_none(), "an import must be unnamed");
+    assert_eq!(app.save_hint.as_deref(), Some(dir.join("old.ktren").as_path()), "the save name beside it");
+    assert!(app.dirty_content, "an import is unsaved work");
+    let media = &app.model.project().media[0];
+    assert_eq!(std::path::Path::new(&media.path), dir.join("media/shot.mp4"), "the media is not resolved against the .kt's folder");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "the original was touched");
+    // the import door's own body takes it too
+    let b = KtApp::open_older(&path).expect("the import door takes a .kt");
+    assert!(b.project_path.is_none() && b.save_hint.as_deref() == Some(dir.join("old.ktren").as_path()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// t4262 (project-extension-ktren D3): the recovery folder holds one file of the former build (`.kt`) and one of
+/// this (`.ktren`): both are offered, newest first, and the former one restores; a new project's recovery and an
+/// unnamed one's are `.ktren`.
+#[test]
+fn t4262_a_recovery_file_of_the_former_build_is_offered() {
+    let (dir, path) = former_project("t4262");
+    let project = dir.join("film.ktren");
+    std::fs::copy(&path, &project).unwrap();
+    // the project is older than both recovery files
+    let old_time = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
+    let set = |p: &std::path::Path, t: std::time::SystemTime| std::fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
+    set(&project, old_time);
+    let former = dir.join("film.ktren.recovery.kt");
+    let now = dir.join("film.ktren.recovery.ktren");
+    std::fs::copy(&path, &former).unwrap();
+    std::fs::copy(&path, &now).unwrap();
+    set(&former, std::time::SystemTime::now() - std::time::Duration::from_secs(60));
+    set(&now, std::time::SystemTime::now() - std::time::Duration::from_secs(120));
+    let found: Vec<std::path::PathBuf> = crate::app::recovery_candidates(Some(&project)).into_iter().map(|c| c.path).collect();
+    assert!(found.contains(&former) && found.contains(&now), "both recovery files are offered: {found:?}");
+    assert_eq!(found.first(), Some(&former), "newest first");
+    assert!(crate::app::recovery_path_for(Some(&project)).to_string_lossy().ends_with(".recovery.ktren"));
+    assert!(crate::app::autosave_path().to_string_lossy().ends_with(".ktren"));
+    // the former one restores
+    let mut h = harness_lang(crate::i18n::Lang::En);
+    h.step();
+    let cand = crate::app::recovery_candidates(Some(&project)).into_iter().find(|c| c.path == former).unwrap();
+    h.state_mut().ask_open(former.clone(), crate::app::OpenThen::Recovery(cand), None);
+    step_until(&mut h, "the restore", |a| a.opening.is_none() && a.model.project().media.len() == 1);
+    assert_eq!(h.state().model.project().media.len(), 1, "the former recovery file did not restore");
+    let _ = std::fs::remove_dir_all(&dir);
 }

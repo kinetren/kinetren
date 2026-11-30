@@ -151,10 +151,19 @@ pub fn version_for(project: &Project) -> u32 {
     }
 }
 
-/// Extension of the project file. `.ktproj` is NOT reused: two different
-/// formats under one suffix is a trap for people and scripts, and the
-/// legacy `.ktproj` lives on in the import.
-pub const EXTENSION: &str = "kt";
+/// Extension of the project file (project-extension-ktren, the owner's 2026-11-07 ".ktren breaking change"):
+/// `*.kt` is also Kotlin's glob, and a name-only guess opened a project in a code editor. `.ktproj` is NOT reused:
+/// two different formats under one suffix is a trap for people and scripts, and the legacy `.ktproj` lives on in the
+/// import.
+pub const EXTENSION: &str = "ktren";
+
+/// The former extension: the same format by content, opened through the import door (R.67), never by Open.
+pub const FORMER_EXTENSION: &str = "kt";
+
+/// Whether a path names a project of the former extension.
+pub fn is_former_name(path: &std::path::Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case(FORMER_EXTENSION))
+}
 
 /// Contents of the project file: the model and the opaque remnants of a foreign
 /// exchange file, if the project was imported from one.

@@ -982,8 +982,8 @@ open_folder = "The folder of the telemetry journal: it stays on this computer an
 pitch_engine = "Pitch engine for the whole project: WSOLA keeps transients, the vocoder is smoother on harmonies"
 project_settings = "Frame size, fps, frame rule, pitch engine and key shape of this project"
 preferences = "The program's preferences: the welcome window at start, language, Economy UI, statistics, updates, FFmpeg"
-import_older = "Open a legacy .ktproj or an OpenTimelineIO file (older Kinetren or another editor): converted on import into a .kt project"
-export_otio = "Self-contained interchange file for other editors; the project itself stays .kt"
+import_older = "Open a .kt project of an earlier build, a legacy .ktproj or an OpenTimelineIO file: converted on import into a .ktren project"
+export_otio = "Self-contained interchange file for other editors; the project itself stays .ktren"
 
 [search]
 field = "marker, media, track…"
@@ -1019,6 +1019,7 @@ paste_prefix_label = "Word:"
 paste_prefix_note = "Areas and named ranges get this word appended (or in front); names stay unique."
 paste_do = "Paste"
 ktproj_import_only = "Legacy .ktproj is not a project file — open it via File / {0}"
+kt_import_only = "A .kt project of an earlier build opens through File / {0}: it is then saved as .ktren"
 otio_import_only = "{0} is an OpenTimelineIO file, not a project — open it via File / {1}"
 former_name_import_only = "{0} is a project of Kinotrain, the former name of Kinetren — open it via File / {1}"
 old_form_import_only = "{0} holds a form older than this build reads ({1}) — open it via File / {2}"

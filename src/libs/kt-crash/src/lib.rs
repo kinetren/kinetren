@@ -94,6 +94,7 @@ pub fn signal_name(sig: i32) -> &'static str {
         7 => "SIGBUS (bus error)",
         8 => "SIGFPE (arithmetic error)",
         11 => "SIGSEGV (segmentation fault)",
+        24 => "SIGXCPU (a real-time thread past its processor-time limit)",
         _ => "a fatal signal",
     }
 }

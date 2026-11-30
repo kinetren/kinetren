@@ -55,7 +55,7 @@ def owner_case(dest):
 
 def main(out):
     require_tools()
-    path = owner_case(os.path.join(out, "morphgrid.kt"))
+    path = owner_case(os.path.join(out, "morphgrid.ktren"))
     full = 960 * 540 * 16  # the full 16-tap pass at the project raster, before the tile rule
 
     with Live("morphgrid", out, project=path) as app:
