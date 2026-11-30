@@ -279,6 +279,7 @@ impl RadialBlur {
                     category_key: "fxreg.cat.blur",
                     keywords_key: "fxreg.kw.radial_blur",
                     variants: RADIAL_VARIANTS,
+                    handles: RADIAL_HANDLES,
                     ..UiDecl::default()
                 },
             },
@@ -412,3 +413,6 @@ impl BarrierKernel for DropShadow {
         ));
     }
 }
+
+/// The blur's centre over the preview (fx-center-on-preview, now by declaration: preview-canvas-and-gizmos D3).
+const RADIAL_HANDLES: &[kt_plugin_api::HandleDecl] = &[kt_plugin_api::HandleDecl::Centre { x: "center_x", y: "center_y" }];

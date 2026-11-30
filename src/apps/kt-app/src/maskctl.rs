@@ -479,6 +479,15 @@ impl KtApp {
         Some(View { inv: invert(sp.xf), sp, img, canvas: canvas_f })
     }
 
+    /// The canvas as a slot's frame: a morpher's patch and a track's chain see the canvas
+    /// (preview-canvas-and-gizmos D4).
+    pub(crate) fn canvas_view(&self, img: egui::Rect, canvas: (u32, u32)) -> View {
+        let canvas_f = (canvas.0.max(2) as f64, canvas.1.max(2) as f64);
+        let project_h = self.model.project().settings.height.max(1) as f64;
+        let sp = MaskSpace::plain(canvas_f.0, canvas_f.1, canvas.0, canvas.1, project_h);
+        View { inv: invert(sp.xf), sp, img, canvas: canvas_f }
+    }
+
     /// A point of the owner's reference frame (normalized) on the screen — the same map the overlay
     /// draws with (for the tests that act where a person acts).
     #[cfg(test)]
@@ -561,7 +570,7 @@ impl KtApp {
                 crate::widgets::field_probe::note(&format!("mask.pen.{i}"), egui::Rect::from_center_size(*p, egui::vec2(GRAB, GRAB)));
             }
             if let (Some(last), Some(ptr)) = (pts.last(), ui.ctx().pointer_latest_pos())
-                && img.contains(ptr)
+                && self.preview_rect.contains(ptr)
             {
                 painter.line_segment([*last, ptr], egui::Stroke::new(1.0, accent.gamma_multiply(0.6)));
             }
@@ -635,9 +644,11 @@ impl KtApp {
             if pts.is_empty() {
                 return true;
             }
-            egui::Rect::from_points(&pts).expand(GRAB).intersect(img.expand(GRAB))
+            egui::Rect::from_points(&pts).expand(GRAB).intersect(self.preview_rect)
         } else {
-            img
+            // a shape may start on the pasteboard: its coordinates are not clamped to the picture
+            // (preview-canvas-and-gizmos D2)
+            self.preview_rect
         };
         let id = ui.id().with("maskctl");
         let resp = ui.interact(zone, id, egui::Sense::click_and_drag());
@@ -737,7 +748,7 @@ impl KtApp {
 
         // DRAGS: the press decides what is held; the whole gesture computes from the press
         let origin = ui.ctx().input(|i| i.pointer.press_origin()).or(pointer);
-        if resp.dragged()
+        if resp.dragged_by(egui::PointerButton::Primary)
             && let Some(o) = origin
         {
             let oc = v.canvas_of_screen(o);
@@ -784,7 +795,7 @@ impl KtApp {
                 }
             }
         }
-        if resp.drag_stopped() {
+        if resp.drag_stopped_by(egui::PointerButton::Primary) {
             if let Some(e) = self.mask_ctl.as_mut() {
                 if e.drag.as_ref().is_some_and(|d| d.grab == Grab::Draw) {
                     e.tool = MaskTool::Edit;
@@ -793,7 +804,7 @@ impl KtApp {
             }
             return true;
         }
-        if !resp.dragged() {
+        if !resp.dragged_by(egui::PointerButton::Primary) {
             return true;
         }
         let Some(drag) = self.mask_ctl.as_ref().and_then(|e| e.drag.clone()) else { return true };

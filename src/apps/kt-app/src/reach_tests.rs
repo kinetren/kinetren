@@ -8936,3 +8936,186 @@ fn t3737_a_test_does_not_count_frames_for_a_condition() {
         assert!(seen.contains(e), "the list names a loop that is gone: {e:?}");
     }
 }
+
+// ---- preview-canvas-and-gizmos D3–D4: t3598 ----
+
+/// A video event with `fx` in slot 0 at 0..2 s, its effects window open with the slot selected, the playhead
+/// inside it (the scene of t3123).
+fn handle_scene(fx: kt_model::FxInstance) -> egui_kittest::Harness<'static, crate::app::KtApp> {
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    crate::layout_tests::edit_project(app, |p| {
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        p.clips.push(ClipEvent {
+            r#gen: None,
+            gen_auto: Vec::new(),
+            overrides: Vec::new(),
+            geometry: Default::default(),
+            geometry_pos: 0,
+            geometry_auto: Vec::new(),
+            id: ClipId(1),
+            link_group: None,
+            kind: ClipKind::Video,
+            lane: 0,
+            start: kt_time::Tick(0),
+            duration: kt_time::Tick(180_000),
+            source_in: kt_time::Tick(0),
+            media: MediaId(1),
+            gain_db: 0.0,
+            reversed: false,
+            fx: vec![fx],
+            fx_bypass: vec![false],
+            fx_auto: vec![vec![]],
+            opacity: 1.0,
+            fx_off: false,
+            masks: Default::default(),
+            fx_in: Vec::new(),
+        });
+    });
+    app.push_project_to_player();
+    app.open_fx_editor(ClipId(1));
+    if let Some(ed) = app.fx_editors.first_mut() {
+        ed.selected.insert(ClipId(1), crate::widgets::ChainSel::Fx(0));
+    }
+    app.player.seek(kt_time::Tick(45_000));
+    for _ in 0..4 {
+        h.step();
+    }
+    h
+}
+
+/// Drag from `from` along `path` (screen points), one frame a point; the press and the release are events.
+fn handle_drag(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, from: egui::Pos2, path: &[egui::Pos2]) {
+    h.hover_at(from);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for p in path {
+        h.hover_at(*p);
+        h.step();
+    }
+    let end = *path.last().unwrap_or(&from);
+    h.event(egui::Event::PointerButton { pos: end, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.step();
+}
+
+fn probe(name: &str) -> egui::Rect {
+    crate::widgets::field_probe::rect_of(name).unwrap_or_else(|| panic!("no handle {name} on the preview"))
+}
+
+/// Test t3598 (preview-canvas-and-gizmos, the owner's B9: "нет нормальнго управления эффектом в превью"): the
+/// Twirl's ring and dial, the dial turned twice past a full circle; the Corner Pin's four corners onto a quad; a
+/// track's Vignette from the track's window, both rings. Each drag is one undo step; nothing during playback.
+#[test]
+fn t3598_twirl_corner_pin_and_a_track_vignette_by_their_handles() {
+    use kt_model::FxInstance;
+    crate::plugins::install();
+    // --- the Twirl
+    let mut h = handle_scene(FxInstance::builtin("twirl"));
+    let param = |h: &egui_kittest::Harness<'static, crate::app::KtApp>, n: &str| {
+        h.state().model.clip(kt_model::ClipId(1)).unwrap().fx[0].get_param(n).unwrap()
+    };
+    let img = h.state().preview_img_rect;
+    let ring = probe("fx.handle.radius.radius").center();
+    assert!((ring.y - img.center().y).abs() < 2.0 && ring.x > img.center().x, "the ring's knob stands right of the centre: {ring:?}");
+    let (r0, depth) = (param(&h, "radius"), h.state().model.undo_depth());
+    let out = ring + egui::vec2(img.width() * 0.08, 0.0);
+    handle_drag(&mut h, ring, &[ring + egui::vec2(4.0, 0.0), out]);
+    let r1 = param(&h, "radius");
+    assert!(r1 > r0 + 0.05, "the ring dragged outward did not widen the radius: {r0} → {r1}");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the ring's drag is one undo step");
+    // the dial round twice, clockwise
+    let tip = probe("fx.handle.angle.angle").center();
+    let c = img.center();
+    let arm = (tip - c).length();
+    let a0 = param(&h, "angle");
+    let start = (tip - c).angle();
+    let path: Vec<egui::Pos2> = (1..=48)
+        .map(|k| {
+            let a = start + k as f32 / 48.0 * 2.0 * std::f32::consts::TAU;
+            c + egui::vec2(a.cos(), a.sin()) * arm
+        })
+        .collect();
+    handle_drag(&mut h, tip, &path);
+    let a1 = param(&h, "angle");
+    assert!(a1 - a0 > 600.0 || a1 >= 719.0, "two turns of the dial did not read past 360°: {a0} → {a1}");
+    assert_eq!(h.state().model.undo_depth(), depth + 2, "the dial's drag is one undo step");
+    // nothing during playback
+    h.state_mut().player.transport.set_playing(true);
+    crate::widgets::field_probe::forget("fx.handle.angle.angle");
+    h.step();
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("fx.handle.angle.angle").is_none(), "a handle covers the picture during playback");
+    h.state_mut().player.transport.set_playing(false);
+
+    // --- the Corner Pin: each corner onto a point of a quad
+    let mut h = handle_scene(FxInstance::builtin("corner_pin"));
+    // at Fit the corners sit on the preview's edge, the top ones under the window's drag strip: the preview is
+    // zoomed out so they stand on the grey, as a person does it
+    h.state_mut().viewer2d = crate::viewer::Viewer2d::at(crate::viewer::Zoom::Pct(25));
+    h.step();
+    h.step();
+    let img = h.state().preview_img_rect;
+    let want = [(0.1, 0.15), (0.85, 0.05), (0.2, 0.9), (0.95, 0.8)];
+    let depth = h.state().model.undo_depth();
+    for (k, (row, (wx, wy))) in ["x0", "x1", "x2", "x3"].iter().zip(want).enumerate() {
+        let from = probe(&format!("fx.handle.quad.{row}")).center();
+        let to = img.min + img.size() * egui::vec2(wx as f32, wy as f32);
+        handle_drag(&mut h, from, &[from + (to - from) * 0.1, from + (to - from) * 0.6, to]);
+        let ry = format!("y{}", &row[1..]);
+        let (x, y) = (param(&h, row), param(&h, &ry));
+        assert!((x - wx).abs() < 0.02 && (y - wy).abs() < 0.02, "corner {row} is at ({x}, {y}), dragged to ({wx}, {wy})");
+        assert_eq!(h.state().model.undo_depth(), depth + k + 1, "corner {row}'s drag is one undo step");
+    }
+
+    // --- a Vignette on the video track, from the track's window
+    let mut h = handle_scene(FxInstance::builtin("color_grade"));
+    let track = {
+        let app = h.state_mut();
+        let t = app.model.project().tracks.iter().find(|t| t.kind == kt_model::LaneKind::Video).expect("a video track").clone();
+        let mut fx = t.fx.clone();
+        fx.push(FxInstance::builtin("vignette"));
+        let mut bypass = t.fx_bypass.clone();
+        bypass.push(false);
+        assert!(app.apply(kt_model::Command::SetTrackFx { id: t.id, fx, bypass }));
+        app.fx_editors.clear();
+        app.open_track_window(t.id);
+        if let Some(w) = app.track_win.as_mut() {
+            w.selected = crate::widgets::ChainSel::Fx(t.fx.len());
+        }
+        t.id
+    };
+    for _ in 0..3 {
+        h.step();
+    }
+    let tparam = |h: &egui_kittest::Harness<'static, crate::app::KtApp>, n: &str| {
+        h.state().model.project().track(track).unwrap().fx.last().unwrap().get_param(n).unwrap()
+    };
+    let img = h.state().preview_img_rect;
+    let (r0, s0, depth) = (tparam(&h, "radius"), tparam(&h, "softness"), h.state().model.undo_depth());
+    let from = probe("fx.handle.radius.radius").center();
+    handle_drag(&mut h, from, &[from - egui::vec2(4.0, 0.0), from - egui::vec2(img.width() * 0.1, 0.0)]);
+    let r1 = tparam(&h, "radius");
+    assert!(r1 < r0 - 0.05, "the track's radius ring dragged inward did not shrink: {r0} → {r1}");
+    // the softness ring runs past the picture: zoomed out, it stands on the grey; the canvas is moved left, out
+    // from under the track window, as a person pans it
+    h.state_mut().viewer2d = crate::viewer::Viewer2d::at(crate::viewer::Zoom::Pct(25));
+    h.state_mut().viewer2d.pan = egui::vec2(-420.0, 0.0);
+    for _ in 0..3 {
+        h.step();
+    }
+    let img = h.state().preview_img_rect;
+    let from = probe("fx.handle.radius.softness").center();
+    assert!(
+        h.state().preview_rect.contains(from) && h.ctx.layer_id_at(from).is_some_and(|l| l.order == egui::Order::Background),
+        "scene: the softness knob is on the preview, under no window: {from:?}"
+    );
+    let out = (from - img.center()).normalized() * img.width() * 0.08;
+    handle_drag(&mut h, from, &[from + out * 0.1, from + out]);
+    let s1 = tparam(&h, "softness");
+    assert!(s1 > s0 + 0.03, "the softness ring dragged outward did not widen: {s0} → {s1}");
+    assert_eq!(h.state().model.undo_depth(), depth + 2, "each ring's drag is one undo step");
+}

@@ -74,7 +74,7 @@ search box, coarse to fine (search ±r at the top level, ±2 px below), sub-pixe
 through the peak and its 4-neighbours; confidence = peak ZNCC × 100. Template adaptation: when conf ≥ 90,
 the template becomes 7/8 old + 1/8 new (integer); below, it is kept. The search box moves with the
 predicted position (constant velocity from the last two samples). All arithmetic in f64 with the project
-math; the luma and the pyramid are integer — samples are byte-identical across machines.
+math; the luma and the pyramid are integer — samples are the same on one machine and within 0.01 px across machines (the owner relaxed the byte-for-byte rule on 2026-11-30, `determinism-relaxed`); the stored samples, not a re-run, drive every render.
 
 Cost: a 64×64 feature in a 160×160 search at three levels ≈ 1.5 M multiply-adds per point per frame —
 milliseconds; the decode dominates. A run reads frames sequentially (one span; the decode-request-storm
@@ -137,7 +137,7 @@ Plane { quad: [(f64, f64); 4] /* reference corners, source px */, ref_frame: i64
 PlaneSample { h: [f64; 8] /* reference → frame, h33 = 1 */, conf: u8, manual: bool }
 ```
 
-Matcher per frame, in the run's direction (all integer luma, the project math, byte-identical across machines):
+Matcher per frame, in the run's direction (all integer luma, the project math; repeatable on one machine, within 0.01 px across machines):
 1. predict H from the last two samples (constant velocity in the homography's parameters);
 2. corners (Harris on the integer luma, the strongest 200 inside the warped quad minus the ignore mask, a fixed
    tie-break by position) are matched by the point matcher's ZNCC (D3) between the previous and this frame;

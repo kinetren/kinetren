@@ -30,3 +30,13 @@ threads-required = 'num-cpus'
 [[profile.default.overrides]]
 filter = 'test(t2436_)'
 threads-required = 'num-cpus'
+
+# A play against the bench's wall-clock device runs with the machine (render-starve, found-defects 933).
+# The audio render thread is an ordinary thread: under a full parallel run (load ~30 and more on 32
+# threads) its 8 ms sleep came back 100–800 ms late — `schedstat` showed it runnable and waiting for a
+# processor up to 158 ms of every 250 — and the ring (341 ms) ran dry: t1935 and t2216 red in stage 25's
+# finish, green alone. No lock, pool or device was behind it. Every test that plays through
+# `preview_bench::play_range` and judges underruns or real time is here (t1538 judges the opposite).
+[[profile.default.overrides]]
+filter = 'test(t1935_) | test(t2216_) | test(t1537_) | test(t1529_) | test(t4103_) | test(t2540_) | test(t2645_) | test(t2044_) | test(t2459_)'
+threads-required = 'num-cpus'

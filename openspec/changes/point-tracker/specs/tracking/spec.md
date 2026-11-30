@@ -11,7 +11,7 @@ A tracker SHALL belong to an event and hold up to four points, each with a featu
 samples (position in the source, confidence) keyed by the material tick of the frame the plan shows; split,
 trim, move, reverse and speed changes SHALL change no sample. Samples SHALL be computed by zero-mean
 normalized cross-correlation on an integer luma pyramid with sub-pixel refinement, and the same media,
-boxes and start frame SHALL give byte-identical samples on every machine.
+boxes and start frame SHALL give the same samples on one machine and samples within 0.01 px across machines.
 Why: the keys' representation rule (R.33); invariant 11's spirit for stored analysis.
 
 #### Scenario: A synthetic target is followed to a tenth of a pixel
@@ -41,7 +41,7 @@ Why: F-MSK-005 trick 2 — a broken track is the normal case.
 A tracker of the planar kind SHALL hold a reference quad and, per material frame, a homography from the reference
 frame with a confidence, computed from feature matches by a seeded robust fit and refined over the whole region on
 an integer luma pyramid, leaving out an optional mask of the event; the same media, quad and start frame SHALL give
-byte-identical samples on every machine. Its corners, centre, angle, scale and homography SHALL be link channels.
+the same samples on one machine and samples within 0.01 px across machines. Its corners, centre, angle, scale and homography SHALL be link channels.
 Why: the owner, 2026-11-20 (A20) — the point AND the planar tracker now; F-MSK-005 — the plane averages the error
 over the area, so an occlusion degrades it instead of knocking it down.
 

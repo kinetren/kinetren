@@ -12,7 +12,9 @@
 3. `kt_engine::listen::ensure` is called by kt-app's export, kt-cli and the offline jobs; `ensure_measures` joins it there, one list of heard and linked files.
 4. `snap_targets` (`timeline.rs:1879`) still builds its vector per call: D4's index stands.
 5. The disk has `persistent-cache`'s copies now: a copy is the preview's picture, never a source of a measure (a measure is a function of the FILE).
-6. The frozen FFT is `audio_series.rs`'s (1024): `onset` takes it at a hop of 512.
+6. The FFT is `audio_series.rs`'s (1024): `onset` takes it at a hop of 512. Since `determinism-relaxed` (owner, 2026-11-30)
+   its math is `std`'s: `onset` repeats its bytes on one machine and agrees within one step across machines; the stored
+   series, not a recomputation, drives what reads it.
 
 **Words read again** (line 90, whole in `proposal.md`): "даже тот же md sad уже полезен для построения более сложного анализа" — D3 keeps the raw SAD as a channel of its own beside `motion`, so it can be read by itself; kept.
 No other difference.
@@ -53,7 +55,7 @@ computed only from others needs no decode. A dependency graph, a cycle refused a
 
 ## D2. Sound
 
-`onset`: FFT of 1024 every 512 frames (the frozen FFT), the half-wave rectified sum of band rises in dB. `beats` (Ellis'
+`onset`: FFT of 1024 every 512 frames (the FFT of point 6), the half-wave rectified sum of band rises in dB. `beats` (Ellis'
 dynamic programming, f64 with the project math): a tempo curve by the autocorrelation of `onset` over 8 s windows, 60–200
 BPM, weighted toward 120 and continuous from window to window by a Viterbi pass, so a tempo that drifts is followed; then
 the beat sequence maximising onset strength minus the square of the log deviation from the local period; each beat is

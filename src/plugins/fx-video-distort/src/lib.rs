@@ -95,7 +95,7 @@ impl Warp {
             vec![smooth("angle", -720.0, 720.0, 120.0, 1.0, ParamUnit::Deg), smooth("radius", 0.1, 1.5, 0.8, 0.01, ParamUnit::Norm)],
             vec![row(Store::F32, false), row(Store::F32, false)],
             include_str!("twirl.wgsl"),
-            UiDecl { name: "Twirl", category_key: "fxreg.cat.distort", keywords_key: "fxreg.kw.twirl", variants: TWIRL_VARIANTS, ..UiDecl::default() },
+            UiDecl { name: "Twirl", category_key: "fxreg.cat.distort", keywords_key: "fxreg.kw.twirl", variants: TWIRL_VARIANTS, handles: TWIRL_HANDLES, ..UiDecl::default() },
         )
     }
 
@@ -121,7 +121,7 @@ impl Warp {
             vec![smooth("segments", 2.0, 32.0, 6.0, 1.0, ParamUnit::Count), smooth("angle", -180.0, 180.0, 0.0, 1.0, ParamUnit::Deg)],
             vec![row(Store::U32, false), row(Store::F32, true)],
             include_str!("kaleidoscope.wgsl"),
-            UiDecl { name: "Kaleidoscope", category_key: "fxreg.cat.distort", keywords_key: "fxreg.kw.kaleidoscope", variants: KALEIDOSCOPE_VARIANTS, ..UiDecl::default() },
+            UiDecl { name: "Kaleidoscope", category_key: "fxreg.cat.distort", keywords_key: "fxreg.kw.kaleidoscope", variants: KALEIDOSCOPE_VARIANTS, handles: KALEIDOSCOPE_HANDLES, ..UiDecl::default() },
         )
     }
 
@@ -256,7 +256,7 @@ impl CornerPin {
                 passport: names.iter().zip(defaults).map(|(n, d)| c(*n, d)).collect(),
                 rows: vec![row(Store::F64, true); 8],
                 decl: Decl { video_class: Some(VideoClass::Geometry), gpu: Gpu::Primitives, ..Decl::default() },
-                ui: UiDecl { name: "Corner Pin", category_key: "fxreg.cat.geometry", keywords_key: "fxreg.kw.corner_pin", variants: CORNER_PIN_VARIANTS, ..UiDecl::default() },
+                ui: UiDecl { name: "Corner Pin", category_key: "fxreg.cat.geometry", keywords_key: "fxreg.kw.corner_pin", variants: CORNER_PIN_VARIANTS, handles: CORNER_PIN_HANDLES, ..UiDecl::default() },
             },
         }
     }
@@ -559,3 +559,14 @@ const CYLINDER3D_VARIANTS: &[UiVariant] = &[
     UiVariant { name_key: "fxreg.var.strong", sets: &[("curvature", 0.85)] },
     UiVariant { name_key: "fxreg.var.tube", sets: &[("curvature", 1.0)] },
 ];
+
+/// The twirl's ring and its dial over the preview (preview-canvas-and-gizmos D3): the radius is in short semi-axes
+/// (`norm: short`), the turn reads the angle.
+const TWIRL_HANDLES: &[kt_plugin_api::HandleDecl] = &[
+    kt_plugin_api::HandleDecl::Radius { row: "radius", at: kt_plugin_api::At::FrameCentre, unit: kt_plugin_api::RadiusUnit::ShortSemiAxis, from: None },
+    kt_plugin_api::HandleDecl::Angle { row: "angle", at: kt_plugin_api::At::FrameCentre, zero: -90.0 },
+];
+const KALEIDOSCOPE_HANDLES: &[kt_plugin_api::HandleDecl] = &[kt_plugin_api::HandleDecl::Angle { row: "angle", at: kt_plugin_api::At::FrameCentre, zero: 0.0 }];
+/// The four corners in the order the kernel reads them: top left, top right, bottom left, bottom right.
+const CORNER_PIN_HANDLES: &[kt_plugin_api::HandleDecl] =
+    &[kt_plugin_api::HandleDecl::Quad { rows: [["x0", "y0"], ["x1", "y1"], ["x2", "y2"], ["x3", "y3"]] }];

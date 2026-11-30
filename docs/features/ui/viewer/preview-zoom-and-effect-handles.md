@@ -1,18 +1,18 @@
 ---
 id: F-UI-011
 title: Zooming the preview past the frame, and handles for every effect that has a place on it
-status: candidate
+status: done
 priority: B
 cost: M
 category: ui/viewer
 editors: [vegas-pro-2026, premiere-26, resolve-21, fcp-12, after-effects-26]
-we_have: partial
+we_have: yes
 crates: [kt-app, kt-plugin-api]
 invariants: [7, 12]
 ui_rules: [1, 13, 17]
-round: null
-point: null
-tests: []
+round: features-slow
+point: change preview-canvas-and-gizmos
+tests: [t3597, t3598, t3599, t4229, t4230, t4231]
 depends_on: [F-UI-001, F-UI-009]
 checked: 2026-11-20
 ---
@@ -67,28 +67,9 @@ NO QUOTES: no web access in this spec session (2026-11-20) for outside quotes; e
 
 ## How it fits Kinotrain
 
-### What already exists
-
-- The transform frame of the Geometry node on the preview (R.64, F-UI-001, capability `ui-timeline`):
-  position, zoom, rotation handle, anchor, crop; small-frame handles outside the edges
-  (`src/apps/kt-app/src/geomctl.rs`).
-- Effect centres as crosshairs (F-UI-009, `src/apps/kt-app/src/centerctl.rs`): every `_x`/`_y` pair.
-- The preview texture drawn fitted to its area (`src/apps/kt-app/src/preview_display.rs`).
-
-### What is missing
-
-- A viewer zoom/pan; a pasteboard; handle types beyond the centre (radius, angle, quad).
-
-### What hinders
-
-- The rotation handle exists, but at large zooms it is off the visible canvas — the complaint's "или задать
-  поворот" is the reachability problem, not a missing handle.
-
-### Which invariants it touches
-
-- **7** — the composite is unchanged (the canvas size); only the overlay and the display scale move.
-- **12** — zoom/pan redraw the display texture scaled, never re-compose.
-- CAPABILITY: openspec/specs/ui-timeline/
+CAPABILITY: openspec/specs/ui-timeline/ (the viewer, the pasteboard) and ui-reach/ (handles by declared kinds) — the
+contract is in `spec.md`, the "why" in `design.md`. The composite is unchanged (invariant 7); zoom and pan redraw the
+presented picture scaled and compose nothing (invariant 12). Handles come from `UiDecl.handles` of the plugin.
 
 ## Estimate
 
@@ -109,6 +90,10 @@ declared on passport rows (point exists; radius, angle, quad added) so every eff
 Design `preview-canvas-and-gizmos` revision 2 (2026-11-24): Space stays play, Ctrl+0 stays the interface zoom, Fit is Shift+0;
 handles are declared on the six built-in effects whose rows are places on the frame (the note's "every `_x`/`_y` pair" is
 today one pair, Radial Blur's).
+
+Built 2026-11-30 (features-slow): `viewer.rs` (`Viewer2d::canvas_rect`, the one source of the canvas's rectangle),
+`HandleDecl` in `UiDecl` with `register`'s checks, `handlectl.rs` over an event's, a morpher's and a track's slot. Fit's
+command is number 42 (38–41 went to Cut and the scale keys first).
 
 ## Sources
 

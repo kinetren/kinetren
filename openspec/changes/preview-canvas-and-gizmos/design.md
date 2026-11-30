@@ -30,8 +30,8 @@ pans vertically and Shift+wheel horizontally when not at Fit (at Fit the wheel d
 pans. A click stays play/pause, a double click detach, also on the pasteboard.
 
 **The corner menu**: a small button at the lower right of the preview's rectangle, "Fit" or "33 %", drawn while the pointer
-is over the preview or the zoom is not Fit; its menu lists the seven. Probe `preview.zoom`. Command `Cmd::PreviewFit = 38`
-(frozen, append only; `CMD_COUNT` 39) in group View, Shift+0 in every style, in the key list and the settings code.
+is over the preview or the zoom is not Fit; its menu lists the seven. Probe `preview.zoom`. Command `Cmd::PreviewFit = 42`
+(frozen, append only; `CMD_COUNT` 43; 38–41 went to Cut and the scale keys first) in group View, Shift+0 in every style, in the key list and the settings code.
 
 **Drawing**: at Fit exactly as today (glow, vignette, outline). Not at Fit: `rect` filled with grey 38, no glow, the
 picture at `img_rect` through the painter clipped to `rect`, a thin outline. Filter: nearest at 200 and 400 %, linear
@@ -73,7 +73,7 @@ Declared now (every built-in row that is a place on the frame, walked over the p
 |---|---|
 | radial_blur | Centre(center_x, center_y) |
 | twirl | Radius(radius, FrameCentre, ShortSemiAxis); Angle(angle) |
-| vignette | Radius(radius, FrameCentre, Frame 0.7071); Radius(softness, the same, from radius) |
+| vignette | Radius(radius, FrameCentre, Frame 1/√2); Radius(softness, the same, from radius) |
 | kaleidoscope | Angle(angle) |
 | corner_pin | Quad(x0 y0, x1 y1, x2 y2, x3 y3) |
 | halftone | Angle(angle) |
@@ -119,6 +119,21 @@ on a pause; nothing when the program rests.
 | the camera's look-at, 3D rotation | a form | `real-3d-groups` |
 | formats (`frame-format-variants`) | one raster | `canvas_rect` takes the raster shown |
 | the detached preview | the same `draw_preview` | the same |
+
+## D7. Found while building: a gesture widget that answers every button
+
+egui's `dragged()`, `drag_started()` and `drag_stopped()` answer for ANY button. The middle drag that pans the
+preview also moved the transform frame under it (t3599 counted the composites it caused). The mechanism is a drag
+read without its button wherever another button drags something else over the same place. Walked:
+
+| Place | Before | Now |
+|---|---|---|
+| transform frame (`geomctl`) | any button moved or scaled the layer | `dragged_by(Primary)` |
+| masks (`maskctl`) | any button drew or moved | `dragged_by(Primary)` |
+| effect handles (`handlectl`) | new | primary only |
+| title frame on the preview | any button moved the title | primary only |
+| effect graph nodes and sockets (`node_editor`) | a middle drag over a node or socket (the canvas pans on the middle button) started a node or wire drag | `drag_started_by(Primary)` |
+| timeline, rulers, curve graph, transport strips | no gesture of the middle button over them | unchanged |
 
 ## Rejected
 
