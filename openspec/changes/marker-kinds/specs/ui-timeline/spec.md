@@ -25,12 +25,12 @@ Why: the owner, `kkt-26.11.30.txt` line 8: "нужно наверное ввес
 - **TEST** t4402 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: A kind is chosen by mouse
-- **WHEN** the person turns a Mine marker into a Chapter and keeps a Check marker as his own
-- **THEN** the first is drawn as a chapter pennant, the second as his flag; each is one undo step
-- **PATH** right click a marker's flag → Kind › Chapter → the flag becomes a pennant → right click a Check triangle → Keep as mine → it becomes a plain flag → Ctrl+Z twice → both as before
-- **TEST** t4403 (`src/apps/kt-app/src/reach_tests.rs`)
+- **WHEN** the person turns a Mine marker into a Chapter, keeps a Check marker as his own, and removes the markers of that check's run
+- **THEN** the first is drawn as a chapter pennant, the second as his flag; each is one undo step; the run's markers go and his stay
+- **PATH** right click a marker's flag → Kind › Chapter → the flag becomes a pennant → right click a Check triangle → Keep as mine → it becomes a plain flag → Ctrl+Z twice → both as before → right click the triangle → Remove every marker of this run → the triangles are gone, the flags stay
+- **TEST** t4403 (`src/apps/kt-app/src/reach_tests.rs`), live scenario `marker_kinds`
 
 #### Scenario: Ripple with markers moves every kind
-- **WHEN** a rippled delete in the mode with markers runs over Mine, Chapter and Check markers after the cut
-- **THEN** all of them move by the freed length
+- **WHEN** the markers after an edit point — Mine, Chapter and Check — are moved by a freed length, as the ripple's "with markers" modes move them (`MoveMarker`)
+- **THEN** all of them move by that length, each keeping its kind
 - **TEST** t4404 (`src/libs/kt-model/tests/markers.rs`)

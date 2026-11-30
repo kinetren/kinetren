@@ -9119,3 +9119,74 @@ fn t3598_twirl_corner_pin_and_a_track_vignette_by_their_handles() {
     assert!(s1 > s0 + 0.03, "the softness ring dragged outward did not widen: {s0} → {s1}");
     assert_eq!(h.state().model.undo_depth(), depth + 2, "each ring's drag is one undo step");
 }
+
+// ---- marker-kinds: t4403 ----
+
+/// Right click at `pos` (the ruler's marker flag), then a click on the menu row a probe names.
+fn marker_menu_pick(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, pos: egui::Pos2, path: &[&str]) {
+    h.hover_at(pos);
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    h.step();
+    h.step();
+    for (i, name) in path.iter().enumerate() {
+        crate::widgets::field_probe::forget(name);
+        h.step();
+        let r = crate::widgets::field_probe::rect_of(name).unwrap_or_else(|| panic!("no {name} in the marker's menu"));
+        if i + 1 < path.len() {
+            h.hover_at(r.center());
+            h.step();
+            h.step();
+        } else {
+            h.drag_at(r.center());
+            h.step();
+            h.drop_at(r.center());
+            h.step();
+            h.step();
+        }
+    }
+}
+
+/// Test t4403 (marker-kinds, the owner's G18: "Вид маркера «Глава» (рек.)"): the person turns his marker into a
+/// Chapter from its menu and keeps a check's finding as his own; the first is drawn as a pennant, the second as his
+/// flag; each is one undo step, and two Ctrl+Z bring both back.
+#[test]
+fn t4403_a_kind_is_chosen_by_mouse() {
+    use kt_model::MarkerKind;
+    let mut h = crate::layout_tests::harness_marker_kinds();
+    let geom = h.state().tl_geom.clone().expect("geometry");
+    let flag = |t: i64| egui::pos2(geom.tick_to_x(t), geom.rect.top() + crate::timeline::RULER_H - 6.0);
+    let kind_at = |h: &egui_kittest::Harness<'static, crate::app::KtApp>, t: i64| {
+        h.state().model.project().markers.iter().find(|m| m.t.0 == t).map(|m| m.kind.clone())
+    };
+    let depth = h.state().model.undo_depth();
+
+    // right click a marker's flag → Kind › Chapter
+    marker_menu_pick(&mut h, flag(30_000), &["tl.marker_kind", "tl.marker_kind.chapter"]);
+    assert_eq!(kind_at(&h, 30_000), Some(MarkerKind::Chapter), "Kind › Chapter did not make a chapter");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the kind is one undo step");
+    crate::widgets::field_probe::forget("tl.marker.chapters.30000");
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("tl.marker.chapters.30000").is_some(), "the chapter is not drawn as a pennant");
+
+    // a check's finding has no Kind menu, it is kept as mine
+    marker_menu_pick(&mut h, flag(170_000), &["tl.marker_keep"]);
+    assert_eq!(kind_at(&h, 170_000), Some(MarkerKind::Mine), "Keep as mine did not make it the person's");
+    assert_eq!(h.state().model.undo_depth(), depth + 2);
+    assert_eq!(h.state().model.project().markers.iter().find(|m| m.t.0 == 170_000).map(|m| m.note.as_str()), Some("black 1 s"), "keeping it lost the finding's note");
+
+    // Ctrl+Z twice: both as before
+    h.state_mut().undo();
+    h.state_mut().undo();
+    h.step();
+    assert!(matches!(kind_at(&h, 170_000), Some(MarkerKind::Check { .. })), "undo did not give the finding back");
+    assert_eq!(kind_at(&h, 30_000), Some(MarkerKind::Mine), "undo did not give the person's flag back");
+
+    // a finding's menu removes every marker of its run, never the person's
+    let mine = h.state().model.project().markers.iter().filter(|m| !m.kind.is_programs()).count();
+    marker_menu_pick(&mut h, flag(170_000), &["tl.marker_clear_run"]);
+    assert!(h.state().model.project().markers.iter().all(|m| !m.kind.is_programs()), "the run's markers stayed");
+    assert_eq!(h.state().model.project().markers.len(), mine, "removing the run's markers took the person's");
+}

@@ -1,6 +1,6 @@
-//! marker-kinds (the owner's G5, `kkt-26.11.30.txt` line 8: "нужно наверное ввести типизацию маркеров, чтобы не
-//! запутаться в своих маркерах кашу не устроить"; G18, line 23: "Вид маркера «Глава» (рек.)"): a marker has a kind,
-//! the program's runs replace their own markers and never touch the person's.
+//! marker-kinds (the owner's G5, `kkt-26.11.30.txt` line 8: we should probably type the markers so as not to get
+//! confused in my own markers and make a mess; G18, line 23: a "Chapter" kind of marker): a marker has a kind, the
+//! program's runs replace their own markers and never touch the person's.
 
 use kt_model::project_file::{PROJECT_FILE_VERSION_MARKER_KINDS, PROJECT_FILE_VERSION_NOTES, from_text, to_text, version_for};
 use kt_model::*;
