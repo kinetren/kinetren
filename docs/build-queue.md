@@ -36,13 +36,13 @@ merge. These changes are marked **v+**.
 | LIBRARY | `kt-app` `ffmpeg_setup.rs` → `library/`, `kt-ffmpeg/src/search.rs`, `kt-dirs` |
 | TESTS | `kt-time` test helpers, `.config/nextest.toml`, `scripts/live/kt_live.py`, `apps/kt-cli/tests/dist_guard.rs` |
 
-## Running now (2026-11-30, orch `b98d5569`: stage 25 released as kt26.11.30-30d5a54c; `track-stage-preroll`, `controls-vegas-tile`, `render-starve`, `preview-canvas-and-gizmos` merged)
+## Running now (2026-11-30, orch `98e6fe99`: stage 25 released as kt26.11.30-30d5a54c; `track-stage-preroll`, `controls-vegas-tile`, `render-starve`, `preview-canvas-and-gizmos`, `marker-kinds`, `crash-threads`, `rest-is-said` merged)
 
 | Change | Executor | Areas | What is left |
 |---|---|---|---|
-| `rest-is-said`, then `render_ahead` | mosh-sharp | TESTS, PLAYER (the prefetch's near part), `audio_out.rs`, `render_cache.rs`, `worker.rs`, the spawns of `player.rs` | the second review's A (actors made before their spawn), `make test-stretch`, the live runs (`review-rest-is-said.md`) |
-| ★ `durable-history-and-mix` | fx-graph | CACHE (`mix/`), AUDIO (`mix.rs`), PLAYER, kt-media (`sound_identity`) | every section; `track-stage-preroll` is in, so its `mix.rs` base is current |
-| `marker-kinds` | features-slow | MODEL (`Marker.kind`), TIMELINE-UI (the ruler, its menus), kt-otio | every section; then `geometry-fx-flex` or `frame-format-variants` (PREVIEW-UI is free now) |
+| `deadline-thread-priority`, then `determinism-relaxed` | mosh-sharp | new `kt-prio`, kt-time (`prio` hooks), PLAYER (the spawns), `render_cache.rs`, `copies.rs`, kt-app `audio_out.rs`, `bg.rs`, the performance panel, the release guard | every section (`rest-is-said` is in: its actors are the threads D6 names) |
+| ★ `durable-history-and-mix` | fx-graph | CACHE (`mix/`), AUDIO (`mix.rs`), PLAYER, kt-media (`sound_identity`) | may merge at `39bd6dc0` (the review's three readings, `review-durable-mix.md`); section 1 (the restart line) a follow-up after the merge |
+| `second-source-input` (1.1 done, b61c9c33, format 13) | fx-graph | kt-plugin-api (`SourceDecl`), MODEL (`SourceRef`, the import door), the plan (`video.rs` reads), STREAM (`mosh::FROM`), AUDIO (the key mix), FX-UI | 1.2–3.3; started before `motion-driven-params` (the cost: "The plan's two rewrites", the 2026-11-30 note) |
 
 ## Built: to archive, not to build
 
@@ -51,6 +51,7 @@ merge. These changes are marked **v+**.
 | `project-cache-folder`, `durable-moment-key`, `persistent-cache`, `loudness-norms`, `export-host-copy`, `disk-bytes-once`, `stream-picture-stays`, `fx-graph`, `fx-graph-dag`, `shared-events`, `window-chrome`, `track-device-sound`, the rest of stages 22–24 | archived |
 | `loop-play-latency-hold` | 13 of 16; a wine probe and the owner's repeat: an owner check, not a slot |
 | `controls-vegas-tile`, `timeline-gestures-f1-f5` | merged, every task ticked: to archive |
+| `preview-canvas-and-gizmos`, `marker-kinds`, `crash-threads`, `rest-is-said` | merged (orch `98e6fe99`): to archive once their task lists are read whole |
 | `chroma-key-upgrade`, `click-in-its-place`, `one-scrollbar`, `toolbar-more-menu`, `undo-per-gesture`, `track-graph-picture`, `stage24-reds4`, `stage24-reds5` | merged; the one task left is the archive itself |
 | `track-stage-preroll` | merged (`fb8ecacc`); left: 2.6 the green list, 3.1 the release cost of a 4 s reverb's pre-roll, 3.2 the idle check, 3.3 What's new. The review's LOW 1–4 (`review-track-stage-preroll.md`) go with 3.1 |
 | `geometry-curves` | merged; 2.3 (838's class: transition, camera, layer formula, generator value; t3273, t3274) is open: a small branch, or folded into `motion-driven-params` 1 |
@@ -63,8 +64,8 @@ Every owner question of the open changes is answered by `kkt-26.11.29` and `kkt-
 
 | Area | Next row | With the three above |
 |---|---|---|
-| the plan | `motion-driven-params` **v+**, sections 1–2 | now (`shared-events` is in). Section 3 (`audio.rs`) after `durable-history-and-mix`. `track-stream-stage` 1.2–2.2 after it (below) |
-| the effect's inputs | `second-source-input` **v+** (G1: one source input; the old own/above/below modes leave through the import door) | after `motion-driven-params` 2: both write `layer_src`/`PlanCtx` and `SlotInputs`; `fx-graph-dag` is archived |
+| the plan | `motion-driven-params` **v+**, sections 1–2 | after `second-source-input` (running on fx-graph, 2026-11-30); its re-base is the 2026-11-30 note under "The plan's two rewrites". `track-stream-stage` 1.2–2.2 after it (below) |
+| the effect's inputs | `second-source-input` **v+** (G1: one source input; the old own/above/below modes leave through the import door) | running (fx-graph), before `motion-driven-params` |
 | the plan, held parts | `fx-graph-outputs` **v+** | after `second-source-input` (both extend `FxIn`/`SlotInputs`); GPU: not beside `scopes` |
 | STREAM | `track-stream-stage` 1.1 now; 1.2–2.2 after `motion-driven-params` 2; 6.x after `durable-history-and-mix` | — |
 | EXPORT, DIALOG | `cached-final-render` from 2.2 on | now |
@@ -93,19 +94,19 @@ Every owner question of the open changes is answered by `kkt-26.11.29` and `kkt-
 | speech | `speech-voiceover` **v+** (G13, G15, G16, G19) | after `subtitles-and-text-editing` A and `download-library` 2, 4 |
 
 **Recommended, as a slot frees (2026-11-30, against `28e706ac`):**
-1. `motion-driven-params` 1–2: it unblocks `second-source-input` (the owner's G1), `simulated-elements` and the plan's second rewrite.
+1. `motion-driven-params` 1–2 once `second-source-input` is in: it unblocks `simulated-elements` and the plan's second rewrite.
 2. `determinism-relaxed` 1–2: G17; every kernel after it is cheaper, and `arm-build` waits for it.
 3. `project-extension-ktren`: G10, "the nearest release", small, alone in that release.
 4. `marker-kinds`: taken by features-slow; four changes wait for it (chapters, picture-check, ducking marks, subtitles).
 5. `cached-final-render` 2.2 on.
-6. `second-source-input` once `motion-driven-params` 2 is in.
+6. `second-source-input`: running on fx-graph.
 7. `project-scale` 1 (the measurement) any time; 2–3 after `.ktren`.
 8. `fractional-frame-rate` 1, crate by crate, as the running branches merge.
-9. `deadline-thread-priority` after `rest-is-said`.
+9. `deadline-thread-priority`: running on mosh-sharp.
 
-The slots' next rows: mosh-sharp (engine, after `rest-is-said` and `render_ahead`) → `deadline-thread-priority`, then `determinism-relaxed`;
-fx-graph (AUDIO, after `durable-history-and-mix`) → `motion-driven-params` (its section 3 is AUDIO), then `second-source-input`;
-features-slow (UI) → `marker-kinds` (running), then `geometry-fx-flex` or `frame-format-variants`, then `chapters-from-markers` or `picture-check`.
+The slots' next rows: mosh-sharp (engine) → `deadline-thread-priority` (running), then `determinism-relaxed`;
+fx-graph → `durable-history-and-mix`'s R1, `second-source-input` (running), then `motion-driven-params` (re-based as below), then `fx-graph-outputs`;
+features-slow (UI) → `marker-kinds` (merged), then `geometry-fx-flex` or `frame-format-variants`, then `chapters-from-markers` or `picture-check`.
 `project-extension-ktren` goes to whichever slot frees first: it touches only a constant, the doors and packaging.
 
 **The file's breaking order (G10, G3/G4, G11, and the v+ rows):** `project-extension-ktren` alone first (name only, version 11 inside `.ktren`).
@@ -131,6 +132,25 @@ two places, the rest is text:
 
 So: `motion-driven-params` 1–2 first (M; `simulated-elements` waits for it); `track-stream-stage` 1.1 meanwhile (its own file), 1.2–5 after, with the line above as its
 task 2.1's, and 6.x after `durable-history-and-mix`. `motion-driven-params` 3 (`audio.rs`) goes after fx-graph's two AUDIO changes and before `track-stream-stage` 6.
+
+**2026-11-30, against orch `98e6fe99`: `second-source-input` started first.** fx-graph took it before `motion-driven-params`; 1.1 is committed (b61c9c33:
+`SourceRef`, `SourceDecl`, the cycle check, format 13). **Letting it finish first is the cheaper order**: its model is built, it is the smaller change (L, six
+tasks against sixteen), no other slot takes `motion-driven-params` now, and stopping it would leave a format-13 branch half done. The two meet in three places;
+the re-base falls on `motion-driven-params`, whose sections then read:
+- **Section 1 (MODEL)**: text only. `CurveSource::Outer` sits beside `SourceRef` in `project.rs`; 1.3's "format by content" writes into version 13, and a fix it
+  needs goes into the same `KT_FIXUPS` table.
+- **Section 2 (the picture), the real cost**: `second-source-input` 2.1 adds new reads to `layer_src`: an event source at its material, a track or instance source
+  as a sub-composite, a place source. Each read is a sub-context of the plan, so each must inherit `PlanCtx.outer` (a source read inside a reel played at a
+  speed sees the reel's outer time) and enter `LayerSrc.outer` in `moment_key`. The event's own reads already do this in the design (D3). The source reads
+  are a fourth caller of the same rule. `OuterPath::first` (2.2) gains Datamosh's vectors source in `video_stream.rs`, where `second_start`/`second_index`
+  become the source's read. Tests t3948/t4146 gain a source read inside a driven reel. Cost: about one task more in 2.1–2.2, and a design line in D3 naming the source reads.
+- **Section 3 (the sound)**: a sound source in the key mix (R.65) inside a reel carries the path into `build_reel`'s nest key and `fp`, like an event's own
+  sound. Its scene hash and the kept mix's salt (`sound_salt`) must name the source, or a key change keeps a stale mix (the class `durable-history-and-mix` B1 met).
+  That rule is `second-source-input`'s own (2.1), and `motion-driven-params` 3 only adds the path to it.
+- **Section 4 (interface)** gains: "The speed it is played at" uses the pick gesture `second-source-input` 3.1 builds.
+
+The other order would cost the same lines in `second-source-input` 2.1 instead, plus a stop of a running branch. `track-stream-stage` 1.2–5 and `simulated-elements`
+wait one change longer either way.
 
 ## Order after that
 

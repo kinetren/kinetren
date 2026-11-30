@@ -89,6 +89,15 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
     the bound keeps a PREFIX of its lap (`retain_laps` tells the store the loop; it is told again at the
     thread's start): other contexts go first, a lap burst past the kept prefix is not admitted (`passed`).
   `kt-cli probe … --time` still measures the LIVE cost of a place (it never uses the store); `kt-cli preview --loop` shows what the player does on the second lap.
+  - **The kept mix outlives the process** (durable-history-and-mix, `mix_disk.rs`): a whole burst is an `Arc` the
+    store never writes to again, handed at its publish to the disk tier; the `render-cache` thread writes the
+    pending bursts at rest (its quiet, before any device or encoder) in blocks of `mix/v<FORMAT>/` under a DURABLE
+    scene — `scene_hash` mixed with `AudioRenderer::sound_salt` (the media's `sound_identity`, a copy's being its
+    original's; the audio plugins' kernel versions) and the build's salt (the decoder's major,
+    `AUDIO_PATH_VERSION` of `audio-path.txt`: **a new file that can change a sample of the mix goes into that
+    list**, t4145). The prefetch thread plans the reads ahead of the playhead and over the loop (`mix-restore`,
+    class near); the render thread drains the ring at the top of a pass into the store as first recordings and
+    opens no file. A medium with no durable identity keeps nothing on disk; the export never reads it (t3352).
 - **The audio render thread never builds a renderer** (the player's `engine-build` thread does, edit-without-rebuild): `AudioRenderer::new` took 412 ms on the owner's 1974-event project against a 341 ms ring, and 5–7 s in a loaded test run. During playback the old renderer plays until the new one is published; a build asked on a pause holds the next start (`build_holds_start`, time stands before the first frame). The opening's build is the first model. **The swap costs what the edit changed** (t1940): `sync_fx_since` skips every event whose `AudioClip.fp` is unchanged, a reel's pre-roll is computed once per build (`preroll_bursts`), and the old renderer is dropped on another thread; `LoopStats::max_swap_us` reports the longest swap (0.6 ms at load 48, was 244–425 ms).
 - **The cost of a place depends on the LENGTH OF THE REGION** (R.43, item 303): the wrap-around is a seam, and a seam resets the ready resampler buffer (`Warp::seek_source`), and it is primed again, ≈0.3 ms per chain. A short region wraps more often and pays more often: 300 ms over the reverb tails costs 10.2 ms/s against 4.7 for a region of 1700 ms (7 chains, release). The worst is a region with NO BODIES of events — only tails. This must be measured in REPEAT mode (`kt-cli probe … --time` prints both the linear run and the loop): a linear measurement does not see the dependence on length at all.
 - **Nothing in the hot path may be O(the whole edit)** (R.43, item 305).
