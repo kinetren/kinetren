@@ -1603,7 +1603,7 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
     // deadline-thread-priority D6 (task 1.4): every actor names its priority class. A thread is lowered only if it is a
     // LEAF: it starts no shared thread, directly or by waking a lazy one (the scheduler's pool, the compute host, a media
     // worker), because on Linux a new thread inherits its creator's nice (heavy_loop's first try; the review of 73b25c86,
-    // B1 and B2). t4178's player run reads every thread's nice. "background" and "render" are asked
+    // B1 and B2). t3636's player run reads every thread's nice. "background" and "render" are asked
     // where the actor is made (`Want::Background`, `Want::Render`); the rest say why they stay as they are. A new actor
     // without a row is red: the walk of who competes with the sound cannot fall behind silently.
     const CLASSES: &[(&str, &str)] = &[
@@ -1618,7 +1618,7 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("geom-dump", "unchanged: the live bench's dump"),
         ("offline-engine", "unchanged: builds the slow route's engine once"),
         ("render-cache", "unchanged: the prerender wakes shared threads (the scheduler's pool, the compute host, workers' spans) that would inherit its nice"),
-        ("render-cache-read", "background"),
+        ("render-cache-read", "unchanged: it decodes the disk tier's moments the preview restores, which a composite waits on"),
         ("source-copies", "unchanged: a swap starts the source's media worker, which serves playback and would inherit its nice"),
         ("job-", "unchanged: an export, a clipboard read, a download — what a person waits for; the export's threads inherit its priority"),
         ("fonts", "background"),

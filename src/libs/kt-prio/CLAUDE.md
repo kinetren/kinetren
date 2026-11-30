@@ -24,7 +24,8 @@ thread.
   (design D3). The device's thread `TIME_CRITICAL`, the render's `HIGHEST` below it; no MMCSS: "Pro Audio" lifts the
   calling thread above `TIME_CRITICAL`, so the render would outrank the callback it feeds (the review of 73b25c86, L1).
 - **Only a LEAF is lowered**: a new thread inherits its creator's nice, so a lowered thread must start no shared thread,
-  directly or by waking a lazy one; `install` starts the scheduler's pool on the main thread (B1, B2; t4178).
+  directly or by waking a lazy one, and nothing the preview waits on runs on it (the disk tier's reader is not a leaf);
+  `install` starts the scheduler's pool on the main thread (B1, B2, R1; t3636).
 - **`RLIMIT_RTTIME`'s soft limit a quarter under the hard one**: SIGXCPU (reported by kt-crash) before SIGKILL.
 - `KT_THREAD_PRIORITY=off` installs nothing; `=nice` gives the device thread the render's raise instead of real time.
 

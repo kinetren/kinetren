@@ -1,7 +1,8 @@
 //! Test t3636 (deadline-thread-priority D6; the review of 73b25c86, B1–B3): with the host's priorities installed, a player
 //! that plays, composes and prerenders to disk ends with no shared thread lowered. On Linux a new thread inherits its
 //! creator's nice: a lowered thread that started a media worker, the scheduler's pool or a device's driver threads left
-//! them lowered for the session. Only the leaves are lowered (the cache reader, the trace writer, a drop); every other
+//! them lowered for the session. Only the leaves are lowered (the trace writer, a drop, fonts, posters); the disk tier's reader decodes the preview's
+//! restored moments and stays; every other
 //! thread of the process is at most at the main thread's nice.
 #![cfg(target_os = "linux")]
 
@@ -14,7 +15,7 @@ use kt_time::Tick;
 use std::time::{Duration, Instant};
 
 /// The leaves a host lowers (`Want::Background`), by thread name.
-const LOWERED: &[&str] = &["render-cache-read", "trace-writer", "audio-drop", "fonts", "kt-poster-load"];
+const LOWERED: &[&str] = &["trace-writer", "audio-drop", "fonts", "kt-poster-load"];
 /// A library's own threads that lower themselves: Mesa's shader disk cache queue runs at the lowest priority by its
 /// design (`disk$N`).
 const FOREIGN_LOW: &[&str] = &["disk$"];
@@ -91,7 +92,7 @@ fn t3636_a_players_shared_threads_are_not_lowered() {
         .collect();
     assert!(lowered.is_empty(), "shared threads lowered: {lowered:#?}");
     // the scene ran the threads it is about
-    for name in ["media-worker", "sched-", "prefetch", "audio-render", "render-cache"] {
+    for name in ["media-worker", "sched-", "prefetch", "audio-render", "render-cache", "render-cache-re"] {
         assert!(all.iter().any(|(_, n, _)| n.starts_with(name)), "scene guard: no {name} thread: {all:?}");
     }
 }

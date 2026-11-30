@@ -49,6 +49,8 @@ allocation. A D-Bus call there is both.
   the handle.
 - **On every device open.** A close and an open make a new cpal thread, so the tid is stored again and asked again. This is
   at most once per Play from rest (`kept-mix-settle` D5 opens the device on Play).
+- **A first callback later than the open's one-second wait** is asked at the output thread's next pass, which is its next
+  wake (Play, pause, seek), not at once: the panel says "not asked yet" meanwhile (the second reading, R3).
 - **Before the first callback** the thread runs at its birth priority. That is one period, inside the start's hold (`A start
   begins with its sound`).
 
@@ -155,8 +157,9 @@ The rule: **a thread is lowered only if it is a LEAF**: it starts no shared thre
   can reach the lazily opened compute host (B2).
 
 So the prerender and the source copies stay unchanged, and `kt_prio::install` starts the scheduler's pool on the main
-thread. Lowered now: the disk cache's reader, the trace writer, fonts, the poster load, and `audio-drop` (born at the
-render's raised nice). t3636 plays, composes and prerenders a player with the host installed and reads every thread's nice
+thread. The second reading (R1): the disk tier's reader is no leaf either: the preview's restored moments are decoded on
+it while a composite waits (`restore_from_disk` → `DiskStore::get`), so it stays unchanged too. Lowered now: the trace
+writer, fonts, the poster load, and `audio-drop` (born at the render's raised nice). t3636 plays, composes and prerenders a player with the host installed and reads every thread's nice
 from `/proc`: no shared thread above the process's (it is red with the prerender lowered).
 
 A lowered thread loses only under contention: alone on an idle machine it runs at full speed. The `rest-is-said` registry
