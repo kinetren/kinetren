@@ -11,6 +11,7 @@
 //! The ceilings are ×2 the largest difference measured (task 1.2, the numbers in the change's design, revision 2): `std`
 //! against the former frozen math on glibc, mingw under wine, and the AVX2 against the baseline path.
 
+use kt_plugin_api::math::FrozenMath;
 use kt_time::AUDIO_CHANNELS;
 
 /// How two streams are compared.
@@ -47,7 +48,7 @@ pub fn audio_class(tag: &str) -> Option<AudioTol> {
 }
 
 fn rms_dbfs(ms: f64) -> f64 {
-    if ms <= 0.0 { f64::NEG_INFINITY } else { 10.0 * ms.log10() }
+    if ms <= 0.0 { f64::NEG_INFINITY } else { 10.0 * ms.flog10() }
 }
 
 /// The mean square of each third-octave band (ISO centres 25 Hz … 20 kHz) of the channels' mean, in dBFS of a sine's power
@@ -58,7 +59,7 @@ pub fn third_octaves(stream: &[f32]) -> Vec<(f64, f64)> {
     const RATE: f64 = kt_time::AUDIO_SAMPLE_RATE as f64;
     let mono: Vec<f32> = stream.chunks_exact(AUDIO_CHANNELS).map(|f| f.iter().sum::<f32>() / AUDIO_CHANNELS as f32).collect();
     let window: Vec<f32> =
-        (0..N).map(|i| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / N as f64).cos()) as f32).collect();
+        (0..N).map(|i| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / N as f64).fcos()) as f32).collect();
     let wsum: f64 = window.iter().map(|w| (*w as f64) * (*w as f64)).sum();
     let fft = RealFftPlanner::<f32>::new().plan_fft_forward(N);
     let mut power = vec![0f64; N / 2 + 1];
@@ -81,8 +82,8 @@ pub fn third_octaves(stream: &[f32]) -> Vec<(f64, f64)> {
     let norm = 2.0 / (segments.max(1) as f64 * N as f64 * wsum);
     (-16..=13)
         .map(|n| {
-            let fc = 1000.0 * 2f64.powf(n as f64 / 3.0);
-            let (lo, hi) = (fc * 2f64.powf(-1.0 / 6.0), fc * 2f64.powf(1.0 / 6.0));
+            let fc = 1000.0 * 2f64.fpowf(n as f64 / 3.0);
+            let (lo, hi) = (fc * 2f64.fpowf(-1.0 / 6.0), fc * 2f64.fpowf(1.0 / 6.0));
             let bins = |f: f64| (f * N as f64 / RATE).round() as usize;
             let ms: f64 = power[bins(lo).min(N / 2)..bins(hi).min(N / 2 + 1)].iter().sum::<f64>() * norm;
             // a sine of amplitude 1 has a mean square of ½: it reads 0 dB
@@ -160,7 +161,7 @@ pub fn assert_audio_close(got: &[f32], reference: &[f32], tol: AudioTol, label: 
                 worst <= max_abs && rms <= rms_ceiling,
                 "{label}: outside CLOSE: max |Δ| {worst:e} ({:.1} dBFS) at frame {} channel {} (allowed {max_abs:e}), RMS of Δ \
                  {rms:.1} dBFS (allowed {rms_ceiling})",
-                20.0 * (worst as f64).log10(),
+                20.0 * (worst as f64).flog10(),
                 at / AUDIO_CHANNELS,
                 at % AUDIO_CHANNELS
             );
@@ -190,7 +191,7 @@ mod tests {
     fn sine(hz: f64, amp: f32, frames: usize) -> Vec<f32> {
         (0..frames)
             .flat_map(|i| {
-                let v = amp * (2.0 * std::f64::consts::PI * hz * i as f64 / 48_000.0).sin() as f32;
+                let v = amp * (2.0 * std::f64::consts::PI * hz * i as f64 / 48_000.0).fsin() as f32;
                 [v, v]
             })
             .collect()
