@@ -1085,7 +1085,10 @@ mod tests {
         assert!(!out.status.success() && all.contains("the former reading"), "the flag's window was not red: {all}");
     }
 
-    /// The reading t4120 shows red: a close's flag, then 300 ms counted by passes.
+    /// The reading t4120 shows red: a close's flag taken as the thread's rest. The stretch holds the thread between its
+    /// last flag and its park, so a reading that believes the flag is red on it every run. (A window counted by passes
+    /// from the flag is not: the pass after a close starts at once, before the park the stretch delays — the review of
+    /// 666d2620, finding 4. That reading is cured by asking the rest, as `settled` does, not shown by the stretch.)
     #[test]
     #[ignore = "t4120 runs it under the stretch"]
     fn t4120_former_reading() {
@@ -1095,9 +1098,9 @@ mod tests {
         wait("Play opened the device", || ctl.open.load(Ordering::Acquire));
         player.pause();
         wait("the device closed at rest", || !ctl.open.load(Ordering::Acquire));
-        let p0 = ctl.passes.load(Ordering::Relaxed);
-        std::thread::sleep(Duration::from_millis(300));
-        assert_eq!(ctl.passes.load(Ordering::Relaxed), p0, "the former reading: a pass landed in the window");
+        let hand = ctl.thread.lock().unwrap().clone().expect("the output thread's address");
+        let at_rest = kt_time::rest::reached_for(std::time::Instant::now(), &[&hand]);
+        assert!(at_rest.is_ok(), "the former reading: the flag stood, the thread had not parked");
     }
 
     /// t2381: the ring comes back when the stream closes: the next Play opens again and sounds.

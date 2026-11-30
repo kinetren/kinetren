@@ -681,7 +681,7 @@ fn t3236_an_open_track_pair_costs_nothing_at_rest() {
     assert!(next_repaint(&h) > Duration::from_secs(3600), "after a hover the track pair asks for a frame in {:?}", next_repaint(&h));
 }
 
-/// The scene of t3822 and t4124 over `p`: a plain second of `synth:ramp`, then a second of it under a Datamosh.
+/// The scene of t2559 and t4124 over `p`: a second of `synth:ramp` under a Datamosh and a VHS Tape.
 fn mosh_scene(mut p: kt_model::Project) -> kt_model::Project {
     use kt_model::*;
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
@@ -931,8 +931,10 @@ impl kt_media::MediaSource for HeldPictures {
     fn info(&self) -> &kt_media::MediaInfo {
         self.inner.info()
     }
+    // a name of its own: the ramp it wraps names its frames by its values, and what the ramp before it decoded and composed
+    // would stand for these held pictures
     fn identity(&self) -> Option<kt_media::SourceIdent> {
-        self.inner.identity()
+        None
     }
     fn read_audio_burst(&mut self, idx: i64) -> Result<kt_media::AudioBurst, kt_media::MediaError> {
         self.inner.read_audio_burst(idx)
@@ -982,6 +984,17 @@ fn t4124_a_frame_wakes_the_preview_and_the_prefetch() {
     app.model_rev += 1;
     app.sync_media_sources();
     app.push_project_to_player();
+    // the ramp is raised on the media lane: the held source takes its place once it stands, or the raise lands after the
+    // swap and the ramp decodes
+    let deadline = kt_time::test_deadline();
+    while !h.state().media_asks.is_empty() {
+        assert!(std::time::Instant::now() < deadline, "the sources were never raised");
+        h.step();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let app = h.state_mut();
+    // what the ramp decoded or walked is dropped, or it stands for the held pictures (the cache's entries and the
+    // process's stream memo)
     let gate = std::sync::Arc::new((std::sync::Mutex::new(0u64), std::sync::Condvar::new()));
     let held = HeldPictures {
         inner: kt_media::synthetic::SyntheticSource::new(
@@ -991,8 +1004,10 @@ fn t4124_a_frame_wakes_the_preview_and_the_prefetch() {
         gate: gate.clone(),
     };
     app.player.replace_media(kt_model::MediaId(1), Box::new(held));
+    app.player.cache.invalidate_source(kt_engine::source_id(kt_model::MediaId(1)));
+    kt_engine::video::stream_memo().clear();
     app.player.set_video_gpu(Some(engine as std::sync::Arc<dyn kt_engine::VideoGpuExec>));
-    app.player.seek(kt_time::Tick(120_000));
+    app.player.seek(kt_time::Tick(60_000));
     app.preview_key = None;
     // let every picture through at the end, a red included: the player's drop joins its workers
     struct Open(std::sync::Arc<(std::sync::Mutex<u64>, std::sync::Condvar)>);
@@ -1005,9 +1020,9 @@ fn t4124_a_frame_wakes_the_preview_and_the_prefetch() {
     let _open = Open(gate.clone());
 
     // the preview composes the moment short and the prefetch, its requests out, parks with no clock
+    // asked once: an ask each step replaced the one being composed before it was answered
     let deadline = kt_time::test_deadline();
     while h.state().incomplete_since.is_none() {
-        h.state_mut().preview_key = None;
         h.step();
         std::thread::sleep(Duration::from_millis(20));
         assert!(std::time::Instant::now() < deadline, "the held moment never came out incomplete");

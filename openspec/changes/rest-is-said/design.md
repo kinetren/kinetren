@@ -60,6 +60,10 @@ engine* (the decoder, the device and the disk do not run on it).
 - **A test asks its own actors** (`reached_for`, a `Rest` holding slots, not names): two players' "audio-output" shared a
   name in one `cargo test` process.
 - **The stretch never sleeps under a lock**: a park under a lock waits the stretch on its condvar with the lock released.
+- **What the stretch shows, as run**: a reading that takes a flag for the thread's rest (it asks the rest right after the
+  flag) is red every run. A window counted by passes from a flag is NOT: the pass after the flag begins at once and the
+  stretch delays only the park after it (finding 4); such readings are cured by asking the rest, not shown by the
+  stretch. t4120's former reading is the first kind.
 - **The prerender's "answered without the frame" needs idle decoders**: a stream moment's history decodes frames its
   layers do not name, and its compose is short while they come (t3635).
 
