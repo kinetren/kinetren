@@ -1692,7 +1692,10 @@ impl VideoRenderer {
         // R.28; before that the v1 rule “on top is the one with the smaller start”
         // applied, and the timeline strip diverged with it). Test 162.
         clips.sort_by_key(|c| (std::cmp::Reverse(c.lane), c.start.0));
-        stream::link_stages(&mut clips, cams, (project.settings.width, project.settings.height));
+        // the video tracks by number: a source names a track by id (second-source-input)
+        let video_tracks: Vec<kt_model::TrackId> =
+            kt_model::Reel::tracks(&reel).iter().filter(|t| t.kind == kt_model::LaneKind::Video).map(|t| t.id).collect();
+        stream::link_stages(&mut clips, cams, (project.settings.width, project.settings.height), &video_tracks);
         // the track stages' events lie consecutively (the list is sorted by lane)
         let mut stages = stages;
         for st in &mut stages {

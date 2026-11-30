@@ -2216,8 +2216,7 @@ pub(crate) fn draw_video_fx_params(
                 });
             }
             combo(ui, p, "block", tr(k::fx::MOSH_BLOCK), &["16×16", "8×8"], &mut ch);
-            let from = [tr(k::fx::MOSH_OWN), tr(k::fx::MOSH_ABOVE), tr(k::fx::MOSH_BELOW)];
-            combo(ui, p, "vectors_from", tr(k::fx::MOSH_FROM), &from, &mut ch);
+            // where the vectors come from is the slot's source (second-source-input): the node's source dot
             ui.horizontal(|ui| {
                 let mut on = p.get("mv_swap") == Some(1.0);
                 if ui.checkbox(&mut on, tr(k::fx::MOSH_SWAP)).changed() {

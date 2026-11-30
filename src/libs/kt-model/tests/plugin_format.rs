@@ -899,13 +899,13 @@ fn t1056_the_core_keeps_no_barrier() {
 #[test]
 fn t1247_the_datamosh_keeps_its_text() {
     kt_plugins_builtin::install();
-    let full = r#"{"kind":"datamosh","gop":0,"qp":30.5,"lines":"1080","block":"8","search":64,"before":300,"mosh":1.0,"reset":1.0,"bloom":1.0,"freeze":1.0,"mv_scale":-12.5,"mv_rotate":30.0,"mv_swap":true,"vectors_from":"track_below","residual":0.25,"loss":0.1,"seed":42}"#;
+    let full = r#"{"kind":"datamosh","gop":0,"qp":30.5,"lines":"1080","block":"8","search":64,"before":300,"mosh":1.0,"reset":1.0,"bloom":1.0,"freeze":1.0,"mv_scale":-12.5,"mv_rotate":30.0,"mv_swap":true,"residual":0.25,"loss":0.1,"seed":42}"#;
     let cases = [
         (r#"{"kind":"datamosh"}"#, r#"{"kind":"datamosh"}"#),
         (full, full),
         // the defaults written out read as the empty form
         (
-            r#"{"kind":"datamosh","gop":24,"qp":24.0,"lines":"360","block":"16","mosh":0.0,"mv_scale":1.0,"vectors_from":"own","residual":1.0}"#,
+            r#"{"kind":"datamosh","gop":24,"qp":24.0,"lines":"360","block":"16","mosh":0.0,"mv_scale":1.0,"residual":1.0}"#,
             r#"{"kind":"datamosh"}"#,
         ),
     ];

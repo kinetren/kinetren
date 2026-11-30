@@ -976,6 +976,10 @@ pub struct Decl {
     /// host keeps the address on the slot and hands the source in as a read; the kind names only what it
     /// takes. Index 0 is the one the model stores today.
     pub sources: &'static [SourceDecl],
+    /// Rows a breaking change removed (second-source-input: Datamosh's `vectors_from` became its source). A
+    /// file that still holds one is opened only by the import door, which turns it into the new form; the
+    /// plain reader refuses it by name instead of keeping it as an unread row.
+    pub gone_rows: &'static [&'static str],
 }
 
 /// What a source input takes (second-source-input D1).
@@ -1026,6 +1030,7 @@ impl Default for Decl {
             foreign_rows: &[],
             fresh: &[],
             sources: &[],
+            gone_rows: &[],
         }
     }
 }

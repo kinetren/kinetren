@@ -398,7 +398,7 @@ fn t1243_freeze_transplant_vector_ops_and_loss() {
     // transplant: an own still texture moved by the second input's motion (down 3 px/frame)
     let mut t = Mock::new(0, 0, 20, |_| tex(6, 0, 0));
     t.second = Some((0, (0..20).map(|k| (k, tex(7, 0, 3 * k as i32))).collect()));
-    let tp = params(&[(rows::VECTORS_FROM, 1.0), (rows::RESIDUAL, 0.0)]);
+    let tp = params(&[(rows::RESIDUAL, 0.0)]);
     let n = 5;
     let got = dec(&tp, &t, n, &memo);
     let want = planes(&tex(6, 0, 3 * n as i32));

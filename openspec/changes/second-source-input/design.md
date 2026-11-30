@@ -79,3 +79,21 @@ versions before this change: `own` → no source; `track_above` → `Place::Abov
   instance, no such place, and a cycle through events — a track or a place source reads every event on its row.
 - **Declared now**: Datamosh "Vectors" (picture), the compressor "Key" (sound). Their catalog keys (`fxsrc.*`) and the
   reactive generators' "Hears" come with the interface (3.1/3.2): an unused key turns t125 red, a new glyph t100.
+
+## D8. The Datamosh slice of 1.2 and 2.1 (2026-11-30)
+
+- **Gone rows are declared** (`Decl.gone_rows`): a removed row read from a file lands in the slot's `extra` (kept and
+  written back, as a newer build's row is), so without this the plain reader would open an old file silently wrong.
+  `project_file::from_text` refuses a slot whose `extra` holds one (`ProjectFileError::OldForm { what }`), and kt-app
+  names File → Import older Kinetren project….
+- **The import door takes project files of an older form**: `import_interchange` sends a `.kt` the reader refused as
+  `OldForm` to `import_older_project` — the JSON fixes of `KT_FIXES` (Datamosh `vectors_from`: own → none,
+  track_above → `Place::Above(1)`, track_below → `Place::Below(1)` on the slot's wiring), then the plain reader. Any
+  other project file still answers "Open".
+- **The kernel no longer chooses its second input**: `SecondFrom` and `StreamKernel::second` are gone. The host links
+  the stream's second input from the slot's source (`video_stream::link_stages`: a place or a track → its row's
+  events, an event → that event and its pieces; `Raw` reads the events without the slots in front); the kernel asks
+  only `StreamLayout::second_start`, which answers `None` with no source. Its break hash no longer mixes the row:
+  the kept and walked keys moved once (t2270 re-pinned with the reason).
+- **The "Transplant" variant went with the row**: a variant cannot name a source. The combo in the effect form went
+  too; picking the source is the node's source dot (3.1). An instance source has no picture yet (a later stage).

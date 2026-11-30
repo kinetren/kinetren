@@ -307,15 +307,18 @@ fn t4116_a_relinked_file_starts_a_new_history() {
         for (name, v) in [("lines", 0.0), ("before", 6.0), ("mosh", 1.0), ("gop", 12.0), ("sharp", 0.0)] {
             assert!(mosh.set_param(name, v), "{name}");
         }
-        if second {
-            // the event below gives the motion
-            assert!(mosh.set_param("vectors_from", 2.0));
-        }
         let mut b = clip(2, 0, 2);
         b.start = Tick(30_000);
         b.duration = Tick(60_000);
         b.opacity = 1.0;
         b.fx = if front { vec![FxInstance::plugin("posterize").unwrap(), mosh] } else { vec![mosh] };
+        if second {
+            // the event below gives the motion: the stream slot's source (second-source-input)
+            let slot = b.fx.len() - 1;
+            b.fx_in.resize(slot + 1, Default::default());
+            b.fx_in[slot].source =
+                Some(kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Place(kt_model::sources::Place::Below(1))));
+        }
         let mut a = clip(1, 0, 1);
         a.duration = Tick(30_000);
         a.opacity = 1.0;

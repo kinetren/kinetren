@@ -11469,6 +11469,15 @@ pub(crate) fn parse_project_text(
                 tr(k::menu::file::IMPORT_OLDER)
             ))
         }
+        Err(ProjectFileError::OldForm { what }) => {
+            // a row a breaking change removed: the import door turns it into the current form (R.67)
+            Err(crate::tf!(
+                k::msg::OLD_FORM_IMPORT_ONLY,
+                path.display().to_string(),
+                what,
+                tr(k::menu::file::IMPORT_OLDER)
+            ))
+        }
         Err(ProjectFileError::TooNew { version }) => {
             Err(crate::tf!(k::msg::PROJECT_TOO_NEW, version))
         }

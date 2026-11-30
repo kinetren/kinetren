@@ -4,10 +4,10 @@
 
 ## 1. Contract and model
 - [x] 1.1 `SourceDecl`, `SourceRef`, sources on slots, generators and a track's device half; the refusals; t4395 (`src/libs/kt-model/tests/sources.rs`)
-- [ ] 1.2 the import door's fixes for the removed rows; the plain reader refuses with the item's name; t4396 (`src/libs/kt-otio/tests/legacy_import.rs`)
+- [ ] 1.2 the import door's fixes for the removed rows; the plain reader refuses with the item's name; t4396 (`src/libs/kt-otio/tests/legacy_import.rs`) — Datamosh done (D8); the compressor key and the generators' track next
 
 ## 2. Engine
-- [ ] 2.1 sources as reads (picture: event, track, instance, place; sound: into the key mix); "none" past the source; t4397 (`src/libs/kt-engine/tests/sources.rs`)
+- [ ] 2.1 sources as reads (picture: event, track, instance, place; sound: into the key mix); "none" past the source; t4397 (`src/libs/kt-engine/tests/stream_stage.rs`) — the stream's picture (event, track, place) done; instance and sound next
 
 ## 3. Interface and close
 - [ ] 3.1 the source dot, the pick gesture, the source box, hints; t4398 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH); live step

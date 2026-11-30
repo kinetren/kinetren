@@ -43,7 +43,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::project::{Project, ProjectError};
+use crate::project::{FxInstance, Project, ProjectError};
 
 /// Marker key at the root of the file. By it the file is recognised as ours;
 /// its value is the format version.
@@ -182,6 +182,10 @@ pub enum ProjectFileError {
     TooNew { version: u32 },
     #[error("invalid json: {0}")]
     Json(String),
+    /// The file holds a form a breaking change removed (`Decl::gone_rows`): only the import door turns it
+    /// into the current one. `what` — the plugin and the row.
+    #[error("the file holds an older form ({what}); open it through File / Import older Kinetren project…")]
+    OldForm { what: String },
     #[error("project invalid: {0}")]
     Model(#[from] ProjectError),
 }
@@ -263,9 +267,36 @@ pub fn from_text(text: &str) -> Result<ProjectFile, ProjectFileError> {
     let env: Envelope =
         serde_json::from_value(peek).map_err(|e| ProjectFileError::Json(e.to_string()))?;
     let mut project = env.project;
+    if let Some(what) = gone_row_in(&project) {
+        return Err(ProjectFileError::OldForm { what });
+    }
     project.normalize();
     project.validate()?;
     Ok(ProjectFile { project, otio: env.otio })
+}
+
+/// A row a breaking change removed, still in a slot (it reads as an unknown row, kept in `extra`): the
+/// plugin's id and the row. The reader refuses such a file by name rather than keep it silently unread.
+pub fn gone_row_in(project: &Project) -> Option<String> {
+    let reg = crate::plugin_slot::registry();
+    let slot = |f: &FxInstance| -> Option<String> {
+        let FxInstance::Plugin(p) = f else { return None };
+        let gone = reg.get(p.family, &p.id)?.manifest().decl.gone_rows;
+        gone.iter().find(|r| p.extra.contains_key(**r)).map(|r| format!("{} {r}", p.id))
+    };
+    let chains = project
+        .clips
+        .iter()
+        .flat_map(|c| c.fx.iter())
+        .chain(project.sequences.iter().flat_map(|s| s.clips.iter().flat_map(|c| c.fx.iter())))
+        .chain(project.tracks.iter().flat_map(|t| t.fx.iter()))
+        .chain(project.sequences.iter().flat_map(|s| s.tracks.iter().flat_map(|t| t.fx.iter())));
+    for f in chains {
+        if let Some(w) = slot(f) {
+            return Some(w);
+        }
+    }
+    None
 }
 
 /// What a JSON object without our marker resembles.

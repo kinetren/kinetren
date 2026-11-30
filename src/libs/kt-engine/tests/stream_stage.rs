@@ -563,17 +563,16 @@ fn t2551_a_pan3d_in_front_has_its_camera() {
     assert_ne!(turned, frame_at(&with_cam(-35.0), t), "the camera of the Pan3d in front is not read");
 }
 
-/// The cut mosh whose vectors come from the track below: shot B (lane 0) moshes with `vectors_from`
-/// = below; the event on lane 1 under it (media 3, hidden by the opaque shot B) carries `below`.
+/// The cut mosh whose vectors come from the track below: shot B (lane 0) moshes with its source the row
+/// below; the event on lane 1 under it (media 3, hidden by the opaque shot B) carries `below`.
 fn project_second(below: Vec<FxInstance>) -> Project {
     let mut p = project(true);
     p.media.push(MediaRef::new(MediaId(3), "synth:3"));
     let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
-    for f in b.fx.iter_mut() {
-        if f.is_stream() {
-            assert!(f.set_param("vectors_from", 2.0));
-        }
-    }
+    // the vectors from the row below: the stream slot's source (second-source-input)
+    let slot = b.fx.iter().position(|f| f.is_stream()).expect("a stream slot");
+    b.fx_in.resize(slot + 1, Default::default());
+    b.fx_in[slot].source = Some(kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Place(kt_model::sources::Place::Below(1))));
     let mut under = clip(3, 3, 0, 60 * STEP, below);
     under.lane = 1;
     p.clips.push(under);
@@ -1075,4 +1074,40 @@ fn t3263_a_zoom_in_front_of_a_stream_asks_no_decode_step() {
         let (_, complete) = kt_gpu::testkit::compose(&vr, &c, t, Q);
         assert!(complete, "front {front}: the moshed layer has no picture");
     }
+}
+
+/// Test t4397 (second-source-input 2.1): the stream's second input is the slot's SOURCE — the row below, the
+/// event by id, the track by id all read the event under shot B (its frames are ordered); no source reads
+/// none (Datamosh's own vectors).
+#[test]
+fn t4397_the_second_input_is_the_slots_source() {
+    use kt_model::sources::{Place, SourceOf, SourceRef};
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    if no_device() {
+        return;
+    }
+    let t = Tick(36 * STEP);
+    let with = |of: Option<SourceOf>| {
+        let mut p = project_second(vec![]);
+        let b = p.clips.edit_where(|c| c.id == ClipId(2)).unwrap();
+        let slot = b.fx.iter().position(|f| f.is_stream()).unwrap();
+        b.fx_in[slot].source = of.map(SourceRef::new);
+        p.validate().unwrap();
+        p
+    };
+    // the event below is a layer of the composite anyway: as a SECOND INPUT its history is ordered too
+    let below = |p: &Project| VideoRenderer::new(p).layers_at(t, Q).iter().filter(|(m, ..)| *m == MediaId(3)).count();
+    let none = below(&with(None));
+    let lane1 = with(None).track_at(LaneKind::Video, 1).unwrap().id;
+    for (what, of) in [
+        ("the row below", SourceOf::Place(Place::Below(1))),
+        ("the event by id", SourceOf::Event(ClipId(3))),
+        ("the track by id", SourceOf::Track(lane1)),
+    ] {
+        let n = below(&with(Some(of)));
+        assert!(n > none, "{what}: the second input's history is not ordered ({n} frames of the event below, {none} without a source)");
+    }
+    assert_eq!(below(&with(Some(SourceOf::Place(Place::Below(1))))), below(&with(Some(SourceOf::Event(ClipId(3))))), "a place and the event standing there read alike");
 }

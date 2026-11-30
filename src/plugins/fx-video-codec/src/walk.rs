@@ -19,7 +19,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use kt_plugin_api::compute::Held;
-use kt_plugin_api::stream::{OnDevice, SecondFrom, Side, StreamInput, StreamLayout, StreamMemo};
+use kt_plugin_api::stream::{OnDevice, Side, StreamInput, StreamLayout, StreamMemo};
 
 use crate::codec::{self, Batch, Clean, Dev3, DevClean, Got, Kept, Loss, Planes};
 use crate::mosh::{self, Node, Plan, Rows};
@@ -621,7 +621,7 @@ impl Walk<'_> {
             }
             Node::Inter { p, .. } => {
                 let own = self.clean(Side::Main, p)?;
-                let second = if s.r.second != SecondFrom::None && self.lay().second_start(p).is_some() {
+                let second = if self.lay().second_start(p).is_some() {
                     Some(self.clean(Side::Second, p)?)
                 } else {
                     None

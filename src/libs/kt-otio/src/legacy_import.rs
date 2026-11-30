@@ -148,3 +148,98 @@ pub fn import_older(
     b.notices = fixed;
     Ok(b)
 }
+
+// ---- project files (.kt) of an older form ----------------------------------------------------------
+
+/// One fix of a `.kt` project's JSON: its name (in the notice) and what it does; returns how many places it
+/// rewrote. The plain reader refuses such a file (`ProjectFileError::OldForm`); this door turns it into the
+/// current form and reads it.
+pub struct KtFix {
+    pub name: &'static str,
+    pub apply: fn(&mut Value) -> usize,
+}
+
+/// The fixes of project files, oldest first.
+pub const KT_FIXES: &[KtFix] = &[KtFix {
+    name: "Datamosh `vectors_from` → the slot's source (second-source-input)",
+    apply: kt_mosh_vectors_from,
+}];
+
+/// Every event's chain of the document and of its reels: (the chain, the event's wiring).
+fn for_each_event(doc: &mut Value, mut f: impl FnMut(&mut Value)) {
+    let Some(project) = doc.get_mut("project") else { return };
+    if let Some(Value::Array(cs)) = project.get_mut("clips") {
+        for c in cs.iter_mut() {
+            f(c);
+        }
+    }
+    if let Some(Value::Array(seqs)) = project.get_mut("sequences") {
+        for s in seqs.iter_mut() {
+            if let Some(Value::Array(cs)) = s.get_mut("clips") {
+                for c in cs.iter_mut() {
+                    f(c);
+                }
+            }
+        }
+    }
+}
+
+/// `vectors_from` of a Datamosh slot: `own` — no source; `track_above` / `track_below` — the row above or below
+/// the event, as a place source on the slot's wiring.
+fn kt_mosh_vectors_from(doc: &mut Value) -> usize {
+    let mut n = 0;
+    for_each_event(doc, |c| {
+        let Some(Value::Array(fx)) = c.get_mut("fx") else { return };
+        let mut set: Vec<(usize, Option<&'static str>)> = Vec::new();
+        for (i, slot) in fx.iter_mut().enumerate() {
+            let Some(o) = slot.as_object_mut() else { continue };
+            if o.get("kind").and_then(Value::as_str) != Some("datamosh") {
+                continue;
+            }
+            let Some(v) = o.remove("vectors_from") else { continue };
+            n += 1;
+            let place = match v.as_str() {
+                Some("track_above") => Some("above"),
+                Some("track_below") => Some("below"),
+                _ => None,
+            };
+            set.push((i, place));
+        }
+        if set.iter().all(|(_, p)| p.is_none()) {
+            return;
+        }
+        let obj = c.as_object_mut().expect("an event is an object");
+        let wiring = obj.entry("fx_in").or_insert_with(|| Value::Array(Vec::new()));
+        let Value::Array(w) = wiring else { return };
+        for (i, place) in set {
+            let Some(place) = place else { continue };
+            while w.len() <= i {
+                w.push(Value::Object(Default::default()));
+            }
+            if let Some(slot) = w[i].as_object_mut() {
+                slot.insert("source".into(), serde_json::json!({ "of": { "place": { place: 1 } } }));
+            }
+        }
+    });
+    n
+}
+
+/// Import of a project file of an older form: the fixes, then the plain reader. Media paths absolute.
+pub fn import_older_project(text: &str, base_dir: Option<&std::path::Path>) -> Result<crate::convert::ProjectBundle, Error> {
+    let mut doc: Value = serde_json::from_str(text)?;
+    let mut notices: Vec<Notice> = Vec::new();
+    for f in KT_FIXES {
+        let n = (f.apply)(&mut doc);
+        if n > 0 {
+            notices.push(format!("import fixup: {} ×{n}", f.name));
+        }
+    }
+    let file = kt_model::project_file::from_text(&doc.to_string()).map_err(|e| Error::KtMetaBroken(e.to_string()))?;
+    let retained = match file.otio {
+        Some(v) => crate::Retained::from_json(&v)?,
+        None => crate::Retained::default(),
+    };
+    let mut project = file.project;
+    crate::resolve_project_media(&mut project, base_dir);
+    Ok(crate::convert::ProjectBundle { project, retained, notices })
+}
