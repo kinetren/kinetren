@@ -111,9 +111,9 @@ fn play(
 }
 
 /// A seek to `head`: the player resets the FX state and tells the store.
-fn seek(mix: &mut MixPlay, r: &AudioRenderer, fx: &mut FxStateStore, head: i64) {
+fn seek(mix: &mut MixPlay, _r: &AudioRenderer, fx: &mut FxStateStore, head: i64) {
     fx.reset_all();
-    mix.fx_reset(r, head);
+    mix.fx_reset(head);
 }
 
 /// t1930: a covered range plays again with no source read and no effect run, and it sounds as

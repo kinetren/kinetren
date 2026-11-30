@@ -51,6 +51,11 @@ pub struct FxStateStore {
     keys: HashMap<TrackId, Box<FxStateStore>>,
     /// How many times an event's processor was synced (t1940: a rebuild syncs what changed).
     clip_syncs: u64,
+    /// The track stages stand where the next render starts (track-stage-preroll D1a): false in a
+    /// fresh store and after `reset_all`, and the render then pre-rolls each stage whose lane rings
+    /// before its start. Set by whoever already warmed them: a reel's move (its own pre-roll), the
+    /// kept mix's settle and the pause meter (a pre-roll per meter tick would cost work at rest).
+    stages_warm: bool,
     /// Buffers of the mixdown, kept between render calls (per-sample-costs, found-defects 352):
     /// an event's chain output, a track stage's sum and key signals, the earlier laps' sum, and
     /// the active-event lists. They hold no state: each is cleared and sized when taken.
@@ -231,6 +236,10 @@ impl NestStream {
         self.ring.clear();
         self.next = None;
         self.store.reset_all();
+        // the move pre-rolls from the block boundary minus the reel's pre-roll, which counts its
+        // track stages (`compute_preroll_bursts`): a stage pre-roll on top would make a burst's
+        // value depend on whether the stream was moved before (t2376)
+        self.store.stages_warm = true;
     }
 }
 
@@ -600,5 +609,17 @@ impl FxStateStore {
         for k in self.keys.values_mut() {
             k.reset_all();
         }
+        self.stages_warm = false;
+    }
+
+    /// Whether the track stages need no pre-roll at the next render (D1a).
+    pub fn stages_warm(&self) -> bool {
+        self.stages_warm
+    }
+
+    /// The track stages are warm: their state is what a continuous play gives where the next
+    /// render starts (D1a), or a pre-roll is not wanted there (the pause meter).
+    pub fn mark_stages_warm(&mut self) {
+        self.stages_warm = true;
     }
 }

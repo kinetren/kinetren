@@ -1114,3 +1114,20 @@ fn t3813_a_lap_counts_the_stream_frames_that_crossed() {
     assert!(lap(1).contains("history on the device 64 MB;"), "the last said stands: {}", lap(1));
     assert!(!lap(2).contains("history on the device"), "back to none: {}", lap(2));
 }
+
+/// t4104 (track-stage-preroll D2): a stage pre-roll is a `Play` record of its own (`b` frames, `c`
+/// µs), and the summary sums it beside what Play waited for: how many, the time, the sound run.
+#[test]
+fn t4104_the_summary_sums_the_stage_prerolls() {
+    let run = run_of(vec![
+        rec(Ev::Play, MS, |r| r.aux = play::PLAY),
+        rec(Ev::Play, 2 * MS, |r| (r.aux, r.b, r.c) = (play::STAGE_PREROLL, 96_000, 30_000)),
+        rec(Ev::Play, 9 * MS, |r| (r.aux, r.b, r.c) = (play::STAGE_PREROLL, 48_000, 10_000)),
+    ]);
+    let s = summary(&run);
+    let line = s.lines().find(|l| l.contains("stage pre-roll")).unwrap_or_else(|| panic!("no pre-roll line:\n{s}"));
+    assert!(line.contains(" 2 "), "{line}");
+    assert!(line.contains("max 30.0 ms"), "{line}");
+    assert!(line.contains("3.0 s of sound"), "{line}");
+    assert_eq!(play_name(play::STAGE_PREROLL), "stage_preroll");
+}

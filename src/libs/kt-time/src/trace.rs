@@ -572,6 +572,10 @@ pub mod play {
     /// A paused device resumed on Play: `b` µs the resume took, `c` µs from its start to the first
     /// callback (0 — none came within a second).
     pub const DEVICE_RESUME: u32 = 18;
+    /// The track stages pre-rolled before a render after a seek (track-stage-preroll D2): `a` the
+    /// render's start (ticks), `b` the frames run through the stages and discarded, `c` µs it took.
+    /// Written by the render thread and an offline render, never the callback.
+    pub const STAGE_PREROLL: u32 = 19;
 }
 
 /// `MixChunk.aux`.
@@ -591,8 +595,8 @@ pub mod mix {
     /// `c` how — [`WARM_CONTINUED`], [`WARM_WINDOW`] or [`WARM_SEEK`].
     pub const WARM: u32 = 6;
     /// Rendered live, not kept: within the settle length after a reset the effects could not warm
-    /// (a starved pre-roll or chunk, a track stage after a seek), so it is not what a continuous
-    /// play gives; `c` why it was live, as for the others.
+    /// (a starved pre-roll, a track stage's included, or a starved chunk), so it is not what a
+    /// continuous play gives; `c` why it was live, as for the others.
     pub const UNSETTLED: u32 = 7;
     /// Rendered live and clean, not kept: the store is full of the earlier bursts of the loop it
     /// keeps a prefix of (loop-keeps-its-lap) — a loop longer than the store's bound.

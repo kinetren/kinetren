@@ -13,30 +13,30 @@
 
 ## 1. The pre-roll
 
-- [ ] 1.1 `FxStateStore.stages_warm` (`fxstore.rs`): false by default, cleared by `reset_all` (`:517–544`), set
+- [x] 1.1 `FxStateStore.stages_warm` (`fxstore.rs`): false by default, cleared by `reset_all` (`:517–544`), set
       by `NestStream::rewind` (`:229`), by `MixPlay::warm` (`mix.rs:709, 717`) and by the pause meter
       (`player.rs:841`)
-- [ ] 1.2 `render_stages` (`audio.rs:1405–1482`): on entry with the flag false, per stage whose lane rings in
+- [x] 1.2 `render_stages` (`audio.rs:1405–1482`): on entry with the flag false, per stage whose lane rings in
       `[range.start − P_st, range.start)`: `sum_lane` (`:1487`) in 1024-frame pool chunks through the stage's
       processor into a discarded scratch; for a keyed stage, `P_st` also covers the key chain's tail,
       look-ahead and slot delay, and the key lane runs through the branch copy (`:1460–1462`) into
       `process_keyed` (`:1470`); then set the flag
-- [ ] 1.3 remove `cold_after_seek` (`audio.rs:1047–1055`); `MixPlay::fx_reset` (`mix.rs:751–754`) sets
+- [x] 1.3 remove `cold_after_seek` (`audio.rs:1047–1055`); `MixPlay::fx_reset` (`mix.rs:751–754`) sets
       `keep_from = head`; update the kt-engine `CLAUDE.md` lines on `cold_after_seek` ("a stage has no pre-roll
       — t2371, t2373") and the `mix::UNSETTLED` comment in `kt-time/src/trace.rs`
-- [ ] 1.4 the start hold (`player.rs:2793–2822`) adds `(head − P_max)..head` to its windows when moving forward
-- [ ] 1.5 `play::STAGE_PREROLL` in `kt-time/src/trace.rs` (beside `play::SEEK` `:481`; b = frames, c = µs);
+- [x] 1.4 the start hold (`player.rs:2793–2822`) adds `(head − P_max)..head` to its windows when moving forward
+- [x] 1.5 `play::STAGE_PREROLL` in `kt-time/src/trace.rs` (beside `play::SEEK` `:481`; b = frames, c = µs);
       `kt-cli trace summary` sums it
 
 ## 2. Tests
 
-- [ ] 2.1 t3361 (also with a program stage, D1a), t3362, t3364, t4103 (`tests/track_mix.rs`): byte-equal tests use a delay without feedback
+- [x] 2.1 t3361 (also with a program stage, D1a), t3362, t3364, t4103 (`tests/track_mix.rs`): byte-equal tests use a delay without feedback
       (t2376's way), a reverb case within tolerance
-- [ ] 2.2 t3363 (`tests/golden_export.rs`): a range export equals its part of the whole export; GOLDEN_AUDIO
+- [x] 2.2 t3363 (`tests/golden_export.rs`): a range export equals its part of the whole export; GOLDEN_AUDIO
       (`:309`) unchanged
-- [ ] 2.3 t3365 (`tests/mix_settle.rs`): rewrite t2373 to the warm start (its local `seek` helper at `:135`)
-- [ ] 2.4 t3366 (`tests/loop_fx.rs`): a sign flip pre-rolls, laps count none after the first (t166/t167 green)
-- [ ] 2.5 t4104 (`kt-cli/src/trace_query/tests.rs`)
+- [x] 2.3 t3365 (`tests/mix_settle.rs`): rewrite t2373 to the warm start (its local `seek` helper at `:135`)
+- [x] 2.4 t3366 (`tests/loop_fx.rs`): a sign flip pre-rolls, laps count none after the first (t166/t167 green)
+- [x] 2.5 t4104 (`kt-cli/src/trace_query/tests.rs`)
 - [ ] 2.6 green: t7, t166, t167, t732, t733, t734, t911, t2370–t2372, t2375, t2376, GOLDEN_AUDIO;
       `cargo test -p kt-engine -p kt-cli`; clippy
 

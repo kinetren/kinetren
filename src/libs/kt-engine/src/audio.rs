@@ -287,6 +287,9 @@ pub struct RenderStats {
     /// the cost of reverse and stretch on an attachment, and whether the order window
     /// has diverged from what the producer reads.
     pub nest_warmups: u64,
+    /// Frames the track stages ran before the render's start and discarded: their pre-roll after
+    /// a seek (track-stage-preroll D2). Not heard; its misses are in `warmup_misses`.
+    pub stage_prerolls: u64,
 }
 
 /// How far from the rendered range a nested instance's sub-mix stream is kept (one second).
@@ -1116,21 +1119,6 @@ impl AudioRenderer {
         w
     }
 
-    /// How long after a seek to `head` the chains WITHOUT a seek pre-roll stay cold
-    /// (kept-mix-settle): a track stage starts from silence, so while the events of its lane in
-    /// its reach before `head` would still ring in it, what plays is not what a continuous play
-    /// gives. An event's chain pre-rolls itself (`hard_seek`); a reel's stream moves from its
-    /// block boundary minus its pre-roll. 0 — every chain heard there is warm at once.
-    pub fn cold_after_seek(&self, head: i64) -> i64 {
-        let (tail, la) = self.stage_reach;
-        if self.stages.is_empty() || tail + la == 0 {
-            return 0;
-        }
-        let before = head - tail - la..head;
-        let rings = self.active_clips(&before).into_iter().any(|i| self.stage_of(self.clips[i].lane).is_some());
-        if rings { tail + la } else { 0 }
-    }
-
     /// Distribute the events into per-second buckets. An event goes into each
     /// bucket that its FULL span touches — the body, the left “handle” and
     /// the FX tail: exactly what the filter in `render_frames_with` checks.
@@ -1448,6 +1436,7 @@ impl AudioRenderer {
             stats.underruns += st.underruns;
             stats.warmup_misses += st.warmup_misses;
             stats.nest_warmups += st.nest_warmups;
+            stats.stage_prerolls += st.stage_prerolls;
         }
 
         // Each clip's contribution is computed per burst (source), weights per sample.
@@ -1491,75 +1480,185 @@ impl AudioRenderer {
         out: &mut [f32],
     ) -> RenderStats {
         let mut stats = RenderStats::default();
+        if !store.stages_warm() {
+            self.preroll_stages(fetcher, store, range.start, &mut stats);
+            store.mark_stages_warm();
+        }
         let frames = (range.end - range.start) as usize;
         // the stage sum and the KEY buffers come from the store's pool and go back to it: the
         // render path allocates nothing once warm (per-sample-costs, found-defects 352)
         let mut scratch = store.pool().samples(frames * AUDIO_CHANNELS);
-        let mut keybufs = store.pool().keys();
         for st in &self.stages {
-            let win = (range.start + st.la)..(range.end + st.la);
-            scratch.fill(0.0);
-            // track events — with the same code as all the others. Under an armed loop with a
-            // look-ahead the input window is FOLDED into the region (pitch-loop-silence, D2): the
-            // part past the region end is the region head, which is what will sound next lap.
-            match self.loop_region().filter(|(rs, re)| {
-                st.la > 0 && range.start >= *rs && range.end <= *re && win.end > *re
-            }) {
-                None => self.sum_lane(st.lane, fetcher, store, &win, &mut scratch, &mut stats),
-                Some((rs, re)) => {
-                    let fold = |p: i64| if p >= re { rs + (p - rs).rem_euclid(re - rs) } else { p };
-                    let mut pos = win.start;
-                    while pos < win.end {
-                        let fp = fold(pos);
-                        let seg = (win.end - pos).min(re - fp);
-                        let off = ((pos - win.start) as usize) * AUDIO_CHANNELS;
-                        let piece = &mut scratch[off..off + seg as usize * AUDIO_CHANNELS];
-                        self.sum_lane(st.lane, fetcher, store, &(fp..fp + seg), piece, &mut stats);
-                        pos += seg;
-                    }
-                }
-            }
-            // KEY SIGNALS (R.65) — ON THE TARGET WINDOW: the detector and what it
-            // compresses must be time-aligned, otherwise ducking
-            // triggers earlier or later than the speech.
-            for (_, b) in keybufs.drain(..) {
-                store.pool().give_samples(b);
-            }
-            for (slot, key_id, key_lane) in &st.keys {
-                let mut kb = store.pool().samples(frames * AUDIO_CHANNELS);
-                // KEY WINDOW — the position of THOSE SAME samples this slot processes: nodes
-                // with lookahead BEFORE it return their output through
-                // their rings, and the signal at the slot is older than the chain input by their
-                // sum. Without this correction ducking triggered 5 ms before
-                // the speech (t770, chain “limiter + keyed compressor”).
-                let delay =
-                    store.track_mut(st.id).map(|p| p.slot_delay(*slot)).unwrap_or(0);
-                let win = (win.start - delay)..(win.end - delay);
-                {
-                    // its OWN branch: its own event and key-chain states —
-                    // one processor cannot be run twice per frame
-                    let sub = store.key_mut(st.id);
-                    self.sum_lane(*key_lane, fetcher, sub, &win, &mut kb, &mut stats);
-                    if let Some(p) = sub.track_mut(*key_id) {
-                        // INSIDE the key branch there are no keys: a compressor with
-                        // a key works here as a plain one — that is how recursion is cut
-                        p.process(win.start, &mut kb);
-                    }
-                }
-                keybufs.push((*slot, kb));
-            }
-            if let Some(p) = store.track_mut(st.id) {
-                p.process_keyed(win.start, &mut scratch, &|slot| {
-                    keybufs.iter().find(|(s, _)| *s == slot).map(|(_, b)| &b[..])
-                });
-            }
+            self.render_stage(st, fetcher, store, range, &mut scratch, &mut stats);
             for (o, v) in out.iter_mut().zip(scratch.iter()) {
                 *o += *v;
             }
         }
-        store.pool().give_keys(keybufs);
         store.pool().give_samples(scratch);
         stats
+    }
+
+    /// How far before a render's start a stage must run for its state to be what a continuous
+    /// play gives there (track-stage-preroll D1): its tail and look-ahead, and for a keyed stage its
+    /// key branches' — the key track's chain tail and look-ahead, delayed by the slot (at most the
+    /// stage's look-ahead). The static formulas, as `stage_reach`: t322f/t322g hold them to the
+    /// processors'.
+    fn stage_preroll(&self, st: &TrackStage) -> i64 {
+        let empty = kt_fx::AutoProfiles::default();
+        let reach = |fx: &[kt_model::FxInstance], la: i64| kt_fx::chain_tail(fx, &empty).to_audio_frames() + la;
+        let mut p = reach(&st.fx, st.la);
+        for (_, key_id, _) in &st.keys {
+            let key = self.stages.iter().find(|k| k.id == *key_id).map_or(0, |k| reach(&k.fx, k.la));
+            p = p.max(key + st.la);
+        }
+        p
+    }
+
+    /// Whether a lane of the stage (its own or a key's) has an event heard in `win`.
+    fn stage_rings(&self, st: &TrackStage, win: &std::ops::Range<i64>) -> bool {
+        self.active_clips(win).into_iter().any(|i| {
+            let lane = self.clips[i].lane;
+            lane == st.lane || st.keys.iter().any(|(_, _, l)| *l == lane)
+        })
+    }
+
+    /// The longest stage pre-roll a render starting at `head` runs (D2): the start's hold waits for
+    /// the cached sound of `head − this .. head`. 0 — no stage rings before `head`.
+    pub fn stage_preroll_before(&self, head: i64) -> i64 {
+        self.stages
+            .iter()
+            .map(|st| (st, self.stage_preroll(st)))
+            .filter(|&(st, p)| p > 0 && self.stage_rings(st, &(head - p..head)))
+            .map(|(_, p)| p)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// THE STAGE PRE-ROLL (track-stage-preroll D1): after a seek the stages stand reset, and a
+    /// stage whose lane rang before `head` would start from silence. Each such stage runs its
+    /// pre-roll window `[head − P, head)` through the same code as the play, in burst chunks, into
+    /// a discarded scratch: its lane events position themselves at the window's start by their own
+    /// lazy `hard_seek` and go on into `head` with no break. A stage with nothing heard there costs
+    /// nothing. Its misses are pre-roll misses, not underruns.
+    fn preroll_stages(
+        &self,
+        fetcher: &mut dyn AudioFetcher,
+        store: &mut crate::fxstore::FxStateStore,
+        head: i64,
+        stats: &mut RenderStats,
+    ) {
+        let t0 = kt_time::trace::on().then(kt_time::trace::now_ns);
+        // a cold stage starts where a reset puts it: a fresh store's processors (an export, a
+        // measure) smooth their parameters from the passport defaults, and a range would then
+        // begin otherwise than the same place after a seek (t3361, t3363)
+        for st in &self.stages {
+            if let Some(p) = store.track_mut(st.id) {
+                p.reset();
+            }
+            if !st.keys.is_empty() {
+                store.key_mut(st.id).reset_all();
+            }
+        }
+        let mut pre = RenderStats::default();
+        let mut frames = 0i64;
+        let chunk = AUDIO_BURST_FRAMES as i64;
+        let mut scratch = store.pool().samples(AUDIO_BURST_FRAMES * AUDIO_CHANNELS);
+        for st in &self.stages {
+            let p = self.stage_preroll(st);
+            if p <= 0 || !self.stage_rings(st, &(head - p..head)) {
+                continue;
+            }
+            let mut h = head - p;
+            while h < head {
+                let m = (head - h).min(chunk);
+                let buf = &mut scratch[..m as usize * AUDIO_CHANNELS];
+                self.render_stage(st, fetcher, store, &(h..h + m), buf, &mut pre);
+                h += m;
+            }
+            frames += p;
+        }
+        store.pool().give_samples(scratch);
+        stats.warmup_misses += pre.underruns + pre.warmup_misses;
+        stats.nest_warmups += pre.nest_warmups;
+        stats.stage_prerolls += frames as u64;
+        if let Some(t0) = t0
+            && frames > 0
+        {
+            kt_time::trace::ev(kt_time::trace::Ev::Play)
+                .aux(kt_time::trace::play::STAGE_PREROLL)
+                .a(kt_time::Tick::from_audio_frames(head).0 as u64)
+                .b(frames as u64)
+                .c(kt_time::trace::now_ns().saturating_sub(t0) / 1000)
+                .emit();
+        }
+    }
+
+    /// ONE track stage over `range` into `scratch` (overwritten): the lane's sum, the key
+    /// branches, the processor. The play and the pre-roll run this one code.
+    fn render_stage(
+        &self,
+        st: &TrackStage,
+        fetcher: &mut dyn AudioFetcher,
+        store: &mut crate::fxstore::FxStateStore,
+        range: &std::ops::Range<i64>,
+        scratch: &mut [f32],
+        stats: &mut RenderStats,
+    ) {
+        let frames = (range.end - range.start) as usize;
+        let mut keybufs = store.pool().keys();
+        let win = (range.start + st.la)..(range.end + st.la);
+        scratch.fill(0.0);
+        // track events — with the same code as all the others. Under an armed loop with a
+        // look-ahead the input window is FOLDED into the region (pitch-loop-silence, D2): the
+        // part past the region end is the region head, which is what will sound next lap.
+        match self.loop_region().filter(|(rs, re)| {
+            st.la > 0 && range.start >= *rs && range.end <= *re && win.end > *re
+        }) {
+            None => self.sum_lane(st.lane, fetcher, store, &win, scratch, stats),
+            Some((rs, re)) => {
+                let fold = |p: i64| if p >= re { rs + (p - rs).rem_euclid(re - rs) } else { p };
+                let mut pos = win.start;
+                while pos < win.end {
+                    let fp = fold(pos);
+                    let seg = (win.end - pos).min(re - fp);
+                    let off = ((pos - win.start) as usize) * AUDIO_CHANNELS;
+                    let piece = &mut scratch[off..off + seg as usize * AUDIO_CHANNELS];
+                    self.sum_lane(st.lane, fetcher, store, &(fp..fp + seg), piece, stats);
+                    pos += seg;
+                }
+            }
+        }
+        // KEY SIGNALS (R.65) — ON THE TARGET WINDOW: the detector and what it
+        // compresses must be time-aligned, otherwise ducking
+        // triggers earlier or later than the speech.
+        for (slot, key_id, key_lane) in &st.keys {
+            let mut kb = store.pool().samples(frames * AUDIO_CHANNELS);
+            // KEY WINDOW — the position of THOSE SAME samples this slot processes: nodes
+            // with lookahead BEFORE it return their output through
+            // their rings, and the signal at the slot is older than the chain input by their
+            // sum. Without this correction ducking triggered 5 ms before
+            // the speech (t770, chain “limiter + keyed compressor”).
+            let delay = store.track_mut(st.id).map(|p| p.slot_delay(*slot)).unwrap_or(0);
+            let win = (win.start - delay)..(win.end - delay);
+            {
+                // its OWN branch: its own event and key-chain states —
+                // one processor cannot be run twice per frame
+                let sub = store.key_mut(st.id);
+                self.sum_lane(*key_lane, fetcher, sub, &win, &mut kb, stats);
+                if let Some(p) = sub.track_mut(*key_id) {
+                    // INSIDE the key branch there are no keys: a compressor with
+                    // a key works here as a plain one — that is how recursion is cut
+                    p.process(win.start, &mut kb);
+                }
+            }
+            keybufs.push((*slot, kb));
+        }
+        if let Some(p) = store.track_mut(st.id) {
+            p.process_keyed(win.start, scratch, &|slot| {
+                keybufs.iter().find(|(s, _)| *s == slot).map(|(_, b)| &b[..])
+            });
+        }
+        store.pool().give_keys(keybufs);
     }
 
     /// The sum of events of ONE track over the window — the common code of the track's own
@@ -2127,6 +2226,7 @@ impl AudioRenderer {
             let s = self.render_frames_with(fetcher, store, tl, sub);
             stats.underruns += s.underruns;
             stats.warmup_misses += s.warmup_misses;
+            stats.stage_prerolls += s.stage_prerolls;
             done += chunk;
         }
         LOOP_REGION.with(|l| l.set(was));
