@@ -340,8 +340,12 @@ impl Player {
         // native source sizes (R.46, item 321): the decode scale step lives
         // in the renderer, and the native size can be learned only from an open source
         let mut nat = crate::video::SourceFacts::default();
+        let mut sounds = HashMap::new();
         for (media, src) in sources {
             nat.observe(media, src.info());
+            if let Some(s) = src.sound_identity() {
+                sounds.insert(media, s);
+            }
             workers.insert(
                 media,
                 MediaWorker::spawn_with_stats(media, src, cache.clone(), decode_stats.clone()),
@@ -369,6 +373,7 @@ impl Player {
             gen_lock: Mutex::new(()),
             raised: Mutex::default(),
             copies: copies.clone(),
+            sounds: Mutex::new(sounds),
         });
         // The opening builds once, here; every later version is built on `engine-build`. The
         // generator sources are raised by the player ITSELF, inside the build: their addresses are
@@ -2363,9 +2368,26 @@ pub(crate) struct MediaParts {
     /// to a raise.
     raised: Mutex<HashMap<MediaId, u64>>,
     copies: Arc<crate::copies::Copies>,
+    /// What each media's SOUND is, taken at its raise (durable-history-and-mix D5): a picture swapped for
+    /// a copy keeps it, a retuned generator loses it (its sound moved with values the raise did not
+    /// name). A media without one keeps no mix on disk.
+    sounds: Mutex<HashMap<MediaId, kt_cache::SourceIdent>>,
 }
 
 impl MediaParts {
+    /// The media's sound identity (`MediaSource::sound_identity` at its raise).
+    pub(crate) fn sound_identity(&self, media: MediaId) -> Option<kt_cache::SourceIdent> {
+        self.sounds.lock().unwrap().get(&media).copied()
+    }
+
+    fn note_sound(&self, media: MediaId, source: &dyn kt_media::MediaSource) {
+        let mut s = self.sounds.lock().unwrap();
+        match source.sound_identity() {
+            Some(i) => s.insert(media, i),
+            None => s.remove(&media),
+        };
+    }
+
     pub(crate) fn raised(&self, media: MediaId) -> u64 {
         self.raised.lock().unwrap().get(&media).copied().unwrap_or(0)
     }
@@ -2413,6 +2435,7 @@ impl MediaParts {
 
     fn add_media(&self, media: kt_model::MediaId, source: Box<dyn kt_media::MediaSource>) {
         self.worker_spawns.fetch_add(1, Ordering::AcqRel);
+        self.note_sound(media, &*source);
         self.natives.write().unwrap().observe(media, source.info());
         self.note_raised(media);
         let w = MediaWorker::spawn_with_stats(media, source, self.cache.clone(), self.decode_stats.clone());
@@ -2431,6 +2454,7 @@ impl MediaParts {
     fn replace_media(&self, media: kt_model::MediaId, source: Box<dyn kt_media::MediaSource>) {
         self.worker_spawns.fetch_add(1, Ordering::AcqRel);
         self.note_raised(media);
+        self.note_sound(media, &*source);
         let old = self.workers.write().unwrap().remove(&media);
         if let Some(old) = old {
             old.shutdown();
@@ -2455,6 +2479,7 @@ impl MediaParts {
             w.shutdown();
         }
         self.natives.write().unwrap().forget(media);
+        self.sounds.lock().unwrap().remove(&media);
         // no source, no values set in it: kept, an address that comes back with the same values looked
         // raised and got no worker (found-defects 921: the undo of a delete stood in Loading)
         self.gen_states.lock().unwrap().remove(&media);
@@ -2528,6 +2553,7 @@ impl MediaParts {
 
     fn update_gen_at(&self, addr: MediaId, state: kt_model::GenState, stale: Vec<kt_cache::SourceId>) {
         self.gen_states.lock().unwrap().insert(addr, state.clone());
+        self.sounds.lock().unwrap().remove(&addr);
         let workers = self.workers.read().unwrap();
         let Some(w) = workers.get(&addr) else { return };
         w.retune_gen(state, stale);

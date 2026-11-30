@@ -37,6 +37,8 @@ use std::sync::{Arc, Mutex};
 /// 64 MB: 2.9 minutes of the final mix, the base the ledger never cuts.
 pub const MIX_BUDGET_BYTES: usize = 64 * 1024 * 1024;
 
+include!(concat!(env!("OUT_DIR"), "/audio_path.rs"));
+
 const UNIT: i64 = AUDIO_BURST_FRAMES as i64;
 const UNIT_SAMPLES: usize = AUDIO_BURST_FRAMES * AUDIO_CHANNELS;
 /// The bytes of one kept burst.

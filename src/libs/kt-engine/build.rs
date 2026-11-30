@@ -1,6 +1,7 @@
 //! `COMPOSITE_PATH_VERSION`: what the composite code outside the plugins' kernels is
 //! (project-cache-folder D1b) — the fusion, `plan_chain`, the core passes and shaders, the conversions,
 //! the titles and the CPU generators. A frame kept on disk under another is a miss.
+//! `AUDIO_PATH_VERSION`: the same for the kept mix's samples (durable-history-and-mix D5).
 
 use std::path::{Path, PathBuf};
 
@@ -40,11 +41,13 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// The files, from `src/libs` (a folder: everything in it). t3808 reads the same list.
 const PATHS: &str = include_str!("composite-path.txt");
 
-fn main() {
-    let libs = Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("..");
-    println!("cargo:rerun-if-changed=composite-path.txt");
+/// The kept mix's files, the same way. t4145 reads the same list.
+const AUDIO_PATHS: &str = include_str!("audio-path.txt");
+
+/// FNV-1a of the files a list names.
+fn version_of(libs: &Path, list: &str) -> u64 {
     let mut all = Vec::new();
-    for p in PATHS.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+    for p in list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
         let p = libs.join(p);
         if p.is_dir() {
             files(&p, &mut all);
@@ -56,6 +59,18 @@ fn main() {
     for f in &all {
         hash_file(&mut h, f);
     }
+    h
+}
+
+fn main() {
+    let libs = Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("..");
+    let out = Path::new(&std::env::var("OUT_DIR").unwrap()).to_path_buf();
+    println!("cargo:rerun-if-changed=composite-path.txt");
+    println!("cargo:rerun-if-changed=audio-path.txt");
+    let h = version_of(&libs, PATHS);
     let text = format!("/// The composite code outside the kernels, as it is in this build.\npub const COMPOSITE_PATH_VERSION: u64 = 0x{h:016x};\n");
-    std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("composite_path.rs"), text).unwrap();
+    std::fs::write(out.join("composite_path.rs"), text).unwrap();
+    let a = version_of(&libs, AUDIO_PATHS);
+    let text = format!("/// The kept mix's code outside the audio kernels, as it is in this build.\npub const AUDIO_PATH_VERSION: u64 = 0x{a:016x};\n");
+    std::fs::write(out.join("audio_path.rs"), text).unwrap();
 }
