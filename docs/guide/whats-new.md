@@ -3,6 +3,10 @@
 The program shows the section of its own version in the welcome window. One section per
 month, newest first.
 
+## kt26.12
+
+- **An effect reads what you point it at.** Datamosh's vectors, a compressor's key and what a waveform, spectrum or level rings hears are no longer a fixed choice of "own", "the track above" or "track 2": drag the small dot under the effect's node (or beside "Hears") onto any event or a track's header. A box under the graph names what it reads; "Raw" reads it without its own effects, "This place" follows whatever stands on that row instead of that one event, the cross takes it off, and a double click on its name selects it on the timeline. A compressor can now duck under one line of speech alone. A source that is deleted reads nothing and no longer blocks the edit. Projects from before open through File › Import older Kinetren project…, which turns the former choices into these sources.
+
 ## kt26.11
 
 - **Projects are now `.ktren` files.** `.kt` is also Kotlin's file type, so a project could open in a code editor. A project made before opens through File › Import older Kinetren project…, or with one click on it in Recent or when the program reopens it as the last project; save it once to get a `.ktren` beside it, the old file stays as it was. A backup or sync script that copies `*.kt` must now take `*.ktren` too. Builds before this one cannot open a `.ktren`.
