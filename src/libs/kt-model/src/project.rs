@@ -981,25 +981,59 @@ pub const TRACK_TAG: u64 = 1 << 61;
 /// SIDECHAIN KEYS of the chain (R.65): which devices have a second input assigned.
 /// One home for the answer to “what is a key in the chain” — it is asked by both the check
 /// of the command, and the engine, and the format.
-pub fn sidechain_keys(fx: &[FxInstance]) -> impl Iterator<Item = TrackId> + '_ {
-    fx.iter().filter_map(FxInstance::sidechain_key)
+///
+/// Since second-source-input a key is the SOURCE of a slot whose kind takes a sound: this answers the tracks
+/// those sources name directly (`SourceOf::Track`). A place or an event source names no track here.
+pub fn sidechain_keys(fx: &[FxInstance], fx_in: &[crate::fx_graph::SlotInputs]) -> Vec<TrackId> {
+    key_sources(fx, fx_in)
+        .into_iter()
+        .filter_map(|(_, s)| match s.of {
+            crate::sources::SourceOf::Track(id) => Some(id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The keys of a chain: (slot, source) of every slot whose kind takes a sound and has a source.
+pub fn key_sources(fx: &[FxInstance], fx_in: &[crate::fx_graph::SlotInputs]) -> Vec<(usize, crate::sources::SourceRef)> {
+    fx.iter()
+        .enumerate()
+        .filter(|(_, f)| f.has_key_socket())
+        .filter_map(|(i, _)| fx_in.get(i).and_then(|x| x.source).map(|s| (i, s)))
+        .collect()
+}
+
+/// Set (or clear) the key of slot `slot`: its source on the chain's wiring. False when the slot's kind takes
+/// no sound.
+pub fn set_key_source(fx: &[FxInstance], fx_in: &mut Vec<crate::fx_graph::SlotInputs>, slot: usize, key: Option<crate::sources::SourceRef>) -> bool {
+    if !fx.get(slot).is_some_and(FxInstance::has_key_socket) {
+        return false;
+    }
+    if fx_in.len() <= slot {
+        if key.is_none() {
+            return true;
+        }
+        fx_in.resize(slot + 1, Default::default());
+    }
+    fx_in[slot].source = key;
+    // a line stays the empty list (fx_graph's canonical form)
+    while fx_in.last().is_some_and(|x| x.is_line()) {
+        fx_in.pop();
+    }
+    true
 }
 
 /// Whether the key graph closes if the track `target` gets the chain `fx`.
 ///
 /// A cycle cannot be executed: the frame of the track would depend on itself. Therefore
 /// it is rejected AT WRITE TIME (the engine insures itself with its own recursion break).
-pub fn sidechain_cycle(tracks: &[Track], target: TrackId, fx: &[FxInstance]) -> bool {
+pub fn sidechain_cycle(tracks: &[Track], target: TrackId, fx: &[FxInstance], fx_in: &[crate::fx_graph::SlotInputs]) -> bool {
     // a walk from each key of the proposed chain: if it reaches target — a cycle
     let keys_of = |id: TrackId| -> Vec<TrackId> {
         if id == target {
-            return sidechain_keys(fx).collect();
+            return sidechain_keys(fx, fx_in);
         }
-        tracks
-            .iter()
-            .find(|t| t.id == id)
-            .map(|t| sidechain_keys(&t.fx).collect())
-            .unwrap_or_default()
+        tracks.iter().find(|t| t.id == id).map(|t| sidechain_keys(&t.fx, &t.fx_in)).unwrap_or_default()
     };
     let mut seen: Vec<TrackId> = Vec::new();
     let mut stack: Vec<TrackId> = keys_of(target);
@@ -5310,7 +5344,7 @@ pub enum FxInstance {
     // warp machinery finds it by `Decl.time_warp` (`warps_time`/`warp_rate`), its old `automation`
     // reaches `migrate_legacy_slowed` through the slot's passthrough.
     // Compressor is a plugin since plugin-api-stage1 (src/plugins/fx-audio-dynamics, D11.4): its
-    // sidechain `key` is a host-reference row, read and set by its role (`sidechain_key`).
+    // sidechain key is the slot's SOUND source since second-source-input (`key_sources`, `set_key_source`).
     // ---- video FX (port of bc_fx.cpp, item 25; parameters and defaults of v1) ----------
     // Posterize is a plugin since plugin-api-stage1 (src/plugins/fx-video-color): its file text is
     // the variant's (t973), its slot is `Plugin` below.
@@ -6182,33 +6216,14 @@ impl FxInstance {
 
 
 
-    /// The slot's sidechain key (R.65, D11.4): its `RowRole::SidechainKey` row, when set. ONE
-    /// home for "what is this device's key" — the engine routes by it, the format cleans by it,
-    /// the track window edits through `set_sidechain_key`.
-    pub fn sidechain_key(&self) -> Option<TrackId> {
-        match self {
-            FxInstance::Plugin(p) => p.refs(kt_plugin_api::RowRole::SidechainKey).next().map(|(_, id)| TrackId(id)),
-            _ => None,
-        }
-    }
-
-    /// The effect has a key input (a `RowRole::SidechainKey` row): its second socket may take an arm
-    /// of its own chain (fx-graph-dag D4), as a Merge's Foreground.
+    /// The effect has a key input — its kind takes a SOUND source (second-source-input; the compressor's key):
+    /// the key is the slot's source (`key_sources`), and its second socket may take an arm of its own chain
+    /// (fx-graph-dag D4), as a Merge's Foreground.
     pub fn has_key_socket(&self) -> bool {
         match self {
             FxInstance::Plugin(p) => {
-                let m = p.manifest();
-                (0..m.passport.len())
-                    .any(|i| matches!(m.row(i).store, kt_plugin_api::Store::Ref(kt_plugin_api::RowRole::SidechainKey)))
+                p.manifest().decl.sources.first().is_some_and(|d| d.kind == kt_plugin_api::SourceKind::Sound)
             }
-            _ => false,
-        }
-    }
-
-    /// Set (or clear) the sidechain key; false when the effect has no key input.
-    pub fn set_sidechain_key(&mut self, key: Option<TrackId>) -> bool {
-        match self {
-            FxInstance::Plugin(p) => p.set_ref(kt_plugin_api::RowRole::SidechainKey, key.map(|k| k.0)),
             _ => false,
         }
     }
@@ -6950,7 +6965,7 @@ impl Project {
         let all = || self.tracks.iter().chain(self.sequences.iter().flat_map(|s| s.tracks.iter()));
         let m = all()
             .map(|t| t.id.0)
-            .chain(all().flat_map(|t| sidechain_keys(&t.fx)).map(|k| k.0))
+            .chain(all().flat_map(|t| sidechain_keys(&t.fx, &t.fx_in)).map(|k| k.0))
             .max()
             .unwrap_or(0);
         TrackId(m + 1)

@@ -2108,7 +2108,8 @@ impl TimelineModel {
                 // the sidechain lives ONLY in the track’s chain (the owner’s decision,
                 // R.65): an event has neither its own key window nor
                 // a place in the order of stages
-                if crate::sidechain_keys(fx).next().is_some() {
+                let c = find(*id)?;
+                if !crate::key_sources(fx, &c.fx_in).is_empty() {
                     return Err(CommandError::SidechainOnClip);
                 }
                 // ONE warp slot per chain (D11.5): the source is consumed at one rate, and the
@@ -2135,6 +2136,9 @@ impl TimelineModel {
             }
             Command::SetFxIn { id, fx_in } => {
                 let c = find(*id)?;
+                if !crate::key_sources(&c.fx, fx_in).is_empty() {
+                    return Err(CommandError::SidechainOnClip);
+                }
                 crate::fx_graph::check_lane(&c.fx, fx_in, c.geometry_pos, c.kind == crate::ClipKind::Audio)
                     .map_err(|e| CommandError::InvalidClip(ProjectError::BadGraph(*id, e.slot, e.why)))?;
             }
@@ -2144,6 +2148,7 @@ impl TimelineModel {
                 };
                 crate::fx_graph::check_lane(&t.fx, fx_in, 0, t.kind == crate::LaneKind::Audio)
                     .map_err(|e| CommandError::InvalidClip(ProjectError::BadTrackGraph(*id, e.slot, e.why)))?;
+                check_track_keys(p, *id, &t.fx, fx_in)?;
             }
             Command::SetTrackMasks { id, masks } => {
                 let Some(t) = p.track(*id) else {
@@ -2330,17 +2335,8 @@ impl TimelineModel {
                 // SIDECHAIN KEY (R.65): only to ITS OWN reel, only an audio track,
                 // not to itself and without a cycle. The refusal is named:
                 // a silent “the key did not work” would be worse than an error.
-                for k in crate::sidechain_keys(fx) {
-                    let ok = k != *id
-                        && p.track(k).is_some_and(|t| t.kind == LaneKind::Audio)
-                        && p.tracks.iter().any(|t| t.id == k);
-                    if !ok {
-                        return Err(CommandError::SidechainKeyInvalid(k));
-                    }
-                }
-                if crate::sidechain_cycle(&p.tracks, *id, fx) {
-                    return Err(CommandError::SidechainCycle(*id));
-                }
+                let fx_in = p.track(*id).map(|t| t.fx_in.clone()).unwrap_or_default();
+                check_track_keys(p, *id, fx, &fx_in)?;
             }
             Command::SetTrackFxOff { id, .. } => {
                 if p.track(*id).is_none() {
@@ -3446,4 +3442,25 @@ fn reconcile_reel(clips: &Events<ClipEvent>, transitions: &mut Events<Transition
         }
         (in_offset + out_offset >= MIN_TRANSITION_DURATION).then(|| written(t, swap, in_offset, out_offset))
     });
+}
+
+/// SIDECHAIN KEY (R.65; second-source-input: the key is the slot's source): only a track of ITS OWN reel,
+/// only an audio track, not itself and without a cycle. The refusal is named: a silent "the key did not work"
+/// would be worse than an error. A place source is resolved by the engine against the track's row.
+fn check_track_keys(
+    p: &Project,
+    id: TrackId,
+    fx: &[FxInstance],
+    fx_in: &[crate::fx_graph::SlotInputs],
+) -> Result<(), CommandError> {
+    for k in crate::sidechain_keys(fx, fx_in) {
+        let ok = k != id && p.tracks.iter().any(|t| t.id == k && t.kind == LaneKind::Audio);
+        if !ok {
+            return Err(CommandError::SidechainKeyInvalid(k));
+        }
+    }
+    if crate::sidechain_cycle(&p.tracks, id, fx, fx_in) {
+        return Err(CommandError::SidechainCycle(id));
+    }
+    Ok(())
 }

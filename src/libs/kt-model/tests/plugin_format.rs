@@ -382,13 +382,11 @@ fn moved_kinds() -> Vec<(FxInstance, String)> {
             FxInstance::builtin("compressor"),
             frozen(Frozen::Compressor { threshold_db: -18.0, ratio: 4.0, attack_ms: 10.0, release_ms: 150.0, makeup_db: 0.0, key: None }),
         ),
+        // the key is no row of the device since second-source-input (the slot's source); a set key's
+        // former text is the import door's (t4396)
         (
-            {
-                let mut c = FxInstance::plugin_with("compressor", &[-30.0, 12.0, 3.0, 10.0, 0.123456789, 0.0]).unwrap();
-                assert!(c.set_sidechain_key(Some(kt_model::TrackId(42))), "the compressor has no key row");
-                c
-            },
-            frozen(Frozen::Compressor { threshold_db: -30.0, ratio: 12.0, attack_ms: 3.0, release_ms: 10.0, makeup_db: 0.123456789, key: Some(42) }),
+            FxInstance::plugin_with("compressor", &[-30.0, 12.0, 3.0, 10.0, 0.123456789]).unwrap(),
+            frozen(Frozen::Compressor { threshold_db: -30.0, ratio: 12.0, attack_ms: 3.0, release_ms: 10.0, makeup_db: 0.123456789, key: None }),
         ),
         (FxInstance::plugin_with("mirror", &[0.0, 1.0]).unwrap(), frozen(Frozen::Mirror { horizontal: false, vertical: true })),
         (FxInstance::event_grid(), frozen(Frozen::EventGrid { cols: 2, rows: 2, center: true })),

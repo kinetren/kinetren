@@ -3,9 +3,9 @@
 //! enum variant's fields in their order, types and defaults (t973 holds the bytes of the file,
 //! t973c the bytes of the sound).
 //!
-//! The compressor came last (stage 3b, D11.4): its sidechain `key` is a host-reference row
-//! (`Store::Ref(RowRole::SidechainKey)`) — the slot holds the track id's number, the engine
-//! routes the key signal by the row's role, and the kernel only receives the signal.
+//! The compressor came last (stage 3b, D11.4). Its sidechain key is the slot's SOURCE (second-source-input):
+//! the kernel declares a sound input, the host routes the key signal from the source, and the kernel only
+//! receives the signal. The former `key` row (a track id) is the import door's.
 
 use kt_plugin_api::math::FrozenMath;
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use std::sync::Arc;
 use kt_plugin_api::dsp::{AUDIO_SAMPLE_RATE, CH, EnvFollower, Memo, SmoothedParam};
 use kt_plugin_api::{
     AudioKernel, AudioState, Decl, HostOpts, Manifest, Media, ParamKind, ParamSpec, ParamUnit,
-    ParamValues, Plugin, RowDecl, RowRole, SlotCurves, SourceDecl, SourceKind, Store, UiDecl,
+    ParamValues, Plugin, RowDecl, SlotCurves, SourceDecl, SourceKind, Store, UiDecl,
 };
 
 /// The plugins of this family, in the assembler's order.
@@ -532,11 +532,6 @@ impl Compressor {
                     smooth("attack_ms", 0.1, 250.0, 10.0, 0.1, ParamUnit::Ms),
                     smooth("release_ms", 5.0, 2000.0, 150.0, 1.0, ParamUnit::Ms),
                     smooth("makeup_db", 0.0, 24.0, 0.0, 0.1, ParamUnit::Db),
-                    // The SIDECHAIN KEY: a `TrackId`, NOT a track number — the number is the rank
-                    // of the row, and inserting a track above would move the key onto someone
-                    // else's signal (R.65). None is not written: a file without a sidechain stays
-                    // byte-for-byte the same.
-                    ParamSpec::ref_row("key"),
                 ],
                 rows: vec![
                     row(false),
@@ -544,12 +539,13 @@ impl Compressor {
                     row(false),
                     row(false),
                     row(true),
-                    RowDecl { store: Store::Ref(RowRole::SidechainKey), omit_default: true },
                 ],
                 decl: Decl {
                     state: true,
                     // what keys the detector (second-source-input): any sound
                     sources: &[SourceDecl { name_key: "fxsrc.key", kind: SourceKind::Sound }],
+                    // the former key row: a track id, now the slot's source (the import door's)
+                    gone_rows: &["key"],
                     ..Decl::default()
                 },
                 ui: UiDecl { name: "Compressor", category_key: "fxreg.cat.dynamics", keywords_key: "fxreg.kw.compressor", ..UiDecl::default() },
@@ -600,7 +596,6 @@ impl AudioState for CompNode {
         Some(Box::new(self.clone()))
     }
     fn apply(&mut self, k: &[f64], _structural: bool) {
-        // k[5] is the key's track id: an address the kernel never reads
         let (thr, ratio, att, rel, makeup) = (k[0] as f32, k[1] as f32, k[2] as f32, k[3] as f32, k[4] as f32);
         self.threshold_db.set_target(thr.clamp(-60.0, 0.0));
         self.ratio.set_target(ratio.clamp(1.0, 20.0));

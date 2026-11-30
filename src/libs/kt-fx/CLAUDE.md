@@ -212,9 +212,9 @@ BOTH formulas of the tail — `AudioNode::tail()` and the static `chain_tail`
 
 Checklist "add an audio effect" (plugin-api-stage1, stage 3 — every user audio kind is a plugin;
 the core keeps only `layer_mix`; Slowed+Reverb moved in 3b.2 — a time effect declares
-`Decl.time_warp` and the warp machinery finds it by that; the compressor moved in 3b.1, its sidechain `key`
-a `Store::Ref(RowRole::SidechainKey)` row the engine routes by role — a new effect with a key
-input declares the same row and gets the key signal in `process` with no host code): in its family crate under `src/plugins/fx-audio-*` — a `Manifest` (id = the file's
+`Decl.time_warp` and the warp machinery finds it by that; the compressor moved in 3b.1; its sidechain key is
+the slot's SOUND source since second-source-input (`Decl.sources`, the engine routes by it) — a new effect with a key
+input declares a `SourceKind::Sound` source and gets the key signal in `process` with no host code): in its family crate under `src/plugins/fx-audio-*` — a `Manifest` (id = the file's
 `kind`, `Media::AudioFx`, the passport in FILE order with a `RowDecl` per row: `F32`/`U32`/…, a
 `Choice`/`Bool` store for an enum/bool field with `ParamSpec::choice_row`/`flag_row`,
 `omit_default` where the file leaves the row out at its default; `Decl.tail`/`lookahead` formulas

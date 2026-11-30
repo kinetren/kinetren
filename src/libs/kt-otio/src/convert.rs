@@ -431,7 +431,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 || p.sequences.iter().any(|s| s.raster.is_some() || s.fps.is_some());
             // v12 (R.65): the assigned sidechain KEY in the track chain
             let track_needs_v12 =
-                |t: &kt_model::Track| kt_model::sidechain_keys(&t.fx).next().is_some();
+                |t: &kt_model::Track| !kt_model::key_sources(&t.fx, &t.fx_in).is_empty();
             let has_v12 = p.tracks.iter().any(track_needs_v12)
                 || p.sequences.iter().any(|s| s.tracks.iter().any(track_needs_v12));
             // v13 (R.67): segment formula, layer over the keys, `k` in the formula
@@ -1875,25 +1875,58 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
     // The SIDECHAIN KEY (R.65) is read TOLERANTLY: a key on a track that is absent
     // from the file, and a key on an EVENT — is “no key”, not a refusal to read.
     // The file could have come from a foreign hand or from a future schema; the project must
-    // open, and the device sounds as an ordinary compressor.
+    // open, and the device sounds as an ordinary compressor. Since second-source-input the key
+    // is the slot's source; a file of the former schema carries it as the slot's `key` row,
+    // which becomes the source of that slot here (the OTIO door is the import of such files).
     {
-        let known: std::collections::HashSet<kt_model::TrackId> =
-            p.tracks.iter().map(|t| t.id).collect();
-        let clean = |fx: &mut Vec<kt_model::FxInstance>, allow: bool| {
-            for f in fx.iter_mut() {
-                if f.sidechain_key().is_some_and(|k| !allow || !known.contains(&k)) {
-                    f.set_sidechain_key(None);
+        let known: std::collections::HashSet<kt_model::TrackId> = p
+            .tracks
+            .iter()
+            .filter(|t| t.kind == kt_model::LaneKind::Audio)
+            .map(|t| t.id)
+            .collect();
+        let take_rows = |fx: &mut Vec<kt_model::FxInstance>| -> Vec<(usize, kt_model::TrackId)> {
+            let mut out = Vec::new();
+            for (i, f) in fx.iter_mut().enumerate() {
+                if !f.has_key_socket() {
+                    continue;
+                }
+                let kt_model::FxInstance::Plugin(pl) = f else { continue };
+                if let Some(v) = pl.extra.remove("key") {
+                    if let Some(id) = v.as_u64() {
+                        out.push((i, kt_model::TrackId(id)));
+                    }
                 }
             }
+            out
         };
         for t in p.tracks.iter_mut() {
             let audio = t.kind == kt_model::LaneKind::Audio;
-            let mut fx = std::mem::take(&mut t.fx);
-            clean(&mut fx, audio);
-            t.fx = fx;
+            let own = t.id;
+            for (slot, k) in take_rows(&mut t.fx) {
+                if audio && k != own && known.contains(&k) {
+                    let key = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(k));
+                    kt_model::set_key_source(&t.fx, &mut t.fx_in, slot, Some(key));
+                }
+            }
+            // a source naming a track the file does not have is no key either
+            let fx = t.fx.clone();
+            for (slot, src) in kt_model::key_sources(&fx, &t.fx_in) {
+                let dead = match src.of {
+                    kt_model::sources::SourceOf::Track(k) => !audio || k == own || !known.contains(&k),
+                    _ => !audio,
+                };
+                if dead {
+                    kt_model::set_key_source(&fx, &mut t.fx_in, slot, None);
+                }
+            }
         }
         for c in p.clips.edit_all() {
-            clean(&mut c.fx, false);
+            take_rows(&mut c.fx);
+            let fx = c.fx.clone();
+            for (slot, _) in kt_model::key_sources(&fx, &c.fx_in) {
+                kt_model::set_key_source(&fx, &mut c.fx_in, slot, None);
+            }
         }
     }
 

@@ -2,6 +2,7 @@
 //! import door, which turns it into the current form. t4396.
 
 use kt_model::sources::{Place, SourceOf};
+use kt_model::TrackId;
 use kt_model::*;
 use kt_time::Tick;
 
@@ -82,4 +83,62 @@ fn t4396_the_import_door_turns_the_old_row_into_a_source() {
     // what the door wrote reads by the plain reader
     let again = project_file::from_text(&project_file::to_text(&b.project, None)).expect("the plain reader reads the result");
     assert_eq!(again.project.clips.len(), 2);
+}
+
+/// A project with a ducking compressor on track 0 keyed on track 1, written in the former form: the key a
+/// `key` row of the device (R.65); and a compressor on an event with a key, which never sounded.
+fn old_key_text() -> (String, TrackId) {
+    kt_plugins_builtin::install();
+    let mut p = Project::new(ProjectSettings {
+        fps: 25,
+        width: 320,
+        height: 180,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.media.push(MediaRef::new(MediaId(1), "synth:1"));
+    let mut c = clip(10, 0);
+    c.kind = ClipKind::Audio;
+    c.fx = vec![FxInstance::plugin("compressor").unwrap()];
+    p.clips.push(c);
+    p.ensure_tracks(LaneKind::Audio, 2);
+    let speech = p.track_at(LaneKind::Audio, 1).unwrap().id;
+    p.track_at_mut(LaneKind::Audio, 0).unwrap().fx = vec![FxInstance::plugin("compressor").unwrap()];
+    p.validate().unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&project_file::to_text(&p, None)).unwrap();
+    for t in v["project"]["tracks"].as_array_mut().unwrap() {
+        if let Some(fx) = t.get_mut("fx").and_then(|f| f.as_array_mut()) {
+            for f in fx {
+                f.as_object_mut().unwrap().insert("key".into(), speech.0.into());
+            }
+        }
+    }
+    v["project"]["clips"][0]["fx"][0].as_object_mut().unwrap().insert("key".into(), speech.0.into());
+    (v.to_string(), speech)
+}
+
+/// Test t4396 (the compressor's key): the plain reader refuses a project whose compressor still holds the `key`
+/// row, naming it; the import door turns a track's key into its slot's source (that track) and drops an
+/// event's, which never sounded (the sidechain lives only in a track's chain, R.65).
+#[test]
+fn t4396_the_import_door_turns_the_compressor_key_into_a_source() {
+    let (text, speech) = old_key_text();
+    match project_file::from_text(&text) {
+        Err(project_file::ProjectFileError::OldForm { what }) => assert!(what.contains("compressor key"), "{what}"),
+        other => panic!("the plain reader did not refuse the old form: {:?}", other.map(|_| ())),
+    }
+    let b = kt_otio::import_interchange(&text, None).expect("the door reads it");
+    let t = b.project.track_at(LaneKind::Audio, 0).unwrap();
+    assert_eq!(kt_model::sidechain_keys(&t.fx, &t.fx_in), vec![speech], "the track's key is not its slot's source");
+    let FxInstance::Plugin(pl) = &t.fx[0] else { panic!("a plugin slot") };
+    assert!(!pl.extra.contains_key("key"), "the row stayed on the track");
+    let c = &b.project.clips[0];
+    assert!(c.fx_in.iter().all(|i| i.source.is_none()), "an event's key became a source");
+    let FxInstance::Plugin(pl) = &c.fx[0] else { panic!("a plugin slot") };
+    assert!(!pl.extra.contains_key("key"), "the row stayed on the event");
+    assert!(b.notices.iter().any(|n| n.contains("compressor") && n.contains("×2")), "{:?}", b.notices);
+    project_file::from_text(&project_file::to_text(&b.project, None)).expect("the plain reader reads the result");
 }

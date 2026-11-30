@@ -16945,7 +16945,7 @@ fn t775_ducking_is_two_compressors_in_the_track_window() {
         .model
         .project()
         .track(bg)
-        .map(|t| kt_model::sidechain_keys(&t.fx).collect())
+        .map(|t| kt_model::sidechain_keys(&t.fx, &t.fx_in))
         .unwrap_or_default();
     assert_eq!(keys, vec![key], "key choice did not reach the model (or the device is not set up)");
 
@@ -16975,7 +16975,7 @@ fn t775_ducking_is_two_compressors_in_the_track_window() {
     h.step();
     let app = h.state();
     assert_eq!(
-        app.model.project().track(bg).map(|t| kt_model::sidechain_keys(&t.fx).count()),
+        app.model.project().track(bg).map(|t| kt_model::sidechain_keys(&t.fx, &t.fx_in).len()),
         Some(0),
         "“Cancel” did not remove the key"
     );
@@ -17005,9 +17005,14 @@ fn t776_key_list_offers_only_possible_tracks() {
     // A already listens to B — so B cannot listen to A (a cycle)
     {
         let app = h.state_mut();
-        let mut c = kt_model::FxInstance::builtin("compressor");
-        c.set_sidechain_key(Some(b));
-        app.apply(kt_model::Command::SetTrackFx { id: a, fx: vec![c], bypass: vec![] });
+        let fx = vec![kt_model::FxInstance::builtin("compressor")];
+        let mut fx_in = Vec::new();
+        let key = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(b));
+        assert!(kt_model::set_key_source(&fx, &mut fx_in, 0, Some(key)));
+        app.apply_batch(vec![
+            kt_model::Command::SetTrackFx { id: a, fx, bypass: vec![] },
+            kt_model::Command::SetTrackFxIn { id: a, fx_in },
+        ]);
     }
     h.step();
     h.state_mut().open_track_window(b);

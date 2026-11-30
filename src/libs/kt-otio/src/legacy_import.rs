@@ -160,10 +160,70 @@ pub struct KtFix {
 }
 
 /// The fixes of project files, oldest first.
-pub const KT_FIXES: &[KtFix] = &[KtFix {
-    name: "Datamosh `vectors_from` → the slot's source (second-source-input)",
-    apply: kt_mosh_vectors_from,
-}];
+pub const KT_FIXES: &[KtFix] = &[
+    KtFix { name: "Datamosh `vectors_from` → the slot's source (second-source-input)", apply: kt_mosh_vectors_from },
+    KtFix { name: "the compressor's `key` → the slot's source (second-source-input)", apply: kt_compressor_key },
+];
+
+/// Every track of the document and of its reels.
+fn for_each_track(doc: &mut Value, mut f: impl FnMut(&mut Value)) {
+    let Some(project) = doc.get_mut("project") else { return };
+    if let Some(Value::Array(ts)) = project.get_mut("tracks") {
+        for t in ts.iter_mut() {
+            f(t);
+        }
+    }
+    if let Some(Value::Array(seqs)) = project.get_mut("sequences") {
+        for s in seqs.iter_mut() {
+            if let Some(Value::Array(ts)) = s.get_mut("tracks") {
+                for t in ts.iter_mut() {
+                    f(t);
+                }
+            }
+        }
+    }
+}
+
+/// Take the `key` row out of every compressor slot of a chain: (slot, the track id it named).
+fn take_keys(owner: &mut Value) -> Vec<(usize, Value)> {
+    let Some(Value::Array(fx)) = owner.get_mut("fx") else { return Vec::new() };
+    let mut out = Vec::new();
+    for (i, slot) in fx.iter_mut().enumerate() {
+        let Some(o) = slot.as_object_mut() else { continue };
+        if o.get("kind").and_then(Value::as_str) != Some("compressor") {
+            continue;
+        }
+        if let Some(k) = o.remove("key") {
+            out.push((i, k));
+        }
+    }
+    out
+}
+
+/// The compressor's `key` row (a track id, R.65): on a track it becomes the slot's source, that track; on an
+/// event — where a key never sounded (the sidechain lives only in a track's chain) — it is dropped.
+fn kt_compressor_key(doc: &mut Value) -> usize {
+    let mut n = 0;
+    for_each_track(doc, |t| {
+        let keys = take_keys(t);
+        n += keys.len();
+        if keys.is_empty() {
+            return;
+        }
+        let obj = t.as_object_mut().expect("a track is an object");
+        let Value::Array(w) = obj.entry("fx_in").or_insert_with(|| Value::Array(Vec::new())) else { return };
+        for (i, k) in keys {
+            while w.len() <= i {
+                w.push(Value::Object(Default::default()));
+            }
+            if let Some(slot) = w[i].as_object_mut() {
+                slot.insert("source".into(), serde_json::json!({ "of": { "track": k } }));
+            }
+        }
+    });
+    for_each_event(doc, |c| n += take_keys(c).len());
+    n
+}
 
 /// Every event's chain of the document and of its reels: (the chain, the event's wiring).
 fn for_each_event(doc: &mut Value, mut f: impl FnMut(&mut Value)) {

@@ -2895,23 +2895,25 @@ fn t773_sidechain_key_round_trips_as_v12() {
     let mut p = rich_project();
     p.ensure_tracks(A, 2);
     let speech = p.track_at(A, 1).unwrap().id;
-    p.track_at_mut(A, 0).unwrap().fx = vec![{
-        let mut c = kt_model::FxInstance::plugin_with("compressor", &[-24.0, 8.0, 5.0, 120.0, 0.0, 0.0]).unwrap();
-        c.set_sidechain_key(Some(speech));
-        c
-    }];
+    // the key is the slot's source since second-source-input (the `in` of the effect's envelope)
+    {
+        let t = p.track_at_mut(A, 0).unwrap();
+        t.fx = vec![kt_model::FxInstance::plugin_with("compressor", &[-24.0, 8.0, 5.0, 120.0, 0.0]).unwrap()];
+        let key = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(speech));
+        assert!(kt_model::set_key_source(&t.fx, &mut t.fx_in, 0, Some(key)));
+    }
     p.validate().unwrap();
     let text = save_project(&p, &Retained::default(), None);
-    assert_eq!(
-        kt_otio::kt_version(&parse_document(&text).unwrap()),
-        Some(kt_otio::KT_META_V12),
-        "file with a key must be upgraded to v12"
+    // since second-source-input the key is the slot's wiring (`in`), whose version is above v12
+    assert!(
+        kt_otio::kt_version(&parse_document(&text).unwrap()).is_some_and(|v| v >= kt_otio::KT_META_V12),
+        "file with a key must be upgraded to v12 or later"
     );
     let back = load_project(&text, None).unwrap();
     let got: Vec<_> = back
         .project
         .track_at(A, 0)
-        .map(|t| kt_model::sidechain_keys(&t.fx).collect())
+        .map(|t| kt_model::sidechain_keys(&t.fx, &t.fx_in))
         .unwrap_or_default();
     assert_eq!(got, vec![speech], "key did not survive the round trip through the file");
     let again = save_project(&back.project, &Retained::default(), None);
@@ -2919,14 +2921,23 @@ fn t773_sidechain_key_round_trips_as_v12() {
 
     // 3. a key on a non-existent track — “no key”, and it does not come back to life
     // JSON is written with indentation, so we substitute by the file's format
-    let broken = text.replace(&format!("\"key\": {}", speech.0), "\"key\": 9999");
+    let broken = text.replace(&format!("\"track\": {}", speech.0), "\"track\": 9999");
     assert_ne!(broken, text, "key substitution in the text failed — the test checks nothing");
     let loaded = load_project(&broken, None).unwrap();
     assert_eq!(
-        loaded.project.track_at(A, 0).map(|t| kt_model::sidechain_keys(&t.fx).count()),
+        loaded.project.track_at(A, 0).map(|t| kt_model::key_sources(&t.fx, &t.fx_in).len()),
         Some(0),
         "dead key must read as “no key”"
     );
+    // 4. a file of the former schema: the key a row of the device — it becomes the slot's source
+    let former = text.replace(&format!("\"track\": {}", speech.0), "\"track\": 0").replace(
+        "\"kind\": \"compressor\",",
+        &format!("\"kind\": \"compressor\", \"key\": {},", speech.0),
+    );
+    assert!(former.contains("\"key\""), "the former row was not written — the test checks nothing");
+    let read = load_project(&former, None).unwrap();
+    let t = read.project.track_at(A, 0).unwrap();
+    assert_eq!(kt_model::sidechain_keys(&t.fx, &t.fx_in), vec![speech], "the former key row did not become the source");
     let rewritten = save_project(&loaded.project, &Retained::default(), None);
     // “9999” may occur in ticks as well, so we look at the FIELD ITSELF
     assert!(!rewritten.contains("\"key\""), "dead key came back to life on write");

@@ -165,9 +165,11 @@ fn project() -> Project {
     p.clips.push(inst);
     p.ensure_tracks(A, 4);
     let key = p.track_at(A, 2).unwrap().id;
-    let mut duck = FxInstance::plugin_with("compressor", &[-30.0, 12.0, 3.0, 10.0, 0.0, 0.0]).unwrap();
-    duck.set_sidechain_key(Some(key));
-    p.track_at_mut(A, 1).unwrap().fx = vec![fx("limiter", &[]), duck];
+    let duck = FxInstance::plugin_with("compressor", &[-30.0, 12.0, 3.0, 10.0, 0.0]).unwrap();
+    let t = p.track_at_mut(A, 1).unwrap();
+    t.fx = vec![fx("limiter", &[]), duck];
+    let src = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(key));
+    kt_model::set_key_source(&t.fx, &mut t.fx_in, 1, Some(src));
     p.validate().expect("a valid project");
     p
 }

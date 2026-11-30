@@ -2368,7 +2368,7 @@ fn context_of(p: &kt_model::Project, c: &kt_model::ClipEvent) -> Vec<crate::widg
             target: ContextTarget::Track(t.id),
             label: crate::track_window::track_name(p, t.id).unwrap_or_default(),
             count: t.fx.len(),
-            key: kt_model::sidechain_keys(&t.fx).next().and_then(|k| crate::track_window::track_name(p, k)),
+            key: kt_model::sidechain_keys(&t.fx, &t.fx_in).first().and_then(|k| crate::track_window::track_name(p, *k)),
             lane: 0,
         });
     }

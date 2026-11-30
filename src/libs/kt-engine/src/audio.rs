@@ -841,17 +841,23 @@ impl AudioRenderer {
                     // keys are LIVE: the track exists and it is audio. The track number
                     // (lane) is computed by its rank among the audio tracks — in the same way
                     // as the rest of the mix computes it.
-                    let keys: Vec<(usize, kt_model::TrackId, u32)> = fx
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(slot, f)| {
-                            // routed by the row's ROLE (D11.4): any plugin with a key input
-                            let k = f.sidechain_key()?;
-                            let lane = tracks
-                                .iter()
-                                .filter(|t| t.kind == kt_model::LaneKind::Audio)
-                                .position(|t| t.id == k)?;
-                            Some((slot, k, lane as u32))
+                    // the key is the slot's SOUND source (second-source-input): a track by id, or a place
+                    // counted from this track's row; an event source keys nothing yet
+                    let audio: Vec<kt_model::TrackId> =
+                        tracks.iter().filter(|t| t.kind == kt_model::LaneKind::Audio).map(|t| t.id).collect();
+                    let keys: Vec<(usize, kt_model::TrackId, u32)> = kt_model::key_sources(&fx, &graph.fx_in)
+                        .into_iter()
+                        .filter_map(|(slot, src)| {
+                            use kt_model::sources::{Place, SourceOf};
+                            let at = match src.of {
+                                SourceOf::Track(id) => audio.iter().position(|t| *t == id)?,
+                                SourceOf::Place(Place::Above(n)) => (lane as usize).checked_sub(n as usize)?,
+                                SourceOf::Place(Place::Below(n)) => lane as usize + n as usize,
+                                SourceOf::Place(Place::Number(n)) => n as usize,
+                                SourceOf::Event(_) | SourceOf::Instance(_) => return None,
+                            };
+                            let k = *audio.get(at)?;
+                            (k != t.id).then_some((slot, k, at as u32))
                         })
                         .collect();
                     stages.push(TrackStage {

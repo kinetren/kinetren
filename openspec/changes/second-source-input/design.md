@@ -97,3 +97,21 @@ versions before this change: `own` → no source; `track_above` → `Place::Abov
   the kept and walked keys moved once (t2270 re-pinned with the reason).
 - **The "Transplant" variant went with the row**: a variant cannot name a source. The combo in the effect form went
   too; picking the source is the node's source dot (3.1). An instance source has no picture yet (a later stage).
+
+## D9. The compressor's key slice (2026-11-30)
+
+- **The key is the slot's SOUND source**: the compressor's `key` row (`Store::Ref(RowRole::SidechainKey)`) is gone and
+  declared a gone row; `FxInstance::has_key_socket` is "the kind's first source takes a sound". The model's questions
+  take the wiring with the chain: `key_sources(fx, fx_in)`, `sidechain_keys` (the tracks named directly),
+  `set_key_source` (one door for the window, the tests and the OTIO door), `sidechain_cycle(…, fx_in)`. The device
+  row passport lost one value (5 numbers, not 6).
+- **The R.65 rules are the same rules over the source**: a key only on a track's chain (`SetFx`/`SetFxIn` on an event
+  that would hold a key → `SidechainOnClip`), only an audio track of this reel, not itself, no cycle
+  (`check_track_keys` for `SetTrackFx` with the track's wiring and for `SetTrackFxIn` with the new one).
+- **The engine reads the source**: a track by id → its rank among the audio tracks; a place → the row counted from the
+  stage's own row (`Above`/`Below`/`Number`); an event or an instance keys nothing yet (the sound sources' stage).
+  `as raw` is not read yet either: the key branch is the key track's chain as before.
+- **Old files**: a `.kt` with the row is refused by the plain reader (`compressor key`) and the import door
+  (`KT_FIXES`) moves a track's `key` to its slot's source and drops an event's (it never sounded). An `.otio` of the
+  former schema carries the row in the effect's envelope; its tolerant read does the same, and a source naming a
+  track the file lacks reads as no key (t773).

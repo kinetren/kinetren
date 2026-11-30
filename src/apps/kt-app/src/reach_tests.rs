@@ -2948,16 +2948,20 @@ fn t777_sidechain_is_reachable_and_names_its_refusals() {
     // REFUSAL NAMED: the model rejects the cycle with a reason, not silently
     {
         let app = h.state_mut();
-        let mut c = kt_model::FxInstance::builtin("compressor");
-        c.set_sidechain_key(Some(key));
-        app.apply(kt_model::Command::SetTrackFx { id: bg, fx: vec![c.clone()], bypass: vec![] });
+        // the key is the compressor slot's source (second-source-input)
+        let keyed = |on: kt_model::TrackId, to: kt_model::TrackId| {
+            let fx = vec![kt_model::FxInstance::builtin("compressor")];
+            let mut fx_in = Vec::new();
+            let src = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(to));
+            assert!(kt_model::set_key_source(&fx, &mut fx_in, 0, Some(src)));
+            vec![
+                kt_model::Command::SetTrackFx { id: on, fx, bypass: vec![] },
+                kt_model::Command::SetTrackFxIn { id: on, fx_in },
+            ]
+        };
+        app.apply_batch(keyed(bg, key));
         // the reverse key — a cycle
-        let mut back = kt_model::FxInstance::builtin("compressor");
-        back.set_sidechain_key(Some(bg));
-        let e = app
-            .model
-            .apply(kt_model::Command::SetTrackFx { id: key, fx: vec![back], bypass: vec![] })
-            .unwrap_err();
+        let e = app.model.apply_batch(keyed(key, bg)).unwrap_err();
         assert!(
             matches!(e, kt_model::CommandError::SidechainCycle(_)),
             "cycle rejected without a named reason: {e:?}"

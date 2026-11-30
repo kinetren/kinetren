@@ -279,12 +279,14 @@ fn t2996_layers_and_the_track_stand_after_the_event() {
     p.ensure_tracks(LaneKind::Audio, 2);
     p.ensure_tracks(LaneKind::Morph, 2);
     let music = p.track_at(LaneKind::Audio, 1).unwrap().id;
-    let mut comp = FxInstance::plugin("compressor").unwrap();
-    assert!(comp.set_sidechain_key(Some(music)));
+    let comp = FxInstance::plugin("compressor").unwrap();
     let track = p.track_at(LaneKind::Audio, 0).unwrap().id;
     if let Some(t) = p.track_at_mut(LaneKind::Audio, 0) {
         t.fx = vec![comp];
         t.fx_bypass = vec![false];
+        // the key is the slot's source (second-source-input)
+        let src = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(music));
+        assert!(kt_model::set_key_source(&t.fx, &mut t.fx_in, 0, Some(src)));
     }
     for (id, lane) in [(1u64, 0u32), (2, 1)] {
         p.morphers.push(MorpherEvent {
