@@ -1435,8 +1435,6 @@ impl Band {
                 | Command::SetMarkerDuration { .. }
                 | Command::SetMarkerKind { .. }
                 | Command::ReplaceMarkersOfKind { .. }
-            | Command::SetMarkerKind { .. }
-            | Command::ReplaceMarkersOfKind { .. }
                 | Command::RemoveMedia { .. }
                 | Command::SetSettings { .. }
                 | Command::SetLoudness { .. }
