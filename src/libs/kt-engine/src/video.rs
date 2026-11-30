@@ -2108,6 +2108,22 @@ impl VideoRenderer {
         }
     }
 
+    /// The moments the footage under `t` is at: every leaf with a grid of its own (a file's video, not a generator, a
+    /// still, a placeholder or a reel's own time), by its address and its source moment, the reels descended into.
+    /// Two frames whose lists differ ought to differ: the picture check reads a repeat there as frozen footage, and
+    /// a still, a speed 0 or a frame hold (the same list) as intended (picture-check D2).
+    pub fn moving_at(&self, t: Tick) -> Vec<(MediaId, Tick)> {
+        let mut out = Vec::new();
+        for c in self.active(t) {
+            match c.nest.and_then(|k| self.nests.get(&k)) {
+                Some(sub) => out.extend(sub.moving_at(clip_inner_tick(c, t, &self.grid))),
+                None if !c.procedural => out.push((c.media, clip_source_pts(c, t, &self.grid))),
+                None => {}
+            }
+        }
+        out
+    }
+
     /// The frames a LEAF layer reads at `t`: the stream frames its stage still needs at the codec's
     /// size, or its frame (and the blend pair's) at its decode quality.
     fn leaf_keys(

@@ -333,16 +333,16 @@ pub(crate) fn refused(e: crate::video_plan::GpuExecError) -> Result<String, crat
 }
 
 /// Compose a frame again into the surface it was drawn into: its whole picture, or the last one the
-/// executor could give.
+/// executor could give; `rgba` keeps that picture (the picture checks read it, picture-check D6).
 pub(crate) fn draw_again(
     exec: &dyn VideoGpuExec,
     plan: &crate::video_plan::FramePlan<'_>,
     layout: &YuvLayout,
     target: &Imported,
+    rgba: &mut Vec<u8>,
 ) -> Result<bool, crate::video_plan::GpuExecError> {
-    let mut rgba = Vec::new();
-    let complete = exec.execute_once(plan, &mut rgba)?;
+    let complete = exec.execute_once(plan, rgba)?;
     rgba.resize(plan.out_w as usize * plan.out_h as usize * 4, 0);
-    exec.draw_surface(&rgba, layout, target)?;
+    exec.draw_surface(rgba, layout, target)?;
     Ok(complete)
 }

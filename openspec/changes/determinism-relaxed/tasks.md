@@ -9,10 +9,10 @@
 
 ## 1. The references and the classes
 
-- [ ] 1.1 `AudioTol` and `assert_audio_close` in kt-engine's testkit; the class table by kind; t4180
-- [ ] 1.2 measure the differences (glibc, mingw under wine, the AVX2 and baseline paths) and set the thresholds at ×2; the numbers into this design (revision 2)
-- [ ] 1.3 stored references replace the hashes: t11, t859, t485, t662, t973c, t1019, t1048, t1105, t1155, t328, t544, t1269; the regeneration tool and t4182; `hash_holds` and the per-platform table removed
-- [ ] 1.4 t1981, t2171, t2173 rewritten to "each path repeatable, the paths within the class"
+- [x] 1.1 (built: `kt_engine::testkit` — `AudioTol`, `assert_audio_close`, `third_octaves`, `audio_class` by tag; the classes' own test; t4180's reference half waits for 1.3) `AudioTol` and `assert_audio_close` in kt-engine's testkit; the class table by kind; t4180
+- [x] 1.2 (measured with `KT_PRINT_DIFF=only`: glibc frozen 0, glibc `std` 28 of 413 audio cases up to 4.17e-7 / 5.1e-6 LU and no frame, wine 7.1e-15, AVX2/baseline 0; CLOSE 8.4e-7 and −142 dBFS, SIGNAL 1.1e-5 LU and 1.3e-5 dB, t2174 2.5e-8, t1019 two ulps; ucrt and aarch64 open — design D2 revision 2; t2174 was a frozen digest outside 1.3's list and holds `t2174_meter` now) measure the differences (glibc, mingw under wine, the AVX2 and baseline paths) and set the thresholds at ×2; the numbers into this design (revision 2)
+- [x] 1.3 (built: `kt_time::testing::{reference, store, provenance}` — `<crate>/references/<name>.bin` and a `PROVENANCE` row per name (machine, day), `KT_STORE_REFERENCES=1|name,…` is the tool; t11/t859/t485/t662/t973c/t1019/t1048/t544/t1269 and t946 (its range hash, the last `hash_holds` user) converted; t328 was already gone; t1105 and t1155 hold no hash, only level-2 equalities, and stay) stored references replace the hashes: t11, t859, t485, t662, t973c, t1019, t1048, t1105, t1155, t328, t544, t1269; the regeneration tool and t4182; `hash_holds` and the per-platform table removed
+- [x] 1.4 (built: t1981 against `t1981_<kind>` and `t1981_vhs_switches`, half a second each; t2173 against `t2173_plain`/`t2173_with_effects`; t2171 the general and baseline paths within the class of the specialized one, and the specialized one against `t2171_<kind>` (every scenario, half a second each; spec-engine M1: moving knobs and gaps are seen across builds only there); the provenance race found on the way, found-defects 995, t3637) t1981, t2171, t2173 rewritten to "each path repeatable, the paths within the class"
 
 ## 2. What goes
 

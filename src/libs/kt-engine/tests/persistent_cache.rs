@@ -287,6 +287,8 @@ fn t3453_a_cheap_copy_goes_before_an_expensive_frame() {
         f.wrote(rel, 4000, cost_us);
         f.used(rel);
     };
+    // "read just now" holds until the test lifts it, however long a loaded machine takes (found-defects 997)
+    f.set_protect_for_tests(Some(kt_time::TEST_WAIT));
     put(frames, 40_000);
     put(copy, 3_000);
     f.set_cap(f.sizes().values().map(|s| s.0).sum::<u64>() + 1000);

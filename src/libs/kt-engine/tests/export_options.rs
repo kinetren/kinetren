@@ -1066,13 +1066,16 @@ struct BySurface {
 struct SurfaceRun {
     serial: bool,
     off: bool,
+    picture: kt_engine::picture::PictureChecks,
+    /// The event ends at one second and the second after it is black: a picture check has a finding.
+    black_end: bool,
     seam: kt_media::muxer::hw_seam::Seam,
     backends: kt_engine::export::ExportBackends,
 }
 
 impl Default for SurfaceRun {
     fn default() -> SurfaceRun {
-        SurfaceRun { serial: false, off: false, seam: Default::default(), backends: kt_gpu::testkit::backends() }
+        SurfaceRun { serial: false, off: false, picture: Default::default(), black_end: false, seam: Default::default(), backends: kt_gpu::testkit::backends() }
     }
 }
 
@@ -1095,6 +1098,7 @@ impl SurfaceRun {
             force_encoder: Some("h264_vaapi".into()),
             serial: self.serial,
             profile: Some(profile.clone()),
+            picture: self.picture,
             ..Default::default()
         };
         kt_media::muxer::hw_seam::set(self.seam);
@@ -1106,8 +1110,16 @@ impl SurfaceRun {
             }
         }
         let cancel = Arc::new(AtomicBool::new(false));
+        let mut project = two_seconds();
+        if self.black_end {
+            for c in project.clips.edit_all() {
+                c.duration = Tick(90_000);
+            }
+            project.timeline_end = Some(Tick(2 * 90_000));
+            project.validate().unwrap();
+        }
         let stats = kt_engine::export_mp4_with_backends(
-            &two_seconds(),
+            &project,
             sources(),
             video,
             &out,
@@ -1176,6 +1188,90 @@ fn t4127_the_file_is_the_upload_paths_file() {
         files.push(r.packets);
     }
     assert!(files.iter().all(|f| *f == files[0]), "the files differ");
+    assert_eq!(kt_gpu::testkit::surfaces_alive(), 0, "an imported surface is left");
+}
+
+/// Test t3753 (picture-check D6): with every picture check ticked, a device export still draws every frame into
+/// the encoder's surfaces, nothing leaves the card but the reduction, and the report is measured: the same
+/// findings as the export by upload. With every check off no reduction is made and the report says nothing.
+#[test]
+fn t3753_the_picture_checks_keep_the_surfaces() {
+    if in_fake_driver("t3753_the_picture_checks_keep_the_surfaces", "").is_some() || !surface_child() {
+        return;
+    }
+    use std::sync::atomic::Ordering::Relaxed;
+    let on = kt_engine::picture::PictureChecks::default();
+    assert!(on.any(), "the checks are on by default");
+    let by_upload = SurfaceRun { off: true, black_end: true, ..Default::default() }.export(sources());
+    assert!(by_upload.stats.picture.measured, "the upload path measures");
+    assert!(by_upload.stats.picture.spans.iter().any(|s| s.what == kt_engine::picture::PictureFinding::Black), "{:?}", by_upload.stats.picture);
+    let r = SurfaceRun { picture: on, black_end: true, ..Default::default() }.export(sources());
+    assert_eq!(r.said, Some((60, 0, String::new())), "a picture check sent frames by upload");
+    let p = &r.profile;
+    assert_eq!([&p.copy_ns, &p.convert_ns, &p.surface_upload_ns].map(|n| n.load(Relaxed)), [0; 3], "a frame went through host memory");
+    assert!(r.stats.picture.measured, "the surfaces' frames were not measured");
+    let what = |rep: &kt_engine::picture::PictureReport| rep.spans.iter().map(|s| (s.what, s.from, s.to)).collect::<Vec<_>>();
+    assert_eq!(what(&r.stats.picture), what(&by_upload.stats.picture), "the card's findings are the host's");
+    assert!(r.packets == by_upload.packets, "the file differs");
+    let off = kt_engine::picture::PictureChecks { black: false, frozen: false, levels: false, flashing: false };
+    let r = SurfaceRun { picture: off, black_end: true, ..Default::default() }.export(sources());
+    assert_eq!(r.said, Some((60, 0, String::new())));
+    assert_eq!(r.stats.picture, Default::default(), "checks off measure nothing");
+    assert_eq!(kt_gpu::testkit::surfaces_alive(), 0, "an imported surface is left");
+}
+
+/// Footage where only one pixel changes: a white dot on a flat grey ground, two rows down each frame in the
+/// third column (picture-check D6). A reduction that reads one pixel of every cell never sees it there.
+struct DotSource {
+    inner: Box<dyn MediaSource>,
+    moves: bool,
+}
+
+impl MediaSource for DotSource {
+    fn info(&self) -> &kt_media::MediaInfo {
+        self.inner.info()
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<kt_media::AudioBurst, kt_media::MediaError> {
+        self.inner.read_audio_burst(idx)
+    }
+    fn read_video_frame(&mut self, pts: Tick, quality: Option<Quality>) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
+        let q = quality.unwrap_or(Quality { width: 320, height: 180 });
+        let k = pts.0.div_euclid(3_000);
+        let mut rgba = vec![128u8; (q.width * q.height * 4) as usize];
+        let y = if self.moves { (2 * k).rem_euclid(q.height as i64) as u32 } else { 40 };
+        let at = ((y * q.width + 2) * 4) as usize;
+        rgba[at..at + 3].copy_from_slice(&[255, 255, 255]);
+        Ok(kt_media::VideoFrame { pts: Tick(k * 3_000), width: q.width, height: q.height, rgba: rgba.into_boxed_slice(), has_alpha: false })
+    }
+    fn keyframe_before(&self, pts: Tick) -> Option<Tick> {
+        Some(Tick(pts.0.max(0)))
+    }
+}
+
+fn dot(moves: bool) -> Vec<(MediaId, Box<dyn MediaSource>)> {
+    sources().into_iter().map(|(m, inner)| (m, Box::new(DotSource { inner, moves }) as Box<dyn MediaSource>)).collect()
+}
+
+/// Test t3753, its second half (spec-features' review): a picture where only a one-pixel dot moves is not frozen,
+/// measured on the card or by upload — the card's reduction is a mean of every pixel, not one pixel of each cell.
+#[test]
+fn t3753b_a_small_change_is_not_frozen_on_the_card() {
+    if in_fake_driver("t3753b_a_small_change_is_not_frozen_on_the_card", "").is_some() || !surface_child() {
+        return;
+    }
+    let frozen = |r: &kt_engine::picture::PictureReport| r.spans.iter().filter(|s| s.what == kt_engine::picture::PictureFinding::Frozen).count();
+    let by_upload = SurfaceRun { off: true, ..Default::default() }.export(dot(true));
+    assert!(by_upload.stats.picture.measured);
+    assert_eq!(frozen(&by_upload.stats.picture), 0, "the upload path calls a moving dot frozen: {:?}", by_upload.stats.picture);
+    let r = SurfaceRun::default().export(dot(true));
+    assert_eq!(r.said, Some((60, 0, String::new())));
+    assert!(r.stats.picture.measured);
+    assert_eq!(frozen(&r.stats.picture), 0, "the card calls a moving dot frozen: {:?}", r.stats.picture);
+    // the control: the same ground with the dot standing still is frozen on both
+    for off in [true, false] {
+        let r = SurfaceRun { off, ..Default::default() }.export(dot(false));
+        assert!(frozen(&r.stats.picture) > 0, "off {off}: a still picture is not frozen: {:?}", r.stats.picture);
+    }
     assert_eq!(kt_gpu::testkit::surfaces_alive(), 0, "an imported surface is left");
 }
 

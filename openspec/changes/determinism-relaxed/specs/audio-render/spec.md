@@ -30,3 +30,31 @@ compressor. The video's tolerance methodology is the one that tells a broken pat
 - **WHEN** a kernel's source changes and its kind's reference still holds, and when a reference is re-stored
 - **THEN** the disk prerender's, the durable mix's and the cached render's salts are unchanged in the first case and move in the second
 - **TEST** t4183 (`src/libs/kt-engine/tests/moment_key.rs`)
+
+## MODIFIED Requirements
+
+### Requirement: The mixdown weighs a constant run once
+The mixdown of an event, with and without effects, SHALL split its frames into runs of one weight regime
+— bounded by the fade windows, the overlaid windows, the lane's overlap boundaries and the FX tail edge —
+and take a constant regime's weight (`fade_weight · overlap_at · gain`) once per run by the same
+expression, keeping the per-frame expression in ramp runs. Each path SHALL repeat its bytes, and the paths SHALL be within `CLOSE` of each other and of the stored mix.
+Why: engine-audit §3.2 "Mixdown weights": branches, a `sqrt` and a binary search per sample also where the
+weight is exactly 1; invariant 11 (relaxed by determinism-relaxed to a class across paths and machines).
+
+#### Scenario: The runs keep the mix's bytes
+- **WHEN** an edit with gains, crossfades with handles in all four curves, a fade from and to nothing, two and three overlapping events, an overlaid transition, a reversed event, effects and a ringing tail renders in bursts and in slices of 777 frames, specialized, inside `cpu::with_general` and inside `cpu::with_baseline`
+- **THEN** within a path the bursts and the slices are the same bytes and a second run repeats them; the general and the baseline mixes are within `CLOSE` of the specialized one, and the specialized one within `CLOSE` of its stored reference (`t2173_plain`, `t2173_with_effects`)
+- **TEST** t2173 (`src/libs/kt-engine/tests/kernel_specialization.rs`)
+
+### Requirement: The loudness meter runs at the CPU's level and keeps its bits
+`LoudnessMeter::feed` SHALL run through `fast!`, its true peak SHALL read a doubled ring (no rotate of the
+tail per sample) and fetch its interpolator table once per feed. LUFS, LRA and dBTP SHALL be the same bits whole, in
+slices and on the baseline path, and within 2.5e-8 of the stored reference `t2174_meter` (determinism-relaxed: twice
+what `std` against the former frozen math moved).
+Why: engine-audit §3.2 "Analysis": the meter runs in every export and on every first opening of a file;
+it took 50 ms per minute of audio, 25 after.
+
+#### Scenario: The meter keeps its bits on both paths
+- **WHEN** music-like material, a pause, a quiet stretch and an inter-sample-peak sine are measured whole and in slices of 1, 777 and 4 096 frames, and on the baseline path
+- **THEN** the bits of LUFS, LRA and dBTP are the same in every slicing and on both paths, and within 2.5e-8 of the stored reference
+- **TEST** t2174 (`src/libs/kt-fx/tests/kernel_specialization.rs`)

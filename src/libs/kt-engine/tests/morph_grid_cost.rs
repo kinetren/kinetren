@@ -110,17 +110,28 @@ fn frame(vr: &mut VideoRenderer, t: Tick) -> (Vec<u8>, kt_fx::video::FrameCost) 
     (out, cost)
 }
 
-/// The range hash of the owner's case, recorded on the CPU composite before any executor change
-/// of this change (stage 1) and held by llvmpipe. The tile rule and the strength-0 skip must not
-/// move it.
-const RANGE_HASH: u64 = 0xc73e_46f0_e915_bf00;
+/// Every other pixel of every other row: the stored picture of a frame (a quarter of its bytes, every cell
+/// of the 12×30 grid still crossed by several samples).
+const PICK: u32 = 2;
 
-/// Render the range with ONE renderer; returns the range hash and the costliest frame.
-fn render_range(p: &Project) -> (u64, (Tick, kt_fx::video::FrameCost)) {
+fn picked(bytes: &[u8]) -> Vec<u8> {
+    let (pw, ph) = (W / PICK, H / PICK);
+    let mut out = Vec::with_capacity((pw * ph * 4) as usize);
+    for y in 0..ph {
+        for x in 0..pw {
+            let at = (((y * PICK) * W + x * PICK) * 4) as usize;
+            out.extend_from_slice(&bytes[at..at + 4]);
+        }
+    }
+    out
+}
+
+/// Render the range with ONE renderer; returns the picked frames and the costliest frame.
+fn render_range(p: &Project) -> (Vec<Vec<u8>>, (Tick, kt_fx::video::FrameCost)) {
     // ONE renderer for the whole range: the automation moves per frame through the compiled
     // plan, nothing is rebuilt — and the frames equal those of a fresh renderer per frame
     let mut vr = VideoRenderer::new(p);
-    let mut h = xxhash_rust::xxh3::Xxh3::new();
+    let mut frames = Vec::new();
     let mut peak = (Tick(0), kt_fx::video::FrameCost::default());
     for k in 0..12 {
         let t = Tick(k * SEC / 2);
@@ -129,14 +140,17 @@ fn render_range(p: &Project) -> (u64, (Tick, kt_fx::video::FrameCost)) {
             let (fresh, _) = frame(&mut VideoRenderer::new(p), t);
             assert!(fresh == bytes, "at {t:?} a fresh renderer gives other bytes");
         }
-        h.update(&bytes);
+        frames.push(picked(&bytes));
         if cost.subsamples > peak.1.subsamples {
             peak = (t, cost);
         }
     }
-    (h.digest(), peak)
+    (frames, peak)
 }
 
+/// The owner's case holds its stored frames (determinism-relaxed D5; the range was first recorded on
+/// the CPU composite before morpher-event-grid-cost's executor change): the tile rule and the
+/// strength-0 skip must not move them past GEOM.
 #[test]
 fn t946_owner_grid_case_renders_the_same() {
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
@@ -144,9 +158,13 @@ fn t946_owner_grid_case_renders_the_same() {
     }
     kt_plugins_builtin::install();
     let (got, peak) = render_range(&owner_case());
-    eprintln!("t946 range hash: {got:#018x}; peak cost {peak:?}");
-    if kt_gpu::testkit::hash_holds() {
-        assert_eq!(got, RANGE_HASH, "the owner's case renders other bytes than before the change");
+    eprintln!("t946 peak cost {peak:?}");
+    let refs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references");
+    let want = kt_time::testing::reference(&refs, "t946_range", || got.concat());
+    let size = (W / PICK * H / PICK * 4) as usize;
+    assert_eq!(want.len(), size * got.len(), "the stored range has 12 frames");
+    for (k, (w, g)) in want.chunks(size).zip(&got).enumerate() {
+        kt_gpu::assert_frames_close(w, g, W / PICK, H / PICK, kt_gpu::FrameTol::GEOM, &format!("t946 frame {k}"));
     }
 }
 

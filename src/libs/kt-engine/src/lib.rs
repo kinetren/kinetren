@@ -22,6 +22,7 @@ pub mod render_ahead;
 pub mod moment_key;
 pub mod render_cache;
 pub mod compose_queue;
+pub mod picture;
 pub mod player;
 pub mod prefetch;
 pub mod prewarm;
@@ -35,6 +36,7 @@ pub mod video_plan;
 
 pub mod worker;
 pub mod surface;
+pub mod testkit;
 pub mod yuv;
 
 pub use audio::{AudioRenderer, RenderStats, db_to_linear, event_gain_linear};

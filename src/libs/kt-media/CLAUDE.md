@@ -78,6 +78,8 @@ Media sources: the trait `MediaSource`, `SyntheticSource` (tests), `FfmpegSource
     copies, then the reels, then the media; nothing this process used in the last minute.
   - **Nothing scans at rest**: the tree is walked at the first ask for room, and again only when the
     cycle drops on a count older than a minute, or the system contradicted it.
+  - **A test that relies on "used in the last minute stays" pins it** (`set_protect_for_tests(Some(kt_time::TEST_WAIT))`):
+    the minute is wall clock, and a loaded run outlasts it (found-defects 997).
 - **A source copy is the picture only** (`copy.rs`, persistent-cache D3, t3440–t3442): `media/<id>/copy-<w>x<h>.p<DECODE_PIXELS_VERSION>.mov`,
   all-intra, every frame at the original's own time in the original's time base (Matroska keeps milliseconds);
   `CopySource` answers the original's facts and reads the sound there. A copy is never opened by an export. No

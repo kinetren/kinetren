@@ -1,18 +1,18 @@
 ---
 id: F-EXP-009
 title: A picture check like the loudness one — black, flash and frozen frames, gaps, levels
-status: candidate
+status: done
 priority: B
 cost: M
 category: export/pipeline
 editors: [vegas-pro-2026, premiere-26, resolve-21, fcp-12, after-effects-26]
-we_have: no
+we_have: yes
 crates: [kt-model, kt-engine, kt-app]
 invariants: [7, 8, 11, 12]
 ui_rules: [16]
-round: null
-point: null
-tests: []
+round: features-slow
+point: change picture-check
+tests: [t3908, t3909, t3910, t4405, t4406]
 depends_on: [F-CLR-005]
 checked: 2026-11-20
 ---
@@ -68,28 +68,9 @@ NO QUOTES: no web access in this spec session (2026-11-20). The search would be 
 
 ## How it fits Kinotrain
 
-### What already exists
-
-- Loudness at export and in the render window (capability `export`, `src/libs/kt-engine/src/export.rs`).
-- The export's readback ring (export-readback): every composite as bytes.
-- Placeholders for missing media and `Missing` plugin slots (named notices).
-- Markers with notes (marker-notes) to put findings on the timeline.
-
-### What is missing
-
-- The edit lint, the per-frame picture statistics, the report and its navigation.
-
-### What hinders
-
-- An analysis of the picture BEFORE export would compose every frame — it must be the export's by-product or a
-  low-size offline job, never the live preview.
-
-### Which invariants it touches
-
-- **7, 11** — statistics from the composites of the one plan; the same numbers every run.
-- **8, 12** — the lint is model-only; nothing at rest.
-- UI rule 16 — a finding names what and where.
-- CAPABILITY: openspec/specs/export/
+CAPABILITY: openspec/specs/export/ (the picture beside the loudness) and ui-reach/ (Check the edit, Compliance, Mark) — the
+contract is in `spec.md`, the "why" in `design.md`. The edit check is the model's (`kt_model::lint`), the picture's
+statistics the export's (`kt_engine::picture`), the findings become `marker-kinds`' Check markers.
 
 ## Estimate
 
@@ -107,6 +88,10 @@ NO QUOTES: no web access in this spec session (2026-11-20). The search would be 
 Take it in two halves: an instant edit check (flash frames, gaps, placeholders, missing plugins, letterbox by
 conform) runnable any time, and picture statistics computed during export (black and frozen spans, out-of-range
 levels, flash rate) reported beside the loudness; each finding jumps to its moment.
+
+Built 2026-11-30 (features-slow): `kt_model::lint`, `kt_engine::picture` (per-frame stats where the frame is on the
+host, an in-order reducer), the render window's Compliance card and one findings list for edit, picture and sound;
+"Mark" makes `MarkerKind::Check` markers. Levels flag highlights above 235 only: a composite's black is legal once encoded.
 
 ## Sources
 

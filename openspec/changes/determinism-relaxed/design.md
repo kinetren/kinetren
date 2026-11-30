@@ -89,6 +89,38 @@ frames").
 Why classes and not one number: one number would be either too loose for a gain (it would hide a broken mix) or too tight
 for a compressor (a threshold crossed a sample earlier moves the gain curve by more than a last bit, yet sounds the same).
 
+### D2, revision 2 (2026-11-30): the measurement and the thresholds
+
+The measuring run is `KT_PRINT_DIFF=only` over every test that holds a stored reference: each `assert_audio_close` and
+`assert_frames_close` prints what lies between the run and the reference and judges nothing. The runs, each against the
+references stored on glibc with the frozen math:
+
+| Run | Audio cases moved | Largest | Frames moved | Other numbers |
+|---|---|---|---|---|
+| glibc, frozen math (the baseline) | 0 of 413 | — | 0 of 1794 | — |
+| glibc, `std` forwards (2.1's form; `powf_neg_half` and `exp10f` without their fallbacks, 2.2's) | 28 of 413 | CLOSE kinds: phaser max\|Δ\| 4.17e-7, RMS −148.1 dBFS; SIGNAL kinds: pitch shift 5.1e-6 LU, 6.5e-6 dB a band (max\|Δ\| 1.18e-5) | 0 | meter 1.23e-8 (t2174); transitions 0 (t1019) |
+| mingw under wine, `std` forwards | 3 of 373 (the GPU tests skip) | 7.1e-15 | 0 of 4 | transitions 1.9e-21 relative |
+| the AVX2 against the baseline path (t1981, t2171, t2173, both libms) | 0 | — | — | — |
+
+The worst cases by kind (`std` on glibc): phaser 4.17e-7 (t2171's moving knobs), 3.28e-7 (t1981); filter 8.9e-8; EQ and
+compressor 6.0e-8; slowed reverb 3.7e-9; the export (t11) 3.6e-12. The rest were the same bits.
+
+Thresholds, ×2 the largest:
+- `CLOSE`: max\|Δ\| ≤ 8.4e-7, RMS ≤ −142 dBFS (was 2⁻¹⁶ and −120);
+- `SIGNAL`: ±1.1e-5 LU, ±1.3e-5 dB a band above −60 dBFS (was ±0.1 LU and ±0.5 dB). No decision flipped in any case; a
+  flip would be a measured difference, and the class takes it at that point;
+- the meter (t2174): 2.5e-8 LU/dB;
+- the transitions' numbers (t1019): ×2 is below the type, so the floor is two f32 ulps relative (2⁻²²);
+- `FrameTol`: unchanged. The math moved no frame; the video classes were measured on the devices (`video-plan`).
+
+What this does not cover:
+- **Wine is not Windows' libm.** Wine's msvcrt math is built from the same musl lineage as the `libm` crate, so mingw under
+  wine moved almost nothing. Windows' own ucrt is measured by the windows-latest CI job; a red there is that platform's
+  measurement, and the class is set at ×2 of it (an investigation, never a tweak).
+- **aarch64** is measured when `arm-build` runs.
+- **2.3's warp** (rubato's interpolator for our sinc copy) changes the arithmetic, not the platform: its difference is
+  written beside the one re-store of 2.4, and the thresholds are not moved for it.
+
 ## D3. What becomes unnecessary, and what it costs now
 
 | Machinery | Where | Cost now | Under the new rule |
@@ -141,6 +173,11 @@ class.
 | t183, t187b, t184b, t1451, t1457, t1573, t2004, t3307, t1930, t2370, t1330 | Run-to-run and two-forms equality | Unchanged (level 2) |
 | t182, t3312, t3313, t2805, t954, t955, t198, the neutral and floor rules | Exact | Unchanged (level 1) |
 | t11_preview_equals_export_frame, t67, t479, t184, t485_title_preview_equals_export | Preview = export | Unchanged when one executor composes both. Under `cpu-second-executor` (two executors) the frames are within `FrameTol`, as that change says. |
+
+The references live in git, sized by what each test must catch (spec-engine's reading of ed471c61: 37.8 MB in the tree,
+about 4.1 MB zlib in the history, a sound kind's re-store about 0.13 MB). A reference is re-stored one kind at a time,
+except the single re-store of 2.4. Each `references/` folder keeps a `PROVENANCE` row per file (the machine and the day),
+written by the tool under a lock (found-defects 995, t3637).
 
 New:
 

@@ -14,6 +14,7 @@ pub mod fx_graph;
 pub mod fx_strip;
 pub mod genmedia;
 pub mod links;
+pub mod lint;
 pub mod loudness;
 pub mod mask;
 pub mod model;
