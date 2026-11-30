@@ -256,6 +256,8 @@ enum Op {
     Out(usize),
     /// What a Merge's matte is made of.
     By(usize, MatteFrom),
+    /// The slot's source input (second-source-input): set, changed in its box, or taken off.
+    Source(usize, Option<kt_model::sources::SourceRef>),
 }
 
 /// What a layout is made of: the wiring, the devices, the lanes, the time kinds.
@@ -391,6 +393,12 @@ fn perform(op: Op, edit: &mut ChainEdit<'_>, lanes: &[u8], sound: impl Fn(u8) ->
         Op::By(i, by) => {
             if let Some(m) = s.links[i].matte.as_mut() {
                 m.1 = by;
+            }
+        }
+        Op::Source(i, src) => {
+            what = "a source".into();
+            if let Some(l) = s.links.get_mut(i) {
+                l.source = src;
             }
         }
     }
@@ -1396,6 +1404,43 @@ pub fn chain_graph(
             3.0,
         ));
         crate::widgets::field_probe::note(&format!("fx.key.{slot}"), kr);
+    }
+
+    // THE SOURCES (second-source-input D4): a dot under the input of a node whose kind reads a source; dragged,
+    // it arms the pick on the timeline (the window turns it into its owner's); a source shows its name by the
+    // dot, and under the selected node its box: Raw, This place, a cross
+    let mut boxed: Option<(usize, kt_model::sources::SourceRef, bool)> = None;
+    for (i, r) in rects.iter().enumerate() {
+        let Some(r) = *r else { continue };
+        let Some((key, takes_sound)) = crate::source_ui::declared(&edit.fx[i]) else { continue };
+        if !r.intersects(canvas) {
+            continue;
+        }
+        let src = strip.links.get(i).and_then(|l| l.source);
+        let at = egui::pos2(r.left() + 8.0, r.bottom() + 7.0);
+        let name = crate::source_ui::input_name(key);
+        if crate::source_ui::dot(ui, at, egui::Id::new((&id, "src_dot", i)), name, src.is_some(), &format!("fx.srcdot.{i}"), hover) {
+            ch.pick_source = Some(i);
+        }
+        let Some(src) = src else { continue };
+        let Some(view) = ctx.sources else { continue };
+        let painter = ui.painter().with_clip_rect(canvas);
+        painter.text(
+            at + egui::vec2(9.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            view.name(&src, takes_sound),
+            egui::FontId::proportional(10.0),
+            ui.visuals().weak_text_color(),
+        );
+        if *edit.selected == ChainSel::Fx(i) {
+            boxed = Some((i, src, takes_sound));
+        }
+    }
+    // the selected node's box, under the graph in the window's flow (the canvas is fitted to the nodes)
+    if let (Some((i, src, takes_sound)), Some(view)) = (boxed, ctx.sources)
+        && let Some(set) = crate::source_ui::source_box(ui, &src, view, takes_sound, &format!("fx.srcbox.{i}"), hover)
+    {
+        op = Some(Op::Source(i, set));
     }
 
     ui.data_mut(|d| d.insert_temp(view_id, view));

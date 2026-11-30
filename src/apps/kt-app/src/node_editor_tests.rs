@@ -1232,3 +1232,72 @@ fn t3245_addresses_follow_a_node_and_cancel_gives_them_back() {
     assert_eq!(path(&h), None, "the follower follows the Vignette that took the Glow's number");
 }
 
+
+// ---- second-source-input 3.1: the source dot, the pick, the box ------------------------------------------
+
+/// Test t4398 (second-source-input D4): Datamosh's node has a "Vectors" dot under its input; dragged onto an event
+/// on another track it sets the slot's source to that event in one undo step; the selected node's box names it,
+/// its "Raw" switch reads it without its effects, "This place" turns it into the row it stands on, and Ctrl+Z
+/// gives back the switch.
+/// - **PATH** double click an event with Datamosh → the graph shows the node with a small dot under its input,
+///   "Vectors: drag onto…" on hover → drag from the dot onto the event on video track 2 → the event is outlined
+///   and the status line names it → release → the dot fills and the node reads the event's name → click the node
+///   → a box "Source: … #2" with "Raw", "This place" and a cross → click "Raw" → it is lit → Ctrl+Z → it is off
+///   again → click "This place" → the box names video track 2
+#[test]
+fn t4398_vectors_are_picked_on_the_timeline_and_switched_in_the_box() {
+    use kt_model::sources::{Place, SourceAs, SourceOf, SourceRef};
+    crate::plugins::install();
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut a = clip(1, ClipKind::Video, vec![FxInstance::plugin("datamosh").unwrap()]);
+        a.link_group = None;
+        a.fx_bypass = vec![false];
+        let mut b = clip(2, ClipKind::Video, vec![]);
+        b.link_group = None;
+        b.lane = 1;
+        p.clips.push(a);
+        p.clips.push(b);
+        p.ensure_tracks(LaneKind::Video, 2);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    let i = (0..8).find(|i| crate::widgets::field_probe::rect_of(&format!("fx.srcdot.{i}")).is_some()).expect("Datamosh's node has no source dot");
+    let source = |h: &Harness<'_, KtApp>| event(h).fx_in.first().and_then(|x| x.source);
+    assert_eq!(source(&h), None);
+    let target = {
+        let g = h.state().tl_geom.clone().expect("the timeline");
+        let x = g.tick_to_x(90_000).max(g.rect.left() + 20.0);
+        egui::pos2(x, g.lane_top(ClipKind::Video, 1) + g.lane_h_of(ClipKind::Video, 1) * 0.5)
+    };
+    let depth = h.state().model.undo_depth();
+    drag(&mut h, at(&format!("fx.srcdot.{i}")), target);
+    assert_eq!(source(&h), Some(SourceRef::new(SourceOf::Event(ClipId(2)))), "the pick did not set the vectors' source");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the pick is one undo step");
+    // the box under the selected node
+    click_at(&mut h, at(&format!("fx.node.{i}")));
+    for _ in 0..2 {
+        h.step();
+    }
+    click_at(&mut h, at(&format!("fx.srcbox.{i}.raw")));
+    for _ in 0..3 {
+        h.step();
+    }
+    assert_eq!(source(&h).map(|s| s.as_), Some(SourceAs::Raw), "Raw did not reach the slot");
+    h.state_mut().undo();
+    h.step();
+    h.step();
+    assert_eq!(source(&h).map(|s| s.as_), Some(SourceAs::Made), "Ctrl+Z did not give back the switch");
+    click_at(&mut h, at(&format!("fx.srcbox.{i}.place")));
+    for _ in 0..3 {
+        h.step();
+    }
+    assert_eq!(source(&h).map(|s| s.of), Some(SourceOf::Place(Place::Below(1))), "This place did not turn the event into its row");
+}

@@ -178,6 +178,9 @@ impl KtApp {
         let mut sound_edit: Option<(TrackId, Vec<kt_model::FxInstance>, Vec<bool>, bool)> = None;
         // a video track's sound track and its chain (the pair's second lane)
         let sound_track = track.sound.and_then(|sid| self.model.project().track(sid).cloned());
+        // a source dot dragged out of the graph: the pick of this track's (or its sound track's) slot
+        let mut src_pick: Option<crate::source_ui::SourcePick> = None;
+        let src_doc = self.model.doc_arc();
         let title = crate::tf!(k::track::TITLE, track.label(lane));
         let win = crate::window_shell::Shell::new(
             egui::Id::new(("track_window", w.id.0)),
@@ -402,9 +405,19 @@ impl KtApp {
                             // and “zero” here means “not a clip”
                             chain: kt_model::ClipId(0),
                             picked: &mut picked,
+                            sources: Some(&crate::source_ui::ReelSources { project: &src_doc, row: None }),
                         },
                         None,
                     );
+                    // the pair's virtual index: this track's slots, then its sound track's
+                    if let Some(i) = ch.pick_source {
+                        let (owner, slot) = match &sound_track {
+                            Some(st) if pair.is_some() && i >= n_v => (st.id, i - n_v),
+                            _ => (w.id, i),
+                        };
+                        let sound = pair.is_some_and(|_| lanes.get(i).copied().unwrap_or(0) == 1) || audio;
+                        src_pick = Some(crate::source_ui::SourcePick { owner: crate::source_ui::PickOwner::Track(owner), slot, sound });
+                    }
                     changed_fx |= ch.any();
                     fx_off = !chain_on;
                     // THE SELECTED SLOT'S FORM, as in the event's window (found-defects 1004): the node shows
@@ -765,6 +778,9 @@ impl KtApp {
                     );
                 }
             }
+        }
+        if src_pick.is_some() {
+            self.source_pick = src_pick;
         }
         if let Some((kid, kfx, kby)) = key_edit.clone() {
             // the speech compressor — the SAME window session and the SAME history step

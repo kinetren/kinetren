@@ -575,12 +575,41 @@ fn t3713_a_kind_switch_keeps_the_sound_pair_in_step() {
     assert_eq!(now.len(), 1, "the card's kind change takes the beep too: {now:?}");
 }
 
-/// Test t4399 (second-source-input, the reactive generators): what a waveform hears is its event's source,
-/// picked in its window: a new waveform hears audio track 1; picking audio track 2 makes it hear that track (by
-/// id: it follows the track when rows move), and "no" makes it hear nothing; Cancel gives back what it heard.
-/// - **PATH** Edit → Create a generator… → Kind → Waveform → its window shows "Hears track: Audio 1" → open the
-///   window again (double click the event) → click the row → pick the second audio track → the row shows that track → click it → pick "no" → the row shows "no"
-///   → Cancel → the row shows "Audio 1" again
+/// Drag from `from` to `to` as a person does: press, a first move past egui's threshold, the move, a release.
+fn drag_to(h: &mut Harness<'_, KtApp>, from: egui::Pos2, to: egui::Pos2) {
+    let button = |h: &mut Harness<'_, KtApp>, pos: egui::Pos2, pressed: bool| {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    };
+    h.hover_at(from);
+    h.step();
+    button(h, from, true);
+    h.step();
+    h.hover_at(from + egui::vec2(8.0, 4.0));
+    h.step();
+    h.hover_at(to);
+    h.step();
+    h.step();
+    button(h, to, false);
+    for _ in 0..3 {
+        h.step();
+    }
+}
+
+/// The middle of a track's header (left of the lanes) on the timeline.
+fn header_of(h: &Harness<'_, KtApp>, kind: LaneKind, lane: u32) -> egui::Pos2 {
+    let g = h.state().tl_geom.clone().expect("the timeline is laid out");
+    let row = g.rows.iter().position(|r| *r == (kind, lane)).expect("the row");
+    egui::pos2(g.rect.left() - 12.0, g.row_top(row) + g.row_h(row) * 0.5)
+}
+
+/// Test t4399 (second-source-input, the reactive generators): what a waveform hears is its event's source. A new
+/// waveform hears audio track 1; dragging its "Hears" dot onto the second audio track's header makes it hear
+/// that track (one undo step, the status line naming the track while the pointer is over it); a release on an
+/// empty place changes nothing; the box's cross takes the source off; Ctrl+Z gives it back.
+/// - **PATH** Edit → Create a generator… → Kind → Waveform → its window shows "Hears" with a box "Source: Audio 1"
+///   → drag from the dot beside "Hears" onto the header of audio track 2 → the header is outlined and the status
+///   line reads "Source: Audio 2" → release → the box reads "Source: Audio 2" → drag the dot onto the empty
+///   ruler and release → nothing changes → click the box's cross → "none" → Ctrl+Z → the box is back
 #[test]
 fn t4399_a_reactive_generator_picks_what_it_hears() {
     use kt_model::sources::{Place, SourceOf, SourceRef};
@@ -593,29 +622,56 @@ fn t4399_a_reactive_generator_picks_what_it_hears() {
     let id = new_clips(&h, before)[0].id;
     let heard = |h: &Harness<'_, KtApp>| h.state().model.clip(id).and_then(|c| c.gen_source);
     assert_eq!(heard(&h), Some(SourceRef::new(SourceOf::Place(Place::Number(0)))), "a new waveform hears audio track 1");
-    // the window's session from here (the kind change before was a step of its own)
-    h.state_mut().fx_editors.clear();
+    let second = h.state().model.project().track_at(LaneKind::Audio, 1).unwrap();
+    let (second_id, second_name) = (second.id, second.label(1));
+    let dot = crate::widgets::field_probe::rect_of("genw.hears.dot").expect("the Hears dot").center();
+    let target = header_of(&h, LaneKind::Audio, 1);
+    // over the header, before the release: the status line names it
+    {
+        let button = |h: &mut Harness<'_, KtApp>, pos: egui::Pos2, pressed: bool| {
+            h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        };
+        h.hover_at(dot);
+        h.step();
+        button(&mut h, dot, true);
+        h.step();
+        h.hover_at(dot + egui::vec2(8.0, 4.0));
+        h.step();
+        h.hover_at(target);
+        h.step();
+        h.step();
+        assert!(h.state().source_pick.is_some(), "the drag did not arm the pick");
+        let shown = h.state().status_line_shown.0.clone();
+        assert!(shown.contains(&second_name), "the status line does not name the track under the pointer: {shown:?}");
+        button(&mut h, target, false);
+        for _ in 0..3 {
+            h.step();
+        }
+    }
+    assert_eq!(heard(&h), Some(SourceRef::new(SourceOf::Track(second_id))), "the release did not set the source");
+    assert!(h.state().source_pick.is_none(), "the pick stayed armed");
+    // a release where nothing is: no change
+    let ruler = {
+        let g = h.state().tl_geom.clone().unwrap();
+        egui::pos2(g.rect.center().x, g.rect.top() + 4.0)
+    };
+    let dot = crate::widgets::field_probe::rect_of("genw.hears.dot").unwrap().center();
+    drag_to(&mut h, dot, ruler);
+    assert_eq!(heard(&h), Some(SourceRef::new(SourceOf::Track(second_id))), "a release on nothing changed the source");
+    // the box's cross, then Ctrl+Z
+    let cross = crate::widgets::field_probe::rect_of("genw.hears.clear").expect("the box's cross").center();
+    h.hover_at(cross);
     h.step();
-    h.state_mut().open_fx_editor_head(id);
+    h.event(egui::Event::PointerButton { pos: cross, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.event(egui::Event::PointerButton { pos: cross, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
     for _ in 0..3 {
         h.step();
     }
-    let second = h.state().model.project().track_at(LaneKind::Audio, 1).unwrap();
-    let (second_id, second_name) = (second.id, second.label(1));
-    press_probe(&mut h, "genw.hears");
-    h.get_by_label(&second_name).click();
+    assert_eq!(heard(&h), None, "the cross did not take the source off");
+    h.state_mut().undo();
     h.step();
-    h.step();
-    assert_eq!(heard(&h), Some(SourceRef::new(SourceOf::Track(second_id))), "the pick did not reach the event");
-    press_probe(&mut h, "genw.hears");
-    h.get_by_label(tr(k::msg::DUCK_KEY_NONE)).click();
-    h.step();
-    h.step();
-    assert_eq!(heard(&h), None, "\"no\" did not clear what it hears");
-    h.get_by_label_contains(tr(k::fx::CANCEL)).click();
-    h.step();
-    h.step();
-    assert_eq!(heard(&h), Some(SourceRef::new(SourceOf::Place(Place::Number(0)))), "Cancel did not give back what it heard");
+    assert_eq!(heard(&h), Some(SourceRef::new(SourceOf::Track(second_id))), "Ctrl+Z did not give the source back");
 }
 
 /// Test 3718 (gen-audio-reactive, `v26.10` G5): Waveform, Spectrum and Level rings are reached from
@@ -623,7 +679,7 @@ fn t4399_a_reactive_generator_picks_what_it_hears() {
 /// is one picture event whose window shows the track it hears; every row, flag, choice and colour is
 /// captioned in every language.
 /// - **PATH** Edit → Create a generator… → its window → Kind → Reacts to sound → Waveform / Spectrum /
-///   Level rings → a picture event at the cursor, its window with "Hears track 1" first
+///   Level rings → a picture event at the cursor, its window with "Hears" and its source box first
 #[test]
 fn t3718_the_reactive_kinds_are_created_and_captioned() {
     crate::plugins::install();
@@ -640,7 +696,8 @@ fn t3718_the_reactive_kinds_are_created_and_captioned() {
         assert_eq!(made.len(), 1, "{tag}: one picture event: {made:?}");
         assert_eq!((made[0].kind, made[0].r#gen.as_ref().map(|g| g.tag())), (ClipKind::Video, Some(tag)), "{tag}");
         let painted = crate::reach_tests::painted_texts(&h);
-        assert!(painted.iter().any(|t| t.src == tr(k::genp::TRACK)), "{tag}: the window does not show the track it hears");
+        // what it hears is the event's source (second-source-input): its "Hears" row stands first
+        assert!(painted.iter().any(|t| t.src == tr(k::fxsrc::HEARS)), "{tag}: the window does not show what it hears");
         h.state_mut().fx_editors.clear();
         h.step();
     }

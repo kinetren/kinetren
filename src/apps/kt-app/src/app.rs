@@ -635,6 +635,9 @@ pub struct KtApp {
     pub last_autosave: std::time::Instant,
     /// Hint of the hovered toolbar button — duplicated in the status bar (port).
     pub hover_hint: Option<String>,
+    /// A source dot dragged out of a graph or a generator's form: released over an event or a track
+    /// header, it sets that source (second-source-input D4).
+    pub source_pick: Option<crate::source_ui::SourcePick>,
     /// Refusal of an action outside the timeline (R.62): shown as an ERROR in the
     /// status line, like the gesture’s stop (`blocked`), with the same TTL as the status.
     pub error_status: Option<(String, std::time::Instant)>,
@@ -1223,6 +1226,7 @@ impl KtApp {
             render_setup: Default::default(),
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
+            source_pick: None,
             error_status: None,
             blocked: None,
             blocked_material: None,
@@ -1613,6 +1617,7 @@ impl KtApp {
             render_setup: Default::default(),
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
+            source_pick: None,
             error_status: None,
             blocked: None,
             blocked_material: None,
@@ -2667,6 +2672,8 @@ impl KtApp {
             }
             _ => {}
         }
+        // a source dot's pick over the timeline (second-source-input D4)
+        self.source_pick_frame(&ctx);
         // hint — last, over the status bar (item 1 round 9)
         self.draw_status_hint(&ctx);
 

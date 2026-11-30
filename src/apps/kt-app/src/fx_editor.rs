@@ -268,6 +268,8 @@ impl KtApp {
         // the right-click target in the chain strip (item 363): the strip is a widget,
         // it knows nothing about KtApp, and it hands the target outward
         let mut panel_pick: Option<crate::ctx_menu::PanelTarget> = None;
+        // a source dot dragged out of a graph: the pick of its event's slot (second-source-input D4)
+        let mut src_pick: Option<crate::source_ui::SourcePick> = None;
         // the window lives as long as at least one of its chains is alive
         ed.members.retain(|id| self.model.clip(*id).is_some());
         // Publication (R.59, stage 3): the document is cloned ONCE per
@@ -388,16 +390,6 @@ impl KtApp {
         // drawing: inside the ui closure `&mut self` is already busy, and the places counter
         // walks the tree linearly, so there is no point computing it per frame
         let uses_of = self.media_uses();
-        // the audio tracks a reactive generator may hear (second-source-input), by their labels
-        let hear_tracks: Vec<(kt_model::TrackId, String)> = {
-            let p = self.model.project();
-            p.tracks
-                .iter()
-                .filter(|t| t.kind == kt_model::LaneKind::Audio)
-                .enumerate()
-                .map(|(lane, t)| (t.id, t.label(lane as u32)))
-                .collect()
-        };
         let frame_size = {
             let st = &self.model.project().settings;
             (st.width, st.height)
@@ -531,9 +523,32 @@ impl KtApp {
                         &mut fx_clip,
                         v.source_in,
                         &mut hover_out,
-                        &mut crate::widgets::ChainCtx { chain: vid, picked: &mut panel_pick },
+                        &mut crate::widgets::ChainCtx {
+                            chain: vid,
+                            picked: &mut panel_pick,
+                            sources: Some(&crate::source_ui::ReelSources {
+                                project: &pub_doc,
+                                row: Some((kt_model::lane_key_of(v.kind), v.lane)),
+                            }),
+                        },
                         Some(&mut pv),
                     );
+                    // the pair's virtual index: the video's spliced part (the lead no slot), then the audio's
+                    if let Some(i) = ch.pick_source {
+                        let sound = lanes.get(i).copied().unwrap_or(0) == 1;
+                        let (owner, slot) = if i < n_v {
+                            (vid, match v_lp {
+                                Some(lp) if i > lp => Some(i - 1),
+                                Some(lp) if i == lp => None,
+                                _ => Some(i),
+                            })
+                        } else {
+                            (aid, Some(i - n_v))
+                        };
+                        if let Some(slot) = slot {
+                            src_pick = Some(crate::source_ui::SourcePick { owner: crate::source_ui::PickOwner::Clip(owner), slot, sound });
+                        }
+                    }
                     ed.picker_query = query;
                     if let Some(t) = ch.open {
                         open_ctx = Some(t);
@@ -785,12 +800,31 @@ impl KtApp {
                                 &mut crate::widgets::ChainCtx {
                                     chain: *id,
                                     picked: &mut panel_pick,
+                                    sources: Some(&crate::source_ui::ReelSources {
+                                        project: &pub_doc,
+                                        row: Some((kt_model::lane_key_of(clip.kind), clip.lane)),
+                                    }),
                                 },
                                 // an audio chain has no pictures: an audio thumbnail cannot be drawn
                                 // (the owner’s decision)
                                 if clip.kind == ClipKind::Audio { None } else { Some(&mut pv) },
                             );
                                 w_s = kt_model::fx_strip::wiring_of(&links_s, &vec![0; links_s.len()], 0);
+                                // the strip's slot in the model's numbers: the spliced lead is no slot
+                                if let Some(i) = ch.pick_source {
+                                    let slot = match lead_pos0 {
+                                        Some(lp) if i == lp => None,
+                                        Some(lp) if i > lp => Some(i - 1),
+                                        _ => Some(i),
+                                    };
+                                    if let (Some(slot), Some((_, sound))) = (slot, fx_s.get(i).and_then(crate::source_ui::declared)) {
+                                        src_pick = Some(crate::source_ui::SourcePick {
+                                            owner: crate::source_ui::PickOwner::Clip(*id),
+                                            slot,
+                                            sound,
+                                        });
+                                    }
+                                }
                                 ch
                             };
                             if let Some(why) = ch.refused.clone() {
@@ -929,7 +963,10 @@ impl KtApp {
                                     playhead,
                                     tl_view,
                                     axis_linked,
-                                    hears: &hear_tracks,
+                                    sources: &crate::source_ui::ReelSources {
+                                        project: &pub_doc,
+                                        row: Some((kt_model::lane_key_of(clip.kind), clip.lane)),
+                                    },
                                 };
                                 let view = ed.gen_views.entry(*id).or_default();
                                 let warn = ed.gen_warn.entry(*id).or_default();
@@ -946,6 +983,13 @@ impl KtApp {
                                 );
                                 if let Some(t) = gen_edit.seek {
                                     seek = Some(t);
+                                }
+                                if gen_edit.pick {
+                                    src_pick = Some(crate::source_ui::SourcePick {
+                                        owner: crate::source_ui::PickOwner::Gen(*id),
+                                        slot: kt_model::sources::GEN_SLOT,
+                                        sound: true,
+                                    });
                                 }
                                 // requests about the AXIS are collected from ALL
                                 // graphs of the window and applied once (R.40 item 15)
@@ -1351,6 +1395,9 @@ impl KtApp {
         }
         if let Some(t) = panel_pick {
             self.set_panel_target(t); // targets cancel each other out (item 363)
+        }
+        if src_pick.is_some() {
+            self.source_pick = src_pick;
         }
         for c in inst_ops {
             self.apply_coalesced(c, ed.gesture);

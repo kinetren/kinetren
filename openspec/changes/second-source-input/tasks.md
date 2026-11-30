@@ -10,6 +10,6 @@
 - [ ] 2.1 sources as reads (picture: event, track, instance, place; sound: into the key mix); "none" past the source; t4397 (`src/libs/kt-engine/tests/stream_stage.rs`) — the stream's picture (event, track, place) done; the compressor's key from a track, a place or an event and the generators' Hears done (D9, D10); an instance's sound and "raw" sound next
 
 ## 3. Interface and close
-- [ ] 3.1 the source dot, the pick gesture, the source box, hints; t4398 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH); live step
+- [ ] 3.1 the source dot, the pick gesture, the source box, hints; t4398 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH); live step — dot, pick (event, track header), box (Raw, This place, cross), the generator's Hears done (D11), t4398 and t4399's generator part; the live step, a bin card / band target and the box's double click next
 - [ ] 3.2 Datamosh, the compressor, the reactive generators, the device half moved onto sources; t4399 (`src/apps/kt-app/src/reach_tests.rs`)
 - [ ] 3.3 What's new (a breaking change, the import door named); F-CMP-006 verdict; registry G1

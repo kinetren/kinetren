@@ -2248,6 +2248,8 @@ pub struct ChainChanged {
     /// The Viewer asked: `Some(Some(i))` — show the picture after strip slot `i`; `Some(None)` —
     /// back to the whole picture (fx-graph D11).
     pub viewer: Option<Option<usize>>,
+    /// A source dot of this strip slot was dragged out: the owner arms its pick (second-source-input D4).
+    pub pick_source: Option<usize>,
 }
 
 impl ChainChanged {
@@ -2307,6 +2309,8 @@ pub fn elided_name(ui: &egui::Ui, name: &str, color: egui::Color32, off: bool) -
 pub struct ChainCtx<'a> {
     pub chain: kt_model::ClipId,
     pub picked: &'a mut Option<crate::ctx_menu::PanelTarget>,
+    /// The reel the chain's sources are named in (second-source-input); `None` — a chain with no source boxes.
+    pub sources: Option<&'a crate::source_ui::ReelSources<'a>>,
 }
 
 /// The media picker of the project with search — the same gesture as the effect picker.

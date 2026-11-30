@@ -11,6 +11,7 @@
 mod alone;
 mod analysis;
 mod app;
+mod source_ui;
 mod audio_out;
 mod listen;
 mod automation;

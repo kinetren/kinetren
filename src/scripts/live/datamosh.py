@@ -17,7 +17,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from kt_live import Live, pattern_media, poll_step, project_with_clips, require_tools  # noqa: E402
+from kt_live import Live, pattern_media, poll_step, project_with_clips, require_tools, geometry  # noqa: E402
 
 SEC = 90000
 
@@ -106,6 +106,22 @@ def main(out):
         # "this effect has no curves … reset by keys on the curves, on the beat")
         for row in ("lbl.mosh", "lbl.reset", "lbl.qp"):
             app.expect(app.has_probe(row), f"the FX window shows the row {row[4:]} (a curve-taking number)")
+        # the vectors' SOURCE (second-source-input D4): the dot under the node, dragged onto the first clip,
+        # sets it; the selected node's box names it and switches Raw; two Ctrl+Z give back the own vectors, so
+        # the frame judged below is the plain mosh's
+        dot = next((f for f in app.geom().get("fields", []) if f["param"].startswith("fx.srcdot.")), None)
+        app.expect(dot is not None, "the Datamosh node has a source dot")
+        if dot:
+            win = geometry()
+            n = dot["param"].rsplit(".", 1)[1]
+            app.drag(win["x"] + int(dot["x"] + dot["w"] / 2), win["y"] + int(dot["y"] + dot["h"] / 2), app.x_at(int(1.0 * SEC)), y)
+            app.expect(app.has_probe(f"fx.srcbox.{n}"), "the box names the picked source")
+            app.step("source", "the vectors read the first clip: the dot is filled, the box under the graph names it")
+            if app.click_probe(f"fx.srcbox.{n}.raw", "the box's Raw switch is clickable"):
+                app.step("raw", "Raw lit: the vectors read the clip without its effects")
+            app.key("ctrl+z")
+            app.key("ctrl+z")
+            app.expect(app.until(lambda: not app.has_probe(f"fx.srcbox.{n}", tries=1)), "Ctrl+Z took the source back off")
         app.key("Escape")
         # the double click moved the playhead into the clip: back to the judged frame
         app.click(app.x_at(int(2.5 * SEC)), app.ruler_y())

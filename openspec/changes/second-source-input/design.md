@@ -136,3 +136,23 @@ versions before this change: `own` → no source; `track_above` → `Place::Abov
   feed is the file's series either way); an instance's sound (key and feed).
 - **Old files**: the door's `kt_generator_track` (track n → `Place::Number(n − 1)`), and the OTIO tolerant read
   the same. t1048's three reactive rows re-pinned: their text lost `track`, the shaders read the same values.
+
+## D11. The interface of 3.1 (2026-11-30)
+
+- **One body, `source_ui.rs`**: the dot (`dot`), the box (`source_box`: "Source: name", Raw, This place, a cross),
+  the names and the thing↔place turn (`ReelSources`), the pick (`SourcePick`, `KtApp::source_pick_frame`,
+  `set_source`). The graph draws a dot under every node whose kind declares a source and the selected node's box
+  under the canvas (the canvas is fitted to the nodes: a box inside it was clipped away); the generator's form
+  draws its "Hears" row with the same dot and box. A window turns a dragged dot into its owner's pick (an event's
+  slot — the spliced lead is no slot — a track's or its sound track's slot, a generator).
+- **The pick**: after the windows, every frame while armed: the event under the pointer (the selection frame's hit)
+  or the track header's row is outlined and named in the status line; the release sets the source as one undo
+  step (`SetFxIn`, `SetTrackFxIn`, `SetClipGenSource`); a release on nothing or Esc drops it. A refusal is the
+  command's, named (rule 16).
+- **This place**: an event or a track becomes the place where it stands — above/below the owner event's row
+  when of its kind, else by number; a place becomes the track standing there. Raw is stored now; the engine reads
+  it for the stream's picture (D8) and as "made" for a sound (D10).
+- **Kept**: the ducking section's key choice (R.65, the owner's form) writes the same slot source; the
+  generator form's interim combo of 2.1 is gone. `genp.track` left the catalogs.
+- **Not yet** (3.2): a bin card or an expanded band as a pick target, a double click on the box selecting the
+  source, a track's device sound half.
