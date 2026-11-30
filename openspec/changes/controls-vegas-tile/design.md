@@ -15,7 +15,8 @@ ours (one branch on `Own`, not on the text). The trademark line names VEGAS as i
 Wheel: plain Zoom, Ctrl Tracks, Shift Time, Alt Zoom (D5 of control-layouts: Alt zooms in every style). Keys over
 `OWN`, as built: J/K/L shuttle (the loop moves from L to Q, as in VEGAS), S split, M marker, I/O the region,
 Ctrl+←/→ the stops, Home/End and Ctrl+Home/End the project's ends, ←/→ and Alt+←/→ a frame, ↑/↓ zoom, ` the
-whole project, Ctrl+G a timecode, Ctrl+Shift+S save as, Ctrl+N/O, Ctrl+M render. What VEGAS has and we have no
+whole project, Ctrl+G a timecode, Ctrl+Shift+S save as, Ctrl+N/O, Ctrl+M render. `C` (cut out the region interior) is ours only: the spec's scenario "No region, other layouts"
+(t3103) gives the command no key in every borrowed layout, so the VEGAS tile leaves it keyless. What VEGAS has and we have no
 command for (R region from selection, the trimmer, Adjustment events, Ctrl+drag of an edge changing the speed: here Ctrl
 only turns the magnet off) is in `missing.vegas`, said on the tile. Render As on Ctrl+M is from F-UI-007's source,
 not checked in a running VEGAS (found-defects 92).
