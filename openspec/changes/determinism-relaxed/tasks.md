@@ -12,7 +12,7 @@
 - [x] 1.1 (built: `kt_engine::testkit` — `AudioTol`, `assert_audio_close`, `third_octaves`, `audio_class` by tag; the classes' own test; t4180's reference half waits for 1.3) `AudioTol` and `assert_audio_close` in kt-engine's testkit; the class table by kind; t4180
 - [ ] 1.2 measure the differences (glibc, mingw under wine, the AVX2 and baseline paths) and set the thresholds at ×2; the numbers into this design (revision 2)
 - [x] 1.3 (built: `kt_time::testing::{reference, store, provenance}` — `<crate>/references/<name>.bin` and a `PROVENANCE` row per name (machine, day), `KT_STORE_REFERENCES=1|name,…` is the tool; t11/t859/t485/t662/t973c/t1019/t1048/t544/t1269 and t946 (its range hash, the last `hash_holds` user) converted; t328 was already gone; t1105 and t1155 hold no hash, only level-2 equalities, and stay) stored references replace the hashes: t11, t859, t485, t662, t973c, t1019, t1048, t1105, t1155, t328, t544, t1269; the regeneration tool and t4182; `hash_holds` and the per-platform table removed
-- [ ] 1.4 t1981, t2171, t2173 rewritten to "each path repeatable, the paths within the class"
+- [x] 1.4 (built: t1981 against `t1981_<kind>` and `t1981_vhs_switches`, half a second each; t2173 against `t2173_plain`/`t2173_with_effects`; t2171 the general and baseline paths within the class of the specialized one, a kind's reference being t973c's; the provenance race found on the way, found-defects 995, t3637) t1981, t2171, t2173 rewritten to "each path repeatable, the paths within the class"
 
 ## 2. What goes
 
