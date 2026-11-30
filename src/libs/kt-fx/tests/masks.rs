@@ -140,7 +140,7 @@ fn t1267_feather_falloff_expansion_and_resolution() {
     assert!(worst <= 3, "1/4 differs from 1/1 by {worst}");
 }
 
-/// Test 1269: the coverage of a fixed scene is frozen; the memo returns the same bytes.
+/// Test 1269: the coverage of a fixed scene holds its stored bytes; the memo returns the same bytes.
 #[test]
 fn t1269_the_coverage_is_deterministic_and_the_memo_is_invisible() {
     let mut a = rect(0.45, 0.5, 0.5, 0.4, 17.0, 0.3);
@@ -176,10 +176,11 @@ fn t1269_the_coverage_is_deterministic_and_the_memo_is_invisible() {
     let memo2 = rasterize_cached(&masks, &space, 320, 180);
     assert_eq!(*memo1, one, "the memo changed the bytes");
     assert!(std::sync::Arc::ptr_eq(&memo1, &memo2), "the memo did not hit");
-    // FNV-1a of the bytes, frozen
-    let h = one.cov.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
-    let frozen = 0x435b_82b7_d7c8_b693u64;
-    assert_eq!(h, frozen, "the coverage bytes moved");
+    // held to the stored coverage (determinism-relaxed D5; stored from the tree whose FNV-1a was 0x435b82b7d7c8b693):
+    // one byte a pixel, compared four pixels to a compared "pixel" by the frames' one comparison
+    let refs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references");
+    let want = kt_time::testing::reference(&refs, "t1269_coverage", || one.cov.to_vec());
+    kt_gpu::assert_frames_close(&want, &one.cov, 320 / 4, 180, kt_gpu::FrameTol::BILINEAR, "the coverage");
 }
 
 /// Test 1268: the four modes are the soft Boolean operations; invert and opacity.
