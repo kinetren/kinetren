@@ -56,7 +56,7 @@ pub mod testing {
     }
 
     /// The tool's write (determinism-relaxed D5): `<dir>/<name>.bin` and its row in `<dir>/PROVENANCE` — the name, the
-    /// machine (processor, system, architecture) and the day it was stored. The measured differences that made a change
+    /// machine (processor, system, architecture), the day it was stored and, from `KT_STORE_WHY`, why it was stored again. The measured differences that made a change
     /// re-store it are written in that change's design, which the row's day finds.
     pub fn store(dir: &std::path::Path, name: &str, bytes: &[u8]) {
         std::fs::create_dir_all(dir).expect("the references folder");
@@ -69,7 +69,9 @@ pub mod testing {
         let old = std::fs::read_to_string(&list).unwrap_or_default();
         let mut rows: Vec<String> =
             old.lines().filter(|l| l.split('\t').next() != Some(name)).map(str::to_string).collect();
-        rows.push(format!("{name}\t{}\t{}", machine(), today()));
+        // why it was stored again, and what moved (`KT_STORE_WHY`): the change and where its measured difference is written
+        let why = std::env::var("KT_STORE_WHY").unwrap_or_default();
+        rows.push(format!("{name}\t{}\t{}{}", machine(), today(), if why.is_empty() { String::new() } else { format!("\t{why}") }));
         rows.sort();
         std::fs::write(&list, rows.join("\n") + "\n").expect("the provenance written");
     }

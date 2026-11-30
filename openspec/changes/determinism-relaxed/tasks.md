@@ -19,7 +19,7 @@
 - [x] 2.1 (built: the forwards, libm a dev-dependency for t4181 only; the workspace run found three more digest tests the math moves — t2315, t2680, t2317 (moved to kt-engine) — now stored references (from the frozen math) through their classes; Pitch's vocoder moved SIGNAL's band to 1.8e-3 dB and on rustfft's SSE path (qemu, no AVX) to 5.5e-3 dB, t2171's 2 s phaser CLOSE to 1.05e-6) `kt_plugin_api::math` becomes forwards to `std` (with `mul_add`); t4181; t1065, t1066 and its scanner deleted
 - [x] 2.2 `powf_neg_half`, `exp10f`: the fallback branches and t1982, t2682 deleted (the cheaper forms stay, held by their kinds' references)
 - [x] 2.3 (revised, design D3 revision 2: the copy stays as `WarpSinc` for its shared table — rubato's own rebuilds it at every warp construction; its bit rule, the portable `fmaf` and t1067 deleted; the portable product measured against the references with `KT_SIMD=0`) `kt-fx/src/audio/sinc.rs` and t1067 deleted; rubato's interpolator in the warp; the warp's reference holds within `CLOSE`
-- [ ] 2.4 the references re-stored ONCE after 2.1–2.3, with the measured differences written beside them
+- [x] 2.4 (30 references moved and were re-stored once from the std math, each PROVENANCE row naming why (`KT_STORE_WHY`); the rest stayed the same bytes) the references re-stored ONCE after 2.1–2.3, with the measured differences written beside them
 
 ## 3. Rules and salts
 
