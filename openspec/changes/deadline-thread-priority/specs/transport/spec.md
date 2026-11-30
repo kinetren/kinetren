@@ -29,6 +29,11 @@ where a handle is wanted, so it raises nothing (design D3).
 - **THEN** `GetThreadPriority` of that thread reads `THREAD_PRIORITY_TIME_CRITICAL`, where before this change it read normal
 - **TEST** t4177 (`src/apps/kt-app/src/audio_out.rs`)
 
+#### Scenario: The preview bench's clock asks what the device's thread asks
+- **WHEN** `kt-cli preview` (the preview bench) plays a range with the host's priorities installed
+- **THEN** its output clock, the stand-in for the callback's thread, asks `Want::Device` once for itself at its start, so a run under `KT_THREAD_PRIORITY=all` and one under `nice` differ in the device as they do in the editor (spec-engine's reading of the owner check, found-defects 996)
+- **TEST** t3638 (`src/libs/kt-engine/tests/bench_priority.rs`)
+
 ### Requirement: The performance panel says the priority playback got
 The performance panel SHALL show one line, "Audio priority". It SHALL name what the device thread and the render thread got,
 or why each was refused (no rtkit, refused by the bus, switched off).

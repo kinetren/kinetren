@@ -3,7 +3,7 @@
 //!
 //! Every kind's numbers — its packed numbers (`TransMix::of`) and the volumetric panels (`trans_ext`) at five phases, at
 //! the defaults and with every number row at 70 % of its range — are held to their stored values
-//! (`references/t1019_<tag>.bin`) within a relative 1e-5, far under a pixel (determinism-relaxed D5: a platform's `sin`
+//! (`references/t1019_<tag>.bin`) within two f32 ulps relative (`REL_TOL`), far under a pixel (determinism-relaxed D5: a platform's `sin`
 //! or `atan2` may move a last bit). The pixels are t224's (the stored frames per mode) and t459's (the closed form on
 //! ramps).
 
@@ -33,6 +33,10 @@ fn numbers(kind: &TransitionKind) -> Vec<f32> {
     out
 }
 
+/// A number's relative distance from its reference: two f32 ulps. Measured (determinism-relaxed 1.2): `std` against the frozen
+/// math moved nothing on glibc and 1.9e-21 under wine, so twice that is below the type: the floor is the type's two ulps.
+const REL_TOL: f32 = 2.0 * f32::EPSILON;
+
 fn refs() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references")
 }
@@ -49,9 +53,13 @@ fn t1019_a_moved_transition_kind_keeps_its_pixels() {
             problems.push(format!("{}: {} numbers, the reference {}", k.tag(), got.len(), want.len()));
             continue;
         }
+        if std::env::var_os("KT_PRINT_DIFF").is_some() {
+            let worst = got.iter().zip(&want).map(|(g, w)| (g - w).abs() / w.abs().max(1.0)).fold(0f32, f32::max);
+            eprintln!("KT_DIFF numbers {name} relative {worst:e}");
+        }
         for (i, (g, w)) in got.iter().zip(&want).enumerate() {
             let d = (g - w).abs();
-            if d.is_nan() || d > 1e-5 * w.abs().max(1.0) {
+            if d.is_nan() || d > REL_TOL * w.abs().max(1.0) {
                 problems.push(format!("{} number {i}: {g} against {w}", k.tag()));
                 break;
             }
