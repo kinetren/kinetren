@@ -140,8 +140,10 @@ keep only the final frames and recompute the history from the cut on a miss; he 
 - **The bars show what is restored**: the planner reads 8 s ahead of the playhead and the loop region as soon as the
   prefetch passes, at rest too (the folder's opening is in the pass state), so the kept band is the store's runs; runs
   elsewhere on disk show once the playhead nears them. No separate "restorable" layer.
-- **The restart line (section 1) is not built here**: the orchestrator asked for the mix tier alone; the
-  `render_cache` trace kinds `MIX_WRITE` and `MIX_RESTORE` carry the tier's counts.
+- **The restart line (section 1)** came after the tier, on `restart-line`: `trace summary`'s "after the start" over the
+  run's first minute — the positions the prefetch's advances walked and their wall time (the device's share is inside it;
+  a per-walk device time is not recorded), the live mix chunks in bursts, the `MIX_RESTORE` bursts; `trace cache` names
+  the kept mix's bursts written and restored with their bytes (t3336, t3337).
 
 ### D11, after spec-engine's review (e7837754)
 

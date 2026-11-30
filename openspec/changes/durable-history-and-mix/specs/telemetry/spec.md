@@ -11,7 +11,7 @@ saved (owner, 2026-11-09: diagnose from the trace).
 
 #### Scenario: The restart line
 - **WHEN** a run opens a project and walks 300 history positions, renders 200 covered bursts again and restores 150 in its first minute
-- **THEN** `trace summary` prints "after the start: 300 history positions walked" with their device time, "200 covered audio bursts rendered again" and "150 restored"
+- **THEN** `trace summary` prints "after the start: 300 history positions walked" with the time of the walks (the prefetch's advance spans: the walk's wall time, the device's share inside it), "200 audio bursts rendered live" and "150 restored from disk"; nothing past the first minute is counted
 - **TEST** t3336 (`src/apps/kt-cli/src/trace_query/tests.rs`)
 
 #### Scenario: `trace cache` counts the mix tier
