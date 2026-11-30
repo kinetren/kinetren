@@ -408,7 +408,7 @@ mod tests {
         assert!(woke.iter().any(|w| w.name == "t4118-worker" && w.why == "third"), "{woke:?}");
         give("end");
         worker.join().unwrap();
-        drop(hand);
+        drop((hand, rest));
         assert!(!actors().contains(&"t4118-worker".to_string()), "a thread that ended is no actor");
     }
 }
