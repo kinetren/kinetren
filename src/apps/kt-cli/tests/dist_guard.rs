@@ -1566,6 +1566,8 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         Some(body[..end].to_string())
     };
     let mut actors = Vec::new();
+    // each actor with the product text of the file it is made in: its priority class is asked there
+    let mut actor_files: Vec<(String, String)> = Vec::new();
     let mut threads = Vec::new();
     for p in &files {
         let s = text(p);
@@ -1573,6 +1575,7 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         while let Some(j) = s[i..].find("rest::Actor::new(") {
             let at = i + j + "rest::Actor::new(".len();
             if let Some(n) = literal(&s, at) {
+                actor_files.push((n.clone(), s.clone()));
                 actors.push(n);
             }
             i = at;
@@ -1609,6 +1612,46 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
     }
     assert!(threads.len() > 20, "scene guard: {} named threads found", threads.len());
     assert!(missing.is_empty(), "a thread neither an actor nor named with its reason: {missing:#?}");
+
+    // deadline-thread-priority D6 (task 1.4): every actor names its priority class. A thread is lowered only if it is a
+    // LEAF: it starts no shared thread, directly or by waking a lazy one (the scheduler's pool, the compute host, a media
+    // worker), because on Linux a new thread inherits its creator's nice (heavy_loop's first try; the review of 73b25c86,
+    // B1 and B2). t3636's player run reads every thread's nice. "background" and "render" are asked
+    // where the actor is made (`Want::Background`, `Want::Render`); the rest say why they stay as they are. A new actor
+    // without a row is red: the walk of who competes with the sound cannot fall behind silently.
+    const CLASSES: &[(&str, &str)] = &[
+        ("audio-render", "render"),
+        ("audio-output", "unchanged: it opens the device and asks real time for the callback's thread (Want::Device)"),
+        ("prefetch", "unchanged: it feeds the render; raised, it would compete with what it feeds"),
+        ("media-worker-", "unchanged: one thread serves playback and background requests alike"),
+        ("sched-", "unchanged: one pool runs every class; its pausable classes stop while a player plays"),
+        ("sched-queue", "unchanged: a queue, no thread"),
+        ("preview-compose", "unchanged: a late frame is skipped, the sound is not (the owner's rule)"),
+        ("engine-build", "unchanged: an edit's build, off the UI"),
+        ("geom-dump", "unchanged: the live bench's dump"),
+        ("offline-engine", "unchanged: builds the slow route's engine once"),
+        ("render-cache", "unchanged: the prerender wakes shared threads (the scheduler's pool, the compute host, workers' spans) that would inherit its nice"),
+        ("render-cache-read", "unchanged: it decodes the disk tier's moments the preview restores, which a composite waits on"),
+        ("source-copies", "unchanged: a swap starts the source's media worker, which serves playback and would inherit its nice"),
+        ("job-", "unchanged: an export, a clipboard read, a download — what a person waits for; the export's threads inherit its priority"),
+        ("fonts", "background"),
+        ("kt-poster-load", "background"),
+        ("front-prewarm", "unchanged: it may make a device, whose driver threads inherit its priority and serve the preview"),
+        ("pipeline-warm", "unchanged: a driver compiles on it and may start threads that inherit its priority"),
+        ("pass-times", "unchanged: it times the display device's passes; a lowered one would time the wrong device"),
+        ("compute-open", "unchanged: it opens the compute device, whose driver threads inherit its priority"),
+        ("compute-warm", "unchanged: it opens and warms the compute device, whose driver threads inherit its priority"),
+    ];
+    let mut unclassed = Vec::new();
+    for (name, text) in &actor_files {
+        match CLASSES.iter().find(|(n, _)| n == name).map(|(_, c)| *c) {
+            None => unclassed.push(format!("{name}: no priority class")),
+            Some("background") if !text.contains("Want::Background") => unclassed.push(format!("{name}: background, never asked")),
+            Some("render") if !text.contains("Want::Render") => unclassed.push(format!("{name}: render, never asked")),
+            _ => {}
+        }
+    }
+    assert!(unclassed.is_empty(), "{unclassed:#?}");
 }
 
 /// Test t4122 (rest-is-said D5): a red run's message survives the green run after it. `scripts/red.sh` copies the

@@ -20,7 +20,9 @@ use std::ffi::{CString, c_int, c_void};
 use std::os::unix::ffi::OsStrExt;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
-const SIGNALS: [c_int; 5] = [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGABRT];
+/// SIGXCPU: a real-time thread past its `RLIMIT_RTTIME` soft limit (deadline-thread-priority), reported before the hard
+/// limit's SIGKILL leaves nothing.
+const SIGNALS: [c_int; 6] = [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGABRT, libc::SIGXCPU];
 /// Seconds the handler may take, writing and symbolizing included.
 const WATCHDOG_S: u32 = 20;
 const MAX_FRAMES: usize = 128;

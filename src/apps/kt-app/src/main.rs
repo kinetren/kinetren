@@ -141,5 +141,8 @@ fn main() -> eframe::Result {
     }
     // the editor's process: a fatal signal leaves a report naming its thread and stack (segv-crashes)
     journal::install_crash_handler();
+    // the threads that keep a deadline ask the system, the background gives up (deadline-thread-priority); before any
+    // of them starts, the trace's writer included
+    kt_prio::install();
     app::run()
 }
