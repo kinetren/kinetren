@@ -1243,12 +1243,14 @@ fn t3245_addresses_follow_a_node_and_cancel_gives_them_back() {
 ///   "Vectors: drag onto…" on hover → drag from the dot onto the event on video track 2 → the event is outlined
 ///   and the status line names it → release → the dot fills and the node reads the event's name → click the node
 ///   → a box "Source: … #2" with "Raw", "This place" and a cross → click "Raw" → it is lit → Ctrl+Z → it is off
-///   again → click "This place" → the box names video track 2
+///   again → click "This place" → the box names video track 2 → double click the box's name → the event on
+///   video track 2 is selected
 #[test]
 fn t4398_vectors_are_picked_on_the_timeline_and_switched_in_the_box() {
     use kt_model::sources::{Place, SourceAs, SourceOf, SourceRef};
     crate::plugins::install();
-    let mut h = harness();
+    // a double click is two presses closer than egui's 0.3 s: the harness steps 20 ms
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, Some(0.02));
     {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
@@ -1300,4 +1302,20 @@ fn t4398_vectors_are_picked_on_the_timeline_and_switched_in_the_box() {
         h.step();
     }
     assert_eq!(source(&h).map(|s| s.of), Some(SourceOf::Place(Place::Below(1))), "This place did not turn the event into its row");
+    // a double click on the box's name selects what stands there: the place's track's events
+    h.state_mut().selected.clear();
+    let name = at(&format!("fx.srcbox.{i}.name"));
+    // the clicks before stand inside egui's double-click window: past it, two clicks are a double, not a triple
+    h.hover_at(name);
+    for _ in 0..40 {
+        h.step();
+    }
+    for _ in 0..2 {
+        h.event(egui::Event::PointerButton { pos: name, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+        h.step();
+        h.event(egui::Event::PointerButton { pos: name, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+        h.step();
+    }
+    h.step();
+    assert_eq!(h.state().selected.iter().copied().collect::<Vec<_>>(), vec![ClipId(2)], "the double click did not select the source");
 }

@@ -2250,6 +2250,8 @@ pub struct ChainChanged {
     pub viewer: Option<Option<usize>>,
     /// A source dot of this strip slot was dragged out: the owner arms its pick (second-source-input D4).
     pub pick_source: Option<usize>,
+    /// A source box's name was double clicked: select that source on the timeline (and whether it is a sound).
+    pub show_source: Option<(kt_model::sources::SourceRef, bool)>,
 }
 
 impl ChainChanged {

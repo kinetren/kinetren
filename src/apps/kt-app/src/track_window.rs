@@ -180,6 +180,7 @@ impl KtApp {
         let sound_track = track.sound.and_then(|sid| self.model.project().track(sid).cloned());
         // a source dot dragged out of the graph: the pick of this track's (or its sound track's) slot
         let mut src_pick: Option<crate::source_ui::SourcePick> = None;
+        let mut src_show: Option<(kt_model::sources::SourceRef, bool)> = None;
         let src_doc = self.model.doc_arc();
         let title = crate::tf!(k::track::TITLE, track.label(lane));
         let win = crate::window_shell::Shell::new(
@@ -409,6 +410,7 @@ impl KtApp {
                         },
                         None,
                     );
+                    src_show = src_show.or(ch.show_source);
                     // the pair's virtual index: this track's slots, then its sound track's
                     if let Some(i) = ch.pick_source {
                         let (owner, slot) = match &sound_track {
@@ -781,6 +783,9 @@ impl KtApp {
         }
         if src_pick.is_some() {
             self.source_pick = src_pick;
+        }
+        if let Some((s, sound)) = src_show {
+            self.show_source(s, sound);
         }
         if let Some((kid, kfx, kby)) = key_edit.clone() {
             // the speech compressor — the SAME window session and the SAME history step

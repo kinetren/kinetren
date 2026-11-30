@@ -270,6 +270,8 @@ impl KtApp {
         let mut panel_pick: Option<crate::ctx_menu::PanelTarget> = None;
         // a source dot dragged out of a graph: the pick of its event's slot (second-source-input D4)
         let mut src_pick: Option<crate::source_ui::SourcePick> = None;
+        // a source box's name double clicked: that source is selected after the window
+        let mut src_show: Option<(kt_model::sources::SourceRef, bool)> = None;
         // the window lives as long as at least one of its chains is alive
         ed.members.retain(|id| self.model.clip(*id).is_some());
         // Publication (R.59, stage 3): the document is cloned ONCE per
@@ -533,6 +535,7 @@ impl KtApp {
                         },
                         Some(&mut pv),
                     );
+                    src_show = src_show.or(ch.show_source);
                     // the pair's virtual index: the video's spliced part (the lead no slot), then the audio's
                     if let Some(i) = ch.pick_source {
                         let sound = lanes.get(i).copied().unwrap_or(0) == 1;
@@ -810,6 +813,7 @@ impl KtApp {
                                 if clip.kind == ClipKind::Audio { None } else { Some(&mut pv) },
                             );
                                 w_s = kt_model::fx_strip::wiring_of(&links_s, &vec![0; links_s.len()], 0);
+                                src_show = src_show.or(ch.show_source);
                                 // the strip's slot in the model's numbers: the spliced lead is no slot
                                 if let Some(i) = ch.pick_source {
                                     let slot = match lead_pos0 {
@@ -983,6 +987,11 @@ impl KtApp {
                                 );
                                 if let Some(t) = gen_edit.seek {
                                     seek = Some(t);
+                                }
+                                if gen_edit.show
+                                    && let Some(s) = clip.gen_source
+                                {
+                                    src_show = Some((s, true));
                                 }
                                 if gen_edit.pick {
                                     src_pick = Some(crate::source_ui::SourcePick {
@@ -1398,6 +1407,9 @@ impl KtApp {
         }
         if src_pick.is_some() {
             self.source_pick = src_pick;
+        }
+        if let Some((s, sound)) = src_show {
+            self.show_source(s, sound);
         }
         for c in inst_ops {
             self.apply_coalesced(c, ed.gesture);

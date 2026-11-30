@@ -148,7 +148,16 @@ pub fn dot(ui: &mut egui::Ui, at: egui::Pos2, id: egui::Id, name: &str, set: boo
     resp.drag_started_by(egui::PointerButton::Primary)
 }
 
-/// The source box: what is read, "Raw", "This place" and a cross. `Some` — the source the person made of it.
+/// What the person did in a source box.
+#[derive(Default)]
+pub struct BoxOut {
+    /// The source they made of it (`Some(None)` — taken off).
+    pub set: Option<Option<SourceRef>>,
+    /// A double click on its name: select the source on the timeline.
+    pub show: bool,
+}
+
+/// The source box: what is read, "Raw", "This place" and a cross; a double click on the name selects the source.
 pub fn source_box(
     ui: &mut egui::Ui,
     s: &SourceRef,
@@ -156,13 +165,16 @@ pub fn source_box(
     sound: bool,
     probe: &str,
     hover: &mut Option<String>,
-) -> Option<Option<SourceRef>> {
+) -> BoxOut {
     let mut out = None;
+    let mut show = false;
     let frame = egui::Frame::group(ui.style()).inner_margin(egui::Margin::same(3));
     let r = frame
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(egui::RichText::new(crate::tf!(k::fxsrc::SOURCE, view.name(s, sound))).small());
+                let name = ui.add(egui::Label::new(egui::RichText::new(crate::tf!(k::fxsrc::SOURCE, view.name(s, sound))).small()).sense(egui::Sense::click()));
+                crate::widgets::field_probe::note(&format!("{probe}.name"), name.rect);
+                show = crate::app::hint_into(hover, name, tr(k::fxsrc::SHOW_HINT)).double_clicked();
                 let mut raw = s.as_ == SourceAs::Raw;
                 let rb = crate::app::hint_into(hover, ui.toggle_value(&mut raw, egui::RichText::new(tr(k::fxsrc::RAW)).small()), tr(k::fxsrc::RAW_HINT));
                 crate::widgets::field_probe::note(&format!("{probe}.raw"), rb.rect);
@@ -186,7 +198,7 @@ pub fn source_box(
         })
         .response;
     crate::widgets::field_probe::note(probe, r.rect);
-    out
+    BoxOut { set: out, show }
 }
 
 /// A slot's wiring with `source` at `slot` (a line stays the empty list: the model canonicalizes it).
@@ -230,6 +242,35 @@ fn pick_target(app: &crate::app::KtApp, pos: egui::Pos2, sound: bool) -> Option<
 }
 
 impl crate::app::KtApp {
+    /// A double click on a source box: the source selected on the timeline and brought into view — an event (or
+    /// an instance) alone, a track's events (a place: the track standing there now).
+    pub(crate) fn show_source(&mut self, s: SourceRef, sound: bool) {
+        let (picked, at) = {
+            let p = self.model.project();
+            let view = ReelSources { project: p, row: None };
+            let s = match s.of {
+                SourceOf::Place(_) => view.flip(&s, sound).unwrap_or(s),
+                _ => s,
+            };
+            match s.of {
+                SourceOf::Event(id) | SourceOf::Instance(id) => {
+                    let Some(c) = p.clips.iter().find(|c| c.id == id) else { return };
+                    (vec![id], c.start)
+                }
+                SourceOf::Track(id) => {
+                    let Some((kind, lane)) = view.lane_of(id) else { return };
+                    let on: Vec<&kt_model::ClipEvent> =
+                        p.clips.iter().filter(|c| kt_model::lane_key_of(c.kind) == kind && c.lane == lane).collect();
+                    let Some(first) = on.iter().map(|c| c.start).min() else { return };
+                    (on.iter().map(|c| c.id).collect(), first)
+                }
+                SourceOf::Place(_) => return,
+            }
+        };
+        self.selected = picked.into_iter().collect();
+        self.center_view_on(at);
+    }
+
     /// The armed pick, once a frame after the windows: the target under the pointer is outlined and named in
     /// the status line; a release over it sets the source (one undo step), a release elsewhere or Esc drops it.
     pub(crate) fn source_pick_frame(&mut self, ctx: &egui::Context) {

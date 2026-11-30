@@ -612,6 +612,8 @@ pub struct GenEdit {
     pub source: Option<Option<kt_model::sources::SourceRef>>,
     /// Its "Hears" dot was dragged out: the window arms the pick on the timeline.
     pub pick: bool,
+    /// Its box's name was double clicked: select what it hears.
+    pub show: bool,
 }
 
 /// What the form needs to know about the place where it is drawn.
@@ -960,9 +962,11 @@ fn draw_hears(
         }
         match &clip.gen_source {
             Some(s) => {
-                if let Some(set) = crate::source_ui::source_box(ui, s, view, true, "genw.hears", hover) {
+                let b = crate::source_ui::source_box(ui, s, view, true, "genw.hears", hover);
+                if let Some(set) = b.set {
                     out.source = Some(set);
                 }
+                out.show |= b.show;
             }
             None => {
                 ui.weak(tr(k::fxsrc::NONE));

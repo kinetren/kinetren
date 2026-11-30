@@ -1437,10 +1437,19 @@ pub fn chain_graph(
         }
     }
     // the selected node's box, under the graph in the window's flow (the canvas is fitted to the nodes)
-    if let (Some((i, src, takes_sound)), Some(view)) = (boxed, ctx.sources)
-        && let Some(set) = crate::source_ui::source_box(ui, &src, view, takes_sound, &format!("fx.srcbox.{i}"), hover)
-    {
-        op = Some(Op::Source(i, set));
+    if let (Some((i, src, takes_sound)), Some(view)) = (boxed, ctx.sources) {
+        let b = crate::source_ui::source_box(ui, &src, view, takes_sound, &format!("fx.srcbox.{i}"), hover);
+        if let Some(set) = b.set {
+            op = Some(Op::Source(i, set));
+        }
+        if b.show {
+            // a place is resolved here, where the owner's row is known: the track standing there now
+            let shown = match src.of {
+                kt_model::sources::SourceOf::Place(_) => view.flip(&src, takes_sound).unwrap_or(src),
+                _ => src,
+            };
+            ch.show_source = Some((shown, takes_sound));
+        }
     }
 
     ui.data_mut(|d| d.insert_temp(view_id, view));
