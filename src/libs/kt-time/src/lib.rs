@@ -27,6 +27,43 @@ pub mod testing {
         let mem = crate::mem::available().map_or("?".into(), |b| format!("{} MB", b >> 20));
         format!("load {load}, memory available {mem}, not at rest: {}", crate::rest::said(&crate::rest::busy()))
     }
+
+    /// Whether this run stores references rather than reads them: `KT_STORE_REFERENCES=1` (all), or a list of names
+    /// separated by commas (determinism-relaxed D5).
+    pub fn storing(name: &str) -> bool {
+        match std::env::var("KT_STORE_REFERENCES") {
+            Ok(v) if v == "1" || v == "all" => true,
+            Ok(v) => v.split(',').any(|n| n.trim() == name),
+            Err(_) => false,
+        }
+    }
+
+    /// A test's stored reference (determinism-relaxed D5): the result a test compares through its class, kept in
+    /// `<dir>/<name>.bin` (`dir` is the crate's `references`). Storing (`KT_STORE_REFERENCES`), `made` is written and
+    /// returned; else the file is read. A reference is re-stored only by a change that moved its result outside its class,
+    /// with the measured difference written beside it in the change; regenerating with nothing changed gives the same bytes
+    /// (t4182: the producers are repeatable, level 2).
+    pub fn reference(dir: &std::path::Path, name: &str, made: impl FnOnce() -> Vec<u8>) -> Vec<u8> {
+        let path = dir.join(format!("{name}.bin"));
+        if storing(name) {
+            let bytes = made();
+            std::fs::create_dir_all(dir).expect("the references folder");
+            std::fs::write(&path, &bytes).expect("a reference written");
+            return bytes;
+        }
+        std::fs::read(&path).unwrap_or_else(|e| {
+            panic!("no stored reference {} ({e}): store it with KT_STORE_REFERENCES={name}", path.display())
+        })
+    }
+
+    /// Interleaved samples as a reference's bytes (little-endian f32), and back.
+    pub fn f32_bytes(v: &[f32]) -> Vec<u8> {
+        v.iter().flat_map(|x| x.to_le_bytes()).collect()
+    }
+
+    pub fn bytes_f32(b: &[u8]) -> Vec<f32> {
+        b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()
+    }
 }
 
 use serde::{Deserialize, Serialize};
