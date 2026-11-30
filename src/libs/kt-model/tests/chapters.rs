@@ -1,4 +1,4 @@
-//! chapters-from-markers (the owner's Q89: "Вид маркера «Глава»"): the Chapter markers of the root timeline give a
+//! chapters-from-markers (the owner's Q89: a "Chapter" kind of marker): the Chapter markers of the root timeline give a
 //! range's chapter list, the YouTube description text and the breaks of YouTube's rules.
 
 use kt_model::chapters::{self, Finding};

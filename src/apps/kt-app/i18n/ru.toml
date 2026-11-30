@@ -166,6 +166,8 @@ lane_name = "имя дорожки"
 
 # Timeline: context menus for clip, marker, region.
 [tl.menu]
+copy_chapters_region = "Копировать список глав (регион)"
+copy_chapters_whole = "Копировать список глав (весь проект)"
 level = "Уровень"
 level_mute = "без звука"
 area_title = "Область: {0}"
@@ -793,6 +795,18 @@ mosh_audio_kbps = "Битрейт звука, кбит/с"
 mosh_audio_predict = "Спектральное предсказание (AAC Main): потерянный ключевой кадр размазывает звук"
 
 [render]
+chapters = "Главы:"
+chapters_n = "{0} из маркеров"
+chapters_none = "в этом диапазоне нет маркеров глав"
+chapters_in_file = "в файл"
+chapters_copy = "Копировать список глав"
+chapters_no_start = "Нет главы в {0} — YouTube не покажет главы"
+chapters_too_few = "Глав: {0} — YouTube нужно не меньше {1}"
+chapters_too_short = "{0} {1} — {2} с, YouTube нужно {3} с"
+chapters_untitled = "{0} у главы нет имени: записана как «{1}»"
+chapters_add_start = "Добавить маркер главы в начало"
+chapter_intro = "Вступление"
+chapters_written = "Записано глав: {0}"
 looking_at_file = "Проверяю, есть ли такой файл…"
 already_running = "рендер уже идёт"
 whole_project_not_reel = "Экспортируется проект целиком, а не открытая композиция"
@@ -1004,6 +1018,8 @@ clip_at = "{0} @ {1}с"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+chapters_copied = "Список глав скопирован — глав: {0}"
+chapters_empty = "нет маркеров глав: сделайте главу через Вид › Глава в меню маркера"
 cache_folder_full = "Кэш «{0}» полон ({1}): самые старые результаты заменяются"
 cache_folder_elsewhere = "Папка «{0}» не принимает файлы: её кэш в папке пользователя ({1})"
 plugin_missing = "Плагина нет в этой сборке: {0} — сохранён в файле и пропускается ({1})"

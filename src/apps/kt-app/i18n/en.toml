@@ -166,6 +166,8 @@ lane_name = "track name"
 
 # Timeline: context menus for clip, marker, region.
 [tl.menu]
+copy_chapters_region = "Copy chapter list (region)"
+copy_chapters_whole = "Copy chapter list (whole project)"
 level = "Level"
 level_mute = "mute"
 area_title = "Area: {0}"
@@ -793,6 +795,18 @@ mosh_audio_kbps = "Audio bitrate, kbit/s"
 mosh_audio_predict = "Spectral prediction (AAC Main): a lost keyframe smears the sound"
 
 [render]
+chapters = "Chapters:"
+chapters_n = "{0} from markers"
+chapters_none = "no chapter markers in this range"
+chapters_in_file = "in the file"
+chapters_copy = "Copy chapter list"
+chapters_no_start = "No chapter at {0} — YouTube will not show chapters"
+chapters_too_few = "Chapters: {0} — YouTube needs at least {1}"
+chapters_too_short = "{0} {1} — {2} s, YouTube needs {3} s"
+chapters_untitled = "{0} a chapter has no name: written as “{1}”"
+chapters_add_start = "Add a chapter marker at the start"
+chapter_intro = "Intro"
+chapters_written = "Chapters written: {0}"
 looking_at_file = "Looking whether the file is there…"
 already_running = "a render is already running"
 whole_project_not_reel = "The whole project is exported, not the open composition"
@@ -1004,6 +1018,8 @@ clip_at = "{0} @ {1}s"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+chapters_copied = "Chapter list copied — chapters: {0}"
+chapters_empty = "no chapter markers: make one with Kind › Chapter in a marker’s menu"
 cache_folder_full = "The cache of “{0}” is full ({1}): the oldest results are replaced"
 cache_folder_elsewhere = "The folder “{0}” takes no files: its cache is in your user folder ({1})"
 plugin_missing = "Plugin not in this build: {0} — kept in the file and passed through ({1})"

@@ -1,18 +1,18 @@
 ---
 id: F-EXP-012
 title: Chapters from markers — in the file and as the description list a video site reads
-status: candidate
+status: done
 priority: B
 cost: M
 category: export/pipeline
 editors: [vegas-pro-2026, premiere-26, resolve-21, fcp-12, after-effects-26, kdenlive-26.08, shotcut-26.09]
-we_have: no
+we_have: yes
 crates: [kt-model, kt-ffmpeg, kt-media, kt-engine, kt-app, kt-cli, kt-otio]
 invariants: [9, 10, 11, 12]
 ui_rules: [13, 16, 17, 20, 21]
-round: null
-point: null
-tests: []
+round: kkt-26.11.30
+point: change chapters-from-markers (Q89, G18)
+tests: [t4360, t4361, t4362, t4363, t4364, t4367, t4368]
 depends_on: [F-EXP-006]
 checked: 2026-11-20
 ---
@@ -97,32 +97,8 @@ The owner, `docs/ktprompts/kkt-26.11.20-channel.txt`: every video exists as a sh
 
 ## How it fits Kinotrain
 
-### What already exists
-
-- Markers with a name and a note (`src/libs/kt-model/src/project.rs` `Marker`; marker-notes, format 5); the
-  marker's right-click menu in `src/apps/kt-app/src/timeline.rs` ("Note…", "Delete marker").
-- The in-process muxer (`src/libs/kt-ffmpeg/src/muxer_impl.rs`): file metadata (`title`, `comment`) set on the
-  format context before `avformat_write_header`; the output probe `probe_output` reads them back.
-- The render range (whole project or the region) in `src/apps/kt-app/src/render_dialog.rs`.
-- OTIO markers carry the note as `comment` and keep foreign `metadata` (`src/libs/kt-otio/src/convert.rs`).
-
-### What is missing
-
-- A way to say which markers are chapters; chapters in the muxer; the description list and its rule check.
-
-### What hinders
-
-- Invariant 9/10: chapters must be written by the loaded libavformat (no external `ffmpeg`, no metadata file),
-  with allocation through libavutil so `avformat_free_context` can free them.
-- Invariant 11: chapter bytes come from the model only (no wall clock, stable ids).
-
-### Which invariants it touches
-
-- **9, 10** — in-process, through the run-time FFmpeg; **11** — the same chapters, the same bytes; **12** — a
-  chapter marker draws like any marker, nothing at rest.
-- UI rules 13 (no new strip), 16 (a rule broken is an error naming the chapter), 17 (menu and gesture make the
-  same chapter), 20 (nothing is moved or added by itself), 21 (the industry name "Chapter").
-- CAPABILITY: openspec/specs/export/
+CAPABILITY: openspec/specs/export/
+Done in `chapters-from-markers` (2026-11-30): a marker of kind Chapter (`marker-kinds`) is a chapter; the render writes the range's chapters into MP4, MOV, MKV and WebM through libavformat, and "Copy chapter list" (marker menu, render window, finished render, `kt-cli chapters`) gives YouTube's description form with its three rules checked and every break named.
 
 ## Estimate
 

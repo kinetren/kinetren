@@ -166,6 +166,8 @@ lane_name = "اسم المسار"
 
 # Timeline: context menus for clip, marker, region.
 [tl.menu]
+copy_chapters_region = "نسخ قائمة الفصول (المنطقة)"
+copy_chapters_whole = "نسخ قائمة الفصول (المشروع كله)"
 level = "المستوى"
 level_mute = "كتم"
 area_title = "المنطقة: {0}"
@@ -793,6 +795,18 @@ mosh_audio_kbps = "معدل بتات الصوت، kbit/s"
 mosh_audio_predict = "التنبؤ الطيفي (AAC Main): فقدان إطار مفتاحي يلطخ الصوت"
 
 [render]
+chapters = "الفصول:"
+chapters_n = "{0} من العلامات"
+chapters_none = "لا توجد علامات فصول في هذا النطاق"
+chapters_in_file = "في الملف"
+chapters_copy = "نسخ قائمة الفصول"
+chapters_no_start = "لا فصل عند {0} — لن يعرض YouTube الفصول"
+chapters_too_few = "الفصول: {0} — يحتاج YouTube إلى {1} على الأقل"
+chapters_too_short = "{0} {1} — {2} ث، يحتاج YouTube إلى {3} ث"
+chapters_untitled = "{0} فصل بلا اسم: يُكتب «{1}»"
+chapters_add_start = "إضافة علامة فصل في البداية"
+chapter_intro = "مقدمة"
+chapters_written = "الفصول المكتوبة: {0}"
 looking_at_file = "جارٍ التحقق من وجود الملف…"
 already_running = "هناك تصيير جارٍ بالفعل"
 whole_project_not_reel = "يُصدَّر المشروع بأكمله، لا التركيب المفتوح"
@@ -1004,6 +1018,8 @@ clip_at = "{0} @ {1} ثانية"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+chapters_copied = "نُسخت قائمة الفصول — الفصول: {0}"
+chapters_empty = "لا توجد علامات فصول: أنشئ واحدة بالنوع ‹ فصل في قائمة العلامة"
 cache_folder_full = "ذاكرة «{0}» ممتلئة ({1}): تُستبدل أقدم النتائج"
 cache_folder_elsewhere = "المجلد «{0}» لا يقبل الملفات: ذاكرته في مجلد المستخدم ({1})"
 plugin_missing = "الإضافة غير موجودة في هذا الإصدار: {0} — محفوظة في الملف ويتم تجاوزها ({1})"

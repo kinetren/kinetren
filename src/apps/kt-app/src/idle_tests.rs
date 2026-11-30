@@ -274,8 +274,8 @@ fn t2559_an_open_gallery_of_a_heavy_event_costs_nothing_at_rest() {
 /// Test t2813 (render-settings): the render settings window open over a heavy event (Datamosh and
 /// VHS Tape) costs nothing at rest: still or with the pointer moving over the window, the program
 /// asks for no frame on its account, composes nothing new and starts no export.
-/// - **PATH** a project with an event carrying Datamosh and VHS Tape → File → Render… → the
-///   settings window stands open; the mouse rests, then moves over the window: nothing redraws by
+/// - **PATH** a project with an event carrying Datamosh and VHS Tape and two chapter markers → File → Render… → the
+///   settings window stands open with its Chapters line and a red finding; the mouse rests, then moves over the window: nothing redraws by
 ///   itself and the processor stays idle
 #[test]
 fn t2813_an_open_render_settings_window_costs_nothing_at_rest() {
@@ -313,6 +313,11 @@ fn t2813_an_open_render_settings_window_costs_nothing_at_rest() {
         fx_off: false,
         fx_in: Vec::new(),
     });
+    // chapter markers with a broken rule (chapters-from-markers D11): the window's Chapters line and its finding
+    // are drawn, and at rest they cost nothing either
+    for (t, name) in [(0, "Intro"), (30_000, "Cut")] {
+        p.markers.push(Marker { name: name.into(), kind: MarkerKind::Chapter, ..Marker::at(kt_time::Tick(t)) });
+    }
     p.validate().unwrap();
     app.model = kt_model::TimelineModel::new(p);
     app.push_project_to_player();
@@ -329,6 +334,7 @@ fn t2813_an_open_render_settings_window_costs_nothing_at_rest() {
     for _ in 0..20 {
         h.step();
     }
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.count").is_some(), "the window has no Chapters line");
     let composites = h.state().composites;
     let cpu0 = cpu_time();
     for _ in 0..120 {

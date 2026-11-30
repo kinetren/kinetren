@@ -7351,6 +7351,16 @@ impl KtApp {
                     ui.close();
                 }
                 self.marker_kind_menu(ui, m);
+                // the chapter list as a YouTube description takes it: the region's when one is set, the item says
+                // which (chapters-from-markers D5, rule 18)
+                let region = self.model.project().region.map(|r| (r.start, r.end));
+                let label = if region.is_some() { k::tl::menu::COPY_CHAPTERS_REGION } else { k::tl::menu::COPY_CHAPTERS_WHOLE };
+                let b = ui.button(tr(label));
+                crate::widgets::field_probe::note("tl.marker_copy_chapters", b.rect);
+                if b.clicked() {
+                    self.copy_chapters(ui.ctx(), region);
+                    ui.close();
+                }
                 if ui.button(tr(k::tl::menu::REMOVE_MARKER)).clicked() {
                     self.apply(Command::RemoveMarker { at: Tick(m) });
                     ui.close();

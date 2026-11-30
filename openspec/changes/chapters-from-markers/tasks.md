@@ -23,12 +23,12 @@
 
 ## 3. Stage C — the interface
 
-- [ ] 3.1 the marker menu "Chapter" and "Copy chapter list (…)", the chapter flag drawing, the status hint; i18n ×5
-- [ ] 3.2 the render window's Chapters line, findings, "Add a chapter marker at the start", the finished summary; t4367
-- [ ] 3.3 live scenario `chapters` (t4369), a screenshot per step
+- [x] 3.1 the marker menu "Chapter" and "Copy chapter list (…)", the chapter flag drawing, the status hint; i18n ×5
+- [x] 3.2 the render window's Chapters line, findings, "Add a chapter marker at the start", the finished summary; t4367
+- [x] 3.3 live scenario `chapters` (t4369), a screenshot per step
 
 ## 4. Close
 
-- [ ] 4.1 idle: t2813 extended to a project with chapter markers
-- [ ] 4.2 What's new (D12); F-EXP-012 verdict → `CAPABILITY: openspec/specs/export/` frozen form
+- [x] 4.1 idle: t2813 extended to a project with chapter markers
+- [x] 4.2 What's new (D12); F-EXP-012 verdict → `CAPABILITY: openspec/specs/export/` frozen form
 - [ ] 4.3 `src/scripts/finish.sh` (orchestrator), version in the report

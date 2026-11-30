@@ -166,6 +166,8 @@ lane_name = "nombre de la pista"
 
 # Timeline: context menus for clip, marker, region.
 [tl.menu]
+copy_chapters_region = "Copiar lista de capítulos (región)"
+copy_chapters_whole = "Copiar lista de capítulos (todo el proyecto)"
 level = "Nivel"
 level_mute = "silencio"
 area_title = "Área: {0}"
@@ -793,6 +795,18 @@ mosh_audio_kbps = "Tasa de bits de audio, kbit/s"
 mosh_audio_predict = "Predicción espectral (AAC Main): un fotograma clave perdido emborrona el sonido"
 
 [render]
+chapters = "Capítulos:"
+chapters_n = "{0} desde marcadores"
+chapters_none = "no hay marcadores de capítulo en este rango"
+chapters_in_file = "en el archivo"
+chapters_copy = "Copiar lista de capítulos"
+chapters_no_start = "No hay capítulo en {0} — YouTube no mostrará los capítulos"
+chapters_too_few = "Capítulos: {0} — YouTube necesita al menos {1}"
+chapters_too_short = "{0} {1} — {2} s, YouTube necesita {3} s"
+chapters_untitled = "{0} un capítulo no tiene nombre: se escribe como «{1}»"
+chapters_add_start = "Añadir un marcador de capítulo al inicio"
+chapter_intro = "Introducción"
+chapters_written = "Capítulos escritos: {0}"
 looking_at_file = "Comprobando si el archivo existe…"
 already_running = "ya hay un render en curso"
 whole_project_not_reel = "Se exporta el proyecto entero, no la composición abierta"
@@ -1004,6 +1018,8 @@ clip_at = "{0} @ {1}s"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+chapters_copied = "Lista de capítulos copiada — capítulos: {0}"
+chapters_empty = "no hay marcadores de capítulo: cree uno con Tipo › Capítulo en el menú del marcador"
 cache_folder_full = "La caché de «{0}» está llena ({1}): se reemplazan los resultados más antiguos"
 cache_folder_elsewhere = "La carpeta «{0}» no admite archivos: su caché está en su carpeta de usuario ({1})"
 plugin_missing = "Plugin ausente en esta versión: {0} — se conserva en el archivo y se omite ({1})"

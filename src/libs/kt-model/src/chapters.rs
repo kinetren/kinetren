@@ -1,4 +1,4 @@
-//! The chapters of a range (chapters-from-markers, the owner's Q89 "Вид маркера «Глава»"): the Chapter markers of the
+//! The chapters of a range (chapters-from-markers, the owner's Q89 a "Chapter" kind of marker): the Chapter markers of the
 //! root timeline as the list the file carries and the text a YouTube description takes. One list for the render
 //! window, the clipboard, the muxer and kt-cli (rule 17); the list is never changed to satisfy a rule (rule 20).
 
