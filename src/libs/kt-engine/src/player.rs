@@ -197,6 +197,9 @@ pub struct LoopStats {
     /// The longest the audio render thread spent taking a new renderer in (`sync_fx` and the
     /// kept mix's recheck), in microseconds: the one part of a rebuild still on that thread.
     pub max_swap_us: AtomicU64,
+    /// Frames the render's pre-rolls (an event's `hard_seek`, a track stage's) could not read from
+    /// the cache: what the start's hold should have waited for (track-stage-preroll D2, t4103).
+    pub warmup_misses: AtomicU64,
 }
 
 pub struct Player {
@@ -292,6 +295,9 @@ struct VideoGpuState {
     /// Some(reason) — DeviceLost/Validation: the GPU is poisoned until the end of the
     /// session, the preview shows no picture, the UI shows a notice.
     poisoned: Option<String>,
+    /// Every `set_video_gpu` so far: a frame composed with no executor has its picture only from the next one, and the
+    /// UI's key holds this (found-defects 990).
+    epoch: u64,
 }
 
 /// Status of the video backend (for the notice and the performance panel row).
@@ -928,6 +934,9 @@ impl Player {
         let mut missed = false;
         self.with_probe(|renderer, store| {
             store.reset_all();
+            // the meter shows the level of what plays: a stage pre-roll per meter tick would cost
+            // work at rest (track-stage-preroll D1a)
+            store.mark_stages_warm();
             let mut fetcher = CacheFetcher::new(self.cache.clone());
             renderer.render_frames_with(&mut fetcher, store, t.to_audio_frames(), &mut chunk);
             missed = fetcher.misses.load(Ordering::Relaxed) > 0;
@@ -1244,6 +1253,7 @@ impl Player {
         let old = {
             let mut g = self.video_gpu.lock().unwrap();
             g.poisoned = None;
+            g.epoch += 1;
             std::mem::replace(&mut g.exec, exec)
         };
         drop(old);
@@ -1256,6 +1266,12 @@ impl Player {
     /// The prefetch thread's address, for a test that asks whether it rests (rest-is-said D1).
     pub fn prefetch_hand(&self) -> kt_time::rest::Hand {
         self.prefetch_hand.clone()
+    }
+
+    /// How many times the preview's executor was set (found-defects 990): a frame answered with no picture for want of
+    /// one is asked again when this moves — nothing in the cache does when the device arrives.
+    pub fn video_gpu_epoch(&self) -> u64 {
+        self.video_gpu.lock().unwrap().epoch
     }
 
     /// Status of the video backend for the notice/performance panel.
@@ -2849,7 +2865,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             last_generation = generation;
             store.reset_all(); // pre-roll at the next read
             render_head = transport.playhead_frames();
-            mix.fx_reset(&renderer, render_head);
+            mix.fx_reset(render_head);
             program.reset();
             shared.consumed_frames.store(0, Ordering::Release);
             flight.push(crate::flight::Ev::Seek, render_head, 0);
@@ -2875,7 +2891,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             start_wait = None;
             store.reset_all();
             render_head = transport.playhead_frames();
-            mix.fx_reset(&renderer, render_head);
+            mix.fx_reset(render_head);
             program.reset();
             shared.consumed_frames.store(0, Ordering::Release);
             shared.flush.store(true, Ordering::Release);
@@ -2907,7 +2923,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             flight.push(crate::flight::Ev::Reset, transport.playhead_frames(), 0);
             store.reset_all();
             render_head = transport.playhead_frames();
-            mix.fx_reset(&renderer, render_head);
+            mix.fx_reset(render_head);
             program.reset();
             shared.consumed_frames.store(0, Ordering::Release);
             shared.flush.store(true, Ordering::Release);
@@ -3077,7 +3093,14 @@ fn audio_render_loop(ctx: RenderCtx) {
                 let wins: Vec<std::ops::Range<i64>> = if dir < 0 {
                     std::iter::once((render_head - ring).max(0)..render_head).collect()
                 } else {
-                    lookahead_windows(render_head, ring, effective_region)
+                    // the track stages pre-roll from before the head (track-stage-preroll D2): what
+                    // their lanes play there must be cached too, or the pre-roll reads silence
+                    let pre = renderer.stage_preroll_before(render_head);
+                    let mut w = lookahead_windows(render_head, ring, effective_region);
+                    if pre > 0 {
+                        w.push((render_head - pre).max(0)..render_head);
+                    }
+                    w
                 };
                 let workers = workers.read().unwrap();
                 wins.into_iter().fold(0, |n, win| {
@@ -3198,6 +3221,9 @@ fn audio_render_loop(ctx: RenderCtx) {
                     underruns.fetch_add(stats.underruns, Ordering::Relaxed);
                 }
                 warmups += stats.warmup_misses;
+                if stats.warmup_misses > 0 {
+                    loop_stats.warmup_misses.fetch_add(stats.warmup_misses, Ordering::Relaxed);
+                }
                 if gain != 1.0 {
                     for s in chunk.iter_mut() {
                         *s *= gain;

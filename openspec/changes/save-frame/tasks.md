@@ -1,14 +1,20 @@
 # Tasks: save-frame
 
-> DESIGN ONLY until the owner answers Q1–Q2 (`proposal.md`). Takes the shown target from
+> Q1 (b with an optional sync) and Q2 (a) answered 2026-11-30 (G20, G21); D13 is the sync. Takes the shown target from
 > `edit-versions` and `frame-format-variants` when they exist; works without them on the project's
-> raster. Tests reserved: t4350–t4359.
+> raster. Tests reserved: t4350–t4359, t4392–t4394.
 
 ## 0. Notes first
 
 - [x] 0.1 F-EXP-011 written (2026-11-20): the preview-size trap of five editors
 - [x] 0.2 proposal, design (D1–D12, class walk, callers walk), deltas `export`, `ui-reach`; `openspec validate save-frame --strict`
-- [ ] 0.3 the owner's answers Q1–Q2 in `docs/user-feedback.md`, folded into the design
+- [x] 0.3 the owner's answers Q1–Q2 folded into the design (D13)
+
+## 2b. Stage C — the still in the bin and its sync (D13)
+
+- [ ] 2b.1 "Into the bin", `MediaRef.still_of`, the frames folder; format by content; OTIO in `metadata["kt"]`
+- [ ] 2b.2 the moment's key compared on a revision; the changed mark, Update the frame; automatic at rest; t4392, t4393
+- [ ] 2b.3 a still inside its own moment; t4394
 
 ## 1. Stage A — the still
 

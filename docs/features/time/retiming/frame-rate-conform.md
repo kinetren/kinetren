@@ -140,7 +140,8 @@ With a or b the timecode of 29.97 is a label matter (drop-frame): `timecode-is-t
 
 **Recommended: a, stage 1 now, stage 2 when he has footage that needs it.** Stage 1 alone makes 29.97 exact with no new rule.
 
-**To put to him** (verbatim; Q81):
+**His answer** (2026-11-30, `kkt-26.11.30.txt` line 16): "п.1. дробная частота. я за breaking changes если это проще." — the design of
+the means is spec-engine's (row G11; its D1 compares the fraction with a 360 kHz tick). The text as it was put (Q81):
 
 > Частота проекта. Сейчас проект может быть только целых fps (24, 25, 30, 60…). Видео с частотой 23,976, 29,97 и 59,94 (камеры,
 > телефоны, ТВ) ложатся на целую сетку: в проекте 24 fps видео 23,976 один кадр повторяется каждые 42 с, 29,97 в 30 — каждые 33 с,
@@ -187,3 +188,10 @@ and with the same hint at placement.
   (accessed 2026-09-23)
 - Vegas / Premiere / After Effects — from memory of the interface, primary sources not opened
   [NOT VERIFIED]
+
+## The owner's answer (2026-11-30, Q81 → G11)
+
+"п.1. дробная частота. я за breaking changes если это проще." Change `fractional-frame-rate` (design D1) compares the two
+ways again by cost and by what breaks, and recommends the finer tick (b, 1/360000 s): frames stay whole for every rate,
+the file's break is shared with `project-scale`'s version 12, and the grain keeps its look by seeding from the former tick
+(`grain_tick`). Option a's stage 1 (29.97 only) is the fallback if b cannot be released with `project-scale`.

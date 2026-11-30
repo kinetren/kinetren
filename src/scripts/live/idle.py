@@ -422,6 +422,42 @@ def main(out):
             app.step("key-hover", "the pointer went over the window and the preview, the program is at rest again")
             app.key("Escape")
             app.expect(app.wait_gone("preview.viewer"), "Esc ended the Viewer")
+        # preview-canvas-and-gizmos 3.2: the preview zoomed out to 33 % with a Twirl's handles over it, on a pause:
+        # the zoom draws the presented picture scaled and composes nothing, a hover over it neither
+        if app.click_probe("fxreg.add", "the picker button"):
+            for ch in "twirl":
+                app.key(ch)
+            if app.until(lambda: app.has_probe("fxreg.tpl.twirl", tries=1), timeout=10.0):
+                app.click_probe("fxreg.tpl.twirl", "the Twirl cell")
+            app.expect(app.has_probe("fx.handle.angle.angle"), "the Twirl's dial stands on the preview")
+            # the button stands while the pointer is over the preview
+            app.hover(cx, cy)
+            app.expect(app.has_probe("preview.zoom"), "the zoom's button stands at the preview's corner")
+            # the same place at Fit first: what the pointer resting there costs without the zoom
+            wait_quiet(meter, "with a Twirl at Fit")
+            w0 = wakes(app)
+            work, cpu = meter.over(5.0)
+            print(f"   preview at Fit with a Twirl selected, pause: {work}, {cpu:.0f} % of a core; asked by {woke(app, w0)}")
+            if app.click_probe("preview.zoom", "the preview's zoom button") and app.has_probe("preview.zoom.33"):
+                app.click_probe("preview.zoom.33", "the 33 % item")
+            # asked before the quiet: a probe pokes the program, and its frames would land in the measure
+            app.expect(app.has_probe("preview.zoom"), "at 33 % the zoom's button stays")
+            wait_quiet(meter, "with the preview at 33 %")
+            app.step("zoom-33", "the heavy composition at 33 %, grey around it, the Twirl's ring and dial over it")
+            wait_quiet(meter, "after the screenshot at 33 %")
+            w0 = wakes(app)
+            work, cpu = meter.over(5.0)
+            print(f"   preview at 33 % with a Twirl selected, pause: {work}, {cpu:.0f} % of a core")
+            app.expect(not work, f"a zoomed preview on a pause runs nothing, ran {work}; frames with no input were asked by: {woke(app, w0)}")
+            work, cpu = meter.over(3.0, sweep(app, (cx - 200, cy - 60), (cx + 200, cy + 60)))
+            print(f"   over the preview at 33 %: {work}, {cpu:.0f} % of a core")
+            app.expect(work.get("ui_frames", 0) > 0, "over the preview at 33 %: no frame saw the pointer")
+            bad = {k: v for k, v in work.items() if k in NOT_ON_HOVER}
+            app.expect(not bad, f"over the preview at 33 %: a static hover caused {bad}")
+            app.wait_frame(2, what="a frame after the sweep over the zoomed preview", soft=True)
+            wait_quiet(meter, "after the zoomed preview")
+            app.key("shift+0")
+            app.settle()
         app.key("Escape")
         app.settle()
         # the TRACK window of the first video track (track-device-sound: a video track and its sound

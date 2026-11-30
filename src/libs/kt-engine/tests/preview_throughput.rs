@@ -506,3 +506,39 @@ fn t1538_a_dead_source_does_not_stop_the_start() {
     dead.1.notify_all();
     assert!(r.underruns > 0, "scene guard: the source really gave nothing");
 }
+
+/// t4103 (track-stage-preroll D2): a start after a seek into a track delay's echo waits for the
+/// sound its stage pre-rolls over, not only for the ring ahead. The window before the head was
+/// never prefetched, so on a cold cache the stage's pre-roll read nothing there.
+#[test]
+fn t4103_a_start_waits_for_the_stage_preroll_window() {
+    kt_plugins_builtin::install();
+    let mut p = sharp_over_backdrop();
+    p.clips.truncate(1);
+    p.clips[0].kind = ClipKind::Audio;
+    p.clips[0].start = Tick(0);
+    p.clips[0].duration = Tick(SEC);
+    p.ensure_tracks(LaneKind::Audio, 1);
+    let id = p.track_at(LaneKind::Audio, 0).unwrap().id;
+    p.track_mut(id).unwrap().fx = vec![FxInstance::plugin_with("delay", &[600.0, 0.0, 1.0, 0.0]).unwrap()];
+    p.validate().unwrap();
+    let info = MediaInfo {
+        duration: Tick(60 * SEC),
+        has_video: false,
+        has_audio: true,
+        fps: None,
+        width: 0,
+        height: 0,
+        sar: (1, 1),
+        still: false,
+    };
+    let src = SlowAudio { info, burst: Duration::from_millis(1), dead: None };
+    let (player, ring) = Player::new(p, vec![(MediaId(1), Box::new(src) as Box<dyn MediaSource>)]);
+    // 200 ms past the event's end: only the echo sounds, and the stage pre-rolls 0.9 s before
+    let from = Tick(SEC + SEC / 5);
+    let o = BenchOptions { from, to: Tick(SEC + SEC / 2), settle: Duration::ZERO, ..Default::default() };
+    let r = play_range(&player, ring, o);
+    assert_eq!(r.underruns, 0, "silence at the start: {:?}", r.underrun_at);
+    let missed = player.loop_stats.warmup_misses.load(std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(missed, 0, "the stage's pre-roll read frames the start did not wait for");
+}

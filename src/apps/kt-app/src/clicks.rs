@@ -39,8 +39,14 @@ pub fn begin_frame(ctx: &egui::Context) {
     use egui::PointerButton::Primary;
     let (delay, dist) =
         ctx.options(|o| (o.input_options.max_double_click_delay, o.input_options.max_click_dist));
-    let (clicked, egui_count, time, pos) = ctx.input(|i| {
+    let (clicked, egui_count, time, pos, releases) = ctx.input(|i| {
         let p = &i.pointer;
+        // a slow frame reads several clicks of one gesture at once (found-defects 1011)
+        let releases = i
+            .events
+            .iter()
+            .filter(|e| matches!(e, egui::Event::PointerButton { button: Primary, pressed: false, .. }))
+            .count() as u32;
         let count = if p.button_triple_clicked(Primary) {
             3
         } else if p.button_double_clicked(Primary) {
@@ -48,7 +54,7 @@ pub fn begin_frame(ctx: &egui::Context) {
         } else {
             1
         };
-        (p.button_clicked(Primary), count, i.time, p.interact_pos())
+        (p.button_clicked(Primary), count, i.time, p.interact_pos(), releases)
     });
     ST.with(|s| {
         let mut st = s.get();
@@ -62,7 +68,7 @@ pub fn begin_frame(ctx: &egui::Context) {
             _ => true,
         };
         let follows = time - st.at < delay && near;
-        st.now = effective(egui_count, st.count, follows);
+        st.now = effective_in_frame(egui_count, st.count, follows, releases);
         let since_us = if st.at.is_finite() { ((time - st.at) * 1e6).max(0.0) as u64 } else { u64::MAX };
         // who holds it (found-defects 924: a ruler click made no seek and the trace could not say whose it
         // was): the widget egui gave it to, 0 — none; where it fell, and the order of the layer on top there
@@ -95,6 +101,19 @@ pub fn effective(egui_count: u32, before: u32, follows: bool) -> u32 {
         3 => 1,
         n => n,
     }
+}
+
+/// [`effective`] for a frame that read `releases` clicks at once (found-defects 1011): under load
+/// the live `select`'s triple click came as its first click in one frame and the second and third
+/// in the next, and that frame, counted as one click after a single, was a double (an effects
+/// window opened, no region). The clicks of one frame follow each other; the frame's first follows
+/// the click before as [`effective`] judges it. Never above egui's own count. Pure, for t3752.
+pub fn effective_in_frame(egui_count: u32, before: u32, follows: bool, releases: u32) -> u32 {
+    if releases <= 1 {
+        return effective(egui_count, before, follows);
+    }
+    let chain = if follows { before + releases } else { releases };
+    chain.min(egui_count).min(3)
 }
 
 fn now() -> u32 {

@@ -1,6 +1,7 @@
 # Design: picture-check
 
-> DESIGN ONLY, revision 1 (2026-11-20), base `ccae9d10`. Q1–Q2 in `proposal.md`; defaults recommended.
+> DESIGN ONLY, revision 2 (2026-11-30), base `de970e81`: Q72 a with marker kinds (G5), Q73 a with a switch per check in a Compliance
+> section (G6). Revision 1 (2026-11-20).
 
 > Re-read 2026-11-25 against `fc60a5d9`: `kt_fx::audio::findings::{Finder, SoundSpan}`, `ExportStats.spans` and `render_dialog::sound_findings` (a row moves the playhead) exist. D3 uses that list: one `Finding` row type for both, the
 > picture's spans beside the sound's. D2's statistics live in kt-engine's writer thread where `Finder` is fed.
@@ -44,9 +45,19 @@ written, never steering anything.
 ## D3. The report
 
 The render window's result shows "Picture" beside "Loudness": counts per kind; a list (kind, time, event name,
-note); a click on a row moves the playhead and selects the event; "Mark all" (Q1 a) adds range markers named
-"check: black", "check: flash"… through `unique_name`, one undo step. Edit → "Check the edit" runs D1 and shows the
+note); a click on a row moves the playhead and selects the event; "Mark all" (Q1 a) adds markers of kind Check of each check (D6, `marker-kinds`), one undo step, replacing that
+check's former ones. Edit → "Check the edit" runs D1 and shows the
 same list in the Diagnostics window's section "Edit check" (a section of an existing window, UI rule 22).
+
+## D6. The Compliance section (G6) and the markers (G5)
+
+The render window has a section **Compliance**: one checkbox per check, each with its rule in its hint and its last result beside
+it — flash frames, gaps, missing media, missing plugins, letterbox by the fit rule, black spans, frozen spans, levels outside the
+legal range, flashing (the photosensitivity rule), the loudness rows of `loudness-norms` (integrated, true peak, channels) and the
+"past the end of its file" lines of `told-before-render`. A check that is off is not computed and not reported; the set is the
+person's (`user_store`), with every check on, flashing included (his Q73 a: a warning, blocking nothing). "Mark
+all" and a check's own "Mark" make `MarkerKind::Check { check }` markers (`marker-kinds`), and the next run of that check replaces
+its markers only.
 
 ## D4. Class walk — "a mistake a person ships because nothing said"
 

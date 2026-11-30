@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Live scenario t3278 (kkt-26.11.29 F6): in an open effects window Ctrl+Z takes back one gesture.
 
-The owner: "я жму ctrl+z в кривых автоматизациях - а оно всё нахуй отменяет все мои шаги там.. это пиздец..".
+The owner (kkt-26.11.29 line 16): Ctrl+Z in the automation curves took back every step made there.
 A window's whole session was one history step. Here the Zoom field of the Geometry node is dragged twice in the
 open effects window, Ctrl+Z is pressed: the file holds the first drag's value, the window is still open; a second Ctrl+Z
 gives back the start.

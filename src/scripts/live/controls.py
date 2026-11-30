@@ -50,10 +50,10 @@ def main(out):
         # ---- the first entry ----
         app.expect(app.has_probe("controls.window"), "the first entry opens the style question")
         app.expect(app.has_probe("controls.tile.0"), "our tile is there")
-        app.step("first-entry", "the first entry: five tiles, ours first with “like Vegas”, the trademarks under them")
+        app.step("first-entry", "the first entry: six tiles, ours first named “Kinetren”, VEGAS Pro beside it, the trademarks under them")
         code_own = None
         # ---- every tile, with its panels ----
-        for n, name in [(1, "premiere"), (2, "resolve"), (3, "final-cut"), (4, "after-effects")]:
+        for n, name in [(5, "vegas"), (1, "premiere"), (2, "resolve"), (3, "final-cut"), (4, "after-effects")]:
             app.click_probe(f"controls.tile.{n}", f"the {name} tile")
             app.settle()
             app.expect(

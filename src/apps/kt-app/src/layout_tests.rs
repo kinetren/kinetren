@@ -19522,6 +19522,32 @@ fn t3130_a_click_elsewhere_does_not_make_a_double_click_a_triple() {
     assert_eq!((r.start.0, r.end.0), (100_000, 150_000));
 }
 
+/// Test 3752 (found-defects 1011): a slow frame reads the second and third clicks of a triple click
+/// at once, after the first in a frame of its own — still the triple (the live `select` under load
+/// opened the effects window and set no region).
+#[test]
+fn t3752_a_triple_click_whose_last_two_clicks_share_a_frame() {
+    use crate::clicks::effective_in_frame;
+    use kt_model::*;
+    // egui's count, the count of the click before, whether it follows it, the clicks in the frame
+    assert_eq!(effective_in_frame(3, 1, true, 2), 3, "one, then two in a frame: the triple");
+    assert_eq!(effective_in_frame(3, 0, false, 3), 3, "all three in one frame");
+    assert_eq!(effective_in_frame(3, 1, false, 2), 2, "a click elsewhere before a double in one frame: a double (t3130)");
+    assert_eq!(effective_in_frame(2, 0, false, 2), 2);
+    assert_eq!(effective_in_frame(2, 1, true, 2), 2, "never above egui's count");
+    assert_eq!(effective_in_frame(3, 1, true, 1), 2, "one click a frame: as before");
+    let (mut h, g) = copy_scene();
+    let pos = egui::pos2(g.tick_to_x(125_000), g.lane_y(ClipKind::Video, 0, 0.6));
+    clicks(&mut h, pos, 1);
+    clicks_no_hover(&mut h, pos, 2);
+    let r = h.state().model.project().region.expect("the triple click set no region");
+    assert_eq!((r.start.0, r.end.0), (100_000, 150_000), "the region is the event and its partner");
+    assert!(
+        !h.state().fx_editors.iter().any(|e| e.open && e.members.contains(&ClipId(2))),
+        "the triple click left the effects window open"
+    );
+}
+
 /// Test 928: a triple click on a reel instance and on the level line.
 #[test]
 fn t928_triple_click_on_a_reel_and_on_the_level_line() {
@@ -23096,4 +23122,169 @@ fn t3280_the_timeline_scrollbar_is_the_styles() {
     }
     let hot = handle(&h);
     assert!((hot.width() - s.bar_width).abs() < 0.5, "under the pointer the bar is {} wide, the style's is {}", hot.width(), s.bar_width);
+}
+
+/// Ctrl+wheel over the preview at `at`, `dy` lines (up > 0 zooms in): the modifier travels as its own
+/// event and in the wheel's, as `geom_drag` sends it.
+pub(crate) fn ctrl_wheel(h: &mut Harness<'_, KtApp>, at: egui::Pos2, dy: f32) {
+    h.hover_at(at);
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::CTRL));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, dy),
+        modifiers: egui::Modifiers::CTRL,
+        phase: egui::TouchPhase::Move,
+    });
+    h.step();
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    h.step();
+}
+
+/// t3597 (preview-canvas-and-gizmos, the owner's B9: "нет возможности отзумиться в превью чтобы поправить большой
+/// зум, или задать поворот"): an event zoomed past the preview runs off it; Ctrl+wheel down shrinks the canvas, the
+/// frame and its handles stand on the grey around it and are dragged there, one undo step each; Shift+0 fits.
+#[test]
+fn t3597_a_3x_zoom_is_edited_on_the_pasteboard() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    use crate::viewer::Zoom;
+    use kt_fx::geom::Handle;
+    let (mut h, clip) = harness_geom_ctl();
+    {
+        let app = h.state_mut();
+        let mut g = app.model.clip(clip).unwrap().geometry;
+        // past the preview at Fit; the harness's preview is ~525 px wide, so a 3× frame (the live scenario's)
+        // would not fit even at 25 %: 1.6× does, and runs off at Fit all the same
+        g.zoom = 1.6;
+        app.gesture_counter += 1;
+        let gesture = app.gesture_counter;
+        app.set_geometry_coalesced(clip, g, gesture);
+    }
+    h.step();
+    h.step();
+    let rect = h.state().preview_rect;
+    let corner = handle_pos(&h, clip, Handle::BottomRight);
+    assert!(!rect.contains(corner), "scene: at Fit the zoomed frame's corner is off the preview: {corner:?} in {rect:?}");
+    // down the steps until the whole frame is on screen
+    for _ in 0..12 {
+        if rect.contains(handle_pos(&h, clip, Handle::BottomRight)) && rect.contains(handle_pos(&h, clip, Handle::Rot)) {
+            break;
+        }
+        ctrl_wheel(&mut h, rect.center(), -1.0);
+    }
+    let zoom = h.state().viewer2d.zoom;
+    assert!(matches!(zoom, Zoom::Pct(z) if z <= 50), "Ctrl+wheel down did not zoom the preview out: {zoom:?}");
+    let (img, from) = (h.state().preview_img_rect, handle_pos(&h, clip, Handle::BottomRight));
+    assert!(rect.contains(from) && !img.contains(from), "the corner stands on the pasteboard: {from:?}, canvas {img:?}");
+    assert!(img.width() < rect.width(), "the canvas is smaller than the preview: {img:?} in {rect:?}");
+
+    let depth = h.state().model.undo_depth();
+    let z0 = h.state().model.clip(clip).unwrap().geometry.zoom;
+    let to = egui::pos2((from.x - 30.0).max(rect.left() + 4.0), (from.y - 20.0).max(rect.top() + 4.0));
+    geom_drag(&mut h, from, to, egui::Modifiers::NONE);
+    let z1 = h.state().model.clip(clip).unwrap().geometry.zoom;
+    assert!(z1 < z0 - 1e-3, "dragging the corner inward on the pasteboard did not shrink the zoom: {z0} → {z1}");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the corner's drag is one undo step");
+
+    let from = handle_pos(&h, clip, Handle::Rot);
+    assert!(rect.contains(from), "the rotation handle is reachable: {from:?} in {rect:?}");
+    geom_drag(&mut h, from, from + egui::vec2(60.0, 20.0), egui::Modifiers::NONE);
+    let rot = h.state().model.clip(clip).unwrap().geometry.rot;
+    assert!(rot.abs() > 1.0, "the rotation handle did not turn the layer on the pasteboard: {rot}");
+    assert_eq!(h.state().model.undo_depth(), depth + 2, "the turn is one undo step");
+
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Num0);
+    h.step();
+    assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "Shift+0 did not fit the preview");
+    h.step();
+    let fit = h.state().preview_img_rect;
+    assert!(rect.contains_rect(fit), "after Fit the picture is whole in the preview: {fit:?} in {rect:?}");
+}
+
+/// t4229 (preview-canvas-and-gizmos D1): the point under the pointer stays across the steps; the pan keeps a
+/// tenth of the canvas in view for any preview size; the command stands in View with Shift+0 in every style,
+/// Ctrl+0 stays the interface's; a new document opens at Fit.
+#[test]
+fn t4229_the_point_under_the_pointer_stays_and_the_canvas_is_not_lost() {
+    use crate::controls::{COMMANDS, Choice, Cmd, Controls, Group, Style};
+    use crate::viewer::{Frame, STEPS, Viewer2d, Zoom};
+    // pure: the steps around a point
+    let f = Frame {
+        rect: egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(800.0, 450.0)),
+        raster: (960, 540),
+        project: (1920, 1080),
+        ppp: 1.0,
+    };
+    let mut v = Viewer2d::default();
+    let r0 = v.canvas_rect(&f);
+    assert_eq!(r0, f.fit(), "Fit is the arithmetic the preview always had");
+    let at = r0.min + r0.size() * egui::vec2(0.9, 0.85);
+    let u = (at - r0.min) / r0.size();
+    let mut seen = Vec::new();
+    while v.zoom != Zoom::Pct(400) {
+        assert!(seen.len() < STEPS.len(), "the steps never reach 400 %: {seen:?}");
+        v.step(1, at, &f);
+        let r = v.canvas_rect(&f);
+        let p = r.min + u * r.size();
+        // the clamp may move the canvas only when a tenth would leave the preview: at this corner it does not
+        assert!((p - at).length() <= 1.0, "{:?}: the pixel under the pointer moved to {p:?} from {at:?}", v.zoom);
+        seen.push(v.zoom);
+    }
+    assert_eq!(seen.last(), Some(&Zoom::Pct(400)), "the steps end at 400 %: {seen:?}");
+    assert!(seen.windows(2).all(|w| match (w[0], w[1]) {
+        (Zoom::Pct(a), Zoom::Pct(b)) => a < b,
+        _ => false,
+    }), "each step goes up: {seen:?}");
+    // the clamp, for this preview, a resized one and a detached one
+    for rect in [f.rect, egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(320.0, 200.0)), egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1600.0, 900.0))] {
+        let f = Frame { rect, ..f };
+        for z in STEPS {
+            let mut v = Viewer2d::at(Zoom::Pct(z));
+            for d in [egui::vec2(1e5, 0.0), egui::vec2(-1e5, 0.0), egui::vec2(0.0, 1e5), egui::vec2(0.0, -1e5)] {
+                v.pan_by(d, &f);
+                let r = v.canvas_rect(&f);
+                let i = r.intersect(rect);
+                // a tenth of the canvas, or the whole preview when a tenth is wider than it
+                let (kw, kh) = ((0.1 * r.width()).min(rect.width()), (0.1 * r.height()).min(rect.height()));
+                assert!(
+                    i.width() >= kw - 0.5 && i.height() >= kh - 0.5,
+                    "{z} % in {rect:?}: the canvas {r:?} is lost after a pan of {d:?}"
+                );
+            }
+        }
+    }
+    let mut v = Viewer2d::default();
+    assert!(!v.pan_by(egui::vec2(50.0, 0.0), &f), "at Fit the wheel pans nothing");
+    // the command
+    let row = COMMANDS.iter().find(|c| c.0 == Cmd::PreviewFit).expect("PreviewFit in the table");
+    assert_eq!(row.1, Group::View, "Fit the preview stands in View");
+    assert_eq!(Cmd::PreviewFit as u8, 42, "the frozen number");
+    for s in Style::ALL {
+        let c = Controls::new(Choice::of(s));
+        assert_eq!(c.label(Cmd::PreviewFit), "Shift+0", "{s:?}: Fit the preview on Shift+0");
+        assert_ne!(c.label(Cmd::ScaleReset), "Shift+0", "{s:?}: the interface's reset is not Fit's key");
+    }
+    // in the program: zoomed, Ctrl+wheel up over a point keeps it, a new document is at Fit
+    let (mut h, _) = harness_three_clips_dt(Some(0.02));
+    h.step();
+    let rect = h.state().preview_rect;
+    let img = h.state().preview_img_rect;
+    assert!(img.width() > 40.0, "scene: the preview stands: {img:?}");
+    let at = img.min + img.size() * egui::vec2(0.8, 0.75);
+    let u = (at - img.min) / img.size();
+    ctrl_wheel(&mut h, at, 1.0);
+    let zoom = h.state().viewer2d.zoom;
+    assert!(matches!(zoom, Zoom::Pct(_)), "Ctrl+wheel up did not zoom the preview: {zoom:?}");
+    let r = h.state().preview_img_rect;
+    let p = r.min + u * r.size();
+    assert!((p - at).length() <= 1.0, "the point under the pointer moved: {p:?} from {at:?}");
+    assert!(h.state().player.transport.is_playing() == false, "a wheel is not a click: nothing plays");
+    h.hover_at(rect.center());
+    h.step();
+    assert!(h.state().viewer2d.zoom != Zoom::Fit);
+    let next = crate::app::KtApp::new_empty(None);
+    h.state_mut().replace_with(next);
+    h.step();
+    assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "a new document opens at Fit (A26: the zoom is not stored)");
 }

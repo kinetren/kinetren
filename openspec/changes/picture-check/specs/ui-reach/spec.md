@@ -13,3 +13,16 @@ Why: F-EXP-009 trick 1 — half of the mistakes are in the edit; rule 20.
 - **THEN** the list shows a flash at its time and a gap; the click puts the playhead on the leftover and selects it; "Mark all" adds two range markers; one Undo removes both
 - **PATH** click "Edit" → "Check the edit" → the Diagnostics window's Edit check section lists "flash 1 frame at 00:00:12:03" and "gap 10 frames" → click the flash row → the playhead jumps, the leftover is selected → click "Mark all" → two range markers on the ruler → Ctrl+Z → gone
 - **TEST** t3909 (`src/libs/kt-model/tests/lint.rs`), t3910 (`src/apps/kt-app/src/reach_tests.rs`)
+
+### Requirement: Every check has its own switch in a Compliance section
+The render window SHALL list every check of the picture, the sound and the edit in a Compliance section, each with its own checkbox,
+its rule and its last result; a check that is off SHALL be neither computed nor reported; "Mark" SHALL make markers of kind Check of
+that check only, replaced by its next run.
+Why: the owner, `kkt-26.11.30.txt` line 9: "нужно по всем проверкам делать галочку в рендере отдельную типо в раздел комплаенса";
+line 8: marker kinds.
+
+#### Scenario: Two checks off, one marked twice
+- **WHEN** the person turns off flashing and levels, renders, marks the black spans, edits one away and renders again
+- **THEN** neither flashing nor levels is computed or listed; after the second render the black-span markers are the remaining ones and his own markers are untouched
+- **PATH** File › Render… → the Compliance section lists the checks with ticks → untick Flashing and Levels → Render → the result lists the findings of the other checks → "Mark" beside Black spans → triangles on the ruler → delete one black gap → render again → one triangle less, his flags stay
+- **TEST** t4405 (`src/apps/kt-app/src/reach_tests.rs`), t4406 (`src/libs/kt-engine/tests/picture_check.rs`)

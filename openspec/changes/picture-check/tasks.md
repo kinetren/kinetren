@@ -18,3 +18,8 @@
 
 - [ ] 2.1 What's new; F-EXP-009 verdict; registry T15 moved
 - [ ] 2.2 `src/scripts/finish.sh` (orchestrator), version in the report
+
+## Revision 2 (2026-11-30)
+
+- [ ] R.1 the Compliance section, one switch per check, off means not computed (D6); t4405, t4406
+- [ ] R.2 "Mark" as `MarkerKind::Check` markers replaced per check (after `marker-kinds`)

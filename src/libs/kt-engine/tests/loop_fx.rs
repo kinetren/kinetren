@@ -691,3 +691,43 @@ fn t908_looped_pitch_is_deterministic_and_reads_what_was_ordered() {
     }
 }
 
+
+// ---- t3366 (track-stage-preroll): a sign flip pre-rolls the stages, a wrap does not ---------
+
+/// t3366: the wrap of a loop region stays a seam for a track stage (t166's rule): three laps of a
+/// region over a track delay's echo count a stage pre-roll at the seek only. A rate sign flip back
+/// to forward is a reset (the player's `store.reset_all()`), and the next forward render pre-rolls
+/// again — once.
+#[test]
+fn t3366_a_sign_flip_prerolls_the_stages_a_wrap_does_not() {
+    kt_plugins_builtin::install();
+    let mut p = base_project();
+    p.clips = vec![clip(1, 2, 0, 0, AUDIO_SAMPLE_RATE as i64, 0)].into();
+    p.ensure_tracks(LaneKind::Audio, 1);
+    let id = p.track_at(LaneKind::Audio, 0).unwrap().id;
+    p.track_mut(id).unwrap().fx = vec![FxInstance::plugin_with("delay", &[600.0, 0.0, 1.0, 0.0]).unwrap()];
+    p.validate().unwrap();
+    let r = AudioRenderer::new(&p);
+    let sec = AUDIO_SAMPLE_RATE as i64;
+    let region = sec + sec / 10..sec + sec / 4; // inside the echo, past the event's end
+    let len = region.end - region.start;
+    let mut store = FxStateStore::default();
+    r.sync_fx(&mut store);
+    let mut f = Probe::new(AudioPattern::Ramp, i64::MIN);
+    let mut out = vec![0f32; AUDIO_BURST_FRAMES * AUDIO_CHANNELS];
+    let mut prerolls = Vec::new();
+    let bursts = (3 * len) / AUDIO_BURST_FRAMES as i64 + 1;
+    for k in 0..bursts {
+        let at = region.start + k * AUDIO_BURST_FRAMES as i64;
+        let s = looped_burst(&r, &mut f, &mut store, region.clone(), at, &mut out);
+        prerolls.push(s.stage_prerolls);
+    }
+    assert!(prerolls[0] > 0, "the seek into the echo pre-rolls the stage");
+    assert!(prerolls[1..].iter().all(|&n| n == 0), "a wrap pre-rolled the stage: {prerolls:?}");
+    // the player's sign flip back to forward
+    store.reset_all();
+    let s = looped_burst(&r, &mut f, &mut store, region.clone(), region.start + len / 2, &mut out);
+    assert!(s.stage_prerolls > 0, "a flip back to forward pre-rolls");
+    let s = looped_burst(&r, &mut f, &mut store, region.clone(), region.start + len / 2 + AUDIO_BURST_FRAMES as i64, &mut out);
+    assert_eq!(s.stage_prerolls, 0, "once");
+}

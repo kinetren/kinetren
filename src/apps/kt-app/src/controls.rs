@@ -63,6 +63,12 @@ pub enum Cmd {
     PunchOut = 37,
     /// kkt-26.11.29 F3: Copy, then take away what it took — the region's interior or the selected events.
     Cut = 38,
+    /// controls-vegas-tile D4: the interface scale, egui's own keys where the style leaves them free.
+    ScaleUp = 39,
+    ScaleDown = 40,
+    ScaleReset = 41,
+    /// preview-canvas-and-gizmos D1: the preview back to Fit.
+    PreviewFit = 42,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -126,6 +132,10 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::ZoomOut, Group::View, k::controls::cmd::ZOOM_OUT),
     (Cmd::ZoomFit, Group::View, k::controls::cmd::ZOOM_FIT),
     (Cmd::MarkMoment, Group::View, k::controls::cmd::MARK_MOMENT),
+    (Cmd::ScaleUp, Group::View, k::controls::cmd::SCALE_UP),
+    (Cmd::ScaleDown, Group::View, k::controls::cmd::SCALE_DOWN),
+    (Cmd::ScaleReset, Group::View, k::controls::cmd::SCALE_RESET),
+    (Cmd::PreviewFit, Group::View, k::controls::cmd::PREVIEW_FIT),
     (Cmd::Save, Group::File, k::controls::cmd::SAVE),
     (Cmd::SaveAs, Group::File, k::controls::cmd::SAVE_AS),
     (Cmd::NewProject, Group::File, k::controls::cmd::NEW_PROJECT),
@@ -134,7 +144,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 39;
+pub(crate) const CMD_COUNT: usize = 43;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)
@@ -344,26 +354,30 @@ impl Wheel {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum Style {
-    /// Ours, captioned "like Vegas": the owner's own default, untouched.
+    /// Ours, under the program's own name: the owner's own default, untouched.
     Own = 0,
     Premiere = 1,
     Resolve = 2,
     FinalCut = 3,
     AfterEffects = 4,
+    /// controls-vegas-tile D1: VEGAS as VEGAS behaves, a tile of its own beside ours (the owner,
+    /// 2026-11-07: "делаем для нас отдельную плитку, а для vegas - тоже отдельную под них").
+    Vegas = 5,
 }
 
 impl Style {
-    /// The tile order: ours first (L1).
-    pub const ALL: [Style; 5] = [Style::Own, Style::Premiere, Style::Resolve, Style::FinalCut, Style::AfterEffects];
+    /// The tile order: ours first (L1), then VEGAS (D1). The order is this list, not the number.
+    pub const ALL: [Style; 6] = [Style::Own, Style::Vegas, Style::Premiere, Style::Resolve, Style::FinalCut, Style::AfterEffects];
 
     fn from_code(code: u8) -> Option<Style> {
         Self::ALL.into_iter().find(|a| *a as u8 == code)
     }
 
-    /// The name on the tile. Product names are not translated; the tile says "like …" around it.
+    /// The product's name. Not translated; [`Style::caption`] says "like …" around it, except ours.
     pub fn product(self) -> &'static str {
         match self {
-            Style::Own => "Vegas",
+            Style::Own => "Kinetren",
+            Style::Vegas => "VEGAS Pro",
             Style::Premiere => "Premiere Pro",
             Style::Resolve => "DaVinci Resolve",
             Style::FinalCut => "Final Cut Pro",
@@ -371,10 +385,19 @@ impl Style {
         }
     }
 
+    /// What the tile and Preferences print: ours by its own name, the others "like …" (D1).
+    pub fn caption(self) -> String {
+        match self {
+            Style::Own => crate::i18n::tr(k::controls::OWN).to_string(),
+            other => crate::tf!(k::controls::LIKE, other.product()),
+        }
+    }
+
     /// What that program's hands reach for and we cannot give: said on the tile, not discovered.
     pub fn missing(self) -> Text {
         match self {
             Style::Own => k::controls::missing::OWN,
+            Style::Vegas => k::controls::missing::VEGAS,
             Style::Premiere => k::controls::missing::PREMIERE,
             Style::Resolve => k::controls::missing::RESOLVE,
             Style::FinalCut => k::controls::missing::FINAL_CUT,
@@ -384,7 +407,7 @@ impl Style {
 
     pub fn layout(self) -> Arrangement {
         match self {
-            Style::Own | Style::FinalCut | Style::AfterEffects => Arrangement::Classic,
+            Style::Own | Style::Vegas | Style::FinalCut | Style::AfterEffects => Arrangement::Classic,
             Style::Premiere => Arrangement::BinBesideTimeline,
             Style::Resolve => Arrangement::MetersBesideTimeline,
         }
@@ -394,6 +417,8 @@ impl Style {
         use WheelAct::*;
         match self {
             Style::Own => Wheel::OWN,
+            // VEGAS alone zooms on the bare wheel (F-UI-007 finding 1); Alt zooms as in all (D5)
+            Style::Vegas => Wheel { plain: Zoom, ctrl: Tracks, shift: Time, alt: Zoom },
             // Alt zooms in all four (design D5); the rest is from the note's table
             Style::Premiere => Wheel { plain: Time, ctrl: Tracks, shift: Tracks, alt: Zoom },
             Style::Resolve | Style::FinalCut | Style::AfterEffects => Wheel { plain: Tracks, ctrl: Time, shift: Time, alt: Zoom },
@@ -403,6 +428,7 @@ impl Style {
     pub fn bindings(self) -> &'static [(Cmd, &'static [Chord])] {
         match self {
             Style::Own => OWN,
+            Style::Vegas => VEGAS,
             Style::Premiere => PREMIERE,
             Style::Resolve => RESOLVE,
             Style::FinalCut => FINAL_CUT,
@@ -448,6 +474,54 @@ const OWN: &[(Cmd, &[Chord])] = &[
     (Cmd::RegionNext, &[s(Key::D)]),
     (Cmd::Loop, &[p(Key::L)]),
     (Cmd::Marker, &[p(Key::M)]),
+    (Cmd::ScaleUp, &[c(Key::Equals)]),
+    (Cmd::ScaleDown, &[c(Key::Minus)]),
+    (Cmd::ScaleReset, &[c(Key::Num0)]),
+    (Cmd::PreviewFit, &[s(Key::Num0)]),
+];
+
+/// VEGAS Pro's keys over ours (D2): what VEGAS's own list gives a key we have a command for. Its J,
+/// K, L shuttle takes L from the loop, which goes to Q as in VEGAS.
+const VEGAS: &[(Cmd, &[Chord])] = &[
+    // the same chord in every style: no style binds it, and no modifier falls off onto it
+    (Cmd::MarkMoment, &[ca(Key::M)]),
+    (Cmd::PlayPause, &[p(Key::Space)]),
+    (Cmd::NavPrev, &[c(Key::ArrowLeft)]),
+    (Cmd::NavNext, &[c(Key::ArrowRight)]),
+    (Cmd::ProjectStart, &[p(Key::Home), c(Key::Home)]),
+    (Cmd::ProjectEnd, &[p(Key::End), c(Key::End)]),
+    (Cmd::FramePrev, &[p(Key::ArrowLeft), a(Key::ArrowLeft)]),
+    (Cmd::FrameNext, &[p(Key::ArrowRight), a(Key::ArrowRight)]),
+    (Cmd::ShuttleBack, &[p(Key::J)]),
+    (Cmd::ShuttleStop, &[p(Key::K)]),
+    (Cmd::ShuttleForward, &[p(Key::L)]),
+    (Cmd::GotoTimecode, &[c(Key::G)]),
+    (Cmd::Split, &[p(Key::S)]),
+    (Cmd::Delete, &[p(Key::Delete), p(Key::Backspace)]),
+    (Cmd::Copy, &[c(Key::C)]),
+    (Cmd::Cut, &[c(Key::X)]),
+    (Cmd::Paste, &[c(Key::V)]),
+    (Cmd::Undo, &[c(Key::Z)]),
+    (Cmd::Redo, &[cs(Key::Z), c(Key::Y)]),
+    (Cmd::Save, &[c(Key::S)]),
+    (Cmd::SaveAs, &[cs(Key::S)]),
+    (Cmd::NewProject, &[c(Key::N)]),
+    (Cmd::OpenProject, &[c(Key::O)]),
+    (Cmd::Render, &[c(Key::M)]),
+    (Cmd::Find, &[c(Key::F)]),
+    (Cmd::TrackMute, &[a(Key::M)]),
+    (Cmd::TrackSolo, &[a(Key::S)]),
+    (Cmd::RegionIn, &[p(Key::I)]),
+    (Cmd::RegionOut, &[p(Key::O)]),
+    (Cmd::Loop, &[p(Key::Q)]),
+    (Cmd::Marker, &[p(Key::M)]),
+    (Cmd::ZoomIn, &[p(Key::ArrowUp)]),
+    (Cmd::ZoomOut, &[p(Key::ArrowDown)]),
+    (Cmd::ZoomFit, &[p(Key::Backtick)]),
+    (Cmd::ScaleUp, &[c(Key::Equals)]),
+    (Cmd::ScaleDown, &[c(Key::Minus)]),
+    (Cmd::ScaleReset, &[c(Key::Num0)]),
+    (Cmd::PreviewFit, &[s(Key::Num0)]),
 ];
 
 const PREMIERE: &[(Cmd, &[Chord])] = &[
@@ -484,6 +558,10 @@ const PREMIERE: &[(Cmd, &[Chord])] = &[
     (Cmd::ZoomIn, &[p(Key::Equals)]),
     (Cmd::ZoomOut, &[p(Key::Minus)]),
     (Cmd::ZoomFit, &[p(Key::Backslash)]),
+    (Cmd::ScaleUp, &[c(Key::Equals)]),
+    (Cmd::ScaleDown, &[c(Key::Minus)]),
+    (Cmd::ScaleReset, &[c(Key::Num0)]),
+    (Cmd::PreviewFit, &[s(Key::Num0)]),
 ];
 
 const RESOLVE: &[(Cmd, &[Chord])] = &[
@@ -516,6 +594,11 @@ const RESOLVE: &[(Cmd, &[Chord])] = &[
     (Cmd::ZoomIn, &[c(Key::Equals)]),
     (Cmd::ZoomOut, &[c(Key::Minus)]),
     (Cmd::ZoomFit, &[s(Key::Z)]),
+    // Ctrl+= is this style's timeline zoom: the interface scale moves to Ctrl+Alt (D4)
+    (Cmd::ScaleUp, &[ca(Key::Equals)]),
+    (Cmd::ScaleDown, &[ca(Key::Minus)]),
+    (Cmd::ScaleReset, &[ca(Key::Num0)]),
+    (Cmd::PreviewFit, &[s(Key::Num0)]),
 ];
 
 const FINAL_CUT: &[(Cmd, &[Chord])] = &[
@@ -553,6 +636,11 @@ const FINAL_CUT: &[(Cmd, &[Chord])] = &[
     (Cmd::ZoomOut, &[c(Key::Minus)]),
     (Cmd::ZoomFit, &[s(Key::Z)]),
     (Cmd::GotoTimecode, &[c(Key::P)]),
+    // Ctrl+= is this style's timeline zoom: the interface scale moves to Ctrl+Alt (D4)
+    (Cmd::ScaleUp, &[ca(Key::Equals)]),
+    (Cmd::ScaleDown, &[ca(Key::Minus)]),
+    (Cmd::ScaleReset, &[ca(Key::Num0)]),
+    (Cmd::PreviewFit, &[s(Key::Num0)]),
 ];
 
 const AFTER_EFFECTS: &[(Cmd, &[Chord])] = &[
@@ -586,6 +674,10 @@ const AFTER_EFFECTS: &[(Cmd, &[Chord])] = &[
     (Cmd::ZoomIn, &[p(Key::Equals)]),
     (Cmd::ZoomOut, &[p(Key::Minus)]),
     (Cmd::ZoomFit, &[s(Key::Semicolon)]),
+    (Cmd::ScaleUp, &[c(Key::Equals)]),
+    (Cmd::ScaleDown, &[c(Key::Minus)]),
+    (Cmd::ScaleReset, &[c(Key::Num0)]),
+    (Cmd::PreviewFit, &[s(Key::Num0)]),
 ];
 
 /// The keys a code can carry, by number: **frozen, append only** (the position is the number).
@@ -616,11 +708,57 @@ pub struct Choice {
     /// The commands whose keys differ from the style's, sorted by number; an empty list means
     /// "this command has no key". What equals the style is never stored.
     pub keys: Vec<(Cmd, Vec<Chord>)>,
+    /// The preferences a code of version 2 carries (D3): set only on the code the window gives
+    /// and on one read from such a code; `start.json` keeps them in their own rows, never here.
+    pub prefs: Option<CodePrefs>,
 }
 
 impl Default for Choice {
     fn default() -> Choice {
         Choice::of(Style::Own)
+    }
+}
+
+/// The three preferences of the owner's answer 2 (2026-11-07: "в.2. а"); `None` — the code does
+/// not say, entering it leaves that one as it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct CodePrefs {
+    /// `Some(None)` — the language follows the system.
+    pub lang: Option<Option<crate::i18n::Lang>>,
+    pub economy: Option<bool>,
+    pub update_check: Option<bool>,
+}
+
+/// The languages by number in a code: **frozen, append only**; 0 is "follow the system".
+const CODE_LANGS: [Option<crate::i18n::Lang>; 6] = {
+    use crate::i18n::Lang;
+    [None, Some(Lang::Ru), Some(Lang::En), Some(Lang::Es), Some(Lang::Zh), Some(Lang::Ar)]
+};
+/// The language byte of a code that does not say.
+const LANG_UNSAID: u8 = 255;
+
+impl CodePrefs {
+    fn pack(self) -> [u8; 3] {
+        let lang = match self.lang {
+            Some(l) => CODE_LANGS.iter().position(|c| *c == l).unwrap_or(0) as u8,
+            None => LANG_UNSAID,
+        };
+        let mut flags = 0u8;
+        for (i, v) in [self.economy, self.update_check].into_iter().enumerate() {
+            if let Some(on) = v {
+                flags |= (on as u8) << i | 1 << (i + 2);
+            }
+        }
+        [lang, flags, 0]
+    }
+
+    fn unpack(b: [u8; 3]) -> Result<CodePrefs, CodeError> {
+        let lang = match b[0] {
+            LANG_UNSAID => None,
+            n => Some(*CODE_LANGS.get(n as usize).ok_or(CodeError::Newer)?),
+        };
+        let flag = |i: u8| (b[1] & 1 << (i + 2) != 0).then_some(b[1] & 1 << i != 0);
+        Ok(CodePrefs { lang, economy: flag(0), update_check: flag(1) })
     }
 }
 
@@ -645,7 +783,9 @@ impl CodeError {
     }
 }
 
-const CODE_VERSION: u8 = 1;
+/// The newest version this build writes: 2 carries [`CodePrefs`]; a code without them is still
+/// written as version 1, so a code given before reads the same (t1702).
+const CODE_VERSION: u8 = 2;
 /// Crockford's base 32: no I, L, O, U, so what a person misreads cannot be a different letter.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const CODE_GROUP: usize = 5;
@@ -708,12 +848,12 @@ fn from_base32(text: &str) -> Option<Vec<u8>> {
 
 impl Choice {
     pub fn of(style: Style) -> Choice {
-        Choice { style, layout: style.layout(), wheel: style.wheel(), keys: Vec::new() }
+        Choice { style, layout: style.layout(), wheel: style.wheel(), keys: Vec::new(), prefs: None }
     }
 
-    /// Nothing changed on top of the tile.
+    /// Nothing changed on top of the tile (the preferences a code carries are not the tile's).
     pub fn is_factory(&self) -> bool {
-        *self == Choice::of(self.style)
+        self.layout == self.style.layout() && self.wheel == self.style.wheel() && self.keys.is_empty()
     }
 
     /// The keys of a command as they stand.
@@ -768,10 +908,14 @@ impl Choice {
         self.keys.retain(|o| o.0 != cmd);
     }
 
-    /// The code: version, style, layout, wheel, the changed commands, a CRC-16 of all of it, in
-    /// groups of five letters. Everything is a number from a frozen table.
+    /// The code: version, style, layout, wheel, (version 2: the preferences,) the changed commands,
+    /// a CRC-16 of all of it, in groups of five letters. Everything is a number from a frozen table.
     pub fn to_code(&self) -> String {
-        let mut b = vec![CODE_VERSION, self.style as u8, self.layout as u8, self.wheel.pack()];
+        let version = if self.prefs.is_some() { CODE_VERSION } else { 1 };
+        let mut b = vec![version, self.style as u8, self.layout as u8, self.wheel.pack()];
+        if let Some(prefs) = self.prefs {
+            b.extend(prefs.pack());
+        }
         for (cmd, keys) in &self.keys {
             b.push(*cmd as u8 | (keys.len().min(MAX_CHORDS) as u8) << 6);
             for chord in keys.iter().take(MAX_CHORDS) {
@@ -804,8 +948,15 @@ impl Choice {
         let style = Style::from_code(b[1]).ok_or(CodeError::Newer)?;
         let layout = Arrangement::from_code(b[2]).ok_or(CodeError::Newer)?;
         let wheel = Wheel::unpack(b[3]).ok_or(CodeError::Newer)?;
-        let mut keys: Vec<(Cmd, Vec<Chord>)> = Vec::new();
         let mut at = 4;
+        let prefs = if b[0] >= 2 {
+            let Some(p) = b.get(4..7) else { return Err(CodeError::Unreadable) };
+            at = 7;
+            Some(CodePrefs::unpack([p[0], p[1], p[2]])?)
+        } else {
+            None
+        };
+        let mut keys: Vec<(Cmd, Vec<Chord>)> = Vec::new();
         while at < b.len() {
             let head = b[at];
             at += 1;
@@ -821,7 +972,7 @@ impl Choice {
             }
             keys.push((cmd, list));
         }
-        Ok(Choice { style, layout, wheel, keys })
+        Ok(Choice { style, layout, wheel, keys, prefs })
     }
 }
 
@@ -919,10 +1070,15 @@ impl Controls {
         self.play_key
     }
 
-    /// egui's own interface zoom holds Ctrl+=, Ctrl+- and Ctrl+0 and consumes them before the
-    /// frame: a style that binds one of them takes all three.
+    /// egui's own interface zoom holds Ctrl+=, Ctrl+- and Ctrl+0 (and Ctrl+Plus) and consumes
+    /// them at the frame's end. It keeps them while the scale's commands stand on exactly those
+    /// keys; a style or a person that moves them takes all three, and `handle_keys` scales by the
+    /// table instead (D4).
     pub fn ui_zoom_keys_free(&self) -> bool {
-        [Key::Equals, Key::Plus, Key::Minus, Key::Num0].into_iter().all(|k| !self.map.contains_key(&c(k)))
+        [(Cmd::ScaleUp, Key::Equals), (Cmd::ScaleDown, Key::Minus), (Cmd::ScaleReset, Key::Num0)]
+            .into_iter()
+            .all(|(cmd, key)| self.choice.keys_of(cmd) == [c(key)])
+            && !self.map.contains_key(&c(Key::Plus))
     }
 
     /// Who owns exactly this chord. The transport machine owns Ctrl+its key too (reverse hold).

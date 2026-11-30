@@ -921,6 +921,117 @@ fn t3843_the_program_at_rest_after_cyclic_writing_costs_nothing() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Test t3281 (found-defects 932, stage 25's `edit_drag` check): a refusal's red line ends by itself and
+/// then asks for nothing. `error_status` and `blocked_track` were never cleared: past their six seconds
+/// `rest_wake` gave their expiry, 5 ms, on every frame, and the program drew ~140 frames a second for good
+/// after any refused action (a locked track, an impossible paste).
+#[test]
+fn t3281_an_expired_refusal_asks_for_no_frame() {
+    crate::alone::own_process!();
+    let mut h = rest_harness();
+    let gone = std::time::Instant::now() - Duration::from_millis(STATUS_TTL_MS + 100);
+    h.state_mut().error_status = Some(("refused".to_string(), gone));
+    h.state_mut().blocked_track = Some((kt_model::TrackId(1), gone));
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(h.state().error_status.is_none() && h.state().blocked_track.is_none(), "an expired refusal stays");
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "past its end a refusal asks for a frame in {:?}", next_repaint(&h));
+    // a live one asks for its end, once
+    h.state_mut().error_status = Some(("refused".to_string(), std::time::Instant::now()));
+    h.step();
+    let d = next_repaint(&h);
+    assert!(d > Duration::from_secs(1) && d <= Duration::from_millis(STATUS_TTL_MS + 5), "a refusal asks for its end in {d:?}");
+}
+
+/// Test t3599 (preview-canvas-and-gizmos D5): zooming and panning a paused preview composes nothing, decodes
+/// nothing and asks no compose; after the last gesture no frame is asked. The display draws the presented
+/// picture scaled (A26: "Контуры"), the preview's key is the moment and the raster, not the rectangle.
+#[test]
+fn t3599_a_look_at_the_preview_composes_nothing() {
+    crate::alone::own_process!();
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    use crate::viewer::{STEPS, Zoom};
+    let (mut h, _) = crate::layout_tests::harness_geom_ctl();
+    let deadline = kt_time::test_deadline();
+    while !h.state().preview_current {
+        assert!(std::time::Instant::now() < deadline, "the paused frame never came out complete");
+        std::thread::sleep(Duration::from_millis(5));
+        h.step();
+    }
+    let seen = |h: &Harness<'_, KtApp>| {
+        (h.state().composites, h.state().preview_asked.map(|a| a.0), h.state().player.cache.video_inserted())
+    };
+    // the pause settles first: the prefetch around the playhead fills and the frame comes out, with no gesture
+    let mut still = 0;
+    let mut last = seen(&h);
+    while still < 30 {
+        assert!(std::time::Instant::now() < deadline, "the pause never settled: {last:?}");
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+        let now = seen(&h);
+        still = if now == last { still + 1 } else { 0 };
+        last = now;
+    }
+    let before = seen(&h);
+    let rect = h.state().preview_rect;
+    let at = rect.center() + egui::vec2(rect.width() * 0.2, rect.height() * 0.1);
+    for _ in 0..STEPS.len() + 1 {
+        crate::layout_tests::ctrl_wheel(&mut h, at, 1.0);
+    }
+    assert_eq!(h.state().viewer2d.zoom, Zoom::Pct(400), "Ctrl+wheel up walks to 400 %");
+    for _ in 0..STEPS.len() + 1 {
+        crate::layout_tests::ctrl_wheel(&mut h, at, -1.0);
+    }
+    assert_eq!(h.state().viewer2d.zoom, Zoom::Pct(25), "and down to 25 %");
+    // the wheel and a middle drag pan
+    let pan0 = h.state().viewer2d.pan;
+    h.hover_at(at);
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -40.0),
+        modifiers: egui::Modifiers::NONE,
+        phase: egui::TouchPhase::Move,
+    });
+    h.step();
+    h.step();
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Middle, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for k in 1..=4 {
+        h.hover_at(at + egui::vec2(15.0 * k as f32, 0.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton {
+        pos: at + egui::vec2(60.0, 0.0),
+        button: egui::PointerButton::Middle,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.step();
+    let pan1 = h.state().viewer2d.pan;
+    assert!(pan1.x > pan0.x + 20.0 && pan1.y != pan0.y, "the wheel and the middle drag pan: {pan0:?} → {pan1:?}");
+    assert!(!h.state().player.transport.is_playing(), "a middle drag is not a click");
+    assert_eq!(seen(&h), before, "(composites, compose asked, decoded) moved for a look");
+    // hands off: nothing asks a frame (the scene's own status line and the autosave of the generator it made are
+    // not the look's)
+    h.state_mut().status = None;
+    h.state_mut().dirty_content = false;
+    h.event(egui::Event::PointerGone);
+    for _ in 0..4 {
+        h.step();
+    }
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "after the look a frame is asked in {:?}", next_repaint(&h));
+    // the pointer resting over the zoomed preview, its corner button shown: nothing is asked either
+    h.hover_at(at);
+    for _ in 0..4 {
+        h.step();
+    }
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "the pointer resting over the zoomed preview asks a frame in {:?}", next_repaint(&h));
+    assert_eq!(seen(&h), before, "nothing was composed after the look");
+}
+
 /// A `synth:ramp` whose pictures wait until the test lets them through, one by one (t4124); its sound is free.
 struct HeldPictures {
     inner: kt_media::synthetic::SyntheticSource,

@@ -1,6 +1,6 @@
 # Tasks: ripple-and-trim-modes
 
-> Q1 decided (A9, check C9); Q2 and Q3 asked (two defaults, D1 `refs` and D3's triggers). Revision 2 implementation-ready at
+> Q1 decided (A9, check C9); Q2 c and Q3 a answered 2026-11-30 (G7, G8). Revision 2 implementation-ready at
 > `229c694b` (2026-11-24). Code starts on the orchestrator's go, after `multicam` (TIMELINE-UI). Tests: t3415–t3432, t4239–t4242.
 
 ## 0. Notes

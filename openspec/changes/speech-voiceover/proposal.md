@@ -1,7 +1,7 @@
 # Proposal: speech-voiceover
 
-> DESIGN ONLY (spec session, 2026-11-20). Code starts on the owner's word after his answers to the
-> questions at the end. Tests reserved: t4310–t4339.
+> DESIGN ONLY (spec session, 2026-11-20; revised 2026-11-30 from the owner's answers, the section near the end).
+> Code starts on the orchestrator's go. Tests reserved: t4310–t4339, t4407–t4409.
 
 ## Why
 
@@ -93,73 +93,18 @@ second moves it.)
   timer); paused while playing or exporting; at rest nothing runs.
 - Feature note: F-TXT-012.
 
-## Questions to the owner
+## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
 
-(Q83–Q87 of `docs/owner-checks.md`: Q1–Q5 below; re-read 2026-11-29 against `d51c7e21`.)
+- Q83, line 18, whole: "Оба, по выбору" — option (c), row G13: Kokoro and Kyutai Pocket TTS, chosen per script (design D3).
+- Q84, line 20, whole: "п.1. но мне кажется как бы тут для пользователя много неудобной работы бы не было.. у нас текущий механизм
+  титров очень топорный по управлению и не удобный, мне кажется что озвучку очень тяжело будет синхронизировать в текущем виде, нету
+  ли вариантов улучшить управление? может другой подход?" — row G15: the Script view stays the overview, and the voice is edited and
+  synced ON THE TIMELINE (design D8, revision 2026-11-30).
+- Q85, line 21, whole: "п.1. не может само оно отрастать. пусть будет длинна новая но само оно там не отрастает и не наползает ни на
+  кого" — row G16: design D7 rewritten (a new length into the free room only; the overflow is shown and resolved by a click).
+- Q86, line 24, whole: "п.1. английский но запиши другие на будущее" — row G19: English; the other languages listed as future (D3).
+- Q87, line 22, whole: "п.1. отменяем строгость правила "байт в байт" мне надоели тяжести строгой интепретации этого правила, его
+  надо ослабить." — takes beside the project (Q5 a); a missing take is spoken again here instead of silence (D4); the rule itself
+  is the engine spec session's change (row G17).
 
-**Q1. Which voice engine is downloaded?** Your words (2026-10-31): "tts должен быть в самой программе
-сделан"; your rule: heavy models are downloaded on a click and pinned, never shipped. Today there is
-no voice. Both engines below run on the processor of your machine, with nothing sent anywhere.
-- (a) **Kokoro, English voices** (*recommended*): 28 English voices (American and British, men and
-  women); the program knows the exact time of every spoken word, so captions highlight each word
-  exactly and the Text panel works on the narration with no speech recognition at all; the same take
-  is spoken the same way every time it is re-spoken with the same text. The download is the model —
-  326 MB at full precision (or 164 MB / 114 MB in reduced precision, quality not yet compared by
-  us) — plus 28 MB of voices and the runtime library. Its licence allows commercial use with no
-  credit line. Lost: no voice cloning.
-- (b) **Kyutai Pocket TTS**: can imitate a voice from a few seconds of a recording (only with that
-  person's consent, by its terms); each take is drawn at random, so the program must store a number to
-  repeat it; it gives no word times, so captions of the narration need the speech recognizer of the
-  subtitles work (a second download). Its weights sit behind an access form on Hugging Face, so a
-  one-click download needs either your Hugging Face account in the program or our own mirror, and its
-  licence requires a credit line for the weights.
-- (c) Both, chosen per script — twice the download and two sets of rules; only worth it if (a)'s voices
-  disappoint you.
-
-**Q2. Where do you type the script?** Your words: the videos are made "в этом же редакторе"; earlier
-(B5) "мне не нужно топорное окно … мне нужна возможность "ходить" по этому тексту". UI rule 22: chain
-strip head → a section of an existing window → a panel → a window.
-- (a) **In the Text panel of the subtitles work, its "Script" view** (*recommended*): one place for the
-  text of the whole video — you type, the sentence you leave is spoken, the word being heard lights up
-  while playing, clicking a word moves the playhead, search finds a phrase in the narration. The voice
-  event's head in the chain strip shows only its voice and pace. Cost: the Text panel must exist first
-  — if the voice comes before the subtitles work, this change builds that panel's frame itself.
-- (b) In the voice event's own form at the head of the chain strip, as a title's text is typed today:
-  available without the Text panel, but a ten-minute script is edited in a narrow strip, one event's
-  paragraph at a time, with no search across the whole narration.
-- (c) Both, the same text in two places (rule 17: both behave the same) — more to build and test.
-
-**Q3. A re-spoken sentence came out longer or shorter. What happens to the edit?** Your rule 20:
-"nothing grows back or is cut off by itself". Today no event changes length unless you drag it.
-- (a) **The voice event takes the new length; the later voice events on the same voice track move with
-  it, keeping their pauses; the picture, the music and the captions of other tracks stay** (*recommended*:
-  the narration never overlaps itself or opens a hole; you see where the voice now runs past a cut and
-  move the picture yourself, or use the ripple command of the ripple work to move everything). When
-  auto-ripple is on, its scope decides instead. Undo returns the old sentence and every moved event in
-  one step.
-- (b) The voice event takes the new length and nothing else moves: a longer sentence runs into the next
-  voice event (both voices heard at once, marked red), a shorter one leaves a silent gap.
-- (c) The event keeps its length and the sentence is spoken faster or slower to fit; past the pace
-  limit its end is cut and marked red. The voice's pace then changes where you did not ask for it.
-
-**Q4. Voices in other languages from the start?** The channel is English. Kokoro also speaks Spanish,
-French, Italian, Brazilian Portuguese, Hindi, Japanese and Mandarin, but their pronunciation in the
-original project comes from espeak-ng, whose licence (GPL-3) cannot be loaded into Kinetren.
-- (a) **English only at first** (*recommended*): American and British English with their dictionaries;
-  other languages are added one by one when each has a non-GPL pronunciation source.
-- (b) All languages now: each needs its own pronunciation rules written or found under a usable
-  licence; Japanese and Mandarin need extra dictionaries to download. Much more work before the first
-  English video.
-
-**Q5. Where are the spoken takes kept?** Today every sound of a project is a file you chose or a sound
-the program computes from numbers; a voice is neither — it is made once and must stay the same (a
-re-made voice on another machine can differ slightly, and your rule is that audio is byte for byte).
-The project file holds no sound (your format rule: readable text, good for git).
-- (a) **A folder beside the project, "<project name> voice", one small lossless file per sentence take**
-  (*recommended*): copy the project with its folder to another machine and the narration is the same,
-  with no download there. Before the first save the takes wait in the program's data folder and are
-  moved beside the project when you save it. Old takes of sentences you rewrote stay until "Remove
-  unused voice takes" (nothing disappears by itself).
-- (b) In the program's data folder on this machine only: nothing appears beside the project, but on
-  another machine every sentence must be spoken again there (the engine downloaded there too), and the
-  voice may differ slightly from what you approved.
+No question is left.

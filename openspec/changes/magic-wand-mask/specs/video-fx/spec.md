@@ -5,7 +5,7 @@ A wand mask SHALL compute closed contours on every frame from the event's decode
 at that frame and its numbers: the region contiguous to the add seeds within the tolerance (or every pixel within it),
 minus the subtract seeds' regions, with holes joined when asked, cut where the colour crosses the tolerance between
 pixels. The contours SHALL be drawn by the one mask rasterizer with the mask's feather, falloff, expansion, opacity, invert
-and mode. The same inputs SHALL give the same bytes on every platform. The colour of a seed SHALL be read from the frame.
+and mode. The same inputs SHALL give the same bytes on one machine and SHALL agree within the mask class of `FrameTol` across machines. The colour of a seed SHALL be read from the frame.
 Why: invariants 7 and 11 — one rasterizer; F-MSK-008; the owner, kkt-26.11.20 A20 — "самые удобные и точные".
 
 #### Scenario: Contiguous against every matching pixel

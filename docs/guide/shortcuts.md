@@ -3,7 +3,7 @@
 Every key and mouse gesture kinetren understands. The keys work during playback and from the
 detached preview window too. While you type into a text field, the keys go to the field.
 
-This page describes the program's own style, **like Vegas**. Other styles change the keys, the
+This page describes the program's own style, **Kinetren**. Other styles change the keys, the
 wheel and the panels: see [Other styles](#other-styles). The hints and the menus always name the
 keys of the style you chose.
 
@@ -89,6 +89,7 @@ in the menu of a track's empty space.
 | <kbd>Ctrl</kbd>+wheel / pinch | zoom around the mouse |
 | <kbd>Shift</kbd>+wheel | scroll tracks |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+wheel | change all track heights, keeping the track under the mouse in place |
+| <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>0</kbd> | the whole interface larger / smaller / back to 100% |
 | click near the left / right edge of the tracks | place the playhead there and jump the view that way, also over an event; on the left, not while the project's start is on screen |
 | click a track header's free part | the strongest jump to the left |
 | drag past the edge of the tracks | the view scrolls along |
@@ -203,6 +204,10 @@ The mask keys work only while nothing else has the keyboard focus.
 | <kbd>Enter</kbd> / <kbd>Esc</kbd> while renaming a track, marker, area, bin group or published parameter | save / cancel the name |
 | click a head on the VHS Tape drum, then **Clean** / **Dirty** / **Clogged** / **Chipped** | set the condition of that head |
 | drag a title on the preview while its window is open | move the title |
+| <kbd>Ctrl</kbd>+wheel over the preview | zoom the preview in or out around the mouse: 25 % to 400 % of the project's pixels; the grey around the picture holds the frame, masks and handles that fall outside it |
+| wheel / <kbd>Shift</kbd>+wheel / middle drag over a zoomed preview | move the picture |
+| <kbd>Shift</kbd>+<kbd>0</kbd>, or the button at the preview's lower right | the whole picture again (Fit), in every style |
+| drag a ring, a dial, a corner or a cross on the preview while an effect's node is selected | change that effect's radius, angle, corner or centre: Twirl, Vignette, Kaleidoscope, Halftone, Corner Pin, Radial Blur |
 | drag / double-click the title bar | move the window / maximize or restore it |
 
 The status line always shows what the thing under the mouse does.
@@ -216,6 +221,24 @@ by its name or by its key. Esc and Enter stay what they are, and the play key st
 with its tap, double tap and hold.
 
 The keys that differ from the program's own:
+
+### Like VEGAS Pro
+
+| Keys | Action |
+|---|---|
+| wheel | zoom around the mouse |
+| <kbd>Ctrl</kbd>+wheel / <kbd>Shift</kbd>+wheel | scroll tracks / along time |
+| <kbd>J</kbd> / <kbd>L</kbd>, <kbd>K</kbd> | play backward / forward, faster on each press; <kbd>K</kbd> stops |
+| <kbd>Q</kbd> | loop the region |
+| <kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>Ctrl</kbd>+<kbd>→</kbd> | previous / next stop |
+| <kbd>Home</kbd> / <kbd>End</kbd>, <kbd>Ctrl</kbd>+<kbd>Home</kbd> / <kbd>Ctrl</kbd>+<kbd>End</kbd> | the start / the end of the project |
+| <kbd>←</kbd> / <kbd>→</kbd>, <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>Alt</kbd>+<kbd>→</kbd> | one frame back / forward |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | zoom in / out |
+| <kbd>Backtick</kbd> | the whole project in view |
+| <kbd>Ctrl</kbd>+<kbd>G</kbd> | type a timecode to jump to |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | save as |
+| <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>Ctrl</kbd>+<kbd>O</kbd> | new / open a project |
+| <kbd>Ctrl</kbd>+<kbd>M</kbd> | render |
 
 ### Like Premiere Pro
 
@@ -243,6 +266,7 @@ The keys that differ from the program's own:
 | <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd> | zoom in / out |
 | <kbd>Shift</kbd>+<kbd>Z</kbd> | the whole project in view |
 | wheel | scroll tracks |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd> | the whole interface larger / smaller / back to 100% (<kbd>Ctrl</kbd>+<kbd>=</kbd> zooms the timeline here) |
 | <kbd>Alt</kbd>+wheel | zoom around the mouse |
 
 ### Like Final Cut Pro
@@ -259,6 +283,7 @@ The keys that differ from the program's own:
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | type a timecode to jump to |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | render |
 | wheel | scroll tracks |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd> | the whole interface larger / smaller / back to 100% (<kbd>Ctrl</kbd>+<kbd>=</kbd> zooms the timeline here) |
 | <kbd>Alt</kbd>+wheel | zoom around the mouse |
 
 ### Like After Effects
@@ -279,9 +304,11 @@ The keys that differ from the program's own:
 
 ### The settings code
 
-The **settings code** under the tiles holds the style and everything changed on top of it. Copy it
-or write it down; entered in the field below it after a reinstall, it brings all of that back. The
-case does not matter, and a typo is refused.
+The **settings code** under the tiles holds the style and everything changed on top of it, and the
+language, Economy UI and the new-version check of File › Preferences…. Copy it or write it down;
+entered in the field below it after a reinstall, it brings all of that back. A code from an older
+version brings its keys and leaves the language and both switches as they are. The case does not
+matter, and a typo is refused.
 
 VEGAS, Premiere Pro, After Effects, DaVinci Resolve and Final Cut Pro are trademarks of their
 respective owners. Kinetren is not connected with them or endorsed by them.

@@ -92,7 +92,16 @@ GeneratorKind::Speech { script: ScriptId, first: SentenceId, last: SentenceId, d
   "all places"). The kind is not a morpher substitute source in this change (refused with a reason).
 - An older build reads `speech` as `Missing` — but the file version (D10) makes it refuse first.
 
-## D3. Synthesis (Q1 a)
+## D3. Synthesis (Q1 c: both engines, per script; revision 2026-11-30)
+
+A script names its engine: **Kokoro** (the default; word times from its durations) or **Kyutai Pocket TTS** (voice
+imitation from a short sample, with the consent line of its terms in the picker; no word times of its own: the subtitles'
+recognizer aligns its words, a second library item). Both are library items (D5); Kyutai's weights sit behind Hugging Face's
+access form, so its row is fetched with the person's token or from our mirror on kinetren.com if its licence allows (checked
+before the pin), and its credit line goes into the render's metadata. A Kyutai take stores its seed with it. **Languages**: English
+now; Spanish, French, Italian, Brazilian Portuguese, Hindi, Japanese and Mandarin are written down as future, each when it has a
+pronunciation source without GPL (the owner's G19).
+
 
 - **Engine**: Kokoro-82M v1.0, the ONNX export with a per-token duration output (thewh1teagle
   `model-files-v1.1`, or our own re-export from the Apache upstream — the pin names whichever), the
@@ -124,12 +133,11 @@ GeneratorKind::Speech { script: ScriptId, first: SentenceId, last: SentenceId, d
   name takes by key; lookup order: beside the project, then the data store.
 - **The stored samples are the truth** (invariant 11): playback, peaks, export and bake read the file;
   nothing re-synthesizes to play. FLAC is lossless, so any FFmpeg 6–9 decodes the same samples.
-- **24 kHz mono → 48 kHz stereo inside the source** (invariant 1) by a FIXED 2× half-band FIR in
-  kt-media with `kt_plugin_api::math` arithmetic — not swr — so the 48 kHz bytes do not depend on the
-  FFmpeg version.
-- A missing take file: the event plays silence of the plan's length, the event is drawn as a missing
-  source (kt-app "Missing sources"), and its menu offers "Speak again" (a re-synthesis that may differ
-  — said in the item's hint).
+- **24 kHz mono → 48 kHz stereo inside the source** (invariant 1) by the engine's own resampler (rubato, as
+  `determinism-relaxed` sets it): the same bytes on one machine, within `AudioTol` across machines (the owner relaxed the byte-for-byte rule on 2026-11-30, `determinism-relaxed`).
+- A missing take file (the project moved without its folder): the sentence is spoken again here at rest (the owner relaxed
+  the byte-for-byte rule, G17), the event is marked "spoken again on this computer" until the person accepts it; before the new
+  take lands it plays silence of the plan's length. A changed engine version re-speaks only on "Re-speak".
 - "Remove unused voice takes" (File menu) deletes takes no script of the saved project names, after a
   confirmation listing the count; nothing is removed by itself (rule 20).
 
@@ -153,22 +161,35 @@ change needs no word edit (the representation keeps them in sync, as for keys). 
 synthesizer is certain); `para` follows the sentence. "Create captions from text" therefore works on a
 narration with no recognizer download.
 
-## D7. Re-speaking one sentence, the length (Q3 a)
+## D7. Re-speaking one sentence, the length (revision 2026-11-30, the owner's G16)
 
-- **Draft → commit.** Typing changes a DRAFT in the panel, not the model. Leaving a sentence (caret out,
-  Enter, focus out — no typing timer) queues its synthesis on the `speech` lane (class `Visible`: paused
-  while playing or exporting, cancellable; a newer draft of the same sentence cancels the older job).
-  The old voice keeps playing; the event shows a "speaking…" hatch over the sentence's span.
-- When the take lands: `CommitTakes { script, [(sentence, text, take)] }` + `sync_speech_events` + the
-  ripple of Q3 (a) — the later voice events of the SAME voice track move by the length delta via
-  `ripple_plan` with the scope "this track" (auto-ripple on → its scope) — ONE undo step, its label
-  "Speak: <first words>". Undo restores the old text and take (the old file is still in the store).
-- If `ripple_plan` refuses (an obstacle), the take is committed WITHOUT moving anything, the overlap or
-  gap is drawn red and the hint names the obstacle (rule 16) — never a silent partial move.
-- Without the downloaded engine, a draft stays a draft and the download card opens (once per session,
-  then the panel's head shows "voice not downloaded" in the error style).
+- **Draft → commit** as before: leaving a sentence queues its synthesis on the `speech` lane (class `Visible`), the old voice plays
+  meanwhile, the event shows a "speaking…" hatch.
+- **The new length goes into the free room only.** When the take lands: shorter → the event takes the take's length (the gap after
+  it grows); longer → the event takes the length up to the next event on its track (or its own former end if something stands right
+  after), never over it. What does not fit is drawn as a hatched tail past the event's end with two buttons on it: **Make room**
+  (moves the later events of that voice track by the overflow, one step; auto-ripple's scope when it is on) and **Faster** (re-speaks
+  the sentence at the pace that fits, within the pace limits; past them it says so). Nothing moves or overlaps by itself.
+- Undo restores the old text and take in one step ("Speak: <first words>").
 
-## D8. Where it is done (Q2 a; UI rule 22)
+## D16. Voice on the timeline — the controls (the owner's G15)
+
+The Script view (D8) is the overview; the work of syncing is done where the picture is:
+1. **Words on the voice event**: the event draws its words over the waveform at their times (D6's words), like a karaoke strip;
+   a double click on a word edits the sentence IN PLACE on the timeline (the same draft → commit), Enter splits it into two events.
+2. **Drag a word to the moment it belongs to**: the sentence moves so that word lands there (the event moves; a pause mark is put
+   before the word when the sentence is pinned at its start). The status line names the word and the time.
+3. **Pin to the picture**: right-click a sentence › "Starts with…" and click an event or a marker: the sentence follows it when the
+   edit moves (a link of the event's start to the target's, R.61's link on the start).
+4. **Speak along**: play, and press the place key (Enter in the Script view) at each moment the next sentence must begin: the
+   sentences are laid out at those moments, each into its free room (D7). The fastest way to set the rhythm of a narration to a cut.
+5. **The gaps are handles**: dragging the gap between two sentences of one track moves the later one (its pause), never into the
+   earlier.
+6. **Pace by the edge**: Alt+drag of the event's end asks a re-speak at the pace that fits that length (within the limits).
+The same in-place text editing and drag-to-moment serve titles and subtitles: a title's text is edited on the preview and its words
+on its event (`subtitles-and-text-editing` takes the text editing; this change gives the voice its part). No new window.
+
+## D8. Where it is done (Q2 a, with D16's timeline controls; UI rule 22)
 
 - **Text panel, "Script" view** (a tab of the subtitles panel beside the bin): the script as
   paragraphs; the sentence under the playhead lit while playing; unknown words underlined; per-sentence

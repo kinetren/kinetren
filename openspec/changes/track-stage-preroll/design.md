@@ -104,6 +104,7 @@ the first play. t2373 (`tests/mix_settle.rs`), which asserted the cold start, is
 | Pitch's twin, warp | inside the event's `hard_seek` | unchanged |
 | Kept mix leaving a range (kept-mix-settle) | settle through replayed frames | unchanged |
 | Loop wrap | a seam, no pre-roll | unchanged (a stage rings across the wrap) |
+| A seek into an armed loop's first lap | the stage pre-rolls the timeline before the head | the pre-roll is LINEAR: just past `rs` it runs what lies before `rs`, not the previous lap's end — the first lap after a seek sounds as a play that came from before the region, as the first lap of a play does; from the second lap on the wrap's seam carries the lap before |
 | The program stage's limiter (loudness-norms) | primed by the mix itself at every seek | unchanged (D1a) |
 | A measure of a range (`Analyze`, the match jobs) | a fresh store | D1a |
 | Video stream stages (history walks) | a history walk | not audio; unchanged |
@@ -124,3 +125,35 @@ after a full pre-roll), t3366 (a rate sign flip into a stage's tail pre-rolls; a
 pre-roll counted over three laps — t166's rule for stages), t4103 (the start's prefetch covers the
 pre-roll window: on a cold cache the pre-roll reads no silence and counts no miss), t4104 (the trace record
 of a stage pre-roll and its `kt-cli trace summary` line).
+
+## D7. What the implementation decided (2026-11-30, at orch `de970e81`)
+
+- **`P_st` is the static formula**, `chain_tail + la` of the stage, and for a keyed stage the key track's stage
+  `chain_tail + la` plus the stage's own look-ahead (the slot delay is at most it). The same formula sizes the start's
+  hold (`stage_preroll_before`) and the pre-roll, so they cannot disagree; t322f/t322g hold the static formulas to the
+  processors'. `stage_reach`'s scene hash is unchanged.
+- **A cold stage is reset before it pre-rolls.** A fresh store's track processor smooths its parameters from the passport
+  defaults (a delay's time, its mix): an export range then began otherwise than the same place after a seek, by a few
+  frames of the delay's read (t3361's second half, t3363 found it). A reset puts both at the targets.
+- **The kept mix's `WARM_SEEK` branch leaves the flag cleared.** Its settle length is zero (nothing heard in the chunk
+  keeps a state), but a stage can still ring from before the head: the chunk's own render pre-rolls it. `WARM_WINDOW`
+  sets the flag (its settle covers `stage_reach`).
+- **The compressor declares no tail**: its envelope's memory is not a tail of sound, so a stage holding only a
+  compressor pre-rolls nothing and its envelope starts at rest after a seek (an attack's length). t3364 keys through a
+  delay; the tolerance there is the envelope's.
+- Tests moved from the planned files: t3363 is in `track_mix.rs` (the product's `render_raw_audio_range`, with and
+  without a program stage), t3364 in `sidechain.rs`, t4103 in `preview_throughput.rs` (`LoopStats::warmup_misses`).
+
+## D8. The review's points (spec-engine on 0a9fd7d0)
+
+- **The kept mix's settle window marks the stages warm only when it covers their pre-roll**
+  (`head − from ≥ stage_preroll_before(head)`): `settle_frames` counts `stage_reach`, and a keyed stage's key chain
+  reaches one look-ahead further; such a window lets the stages pre-roll at its start.
+- **The pre-roll has no ceiling, by the owner's A15 ("always the full tail").** The longest tail a built-in kind
+  declares is a delay at its top (1500 ms, feedback 0.9): `tail_frames_for` gives ~66 passes, ~98 s of the lane run
+  and discarded at a seek, and the start's hold asks those 98 s of the lane's sound. Its release cost was not measured
+  (task 3.1, a release build): one lane through one stage is a small part of the ~10 % of real time a dense edit's
+  whole mix costs, so ~1–2 s of render for that worst case, under the hold. A reverb's tail is seconds.
+- **When the start's grace (500 ms) runs out before the pre-roll window is cached**, the stage pre-rolls over what is
+  there: its misses are `warmup_misses`, the start is partly cold, and the kept mix does not keep that chunk nor the
+  settle length after it (the unclean rule). The play does not wait longer: invariant 6's start bound wins.

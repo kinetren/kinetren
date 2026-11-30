@@ -1,9 +1,9 @@
 # Tasks: speech-voiceover
 
-> DESIGN ONLY until the owner answers Q1–Q5 (`proposal.md`). Depends on `subtitles-and-text-editing`
+> DESIGN ONLY until the orchestrator's go; Q1–Q5 answered 2026-11-30 (`proposal.md`). Depends on `subtitles-and-text-editing`
 > (the transcript door, the Text panel — or this change builds the panel's frame, Q2), on
 > `ripple-and-trim-modes` (`ripple_plan`, Q3) and pairs with `edit-versions` (D11). Tests reserved:
-> t4310–t4339.
+> t4310–t4339, t4407–t4409.
 
 ## 0. Notes first
 
@@ -22,7 +22,7 @@
 - [ ] 1.3 format by content, older reader refuses; t4317
 - [ ] 1.4 kt-speech crate: sentences, marks, G2P from dictionaries, `Synthesizer`, `TestSynth`, durations
   → words; t4310, t4311, t4312
-- [ ] 1.5 kt-media: the take source (FLAC → fixed 2× upsampler), missing take, peaks from takes; t4318,
+- [ ] 1.5 kt-media: the take source (FLAC → the engine's resampler), missing take, peaks from takes; t4318,
   t4321
 - [ ] 1.6 kt-engine: digest reaches the kept mix, reel hash, render cache; export refuses drafts; t4319,
   t4320
@@ -49,3 +49,10 @@
 - [ ] 4.1 What's new line (design D15); F-TXT-012 verdict → `CAPABILITY: openspec/specs/speech/`
 - [ ] 4.2 idle measurement on the heavy showcase with voice events
 - [ ] 4.3 `scripts/finish.sh` (orchestrator), version in the report
+
+## Revision 2026-11-30 (G13, G15, G16, G19, G17)
+
+- [ ] R.1 two engines per script (Kokoro, Kyutai with alignment by the recognizer; its seed and credit line); t4409 (`src/libs/kt-speech/tests/engines.rs`)
+- [ ] R.2 D7's free-room rule, the overflow, Make room, Faster; t4407
+- [ ] R.3 D16's controls: words on the event, in-place edit, drag a word, pin to the picture, speak along, gap handles, Alt+edge pace; t4408
+- [ ] R.4 a missing take spoken again here (G17); the "spoken again" mark

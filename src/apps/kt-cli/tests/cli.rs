@@ -627,7 +627,7 @@ fn t748b_probe_names_the_material_end() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Copies of the generated fixture videos in a fresh directory (gen.sh runs
+/// Copies of the showcase's fixture sources (`fixtures/showcase-sources.txt`) in a fresh directory (gen.sh runs
 /// once per process: the tests run in parallel).
 fn showcase_sources(tag: &str) -> std::path::PathBuf {
     static GEN: std::sync::OnceLock<()> = std::sync::OnceLock::new();
@@ -649,14 +649,10 @@ fn showcase_sources(tag: &str) -> std::path::PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     let src = dir.join("sources");
     std::fs::create_dir_all(&src).unwrap();
-    for e in std::fs::read_dir(fixtures.join("out")).unwrap() {
-        let p = e.unwrap().path();
-        // the videos, and one audio-only file: music for the beds
-        if p.extension().is_some_and(|x| x == "mp4")
-            || p.file_name().is_some_and(|n| n == "sine48k_stereo.flac")
-        {
-            std::fs::copy(&p, src.join(p.file_name().unwrap())).unwrap();
-        }
+    // the showcase's sources by name, never every file of the conformance pool (found-defects 989)
+    let list = std::fs::read_to_string(fixtures.join("showcase-sources.txt")).unwrap();
+    for name in list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        std::fs::copy(fixtures.join("out").join(name), src.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
     }
     dir
 }

@@ -67,15 +67,20 @@ class StepError(Exception):
     pass
 
 
+def showcase_sources():
+    """The showcase's sources by name, from `fixtures/showcase-sources.txt` (found-defects 989): never every file of
+    the conformance pool, which grows with each change that needs one."""
+    with open(os.path.join(FIXTURES, "showcase-sources.txt")) as f:
+        return [l.strip() for l in f if l.strip() and not l.startswith("#")]
+
+
 def fixture_sources(dest):
-    """Copies of the generated fixture videos: the pipeline, not the look."""
+    """Copies of the showcase's fixture sources: the pipeline, not the look."""
     subprocess.run(["bash", os.path.join(FIXTURES, "gen.sh")], cwd=FIXTURES, check=True,
                    capture_output=True)
     os.makedirs(dest, exist_ok=True)
-    for name in sorted(os.listdir(os.path.join(FIXTURES, "out"))):
-        # the videos plus one audio-only file: the music bed, as with real footage
-        if name.endswith(".mp4") or name == "sine48k_stereo.flac":
-            shutil.copy(os.path.join(FIXTURES, "out", name), os.path.join(dest, name))
+    for name in showcase_sources():
+        shutil.copy(os.path.join(FIXTURES, "out", name), os.path.join(dest, name))
     return dest
 
 

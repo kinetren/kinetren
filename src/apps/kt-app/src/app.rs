@@ -392,7 +392,7 @@ pub struct KtApp {
     /// (bin-drag-moment): the event lands with that moment under the mouse.
     pub bin_press_moment: Option<(MediaId, i64, Tick)>,
     /// An effect's centre being dragged on the preview (fx-center-on-preview).
-    pub center_drag: Option<crate::centerctl::CenterDrag>,
+    pub handle_drag: Option<crate::handlectl::HandleDrag>,
     /// Card groups of the bin (item 13 round 11): they live here; they go into
     /// the project together with the rest of UiState.
     pub bin_groups: Vec<kt_model::BinGroup>,
@@ -749,6 +749,8 @@ pub struct KtApp {
     /// sources, and without this field the preview hung with the old frame until the
     /// first movement of the playhead (found by the live scenario `conform`).
     pub preview_project: u64,
+    /// `Player::video_gpu_epoch` of the shown frame's ask (found-defects 990).
+    pub preview_device: u64,
     /// When the preview first became incomplete (the “Loading” scrim — after 180 ms,
     /// as in v1, so it does not flicker on quick misses; item 14).
     pub incomplete_since: Option<std::time::Instant>,
@@ -777,6 +779,14 @@ pub struct KtApp {
     /// Rectangle of the PICTURE ITSELF inside the preview (letterbox margins already cut):
     /// the “canvas → screen” scale is computed from it, not from the panel.
     pub preview_img_rect: egui::Rect,
+    /// The preview's zoom and pan (preview-canvas-and-gizmos D1): not stored, a new document opens at Fit.
+    pub viewer2d: crate::viewer::Viewer2d,
+    /// A middle drag panning the preview is going on.
+    pub(crate) viewer_mid: bool,
+    /// The zoom's corner menu was open last frame: its button stays while the pointer is in the menu.
+    pub(crate) viewer_menu_open: bool,
+    /// The bytes texture's filter as last set: a zoom across 200 % sets it again from the frame held.
+    pub(crate) preview_tex_smooth: bool,
     /// Rectangle of the media bin of the previous frame (R.49, item 365):
     /// it catches a right click on the free background.
     pub bin_rect: egui::Rect,
@@ -1108,7 +1118,7 @@ impl KtApp {
             bin_layout: std::collections::HashMap::new(),
             bin_drag: None,
             bin_press_moment: None,
-            center_drag: None,
+            handle_drag: None,
             bin_groups: Vec::new(),
             bin_sel: Default::default(),
             bin_rubber: None,
@@ -1190,6 +1200,10 @@ impl KtApp {
             glow_texture: None,
             preview_rect: egui::Rect::NOTHING,
             preview_img_rect: egui::Rect::NOTHING,
+            viewer2d: Default::default(),
+            viewer_mid: false,
+            viewer_menu_open: false,
+            preview_tex_smooth: true,
             bin_rect: egui::Rect::NOTHING,
             meter_glow: None,
             thumbs: crate::thumbs::ThumbService::start(&project2, None),
@@ -1250,6 +1264,7 @@ impl KtApp {
             mask_ctl_drawn: false,
             preview_content: 0,
             preview_project: 0,
+            preview_device: 0,
             incomplete_since: None,
             preview_catching_up: 0,
             last_compose_retry: std::time::Instant::now(),
@@ -1469,7 +1484,7 @@ impl KtApp {
             bin_layout: std::collections::HashMap::new(),
             bin_drag: None,
             bin_press_moment: None,
-            center_drag: None,
+            handle_drag: None,
             bin_groups: Vec::new(),
             bin_sel: Default::default(),
             bin_rubber: None,
@@ -1551,6 +1566,10 @@ impl KtApp {
             glow_texture: None,
             preview_rect: egui::Rect::NOTHING,
             preview_img_rect: egui::Rect::NOTHING,
+            viewer2d: Default::default(),
+            viewer_mid: false,
+            viewer_menu_open: false,
+            preview_tex_smooth: true,
             bin_rect: egui::Rect::NOTHING,
             meter_glow: None,
             thumbs: thumbs_svc,
@@ -1611,6 +1630,7 @@ impl KtApp {
             mask_ctl_drawn: false,
             preview_content: 0,
             preview_project: 0,
+            preview_device: 0,
             incomplete_since: None,
             preview_catching_up: 0,
             last_compose_retry: std::time::Instant::now(),
@@ -2863,6 +2883,15 @@ impl KtApp {
                 .is_some_and(|(_, at)| at.elapsed().as_millis() as u64 >= STATUS_TTL_MS)
         {
             self.status = None;
+        }
+        // a refusal's line and its track's mark end by themselves too: kept past their time, the rest
+        // clock gave their expiry on every frame and the window drew for good (found-defects 932)
+        let expired = |at: &std::time::Instant| at.elapsed().as_millis() as u64 >= STATUS_TTL_MS;
+        if self.error_status.as_ref().is_some_and(|(_, at)| expired(at)) {
+            self.error_status = None;
+        }
+        if self.blocked_track.as_ref().is_some_and(|(_, at)| expired(at)) {
+            self.blocked_track = None;
         }
         let col = match kind {
             HintKind::Error => HINT_ERROR,
@@ -5224,11 +5253,15 @@ impl KtApp {
         ui: &mut egui::Ui,
         painter: &egui::Painter,
         img: egui::Rect,
+        fit: egui::Rect,
     ) {
         let Some((clip, gesture)) = self.edited_title() else { return };
         let Some(mut kind) = self.model.clip(clip).and_then(|c| c.r#gen.clone()) else { return };
         let before = kind.clone();
-        let (iw, ih) = (img.width().max(1.0) as u32, img.height().max(1.0) as u32);
+        // laid out at Fit's size and scaled to the canvas: at 400 % a layout at the canvas's size cost 16× a
+        // frame (preview-canvas-and-gizmos D2)
+        let (iw, ih) = (fit.width().max(1.0) as u32, fit.height().max(1.0) as u32);
+        let k = img.width() / fit.width().max(1.0);
         // the family's file is read beside the window (ui-disk-calls)
         if !crate::fonts::ready(&kind) {
             return;
@@ -5236,10 +5269,10 @@ impl KtApp {
         let Some(info) = kt_media::generator::title_layout(&kind, iw, ih) else { return };
         let b = info.block;
         let frame = egui::Rect::from_min_size(
-            img.min + egui::vec2(b.x as f32, b.y as f32),
-            egui::vec2(b.w.max(8.0) as f32, b.h.max(8.0) as f32),
+            img.min + egui::vec2(b.x as f32, b.y as f32) * k,
+            egui::vec2(b.w.max(8.0) as f32, b.h.max(8.0) as f32) * k,
         )
-        .intersect(img);
+        .intersect(self.preview_rect);
         painter.rect(
             frame,
             0.0,
@@ -5249,7 +5282,8 @@ impl KtApp {
         );
         let resp =
             ui.interact(frame.expand(8.0), ui.id().with(("title-drag", clip)), egui::Sense::drag());
-        if resp.dragged() {
+        // the primary button only: a middle drag pans the preview (preview-canvas-and-gizmos D1)
+        if resp.dragged_by(egui::PointerButton::Primary) {
             let d = resp.drag_delta();
             if d != egui::Vec2::ZERO
                 && let kt_model::GeneratorKind::Text { pos_x, pos_y, .. } = &mut kind
@@ -7814,12 +7848,17 @@ impl KtApp {
         // rule in the settings window while paused touches none of the above, and the composite
         // counted as “already computed”
         let project = self.player.project_version();
+        // …and the executor (found-defects 990): a frame asked before the preview's device stood came out with no
+        // picture, and its arrival moves nothing in the cache. On a loaded llvmpipe the device stood 42 s after the
+        // opening, the retries had passed their limit, and the preview stayed empty until a click
+        let device = self.player.video_gpu_epoch();
         let changed = match self.preview_key {
             Some((pt, pq, _)) => {
                 pt != key_now.0
                     || pq != key_now.1
                     || self.preview_content != content
                     || self.preview_project != project
+                    || self.preview_device != device
             }
             None => true,
         };
@@ -7832,6 +7871,7 @@ impl KtApp {
         let need = changed || retry;
         self.preview_content = content;
         self.preview_project = project;
+        self.preview_device = device;
         let asked_now = (key_now.0, key_now.1, content, project);
         // what the UI itself spends on the picture: the ask and the take, never the composite
         let composite_cost = crate::frame_cost::span(crate::frame_cost::Stage::Composite);
@@ -7883,8 +7923,9 @@ impl KtApp {
             // has no bytes and drew nothing on the display target
             if on_display && c {
                 self.glow_skip = self.glow_skip.wrapping_add(1);
+                let smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
                 if let Some(d) = &mut self.preview_display {
-                    d.sync(self.smooth_scaling);
+                    d.sync(smooth);
                 }
                 self.preview_on_display = true;
                 if new_frame {
@@ -7924,7 +7965,8 @@ impl KtApp {
                     [cq.width as usize, cq.height as usize],
                     &rgba,
                 );
-                let opts = if self.smooth_scaling {
+                self.preview_tex_smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
+                let opts = if self.preview_tex_smooth {
                     egui::TextureOptions::LINEAR
                 } else {
                     egui::TextureOptions::NEAREST
@@ -8016,18 +8058,29 @@ impl KtApp {
             }
         }
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 4.0, egui::Color32::from_rgb(10, 10, 12));
-        // the frame's place: the picture's, and Loading's when there is none yet (no-partial-picture)
-        let img_rect = {
-            let scale =
-                (rect.width() / q.width as f32).min(rect.height() / q.height as f32).max(0.05);
-            let size = egui::vec2(q.width as f32 * scale, q.height as f32 * scale);
-            egui::Rect::from_center_size(rect.center(), size)
+        // the frame's place: the picture's, and Loading's when there is none yet (no-partial-picture);
+        // at a zoom the canvas, from the one function every control takes it from (preview-canvas-and-gizmos D1)
+        let view_frame = {
+            let proj = &self.model.project().settings;
+            crate::viewer::Frame {
+                rect,
+                raster: (q.width, q.height),
+                project: (proj.width, proj.height),
+                ppp: ui.ctx().pixels_per_point(),
+            }
         };
+        self.viewer_gestures(ui, &view_frame);
+        let zoomed = self.viewer2d.zoom != crate::viewer::Zoom::Fit;
+        let img_rect = self.viewer2d.canvas_rect(&view_frame);
+        // the pasteboard (D2): neutral grey around the canvas, no glow over it
+        let bg = if zoomed { egui::Color32::from_gray(38) } else { egui::Color32::from_rgb(10, 10, 12) };
+        painter.rect_filled(rect, 4.0, bg);
+        self.sync_preview_filter(ui.ctx());
         if let Some(tex_id) = self.preview_texture_id() {
             // ambient glow as on YouTube (item 18): a BLURRED mini-copy
             // (32×18, LINEAR stretch = strong blur) + vignette to the background
             if self.sw_render == Some(false)
+                && !zoomed
                 && let Some(glow) = self.preview_glow_id()
             {
                 let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
@@ -8131,17 +8184,19 @@ impl KtApp {
             // handles at a time; otherwise the frame, from this same single place
             if !self.mask_controls(ui, &painter, img_rect, (q.width, q.height)) {
                 self.geometry_controls(ui, &painter, img_rect, (q.width, q.height));
-                // an effect's centre over the frame, after it: the smaller target wins the pointer
-                // (fx-center-on-preview)
-                self.center_controls(ui, &painter, img_rect, (q.width, q.height));
+                // an effect's handles over the frame, after it: the smaller target wins the pointer (preview-canvas-and-gizmos D4)
+                self.handle_controls(ui, &painter, img_rect, (q.width, q.height));
             }
             // the show button — AFTER the frame: egui gives the pointer to the last
             // registered interactor, and the frame body (moving) covers the whole frame —
             // register the button earlier, and a click on it would go to the move
             // (caught by the live scenario `geomctl`)
-            self.geom_toggle_button(ui, img_rect);
-            self.title_drag_in_preview(ui, &painter, img_rect);
+            self.geom_toggle_button(ui, img_rect.intersect(rect));
+            self.title_drag_in_preview(ui, &painter, img_rect, view_frame.fit());
         }
+        self.viewer_corner(ui, &view_frame, zoomed);
+        // what of the canvas is on screen: the badge and Loading stand there (D2)
+        let shown = img_rect.intersect(rect);
         {
             // scrim — only if the incompleteness lasts >180 ms (v1); over the picture held, or over
             // the empty place when no complete frame has come yet: an incomplete one is never drawn
@@ -8159,13 +8214,13 @@ impl KtApp {
             // the Viewer's badge: the picture is the one after a node, not the edit's
             if let Some(v) = &self.viewer {
                 let text = crate::tf!(k::fx::graph::VIEWER, v.name);
-                let at = img_rect.left_top() + egui::vec2(10.0, 14.0);
+                let at = shown.left_top() + egui::vec2(10.0, 14.0);
                 let galley = painter.layout_no_wrap(text, egui::FontId::proportional(14.0), egui::Color32::from_gray(240));
                 painter.rect_filled(egui::Rect::from_min_size(at, galley.size()).expand(4.0), 3.0, crate::theme::ACCENT);
                 let (left, mut y) = (at.x, at.y);
                 let after_badge = at.x + galley.size().x + 12.0;
                 painter.galley(at, galley, egui::Color32::from_gray(240));
-                crate::widgets::field_probe::note("preview.viewer", img_rect);
+                crate::widgets::field_probe::note("preview.viewer", shown);
                 // what is looked at (chroma-key-upgrade D6): the picture, its matte, the matte's status
                 let (views, on) = (v.views, v.view);
                 // at the picture's right, before the frame's button: the effects window opens over its left
@@ -8174,12 +8229,12 @@ impl KtApp {
                     .iter()
                     .map(|m| painter.layout_no_wrap(m.label().to_string(), font.clone(), egui::Color32::WHITE).size().x + 16.0)
                     .sum();
-                let mut x = after_badge.max(img_rect.right() - 44.0 - wide);
+                let mut x = after_badge.max(shown.right() - 44.0 - wide);
                 for mode in views {
                     let grey = egui::Color32::from_gray(240);
                     let text = painter.layout_no_wrap(mode.label().to_string(), egui::FontId::proportional(13.0), grey);
                     // a narrow preview takes the rest to the next row
-                    if x + text.size().x + 6.0 > img_rect.right() && x > left {
+                    if x + text.size().x + 6.0 > shown.right() && x > left {
                         (x, y) = (left, y + text.size().y + 14.0);
                     }
                     let rect = egui::Rect::from_min_size(egui::pos2(x, y), text.size()).expand2(egui::vec2(6.0, 4.0));
@@ -8202,18 +8257,18 @@ impl KtApp {
             }
             if show_overlay {
                 // the README's hero waits for a frame without it (a picture mid-load is not one)
-                crate::widgets::field_probe::note("preview.loading", img_rect);
-                painter.rect_filled(img_rect, 2.0, egui::Color32::from_black_alpha(140));
+                crate::widgets::field_probe::note("preview.loading", shown);
+                painter.rect_filled(shown, 2.0, egui::Color32::from_black_alpha(140));
                 // a stream stage behind the frame: the catch-up is written where Loading is, in its
                 // place and style (kkt-26.11.10b K2: "в том же месте где loading писать")
                 let text = if self.preview_catching_up > 0 {
-                    crate::widgets::field_probe::note("preview.catching_up", img_rect);
+                    crate::widgets::field_probe::note("preview.catching_up", shown);
                     crate::tf!(k::perf::LOADING_CATCHING_UP, self.preview_catching_up)
                 } else {
                     tr(k::perf::LOADING).to_string()
                 };
                 painter.text(
-                    img_rect.center(),
+                    shown.center(),
                     egui::Align2::CENTER_CENTER,
                     text,
                     egui::FontId::proportional(16.0),
@@ -8506,6 +8561,31 @@ impl KtApp {
             (Some(d), true) => d.id(),
             _ => self.texture.as_ref().map(|t| t.id()),
         }
+    }
+
+    /// The picture's filter follows the zoom on a pause too (preview-canvas-and-gizmos D1): the device's
+    /// target is registered again only when the filter changed (one comparison a frame), the bytes texture is
+    /// set again from the frame held when its filter is not the one wanted.
+    fn sync_preview_filter(&mut self, ctx: &egui::Context) {
+        let smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
+        if self.preview_on_display {
+            if let Some(d) = &mut self.preview_display {
+                d.sync(smooth);
+            }
+            return;
+        }
+        if smooth == self.preview_tex_smooth {
+            return;
+        }
+        let Some((_, (w, h), true)) = self.preview_key else { return };
+        if self.preview_buf.len() != w as usize * h as usize * 4 {
+            return;
+        }
+        let Some(tex) = &mut self.texture else { return };
+        let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &self.preview_buf);
+        tex.set(image, if smooth { egui::TextureOptions::LINEAR } else { egui::TextureOptions::NEAREST });
+        self.preview_tex_smooth = smooth;
+        ctx.request_repaint();
     }
 
     fn preview_glow_id(&self) -> Option<egui::TextureId> {
@@ -9097,6 +9177,13 @@ impl KtApp {
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
                 Cmd::ZoomOut => self.zoom_at_playhead(1.25),
                 Cmd::ZoomFit => self.zoom_fit(),
+                // egui scales on its own keys at the frame's end while they are free; here only
+                // when the style moved them (controls-vegas-tile D4)
+                Cmd::ScaleUp if !self.start.controls.ui_zoom_keys_free() => egui::gui_zoom::zoom_in(ctx),
+                Cmd::ScaleDown if !self.start.controls.ui_zoom_keys_free() => egui::gui_zoom::zoom_out(ctx),
+                Cmd::ScaleReset if !self.start.controls.ui_zoom_keys_free() => ctx.set_zoom_factor(1.0),
+                Cmd::ScaleUp | Cmd::ScaleDown | Cmd::ScaleReset => {}
+                Cmd::PreviewFit => self.viewer2d.fit(),
                 Cmd::SelectTool => self.sel_tool = !self.sel_tool,
                 Cmd::SaveAs => self.save_as(),
                 Cmd::NewProject => self.new_project(),

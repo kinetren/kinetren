@@ -10,7 +10,7 @@ line = the stage and what was done). Stage only this change's files.
 
 - [x] 0.1 The owner's words (kkt item 5) and his choice "Flathub + a VAAPI context" are recorded in `docs/user-feedback.md`; the proposal, delta, design and tasks are written. Verify `openspec validate flatpak-flathub --strict` is green
 - [x] 0.2 F-RES-008 (`docs/features/resilience/environment/packaging-and-install.md`) gets a dated Flatpak section (reconnaissance: runtime FFmpeg, codecs-extra, the sandbox against the GPU). Verify `python3 src/scripts/features-index.py --check` reports no error for this note
-- [ ] 0.3 Ask the owner design Open Questions 1–6 (ID, file access, metainfo languages, settings, licence on Flathub, runtime branch); record the answers in `docs/user-feedback.md` and fold them into `design.md` (D1, D2, D4, D7). Verify the answers are in both files
+- [x] 0.3 Ask the owner design Open Questions 1–6 (all answered by 2026-11-30, G9: whole disk, English only, no settings carried, the newest branch; the metainfo drops its Russian lines) (ID, file access, metainfo languages, settings, licence on Flathub, runtime branch); record the answers in `docs/user-feedback.md` and fold them into `design.md` (D1, D2, D4, D7). Verify the answers are in both files
   - Answered by the owner: Q1 (`com.kinetren.Kinetren`, 2026-10-28 — "да com.kinetren.Kinetren") and
     Q5 (the licence allows Flathub). Q2 (file access), Q3 (metainfo languages), Q4 (settings of a
     tarball install) and Q6 (runtime branch) are NOT answered yet: the work goes on with the

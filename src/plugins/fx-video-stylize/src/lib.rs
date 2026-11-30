@@ -206,7 +206,7 @@ impl Halftone {
                 passport: vec![num("size", 2.0, 64.0, 8.0, 1.0, ParamUnit::Px), num("angle", -90.0, 90.0, 45.0, 1.0, ParamUnit::Deg)],
                 rows: vec![row(Store::U32, false), row(Store::F32, false)],
                 decl: barrier_decl(),
-                ui: UiDecl { name: "Halftone", category_key: "fxreg.cat.style", keywords_key: "fxreg.kw.halftone", variants: HALFTONE_VARIANTS, ..UiDecl::default() },
+                ui: UiDecl { name: "Halftone", category_key: "fxreg.cat.style", keywords_key: "fxreg.kw.halftone", variants: HALFTONE_VARIANTS, handles: HALFTONE_HANDLES, ..UiDecl::default() },
             },
         }
     }
@@ -475,3 +475,6 @@ impl BarrierKernel for Vhs {
         });
     }
 }
+
+/// The screen's angle as a dial over the preview (preview-canvas-and-gizmos D3).
+const HALFTONE_HANDLES: &[kt_plugin_api::HandleDecl] = &[kt_plugin_api::HandleDecl::Angle { row: "angle", at: kt_plugin_api::At::FrameCentre, zero: 0.0 }];

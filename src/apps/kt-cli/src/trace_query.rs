@@ -606,6 +606,13 @@ fn starts(run: &Run) -> String {
     let mut o = line("play→first sound", of(p::FIRST_SOUND, |r| r.b));
     o += &line("device open", of(p::DEVICE_OPEN, |r| r.c.max(r.b)));
     o += &line("device resume", of(p::DEVICE_RESUME, |r| r.c.max(r.b)));
+    // what the track stages ran before a start (track-stage-preroll D2): its time, and its frames
+    let pre = of(p::STAGE_PREROLL, |r| r.b);
+    if !pre.is_empty() {
+        let frames: u64 = pre.iter().sum();
+        o += line("stage pre-roll", of(p::STAGE_PREROLL, |r| r.c)).trim_end();
+        let _ = writeln!(o, ", {:.1} s of sound", frames as f64 / 48_000.0);
+    }
     o
 }
 
@@ -1780,6 +1787,7 @@ fn play_name(aux: u32) -> &'static str {
         p::FIRST_SOUND => "first_sound",
         p::DEVICE_PAUSE => "device_pause",
         p::DEVICE_RESUME => "device_resume",
+        p::STAGE_PREROLL => "stage_preroll",
         _ => "?",
     }
 }
