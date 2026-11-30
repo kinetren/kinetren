@@ -38,5 +38,5 @@ threads-required = 'num-cpus'
 # finish, green alone. No lock, pool or device was behind it. Every test that plays through
 # `preview_bench::play_range` and judges underruns or real time is here (t1538 judges the opposite).
 [[profile.default.overrides]]
-filter = 'test(t1935_) | test(t2216_) | test(t1537_) | test(t1529_) | test(t4103_) | test(t2540_) | test(t2645_) | test(t2044_) | test(t2459_)'
+filter = 'test(t1935_) | test(t2216_) | test(t1537_) | test(t1529_) | test(t4103_) | test(t2540_) | test(t2645_) | test(t2044_) | test(t2459_) | test(t3351_)'
 threads-required = 'num-cpus'
