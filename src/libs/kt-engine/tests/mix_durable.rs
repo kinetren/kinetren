@@ -46,11 +46,13 @@ fn t4145_the_mix_salt_follows_its_code_and_the_sound_is_the_originals() {
     let lock = std::fs::read_to_string(libs.join("../Cargo.lock")).unwrap();
     for c in &crates {
         let head = format!("name = \"{c}\"");
-        let entry = lock
+        let all: Vec<String> = lock
             .split("[[package]]")
-            .find(|b| b.lines().any(|l| l.trim() == head))
-            .unwrap_or_else(|| panic!("audio-path.txt names crate {c}, which Cargo.lock does not have"));
-        let e = entry.lines().filter(|l| l.starts_with("name") || l.starts_with("version") || l.starts_with("checksum")).collect::<Vec<_>>().join("\n");
+            .filter(|b| b.lines().any(|l| l.trim() == head))
+            .map(|b| b.lines().filter(|l| l.starts_with("name") || l.starts_with("version") || l.starts_with("checksum")).collect::<Vec<_>>().join("\n"))
+            .collect();
+        assert!(!all.is_empty(), "audio-path.txt names crate {c}, which Cargo.lock does not have");
+        let e = all.join("\n");
         for b in e.bytes().chain(*b"\n") {
             h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
         }
@@ -449,4 +451,41 @@ fn t3347b_a_generators_sound_key_names_its_plugin() {
     assert_ne!(key, raw.key, "the tone's key does not carry its plugin's version");
     let file = SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Sine { hz: 220.0 }).sound_identity().unwrap();
     assert_eq!(player.sound_key(MediaId(1)), Some(file.key), "a file's key is its sound identity");
+}
+
+/// Test t3346b (spec-engine R1): a block written over again keeps the folder's count honest — after two
+/// rewrites of one block the bytes the folder counts for the mix tier are the bytes its files hold on disk.
+#[test]
+fn t3346b_a_rewritten_block_keeps_the_folders_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("cache");
+    let folder = Folder::open(&root).unwrap();
+    let r = AudioRenderer::new(&project(vec![reverb()]));
+    let d = tier(&folder, 60, 7);
+    // the same block three times, each with another scene for half its bursts (another salt for them)
+    write(&d, &r, kept(&r, MixCtx::Linear, 0..64));
+    for ident in [8u64, 9] {
+        let again = tier(&folder, 60, ident);
+        write(&again, &r, kept(&r, MixCtx::Linear, 0..32));
+    }
+    let mut on_disk = 0u64;
+    for e in walkdir(&root.join("mix")) {
+        on_disk += std::fs::metadata(e).unwrap().len();
+    }
+    let counted = folder.known_sizes().get(&Tenant::Mix).map_or(0, |s| s.0);
+    assert!(on_disk > 500_000, "scene guard: the block is on disk ({on_disk} bytes)");
+    assert_eq!(counted, on_disk, "the folder counts {counted} bytes of the mix, the disk holds {on_disk}");
+}
+
+fn walkdir(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            out.extend(walkdir(&p));
+        } else {
+            out.push(p);
+        }
+    }
+    out
 }

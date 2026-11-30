@@ -166,3 +166,13 @@ keep only the final frames and recompute the history from the cut on a miss; he 
   inserts into the store's maps (as a kept burst does): "allocates nothing" is not claimed for it.
 - **The idle check** ran as the live `idle` and `edit_drag` on the heavy project: every rest check ran nothing, with
   the tier writing during `edit_drag`.
+
+### D11, after spec-engine's second reading (747ee7e2)
+
+- **R1** The block's manifest is never removed: `.man` and `.blk` are one entry of the folder, and the removal told
+  to it took the samples' bytes out of its count. A rewrite writes the manifest with the changing slots emptied,
+  then the samples, then the full manifest — a torn write still names none of what was being replaced. Found with it:
+  the write's `folder.wrote(rel, 0, cost)` set the entry's bytes to nothing (it takes the bytes the file holds); it is
+  gone until a render cost is carried (M2). t3346b: after rewrites of one block the bytes the folder counts for the mix
+  are the bytes on disk (red on 747ee7e2).
+- **R2** `build.rs` and t4145 hash every `Cargo.lock` entry of a named crate (two versions of one crate both make samples).

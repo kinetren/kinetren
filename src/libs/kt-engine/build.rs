@@ -50,10 +50,14 @@ fn lock_entry(libs: &Path, name: &str) -> String {
     println!("cargo:rerun-if-changed={}", lock.display());
     let text = std::fs::read_to_string(&lock).unwrap_or_else(|e| panic!("{}: {e}", lock.display()));
     let head = format!("name = \"{name}\"");
-    text.split("[[package]]")
-        .find(|b| b.lines().any(|l| l.trim() == head))
+    // every entry of the name: two versions of one crate in the lock both make samples
+    let all: Vec<String> = text
+        .split("[[package]]")
+        .filter(|b| b.lines().any(|l| l.trim() == head))
         .map(|b| b.lines().filter(|l| l.starts_with("name") || l.starts_with("version") || l.starts_with("checksum")).collect::<Vec<_>>().join("\n"))
-        .unwrap_or_else(|| panic!("audio-path.txt names crate {name}, which Cargo.lock does not have"))
+        .collect();
+    assert!(!all.is_empty(), "audio-path.txt names crate {name}, which Cargo.lock does not have");
+    all.join("\n")
 }
 
 /// FNV-1a of the files a list names, and of the Cargo.lock entries of its `crate:` lines.

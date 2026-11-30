@@ -92,11 +92,15 @@ pub fn write_block(folder: &Folder, ctx: MixCtx, block: i64, units: &[(usize, u6
         _ => (vec![0u64; BLOCK as usize], vec![0f32; BLOCK as usize * UNIT_SAMPLES]),
     };
     let mut moved = false;
+    // the manifest as it stands, the changing slots emptied: written before the samples, so a torn write
+    // leaves a block whose manifest names none of what was being replaced
+    let mut guard = man.clone();
     for (slot, d, data) in units {
         if man[*slot] == *d || data.len() != UNIT_SAMPLES {
             continue;
         }
         man[*slot] = *d;
+        guard[*slot] = 0;
         samples[slot * UNIT_SAMPLES..(slot + 1) * UNIT_SAMPLES].copy_from_slice(data);
         moved = true;
     }
@@ -108,15 +112,15 @@ pub fn write_block(folder: &Folder, ctx: MixCtx, block: i64, units: &[(usize, u6
     if !folder.ask_room((blk.len() + mb.len()) as u64) {
         return false;
     }
-    // the manifest goes first so that a torn write leaves a block whose manifest names nothing new
-    if std::fs::remove_file(folder.root().join(rel(ctx, block, "man"))).is_ok() {
-        folder.gone(&rel(ctx, block, "man"));
-    }
-    let ok = folder.write(&rel(ctx, block, "blk"), KIND_BLK, FORMAT, &blk).is_ok()
+    // never removed: the two files are one entry of the folder, and a removal told to it would take the
+    // samples' bytes out of its count too (spec-engine R1). Each write counts its own file's change.
+    let gb: Vec<u8> = guard.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let ok = folder.write(&rel(ctx, block, "man"), KIND_MAN, FORMAT, &gb).is_ok()
+        && folder.write(&rel(ctx, block, "blk"), KIND_BLK, FORMAT, &blk).is_ok()
         && folder.write(&rel(ctx, block, "man"), KIND_MAN, FORMAT, &mb).is_ok();
-    if ok {
-        folder.wrote(&rel(ctx, block, "blk"), 0, cost_us);
-    }
+    // the writes counted their bytes; a render cost would be told with `wrote` and the bytes the file holds
+    // (D11 M2: none is carried yet — `wrote(rel, 0, …)` set the entry's bytes to nothing)
+    let _ = cost_us;
     ok
 }
 
