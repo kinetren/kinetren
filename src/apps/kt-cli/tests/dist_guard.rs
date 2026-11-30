@@ -341,7 +341,7 @@ fn t866_guard_catches_ffmpeg9_drift() {
 
 /// Test 931 (i18n-gaps, D2): the MIME file names our files and only ours.
 ///
-/// `*.kt` is also Kotlin's glob, so the project type carries a magic rule on its root marker;
+/// The project is `*.ktren` (project-extension-ktren): `*.kt` is Kotlin's glob and never ours;
 /// `*.ktproj` is its own legacy type (the former program's format, opened to name the import door);
 /// the desktop entry lists exactly the three types. Each class of drift is red on a copy.
 #[test]
@@ -351,7 +351,19 @@ fn t931_mime_names_our_files_and_only_ours() {
         return;
     }
     type Break = fn(&Path);
-    let cases: [(&str, Break, &str); 4] = [
+    let cases: [(&str, Break, &str); 5] = [
+        (
+            "kotlin-glob",
+            |d| {
+                edit(
+                    d,
+                    "src/packaging/com.kinetren.Kinetren.xml",
+                    "<glob pattern=\"*.ktren\"/>",
+                    "<glob pattern=\"*.ktren\"/>\n    <glob pattern=\"*.kt\"/>",
+                )
+            },
+            "must not claim `*.kt`",
+        ),
         (
             "no-magic",
             |d| edit(d, "src/packaging/com.kinetren.Kinetren.xml", "offset=\"0:64\"", "offset=\"x\""),
@@ -363,8 +375,8 @@ fn t931_mime_names_our_files_and_only_ours() {
                 edit(
                     d,
                     "src/packaging/com.kinetren.Kinetren.xml",
-                    "<glob pattern=\"*.kt\"/>",
-                    "<glob pattern=\"*.kt\"/>\n    <glob pattern=\"*.ktproj\"/>",
+                    "<glob pattern=\"*.ktren\"/>",
+                    "<glob pattern=\"*.ktren\"/>\n    <glob pattern=\"*.ktproj\"/>",
                 )
             },
             "`*.ktproj` belongs to the legacy type only",
@@ -456,7 +468,7 @@ fn t935_the_mime_database_tells_our_project_from_kotlin() {
         conform: Default::default(),
         settings_explicit: false,
     });
-    std::fs::write(files.join("film.kt"), kt_model::project_file::to_text(&p, None)).unwrap();
+    std::fs::write(files.join("film.ktren"), kt_model::project_file::to_text(&p, None)).unwrap();
     std::fs::write(files.join("Main.kt"), "package demo\n\nfun main() {\n    println(\"hi\")\n}\n")
         .unwrap();
     std::fs::copy(repo().join("src/fixtures/demo.ktproj"), files.join("demo.ktproj")).unwrap();
@@ -476,7 +488,7 @@ fn t935_the_mime_database_tells_our_project_from_kotlin() {
             .map(|t| t.trim().to_string())
             .unwrap_or_else(|| format!("(no answer: {text:?} {:?})", String::from_utf8_lossy(&out.stderr)))
     };
-    assert_eq!(gio("film.kt"), "application/x-kinetren-project", "GIO: our project");
+    assert_eq!(gio("film.ktren"), "application/x-kinetren-project", "GIO: our project");
     if freedesktop.exists() {
         assert_eq!(gio("Main.kt"), "text/x-kotlin", "GIO: a Kotlin source is not ours");
     }
@@ -493,7 +505,7 @@ fn t935_the_mime_database_tells_our_project_from_kotlin() {
                 .unwrap();
             String::from_utf8_lossy(&out.stdout).trim().to_string()
         };
-        assert_eq!(perl("film.kt"), "application/x-kinetren-project", "mimetype: our project");
+        assert_eq!(perl("film.ktren"), "application/x-kinetren-project", "mimetype: our project");
         assert_eq!(perl("demo.ktproj"), "application/x-kinotrain-legacy-project", "mimetype: the older format");
     }
     let _ = std::fs::remove_dir_all(&dir);

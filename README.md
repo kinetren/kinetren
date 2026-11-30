@@ -208,7 +208,7 @@ exports. **Help → Guide…** searches this documentation from inside the progr
 `kt-cli` renders and exports without a window:
 
 ```bash
-kt-cli export project.kt out.mp4
+kt-cli export project.ktren out.mp4
 ```
 
 ## Documentation

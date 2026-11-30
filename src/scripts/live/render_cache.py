@@ -58,7 +58,7 @@ def main(out):
     # (kkt-26.11.18b U4): the scenario forces the export's software H.264 to run the same path
     os.environ.setdefault("KT_RENDER_CACHE_ENCODER", "libx264")
     sources = fixture_sources(os.path.join(out, "sources"))
-    proj = os.path.join(out, "heavy.kt")
+    proj = os.path.join(out, "heavy.ktren")
     subprocess.run([kt_live.KT_CLI, "showcase", proj, "--sources", sources, "--heavy", "--force"],
                    check=True, capture_output=True)
     one_second_loop(proj)

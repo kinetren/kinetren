@@ -85,7 +85,7 @@ USE_CLICK = re.compile(
 SPEC_LIVE = re.compile(r"src/scripts/live/([a-z_0-9]+)\.py")
 # md: the guide pages compiled into the Guide window (`timeline.md`); tmp / broken: the user
 # store's side files (`json.tmp`, `recent.json.broken`) — names of files, not places
-FILE_EXT = {"otio", "kt", "png", "json", "db", "rs", "py", "toml", "wav", "mp4", "jpg", "ktproj", "dll", "exe",
+FILE_EXT = {"otio", "kt", "ktren", "png", "json", "db", "rs", "py", "toml", "wav", "mp4", "jpg", "ktproj", "dll", "exe",
             "md", "tmp", "broken"}
 
 # REGISTRY OF THE MOVE (R.68, task 5.2). The criterion is in the spec `ui-reach`: live

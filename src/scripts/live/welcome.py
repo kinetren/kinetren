@@ -70,7 +70,7 @@ def main(out):
             p = os.path.join(store, name)
             if os.path.isfile(p):
                 os.remove(p)
-    made = os.path.join(out, "welcome-made.kt")
+    made = os.path.join(out, "welcome-made.ktren")
     if os.path.exists(made):
         os.remove(made)
     # the system save dialog does not exist in Xvfb: the answer is substituted, the gesture is real
@@ -116,7 +116,7 @@ def main(out):
         app.expect(bool(recent) and recent[0]["name"] == "welcome-made", f"the saved project heads Recent: {recent}")
         # an empty project gets no poster (nothing to show); the placeholder card is the honest look
         app.expect(
-            not any(n.startswith("welcome-made") and not n.endswith(".kt") and ".ktindex" not in n
+            not any(n.startswith("welcome-made") and not n.endswith(".ktren") and ".ktindex" not in n
                     for n in os.listdir(out)),
             f"no poster file appeared next to the project: {sorted(os.listdir(out))}",
         )
