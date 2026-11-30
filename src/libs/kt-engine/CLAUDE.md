@@ -256,6 +256,7 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
 - **A start waits for its sound** (cold-start-audio). The fill loop renders a whole ring in one pass, so at a start (`starting`: opening, a seek, a change of direction, a loop flip) `audio_render` holds it until the bursts of the ring plus the look-ahead margin are cached, at most `START_AUDIO_GRACE`. Time stands before the first frame, so this costs no sync (invariant 6); the limit keeps a dead source from stopping playback (t1537, t1538). A new way to move the render head sets `starting` too.
 - Audio of a span's own priority is read between its chunks (t1529): audio has its own demuxer, so the video cursor does not move.
 - `preview_bench::play_range` is the real player against a wall-clock output device and a display loop with `draw_preview`'s counts: `kt-cli preview` on footage, t1524 on a model decoder. Measure the preview with it, and with the footage in /dev/shm: on a busy disk two runs differ by hundreds of incomplete composites.
+  **A test that plays through it and judges underruns or real time takes the machine** (`threads-required = 'num-cpus'` in `.config/nextest.toml`, render-starve, found-defects 933): the audio render thread is an ordinary thread, and under a full parallel run its 8 ms sleep came back 100–800 ms late (`schedstat`: runnable, waiting for a processor up to 158 ms of every 250), past the 341 ms ring. A new such test joins that filter.
 
 ## A build costs what the project holds, not its square (builder-cost-guard)
 
