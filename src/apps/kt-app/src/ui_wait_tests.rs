@@ -773,6 +773,12 @@ fn t3634_the_preview_asks_again_when_its_device_stands() {
     {
         let app = h.state_mut();
         app.push_project_to_player();
+        // the sources brought up as the generator creation does: the harness opens none by itself
+        let ids: Vec<_> = app.model.project().media.iter().map(|m| m.id).collect();
+        for id in ids {
+            app.media_paths.insert(id, "synth:ramp".into());
+            app.player.add_media(id, crate::util::open_source("synth:ramp").expect("synthetic source"));
+        }
         app.player.set_video_gpu(None);
         app.preview_key = None;
     }
@@ -784,7 +790,8 @@ fn t3634_the_preview_asks_again_when_its_device_stands() {
         std::thread::sleep(Duration::from_millis(5));
     }
     // everything decoded, so the cache brings no news (the opening's case: its frames were decoded long before)
-    while !h.state().player.decoders_idle() {
+    let decoded = |a: &KtApp| a.preview_key.is_some_and(|k| a.player.missing_layers(kt_time::Tick(k.0)).is_empty());
+    while !(h.state().player.decoders_idle() && decoded(h.state())) {
         h.step();
         assert!(std::time::Instant::now() < deadline, "the decoders never rested");
         std::thread::sleep(Duration::from_millis(5));
