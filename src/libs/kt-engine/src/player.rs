@@ -126,14 +126,38 @@ pub struct Wake {
     /// between its last look at the state and its wait is never lost.
     lock: Mutex<u64>,
     cv: std::sync::Condvar,
+    /// The actors that park on it (rest-is-said, the review's finding 1): a notify marks each working under `lock`, and
+    /// each says its park under `lock` (`park_since`, `due_for`), so a notify the thread has not yet run is not rest.
+    heard_by: Mutex<Vec<kt_time::rest::Hand>>,
 }
 
 impl Wake {
     pub fn notify(&self) {
         let mut g = self.lock.lock().unwrap();
         *g = g.wrapping_add(1);
-        kt_time::rest::handed();
+        for h in self.heard_by.lock().unwrap().iter() {
+            h.hand("a notify");
+        }
         self.cv.notify_all();
+    }
+
+    /// `me` parks on this wake: its notifies are hand-overs to it.
+    pub fn heard_by(&self, me: &kt_time::rest::Actor) {
+        self.heard_by.lock().unwrap().push(me.hand());
+    }
+
+    /// Park until a notify after `seen`, the park said under the lock a notify takes.
+    pub fn park_since(&self, me: &kt_time::rest::Actor, seen: u64) {
+        let mut g = self.lock.lock().unwrap();
+        while *g == seen {
+            g = me.park_wait(&self.cv, g);
+        }
+    }
+
+    /// Wait `d` for designed work, or until a notify, the wake due said under the lock a notify takes.
+    pub fn due_for(&self, me: &kt_time::rest::Actor, d: std::time::Duration) {
+        let g = self.lock.lock().unwrap();
+        drop(me.due_wait(&self.cv, g, d));
     }
 
     /// The notify count now: taken before a thread looks at the state it may park on.
@@ -353,7 +377,7 @@ impl Player {
         let video_gpu = Arc::new(Mutex::new(VideoGpuState::default()));
         let model_dirty = Arc::new(AtomicBool::new(true));
         let asked_on_pause = Arc::new(AtomicBool::new(false));
-        let wake = Arc::new(Wake { lock: Mutex::new(0), cv: std::sync::Condvar::new() });
+        let wake = Arc::new(Wake::default());
         let project_version = Arc::new(AtomicU64::new(0));
         let content_version = Arc::new(AtomicU64::new(0));
         let worker_spawns = Arc::new(AtomicU64::new(0));
@@ -1952,6 +1976,11 @@ impl PreviewParts {
         video.layers_at(t, q).into_iter().filter(|(m, pts, dq)| !self.cache.contains_video(source_id(*m), Some(*dq), video_cache_idx(*pts))).count()
     }
 
+    /// Some media worker has requests queued or a span in its hands.
+    pub(crate) fn decoders_busy(&self) -> bool {
+        self.workers.read().unwrap().values().any(|w| !w.is_idle())
+    }
+
     /// Of a moment's frames not in the cache, how many are queued or being decoded (rest-is-said D9).
     pub(crate) fn layers_outstanding(&self, video: &VideoRenderer, t: Tick, q: Quality) -> usize {
         let workers = self.workers.read().unwrap();
@@ -2682,6 +2711,7 @@ fn audio_render_loop(ctx: RenderCtx) {
         mix_coverage,
         asked_on_pause,
     } = ctx;
+    wake.heard_by(&me);
     let mut store = FxStateStore::new();
     // the opening's build IS the first model: the flag the player starts with asks for nothing
     dirty.store(false, Ordering::Release);
@@ -3205,8 +3235,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             tail_passes += 1;
             {
             let d = std::time::Duration::from_millis(100);
-            me.due(std::time::Instant::now() + d);
-            wake.wait_timeout(d);
+            wake.due_for(&me, d);
             me.working("its time");
         }
         } else {
@@ -3214,8 +3243,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             // every 250 ms before)
             mix.store.publish(&mix_coverage);
             {
-            me.parked();
-            wake.wait_since(seen);
+            wake.park_since(&me, seen);
             me.working("a notify");
         }
             tail_passes = 0;
@@ -3673,6 +3701,7 @@ fn prefetch_loop(
 ) {
     // rest-is-said D1: what it does, said after every flag of its pass
     let me = kt_time::rest::Actor::new("prefetch");
+    wake.heard_by(&me);
     // its stream advances and decodes are the look-ahead (gpu-arbiter D5)
     let _class = kt_time::sched::with_class(kt_time::sched::Class::Near);
     // the renderers are the player's shared build (edit-without-rebuild): this thread builds
@@ -3728,8 +3757,7 @@ fn prefetch_loop(
             let w = wake.clone();
             cache.on_next_insert("prefetch", Box::new(move || w.notify()));
             if cache.video_inserted() == near_seen {
-                me.parked();
-                wake.wait_since(seen);
+                wake.park_since(&me, seen);
                 me.working("a frame or a notify");
             }
         } else
@@ -3739,14 +3767,12 @@ fn prefetch_loop(
         if transport.is_playing() || stream_pending || recheck_pending || !skipped {
             {
             let d = std::time::Duration::from_millis(100);
-            me.due(std::time::Instant::now() + d);
-            wake.wait_timeout(d);
+            wake.due_for(&me, d);
             me.working("its time");
         }
         } else {
             {
-            me.parked();
-            wake.wait_since(seen);
+            wake.park_since(&me, seen);
             me.working("a notify");
         }
         }

@@ -652,6 +652,14 @@ fn t2540_a_replaced_source_is_heard_through_a_covered_loop() {
     let late = std::env::var("KT_T2540_LATE_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0u64);
     let r = std::thread::scope(|s| {
         let swap = s.spawn(|| {
+            // the bench ends when this thread does, a panic included: its assertion is the red, not a hang
+            struct Stop(&'static std::sync::atomic::AtomicBool);
+            impl Drop for Stop {
+                fn drop(&mut self) {
+                    self.0.store(true, std::sync::atomic::Ordering::Release);
+                }
+            }
+            let _stop = Stop(stop);
             // the loop plays from the kept mix first
             let r0 = replays();
             let deadline = kt_time::test_deadline();
@@ -660,14 +668,20 @@ fn t2540_a_replaced_source_is_heard_through_a_covered_loop() {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             std::thread::sleep(std::time::Duration::from_millis(late));
+            let built0 = player.built_seq();
             player.replace_media(MediaId(1), dc(0.25));
+            // the folds count from the replace's build landing, not from the call (the review of 666d2620, LOW 6): a late
+            // build under load left the last half second at the old level
+            while player.built_seq() <= built0 {
+                assert!(std::time::Instant::now() < deadline, "the replace's build was never published");
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
             // the region is half a second: three folds are a second and more of sound after the swap
             let w0 = player.transport.wraps();
             while player.transport.wraps() < w0 + 3 {
                 assert!(std::time::Instant::now() < deadline, "the loop stopped folding after the swap");
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
-            stop.store(true, std::sync::atomic::Ordering::Release);
         });
         let r = play_range(
             &player,

@@ -1533,8 +1533,11 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         let registered = if name.starts_with('<') {
             files.iter().any(|p| p.ends_with(file) && text(p).contains("rest::Actor::new("))
         } else {
-            actors.iter().any(|a| !a.is_empty() && name.starts_with(a.as_str()))
-                || NOT_ACTORS.iter().any(|(n, _)| name.starts_with(n))
+            // the same literal, both cut at a `format!` hole: a prefix ("render-cache") covered more than it names (the
+            // review of 666d2620, LOW 9)
+            actors.iter().any(|a| !a.is_empty() && name == a)
+                // a reason given for a family says so by its trailing dash ("live-": every live bench thread)
+                || NOT_ACTORS.iter().any(|(n, _)| name == n || (n.ends_with('-') && name.starts_with(n)))
         };
         if !registered {
             missing.push(format!("{name} ({file})"));

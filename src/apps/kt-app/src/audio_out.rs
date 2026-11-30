@@ -62,6 +62,9 @@ pub struct OutputCtl {
     /// An error the UI has not shown yet (an open at Play, or the stream's own while open).
     has_error: AtomicBool,
     error: Mutex<Option<String>>,
+    /// The output thread's address, for a test that asks whether THIS output rests (the review's finding 3: every
+    /// player's output thread is named "audio-output", and a binary's tests share the process).
+    pub(crate) thread: Mutex<Option<kt_time::rest::Hand>>,
 }
 
 impl OutputCtl {
@@ -327,6 +330,8 @@ fn output_loop<D: Device>(
 ) {
     // rest-is-said D1: what it does, said after every flag of its pass
     let me = kt_time::rest::Actor::new("audio-output");
+    wake.heard_by(&me);
+    *ctl.thread.lock().unwrap() = Some(me.hand());
     use kt_time::trace::{self, play};
     use std::time::{Duration, Instant};
     let (back, returned) = std::sync::mpsc::channel::<Feed>();
@@ -449,8 +454,7 @@ fn output_loop<D: Device>(
                     if !left.is_zero() {
                         {
             let d = left;
-            me.due(std::time::Instant::now() + d);
-            wake.wait_timeout(d);
+            wake.due_for(&me, d);
             me.working("its time");
         }
                         continue;
@@ -475,8 +479,7 @@ fn output_loop<D: Device>(
                     if !left.is_zero() {
                         {
             let d = left;
-            me.due(std::time::Instant::now() + d);
-            wake.wait_timeout(d);
+            wake.due_for(&me, d);
             me.working("its time");
         }
                         continue;
@@ -515,8 +518,7 @@ fn output_loop<D: Device>(
             }
         }
         {
-            me.parked();
-            wake.wait_since(seen);
+            wake.park_since(&me, seen);
             me.working("a notify");
         }
     }
@@ -1001,8 +1003,15 @@ mod tests {
     /// it landed inside the quiet window that followed the flag the test had read (found-defects 782); "no pass over
     /// 100 ms" was the same race with a wider margin. A thread that never parks fails at the guard, naming it.
     fn settled(out: &AudioOutput) -> kt_time::rest::Rest {
-        let _ = out;
-        match kt_time::rest::reached_by(kt_time::test_deadline(), |n| n == "audio-output") {
+        let deadline = kt_time::test_deadline();
+        let hand = loop {
+            if let Some(h) = out.ctl().thread.lock().unwrap().clone() {
+                break h;
+            }
+            assert!(std::time::Instant::now() < deadline, "the output thread never started");
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        match kt_time::rest::reached_for(deadline, &[&hand]) {
             Ok(r) => r,
             Err(busy) => panic!("the output thread never parked: {}", kt_time::rest::said(&busy)),
         }

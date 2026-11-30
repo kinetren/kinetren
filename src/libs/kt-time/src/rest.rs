@@ -3,17 +3,24 @@
 //! does not.
 //!
 //! An actor says `parked` as the LAST act of its pass, after every flag, counter and hand-over of it: a test that opens its
-//! window at a flag of the program measured a pass that had not ended (found-defects 828, 950, 958, 961). Work handed over
-//! between that flag and the park moves [`EPOCH`], so a rest seen across it is not believed.
+//! window at a flag of the program measured a pass that had not ended (found-defects 828, 950, 958, 961).
+//!
+//! **A hand-over is addressed** ([`Hand`]): the one who hands work over marks the receiver working before it notifies,
+//! so a parked receiver the system has not yet scheduled is not at rest (the review of 666d2620, finding 1: a hand-over
+//! that only moved a global count left the receiver "parked" until it ran). **The park and the hand-over are said under
+//! the lock of the condition the receiver waits on**: a park said outside it could land after a hand-over and stand over
+//! it. So a receiver parks through [`Actor::park_wait`] (its own condvar) or a waiter that says the park under its lock
+//! (kt-engine's `Wake::park_since`), and a producer hands over under the same lock.
 //!
 //! `KT_REST_STRETCH_MS=n` (read once) holds every actor `n` ms right before it parks (D4): a test that measures from a flag
-//! is then red every run; one that asks [`reached`] is green at any `n`.
+//! is then red every run; one that asks [`reached`] is green at any `n`. An actor that parks under a lock parks through
+//! [`Actor::park_wait`], which stretches with the lock released: a sleep under it held every producer (finding 5).
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
-/// Moves on every change to working and every hand-over of work.
+/// Moves on every change to working, every hand-over and every actor that comes or goes.
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static ACTORS: Mutex<Vec<Weak<Slot>>> = Mutex::new(Vec::new());
 
@@ -28,6 +35,24 @@ struct Slot {
     since: AtomicU64,
     /// Its last wake: when, and why.
     woke: Mutex<(u64, &'static str)>,
+}
+
+impl Slot {
+    /// Mark it working because of `why` (its own call or a hand-over).
+    fn wake(&self, why: &'static str) {
+        if self.state.swap(WORKING, Ordering::SeqCst) != WORKING {
+            let t = now();
+            self.since.store(t, Ordering::Release);
+            *self.woke.lock().unwrap_or_else(|p| p.into_inner()) = (t, why);
+        }
+        EPOCH.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Say `state` (parked or due).
+    fn rest(&self, state: u64) {
+        self.since.store(now(), Ordering::Release);
+        self.state.store(state, Ordering::SeqCst);
+    }
 }
 
 fn origin() -> Instant {
@@ -49,6 +74,11 @@ fn stretch() -> Option<Duration> {
 /// A thread or a service of the program, registered while it lives. It starts working.
 pub struct Actor(Arc<Slot>);
 
+/// The address of an actor: who hands work over to it says so through this, before the notify. It does not keep the
+/// actor alive: a hand-over to one that ended is nothing.
+#[derive(Clone)]
+pub struct Hand(Weak<Slot>);
+
 impl Actor {
     pub fn new(name: &str) -> Actor {
         let t = now();
@@ -61,48 +91,108 @@ impl Actor {
         let mut all = ACTORS.lock().unwrap_or_else(|p| p.into_inner());
         all.retain(|w| w.strong_count() > 0);
         all.push(Arc::downgrade(&slot));
-        EPOCH.fetch_add(1, Ordering::AcqRel);
+        EPOCH.fetch_add(1, Ordering::SeqCst);
         Actor(slot)
+    }
+
+    /// Its address, for those who hand work over to it.
+    pub fn hand(&self) -> Hand {
+        Hand(Arc::downgrade(&self.0))
     }
 
     /// It works from now on, because of `why`.
     pub fn working(&self, why: &'static str) {
-        if self.0.state.swap(WORKING, Ordering::AcqRel) != WORKING {
-            let t = now();
-            self.0.since.store(t, Ordering::Release);
-            *self.0.woke.lock().unwrap_or_else(|p| p.into_inner()) = (t, why);
-        }
-        EPOCH.fetch_add(1, Ordering::AcqRel);
+        self.0.wake(why);
     }
 
-    /// The last act of its pass: it parks with nothing due.
+    /// The last act of its pass: it parks with nothing due. Under the lock its producers hand over under; a thread that
+    /// waits on a condvar parks through [`Actor::park_wait`].
     pub fn parked(&self) {
-        self.rest(PARKED);
+        if let Some(d) = stretch() {
+            std::thread::sleep(d);
+        }
+        self.0.rest(PARKED);
     }
 
     /// The last act of its pass: it parks, and a timed wake that does designed work is due at `at`.
     pub fn due(&self, at: Instant) {
-        self.rest(at.saturating_duration_since(origin()).as_nanos() as u64 + 2);
-    }
-
-    fn rest(&self, state: u64) {
         if let Some(d) = stretch() {
             std::thread::sleep(d);
         }
-        self.0.since.store(now(), Ordering::Release);
-        self.0.state.store(state, Ordering::Release);
+        self.0.rest(at.saturating_duration_since(origin()).as_nanos() as u64 + 2);
+    }
+
+    /// Park on `cv` under its lock: the stretch waits with the lock released, and a notify inside it ends the pass
+    /// unparked (the caller looks again); then it says parked and waits.
+    pub fn park_wait<'a, T>(&self, cv: &Condvar, g: MutexGuard<'a, T>) -> MutexGuard<'a, T> {
+        let g = match stretch() {
+            Some(d) => {
+                let (g, to) = cv.wait_timeout(g, d).unwrap_or_else(|e| e.into_inner());
+                if !to.timed_out() {
+                    return g;
+                }
+                g
+            }
+            None => g,
+        };
+        self.0.rest(PARKED);
+        cv.wait(g).unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Park before a blocking receive whose producers count what they send in `pending` (raised, then handed over, then
+    /// sent): said parked, and taken back when something is still pending, so a send landing across the park keeps it
+    /// working.
+    pub fn park_unless(&self, pending: &AtomicU64) {
+        if let Some(d) = stretch() {
+            std::thread::sleep(d);
+        }
+        self.0.rest(PARKED);
+        if pending.load(Ordering::SeqCst) > 0 {
+            self.0.wake("pending");
+        }
+    }
+
+    /// A service with no thread of its own (a queue) says it holds nothing, under the lock that guards what it holds.
+    pub fn quiet(&self) {
+        self.0.rest(PARKED);
+    }
+
+    /// [`Actor::park_wait`] with a timed wake of designed work due in `d`.
+    pub fn due_wait<'a, T>(&self, cv: &Condvar, g: MutexGuard<'a, T>, d: Duration) -> MutexGuard<'a, T> {
+        let (g, d) = match stretch() {
+            Some(s) => {
+                let (g, to) = cv.wait_timeout(g, s.min(d)).unwrap_or_else(|e| e.into_inner());
+                if !to.timed_out() || s >= d {
+                    return g;
+                }
+                (g, d - s)
+            }
+            None => (g, d),
+        };
+        self.0.rest((Instant::now() + d).saturating_duration_since(origin()).as_nanos() as u64 + 2);
+        cv.wait_timeout(g, d).unwrap_or_else(|e| e.into_inner()).0
     }
 }
 
 impl Drop for Actor {
     fn drop(&mut self) {
-        EPOCH.fetch_add(1, Ordering::AcqRel);
+        EPOCH.fetch_add(1, Ordering::SeqCst);
     }
 }
 
-/// Work was handed to an actor (a notify, a post, a request): a rest seen across it is not one.
-pub fn handed() {
-    EPOCH.fetch_add(1, Ordering::AcqRel);
+impl Hand {
+    /// Work was handed to it because of `why`: it is working until its next park, whether or not it has run yet. Called
+    /// under the lock of the condition it waits on, before the notify.
+    pub fn hand(&self, why: &'static str) {
+        if let Some(s) = self.0.upgrade() {
+            s.wake(why);
+        }
+    }
+
+    /// Its name while it lives.
+    pub fn name(&self) -> Option<String> {
+        self.0.upgrade().map(|s| s.name.clone())
+    }
 }
 
 /// An actor that does not rest: its name, what it does, since when.
@@ -114,31 +204,31 @@ pub struct Busy {
     pub since: Duration,
 }
 
+fn busy_of(t: u64, s: &Slot) -> Option<Busy> {
+    let state = match s.state.load(Ordering::SeqCst) {
+        WORKING => "working".to_string(),
+        PARKED => return None,
+        at => format!("due in {} ms", (at - 2).saturating_sub(t) / 1_000_000),
+    };
+    Some(Busy { name: s.name.clone(), state, since: Duration::from_nanos(t.saturating_sub(s.since.load(Ordering::Acquire))) })
+}
+
+fn live() -> Vec<Arc<Slot>> {
+    let all = ACTORS.lock().unwrap_or_else(|p| p.into_inner());
+    all.iter().filter_map(|w| w.upgrade()).collect()
+}
+
 /// Who does not rest now.
 pub fn busy() -> Vec<Busy> {
     let t = now();
-    let all = ACTORS.lock().unwrap_or_else(|p| p.into_inner());
-    let mut out: Vec<Busy> = all
-        .iter()
-        .filter_map(|w| w.upgrade())
-        .filter_map(|s| {
-            let st = s.state.load(Ordering::Acquire);
-            let state = match st {
-                WORKING => "working".to_string(),
-                PARKED => return None,
-                at => format!("due in {} ms", (at - 2).saturating_sub(t) / 1_000_000),
-            };
-            Some(Busy { name: s.name.clone(), state, since: Duration::from_nanos(t.saturating_sub(s.since.load(Ordering::Acquire))) })
-        })
-        .collect();
+    let mut out: Vec<Busy> = live().iter().filter_map(|s| busy_of(t, s)).collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));
     out
 }
 
 /// The names of the registered actors that live.
 pub fn actors() -> Vec<String> {
-    let all = ACTORS.lock().unwrap_or_else(|p| p.into_inner());
-    let mut v: Vec<String> = all.iter().filter_map(|w| w.upgrade()).map(|s| s.name.clone()).collect();
+    let mut v: Vec<String> = live().iter().map(|s| s.name.clone()).collect();
     v.sort();
     v
 }
@@ -151,13 +241,20 @@ pub fn said(busy: &[Busy]) -> String {
     busy.iter().map(|b| format!("{} ({}, {} ms)", b.name, b.state, b.since.as_millis())).collect::<Vec<_>>().join(", ")
 }
 
-/// The program at rest, or the actors named.
-#[derive(Debug, Clone)]
+/// The program at rest, or the actors asked of.
+#[derive(Clone)]
 pub struct Rest {
     epoch: u64,
     at: u64,
-    /// The actors asked of, by name; `None` — all of them.
-    only: Option<Vec<String>>,
+    /// The actors asked of; `None` — all of them.
+    only: Option<Vec<Arc<Slot>>>,
+}
+
+impl std::fmt::Debug for Rest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let only = self.only.as_ref().map(|o| o.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
+        f.debug_struct("Rest").field("at", &self.at).field("only", &only).finish()
+    }
 }
 
 /// An actor that woke after a rest: its name, when after the rest, and why.
@@ -168,15 +265,15 @@ pub struct Woke {
     pub why: &'static str,
 }
 
-/// Wait until no actor works or has a wake due, and nothing was handed over across the look; or say who did not rest
-/// by `deadline`.
+/// Wait until no actor works or has a wake due, and nothing moved across the look; or say who did not rest by
+/// `deadline`.
 #[must_use = "Err: the program did not come to rest"]
 pub fn reached(deadline: Instant) -> Result<Rest, Vec<Busy>> {
     loop {
-        let before = EPOCH.load(Ordering::Acquire);
+        let before = EPOCH.load(Ordering::SeqCst);
         let at = now();
         let b = busy();
-        if b.is_empty() && EPOCH.load(Ordering::Acquire) == before {
+        if b.is_empty() && EPOCH.load(Ordering::SeqCst) == before {
             return Ok(Rest { epoch: before, at, only: None });
         }
         if Instant::now() >= deadline {
@@ -186,16 +283,26 @@ pub fn reached(deadline: Instant) -> Result<Rest, Vec<Busy>> {
     }
 }
 
-/// [`reached`] of the actors whose names `which` takes alone: a test that shares its process with others asks of what
-/// it drives. Work handed over to others does not count; theirs is not asked.
+/// [`reached`] of these actors alone: a test that shares its process with others asks of what it drives, by address
+/// (finding 3: two players' "audio-output" share a name in one process).
+#[must_use = "Err: they did not come to rest"]
+pub fn reached_for(deadline: Instant, hands: &[&Hand]) -> Result<Rest, Vec<Busy>> {
+    let slots: Vec<Arc<Slot>> = hands.iter().filter_map(|h| h.0.upgrade()).collect();
+    settle(deadline, slots)
+}
+
+/// [`reached`] of the live actors whose names `which` takes, as they are now (an own-process test's question).
 #[must_use = "Err: they did not come to rest"]
 pub fn reached_by(deadline: Instant, which: impl Fn(&str) -> bool) -> Result<Rest, Vec<Busy>> {
+    settle(deadline, live().into_iter().filter(|s| which(&s.name)).collect())
+}
+
+fn settle(deadline: Instant, slots: Vec<Arc<Slot>>) -> Result<Rest, Vec<Busy>> {
     loop {
         let at = now();
-        let b: Vec<Busy> = busy().into_iter().filter(|b| which(&b.name)).collect();
+        let b: Vec<Busy> = slots.iter().filter_map(|s| busy_of(at, s)).collect();
         if b.is_empty() {
-            let only = actors().into_iter().filter(|n| which(n)).collect();
-            return Ok(Rest { epoch: EPOCH.load(Ordering::Acquire), at, only: Some(only) });
+            return Ok(Rest { epoch: EPOCH.load(Ordering::SeqCst), at, only: Some(slots) });
         }
         if Instant::now() >= deadline {
             return Err(b);
@@ -207,28 +314,28 @@ pub fn reached_by(deadline: Instant, which: impl Fn(&str) -> bool) -> Result<Res
 impl Rest {
     /// Nothing moved since the rest; or who woke, when and why.
     pub fn still(&self) -> Result<(), Vec<Woke>> {
-        if self.only.is_none() && EPOCH.load(Ordering::Acquire) == self.epoch {
-            return Ok(());
+        let woke_of = |s: &Arc<Slot>| {
+            let (t, why) = *s.woke.lock().unwrap_or_else(|p| p.into_inner());
+            let not_resting = s.state.load(Ordering::SeqCst) != PARKED;
+            (t > self.at || not_resting).then(|| Woke { name: s.name.clone(), after: Duration::from_nanos(t.saturating_sub(self.at)), why })
+        };
+        match &self.only {
+            Some(slots) => {
+                let woke: Vec<Woke> = slots.iter().filter_map(woke_of).collect();
+                if woke.is_empty() { Ok(()) } else { Err(woke) }
+            }
+            None => {
+                if EPOCH.load(Ordering::SeqCst) == self.epoch {
+                    return Ok(());
+                }
+                let mut woke: Vec<Woke> = live().iter().filter_map(woke_of).collect();
+                if woke.is_empty() {
+                    // an actor that came or went
+                    woke.push(Woke { name: "an actor came or went".into(), after: Duration::ZERO, why: "the registry moved" });
+                }
+                Err(woke)
+            }
         }
-        let asked = |n: &str| self.only.as_ref().is_none_or(|o| o.iter().any(|x| x == n));
-        let all = ACTORS.lock().unwrap_or_else(|p| p.into_inner());
-        let mut woke: Vec<Woke> = all
-            .iter()
-            .filter_map(|w| w.upgrade())
-            .filter(|s| asked(&s.name))
-            .filter_map(|s| {
-                let (t, why) = *s.woke.lock().unwrap_or_else(|p| p.into_inner());
-                (t > self.at).then(|| Woke { name: s.name.clone(), after: Duration::from_nanos(t - self.at), why })
-            })
-            .collect();
-        if woke.is_empty() && self.only.is_some() {
-            return Ok(());
-        }
-        if woke.is_empty() {
-            // work handed over, or an actor that came or went
-            woke.push(Woke { name: "a hand-over".into(), after: Duration::ZERO, why: "work handed to an actor" });
-        }
-        Err(woke)
     }
 }
 
@@ -236,55 +343,72 @@ impl Rest {
 mod tests {
     use super::*;
 
-    /// One test of the process's registry at a time.
-    static ONE: Mutex<()> = Mutex::new(());
-
-    /// Test t4118 (rest-is-said D1): an actor held between its flag and its park, with work handed over meanwhile, is not
-    /// at rest until its second pass parked; a wake inside a window is named with when and why.
+    /// Test t4118 (rest-is-said D1; the review of 666d2620, finding 1): work handed over is seen at once, before the
+    /// receiver has run; a hand-over made while the receiver is held between its flag and its park keeps it working
+    /// until the pass that took it parked; a wake inside a window is named with when and why. Asked of its own actor:
+    /// tests of this binary share the process.
     #[test]
     fn t4118_work_handed_over_between_the_flag_and_the_park_is_seen() {
-        let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
         let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (go, wait) = std::sync::mpsc::channel::<&'static str>();
-        let (passed, passes) = std::sync::mpsc::channel::<()>();
+        let queue = Arc::new((Mutex::new(Vec::<&'static str>::new()), Condvar::new()));
+        let (passed, passes) = std::sync::mpsc::channel::<&'static str>();
+        let me = Actor::new("t4118-worker");
+        let hand = me.hand();
         let worker = {
-            let flag = flag.clone();
+            let (flag, queue) = (flag.clone(), queue.clone());
             std::thread::spawn(move || {
-                let me = Actor::new("t4118-worker");
-                me.parked();
-                while let Ok(why) = wait.recv() {
-                    me.working(why);
+                let (m, cv) = &*queue;
+                loop {
+                    let why = {
+                        let mut q = m.lock().unwrap();
+                        loop {
+                            if let Some(w) = q.pop() {
+                                me.working(w);
+                                break w;
+                            }
+                            q = me.park_wait(cv, q);
+                        }
+                    };
+                    if why == "end" {
+                        return;
+                    }
                     // the flag a former test read as "done"
                     flag.store(true, Ordering::Release);
-                    passed.send(()).unwrap();
+                    passed.send(why).unwrap();
                     if why == "first" {
                         // held between the flag and the park while a second pass is handed over
                         std::thread::sleep(Duration::from_millis(150));
                     }
-                    me.parked();
                 }
             })
         };
+        let give = |why: &'static str| {
+            let (m, cv) = &*queue;
+            m.lock().unwrap().push(why);
+            hand.hand(why);
+            cv.notify_all();
+        };
         let deadline = crate::test_deadline();
-        assert!(reached(deadline).is_ok(), "{}", said(&busy()));
-        go.send("first").unwrap();
-        passes.recv().unwrap();
+        let busy_now = || hand.0.upgrade().and_then(|s| busy_of(now(), &s));
+        assert!(reached_for(deadline, &[&hand]).is_ok(), "{:?}", busy_now());
+        // handed over: not at rest from that moment, whether or not the receiver has run
+        give("first");
+        assert!(busy_now().is_some(), "a hand-over the receiver has not run yet reads as rest");
+        assert_eq!(passes.recv().unwrap(), "first");
         assert!(flag.load(Ordering::Acquire));
-        assert!(busy().iter().any(|b| b.name == "t4118-worker" && b.state == "working"), "the flag stood, the pass did not end");
-        // a hand-over while it is held
-        handed();
-        go.send("second").unwrap();
-        let rest = reached(deadline).expect("at rest after both passes");
-        passes.recv().unwrap();
-        assert!(passes.try_recv().is_err(), "the second pass had parked before the rest");
+        // a hand-over while it is held between the flag and the park
+        give("second");
+        let rest = reached_for(deadline, &[&hand]).expect("at rest after both passes");
+        assert_eq!(passes.try_recv(), Ok("second"), "a rest was said before the second pass ran");
         assert!(rest.still().is_ok());
         // a wake inside a window
-        go.send("third").unwrap();
-        passes.recv().unwrap();
+        give("third");
+        assert_eq!(passes.recv().unwrap(), "third");
         let woke = rest.still().expect_err("a wake in the window");
         assert!(woke.iter().any(|w| w.name == "t4118-worker" && w.why == "third"), "{woke:?}");
-        drop(go);
+        give("end");
         worker.join().unwrap();
+        drop(hand);
         assert!(!actors().contains(&"t4118-worker".to_string()), "a thread that ended is no actor");
     }
 }

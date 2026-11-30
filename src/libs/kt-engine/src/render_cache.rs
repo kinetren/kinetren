@@ -198,7 +198,7 @@ pub struct DiskStore {
     codec: Arc<dyn SegmentCodec>,
     ix: Mutex<Index>,
     /// The thread that owns every open segment reader (invariant 5: a decoder has one owner).
-    reader: Mutex<Option<(std::sync::mpsc::Sender<ReadAsk>, std::thread::JoinHandle<()>)>>,
+    reader: Mutex<Option<Reader>>,
 }
 
 /// Why a write kept nothing.
@@ -462,14 +462,23 @@ impl DiskStore {
         if g.is_none() {
             let (tx, rx) = std::sync::mpsc::channel::<ReadAsk>();
             let codec = self.codec.clone();
+            // rest-is-said D1: made here, so an ask hands over to it before it ever ran
+            let me = kt_time::rest::Actor::new("render-cache-read");
+            let hand = me.hand();
+            let asks = Arc::new(AtomicU64::new(0));
+            let left = asks.clone();
             let t = std::thread::Builder::new()
                 .name("render-cache-read".into())
-                .spawn(move || read_loop(codec, rx))
+                .spawn(move || read_loop(codec, rx, me, left))
                 .ok()?;
-            *g = Some((tx, t));
+            *g = Some(Reader { tx, thread: t, hand, asks });
         }
-        kt_time::rest::handed();
-        g.as_ref()?.0.send(a).ok()
+        let r = g.as_ref()?;
+        // counted and handed over before the send: the reader parks only with nothing left to read (the review's
+        // finding 1)
+        r.asks.fetch_add(1, Ordering::SeqCst);
+        r.hand.hand("a read");
+        r.tx.send(a).ok()
     }
 
     fn drop_segment(&self, id: u64) {
@@ -598,24 +607,31 @@ impl DiskStore {
     }
 }
 
+/// The reader thread's side of the store: its channel, its thread, its address and the asks it has not yet taken.
+struct Reader {
+    tx: std::sync::mpsc::Sender<ReadAsk>,
+    thread: std::thread::JoinHandle<()>,
+    hand: kt_time::rest::Hand,
+    asks: Arc<AtomicU64>,
+}
+
 impl Drop for DiskStore {
     fn drop(&mut self) {
-        if let Some((tx, t)) = self.reader.lock().unwrap().take() {
-            drop(tx);
-            kt_time::shutdown::join("render-cache-read", t, kt_time::shutdown::deadline());
+        if let Some(r) = self.reader.lock().unwrap().take() {
+            drop(r.tx);
+            kt_time::shutdown::join("render-cache-read", r.thread, kt_time::shutdown::deadline());
         }
     }
 }
 
 /// The reader thread: the open segment readers, the most recently used kept.
-fn read_loop(codec: Arc<dyn SegmentCodec>, rx: std::sync::mpsc::Receiver<ReadAsk>) {
+fn read_loop(codec: Arc<dyn SegmentCodec>, rx: std::sync::mpsc::Receiver<ReadAsk>, me: kt_time::rest::Actor, asks: Arc<AtomicU64>) {
     let mut open: Vec<(PathBuf, Box<dyn SegmentReader>)> = Vec::new();
-    // rest-is-said D1
-    let me = kt_time::rest::Actor::new("render-cache-read");
     loop {
-        me.parked();
+        me.park_unless(&asks);
         let Ok((path, frame, w, h, fps, reply)) = rx.recv() else { break };
         me.working("a read");
+        asks.fetch_sub(1, Ordering::SeqCst);
         let i = match open.iter().position(|(p, _)| *p == path) {
             Some(i) => i,
             None => match codec.reader(&path, fps) {
@@ -1302,6 +1318,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
     let me = kt_time::rest::Actor::new("render-cache");
     use std::collections::HashSet;
     let rc = parts.rc.clone();
+    rc.wake.heard_by(&me);
     let mut done: HashSet<i64> = HashSet::new();
     let mut tries: HashMap<i64, u32> = HashMap::new();
     let mut state: Option<StateKey> = None;
@@ -1347,24 +1364,21 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                 worked = false;
             }
             {
-            me.parked();
-            rc.wake.wait_since(seen);
+            rc.wake.park_since(&me, seen);
             me.working("a notify");
         }
             continue;
         }
         let Some(display) = parts.display_exec() else {
             {
-            me.parked();
-            rc.wake.wait_since(seen);
+            rc.wake.park_since(&me, seen);
             me.working("a notify");
         }
             continue;
         };
         let Some(store) = rc.store(display.info()) else {
             {
-            me.parked();
-            rc.wake.wait_since(seen);
+            rc.wake.park_since(&me, seen);
             me.working("a notify");
         }
             continue;
@@ -1379,8 +1393,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             commit(&rc, &mut seg);
             {
             let d = QUIET;
-            me.due(std::time::Instant::now() + d);
-            rc.wake.wait_timeout(d);
+            rc.wake.due_for(&me, d);
             me.working("its time");
         }
             continue;
@@ -1409,8 +1422,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                 // broken off by the person: again at their rest
                 {
             let d = rc.quiet_left().unwrap_or(QUIET);
-            me.due(std::time::Instant::now() + d);
-            rc.wake.wait_timeout(d);
+            rc.wake.due_for(&me, d);
             me.working("its time");
         }
                 continue;
@@ -1423,8 +1435,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             }
             rc.settled.store(true, Ordering::Release);
             {
-            me.parked();
-            rc.wake.wait_since(seen);
+            rc.wake.park_since(&me, seen);
             me.working("a notify");
         }
             continue;
@@ -1451,8 +1462,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             }
             rc.settled.store(true, Ordering::Release);
             {
-            me.parked();
-            rc.wake.wait_since(seen);
+            rc.wake.park_since(&me, seen);
             me.working("a notify");
         }
             continue;
@@ -1462,8 +1472,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             commit(&rc, &mut seg);
             {
             let d = left;
-            me.due(std::time::Instant::now() + d);
-            rc.wake.wait_timeout(d);
+            rc.wake.due_for(&me, d);
             me.working("its time");
         }
             continue;
@@ -1746,8 +1755,10 @@ fn one(
             continue;
         }
         // nothing outstanding and the frame not there: the source answered without it. Asked once more; a second
-        // answer without it is incomplete (three such and the moment is done for the state, as before)
-        if parts.layers_outstanding(video, Tick(t), q) == 0 {
+        // answer without it is incomplete (three such and the moment is done for the state, as before). Only while no
+        // decoder works: a stream stage's history decodes frames the moment's own layers do not name, and its compose
+        // is short while they come (the review of 666d2620, finding 2: a Datamosh moment was given up in microseconds)
+        if parts.layers_outstanding(video, Tick(t), q) == 0 && !parts.decoders_busy() {
             if asked >= 2 {
                 span.c(2);
                 return Outcome::Incomplete;

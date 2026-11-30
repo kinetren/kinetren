@@ -496,6 +496,9 @@ struct Sched {
     workers: usize,
     /// Per class: queued, started, done, cancelled.
     counts: [[AtomicU64; 4]; 6],
+    /// The ready queue as an actor (rest-is-said, the review's finding 1): working while a runnable lane waits for a
+    /// worker, said under `st`, so a post no worker has taken yet is not rest.
+    queue: crate::rest::Actor,
 }
 
 fn sched() -> &'static Sched {
@@ -513,6 +516,7 @@ fn sched() -> &'static Sched {
         paused: AtomicU32::new(0),
         workers: workers(),
         counts: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU64::new(0))),
+        queue: crate::rest::Actor::new("sched-queue"),
     })
 }
 
@@ -538,8 +542,8 @@ impl Sched {
             }
         }
         st.ready[lane.class as usize].push_back(lane);
+        self.queue.working("a lane ready");
         drop(st);
-        crate::rest::handed();
         self.work.notify_one();
     }
 
@@ -574,9 +578,11 @@ impl Sched {
                         me.working("a job");
                         break l;
                     }
-                    // after the counters of the job before, under the lock a hand-over takes
-                    me.parked();
-                    st = self.work.wait(st).unwrap_or_else(|e| e.into_inner());
+                    // nothing runnable: the queue holds nothing a worker can take (a paused class waits for its
+                    // resume, which notifies), and this worker parks after the counters of the job before, under
+                    // the lock a post takes
+                    self.queue.quiet();
+                    st = me.park_wait(&self.work, st);
                 }
             };
             self.run(&lane);
@@ -595,6 +601,7 @@ impl Sched {
             }
             if again {
                 st.ready[lane.class as usize].push_back(lane);
+                self.queue.working("a lane ready");
             }
             drop(st);
             // a capped slot came free, or the lane has more: another worker may take it
@@ -708,6 +715,10 @@ impl Sched {
                 .map(|c| st.ready[*c as usize].len())
                 .sum();
             trace::ev(Ev::SchedPause).aux((mask != 0) as u32).a(mask as u64).b(waiting as u64).emit();
+        }
+        // a resume makes the waiting lanes runnable before any worker has woken to take them
+        if mask == 0 && was != 0 && st.ready.iter().any(|r| !r.is_empty()) {
+            self.queue.working("a resume");
         }
         drop(st);
         if mask == 0 && was != 0 {

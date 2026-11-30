@@ -534,7 +534,9 @@ impl BurstCache {
         let mut w = self.next_insert.lock().unwrap();
         w.retain(|(k, _)| *k != key);
         w.push((key, f));
-        self.next_armed.store(true, Ordering::Release);
+        // SeqCst with the insert count and its loads (the review of 666d2620, LOW 7): an arm, then a look at the count,
+        // against an insert, then a look at the arm; on ARM weaker orders let both miss the other
+        self.next_armed.store(true, Ordering::SeqCst);
     }
 
     pub fn stats(&self) -> CacheStats {
@@ -778,7 +780,7 @@ impl BurstCache {
         let bytes = payload.bytes();
         let is_audio = payload.is_audio();
         if !is_audio {
-            self.video_inserted.fetch_add(1, Ordering::Relaxed);
+            self.video_inserted.fetch_add(1, Ordering::SeqCst);
         }
         debug_assert_eq!(is_audio, key.kind == BurstKind::Audio);
 
@@ -835,7 +837,7 @@ impl BurstCache {
         self.report(&inner);
         self.epoch.fetch_add(1, Ordering::AcqRel);
         drop(inner);
-        if self.next_armed.load(Ordering::Acquire) && self.next_armed.swap(false, Ordering::AcqRel) {
+        if self.next_armed.load(Ordering::SeqCst) && self.next_armed.swap(false, Ordering::SeqCst) {
             let waiters = std::mem::take(&mut *self.next_insert.lock().unwrap());
             for (_, f) in waiters {
                 f();
@@ -978,7 +980,7 @@ impl BurstCache {
 
     /// Video frames inserted into this cache so far (render-ahead D6).
     pub fn video_inserted(&self) -> u64 {
-        self.video_inserted.load(Ordering::Relaxed)
+        self.video_inserted.load(Ordering::SeqCst)
     }
 
     /// `insert_video` that takes a hold in the same step.
