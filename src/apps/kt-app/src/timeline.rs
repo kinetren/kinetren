@@ -802,6 +802,18 @@ pub enum CtxTarget {
     Empty,
 }
 
+/// The colour a marker of this kind is drawn in (marker-kinds D3): the person's amber as always, the program's
+/// kinds in their own, so his and the program's never look alike.
+pub(crate) fn marker_color(kind: &kt_model::MarkerKind) -> egui::Color32 {
+    match kind {
+        kt_model::MarkerKind::Mine => egui::Color32::from_rgb(255, 195, 0),
+        kt_model::MarkerKind::Chapter => egui::Color32::from_rgb(190, 140, 255),
+        kt_model::MarkerKind::Check { .. } => egui::Color32::from_rgb(255, 100, 70),
+        kt_model::MarkerKind::Speech { .. } => egui::Color32::from_rgb(140, 190, 230),
+        kt_model::MarkerKind::Section { .. } => egui::Color32::from_rgb(80, 210, 180),
+    }
+}
+
 /// A timeline entity that the user controls with the mouse (R.38 item 253).
 ///
 /// It exists for one purpose: to make the COMPILER ask about a new entity:
@@ -1949,7 +1961,9 @@ impl KtApp {
                 t.push(c.start.0 + c.duration.0);
             }
         }
-        for m in &p.markers {
+        // the shown kinds only (marker-kinds D3): a hidden marker does not catch a drag
+        let shown = self.markers_shown();
+        for m in p.markers.iter().filter(|m| shown.contains(&m.kind.show())) {
             t.push(m.t.0);
             if m.is_range() {
                 t.push(m.end().0);
@@ -2156,6 +2170,7 @@ impl KtApp {
         } else if self.clipboard.clips.is_empty() {
             ui.weak(tr(k::tl::menu::PICK_SOMETHING));
         }
+        self.markers_show_menu(ui);
         // Tracks are added BELOW the clicked row (item 5 of round 16):
         // “not at the very bottom, but after the track that was clicked.”
         // If clicked on empty space — at the end of its own kind.
@@ -2172,6 +2187,74 @@ impl KtApp {
                 ui.close();
             }
         }
+    }
+
+    /// "Show markers ›" (marker-kinds D3): a row per kind, ticked while shown; the same submenu stands in a
+    /// marker's menu. A hidden kind is hidden from A/D and the snap too.
+    fn markers_show_menu(&mut self, ui: &mut egui::Ui) {
+        ui.separator();
+        let shown = self.markers_shown();
+        let mut flip = None;
+        let r = ui.menu_button(tr(k::tl::menu::MARKERS_SHOW), |ui| {
+            for kind in kt_model::MarkerShow::ALL {
+                let mut on = shown.contains(&kind);
+                let c = ui.checkbox(&mut on, crate::app::marker_show_name(kind));
+                crate::widgets::field_probe::note(&format!("tl.markers_show.{}", crate::app::marker_show_tag(kind)), c.rect);
+                if c.changed() {
+                    flip = Some((kind, on));
+                }
+            }
+        });
+        crate::widgets::field_probe::note("tl.markers_show", r.response.rect);
+        if let Some((kind, on)) = flip {
+            self.set_marker_shown(kind, on);
+        }
+    }
+
+    /// A marker's kind by mouse (marker-kinds): the person's own turn into a Chapter or a Section and back; the
+    /// program's (a check's finding, a transcript's mark) are kept as his. Each is one undo step.
+    fn marker_kind_menu(&mut self, ui: &mut egui::Ui, at: i64) {
+        use kt_model::MarkerKind;
+        let Some(kind) = self.model.project().markers.iter().find(|k| k.t.0 == at).map(|k| k.kind.clone()) else { return };
+        if kind.is_programs() {
+            let b = ui.button(tr(k::tl::menu::MARKER_KEEP));
+            crate::widgets::field_probe::note("tl.marker_keep", b.rect);
+            if b.clicked() {
+                self.apply(Command::SetMarkerKind { at: Tick(at), kind: MarkerKind::Mine });
+                ui.close();
+            }
+            // every marker of this run goes: the check's findings, the transcript's marks; the person's stay
+            let b = ui.button(tr(k::tl::menu::MARKER_CLEAR_RUN));
+            crate::widgets::field_probe::note("tl.marker_clear_run", b.rect);
+            if b.clicked() {
+                self.apply(Command::ReplaceMarkersOfKind { kind, markers: Vec::new() });
+                ui.close();
+            }
+            return;
+        }
+        let r = ui.menu_button(tr(k::tl::menu::MARKER_KIND), |ui| {
+            for (tag, want) in [
+                ("mine", MarkerKind::Mine),
+                ("chapter", MarkerKind::Chapter),
+                ("section", MarkerKind::Section { role: String::new() }),
+            ] {
+                let name = match tag {
+                    "mine" => tr(k::tl::marker_kind::MINE_ONE),
+                    "chapter" => tr(k::tl::marker_kind::CHAPTER_ONE),
+                    _ => tr(k::tl::marker_kind::SECTION_ONE),
+                };
+                let same = std::mem::discriminant(&kind) == std::mem::discriminant(&want);
+                let b = ui.add(egui::Button::new(name).selected(same));
+                crate::widgets::field_probe::note(&format!("tl.marker_kind.{tag}"), b.rect);
+                if b.clicked() {
+                    if !same {
+                        self.apply(Command::SetMarkerKind { at: Tick(at), kind: want });
+                    }
+                    ui.close();
+                }
+            }
+        });
+        crate::widgets::field_probe::note("tl.marker_kind", r.response.rect);
     }
 
     /// The SERVICE row menu (morph/camera) — ONE for both places from which it
@@ -3142,10 +3225,12 @@ impl KtApp {
             if pos.y > rect.top() + RULER_H {
                 return None;
             }
+            let shown = app.markers_shown();
             app.model
                 .project()
                 .markers
                 .iter()
+                .filter(|m| shown.contains(&m.kind.show()))
                 .map(|m| m.t.0)
                 .min_by_key(|m| (tick_to_x(*m) - pos.x).abs() as i64)
                 .filter(|m| (tick_to_x(*m) - pos.x).abs() <= EDGE_GRAB_PX)
@@ -3161,11 +3246,12 @@ impl KtApp {
             if pos.y > rect.top() + RULER_H {
                 return None;
             }
+            let shown = app.markers_shown();
             app.model
                 .project()
                 .markers
                 .iter()
-                .filter(|m| m.is_range())
+                .filter(|m| m.is_range() && shown.contains(&m.kind.show()))
                 .flat_map(|m| [(m.t.0, true, m.t.0), (m.t.0, false, m.end().0)])
                 .map(|(start, left, at)| (start, left, (tick_to_x(at) - pos.x).abs()))
                 .filter(|(_, _, d)| *d <= EDGE_GRAB_PX)
@@ -3346,7 +3432,24 @@ impl KtApp {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                 zone_hint = Some(tr(k::tl::hint::REGION_EDGE));
             } else if pos.y <= rect.top() + RULER_H {
-                zone_hint = Some(tr(k::tl::hint::RULER));
+                // how many markers of each kind, the hidden ones said so (marker-kinds D3); built while hovered only
+                let p = self.model.project();
+                if p.markers.is_empty() {
+                    zone_hint = Some(tr(k::tl::hint::RULER));
+                } else {
+                    let shown = self.markers_shown();
+                    let counts: Vec<String> = kt_model::MarkerShow::ALL
+                        .into_iter()
+                        .filter_map(|kind| {
+                            let n = p.markers.iter().filter(|m| m.kind.show() == kind).count();
+                            (n > 0).then(|| {
+                                let row = format!("{} {n}", crate::app::marker_show_name(kind));
+                                if shown.contains(&kind) { row } else { crate::tf!(k::tl::marker_kind::HIDDEN, row) }
+                            })
+                        })
+                        .collect();
+                    hint_owned = Some(format!("{} — {}", tr(k::tl::hint::RULER), counts.join(" · ")));
+                }
             } else if let Some((_, tz)) = transition_at(self, pos) {
                 ui.ctx().set_cursor_icon(match tz {
                     TransZone::Joint => egui::CursorIcon::Grab,
@@ -5875,7 +5978,9 @@ impl KtApp {
         }
 
         // ---- markers ----------------------------------------------------------------
-        for m in &self.model.project().markers {
+        // each kind is drawn as itself, a hidden kind not at all (marker-kinds D3)
+        let shown = self.markers_shown();
+        for m in self.model.project().markers.iter().filter(|m| shown.contains(&m.kind.show())) {
             let mt = match &self.drag {
                 Some(Drag::Marker { orig, cur }) if *orig == m.t.0 => *cur,
                 Some(Drag::MarkerEdge { start, left: true, cur }) if *start == m.t.0 => {
@@ -5898,31 +6003,45 @@ impl KtApp {
             if xe < rect.left() || x > rect.right() {
                 continue;
             }
-            let amber = egui::Color32::from_rgb(255, 195, 0);
+            let amber = marker_color(&m.kind);
+            let tint = |a: u8| egui::Color32::from_rgba_unmultiplied(amber.r(), amber.g(), amber.b(), a);
             let top = rect.top() + TIME_TOP;
             // range marker (R.24, marked_range): a ribbon on the row of
             // time labels (does not take a new place, checklist item 13) +
             // a semi-transparent end boundary
             if mdur > 0 {
-                full_painter.rect_filled(
-                    marker_band_rect(x, xe, top),
-                    1.0,
-                    egui::Color32::from_rgba_unmultiplied(255, 195, 0, 70),
-                );
-                full_painter.line_segment(
-                    [egui::pos2(xe, top), egui::pos2(xe, rect.bottom())],
-                    egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 195, 0, 120)),
-                );
+                full_painter.rect_filled(marker_band_rect(x, xe, top), 1.0, tint(70));
+                full_painter.line_segment([egui::pos2(xe, top), egui::pos2(xe, rect.bottom())], egui::Stroke::new(1.0, tint(120)));
             }
-            full_painter.line_segment(
-                [egui::pos2(x, top), egui::pos2(x, rect.bottom())],
-                egui::Stroke::new(1.0, amber),
-            );
-            full_painter.add(egui::Shape::convex_polygon(
-                vec![egui::pos2(x - 5.0, top), egui::pos2(x + 5.0, top), egui::pos2(x, top + 8.0)],
-                amber,
-                egui::Stroke::NONE,
-            ));
+            match &m.kind {
+                // a transcript's mark: a thin tick under the ruler, no line through the tracks (they come in hundreds)
+                kt_model::MarkerKind::Speech { .. } => {
+                    full_painter.line_segment([egui::pos2(x, top), egui::pos2(x, top + 9.0)], egui::Stroke::new(1.5, amber));
+                }
+                kind => {
+                    full_painter.line_segment(
+                        [egui::pos2(x, top), egui::pos2(x, rect.bottom())],
+                        egui::Stroke::new(1.0, if kind.is_mine() { amber } else { tint(150) }),
+                    );
+                    let shape = match kind {
+                        // a chapter: a pennant flying right
+                        kt_model::MarkerKind::Chapter => {
+                            vec![egui::pos2(x, top), egui::pos2(x + 10.0, top + 4.5), egui::pos2(x, top + 9.0)]
+                        }
+                        // a check's finding: a small warning triangle standing on the line
+                        kt_model::MarkerKind::Check { .. } => {
+                            vec![egui::pos2(x, top), egui::pos2(x + 4.5, top + 8.0), egui::pos2(x - 4.5, top + 8.0)]
+                        }
+                        // the person's and a section's: the flag
+                        _ => vec![egui::pos2(x - 5.0, top), egui::pos2(x + 5.0, top), egui::pos2(x, top + 8.0)],
+                    };
+                    full_painter.add(egui::Shape::convex_polygon(shape, amber, egui::Stroke::NONE));
+                }
+            }
+            if cfg!(test) || crate::widgets::field_probe::on() {
+                let tag = crate::app::marker_show_tag(m.kind.show());
+                crate::widgets::field_probe::note(&format!("tl.marker.{tag}.{}", m.t.0), egui::Rect::from_center_size(egui::pos2(x, top + 4.0), egui::vec2(10.0, 10.0)));
+            }
             // the marker name — ON THE SAME ROW as the time labels, to the right of
             // the flag (item 3 round 12: a separate strip for markers stood empty).
             // It is drawn after the ruler, so the amber name covers
@@ -7218,10 +7337,12 @@ impl KtApp {
                     self.apply(Command::SetMarkerDuration { at: Tick(m), duration: Tick::ZERO });
                     ui.close();
                 }
+                self.marker_kind_menu(ui, m);
                 if ui.button(tr(k::tl::menu::REMOVE_MARKER)).clicked() {
                     self.apply(Command::RemoveMarker { at: Tick(m) });
                     ui.close();
                 }
+                self.markers_show_menu(ui);
             }
             Some(CtxTarget::Lane { .. }) => {
                 self.clip_lane_menu(ui, video_lanes, audio_lanes);

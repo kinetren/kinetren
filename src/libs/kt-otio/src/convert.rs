@@ -243,6 +243,17 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 .find(|(n, _)| *n == i)
                 .map(|(_, e)| e.clone())
                 .unwrap_or_default();
+            // the kind (marker-kinds D5) in metadata["kt"]: a foreign editor sees a plain marker, a Chapter among them
+            // merged into a "kt" object the passthrough kept, never over it
+            let mut metadata = ex.metadata;
+            if !m.kind.is_mine() {
+                let kt = metadata.entry("kt").or_insert_with(|| serde_json::json!({}));
+                if let Some(o) = kt.as_object_mut() {
+                    o.insert("kind".into(), serde_json::to_value(&m.kind).unwrap_or_default());
+                } else {
+                    *kt = serde_json::json!({ "kind": m.kind });
+                }
+            }
             MarkerNode::Marker(Marker {
                 name: m.name.clone(),
                 color: m.color.clone().unwrap_or_else(Marker::default_color),
@@ -250,7 +261,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 // the note is the model's (marker-notes); a passthrough of an older project
                 // file still holding a comment in its extras gives it when the note is empty
                 comment: if m.note.is_empty() { ex.comment } else { m.note.clone() },
-                metadata: ex.metadata,
+                metadata,
                 extra: ex.extra,
             })
         })
@@ -1595,15 +1606,22 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
         match m {
             MarkerNode::Marker(mk) => {
                 // the comment is the marker's NOTE (marker-notes): the model holds it, the extras
-                // keep only what the model does not know
-                if !mk.metadata.is_empty() || !mk.extra.is_empty() {
+                // keep only what the model does not know; our kind (marker-kinds) is the model's too
+                // only our key leaves the "kt" object; anything else in it stays in the passthrough
+                let mut metadata = mk.metadata.clone();
+                let kind = metadata
+                    .get_mut("kt")
+                    .and_then(|k| k.as_object_mut())
+                    .and_then(|o| o.remove("kind"))
+                    .and_then(|k| serde_json::from_value::<kt_model::MarkerKind>(k).ok())
+                    .unwrap_or_default();
+                if metadata.get("kt").is_some_and(|k| k.as_object().is_some_and(|o| o.is_empty())) {
+                    metadata.remove("kt");
+                }
+                if !metadata.is_empty() || !mk.extra.is_empty() {
                     retained.stack_marker_extras.push((
                         p.markers.len(),
-                        MarkerExtra {
-                            comment: String::new(),
-                            metadata: mk.metadata.clone(),
-                            extra: mk.extra.clone(),
-                        },
+                        MarkerExtra { comment: String::new(), metadata, extra: mk.extra.clone() },
                     ));
                 }
                 p.markers.push(kt_model::Marker {
@@ -1612,6 +1630,7 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
                     name: mk.name.clone(),
                     color: Some(mk.color.clone()),
                     note: mk.comment.clone(),
+                    kind,
                 })
             }
             MarkerNode::Unknown(_) => retained.stack_markers_foreign.push(m.clone()),

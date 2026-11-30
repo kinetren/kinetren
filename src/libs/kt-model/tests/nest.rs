@@ -1192,6 +1192,7 @@ fn foreign() -> Project {
         name: "foreign marker".into(),
         color: Default::default(),
         note: String::new(),
+        kind: Default::default(),
     });
     p.validate().expect("a foreign project is legal");
     p

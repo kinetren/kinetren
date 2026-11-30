@@ -86,6 +86,7 @@ fn rich_project() -> Project {
         name: "range".into(),
         color: None,
         note: String::new(),
+        kind: Default::default(),
     });
     p.markers.push(Marker::named(Tick(120_000), "point"));
     p.region = Some(Region { start: Tick(10_000), end: Tick(60_000) });
@@ -3200,4 +3201,49 @@ fn t4298_an_effects_unknown_rows_pass_the_exchange_file() {
     assert_eq!((&c.fx[0], &c.fx_auto), (&fx, &auto));
     let rows = serde_json::to_string(&c.fx[0]).unwrap();
     assert_eq!(rows, r#"{"kind":"posterize","levels":5,"dither":0.75}"#, "its rows, and no key of the door's");
+}
+
+/// Test 4401 (marker-kinds D5): a project with markers of every kind goes out to OTIO and comes back with each kind;
+/// a foreign editor sees every one as a plain marker with its name, the kind only in our `metadata["kt"]`, and a
+/// Mine marker carries no envelope at all; a foreign namespace on a marker stays beside ours.
+#[test]
+fn t4401_marker_kinds_survive_the_exchange_door() {
+    kt_plugins_builtin::install();
+    let mut p = Project::new(rich_project().settings.clone());
+    let kinds = [
+        MarkerKind::Mine,
+        MarkerKind::Chapter,
+        MarkerKind::Check { check: "black_frames".into() },
+        MarkerKind::Speech { what: SpeechMark::Filler },
+        MarkerKind::Section { role: "speech".into() },
+    ];
+    for (i, k) in kinds.iter().enumerate() {
+        p.markers.push(Marker { name: format!("m{i}"), kind: k.clone(), ..Marker::at(Tick(90_000 * (i as i64 + 1))) });
+    }
+    let out = save_project(&p, &Default::default(), None);
+    let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+    let ms = v["tracks"]["markers"].as_array().expect("markers on the stack");
+    assert_eq!(ms.len(), kinds.len());
+    for (i, m) in ms.iter().enumerate() {
+        assert_eq!(m["OTIO_SCHEMA"], "Marker.2", "a kind made a non-standard marker");
+        assert_eq!(m["name"], format!("m{i}"), "a foreign editor does not see the marker's name");
+    }
+    assert!(ms[0]["metadata"].get("kt").is_none(), "a Mine marker carries our envelope");
+    assert_eq!(ms[1]["metadata"]["kt"]["kind"]["of"], "chapter", "a Chapter is not named in our envelope");
+    let back = load_project(&out, None).expect("our export reads");
+    let got: Vec<MarkerKind> = back.project.markers.iter().map(|m| m.kind.clone()).collect();
+    assert_eq!(got, kinds.to_vec(), "a kind did not come back");
+
+    // a foreign namespace on a marker of ours stays, and ours is not kept twice
+    let mut v2 = v.clone();
+    v2["tracks"]["markers"][1]["metadata"]["resolve"] = serde_json::json!({ "flag": "blue" });
+    // and a key of a later build inside our "kt" object stays beside the kind
+    v2["tracks"]["markers"][1]["metadata"]["kt"]["later"] = serde_json::json!(7);
+    let b = load_project(&v2.to_string(), None).expect("reads");
+    assert_eq!(b.project.markers[1].kind, MarkerKind::Chapter);
+    let again: serde_json::Value = serde_json::from_str(&save_project(&b.project, &b.retained, None)).unwrap();
+    let meta = &again["tracks"]["markers"][1]["metadata"];
+    assert_eq!(meta["resolve"]["flag"], "blue", "the foreign namespace was lost");
+    assert_eq!(meta["kt"]["kind"]["of"], "chapter", "the kind was lost beside a foreign namespace");
+    assert_eq!(meta["kt"]["later"], 7, "a later build's key in our envelope was lost");
 }

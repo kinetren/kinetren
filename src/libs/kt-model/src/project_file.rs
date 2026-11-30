@@ -111,12 +111,18 @@ pub const PROJECT_FILE_VERSION_KEY: u32 = 10;
 /// older build would drop them, or before them read them as the project's — so it is told the version and refuses.
 pub const PROJECT_FILE_VERSION_REEL_MARKS: u32 = 11;
 
+/// The version a file is written with WHEN a marker is of a kind other than the person's own (marker-kinds). An older
+/// build would read the program's markers as his and mix them, the very thing the kinds are for — so it refuses.
+pub const PROJECT_FILE_VERSION_MARKER_KINDS: u32 = 12;
+
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_REEL_MARKS;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_MARKER_KINDS;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_reel_marks() {
+    if project.has_marker_kinds() {
+        PROJECT_FILE_VERSION_MARKER_KINDS
+    } else if project.has_reel_marks() {
         PROJECT_FILE_VERSION_REEL_MARKS
     } else if project.has_key_model() {
         PROJECT_FILE_VERSION_KEY

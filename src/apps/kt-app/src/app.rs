@@ -3036,11 +3036,34 @@ impl KtApp {
         }
     }
 
+    /// The marker kinds the ruler shows (marker-kinds D3): the person's choice in the workspace, Speech hidden until
+    /// he touches it.
+    pub(crate) fn markers_shown(&self) -> Vec<kt_model::MarkerShow> {
+        let hidden = |s: kt_model::MarkerShow| match &self.workspace.markers_hidden {
+            Some(list) => list.iter().any(|t| t == marker_show_tag(s)),
+            None => s == kt_model::MarkerShow::Speech,
+        };
+        kt_model::MarkerShow::ALL.into_iter().filter(|s| !hidden(*s)).collect()
+    }
+
+    /// Show or hide a kind on the ruler; remembered across projects (UI rule 23).
+    pub(crate) fn set_marker_shown(&mut self, kind: kt_model::MarkerShow, on: bool) {
+        let shown = self.markers_shown();
+        let hidden: Vec<String> = kt_model::MarkerShow::ALL
+            .into_iter()
+            .filter(|s| if *s == kind { !on } else { !shown.contains(s) })
+            .map(|s| marker_show_tag(s).to_string())
+            .collect();
+        self.workspace.markers_hidden = Some(hidden);
+        self.dirty_ui = true;
+    }
+
     /// Jump to the previous/next stop point (item 16 round 8).
     /// `far` (Shift) — at once to the start/end of the project.
     pub(crate) fn jump_stop(&mut self, forward: bool, far: bool) {
+        let shown = self.markers_shown();
         let p = self.model.project();
-        let pts = stop_points(p);
+        let pts = stop_points(p, |m| shown.contains(&m.kind.show()));
         // “end” — not only the end of the material: a marker or region boundary
         // may lie further right, and then the forward jump would drag the cursor
         // BACK (item 7 round 10)
@@ -10565,19 +10588,42 @@ pub struct AreaEdit {
     pub buf: String,
 }
 
+/// The workspace's tag of a Show row (marker-kinds D3).
+pub(crate) fn marker_show_tag(s: kt_model::MarkerShow) -> &'static str {
+    match s {
+        kt_model::MarkerShow::Mine => "mine",
+        kt_model::MarkerShow::Chapters => "chapters",
+        kt_model::MarkerShow::Checks => "checks",
+        kt_model::MarkerShow::Speech => "speech",
+        kt_model::MarkerShow::Sections => "sections",
+    }
+}
+
+/// The name of a Show row and of a kind in the ruler's hint.
+pub(crate) fn marker_show_name(s: kt_model::MarkerShow) -> &'static str {
+    match s {
+        kt_model::MarkerShow::Mine => tr(k::tl::marker_kind::MINE),
+        kt_model::MarkerShow::Chapters => tr(k::tl::marker_kind::CHAPTERS),
+        kt_model::MarkerShow::Checks => tr(k::tl::marker_kind::CHECKS),
+        kt_model::MarkerShow::Speech => tr(k::tl::marker_kind::SPEECH),
+        kt_model::MarkerShow::Sections => tr(k::tl::marker_kind::SECTIONS),
+    }
+}
+
 /// Stop points for navigation (item 16, round 8): zero, region bounds, all
 /// markers, bounds of MERGED clips (where emptiness gives way to
 /// material) and the end of the project. Sorted, no duplicates. Built
 /// only on a keypress, not every frame.
-pub fn stop_points(p: &kt_model::Project) -> Vec<i64> {
+pub fn stop_points(p: &kt_model::Project, shown: impl Fn(&kt_model::Marker) -> bool) -> Vec<i64> {
     let mut v: Vec<i64> = vec![0];
     if let Some(r) = p.region {
         v.push(r.start.0);
         v.push(r.end.0);
     }
-    v.extend(p.markers.iter().map(|m| m.t.0));
+    // the markers of the kinds the ruler shows (marker-kinds D3): a hidden kind is no stop
+    v.extend(p.markers.iter().filter(|m| shown(m)).map(|m| m.t.0));
     // end of a range marker is also a stop point (R.24)
-    v.extend(p.markers.iter().filter(|m| m.is_range()).map(|m| m.end().0));
+    v.extend(p.markers.iter().filter(|m| m.is_range() && shown(m)).map(|m| m.end().0));
     // we merge overlapping clips: a boundary is a change of
     // “empty ↔ has material”, not every joint inside dense editing
     let mut spans: Vec<(i64, i64)> =
@@ -13337,7 +13383,7 @@ mod repaint_tests {
         p.clips.push(clip(2, 2500, 1500));
         p.markers.push(Marker::at(Tick(5000)));
         p.region = Some(Region { start: Tick(7000), end: Tick(9000) });
-        let pts = stop_points(&p);
+        let pts = stop_points(&p, |_| true);
         // points are aligned UP to the audio grid (a multiple of 15 ticks, item 7 of round 10):
         // a shift of ≤14 ticks = 0.15 ms, but a forward jump does not get stuck
         assert_eq!(pts, vec![0, 1005, 4005, 5010, 7005, 9000], "points: {pts:?}");
@@ -13372,7 +13418,7 @@ mod repaint_tests {
 
             settings_explicit: false,
         });
-        assert_eq!(stop_points(&empty), vec![0]);
+        assert_eq!(stop_points(&empty, |_| true), vec![0]);
     }
 
     /// Test 81 (item 4 of round 8): the shuttle's “second wind” — outside the widget

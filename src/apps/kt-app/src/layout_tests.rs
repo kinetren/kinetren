@@ -2675,7 +2675,7 @@ fn t142_marker_range_gesture_and_edges() {
     // snap and stop_points see BOTH edges of the range
     let targets = h.state().snap_targets(None);
     assert!(targets.contains(&30_000) && targets.contains(&90_000), "{targets:?}");
-    let stops = crate::app::stop_points(h.state().model.project());
+    let stops = crate::app::stop_points(h.state().model.project(), |_| true);
     assert!(stops.contains(&30_000) && stops.contains(&90_000), "{stops:?}");
 
     // the strip is pure geometry: a narrow band on the time-label row
@@ -4510,9 +4510,9 @@ fn t207_double_click_on_marked_range_selects_it() {
 
     // ---- pure part: which range is under the click ----
     let markers = vec![
-        Marker { t: Tick(30_000), duration: Tick(60_000), name: "a".into(), color: None, note: String::new() },
-        Marker { t: Tick(60_000), duration: Tick(60_000), name: "b".into(), color: None, note: String::new() },
-        Marker { t: Tick(500_000), duration: Tick::ZERO, name: "point".into(), color: None, note: String::new() },
+        Marker { t: Tick(30_000), duration: Tick(60_000), name: "a".into(), color: None, note: String::new(), kind: Default::default() },
+        Marker { t: Tick(60_000), duration: Tick(60_000), name: "b".into(), color: None, note: String::new(), kind: Default::default() },
+        Marker { t: Tick(500_000), duration: Tick::ZERO, name: "point".into(), color: None, note: String::new(), kind: Default::default() },
     ];
     let tol = 4_000;
     assert_eq!(
@@ -4543,6 +4543,7 @@ fn t207_double_click_on_marked_range_selects_it() {
             name: "chorus".into(),
             color: None,
             note: String::new(),
+            kind: Default::default(),
         }];
         app.model = kt_model::TimelineModel::new(p);
     }
@@ -4752,6 +4753,7 @@ fn t201_render_file_name_follows_template() {
         name: "chorus".into(),
         color: None,
         note: String::new(),
+        kind: Default::default(),
     });
     p.region = Some(Region { start: kt_time::Tick(90_000), end: kt_time::Tick(90_000 * 5) });
     app.model = kt_model::TimelineModel::new(p);
@@ -19416,6 +19418,7 @@ fn t926_copy_after_a_range_marker_double_click() {
                     name: "m".into(),
                     color: None,
                     note: String::new(),
+                    kind: Default::default(),
                 }];
             });
         }
@@ -23287,4 +23290,96 @@ fn t4229_the_point_under_the_pointer_stays_and_the_canvas_is_not_lost() {
     h.state_mut().replace_with(next);
     h.step();
     assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "a new document opens at Fit (A26: the zoom is not stored)");
+}
+
+/// The timeline scene of the marker kinds: three events (0–50 000, 100 000–150 000, 200 000–250 000 ticks), the
+/// person's markers at 30 000 and 220 000, a chapter at 120 000, the black-frames check's finding at 170 000.
+pub(crate) fn harness_marker_kinds() -> Harness<'static, KtApp> {
+    use kt_model::*;
+    use kt_time::Tick;
+    let (mut h, _) = harness_three_clips_dt(Some(0.02));
+    {
+        let app = h.state_mut();
+        for t in [30_000, 120_000, 220_000] {
+            app.apply(Command::AddMarker { at: Tick(t), duration: Tick::ZERO });
+        }
+        app.apply(Command::SetMarkerKind { at: Tick(120_000), kind: MarkerKind::Chapter });
+        let check = MarkerKind::Check { check: "black_frames".into() };
+        app.apply(Command::ReplaceMarkersOfKind {
+            kind: check.clone(),
+            markers: vec![Marker { note: "black 1 s".into(), kind: check, ..Marker::at(Tick(170_000)) }],
+        });
+        app.workspace.markers_hidden = None;
+    }
+    h.step();
+    h.step();
+    h
+}
+
+/// t4402 (marker-kinds D3, the owner's G5: "чтобы не запутаться в своих маркерах кашу не устроить"): Checks
+/// hidden by the ruler's Show menu disappear from the ruler, D jumps past the hidden finding to the next shown stop,
+/// a drag does not snap to it, and the ruler's hint counts each kind, the hidden one said so; shown again, all
+/// come back. Speech is hidden until the person touches it.
+#[test]
+fn t4402_shown_kinds_navigation_and_the_snap() {
+    use crate::i18n::{k, tr};
+    use kt_model::MarkerShow;
+    let mut h = harness_marker_kinds();
+    assert!(!h.state().markers_shown().contains(&MarkerShow::Speech), "Speech is shown before the person asked");
+    let geom = h.state().tl_geom.clone().expect("geometry");
+    assert!(crate::widgets::field_probe::rect_of("tl.marker.checks.170000").is_some(), "the finding's triangle is not drawn");
+    assert!(crate::widgets::field_probe::rect_of("tl.marker.chapters.120000").is_some(), "the chapter's pennant is not drawn");
+    assert!(h.state().snap_targets(None).contains(&170_000), "scene: a shown finding is a snap target");
+
+    // right-click the ruler where no marker stands → Show markers › untick Checks
+    let ruler = egui::pos2(geom.tick_to_x(80_000), geom.rect.top() + crate::timeline::RULER_H * 0.5);
+    right_click_at(&mut h, ruler);
+    let show = crate::widgets::field_probe::rect_of("tl.markers_show").expect("the Show markers item in the ruler's menu");
+    h.hover_at(show.center());
+    h.step();
+    h.step();
+    let checks = crate::widgets::field_probe::rect_of("tl.markers_show.checks").expect("the Checks row of the Show menu");
+    h.drag_at(checks.center());
+    h.step();
+    h.drop_at(checks.center());
+    h.step();
+    h.step();
+    assert!(!h.state().markers_shown().contains(&MarkerShow::Checks), "the Show menu did not hide the Checks");
+    assert_eq!(h.state().workspace.markers_hidden.as_deref().map(|v| v.to_vec()), Some(vec!["checks".to_string(), "speech".to_string()]), "the choice is not remembered");
+    h.key_press(egui::Key::Escape);
+    h.step();
+    crate::widgets::field_probe::forget("tl.marker.checks.170000");
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("tl.marker.checks.170000").is_none(), "a hidden finding is still drawn");
+
+    // D from the end of the second event skips the hidden finding
+    h.state_mut().player.seek(kt_time::Tick(150_000));
+    h.step();
+    h.key_press(egui::Key::D);
+    h.step();
+    // the playhead lands on the audio grid at or just past a stop (`Tick::align_audio_up`)
+    let at = h.state().player.transport.playhead().0;
+    assert!((200_000..200_030).contains(&at), "D stopped at a hidden finding or passed the next stop: {at}");
+    assert!(!h.state().snap_targets(None).contains(&170_000), "a drag snaps to a hidden finding");
+    assert!(h.state().snap_targets(None).contains(&220_000), "a shown marker stopped catching a drag");
+
+    // the ruler's hint counts each kind
+    h.hover_at(egui::pos2(geom.tick_to_x(80_000), geom.rect.top() + crate::timeline::RULER_H * 0.5));
+    h.step();
+    let hint = h.state().hover_hint.clone().unwrap_or_default();
+    let want = [
+        format!("{} 2", crate::app::marker_show_name(MarkerShow::Mine)),
+        format!("{} 1", crate::app::marker_show_name(MarkerShow::Chapters)),
+        crate::tf!(k::tl::marker_kind::HIDDEN, format!("{} 1", crate::app::marker_show_name(MarkerShow::Checks))),
+    ];
+    for w in &want {
+        assert!(hint.contains(w.as_str()), "the ruler's hint lacks {w:?}: {hint:?}");
+    }
+    assert!(hint.starts_with(tr(k::tl::hint::RULER)), "the ruler's own hint is gone: {hint:?}");
+
+    // shown again
+    h.state_mut().set_marker_shown(MarkerShow::Checks, true);
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("tl.marker.checks.170000").is_some(), "shown again, the finding is not drawn");
+    assert!(h.state().snap_targets(None).contains(&170_000));
 }

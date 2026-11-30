@@ -502,6 +502,9 @@ pub struct Workspace {
     /// off is the person’s decision, and it is remembered.
     /// `None` — the key is not in the file (first launch): the default is taken.
     pub geom_controls: Option<bool>,
+    /// The marker kinds the ruler hides (marker-kinds D3), by tag; `None` — never touched: Speech hidden (a
+    /// transcript makes hundreds), the rest shown.
+    pub markers_hidden: Option<Vec<String>>,
     /// The file was read from a future version — read-only.
     readonly: bool,
 }
@@ -543,6 +546,10 @@ pub fn load_workspace_at(path: &std::path::Path) -> Workspace {
     let mut w = Workspace { readonly: ver > WORKSPACE_VERSION, ..Default::default() };
     w.meters_w = v.get("meters_w").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
     w.geom_controls = v.get("geom_controls").and_then(|x| x.as_bool());
+    w.markers_hidden = v
+        .get("markers_hidden")
+        .and_then(|x| x.as_array())
+        .map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect());
     if let Some(arr) = v.get("views").and_then(|x| x.as_array()) {
         for e in arr.iter().take(WORKSPACE_KEEP) {
             let (Some(path), Some(vs), Some(tp)) = (
@@ -590,6 +597,9 @@ pub fn save_workspace_at(path: &std::path::Path, w: &Workspace) {
     // “default”, and it stays on
     if let Some(on) = w.geom_controls {
         doc["geom_controls"] = serde_json::json!(on);
+    }
+    if let Some(hidden) = &w.markers_hidden {
+        doc["markers_hidden"] = serde_json::json!(hidden);
     }
     // no fsync: two of them held a close for 21 s on a busy disk (found-defects 831)
     crate::later::write(path, format!("{doc:#}\n"));
