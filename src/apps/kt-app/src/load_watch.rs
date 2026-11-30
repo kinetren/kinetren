@@ -273,8 +273,8 @@ fn bench_dump(path: &str, totals: &[u64], ticks: &std::collections::BTreeMap<Str
     let json = format!(
         "{{\"work\":{{{}}},\"ticks\":{{{}}},\"rest\":[{}],\"frame\":{{\"frames\":{frames},\"ns\":{{{}}}}},\"sched\":{{\"paused\":{},\"running\":{},\"waiting\":{},\"classes\":{{{}}}}},\"block\":{{\"ui\":{},\"render\":{}}}}}\n",
         work.join(","),
-        rest.join(","),
         threads.join(","),
+        rest.join(","),
         stages.join(","),
         st.paused,
         st.running,
