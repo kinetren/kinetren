@@ -55,7 +55,22 @@ fn child_body() {
                 .unwrap()
         })
         .collect();
-    for _ in 0..3 {
+    // and one that blocks every signal, as a C library's thread may: it cannot be asked its stack
+    let deaf_up = started.clone();
+    let _deaf = std::thread::Builder::new()
+        .name("kt-deaf".into())
+        .spawn(move || {
+            // SAFETY: blocks every signal for this thread only
+            unsafe {
+                let mut all: libc::sigset_t = std::mem::zeroed();
+                libc::sigfillset(&mut all);
+                libc::pthread_sigmask(libc::SIG_BLOCK, &all, std::ptr::null_mut());
+            }
+            deaf_up.send(()).unwrap();
+            std::thread::sleep(std::time::Duration::from_secs(60))
+        })
+        .unwrap();
+    for _ in 0..4 {
         up.recv().unwrap();
     }
     let probe = std::thread::Builder::new().name("kt-crash-probe".into());
@@ -105,6 +120,9 @@ fn t2080_segv_report_names_thread_stack_and_threads() {
             .unwrap_or_else(|| panic!("kt-bystander-{i} has no stack: {report}"));
         assert!(one.contains("::sleep") && one.contains("handler::child_body"), "kt-bystander-{i}: {one}");
     }
+    // a thread that blocks the signal is written as no answer, and the report goes on past it
+    let deaf = others.split("\n  thread ").find(|b| b.starts_with("kt-deaf ")).unwrap_or_else(|| panic!("kt-deaf is missing: {report}"));
+    assert!(deaf.contains("no answer"), "kt-deaf: {deaf}");
     let s = kt_crash::summary(&text).unwrap();
     assert!(s.starts_with("SIGSEGV in thread \"kt-crash-probe\" at kt_crash::testing::kt_crash_probe_segv"), "{s}");
     let _ = std::fs::remove_dir_all(&dir);

@@ -634,8 +634,8 @@ of one header line; H4: "debug сборка как-то обильно пада�
 - **TEST** t2080 (`src/libs/kt-crash/tests/handler.rs`)
 
 #### Scenario: Every other thread's stack is in the report
-- **WHEN** a child process faults in one thread while three named threads sleep (found-defects 994: a heap corruption is met by one thread and made by another)
-- **THEN** the symbolized report has "stacks of the other threads", and each sleeping thread's stack names its sleep and the test's closure it was called from, with file and line
+- **WHEN** a child process faults in one thread while three named threads sleep and a fourth blocks every signal (found-defects 994: a heap corruption is met by one thread and made by another)
+- **THEN** the symbolized report has "stacks of the other threads", and each sleeping thread's stack names its sleep and the test's closure it was called from, with file and line; a fourth thread that blocks every signal is written as no answer, and the report goes on
 - **TEST** t2080 (`src/libs/kt-crash/tests/handler.rs`), t2083 (`src/libs/kt-crash/src/symbols.rs`)
 
 #### Scenario: An abort names the code that aborted

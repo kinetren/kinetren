@@ -74,8 +74,13 @@ static PEER_SIG: AtomicI32 = AtomicI32::new(0);
 /// The thread asked now (0: none), and the thread that answered last.
 static PEER_ASK: AtomicI32 = AtomicI32::new(0);
 static PEER_DONE: AtomicI32 = AtomicI32::new(0);
-/// The asked thread's frames: written by it between the ask and its answer, read by the owner after.
-static PEER: Static<([usize; PEER_FRAMES], usize, usize)> = Static::new(([0; PEER_FRAMES], 0, 0));
+/// The asked threads' frames, a slot per ask: written by the asked thread between the ask and its
+/// answer, read by the owner after. A slot whose thread did not answer is never given again: a walk
+/// that ends late writes into its own slot, not over the next thread's answer.
+const PEER_SLOTS: usize = 4;
+static PEER: Static<[([usize; PEER_FRAMES], usize, usize); PEER_SLOTS]> = Static::new([([0; PEER_FRAMES], 0, 0); PEER_SLOTS]);
+/// The slot of the thread asked now.
+static PEER_SLOT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 pub fn install(cfg: &crate::Config) -> bool {
     if INSTALLED.swap(true, Ordering::AcqRel) {
@@ -160,14 +165,21 @@ extern "C" fn take_frame(ctx: *mut c_void, arg: *mut c_void) -> c_int {
     URC_NO_REASON
 }
 
+/// A walk into one slot of PEER.
+struct PeerWalk {
+    n: usize,
+    slot: usize,
+}
+
 extern "C" fn take_peer_frame(ctx: *mut c_void, arg: *mut c_void) -> c_int {
-    // SAFETY: `arg` is the asked thread's `Walk`; PEER belongs to the asked thread until it answers
+    // SAFETY: `arg` is the asked thread's `PeerWalk`; its slot belongs to it until it answers, and
+    // for good if it does not
     unsafe {
-        let w = &mut *(arg as *mut Walk);
+        let w = &mut *(arg as *mut PeerWalk);
         if w.n >= PEER_FRAMES {
             return URC_END_OF_STACK;
         }
-        PEER.get().0[w.n] = _Unwind_GetIP(ctx);
+        PEER.get()[w.slot].0[w.n] = _Unwind_GetIP(ctx);
         w.n += 1;
     }
     URC_NO_REASON
@@ -179,12 +191,13 @@ extern "C" fn on_peer(_sig: c_int, _info: *mut libc::siginfo_t, uc: *mut c_void)
     if PEER_ASK.load(Ordering::Acquire) != tid {
         return;
     }
+    let slot = PEER_SLOT.load(Ordering::Acquire);
     let (pc, _) = pc_sp(uc);
-    let mut walk = Walk { n: 0 };
-    // SAFETY: the unwinder was primed at install; PEER is this thread's until it answers
+    let mut walk = PeerWalk { n: 0, slot };
+    // SAFETY: the unwinder was primed at install; the slot is this thread's
     unsafe {
         _Unwind_Backtrace(take_peer_frame, (&raw mut walk).cast());
-        let peer = PEER.get();
+        let peer = &mut PEER.get()[slot];
         peer.1 = walk.n;
         peer.2 = pc;
     }
@@ -206,6 +219,8 @@ fn peer_stacks(out: &Out, me: i32) {
         return;
     }
     let end = now_ms() + PEERS_MS;
+    // the slots still clean: a thread that did not answer keeps its slot
+    let mut dirty = [false; PEER_SLOTS];
     each_task(|name| {
         let tid = name.iter().fold(0i32, |a, &c| a * 10 + (c - b'0') as i32);
         if tid == me {
@@ -218,7 +233,12 @@ fn peer_stacks(out: &Out, me: i32) {
             out.bytes(b"no answer (the round's time is spent)\n");
             return;
         }
+        let Some(slot) = dirty.iter().position(|d| !d) else {
+            out.bytes(b"no answer (not asked: earlier threads did not answer)\n");
+            return;
+        };
         PEER_DONE.store(0, Ordering::Release);
+        PEER_SLOT.store(slot, Ordering::Release);
         PEER_ASK.store(tid, Ordering::Release);
         // SAFETY: a signal to a thread of this process
         let sent = unsafe { libc::syscall(libc::SYS_tgkill, libc::getpid(), tid, sig) } == 0;
@@ -231,12 +251,13 @@ fn peer_stacks(out: &Out, me: i32) {
         // a late answer must not write over the next thread's frames: no one is asked from here
         PEER_ASK.store(0, Ordering::Release);
         if PEER_DONE.load(Ordering::Acquire) != tid {
+            dirty[slot] = true;
             out.bytes(b"no answer\n");
             return;
         }
-        // SAFETY: the asked thread answered and wrote nothing since
+        // SAFETY: the asked thread answered and writes nothing more
         let (frames, n, pc) = unsafe {
-            let p = PEER.get();
+            let p = &PEER.get()[slot];
             (&p.0[..p.1], p.1, p.2)
         };
         out.hex(pc);

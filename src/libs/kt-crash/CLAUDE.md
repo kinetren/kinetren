@@ -20,9 +20,10 @@ only; elsewhere `install` is a no-op and `symbolize` returns its input.
   by the ORIGINAL signal. The signal and thread lines are written first.
 - **Every other thread's stack is asked of that thread** (found-defects 994): the owner sends each a
   real-time signal (`SIGRTMAX-3`, `PEER_SIG`) by `tgkill` and waits a bound for its answer; that thread's
-  `on_peer` walks its own stack into `PEER` and says done. One at a time, so `PEER` has one writer; a thread
-  that blocks the signal or whose walk hangs is "no answer" (a late answer can only write while it is the
-  one asked). A new library that takes that signal for itself moves `PEER_SIG`.
+  `on_peer` walks its own stack into its slot of `PEER` and says done. One at a time; a thread that blocks
+  the signal or whose walk hangs is "no answer" and keeps its slot (a walk that ends late writes there, never
+  over the next answer); with the four slots spent the rest are not asked. A new library that takes that
+  signal for itself moves `PEER_SIG`.
 - **No `SA_ONSTACK`.** Rust's per-thread alternate stack is a few KiB, too small for the unwinder;
   a C library's thread has none. A stack overflow therefore ends without this report (the
   supervisor still names the signal) — design.md says why that trade is the right one.
