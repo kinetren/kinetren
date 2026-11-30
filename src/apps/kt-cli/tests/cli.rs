@@ -1875,3 +1875,83 @@ fn t3374_edit_cost_prints_the_copies_of_an_edit() {
     assert!(small.contains("copied by each edit: [1, 1, 1]; fingerprints by its build: [3, 3, 3]"), "{small}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Test t4368 (chapters-from-markers D6): `kt-cli chapters` prints the whole project's YouTube list and names a
+/// 7 s chapter on stderr with exit 0; `kt-cli export` writes the chapters, `--set chapters=off` none.
+#[test]
+fn t4368_chapters_are_printed_and_written() {
+    kt_plugins_builtin::install();
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("kt-cli-t4368-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut p = kt_model::Project::new(kt_model::ProjectSettings {
+        fps: 30,
+        width: 320,
+        height: 180,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "synth:ramp"));
+    p.clips.push(kt_model::ClipEvent {
+        r#gen: None,
+        gen_auto: Vec::new(),
+        overrides: Vec::new(),
+        geometry: Default::default(),
+        geometry_pos: 0,
+        geometry_auto: Vec::new(),
+        masks: Default::default(),
+        id: kt_model::ClipId(1),
+        link_group: None,
+        kind: kt_model::ClipKind::Video,
+        lane: 0,
+        start: kt_time::Tick(0),
+        duration: kt_time::Tick(30 * 90_000),
+        source_in: kt_time::Tick(0),
+        media: kt_model::MediaId(1),
+        gain_db: 0.0,
+        reversed: false,
+        fx_bypass: vec![],
+        fx_auto: vec![],
+        fx: vec![],
+        opacity: 1.0,
+        fx_off: false,
+        fx_in: Vec::new(),
+    });
+    for (s, name) in [(0, "Intro"), (12, "Import"), (19, "Export")] {
+        p.markers.push(kt_model::Marker { name: name.into(), kind: kt_model::MarkerKind::Chapter, ..kt_model::Marker::at(kt_time::Tick(s * 90_000)) });
+    }
+    p.validate().unwrap();
+    let project = dir.join("demo.ktren");
+    std::fs::write(&project, kt_model::project_file::to_text(&p, None)).unwrap();
+    let project = project.to_str().unwrap();
+
+    let out = cli().args(["chapters", project]).output().unwrap();
+    assert!(out.status.success(), "a finding is not the tool's error");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "00:00 Intro\n00:12 Import\n00:19 Export\n");
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("00:12 Import — 7 s"), "the short chapter is not named: {err}");
+
+    for (name, set) in [("on.mkv", None), ("off.mkv", Some("chapters=off"))] {
+        let file = dir.join(name);
+        let mut c = cli();
+        c.args(["export", project, file.to_str().unwrap(), "libx264"]);
+        if let Some(s) = set {
+            c.args(["--set", s]);
+        }
+        let r = c.output().unwrap();
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        let got = kt_media::muxer::probe_output(file.to_str().unwrap()).unwrap().chapters;
+        let titles: Vec<&str> = got.iter().map(|c| c.2.as_str()).collect();
+        match set {
+            None => assert_eq!(titles, ["Intro", "Import", "Export"]),
+            Some(_) => assert!(titles.is_empty(), "chapters=off wrote {titles:?}"),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

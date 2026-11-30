@@ -27,6 +27,9 @@ cargo run -p kt-cli -- probe <project.ktren> <from_s> <to_s> [--time]
                            # --time: does the audio render keep up with real time
                            # (judge SPEED only on a RELEASE build — debug
                            # is 9 times slower, item 301)
+cargo run -p kt-cli -- chapters <project.ktren>
+                           # the Chapter markers as a YouTube description list on stdout, each
+                           # break of YouTube's rules on stderr (chapters-from-markers)
 cargo run -p kt-cli -- pause-scan <project.ktren> <step_s> [--size WxH] [--wait-s N]
                            # seeks every step and composes as a paused preview does: a moment
                            # that never comes out complete is a frame that retries for ever

@@ -167,6 +167,8 @@ lane_name = "轨道名称"
 
 # Timeline: context menus for clip, marker, region.
 [tl.menu]
+copy_chapters_region = "复制章节列表（区域）"
+copy_chapters_whole = "复制章节列表（整个项目）"
 level = "电平"
 level_mute = "静音"
 area_title = "区域：{0}"
@@ -794,6 +796,18 @@ mosh_audio_kbps = "音频码率，kbit/s"
 mosh_audio_predict = "频谱预测（AAC Main）：丢失关键帧会使声音拖尾"
 
 [render]
+chapters = "章节："
+chapters_n = "来自标记：{0}"
+chapters_none = "此范围内没有章节标记"
+chapters_in_file = "写入文件"
+chapters_copy = "复制章节列表"
+chapters_no_start = "{0} 处没有章节 — YouTube 不会显示章节"
+chapters_too_few = "章节：{0} — YouTube 至少需要 {1}"
+chapters_too_short = "{0} {1} — {2} 秒，YouTube 需要 {3} 秒"
+chapters_untitled = "{0} 章节没有名称：写为“{1}”"
+chapters_add_start = "在开头添加章节标记"
+chapter_intro = "引言"
+chapters_written = "已写入章节：{0}"
 looking_at_file = "正在检查文件是否存在…"
 already_running = "已经在渲染了"
 whole_project_not_reel = "渲染的是整个项目，而不是打开的合成"
@@ -1005,6 +1019,8 @@ clip_at = "{0} @ {1} 秒"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+chapters_copied = "已复制章节列表 — 章节：{0}"
+chapters_empty = "没有章节标记：在标记菜单中用 类型 › 章节 创建"
 cache_folder_full = "“{0}”的缓存已满（{1}）：正在替换最旧的结果"
 cache_folder_elsewhere = "文件夹“{0}”无法写入：其缓存位于您的用户文件夹（{1}）"
 plugin_missing = "此版本中没有该插件：{0}——已保留在文件中并直接跳过（{1}）"

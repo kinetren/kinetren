@@ -23494,3 +23494,187 @@ fn t4262_a_recovery_file_of_the_former_build_is_offered() {
     assert_eq!(h.state().model.project().media.len(), 1, "the former recovery file did not restore");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Press a published place and return what that frame put on the clipboard.
+fn click_copy(h: &mut Harness<'static, KtApp>, name: &str) -> Option<String> {
+    crate::widgets::field_probe::forget(name);
+    h.step();
+    // a card under the others: the window's body is turned with the wheel until it shows, then waits to stand still
+    let deadline = kt_time::test_deadline();
+    let win = if name.starts_with("render.chapters.copy_done") { "win.render_progress" } else { "win.render" };
+    let in_view = |n: &str| match (crate::widgets::field_probe::rect_of(n), crate::widgets::field_probe::rect_of(win)) {
+        (Some(r), Some(w)) => r.bottom() < w.bottom() - 40.0 && r.top() > w.top(),
+        (Some(_), None) => true,
+        _ => false,
+    };
+    while !in_view(name) {
+        assert!(std::time::Instant::now() < deadline, "{name} never came into view");
+        if let Some(w) = crate::widgets::field_probe::rect_of(win) {
+            h.hover_at(w.center());
+            h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -120.0), modifiers: egui::Modifiers::NONE, phase: egui::TouchPhase::Move });
+        }
+        h.step();
+    }
+    let mut last = crate::widgets::field_probe::rect_of(name);
+    h.step();
+    while crate::widgets::field_probe::rect_of(name) != last {
+        assert!(std::time::Instant::now() < deadline, "{name} never stood still");
+        last = crate::widgets::field_probe::rect_of(name);
+        h.step();
+    }
+    let at = crate::widgets::field_probe::rect_of(name).unwrap_or_else(|| panic!("no {name}")).center();
+    h.hover_at(at);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    let copied = h.output().platform_output.commands.iter().find_map(|c| match c {
+        egui::OutputCommand::CopyText(t) => Some(t.clone()),
+        _ => None,
+    });
+    h.step();
+    copied
+}
+
+/// A one-event project of `secs` with plain markers at `at` (seconds), zoomed to fit.
+fn harness_chapters(secs: i64, at: &[i64]) -> Harness<'static, KtApp> {
+    use kt_model::*;
+    use kt_time::Tick;
+    let mut h = harness_lang_dt(crate::i18n::Lang::En, Some(0.02));
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:1"));
+        p.clips.push(ClipEvent {
+            r#gen: None,
+            gen_auto: Vec::new(),
+            overrides: Vec::new(),
+            geometry: Default::default(),
+            geometry_pos: 0,
+            geometry_auto: Vec::new(),
+            masks: Default::default(),
+            id: ClipId(1),
+            link_group: None,
+            kind: ClipKind::Video,
+            lane: 0,
+            start: Tick(0),
+            duration: Tick(secs * 90_000),
+            source_in: Tick(0),
+            media: MediaId(1),
+            gain_db: 0.0,
+            reversed: false,
+            fx: vec![],
+            fx_bypass: vec![],
+            fx_auto: vec![],
+            opacity: 1.0,
+            fx_off: false,
+            fx_in: Vec::new(),
+        });
+        for s in at {
+            p.markers.push(Marker::at(Tick(s * 90_000)));
+        }
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.player.seek(Tick(0));
+    }
+    h.step();
+    h.state_mut().zoom_fit();
+    h.step();
+    h.step();
+    h
+}
+
+/// t4367 (chapters-from-markers D5): three markers made chapters by mouse, one 7 s from the next: the render window's
+/// Chapters line counts them with a red finding naming the short one, Copy puts the list as it stands on the
+/// clipboard and says so; moved 5 s later the finding goes and Copy gives the new list; the finished render says how
+/// many it wrote. A list with no chapter at its start offers "Add a chapter marker at the start", one undo step.
+/// - **PATH** right-click the marker at 0:00 → Kind › Chapter → the marker shows the chapter pennant → the same on the
+///   markers at 0:40 and 0:47 → File → Render… → the File group reads "Chapters: 3 from markers · in the file ✓ · Copy
+///   chapter list" with a red line "00:40 Chapter 2 — 7 s, YouTube needs 10 s" → click "Copy chapter list" → the status
+///   line says "Chapter list copied — chapters: 3" → the marker at 0:47 moved to 0:52 → no red line → Copy → the
+///   finished render reads "Chapters written: 3" beside Copy chapter list
+#[test]
+fn t4367_chapters_from_markers_by_mouse() {
+    use kt_model::{Command, MarkerKind};
+    use kt_time::Tick;
+    const S: i64 = 90_000;
+    let mut h = harness_chapters(120, &[0, 40, 47]);
+    let geom = h.state().tl_geom.clone().expect("geometry");
+    for s in [0, 40, 47] {
+        let x = geom.tick_to_x(s * S) + if s == 0 { 2.0 } else { 0.0 };
+        let pos = egui::pos2(x, geom.rect.top() + crate::timeline::RULER_H - 6.0);
+        right_click_at(&mut h, pos);
+        for (i, name) in ["tl.marker_kind", "tl.marker_kind.chapter"].iter().enumerate() {
+            crate::widgets::field_probe::forget(name);
+            h.step();
+            let r = crate::widgets::field_probe::rect_of(name).unwrap_or_else(|| panic!("no {name} in the menu of the marker at {s} s"));
+            if i == 0 {
+                h.hover_at(r.center());
+                h.step();
+                h.step();
+            } else {
+                h.drag_at(r.center());
+                h.step();
+                h.drop_at(r.center());
+                h.step();
+                h.step();
+            }
+        }
+        let kind = h.state().model.project().markers.iter().find(|m| m.t.0 == s * S).map(|m| m.kind.clone());
+        assert_eq!(kind, Some(MarkerKind::Chapter), "the marker at {s} s is not a chapter");
+    }
+
+    render_settings_scene(&mut h);
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.count").is_some(), "no Chapters line in the File group");
+    assert!(h.state().render_setup.chapters, "chapters in the file are off by default");
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.finding").is_some(), "the 7 s chapter is not named");
+    let texts = shown_texts(&h);
+    assert!(texts.iter().any(|t| t.contains("00:40") && t.contains("7 s")), "the finding does not name the chapter and its length: {texts:?}");
+    let copied = click_copy(&mut h, "render.chapters.copy").expect("Copy put nothing on the clipboard");
+    assert_eq!(copied, "00:00 Chapter 1\n00:40 Chapter 2\n00:47 Chapter 3\n");
+    assert_eq!(h.state().status_line_shown.0, crate::tf!(k::msg::CHAPTERS_COPIED, 3));
+
+    h.state_mut().apply(Command::MoveMarker { from: Tick(47 * S), to: Tick(52 * S) });
+    crate::widgets::field_probe::forget("render.chapters.finding");
+    h.step();
+    h.step();
+    let left = shown_texts(&h);
+    assert!(!left.iter().any(|t| t.contains("YouTube needs 10 s")), "the finding stayed after the move: {left:?}");
+    let copied = click_copy(&mut h, "render.chapters.copy").expect("the second Copy");
+    assert_eq!(copied, "00:00 Chapter 1\n00:40 Chapter 2\n00:52 Chapter 3\n");
+
+    // the finished render: the count it wrote and the same Copy
+    h.state_mut().render_setup.open = false;
+    scripted_render(h.state_mut());
+    h.state_mut().render_job.as_mut().unwrap().chapters_text = copied.clone();
+    h.state_mut().render_job.as_mut().unwrap().on_result(Ok(kt_engine::export::ExportStats { video_frames: 30, chapters: 3, ..Default::default() }));
+    h.step();
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.written").is_some(), "the finished render does not say its chapters");
+    assert_eq!(click_copy(&mut h, "render.chapters.copy_done").as_deref(), Some(copied.as_str()));
+
+    // no chapter at the start: the action, one undo step, and back
+    let mut h = harness_chapters(120, &[5, 30, 60]);
+    {
+        let app = h.state_mut();
+        for s in [5, 30, 60] {
+            app.apply(Command::SetMarkerKind { at: Tick(s * S), kind: MarkerKind::Chapter });
+        }
+    }
+    render_settings_scene(&mut h);
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.add_start").is_some(), "no Add a chapter marker at the start");
+    let depth = h.state().model.undo_depth();
+    let _ = click_copy(&mut h, "render.chapters.add_start");
+    let intro = h.state().model.project().markers.iter().find(|m| m.t.0 == 0).cloned().expect("no marker at the start");
+    assert_eq!((intro.kind, intro.name.as_str()), (MarkerKind::Chapter, "Intro"));
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the action is one undo step");
+    crate::widgets::field_probe::forget("render.chapters.add_start");
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.add_start").is_none(), "the action stayed after the fix");
+    h.state_mut().undo();
+    h.step();
+    h.step();
+    assert!(h.state().model.project().markers.iter().all(|m| m.t.0 != 0), "undo left the marker");
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.add_start").is_some(), "the action did not come back with undo");
+}

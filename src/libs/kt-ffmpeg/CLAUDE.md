@@ -38,6 +38,8 @@ with libav*"), `export` (the encoder cascade).
   are written with `AVFMT_FLAG_BITEXACT` — without it a random SegmentUID made every file differ
   (t2805); never set it on MP4 (it drops the muxer tag and moves every former export's bytes).
   An audio sample is converted in Rust (`quantize`, no libm). `probe_output` is the tests' reader.
+  Chapters (`OutputFormat.chapters`, chapters-from-markers D4) are set on the context before the header: `av_mallocz`'d
+  so `avformat_free_context` frees them, ids from 1, time base 1/90000; empty — the former bytes (t4363).
 - **Adding a major** (ffmpeg-9, design D1/D2) — five steps, each guarded:
   1. `scripts/vendor-ffmpeg-headers.sh <version> <sha256>` from the official signed tarball
      (`vendor/ffmpeg-N/SOURCE` records it); the Dockerfile's `ffmpeg-test` stage builds the
