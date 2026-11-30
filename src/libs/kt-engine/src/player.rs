@@ -397,6 +397,11 @@ impl Player {
         let flight = Arc::new(crate::flight::FlightRecorder::new());
         let mix_coverage = crate::mix::MixCoverage::default();
         {
+            // a burst is kept on disk under the durable sound identities of what is heard in it
+            let media = media.clone();
+            mix_coverage.disk.set_ident(Arc::new(move |m| media.sound_identity(m).filter(|i| i.durable).map(|i| i.key)));
+        }
+        {
             // the ledger took the kept mix's grant back: the render thread, its keeper, evicts when woken
             let wake = wake.clone();
             mix_coverage.budget.on_shrink(move |_| wake.notify());
@@ -473,6 +478,8 @@ impl Player {
             ahead: ahead.clone(),
             rc: render_cache.clone(),
             loop_region: loop_region.clone(),
+            mix: mix_coverage.clone(),
+            wake: wake.clone(),
         };
         // playing, the moments ahead of the frame on screen are composed and kept (render-ahead)
         ahead.start(parts.clone(), loop_region.clone());
@@ -1414,6 +1421,8 @@ impl Player {
             ahead: self.ahead.clone(),
             rc: self.render_cache.clone(),
             loop_region: self.loop_region.clone(),
+            mix: self.mix_coverage.clone(),
+            wake: self.wake.clone(),
         }
     }
 
@@ -1507,6 +1516,10 @@ pub(crate) struct PreviewParts {
     pub(crate) rc: Arc<crate::render_cache::RenderCache>,
     /// The loop region in 48k frames (the prerender's order).
     pub(crate) loop_region: Arc<Mutex<Option<(i64, i64)>>>,
+    /// The kept mix's coverage and its disk tier (the prerender writes it at rest).
+    pub(crate) mix: crate::mix::MixCoverage,
+    /// The render and prefetch threads' wake: the tier's folder opened, the restore may begin.
+    pub(crate) wake: Arc<Wake>,
 }
 
 impl PreviewParts {
@@ -2790,6 +2803,24 @@ fn audio_render_loop(ctx: RenderCtx) {
         if have >= wanted {
             build_holds_start = false;
         }
+        // the kept mix the restore lane read from disk: first recordings at the scene this renderer gives
+        // (durable-history-and-mix D5); this thread opens no file
+        {
+            let mut restored = 0u64;
+            let u = AUDIO_BURST_FRAMES as i64;
+            mix_coverage.disk.drain(64, |w| {
+                if renderer.scene_hash(w.k * u..(w.k + 1) * u) == w.scene && mix.store.restore(w) {
+                    restored += 1;
+                }
+            });
+            if restored > 0 {
+                mix.store.publish(&mix_coverage);
+                kt_time::trace::ev(kt_time::trace::Ev::RenderCache)
+                    .aux(kt_time::trace::render_cache::MIX_RESTORE)
+                    .b(restored)
+                    .emit();
+            }
+        }
         // The source could appear AFTER the stream started (opening the project,
         // a missing file coming back), be replaced (a changed path: the same id) or go: the
         // fetcher's material edges must be updated, otherwise the tail of new media would again
@@ -3704,7 +3735,8 @@ fn prefetch_loop(
     // (law P, R.53 item 411).
     // The build the pass reads is in it too: a version's build lands after its edit
     // (edit-without-rebuild), and a pause must not skip the pass that takes it.
-    type PassState = (i64, u64, u64, u64, Quality, Option<(i64, i64)>, u64);
+    // And the kept mix's disk tier opening: a restart's restore begins at rest (durable-history-and-mix D5).
+    type PassState = (i64, u64, u64, u64, Quality, Option<(i64, i64)>, u64, bool);
     let mut last_state: Option<PassState> = None;
     // a stream stage at the frame on screen still lacks history (decode-request-storm): the pass
     // runs again while it does, paused or not — the decoder fills the window, this thread advances
@@ -3760,6 +3792,7 @@ fn prefetch_loop(
                 *preview_quality.lock().unwrap(),
                 *loop_region.lock().unwrap(),
                 builds.built_seq(),
+                mix.disk.has_folder(),
             );
             if !transport.is_playing() && last_state == Some(state) && !stream_pending && !recheck_pending {
                 skipped = true;
@@ -3798,6 +3831,12 @@ fn prefetch_loop(
             loop_kept = Some(region);
             mix.budget.ask(crate::mix::mix_want(region));
             cache.keep_loop(region.is_some());
+        }
+        // the kept mix of an earlier run, ahead of the playhead and over the loop, from the project's cache
+        // folder: read on the restore lane, handed to the render thread over its ring (durable-history-and-mix D5)
+        if mix.disk.has_folder() {
+            let w = wake.clone();
+            mix.disk.plan(renderer, built.seq, head, region, &mix.get(), move || w.notify());
         }
         // what the final-mix store holds is not ordered (cached-range-plays)
         let held = mix.get().playing(region);

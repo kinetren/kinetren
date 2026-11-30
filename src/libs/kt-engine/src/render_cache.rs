@@ -735,7 +735,7 @@ impl Made {
 }
 
 /// A plugin's version: the source it was built from and the WGSL text it runs.
-fn kernel_version(reg: &kt_plugin_api::Registry, family: Family, id: &str) -> u64 {
+pub(crate) fn kernel_version(reg: &kt_plugin_api::Registry, family: Family, id: &str) -> u64 {
     type Known = Mutex<HashMap<(Family, String, u64), u64>>;
     static WGSL: std::sync::OnceLock<Known> = std::sync::OnceLock::new();
     let source = reg.source(family, id);
@@ -976,6 +976,13 @@ impl RenderCache {
 
     pub fn is_on(&self) -> bool {
         self.cfg.lock().unwrap().is_some()
+    }
+
+    /// The project's cache folder and the decoder's major, for the kept mix's runs (the render-cache thread:
+    /// opening it may touch the disk).
+    pub(crate) fn mix_folder(&self) -> Option<(Arc<Folder>, u32)> {
+        let cfg = self.cfg.lock().unwrap().clone()?;
+        Some((Folder::open(&cfg.root).ok()?, cfg.made.decoder))
     }
 
     /// The store for the display's device, opened at the first ask.
@@ -1334,6 +1341,26 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             }
             rc.wake.wait_since(seen);
             continue;
+        }
+        // the kept mix goes to disk first, under the same quiet (durable-history-and-mix D5): a machine with
+        // no hardware encoder, or no device, keeps its mix too
+        // the folder first, written or not: a restart's player restores from it before it keeps anything
+        if !parts.mix.disk.has_folder()
+            && let Some((folder, decoder)) = rc.mix_folder()
+        {
+            parts.mix.disk.set_folder(folder, decoder);
+            parts.wake.notify();
+        }
+        if parts.mix.disk.has_pending() {
+            if let Some(left) = rc.quiet_left() {
+                rc.wake.wait_timeout(left);
+                continue;
+            }
+            let built = parts.builds.latest();
+            let n = parts.mix.disk.write_pending(&built.audio);
+            if n > 0 {
+                trace::ev(Ev::RenderCache).aux(rc::MIX_WRITE).b(n as u64).emit();
+            }
         }
         let Some(display) = parts.display_exec() else {
             rc.wake.wait_since(seen);

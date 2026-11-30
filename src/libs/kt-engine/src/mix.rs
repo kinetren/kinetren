@@ -60,8 +60,12 @@ struct Unit {
     lo: i64,
     hi: i64,
     scene: u64,
-    data: Box<[f32]>,
+    /// Shared with the disk tier's writer once whole (durable-history-and-mix D5): a whole burst is never
+    /// written to again, so the store never clones it.
+    data: Arc<[f32]>,
     stamp: u64,
+    /// Handed to the disk tier (or restored from it): not handed again.
+    handed: bool,
 }
 
 /// The kept mix's account in the memory ledger and its own want (loop-keeps-its-lap): the render
@@ -317,16 +321,18 @@ impl MixStore {
                 Some(u) if u.scene == sc => {
                     // joins the run: the new frames outside [lo, hi) are kept
                     if b >= u.lo && a <= u.hi {
+                        // a partial burst was never handed over: the store holds its samples alone
+                        let data = Arc::get_mut(&mut u.data).expect("a partial burst is the store's alone");
                         if a < u.lo {
                             let m = (u.lo - a) as usize * AUDIO_CHANNELS;
-                            u.data[a as usize * AUDIO_CHANNELS..u.lo as usize * AUDIO_CHANNELS]
+                            data[a as usize * AUDIO_CHANNELS..u.lo as usize * AUDIO_CHANNELS]
                                 .copy_from_slice(&src[..m]);
                             u.lo = a;
                             self.changed = true;
                         }
                         if b > u.hi {
                             let from = (u.hi - a) as usize * AUDIO_CHANNELS;
-                            u.data[u.hi as usize * AUDIO_CHANNELS..b as usize * AUDIO_CHANNELS]
+                            data[u.hi as usize * AUDIO_CHANNELS..b as usize * AUDIO_CHANNELS]
                                 .copy_from_slice(&src[from..]);
                             u.hi = b;
                             self.changed = true;
@@ -344,10 +350,10 @@ impl MixStore {
                         }
                     }
                     if room {
-                        let mut buf = vec![0f32; UNIT_SAMPLES].into_boxed_slice();
+                        let mut buf = vec![0f32; UNIT_SAMPLES];
                         buf[a as usize * AUDIO_CHANNELS..b as usize * AUDIO_CHANNELS].copy_from_slice(src);
                         self.stamp += 1;
-                        self.units.insert(key, Unit { lo: a, hi: b, scene: sc, data: buf, stamp: self.stamp });
+                        self.units.insert(key, Unit { lo: a, hi: b, scene: sc, data: buf.into(), stamp: self.stamp, handed: false });
                         if self.is_lap(key) {
                             self.lap_ks.insert(k);
                         } else {
@@ -444,11 +450,47 @@ impl MixStore {
         out
     }
 
-    /// Publish the runs if they changed.
+    /// Publish the runs if they changed, and hand the whole bursts not handed before to the disk tier
+    /// (durable-history-and-mix D5): an `Arc` of the samples, no copy.
     pub fn publish(&mut self, to: &MixCoverage) {
         if std::mem::take(&mut self.changed) {
             *to.runs.lock().unwrap() = Arc::new(self.runs());
+            let mut whole = Vec::new();
+            for (&(ctx, k), u) in self.units.iter_mut() {
+                if !u.handed && u.lo == 0 && u.hi == UNIT {
+                    u.handed = true;
+                    whole.push(crate::mix_disk::Whole { ctx, k, scene: u.scene, data: u.data.clone() });
+                }
+            }
+            if !whole.is_empty() {
+                to.disk.hand(whole.into_iter());
+            }
         }
+    }
+
+    /// A whole burst restored from the disk tier, as a first recording: a burst the store holds already is
+    /// not overwritten, and a full store of the kept loop's earlier bursts admits none.
+    pub fn restore(&mut self, w: crate::mix_disk::Whole) -> bool {
+        let key = (w.ctx, w.k);
+        if self.units.contains_key(&key) || w.data.len() != UNIT_SAMPLES {
+            return false;
+        }
+        let cap = self.cap_units();
+        while self.units.len() >= cap {
+            if !self.drop_one(Some(key)) {
+                return false;
+            }
+        }
+        self.stamp += 1;
+        self.units.insert(key, Unit { lo: 0, hi: UNIT, scene: w.scene, data: w.data, stamp: self.stamp, handed: true });
+        if self.is_lap(key) {
+            self.lap_ks.insert(w.k);
+        } else {
+            self.order.insert(self.stamp, key);
+        }
+        self.changed = true;
+        self.report();
+        true
     }
 }
 
@@ -501,11 +543,13 @@ impl MixRuns {
 pub struct MixCoverage {
     runs: Arc<Mutex<Arc<MixRuns>>>,
     pub budget: Arc<MixBudget>,
+    /// The disk tier's hand-over and its ring back (durable-history-and-mix D5).
+    pub disk: Arc<crate::mix_disk::MixDisk>,
 }
 
 impl Default for MixCoverage {
     fn default() -> Self {
-        MixCoverage { runs: Default::default(), budget: MixBudget::new(MIX_BUDGET_BYTES) }
+        MixCoverage { runs: Default::default(), budget: MixBudget::new(MIX_BUDGET_BYTES), disk: Default::default() }
     }
 }
 

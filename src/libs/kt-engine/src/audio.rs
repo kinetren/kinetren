@@ -1100,6 +1100,61 @@ impl AudioRenderer {
         h.digest()
     }
 
+    /// The salt of what makes the sound of the timeline frames `range` (durable-history-and-mix D5): over the
+    /// same widened range as [`Self::scene_hash`], the sound identity of every medium heard (`ident`), a
+    /// reel's inner media all of them, and the kernel version of every audio plugin in their chains and the
+    /// track stages. `None` — a medium heard has no identity: the burst is not kept on disk.
+    pub fn sound_salt(&self, range: std::ops::Range<i64>, ident: &dyn Fn(kt_model::MediaId) -> Option<u64>) -> Option<u64> {
+        let (tail, la) = self.stage_reach;
+        let wide = range.start - tail..range.end + la;
+        let mut ids: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        let mut h = xxhash_rust::xxh3::Xxh3::new();
+        for st in &self.stages {
+            plugin_ids(&st.fx, &mut ids);
+        }
+        for i in self.active_clips(&wide) {
+            let c = &self.clips[i];
+            match c.nest.and_then(|k| self.nests.get(&k)) {
+                Some(sub) => h.update(&sub.all_sounds(ident, &mut ids)?.to_le_bytes()),
+                None => h.update(&ident(c.media)?.to_le_bytes()),
+            }
+            plugin_ids(&c.fx, &mut ids);
+            for r in &c.reads {
+                plugin_ids(&r.fx, &mut ids);
+            }
+        }
+        let reg = kt_model::plugin_slot::registry();
+        for id in ids {
+            h.update(id.as_bytes());
+            h.update(&crate::render_cache::kernel_version(reg, kt_plugin_api::Family::Fx, id).to_le_bytes());
+        }
+        Some(h.digest())
+    }
+
+    /// Every medium and audio plugin of the reel, whatever is heard where: a reel's salt is that of all its
+    /// sources (a superset is safe — another burst's change only makes a miss).
+    fn all_sounds<'a>(
+        &'a self,
+        ident: &dyn Fn(kt_model::MediaId) -> Option<u64>,
+        ids: &mut std::collections::BTreeSet<&'a str>,
+    ) -> Option<u64> {
+        let mut h = xxhash_rust::xxh3::Xxh3::new();
+        for st in &self.stages {
+            plugin_ids(&st.fx, ids);
+        }
+        for c in &self.clips {
+            match c.nest.and_then(|k| self.nests.get(&k)) {
+                Some(sub) => h.update(&sub.all_sounds(ident, ids)?.to_le_bytes()),
+                None => h.update(&ident(c.media)?.to_le_bytes()),
+            }
+            plugin_ids(&c.fx, ids);
+            for r in &c.reads {
+                plugin_ids(&r.fx, ids);
+            }
+        }
+        Some(h.digest())
+    }
+
     /// How long the chains heard in the timeline frames `range` must run before what they give
     /// is what a continuous play gives (kept-mix-settle): an event's chain its seek pre-roll and
     /// look-ahead (`max(tail, MIN_PREROLL) + look-ahead`, as `hard_seek` warms it), a track stage its
@@ -2664,4 +2719,13 @@ fn fill_source_signed(
         f += take;
     }
     true
+}
+
+/// The plugin ids of a chain.
+fn plugin_ids<'a>(fx: &'a [kt_model::FxInstance], out: &mut std::collections::BTreeSet<&'a str>) {
+    for f in fx {
+        if let kt_model::FxInstance::Plugin(p) = f {
+            out.insert(&p.id);
+        }
+    }
 }
