@@ -4,15 +4,15 @@
 Edit → "Check the edit" SHALL list, without decoding, flash frames shorter than the threshold, gaps where no
 picture event is active, events on missing media or with missing plugins, and events barred by the fit rule;
 the render window SHALL show the same list when it opens and the export's picture findings after it; a click
-on a finding SHALL move the playhead to it and select its event; "Mark all" SHALL add range markers named by
-kind in one undo step; nothing SHALL be changed by itself.
+on a finding SHALL move the playhead to it and select its event; "Mark all" SHALL put every finding on the ruler as a
+marker of kind Check of its check, replacing that check's former ones, in one undo step; nothing SHALL be changed by itself.
 Why: F-EXP-009 trick 1 — half of the mistakes are in the edit; rule 20.
 
 #### Scenario: A flash frame and a gap found and marked
-- **WHEN** an edit with a one-frame leftover after a cut and a 10-frame gap is checked from the Edit menu, the flash row clicked, then "Mark all"
-- **THEN** the list shows a flash at its time and a gap; the click puts the playhead on the leftover and selects it; "Mark all" adds two range markers; one Undo removes both
-- **PATH** click "Edit" → "Check the edit" → the Diagnostics window's Edit check section lists "flash 1 frame at 00:00:12:03" and "gap 10 frames" → click the flash row → the playhead jumps, the leftover is selected → click "Mark all" → two range markers on the ruler → Ctrl+Z → gone
-- **TEST** t3909 (`src/libs/kt-model/tests/lint.rs`), t3910 (`src/apps/kt-app/src/reach_tests.rs`)
+- **WHEN** an edit with a one-frame leftover after a cut and two gaps is checked from the Edit menu, the flash row clicked, then "Mark all", then Undo
+- **THEN** the list shows the flash and the gaps at their times; the click puts the playhead on the leftover and selects it; "Mark all" adds a Check marker per finding and leaves the person's marker; one Undo removes them all
+- **PATH** click "Edit" → "Check the edit" → the Diagnostics window's Edit check section lists the gaps and "Flash frame: 1 frames" at their times → click the flash row → the playhead jumps, the leftover is selected → click "Mark all" → red triangles over the findings on the ruler → Ctrl+Z → gone
+- **TEST** t3909 (`src/libs/kt-model/tests/lint.rs`), t3910 (`src/apps/kt-app/src/reach_tests.rs`), live scenario `compliance`
 
 ### Requirement: Every check has its own switch in a Compliance section
 The render window SHALL list every check of the picture, the sound and the edit in a Compliance section, each with its own checkbox,
@@ -24,5 +24,5 @@ line 8: marker kinds.
 #### Scenario: Two checks off, one marked twice
 - **WHEN** the person turns off flashing and levels, renders, marks the black spans, edits one away and renders again
 - **THEN** neither flashing nor levels is computed or listed; after the second render the black-span markers are the remaining ones and his own markers are untouched
-- **PATH** File › Render… → the Compliance section lists the checks with ticks → untick Flashing and Levels → Render → the result lists the findings of the other checks → "Mark" beside Black spans → triangles on the ruler → delete one black gap → render again → one triangle less, his flags stay
+- **PATH** File › Render… → the Compliance card lists the checks with ticks under Edit, Picture and Sound → untick Flashing and Levels → Render → the result lists the findings of the other checks → "Mark" beside the Black row → triangles on the ruler → delete one black gap → render again → "Mark" → one triangle less, his flags stay
 - **TEST** t4405 (`src/apps/kt-app/src/reach_tests.rs`), t4406 (`src/libs/kt-engine/tests/picture_check.rs`)

@@ -575,6 +575,14 @@ impl KtApp {
                 self.remove_unused_seqs();
                 ui.close();
             }
+            // the edit check (picture-check D3): its list in the Diagnostics window
+            let b = ui.button(tr(k::menu::edit::CHECK_EDIT));
+            crate::widgets::field_probe::note("menu.edit.check", b.rect);
+            if b.clicked() {
+                self.edit_check_open = true;
+                self.perf.diag_open = true;
+                ui.close();
+            }
             if ui.button(tr(k::tl::menu::SYNC_AUDIO)).clicked() {
                 // one body for both paths (rule 17): the event menu item
                 // and the main menu item do exactly the same thing

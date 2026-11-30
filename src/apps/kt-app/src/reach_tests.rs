@@ -9190,3 +9190,158 @@ fn t4403_a_kind_is_chosen_by_mouse() {
     assert!(h.state().model.project().markers.iter().all(|m| !m.kind.is_programs()), "the run's markers stayed");
     assert_eq!(h.state().model.project().markers.len(), mine, "removing the run's markers took the person's");
 }
+
+// ---- picture-check: t3910, t4405 ----
+
+/// A click on a published place, from where the person acts.
+fn press_place(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, name: &str) {
+    crate::widgets::field_probe::forget(name);
+    h.step();
+    h.step();
+    let r = crate::widgets::field_probe::rect_of(name).unwrap_or_else(|| panic!("{name} is not on screen"));
+    h.hover_at(r.center());
+    h.step();
+    h.drag_at(r.center());
+    h.step();
+    h.drop_at(r.center());
+    h.step();
+    h.step();
+}
+
+fn check_markers(h: &egui_kittest::Harness<'static, crate::app::KtApp>, id: &str) -> Vec<(i64, i64)> {
+    h.state()
+        .model
+        .project()
+        .markers
+        .iter()
+        .filter(|m| m.kind == kt_model::MarkerKind::Check { check: id.into() })
+        .map(|m| (m.t.0, m.duration.0))
+        .collect()
+}
+
+/// Test t3910 (picture-check D1, D3, the owner's T15): Edit › Check the edit lists a one-frame leftover after a cut
+/// and the gaps in the Diagnostics window's Edit check section; a click on the leftover's row puts the playhead on it
+/// and selects it; "Mark all" puts the findings on the ruler as their checks' markers in one undo step; Undo takes
+/// them all back; the person's own marker is never touched.
+#[test]
+fn t3910_check_the_edit_finds_marks_and_undoes() {
+    use kt_model::*;
+    let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    {
+        let app = h.state_mut();
+        // a one-frame leftover right after the second event (the harness's project is at 30 fps)
+        let mut p = app.model.project().clone();
+        let mut left = p.clips.iter().find(|c| c.id == ClipId(2)).cloned().expect("the second event");
+        left.id = ClipId(9);
+        left.start = kt_time::Tick(150_000);
+        left.duration = kt_time::Tick(3_000);
+        p.clips.push(left);
+        p.markers.push(Marker::named(kt_time::Tick(10_000), "mine"));
+        app.model = kt_model::TimelineModel::new(p);
+        app.perf.diag_open = false;
+    }
+    h.step();
+    press_place(&mut h, "menu.edit");
+    press_place(&mut h, "menu.edit.check");
+    assert!(h.state().perf.diag_open && h.state().edit_check_open, "Check the edit did not open the Edit check section");
+    h.step();
+    let rows = h.state_mut().edit_check_rows();
+    let got: Vec<(&str, i64, i64)> = rows.iter().map(|r| (r.check, r.start.0, r.end.0)).collect();
+    assert_eq!(
+        got,
+        vec![("gaps", 50_000, 100_000), ("flash_frames", 150_000, 153_000), ("gaps", 153_000, 200_000)],
+        "the edit check's list"
+    );
+    assert!(rows[1].text.contains('1'), "the flash row does not count its frame: {:?}", rows[1].text);
+    // the leftover's row: the playhead on it, the leftover selected
+    press_place(&mut h, "diag.edit_found.1");
+    assert_eq!(h.state().player.transport.playhead().0 / 15, 150_000 / 15, "the row did not move the playhead to the leftover");
+    assert!(h.state().selected.contains(&ClipId(9)), "the row did not select the leftover");
+    // Mark all: one undo step, the person's marker untouched
+    let depth = h.state().model.undo_depth();
+    press_place(&mut h, "diag.edit_found.mark_all");
+    assert_eq!(check_markers(&h, "flash_frames"), vec![(150_000, 3_000)], "the flash is not marked");
+    assert_eq!(check_markers(&h, "gaps"), vec![(50_000, 50_000), (153_000, 47_000)], "the gaps are not marked");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "Mark all is one undo step");
+    assert!(h.state().model.project().markers.iter().any(|m| m.name == "mine" && m.kind.is_mine()), "the person's marker changed");
+    h.state_mut().undo();
+    h.step();
+    assert!(check_markers(&h, "flash_frames").is_empty() && check_markers(&h, "gaps").is_empty(), "one Undo did not take the marks back");
+}
+
+/// Test t4405 (picture-check D6, the owner's G6: "нужно по всем проверкам делать галочку в рендере отдельную типо в
+/// раздел комплаенса"): the render window's Compliance card has a switch per check; flashing and levels unticked are
+/// off for the export and stay off; a render's black spans marked, a second render with one black span less leaves
+/// one marker less, and the person's marker stays.
+#[test]
+fn t4405_two_checks_off_one_marked_twice() {
+    use kt_engine::picture::{PictureFinding, PictureReport, PictureSpan};
+    let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    {
+        let app = h.state_mut();
+        app.workspace.compliance_off.clear();
+        let mut p = app.model.project().clone();
+        p.markers.push(kt_model::Marker::named(kt_time::Tick(10_000), "mine"));
+        app.model = kt_model::TimelineModel::new(p);
+        app.render_setup.open = true;
+    }
+    h.step();
+    for id in ["flashing", "levels"] {
+        // the card stands under the others: the window's body is scrolled to it, as a person does
+        let name = format!("render.check.{id}");
+        let deadline = kt_time::test_deadline();
+        let in_view = |n: &str| match (crate::widgets::field_probe::rect_of(n), crate::widgets::field_probe::rect_of("win.render")) {
+            (Some(r), Some(w)) => r.bottom() < w.bottom() - 40.0,
+            _ => false,
+        };
+        h.step();
+        while !in_view(&name) {
+            assert!(std::time::Instant::now() < deadline, "{name} never came into view");
+            if let Some(w) = crate::widgets::field_probe::rect_of("win.render") {
+                h.hover_at(w.center());
+                h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -120.0), modifiers: egui::Modifiers::NONE, phase: egui::TouchPhase::Move });
+            }
+            h.step();
+        }
+        // the wheel scrolls smoothly: the card stands still before it is pressed
+        let mut last = crate::widgets::field_probe::rect_of(&name);
+        h.step();
+        while crate::widgets::field_probe::rect_of(&name) != last {
+            assert!(std::time::Instant::now() < deadline, "{name} never stood still");
+            last = crate::widgets::field_probe::rect_of(&name);
+            h.step();
+        }
+        press_place(&mut h, &name);
+    }
+    let checks = h.state().picture_checks();
+    assert!(!checks.flashing && !checks.levels && checks.black && checks.frozen, "the switches did not turn the two off: {checks:?}");
+    assert_eq!(h.state().workspace.compliance_off, vec!["flashing".to_string(), "levels".to_string()], "the choice is not remembered");
+
+    // a finished render: two black spans, marked
+    let finish = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, spans: Vec<(u64, u64)>| {
+        let app = h.state_mut();
+        app.render_setup.open = false;
+        crate::layout_tests::scripted_render(app);
+        app.render_found = None;
+        let stats = kt_engine::export::ExportStats {
+            picture: PictureReport {
+                measured: true,
+                spans: spans.into_iter().map(|(from, to)| PictureSpan { what: PictureFinding::Black, from, to, value: 0.0 }).collect(),
+            },
+            ..Default::default()
+        };
+        app.render_job.as_mut().unwrap().on_result(Ok(stats));
+        for _ in 0..3 {
+            h.step();
+        }
+    };
+    finish(&mut h, vec![(0, 20), (60, 80)]);
+    press_place(&mut h, "render.found.mark.black");
+    assert_eq!(check_markers(&h, "black"), vec![(0, 60_000), (180_000, 60_000)], "the black spans are not marked");
+    // a second render with one black span less
+    h.state_mut().render_job = None;
+    finish(&mut h, vec![(60, 80)]);
+    press_place(&mut h, "render.found.mark.black");
+    assert_eq!(check_markers(&h, "black"), vec![(180_000, 60_000)], "the second run did not replace the first's markers");
+    assert!(h.state().model.project().markers.iter().any(|m| m.name == "mine" && m.kind.is_mine()), "the person's marker changed");
+}

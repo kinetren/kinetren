@@ -505,6 +505,8 @@ pub struct Workspace {
     /// The marker kinds the ruler hides (marker-kinds D3), by tag; `None` — never touched: Speech hidden (a
     /// transcript makes hundreds), the rest shown.
     pub markers_hidden: Option<Vec<String>>,
+    /// The compliance checks the person turned off (picture-check D6), by id; every other runs.
+    pub compliance_off: Vec<String>,
     /// The file was read from a future version — read-only.
     readonly: bool,
 }
@@ -550,6 +552,11 @@ pub fn load_workspace_at(path: &std::path::Path) -> Workspace {
         .get("markers_hidden")
         .and_then(|x| x.as_array())
         .map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect());
+    w.compliance_off = v
+        .get("compliance_off")
+        .and_then(|x| x.as_array())
+        .map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
     if let Some(arr) = v.get("views").and_then(|x| x.as_array()) {
         for e in arr.iter().take(WORKSPACE_KEEP) {
             let (Some(path), Some(vs), Some(tp)) = (
@@ -600,6 +607,9 @@ pub fn save_workspace_at(path: &std::path::Path, w: &Workspace) {
     }
     if let Some(hidden) = &w.markers_hidden {
         doc["markers_hidden"] = serde_json::json!(hidden);
+    }
+    if !w.compliance_off.is_empty() {
+        doc["compliance_off"] = serde_json::json!(w.compliance_off);
     }
     // no fsync: two of them held a close for 21 s on a busy disk (found-defects 831)
     crate::later::write(path, format!("{doc:#}\n"));

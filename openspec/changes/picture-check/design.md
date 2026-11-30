@@ -66,6 +66,14 @@ person's (`user_store`), with every check on, flashing included (his Q73 a: a wa
 all" and a check's own "Mark" make `MarkerKind::Check { check }` markers (`marker-kinds`), and the next run of that check replaces
 its markers only.
 
+Built (2026-11-30): the Compliance card stands in the render window's card flow, a tick per check under Edit, Picture and
+Sound (`compliance::CHECKS`), its rule as the hint and the edit's count beside it; the set is the workspace's
+(`compliance_off`). An edit or picture check that is off is not computed. The sound's three rows ride the loudness meter's
+one pass (`Finder`), which runs anyway: off, their rows are not listed. The edit list is laid out once per model revision
+and switch set (`compliance_cache`), the render's once when its result arrives (`render_found`). One list body
+(`findings_list`) for the render window and the Diagnostics window's Edit check section; "Mark all" covers every check
+of its scope that is on, so a check with nothing found now clears its former markers.
+
 ## D4. Class walk — "a mistake a person ships because nothing said"
 
 | Mistake | Found by | Here |
