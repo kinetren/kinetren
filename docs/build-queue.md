@@ -72,7 +72,7 @@ Every owner question of the open changes is answered by `kkt-26.11.29` and `kkt-
 | EXPORT (`muxer_impl.rs` chapters), DIALOG | `chapters-from-markers` **v+** | after `marker-kinds`; not beside `cached-final-render`'s `muxer_impl.rs` stages (a text merge only if both are short) |
 | DIALOG, MODEL `lint` | `picture-check` (revision 2: G5, G6) then `told-before-render` (shares `lint`) | after `marker-kinds`; not beside `cached-final-render` 4 (DIALOG) |
 | the project file | `project-extension-ktren` (G10, "Ближайший выпуск") | now, alone in its release |
-| MODEL `project_file.rs`, SHELL open path | `project-scale` 1 (`kt-cli scale`) | now; 2–3 after `project-extension-ktren`; released with `fractional-frame-rate` 4 (one version 12) |
+| MODEL `project_file.rs`, SHELL open path | `project-scale` 1 (`kt-cli scale`) | now; 2–3 after `project-extension-ktren`; released with `fractional-frame-rate` 4 (one release, the next free version at its merge) |
 | every crate, lightly | `fractional-frame-rate` 1 (one crate a piece) | a crate's piece after that crate's running branch merges; the flip (2) in a quiet window between stages |
 | the rule of invariant 11 | `determinism-relaxed` 1–2 | now; before `arm-build`. Whoever re-bases a golden hash second re-stores it (fx-graph's `durable-history-and-mix` touches t1981/t2171) |
 | the audio threads | `deadline-thread-priority` (found-defects 933's follow-up) 1–2 | after `rest-is-said` (the same spawns); its 3.3 on a bare-metal host |
@@ -109,10 +109,11 @@ features-slow (UI) → `marker-kinds` (running), then `geometry-fx-flex` or `fra
 `project-extension-ktren` goes to whichever slot frees first: it touches only a constant, the doors and packaging.
 
 **The file's breaking order (G10, G3/G4, G11, and the v+ rows):** `project-extension-ktren` alone first (name only, version 11 inside `.ktren`).
-Then ONE release carries `project-scale`'s record stream and `fractional-frame-rate`'s 360 kHz ticks as version 12, so a person imports each
-project once (`project-scale` D7, `fractional-frame-rate` D4). The **v+** rows before that release take 11.x by content as before; the ones after
-it write into version 12's records. `second-source-input` removes old forms through the import door, so it lands after version 12 or carries its
-fix in the same import table.
+Then ONE release carries `project-scale`'s record stream and `fractional-frame-rate`'s 360 kHz ticks, so a person imports each project once
+(`project-scale` D7, `fractional-frame-rate` D4). **Version 12 is taken** (`marker-kinds`, `PROJECT_FILE_VERSION_MARKER_KINDS`, orch `7b07aab3`), and
+`second-source-input` (revision 2) plans 13 with the first `.kt` import door (`project_file::from_older_text`, the `KT_FIXUPS` table): the record
+release takes the next free number at its merge, and its upgrade is a row of that same `KT_FIXUPS` table (whichever lands first opens the table;
+the other moves to the next number). The **v+** rows before that release take versions by content as before; the ones after it write into its records.
 
 ### The plan's two rewrites: `motion-driven-params` first (spec-engine, 2026-11-29, against orch `4ab8449c`)
 
@@ -153,7 +154,7 @@ task 2.1's, and 6.x after `durable-history-and-mix`. `motion-driven-params` 3 (`
 | `deadline-thread-priority` (found-defects 933) | M | `rest-is-said` (the same spawns); 3.3 a bare-metal host | new `kt-prio`, kt-time `prio`, the spawns of `player.rs`, `render_cache.rs`, `copies.rs`, kt-app `audio_out.rs`, `bg.rs`, the panel; the PE guard | none (the owner checks the result, D9) | t4174–t4178 |
 | `second-source-input` (G1) **v+** | L | `motion-driven-params` 2 (`layer_src`, `PlanCtx`, `SlotInputs`); `fx-graph-dag` is archived; not beside `fx-graph-outputs` | kt-plugin-api (`SourceDecl`), MODEL (a source address, cycles, the import fixes), the plan (`video.rs`, reads of other events in the order), FX-UI (the pin, the pick gesture), STREAM (`mosh::FROM`); replaces Datamosh's own/above/below (breaking, his word) | answered Q82 (a, 2026-11-30) | t4395–t4399 |
 | `fx-graph-outputs` (F10) **v+** | L | `fx-graph-dag` archived; after `second-source-input` (both touch `fx_graph.rs`, `FxIn` and the graph's sockets) | kt-plugin-api (`outputs` in the manifest), MODEL `fx_graph` (an input names `(slot, output)`), kt-fx/kt-engine plans (an output held, audio buffers per output), GPU (a second target per pass), FX-UI (sockets) | none (his example, kkt-26.11.29 line 20, F10) | t4304–t4308 |
-| `fractional-frame-rate` (G11) **v+** | L | step 1 nothing (a crate after its running branch); step 2 after 1's scan; step 4 with `project-scale` 2 (version 12) | every crate's tick literals (1), kt-time (2), MODEL, EXPORT, kt-app lists and timecode (3), `project_file.rs` and the import door (4) | answered G11 (2026-11-30): the finer tick recommended against 29.97-first (its D1) | t4190–t4197 |
+| `fractional-frame-rate` (G11) **v+** | L | step 1 nothing (a crate after its running branch); step 2 after 1's scan; step 4 with `project-scale` 2 (one release, the next free version) | every crate's tick literals (1), kt-time (2), MODEL, EXPORT, kt-app lists and timecode (3), `project_file.rs` and the import door (4) | answered G11 (2026-11-30): the finer tick recommended against 29.97-first (its D1) | t4190–t4197 |
 
 ### The model and the interface
 

@@ -384,3 +384,29 @@ retry is never the cure (t1671).
   stood its whole grace: `Answer::take_within` ends when the job's side is gone (t3725; the product waits 3 ms there).
 - t3842 clicked below the fold when the folders' list came after the window opened (the window's height is fixed by
   durable-moment-key). Ten runs in a row: 720 of 720 in 35–44 s, where the same command ended only by a kill.
+
+## A test anchored to the program's own progress (rest-is-said, 2026-11-30)
+
+Twelve rows of load reds (822–828, 958, 960, 961, 966, 967) were read together with the fixed ones of the same family. Three
+were no load red (823, 826, 960). The rest had one mechanism: **the observation was anchored to something other than the
+program's own progress.** It takes four shapes. A new red is read against them before anything else:
+
+| Shape | What the observer does | Cure |
+|---|---|---|
+| M1, the window opens early | starts measuring "nothing moves" at a flag the program sets BEFORE its last designed step | `kt_time::rest::reached` (every actor said `parked`/`due` as the last act of its pass), then a `Rest`, a sleep and `still()` |
+| M2, the window closes by the clock | ends the experiment after N seconds and reads whatever is there; a wait gives up and returns as if it had not | the bench ends by what was played (`BenchOptions.stop_when`), a give-up says so (`BenchReport.gave_up`, `trace::flush -> bool`) |
+| M3, two clocks | paces a stimulus by its own sleep against a program timer | the stimulus waits for the program's state, never for a sleep |
+| M4, two durations from two moments | compares wall times taken at different loads | the relation is judged against a control run beside it, or by counts |
+
+- **One statement of rest.** Before it each actor had its own flag in the dump (`sound_paused`, `rc_settled`, `posters_busy`)
+  or a test read the thread's state in `/proc`; the next actor had none and its test was red. Now an actor is a
+  `rest::Actor`; t4117 holds every named product thread registered or excused with a reason.
+- **The stretch shows M1 at once** (`make test-stretch`, `KT_REST_STRETCH_MS=400`): each actor waits before it says it
+  parked, so a window opened at a flag measures the stretched pass. finish.sh does not run it.
+- **A red keeps its message** (`scripts/red.sh`, nextest junit with the failure output): four of the twelve rows could not be
+  read because the message was gone with the run.
+- **A process-wide memo is a scene a test inherits** (row 772): under `cargo test` a binary's tests share the process, and an
+  earlier test's stream history made a "cold" start warm. A test of a cold start clears what the process keeps.
+- Rejected: a longer quiet before every window (moves the threshold of the same race); reading thread states in `/proc`
+  (Linux only, and a thread asleep in a disk call reads as parked); a virtual clock for the whole engine (the decoder, the
+  device and the disk do not run on it).

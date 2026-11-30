@@ -11,10 +11,22 @@ mod libm_fix;
 pub mod block;
 pub mod cost;
 pub mod mem;
+pub mod rest;
 pub mod sched;
 pub mod shutdown;
 pub mod trace;
 pub mod work;
+
+/// What a test that gives up says of the machine (rest-is-said D5).
+pub mod testing {
+    /// The load average, the memory available and who of the program was not at rest.
+    pub fn context() -> String {
+        let load = std::fs::read_to_string("/proc/loadavg").ok();
+        let load = load.as_deref().and_then(|l| l.split_whitespace().next()).unwrap_or("?");
+        let mem = crate::mem::available().map_or("?".into(), |b| format!("{} MB", b >> 20));
+        format!("load {load}, memory available {mem}, not at rest: {}", crate::rest::said(&crate::rest::busy()))
+    }
+}
 
 use serde::{Deserialize, Serialize};
 

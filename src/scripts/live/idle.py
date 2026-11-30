@@ -181,12 +181,14 @@ def wait_quiet(meter, step):
         sample = meter.read()
         now = sample["work"]
         busy = (program_ticks(sample) - ticks0) / max(time.time() - since, 0.25)
-        if now != last or busy > QUIET_PERCENT:
+        # the program's own word first (rest-is-said D1): an actor working or with a wake due is no rest; the
+        # counters and the processor share stay the check that nothing unregistered runs
+        if sample.get("rest") or now != last or busy > QUIET_PERCENT:
             last, since, ticks0 = now, time.time(), program_ticks(sample)
         elif time.time() - since >= QUIET_S:
             print(f"   {step}: quiet after {time.time() - t0:.0f} s")
             return
-    raise Failure(f"{step}: still working after {QUIET_LIMIT_S:.0f} s of a pause: {last}")
+    raise Failure(f"{step}: still working after {QUIET_LIMIT_S:.0f} s of a pause: {last}, not at rest: {sample.get('rest')}")
 
 
 

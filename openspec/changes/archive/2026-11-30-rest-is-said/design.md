@@ -49,6 +49,24 @@ Rejected: *a longer quiet before every window* (moves the threshold of the same 
 `/proc`* (t2142 does: Linux only, and a thread asleep in a disk call is `D` or `S` like a parked one); *a virtual clock for the whole
 engine* (the decoder, the device and the disk do not run on it).
 
+### D1, as reviewed (spec-engine, 666d2620)
+
+- **A hand-over is addressed.** `handed()` (a global count) is gone: a receiver the system had not yet scheduled stayed
+  parked, and `reached` returned with work pending. The producer marks the receiver working through its `Hand`, under the
+  lock of the condition the receiver waits on, and the receiver says its park under the same lock (`park_wait`,
+  `Wake::park_since`); the scheduler's queue is an actor of its own (`sched-queue`), working while a runnable lane waits
+  for a worker; the render cache's reader counts the asks it has not taken (`park_unless`). Rejected: a hand count the
+  park compares (a hand-over seen by the pass before its park left the actor working for good).
+- **A test asks its own actors** (`reached_for`, a `Rest` holding slots, not names): two players' "audio-output" shared a
+  name in one `cargo test` process.
+- **The stretch never sleeps under a lock**: a park under a lock waits the stretch on its condvar with the lock released.
+- **What the stretch shows, as run**: a reading that takes a flag for the thread's rest (it asks the rest right after the
+  flag) is red every run. A window counted by passes from a flag is NOT: the pass after the flag begins at once and the
+  stretch delays only the park after it (finding 4); such readings are cured by asking the rest, not shown by the
+  stretch. t4120's former reading is the first kind.
+- **The prerender's "answered without the frame" needs idle decoders**: a stream moment's history decodes frames its
+  layers do not name, and its compose is short while they come (t3635).
+
 ## D2. A wait that gives up says it
 
 `trace::flush() -> bool`, `#[must_use]`: `false` at `FLUSH_LIMIT` (the product's callers, the exit and a crash, print it into

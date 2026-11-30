@@ -146,6 +146,8 @@ impl Seeds {
         t.working = true;
         let me = self.clone();
         let spawned = std::thread::Builder::new().name("pass-times".into()).spawn(move || {
+            // rest-is-said D1: it works for its life
+            let _me = kt_time::rest::Actor::new("pass-times");
             me.sync(false);
             me.table().working = false;
         });

@@ -1332,7 +1332,7 @@ impl KtApp {
             "{{\"frame\":{},\"meter_db\":[{:.1},{:.1}],\"input\":{},\"bench_done\":{},\"windows\":{},\"project\":\"{}\",\
              \"playhead\":{},\"playing\":{},\"base_rate\":{:.3},\"fields\":[{}],\"clips\":[{}],\"markers\":[{}],\
              \"nest\":{},\"clipboard\":{},\"status\":\"{}\",\
-             \"underruns\":{},\"callback_underruns\":{},\"dirty\":{},\"keys_gated\":{},\"double_click_s\":{:.3},\"rest_wakes\":\"{}\",\"sound_paused\":{},\"sound_callbacks\":{},\"posters_busy\":{},\"small_files\":{},\"rc_settled\":{},\"rest_clock_ms\":{},\"analysis\":{},\"morphers\":{},\
+             \"underruns\":{},\"callback_underruns\":{},\"dirty\":{},\"keys_gated\":{},\"double_click_s\":{:.3},\"rest_wakes\":\"{}\",\"rest\":[{}],\"sound_paused\":{},\"sound_callbacks\":{},\"posters_busy\":{},\"small_files\":{},\"rc_settled\":{},\"rest_clock_ms\":{},\"analysis\":{},\"morphers\":{},\
              \"compose\":{{\"ms\":{:.2},\"avg\":{:.2},\"gpu\":{},\"subsamples\":{},\
              \"on_display\":{},\"ui_only\":{},\"picture\":{},\"current\":{},\"complete_taken\":{},\"shown\":{},\"skipped\":{},\"last_ms\":[{:.2},{:.2},{:.2},{:.2},{:.2}]}},\
              \"notices\":[{}],\
@@ -1374,6 +1374,8 @@ impl KtApp {
             self.key_clock.double_s,
             // who asked for the frames that read no input (the bench's rest checks name it)
             crate::bench::rest_wakes().replace('"', "'"),
+            // who of the program is not at rest, by its own word (rest-is-said D1): empty is rest
+            kt_time::rest::busy().iter().map(|b| format!("\"{}\"", b.name)).collect::<Vec<_>>().join(","),
             // the sound device paused at rest and its callbacks seen to stand (a rest check waits for
             // it before it counts the sound's wakes: found-defects 764)
             self.audio.as_ref().is_some_and(|a| a.ctl().paused.load(ord)),
@@ -1471,25 +1473,36 @@ fn write_dump(path: String, json: String) {
         return;
     }
     static SLOT: OnceLock<(Mutex<Option<(String, String)>>, Condvar)> = OnceLock::new();
+    // rest-is-said D1: a dump being written is the program's work; a dump hands over to it under the slot's lock
+    static HAND: OnceLock<kt_time::rest::Hand> = OnceLock::new();
     let first = SLOT.get().is_none();
     let slot = SLOT.get_or_init(|| (Mutex::new(None), Condvar::new()));
     if first {
+        let me = kt_time::rest::Actor::new("geom-dump");
+        let _ = HAND.set(me.hand());
         let _ = std::thread::Builder::new().name("geom-dump".into()).spawn(move || {
             loop {
                 let (path, json) = {
                     let mut g = slot.0.lock().unwrap();
                     loop {
                         if let Some(d) = g.take() {
+                            me.working("a dump");
                             break d;
                         }
-                        g = slot.1.wait(g).unwrap();
+                        g = me.park_wait(&slot.1, g);
                     }
                 };
                 write(&path, json);
             }
         });
     }
-    *slot.0.lock().unwrap() = Some((path, json));
+    {
+        let mut g = slot.0.lock().unwrap();
+        *g = Some((path, json));
+        if let Some(h) = HAND.get() {
+            h.hand("a dump");
+        }
+    }
     slot.1.notify_one();
 }
 

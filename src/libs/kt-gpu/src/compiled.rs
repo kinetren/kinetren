@@ -697,6 +697,8 @@ impl Compiled {
     }
 
     fn run(self: Arc<Self>) {
+        // rest-is-said D1: it works until its queue is empty, then ends
+        let _me = kt_time::rest::Actor::new("pipeline-warm");
         // the exit waits for this guard (D10); the shadow, declared after it, goes first
         let busy = crate::exit::busy();
         // opened at the first job of a run that wants it, dropped with the run

@@ -189,7 +189,9 @@ pub fn install_panic_hook() {
         // the records queued before the panic reach the file before the process goes
         flush(std::time::Duration::from_millis(300));
         crate::tele_journal::flush(std::time::Duration::from_millis(300));
-        kt_time::trace::flush();
+        if !kt_time::trace::flush() {
+            log("CRASH", "the trace's last records were not written: its writer stands");
+        }
         prev(info);
     }));
 }

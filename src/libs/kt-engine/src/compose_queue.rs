@@ -67,6 +67,8 @@ pub(crate) struct Composer {
     slow: Mutex<Option<Arc<dyn VideoGpuExec>>>,
     /// The bars found kept moments presented before an edit: check them between frames.
     nudged: AtomicBool,
+    /// The compose thread's address (rest-is-said, the review's finding 1): an ask or a nudge hands over under `ask`.
+    thread: Mutex<Option<kt_time::rest::Hand>>,
 }
 
 impl Composer {
@@ -81,7 +83,15 @@ impl Composer {
             wake: Mutex::new(None),
             slow: Mutex::new(None),
             nudged: AtomicBool::new(false),
+            thread: Mutex::new(None),
         })
+    }
+
+    /// An ask or a nudge for the compose thread, said under `ask`'s lock before the notify.
+    fn hand(&self, why: &'static str) {
+        if let Some(h) = self.thread.lock().unwrap().as_ref() {
+            h.hand(why);
+        }
     }
 
     /// The newest ask replaces the waiting one. Its number comes back: the frame's id in the trace
@@ -89,7 +99,12 @@ impl Composer {
     pub(crate) fn ask(&self, t: Tick, present: Option<PresentOptions>, versions: (u64, u64), flags: u32) -> u64 {
         use kt_time::trace::{self, Ev};
         let seq = trace::next_id();
-        let old = self.ask.lock().unwrap().replace(Ask { t, present, seq, versions });
+        let old = {
+            let mut g = self.ask.lock().unwrap();
+            let old = g.replace(Ask { t, present, seq, versions });
+            self.hand("an ask");
+            old
+        };
         self.ask_cv.notify_one();
         let replaced = old.map_or(0, |o| o.seq);
         trace::ev(Ev::FrameAsk).id(seq).a(t.0 as u64).b(replaced).aux(flags).emit();
@@ -129,6 +144,7 @@ impl Composer {
     pub(crate) fn nudge(&self) {
         if !self.nudged.swap(true, Ordering::AcqRel) {
             let _g = self.ask.lock().unwrap();
+            self.hand("a nudge");
             self.ask_cv.notify_one();
         }
     }
@@ -144,7 +160,7 @@ impl Composer {
 
     /// The next ask, waited for: `Some(None)` — a nudge with no ask, `None` — stopped. `between` runs
     /// after each look at the state, before the wait (a test's seam; the product passes nothing).
-    fn next_ask(&self, between: &dyn Fn()) -> Option<Option<Ask>> {
+    fn next_ask(&self, me: Option<&kt_time::rest::Actor>, between: &dyn Fn()) -> Option<Option<Ask>> {
         let mut g = self.ask.lock().unwrap();
         loop {
             if self.stop.load(Ordering::Acquire) {
@@ -157,7 +173,11 @@ impl Composer {
                 return Some(None);
             }
             between();
-            g = self.ask_cv.wait(g).unwrap();
+            // the park said under the lock an ask takes
+            g = match me {
+                Some(me) => me.park_wait(&self.ask_cv, g),
+                None => self.ask_cv.wait(g).unwrap(),
+            };
         }
     }
 }
@@ -186,23 +206,28 @@ impl Route {
 }
 
 pub(crate) fn spawn(composer: Arc<Composer>, parts: PreviewParts) -> std::thread::JoinHandle<()> {
+    // rest-is-said D1: registered before it runs, its address told to the asks
+    let me = kt_time::rest::Actor::new("preview-compose");
+    *composer.thread.lock().unwrap() = Some(me.hand());
     std::thread::Builder::new()
         .name("preview-compose".into())
-        .spawn(move || run(composer, parts))
+        .spawn(move || run(composer, parts, me))
         .expect("spawn the preview's thread")
 }
 
 /// Kept moments checked per pass between frames: a plan with a stream stage runs its kernel.
 const RECHECK_PER_PASS: usize = 8;
 
-fn run(c: Arc<Composer>, parts: PreviewParts) {
+fn run(c: Arc<Composer>, parts: PreviewParts, me: kt_time::rest::Actor) {
     // the frame the person looks at: its stage runs and slow-route frames come first on every ring
     // (gpu-arbiter D5); the kept-moment recheck between frames runs as near
     let _class = kt_time::sched::with_class(kt_time::sched::Class::Now);
     let mut route = Route::default();
     let mut checked_gen = u64::MAX;
+    // rest-is-said D1: parked as the last act before each wait, after the frame before was handed out
     loop {
-        let Some(ask) = c.next_ask(&|| {}) else { return };
+        let Some(ask) = c.next_ask(Some(&me), &|| {}) else { return };
+        me.working("an ask");
         let Some(ask) = ask else {
             recheck(&c, &parts, &mut checked_gen);
             continue;
@@ -343,7 +368,7 @@ mod tests {
             let c = c.clone();
             std::thread::spawn(move || {
                 let first = std::sync::atomic::AtomicBool::new(true);
-                let got = c.next_ask(&|| {
+                let got = c.next_ask(None, &|| {
                     if first.swap(false, Ordering::AcqRel) {
                         looked_tx.send(()).unwrap();
                         // the stop comes now, while the flag was already read as unset

@@ -14,4 +14,5 @@ had the rule, the near part did not (rest-is-said D6).
 #### Scenario: The preview's own wait is not lost
 - **WHEN** the paused preview and the prefetch both wait for the next frame, and one frame arrives
 - **THEN** both are called, each once
+- **PATH** a project with a Datamosh over a file slow to give its pictures → the playhead stands on the mosh, paused → the preview says Loading and nothing runs → the file gives a frame → the preview and the look-ahead both move
 - **TEST** t1836 (`src/libs/kt-cache/src/lib.rs`), t4124 (`src/apps/kt-app/src/idle_tests.rs`)
