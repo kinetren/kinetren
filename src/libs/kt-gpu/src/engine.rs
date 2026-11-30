@@ -94,7 +94,8 @@ struct RingSlot {
 /// A submitted frame: on the device (with its submission) or ready without one (an empty plan).
 struct InFlight {
     ticket: u64,
-    /// Its staging slot in the ring (none for an empty plan).
+    /// Its staging slot in the ring (none for an empty plan); a frame drawn into a surface: its slot of
+    /// `checks`, the reduction read back for the picture checks (none — unmeasured).
     slot: usize,
     complete: bool,
     gpu: Option<wgpu::SubmissionIndex>,
@@ -107,12 +108,29 @@ struct InFlight {
     drawn: Option<(Arc<std::sync::atomic::AtomicBool>, Arc<crate::surface::Surface>)>,
 }
 
+/// The picture checks' reduction of a `w`×`h` composite, step by step (picture-check D6): halvings while both sides
+/// stay at least twice the reduction's, then the reduction itself. Every pass takes one uniform slot.
+fn check_steps(w: u32, h: u32) -> Vec<(u32, u32)> {
+    let (rw, rh) = kt_engine::picture::reduced_size(w, h);
+    let (mut w, mut h) = (w, h);
+    let mut out = Vec::new();
+    while w / 2 >= rw && h / 2 >= rh && w / 2 > 0 && h / 2 > 0 {
+        (w, h) = (w / 2, h / 2);
+        out.push((w, h));
+    }
+    if out.last() != Some(&(rw, rh)) {
+        out.push((rw, rh));
+    }
+    out
+}
+
 /// Where a submitted frame goes.
 #[derive(Clone, Copy)]
 enum Out<'a> {
     Rgba,
     Planes(&'a kt_engine::yuv::YuvLayout),
-    Surface(&'a kt_engine::yuv::YuvLayout, &'a Arc<crate::surface::Surface>),
+    /// With `true` the composite is also reduced for the picture checks and that is read back (picture-check D6).
+    Surface(&'a kt_engine::yuv::YuvLayout, &'a Arc<crate::surface::Surface>, bool),
 }
 
 /// An imported surface of ours that `layout` can be drawn into.
@@ -1033,6 +1051,8 @@ struct Inner {
     /// while the caller builds and submits the next; `RING_MAX` places, made as first used, a frame
     /// takes the first free one below `ring_depth` of its size (export-readback D1).
     ring: Vec<Option<RingSlot>>,
+    /// The picture checks' reductions of frames drawn into surfaces, one per surface in flight (picture-check D6).
+    checks: Vec<Option<RingSlot>>,
     /// The ring's staging bytes, to the memory ledger as readback memory (made at the first slot).
     ring_account: Option<kt_time::mem::Account>,
     /// Submitted, not yet collected, in submission order.
@@ -1681,6 +1701,7 @@ impl GpuFxEngine {
                 glow: None,
                 staging: None,
                 ring: (0..RING_MAX).map(|_| None).collect(),
+                checks: (0..SURFACE_RING).map(|_| None).collect(),
                 ring_account: None,
                 in_flight: Default::default(),
                 next_ticket: 0,
@@ -2178,20 +2199,12 @@ impl VideoGpuExec for GpuFxEngine {
     }
 
     fn submit_surface(&self, plan: &FramePlan<'_>, layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported) -> Result<u64, GpuExecError> {
-        let s = surface_of(layout, surface)?;
-        self.yield_to_display();
-        let _hold = crate::holds::within(self.role(), "submit");
-        let _gate = self.compiled.gl_gate();
-        let mut g = self.locked();
-        let before = g.in_flight.len();
-        let r = g.guarded(|g| g.submit_as(plan, Out::Surface(layout, &s)));
-        // refused after it was put in the ring: nobody will collect it
-        if r.is_err() {
-            g.in_flight.truncate(before);
-        }
-        r
+        self.surface_frame(plan, layout, surface, false)
     }
 
+    fn submit_surface_measured(&self, plan: &FramePlan<'_>, layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported) -> Result<u64, GpuExecError> {
+        self.surface_frame(plan, layout, surface, true)
+    }
     fn takes_surfaces(&self) -> Result<(), String> {
         if crate::surface::copies() {
             return Ok(());
@@ -2275,6 +2288,22 @@ impl VideoGpuExec for GpuFxEngine {
 }
 
 impl GpuFxEngine {
+    /// A frame drawn into an encoder's surface, reduced for the picture checks with `measure`.
+    fn surface_frame(&self, plan: &FramePlan<'_>, layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported, measure: bool) -> Result<u64, GpuExecError> {
+        let s = surface_of(layout, surface)?;
+        self.yield_to_display();
+        let _hold = crate::holds::within(self.role(), "submit");
+        let _gate = self.compiled.gl_gate();
+        let mut g = self.locked();
+        let before = g.in_flight.len();
+        let r = g.guarded(|g| g.submit_as(plan, Out::Surface(layout, &s, measure)));
+        // refused after it was put in the ring: nobody will collect it
+        if r.is_err() {
+            g.in_flight.truncate(before);
+        }
+        r
+    }
+
     /// Run `f` on this engine's device, past its gate (tests, the proof of a surface).
     pub(crate) fn with_device<R>(&self, f: impl FnOnce(&wgpu::Device, &wgpu::Queue) -> R) -> R {
         let _gate = self.compiled.gl_gate();
@@ -2345,7 +2374,7 @@ impl Inner {
         }
         let depth = match to {
             Out::Planes(l) => ring_depth_bytes(l.frame_bytes(ow, oh) as u64),
-            Out::Surface(_, s) if (s.w, s.h) != (ow, oh) => {
+            Out::Surface(_, s, _) if (s.w, s.h) != (ow, oh) => {
                 return Err(GpuExecError::Validation(format!("a surface of {}×{} for a frame of {ow}×{oh}", s.w, s.h)));
             }
             Out::Surface(..) => SURFACE_RING,
@@ -2387,8 +2416,11 @@ impl Inner {
             });
             return Ok(ticket);
         }
-        // the conversion pass takes one uniform slot
-        let total: u32 = jobs.iter().map(|j| j.slot_units()).sum::<u32>() + !matches!(to, Out::Rgba) as u32;
+        // the conversion pass takes one uniform slot, the picture checks' reduction another
+        let total: u32 = jobs.iter().map(|j| j.slot_units()).sum::<u32>() + !matches!(to, Out::Rgba) as u32 + match to {
+                Out::Surface(_, _, true) => check_steps(ow, oh).len() as u32,
+                _ => 0,
+            };
         if total > self.arena_slots {
             let slots = total.next_power_of_two();
             crate::created();
@@ -2408,8 +2440,9 @@ impl Inner {
         self.piece = Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(Role::Export)));
         let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
         let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
-        if let Out::Surface(l, s) = to {
-            return self.submit_surface_frame(enc, result, l, s, ticket, complete, meta, (mark, upload_before));
+        if let Out::Surface(l, s, measure) = to {
+            let check = if measure { self.reduce_for_checks(&mut enc, &result, ow, oh) } else { usize::MAX };
+            return self.submit_surface_frame(enc, result, l, s, ticket, complete, check, meta, (mark, upload_before));
         }
         // the encoder's planes made here, after the composite (export-host-copy D3): a word texture
         // of the packed bytes, copied into the slot instead of the composite
@@ -2504,6 +2537,7 @@ impl Inner {
         s: &Arc<crate::surface::Surface>,
         ticket: u64,
         complete: bool,
+        check: usize,
         meta: crate::pass_time::FrameMeta,
         (mark, upload_before): (Instant, (u64, u64)),
     ) -> Result<u64, GpuExecError> {
@@ -2533,8 +2567,13 @@ impl Inner {
         let tell = done.clone();
         self.queue.on_submitted_work_done(move || tell.store(true, std::sync::atomic::Ordering::Release));
         self.pool.release(result);
+        if let Some(c) = self.checks.get(check).and_then(|c| c.as_ref()) {
+            *c.mapped.lock().unwrap() = None;
+            let mapped = c.mapped.clone();
+            c.buf.slice(..).map_async(wgpu::MapMode::Read, move |r| *mapped.lock().unwrap() = Some(r.is_ok()));
+        }
         let (out_w, out_h) = (s.w, s.h);
-        self.in_flight.push_back(InFlight { ticket, slot: usize::MAX, complete, gpu: Some(sub), out_w, out_h, planes: None, drawn: Some((done, s.clone())) });
+        self.in_flight.push_back(InFlight { ticket, slot: check, complete, gpu: Some(sub), out_w, out_h, planes: None, drawn: Some((done, s.clone())) });
         Ok(ticket)
     }
 
@@ -2561,11 +2600,69 @@ impl Inner {
         self.piece = Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(Role::Export)));
         let enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu proof") });
         let spent = (self.upload.spent_ns, self.upload.spent_bytes);
-        self.submit_surface_frame(enc, src, l, s, ticket, true, meta, (Instant::now(), spent))?;
+        self.submit_surface_frame(enc, src, l, s, ticket, true, usize::MAX, meta, (Instant::now(), spent))?;
         // not one of the ring's: waited for here, whatever is in flight before it
         let sub = self.in_flight.pop_back().and_then(|f| f.gpu);
         self.device.poll(wgpu::PollType::Wait { submission_index: sub, timeout: None }).map_err(|_| GpuExecError::DeviceLost)?;
         s.copy_out(&self.device, &self.queue).map_err(|e| GpuExecError::Validation(format!("the surface's copy: {e}")))
+    }
+
+    /// The composite reduced to `picture::reduced_size` by the resample pass and copied into a free slot of
+    /// `checks` (picture-check D6): the picture checks of a frame drawn into a surface read 36 KB, never the
+    /// frame. Its slot; the slots are made at first use and kept, one per surface in flight.
+    fn reduce_for_checks(&mut self, enc: &mut wgpu::CommandEncoder, result: &Tex, ow: u32, oh: u32) -> usize {
+        let (rw, rh) = kt_engine::picture::reduced_size(ow, oh);
+        let i = (0..self.checks.len())
+            .find(|i| !self.in_flight.iter().any(|f| f.drawn.is_some() && f.slot == *i))
+            .expect("fewer surfaces in flight than the ring leave a slot free");
+        let bpr = (rw * 4).next_multiple_of(256);
+        if !matches!(&self.checks[i], Some(c) if c.w == rw && c.h == rh) {
+            crate::created();
+            self.checks[i] = Some(RingSlot {
+                buf: self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("kt-gpu picture checks"),
+                    size: bpr as u64 * rh as u64,
+                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                    mapped_at_creation: false,
+                }),
+                bpr,
+                w: rw,
+                h: rh,
+                mapped: Default::default(),
+            });
+        }
+        // an AREA mean: exact halvings (a bilinear tap at a ratio of 2 is the mean of a 2×2 cell), then one step
+        // under a ratio of 2 whose taps touch every pixel left. A single resample at 15:1 read one pixel of 225, and
+        // a cursor or a typed word between the sample points made changing frames hash equal (spec-features' review)
+        let dummy = self.dummy.view.clone();
+        let (mut w, mut h) = (ow, oh);
+        let mut held: Option<Tex> = None;
+        for (tw, th) in check_steps(ow, oh) {
+            let t = self.pool.acquire(&self.device, tw, th);
+            let u = UniformData {
+                u: [tw, th, w, h, 0, 0, 0, 0],
+                f: [0.0, 0.0, w as f32, h as f32, 0.0, 0.0, 0.0, 0.0],
+                ..Default::default()
+            };
+            let src = held.as_ref().map_or_else(|| result.view.clone(), |s| s.view.clone());
+            self.pass(enc, Pipe::Resample, &t.view, &src, &dummy, &dummy, u);
+            if let Some(s) = held.replace(t) {
+                self.pool.release(s);
+            }
+            (w, h) = (tw, th);
+        }
+        let t = held.expect("at least one step");
+        let c = self.checks[i].as_ref().unwrap();
+        enc.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo { texture: &t.texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &c.buf,
+                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(rh) },
+            },
+            wgpu::Extent3d { width: rw, height: rh, depth_or_array_layers: 1 },
+        );
+        self.pool.release(t);
+        i
     }
 
     /// The composite `src` as luma and chroma of `s`. No cut point inside: the two draws and what stands
@@ -2637,10 +2734,23 @@ impl Inner {
         };
         waited.map_err(|_| GpuExecError::DeviceLost)?;
         self.last_stages.wait_ns = mark.elapsed().as_nanos() as u64;
-        // drawn into an encoder's surface: there is nothing to copy
+        // drawn into an encoder's surface: only the picture checks' reduction comes back, when asked
         if let Some((_, s)) = &f.drawn {
             s.copy_out(&self.device, &self.queue).map_err(|e| GpuExecError::Validation(format!("the surface's copy: {e}")))?;
             out.clear();
+            if let Some(c) = self.checks.get(f.slot).and_then(|c| c.as_ref()) {
+                if *c.mapped.lock().unwrap() != Some(true) {
+                    return Err(GpuExecError::DeviceLost);
+                }
+                {
+                    let data = c.buf.slice(..).get_mapped_range().map_err(|_| GpuExecError::DeviceLost)?;
+                    for row in 0..c.h as usize {
+                        let at = row * c.bpr as usize;
+                        out.extend_from_slice(&data[at..at + c.w as usize * 4]);
+                    }
+                }
+                c.buf.unmap();
+            }
             self.harvest();
             return Ok(f.complete);
         }

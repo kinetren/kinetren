@@ -456,6 +456,8 @@ pub(crate) struct Hooks<'a> {
     pub incomplete: &'a (dyn Fn(Tick, &[MediaId]) + Sync),
     /// The encoder's surfaces the one device draws into; `None` — every frame by upload.
     pub surfaces: Option<&'a crate::surface::Run>,
+    /// Which picture checks run (picture-check D6): none — no frame is reduced.
+    pub picture: crate::picture::PictureChecks,
 }
 
 /// How many frame workers convert on a single device.
@@ -681,8 +683,9 @@ enum Job<'a> {
     Planned { t: Tick, plan: crate::video_plan::FramePlan<'a> },
     /// The device's readback: RGBA, or the encoder's packed planes (export-host-copy D3).
     Convert { t: Tick, rgba: Vec<u8>, planes: bool, complete: bool },
-    /// A frame drawn into the encoder's surface: handed on in its place (export-into-surface D4).
-    Surface { t: Tick, held: crate::surface::Held, complete: bool },
+    /// A frame drawn into the encoder's surface: handed on in its place (export-into-surface D4), with what
+    /// the picture checks measured of it on the device (picture-check D6).
+    Surface { t: Tick, held: crate::surface::Held, complete: bool, pic: Option<crate::picture::FrameStats> },
 }
 
 enum Ready<F> {
@@ -702,6 +705,8 @@ struct Done<F> {
     frame: Ready<F>,
     /// The frame came out without a layer: its time and the media that lacked.
     lost: Option<(Tick, Vec<MediaId>)>,
+    /// The frame reduced for the picture check (picture-check D2); `None` — not on the host, or no check runs.
+    pic: Option<crate::picture::FrameStats>,
 }
 
 /// A chunk of frames decoded into the cache: frame indices `[first, end)`.
@@ -915,6 +920,7 @@ pub(crate) fn run<S: ExportSink>(
         });
 
         // --- frame workers: compose (a device per worker) and convert ---
+        let picture = hooks.picture;
         let mut worker_handles = Vec::new();
         for (n, (jr, dt, br, mut conv)) in worker_parts.into_iter().enumerate() {
             let pool_tx = rgba_pool_tx.clone();
@@ -964,9 +970,9 @@ pub(crate) fn run<S: ExportSink>(
                             (t, buf, layout.is_some(), complete)
                         }
                         Job::Convert { t, rgba, planes, complete } => (t, rgba, planes, complete),
-                        Job::Surface { t, held, complete } => {
+                        Job::Surface { t, held, complete, pic } => {
                             let lost = (!complete).then(|| (t, video_ref.absent_layers(cache_ref, t, quality)));
-                            if dt.send(Done { frame: Ready::Surface(held), lost }).is_err() {
+                            if dt.send(Done { frame: Ready::Surface(held), lost, pic }).is_err() {
                                 break;
                             }
                             continue;
@@ -974,6 +980,14 @@ pub(crate) fn run<S: ExportSink>(
                     };
                     // asked here: the chunk still holds what it has, so what is absent never came
                     let lost = (!complete).then(|| (t, video_ref.absent_layers(cache_ref, t, quality)));
+                    // the picture check reads the frame here, where it is on the host (picture-check D2)
+                    let pic = (picture.any() && !rgba.is_empty()).then(|| {
+                        let moving = crate::picture::moving_hash(&video_ref.moving_at(t));
+                        match (planes, layout) {
+                            (true, Some(l)) => crate::picture::FrameStats::of_planes(&rgba, &l, quality.width, quality.height, moving),
+                            _ => crate::picture::FrameStats::of_rgba(&rgba, quality.width, quality.height, moving),
+                        }
+                    });
                     let Ok(mut frame) = br.recv() else { break };
                     let mark = Instant::now();
                     if planes && !rgba.is_empty() {
@@ -983,7 +997,7 @@ pub(crate) fn run<S: ExportSink>(
                     }
                     ExportProfile::add(prof.map(|p| &p.convert_ns), mark);
                     let _ = pool_tx.send(rgba);
-                    if dt.send(Done { frame: Ready::Frame(frame), lost }).is_err() {
+                    if dt.send(Done { frame: Ready::Frame(frame), lost, pic }).is_err() {
                         break;
                     }
                 }
@@ -1036,6 +1050,12 @@ pub(crate) fn run<S: ExportSink>(
                     p.latency_max_ns.fetch_max(back, Ordering::Relaxed);
                     p.latency_frames.fetch_add(1, Ordering::Relaxed);
                 }
+                // a frame drawn into a surface came back as the device's reduction for the picture checks
+                // (picture-check D6): `(bytes, w, h, reduced)`; composed again, as the whole frame
+                let mut measured = (drawn.is_some() && !buf.is_empty()).then(|| {
+                    let (w, h) = crate::picture::reduced_size(quality.width, quality.height);
+                    (w, h, true)
+                });
                 // composed again before it is written (gpu-leftovers D5)
                 for _ in 0..crate::export::RETRIES {
                     if complete {
@@ -1043,14 +1063,26 @@ pub(crate) fn run<S: ExportSink>(
                     }
                     let plan = video_ref.frame_plan(cache_ref, frame_tick(i), quality);
                     complete = match (&drawn, &layout) {
-                        (Some((_, target)), Some(l)) => crate::surface::draw_again(&**gpu, &plan, l, target),
+                        (Some((_, target)), Some(l)) => {
+                            let c = crate::surface::draw_again(&**gpu, &plan, l, target, &mut buf);
+                            measured = (picture.any() && c.is_ok()).then_some((plan.out_w, plan.out_h, false));
+                            c
+                        }
                         _ => once(gpu, &plan, &mut buf, ring_planes.get()),
                     }
                     .map_err(|e| std::io::Error::other(format!("gpu render: {e:?}")))?;
                 }
                 ExportProfile::add(prof.map(|p| &p.readback_ns), mark);
                 if let Some((held, _)) = drawn {
-                    return Ok(send(i, Job::Surface { t: frame_tick(i), held, complete }));
+                    let t = frame_tick(i);
+                    let pic = measured.map(|(w, h, reduced)| {
+                        let moving = crate::picture::moving_hash(&video_ref.moving_at(t));
+                        match reduced {
+                            true => crate::picture::FrameStats::of_reduced(&buf, w, h, moving),
+                            false => crate::picture::FrameStats::of_rgba(&buf, w, h, moving),
+                        }
+                    });
+                    return Ok(send(i, Job::Surface { t, held, complete, pic }));
                 }
                 Ok(send(i, Job::Convert { t: frame_tick(i), rgba: buf, planes: ring_planes.get(), complete }))
             };
@@ -1138,7 +1170,11 @@ pub(crate) fn run<S: ExportSink>(
                                     return Ok(());
                                 }
                             }
-                            let submitted = drawn.map(|d| (gpu.submit_surface(&plan, l, &d.1), d));
+                            // the picture checks measure on the card: the surface stays (picture-check D6)
+                            let submitted = drawn.map(|d| match picture.any() {
+                                true => (gpu.submit_surface_measured(&plan, l, &d.1), d),
+                                false => (gpu.submit_surface(&plan, l, &d.1), d),
+                            });
                             match submitted {
                                 Some((Ok(ticket), drawn)) => {
                                     run.drew();
@@ -1269,6 +1305,7 @@ pub(crate) fn run<S: ExportSink>(
             &gate,
             &halted,
             hooks,
+            project.settings.fps,
         );
         if written.is_err() {
             halt.store(true, Ordering::Release);
@@ -1307,6 +1344,7 @@ pub(crate) fn run<S: ExportSink>(
         video_frames: wrote.frames,
         announced_video: total,
         missing_video_layers: wrote.incomplete,
+        picture: wrote.picture,
         ..Default::default()
     };
     Ok((vstats, astats))
@@ -1317,6 +1355,7 @@ struct Wrote {
     frames: u64,
     samples: u64,
     incomplete: u64,
+    picture: crate::picture::PictureReport,
 }
 
 /// The writer: video frame `i` from the worker the compose thread named for it (in frame order), then
@@ -1334,10 +1373,14 @@ fn write_all<S: ExportSink>(
     gate: &Gate,
     halted: &dyn Fn() -> bool,
     hooks: &Hooks<'_>,
+    fps: u32,
 ) -> std::io::Result<Wrote> {
     let prof = hooks.profile;
     let mut frames = 0u64;
     let mut incomplete = 0u64;
+    // the picture's spans in frame order; a frame that never came to the host leaves the report unmeasured
+    let mut picture = hooks.picture.any().then(|| crate::picture::Reducer::new(hooks.picture, fps));
+    let mut measured = true;
     let mut audio_written = 0u64;
     let mut audio_open = true;
     let write_audio = |sink: &mut S, chunk: &[f32]| -> std::io::Result<()> {
@@ -1355,6 +1398,11 @@ fn write_all<S: ExportSink>(
             return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "a frame worker stopped"));
         };
         ExportProfile::add(prof.map(|p| &p.wait_frame_ns), waited);
+        match (&mut picture, &done.pic) {
+            (Some(r), Some(f)) => r.feed(f),
+            (Some(_), None) => measured = false,
+            _ => {}
+        }
         if let Some((t, media)) = &done.lost {
             incomplete += media.len().max(1) as u64;
             (hooks.incomplete)(*t, media);
@@ -1404,7 +1452,11 @@ fn write_all<S: ExportSink>(
         (hooks.audio_done)(audio_written);
     }
     (hooks.bytes)(sink.bytes());
-    Ok(Wrote { frames, samples: audio_written, incomplete })
+    let picture = match picture {
+        Some(r) if measured => crate::picture::PictureReport { measured: true, spans: r.finish() },
+        _ => crate::picture::PictureReport::default(),
+    };
+    Ok(Wrote { frames, samples: audio_written, incomplete, picture })
 }
 
 /// Decode one chunk's frames into the cache, a thread per source (the serial export's

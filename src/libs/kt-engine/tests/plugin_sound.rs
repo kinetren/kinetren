@@ -1,60 +1,25 @@
-//! t973c (plugin-api-stage1, stage 3; capability `plugins`): a moved audio kind keeps its SOUND.
+//! t973c (plugin-api-stage1, stage 3; capability `plugins`; determinism-relaxed D5): every audio kind keeps its SOUND.
 //!
-//! t973 holds the bytes of the file, this holds the bytes of the output: every audio kind of
-//! `FxInstance::all()` renders four cases — the default, every numeric row at 70 % of its range, a
-//! curve on its first Smooth row, and the default reversed (pitch also on the vocoder engine) —
-//! and each output's hash is the one the enum variant gave BEFORE the kind moved into a family
-//! crate. The table was printed on the pre-move tree (`KT_PRINT_GOLDEN=1`) and is never edited to
-//! follow a move; a red row is a node that was not moved verbatim. Completeness lock: an audio
-//! kind without a row fails.
+//! Every audio kind of `FxInstance::all()` renders four cases — the default, every numeric row at 70 % of its range, a
+//! curve on its first Smooth row, and the default reversed (pitch also on the vocoder engine) — and each output is held to
+//! the kind's stored reference (`references/t973c_<tag>.bin`) through the kind's `AudioTol` class (`audio_class`). The
+//! references were stored from the hashes' last tree; a kind moves or speeds up within its class and nothing is re-stored.
+//! Completeness lock: an audio kind without a reference or a class fails (t4180).
 
+use kt_engine::testkit::{AudioTol, assert_audio_close, audio_class};
 use kt_engine::{AudioRenderer, DirectFetcher, FxStateStore};
 use kt_media::synthetic::{AudioPattern, SyntheticSource};
 use kt_model::*;
 use kt_time::{AUDIO_CHANNELS, Tick};
 
 const CH: usize = AUDIO_CHANNELS;
-const DUR: i64 = 48_000;
+/// Half a second: the four cases of 21 kinds stay a few MB of references.
+const DUR: i64 = 24_000;
+const CASES: [&str; 4] = ["default", "at 70 %", "a curve", "reversed"];
 
-/// (tag, [default, at 70 %, a curve, reversed]) — printed on c53131f, before any audio kind moved.
-///
-/// RE-BASED once, by ci-green-again (invariant 11), not to follow a move: eight values were glibc's
-/// roundings, which windows-latest did not reproduce. The kernels now call `kt_plugin_api::math`
-/// (correctly rounded in `f32`) and the warp its own sinc table, the same bytes on every platform.
-/// The new values of `slowed_reverb` (all four), `phaser` (default, 70 %, reversed) and
-/// `pitch_shift` (70 %, then re-printed by pitch-event-edges) are what windows-latest printed for
-/// them on 94e36e9e: there glibc was the one off by an ulp (`sinf`/`cosf` of the sinc table,
-/// `tanf`, `atan2f`). No other row moved.
-#[rustfmt::skip]
-const GOLDEN: &[(&str, [u64; 4])] = &[
-    ("gain", [0x07c61de143e7dafd, 0x1264fdb960d2e3fe, 0xff13344c21147aa5, 0xd39bab6d08fb5c31]),
-    ("slowed_reverb", [0x48d5ccc6cd957bdf, 0x7e4e47d28d9c1909, 0x91bd9f46224b0752, 0x485b11c00121f044]),
-    ("filter", [0x10013f41744514a7, 0x62a077ae23644263, 0x1a8c50413048113a, 0xbd1c2e0c27356e9d]),
-    ("eq", [0x07c61de143e7dafd, 0xdf0e8076d5a90a4a, 0x7c12aa6b75e05986, 0xd39bab6d08fb5c31]),
-    ("distortion", [0xe5f2b4acb5363898, 0x5b1b12f49fd5e866, 0x68ff3b1bdb112389, 0x2dbb7834e4344924]),
-    ("bitcrusher", [0x1db1a0b8cad56842, 0xe912c8b9b65aa194, 0xfd2273d67de43e83, 0xa8dee5ee872175b6]),
-    ("stereo_width", [0x07c61de143e7dafd, 0x1d9e5964097d56e2, 0xc9935cc11031cd14, 0xd39bab6d08fb5c31]),
-    ("tremolo", [0x0eb2076f3003c9ad, 0x06d5a9d7fcec0a44, 0xd28236247e214cd8, 0x0814e6c5f94f5725]),
-    ("auto_pan", [0xd2be090ab1d7385c, 0xc42924599f4e0fe6, 0x048b8ea2f06946ef, 0x02b99a06b58f82a7]),
-    ("vibrato", [0xfe49463e1cef60a5, 0xae6466151b90747d, 0x9e815f292005b929, 0x38819855630d7f58]),
-    ("chorus", [0x64539531afb6609c, 0xdefb33bf1e35f068, 0x4cbc8f5c7150a5b1, 0x522a2b51030f78ba]),
-    ("flanger", [0x7378db87ef053eeb, 0xf1125c7f69a7ce19, 0x063bc67dafacf0f2, 0x4f4d7a3bb6333155]),
-    ("phaser", [0xdd6d53c3eeb1176f, 0xa966fedc62c4528a, 0x61a128fa538dd933, 0xc33084bd58ab2a5c]),
-    ("delay", [0x3895709a9e1897a4, 0xa7d57e6d9253c226, 0x4b86d41b06b1ca90, 0xc459679f173981d3]),
-    ("compressor", [0x07c61de143e7dafd, 0x300707b5ccfcaab7, 0xd1843793a101213b, 0xd39bab6d08fb5c31]),
-    ("gate", [0x0937c0c533d469b7, 0xf64207d5b805d2b5, 0x6b363e06b1b945b0, 0x601abdfd08827c46]),
-    ("limiter", [0xf6fa8c3ddee2e7cf, 0x195c41372d28dc06, 0xcd8f29215801aabc, 0x8bed456f023f3987]),
-    // "at 70 %" re-printed by pitch-event-edges (kkt-26.11.01 item 15, the owner's request): the
-    // event ends where the material goes on, and its last grains now read that material instead
-    // of silence — the sound change asked for; the other three cases did not move. Then
-    // ci-green-again's frozen math on top (glibc's `atan2f` in the vocoder was an ulp off; before
-    // the edge change this case gave windows-latest's 0xcf5eeac6705fa16b): 0x3c85… → 0xd77b…
-    ("pitch_shift", [0x07c61de143e7dafd, 0xd77b5f105aefa860, 0x2058048daf9756f7, 0xd39bab6d08fb5c31]),
-    // sim-audio-pairs: NEW kinds (no variant before them), printed once when they arrived
-    ("vhs_tape_sound", [0xe30113ba5fa88c1d, 0xf43ea95d1a43ff20, 0x9453454703773cfc, 0x7e3002dcf7eb2059]),
-    ("datamosh_sound", [0x12610e550cbf3e8b, 0x3c7a95efaa5bc0ef, 0x7c510fdeb0c3ac52, 0xe5dc823f49eefa43]),
-    ("camera_isp_sound", [0x1257022e3ea6401f, 0xf734c4d6e88a3fa2, 0x9c086f1ee1a2185b, 0x3fb9aaf6390d05eb]),
-];
+fn refs() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references")
+}
 
 fn project(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>, reversed: bool, engine: PitchEngine) -> Project {
     let mut p = Project::new(ProjectSettings {
@@ -97,7 +62,7 @@ fn project(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>, reversed: bool, engi
     p
 }
 
-fn hash(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>, reversed: bool, engine: PitchEngine) -> u64 {
+fn render(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>, reversed: bool, engine: PitchEngine) -> Vec<f32> {
     let p = project(fx, auto, reversed, engine);
     let r = AudioRenderer::new(&p);
     let mut f = DirectFetcher::new(None);
@@ -107,11 +72,10 @@ fn hash(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>, reversed: bool, engine:
     let mut out = vec![0f32; DUR as usize * CH];
     let stats = r.render_frames_with(&mut f, &mut store, 0, &mut out);
     assert_eq!(stats.underruns, 0, "underrun on a fully available source");
-    let bytes: Vec<u8> = out.iter().flat_map(|v| v.to_le_bytes()).collect();
-    xxhash_rust::xxh3::xxh3_64(&bytes)
+    out
 }
 
-fn cases(f: &FxInstance) -> [u64; 4] {
+fn cases(f: &FxInstance) -> [Vec<f32>; 4] {
     let engine = if f.tag() == "pitch_shift" { PitchEngine::Vocoder } else { PitchEngine::Wsola };
     let mut at70 = f.clone();
     // the number rows only: an enum variant's passport had no others (a plugin's choice and flag
@@ -136,10 +100,10 @@ fn cases(f: &FxInstance) -> [u64; 4] {
         }]]
     });
     [
-        hash(vec![f.clone()], vec![], false, PitchEngine::Wsola),
-        hash(vec![at70], vec![], false, engine),
-        hash(vec![f.clone()], curve.unwrap_or_default(), false, PitchEngine::Wsola),
-        hash(vec![f.clone()], vec![], true, PitchEngine::Wsola),
+        render(vec![f.clone()], vec![], false, PitchEngine::Wsola),
+        render(vec![at70], vec![], false, engine),
+        render(vec![f.clone()], curve.unwrap_or_default(), false, PitchEngine::Wsola),
+        render(vec![f.clone()], vec![], true, PitchEngine::Wsola),
     ]
 }
 
@@ -147,27 +111,42 @@ fn cases(f: &FxInstance) -> [u64; 4] {
 fn t973c_a_moved_audio_kind_keeps_its_sound() {
     install();
     let audio: Vec<&FxInstance> = FxInstance::all().iter().filter(|f| f.is_audio()).collect();
-    if std::env::var("KT_PRINT_GOLDEN").is_ok() {
-        for f in &audio {
-            let h = cases(f);
-            println!("    (\"{}\", [0x{:016x}, 0x{:016x}, 0x{:016x}, 0x{:016x}]),", f.tag(), h[0], h[1], h[2], h[3]);
-        }
-        return;
-    }
     let mut problems = Vec::new();
     for f in &audio {
-        let Some((_, want)) = GOLDEN.iter().find(|(t, _)| *t == f.tag()) else {
-            problems.push(format!("{}: no golden row (completeness lock)", f.tag()));
+        let Some(tol) = audio_class(f.tag()) else {
+            problems.push(format!("{}: no AudioTol class (t4180)", f.tag()));
             continue;
         };
         let got = cases(f);
-        for (i, name) in ["default", "at 70 %", "a curve", "reversed"].iter().enumerate() {
-            if got[i] != want[i] {
-                problems.push(format!("{} ({name}): 0x{:016x}, the variant gave 0x{:016x}", f.tag(), got[i], want[i]));
+        let name = format!("t973c_{}", f.tag());
+        let stored = kt_time::testing::bytes_f32(&kt_time::testing::reference(&refs(), &name, || {
+            got.iter().flat_map(|c| kt_time::testing::f32_bytes(c)).collect()
+        }));
+        let n = DUR as usize * CH;
+        if stored.len() != 4 * n {
+            problems.push(format!("{}: the reference holds {} samples, the cases {}", f.tag(), stored.len(), 4 * n));
+            continue;
+        }
+        for (i, case) in CASES.iter().enumerate() {
+            let label = format!("{} ({case})", f.tag());
+            let r = std::panic::catch_unwind(|| assert_audio_close(&got[i], &stored[i * n..(i + 1) * n], tol, &label));
+            if let Err(e) = r {
+                problems.push(e.downcast_ref::<String>().cloned().unwrap_or(label));
             }
         }
     }
-    assert!(problems.is_empty(), "a moved audio kind changed its sound: {problems:#?}");
+    assert!(problems.is_empty(), "an audio kind left its reference's class: {problems:#?}");
+}
+
+/// Test t4180 (determinism-relaxed D2): every audio kind has its `AudioTol` row, the audio twin of t329's completeness; a
+/// new kind without one fails until its processing names its class.
+#[test]
+fn t4180_every_audio_kind_has_its_class() {
+    install();
+    let missing: Vec<&str> =
+        FxInstance::all().iter().filter(|f| f.is_audio() && audio_class(f.tag()).is_none()).map(|f| f.tag()).collect();
+    assert!(missing.is_empty(), "audio kinds with no AudioTol class: {missing:?}");
+    assert_eq!(audio_class("gain"), Some(AudioTol::CLOSE));
 }
 
 /// The time-warp machinery of one curved, signed Slowed+Reverb, as numbers: the source windows

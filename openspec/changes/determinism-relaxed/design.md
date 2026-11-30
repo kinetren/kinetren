@@ -142,6 +142,11 @@ class.
 | t182, t3312, t3313, t2805, t954, t955, t198, the neutral and floor rules | Exact | Unchanged (level 1) |
 | t11_preview_equals_export_frame, t67, t479, t184, t485_title_preview_equals_export | Preview = export | Unchanged when one executor composes both. Under `cpu-second-executor` (two executors) the frames are within `FrameTol`, as that change says. |
 
+The references live in git, sized by what each test must catch (spec-engine's reading of ed471c61: 37.8 MB in the tree,
+about 4.1 MB zlib in the history, a sound kind's re-store about 0.13 MB). A reference is re-stored one kind at a time,
+except the single re-store of 2.4. Each `references/` folder keeps a `PROVENANCE` row per file (the machine and the day),
+written by the tool under a lock (found-defects 995, t3637).
+
 New:
 
 - **t4180:** every audio kind has an `AudioTol` row, and its reference holds.

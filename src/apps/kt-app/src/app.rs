@@ -785,6 +785,13 @@ pub struct KtApp {
     pub(crate) viewer_mid: bool,
     /// The zoom's corner menu was open last frame: its button stays while the pointer is in the menu.
     pub(crate) viewer_menu_open: bool,
+    /// The edit check's last list and what it was made of: (revision, checks off, rows) (picture-check D5).
+    pub(crate) compliance_cache: Option<crate::compliance::CheckCache>,
+    /// Edit › Check the edit asked: the Diagnostics window shows the Edit check section.
+    pub(crate) edit_check_open: bool,
+    /// The last render's findings as rows (picture-check D3), made once when its result arrived, with the model's
+    /// revision then.
+    pub(crate) render_found: Option<(u64, std::sync::Arc<[crate::compliance::Row]>)>,
     /// The bytes texture's filter as last set: a zoom across 200 % sets it again from the frame held.
     pub(crate) preview_tex_smooth: bool,
     /// Rectangle of the media bin of the previous frame (R.49, item 365):
@@ -1203,6 +1210,9 @@ impl KtApp {
             viewer2d: Default::default(),
             viewer_mid: false,
             viewer_menu_open: false,
+            compliance_cache: None,
+            edit_check_open: false,
+            render_found: None,
             preview_tex_smooth: true,
             bin_rect: egui::Rect::NOTHING,
             meter_glow: None,
@@ -1593,6 +1603,9 @@ impl KtApp {
             viewer2d: Default::default(),
             viewer_mid: false,
             viewer_menu_open: false,
+            compliance_cache: None,
+            edit_check_open: false,
+            render_found: None,
             preview_tex_smooth: true,
             bin_rect: egui::Rect::NOTHING,
             meter_glow: None,
@@ -11841,6 +11854,17 @@ impl KtApp {
                     .max_height(top_h)
                     .show(ui, |ui| {
                     let top = ui.cursor().top();
+                    // Edit › Check the edit (picture-check D3): a section of this window, not a window (UI rule 22)
+                    if self.edit_check_open {
+                        let rows = self.edit_check_rows();
+                        let mut act = None;
+                        let r = egui::CollapsingHeader::new(tr(k::compliance::EDIT_CHECK)).default_open(true).show(ui, |ui| {
+                            act = crate::compliance::findings_list(ui, &rows, crate::compliance::ListAt::Diag, &[crate::compliance::Group::Edit]);
+                        });
+                        crate::widgets::field_probe::note("diag.edit_check", r.header_response.rect);
+                        self.findings_act(&rows, act);
+                        ui.separator();
+                    }
                     // the former perf box of the left column (diagnostics-three-graphs D2)
                     self.draw_perf_section(ui);
                     ui.separator();

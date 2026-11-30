@@ -23,6 +23,7 @@ mod bin_panel;
 mod cache_prefs;
 mod copies_ui;
 mod camera_editor;
+mod compliance;
 mod controls;
 mod ctx_menu;
 #[cfg(test)]

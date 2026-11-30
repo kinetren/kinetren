@@ -1,24 +1,13 @@
-//! Test 485 (R.52 C2): TITLE GOLDEN — the scene “a kt-text title over a
-//! solid generator”. A separate reference `GOLDEN_TITLE_VIDEO`:
-//! GOLDEN_VIDEO of the main golden test does not move (its project has no
-//! generators), while the title reference is a guard of the determinism discipline of
-//! kt-text (the vendored font, the harfrust/ab_glyph pins): their change
-//! turns red HERE, and regeneration must be deliberate
-//! (kt-text/CLAUDE.md, FONT-MANIFEST.txt).
+//! Test 485 (R.52 C2; determinism-relaxed D5): TITLE GOLDEN — the scene “a kt-text title over a solid generator”, held to
+//! its stored frames (`references/t485_title_video.bin`) within `FrameTol::GEOM`, on every platform. It guards kt-text
+//! (the vendored font, the shapers): a change that moves glyphs past the class turns red HERE, and re-storing is
+//! deliberate (kt-text/CLAUDE.md, FONT-MANIFEST.txt). The frames were stored from the tree whose hash was
+//! GOLDEN_TITLE_VIDEO 0x95267f57405a8c95 (its history: git log of this file).
 
 use kt_engine::{VideoRenderer, };
 use kt_media::{MediaSource, Quality};
 use kt_model::*;
 use kt_time::Tick;
-
-fn fnv(bytes: &[u8]) -> u64 {
-    let mut h = 0xcbf29ce484222325u64;
-    for &b in bytes {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x100000001b3);
-    }
-    h
-}
 
 type Sources = Vec<(MediaId, Box<dyn MediaSource>)>;
 
@@ -87,22 +76,32 @@ fn title_project() -> (Project, Sources) {
     (p, sources)
 }
 
-fn run_hash() -> (u64, Vec<u8>) {
+/// The title's export, frame by frame (320×180 RGBA).
+fn run_frames() -> Vec<Vec<u8>> {
     let (p, sources) = title_project();
     let q = Quality { width: 320, height: 180 };
     let mut all = Vec::new();
-    let mut frame7 = Vec::new();
-    let mut n = 0usize;
     kt_gpu::testkit::render(&p, sources, q, |rgba| {
-        if n == 7 {
-            frame7 = rgba.to_vec();
-        }
-        all.extend_from_slice(rgba);
-        n += 1;
+        all.push(rgba.to_vec());
         Ok(())
     })
     .unwrap();
-    (fnv(&all), frame7)
+    all
+}
+
+fn refs() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references")
+}
+
+/// The export held to the stored frames within `FrameTol::GEOM` (a glyph's edge is decided by a coverage the shaper and
+/// the rasteriser compute).
+fn holds_its_frames(frames: &[Vec<u8>], label: &str) {
+    let stored = kt_time::testing::reference(&refs(), "t485_title_video", || frames.concat());
+    let size = 320 * 180 * 4;
+    assert_eq!(stored.len(), frames.len() * size, "{label}: the stored frames are not the export's count");
+    for (k, (got, want)) in frames.iter().zip(stored.chunks_exact(size)).enumerate() {
+        kt_gpu::assert_frames_close(want, got, 320, 180, kt_gpu::FrameTol::GEOM, &format!("{label} frame {k}"));
+    }
 }
 
 #[test]
@@ -111,9 +110,10 @@ fn t485_title_export_is_deterministic() {
         return;
     }
     kt_plugins_builtin::install();
-    let (a, frame) = run_hash();
-    let (b, _) = run_hash();
-    assert_eq!(a, b, "the export of a title must be byte for byte between runs");
+    let a = run_frames();
+    let b = run_frames();
+    assert!(a == b, "the export of a title must be byte for byte between runs (one machine, level 2)");
+    let frame = &a[7];
     // the title is really in the frame: there are pixels of the fill color over the background
     let orange = frame
         .chunks_exact(4)
@@ -124,46 +124,13 @@ fn t485_title_export_is_deterministic() {
     assert!(bg > 1000, "the solid background under the title disappeared: {bg}");
 }
 
-/// The references per platform (windows-build; like GOLDEN in golden_export.rs, which t859
-/// checks for every delivered platform). A deliberate change of font/pins = regeneration with
-/// a record in FONT-MANIFEST.txt.
-const GOLDEN: &[(&str, &str, u64, &str)] = &[
-    ("linux", "x86_64", GOLDEN_TITLE_VIDEO, "linux/x86_64 workshop (R.52 C3)"),
-    ("windows", "x86_64", GOLDEN_TITLE_VIDEO,
-        "equal to linux, confirmed on windows-latest (CI logs 108933450618, 2026-10-25)"),
-];
-
 #[test]
 fn t485_title_matches_committed_golden() {
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
         return;
     }
     kt_plugins_builtin::install();
-    let (v, _) = run_hash();
-    let (os, arch) = (std::env::consts::OS, std::env::consts::ARCH);
-    let Some(&(_, _, g, prov)) = GOLDEN.iter().find(|r| r.0 == os && r.1 == arch) else {
-        eprintln!("skipped: no committed title reference for {os}/{arch}; measured 0x{v:016x}");
-        return;
-    };
-    if kt_gpu::testkit::hash_holds() {
-        assert_eq!(v, g, "the title stream diverged from the {os}/{arch} reference ({prov}): 0x{v:016x}");
-    }
-}
-
-// REGENERATED in C3 of the same round: the fill went through a single
-// premult composite of the decoration layers — at the edge (antialiased) pixels of the
-// colored fill the low-order bits shifted. The previous (C2, fill-only
-// path): 0x4cea52ff97ff15a5.
-const GOLDEN_TITLE_VIDEO: u64 = 0x95267f57405a8c95;
-
-#[test]
-#[ignore = "reference generator: cargo test -p kt-engine --test title_golden -- --ignored print"]
-fn t485_print_golden() {
-    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
-        return;
-    }
-    let (v, _) = run_hash();
-    println!("GOLDEN_TITLE_VIDEO = 0x{v:016x}");
+    holds_its_frames(&run_frames(), "the title");
 }
 
 /// Preview == export on the title scene (invariant 7): frame No. 7 of the export
@@ -174,7 +141,7 @@ fn t485_title_preview_equals_export() {
         return;
     }
     kt_plugins_builtin::install();
-    let (_, export_frame) = run_hash();
+    let export_frame = run_frames().swap_remove(7);
     let (p, sources) = title_project();
     let q = Quality { width: 320, height: 180 };
     let video = VideoRenderer::new(&p);
@@ -200,13 +167,8 @@ fn t485_title_preview_equals_export() {
     assert_eq!(preview, export_frame, "preview and export must match byte for byte");
 }
 
-/// Test 662 (R.59, stage 2): moving the generator's values to the EVENT
-/// does NOT TOUCH THE BYTES.
-///
-/// Here only the project construction was rewritten (the values moved from the media
-/// path to the clip), while the reference must stay the same to the bit. A red
-/// test means that the round computed something differently, not that the reference
-/// needs updating (round rule: GOLDEN_* are not regenerated).
+/// Test 662 (R.59, stage 2; determinism-relaxed D5): moving the generator's values to the EVENT does not move the
+/// picture: the project is built the new way and its export holds the title's stored frames.
 #[test]
 fn t662_moving_values_to_the_event_did_not_move_the_golden() {
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
@@ -223,7 +185,5 @@ fn t662_moving_values_to_the_event_did_not_move_the_golden() {
     assert!(matches!(p.clips[1].r#gen, Some(GeneratorKind::Text { .. })));
     // the source address is derived from the EVENT
     assert_eq!(kt_engine::clip_source_addr(&p.clips[1]), kt_engine::gen_source_addr(p.clips[1].id));
-    let (v, _) = run_hash();
-    assert_eq!(v, 0x95267f57405a8c95, "the title reference shifted: 0x{v:016x} — this is a regression");
-    assert_eq!(v, GOLDEN_TITLE_VIDEO);
+    holds_its_frames(&run_frames(), "the title built the new way");
 }

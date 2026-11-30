@@ -3,9 +3,9 @@
 //! The thumbnail is what a person CHOOSES an effect by, so it has two duties,
 //! and both are checked here: to be deterministic (the icon has no right to flicker
 //! from run to run) and to SHOW something — the sample must give each kind of effect
-//! material on which that kind is visible. The reference of the sample is frozen by a hash:
-//! an edit to `test_pattern` changes all the program's icons at once, and it may be
-//! done only deliberately.
+//! material on which that kind is visible. The sample is held to its stored frames
+//! (`references/t544_<name>.bin`, `FrameTol::BILINEAR`; determinism-relaxed D5): an edit to `test_pattern`
+//! changes all the program's icons at once, and it may be done only deliberately.
 
 use kt_fx::video::{Frame, fit_into, test_pattern};
 use kt_fx::video::VideoFxCtx;
@@ -29,18 +29,16 @@ fn thumb(base: &Frame, fx: &[FxInstance]) -> Frame {
     kt_gpu::testkit::chain(fx, f, &ctx)
 }
 
-/// Goldens of the sample. They change ONLY together with a deliberate edit to
-/// `test_pattern` — this is the reference by which the icons of all kinds look.
-const GOLDEN_PATTERN: [(&str, u32, u32, bool, u64); 3] = [
-    ("ref", RW, RH, false, 0x923630d77778ab3f),
-    ("ref-alpha", RW, RH, true, 0x36a58a5ecdcc259a),
-    ("icon", 96, 54, false, 0x4621960666a971f2),
-];
+/// The samples held to stored frames. They move ONLY with a deliberate edit to `test_pattern` — the reference by which
+/// the icons of all kinds look. Stored from the tree whose hashes were 0x923630d77778ab3f, 0x36a58a5ecdcc259a,
+/// 0x4621960666a971f2.
+const PATTERNS: [(&str, u32, u32, bool); 3] = [("ref", RW, RH, false), ("ref-alpha", RW, RH, true), ("icon", 96, 54, false)];
 
 #[test]
 fn t544_thumb_pattern_is_frozen_and_deterministic() {
     kt_plugins_builtin::install();
-    for (name, w, h, alpha, want) in GOLDEN_PATTERN {
+    let refs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references");
+    for (name, w, h, alpha) in PATTERNS {
         let a = test_pattern(w, h, alpha);
         let b = test_pattern(w, h, alpha);
         assert_eq!(hash(&a), hash(&b), "{name}: pattern is not deterministic");
@@ -48,7 +46,8 @@ fn t544_thumb_pattern_is_frozen_and_deterministic() {
         assert_eq!(a.h, h.max(4));
         assert_eq!(a.rgba.len(), (a.w as usize) * (a.h as usize) * 4);
         assert_eq!(a.has_alpha, alpha);
-        assert_eq!(hash(&a), want, "{name}: pattern hash moved (0x{:016x})", hash(&a));
+        let want = kt_time::testing::reference(&refs, &format!("t544_{name}"), || a.rgba.to_vec());
+        kt_gpu::assert_frames_close(&want, &a.rgba, a.w, a.h, kt_gpu::FrameTol::BILINEAR, &format!("{name}: the sample"));
     }
 }
 

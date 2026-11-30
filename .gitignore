@@ -31,3 +31,6 @@ __pycache__/
 # OpenSpec CLI (npm) and local Claude settings
 /node_modules/
 .claude/settings.local.json
+
+# the reference tool's lock beside a crate's PROVENANCE (determinism-relaxed)
+.PROVENANCE.lock

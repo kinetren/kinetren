@@ -45,12 +45,6 @@ pub fn engine() -> Arc<GpuFxEngine> {
     ENGINE.get().and_then(Clone::clone).expect("a test that composes starts with `no_gpu`")
 }
 
-/// A committed hash of video bytes holds on the software adapter it was taken on; a card is held to
-/// the stored frames within tolerances instead.
-pub fn hash_holds() -> bool {
-    engine().info().software
-}
-
 /// An export's backends: an engine of its own, as in the product. Parallel tests would fill one
 /// engine's readback ring.
 pub fn backends() -> ExportBackends {
