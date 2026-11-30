@@ -437,6 +437,9 @@ fn t3835_the_cycle_drops_what_is_worth_least() {
     let dir = tempfile::tempdir().unwrap();
     let f = Folder::open(&dir.path().join(DIR_NAME)).unwrap();
     f.set_free_for_tests(Some(1 << 40));
+    // "used a moment ago" holds for the whole test: under a full parallel run the steps below took 90 s, the
+    // minute of protection ran out and the loop and the new writes became droppable (found-defects 997)
+    f.set_protect_for_tests(Some(kt_time::TEST_WAIT));
     f.set_cap(10_000);
     result(&f, "results/v3/dev/frames/cheap.mkv", 1000);
     result(&f, "results/v3/dev/frames/cheap2.mkv", 1000);

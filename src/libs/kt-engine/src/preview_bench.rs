@@ -167,6 +167,9 @@ fn output_clock(
     // it drains the flush itself, open or closed, as the app's output thread does
     player_shared.drains_flush.store(true, Ordering::Release);
     std::thread::spawn(move || {
+        // it stands for the sound callback's thread: it asks what the app asks for that thread
+        // (deadline-thread-priority D2), or under a load `nice` and `all` would starve it alike
+        kt_time::prio::ask(kt_time::prio::Want::Device);
         let mut played = Vec::new();
         // the device opened on Play: its first callback comes `open_delay` after the Play was seen;
         // a pause closes it (the app keeps it a second, then pauses it: the bench plays once)

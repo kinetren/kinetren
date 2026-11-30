@@ -8,7 +8,8 @@
 //! - [`AudioTol::SIGNAL`]: processing where a last bit flips a decision (dynamics with a threshold, quantisers, pitch shift,
 //!   chaotic feedback): the integrated loudness and a third-octave spectrum.
 //!
-//! The ceilings are the design's starting ones; task 1.2 measures the platforms and sets them at ×2 the largest difference.
+//! The ceilings are ×2 the largest difference measured (task 1.2, the numbers in the change's design, revision 2): `std`
+//! against the former frozen math on glibc, mingw under wine, and the AVX2 against the baseline path.
 
 use kt_time::AUDIO_CHANNELS;
 
@@ -25,9 +26,10 @@ pub enum AudioTol {
 
 impl AudioTol {
     pub const EXACT: AudioTol = AudioTol::Exact;
-    /// −96 dBFS at worst, −120 dBFS as RMS.
-    pub const CLOSE: AudioTol = AudioTol::Close { max_abs: 1.0 / 65536.0, rms_dbfs: -120.0 };
-    pub const SIGNAL: AudioTol = AudioTol::Signal { lu: 0.1, band_db: 0.5, floor_dbfs: -60.0 };
+    /// Twice phaser's 4.17e-7 (the largest of a CLOSE kind, `std` against the frozen math); the RMS 6 dB above its −148.1 dBFS.
+    pub const CLOSE: AudioTol = AudioTol::Close { max_abs: 8.4e-7, rms_dbfs: -142.0 };
+    /// Twice pitch shift's 5.1e-6 LU and 6.5e-6 dB (the largest of a SIGNAL kind, `std` against the frozen math).
+    pub const SIGNAL: AudioTol = AudioTol::Signal { lu: 1.1e-5, band_db: 1.3e-5, floor_dbfs: -60.0 };
 }
 
 /// The class of every audio kind by its tag (t4180: a kind without a row fails). A new audio kind adds its row with the
@@ -95,9 +97,41 @@ fn integrated(stream: &[f32]) -> Option<f64> {
     m.finish().lufs
 }
 
+/// What lies between two streams, in every class's measures (determinism-relaxed 1.2: the thresholds are set at twice
+/// what a platform, a path or the math moved): max |Δ|, the RMS of Δ in dBFS, the loudness difference in LU and the
+/// worst third-octave band above −60 dBFS. `KT_PRINT_DIFF=1` prints it from every `assert_audio_close`, `KT_PRINT_DIFF=only`
+/// prints and judges nothing (a measuring run).
+pub fn audio_diff(got: &[f32], reference: &[f32]) -> String {
+    let (mut worst, mut sum) = (0f32, 0f64);
+    for (a, b) in got.iter().zip(reference) {
+        let d = (a - b).abs();
+        worst = if d.is_nan() { f32::INFINITY } else { worst.max(d) };
+        sum += (d as f64) * (d as f64);
+    }
+    let rms = rms_dbfs(sum / got.len().max(1) as f64);
+    let lu = match (integrated(got), integrated(reference)) {
+        (Some(a), Some(b)) => (a - b).abs(),
+        _ => 0.0,
+    };
+    let band = third_octaves(got)
+        .iter()
+        .zip(&third_octaves(reference))
+        .filter(|(_, (_, r))| *r >= -60.0)
+        .map(|((_, g), (_, r))| (g - r).abs())
+        .fold(0.0f64, f64::max);
+    format!("max {worst:e}\trms {rms:.1} dBFS\tlu {lu:e}\tband {band:e} dB")
+}
+
 /// Compare `got` with `reference` by `tol`; a failure says where and by how much. Interleaved 48 kHz stereo f32.
 pub fn assert_audio_close(got: &[f32], reference: &[f32], tol: AudioTol, label: &str) {
     assert_eq!(got.len(), reference.len(), "{label}: {} samples against the reference's {}", got.len(), reference.len());
+    if std::env::var_os("KT_PRINT_DIFF").is_some() {
+        eprintln!("KT_DIFF audio\t{label}\t{}", audio_diff(got, reference));
+        // `only`: a measuring run reads every case and judges none
+        if std::env::var_os("KT_PRINT_DIFF").is_some_and(|v| v == "only") {
+            return;
+        }
+    }
     match tol {
         AudioTol::Exact => {
             if let Some(i) = got.iter().zip(reference).position(|(a, b)| a.to_bits() != b.to_bits()) {
@@ -173,8 +207,8 @@ mod tests {
         b[777] = f32::from_bits(b[777].to_bits() + 1);
         assert!(std::panic::catch_unwind(|| assert_audio_close(&b, &a, AudioTol::EXACT, "bit")).is_err());
         assert_audio_close(&b, &a, AudioTol::CLOSE, "bit");
-        // −80 dB everywhere: CLOSE fails, SIGNAL passes
-        let c: Vec<f32> = a.iter().map(|v| v + 1e-4).collect();
+        // −120 dB of DC everywhere: CLOSE fails, SIGNAL (which hears no DC) passes
+        let c: Vec<f32> = a.iter().map(|v| v + 1e-6).collect();
         assert!(std::panic::catch_unwind(|| assert_audio_close(&c, &a, AudioTol::CLOSE, "dc")).is_err());
         assert_audio_close(&c, &a, AudioTol::SIGNAL, "dc");
         // 1 dB louder: SIGNAL fails
