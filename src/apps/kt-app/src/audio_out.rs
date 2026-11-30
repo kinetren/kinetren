@@ -143,7 +143,8 @@ impl Sink {
         self.ctl.callbacks.fetch_add(1, Ordering::Relaxed);
         // its thread, once per open: the output thread asks real time for it, not this callback (invariant 6)
         if self.ctl.callback_tid.load(Ordering::Relaxed) == 0 {
-            self.ctl.callback_tid.store(kt_prio::current_tid(), Ordering::Relaxed);
+            // Release: the output thread that reads it (Acquire) after `first` sees it whole on every processor
+            self.ctl.callback_tid.store(kt_prio::current_tid(), Ordering::Release);
         }
         if self.first.load(Ordering::Relaxed) == 0 {
             let now = self.epoch.elapsed().as_nanos() as u64;
@@ -332,6 +333,7 @@ struct Held {
 
 /// The output thread: parks on the player's wake with no clock; opens on the first Play, pauses the
 /// stream after rest and resumes it on the next Play (play-start-and-prefetch D6).
+#[allow(clippy::too_many_arguments)] // its actor joined the parts the thread owns (rest-is-said: made before the spawn)
 fn output_loop<D: Device>(
     mut device: D,
     feed: Feed,
@@ -378,9 +380,21 @@ fn output_loop<D: Device>(
     };
     // the consumer drains every flush itself: a start holds its pass until it has (D3)
     shared.drains_flush.store(true, Ordering::Release);
+    // the callback thread asked real time for, this open (0: none yet)
+    let mut asked_tid = 0i64;
     loop {
         let seen = wake.seen();
         ctl.passes.fetch_add(1, Ordering::Relaxed);
+        // a stream's callback thread, named by its first callback: asked once per open, after it (D2), at whatever
+        // pass sees it first — the open's own, or a later one when the first callback came late (the review's M1)
+        if stream.is_some() {
+            let tid = ctl.callback_tid.load(Ordering::Acquire);
+            if tid != 0 && tid != asked_tid {
+                asked_tid = tid;
+                let got = kt_time::prio::ask_for(kt_time::prio::Want::Device, Some(tid));
+                *ctl.device_priority.lock().unwrap() = got.said(kt_time::prio::Want::Device);
+            }
+        }
         if ctl.stop.load(Ordering::Acquire) {
             break;
         }
@@ -425,7 +439,9 @@ fn output_loop<D: Device>(
                 };
                 mark(&first);
                 // a new stream is a new thread of the library's: its first callback says which
-                ctl.callback_tid.store(0, Ordering::Relaxed);
+                ctl.callback_tid.store(0, Ordering::Release);
+                asked_tid = 0;
+                *ctl.device_priority.lock().unwrap() = String::new();
                 let opened = Instant::now();
                 let sink = Sink {
                     feed: Some(f),
@@ -451,10 +467,13 @@ fn output_loop<D: Device>(
                         ctl.open.store(true, Ordering::Release);
                         trace::ev(trace::Ev::Play).b(open_us).c(first_us).aux(play::DEVICE_OPEN).emit();
                         stream = Some(Held { s, opened, paused: None });
-                        // real time for the callback's thread (deadline-thread-priority D2): asked here, after the
-                        // first callback named it; the answer read back and said in the trace and the panel
-                        let tid = ctl.callback_tid.load(Ordering::Relaxed);
-                        if tid != 0 {
+                        // real time for the callback's thread (deadline-thread-priority D2): asked once its first
+                        // callback named it; one that came later than the wait above is asked at the next pass
+                        let tid = ctl.callback_tid.load(Ordering::Acquire);
+                        if tid == 0 {
+                            *ctl.device_priority.lock().unwrap() = "not asked yet: no callback within a second of the open".into();
+                        } else {
+                            asked_tid = tid;
                             let got = kt_time::prio::ask_for(kt_time::prio::Want::Device, Some(tid));
                             *ctl.device_priority.lock().unwrap() = got.said(kt_time::prio::Want::Device);
                         }

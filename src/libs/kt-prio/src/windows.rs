@@ -1,9 +1,10 @@
-//! Windows (deadline-thread-priority D2, D3, D5): thread priorities through a real handle (`OpenThread`), MMCSS from
-//! avrt.dll loaded at run time (the release guard refuses every av* import), every grant read back.
+//! Windows (deadline-thread-priority D2, D3, D5): thread priorities through a real handle (`OpenThread`), every grant read
+//! back. The device's thread is `TIME_CRITICAL`, the render's `HIGHEST`, below it. MMCSS is not used: "Pro Audio" lifts
+//! the calling thread above `TIME_CRITICAL`, so the render would outrank the callback it feeds (the review's L1), and the
+//! callback's thread is cpal's.
 
 use kt_time::prio::{Got, Want};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows_sys::Win32::System::Threading::{
     GetCurrentThread, GetCurrentThreadId, GetThreadPriority, OpenThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
     THREAD_PRIORITY_HIGHEST, THREAD_PRIORITY_TIME_CRITICAL, THREAD_QUERY_INFORMATION, THREAD_SET_INFORMATION,
@@ -53,41 +54,12 @@ fn set(h: HANDLE, level: i32) -> Got {
     }
 }
 
-type AvSet = unsafe extern "system" fn(*const u16, *mut u32) -> HANDLE;
-
-/// MMCSS "Pro Audio" for the calling thread, avrt.dll loaded now; `None` when there is none.
-fn mmcss() -> Option<i32> {
-    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
-    // SAFETY: a system DLL by name, its documented export, the task name a NUL-terminated wide string
-    unsafe {
-        let lib = LoadLibraryW(wide("avrt.dll").as_ptr());
-        if lib.is_null() {
-            return None;
-        }
-        let f = GetProcAddress(lib, c"AvSetMmThreadCharacteristicsW".as_ptr().cast())?;
-        let f: AvSet = std::mem::transmute(f);
-        let mut task = 0u32;
-        let h = f(wide("Pro Audio").as_ptr(), &mut task);
-        if h.is_null() {
-            return None;
-        }
-        // the library stays loaded for the thread's life: MMCSS holds the thread through it
-        Some(GetThreadPriority(GetCurrentThread()))
-    }
-}
-
 pub(crate) fn ask(want: Want, tid: Option<i64>) -> Got {
     match want {
         Want::Background => with_thread(tid, |h| set(h, THREAD_PRIORITY_BELOW_NORMAL)),
         Want::Device => with_thread(tid, |h| set(h, THREAD_PRIORITY_TIME_CRITICAL)),
-        Want::Render => {
-            // MMCSS takes the calling thread only
-            if tid.is_none()
-                && let Some(level) = mmcss()
-            {
-                return Got::Granted { by: "mmcss", level };
-            }
-            with_thread(tid, |h| set(h, THREAD_PRIORITY_HIGHEST))
-        }
+        // HIGHEST, below the device's TIME_CRITICAL: MMCSS "Pro Audio" put the render above the callback it feeds (the
+        // review of 73b25c86, L1), and the device's thread is cpal's, out of MMCSS's reach
+        Want::Render => with_thread(tid, |h| set(h, THREAD_PRIORITY_HIGHEST)),
     }
 }

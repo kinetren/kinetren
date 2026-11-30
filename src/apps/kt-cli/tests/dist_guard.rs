@@ -90,8 +90,6 @@ const FILES: &[&str] = &[
     "src/libs/kt-engine/tests/pitch_edges.rs",
     "src/libs/kt-gpu/tests/camera_isp.rs",
     "src/libs/kt-gpu/tests/compute_start.rs",
-    // MMCSS loaded at run time (deadline-thread-priority D5)
-    "src/libs/kt-prio/src/windows.rs",
     // the plays against the bench's wall-clock device that run with the machine (render-starve, row 933)
     "src/libs/kt-engine/tests/mix_player.rs",
     "src/libs/kt-engine/tests/start_pass.rs",
@@ -209,7 +207,7 @@ fn t860_guard_catches_windows_drift() {
     let _ = std::fs::remove_dir_all(&dir);
 
     type Break = fn(&Path);
-    let cases: [(&str, Break, &str); 12] = [
+    let cases: [(&str, Break, &str); 11] = [
         (
             "stage",
             |d| edit(d, "src/packaging/Dockerfile", "FROM base AS windows-cross", "FROM base AS win"),
@@ -244,12 +242,6 @@ fn t860_guard_catches_windows_drift() {
             "pe-check",
             |d| edit(d, "src/scripts/release-build.sh", "pe_checks() {", "pe_skipped() {"),
             "src/scripts/release-build.sh: no PE import check",
-        ),
-        // deadline-thread-priority D5: MMCSS loaded at run time, never an av* import
-        (
-            "avrt-linked",
-            |d| edit(d, "src/libs/kt-prio/src/windows.rs", "type AvSet =", "#[link(name = \"avrt\")]\nunsafe extern \"system\" {}\ntype AvSet ="),
-            "src/libs/kt-prio/src/windows.rs: avrt.dll must be loaded at run time",
         ),
         (
             "dll-in-zip",
@@ -1608,9 +1600,10 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
     assert!(threads.len() > 20, "scene guard: {} named threads found", threads.len());
     assert!(missing.is_empty(), "a thread neither an actor nor named with its reason: {missing:#?}");
 
-    // deadline-thread-priority D6 (task 1.4): every actor names its priority class. A thread is lowered only if it starts
-    // no thread that outlives it: on Linux a new thread inherits its creator's nice, and a lowered device opener lowered
-    // the driver's threads that serve the preview (found on heavy_loop's first try). "background" and "render" are asked
+    // deadline-thread-priority D6 (task 1.4): every actor names its priority class. A thread is lowered only if it is a
+    // LEAF: it starts no shared thread, directly or by waking a lazy one (the scheduler's pool, the compute host, a media
+    // worker), because on Linux a new thread inherits its creator's nice (heavy_loop's first try; the review of 73b25c86,
+    // B1 and B2). t4178's player run reads every thread's nice. "background" and "render" are asked
     // where the actor is made (`Want::Background`, `Want::Render`); the rest say why they stay as they are. A new actor
     // without a row is red: the walk of who competes with the sound cannot fall behind silently.
     const CLASSES: &[(&str, &str)] = &[
@@ -1624,9 +1617,9 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("engine-build", "unchanged: an edit's build, off the UI"),
         ("geom-dump", "unchanged: the live bench's dump"),
         ("offline-engine", "unchanged: builds the slow route's engine once"),
-        ("render-cache", "background"),
+        ("render-cache", "unchanged: the prerender wakes shared threads (the scheduler's pool, the compute host, workers' spans) that would inherit its nice"),
         ("render-cache-read", "background"),
-        ("source-copies", "background"),
+        ("source-copies", "unchanged: a swap starts the source's media worker, which serves playback and would inherit its nice"),
         ("job-", "unchanged: an export, a clipboard read, a download — what a person waits for; the export's threads inherit its priority"),
         ("fonts", "background"),
         ("kt-poster-load", "background"),

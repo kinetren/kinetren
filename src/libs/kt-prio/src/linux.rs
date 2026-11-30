@@ -164,10 +164,12 @@ fn read_rt(tid: i64, asked: i64, by: &'static str) -> Got {
     }
 }
 
-/// rtkit refuses a thread of a process whose `RLIMIT_RTTIME` is above its cap (or infinite): it is set to the cap, both
-/// limits. It applies to real-time threads only; the ordinary ones are untouched.
+/// rtkit refuses a thread of a process whose `RLIMIT_RTTIME` is above its cap (or infinite): the hard limit is set to the
+/// cap, the soft one a quarter below it. It applies to real-time threads only; the ordinary ones are untouched.
 fn cap_rttime(us: i64) -> Result<(), String> {
-    let lim = libc::rlimit { rlim_cur: us as libc::rlim_t, rlim_max: us as libc::rlim_t };
+    // the soft limit below the hard one: past it the kernel sends SIGXCPU, which the crash handler reports, before the
+    // hard limit's SIGKILL, which leaves nothing (the review's L3)
+    let lim = libc::rlimit { rlim_cur: (us - us / 4) as libc::rlim_t, rlim_max: us as libc::rlim_t };
     // SAFETY: a system call into our own struct
     if unsafe { libc::setrlimit(libc::RLIMIT_RTTIME, &lim) } != 0 {
         return Err(format!("RLIMIT_RTTIME: {}", errno()));

@@ -22,7 +22,7 @@ pub enum Want {
 pub enum Got {
     /// No host is installed, or `KT_THREAD_PRIORITY=off`: nothing was asked.
     Off,
-    /// Granted: by what (`"rtkit"`, `"portal"`, `"sched"`, `"setpriority"`, `"mmcss"`, `"thread"`), and the level read back
+    /// Granted: by what (`"rtkit"`, `"portal"`, `"sched"`, `"setpriority"`, `"thread"`), and the level read back
     /// (a real-time priority, a nice value, a Windows thread priority).
     Granted { by: &'static str, level: i32 },
     /// Refused, and why (the system's error, or the reason it was not asked).
@@ -79,7 +79,6 @@ impl Got {
         match self {
             Got::Off => "off".into(),
             Got::Granted { by, level } => match (want, *by) {
-                (_, "mmcss") => format!("MMCSS Pro Audio ({level})"),
                 (_, "thread") => format!("thread priority {level}"),
                 (Want::Device, _) => format!("real-time {level} ({by})"),
                 _ => format!("nice {level} ({by})"),

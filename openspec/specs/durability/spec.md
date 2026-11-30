@@ -608,7 +608,7 @@ render log file is gone since export-readback (its lines are the telemetry's).
 - **TEST** t1311 (`src/apps/kt-app/src/journal.rs`)
 
 ### Requirement: A native crash leaves a report that names its thread and its stack
-The editor and kt-cli SHALL put a handler on SIGSEGV, SIGBUS, SIGILL, SIGFPE and SIGABRT that, at
+The editor and kt-cli SHALL put a handler on SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT and SIGXCPU that, at
 the signal and using only async-signal-safe means (system calls, fixed static buffers, the
 unwinder primed at start; no allocation and no lock of the program), writes a raw report: the
 build, the signal with its code and fault address, the process id, the faulting thread's name and

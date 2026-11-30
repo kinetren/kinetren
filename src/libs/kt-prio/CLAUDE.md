@@ -21,8 +21,11 @@ thread.
   timeout per step. No libdbus (a new NEEDED library of the release binary), no zbus (an async runtime). t4175 holds the
   bytes against the specification written out field by field.
 - **Windows: a real handle** (`OpenThread`) for another thread — cpal's own call passed a thread id as a handle and failed
-  (design D3); MMCSS from `avrt.dll` loaded at run time (`LoadLibraryW`): the release PE check refuses every av* import
-  (dist-check, t860's `avrt-linked`).
+  (design D3). The device's thread `TIME_CRITICAL`, the render's `HIGHEST` below it; no MMCSS: "Pro Audio" lifts the
+  calling thread above `TIME_CRITICAL`, so the render would outrank the callback it feeds (the review of 73b25c86, L1).
+- **Only a LEAF is lowered**: a new thread inherits its creator's nice, so a lowered thread must start no shared thread,
+  directly or by waking a lazy one; `install` starts the scheduler's pool on the main thread (B1, B2; t4178).
+- **`RLIMIT_RTTIME`'s soft limit a quarter under the hard one**: SIGXCPU (reported by kt-crash) before SIGKILL.
 - `KT_THREAD_PRIORITY=off` installs nothing; `=nice` gives the device thread the render's raise instead of real time.
 
 ## Tests

@@ -105,6 +105,11 @@ Rejected:
 
 ## D5. Windows: MMCSS loaded at run time
 
+> **Amended after the review of 73b25c86 (L1, L2): MMCSS is not used.** "Pro Audio" lifts the calling thread above
+> `TIME_CRITICAL`, so the render would outrank the device callback it feeds, and the callback's thread is cpal's, out of
+> MMCSS's reach (`AvSetMmThreadCharacteristicsW` takes the calling thread only). The render gets `HIGHEST`, the device
+> `TIME_CRITICAL`; with no MMCSS there is nothing to revert and no avrt.dll to load. The text below is the first plan.
+
 The render thread calls `AvSetMmThreadCharacteristicsW("Pro Audio", &task)` at its start and
 `AvRevertMmThreadCharacteristics` at its end.
 
@@ -142,8 +147,17 @@ device (`compute-open`, `compute-warm`, `front-prewarm`, `pipeline-warm`, `pass-
 (llvmpipe, lavapipe), and those serve the preview: lowered, it lowered them (a `pipeline-warm` started at nice 9 was seen,
 and the live `heavy_loop`'s paused frame missed its 120 s on its first try). `bg.rs`'s own-thread jobs are an export, a
 clipboard read and a download, what a person waits for; the export's pipelines would inherit it. These stay unchanged.
-The rule: **a thread is lowered only if every thread it starts is background too** (the prerender's and the copies'
-encoders and decoders, the cache reader's segment readers, the trace writer, fonts, the poster load).
+The rule: **a thread is lowered only if it is a LEAF**: it starts no shared thread, directly or by waking a lazy one.
+
+**Amended after the review of 73b25c86 (B1–B3).** The rule above was checked on direct starts only:
+- the copies' swap starts the source's media worker, which serves playback (B1);
+- the prerender's first lane post could start the scheduler's whole pool, Answer included, and its decodes and composites
+  can reach the lazily opened compute host (B2).
+
+So the prerender and the source copies stay unchanged, and `kt_prio::install` starts the scheduler's pool on the main
+thread. Lowered now: the disk cache's reader, the trace writer, fonts, the poster load, and `audio-drop` (born at the
+render's raised nice). t3636 plays, composes and prerenders a player with the host installed and reads every thread's nice
+from `/proc`: no shared thread above the process's (it is red with the prerender lowered).
 
 A lowered thread loses only under contention: alone on an idle machine it runs at full speed. The `rest-is-said` registry
 (`dist_guard` t4117) lists every thread. A new thread names its class in the same table as its actor's, so the walk cannot

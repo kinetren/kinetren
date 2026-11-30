@@ -2282,6 +2282,7 @@ dependencies = [
  "kt-model",
  "kt-plugin-api",
  "kt-plugins-builtin",
+ "kt-prio",
  "kt-time",
  "realfft",
  "rtrb",

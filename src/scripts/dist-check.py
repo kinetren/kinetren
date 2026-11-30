@@ -58,7 +58,6 @@ INSTALL = "src/packaging/install.sh"
 UI_PROBE = "src/scripts/ui-probe.py"
 RUNTIME_FFMPEG = "src/packaging/flatpak/runtime-ffmpeg.txt"
 NEXTEST = "src/.config/nextest.toml"
-PRIO_WINDOWS = "src/libs/kt-prio/src/windows.rs"
 LICENSE = "LICENSE"
 FLATPAK_GUIDE = "docs/flatpak.md"
 # the metainfo's languages besides English (design Open Question 3: English + Russian until a speaker
@@ -323,12 +322,6 @@ def check_windows(r):
             r.err(RELEASE_BUILD, "no PE import check (`pe_checks` with mingw objdump): invariant 10 on Windows")
         if re.search(r"^\s*cp\b[^\n]*\.dll", rb, re.M | re.I):
             r.err(RELEASE_BUILD, "the zip must carry no DLL: FFmpeg is found or downloaded, never shipped")
-    # MMCSS (deadline-thread-priority D5): avrt.dll is a system DLL, but the PE check refuses every av* import before
-    # its allow-list, so the render thread's "Pro Audio" is loaded at run time, never linked
-    pw = r.read(PRIO_WINDOWS)
-    if pw is not None:
-        if 'LoadLibraryW(wide("avrt.dll")' not in pw or re.search(r'#\[link\(name\s*=\s*"avrt"', pw):
-            r.err(PRIO_WINDOWS, "avrt.dll must be loaded at run time (LoadLibraryW), never linked: the PE check refuses av*")
     rel = r.read(RELEASE)
     if rel is not None:
         if "release-build.sh --target windows" not in rel:

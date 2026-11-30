@@ -6,8 +6,8 @@ license.workspace = true
 publish.workspace = true
 
 # deadline-thread-priority: the host side of `kt_time::prio`. Linux asks the kernel first, then rtkit or the Flatpak
-# Realtime portal by one D-Bus call of our own (no libdbus, no async runtime); Windows sets thread priorities and loads
-# MMCSS (avrt.dll) at run time, since the release guard refuses every av* import.
+# Realtime portal by one D-Bus call of our own (no libdbus, no async runtime); Windows sets thread priorities through
+# real handles.
 [dependencies]
 kt-time = { path = "../kt-time" }
 
@@ -15,4 +15,4 @@ kt-time = { path = "../kt-time" }
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_LibraryLoader"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading"] }

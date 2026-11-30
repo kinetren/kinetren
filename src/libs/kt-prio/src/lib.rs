@@ -6,7 +6,7 @@
 //!   limits) needs no bus. Else rtkit on the system bus, or the Realtime portal inside Flatpak (`/.flatpak-info`). Before a
 //!   real-time grant the process sets `RLIMIT_RTTIME` to rtkit's `RTTimeUSecMax`. The levels are read, not assumed.
 //! - **Windows.** The device's thread gets `TIME_CRITICAL` through `OpenThread` (cpal's own call passes a thread id as a
-//!   handle and fails, D3); the render thread MMCSS "Pro Audio" from avrt.dll loaded at run time, else `HIGHEST`.
+//!   handle and fails, D3); the render thread `HIGHEST`, below it (no MMCSS: it would lift the render above the device).
 //! - **Every answer is read back** from the system, not taken from the call's result.
 //!
 //! `KT_THREAD_PRIORITY=off` installs nothing; `=nice` gives the device thread the render's raise instead of real time.
@@ -73,6 +73,9 @@ pub fn install() -> Mode {
     let mode = Mode::from_env();
     if mode != Mode::Off {
         kt_time::prio::install(Box::leak(Box::new(Host { mode })));
+        // the scheduler's pool is born here, on the main thread's priority, never lazily by a lowered thread's first post
+        // (a new thread inherits its creator's nice)
+        kt_time::sched::start();
     }
     mode
 }
