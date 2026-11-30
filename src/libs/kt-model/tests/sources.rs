@@ -9,6 +9,7 @@ fn clip(id: u64, kind: ClipKind, lane: u32, fx: Vec<FxInstance>) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -103,11 +104,18 @@ fn t4395_a_slot_reads_a_source_of_its_kind() {
     c.fx = vec![fx("gain")];
     q.clips[i] = c;
     assert_eq!(why(&with_source(q, 21, 0, SourceOf::Event(ClipId(20)))), Some(SourceWhy::NotDeclared));
-    // not on this timeline, not an instance, a place that is not there
-    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Event(ClipId(999)))), Some(SourceWhy::OutsideReel));
+    // not an instance; an event of ANOTHER timeline (a composition's insides are reached through its instance)
     assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Instance(ClipId(11)))), Some(SourceWhy::NotAnInstance));
-    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Place(Place::Above(1)))), Some(SourceWhy::NoSuchPlace));
-    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Place(Place::Number(7)))), Some(SourceWhy::NoSuchPlace));
+    let mut inner = project();
+    let mut seq = Sequence::new(MediaId(100), "Piece");
+    seq.clips.push(clip(30, ClipKind::Video, 0, vec![]));
+    inner.sequences.push(seq);
+    assert_eq!(why(&with_source(inner, 10, 0, SourceOf::Event(ClipId(30)))), Some(SourceWhy::OutsideReel));
+    // an address that names nothing NOW is no refusal (it reads nothing there): a place above the top row, a
+    // number past the last, a deleted event — moving the event or deleting its source stays possible
+    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Place(Place::Above(1)))), None);
+    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Place(Place::Number(7)))), None);
+    assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Event(ClipId(999)))), None);
     // a cycle: 10 reads 11, 11 reads the row that holds 10
     let cyc = with_source(with_source(project(), 10, 0, SourceOf::Event(ClipId(11))), 11, 0, SourceOf::Place(Place::Above(1)));
     match cyc.validate() {
@@ -128,4 +136,44 @@ fn t4395_a_slot_reads_a_source_of_its_kind() {
     assert_eq!(src, Some(SourceRef { of: SourceOf::Event(ClipId(11)), as_: SourceAs::Raw }));
     // a project with no source stays at its former format
     assert!(project_file::version_for(&project()) < project_file::PROJECT_FILE_VERSION_SOURCES);
+}
+
+/// Test t4395 (a generator's "Hears"): a reactive generator's event hears a SOUND source — an audio event, an
+/// audio track, an audio track by number; a picture source is refused, and "the row above" from a picture event
+/// names no audio row. A new reactive event hears the first audio track (the former `track` row's default).
+#[test]
+fn t4395_a_reactive_generator_hears_a_sound_source() {
+    kt_plugins_builtin::install();
+    let mut p = project();
+    p.media.push(MediaRef::new(MediaId(2), "gen:waveform"));
+    let mut m = TimelineModel::new(p);
+    let mut g = clip(40, ClipKind::Video, 0, vec![]);
+    g.media = MediaId(2);
+    g.start = Tick(1_000_000);
+    m.apply(Command::AddClip(g)).expect("a reactive event is added");
+    let heard = |m: &TimelineModel| m.project().clips.iter().find(|c| c.id == ClipId(40)).unwrap().gen_source;
+    assert_eq!(heard(&m), Some(SourceRef::new(SourceOf::Place(Place::Number(0)))), "a new reactive event hears nothing");
+    let hearing = |of: SourceOf| {
+        let mut p = m.project().clone();
+        let i = p.clips.iter().position(|c| c.id == ClipId(40)).unwrap();
+        let mut c = p.clips[i].clone();
+        c.gen_source = Some(SourceRef::new(of));
+        p.clips[i] = c;
+        why(&p)
+    };
+    let audio = m.project().track_at(LaneKind::Audio, 1).unwrap().id;
+    let video = m.project().track_at(LaneKind::Video, 1).unwrap().id;
+    assert_eq!(hearing(SourceOf::Event(ClipId(21))), None);
+    assert_eq!(hearing(SourceOf::Track(audio)), None);
+    assert_eq!(hearing(SourceOf::Place(Place::Number(1))), None);
+    assert_eq!(hearing(SourceOf::Track(video)), Some(SourceWhy::WrongKind));
+    assert_eq!(hearing(SourceOf::Event(ClipId(11))), Some(SourceWhy::WrongKind));
+    assert_eq!(hearing(SourceOf::Place(Place::Above(1))), Some(SourceWhy::NoSuchPlace));
+    // a kind that hears nothing declares no source
+    let mut p = m.project().clone();
+    let i = p.clips.iter().position(|c| c.id == ClipId(10)).unwrap();
+    let mut c = p.clips[i].clone();
+    c.gen_source = Some(SourceRef::new(SourceOf::Track(audio)));
+    p.clips[i] = c;
+    assert_eq!(why(&p), Some(SourceWhy::NotDeclared));
 }

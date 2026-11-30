@@ -7622,6 +7622,7 @@ impl KtApp {
             cmds.push(Command::AddClip(kt_model::ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -7795,6 +7796,7 @@ impl KtApp {
             cmds.push(Command::AddClip(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -13424,6 +13426,7 @@ mod repaint_tests {
         let clip = |id: u64, start: i64, dur: i64| ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,

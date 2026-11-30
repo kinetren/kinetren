@@ -1349,6 +1349,7 @@ stay = "Quedarse"
 # Generator window (R.52): kind and media parameters without a file.
 [genw]
 hint_kind = "Tipo de generador; todo el formulario vive en este evento"
+hint_hears = "La pista de audio a la que reacciona esta imagen; «no»: dibuja silencio"
 head = "Fuente: {0}"
 head_hint = "Generador de este evento: sus valores viven aquí y admiten curvas"
 apply_all = "Aplicar a todos (×{0})"

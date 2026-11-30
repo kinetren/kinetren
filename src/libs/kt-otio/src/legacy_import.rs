@@ -163,7 +163,29 @@ pub struct KtFix {
 pub const KT_FIXES: &[KtFix] = &[
     KtFix { name: "Datamosh `vectors_from` → the slot's source (second-source-input)", apply: kt_mosh_vectors_from },
     KtFix { name: "the compressor's `key` → the slot's source (second-source-input)", apply: kt_compressor_key },
+    KtFix { name: "a reactive generator's `track` → what it hears (second-source-input)", apply: kt_generator_track },
 ];
+
+/// The reactive generator kinds, whose `track` row (1-based) became the event's `gen_source`.
+pub const REACTIVE_KINDS: &[&str] = &["waveform", "spectrum", "levelrings"];
+
+/// A reactive generator's `track` row: track n (1-based) → it hears the audio track number n − 1.
+fn kt_generator_track(doc: &mut Value) -> usize {
+    let mut n = 0;
+    for_each_event(doc, |c| {
+        let Some(g) = c.get_mut("gen").and_then(Value::as_object_mut) else { return };
+        if !g.get("kind").and_then(Value::as_str).is_some_and(|k| REACTIVE_KINDS.contains(&k)) {
+            return;
+        }
+        let Some(t) = g.remove("track") else { return };
+        n += 1;
+        let number = (t.as_f64().unwrap_or(1.0).round().max(1.0) as u64) - 1;
+        c.as_object_mut()
+            .expect("an event is an object")
+            .insert("gen_source".into(), serde_json::json!({ "of": { "place": { "number": number } } }));
+    });
+    n
+}
 
 /// Every track of the document and of its reels.
 fn for_each_track(doc: &mut Value, mut f: impl FnMut(&mut Value)) {

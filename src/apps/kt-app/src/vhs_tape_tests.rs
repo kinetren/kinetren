@@ -18,6 +18,7 @@ fn harness_with_tape() -> Harness<'static, KtApp> {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -118,6 +119,7 @@ fn t1468_the_deck_s_sound_is_on_the_linked_audio() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -182,6 +184,7 @@ fn t1486_the_stream_and_the_camera_sound_on_the_linked_audio() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -238,6 +241,7 @@ fn t2993_a_layer_s_device_sound_switches_off_in_the_morpher_window() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,

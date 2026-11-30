@@ -52,6 +52,7 @@ fn title_project() -> (Project, Sources) {
     let clip = |id: u64, lane: u32, media: u64| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

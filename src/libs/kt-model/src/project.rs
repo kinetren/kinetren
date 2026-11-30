@@ -4128,6 +4128,10 @@ pub struct ClipEvent {
     /// They are resolved by the SOURCE through its own `pts`, not by the frame plan.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gen_auto: Vec<ParamCurve>,
+    /// What an audio-reactive generator HEARS (second-source-input: the former `track` row): a sound
+    /// source, the kind's declared one. `None` — it hears nothing and draws silence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gen_source: Option<crate::sources::SourceRef>,
     /// Overrides of the PUBLIC parameters of the REEL this event points to
     /// (R.59, stage 3).
     ///
@@ -6851,7 +6855,9 @@ impl Project {
     /// then format 8.
     /// Whether a slot reads a source (second-source-input): the file is then format 13.
     pub fn has_sources(&self) -> bool {
-        let reel = |clips: &Events<ClipEvent>| clips.iter().any(|c| c.fx_in.iter().any(|i| i.source.is_some()));
+        let reel = |clips: &Events<ClipEvent>| {
+            clips.iter().any(|c| c.gen_source.is_some() || c.fx_in.iter().any(|i| i.source.is_some()))
+        };
         reel(&self.clips) || self.sequences.iter().any(|s| reel(&s.clips))
     }
 
@@ -7943,7 +7949,16 @@ impl Project {
                 check_clip_masks(c)?;
                 check_clip_graph(c)?;
             }
-            crate::sources::check_reel(reel, &|m| self.sequence(m).is_some()).map_err(|e| match e {
+            // an id on another timeline of the project: a source may not reach into another reel
+            let elsewhere = |clip: Option<ClipId>, track: Option<TrackId>| {
+                let mut reels: Vec<&dyn Reel> = vec![self as &dyn Reel];
+                reels.extend(self.sequences.iter().map(|s| s as &dyn Reel));
+                reels.into_iter().filter(|r| !std::ptr::addr_eq(*r, reel)).any(|r| {
+                    clip.is_some_and(|id| r.clips().iter().any(|c| c.id == id))
+                        || track.is_some_and(|id| r.tracks().iter().any(|t| t.id == id))
+                })
+            };
+            crate::sources::check_reel(reel, &|m| self.sequence(m).is_some(), &elsewhere).map_err(|e| match e {
                 crate::sources::SourceError::Bad { clip, slot, why } => ProjectError::BadSource(clip, slot, why),
                 crate::sources::SourceError::Cycle { path } => ProjectError::SourceCycle(path),
             })?;

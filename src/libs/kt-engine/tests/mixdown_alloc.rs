@@ -87,6 +87,7 @@ fn event(id: u64, lane: u32, start: i64, len: i64, media: u64, fx: Vec<FxInstanc
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

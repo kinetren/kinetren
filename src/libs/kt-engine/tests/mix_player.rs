@@ -16,6 +16,7 @@ fn clip(id: u64, start: i64, dur: i64, fx: Vec<FxInstance>) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

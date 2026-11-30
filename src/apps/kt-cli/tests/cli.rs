@@ -288,6 +288,7 @@ fn t307_relative_media_paths_resolve_once() {
     p.clips.push(kt_model::ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -996,6 +997,7 @@ fn t940_probe_conform_line_is_the_render_s() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -1086,6 +1088,7 @@ fn owner_grid_case() -> kt_model::Project {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -1723,6 +1726,7 @@ fn mosh_case(src: &std::path::Path) -> kt_model::Project {
     let clip = |id: u64, media: u64, start: i64, fx: Vec<kt_model::FxInstance>| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

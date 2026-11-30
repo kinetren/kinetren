@@ -586,6 +586,7 @@ fn t4100_the_checkbox_turns_card_decoding_off_and_on() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

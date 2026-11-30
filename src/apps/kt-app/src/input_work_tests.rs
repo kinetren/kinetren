@@ -68,6 +68,7 @@ fn fx_scene(fx: FxInstance, audio: bool) -> Harness<'static, KtApp> {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,

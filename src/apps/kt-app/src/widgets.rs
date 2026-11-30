@@ -126,7 +126,6 @@ fn generator_param_label(name: &str) -> Option<&'static str> {
         "top" => tr(k::genp::TOP),
         "accent" => tr(k::genp::ACCENT),
         "fill_time" => tr(k::genp::FILL_TIME),
-        "track" => tr(k::genp::TRACK),
         "height" => tr(k::genp::HEIGHT),
         "gain" => tr(k::genp::GAIN),
         "style" => tr(k::genp::STYLE),

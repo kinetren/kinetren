@@ -608,6 +608,8 @@ pub struct GenEdit {
     /// Where to move the main cursor (a gesture on the graph’s mini-timeline).
     pub seek: Option<kt_time::Tick>,
     pub axis: crate::automation::AxisReq,
+    /// What a reactive kind now hears (second-source-input): `Some(None)` — nothing.
+    pub source: Option<Option<kt_model::sources::SourceRef>>,
 }
 
 /// What the form needs to know about the place where it is drawn.
@@ -631,6 +633,8 @@ pub struct GenCtx<'a> {
     pub default_shape: kt_model::SegShape,
     /// The link targets “Is driven…” (R.67) — from a window that has a document.
     pub links: Option<&'a dyn Fn() -> Vec<crate::automation::LinkEvent>>,
+    /// The audio tracks a reactive kind may hear, by their labels (second-source-input).
+    pub hears: &'a [(kt_model::TrackId, String)],
 }
 
 /// The generator form: kind, values, curves — in ONE body for all entries.
@@ -702,6 +706,12 @@ pub fn draw_gen_section(
     if out.switch_kind.is_some() {
         // the kind goes away entirely — there is no point drawing the old form any further
         return out;
+    }
+
+    // ---- what a reactive kind HEARS: the event's sound source (second-source-input; the former `track`
+    // row stood first, and so does this) -------------------------
+    if kind.listens() {
+        out.source = draw_hears(ui, clip, ctx.hears, hover);
     }
 
     // ---- title: row, warnings, presets -------------------------
@@ -930,6 +940,43 @@ fn choice_rows(ui: &mut egui::Ui, kind: &mut GeneratorKind) -> bool {
 /// a number (“the first legitimate exception” F-TXT-001):
 /// The title's source and, for a stopwatch or a countdown, its format (text-counter-source): two
 /// rows of buttons, the same look as the alignment. `true` — changed.
+/// The "Hears track" row: which audio track the event's reactive kind hears, or none. A track named by id
+/// and the track at that number both show as that track. `Some` when the person picked another.
+fn draw_hears(
+    ui: &mut egui::Ui,
+    clip: &kt_model::ClipEvent,
+    tracks: &[(kt_model::TrackId, String)],
+    hover: &mut Option<String>,
+) -> Option<Option<kt_model::sources::SourceRef>> {
+    use kt_model::sources::{Place, SourceOf, SourceRef};
+    let now: Option<usize> = clip.gen_source.and_then(|s| match s.of {
+        SourceOf::Track(id) => tracks.iter().position(|(t, _)| *t == id),
+        SourceOf::Place(Place::Number(n)) => ((n as usize) < tracks.len()).then_some(n as usize),
+        _ => None,
+    });
+    let none = tr(k::msg::DUCK_KEY_NONE);
+    let mut pick: Option<Option<usize>> = None;
+    ui.horizontal(|ui| {
+        ui.label(tr(k::genp::TRACK));
+        let cb = egui::ComboBox::from_id_salt(("gen_hears", clip.id.0))
+            .selected_text(now.map_or_else(|| none.to_string(), |i| tracks[i].1.clone()))
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(now.is_none(), none).clicked() {
+                    pick = Some(None);
+                }
+                for (i, (_, name)) in tracks.iter().enumerate() {
+                    if ui.selectable_label(now == Some(i), name).clicked() {
+                        pick = Some(Some(i));
+                    }
+                }
+            });
+        crate::widgets::field_probe::note("genw.hears", cb.response.rect);
+        crate::app::hint_into(hover, cb.response, tr(k::genw::HINT_HEARS));
+    });
+    let pick = pick.filter(|p| *p != now)?;
+    Some(pick.map(|i| SourceRef::new(SourceOf::Track(tracks[i].0))))
+}
+
 fn draw_title_source(ui: &mut egui::Ui, g: &mut GeneratorKind) -> bool {
     use kt_model::{CountFormat, TextSource};
     let GeneratorKind::Text { source, count_format, .. } = g else { return false };

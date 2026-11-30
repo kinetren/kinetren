@@ -1302,6 +1302,7 @@ fn nest_to_otio(
             start: displaced_start(c, at),
             r#gen: c.r#gen.clone(),
             gen_auto: c.gen_auto.clone(),
+            gen_source: c.gen_source,
             overrides: c.overrides.clone(),
             geometry: (!c.geometry.is_default()).then_some(c.geometry),
             geometry_pos: c.geometry_pos,
@@ -1496,6 +1497,7 @@ fn clip_to_otio(
             start: displaced_start(c, at),
             r#gen: c.r#gen.clone(),
             gen_auto: c.gen_auto.clone(),
+            gen_source: c.gen_source,
             overrides: c.overrides.clone(),
             geometry: (!c.geometry.is_default()).then_some(c.geometry),
             geometry_pos: c.geometry_pos,
@@ -1892,10 +1894,10 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
                     continue;
                 }
                 let kt_model::FxInstance::Plugin(pl) = f else { continue };
-                if let Some(v) = pl.extra.remove("key") {
-                    if let Some(id) = v.as_u64() {
-                        out.push((i, kt_model::TrackId(id)));
-                    }
+                if let Some(v) = pl.extra.remove("key")
+                    && let Some(id) = v.as_u64()
+                {
+                    out.push((i, kt_model::TrackId(id)));
                 }
             }
             out
@@ -1919,6 +1921,18 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
                 if dead {
                     kt_model::set_key_source(&fx, &mut t.fx_in, slot, None);
                 }
+            }
+        }
+        // a reactive generator's former `track` row (1-based): what it hears, the audio track by number
+        for c in p.clips.edit_all() {
+            if let Some(kt_model::GeneratorKind::Plugin(g)) = &mut c.r#gen
+                && crate::legacy_import::REACTIVE_KINDS.contains(&g.id.as_str())
+                && let Some(t) = g.extra.remove("track")
+            {
+                let n = (t.as_f64().unwrap_or(1.0).round().max(1.0) as u32) - 1;
+                c.gen_source = Some(kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Place(
+                    kt_model::sources::Place::Number(n),
+                )));
             }
         }
         for c in p.clips.edit_all() {
@@ -2526,6 +2540,7 @@ fn read_foreign_nest(
     let make = |id: ClipId, kind: ClipKind, lane: u32| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -2882,6 +2897,7 @@ fn read_nest(
         // stage 3). A foreign file does not carry them and cannot.
         overrides: meta.as_ref().map(|m| m.overrides.clone()).unwrap_or_default(),
         gen_auto: Vec::new(),
+        gen_source: None,
         id,
         link_group: meta.as_ref().and_then(|m| m.link_group).map(GroupId),
         kind,
@@ -3116,6 +3132,10 @@ fn clip_from_otio(
             .filter(|_| is_ours && kt_model::parse_gen_path(&url).is_some())
             .map(|m| m.gen_auto.clone())
             .unwrap_or_default(),
+        gen_source: meta
+            .as_ref()
+            .filter(|_| is_ours && kt_model::parse_gen_path(&url).is_some())
+            .and_then(|m| m.gen_source),
         id,
         link_group: meta.as_ref().and_then(|m| m.link_group).map(GroupId),
         kind,

@@ -519,10 +519,9 @@ impl GeneratorKind {
     }
 
     /// The generator kernel of a plugin kind.
-    /// The audio track (0-based lane) an audio-reactive kind hears; `None` for every other kind.
-    pub fn listen_lane(&self) -> Option<u32> {
-        self.kernel()?.listen()?;
-        Some((self.get_param("track").unwrap_or(1.0).round().max(1.0) as u32) - 1)
+    /// An audio-reactive kind: it hears the event's `gen_source` (second-source-input; the former `track` row).
+    pub fn listens(&self) -> bool {
+        self.kernel().is_some_and(|k| k.listen().is_some())
     }
 
     pub fn kernel(&self) -> Option<&'static dyn kt_plugin_api::generator::GenKernel> {

@@ -85,53 +85,96 @@ pub enum SourceError {
 /// What the slot's kind takes at its source input, `None` — none declared.
 fn declared(f: &crate::project::FxInstance) -> Option<kt_plugin_api::SourceKind> {
     let crate::project::FxInstance::Plugin(p) = f else { return None };
+    declared_by(p)
+}
+
+/// What a plugin slot's kind takes at its first source input (an effect's or a generator's).
+fn declared_by(p: &crate::plugin_slot::PluginSlot) -> Option<kt_plugin_api::SourceKind> {
     let reg = crate::plugin_slot::registry();
-    let plugin = reg.get(kt_plugin_api::Family::Fx, &p.id)?;
+    let plugin = reg.get(p.family, &p.id)?;
     plugin.manifest().decl.sources.first().map(|d| d.kind)
+}
+
+/// What the event's generator takes as its source (a reactive kind's "Hears").
+fn gen_declared(c: &ClipEvent) -> Option<kt_plugin_api::SourceKind> {
+    let Some(crate::genmedia::GeneratorKind::Plugin(p)) = &c.r#gen else { return None };
+    declared_by(p)
 }
 
 fn sounds(k: ClipKind) -> bool {
     k == ClipKind::Audio
 }
 
-/// The lanes a source reads, as (kind, lane) of this reel; `None` for an event or an instance.
-fn place_lanes(reel: &dyn Reel, c: &ClipEvent, src: &SourceOf) -> Option<Result<(LaneKind, u32), SourceWhy>> {
-    let kind = lane_key_of(c.kind);
+/// The lanes a source reads, as (kind, lane) of this reel; `None` for an event or an instance. A place is
+/// counted among the tracks of the kind the input takes (`want`); above and below exist only from an event of
+/// that kind (a picture's generator hearing "the row above" names no row).
+///
+/// `Ok(None)`: the address names no row NOW (above the top row, a number past the last, a track deleted) —
+/// the source reads nothing there, as a place with nothing at the moment does; an edit that moves the event or
+/// removes the row is not refused for it.
+pub fn place_lanes(reel: &dyn Reel, c: &ClipEvent, src: &SourceOf, want: LaneKind) -> Result<Option<(LaneKind, u32)>, SourceWhy> {
+    let kind = want;
     let rows = reel.tracks().iter().filter(|t| t.kind == kind).count() as u32;
-    match src {
-        SourceOf::Place(Place::Above(n)) => Some(c.lane.checked_sub(*n as u32).map(|l| (kind, l)).ok_or(SourceWhy::NoSuchPlace)),
-        SourceOf::Place(Place::Below(n)) => {
-            let l = c.lane + *n as u32;
-            Some(if l < rows { Ok((kind, l)) } else { Err(SourceWhy::NoSuchPlace) })
-        }
-        SourceOf::Place(Place::Number(n)) => Some(if *n < rows { Ok((kind, *n)) } else { Err(SourceWhy::NoSuchPlace) }),
+    let own = lane_key_of(c.kind) == kind;
+    let within = |l: u32| (l < rows).then_some((kind, l));
+    Ok(match src {
+        // above and below are counted from the event's own row: from an event of another kind they name nothing
+        SourceOf::Place(Place::Above(_) | Place::Below(_)) if !own => return Err(SourceWhy::NoSuchPlace),
+        SourceOf::Place(Place::Above(n)) => c.lane.checked_sub(*n as u32).and_then(within),
+        SourceOf::Place(Place::Below(n)) => within(c.lane + *n as u32),
+        SourceOf::Place(Place::Number(n)) => within(*n),
         SourceOf::Track(id) => {
-            let t = reel.tracks().iter().position(|t| t.id == *id)?;
+            let Some(t) = reel.tracks().iter().position(|t| t.id == *id) else { return Ok(None) };
             let tk = reel.tracks()[t].kind;
             let lane = reel.tracks()[..t].iter().filter(|x| x.kind == tk).count() as u32;
-            Some(Ok((tk, lane)))
+            Some((tk, lane))
         }
-        _ => None,
-    }
+        SourceOf::Event(_) | SourceOf::Instance(_) => None,
+    })
 }
+
+/// The slot number a refusal names for an event generator's own source ("Hears").
+pub const GEN_SLOT: usize = usize::MAX;
 
 /// Check every source of a reel: the kind declares one, the kinds match, it is on this reel, an instance is
 /// one, a place exists, and no event reads itself back. `is_reel` — whether a media is a composition.
-pub fn check_reel(reel: &dyn Reel, is_reel: &dyn Fn(crate::project::MediaId) -> bool) -> Result<(), SourceError> {
+///
+/// An address that names nothing NOW is not refused (a deleted event or track, a place with no row: the source
+/// reads nothing there, the box says it is gone); an event or a track that lives in ANOTHER reel is
+/// (`elsewhere`: whether an event id is on another timeline of the project, and a track id the same).
+pub fn check_reel(
+    reel: &dyn Reel,
+    is_reel: &dyn Fn(crate::project::MediaId) -> bool,
+    elsewhere: &dyn Fn(Option<ClipId>, Option<TrackId>) -> bool,
+) -> Result<(), SourceError> {
     let clips = reel.clips();
     let by_id = |id: ClipId| clips.iter().find(|c| c.id == id);
     // the events each event reads (the edges of the cycle check)
     let mut reads: Vec<(ClipId, Vec<ClipId>)> = Vec::new();
     for c in clips.iter() {
         let mut to: Vec<ClipId> = Vec::new();
-        for (slot, inp) in c.fx_in.iter().enumerate() {
-            let Some(src) = inp.source else { continue };
+        // (the slot — `usize::MAX` for the generator's "Hears" — the source, what the kind declares)
+        let mut inputs: Vec<(usize, SourceRef, Option<kt_plugin_api::SourceKind>)> = c
+            .fx_in
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, inp)| inp.source.map(|s| (slot, s, c.fx.get(slot).and_then(declared))))
+            .collect();
+        if let Some(s) = c.gen_source {
+            inputs.push((GEN_SLOT, s, gen_declared(c)));
+        }
+        for (slot, src, want) in inputs {
             let bad = |why| SourceError::Bad { clip: c.id, slot, why };
-            let want = c.fx.get(slot).and_then(declared).ok_or_else(|| bad(SourceWhy::NotDeclared))?;
+            let want = want.ok_or_else(|| bad(SourceWhy::NotDeclared))?;
             let takes_sound = want == kt_plugin_api::SourceKind::Sound;
             match src.of {
                 SourceOf::Event(id) | SourceOf::Instance(id) => {
-                    let s = by_id(id).ok_or_else(|| bad(SourceWhy::OutsideReel))?;
+                    let Some(s) = by_id(id) else {
+                        if elsewhere(Some(id), None) {
+                            return Err(bad(SourceWhy::OutsideReel));
+                        }
+                        continue;
+                    };
                     if matches!(src.of, SourceOf::Instance(_)) && !is_reel(s.media) {
                         return Err(bad(SourceWhy::NotAnInstance));
                     }
@@ -141,9 +184,14 @@ pub fn check_reel(reel: &dyn Reel, is_reel: &dyn Fn(crate::project::MediaId) -> 
                     to.push(id);
                 }
                 SourceOf::Track(_) | SourceOf::Place(_) => {
-                    let (kind, lane) = match place_lanes(reel, c, &src.of) {
-                        Some(r) => r.map_err(bad)?,
-                        None => return Err(bad(SourceWhy::OutsideReel)),
+                    let lane_kind = if takes_sound { LaneKind::Audio } else { LaneKind::Video };
+                    let Some((kind, lane)) = place_lanes(reel, c, &src.of, lane_kind).map_err(bad)? else {
+                        if let SourceOf::Track(id) = src.of
+                            && elsewhere(None, Some(id))
+                        {
+                            return Err(bad(SourceWhy::OutsideReel));
+                        }
+                        continue;
                     };
                     if (kind == LaneKind::Audio) != takes_sound {
                         return Err(bad(SourceWhy::WrongKind));

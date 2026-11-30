@@ -32,6 +32,7 @@ fn gen_clip(kind: GeneratorKind) -> ClipEvent {
     ClipEvent {
         r#gen: Some(kind),
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

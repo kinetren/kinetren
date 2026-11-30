@@ -35,6 +35,7 @@ fn clip(id: u64, lane: u32, media: u64) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -1383,6 +1384,7 @@ fn t3635_a_mosh_moment_with_a_slow_history_is_prepared() {
     let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

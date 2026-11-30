@@ -107,9 +107,11 @@ const GOLDEN: &[(&str, u64)] = &[
     ("sweep", 0x78346342d043aba9),
     ("beep", 0x4855b68097998df8),
     ("silence", 0xcf6786937dbeddd9),
-    ("waveform", 0xbb1b34c0d3a33985),
-    ("spectrum", 0x7fb44354e5c0b635),
-    ("levelrings", 0xa9c2f382ec991a9c),
+    // re-pinned by second-source-input: the reactive kinds lost their `track` row (what they hear is the
+    // event's source), so their text and the tuned rows moved; the shaders read the same values
+    ("waveform", 0x041eb9e8ab66d29a),
+    ("spectrum", 0xfbc03e108bd5c834),
+    ("levelrings", 0x3f31c45f703d43ab),
 ];
 
 #[test]
@@ -166,6 +168,7 @@ fn t1050_a_missing_generator_kind_is_kept_and_named() {
     p.clips.push(ClipEvent {
         r#gen: Some(missing.clone()),
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

@@ -16,6 +16,9 @@ pub type ChainSnapshot = (ClipId, Vec<FxInstance>, Vec<Vec<kt_model::ParamCurve>
 /// Each member's context boxes (fx-graph v1c).
 pub type MemberBoxes = Vec<(ClipId, Vec<crate::widgets::ContextBox>)>;
 
+/// A generator event's source at the window's opening: (event, kind with values, curves, what it hears).
+pub type GenBackup = (ClipId, Option<GeneratorKind>, Vec<kt_model::ParamCurve>, Option<kt_model::sources::SourceRef>);
+
 pub struct FxEditor {
     /// Anchor of the window: the event by which it was opened (its id is the window id).
     pub clip: ClipId,
@@ -35,7 +38,7 @@ pub struct FxEditor {
     /// an event-generator the head of the strip is its SOURCE, and “Cancel”
     /// must return it too, otherwise the window would roll back half of its own
     /// session.
-    pub gen_backup: Vec<(ClipId, Option<GeneratorKind>, Vec<kt_model::ParamCurve>)>,
+    pub gen_backup: Vec<GenBackup>,
     /// The leading “Geometry” node at the moment of opening (R.62): “Cancel”
     /// returns it too — it is part of the same strip.
     pub geo_backup: Vec<(ClipId, kt_model::EventGeometry, usize, Vec<kt_model::ParamCurve>)>,
@@ -161,7 +164,7 @@ impl KtApp {
         let gen_backup = members
             .iter()
             .filter_map(|id| self.model.clip(*id))
-            .map(|m| (m.id, m.r#gen.clone(), m.gen_auto.clone()))
+            .map(|m| (m.id, m.r#gen.clone(), m.gen_auto.clone(), m.gen_source))
             .collect();
         let geo_backup = members
             .iter()
@@ -352,6 +355,8 @@ impl KtApp {
             apply_all: bool,
             /// Change of the generator KIND: a property of the media, its own history step.
             switch_kind: Option<GeneratorKind>,
+            /// What a reactive generator hears — `SetClipGenSource`.
+            gen_source: Option<Option<kt_model::sources::SourceRef>>,
             /// The leading “Geometry” node, its position and curves (R.62) —
             /// `SetGeometry`, the same history step as the chain.
             geometry: Option<(kt_model::EventGeometry, usize, Vec<kt_model::ParamCurve>)>,
@@ -383,6 +388,16 @@ impl KtApp {
         // drawing: inside the ui closure `&mut self` is already busy, and the places counter
         // walks the tree linearly, so there is no point computing it per frame
         let uses_of = self.media_uses();
+        // the audio tracks a reactive generator may hear (second-source-input), by their labels
+        let hear_tracks: Vec<(kt_model::TrackId, String)> = {
+            let p = self.model.project();
+            p.tracks
+                .iter()
+                .filter(|t| t.kind == kt_model::LaneKind::Audio)
+                .enumerate()
+                .map(|(lane, t)| (t.id, t.label(lane as u32)))
+                .collect()
+        };
         let frame_size = {
             let st = &self.model.project().settings;
             (st.width, st.height)
@@ -914,6 +929,7 @@ impl KtApp {
                                     playhead,
                                     tl_view,
                                     axis_linked,
+                                    hears: &hear_tracks,
                                 };
                                 let view = ed.gen_views.entry(*id).or_default();
                                 let warn = ed.gen_warn.entry(*id).or_default();
@@ -1250,6 +1266,7 @@ impl KtApp {
                         || gen_edit.changed.any()
                         || gen_edit.apply_all
                         || gen_edit.switch_kind.is_some()
+                        || gen_edit.source.is_some()
                         || geo_changed
                     {
                         edits.push(Edited {
@@ -1266,6 +1283,7 @@ impl KtApp {
                             own_step: gen_edit.preset,
                             apply_all: gen_edit.apply_all,
                             switch_kind: gen_edit.switch_kind,
+                            gen_source: gen_edit.source,
                             geometry: geo_changed.then_some(geometry_edit).flatten(),
                         });
                     }
@@ -1426,7 +1444,10 @@ impl KtApp {
             }
             // ...and the SOURCE VALUES too: the head of the strip is part of the same
             // window session, and rolling back half of it would be a lie
-            for (id, kind, auto) in ed.gen_backup.clone() {
+            for (id, kind, auto, source) in ed.gen_backup.clone() {
+                if self.model.clip(id).is_some_and(|c| c.gen_source != source) {
+                    self.apply_coalesced(Command::SetClipGenSource { id, source }, ed.gesture);
+                }
                 if self.model.clip(id).is_none_or(|c| c.r#gen == kind && c.gen_auto == auto) {
                     continue;
                 }
@@ -1489,6 +1510,10 @@ impl KtApp {
                 let cmds = self.gen_kind_switch_cmds(media, &kind);
                 self.apply_batch(cmds);
                 continue;
+            }
+            // what it hears: a step of the window's session, as a value edit
+            if let Some(source) = e.gen_source {
+                self.apply_coalesced(Command::SetClipGenSource { id: e.clip, source }, ed.gesture);
             }
             // A preset sets EVERYTHING (values and curves) — also its own history step: pressed it,
             // did not like it, one Ctrl+Z restored the set.

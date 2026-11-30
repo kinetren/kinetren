@@ -30,6 +30,7 @@ fn clip(id: u64, lane: u32, start_f: i64, dur_f: i64, media: u64) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -113,11 +114,15 @@ fn ducker() -> FxInstance {
 /// Put a chain on a track with its keyed slot's source on `key` (second-source-input: the key is the slot's
 /// source, not a row of the device).
 fn keyed(t: &mut Track, fx: Vec<FxInstance>, key: Option<TrackId>) {
+    keyed_by(t, fx, key.map(sources::SourceOf::Track));
+}
+
+/// `keyed` with any source address.
+fn keyed_by(t: &mut Track, fx: Vec<FxInstance>, key: Option<sources::SourceOf>) {
     let slot = fx.iter().position(FxInstance::has_key_socket).expect("a keyed slot");
     t.fx = fx;
     t.fx_in.clear();
-    let src = key.map(|k| sources::SourceRef::new(sources::SourceOf::Track(k)));
-    assert!(kt_model::set_key_source(&t.fx, &mut t.fx_in, slot, src));
+    assert!(kt_model::set_key_source(&t.fx, &mut t.fx_in, slot, key.map(sources::SourceRef::new)));
 }
 
 /// Scene: the music (track 0) sounds continuously, the speech (track 1) in two
@@ -483,4 +488,50 @@ fn t3364_a_keyed_stage_prerolls_its_key_branch() {
     assert!(dip > 0.05, "scene guard: the echo ducks the music there ({dip})");
     let err = seek.iter().zip(want).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
     assert!(err < dip / 10.0, "the seek's ducking is not the continuous play's: {err} against a dip of {dip}");
+}
+
+/// Test t4397 (the sound half: a key from one EVENT): the music's compressor keys on the second line of speech
+/// alone (its event, as made), not on its track. The music dips under that line and not under the first; a
+/// key on the row below (a place) hears both lines; the event deleted, the key reads nothing.
+#[test]
+fn t4397_a_key_from_one_event_hears_that_event_only() {
+    install();
+    let (p_plain, _, _) = scene(false);
+    let plain = stream(&p_plain, &mut sources(), 12);
+    let (mut p, music, _) = scene(false);
+    keyed_by(p.track_mut(music).unwrap(), vec![ducker()], Some(sources::SourceOf::Event(ClipId(3))));
+    p.validate().unwrap();
+    let out = stream(&p, &mut sources(), 12);
+    for b in [7usize, 8] {
+        assert!(rms(&out, b) < rms(&plain, b) * 0.9, "burst {b}: no dip under the keyed line ({} against {})", rms(&out, b), rms(&plain, b));
+    }
+    for b in [1usize, 2] {
+        assert!(
+            (rms(&out, b) - rms(&plain, b)).abs() < rms(&plain, b) * 0.05,
+            "burst {b}: the other line of the same track keyed the music ({} against {})",
+            rms(&out, b),
+            rms(&plain, b)
+        );
+    }
+    // the row below (a place): both lines
+    let (mut q, music_q, _) = scene(false);
+    keyed_by(q.track_mut(music_q).unwrap(), vec![ducker()], Some(sources::SourceOf::Place(sources::Place::Below(1))));
+    q.validate().unwrap();
+    let both = stream(&q, &mut sources(), 12);
+    for b in [1usize, 2, 7, 8] {
+        assert!(rms(&both, b) < rms(&plain, b) * 0.9, "burst {b}: the place below did not key ({})", rms(&both, b));
+    }
+    // the keyed event deleted: the source names nothing, the project stays valid, and the device is an
+    // ordinary compressor (t771's dead key)
+    let mut gone = p.clone();
+    gone.clips.retain(|c| c.id != ClipId(3));
+    gone.validate().expect("a deleted source is no refusal");
+    let mut plain_gone = p_plain.clone();
+    plain_gone.clips.retain(|c| c.id != ClipId(3));
+    plain_gone.track_mut(music).unwrap().fx = vec![ducker()];
+    let a = stream(&gone, &mut sources(), 12);
+    let b = stream(&plain_gone, &mut sources(), 12);
+    for k in [1usize, 2, 7, 8] {
+        assert!((rms(&a, k) - rms(&b, k)).abs() < rms(&b, k) * 0.05, "burst {k}: a deleted key still ducks");
+    }
 }

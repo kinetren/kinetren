@@ -41,7 +41,8 @@ struct TrackStage {
     ///
     /// A dead key (no track, a track that is not audio) does not get here — the device then
     /// works as an ordinary compressor, as the spec says.
-    keys: Vec<(usize, kt_model::TrackId, u32)>,
+    /// (slot, the key track, its lane, only this event and its pieces — an event source).
+    keys: Vec<(usize, kt_model::TrackId, u32, Option<kt_model::ClipId>)>,
 }
 
 /// A clip prepared for audio render (boundaries in 48 kHz frames).
@@ -841,25 +842,35 @@ impl AudioRenderer {
                     // keys are LIVE: the track exists and it is audio. The track number
                     // (lane) is computed by its rank among the audio tracks — in the same way
                     // as the rest of the mix computes it.
-                    // the key is the slot's SOUND source (second-source-input): a track by id, or a place
-                    // counted from this track's row; an event source keys nothing yet
+                    // the key is the slot's SOUND source (second-source-input): a track by id, a place
+                    // counted from this track's row, or one audio event (its own effects, not its track's
+                    // chain); an instance's sound keys nothing yet
                     let audio: Vec<kt_model::TrackId> =
                         tracks.iter().filter(|t| t.kind == kt_model::LaneKind::Audio).map(|t| t.id).collect();
-                    let keys: Vec<(usize, kt_model::TrackId, u32)> = kt_model::key_sources(&fx, &graph.fx_in)
-                        .into_iter()
-                        .filter_map(|(slot, src)| {
-                            use kt_model::sources::{Place, SourceOf};
-                            let at = match src.of {
-                                SourceOf::Track(id) => audio.iter().position(|t| *t == id)?,
-                                SourceOf::Place(Place::Above(n)) => (lane as usize).checked_sub(n as usize)?,
-                                SourceOf::Place(Place::Below(n)) => lane as usize + n as usize,
-                                SourceOf::Place(Place::Number(n)) => n as usize,
-                                SourceOf::Event(_) | SourceOf::Instance(_) => return None,
-                            };
-                            let k = *audio.get(at)?;
-                            (k != t.id).then_some((slot, k, at as u32))
-                        })
-                        .collect();
+                    let keys: Vec<(usize, kt_model::TrackId, u32, Option<kt_model::ClipId>)> =
+                        kt_model::key_sources(&fx, &graph.fx_in)
+                            .into_iter()
+                            .filter_map(|(slot, src)| {
+                                use kt_model::sources::{Place, SourceOf};
+                                let (at, only) = match src.of {
+                                    SourceOf::Track(id) => (audio.iter().position(|t| *t == id)?, None),
+                                    SourceOf::Place(Place::Above(n)) => ((lane as usize).checked_sub(n as usize)?, None),
+                                    SourceOf::Place(Place::Below(n)) => (lane as usize + n as usize, None),
+                                    SourceOf::Place(Place::Number(n)) => (n as usize, None),
+                                    SourceOf::Event(id) => {
+                                        let e = effective.iter().find(|c| {
+                                            kt_model::same_clip(c.id, id) && c.kind == kt_model::ClipKind::Audio
+                                        })?;
+                                        (e.lane as usize, Some(id))
+                                    }
+                                    SourceOf::Instance(_) => return None,
+                                };
+                                let k = *audio.get(at)?;
+                                // a track keyed by itself would read its own output; an event of its own
+                                // row is legal (the event is summed in its own key branch)
+                                (k != t.id || only.is_some()).then_some((slot, k, at as u32, only))
+                            })
+                            .collect();
                     stages.push(TrackStage {
                         id: t.id,
                         lane,
@@ -886,7 +897,7 @@ impl AudioRenderer {
                     // turn; we take ALL the ready ones at once, IN THE FORMER
                     // ORDER — this is what stability is
                     let ready = |s: &TrackStage, rest: &[TrackStage]| {
-                        s.keys.iter().all(|(_, k, _)| !rest.iter().any(|r| r.id == *k))
+                        s.keys.iter().all(|(_, k, _, only)| only.is_some() || !rest.iter().any(|r| r.id == *k))
                     };
                     let any = rest.iter().any(|s| ready(s, &rest));
                     if !any {
@@ -1392,7 +1403,7 @@ impl AudioRenderer {
             .stages
             .iter()
             .filter(|s| !s.keys.is_empty())
-            .map(|s| (s.id, s.keys.iter().map(|(_, k, lane)| (*k, *lane)).collect()))
+            .map(|s| (s.id, s.keys.iter().map(|(_, k, lane, _)| (*k, *lane)).collect()))
             .collect();
         for (target, keys) in &with_keys {
             let opts = self.opts;
@@ -1596,8 +1607,9 @@ impl AudioRenderer {
         let empty = kt_fx::AutoProfiles::default();
         let reach = |fx: &[kt_model::FxInstance], la: i64| kt_fx::chain_tail(fx, &empty).to_audio_frames() + la;
         let mut p = reach(&st.fx, st.la);
-        for (_, key_id, _) in &st.keys {
-            let key = self.stages.iter().find(|k| k.id == *key_id).map_or(0, |k| reach(&k.fx, k.la));
+        for (_, key_id, _, only) in &st.keys {
+            // an event key runs no track chain: its reach is its own events' pre-roll
+            let key = if only.is_some() { 0 } else { self.stages.iter().find(|k| k.id == *key_id).map_or(0, |k| reach(&k.fx, k.la)) };
             p = p.max(key + st.la);
         }
         p
@@ -1607,7 +1619,7 @@ impl AudioRenderer {
     fn stage_rings(&self, st: &TrackStage, win: &std::ops::Range<i64>) -> bool {
         self.active_clips(win).into_iter().any(|i| {
             let lane = self.clips[i].lane;
-            lane == st.lane || st.keys.iter().any(|(_, _, l)| *l == lane)
+            lane == st.lane || st.keys.iter().any(|(_, _, l, _)| *l == lane)
         })
     }
 
@@ -1720,7 +1732,7 @@ impl AudioRenderer {
         // KEY SIGNALS (R.65) — ON THE TARGET WINDOW: the detector and what it
         // compresses must be time-aligned, otherwise ducking
         // triggers earlier or later than the speech.
-        for (slot, key_id, key_lane) in &st.keys {
+        for (slot, key_id, key_lane, only) in &st.keys {
             let mut kb = store.pool().samples(frames * AUDIO_CHANNELS);
             // KEY WINDOW — the position of THOSE SAME samples this slot processes: nodes
             // with lookahead BEFORE it return their output through
@@ -1733,8 +1745,11 @@ impl AudioRenderer {
                 // its OWN branch: its own event and key-chain states —
                 // one processor cannot be run twice per frame
                 let sub = store.key_mut(st.id);
-                self.sum_lane(*key_lane, fetcher, sub, &win, &mut kb, stats);
-                if let Some(p) = sub.track_mut(*key_id) {
+                self.sum_lane_of(*key_lane, *only, fetcher, sub, &win, &mut kb, stats);
+                // an event source is the event as made (its own effects), not its track's output
+                if only.is_none()
+                    && let Some(p) = sub.track_mut(*key_id)
+                {
                     // INSIDE the key branch there are no keys: a compressor with
                     // a key works here as a plain one — that is how recursion is cut
                     p.process(win.start, &mut kb);
@@ -1762,11 +1777,26 @@ impl AudioRenderer {
         out: &mut [f32],
         stats: &mut RenderStats,
     ) {
+        self.sum_lane_of(lane, None, fetcher, store, win, out, stats)
+    }
+
+    /// `sum_lane` of one event (and the pieces a layer cut it into) when `only` names it — an event key.
+    #[allow(clippy::too_many_arguments)]
+    fn sum_lane_of(
+        &self,
+        lane: u32,
+        only: Option<kt_model::ClipId>,
+        fetcher: &mut dyn AudioFetcher,
+        store: &mut crate::fxstore::FxStateStore,
+        win: &std::ops::Range<i64>,
+        out: &mut [f32],
+        stats: &mut RenderStats,
+    ) {
         let mut active = store.pool().indices();
         self.active_clips_into(win, &mut active);
         for &ci in &active {
             let clip = &self.clips[ci];
-            if clip.lane != lane {
+            if clip.lane != lane || only.is_some_and(|id| !kt_model::same_clip(clip.id, id)) {
                 continue;
             }
             fetcher.begin_clip(clip.id);

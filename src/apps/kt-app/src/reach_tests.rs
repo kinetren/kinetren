@@ -330,6 +330,7 @@ fn scene(
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -649,6 +650,7 @@ fn t254_click_is_a_click() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -740,6 +742,7 @@ fn t547_gallery_click_reaches_the_model() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -1063,6 +1066,7 @@ fn picker_harness(
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -1319,6 +1323,7 @@ fn strip_metrics(file: &str) -> (f32, Vec<PaintedText>) {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -3352,6 +3357,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4567,6 +4573,7 @@ fn r70_project() -> kt_model::Project {
     let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -5762,6 +5769,7 @@ fn t917_slowed_event_copies_pastes_and_splits() {
                 p.clips.push(ClipEvent {
                     r#gen: None,
                     gen_auto: Vec::new(),
+                    gen_source: None,
                     overrides: Vec::new(),
                     geometry: Default::default(),
                     geometry_pos: 0,
@@ -5938,6 +5946,7 @@ fn t912_morpher_picker_offers_audio_effects() {
                 p.clips.push(ClipEvent {
                     r#gen: None,
                     gen_auto: Vec::new(),
+                    gen_source: None,
                     overrides: Vec::new(),
                     geometry: Default::default(),
                     geometry_pos: 0,
@@ -6450,6 +6459,7 @@ fn t976_a_test_door_plugin_reaches_the_picker_and_no_reference_list() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -8955,6 +8965,7 @@ fn handle_scene(fx: kt_model::FxInstance) -> egui_kittest::Harness<'static, crat
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,

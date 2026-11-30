@@ -293,6 +293,17 @@ pub fn gone_row_in(project: &Project) -> Option<String> {
         let gone = reg.get(p.family, &p.id)?.manifest().decl.gone_rows;
         gone.iter().find(|r| p.extra.contains_key(**r)).map(|r| format!("{} {r}", p.id))
     };
+    // a generator's slot is read the same way (a reactive kind's former `track`)
+    let gens = project.clips.iter().chain(project.sequences.iter().flat_map(|s| s.clips.iter()));
+    for c in gens {
+        if let Some(crate::GeneratorKind::Plugin(p)) = &c.r#gen
+            && let Some(w) = reg
+                .get(p.family, &p.id)
+                .and_then(|pl| pl.manifest().decl.gone_rows.iter().find(|r| p.extra.contains_key(**r)).map(|r| format!("{} {r}", p.id)))
+        {
+            return Some(w);
+        }
+    }
     let chains = project
         .clips
         .iter()

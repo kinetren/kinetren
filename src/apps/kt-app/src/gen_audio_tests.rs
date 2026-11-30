@@ -575,6 +575,49 @@ fn t3713_a_kind_switch_keeps_the_sound_pair_in_step() {
     assert_eq!(now.len(), 1, "the card's kind change takes the beep too: {now:?}");
 }
 
+/// Test t4399 (second-source-input, the reactive generators): what a waveform hears is its event's source,
+/// picked in its window: a new waveform hears audio track 1; picking audio track 2 makes it hear that track (by
+/// id: it follows the track when rows move), and "no" makes it hear nothing; Cancel gives back what it heard.
+/// - **PATH** Edit → Create a generator… → Kind → Waveform → its window shows "Hears track: Audio 1" → open the
+///   window again (double click the event) → click the row → pick the second audio track → the row shows that track → click it → pick "no" → the row shows "no"
+///   → Cancel → the row shows "Audio 1" again
+#[test]
+fn t4399_a_reactive_generator_picks_what_it_hears() {
+    use kt_model::sources::{Place, SourceOf, SourceRef};
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness();
+    crate::layout_tests::edit_project(h.state_mut(), |p| p.ensure_tracks(LaneKind::Audio, 2));
+    h.step();
+    let before = h.state().model.project().clips.len();
+    create_from_edit(&mut h, "waveform");
+    let id = new_clips(&h, before)[0].id;
+    let heard = |h: &Harness<'_, KtApp>| h.state().model.clip(id).and_then(|c| c.gen_source);
+    assert_eq!(heard(&h), Some(SourceRef::new(SourceOf::Place(Place::Number(0)))), "a new waveform hears audio track 1");
+    // the window's session from here (the kind change before was a step of its own)
+    h.state_mut().fx_editors.clear();
+    h.step();
+    h.state_mut().open_fx_editor_head(id);
+    for _ in 0..3 {
+        h.step();
+    }
+    let second = h.state().model.project().track_at(LaneKind::Audio, 1).unwrap();
+    let (second_id, second_name) = (second.id, second.label(1));
+    press_probe(&mut h, "genw.hears");
+    h.get_by_label(&second_name).click();
+    h.step();
+    h.step();
+    assert_eq!(heard(&h), Some(SourceRef::new(SourceOf::Track(second_id))), "the pick did not reach the event");
+    press_probe(&mut h, "genw.hears");
+    h.get_by_label(tr(k::msg::DUCK_KEY_NONE)).click();
+    h.step();
+    h.step();
+    assert_eq!(heard(&h), None, "\"no\" did not clear what it hears");
+    h.get_by_label_contains(tr(k::fx::CANCEL)).click();
+    h.step();
+    h.step();
+    assert_eq!(heard(&h), Some(SourceRef::new(SourceOf::Place(Place::Number(0)))), "Cancel did not give back what it heard");
+}
+
 /// Test 3718 (gen-audio-reactive, `v26.10` G5): Waveform, Spectrum and Level rings are reached from
 /// Edit › Create a generator… and the window's Kind gallery, in their own group "Reacts to sound"; each
 /// is one picture event whose window shows the track it hears; every row, flag, choice and colour is

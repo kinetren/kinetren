@@ -28,6 +28,7 @@ fn clip(id: u64, start: i64, frames: i64, source_in: i64, gain_db: f32) -> ClipE
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

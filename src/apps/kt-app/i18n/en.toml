@@ -1349,6 +1349,7 @@ stay = "Stay here"
 # Generator window (R.52): kind and media parameters without a file.
 [genw]
 hint_kind = "Generator kind; the whole form lives on this event"
+hint_hears = "The audio track this picture reacts to; “no” — it draws silence"
 head = "Source: {0}"
 head_hint = "Generator of this event: its values live here and can be animated"
 apply_all = "Apply to all (×{0})"

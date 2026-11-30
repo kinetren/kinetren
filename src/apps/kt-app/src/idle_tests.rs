@@ -291,6 +291,7 @@ fn t2813_an_open_render_settings_window_costs_nothing_at_rest() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -372,6 +373,7 @@ fn t3003_an_open_node_editor_costs_nothing_at_rest() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -511,6 +513,7 @@ fn t3221_an_open_branched_graph_costs_nothing_at_rest() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -692,6 +695,7 @@ fn mosh_scene(mut p: kt_model::Project) -> kt_model::Project {
     let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -751,6 +755,7 @@ fn t3822_a_paused_mosh_on_one_device_costs_nothing() {
     let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

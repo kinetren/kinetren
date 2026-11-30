@@ -1057,9 +1057,9 @@ impl Player {
         let live = self.media.gen_states.lock().unwrap().get(&addr).cloned();
         match live {
             Some(old) if !kt_media::factory::can_retune_gen(&old, &state) => false,
-            // what an audio-reactive kind hears is a fact of the project (`gen_sources`): a value edit
-            // keeps it, another track is the builder's (gen-audio-reactive)
-            Some(old) if old.kind.listen_lane() != state.kind.listen_lane() => false,
+            // what an audio-reactive kind hears is a fact of the project (`gen_sources`, its event's source): a
+            // value edit keeps it; a kind that starts or stops hearing is the builder's (gen-audio-reactive)
+            Some(old) if old.kind.listens() != state.kind.listens() => false,
             Some(old) => {
                 state.feed = old.feed;
                 // the values of the stored project must remain truthful:

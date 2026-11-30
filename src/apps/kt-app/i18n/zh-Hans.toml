@@ -1349,6 +1349,7 @@ stay = "留在此处"
 # Generator window (R.52): kind and media parameters without a file.
 [genw]
 hint_kind = "生成器类型；整个表单属于此事件"
+hint_hears = "此画面响应的音轨；“无”则绘制静音"
 head = "来源：{0}"
 head_hint = "此事件的生成器：数值就在这里，并且可以加关键帧"
 apply_all = "应用到全部（×{0}）"

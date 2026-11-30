@@ -115,3 +115,24 @@ versions before this change: `own` → no source; `track_above` → `Place::Abov
   (`KT_FIXES`) moves a track's `key` to its slot's source and drops an event's (it never sounded). An `.otio` of the
   former schema carries the row in the effect's envelope; its tolerant read does the same, and a source naming a
   track the file lacks reads as no key (t773).
+
+## D10. The sound sources (2026-11-30)
+
+- **A reactive generator HEARS its event's `gen_source`** (`ClipEvent.gen_source`, beside `gen`/`gen_auto`; the
+  `track` row of waveform, spectrum and level rings is gone and declared a gone row; their kinds declare one
+  sound source, `fxsrc.hears`). The feed (`listen::feed_for`) reads an audio event and the pieces a layer cut
+  it into, an audio track by id, or the audio track by number; above/below from a picture event names no
+  audio row (refused), an instance's sound gives no feed yet. A new reactive event hears the first audio
+  track (`fit_gen_to_media`), as the row's default did. The `Debug` of `ClipEvent` grew a field: content hashes
+  moved once, as with `fx_in` (fx-graph-dag D1).
+- **The compressor's key from one event**: the key branch sums that event (as made: its own effects, not its
+  track's chain) through `sum_lane_of`; a stage keyed by an event waits for no stage. An event key on a
+  track slot must name an audio event of the reel when set (`BadSource`).
+- **An address that names nothing NOW is no refusal** (revises D7's checks): a deleted event or track, a place
+  with no row reads nothing — the source is "gone", the edit that removed it or moved the event is not refused
+  for it. Refused stay: undeclared, the wrong kind, an event or track of ANOTHER reel (`OutsideReel`, asked of
+  the other timelines), not an instance, above/below from an event of the other kind, a cycle.
+- **Not yet**: "raw" for a sound source reads as "made" (the key branch and the feed have no raw read; the
+  feed is the file's series either way); an instance's sound (key and feed).
+- **Old files**: the door's `kt_generator_track` (track n → `Place::Number(n − 1)`), and the OTIO tolerant read
+  the same. t1048's three reactive rows re-pinned: their text lost `track`, the shaders read the same values.

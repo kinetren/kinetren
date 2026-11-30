@@ -1349,6 +1349,7 @@ stay = "ابقَ هنا"
 # Generator window (R.52): kind and media parameters without a file.
 [genw]
 hint_kind = "نوع المولّد؛ النموذج كله يخصّ هذا الحدث"
+hint_hears = "المسار الصوتي الذي تتفاعل معه هذه الصورة؛ «لا» — ترسم الصمت"
 head = "المصدر: {0}"
 head_hint = "مولّد هذا الحدث: قيمه هنا ويمكن تحريكها بالمنحنيات"
 apply_all = "تطبيق على الكل (×{0})"

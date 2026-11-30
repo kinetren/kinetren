@@ -10,6 +10,7 @@ fn clip(id: u64, lane: u32) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -141,4 +142,46 @@ fn t4396_the_import_door_turns_the_compressor_key_into_a_source() {
     assert!(!pl.extra.contains_key("key"), "the row stayed on the event");
     assert!(b.notices.iter().any(|n| n.contains("compressor") && n.contains("×2")), "{:?}", b.notices);
     project_file::from_text(&project_file::to_text(&b.project, None)).expect("the plain reader reads the result");
+}
+
+/// Test t4396 (a reactive generator's `track`): a project whose waveform still holds the `track` row (track 3,
+/// 1-based) is refused by the plain reader naming it; the door makes the event hear the audio track number 2
+/// (`Place::Number(2)`), and the row is gone.
+#[test]
+fn t4396_the_import_door_turns_a_generator_track_into_what_it_hears() {
+    kt_plugins_builtin::install();
+    let mut p = Project::new(ProjectSettings {
+        fps: 25,
+        width: 320,
+        height: 180,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    let wave = GeneratorKind::plugin_with("waveform", &[]).unwrap();
+    p.media.push(MediaRef::new(MediaId(1), gen_kind_path(&wave)));
+    let mut g = clip(10, 0);
+    g.fx = vec![];
+    g.r#gen = Some(wave);
+    p.clips.push(g);
+    p.ensure_tracks(LaneKind::Video, 1);
+    p.ensure_tracks(LaneKind::Audio, 3);
+    p.validate().unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&project_file::to_text(&p, None)).unwrap();
+    let c = &mut v["project"]["clips"][0];
+    c.as_object_mut().unwrap().remove("gen_source");
+    c["gen"].as_object_mut().unwrap().insert("track".into(), 3.0.into());
+    let text = v.to_string();
+    match project_file::from_text(&text) {
+        Err(project_file::ProjectFileError::OldForm { what }) => assert!(what.contains("waveform track"), "{what}"),
+        other => panic!("the plain reader did not refuse the old form: {:?}", other.map(|_| ())),
+    }
+    let b = kt_otio::import_interchange(&text, None).expect("the door reads it");
+    let c = &b.project.clips[0];
+    assert_eq!(c.gen_source.map(|s| s.of), Some(SourceOf::Place(Place::Number(2))));
+    let Some(GeneratorKind::Plugin(pl)) = &c.r#gen else { panic!("a plugin kind") };
+    assert!(!pl.extra.contains_key("track"), "the row stayed");
+    assert!(b.notices.iter().any(|n| n.contains("generator") && n.contains("×1")), "{:?}", b.notices);
 }
