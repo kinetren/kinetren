@@ -432,14 +432,14 @@ fn t1710_the_tiles_ours_first_with_the_marks_credited() {
     let mut h = harness_sized(1440.0, 860.0);
     open_window(&mut h);
     let first = probe("controls.tile.0");
-    for s in [Style::Premiere, Style::Resolve, Style::FinalCut, Style::AfterEffects] {
+    for s in [Style::Vegas, Style::Premiere, Style::Resolve, Style::FinalCut, Style::AfterEffects] {
         let r = probe(&format!("controls.tile.{}", s as u8));
         assert!(r.left() > first.left() || r.top() > first.top(), "ours is the first tile");
         let name = crate::tf!(k::controls::LIKE, s.product());
         assert!(h.query_by_label_contains(&name).is_some(), "no tile “{name}”");
     }
-    let ours = crate::tf!(k::controls::LIKE, "Vegas");
-    assert!(h.query_by_label_contains(&ours).is_some(), "ours must say “{ours}”");
+    // ours under its own name since controls-vegas-tile (the owner, 2026-11-07, answer 1)
+    assert!(h.query_by_label(tr(k::controls::OWN)).is_some(), "ours must say “{}”", tr(k::controls::OWN));
     assert!(h.query_by_label(tr(k::controls::TRADEMARKS)).is_some(), "the trademarks line");
     assert!(tr(k::controls::TRADEMARKS).contains("Final Cut Pro") && tr(k::controls::TRADEMARKS).contains("VEGAS"));
     assert!(h.query_by_label(tr(k::controls::TRADEMARKS_NOTE)).is_some(), "the not-connected line");
@@ -698,4 +698,159 @@ fn t1717_a_style_with_ctrl_equals_takes_it_from_the_interface_zoom() {
     assert_eq!(h.ctx.pixels_per_point(), ppp, "Ctrl+= zoomed the whole interface");
     style(&mut h, Style::Own);
     assert!(h.ctx.options(|o| o.zoom_with_keyboard), "our style must give it back");
+    // the second half moved by controls-vegas-tile D4: the scale is not left without a key, t4258
+}
+
+fn tile_click(h: &mut Harness<'static, KtApp>, s: Style) {
+    click(h, &format!("controls.tile.{}", s as u8));
+}
+
+#[test]
+fn t4256_ours_and_vegas_are_two_tiles_and_ours_stays() {
+    // ours is frozen: the factory code, the wheel and the panels of before
+    let own = Choice::of(Style::Own);
+    assert_eq!(own.to_code(), FROZEN_OWN);
+    assert_eq!((own.wheel, own.layout), (Wheel::OWN, Arrangement::Classic));
+    assert_eq!(Wheel::OWN, Wheel { plain: WheelAct::Time, ctrl: WheelAct::Zoom, shift: WheelAct::Tracks, alt: WheelAct::Time });
+    let mut h = clips_scene();
+    for _ in 0..3 {
+        h.step();
+    }
+    open_window(&mut h);
+    // six tiles, ours first under its name with no "like"
+    assert_eq!(Style::ALL.len(), 6);
+    assert_eq!(Style::ALL[..2], [Style::Own, Style::Vegas]);
+    let ours = probe("controls.tile.0");
+    let vegas = probe(&format!("controls.tile.{}", Style::Vegas as u8));
+    assert!(vegas.left() > ours.left() || vegas.top() > ours.top(), "VEGAS stands after ours");
+    assert!(h.query_by_label(tr(k::controls::OWN)).is_some(), "ours says its name");
+    assert!(!Style::Own.caption().contains(&crate::tf!(k::controls::LIKE, "")), "ours says “like”");
+    assert!(h.query_by_label_contains("VEGAS Pro").is_some(), "no VEGAS tile");
+    // VEGAS: the click, the tile marked, its own line under the tiles
+    tile_click(&mut h, Style::Vegas);
+    assert_eq!(h.state().start.controls.choice.style, Style::Vegas);
+    assert!(h.query_by_label(tr(k::controls::missing::VEGAS)).is_some(), "the VEGAS tile says what is not here");
+    h.state_mut().start.controls_ui.open = false;
+    h.step();
+    h.step();
+    // the bare wheel zooms the timeline
+    let (z0, v0) = (h.state().ticks_per_px, h.state().view_start);
+    wheel_at(&mut h, Modifiers::NONE, -40.0);
+    assert_ne!(h.state().ticks_per_px, z0, "the bare wheel does not zoom under VEGAS");
+    let _ = v0;
+    // L plays
+    h.key_press(Key::L);
+    h.step();
+    h.step();
+    assert!(h.state().player.transport.is_playing(), "L did not play under VEGAS");
+    h.key_press(Key::K);
+    h.step();
+    h.step();
+    assert!(!h.state().player.transport.is_playing(), "K did not stop under VEGAS");
+    // back to ours: the wheel scrolls time again, and every key is the frozen table's
+    open_window(&mut h);
+    tile_click(&mut h, Style::Own);
+    assert_eq!(h.state().start.controls.choice, Choice::default());
+    h.state_mut().start.controls_ui.open = false;
+    h.step();
+    let (z1, v1) = (h.state().ticks_per_px, h.state().view_start);
+    wheel_at(&mut h, Modifiers::NONE, -40.0);
+    assert_eq!(h.state().ticks_per_px, z1, "the bare wheel zooms under ours");
+    assert_ne!(h.state().view_start, v1, "the bare wheel stopped scrolling time under ours");
+    let c = &h.state().start.controls;
+    for (cmd, label) in [(Cmd::Loop, "L"), (Cmd::Split, "S"), (Cmd::GotoTimecode, "Ctrl+L"), (Cmd::ShuttleForward, "")] {
+        assert_eq!(c.label(cmd), label, "{cmd:?} moved under ours");
+    }
+}
+
+#[test]
+fn t4257_the_code_carries_the_language_and_the_two_switches() {
+    use crate::i18n::Lang;
+    let mut h = harness_sized(1440.0, 860.0);
+    h.step();
+    // the person's machine: Russian, economy on
+    h.state_mut().start.store.set_lang(Some(Lang::Ru));
+    h.state_mut().start.store.set_economy_ui(true);
+    let code = h.state().controls_code_now();
+    let read = Choice::from_code(&code).unwrap();
+    let prefs = read.prefs.expect("the window's code must carry the preferences");
+    assert_eq!((prefs.lang, prefs.economy), (Some(Some(Lang::Ru)), Some(true)));
+    // a reinstall: the defaults, then the code
+    h.state_mut().start.store.set_lang(Some(Lang::En));
+    h.state_mut().start.store.set_economy_ui(false);
+    open_window(&mut h);
+    h.state_mut().start.controls_ui.code_input = code;
+    h.step();
+    h.step();
+    click(&mut h, "controls.code_apply");
+    assert!(h.state().start.controls_ui.code_error.is_none());
+    assert_eq!(h.state().start.store.lang_choice(None), Some(Lang::Ru), "the code did not set the language");
+    assert!(h.state().start.store.start.economy_ui, "the code did not set the economy UI");
+    assert_ne!(tr(k::controls::group::TRANSPORT), "Transport", "the menus did not turn Russian");
+    // the code is not kept with the style: its row stays a version-1 code
+    assert!(h.state().start.controls.choice.prefs.is_none());
+    // a code of the former version: the keys change, the language and the switch stay
+    h.state_mut().start.store.set_lang(Some(Lang::En));
+    crate::i18n::set_lang(Lang::En);
+    h.state_mut().start.controls_ui.code_input = FROZEN_CUSTOM.to_string();
+    h.step();
+    h.step();
+    click(&mut h, "controls.code_apply");
+    assert!(h.state().start.controls_ui.code_error.is_none());
+    assert_eq!(h.state().start.controls.choice.style, Style::Premiere, "the old code's keys");
+    assert_eq!(h.state().start.store.lang_choice(None), Some(Lang::En), "a version-1 code changed the language");
+    assert!(h.state().start.store.start.economy_ui, "a version-1 code changed the economy UI");
+    // what the code does not say stays unsaid, and an older build refuses a version 2
+    let half = Choice { prefs: Some(crate::controls::CodePrefs { economy: Some(false), ..Default::default() }), ..Choice::default() };
+    let back = Choice::from_code(&half.to_code()).unwrap().prefs.unwrap();
+    assert_eq!((back.lang, back.update_check, back.economy), (None, None, Some(false)));
+    crate::i18n::set_lang(Lang::En);
+}
+
+#[test]
+fn t4258_the_interface_scale_always_has_a_key() {
+    let mut h = clips_scene();
+    for _ in 0..3 {
+        h.step();
+    }
+    let zoom = |h: &Harness<'static, KtApp>| (h.ctx.zoom_factor() * 10.0).round() / 10.0;
+    // ours: egui keeps its own keys (the owner works at 1.1) and the list names them; the table
+    // does not scale on top of egui, or one press would be two steps
+    assert_eq!(h.state().start.controls.label(Cmd::ScaleUp), "Ctrl+=");
+    assert!(h.state().start.controls.ui_zoom_keys_free());
+    assert!(h.ctx.options(|o| o.zoom_with_keyboard));
+    h.key_press_modifiers(Modifiers::CTRL, Key::Equals);
+    h.step();
+    h.step();
+    assert!(zoom(&h) <= 1.1, "one Ctrl+= scaled twice under ours");
+    h.ctx.set_zoom_factor(1.0);
+    h.step();
+    // Resolve takes Ctrl+= for the timeline: the scale is on Ctrl+Alt
+    style(&mut h, Style::Resolve);
+    assert_eq!(h.state().start.controls.label(Cmd::ScaleUp), "Ctrl+Alt+=");
+    let both = Modifiers::CTRL | Modifiers::ALT;
+    for _ in 0..2 {
+        h.key_press_modifiers(both, Key::Equals);
+        h.step();
+        h.step();
+    }
+    assert_eq!(zoom(&h), 1.2, "Ctrl+Alt+= twice must scale two steps");
+    let tpp = h.state().ticks_per_px;
+    h.key_press_modifiers(Modifiers::CTRL, Key::Equals);
+    h.step();
+    h.step();
+    assert_ne!(h.state().ticks_per_px, tpp, "Ctrl+= stopped zooming the timeline");
+    assert_eq!(zoom(&h), 1.2, "Ctrl+= scaled the interface under Resolve");
+    h.key_press_modifiers(both, Key::Num0);
+    h.step();
+    h.step();
+    assert_eq!(zoom(&h), 1.0, "Ctrl+Alt+0 did not bring the scale back");
+    // every style has the three, and the two that take Ctrl+= are the ones moved
+    for s in Style::ALL {
+        let c = Controls::new(Choice::of(s));
+        for cmd in [Cmd::ScaleUp, Cmd::ScaleDown, Cmd::ScaleReset] {
+            assert!(!c.label(cmd).is_empty(), "{s:?}: {cmd:?} has no key");
+        }
+        assert_eq!(c.ui_zoom_keys_free(), !matches!(s, Style::Resolve | Style::FinalCut), "{s:?}");
+    }
 }
