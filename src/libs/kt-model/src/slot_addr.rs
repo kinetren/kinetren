@@ -33,6 +33,11 @@ pub fn without(old: usize, i: usize) -> SlotMap {
     }).collect()
 }
 
+/// The map of an insertion at `i` into `old` slots.
+pub fn with(old: usize, i: usize) -> SlotMap {
+    (0..old).map(|k| Some(if k < i { k } else { k + 1 })).collect()
+}
+
 /// Whether a map moves anything that stood.
 pub fn is_identity(to: &SlotMap) -> bool {
     to.iter().enumerate().all(|(i, t)| *t == Some(i))
@@ -122,8 +127,7 @@ fn curves(list: &mut Vec<ParamCurve>, me: Option<ClipId>, id: ClipId, to: &SlotM
 /// Every curve of an event that can hold a link, read: (curve, the event `self` means).
 fn event_touched(c: &ClipEvent, published: &dyn Fn(crate::MediaId) -> Vec<PublishedParam>, id: ClipId, to: &SlotMap) -> bool {
     let own = Some(c.id);
-    c.fx_auto.iter().flatten().chain(&c.gen_auto).chain(&c.geometry_auto).any(|x| touches(x, own, id, to))
-        || c.masks.iter().any(|(_, m)| m.auto.iter().any(|x| touches(x, own, id, to)))
+    c.curves().any(|x| touches(x, own, id, to))
         || (!c.overrides.is_empty() && {
             let set = published(c.media);
             c.overrides.iter().any(|o| {
@@ -170,10 +174,7 @@ pub fn remap(p: &mut Project, id: ClipId, to: &SlotMap) {
         let own = sets.iter().find(|(i, _)| *i == m).map(|(_, s)| s.as_slice()).unwrap_or(&[]);
         own.iter().chain(root.iter().filter(|r| !own.iter().any(|o| o.id == r.id))).cloned().collect()
     };
-    for c in p.clips.iter_mut().chain(p.sequences.iter_mut().flat_map(|s| s.clips.iter_mut())) {
-        if event_touched(c, &set, id, to) {
-            let of = set(c.media);
-            event(c, &of, id, to);
-        }
+    for clips in std::iter::once(&mut p.clips).chain(p.sequences.iter_mut().map(|s| &mut s.clips)) {
+        clips.edit_if(|c| event_touched(c, &set, id, to), |c| event(c, &set(c.media), id, to));
     }
 }

@@ -1,7 +1,7 @@
 //! kept-mix-settle: a kept range sounds as a continuous play does (found-defects 390, kkt-26.11.10
 //! J1). Before, the live chunk after a replayed run reset the effects and was kept: in a loop the
 //! lap it opened rang the timeline before the region instead of the previous lap, and was replayed
-//! on every lap. t2370–t2373.
+//! on every lap. t2370–t2372, t3365.
 
 use kt_engine::mix::{MixCtx, MixPlay};
 use kt_engine::{AudioFetcher, AudioRenderer, DirectFetcher, FxStateStore};
@@ -55,7 +55,7 @@ fn project(clips: Vec<ClipEvent>) -> Project {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.media.push(MediaRef::new(MediaId(2), "synth:sine"));
-    p.clips = clips;
+    p.clips = clips.into();
     p.ensure_tracks(LaneKind::Audio, 2);
     p
 }
@@ -133,9 +133,9 @@ fn play(
     (out, outcomes)
 }
 
-fn seek(mix: &mut MixPlay, r: &AudioRenderer, fx: &mut FxStateStore, head: i64) {
+fn seek(mix: &mut MixPlay, _r: &AudioRenderer, fx: &mut FxStateStore, head: i64) {
     fx.reset_all();
-    mix.fx_reset(r, head);
+    mix.fx_reset(head);
 }
 
 /// t2370: his rendereg loop (kkt-26.11.10 J1). The first 7 chunks of a 163 ms loop are kept from an
@@ -265,11 +265,12 @@ fn t2372_a_long_replay_warms_the_lap_through_its_settle_length() {
     let _ = MixCtx::Linear;
 }
 
-/// t2373: a track stage has no seek pre-roll. After a seek where its lane still rings, the chunks
-/// within its reach are not kept (they play its cold start); a seek where nothing rings keeps from
-/// the head.
+/// t3365 (track-stage-preroll D4, was t2373): a track stage pre-rolls on a seek, so the kept mix keeps
+/// the start from the first play — after a seek where its lane still rings as after one where nothing
+/// does. Before, a stage started cold and the chunks within its reach were not kept. The kept samples
+/// are the continuous play's within a reverb's tolerance (its decay never reaches exact zero, D6).
 #[test]
-fn t2373_a_track_stage_after_a_seek_is_kept_once_it_settled() {
+fn t3365_a_track_stage_after_a_seek_is_kept_from_the_head() {
     kt_plugins_builtin::install();
     let mut p = project(vec![clip(1, 2, 0, 0, 2 * SEC, vec![])]);
     let id = p.track_at(LaneKind::Audio, 0).unwrap().id;
@@ -280,18 +281,24 @@ fn t2373_a_track_stage_after_a_seek_is_kept_once_it_settled() {
     r.sync_fx(&mut fx);
     let mut f = Src::new();
     let mut mix = MixPlay::default();
-    let h = SEC + 37 * BURST;
-    let cold = r.cold_after_seek(h);
-    assert!(cold > 0, "the stage rings at {h}");
+    // past the event's end: only the stage's tail sounds
+    let h = 2 * SEC + 7 * BURST;
+    assert!(r.stage_preroll_before(h) > 0, "the stage rings at {h}");
     seek(&mut mix, &r, &mut fx, h);
-    let n = 80usize;
-    play(&mut mix, &r, &mut f, &mut fx, None, h, n);
-    let first = mix.store.runs().linear.first().cloned().expect("kept once it settled");
-    assert!(first.start >= h + cold, "a cold stage was kept: {first:?}, cold until {}", h + cold);
-    assert!(first.start < h + cold + BURST);
-    // far past the lane's sound: warm at once
+    let n = 8usize;
+    let (out, outs) = play(&mut mix, &r, &mut f, &mut fx, None, h, n);
+    assert!(outs.iter().all(|o| o.stats.underruns == 0 && o.stats.warmup_misses == 0), "a clean pre-roll");
+    let first = mix.store.runs().linear.first().cloned().expect("kept");
+    assert_eq!(first.start, h, "the start after the seek is kept from the head");
+    // and what was kept rings as continuous play does
+    let cont = continuous(&r, None, 0, (h / BURST) as usize + n);
+    let want = &cont[h as usize * CH..];
+    assert!(want.iter().any(|v| v.abs() > 1e-3), "scene guard: the tail sounds there");
+    let err = out.iter().zip(want).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
+    assert!(err < 1e-3, "the seek's tail is not the continuous play's: {err}");
+    // far past the lane's sound: kept from the head too, with no pre-roll
     let far = 10 * SEC;
-    assert_eq!(r.cold_after_seek(far), 0);
+    assert_eq!(r.stage_preroll_before(far), 0);
     seek(&mut mix, &r, &mut fx, far);
     play(&mut mix, &r, &mut f, &mut fx, None, far, 4);
     assert!(mix.store.runs().linear.iter().any(|run| run.start == far), "kept from the head");

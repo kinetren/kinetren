@@ -175,7 +175,7 @@ fn t237_transition_survives_slicing() {
     })
     .unwrap();
     let mut manual = mm.project().clone();
-    manual.clips.iter_mut().find(|c| c.id == ClipId(12)).unwrap().source_in = Tick(15_000);
+    manual.clips.edit_where(|c| c.id == ClipId(12)).unwrap().source_in = Tick(15_000);
     manual.validate().unwrap();
     assert_eq!(
         manual.transitions[0].a,

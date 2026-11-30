@@ -695,21 +695,20 @@ pub(crate) fn with_candidate(
     };
     match place {
         Place::Clip(id) | Place::After(id, _) | Place::Arm(id, _) => {
-            if let Some(c) = p.clips.iter_mut().find(|c| c.id == id) {
+            if let Some(c) = p.clips.edit_where(|c| c.id == id) {
                 append(c);
                 let lane = c.lane;
                 solo_video(&mut p, lane);
             } else {
                 // an event of a reel (an expanded band): the frame as it is, its chain extended
-                append(p.sequences.iter_mut().flat_map(|s| s.clips.iter_mut()).find(|c| c.id == id)?);
+                append(p.sequences.iter_mut().find_map(|s| s.clips.edit_where(|c| c.id == id))?);
             }
         }
         Place::Morph(id) | Place::MorphAfter(id, _) => {
-            let m = p
-                .morphers
-                .iter_mut()
-                .chain(p.sequences.iter_mut().flat_map(|s| s.morphers.iter_mut()))
-                .find(|m| m.id == id)?;
+            let m = match p.morphers.iter().position(|m| m.id == id) {
+                Some(i) => p.morphers.edit(i),
+                None => p.sequences.iter_mut().find_map(|s| s.morphers.edit_where(|m| m.id == id))?,
+            };
             let pt = &mut m.patch;
             pt.video_bypass.resize(pt.video_fx.len(), false);
             match place {
@@ -738,7 +737,7 @@ pub(crate) fn with_candidate(
 }
 
 /// Solo the video track `lane` (a layer above would hide every cell alike, as for an effect cell).
-fn solo_video(p: &mut kt_model::Project, lane: u32) {
+pub(crate) fn solo_video(p: &mut kt_model::Project, lane: u32) {
     use kt_model::LaneKind;
     if let Some(i) = kt_model::track_index(&p.tracks, LaneKind::Video, lane) {
         for (j, t) in p.tracks.iter_mut().enumerate() {
@@ -760,12 +759,12 @@ fn with_swap(mut p: kt_model::Project, swap: &Swap) -> Option<kt_model::Project>
                 c.r#gen = Some(kind.clone());
                 c.gen_auto.clear();
             };
-            if let Some(c) = p.clips.iter_mut().find(|c| c.id == *id) {
+            if let Some(c) = p.clips.edit_where(|c| c.id == *id) {
                 set(c);
                 let lane = c.lane;
                 solo_video(&mut p, lane);
             } else {
-                set(p.sequences.iter_mut().flat_map(|s| s.clips.iter_mut()).find(|c| c.id == *id)?);
+                set(p.sequences.iter_mut().find_map(|s| s.clips.edit_where(|c| c.id == *id))?);
             }
         }
         Swap::Transition(id, kind) => {
@@ -773,14 +772,14 @@ fn with_swap(mut p: kt_model::Project, swap: &Swap) -> Option<kt_model::Project>
                 t.kind = kind.clone();
                 t.auto.clear();
             };
-            if let Some(t) = p.transitions.iter_mut().find(|t| t.id == *id) {
+            if let Some(t) = p.transitions.edit_where(|t| t.id == *id) {
                 set(t);
                 let side = t.a.or(t.b);
                 if let Some(lane) = side.and_then(|c| p.clips.iter().find(|e| e.id == c)).map(|c| c.lane) {
                     solo_video(&mut p, lane);
                 }
             } else {
-                set(p.sequences.iter_mut().flat_map(|s| s.transitions.iter_mut()).find(|t| t.id == *id)?);
+                set(p.sequences.iter_mut().find_map(|s| s.transitions.edit_where(|t| t.id == *id))?);
             }
         }
     }
@@ -803,7 +802,7 @@ pub(crate) struct SceneCtx {
 }
 
 impl SceneCtx {
-    fn new(scene: &Scene) -> SceneCtx {
+    pub(crate) fn new(scene: &Scene) -> SceneCtx {
         SceneCtx {
             project: scene.project.clone(),
             gens: kt_engine::gen_sources(&scene.project),
@@ -835,7 +834,8 @@ impl SceneCtx {
             let s = if let Some(r) = self.project.media.iter().find(|r| r.id == m) {
                 let path = crate::util::resolve_media_path(scene.base.as_deref(), &r.path);
                 // a missing file is its placeholder, as in the editor (catch-up-shows-loading D6)
-                crate::util::open_source_or_placeholder(&path, scene.index_db.as_deref(), &crate::util::media_label(&path)).0
+                // one picture: the processor
+                crate::util::open_source_or_placeholder(&path, scene.index_db.as_deref(), &crate::util::media_label(&path), crate::util::Purpose::Facts).0
             } else if let Some((_, st)) = self.gens.iter().find(|(a, _)| *a == m) {
                 kt_media::factory::open_gen(st)
             } else {
@@ -869,7 +869,6 @@ pub(crate) fn render_scene(
     swap: Option<&Swap>,
     stop: impl Fn() -> bool + Clone + 'static,
 ) -> SceneOut {
-    use kt_time::trace::stop::JOB;
     kt_time::work::bump(kt_time::work::Work::FxThumb);
     let mut _span = kt_time::trace::span(kt_time::trace::Ev::Job);
     _span.aux(kt_time::trace::job::FX_THUMB);
@@ -890,16 +889,36 @@ pub(crate) fn render_scene(
     }
     let Some(sc) = slot.as_mut() else { return SceneOut::Incomplete };
     let Some(p) = with_candidate(&scene.project, scene.place, extra, swap) else { return SceneOut::Incomplete };
-    let Some(engine) = kt_gpu::side_engine() else { return SceneOut::Incomplete };
     let q = kt_media::Quality { width: REF_W, height: REF_H };
-    let mut video = sc.build(&p);
+    let full = match compose_scene(sc, scene, &p, q, stop) {
+        Ok(f) => f,
+        Err(out) => return out,
+    };
+    let mut cell = vec![0u8; (CELL_W as usize) * (CELL_H as usize) * 4];
+    kt_fx::video::fit_into(&full, CELL_W, CELL_H, &mut cell);
+    SceneOut::Done(egui::ColorImage::from_rgba_unmultiplied([CELL_W as usize, CELL_H as usize], &cell))
+}
+
+/// A frame of `p` (the scene's project, or a copy of it with the same sources) at the scene's moment,
+/// composed through `frame_plan` on the offline device: what it reads is opened, a stream stage's
+/// history pre-rolled. The error is `Stopped` or `Incomplete`.
+pub(crate) fn compose_scene(
+    sc: &mut SceneCtx,
+    scene: &Scene,
+    p: &kt_model::Project,
+    q: kt_media::Quality,
+    stop: impl Fn() -> bool + Clone + 'static,
+) -> Result<kt_fx::video::Frame, SceneOut> {
+    use kt_time::trace::stop::JOB;
+    let Some(engine) = kt_gpu::side_engine() else { return Err(SceneOut::Incomplete) };
+    let mut video = sc.build(p);
     let t = video.grid.align_floor(scene.t);
     // what the composite reads: opened as it is named, the renderer built again with their facts
     for _ in 0..4 {
         if !sc.open_wanted(scene, &video, t, q) {
             break;
         }
-        video = sc.build(&p);
+        video = sc.build(p);
     }
     if video.has_stream_stages() {
         // the history the stream stage reads (a history in the event before may name more files)
@@ -907,12 +926,12 @@ pub(crate) fn render_scene(
             let held = stop.clone();
             kt_engine::stop_when(JOB, held, || kt_engine::stream_preroll(&video, &sc.cache, &mut sc.src, t, q));
             if stop() {
-                return SceneOut::Stopped;
+                return Err(SceneOut::Stopped);
             }
             if !sc.open_wanted(scene, &video, t, q) {
                 break;
             }
-            video = sc.build(&p);
+            video = sc.build(p);
         }
     }
     let mut per_src: HashMap<(MediaId, kt_media::Quality), Vec<kt_time::Tick>> = HashMap::new();
@@ -936,13 +955,10 @@ pub(crate) fn render_scene(
     let held = stop.clone();
     let composed = kt_engine::stop_when(JOB, held, || video.compose_on(&*engine, &sc.cache, t, q, &mut rgba));
     // either the frame is there or not (the owner's п.1): an incomplete composite is never shown
-    if !matches!(composed, Ok(true)) || rgba.len() != (REF_W * REF_H * 4) as usize {
-        return if stop() { SceneOut::Stopped } else { SceneOut::Incomplete };
+    if !matches!(composed, Ok(true)) || rgba.len() != (q.width * q.height * 4) as usize {
+        return Err(if stop() { SceneOut::Stopped } else { SceneOut::Incomplete });
     }
-    let full = kt_fx::video::Frame { w: REF_W, h: REF_H, rgba, has_alpha: false };
-    let mut cell = vec![0u8; (CELL_W as usize) * (CELL_H as usize) * 4];
-    kt_fx::video::fit_into(&full, CELL_W, CELL_H, &mut cell);
-    SceneOut::Done(egui::ColorImage::from_rgba_unmultiplied([CELL_W as usize, CELL_H as usize], &cell))
+    Ok(kt_fx::video::Frame { w: q.width, h: q.height, rgba, has_alpha: false })
 }
 
 /// One run of the service: render cells newest first until the queue is empty (`Idle`) or the

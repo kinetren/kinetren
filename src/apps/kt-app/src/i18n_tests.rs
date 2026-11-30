@@ -808,3 +808,24 @@ fn t3450_no_text_says_proxy() {
     let names: Vec<&str> = (0..Lang::ALL.len()).map(|l| tables::TABLES[l][at]).collect();
     assert!(names.contains(&"Постоянный кэш") && names.contains(&"Persistent cache"), "{names:?}");
 }
+
+/// t3747 (review of found-defects 49): the warning of opening a project says each plugin once, with the
+/// events, the transitions, the layers and the tracks it sits on, in every language.
+/// - **PATH** open a project whose effect carries a setting of a newer version on an event and on track V2 →
+///   the log says the effect's name, "events: 10; tracks: V2"
+#[test]
+fn t3747_opening_says_where_a_plugin_sits() {
+    use kt_model::{ClipId, LaneKind, MorphId, PluginPlace as P, TransitionId};
+    let found = [
+        P::Event(ClipId(10)), P::Event(ClipId(11)), P::Transition(TransitionId(3)), P::Layer(MorphId(4)),
+        P::Track(LaneKind::Video, 1), P::Track(LaneKind::Audio, 0),
+    ];
+    let found: Vec<_> = found.into_iter().map(|p| ("glow", p)).chain([("blur", P::Event(ClipId(12)))]).collect();
+    let said = crate::app::plugin_places_text(found);
+    assert_eq!(said.iter().map(|(w, _)| *w).collect::<Vec<_>>(), ["glow", "blur"]);
+    for part in ["10, 11", ": 3", ": 4", "V2, A1"] {
+        assert!(said[0].1.contains(part), "{part}: {}", said[0].1);
+    }
+    assert_eq!(said[0].1.matches("; ").count(), 3, "{}", said[0].1);
+    assert!(said[1].1.ends_with("12") && !said[1].1.contains(';'), "{}", said[1].1);
+}

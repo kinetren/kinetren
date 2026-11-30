@@ -9,7 +9,7 @@
 //!
 //! Every control acts at once (no Apply): these are switches, not a form to validate.
 
-use crate::controls::{Arrangement, Choice, Chord, Cmd, CodeError, Controls, Group, Style, WheelAct};
+use crate::controls::{Arrangement, Choice, Chord, Cmd, CodeError, CodePrefs, Controls, Group, Style, WheelAct};
 use crate::i18n::{k, tr};
 use eframe::egui;
 
@@ -48,7 +48,7 @@ pub struct ControlsUi {
 }
 
 /// One tile: the picture and two lines.
-const TILE: [f32; 2] = [158.0, 124.0];
+const TILE: [f32; 2] = [140.0, 108.0];
 
 impl crate::app::KtApp {
     /// The style from the store at the start; the first entry opens the question (L1).
@@ -62,8 +62,10 @@ impl crate::app::KtApp {
         }
     }
 
-    /// Everything the window changes comes here: in force at once, on disk at once.
-    pub(crate) fn apply_controls(&mut self, choice: Choice) {
+    /// Everything the window changes comes here: in force at once, on disk at once. The
+    /// preferences a code carried are not kept with the style: they live in their own rows.
+    pub(crate) fn apply_controls(&mut self, mut choice: Choice) {
+        choice.prefs = None;
         self.start.store.set_controls(choice.style as u8, &choice.to_code());
         self.start.controls = Controls::new(choice);
     }
@@ -76,16 +78,64 @@ impl crate::app::KtApp {
         self.apply_controls(kept.unwrap_or_else(|| Choice::of(style)));
     }
 
-    /// A typed code: refused with its reason, nothing is applied (rule 16).
-    pub(crate) fn enter_code(&mut self) {
+    /// A typed code: refused with its reason, nothing is applied (rule 16). A code of version 2
+    /// also sets what it says of the language, the economy UI and the update check, through the
+    /// same setters as Preferences (D3); a code of version 1 says nothing of them.
+    pub(crate) fn enter_code(&mut self, ctx: &egui::Context) {
         match Choice::from_code(self.start.controls_ui.code_input.trim()) {
-            Ok(choice) => {
+            Ok(mut choice) => {
                 self.start.controls_ui.code_error = None;
                 self.start.controls_ui.code_input.clear();
+                if let Some(prefs) = choice.prefs.take() {
+                    self.apply_code_prefs(ctx, prefs);
+                }
                 self.apply_controls(choice);
             }
             Err(e) => self.start.controls_ui.code_error = Some(e),
         }
+    }
+
+    fn apply_code_prefs(&mut self, ctx: &egui::Context, prefs: CodePrefs) {
+        if let Some(lang) = prefs.lang {
+            self.write_lang(ctx, lang);
+        }
+        if let Some(on) = prefs.economy {
+            self.write_economy(on);
+        }
+        // a build or an environment that forbids the check keeps it off, as the checkbox does
+        if let Some(on) = prefs.update_check
+            && let Some(u) = self.update.clone().filter(|u| u.consent().block.is_none())
+        {
+            self.write_update_check(&u, on);
+        }
+    }
+
+    // The writers of the three preferences a code carries: Preferences and the code call the
+    // same one, so each value has one place it is written from (t1294).
+    fn write_lang(&mut self, ctx: &egui::Context, c: Option<crate::i18n::Lang>) {
+        self.start.store.set_lang(c);
+        crate::i18n::set_lang_ctx(ctx, crate::i18n::resolve(c));
+    }
+
+    fn write_economy(&mut self, on: bool) {
+        self.start.store.set_economy_ui(on);
+    }
+
+    fn write_update_check(&mut self, u: &crate::update_check::Checker, on: bool) {
+        // off hides the title word in this very frame (the title is rebuilt next)
+        u.set_choice(on);
+        self.title_outdated = self.title_outdated && on;
+    }
+
+    /// The code the window gives: the choice plus the three preferences as they stand (D3).
+    pub(crate) fn controls_code_now(&self) -> String {
+        let update_check = self.update.as_ref().filter(|u| u.consent().block.is_none()).map(|u| u.consent().on());
+        let prefs = CodePrefs {
+            lang: Some(self.start.store.lang_choice(None)),
+            economy: Some(self.start.store.start.economy_ui),
+            update_check,
+        };
+        Choice { prefs: Some(prefs), ..self.start.controls.choice.clone() }.to_code()
     }
 
     /// The press the key list waits for. Esc and a second click let go; a key another command
@@ -141,9 +191,9 @@ impl crate::app::KtApp {
             tr(k::controls::TITLE),
             crate::window_shell::Kind::Tool,
         )
-        .size([880.0, 560.0], [560.0, 300.0])
+        .size([960.0, 560.0], [560.0, 300.0])
         // centred once, as the welcome window: it is the first thing a person sees
-        .default_pos(ctx.content_rect().center() - egui::vec2(440.0, 280.0))
+        .default_pos(ctx.content_rect().center() - egui::vec2(480.0, 280.0))
         .probe("controls.window")
         .show(ctx, |ui| {
             crate::widgets::window_body(ui, |ui| {
@@ -217,18 +267,12 @@ impl crate::app::KtApp {
         let now = self.start.controls.choice.clone();
         ui.horizontal_wrapped(|ui| {
             for style in Style::ALL {
-                let like = crate::tf!(k::controls::LIKE, style.product());
-                // ours first, with its own name over the caption the owner gave it (L1)
-                let (top, under) = if style == Style::Own {
-                    (tr(k::controls::OWN).to_string(), like)
-                } else {
-                    (like, String::new())
-                };
+                // ours first under its own name and no "like …" line (D1, the owner 2026-11-07)
+                let top = style.caption();
                 let (rect, r) = ui.allocate_exact_size(egui::vec2(TILE[0], TILE[1]), egui::Sense::click());
                 let selected = style == now.style;
                 let layout = if selected { now.layout } else { style.layout() };
-                let name = format!("{top} {under}");
-                r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, name.clone()));
+                r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, top.clone()));
                 crate::widgets::field_probe::note(&format!("controls.tile.{}", style as u8), rect);
                 let p = ui.painter();
                 let fill = if r.hovered() { crate::theme::HOVER } else { crate::theme::WINDOW };
@@ -239,13 +283,6 @@ impl crate::app::KtApp {
                 layout_picture(p, pic, layout);
                 let text = ui.visuals().strong_text_color();
                 p.text(egui::pos2(rect.center().x, pic.bottom() + 8.0), egui::Align2::CENTER_TOP, &top, egui::FontId::proportional(13.0), text);
-                p.text(
-                    egui::pos2(rect.center().x, pic.bottom() + 25.0),
-                    egui::Align2::CENTER_TOP,
-                    &under,
-                    egui::FontId::proportional(11.5),
-                    ui.visuals().weak_text_color(),
-                );
                 if r.clicked() {
                     picked = Some(style);
                 }
@@ -261,7 +298,7 @@ impl crate::app::KtApp {
     /// The code: what to write down, and where to type one in. Both are here, not behind
     /// Customize: on a reinstall this is the first thing the person needs.
     fn controls_code(&mut self, ui: &mut egui::Ui) {
-        let code = self.start.controls.choice.to_code();
+        let code = self.controls_code_now();
         ui.horizontal_wrapped(|ui| {
             ui.label(tr(k::controls::code::LABEL));
             let r = ui.add(egui::Label::new(egui::RichText::new(&code).monospace().strong()).selectable(true));
@@ -286,7 +323,7 @@ impl crate::app::KtApp {
             let b = ui.add_enabled(filled, egui::Button::new(tr(k::controls::code::APPLY)));
             crate::widgets::field_probe::note("controls.code_apply", b.rect);
             if (b.clicked() || enter) && filled {
-                self.enter_code();
+                self.enter_code(ui.ctx());
             }
         });
         if let Some(e) = self.start.controls_ui.code_error {
@@ -488,22 +525,21 @@ impl crate::app::KtApp {
                     crate::widgets::field_probe::note("prefs.language", r.response.rect);
                 });
                 if let Some(c) = picked {
-                    self.start.store.set_lang(c);
-                    crate::i18n::set_lang_ctx(ui.ctx(), crate::i18n::resolve(c));
+                    self.write_lang(ui.ctx(), c);
                 }
                 let mut eco = self.start.store.start.economy_ui;
                 let r = ui.checkbox(&mut eco, tr(k::prefs::ECONOMY));
                 crate::widgets::field_probe::note("prefs.economy", r.rect);
                 let r = self.hint(r, tr(k::hint::ECONOMY));
                 if r.changed() {
-                    self.start.store.set_economy_ui(eco);
+                    self.write_economy(eco);
                 }
 
                 // ---- Layout & Controls style ----
                 section(ui, tr(k::controls::TITLE));
                 ui.horizontal(|ui| {
                     let style = self.start.controls.choice.style;
-                    let like = crate::tf!(k::controls::LIKE, style.product());
+                    let like = style.caption();
                     if self.start.controls.choice.is_factory() {
                         ui.label(like);
                     } else {
@@ -548,9 +584,7 @@ impl crate::app::KtApp {
                     crate::widgets::field_probe::note("prefs.update_check", r.rect);
                     let r = self.hint(r, &text);
                     if r.changed() {
-                        // off hides the title word in this very frame (the title is rebuilt next)
-                        u.set_choice(on);
-                        self.title_outdated = self.title_outdated && on;
+                        self.write_update_check(&u, on);
                     }
                 }
 
@@ -565,6 +599,14 @@ impl crate::app::KtApp {
                     None => {
                         ui.colored_label(crate::app::HINT_ERROR, tr(k::prefs::FFMPEG_MISSING));
                     }
+                }
+                let mut on = self.start.store.start.decode_on_card;
+                let r = ui.checkbox(&mut on, tr(k::prefs::DECODE_ON_CARD));
+                crate::widgets::field_probe::note("prefs.decode_on_card", r.rect);
+                let r = self.hint(r, tr(k::hint::DECODE_ON_CARD));
+                if r.changed() {
+                    self.start.store.set_decode_on_card(on);
+                    self.decode_choice_changed();
                 }
                 let r = ui.button(tr(k::prefs::FFMPEG_OPEN));
                 crate::widgets::field_probe::note("prefs.ffmpeg", r.rect);

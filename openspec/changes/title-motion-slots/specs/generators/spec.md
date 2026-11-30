@@ -2,15 +2,15 @@
 
 ## ADDED Requirements
 
-### Requirement: A title has In, Out and Loop motions
-A title's window SHALL offer In, Out and Loop, each a motion and a length; choosing one SHALL write curves of the title's
-own rows in the material domain, replace the slot's former motion in one undo step and leave the rows of the other slots;
+### Requirement: Every picture event has In, Out and Loop motions
+The window of every picture event SHALL offer In, Out and Loop (a motion needing a kind's own rows only where the kind has them), each a motion and a length; choosing one SHALL write curves of the event's
+rows (opacity, the leading Geometry, its kind's own) in the material domain, replace the slot's former motion in one undo step and leave the rows of the other slots;
 a curve edited by hand SHALL be shown as "custom" and left as it is.
-Why: the owner's K7 ("the text generator is poor"); curves and not a mode, so the render has one way to read a title.
+Why: the owner's K7 ("the text generator is poor") and his rule of 2026-11-29 (`kkt-26.11.29.txt` line 4) against keying a function to one event kind; curves and not a mode, so the render has one way to read a title.
 
 #### Scenario: Slots compose and are undone
 - **WHEN** a 4 s title gets In "slide left" of 0.5 s, Out "fade" of 0.5 s and then In "type on"
-- **THEN** the offset row has the hold between; the type replaces the slide; each choice is one undo step; a 0.6 s event halves the lengths instead of overlapping them
+- **THEN** the offset row has the hold between, and the same In and Out on a video clip write its opacity and Geometry; the type replaces the slide; each choice is one undo step; a 0.6 s event halves the lengths instead of overlapping them
 - **TEST** t4281 (`src/libs/kt-model/tests/title_motion.rs`)
 
 #### Scenario: The active motion is read back

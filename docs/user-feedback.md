@@ -3000,6 +3000,35 @@ Rule kept from 2026-11-09: diagnose from his trace, no benches or bisects offere
    только трое." — free executors get work at once; two more sessions only study and prepare
    architecture and specs (proposals, designs, feature notes), never code; three sessions execute.
 
+## 2026-11-20 — the project's YouTube channel (`kkt-26.11.20-channel`)
+
+His messages of 31.10 and 20.11 about a channel with videos about the program (none made yet).
+
+1. "мне бы на ютуб канал по проекту надо подготовить какие-то видео … и нужно чем-то заинтересовать
+   людей" — the channel is for editors and users, in English; voice, music and titles, but "сам
+   озвучивать я не хочу".
+2. "Суть в том что эти самые ролики сделаны в этом же редакторе... а ты это упустил" — DECISION: every
+   video of the channel is made entirely inside Kinetren, from the written script to the file. Taken as:
+   a production tool that is missing is a feature of the program, never an outside service; the channel
+   is the proof that the program works. He had to say it twice — the first plan kept "edited in
+   Kinetren" as a footnote and planned outside tools.
+3. "ну очевидно что tts должен быть в самой программе сделан... вот буквально второй раз на ту же
+   проблему тебе указываю" — DECISION: text-to-speech lives in the program. Taken as: the model and its
+   runtime are downloaded on a click and pinned, as FFmpeg on Windows and the recognizer of
+   `subtitles-and-text-editing`; nothing is linked or shipped in the release. A voice made by the program
+   brings its own words and times, so captions and the Text panel need no recognition for it
+   (`speech-voiceover`).
+4. "запись собственного окна программы пока отменяем" — recording the program's own window for UI
+   footage is cancelled for now; not designed.
+5. "всё остальное - делай спеки" — design-only changes: `speech-voiceover`, `loudness-target` (withdrawn 2026-11-29: his B6 put
+   the target in the project, built as `loudness-norms`)
+   (a chosen target instead of the fixed −23 and normalization on export), `save-frame` (a frame as a
+   picture for the thumbnail), `chapters-from-markers`, `edit-versions`. His questions are rows in
+   `docs/owner-checks.md`; code starts on his word per change.
+6. "хотел бы их же но еще и с озвучкой. типо короткие рилсы ютуба и расширенная версия ролика" — every
+   video exists twice, both narrated: a short reel (9:16, under a minute) and an extended version.
+   Taken as: both come out of ONE project, so the pair is not double work (`edit-versions`, with the
+   9:16 framing of `frame-format-variants`); the content plan lists every video as a pair.
 ## 2026-11-20 — his answers to Q1–Q54 (verbatim: `docs/ktprompts/kkt-26.11.20.txt`, rows A1–A26)
 
 1. **Never "proxy".** "не называй это прокси никогда. неудачное название. пусть будет постоянный кэш или
@@ -3048,3 +3077,53 @@ Rule kept from 2026-11-09: diagnose from his trace, no benches or bisects offere
    соплями смазать код. а про то - как построить ТАКУЮ систему композитинга…" His letter physics is one application
    of a compositing system; the design is the system and the list of every place in the program it serves.
 3. **No needless copies on a modern machine**: frames to a plugin process go through shared memory (RAM or GPU).
+
+## 2026-11-29 — answers to Q74, Q68, Q69, Q66 and twelve remarks (verbatim: `docs/ktprompts/kkt-26.11.29.txt`, rows E1–E5, F1–F13)
+
+1. **A function is never tied to one event kind.** On Q74 (what counts as a title for ducking): "я читаю твои
+   варианты ответов так, будто бы ты хочешь привязаться к конкретному типу события=Text. Это крайне не допустимо и
+   более я таких предложений от других агентов слышать не хочу, это прямое сужение функций программы." No design
+   and no question offers a behaviour that works only for one kind of event (Text, a generator, a video file). "Only
+   what is marked" is the minimum; the design starts from the person: "нужно думать как пользователь - чтобы ему
+   максимально просто было делать такую вещь, без сложностей и узких вещей."
+2. Q68: taking a curve, preset or chain from another event asks every time, a copy or a link. Q69: built-in preset
+   sets for everything. Q66: the tools, the project's settings and the render's progress stand outside; the
+   questions stay over the main window.
+3. Remarks (each is a CLASS, walked over every place where the same mechanism acts):
+   1. several selected events cannot be dragged onto other tracks;
+   2. ⚠ 2 (kkt-26.11.01b B10): a region with Ctrl+C/Ctrl+V copies the whole event, not the region with its events;
+   3. Ctrl+X does not cut a region to paste it elsewhere;
+   4. an event with a fade cannot be extended;
+   5. a fade cannot reach zero unless the timeline is at its last zoom step (on a text generator);
+   6. Ctrl+Z in an automation curve undoes all his steps at once;
+   7. after leaving a composition, Play runs through the loop region;
+   8. markers leak between the project and its compositions;
+   9. the Datamosh motion-source choice (own / track above / below) is crude: he asks for a proposal;
+   10. effects with several outputs in the graph (a band split whose parts chain on), as the model for filters;
+   11. the folded toolbar's "⋯": hints lie over the unfolded part, rounded corners, it does not fit a narrow
+       window, the "⋯" is framed;
+   12. the timeline's vertical scrollbar does not look like the media bin's.
+   TODO: time displacement (vertical gradient, slit-scan, footage as gradient), the flong slit-scan list as a
+   start for studying other effects.
+
+## 2026-11-30 — answers to Q67, Q70–Q73, Q75, Q77–Q91 (verbatim: `docs/ktprompts/kkt-26.11.30.txt`, rows G1–G21)
+
+1. **"Byte for byte" is relaxed.** On Q87: "отменяем строгость правила "байт в байт" мне надоели тяжести строгой
+   интепретации этого правила, его надо ослабить." Invariant 11 (determinism) is to be rewritten by a change: what
+   stays exact and why, what takes tolerances; until it merges the invariant stands as written, but no new design
+   may pay a heavy cost only to keep bytes equal.
+2. **Breaking changes are welcome where they make things simpler** (Q82, Q71, Q70, Q81: "я за breaking changes").
+   The old own/above/below source choices go; the project file goes STREAMING ("почему нельзя сделать
+   "стриминговый" формат"), opening within 2 s; fractional frame rates, by the finer tick if that is simpler.
+3. **No separate thing above the timeline for versions** (Q88): variability without fitting and syncing work, by
+   composition-like logic plus an ADAPTIVE mechanism ("тот же текст будет в двух вариантах - но он же в тех же
+   шортсах должен читаться"). The program has no adaptivity today: it is a mechanism to design, with a class walk.
+4. **The titles' controls are crude** (Q84): a voice-over typed and synced in them would be hard; better controls or
+   another approach. A re-voiced phrase keeps its new length but never grows by itself or overlaps (Q85).
+5. Marker KINDS (Q72), so the program's markers and his never mix; a "Chapter" kind (Q89). Every render check has
+   its own checkbox in a compliance section (Q73). Three ripple modes as in Vegas (Q78); a drag stays a move (Q79).
+6. A saved frame may also go to the media bin, with an OPTIONAL sync (automatic or clicked) beside the classic still,
+   no UI clutter (Q90); black where nothing covers it (Q91). Both voice engines by choice (Q83), English first, the
+   other languages recorded for the future (Q86). The library list on kinetren.com, the key his (Q77). Flatpak:
+   whole disk, English page, no settings carried over (Q75). `.ktren` in the nearest release (Q80). Windows outside
+   on Wayland with the system's placement (Q67).

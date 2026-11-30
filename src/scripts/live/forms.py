@@ -89,7 +89,8 @@ def main(out):
         # the “Cancel” button really closes the window
         app.click_probe("fx.cancel", "“Cancel” button of the effects window")
         app.expect(app.wait_gone("fx.cancel"), "the window closed by the button")
+        return app.done()
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "target/live-out")
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "target/live-out"))

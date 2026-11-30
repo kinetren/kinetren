@@ -123,12 +123,13 @@ impl FxPresetStore {
         self.skipped
     }
 
-    fn load(&mut self) {
+    /// The file read and parsed (at the program's start: never on a later gesture, found-defects 911).
+    pub fn load(&mut self) {
         if self.loaded {
             return;
         }
         self.loaded = true;
-        let text = self.path().and_then(|p| std::fs::read_to_string(p).ok());
+        let text = self.path().and_then(|p| crate::later::read(&p).ok());
         if let Some(text) = text {
             match serde_json::from_str::<serde_json::Value>(&text) {
                 Ok(v) => {
@@ -206,14 +207,10 @@ impl FxPresetStore {
         if self.readonly {
             return Err(std::io::Error::other("presets file is newer than this build"));
         }
-        if self.broken && path.exists() {
-            // a broken file is not thrown away silently — it is moved aside next to it
-            let _ = kt_otio::replace_file(&path, &path.with_extension("json.broken"));
-            self.broken = false;
-        }
         let doc = serde_json::json!({ "version": PRESETS_VERSION, "presets": self.raw });
         let text = serde_json::to_string_pretty(&doc)?;
-        crate::app::write_project_atomic(&path, &text)
+        // a broken file is not thrown away silently — it is moved aside next to it
+        crate::later::save(&path, text, std::mem::take(&mut self.broken))
     }
 }
 
@@ -672,6 +669,8 @@ pub struct StartChoice {
     /// Economy UI (30 fps while playing) — a program preference (welcome-window-and-settings D8):
     /// it lives here, not in the app File → New rebuilds.
     pub economy_ui: bool,
+    /// "Decode video on the card" (device-decode-sources D11).
+    pub decode_on_card: bool,
     /// Which copies the preview plays from (persistent-cache); `None` — as in the preview.
     pub persistent_cache: Option<String>,
     /// The language choice code (`auto`, `ru`, …); `None` — never chosen through this record (the
@@ -697,6 +696,7 @@ impl Default for StartChoice {
             seeded: false,
             started_before: false,
             economy_ui: false,
+            decode_on_card: true,
             persistent_cache: None,
             lang: None,
             controls: None,
@@ -844,6 +844,7 @@ impl StartStore {
                 seeded: v.get("seeded").and_then(|x| x.as_bool()).unwrap_or(false),
                 started_before: v.get("started_before").and_then(|x| x.as_bool()).unwrap_or(true),
                 economy_ui: v.get("economy_ui").and_then(|x| x.as_bool()).unwrap_or(false),
+                decode_on_card: v.get("decode_on_card").and_then(|x| x.as_bool()).unwrap_or(true),
                 persistent_cache: v.get("persistent_cache").and_then(|x| x.as_str()).map(str::to_string),
                 lang: v.get("lang").and_then(|x| x.as_str()).map(str::to_string),
                 controls: v.get("controls").and_then(|x| x.as_str()).map(str::to_string),
@@ -899,15 +900,12 @@ impl StartStore {
         if self.states[f].readonly {
             return; // newer than us — we read it, we do not rewrite what we do not understand
         }
-        if self.states[f].broken && path.exists() {
-            let _ = kt_otio::replace_file(&path, &path.with_extension("json.broken"));
-            self.states[f].broken = false;
-        }
+        let aside = std::mem::take(&mut self.states[f].broken);
         let mut doc = body;
         doc["version"] = serde_json::json!(RECORDS_VERSION);
         // tmp + rename, WITHOUT fsync: a break midway leaves no stump, and these records are
         // conveniences — a lost recent list costs nothing (t985 took 90 s with `write_atomic`)
-        crate::later::write(&path, format!("{doc:#}\n"));
+        crate::later::write_aside(&path, format!("{doc:#}\n"), aside);
     }
 
     fn save_recent(&mut self) {
@@ -954,6 +952,7 @@ impl StartStore {
             "seeded": self.start.seeded,
             "started_before": self.start.started_before,
             "economy_ui": self.start.economy_ui,
+            "decode_on_card": self.start.decode_on_card,
         });
         if let Some(m) = &self.start.persistent_cache {
             v["persistent_cache"] = serde_json::json!(m);
@@ -1075,6 +1074,19 @@ impl StartStore {
             self.start.economy_ui = on;
             self.save_start();
         }
+    }
+
+    pub fn set_decode_on_card(&mut self, on: bool) {
+        if self.start.decode_on_card != on {
+            self.start.decode_on_card = on;
+            self.save_start();
+        }
+    }
+
+    /// The card ended a run (device-decode-sources D2): not the switch, which is the person's.
+    pub fn refuse_card(&mut self) {
+        self.start.decode_on_card = false;
+        self.save_start();
     }
 
     pub fn set_persistent_cache(&mut self, mode: &str) {
@@ -1432,12 +1444,13 @@ impl RenderPresetStore {
         self.dir.as_ref().map(|d| d.join("render-presets.json"))
     }
 
-    fn load(&mut self) {
+    /// The file read (at the program's start, as the effects' presets).
+    pub fn load(&mut self) {
         if self.loaded {
             return;
         }
         self.loaded = true;
-        let Some(text) = self.path().and_then(|p| std::fs::read_to_string(p).ok()) else { return };
+        let Some(text) = self.path().and_then(|p| crate::later::read(&p).ok()) else { return };
         match serde_json::from_str::<serde_json::Value>(&text) {
             Ok(v) => {
                 self.readonly = v.get("version").and_then(|x| x.as_u64()).unwrap_or(0) > RENDER_PRESETS_VERSION;
@@ -1500,18 +1513,11 @@ impl RenderPresetStore {
         if self.readonly {
             return Err(std::io::Error::other("render presets file is newer than this build"));
         }
-        if self.broken && path.exists() {
-            let _ = kt_otio::replace_file(&path, &path.with_extension("json.broken"));
-            self.broken = false;
-        }
         let mut doc = serde_json::json!({ "version": RENDER_PRESETS_VERSION, "presets": self.raw });
         if let Some(l) = &self.last {
             doc["last"] = l.clone();
         }
-        if let Some(d) = path.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        crate::app::write_project_atomic(&path, &serde_json::to_string_pretty(&doc)?)
+        crate::later::save(&path, serde_json::to_string_pretty(&doc)?, std::mem::take(&mut self.broken))
     }
 }
 

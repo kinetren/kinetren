@@ -563,8 +563,11 @@ pub const MAX_PRIM_SLOTS: usize = 46;
 /// (between geo steps of the run) are absorbed: leading/trailing ones stay
 /// barriers — at K=1 their bytes are indistinguishable from the old ones.
 pub fn is_pointwise(f: &FxInstance) -> bool {
-    // greenscreen and noise are point-wise plugins since plugin-api-barriers 4.2
+    // greenscreen and noise are point-wise plugins since plugin-api-barriers 4.2; one that needs
+    // neighbours at its values is a barrier (chroma-key-upgrade D3)
+    let FxInstance::Plugin(slot) = f else { return false };
     plugin_class(f) == Some(kt_plugin_api::VideoClass::PointWise)
+        && !slot.plugin().and_then(|p| p.video().map(|k| k.neighbours(&slot.values))).unwrap_or(false)
 }
 
 /// The planner class a video plugin declares (plugin-api-stage1, D5): `plan_chain` asks the
@@ -611,7 +614,8 @@ impl PluginTap {
         let mut values = [0.0; 8];
         let n = slot.values.len().min(8);
         values[..n].copy_from_slice(&slot.values[..n]);
-        let cooked = kernel.cook_at(&values[..n], &stage);
+        // the whole slice: a kernel may have more rows than the eight the op carries (D3)
+        let cooked = kernel.cook_at(&slot.values, &stage);
         Some(PluginTap { id: &m.id, kernel, values, n, cooked, stage, positioned: m.decl.positioned, alpha: m.decl.alpha })
     }
 

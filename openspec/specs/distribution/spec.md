@@ -729,3 +729,15 @@ measured from a moment that came before the step it asserted.
 - **WHEN** Space (and Ctrl+Space) is held from a pause
 - **THEN** the test steps until it plays, never before the threshold, up to the guard
 - **TEST** t1621 (`src/apps/kt-app/src/layout_tests.rs`)
+
+### Requirement: The showcase is cut from a named list of sources
+The live scenarios and the kt-cli tests that build a project with `kt-cli showcase` SHALL copy the sources named in
+`src/fixtures/showcase-sources.txt`, never every file of `fixtures/out` by extension; every listed name SHALL be one
+`gen.sh` makes.
+Why: found-defects 989 — `fixtures/out` is the conformance tests' pool; hdr-sources-to-sdr's fifteen 2-second files
+became the montage of `--heavy`, and four live scenarios that look for a 4-second event found none.
+
+#### Scenario: A new conformance fixture does not move the showcase
+- **WHEN** a change adds a file to `fixtures/out`
+- **THEN** no copier takes it unless it is added to the list, and both copiers read the list
+- **TEST** t3633 (`src/apps/kt-cli/tests/dist_guard.rs`)

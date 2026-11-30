@@ -60,7 +60,7 @@ fn t1525_the_display_shows_the_readback_picture() {
     let Some(gpu) = kt_gpu::test_engine() else { return };
     let mut p = demo_project(DemoSources::Synth);
     // half-transparent events: an opaque frame cannot see the premultiplication
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.opacity = 0.5;
     }
     let ts: Vec<Tick> = (0..8).map(|i| Tick(90_000 * 3 + i * 40_000)).collect();
@@ -175,7 +175,7 @@ fn t1934_a_presented_composite_is_kept_by_its_plan() {
     let Some(gpu) = kt_gpu::test_engine() else { return };
     let mut p = demo_project(DemoSources::Synth);
     // a level no other test presents: the engine is shared by the tests of this process
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.opacity = 0.37;
     }
     let ts: Vec<Tick> = (0..10).map(|i| Tick(90_000 + i * 60_000)).collect();
@@ -206,7 +206,7 @@ fn t1934_a_presented_composite_is_kept_by_its_plan() {
         .map(|c| c.id)
         .expect("scene guard: an event in some moments and not in others");
     let mut p2 = p.clone();
-    let c = p2.clips.iter_mut().find(|c| c.id == edited).unwrap();
+    let c = p2.clips.edit_where(|c| c.id == edited).unwrap();
     c.opacity = 0.41;
     let span = (c.start, c.start + c.duration);
     let video2 = VideoRenderer::new(&p2);
@@ -251,7 +251,7 @@ const ONE: u64 = Q.width as u64 * Q.height as u64 * 4;
 /// `n` moments, a frame apart, and their warmed renderer.
 fn loop_scene(n: i64) -> (VideoRenderer, BurstCache, Vec<Tick>) {
     let mut p = demo_project(DemoSources::Synth);
-    for c in &mut p.clips {
+    for c in p.clips.edit_all() {
         c.opacity = 0.53;
     }
     let ts: Vec<Tick> = (0..n).map(|i| Tick(90_000 + i * 3_600)).collect();

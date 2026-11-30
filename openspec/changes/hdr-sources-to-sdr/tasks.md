@@ -11,29 +11,29 @@
 
 ## 1. Tags
 
-- [ ] 1.1 `ColourTags.transfer` in `or`, the stream's and the picture's readers; `resolve_path` (D1); t3801; t2890, t2891 gain the transfer's numbers
-- [ ] 1.2 `av_frame_get_side_data`, `mastering_display_metadata.h`; the PQ stream's first picture at open, `PrebuiltIndex.hdr_peak` (D2); t3800
-- [ ] 1.3 fixtures in `fixtures/gen.sh`, 10-bit libx265, cut to 0.4 s: PQ patches (1, 10, 26, 50, 100, 203, 400, 1000 cd/m²) with `master-display`/`max-cll`, the same without, PQ with MaxCLL 4000 in its second keyframe only, HLG patches (0.38, 0.5,
+- [x] 1.1 `ColourTags.transfer` in `or`, the stream's and the picture's readers; `resolve_path` (D1); t3801; t2890, t2891 gain the transfer's numbers
+- [x] 1.2 `av_frame_get_side_data`, `mastering_display_metadata.h`; the PQ stream's first picture at open, `PrebuiltIndex.hdr_peak` (D2); t3800
+- [x] 1.3 fixtures in `fixtures/gen.sh`, 10-bit libx265, cut to 0.4 s: PQ patches (1, 10, 26, 50, 100, 203, 400, 1000 cd/m²) with `master-display`/`max-cll`, the same without, PQ with MaxCLL 4000 in its second keyframe only, HLG patches (0.38, 0.5,
       0.75, 1.0), a PQ ramp 0–1000, BT.2020 SDR and P3 SDR saturated patches with neutrals; tags by the encoder's options; commit
 
 ## 2. The pipeline
 
-- [ ] 2.1 `hdr.rs` (D3): tables, matrices, the kernel; kt-ffmpeg depends on kt-plugin-api; t4142 (constants derived, neutrals neutral, no value out of range over random pixels)
-- [ ] 2.2 `Rgba::convert` takes it; `SwsKey` gains the target; `RGBA_TAIL_PAD`'s rule for the 16-bit target (t1450's guard runs on it)
-- [ ] 2.3 t3802–t3806; the stored frames looked at by the executor as pictures, and beside `mpv --tone-mapping=bt.2390 --target-peak=203` of the same fixture where mpv is installed, the pictures into the report
-- [ ] 2.4 `cargo test -p kt-ffmpeg -p kt-media`; clippy; commit
-- [ ] 2.5 the cost on release (D7), written into D7
+- [x] 2.1 `hdr.rs` (D3): tables, matrices, the kernel; kt-ffmpeg depends on kt-plugin-api; t4142 (constants derived, neutrals neutral, no value out of range over random pixels)
+- [x] 2.2 `Rgba::convert` takes it; `SwsKey` gains the target; `RGBA_TAIL_PAD`'s rule for the 16-bit target (t1450's guard runs on it)
+- [x] 2.3 t3802–t3806; the stored frames looked at by the executor as pictures, and beside `mpv --tone-mapping=bt.2390 --target-peak=203` of the same fixture where mpv is installed, the pictures into the report
+- [x] 2.4 `cargo test -p kt-ffmpeg -p kt-media`; clippy; commit
+- [x] 2.5 the cost on release (D7), written into D7
 
 ## 3. Names and facts
 
-- [ ] 3.1 `file_ident` / `identity()`, `Made.pixels`, the two versions, the copy's name (D5); t4143; t3807 if device-decode-sources is in
-- [ ] 3.2 `MediaSource::colour`, `kt-cli probe`, the trace's record, the bin's facts line (i18n ×5); t3810, t3811; commit
+- [x] 3.1 `file_ident` / `identity()`, `Made.pixels`, the two versions, the copy's name (D5); t4143; t3807 if device-decode-sources is in
+- [x] 3.2 `MediaSource::colour`, `kt-cli probe`, the trace's record, the bin's facts line (i18n ×5); t3810, t3811; commit
 
 ## 4. Close
 
-- [ ] 4.1 found-defects 724 closed; What's new ("HDR footage from a phone is no longer grey: its highlights and colours are brought into the picture's range"; "a clip you corrected by hand, and a key
+- [x] 4.1 found-defects 724 closed; What's new ("HDR footage from a phone is no longer grey: its highlights and colours are brought into the picture's range"; "a clip you corrected by hand, and a key
       or a wand colour picked from one, looks different now: pick again"); registry A25's 8-bit half; the owner's check (a phone's HDR clip beside its SDR clip, his eye) to the orchestrator
-- [ ] 4.2 `cargo test` of the touched crates, clippy, target-prune; commit
+- [x] 4.2 `cargo test` of the touched crates, clippy, target-prune; commit
 
 ## 5. The 16-bit path (kkt-26.11.20 A25; the owner's Q1 a, Q2 a, Q3 b, Q4 a in kkt-26.11.20b B4)
 

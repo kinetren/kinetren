@@ -346,7 +346,7 @@ fn pref_labels() -> Vec<&'static str> {
 fn t1294_one_switch_one_place() {
     // the writers, by their call (the two start checkboxes had DIFFERENT labels for one value)
     let dir = crate::reach_tests::workspace_root().join("apps/kt-app/src");
-    let writers = [".set_show_at_start(", ".set_economy_ui(", "store.set_lang(", ".set_choice(", "store.set_controls("];
+    let writers = [".set_show_at_start(", ".set_economy_ui(", ".set_decode_on_card(", "store.set_lang(", ".set_choice(", "store.set_controls("];
     let mut sites: Vec<(&str, String)> = Vec::new();
     for e in std::fs::read_dir(&dir).unwrap() {
         let path = e.unwrap().path();
@@ -498,4 +498,177 @@ fn t1296_view_holds_only_what_is_viewed() {
         }
     }
     crate::i18n::set_lang(crate::i18n::Lang::En);
+}
+
+/// Test t3628 (device-decode-sources D2): a start that finds the last run's mark turns "Decode video on the card" off,
+/// keeps it off, and says it once.
+#[test]
+fn t3628_a_start_after_the_card_ended_a_run_decodes_on_the_processor() {
+    let dir = temp_store("t3628");
+    let mark = dir.join("marks");
+    let at = || crate::user_store::StartStore::at(Some(dir.join("store")));
+    let mut store = at();
+    assert!(!crate::app::card_ended_the_last_run(&mut store, &mark) && store.start.decode_on_card);
+    std::fs::create_dir_all(&mark).unwrap();
+    std::fs::write(mark.join("1-0"), "d3d11va codec 27").unwrap();
+    assert!(crate::app::card_ended_the_last_run(&mut store, &mark));
+    assert!(!store.start.decode_on_card && !at().start.decode_on_card, "the choice is kept");
+    assert!(!crate::app::card_ended_the_last_run(&mut store, &mark), "said once");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Test t4100 (device-decode-sources D11): "Decode video on the card" off and on again: the player's sources are
+/// opened anew and their pictures come from the device, the processor, the device; Diagnostics says which;
+/// the store keeps the last choice. In a child on the fake VA driver: libva reads the driver at load.
+///
+/// - **PATH** File › Preferences… → FFmpeg: "Decode video on the card" is ticked → untick it → Diagnostics reads
+///   "Decoding on the card: off in Settings" → tick it again → Diagnostics counts the files on the card
+#[test]
+fn t4100_the_checkbox_turns_card_decoding_off_and_on() {
+    use crate::app::{KtApp, decoding_line};
+    use kt_media::segment::SegmentCodec;
+    use kt_model::*;
+    use kt_time::Tick;
+    const NAME: &str = "welcome_prefs_tests::t4100_the_checkbox_turns_card_decoding_off_and_on";
+    let Ok(dir) = std::env::var("KT_T4100") else {
+        if !cfg!(target_os = "linux") || kt_media::ffmpeg::backend_info().is_none() {
+            eprintln!("t4100 skipped: needs FFmpeg on Linux");
+            return;
+        }
+        let dir = temp_store("t4100");
+        let driver = dir.join("ktfake_drv_video.so");
+        let source = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/fake_va/ktfake_drv_video.c");
+        let built = ["cc", "clang"].iter().any(|cc| {
+            std::process::Command::new(cc)
+                .args(["-shared", "-fPIC", "-O1", "-w", "-o"])
+                .arg(&driver)
+                .arg(source)
+                .status()
+                .is_ok_and(|s| s.success())
+        });
+        assert!(built, "no C compiler built the fake driver");
+        std::fs::write(dir.join("renderD128"), b"a regular file").unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([NAME, "--exact", "--nocapture"])
+            .env("KT_T4100", &dir)
+            .env("KINETREN_VAAPI_DEVICE", dir.join("renderD128"))
+            .env("LD_PRELOAD", &driver)
+            .env("LIBVA_DRIVERS_PATH", &dir)
+            .env("LIBVA_DRIVER_NAME", "ktfake")
+            .env_remove("KT_DECODE_DEVICE")
+            .output()
+            .unwrap();
+        let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "{all}");
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let file = dir.join("a.mkv");
+    let codec = kt_media::segment::ffmpeg::FfmpegSegments { forced: Some("h264_vaapi".into()) };
+    let Ok(mut w) = codec.writer(&file, 320, 180, 30) else {
+        eprintln!("t4100 skipped: this FFmpeg has no h264_vaapi");
+        return;
+    };
+    (0..30).for_each(|i| w.push(&[i * 7; 320 * 180 * 4]).unwrap());
+    w.finish().unwrap();
+    let mut p = Project::new(ProjectSettings {
+        fps: 30,
+        width: 320,
+        height: 180,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.media.push(MediaRef::new(MediaId(1), file.to_string_lossy()));
+    p.clips.push(ClipEvent {
+        r#gen: None,
+        gen_auto: Vec::new(),
+        overrides: Vec::new(),
+        geometry: Default::default(),
+        geometry_pos: 0,
+        geometry_auto: Vec::new(),
+        masks: Default::default(),
+        id: ClipId(1),
+        link_group: None,
+        kind: ClipKind::Video,
+        lane: 0,
+        start: Tick(0),
+        duration: Tick(90_000),
+        source_in: Tick(0),
+        media: MediaId(1),
+        gain_db: 0.0,
+        reversed: false,
+        fx: vec![],
+        fx_bypass: vec![],
+        fx_auto: vec![],
+        opacity: 1.0,
+        fx_off: false,
+        fx_in: Vec::new(),
+    });
+    p.validate().unwrap();
+    let path = dir.join("t4100.kt");
+    std::fs::write(&path, crate::app::project_text_of(&p, &Default::default(), None)).unwrap();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut app = KtApp::open(&path).expect("the project must open");
+    app.recovery_on_drop = false;
+    app.start.store = crate::user_store::StartStore::at(Some(dir.join("store")));
+    let mut h = egui_kittest::Harness::builder()
+        .with_size(egui::vec2(1440.0, 860.0))
+        .build_ui_state(|ui, app: &mut KtApp| app.draw_all(ui), app);
+    crate::icons::install_fonts(&h.ctx);
+    h.step();
+    let items = kt_time::trace::testing::capture(|| {
+        // what is decoded already is kept (its pictures are the same): each turn asks at a size of its own
+        let mut size = 64;
+        let mut want = |h: &mut egui_kittest::Harness<'static, KtApp>, on: bool| {
+            let deadline = kt_time::test_deadline();
+            size += 32;
+            // once the sources are the new ones
+            while !h.state().media_asks.is_empty() {
+                assert!(std::time::Instant::now() < deadline, "the sources were not opened anew");
+                h.step();
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            h.state().player.set_preview_quality(kt_media::Quality { width: size, height: size / 2 });
+            h.state().player.seek(Tick(3000));
+            loop {
+                h.step();
+                let now = kt_media::ffmpeg::decoding_now();
+                // and the turn's own picture decoded (found-defects 991): the line says what decodes once the source
+                // is opened or the device asked, before a picture comes; under load the turn ended there and its
+                // `Decoded` records came after the capture. The record is written before the frame enters the cache
+                let decoded = h.state().player.missing_layers(Tick(3000)).is_empty();
+                if now.iter().any(|(f, by)| f == "a.mkv" && by.is_ok() == on) && now.len() == 1 && decoded {
+                    return now;
+                }
+                assert!(std::time::Instant::now() < deadline, "on the card {on}: {now:?}");
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        assert_eq!(decoding_line(&want(&mut h, true)), "Decoding on the card: 1 files");
+        crate::reach_tests::open_preferences(&mut h);
+        for on in [false, true] {
+            h.get_by_label(tr(k::prefs::DECODE_ON_CARD)).click();
+            for _ in 0..3 {
+                h.step();
+            }
+            assert_eq!(h.state().start.store.start.decode_on_card, on);
+            let now = want(&mut h, on);
+            let line = decoding_line(&now);
+            assert_eq!(line, if on { "Decoding on the card: 1 files" } else { "Decoding on the card: off in Settings" });
+            let again = crate::user_store::StartStore::at(Some(dir.join("store")));
+            assert_eq!(again.start.decode_on_card, on, "the choice is kept");
+        }
+    });
+    let who: Vec<u32> = kt_time::trace::testing::recs(&items)
+        .iter()
+        .filter(|r| r.ev == kt_time::trace::Ev::Decoded as u16 && r.c > 0)
+        .map(|r| r.aux)
+        .collect();
+    let mut turns = who.clone();
+    turns.dedup();
+    assert!(turns.windows(3).any(|w| w == [1, 0, 1]) || turns == [0, 1], "the device, the processor, the device: {turns:?}");
 }

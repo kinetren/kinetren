@@ -3,7 +3,7 @@
 Every key and mouse gesture kinetren understands. The keys work during playback and from the
 detached preview window too. While you type into a text field, the keys go to the field.
 
-This page describes the program's own style, **like Vegas**. Other styles change the keys, the
+This page describes the program's own style, **Kinetren**. Other styles change the keys, the
 wheel and the panels: see [Other styles](#other-styles). The hints and the menus always name the
 keys of the style you chose.
 
@@ -31,7 +31,8 @@ With the loop on, it starts from the region start when the playhead is outside t
 |---|---|
 | <kbd>S</kbd> | split at the playhead: the selected events, or every event under the playhead when nothing is selected |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | delete the selected morphers and cameras; otherwise every event crossing the region; otherwise the selected events |
-| <kbd>Ctrl</kbd>+<kbd>C</kbd> | copy the selected event when exactly one is selected (with its linked partners, whole); otherwise what lies in the region; otherwise the selected events. The status line says which was copied |
+| <kbd>Ctrl</kbd>+<kbd>C</kbd> | copy what was pointed at last: a region set after the selection is copied with its events, cropped to it; an event clicked after the region is copied with its linked partners, whole, or its part under a region that crops it; with no region, the selected events. The status line says which was copied |
+| <kbd>Ctrl</kbd>+<kbd>X</kbd> | cut: copy as <kbd>Ctrl</kbd>+<kbd>C</kbd> does, then remove what it took — the region's interior on every track, the event's part, or the selected events; nothing after it moves. <kbd>Ctrl</kbd>+<kbd>V</kbd> puts it at the playhead |
 | <kbd>Ctrl</kbd>+<kbd>V</kbd> | paste at the playhead, on the track under the mouse; the playhead moves to the end of the pasted block, so pasting again chains copies |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | undo |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | redo |
@@ -88,6 +89,7 @@ in the menu of a track's empty space.
 | <kbd>Ctrl</kbd>+wheel / pinch | zoom around the mouse |
 | <kbd>Shift</kbd>+wheel | scroll tracks |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+wheel | change all track heights, keeping the track under the mouse in place |
+| <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>0</kbd> | the whole interface larger / smaller / back to 100% |
 | click near the left / right edge of the tracks | place the playhead there and jump the view that way, also over an event; on the left, not while the project's start is on screen |
 | click a track header's free part | the strongest jump to the left |
 | drag past the edge of the tracks | the view scrolls along |
@@ -170,7 +172,10 @@ The mask keys work only while nothing else has the keyboard focus.
 | <kbd>Alt</kbd> / <kbd>Alt</kbd>+<kbd>Shift</kbd> while a card is over a track | the file's start / its end lands under the mouse instead; pressed or released before the drop, the ghost follows |
 | drag across the bin background | select cards with a frame; <kbd>Ctrl</kbd> or <kbd>Shift</kbd> adds to the selection |
 | double-click a generator card | its parameters |
-| click / drag / cross on a slot of the effect chain | select / reorder / remove |
+| click / drag / cross on a node of the effect graph | select / reorder / remove |
+| <kbd>Ctrl</kbd>+wheel over the effect graph / middle drag | full nodes or small chips / pan |
+| <kbd>Delete</kbd>, the mute key or the zoom keys with the mouse over the effect graph | remove / switch off the selected effect / zoom the graph |
+| double-click a layer's or a track's box in the graph | open its window |
 | drag from the dot on a node's right to empty space | start a branch of the effect chain: the picker opens there |
 | drag a wire onto a dot / off a Foreground, Key or Matte dot | connect / disconnect |
 | drop a node on a wire | put the effect on that wire |
@@ -213,6 +218,24 @@ with its tap, double tap and hold.
 
 The keys that differ from the program's own:
 
+### Like VEGAS Pro
+
+| Keys | Action |
+|---|---|
+| wheel | zoom around the mouse |
+| <kbd>Ctrl</kbd>+wheel / <kbd>Shift</kbd>+wheel | scroll tracks / along time |
+| <kbd>J</kbd> / <kbd>L</kbd>, <kbd>K</kbd> | play backward / forward, faster on each press; <kbd>K</kbd> stops |
+| <kbd>Q</kbd> | loop the region |
+| <kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>Ctrl</kbd>+<kbd>→</kbd> | previous / next stop |
+| <kbd>Home</kbd> / <kbd>End</kbd>, <kbd>Ctrl</kbd>+<kbd>Home</kbd> / <kbd>Ctrl</kbd>+<kbd>End</kbd> | the start / the end of the project |
+| <kbd>←</kbd> / <kbd>→</kbd>, <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>Alt</kbd>+<kbd>→</kbd> | one frame back / forward |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | zoom in / out |
+| <kbd>Backtick</kbd> | the whole project in view |
+| <kbd>Ctrl</kbd>+<kbd>G</kbd> | type a timecode to jump to |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | save as |
+| <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>Ctrl</kbd>+<kbd>O</kbd> | new / open a project |
+| <kbd>Ctrl</kbd>+<kbd>M</kbd> | render |
+
 ### Like Premiere Pro
 
 | Keys | Action |
@@ -239,6 +262,7 @@ The keys that differ from the program's own:
 | <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd> | zoom in / out |
 | <kbd>Shift</kbd>+<kbd>Z</kbd> | the whole project in view |
 | wheel | scroll tracks |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd> | the whole interface larger / smaller / back to 100% (<kbd>Ctrl</kbd>+<kbd>=</kbd> zooms the timeline here) |
 | <kbd>Alt</kbd>+wheel | zoom around the mouse |
 
 ### Like Final Cut Pro
@@ -255,6 +279,7 @@ The keys that differ from the program's own:
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | type a timecode to jump to |
 | <kbd>Ctrl</kbd>+<kbd>E</kbd> | render |
 | wheel | scroll tracks |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd> | the whole interface larger / smaller / back to 100% (<kbd>Ctrl</kbd>+<kbd>=</kbd> zooms the timeline here) |
 | <kbd>Alt</kbd>+wheel | zoom around the mouse |
 
 ### Like After Effects
@@ -275,9 +300,11 @@ The keys that differ from the program's own:
 
 ### The settings code
 
-The **settings code** under the tiles holds the style and everything changed on top of it. Copy it
-or write it down; entered in the field below it after a reinstall, it brings all of that back. The
-case does not matter, and a typo is refused.
+The **settings code** under the tiles holds the style and everything changed on top of it, and the
+language, Economy UI and the new-version check of File › Preferences…. Copy it or write it down;
+entered in the field below it after a reinstall, it brings all of that back. A code from an older
+version brings its keys and leaves the language and both switches as they are. The case does not
+matter, and a typo is refused.
 
 VEGAS, Premiere Pro, After Effects, DaVinci Resolve and Final Cut Pro are trademarks of their
 respective owners. Kinetren is not connected with them or endorsed by them.

@@ -68,10 +68,25 @@ with libav*"), `export` (the encoder cascade).
   its `ok` lets the driver in. A binary that exports calls `hw_trial::serve()` at the top of `main`;
   anything else (a test harness) opens in-process. `available_encoders` and `hw_report` ask the same
   way. A driver that fails, however it fails, can be had on any machine: `fixtures/fake_va`.
+- **An encoder's surfaces are handed out** (export-into-surface, `surface_impl.rs`): `Muxer::surfaces` of a muxer opened inside
+  `with_surfaces` (a pool larger by `DRAWN_AHEAD`); `FOR_UPLOAD` of the pool are never handed out, an upload takes its
+  surface from the same one. A surface is tracked by a reference of ours and its count (`av_buffer_is_writable` says nothing
+  of a READONLY pool buffer). `av_hwframe_map` is a table of its own: its absence must not take VAAPI away.
+  `hw_trial::serve_with(Host)` is how a binary lends its drawing to the trial.
+- **Matroska gets the stream's rate** (`avg_frame_rate`, found-defects 981): its times are whole milliseconds, and without it a
+  30 fps file reads as 30.30.
 - **The hardware seam is thread-local** (`hw_seam`): a test binary runs exports in parallel, and
   `KINETREN_VAAPI_DEVICE`/`KT_DRI_DIR` would steer all of them. Processes (kt-cli tests) use the
   variables. The proof on hardware is opt-in and loud: `KT_EXPECT_HW=vaapi` (`make hw-test`) makes
   t963 fail unless VAAPI opens.
+- **A device's picture is the processor's** (device-decode-sources D1, D2): `layout.rs` copies NV12/P010 into the layout the
+  processor's decoder gives for this stream, and no key names the decoder. **A new device format gets its exact layout or
+  stays on the processor.** A file is proven by its first keyframe on both (`prove`), once per (identity, device);
+  a fault mid-stream (`to_processor`) goes on on the processor from the picture after the last given and refuses the file
+  for the process. The first file of a flavour is proven in a throwaway process (`decode_flavour`; on Windows a mark on the disk,
+  `set_decode_mark`), and nothing a device refuses is a `?` of the read. A render's surfaces have their own bound (`DecodeSettings.claim`);
+  `Source::rest` gives a preview's back. t3620–t3628. One device per process (`DECODE_DEVICES`, its reference never released), surfaces reserved per decoder
+  (`Surfaces::reserve`), AV1 through FFmpeg's own decoder (`NameApi`: libdav1d is first by id). t3301–t3304, t3306.
 - **A decoder on the device is asked for, never assumed** (hw-segment-decode): `Source::open_hw`
   opens the video decoder with VAAPI / D3D11VA and a `get_format` that takes the device's format
   when offered; `download` carries each picture to NV12 before the usual conversion, and
@@ -88,7 +103,9 @@ with libav*"), `export` (the encoder cascade).
 - **The decode's RGBA frame has `RGBA_TAIL_PAD` spare bytes** (export-throughput D1): libswscale's
   x86 yuv2rgb writes past the last row when the width is not a multiple of its block (32 bytes at
   1080×1080 on 6.1) — an exact-size buffer corrupted the heap (the showcase export crashed in 3 s).
-  A new conversion into a buffer of ours converts through `sws_to_rgba` or pads the same way (t1450).
+  A new conversion into a buffer of ours converts through `sws_to_rgba` or pads the same way (t1450). The same
+  kernels drop a row's last block where the LINE is shorter than it: the line is padded to `RGBA_BLOCK`
+  pixels and the width copied out, or the last columns stay transparent (found-defects 4, t4159).
 - **`prepare_for`'s "already held" exit holds only while the target is before the deferred frame**
   (D8): past it, the jump decides between decoding on and seeking — without the bound a two-minute
   jump decoded every 4K picture in between (t1453). Every key of a span goes through `prepare_for`.
@@ -97,7 +114,10 @@ with libav*"), `export` (the encoder cascade).
   tag or a `yuvj*` format); `conversion_colour` gives `None` for swscale's own default, and then
   `sws_setColorspaceDetails` is NOT called — untagged SD and JPEG keep their former bytes (t2893).
   `(matrix, range)` is part of `SwsKey`. A new conversion to RGBA goes through `Rgba::convert` or
-  resolves the colour the same way. Primaries/transfer are read, not converted (found-defects 724).
+  resolves the colour the same way.
+- **PQ, HLG and wide primaries are mapped at the decode** (`hdr.rs`, hdr-sources-to-sdr): swscale only scales, to 16 bits; matrix,
+  light, tone map, gamut and codes are f32 additions, products and divisions in a written order (no FMA, no libm) over tables of the frozen math. A moved byte moves `HDR_MAP_VERSION`, which is
+  in the name of every mapped source. The peak is the STREAM's (`PrebuiltIndex.hdr_peak`), never a picture's. t3800–t3807, t4142.
 - `read_video_span_sizes` decodes each picture once for every size asked at it (D7, t1454);
   `video_cursor` says where the decoder stands, for a caller choosing among decoders of one file;
   `video_reach_from(at, start)` answers the reach rule for a decoder once it stands at `at` (decode-waste D2).

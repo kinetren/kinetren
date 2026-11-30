@@ -480,6 +480,33 @@ pub trait VideoGpuExec: Send + Sync {
     fn submit_yuv(&self, _plan: &FramePlan<'_>, _layout: &crate::yuv::YuvLayout) -> Result<u64, GpuExecError> {
         Err(GpuExecError::Unsupported("no conversion pass"))
     }
+    /// How many frames this executor may have drawn into surfaces and not collected (export-into-surface
+    /// D4). 0 — it draws into none.
+    fn surface_depth(&self) -> usize {
+        0
+    }
+    /// May any encoder's surface be drawn by this device; `Err` — why not (export-into-surface D5, condition 2).
+    fn takes_surfaces(&self) -> Result<(), String> {
+        Err("the executor takes no surfaces".into())
+    }
+    /// This device as the surfaces of the encoder on `node` are drawn by it: which card it is, or why it
+    /// may not (condition 4).
+    fn surface_card(&self, _node: &str) -> Result<String, String> {
+        Err("the executor takes no surfaces".into())
+    }
+    /// Draw a packed RGBA picture into an imported surface and wait for it (the proof, D6).
+    fn draw_surface(&self, _rgba: &[u8], _layout: &crate::yuv::YuvLayout, _surface: &crate::surface::Imported) -> Result<(), GpuExecError> {
+        Err(GpuExecError::Unsupported("no surfaces"))
+    }
+    /// Take an encoder's surface as a target of this device, once for its life; `Err` — why not.
+    fn import_surface(&self, _surface: &crate::surface::DmaBuf) -> Result<crate::surface::Imported, String> {
+        Err("the executor takes no surfaces".into())
+    }
+    /// `submit` whose frame the device converts to `layout` (NV12) into an imported surface: `collect`
+    /// waits for it and brings no bytes (export-into-surface D3).
+    fn submit_surface(&self, _plan: &FramePlan<'_>, _layout: &crate::yuv::YuvLayout, _surface: &crate::surface::Imported) -> Result<u64, GpuExecError> {
+        Err(GpuExecError::Unsupported("no surfaces"))
+    }
     /// `execute_once` into `layout`'s packed planes: the device's pass where the executor has one,
     /// else the CPU reference over its RGBA (`crate::yuv::convert`) — the same bytes either way.
     fn execute_once_yuv(

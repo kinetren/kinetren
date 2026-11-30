@@ -4,7 +4,7 @@
 //! - A copy holds the PICTURE only, every frame at its own time; the sound is always the original's own
 //!   ([`CopySource`] reads it there), and so are the file's native size, rate and duration: a plan with a
 //!   copy is the plan without one, a softer picture aside.
-//! - A copy is named by the original's content and its size: `media/<id>/copy-<w>x<h>.mov`. QuickTime,
+//! - A copy is named by the original's content and its size: `media/<id>/copy-<w>x<h>.p<version>.mov`. QuickTime,
 //!   for its time scale: Matroska keeps milliseconds, and a picture a third of a millisecond late is
 //!   another picture on a grid that meets its time.
 //! - No export reads one: an export opens the media's path.
@@ -40,7 +40,15 @@ pub struct CopyFacts {
     pub frames: u64,
     /// A copy can stand for it: moving pictures, no alpha.
     pub copyable: bool,
+    /// Its pictures are mapped into SDR (hdr-sources-to-sdr D5): so are its copies', and their names say so.
+    pub mapped: bool,
 }
+
+/// The version of the map a copy's pictures went through.
+#[cfg(feature = "ffmpeg")]
+const HDR_MAP: u32 = kt_ffmpeg::hdr::HDR_MAP_VERSION;
+#[cfg(not(feature = "ffmpeg"))]
+const HDR_MAP: u32 = 1;
 
 /// Larger than this, a long-GOP file is heavy without being measured.
 const HEAVY_PIXELS: u64 = 1920 * 1080;
@@ -79,30 +87,50 @@ impl CopyFacts {
     }
 }
 
-/// The copies of a media that lie in the folder, the smallest first.
-pub fn copies_of(folder: &Folder, id: ContentId) -> Vec<(u32, u32)> {
-    let mut out: Vec<(u32, u32)> = std::fs::read_dir(folder.root().join(format!("media/{id}")))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| {
+impl CopyFacts {
+    /// Its copies that lie in the folder, the smallest first. One made from unmapped pictures is none of a
+    /// mapped source.
+    pub fn copies(&self, folder: &Folder) -> Vec<(u32, u32)> {
+        let mut out: Vec<(u32, u32)> = std::fs::read_dir(folder.root().join(format!("media/{}", self.id)))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let n = e.file_name().to_string_lossy().into_owned();
+                let (w, h) = n.strip_prefix("copy-")?.strip_suffix(&self.ext())?.split_once('x')?;
+                Some((w.parse().ok()?, h.parse().ok()?))
+            })
+            .collect();
+        out.sort_by_key(|(w, h)| *w as u64 * *h as u64);
+        out
+    }
+
+    /// A copy's entry in the folder.
+    pub fn copy_rel(&self, (w, h): (u32, u32)) -> String {
+        format!("media/{}/copy-{w}x{h}{}", self.id, self.ext())
+    }
+
+    /// A copy's pictures are the decode's and the map's: one of another version is no copy of this build's.
+    fn ext(&self) -> String {
+        let map = if self.mapped { format!(".m{HDR_MAP}") } else { String::new() };
+        format!("{map}.p{}.mov", crate::index::DECODE_PIXELS_VERSION)
+    }
+
+    /// Remove its copies that another version of the decode or of the map made: they serve nobody.
+    pub fn drop_stale_copies(&self, folder: &Folder) {
+        let id = self.id;
+        for e in std::fs::read_dir(folder.root().join(format!("media/{id}"))).into_iter().flatten().flatten() {
             let n = e.file_name().to_string_lossy().into_owned();
-            let (w, h) = n.strip_prefix("copy-")?.strip_suffix(".mov")?.split_once('x')?;
-            Some((w.parse().ok()?, h.parse().ok()?))
-        })
-        .collect();
-    out.sort_by_key(|(w, h)| *w as u64 * *h as u64);
-    out
+            if n.starts_with("copy-") && n.ends_with(".mov") && !n.ends_with(&self.ext()) && std::fs::remove_file(e.path()).is_ok() {
+                folder.gone(&format!("media/{id}/{n}"));
+            }
+        }
+    }
 }
 
 /// The copy to read when `want` is wanted: the smallest at least as large, else the largest there is.
 pub fn best_copy(have: &[(u32, u32)], want: (u32, u32)) -> Option<(u32, u32)> {
     have.iter().find(|c| c.0 >= want.0 && c.1 >= want.1).or(have.last()).copied()
-}
-
-/// A copy's entry in the folder.
-pub fn copy_rel(id: ContentId, (w, h): (u32, u32)) -> String {
-    format!("media/{id}/copy-{w}x{h}.mov")
 }
 
 const CAMERA: (&[u8; 4], u32) = (b"KTCM", 1);
@@ -213,6 +241,15 @@ impl MediaSource for CopySource {
         Some(SourceIdent::of(&format!("copy|{:x}|{:x}", o.key, c.key)))
     }
 
+    fn colour(&self) -> Option<crate::ColourFacts> {
+        self.original.colour()
+    }
+
+    fn rest(&mut self) {
+        self.original.rest();
+        self.copy.rest();
+    }
+
     fn read_audio_burst(&mut self, idx: i64) -> Result<AudioBurst, MediaError> {
         self.original.read_audio_burst(idx)
     }
@@ -287,13 +324,14 @@ pub mod ffmpeg {
                 size: (i.width, i.height),
                 long_gop: keys * 2 < frames,
                 frames,
+                mapped: src.colour().is_some_and(|c| c.mapped()),
                 copyable: i.has_video && !i.still && !src.has_alpha() && n > 0,
             })
         }
 
         fn make(&self, path: &Path, dest: &Path, (w, h): (u32, u32), go: &mut dyn FnMut(u64) -> Go) -> Result<Copied, CopyError> {
             let failed = |e: &dyn std::fmt::Display| CopyError::Failed(e.to_string());
-            let mut src = kt_ffmpeg::Source::open(&path.to_string_lossy()).map_err(|e| failed(&e))?;
+            let mut src = crate::ffmpeg::raw_on_device(&path.to_string_lossy()).map_err(|e| failed(&e))?;
             let p = src.probe().clone();
             let time_base = src.video_time_base().ok_or_else(|| CopyError::Failed("no video stream".into()))?;
             let (num, den) = p.fps.unwrap_or((25, 1));
@@ -378,7 +416,7 @@ pub mod ffmpeg {
 
         fn copy(&self, path: &Path) -> Result<Box<dyn MediaSource>, String> {
             // by the owner's rule (row 775) the machine's device decodes what a device encoded
-            FfmpegSource::open_hw(&path.to_string_lossy()).map(|s| Box::new(s) as _).map_err(|e| format!("{e:?}"))
+            crate::factory::open_source(&path.to_string_lossy(), None, crate::factory::Purpose::Preview)
         }
 
         fn check_camera(&self, path: &Path, camera: &Path) -> Result<(), Mismatch> {
@@ -419,7 +457,7 @@ mod tests {
     /// largest there is.
     #[test]
     fn the_size_follows_the_preview() {
-        let f = CopyFacts { id: ContentId([0; 16]), size: (3840, 2160), long_gop: true, frames: 100, copyable: true };
+        let f = CopyFacts { id: ContentId([0; 16]), size: (3840, 2160), long_gop: true, frames: 100, copyable: true, mapped: false };
         let w = |full, d| f.wanted(CopyMode::AsPreview, full, d);
         assert_eq!(w(true, (3840, 2160)), None, "1/1: the original");
         assert_eq!(w(false, (1920, 1080)), Some(2));

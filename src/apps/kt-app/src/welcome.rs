@@ -443,14 +443,14 @@ pub struct Posters {
     rx: Option<std::sync::mpsc::Receiver<(std::path::PathBuf, egui::ColorImage)>>,
     /// Which recent files are there, asked once per opening of the window: the cards are drawn every
     /// frame, and a frame that asks the disk stands with it (gpu-waits-named).
-    there: std::cell::RefCell<std::collections::HashMap<std::path::PathBuf, bool>>,
+    there: std::collections::HashMap<std::path::PathBuf, bool>,
 }
 
 impl Posters {
     /// Read the posters of these rows (key → PNG) afresh.
     pub fn load(&mut self, ctx: &egui::Context, rows: Vec<(std::path::PathBuf, std::path::PathBuf)>) {
         self.textures.clear();
-        self.there.get_mut().clear();
+        self.there.clear();
         let (tx, rx) = std::sync::mpsc::channel();
         self.rx = Some(rx);
         let ctx = ctx.clone();
@@ -481,9 +481,10 @@ impl Posters {
         self.textures.get(key)
     }
 
-    /// Whether the recent project's file is there, as of the window's opening.
+    /// Whether the recent project's file is there, as of the window's opening; until the disk answers it
+    /// is taken to be (ui-disk-calls).
     pub fn there(&self, path: &std::path::Path) -> bool {
-        *self.there.borrow_mut().entry(path.to_path_buf()).or_insert_with(|| path.exists())
+        self.there.get(path).copied().unwrap_or(true)
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -621,11 +622,11 @@ pub(crate) fn frame_glyph(p: &egui::Painter, rect: egui::Rect, w: u32, h: u32, p
 }
 
 impl crate::app::KtApp {
-    /// The facts of the start (D4) from the live store; the file existence of each recent row is
-    /// asked here — at most 12 `exists()`, once per opening of the window.
+    /// The facts of the start (D4) from the live store; the file existence of each recent row is what the
+    /// window's opening asked (`Posters::there`).
     pub(crate) fn start_facts_tile(&self) -> Tile {
         let rows: Vec<(RecentEntry, bool)> =
-            self.start.store.recent.iter().map(|e| (e.clone(), e.path.exists())).collect();
+            self.start.store.recent.iter().map(|e| (e.clone(), self.start.welcome.posters.there(&e.path))).collect();
         let store = &self.start.store;
         let facts = StartFacts {
             cli_project: false,
@@ -644,7 +645,7 @@ impl crate::app::KtApp {
 
     /// Open the welcome window (start, Help → Welcome window…, Help → What's new).
     pub(crate) fn open_welcome(&mut self, ctx: &egui::Context, primary: Option<Tile>, whats_new: bool) {
-        let primary = primary.unwrap_or_else(|| self.start_facts_tile());
+        let (given, primary) = (primary.is_some(), primary.unwrap_or_else(|| self.start_facts_tile()));
         let rows = self
             .start
             .store
@@ -657,6 +658,17 @@ impl crate::app::KtApp {
         w.primary = primary;
         w.at_whats_new = whats_new;
         w.posters.load(ctx, rows);
+        // which projects are there: at most 12 files, asked once per opening, beside the window
+        let files: Vec<std::path::PathBuf> = self.start.store.recent.iter().map(|e| e.path.clone()).collect();
+        self.disk_paths(
+            move || files.into_iter().map(|p| (p.clone(), p.exists())).collect(),
+            move |app, there| {
+                app.start.welcome.posters.there = there;
+                if !given {
+                    app.start.welcome.primary = app.start_facts_tile();
+                }
+            },
+        );
     }
 
     /// The welcome window (`kt_welcome`).

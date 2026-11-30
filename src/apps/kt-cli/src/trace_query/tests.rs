@@ -900,6 +900,76 @@ fn t2962_trace_export_states_the_device_time_the_ring_and_the_render_log() {
     assert!(out.contains("readback: a collect waited 15.0 ms (p50 of 3)"), "{out}");
 }
 
+/// Test t4134 (export-into-surface D11): an export of sixty frames, fifty by the encoder's own surfaces and
+/// ten by upload: both counts and the reason are said, the record is no stage, and the host's part of a
+/// frame is the ten's alone. One that kept no record says nothing of it.
+#[test]
+fn t4134_trace_export_names_the_way_to_the_encoder() {
+    use kt_time::trace::export_stage as st;
+    let s = 1_000 * MS;
+    let stage = |aux: u32, f: &dyn Fn(&mut Rec)| {
+        rec(Ev::ExportStage, 30 * s, |r| {
+            r.aux = aux;
+            f(r);
+        })
+    };
+    let wall = || stage(st::WALL, &|r| (r.a, r.b, r.c, r.id) = (10 * s, 2 * s, 60, 4));
+    let mut run = run_of(vec![
+        // ten uploads of 3 ms each
+        stage(st::SURFACE_UPLOAD, &|r| (r.a, r.c) = (30 * MS, 60)),
+        stage(st::SURFACE, &|r| (r.a, r.b, r.id) = (50, 10, 7)),
+        wall(),
+    ]);
+    run.names.insert(7, "from frame 51: the encoder refused a surface".into());
+    let out = export(&run);
+    assert!(out.contains("handed to the encoder on the card: 50 of 60; by upload: 10 (from frame 51: the encoder refused a surface)"), "{out}");
+    assert!(out.contains("copy out 0.00 ms, convert 0.00 ms, surface upload 0.50 ms"), "{out}");
+    assert!(!out.lines().any(|l| l.trim_start().starts_with("surface  ")), "the record is not a stage: {out}");
+    let mut all = run_of(vec![stage(st::SURFACE, &|r| (r.a, r.b, r.id) = (60, 0, 7)), wall()]);
+    all.names.insert(7, String::new());
+    assert!(export(&all).lines().any(|l| l.trim() == "handed to the encoder on the card: 60 of 60"));
+    assert!(!export(&run_of(vec![wall()])).contains("handed to the encoder"));
+}
+
+/// Test t3308 (device-decode-sources D7): forty pictures of the device with their way to memory, ten of the
+/// processor, a refusal for room and one by the proof: the summary says the split, the way's median and
+/// both reasons; a sound's burst is no picture.
+#[test]
+fn t3308_the_summary_reads_the_decode_split() {
+    use kt_time::trace::{decode_open, size};
+    let mut v: Vec<Rec> = (0..40u64)
+        .map(|i| {
+            rec(Ev::Decoded, i * MS, |r| {
+                r.aux = 1;
+                r.dur = (i + 1) * MS / 10;
+                r.c = size(1920, 1080);
+            })
+        })
+        .collect();
+    v.extend((0..10u64).map(|i| rec(Ev::Decoded, (50 + i) * MS, |r| r.c = size(640, 360))));
+    v.push(rec(Ev::Decoded, 70 * MS, |_| {}));
+    let open = |file: u64, aux: u32, a: u64, b: u64| rec(Ev::DecodeOpen, 5 * MS, |r| (r.id, r.aux, r.a, r.b) = (file, aux, a, b));
+    v.push(open(1, decode_open::DEVICE, 90 << 20, 4));
+    v.push(open(2, decode_open::PROCESSOR, 0, 5));
+    v.push(open(3, decode_open::PROCESSOR, 0, 6));
+    let mut run = run_of(v);
+    for (id, s) in [
+        (1, "a.mp4"),
+        (2, "b.mp4"),
+        (3, "c.mp4"),
+        (4, "vaapi /dev/dri/renderD128"),
+        (5, "no room for its surfaces (90 MB of 20)"),
+        (6, "vaapi /dev/dri/renderD128: the device's samples differ from the standard's (first keyframe, 7 bytes)"),
+    ] {
+        run.names.insert(id, s.into());
+    }
+    let out = summary(&run);
+    assert!(out.contains("decode: 40 pictures on the device (transfer p50 2.1 ms), 10 on the processor"), "{out}");
+    assert!(out.contains("a.mp4: vaapi /dev/dri/renderD128 (90 MB of surfaces)"), "{out}");
+    assert!(out.contains("b.mp4: the processor: no room for its surfaces (90 MB of 20)"), "{out}");
+    assert!(out.contains("c.mp4: the processor: vaapi /dev/dri/renderD128: the device's samples differ"), "{out}");
+}
+
 /// Test t2987 (render-cache-disk D6): `trace cache` prints the tier's counts and bytes per kind, the
 /// restores of a lap, the prerender's heavy and light moments with their device time, and why it stopped.
 #[test]
@@ -1043,4 +1113,21 @@ fn t3813_a_lap_counts_the_stream_frames_that_crossed() {
     assert!(!lap(1).contains("crossed"), "{}", lap(1));
     assert!(lap(1).contains("history on the device 64 MB;"), "the last said stands: {}", lap(1));
     assert!(!lap(2).contains("history on the device"), "back to none: {}", lap(2));
+}
+
+/// t4104 (track-stage-preroll D2): a stage pre-roll is a `Play` record of its own (`b` frames, `c`
+/// µs), and the summary sums it beside what Play waited for: how many, the time, the sound run.
+#[test]
+fn t4104_the_summary_sums_the_stage_prerolls() {
+    let run = run_of(vec![
+        rec(Ev::Play, MS, |r| r.aux = play::PLAY),
+        rec(Ev::Play, 2 * MS, |r| (r.aux, r.b, r.c) = (play::STAGE_PREROLL, 96_000, 30_000)),
+        rec(Ev::Play, 9 * MS, |r| (r.aux, r.b, r.c) = (play::STAGE_PREROLL, 48_000, 10_000)),
+    ]);
+    let s = summary(&run);
+    let line = s.lines().find(|l| l.contains("stage pre-roll")).unwrap_or_else(|| panic!("no pre-roll line:\n{s}"));
+    assert!(line.contains(" 2 "), "{line}");
+    assert!(line.contains("max 30.0 ms"), "{line}");
+    assert!(line.contains("3.0 s of sound"), "{line}");
+    assert_eq!(play_name(play::STAGE_PREROLL), "stage_preroll");
 }

@@ -9,13 +9,17 @@ use std::path::PathBuf;
 
 const MAJORS: [&str; 4] = ["6", "7", "8", "9"];
 
-const HEADERS: [&str; 9] = [
+const HEADERS: [&str; 11] = [
     "libavutil/avutil.h",
     "libavutil/channel_layout.h",
     "libavutil/imgutils.h",
+    // hdr-sources-to-sdr D2: a PQ stream's peak
+    "libavutil/mastering_display_metadata.h",
     "libavutil/opt.h",
     // hw-encode-context D5: the device and frames contexts of the hardware encoders
     "libavutil/hwcontext.h",
+    // export-into-surface D2: the DRM description of a mapped surface
+    "libavutil/hwcontext_drm.h",
     "libavcodec/avcodec.h",
     "libavformat/avformat.h",
     "libswscale/swscale.h",

@@ -13,9 +13,15 @@ ours (one branch on `Own`, not on the text). The trademark line names VEGAS as i
 
 ### D2. The VEGAS table, from F-HLP-028's table and VEGAS's help
 Wheel: plain Zoom, Ctrl Tracks, Shift Time, Alt Zoom (D5 of control-layouts: Alt zooms in every style). Keys over
-`OWN`: J/K/L shuttle, S split, M marker, R region from selection, T trim start/end are `[`/`]`, G group as ours. A
-key VEGAS has and we cannot give (Ctrl+drag stretch is ours already; crossfade commands) is in `missing.vegas`, said
-on the tile. Panels: Classic.
+`OWN`, as built: J/K/L shuttle (the loop moves from L to Q, as in VEGAS), S split, M marker, I/O the region,
+Ctrl+←/→ the stops, Home/End and Ctrl+Home/End the project's ends, ←/→ and Alt+←/→ a frame, ↑/↓ zoom, ` the
+whole project, Ctrl+G a timecode, Ctrl+Shift+S save as, Ctrl+N/O, Ctrl+M render. `C` (cut out the region interior) is ours only: the spec's scenario "No region, other layouts"
+(t3103) gives the command no key in every borrowed layout, so the VEGAS tile leaves it keyless. What VEGAS has and we have no
+command for (R region from selection, the trimmer, Adjustment events, Ctrl+drag of an edge changing the speed: here Ctrl
+only turns the magnet off) is in `missing.vegas`, said on the tile. Render As on Ctrl+M is from F-UI-007's source,
+not checked in a running VEGAS (found-defects 92).
+Panels: Classic. The tile has one line, its caption (`Style::caption`): ours is "Kinetren" with no "like …"; t1710
+was rewritten to that by the owner's answer, it asserted "like Vegas" before.
 
 Rejected: changing `Own` towards VEGAS. He asked for two tiles; each key of `Own` was set at his request.
 

@@ -30,3 +30,8 @@ programs that sniff content).
 - `kt-model` `project_file::EXTENSION`; `kt-app` dialogs, drops, recents, recovery; `kt-cli` (reads by content, both);
   `packaging/com.kinetren.Kinetren.xml`, the desktop file and the Flatpak manifest; the fixtures' and scripts' names.
 - No format version change, no OTIO. What's new says it, as a breaking change with the one step it asks of a person.
+
+## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
+
+- Q80, line 15, whole: "Ближайший выпуск (рек.)" — row G10: `.ktren` ships in the nearest release; What's new says it as a
+  breaking change with its one step.

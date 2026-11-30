@@ -2295,6 +2295,7 @@ version = "0.1.0"
 dependencies = [
  "bindgen",
  "kt-dirs",
+ "kt-plugin-api",
  "kt-time",
  "libloading",
  "thiserror 2.0.20",
@@ -2320,6 +2321,7 @@ dependencies = [
 name = "kt-gpu"
 version = "0.1.0"
 dependencies = [
+ "ash",
  "fx-video-color",
  "generators-basic",
  "generators-reactive",
@@ -2332,6 +2334,7 @@ dependencies = [
  "kt-plugin-api",
  "kt-plugins-builtin",
  "kt-time",
+ "libc",
  "pollster 0.4.0",
  "wgpu",
  "windows-sys 0.61.2",

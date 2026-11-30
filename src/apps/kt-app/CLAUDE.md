@@ -122,6 +122,10 @@ UI invariants earned through the rounds 4–5 (details and test numbers — item
 
 ## Writing the project to disk (R.31–R.32)
 
+- **One gesture is one undo step, in a window too** (kkt-26.11.29 F6: "я жму ctrl+z в кривых автоматизациях - а оно
+  всё нахуй отменяет все мои шаги там"). A window coalesces its edits under its session's token; `KtApp::end_gestures`
+  ends the step at the frame's end when a button was released, Enter or Tab pressed, or the focus moved
+  (`TimelineModel::end_gesture`). Cancel restores the snapshot as a step of its own. t3278, live `undo_gesture`.
 - **Ctrl+S writes on the `save` lane** (one-scheduler, row 98): the text, the write and both fsyncs; `take_saved` applies the outcome, and the asterisk clears only if no edit came while the file was written. A new save path posts there too, never writes on the UI thread.
 - Periodic autosave runs IN THE BACKGROUND (serialization + writing on the `autosave` lane, which waits out playback): a synchronous write from `eframe::App::save` every 30 s dropped the FPS to zero (item 197). `App::save` is left cheap, the final write is in `on_exit`.
 - **All edits of the model from the UI go through the wrappers of `KtApp`** — `apply`, `apply_batch`, `apply_batch_restoring`, `apply_coalesced` (item 200). A direct call `self.model.apply*` bypassing them does not move `model_rev`, and on it hang both the gate of the background autosave ("the revision is the same — the asterisk is cleared") and the frame caches (coverage, names, paths). The symptom of the defect: FX edits after taking a snapshot looked saved and were lost on exit. Live paths (drag, the window session) send a command ONLY when the value has really changed — otherwise the revision grows every frame of a gesture and needlessly resets the caches. Since input-without-work the model enforces it too: a command whose result equals the canon is no edit (`TimelineModel::revision` stays, no undo step), and the doors then bump nothing and hand the player nothing (t1873, t1874). A live drag that hands the player a project itself (the level line) does so only on a frame where the value moved (t1876).
@@ -141,6 +145,8 @@ UI invariants earned through the rounds 4–5 (details and test numbers — item
 
 ## Timeline geometry
 
+- **A bar the program scrolls itself is painted by `widgets::paint_scrollbar`** (kkt-26.11.29 F12): from egui's scroll
+  style, as a `ScrollArea`'s is. A new self-scrolled area does not paint a bar of its own.
 - Mapping of positions outside draw_timeline — only through `TlGeom` (the frame cache, display rows from `Project::rows()`); do not create formulas "offset(kind)+lane" outside TlGeom (t47/t50).
 - **Rows of DIFFERENT height (R.35 item 1)**: the service rows (morph/camera) are three times lower than the clip lanes, the floor — `THIN_ROW_MIN` (a row of 5 px cannot be hit with the mouse). The rule is one — `row_height`; the tops of rows are prefix sums `row_offsets`, and they lie INSIDE `TlGeom` (a private field, filled by `new`) — they cannot diverge from `rows`.
 - **Not a single division by the row height.** "How many rows were passed" — `row_at_y_unbounded`, "where is the row" — `row_top`/`row_center_y`, "the fraction within the clip lanes" — `lane_y(kind, lane, frac)`, the zoom anchor — `anchor_at`. The formula `(rel / lane_h).floor()` is wrong for any mixed heights, and this is exactly how the clip drag computed the row.
@@ -472,6 +478,9 @@ The rules above were written down — and did not work: the R.38 mechanism turne
   egui's double click and click) widens by `KeyClock::busy`, the smoothed gap before a frame the one
   before asked for at once. A new gesture with a time window measures it on `key_clock.frame_at` and
   widens it the same way (t2211–t2214).
+- **A button is judged where it happened** (found-defects 924): egui hits a press at the pointer's LAST position in
+  the frame, so `raw_input_hook` holds back the moves after a button's event (`clicks::hold_back`). Input fed to
+  a harness test in one frame goes through `KtApp::hold_back_input` the same way (t3277).
 - **A live "rest" names who woke it** (`bench::rest_wakes`, the dump's `rest_wakes`): frames with no
   input counted by egui's repaint cause, the bench only. A new rest check prints `idle.woke`.
 - **A hotkey chord is what was held when its key went down**, read from `Event::Key`, not from

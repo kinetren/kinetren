@@ -63,7 +63,7 @@ fn project(clips: Vec<ClipEvent>) -> Project {
     for id in ids {
         p.media.push(MediaRef::new(id, format!("synth:{}", id.0)));
     }
-    p.clips = clips;
+    p.clips = clips.into();
     p.normalize();
     p.validate().unwrap();
     p
@@ -127,7 +127,7 @@ fn t733_track_chain_runs_on_the_sum_and_keeps_its_tail() {
     // each event, gives a DIFFERENT sound (each has its own reverb with its own
     // state, and at the seam the first one's tail is cut off)
     let mut per_clip = project(vec![clip(1, 0, 0, D, 1), clip(2, 0, D, D, 1)]);
-    for c in per_clip.clips.iter_mut() {
+    for c in per_clip.clips.edit_all() {
         c.fx = vec![FxInstance::slowed_reverb(1.0, 0.9, 120.0)];
     }
     per_clip.validate().unwrap();

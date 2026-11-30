@@ -25,11 +25,12 @@ pub struct PluginSlot {
     pub family: Family,
     pub id: String,
     pub values: Vec<f64>,
-    /// The legacy fields the plugin declares (`Decl.legacy_fields`) as the file had them: a field a
-    /// door still migrates (Slowed+Reverb's `automation`, `migrate_legacy_slowed`) reaches the
-    /// migration instead of being dropped by the read; written back after the rows only while
-    /// nothing consumed it, as the variant wrote it. Nothing else is kept — the envelope keys a
-    /// door puts next to the rows (kt-otio's `auto`) are the door's.
+    /// What this build does not read of the slot, as the file had it, written back (found-defects 49): a row a
+    /// newer build added, and a value of a known row it cannot read (a choice added later), which stands
+    /// for its default here until the row is set. Also the legacy fields the plugin declares
+    /// (`Decl.legacy_fields`): one a door still migrates (Slowed+Reverb's `automation`,
+    /// `migrate_legacy_slowed`) reaches the migration and is taken out by it. The envelope keys a door
+    /// puts next to the rows (kt-otio's `auto`, `in`) are the door's: it takes them off before the read.
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
@@ -87,12 +88,34 @@ impl PluginSlot {
         let Some(spec) = m.passport.get(idx) else { return false };
         let Some(slot) = self.values.get_mut(idx) else { return false };
         *slot = m.row(idx).store.cast(v.clamp(spec.min, spec.max));
+        // the row has a value of this build's now
+        if !self.extra.is_empty() {
+            self.extra.remove(&*spec.name);
+        }
         true
     }
 
     pub fn get(&self, name: &str) -> Option<f64> {
         let idx = self.specs().iter().position(|s| s.name == name)?;
         self.get_idx(idx)
+    }
+
+    /// Take the rows of the device's other half, `lead`: its values, and what this build does not read of it
+    /// (one passport, so the rows are the same). The legacy fields stay each half's own.
+    pub fn take_rows(&mut self, lead: &PluginSlot) {
+        let own = self.manifest().decl.legacy_fields;
+        self.values = lead.values.clone();
+        self.extra.retain(|k, _| own.contains(&k.as_str()));
+        let theirs = lead.manifest().decl.legacy_fields;
+        for (k, v) in lead.extra.iter().filter(|(k, _)| !theirs.contains(&k.as_str())) {
+            self.extra.insert(k.clone(), v.clone());
+        }
+    }
+
+    /// A setting of the file that this build does not read, kept and not played.
+    pub fn keeps_newer(&self) -> bool {
+        let legacy = self.plugin().map_or(&[][..], |p| p.manifest().decl.legacy_fields);
+        self.extra.keys().any(|k| !legacy.contains(&k.as_str()))
     }
 
     /// The non-empty host-reference rows of `role` (D11.4): (row index, the referenced id).
@@ -133,6 +156,10 @@ impl Serialize for PluginSlot {
         map.serialize_entry("kind", &*m.id)?;
         for (i, spec) in m.passport.iter().enumerate() {
             let row = m.row(i);
+            // a value of this row that this build cannot read stands among the kept ones
+            if self.extra.contains_key(&*spec.name) {
+                continue;
+            }
             let v = self.values.get(i).copied().unwrap_or(spec.default);
             if row.omit_default && v == row.store.cast(spec.default) {
                 continue;
@@ -165,13 +192,14 @@ impl PluginSlot {
             return Err(format!("plugin `{kind}` is not registered"));
         };
         let m = p.manifest();
+        let mut extra = serde_json::Map::new();
         let values = m
             .passport
             .iter()
             .enumerate()
             .map(|(i, s)| {
                 let store = m.row(i).store;
-                let field = raw.get(&*s.name);
+                let field = raw.get(&*s.name).filter(|v| !v.is_null());
                 let v = match store {
                     kt_plugin_api::Store::Bool => field.and_then(|v| v.as_bool()).map(|b| if b { 1.0 } else { 0.0 }),
                     kt_plugin_api::Store::Choice(keys) => {
@@ -180,15 +208,18 @@ impl PluginSlot {
                     kt_plugin_api::Store::Ref(_) => field.and_then(|v| v.as_u64()).map(|n| n as f64),
                     _ => field.and_then(|v| v.as_f64()),
                 };
+                if let (None, Some(f)) = (v, field) {
+                    extra.insert(s.name.to_string(), f.clone());
+                }
                 store.cast(v.unwrap_or(s.default))
             })
             .collect();
-        let extra = m
-            .decl
-            .legacy_fields
-            .iter()
-            .filter_map(|k| raw.get(*k).map(|v| (k.to_string(), v.clone())))
-            .collect();
+        // the rows this build does not know, after its own
+        for (k, v) in raw.as_object().into_iter().flatten() {
+            if k != "kind" && !m.passport.iter().any(|s| s.name == k.as_str()) {
+                extra.insert(k.clone(), v.clone());
+            }
+        }
         Ok(PluginSlot { family, id: kind.to_string(), values, extra })
     }
 }

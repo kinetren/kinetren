@@ -73,7 +73,7 @@ fn project() -> Project {
     b.lane = 1;
     b.fx_auto = vec![vec![link("radius", "1/fx1/strength")]];
     let mut s = Sequence::new(SEQ, "reel");
-    s.clips = vec![a, b];
+    s.clips = vec![a, b].into();
     s.ensure_tracks(LaneKind::Video, 2);
     s.published.push(PublishedParam {
         id: PubId(1),
@@ -192,7 +192,7 @@ fn t3246_a_mirrored_removal_moves_the_addresses() {
     let mut w = event(12, ClipKind::Video, MediaId(1), vec![fx("blur")]);
     w.lane = 1;
     w.fx_auto = vec![vec![link("radius", "10/fx3/strength")]];
-    p.clips = vec![v, s, w];
+    p.clips = vec![v, s, w].into();
     p.ensure_tracks(LaneKind::Video, 2);
     p.normalize();
     p.validate().unwrap();

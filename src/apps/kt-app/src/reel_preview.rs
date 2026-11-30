@@ -477,6 +477,18 @@ pub fn media_fingerprint(p: &Project, base: Option<&std::path::Path>) -> u64 {
             Err(_) => h.update(b"missing"),
         }
     }
+    // a title's frame is also the face its family came to here (found-defects 837): a strip drawn with the
+    // substitute is not the one of the font installed since. The vendored face adds nothing
+    for clips in std::iter::once(&p.clips).chain(p.sequences.iter().map(|s| &s.clips)) {
+        for c in clips {
+            if let Some(kt_model::GeneratorKind::Text { family, bold, .. }) = &c.r#gen {
+                match kt_text::face_key(family, *bold) {
+                    0 => {}
+                    key => h.update(&key.to_le_bytes()),
+                }
+            }
+        }
+    }
     h.digest()
 }
 
@@ -484,8 +496,9 @@ pub fn media_fingerprint(p: &Project, base: Option<&std::path::Path>) -> u64 {
 /// catch-up-shows-loading D6 and t2455's fix wrote rows whose generator cells were empty, and the key
 /// (reel, edit, media) never moves for them. A row written under another version is a miss, rendered
 /// again once. Move it whenever what a strip's cell holds changes for the same edit and media.
-/// 3: the decode converts with the source's own colour matrix (source-colour-matrix).
-pub const STRIP_ROW_VERSION: u64 = 3;
+/// 3: the decode converts with the source's own colour matrix (source-colour-matrix). 4: the last columns of
+/// a decoded picture (found-defects 4). 5: HDR and wide-gamut media mapped into SDR (hdr-sources-to-sdr).
+pub const STRIP_ROW_VERSION: u64 = 5;
 
 /// The third part of a strip row's key: the media fingerprint and the row version.
 pub fn strip_key(p: &Project, base: Option<&std::path::Path>) -> u64 {
@@ -572,7 +585,7 @@ pub fn render_reel_preview(
                 let path = crate::util::resolve_media_path(base, &r.path);
                 // a missing file is its placeholder, as in the editor: the frame is the one the
                 // preview shows, and complete (catch-up-shows-loading D6)
-                Some((m, crate::util::open_source_or_placeholder(&path, index_db, &crate::util::media_label(&path)).0))
+                Some((m, crate::util::open_source_or_placeholder(&path, index_db, &crate::util::media_label(&path), crate::util::Purpose::Preview).0))
             })
             .collect()
     };
@@ -807,7 +820,7 @@ pub fn render_poster(
         let Some(r) = p.media.iter().find(|r| r.id == m) else { continue };
         let path = crate::util::resolve_media_path(base, &r.path);
         // a missing file is its placeholder, as in the editor (catch-up-shows-loading D6)
-        let (s, _) = crate::util::open_source_or_placeholder(&path, None, &crate::util::media_label(&path));
+        let (s, _) = crate::util::open_source_or_placeholder(&path, None, &crate::util::media_label(&path), crate::util::Purpose::Facts);
         facts.observe(m, s.info());
         src.insert(m, s);
     }
@@ -1006,7 +1019,7 @@ mod tests {
         let ctl = crate::bg::BgCtl::from_flags(kt_time::sched::Token::new(), pause.clone());
         let p = one_clip("synth:1");
         let sources: Vec<(MediaId, Box<dyn kt_media::MediaSource>)> =
-            vec![(MediaId(1), crate::util::open_source_or_placeholder("synth:1", None, "synth").0)];
+            vec![(MediaId(1), crate::util::open_source_or_placeholder("synth:1", None, "synth", crate::util::Purpose::Facts).0)];
         let (calls, released) = (std::sync::Arc::new(AtomicU32::new(0)), std::sync::Arc::new(AtomicBool::new(false)));
         let worker = {
             let (calls, released, pause) = (calls.clone(), released.clone(), pause.clone());

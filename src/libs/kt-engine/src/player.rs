@@ -166,6 +166,9 @@ pub struct LoopStats {
     /// The longest the audio render thread spent taking a new renderer in (`sync_fx` and the
     /// kept mix's recheck), in microseconds: the one part of a rebuild still on that thread.
     pub max_swap_us: AtomicU64,
+    /// Frames the render's pre-rolls (an event's `hard_seek`, a track stage's) could not read from
+    /// the cache: what the start's hold should have waited for (track-stage-preroll D2, t4103).
+    pub warmup_misses: AtomicU64,
 }
 
 pub struct Player {
@@ -259,6 +262,9 @@ struct VideoGpuState {
     /// Some(reason) — DeviceLost/Validation: the GPU is poisoned until the end of the
     /// session, the preview shows no picture, the UI shows a notice.
     poisoned: Option<String>,
+    /// Every `set_video_gpu` so far: a frame composed with no executor has its picture only from the next one, and the
+    /// UI's key holds this (found-defects 990).
+    epoch: u64,
 }
 
 /// Status of the video backend (for the notice and the performance panel row).
@@ -820,6 +826,11 @@ impl Player {
         f32::from_bits(self.master_gain.load(Ordering::Acquire))
     }
 
+    /// The loop region the player holds, in ticks (None = off).
+    pub fn loop_region(&self) -> Option<TickRange> {
+        self.loop_region.lock().unwrap().map(|(s, e)| TickRange::new(Tick::from_audio_frames(s), Tick::from_audio_frames(e)))
+    }
+
     /// Loop region (None = off). The region head is pinned in the cache
     /// so that the wrap does not start cold (test 14). Not a model edit: it builds nothing — the
     /// head is pinned with the renderer already built (edit-without-rebuild), and pinned again by
@@ -875,6 +886,9 @@ impl Player {
         let mut missed = false;
         self.with_probe(|renderer, store| {
             store.reset_all();
+            // the meter shows the level of what plays: a stage pre-roll per meter tick would cost
+            // work at rest (track-stage-preroll D1a)
+            store.mark_stages_warm();
             let mut fetcher = CacheFetcher::new(self.cache.clone());
             renderer.render_frames_with(&mut fetcher, store, t.to_audio_frames(), &mut chunk);
             missed = fetcher.misses.load(Ordering::Relaxed) > 0;
@@ -1000,17 +1014,18 @@ impl Player {
                         w.project.clone()
                     } else {
                     let p = Arc::make_mut(&mut w.project);
-                    let put = |cs: &mut Vec<kt_model::ClipEvent>| {
-                        for c in cs.iter_mut().filter(|c| c.id == clip) {
-                            c.r#gen = Some(state.kind.clone());
-                            c.gen_auto = state.auto.clone();
-                        }
+                    let put = |cs: &mut kt_model::shared::Events<kt_model::ClipEvent>| {
+                        cs.edit_if(
+                            |c| c.id == clip,
+                            |c| {
+                                c.r#gen = Some(state.kind.clone());
+                                c.gen_auto = state.auto.clone();
+                            },
+                        );
                     };
                     put(&mut p.clips);
-                    for i in 0..p.sequences.len() {
-                        let mut cs = std::mem::take(&mut p.sequences[i].clips);
-                        put(&mut cs);
-                        p.sequences[i].clips = cs;
+                    for s in &mut p.sequences {
+                        put(&mut s.clips);
                     }
                     w.project.clone()
                     }
@@ -1027,7 +1042,11 @@ impl Player {
                 // first plan rebuild. The list is computed by the same
                 // `gen_sources` that raises the sources.
                 drop(p);
-                self.media.update_gen_at(addr, state, stale.clone());
+                // a curve with a formula or a link is resolved by the resync: its keys alone would show the
+                // picture without it until then (found-defects 838)
+                if !state.auto.iter().any(kt_model::ParamCurve::needs_resolve) {
+                    self.media.update_gen_at(addr, state, stale.clone());
+                }
                 // the OTHER addresses (an instance with overrides, a morpher's pieces) are the
                 // builder thread's to find: a whole `gen_sources` here resolved every reel on the UI
                 // thread per keystroke (frame-work-by-edit, found-defects 190)
@@ -1186,6 +1205,7 @@ impl Player {
         let old = {
             let mut g = self.video_gpu.lock().unwrap();
             g.poisoned = None;
+            g.epoch += 1;
             std::mem::replace(&mut g.exec, exec)
         };
         drop(old);
@@ -1193,6 +1213,12 @@ impl Player {
         self.prewarm_now();
         // and has not been told the loop to keep (the prefetch thread tells it)
         self.wake.notify();
+    }
+
+    /// How many times the preview's executor was set (found-defects 990): a frame answered with no picture for want of
+    /// one is asked again when this moves — nothing in the cache does when the device arrives.
+    pub fn video_gpu_epoch(&self) -> u64 {
+        self.video_gpu.lock().unwrap().epoch
     }
 
     /// Status of the video backend for the notice/performance panel.
@@ -2267,7 +2293,14 @@ fn pin_loop_head(cache: &BurstCache, renderer: &AudioRenderer, s: i64) {
 /// and still depend on the machine's speed. Zero in the product.
 static BUILD_HOLD_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Hold every later engine build of this process by `ms` (tests only).
+fn hold_for_tests() {
+    let hold = BUILD_HOLD_MS.load(std::sync::atomic::Ordering::Relaxed);
+    if hold > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(hold));
+    }
+}
+
+/// Hold every later engine build, and a generator's resync, of this process by `ms` (tests only).
 #[doc(hidden)]
 pub fn hold_builds_for_tests(ms: u64) {
     BUILD_HOLD_MS.store(ms, std::sync::atomic::Ordering::Relaxed);
@@ -2575,6 +2608,7 @@ fn build_loop(ctx: BuildCtx) {
         // a generator value edit's other addresses (found-defects 190): resynced here, not on the
         // UI thread; a source that had to be replaced asks a build of its own (`refresh`)
         if let Some((p, stale)) = builds.take_gen_resync() {
+            hold_for_tests();
             let wanted = crate::gen_sources(&p);
             drop(p);
             let _g = media.gen_lock.lock().unwrap();
@@ -2592,10 +2626,7 @@ fn build_loop(ctx: BuildCtx) {
         };
         let built = build_version(&media, &cache, &project, version, seq, &mut memo, Some(&builds));
         drop(project);
-        let hold = BUILD_HOLD_MS.load(std::sync::atomic::Ordering::Relaxed);
-        if hold > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(hold));
-        }
+        hold_for_tests();
         let audio = built.audio.clone();
         builds.publish(built);
         sync_probe(&probe, &audio, version);
@@ -2755,7 +2786,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             last_generation = generation;
             store.reset_all(); // pre-roll at the next read
             render_head = transport.playhead_frames();
-            mix.fx_reset(&renderer, render_head);
+            mix.fx_reset(render_head);
             program.reset();
             shared.consumed_frames.store(0, Ordering::Release);
             flight.push(crate::flight::Ev::Seek, render_head, 0);
@@ -2781,7 +2812,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             start_wait = None;
             store.reset_all();
             render_head = transport.playhead_frames();
-            mix.fx_reset(&renderer, render_head);
+            mix.fx_reset(render_head);
             program.reset();
             shared.consumed_frames.store(0, Ordering::Release);
             shared.flush.store(true, Ordering::Release);
@@ -2813,7 +2844,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             flight.push(crate::flight::Ev::Reset, transport.playhead_frames(), 0);
             store.reset_all();
             render_head = transport.playhead_frames();
-            mix.fx_reset(&renderer, render_head);
+            mix.fx_reset(render_head);
             program.reset();
             shared.consumed_frames.store(0, Ordering::Release);
             shared.flush.store(true, Ordering::Release);
@@ -2983,7 +3014,14 @@ fn audio_render_loop(ctx: RenderCtx) {
                 let wins: Vec<std::ops::Range<i64>> = if dir < 0 {
                     std::iter::once((render_head - ring).max(0)..render_head).collect()
                 } else {
-                    lookahead_windows(render_head, ring, effective_region)
+                    // the track stages pre-roll from before the head (track-stage-preroll D2): what
+                    // their lanes play there must be cached too, or the pre-roll reads silence
+                    let pre = renderer.stage_preroll_before(render_head);
+                    let mut w = lookahead_windows(render_head, ring, effective_region);
+                    if pre > 0 {
+                        w.push((render_head - pre).max(0)..render_head);
+                    }
+                    w
                 };
                 let workers = workers.read().unwrap();
                 wins.into_iter().fold(0, |n, win| {
@@ -3104,6 +3142,9 @@ fn audio_render_loop(ctx: RenderCtx) {
                     underruns.fetch_add(stats.underruns, Ordering::Relaxed);
                 }
                 warmups += stats.warmup_misses;
+                if stats.warmup_misses > 0 {
+                    loop_stats.warmup_misses.fetch_add(stats.warmup_misses, Ordering::Relaxed);
+                }
                 if gain != 1.0 {
                     for s in chunk.iter_mut() {
                         *s *= gain;

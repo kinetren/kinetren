@@ -449,6 +449,9 @@ pub fn param_label(name: &str) -> String {
         "key_r" => tr(k::fxp::KEY_R),
         "key_g" => tr(k::fxp::KEY_G),
         "key_b" => tr(k::fxp::KEY_B),
+        "balance" => tr(k::fxp::BALANCE),
+        "choke" => tr(k::fxp::CHOKE),
+        "soften" => tr(k::fxp::SOFTEN),
         "tolerance" => tr(k::fx::TOLERANCE),
         "softness" => tr(k::fx::SOFTNESS),
         "threshold" => tr(k::fx::THRESHOLD),
@@ -1121,6 +1124,8 @@ pub struct ParamsChanged {
     pub base: bool,
     /// Curve touched (key of a parameter with a live curve) → `SetFxAuto`.
     pub curve: bool,
+    /// The key's "Analyze" was pressed (chroma-key-upgrade D7): no edit yet, the caller starts the job.
+    pub analyze: bool,
 }
 
 impl ParamsChanged {
@@ -1128,10 +1133,10 @@ impl ParamsChanged {
         self.base || self.curve
     }
     fn base() -> ParamsChanged {
-        ParamsChanged { base: true, curve: false }
+        ParamsChanged { base: true, ..Default::default() }
     }
     fn curve() -> ParamsChanged {
-        ParamsChanged { base: false, curve: true }
+        ParamsChanged { curve: true, ..Default::default() }
     }
 }
 
@@ -1139,6 +1144,7 @@ impl std::ops::BitOrAssign for ParamsChanged {
     fn bitor_assign(&mut self, o: ParamsChanged) {
         self.base |= o.base;
         self.curve |= o.curve;
+        self.analyze |= o.analyze;
     }
 }
 
@@ -2388,4 +2394,50 @@ pub fn media_picker_raw(
     });
     let _ = id;
     picked
+}
+
+/// A scrollbar the program draws itself (the timeline's rows), painted as egui paints a `ScrollArea`'s, from the
+/// same style: the width (thin at rest and full under the pointer when the style floats), the colours and the
+/// opacities, the rounding. `bar` is the full-width bar's rectangle (its right edge is the bar's), `handle` the
+/// handle's span along it; `near` is the pointer over what scrolls (kkt-26.11.29 F12: "у таймлайна
+/// вертикальный скролл не выглядит так же как скролл у медиа бина... это что-то кастомное??").
+/// Returns the handle's painted rectangle.
+pub fn paint_scrollbar(ui: &egui::Ui, id: egui::Id, bar: egui::Rect, handle: egui::Rangef, resp: &egui::Response, near: bool) -> egui::Rect {
+    let style = ui.spacing().scroll;
+    let on_bar = resp.hovered() || resp.dragged();
+    let width = if style.floating {
+        let t = ui.ctx().animate_bool_responsive(id.with("bar_hover"), on_bar);
+        egui::lerp(style.floating_width..=style.bar_width, t)
+    } else {
+        style.bar_width
+    };
+    let bar = egui::Rect::from_min_max(egui::pos2(bar.right() - width, bar.top()), bar.max);
+    let handle = egui::Rect::from_x_y_ranges(bar.x_range(), handle);
+    let over_handle = resp.hovered() && ui.input(|i| i.pointer.latest_pos().is_some_and(|p| handle.contains(p)));
+    let visuals = ui.visuals();
+    let w = if resp.is_pointer_button_down_on() {
+        &visuals.widgets.active
+    } else if over_handle {
+        &visuals.widgets.hovered
+    } else {
+        &visuals.widgets.inactive
+    };
+    let (handle_opacity, background_opacity) = if style.floating {
+        let near_t = ui.ctx().animate_bool_responsive(id.with("near"), near);
+        if on_bar {
+            (style.interact_handle_opacity, style.interact_background_opacity)
+        } else {
+            (
+                egui::lerp(style.dormant_handle_opacity..=style.active_handle_opacity, near_t),
+                if near { style.active_background_opacity } else { style.dormant_background_opacity },
+            )
+        }
+    } else {
+        (1.0, 1.0)
+    };
+    let color = if style.foreground_color { w.fg_stroke.color } else { w.bg_fill };
+    let painter = ui.painter();
+    painter.rect_filled(bar, w.corner_radius, visuals.extreme_bg_color.gamma_multiply(background_opacity));
+    painter.rect_filled(handle, w.corner_radius, color.gamma_multiply(handle_opacity));
+    handle
 }

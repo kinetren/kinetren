@@ -2,6 +2,7 @@
 
 > IMPLEMENTATION-READY (revision 3, 2026-11-25, orch `fc60a5d9`; the owner's B7 decided). Tests: t3947–t3951, t3967, t4146, t4147. Areas: MODEL (`project.rs` `CurveSource`, `autoplan.rs`, `links.rs`, new `outer.rs`, **v+**), `video.rs`, `video_stream.rs`,
 > AUDIO (`audio.rs`), FX-UI (`automation.rs`). After `shared-events` (MODEL, the builders' keys); not beside `track-stream-stage` 1.2–2.2 (`layer_src`, `PlanCtx`). Read: design D1–D4; kt-model and kt-engine `CLAUDE.md`. Commit per section; target-prune after each.
+> ORDER (spec-engine, 2026-11-29, orch `4ab8449c`): sections 1–2 before `track-stream-stage` 1.2–5; section 3 after `track-stage-preroll` and `durable-history-and-mix` (`audio.rs`) — build queue, "The plan's two rewrites".
 
 ## 0. Notes
 

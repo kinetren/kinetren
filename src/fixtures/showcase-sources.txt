@@ -1,0 +1,14 @@
+# The showcase's sources (found-defects 989): what `kt-cli showcase` is cut from in the live scenarios
+# (`scripts/live/readme_shots.py` fixture_sources) and the kt-cli tests (`showcase_sources`). `out/` is the
+# conformance tests' pool and grows with every change that needs a file of its own; a file joins the showcase
+# only here, on purpose, and every scenario built on it is run. Guard t3633.
+muxed_av.mp4
+square.mp4
+testsrc_12s.mp4
+testsrc_12s_head.mp4
+testsrc_25fps.mp4
+testsrc_h264.mp4
+testsrc_sar11.mp4
+testsrc_sar21.mp4
+# the music bed, as with real footage
+sine48k_stereo.flac

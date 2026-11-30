@@ -62,7 +62,8 @@ def main(out):
         # --- 4. on disk -------------------------------------------------------------------------
         text = app.saved_text()
         app.expect('"take 3\\nwarmer"' in text, "the saved project holds the two-line note")
+        return app.done()
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    sys.exit(main(sys.argv[1]))

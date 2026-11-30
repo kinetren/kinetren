@@ -55,7 +55,7 @@ pub fn sound_split(fx: &[FxInstance], fx_in: &[SlotInputs]) -> SoundSplit {
     if fx_graph::is_line(fx_in) {
         return SoundSplit { main: fx.to_vec(), graph: ChainGraph::default(), reads: Vec::new() };
     }
-    let reads = fx_graph::reads(fx, fx_in);
+    let reads = fx_graph::line_reads(fx, fx_in);
     let graph = ChainGraph { fx_in: fx_in.to_vec(), reads: reads.iter().map(|r| r.slot).collect() };
     let live = live_slots(fx, &graph);
     let main = fx

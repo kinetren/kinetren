@@ -1,0 +1,15 @@
+# Tasks: second-source-input
+
+> DESIGN ONLY until the orchestrator's go. After `fx-graph-dag` is archived. Tests t4395–t4399.
+
+## 1. Contract and model
+- [ ] 1.1 `SourceDecl`, `SourceRef`, sources on slots, generators and a track's device half; the refusals; t4395 (`src/libs/kt-model/tests/sources.rs`)
+- [ ] 1.2 the import door's fixes for the removed rows; the plain reader refuses with the item's name; t4396 (`src/libs/kt-otio/tests/legacy_import.rs`)
+
+## 2. Engine
+- [ ] 2.1 sources as reads (picture: event, track, instance, place; sound: into the key mix); "none" past the source; t4397 (`src/libs/kt-engine/tests/sources.rs`)
+
+## 3. Interface and close
+- [ ] 3.1 the source dot, the pick gesture, the source box, hints; t4398 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH); live step
+- [ ] 3.2 Datamosh, the compressor, the reactive generators, the device half moved onto sources; t4399 (`src/apps/kt-app/src/reach_tests.rs`)
+- [ ] 3.3 What's new (a breaking change, the import door named); F-CMP-006 verdict; registry G1

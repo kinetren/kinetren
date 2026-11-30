@@ -62,7 +62,7 @@ fn project() -> Project {
     p.media.push(MediaRef::new(MediaId(1), "synth:silence"));
     let mut top = clip(1, 0, 1);
     top.source_in = Tick(TOP_IN);
-    p.clips = vec![top, clip(2, 1, 1)];
+    p.clips = vec![top, clip(2, 1, 1)].into();
     p.normalize();
     p.validate().unwrap();
     p
@@ -123,7 +123,7 @@ fn t973b_a_missing_plugin_is_passed_through_and_named() {
     assert_eq!(a, b, "the missing plugin changed the frame: it must pass it through");
     assert_eq!(
         missing.missing_plugins(),
-        vec![("wobble_x".to_string(), ClipId(1))],
+        vec![("wobble_x".to_string(), PluginPlace::Event(ClipId(1)))],
         "the missing id is named once, with its event"
     );
     assert!(without.missing_plugins().is_empty());

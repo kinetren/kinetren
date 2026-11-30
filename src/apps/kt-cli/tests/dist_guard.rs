@@ -1451,3 +1451,47 @@ print("ok")
         assert!(text.contains("_why.start_line("), "{name} does not print its start line");
     }
 }
+
+/// Test t3633 (found-defects 989): the showcase is cut from a list of sources by name. `fixtures/out` is the conformance
+/// tests' pool and grows with every change that needs a file; copied whole, the HDR fixtures (2 s each) became the
+/// showcase's montage and every live scenario that looks for a 4-second event found none. Both copiers read
+/// `fixtures/showcase-sources.txt`, no script or test copies the pool by extension, and every listed name is one gen.sh
+/// makes.
+#[test]
+fn t3633_the_showcase_is_cut_from_a_named_list() {
+    let src = repo().join("src");
+    let list = std::fs::read_to_string(src.join("fixtures/showcase-sources.txt")).unwrap();
+    let names: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    assert!(names.len() >= 4, "the list names {names:?}");
+    let gen_sh = std::fs::read_to_string(src.join("fixtures/gen.sh")).unwrap();
+    for n in &names {
+        assert!(gen_sh.contains(n), "{n} is listed but gen.sh does not make it");
+    }
+    for (file, reads) in [
+        ("scripts/live/readme_shots.py", "showcase-sources.txt"),
+        ("apps/kt-cli/tests/cli.rs", "showcase-sources.txt"),
+    ] {
+        let text = std::fs::read_to_string(src.join(file)).unwrap();
+        assert!(text.contains(reads), "{file} does not read the list");
+    }
+    // nothing copies the pool by extension: a scenario or a test that globs `out/` takes every future fixture with it
+    let mut bad = Vec::new();
+    let globs = [r#"endswith(".mp4")"#, r#"x == "mp4""#];
+    for dir in ["scripts", "apps/kt-cli/tests", "apps/kt-app/src"] {
+        let mut stack = vec![src.join(dir)];
+        while let Some(d) = stack.pop() {
+            for e in std::fs::read_dir(&d).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else if p.extension().is_some_and(|x| x == "py" || x == "rs" || x == "sh") && !p.ends_with("dist_guard.rs") {
+                    let text = std::fs::read_to_string(&p).unwrap_or_default();
+                    if text.contains("fixtures") && globs.iter().any(|g| text.contains(g)) {
+                        bad.push(p.strip_prefix(&src).unwrap().display().to_string());
+                    }
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "copies the fixture pool by extension: {bad:?}");
+}

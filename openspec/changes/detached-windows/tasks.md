@@ -1,6 +1,6 @@
 # Tasks: detached-windows
 
-> Waits for Q66, Q67 (they choose rows of one flag and one platform rule; 1.1 and 1.3 do not depend on them). Tests: t3901–t3903.
+> Q66 answered 2026-11-29 (`kkt-26.11.29.txt` line 8, E5): "Инструменты и ход (рек.)" — option a. Q67 answered 2026-11-30 (G2): option a. Nothing waits. Tests: t3901–t3903.
 
 ## 0. Notes
 

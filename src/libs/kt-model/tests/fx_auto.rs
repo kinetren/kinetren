@@ -1217,6 +1217,7 @@ fn t787c_layer_formula_over_keys_and_removal() {
     };
     assert!(check_fx_auto(ClipId(1), &[vec![layered.clone()]]).is_ok(), "a layer over keyframes is legal");
     let clips = [clip(layered.clone())];
+    let clips: shared::Events<ClipEvent> = clips.into();
     let out = resolve_derived(&clips, step);
     let res = &out[0].fx_auto[0][0];
     assert!(res.source.is_keys() && !res.keys.is_empty(), "the layer was not expanded into keyframes");
@@ -1230,6 +1231,7 @@ fn t787c_layer_formula_over_keys_and_removal() {
     // --- removing the layer: exactly k --------------------------------------------
     let plain = ParamCurve { source: CurveSource::Keys, ..layered.clone() };
     let plain_clips = [clip(plain)];
+    let plain_clips: shared::Events<ClipEvent> = plain_clips.into();
     let out = resolve_derived(&plain_clips, step);
     assert!(matches!(out, std::borrow::Cow::Borrowed(_)), "without a layer the resolver does nothing");
     // --- link + layer: k + src; removing the link leaves the layer -----------------
@@ -1241,6 +1243,7 @@ fn t787c_layer_formula_over_keys_and_removal() {
         source: CurveSource::Link { path: "2/fx0/radius".into(), expr: Some("k + src".into()), stops: vec![] },
     };
     let both = [clip(linked), leader.clone()];
+    let both: shared::Events<ClipEvent> = both.into();
     let out = resolve_derived(&both, step);
     let res = &out[0].fx_auto[0][0];
     let got = curve_value(&res.keys, Tick(90_000));
@@ -1248,6 +1251,7 @@ fn t787c_layer_formula_over_keys_and_removal() {
     // --- a source formula without keys: k = 0 — the previous sound -----------
     let bare = ParamCurve { param: "radius".into(), keys: vec![], source: CurveSource::Formula { expr: "t * 2 + k".into() } };
     let bare_clips = [clip(bare)];
+    let bare_clips: shared::Events<ClipEvent> = bare_clips.into();
     let out = resolve_derived(&bare_clips, step);
     let v = curve_value(&out[0].fx_auto[0][0].keys, Tick(90_000));
     assert!((v - 2.0).abs() < 1e-9, "formula without keyframes: {v}");

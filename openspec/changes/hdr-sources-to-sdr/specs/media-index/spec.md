@@ -6,7 +6,7 @@ tag the picture lacks is taken from the stream.
 
 In a plan of 8-bit precision (the default; capability `video-plan`, "A project and a composition choose
 their picture precision") a picture SHALL be mapped to the working space (BT.709 primaries, BT.709 SDR encoding, 8-bit RGBA) by one
-integer pipeline:
+pipeline of single-precision additions, products and divisions in a written order over tables (IEEE 754 gives them one result everywhere):
 - a PQ or HLG transfer takes the HDR path: scale to 16-bit 4:4:4, matrix, linear light, tone map, gamut to BT.709, colours outside brought
   toward their luminance, SDR encoding;
 - a BT.2020 or P3-D65 picture on an SDR curve takes the same pipeline without the tone map, decoded and encoded by one curve;
@@ -50,7 +50,7 @@ see them, so the map belongs at the decode, not in the plan (hdr-sources-to-sdr 
 
 #### Scenario: A colour outside BT.709 keeps its hue
 - **WHEN** a saturated BT.2020 green and a P3 red are decoded, and neutral patches of the BT.2020 SDR and P3 fixtures
-- **THEN** both are inside BT.709 with no channel clipped alone, their hue within 3° of the source's; the neutrals keep the codes of today's conversion within 1
+- **THEN** both are inside BT.709 with no channel clipped alone, their hue within 3° of the source's; the neutrals have the codes of their signal within 1 (swscale's conversion of a 10-bit white gives 253, so it is not the measure)
 - **TEST** t3805 (`src/libs/kt-ffmpeg/src/colour.rs`), t3806 (`src/libs/kt-media/tests/ffmpeg_conformance.rs`)
 
 #### Scenario: The pipeline's constants are the standards'
@@ -64,9 +64,9 @@ see them, so the map belongs at the decode, not in the plan (hdr-sources-to-sdr 
 - **TEST** t4143 (`src/libs/kt-media/tests/identity.rs`)
 
 #### Scenario: The device maps as the processor does
-- **WHEN** the PQ and HLG fixtures are decoded by the device decode and by the processor
+- **WHEN** a file of the fake driver's encoder tagged PQ, and the same tagged HLG, is decoded by the device decode and by the processor
 - **THEN** the pictures are equal byte for byte
-- **TEST** t3807 (`src/libs/kt-media/tests/ffmpeg_conformance.rs`)
+- **TEST** t3807 (`src/libs/kt-media/tests/segment.rs`)
 
 #### Scenario: The path is named where a complaint is read
 - **WHEN** `kt-cli probe` runs over a project with an HLG clip, and its trace is read

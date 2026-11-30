@@ -295,7 +295,9 @@ pub fn export(run: &Run) -> String {
         // the ring and a frame's time back are not stages (export-readback D2)
         let ring = stages.iter().find(|s| s.aux == st::RING).copied();
         let back = stages.iter().find(|s| s.aux == st::LATENCY).copied();
-        stages.retain(|s| s.aux != st::RING && s.aux != st::LATENCY);
+        let way = stages.iter().find(|s| s.aux == st::SURFACE).copied();
+        let pictures = stages.iter().find(|s| s.aux == st::PICTURES).copied();
+        stages.retain(|s| ![st::RING, st::LATENCY, st::SURFACE, st::PICTURES].contains(&s.aux));
         let _ = writeln!(
             o,
             "export {n}: {frames} frames, {:.2} s of the timeline in {:.2} s — {:.2}× real time ({})",
@@ -315,6 +317,13 @@ pub fn export(run: &Run) -> String {
             per(st::SURFACE_UPLOAD),
             per(st::ENCODE)
         );
+        if let Some(p) = pictures.filter(|p| p.a + p.b > 0) {
+            let _ = writeln!(o, "  decoded: {} pictures on the card ({:.2} ms each to memory), {} on the processor", p.a, p.c as f64 / p.a.max(1) as f64 / 1e6, p.b);
+        }
+        // which way the frames went to a device encoder (export-into-surface D11)
+        if let Some(w) = way {
+            let _ = writeln!(o, "  {}", kt_engine::export::surface_line(w.a, w.b, &run.name_of(w.id as u32)));
+        }
         for s in stages.drain(..) {
             if s.a == 0 {
                 continue;
@@ -503,6 +512,44 @@ fn is(r: &Rec, e: Ev) -> bool {
     r.ev == e as u16
 }
 
+/// Who decoded the pictures (device-decode-sources D7): the card's and their way to memory, the processor's and
+/// why, file by file.
+fn decoders(run: &Run) -> String {
+    use kt_time::trace::decode_open as d;
+    let mut o = String::new();
+    let mut way: Vec<u64> = run.recs.iter().filter(|r| is(r, Ev::Decoded) && r.aux == 1).map(|r| r.dur).collect();
+    // a sound's burst has no size
+    let on_cpu = run.recs.iter().filter(|r| is(r, Ev::Decoded) && r.aux == 0 && r.c > 0).count();
+    let (colours, opens): (Vec<&Rec>, Vec<&Rec>) =
+        run.recs.iter().filter(|r| is(r, Ev::DecodeOpen)).partition(|r| r.aux == d::COLOUR);
+    let mut mapped: BTreeMap<(String, String), u64> = BTreeMap::new();
+    for r in colours.iter().filter(|r| run.name_of(r.b as u32) != "SDR") {
+        *mapped.entry((run.name_of(r.id as u32).to_string(), run.name_of(r.b as u32).to_string())).or_default() += 1;
+    }
+    for ((file, said), n) in mapped {
+        let _ = writeln!(o, "colour: {file}: {said}{}", if n > 1 { format!(" ×{n}") } else { String::new() });
+    }
+    if way.is_empty() && opens.is_empty() {
+        return o;
+    }
+    way.sort_unstable();
+    let p50 = way.get(way.len() / 2).copied().unwrap_or(0);
+    let _ = writeln!(o, "decode: {} pictures on the device (transfer p50 {}), {on_cpu} on the processor", way.len(), ms(p50));
+    let mut why: BTreeMap<(String, String), u64> = BTreeMap::new();
+    for r in opens {
+        let said = match r.aux {
+            d::DEVICE => format!("{} ({} MB of surfaces)", run.name_of(r.b as u32), r.a >> 20),
+            d::PROCESSOR => format!("the processor: {}", run.name_of(r.b as u32)),
+            _ => continue,
+        };
+        *why.entry((run.name_of(r.id as u32).to_string(), said)).or_default() += 1;
+    }
+    for ((file, said), n) in why {
+        let _ = writeln!(o, "  {file}: {said}{}", if n > 1 { format!(" ×{n}") } else { String::new() });
+    }
+    o
+}
+
 pub fn summary(run: &Run) -> String {
     let mut o = String::new();
     let first = run.recs.first().map_or(0, |r| r.t);
@@ -522,6 +569,7 @@ pub fn summary(run: &Run) -> String {
             let _ = writeln!(o, "  {name:<18} {n:>8}");
         }
     }
+    o.push_str(&decoders(run));
     let lost: u64 = run.recs.iter().filter(|r| is(r, Ev::Dropped)).map(|r| r.a).sum();
     if lost > 0 {
         let _ = writeln!(o, "  LOST {lost} records to a full ring");
@@ -558,6 +606,13 @@ fn starts(run: &Run) -> String {
     let mut o = line("play→first sound", of(p::FIRST_SOUND, |r| r.b));
     o += &line("device open", of(p::DEVICE_OPEN, |r| r.c.max(r.b)));
     o += &line("device resume", of(p::DEVICE_RESUME, |r| r.c.max(r.b)));
+    // what the track stages ran before a start (track-stage-preroll D2): its time, and its frames
+    let pre = of(p::STAGE_PREROLL, |r| r.b);
+    if !pre.is_empty() {
+        let frames: u64 = pre.iter().sum();
+        o += line("stage pre-roll", of(p::STAGE_PREROLL, |r| r.c)).trim_end();
+        let _ = writeln!(o, ", {:.1} s of sound", frames as f64 / 48_000.0);
+    }
     o
 }
 
@@ -1732,6 +1787,7 @@ fn play_name(aux: u32) -> &'static str {
         p::FIRST_SOUND => "first_sound",
         p::DEVICE_PAUSE => "device_pause",
         p::DEVICE_RESUME => "device_resume",
+        p::STAGE_PREROLL => "stage_preroll",
         _ => "?",
     }
 }

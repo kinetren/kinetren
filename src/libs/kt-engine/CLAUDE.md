@@ -79,7 +79,7 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
   - the scene is the fingerprints (`AudioClip.fp`) of every event ACTIVE in the burst — body, handles, tail — widened by the track stages' reach; a new thing that changes an event's sound must reach `fp` (it hashes the model event's Debug plus what the renderer derives), or the store replays a stale mix;
   - linear play and loop laps are separate contexts (`MixCtx`): a lap after the first carries the previous lap's ringing; the first recording of a frame stays;
   - after a replayed chunk the FX state is stale; before the next live chunk it is BROUGHT BACK (kept-mix-settle): through the replayed frames themselves when they are within `settle_frames` (the continuous play, byte for byte, t2370), else a reset and a discarded play of the settle length through `render_chunk` — the loop's wrap included, so a lap rings the lap before it, not the timeline before the region (t2372, t1932). A reset alone recorded a lap with the wrong past and replayed it every lap (found-defects 390). `settle_frames` is asked of the TIMELINE frames (`pieces` folds the head): the unfolded head finds nothing past the first lap;
-  - what cannot be warmed keeps nothing for the settle length (`keep_from`): a starved chunk or warm-up, a track stage after a seek (`cold_after_seek`, a stage has no pre-roll — t2371, t2373). `fx_reset(renderer, head)` takes the seek's head;
+  - what cannot be warmed keeps nothing for the settle length (`keep_from`): a starved chunk or warm-up (t2371). After a seek every chain pre-rolls, track stages included, so `fx_reset(head)` keeps from the head (t3365);
   - the store is cleared when a source comes, goes or is REPLACED — by `SourceFacts::epoch`, never a count
     (a replacement keeps every count, and the former file's mix replayed, t2540); offline paths never see it.
   - the store is bounded by its base plus the ledger's `Mix` grant for the loop region (loop-keeps-its-lap):
@@ -107,7 +107,7 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
   ring let go is refilled (`NestStream::burst`). A new buffer on the render path takes it from the pool;
   t2684 counts every allocation of four warm seconds, linear and looped.
 - **In the tail of FX the warp is not computed** (R.43, item 304): beyond `gate_end` the dry signal is zeroed by the gate anyway, so a chunk lying entirely beyond it is skipped — byte-identical by construction, but without the resampler and without reading the source. Tests 294/295.
-- Seek: reset FX + pre-roll max(tail, 100 ms) into garbage (test 7). `reset_all` reaches EVERY stream through a chain: events, their laps, track stages, reels' sub-mix streams and the sidechain key branches (t2375: a key branch left out rang the old place into the detector). A reel's pre-roll counts its own track stages (t2376). A new state the render thread keeps joins `reset_all` and, when it rings, a pre-roll.
+- Seek: reset FX + pre-roll max(tail, 100 ms) into garbage (test 7). **A track stage pre-rolls too** (track-stage-preroll): `FxStateStore::stages_warm` is false in a fresh store and after `reset_all`, and `render_stages` then runs each stage whose lane (or key lane) rings in `[start − P, start)` through `render_stage` — the play's one code — into a discarded scratch, `P` = its chain's static tail + look-ahead, a keyed stage's key chain's + its look-ahead; its misses are `warmup_misses`, its frames `RenderStats::stage_prerolls`, its record `play::STAGE_PREROLL`. Whoever already warmed the stages sets the flag: a reel's move (`NestStream::rewind`), the kept mix's settle window, the pause meter. The start's hold waits for that window's sound (`stage_preroll_before`, t4103). t3361–t3366. `reset_all` reaches EVERY stream through a chain: events, their laps, track stages, reels' sub-mix streams and the sidechain key branches (t2375: a key branch left out rang the old place into the detector). A reel's pre-roll counts its own track stages (t2376). A new state the render thread keeps joins `reset_all` and, when it rings, a pre-roll.
 - `Player::wake()` is public: kt-app's `audio-output` thread parks on it and opens the sound device on Play (kept-mix-settle D5). Every input that should open or close the device notifies it already (play, pause, seek).
 - **A seek's flush is stored BEFORE its generation, and a start waits for its drain** (play-start-and-prefetch D3, t2641): a consumer that drains flushes itself sets `AudioShared::drains_flush`, and a start then writes nothing while `flush` is pending — the drain would drop the pass. A test that pops the ring by hand leaves the flag unset. A new way to set `flush` sets `starting` with it.
 - **Play's first sound is measured by the render thread** (D4): `play_at_ns` → the first frames consumed after it → `first_sound_us` and `play` aux `first_sound`. `preview_bench`'s `device_open` models the device's open on Play (t2645).
@@ -555,6 +555,10 @@ opening. This is not a regression — the key is a function of the model, not of
   address, the track level, the instance; for a layer the source facts, `LeadCtx`, the cameras, the
   raster, the frame rate). A builder that starts reading a new input for an event puts it into the
   key, or an incremental build differs from a fresh one — t2004 compares their whole state text.
+- **An event's own part of that key is `cell.fp()`** (shared-events D3): the builders walk `effective.cells()`; a
+  reel's own part of its revision is memoized while its vectors are the same cells (`incremental::reel_part`, t3371).
+  A builder that hashes `&ClipEvent` again hashes the whole project per edit. `kt-cli edit-cost` prints the copies
+  and fingerprints of each edit (t3374).
 - **A reel instance is resolved once per build**: builders call `incremental::resolve`, never
   `Project::resolve_reel` (t2005, `Cost::ReelResolve`).
 - Generator sources are raised by the builder under `MediaParts::gen_lock` from the newest project; a
@@ -614,3 +618,11 @@ keeps the set asks nothing (t2127). The export prewarms its devices and waits (`
   of `render_head` in `audio_render_loop` resets it too. `render_raw_audio_range` takes it as an argument:
   only an export gives the document's. A reel has none (`reel_document`, `reel_as_root` clear it).
   `program::sound` is what is heard, not a revision; the builder counts it only where a stage exists.
+- **A device encoder's frames go by its own surfaces** (export-into-surface, `surface.rs`): `surface::open` opens the
+  writer and asks the conditions (one Vulkan card that is the encoder's, the trial in a throwaway process, the proof read
+  back by the driver); `Run` carries the way through an export, `Way::target` imports a surface once. The export's counting
+  stays one line of `write_all`; a surface takes no frame of the worker's pool; what is composed again goes into the SAME
+  surface by `draw_again`, never through the ring. With no surface to have and every frame written, the frame goes by
+  upload (the encoder keeps them all until it gets one more): never wait there. The compose thread collects what is in
+  flight on every exit, and the imports drop before the encoder. The prerender opens its segment before a moment composes
+  (the surface is the segment's), with the process's verdict (`Ask::Once`); an export asks again. t4127–t4133.

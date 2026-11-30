@@ -1,0 +1,69 @@
+# Design: second-source-input
+
+> DESIGN ONLY (2026-11-30), base `de970e81`.
+
+## Context
+
+- `mosh::FROM = ["own", "track_above", "track_below"]` (`src/plugins/fx-video-codec/src/mosh.rs:41`) and the stream's second
+  input (`src/libs/kt-engine/src/video_stream.rs` `second_start`, `second_index`).
+- The key: `FxInstance::sidechain_key` reads a `RowRole::SidechainKey` row (`src/libs/kt-model/src/project.rs` ~6103).
+- Reactive generators: a `track` row, 1-based (`src/plugins/generators-reactive/src/lib.rs`).
+- fx-graph-dag: `SlotInputs { main, second, matte }`, reads of another time as derived clips (D2), MAX_READS.
+
+## D1. The address
+
+```text
+SourceRef { of: SourceOf, as: SourceAs }
+SourceOf  = Event(ClipId) | Track(TrackId) | Instance(ClipId) | Place(Place)
+Place     = Above(u8) | Below(u8) | Number(u32)     // rows above/below the slot's own event, or a track by its number
+SourceAs  = Made | Raw                              // with its own effects (the default) or its decoded material
+```
+An event source follows the event by id (moves, ripples, splits: the piece under the moment); a place source reads whatever
+stands at that place at the moment. `Raw` of a track is its events without the track's stage; of an instance, the composition
+without its instance's chain.
+
+## D2. Where sources stand
+
+`SlotInputs.source: Vec<(u8, SourceRef)>` (by the slot's declared source index); a generator event's `gen_source`; a track's
+device row becomes a source of its sound half. Merge's Foreground/Matte accept `FxIn::Source(n)` meaning the slot's source n.
+The model refuses: a source of the wrong kind (a sound into a picture input), a source in another reel (`OutsideReel`), a cycle
+(`SourceCycle { path }` — an event whose source reads the event, directly or through a track that holds it).
+
+## D3. Planning
+
+A source is a read: `layers_at`/`wanted_frames` list its frames (an event source at its material for the same timeline tick; a
+track or instance source as a sub-composite at that tick, the reel machinery's); audio sources join the key mix of R.65 (the
+rendered sound of the source, before the fader). The bars show the read's coverage as fx-graph-dag's reads do. A source past its
+event's end or with nothing at its place gives "none" for that moment: the effect acts as with no source (Datamosh: own vectors;
+a key: no ducking; a reactive generator: silence).
+
+## D4. The interface
+
+The source dot sits under the node's input dot, named on hover ("Vectors", "Key", "Hears"). Dragging from it arms the pick: the
+pointer over the timeline outlines the event or track under it and the status line names it; a release on an event, a track
+header, an expanded composition's band or a composition's bin card sets the source in one undo step; elsewhere nothing. The
+source box in the graph: the source's name and number, "As made / Raw", "This event / This place" (turning a thing into the
+place where it now stands and back), a cross. A double click on the box selects the source on the timeline.
+
+## D5. Breaking and the import door
+
+The rows go (`vectors_from`, the key's ref row, the generators' `track`). `legacy_import` gains one fix per kind for the
+versions before this change: `own` → no source; `track_above` → `Place::Above(1)`; `track_below` → `Place::Below(1)`; a key track
+→ `Track(id)`; a generator's track n → `Place::Number(n)`. The plain reader refuses such a file naming the import item (R.67).
+
+## D6. The walk (F-CMP-006)
+
+| Place | Today | After |
+|---|---|---|
+| Datamosh vectors | own / above / below | source "Vectors" (any event, track, instance, place) |
+| compressor key | one audio track | source "Key" (any sound source); several keys stay `auto-ducking-by-role`'s set |
+| reactive generators | `track` row | source "Hears" (any sound source, with or without its effects) |
+| a track's device sound | "Device sound" track | the sound half's source |
+| Merge Foreground, Matte | a branch of the same event | a branch or a source |
+| links (R.61) | an address inside one reel | unchanged here: a NUMBER link, not a picture or sound; its picker uses the same pick gesture |
+| camera, morpher targets | the stack below, lists, marks | unchanged: they choose WHAT they act on, not what they read |
+
+## Rejected
+
+- **Keeping the relative modes as rows beside the pin** — he asked them removed; a `Place` source keeps what they did.
+- **A menu of every event** (Q82 b) — he chose a.

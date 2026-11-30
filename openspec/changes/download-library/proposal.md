@@ -96,20 +96,7 @@ update that silently made the models unusable (F-EXT-006).
   with a Download button, and the export refuses until the pack is installed or the person chooses the
   fallback for that render (design D7).
 
-## Questions to the owner
+## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
 
-**Q4. Where does the signed list live, and who keeps its key?** Your item whole (`kkt-26.11.20.txt` line 19): "Q14–Q16 subtitles:
-"п.1. и на будущее - все что у нас качается - надо переносить и делать архитектурно в виде некоторой библиотеки, типо как
-плагины чтоли их же тоже можно будет качать. вот и сделат библиотеку плагинов."" and your answer (`kkt-26.11.20b.txt` line 10):
-"download-library Q1 the list: "Всё с сервера"". We have no server of ours: the program talks to GitHub's releases and the
-telemetry address. Whoever holds the key decides what every installed copy may download and load as code (FFmpeg, whisper,
-plugins).
-- (a) **A file on kinetren.com (`/library/catalogue.toml` + `.sig`), the key on your machine only** (*recommended*): you run
-  `scripts/library-sign.py` before publishing. A list changes when you sign it: by hand, about once per new FFmpeg or
-  plugin. A stolen GitHub account cannot change what people download.
-- (b) An asset of the GitHub releases, the key as a secret of GitHub Actions: no hand work, and everyone who can push to the
-  repository (or takes over an account that can) can sign a list. A list then changes only with a release.
-- (c) No fetched list for now: the list of the release is the only one. Nothing to keep; a new FFmpeg or a fixed pin reaches
-  people only with a new release (today's way), which is not what you chose in Q1.
-Until you answer, stages 1–4 are built with the release's list: the window, FFmpeg, fonts and speech work; only "a newer list
-without a new release" waits.
+- Q4, line 17, whole: "kinetren.com, ключ у тебя (рек.)" — option (a), row G12: `/library/catalogue.toml` and its signature on
+  kinetren.com, the key on the owner's machine only, `scripts/library-sign.py` signs before publishing. Stage 5 starts.

@@ -13,7 +13,7 @@ Cache of bursts + coverage. Without FFmpeg/audio hardware.
   cache and keys its textures and its frames by the serial alone. Never take it from a per-cache count.
 - **An entry evicted and decoded again takes back its serial** (structured-telemetry, t2152): an
   unchanged source gives the same bytes for the same key (invariant 11), and the executor's kept
-  composites are keyed by the serial. `Inner::past` remembers evicted serials (bounded);
+  composites are keyed by the serial. `Inner::past` remembers evicted serials (bounded, each by its LAST eviction, t4162);
   `invalidate_source` forgets a source's, and an overwrite of a present entry gets a new serial. A path
   that puts NEW bytes at an old address must invalidate the source first.
 - **A live source has an identity, and every entry of it was decoded from it** (durable-moment-key D1,

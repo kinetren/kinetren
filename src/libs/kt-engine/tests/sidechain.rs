@@ -62,7 +62,7 @@ fn project(clips: Vec<ClipEvent>) -> Project {
     for id in ids {
         p.media.push(MediaRef::new(id, format!("synth:{}", id.0)));
     }
-    p.clips = clips;
+    p.clips = clips.into();
     p.normalize();
     p.validate().unwrap();
     p
@@ -438,4 +438,37 @@ fn t2375_a_seek_resets_the_key_branch() {
     };
     // through line 1, the key's delay ringing / far past everything, nothing ringing
     assert!(after_seek(0..4) == after_seek(11..12), "the key branch carried the old place across the seek");
+}
+
+/// t3364 (track-stage-preroll D1 step 3): a keyed compressor's key branch pre-rolls. The speech
+/// track carries a delay, so what keys the music just after a line ends is the line's echo; a
+/// seek there started the key branch reset — no echo in the detector, no ducking. Now the stage
+/// pre-rolls with its key branch over the key chain's reach, and the ducking at the seek point is
+/// the continuous play's; within a tolerance, since the compressor's envelope declares no tail
+/// and is warmed only over that reach.
+#[test]
+fn t3364_a_keyed_stage_prerolls_its_key_branch() {
+    install();
+    let (mut p, _, speech) = scene(true);
+    p.track_mut(speech).unwrap().fx = vec![FxInstance::plugin_with("delay", &[60.0, 0.0, 1.0, 0.0]).unwrap()];
+    p.validate().unwrap();
+    let r = AudioRenderer::new(&p);
+    let at = 9 * D + 200; // line 2 ended 200 frames before: its echo keys the music
+    let cont = stream(&p, &mut sources(), 11);
+    let mut store = FxStateStore::default();
+    r.sync_fx(&mut store);
+    let mut seek = vec![0f32; D as usize * CH];
+    r.render_frames_with(&mut sources(), &mut store, at, &mut seek);
+    let want = &cont[at as usize * CH..(at + D) as usize * CH];
+    // the scene: the plain music (no key) is clearly louder than the ducked continuous play
+    let (plain, _, _) = scene(false);
+    let mut plain_p = plain.clone();
+    plain_p.track_mut(speech).unwrap().fx = p.track(speech).unwrap().fx.clone();
+    plain_p.validate().unwrap();
+    let undecked = stream(&plain_p, &mut sources(), 11);
+    let loud = &undecked[at as usize * CH..(at + D) as usize * CH];
+    let dip = want.iter().zip(loud).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
+    assert!(dip > 0.05, "scene guard: the echo ducks the music there ({dip})");
+    let err = seek.iter().zip(want).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
+    assert!(err < dip / 10.0, "the seek's ducking is not the continuous play's: {err} against a dip of {dip}");
 }

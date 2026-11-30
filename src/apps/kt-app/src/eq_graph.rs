@@ -295,11 +295,11 @@ fn write(
     match bind {
         Some(b) if b.has_curve(f, name) => {
             b.apply(f, name, v);
-            crate::widgets::ParamsChanged { base: false, curve: true }
+            crate::widgets::ParamsChanged { curve: true, ..Default::default() }
         }
         _ => {
             kt_model::HasParams::set_param(f, name, v);
-            crate::widgets::ParamsChanged { base: true, curve: false }
+            crate::widgets::ParamsChanged { base: true, ..Default::default() }
         }
     }
 }

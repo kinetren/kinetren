@@ -47,6 +47,7 @@ mod eq_graph;
 mod ffmpeg_setup;
 #[cfg(test)]
 mod font_tests;
+mod fonts;
 mod fx_editor;
 mod fx_registry;
 mod frame_cost;
@@ -75,6 +76,7 @@ mod meters;
 mod morpher_editor;
 mod graph_layout;
 mod node_editor;
+mod key_analyze;
 mod program_ui;
 #[cfg(test)]
 mod program_tests;
@@ -126,7 +128,7 @@ fn main() -> eframe::Result {
     // frame-sized buffers go back to the system when freed (export-throughput D11)
     kt_media::frame_alloc::return_large_frames_to_os();
     // a throwaway process that meets a hardware driver for the render (hw-encode-context D10)
-    kt_media::muxer::hw_trial::serve();
+    kt_media::muxer::hw_trial::serve_with(Some(kt_media::muxer::hw_trial::Host { surface: kt_gpu::surface::hosted }));
     // a run of ours never writes into a person's data (own-data-dir, found-defects 829)
     if let Some(var) = kt_dirs::rig_without_data_dir(&kt_dirs::SystemEnv) {
         eprintln!("{var} is set and neither KINETREN_DATA_DIR nor XDG_DATA_HOME: a rig gives the program a data directory of its own");

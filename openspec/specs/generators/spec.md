@@ -351,7 +351,7 @@ track a person clicked.
 
 #### Scenario: An edit reaches the model and is rolled back
 - **WHEN** a value is changed in the form; then undo; then 30 edits in a row
-- **THEN** the model and the frame of the source are updated, undo returns the picture, the session is one step, zero restarts of the source
+- **THEN** the model and the frame of the source are updated, undo returns the picture, each gesture is one step, zero restarts of the source
 - **TEST** t478, t502 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: Routing of the form and changing the kind
@@ -647,3 +647,8 @@ Why: `v26.10` G5, the audio-reactive group; the orchestrator's choice of option 
 - **WHEN** a render prepares a project whose waveform hears a file the registry lacks; then again; then a stopped one; then a missing file
 - **THEN** the series is computed once from a source of its own and stored, the generator hears it, the second preparation opens nothing, the stopped one keeps nothing, the missing file is silence
 - **TEST** t3719 (`src/libs/kt-engine/tests/listen.rs`)
+
+#### Scenario: A relative path is its own project's file
+- **WHEN** two projects name a sound by the same relative path in two folders, the second opens while a render of the first prepares and a series of the first's file comes late, and the render ends
+- **THEN** the second project never hears the first's file, the render keeps what it prepared until it ends, and what it kept goes after it
+- **TEST** t3619 (`src/libs/kt-engine/tests/listen.rs`)

@@ -1,16 +1,16 @@
 # Tasks: auto-ducking-by-role
 
-> Waits for Q74 (D3 alone; its default is option a). Revision 3 (B5, 2026-11-25). Tests: t3911–t3918.
+> Revision 4 (2026-11-29): Q74 answered (E1, E2); nothing waits. Tests: t3911–t3918, t4300.
 
 ## 0. Notes
 
 - [x] 0.1 note F-AUD-007 (the owner's whole item quoted)
 - [x] 0.2 proposal, design (D1–D8, class walk), deltas `audio-fx`, `ui-reach`, `project-format`; planned OTIO row; `openspec validate auto-ducking-by-role --strict`
-- [ ] 0.3 the owner's answer folded in
+- [x] 0.3 the owner's answer folded in (revision 4: D3 marks on anything, D9 the gestures)
 
 ## 1. Model and format
 
-- [ ] 1.1 `AudioRole`, `SidechainKey::Set`, `Ducking` rules, title spans indexed; cycle refusal; t3914
+- [ ] 1.1 `Role` (built-in and custom, with colour) on events, tracks, range markers and areas; `SidechainKey::Set`; `Ducking` rules with role lists; `role_spans` indexed; cycle refusal; t3914
 - [ ] 1.2 format by content; R.65 projects unchanged; t3918
 
 ## 2. Engine
@@ -22,7 +22,8 @@
 
 ## 3. Interface
 
-- [ ] 3.1 role menus, the section, Details dimmed, user_store defaults; i18n ×5; t3915
+- [ ] 3.1 the section, Details dimmed, user_store defaults; i18n ×5; t3915
+- [ ] 3.1a the marking gestures of D9 (header chip, selection's Role menu, Mark the region as, the brush, `Role 1…5` commands unbound), the role strip; t4300
 - [ ] 3.2 the band mesh, Convert to volume curve; t3916, t3917; live `ducking_roles`
 - [ ] 3.3 idle measured on a heavy project
 

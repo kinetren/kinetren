@@ -27,8 +27,8 @@ F-TL-002 (slip and slide) and F-TL-008 (close gaps) did the reconnaissance and t
   F-TL-001 trick 2).
 - **Post-edit ripple**: after a normal edit, one command shifts what follows by what the edit freed or took, on its track
   (F) or on all tracks (Ctrl+Shift+F). It joins the edit's undo step.
-- **Auto-ripple mode**: a three-position toolbar button (off / affected tracks / all tracks; markers
-  and areas follow per Q2) with a red outline on the selection and a red playhead while on; default
+- **Auto-ripple mode**: a four-position toolbar button, Vegas's three modes and off (affected tracks / affected tracks
+  with markers and areas / all tracks with markers and areas; the owner's G7) with a red outline on the selection and a red playhead while on; default
   off. In the mode, Delete, Cut, region cut (`C`), paste/insert and edge trims ripple.
 - **Ripple versions that keep identities** (invariant 3): a rippled region cut keeps the left remainder's
   `ClipId` and makes the right one by `Split`, so the effects' state survives; the old
@@ -64,31 +64,11 @@ F-TL-002 (slip and slide) and F-TL-008 (close gaps) did the reconnaissance and t
 - kt-engine, kt-gpu, kt-fx: untouched (FX state survives by id). Project format, OTIO: nothing.
 - Feature notes: F-TL-001, F-TL-002, F-TL-008.
 
-## Questions to the owner
+## The owner's answers (2026-11-30, `docs/ktprompts/kkt-26.11.30.txt`)
 
-Decided (2026-11-20, `kkt-26.11.20.txt` line 14, A9): "Q8 ripple across the edit point: "п.1. но я не очень понимаю о чем речь
-вообще - запиши на будущее чтобы я проверил"" — Q1 (a), the ripple refuses and highlights the spanning event; he checks it
-live when it is built (`docs/owner-checks.md` C9). Read again on 2026-11-24: "п.1" is option (a) and nothing more; it decides
-neither Q2 nor Q3, which no round has asked.
+- Q1 (A9, 2026-11-20): the ripple refuses and highlights a spanning event; his live check C9.
+- Q2, line 10, whole: "Три режима как Vegas" — option (c), row G7: the button has four positions: off, affected tracks, affected
+  tracks with markers and areas, all tracks with markers and areas (design D1, D3).
+- Q3, line 11, whole: "Перенос есть перенос (рек.)" — option (a), row G8: a dragged event never ripples.
 
-Your item whole (`docs/ktprompts/kkt-26.11.01-candidates.md` line 7, taken by you on 2026-11-01): "Нет ripple — после каждого
-удалённого куска интервью я руками тащу весь хвост. Хочу как в Vegas: auto-ripple кнопкой (трек / все треки) с красным
-индикатором, ripple-delete, roll, slip, slide, «закрыть все дыры на треке», и ножницы по региону с клавиатуры, которые сразу
-схлопывают дырку."
-
-**Q2. "Track" in "трек / все треки": do markers and named areas move with it?** Example: an interview on track 1, music on track 2
-with 40 markers on its beats; you delete a 2 s piece of the interview at 1:00 with the mode "track".
-- (a) **They stay; with "all tracks" they move** (*recommended*; Vegas's first and third modes): the 40 beat markers stay on the
-  beats. A marker that named a place of the interview after 1:00 is now 2 s late. If a morpher layer takes its windows from
-  markers or areas over the moved events, the ripple is refused, naming the layer (`MorphTargets::Marks/Areas`): with "all
-  tracks" it passes.
-- (b) They move always: the interview's markers stay right and no layer is ever left behind; the 40 beat markers leave the beats
-  by 2 s, all after 1:00, with every cut.
-- (c) Three modes as in Vegas (track; track + markers; all + markers): the button has four positions instead of three.
-
-**Q3. With the mode on, does DRAGGING an event ripple too?** In Vegas it does. Example: five events of 10 s in a row; you drag the
-second to the right by 3 s.
-- (a) **No: a move stays a move** (*recommended*): the second overlaps the third by 3 s (a crossfade by itself, as today), the
-  others stand; delete, cut, region cut, paste and edge trims ripple.
-- (b) Yes, as in Vegas: the third, fourth and fifth move 3 s right too, a 3 s gap opens before the second; with "all tracks" the
-  music after that point moves as well. To reorder events one first turns the mode off.
+No question is left.

@@ -221,7 +221,7 @@ a point one; two entries with two copies — the same "two tracks from one +M".
 
 #### Scenario: The consumer window draws each type with its own widget
 - **WHEN** the instance's window of composition parameters is open with handles of all types
-- **THEN** each type is drawn with its own widget, reset sends the removal of the override, a number with a curve places a key in the material of the INSTANCE; the window session is one history step
+- **THEN** each type is drawn with its own widget, reset sends the removal of the override, a number with a curve places a key in the material of the INSTANCE; each gesture is one history step (kkt-26.11.29 F6)
 - **TEST** t683 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: The author's name is drawn verbatim and does not move with the language
@@ -402,7 +402,7 @@ transition windows, and on another system it grew wider by itself.
 
 #### Scenario: Esc closes every window
 - **WHEN** each window of the registry is opened in its own scene (the morpher, transition and camera windows in a scene with a morpher layer, a transition and a camera event; the dialogs from their own gesture) and Esc is pressed once
-- **THEN** the window is gone; a tool window's edits made before Esc are still in the model and its session is one undo step; a dialog left no trace (no command, no paste, no rename) and focus is released, so Space starts playback at once; the declared exceptions (export progress, analysis progress) stay open with their job running, and each has a reason of at least 25 characters; the camera window — the owner's case — closes
+- **THEN** the window is gone; a tool window's edits made before Esc are still in the model, each gesture its own undo step; a dialog left no trace (no command, no paste, no rename) and focus is released, so Space starts playback at once; the declared exceptions (export progress, analysis progress) stay open with their job running, and each has a reason of at least 25 characters; the camera window — the owner's case — closes
 - **PATH** double-click the camera block on the camera track → the camera window opens over the timeline → change the zoom field → press Esc → the window is gone, the camera block keeps the new zoom, Ctrl+Z returns the old zoom in one step
 - **TEST** t919 (`src/apps/kt-app/src/reach_tests.rs`)
 
@@ -1935,3 +1935,64 @@ Why: the owner, B6 and T14.
 - **THEN** the program stage shows "changed since measured" until "Match the program" is pressed again
 - **PATH** raise a music event's level line → the program stage under the meters shows "changed since measured" → click it → "Match the program" → the mark goes
 - **TEST** t3923 (`src/apps/kt-app/src/program_tests.rs`), live `render_norms`
+
+### Requirement: Decoding on the card is on by default, with a checkbox in Preferences
+Preferences, in its FFmpeg section, SHALL offer "Decode video on the card", on by default, saved in the user
+store with the other start choices. The environment's `KT_DECODE_DEVICE=off|on` SHALL win over it. Turning
+it off or on SHALL reopen the player's sources, so the next decoded picture follows it; an export SHALL read
+it at its start. Diagnostics SHALL show one line: how many files decode on the card and how many on the
+processor, with the reason for each processor file, or "off in Settings".
+Why: kkt-26.11.20 A12 ("Вкл. + галочка"): on by default, and a switch for a driver that decodes correctly
+but slowly; the choice cannot change a frame (device-decode-sources D1, D11).
+
+#### Scenario: The checkbox turns card decoding off and on
+- **PATH** Edit → Preferences → FFmpeg: "Decode video on the card" is ticked → untick it: Diagnostics reads "Decoding on the card: off in Settings" → tick it again: Diagnostics counts the files on the card
+- **WHEN** a project over a fake-driver file plays with the box on, then off, then on, and the store is reloaded
+- **THEN** the trace's decode records name the device, then the processor, then the device; the store keeps the last choice; the box's setter is in t1294's list of the store's writers
+- **TEST** t4100 (`src/apps/kt-app/src/welcome_prefs_tests.rs`)
+
+#### Scenario: The environment wins over the box
+- **WHEN** `KT_DECODE_DEVICE=off` is set and the box is on, then `KT_DECODE_DEVICE=on` with the box off
+- **THEN** the first decodes on the processor and Diagnostics says the environment turned it off; the second decodes on the device
+- **TEST** t4101 (`src/libs/kt-media/tests/segment.rs`)
+
+### Requirement: The node editor makes branches and merges
+The node editor SHALL draw a chain's arms as parallel rows under its trunk, laid out by processing
+order with nothing stored, and SHALL make them by gestures: a wire dragged from a node's output into
+empty canvas SHALL open the picker there and start a new arm from that output with the picked
+effect; the picker's first row SHALL be Merge; a wire dropped on a Merge's Foreground or Matte socket
+SHALL connect it, and a wire dragged off a socket SHALL disconnect it, the node then drawn dim as not
+reaching the Output. Each gesture SHALL be one undo step, its slots, wires and slot masks one command batch. A picked effect SHALL go after the
+selected node of a lane that branches, else at the end; a lane that does not branch SHALL keep the
+empty wiring through every gesture. A time kind (Slowed, Datamosh, the pitch's
+edge reading) in an arm SHALL be accepted and its node marked as a second read. A wire
+that would close a loop, the leading Geometry moved into an arm, a branch past `MAX_HELD`, a read
+past `MAX_READS` and a wire across lanes SHALL be refused as an
+error in the status line, changing nothing. This supersedes the refusal of "a branch, a second input, a cycle" in the editor's
+requirement (fx-graph), except the cycle.
+Why: U7 — "типо как в blender"; v1 promised branches and refused them honestly until the engine
+executes them.
+
+#### Scenario: A branch, a Merge, a refusal
+- **PATH** double click an event carrying a Blur → its node editor shows In → Geometry → Blur → Out → drag a wire from Geometry's output to the empty space below → the picker opens there → pick Vignette → a second row appears under the trunk with Vignette wired from Geometry, dim → drag from Blur's output (or Geometry's) to the empty space → pick Merge, the first row → Merge stands before Out with Blur in Background (and Geometry in Foreground) → drag a wire from Vignette's output onto Merge's Matte socket → it connects and the preview changes where the vignette is bright → click Vignette and pick Slowed+Reverb → it stands after Vignette in the arm marked "Reads the source again" and the event's coverage line shows a second row → drag the Geometry node onto Slowed → the status line says it stays before the first branch, nothing changes
+- **WHEN** the person makes an arm, a Merge and a matte wire, puts Slowed in the arm, then tries the lead in the arm
+- **THEN** the model's chain has the arm, the Merge with its inputs and Slowed in the arm in four undo steps; the window's Cancel gives the line back; the refusal changes nothing and names the reason
+- **TEST** t3218, t3219, t3220, t3240 (pair, device, paste, track) (`src/apps/kt-app/src/node_editor_tests.rs`), t3218b (`src/apps/kt-app/src/graph_layout.rs`), t3296, t3297 (`src/libs/kt-model/tests/fx_strip.rs`), live `node_graph_branch`
+
+#### Scenario: A read is seen and a cell stands where the click puts it
+- **PATH** put Slowed in an arm of an event → a second thin row stands over the event's coverage line on the timeline → open Diagnostics → the performance section says "Reads ×1: #1 Slowed+Reverb" → select a node of the arm and open the picker → each cell shows the effect after that node
+- **WHEN** an arm of an event holds a time kind, and the picker is opened with a node of an arm selected, or from a wire let go on empty space
+- **THEN** the event has a coverage row per read in what that read walks, the performance section names the reads, `kt-cli probe` prints the arms and the reads; a cell is the project with the candidate after that node, or on the new arm alone
+- **TEST** t3299 (`src/apps/kt-app/src/node_editor_tests.rs`), t3225 (`src/apps/kt-cli/src/main.rs`)
+
+#### Scenario: The Viewer on an arm
+- **PATH** in the same graph Ctrl+Shift+click Vignette → the preview shows the arm's own picture with the badge "Viewer: Vignette" → Esc → the full picture returns
+- **WHEN** the Viewer is asked on a node of an arm
+- **THEN** the player gets the chain cut to that node's ancestors; Esc restores it; the model is unchanged
+- **TEST** t3207 (`src/apps/kt-app/src/node_editor_tests.rs`)
+
+#### Scenario: A branched graph costs nothing at rest
+- **PATH** open the heavy showcase → double click an event whose graph branches → its effects window shows the arms → the mouse rests, then moves over the nodes → nothing redraws by itself
+- **WHEN** the FX window shows a branched graph on the heavy showcase, on a pause, with the mouse moving over it
+- **THEN** no frame is asked at rest; a hover lays nothing out (the layout is kept per wiring); the work counters of the idle check stay at their rest values
+- **TEST** t3221 (`src/apps/kt-app/src/idle_tests.rs`)

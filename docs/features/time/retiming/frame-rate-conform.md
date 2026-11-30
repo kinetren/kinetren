@@ -87,7 +87,8 @@ CAPABILITY: openspec/specs/video-plan/
   kernel `dissolve_into`; the pair is resolved by the same function.
 - Synthetics with their own frame grid — `SyntheticSource::with_video_fps`
   (`src/libs/kt-media/src/synthetic.rs`): on it floor and nearest are distinguishable.
-- The project fps — divisors of 90 000 (`TICK_HZ % fps == 0`); 29.97 cannot be expressed.
+- The project fps — a whole number dividing 90 000 (`ProjectSettings.fps: u32`, `TICK_HZ % fps == 0`). 29.97 is whole in
+  ticks (30000/1001 = 3003 ticks a frame) and is refused only by the whole number's type; 23.976 and 59.94 are not whole.
 
 ### What is missing
 
@@ -99,6 +100,62 @@ CAPABILITY: openspec/specs/video-plan/
 
 - The frame key in the cache is the source's pts (invariant 4): "nearest" changes the tick→frame map, and the order must be computed by the same function as the read.
 - Invariant 11: changing the default would shift GOLDEN_VIDEO on the 30p fixtures in a 25p project — the default must stay floor.
+
+## The project's own rate: the question to the owner (Q81, 2026-11-25)
+
+Read on 3f1f9e6b (found-defects 823; the muxer half is done, t3601). Not one of his claims: no line of `docs/ktprompts` asks for
+it; the first-clip notice (`first_clip_fps_kept`) is what a person sees today.
+
+**The arithmetic** (90 000 ticks a second):
+
+| Rate | Ticks a frame | Whole |
+|---|---|---|
+| 24, 25, 30, 50, 60 | 3750, 3600, 3000, 1800, 1500 | yes |
+| 30000/1001 (29.97) | 3003 | **yes** |
+| 24000/1001 (23.976) | 3753.75 | every 4 frames (15015) |
+| 60000/1001 (59.94) | 1501.5 | every 2 frames (3003) |
+| 120000/1001 | 750.75 | every 4 frames |
+
+A tick of 1/360000 s is the least that holds 23.976, 29.97, 59.94 and 119.88 whole (15015, 12012, 6006, 3003).
+
+**What happens today** with such footage: the first clip leaves the project's rate alone and says so; frames land by the
+floor on the project grid. 23.976 in a 24 project: one frame shown twice every 41.7 s; in a 25 project about one a second;
+29.97 in 30: one every 33.4 s; 59.94 in 60: one every 16.7 s. Sound is not touched.
+
+**What the two ways cost in the code** (counted in `src/*/src`): the frame step is asked in 86 places of 23 files; the number
+90000 is written in 434 places of 55 files (687 more in tests) and the 15/8 of the sound in about a hundred. Effects seed
+their grain by the burst's TICK (`burst_index`: noise, VHS Tape, Datamosh, the generators), so another tick changes what
+every project with them looks like.
+
+| | a: a fraction as the rate, the tick stays | b: the tick becomes 1/360000 s | c: nothing but a slowed delivery | d: as today |
+|---|---|---|---|---|
+| The invariant "time in ticks; a frame is a whole number of them" | whole for 29.97; for 23.976 and 59.94 it reads: frame n starts at floor(n · 90000 · den / num), an exact function of n, back on the tick every 2 or 4 frames; at most 1 tick (11 µs) off, never adding up | unchanged in words, another number | unchanged | unchanged |
+| `.kt` | `fps` of a project or a reel may be a fraction; only a file that holds one takes a higher version, older builds refuse it by number; existing files: no byte changes | EVERY time number is ×4: every project is rewritten at its first save, older builds refuse all of them, the git history of a project is one full rewrite, a converter at read for the old ones | nothing | nothing |
+| Pictures of existing projects | the same | noise, VHS, Datamosh, generators change unless each divides by 4; all stored frames again | the same | the same |
+| `.otio` | the rate is a number there already; loses nothing | the same, tick constant in `metadata["kt"]` | — | — |
+| The render | 23.976 as itself (t3601) | the same | a 24 project is written with the 23.976 clock: the same frames, 3.6 s longer an hour, the sound resampled with it (1.7 cents lower) | — |
+| Size | L in two stages: 1 — the fraction in the project, 29.97 exact, the settings' list (29.97), the first clip sets it; 2 — the uneven rates, `FpsGrid` by function in those 86 places, 23.976 and 59.94 | XL, touches every crate, nothing beside it | M | 0 |
+
+With a or b the timecode of 29.97 is a label matter (drop-frame): `timecode-is-text`'s `count_fps` grows to the fraction.
+
+**Recommended: a, stage 1 now, stage 2 when he has footage that needs it.** Stage 1 alone makes 29.97 exact with no new rule.
+
+**His answer** (2026-11-30, `kkt-26.11.30.txt` line 16): "п.1. дробная частота. я за breaking changes если это проще." — the design of
+the means is spec-engine's (row G11; its D1 compares the fraction with a 360 kHz tick). The text as it was put (Q81):
+
+> Частота проекта. Сейчас проект может быть только целых fps (24, 25, 30, 60…). Видео с частотой 23,976, 29,97 и 59,94 (камеры,
+> телефоны, ТВ) ложатся на целую сетку: в проекте 24 fps видео 23,976 один кадр повторяется каждые 42 с, 29,97 в 30 — каждые 33 с,
+> 59,94 в 60 — каждые 17 с; звук не трогается. При первом брошенном таком файле программа говорит «fps остаётся…». Это не твоя
+> просьба, я нашёл это сам (found-defects 823).
+>
+> а) Проект умеет дробную частоту, файлы и всё старое не меняются. 29,97 выходит точно; 23,976 и 59,94 — с округлением начала
+> кадра до 1/90000 с (не копится, слух и глаз не заметят). Делается в два шага, первый только 29,97. (рекомендую)
+> б) Мельчим единицу времени в 4 раза. Все частоты точно, но перепишутся все твои .kt, старые сборки их не откроют, и шум, VHS и
+> Datamosh в старых проектах станут выглядеть иначе.
+> в) Частота проекта остаётся целой, но рендер умеет «замедлить» 24 до 23,976: +3,6 с на час, звук на 1,7 цента ниже.
+> г) Оставить как есть.
+>
+> И вопрос к тебе: есть ли у тебя съёмка с такими частотами (камера, телефон), или твои сурсы только 24/25/30/60?
 
 ## Estimate
 
@@ -131,3 +188,10 @@ and with the same hint at placement.
   (accessed 2026-09-23)
 - Vegas / Premiere / After Effects — from memory of the interface, primary sources not opened
   [NOT VERIFIED]
+
+## The owner's answer (2026-11-30, Q81 → G11)
+
+"п.1. дробная частота. я за breaking changes если это проще." Change `fractional-frame-rate` (design D1) compares the two
+ways again by cost and by what breaks, and recommends the finer tick (b, 1/360000 s): frames stay whole for every rate,
+the file's break is shared with `project-scale`'s version 12, and the grain keeps its look by seeding from the former tick
+(`grain_tick`). Option a's stage 1 (29.97 only) is the fallback if b cannot be released with `project-scale`.

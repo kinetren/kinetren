@@ -44,7 +44,7 @@ fn main() {
     // frame-sized buffers go back to the system when freed (export-throughput D11)
     kt_media::frame_alloc::return_large_frames_to_os();
     // a throwaway process that meets a hardware driver for the export (hw-encode-context D10)
-    kt_ffmpeg::hw_trial::serve();
+    kt_ffmpeg::hw_trial::serve_with(Some(kt_ffmpeg::hw_trial::Host { surface: kt_gpu::surface::hosted }));
     let args: Vec<String> = std::env::args().skip(1).collect();
     // the symbolizer the crash handler starts: it must not install a handler of its own
     if args.first().map(String::as_str) == Some("crash-report") {
@@ -110,28 +110,28 @@ fn crash_report(args: &[String]) -> i32 {
 // (R.52). A second, case-SENSITIVE copy of `synth_pattern` lived here, and
 // the copies were already drifting apart (footnote of item 211).
 
-/// The arms of an event's graph (fx-graph-dag): a line per slot with what its inputs read (a slot
+/// The arms of an event's or a track's graph (fx-graph-dag): a line per slot with what its inputs read (a slot
 /// that reaches no Output is marked), and a line per read the layer makes beyond its own.
-fn graph_lines(c: &kt_model::ClipEvent) -> Vec<String> {
+fn graph_lines(fx: &[kt_model::FxInstance], fx_in: &[kt_model::fx_graph::SlotInputs]) -> Vec<String> {
     use kt_model::fx_graph::{self, Node, Socket};
     let name = |n: Node| match n {
         Node::Source => "source".to_string(),
-        Node::Slot(j) => format!("{j}:{}", c.fx[j].tag()),
+        Node::Slot(j) => format!("{j}:{}", fx[j].tag()),
     };
-    let live = fx_graph::reaches_output(&c.fx_in, c.fx.len());
-    let mut out: Vec<String> = (0..c.fx.len())
+    let live = fx_graph::reaches_output(fx_in, fx.len());
+    let mut out: Vec<String> = (0..fx.len())
         .map(|i| {
-            let ins: Vec<String> = fx_graph::reads_of(&c.fx_in, i)
+            let ins: Vec<String> = fx_graph::reads_of(fx_in, i)
                 .map(|(n, s)| match s {
                     Socket::Main => name(n),
                     Socket::Second => format!("foreground {}", name(n)),
                     Socket::Matte => format!("matte {}", name(n)),
                 })
                 .collect();
-            format!("graph {i}:{} <- {}{}", c.fx[i].tag(), ins.join(", "), if live[i] { "" } else { "  (dangles)" })
+            format!("graph {i}:{} <- {}{}", fx[i].tag(), ins.join(", "), if live[i] { "" } else { "  (dangles)" })
         })
         .collect();
-    out.extend(fx_graph::reads(&c.fx, &c.fx_in).iter().map(|r| format!("second read opened by {}:{}", r.slot, c.fx[r.slot].tag())));
+    out.extend(fx_graph::reads(fx, fx_in).iter().map(|r| format!("second read opened by {}:{}", r.slot, fx[r.slot].tag())));
     out
 }
 
@@ -140,6 +140,61 @@ fn graph_lines(c: &kt_model::ClipEvent) -> Vec<String> {
 /// It prints TWO things, and a mismatch between them is by itself a diagnosis:
 /// the effective events (after the morpher layers) and the prefetch order — that very
 /// list of `(media, bursts)` by which the cache warms and the source is read.
+/// The range's pictures decoded on this machine's device and on its processor, and those that differ
+/// (device-decode-sources D2: the proof of a file is its first keyframe, this is the rest).
+fn decode_check(project: &Project, from: f64, to: f64) -> i32 {
+    use kt_media::MediaSource;
+    let video = kt_engine::VideoRenderer::new(project);
+    let q = kt_media::Quality { width: project.settings.width.max(2), height: project.settings.height.max(2) };
+    let at = |s: f64| Tick((s * kt_time::TICK_HZ as f64) as i64);
+    let mut keys: std::collections::BTreeMap<u64, std::collections::BTreeSet<Tick>> = Default::default();
+    for (m, pts, _) in video.wanted_frames(kt_time::TickRange::new(at(from), at(to)), q) {
+        keys.entry(m.0).or_default().insert(pts);
+    }
+    let mut differing = 0;
+    for m in &project.media {
+        let Some(keys) = keys.get(&m.id.0) else { continue };
+        if kt_model::is_pseudo_path(&m.path) {
+            continue;
+        }
+        let open = |device: bool| match device {
+            true => kt_media::ffmpeg::FfmpegSource::open_for_device(&m.path, None),
+            false => kt_media::ffmpeg::FfmpegSource::open(&m.path),
+        };
+        let (mut dev, mut cpu) = match (open(true), open(false)) {
+            (Ok(d), Ok(c)) => (d, c),
+            (Err(e), _) | (_, Err(e)) => {
+                println!("{}: {e}", m.path);
+                continue;
+            }
+        };
+        let (mut n, mut wrong) = (0, Vec::new());
+        for k in keys {
+            match (dev.read_video_frame(*k, None), cpu.read_video_frame(*k, None)) {
+                (Ok(a), Ok(b)) => {
+                    n += 1;
+                    if a.rgba != b.rgba {
+                        wrong.push(*k);
+                    }
+                }
+                (Err(_), Err(_)) => {}
+                _ => wrong.push(*k),
+            }
+        }
+        let on = dev.decode_stats();
+        let by = match on.by {
+            Some(Ok(d)) => d,
+            Some(Err(why)) => format!("the processor ({why})"),
+            None => "nothing".into(),
+        };
+        let first = wrong.first().map_or(String::new(), |t| format!(", the first at {:.3} s", t.0 as f64 / kt_time::TICK_HZ as f64));
+        println!("{}: {n} pictures, {} on {by}; differing: {}{first}", m.path, on.device, wrong.len());
+        differing += wrong.len();
+    }
+    println!("decode check: {differing} differing pictures");
+    (differing > 0) as i32
+}
+
 fn probe_range(
     project: &Project,
     project_path: Option<&str>,
@@ -211,6 +266,11 @@ fn probe_range(
             fx,
             stage
         );
+        if !t.fx_in.is_empty() {
+            for line in graph_lines(&t.fx, &t.fx_in) {
+                println!("      {line}");
+            }
+        }
     }
     // SOLO — on a separate line: “one track is audible” is worked out by it, and not
     // by listing the switches on every row.
@@ -299,7 +359,7 @@ fn probe_range(
         );
         // a chain that branches (fx-graph-dag): what every slot reads, and the reads beyond its own
         if !c.fx_in.is_empty() {
-            for line in graph_lines(c) {
+            for line in graph_lines(&c.fx, &c.fx_in) {
                 println!("      {line}");
             }
         }
@@ -988,6 +1048,9 @@ fn export_log_line(l: &kt_engine::export::ExportLog) -> String {
     match l {
         ExportLog::NotOpened { name, code } => format!("encoder {name} did not open (code {code})"),
         ExportLog::Skipped { name, reason } => format!("encoder {name} skipped: {reason}"),
+        ExportLog::Surface { by_surface, by_upload, why } => {
+            kt_engine::export::surface_line(*by_surface, *by_upload, why)
+        }
         ExportLog::Placeholder { label } => format!("placeholder rendered for {label}"),
         ExportLog::IncompleteFrames { from, to, media } => format!(
             "no picture from {} at {:.2}–{:.2} s: written without that layer",
@@ -1046,7 +1109,7 @@ fn pause_scan(
     let mut sources: Vec<(kt_model::MediaId, Box<dyn kt_media::MediaSource>)> = Vec::new();
     for m in &project.media {
         let mut db = media_store(path);
-        match kt_media::factory::open_indexed(&m.path, db.as_mut()) {
+        match kt_media::factory::open_source(&m.path, db.as_mut(), kt_media::factory::Purpose::Preview) {
             Ok(s) => sources.push((m.id, s)),
             Err(e) => eprintln!("  skipped: {}: {e}", m.path),
         }
@@ -1170,7 +1233,7 @@ fn preview_run(
     let mut sources: Vec<(kt_model::MediaId, Box<dyn kt_media::MediaSource>)> = Vec::new();
     for m in &project.media {
         let mut db = media_store(path);
-        match kt_media::factory::open_indexed(&m.path, db.as_mut()) {
+        match kt_media::factory::open_source(&m.path, db.as_mut(), kt_media::factory::Purpose::Preview) {
             Ok(s) => sources.push((m.id, s)),
             Err(e) => eprintln!("  skipped: {}: {e}", m.path),
         }
@@ -1426,8 +1489,8 @@ fn open_sources(
         // join doubled the prefix and “lost” the file on a relative call
         let resolved = m.path.clone();
         let mut idx_db = media_store(project_path);
-        match kt_media::ffmpeg::FfmpegSource::open_indexed(&resolved, idx_db.as_mut()) {
-            Ok(src) => fetcher.add_source(m.id, Box::new(src)),
+        match kt_media::factory::open_source(&resolved, idx_db.as_mut(), kt_media::factory::Purpose::Preview) {
+            Ok(src) => fetcher.add_source(m.id, src),
             Err(e) if strict => return Err(format!("{resolved}: {e}")),
             Err(e) => eprintln!("  skipped (not on this machine): {resolved}: {e}"),
         }
@@ -1612,13 +1675,14 @@ fn load_project_resolved(input: &str) -> Result<Project, i32> {
     // what the audio-reactive generators hear, before any of them is raised (gen-audio-reactive): a
     // render never depends on a background job; the sidecar keeps the series between runs
     let mut db = media_store(input);
-    kt_engine::listen::ensure(
+    // one project a run: what it hears is kept to the end
+    std::mem::forget(kt_engine::listen::ensure(
         &p,
         &|path| path.to_string(),
         &|f| kt_media::factory::open_indexed(f, None).ok(),
         db.as_mut().map(|d| d as &mut dyn kt_media::listen::SeriesStore),
         &|| false,
-    );
+    ));
     Ok(p)
 }
 
@@ -1859,7 +1923,7 @@ fn run(args: &[String]) -> i32 {
         Some("probe") => {
             let (Some(input), Some(from), Some(to)) = (args.get(1), args.get(2), args.get(3))
             else {
-                eprintln!("usage: kt-cli probe <in.kt> <from_s> <to_s> [--time]");
+                eprintln!("usage: kt-cli probe <in.kt> <from_s> <to_s> [--time] [--decode-check]");
                 return 2;
             };
             let (Ok(from), Ok(to)) = (from.parse::<f64>(), to.parse::<f64>()) else {
@@ -1870,12 +1934,16 @@ fn run(args: &[String]) -> i32 {
                 Ok(p) => p,
                 Err(code) => return code,
             };
+            if args.iter().any(|a| a == "--decode-check") {
+                return decode_check(&project, from, to);
+            }
             let timed = args.iter().any(|a| a == "--time");
             // We measure the MATERIAL LENGTHS ourselves (R.63 item 2): in projects prior to this
             // round they are not in the file, and it is precisely by them that probe answers the
             // complaint “silence at the end”. We open the same sources as for
             // the order; unavailable ones simply stay silent.
             let mut project = project;
+            let mut colours: Vec<(kt_model::MediaId, String)> = Vec::new();
             if let Ok(mut f) = open_sources(&project, input.as_str(), false, None) {
                 let ids: Vec<kt_model::MediaId> = project.media.iter().map(|m| m.id).collect();
                 for id in ids {
@@ -1886,7 +1954,17 @@ fn run(args: &[String]) -> i32 {
                                 m.duration = Some(d);
                             }
                         }
+                        if let Some(c) = src.colour() {
+                            colours.push((id, c.said()));
+                        }
                     }
+                }
+            }
+            if !colours.is_empty() {
+                println!("-- colour --");
+                for (id, said) in &colours {
+                    let path = project.media.iter().find(|m| m.id == *id).map_or("", |m| m.path.as_str());
+                    println!("  {}: {said}", path.rsplit('/').next().unwrap_or(path));
                 }
             }
             probe_range(&project, Some(input.as_str()), from, to, timed.then_some(input.as_str()))
@@ -2106,26 +2184,13 @@ fn run(args: &[String]) -> i32 {
                 Err(code) => return code,
             };
             type Sources = Vec<(kt_model::MediaId, Box<dyn kt_media::MediaSource>)>;
-            let open_all = || -> Result<Sources, String> {
+            let open_all = |purpose: kt_media::factory::Purpose| -> Result<Sources, String> {
                 let mut out = Vec::new();
                 for m in &project.media {
-                    let src: Box<dyn kt_media::MediaSource> =
-                        if let Some(pseudo) = kt_media::factory::open_pseudo(&m.path) {
-                            pseudo?
-                        } else {
-                            // the path is already resolved on load (item 316)
-                            let resolved = m.path.clone();
-                            {
-                                let mut idx_db = media_store(input);
-                                Box::new(
-                                    kt_media::ffmpeg::FfmpegSource::open_indexed(
-                                        &resolved,
-                                        idx_db.as_mut(),
-                                    )
-                                    .map_err(|e| format!("{resolved}: {e}"))?,
-                                )
-                            }
-                        };
+                    // the path is already resolved on load (item 316)
+                    let mut idx_db = media_store(input);
+                    let src = kt_media::factory::open_source(&m.path, idx_db.as_mut(), purpose)
+                        .map_err(|e| format!("{}: {e}", m.path))?;
                     out.push((m.id, src));
                 }
                 Ok(out)
@@ -2133,7 +2198,9 @@ fn run(args: &[String]) -> i32 {
             report_silenced(&project);
             let free = kt_gpu::memory::available();
             let (audio_sources, video_sources) = match open_render_sources(free, project.settings.width, project.settings.height, || {
-                (open_all(), open_all())
+                use kt_media::factory::Purpose;
+                // the sound's sources read no picture
+                (open_all(Purpose::Facts), open_all(Purpose::Export))
             }) {
                 (Ok(a), Ok(v)) => (a, v),
                 (Err(e), _) | (_, Err(e)) => {
@@ -2354,6 +2421,8 @@ fn open_render_sources<R>(free: Option<u64>, w: u32, h: u32, open: impl FnOnce()
     let settings = kt_ffmpeg::DecodeSettings {
         decode_threads: kt_gpu::memory::decode_threads(free, w, h),
         rgba_threads: kt_gpu::memory::rgba_threads(free, w, h),
+        device: kt_ffmpeg::decode_device(),
+        claim: true,
     };
     kt_ffmpeg::with_decode_settings(settings, open)
 }
@@ -2370,6 +2439,8 @@ mod export_tests {
         let want = kt_ffmpeg::DecodeSettings {
             decode_threads: kt_gpu::memory::decode_threads(free, 3840, 2160),
             rgba_threads: kt_gpu::memory::rgba_threads(free, 3840, 2160),
+            device: kt_ffmpeg::decode_device(),
+        claim: true,
         };
         assert_ne!(want, before, "the scene: a render's settings equal the defaults");
         let inside = super::open_render_sources(free, 3840, 2160, kt_ffmpeg::opening_settings);
@@ -2397,7 +2468,7 @@ mod graph_tests {
         kt_plugins_builtin::install();
         let fx = |id: &str| kt_model::FxInstance::plugin(id).unwrap();
         let mut p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Synth);
-        let c = p.clips.iter_mut().find(|c| c.kind == kt_model::ClipKind::Video).expect("a video event");
+        let c = p.clips.edit_where(|c| c.kind == kt_model::ClipKind::Video).expect("a video event");
         c.fx = vec![
             kt_model::FxInstance::slowed_reverb(0.5, 0.35, 100.0),
             fx("glow"),
@@ -2407,7 +2478,7 @@ mod graph_tests {
         let src = SlotInputs { main: FxIn::Source, ..Default::default() };
         c.fx_in = vec![SlotInputs::default(), src, src, SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None }];
         assert_eq!(
-            super::graph_lines(c),
+            super::graph_lines(&c.fx, &c.fx_in),
             [
                 "graph 0:slowed_reverb <- source",
                 "graph 1:glow <- source  (dangles)",

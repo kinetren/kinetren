@@ -94,6 +94,94 @@ for f in "colour709_tagged_hd.mp4 1280x720 1" "colour709_tagged_sd.mp4 320x180 1
         -c:v libx264 -preset veryfast -crf 4 "${tags[@]}" -f mp4
 done
 
+# hdr-sources-to-sdr (t3800–t3807): 10-bit patches of known light, HEVC LOSSLESS, so a decode is the codes
+# below whatever the encoder's version. Four frames at 10 a second, 32 pixels a patch.
+if [ ! -f out/hdr_pq_box.mp4 ]; then
+    python3 - "out/.tmp.$$" <<'PY'
+import struct, sys
+tmp = sys.argv[1]
+
+def pq(nits):
+    y = (nits / 10000) ** (2610 / 16384)
+    return ((3424 / 4096 + 2413 / 128 * y) / (1 + 2392 / 128 * y)) ** (2523 / 32)
+
+def write(name, columns, height=64):
+    """A picture of limited-range 10-bit (Y, Cb, Cr) columns, 4:2:0, four times."""
+    plane = lambda row, rows: struct.pack("<%dH" % len(row), *row) * rows
+    y = plane([c[0] for c in columns], height)
+    cb = plane([c[1] for c in columns[::2]], height // 2)
+    cr = plane([c[2] for c in columns[::2]], height // 2)
+    with open(f"{tmp}.{name}.yuv", "wb") as f:
+        f.write((y + cb + cr) * 4)
+
+def ycc(rgb, kr, kb):
+    r, g, b = rgb
+    y = kr * r + (1 - kr - kb) * g + kb * b
+    q = lambda v: int(v + 0.5)
+    return (q(64 + 876 * y), q(512 + 896 * (b - y) / (2 * (1 - kb))), q(512 + 896 * (r - y) / (2 * (1 - kr))))
+
+patches = lambda cs: [c for c in cs for _ in range(32)]
+grey = lambda v: (int(64 + 876 * v + 0.5), 512, 512)
+write("pq", patches([grey(pq(n)) for n in (1, 10, 26, 50, 100, 203, 400, 1000)]))
+write("hlg", patches([grey(v) for v in (0.38, 0.5, 0.75, 1.0)]))
+write("ramp", [(c, 512, 512) for c in range(64, 64 + round(876 * pq(1000)) + 1) for _ in range(2)][:1312], 16)
+colours = [(0.25,) * 3, (0.5,) * 3, (0.75,) * 3, (1, 1, 1), (1, 0, 0), (0, 1, 0), (0, 0, 1), (0.9, 0.6, 0.1)]
+write("bt2020", patches([ycc(c, 0.2627, 0.0593) for c in colours]))
+write("bt709", patches([ycc(c, 0.2126, 0.0722) for c in colours]))
+write("bt601", patches([ycc(c, 0.299, 0.114) for c in colours]))
+PY
+    # name, source, size, transfer, primaries, matrix, x265's own
+    hdr() {
+        ffmpeg -v error -y -f rawvideo -pix_fmt yuv420p10le -s "$3" -r 10 -i "out/.tmp.$$.$2.yuv" \
+            -color_range tv -color_trc "$4" -color_primaries "$5" -colorspace "$6" \
+            -c:v libx265 -preset ultrafast -x265-params "log-level=none:lossless=1:keyint=2:min-keyint=2:bframes=0:repeat-headers=1$7" \
+            -f "${8:-mp4}" "out/.tmp.$$.$1"
+    }
+    disp=':master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(40000000,50)'
+    pq="smpte2084 bt2020 bt2020nc"
+    hdr hdr_pq_cll.mp4 pq 256x64 $pq "$disp:max-cll=4000,400"
+    hdr hdr_pq_disp.mp4 pq 256x64 $pq "$disp"
+    hdr hdr_pq.mp4 pq 256x64 $pq ""
+    hdr hdr_pq_a.hevc pq 256x64 $pq "" hevc
+    hdr hdr_pq_b.hevc pq 256x64 $pq ":max-cll=4000,400" hevc
+    cat "out/.tmp.$$.hdr_pq_a.hevc" "out/.tmp.$$.hdr_pq_b.hevc" >"out/.tmp.$$.ab.hevc"
+    ffmpeg -v error -y -f hevc -r 10 -i "out/.tmp.$$.ab.hevc" -c copy -f mp4 "out/.tmp.$$.hdr_pq_late.mp4"
+    hdr hdr_ramp.mp4 ramp 1312x16 $pq ""
+    hdr hdr_hlg.mp4 hlg 128x64 arib-std-b67 bt2020 bt2020nc ""
+    hdr hdr_bt2020.mp4 bt2020 256x64 bt2020-10 bt2020 bt2020nc ""
+    hdr hdr_p3.mp4 bt709 256x64 bt709 smpte432 bt709 ""
+    hdr hdr_sdr709.mp4 bt709 256x64 bt709 bt709 bt709 ""
+    hdr hdr_sdr601.mp4 bt601 256x64 smpte170m smpte170m smpte170m ""
+    hdr hdr_hlg_tagless.mp4 hlg 128x64 unknown unknown unknown ""
+    for f in hdr_pq_cll hdr_pq_disp hdr_pq hdr_pq_late hdr_ramp hdr_hlg hdr_bt2020 hdr_p3 hdr_sdr709 hdr_sdr601 hdr_hlg_tagless; do
+        mv "out/.tmp.$$.$f.mp4" "out/$f.mp4"
+    done
+    # the light level in the container alone (the `clli` box of the sample entry)
+    cp out/hdr_pq.mp4 "out/.tmp.$$.box.mp4"
+    python3 - "out/.tmp.$$.box.mp4" <<'PY'
+import struct, sys
+d = bytearray(open(sys.argv[1], "rb").read())
+
+def boxes(a, b):
+    while a + 8 <= b:
+        n = struct.unpack_from(">I", d, a)[0]
+        yield a, n, bytes(d[a + 4:a + 8])
+        a += n
+
+path, (a, b) = [], (0, len(d))
+for kind, head in ((b"moov", 8), (b"trak", 8), (b"mdia", 8), (b"minf", 8), (b"stbl", 8), (b"stsd", 16), (b"hev1", 0)):
+    at, n, _ = next(x for x in boxes(a, b) if x[2] == kind)
+    path.append(at)
+    a, b = at + head, at + n
+d[b:b] = struct.pack(">I4sHH", 12, b"clli", 4000, 400)
+for at in path:
+    struct.pack_into(">I", d, at, struct.unpack_from(">I", d, at)[0] + 12)
+open(sys.argv[1], "wb").write(d)
+PY
+    mv "out/.tmp.$$.box.mp4" out/hdr_pq_box.mp4
+    rm -f "out/.tmp.$$".*.yuv "out/.tmp.$$".*.hevc
+fi
+
 # 2 s muxed A/V (h264 + aac 48k stereo)
 gen muxed_av.mp4 \
     -f lavfi -i "testsrc=size=320x180:rate=30:duration=2" \

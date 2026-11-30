@@ -52,6 +52,15 @@ goes here, with its date, in the same turn.
   unmeasured numbers. The context goes INSIDE the question text.
 - **Only questions of substance.** What the orchestrator can decide, it decides and says so.
 - When both options are reasonable he may answer "make it an option": plan for that.
+- **Breaking changes are allowed where they simplify** (2026-11-30, Q70/Q71/Q81/Q82: "я за breaking changes").
+  A design does not keep an old form alive at a real cost; the old file goes through the import door.
+- **"Byte for byte" is relaxed** (2026-11-30, Q87: "отменяем строгость правила "байт в байт" … его надо ослабить").
+  A design does not pay a heavy cost only to keep bytes equal; invariant 11 is rewritten by its own change.
+- **No option ties a function to one event kind** (2026-11-29, on Q74: "привязаться к конкретному типу
+  события=Text. Это крайне не допустимо и более я таких предложений от других агентов слышать не хочу,
+  это прямое сужение функций программы"). Before relaying a design's question, check every option: a
+  behaviour that works only for Text, a generator, a video file or any other single kind is a narrowing;
+  the design is sent back. The design starts from what is simplest for the person.
 
 ## Briefs for executors
 
@@ -195,7 +204,7 @@ an executor. A free executor gets its next work in the same turn.
 
 **Test numbers by block** (2026-11-20, after three collisions in one day): each session takes numbers only
 from its own block: fx-graph t3200–t3299, spec-engine t3300–t3399, spec-features t3400–t3599, mosh-sharp
-t3600–t3699, features-slow t3700–t3799, spec-engine's second block t3800–t3899 (2026-11-20, its first ran out), spec-features' second block t3900–t4099 (2026-11-20). spec-engine's third block t4100–t4199 (2026-11-22), spec-features' third block t4200–t4299 (2026-11-24). The next free block starts at t4300. A collision found at a merge is renumbered on the later branch.
+t3600–t3699, features-slow t3700–t3799, spec-engine's second block t3800–t3899 (2026-11-20, its first ran out), spec-features' second block t3900–t4099 (2026-11-20). spec-engine's third block t4100–t4199 (2026-11-22), spec-features' third block t4200–t4299 (2026-11-24), spec-features' fourth block t4300–t4399 (2026-11-29; the channel designs of `claude/youtube-channel-specs`, once t4100–t4179, renumbered into t4310–t4389). spec-features' fifth block t4400–t4499 (2026-11-30). The next free block starts at t4500. A collision found at a merge is renumbered on the later branch.
 
 **found-defects rows by block** (2026-11-20, after rows 819–823 were taken twice): fx-graph 900–949,
 mosh-sharp 950–999, features-slow 1000–1049, spec-engine 1050–1099, spec-features 1100–1149; the

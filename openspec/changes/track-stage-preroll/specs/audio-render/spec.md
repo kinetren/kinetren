@@ -15,8 +15,8 @@ silence where continuous play rings; event chains already pre-roll (track-stage-
 kkt-26.11.20 A15: "Всегда полный хвост".
 
 #### Scenario: A seek into a track reverb rings as continuous play
-- **WHEN** a track with a 2 s delay without feedback carries a short event, and play seeks to 0.5 s after the event's end
-- **THEN** the samples after the seek equal the continuous render's samples at the same frames
+- **WHEN** a track with a 600 ms delay without feedback carries a one-second event, and play seeks to 200 ms after the event's end, from a fresh store and again after a reset
+- **THEN** the samples after the seek equal the continuous render's samples at the same frames byte for byte, both times, with no underrun
 - **TEST** t3361 (`src/libs/kt-engine/tests/track_mix.rs`)
 
 #### Scenario: A silent lane costs no pre-roll
@@ -25,33 +25,33 @@ kkt-26.11.20 A15: "Всегда полный хвост".
 - **TEST** t3362 (`src/libs/kt-engine/tests/track_mix.rs`)
 
 #### Scenario: An export range equals its part of the whole export
-- **WHEN** a project is exported whole and again from a point inside a track delay's repeats (no feedback), and a reverb track's tail is checked within its tolerance
+- **WHEN** a project is exported whole and again from a point inside a track delay's repeats (no feedback), with no program stage and with one under its ceiling
 - **THEN** the range export's audio equals the whole export's samples of that range byte for byte, and GOLDEN_AUDIO is unchanged
-- **TEST** t3363 (`src/libs/kt-engine/tests/golden_export.rs`)
+- **TEST** t3363 (`src/libs/kt-engine/tests/track_mix.rs`)
 
 #### Scenario: A keyed compressor's key pre-rolls
-- **WHEN** play seeks to a point where a keyed compressor on a music track is ducked by speech that started 0.3 s before
-- **THEN** the ducking at the seek point equals continuous play's
-- **TEST** t3364 (`src/libs/kt-engine/tests/track_mix.rs`)
+- **WHEN** a keyed compressor on a music track is keyed by a speech track carrying a delay, and play seeks 200 frames past a line's end, where only the line's echo keys the music
+- **THEN** the ducking at the seek point equals continuous play's within a tenth of the dip (the compressor's envelope declares no tail)
+- **TEST** t3364 (`src/libs/kt-engine/tests/sidechain.rs`)
 
 #### Scenario: The kept mix keeps the start after a full pre-roll
-- **WHEN** a seek into a track reverb's tail is played, then played again
-- **THEN** the first play keeps its start (`keep_from` is the head; t2373's cold start is gone), and the second hands it out from the kept mix
+- **WHEN** a seek into a track reverb's tail is played through the mix store, and then a seek far past every sound
+- **THEN** both keep from the head (t2373's cold start is gone), and the kept tail is the continuous play's within the reverb's tolerance (its decay never reaches exact zero)
 - **TEST** t3365 (`src/libs/kt-engine/tests/mix_settle.rs`)
 
 #### Scenario: A sign flip pre-rolls, a wrap stays a seam
-- **WHEN** the rate flips sign inside a stage's tail, and a loop over the same track plays three laps
-- **THEN** the flip pre-rolls the stage, and the laps count no pre-roll after the first
+- **WHEN** a loop over a track delay's echo plays three laps from a seek, then the rate flips back to forward (a reset) inside it
+- **THEN** only the seek's render pre-rolls the stage, the flip's next render pre-rolls once (`RenderStats::stage_prerolls`)
 - **TEST** t3366 (`src/libs/kt-engine/tests/loop_fx.rs`)
 
 #### Scenario: The start's prefetch covers the pre-roll window
 - **WHEN** play starts on a cold cache at a point inside a track delay's repeats
-- **THEN** the start's hold waits for the window before the head as well, the pre-roll counts no warm-up miss, and the first chunk is kept
-- **TEST** t4103 (`src/libs/kt-engine/tests/track_mix.rs`)
+- **THEN** the start's hold waits for the window before the head as well, the pre-roll counts no warm-up miss (`LoopStats::warmup_misses`) and nothing underruns
+- **TEST** t4103 (`src/libs/kt-engine/tests/preview_throughput.rs`)
 
 #### Scenario: The trace says what a stage pre-roll cost
-- **WHEN** a run seeks twice into a track reverb's tail and once into silence, and its trace is read
-- **THEN** two stage pre-roll records carry their frames and microseconds, none for the silent seek, and `kt-cli trace summary` sums them
+- **WHEN** a run's trace holds two stage pre-roll records (`play` aux `stage_preroll`: `b` frames, `c` µs; a seek into silence writes none, t3362)
+- **THEN** `kt-cli trace summary` names their count, their time's p50 and max and the seconds of sound they ran
 - **TEST** t4104 (`src/apps/kt-cli/src/trace_query/tests.rs`)
 
 ## MODIFIED Requirements
@@ -106,11 +106,6 @@ loop-keeps-its-lap (row 550): a fixed 64 MB LRU kept nothing of a loop longer th
 - **WHEN** an edit drops the kept mix around one event of a 3 s loop and the next play goes live in the second lap after a long replayed run
 - **THEN** the chunk is warmed by a reset and the settle length before it on the chunk grid, through the loop; the live chunks equal that play byte for byte and are kept under the lap
 - **TEST** t2372 (`src/libs/kt-engine/tests/mix_settle.rs`)
-
-#### Scenario: A track stage after a seek is kept once it settled
-- **WHEN** a seek lands where a track's reverb stage still rings from its lane's event, on a warm cache, and then on one where a burst of the pre-roll's window is missing
-- **THEN** the first chunk is kept from the head; with the miss nothing is kept within the settle length after it
-- **TEST** t2373 (`src/libs/kt-engine/tests/mix_settle.rs`)
 
 #### Scenario: The short loop's start as the device hears it
 - **WHEN** the player loops 230 ms over a reverb whose first part is kept from an earlier play, and an output device with no clock of its own takes whole quanta

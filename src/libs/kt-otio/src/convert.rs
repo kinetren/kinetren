@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use crate::meta::{
-    KT_NS, KtBinMedia, KtClipMeta, KtSettings, KtTimelineMeta, KtTransport, kt_get, kt_get_checked,
+    KT_NS, KtBinMedia, KtClipMeta, KtSettings, KtTimelineMeta, KtTransport, kt_get_checked,
     kt_set,
 };
 use crate::schema::{
@@ -24,6 +24,7 @@ use crate::schema::{
     Timeline, Track,
 };
 use crate::{DEFAULT_MEDIA_KEY, Error};
+use kt_model::shared::Events;
 use kt_model::{
     AudioCurve, ClipEvent, ClipId, ClipKind, ForeignEvent, GroupId, MediaId, MediaRef, Project,
     ProjectSettings, Sequence, TransitionEvent, TransitionId, TransitionKind,
@@ -258,9 +259,9 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
 
     // the timeline’s metadata.kt
     let mut meta = retained.timeline_meta_foreign.clone();
-    let mut morphers = p.morphers.clone();
+    let mut morphers = p.morphers.to_vec();
     morphers.sort_by_key(|m| m.id);
-    let mut cameras = p.cameras.clone();
+    let mut cameras = p.cameras.to_vec();
     cameras.sort_by_key(|c| c.id);
     // “used” is counted over the WHOLE TREE (R.50): a file sitting only inside a reel
     // would get into both bin_media and the clips of that reel — on reading this would give
@@ -362,7 +363,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 c.keys.iter().any(|k| k.shape != implied)
             };
             let clip_needs_v10 = |c: &kt_model::ClipEvent| {
-                c.fx_auto.iter().flatten().chain(c.gen_auto.iter()).any(curve_needs_v10)
+                c.curves().any(curve_needs_v10)
             };
             let reel_needs_v10 = |reel: &dyn kt_model::Reel| {
                 reel.clips().iter().any(clip_needs_v10)
@@ -424,11 +425,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 || p.sequences.iter().any(|s| s.tracks.iter().any(track_needs_v12));
             // v13 (R.67): segment formula, layer over the keys, `k` in the formula
             let clip_needs_v13 = |c: &kt_model::ClipEvent| {
-                c.fx_auto
-                    .iter()
-                    .flatten()
-                    .chain(c.gen_auto.iter())
-                    .chain(c.geometry_auto.iter())
+                c.curves()
                     .chain(c.overrides.iter().flat_map(|o| o.curves.iter()))
                     .any(kt_model::ParamCurve::needs_v13)
             };
@@ -449,8 +446,11 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 });
             // v14 (shape-masks): masks on an event, a slot or a track
             let has_v14 = p.has_masks();
+            // v20 (chroma-key-upgrade): a greenscreen's rows of the new model
+            if p.has_key_model() {
+                crate::meta::KT_META_V20
             // v19 (loudness-norms): the document's loudness target or program stage
-            if p.has_program_loudness() {
+            } else if p.has_program_loudness() {
                 crate::meta::KT_META_V19
             // v18 (fx-graph-dag D7): a chain branches or holds a Merge
             } else if p.has_fx_graph() {
@@ -565,9 +565,9 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 .sequences
                 .iter()
                 .map(|s| {
-                    let mut morphers = s.morphers.clone();
+                    let mut morphers = s.morphers.to_vec();
                     morphers.sort_by_key(|m| m.id);
-                    let mut cameras = s.cameras.clone();
+                    let mut cameras = s.cameras.to_vec();
                     cameras.sort_by_key(|c| c.id);
                     crate::meta::KtSequence {
                         id: s.id.0,
@@ -582,7 +582,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                         cameras,
                         overlap_layers: s.overlap_layers,
                         layers: {
-                            let lo = |k, l| layers_of(&s.clips, &[], false, k, l) as u32;
+                            let lo = |k, l| layers_of(&s.clips, &Events::new(), false, k, l) as u32;
                             let v: Vec<u32> = (0..s.lanes(kt_model::LaneKind::Video))
                                 .map(|l| lo(ClipKind::Video, l))
                                 .collect();
@@ -635,8 +635,8 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
 /// at all (R.25) — otherwise the layer map would not match the file and on reading
 /// would be discarded as a whole.
 fn layers_of(
-    clips: &[ClipEvent],
-    foreign: &[ForeignEvent],
+    clips: &Events<ClipEvent>,
+    foreign: &Events<ForeignEvent>,
     known: bool,
     kind: ClipKind,
     lane: u32,
@@ -718,7 +718,7 @@ fn clip_effects(c: &ClipEvent, foreign: &[(usize, EffectNode)]) -> Vec<EffectNod
 /// the pair’s geometry is checked further by validate.
 fn read_overlap_transitions(
     list: &[crate::meta::KtOverlapTransition],
-    clips: &[ClipEvent],
+    clips: &Events<ClipEvent>,
     next_id: &mut u64,
 ) -> (Vec<TransitionEvent>, Vec<Notice>) {
     let mut out = Vec::new();
@@ -769,10 +769,12 @@ fn overlap_transition_list(reel: &dyn kt_model::Reel) -> Vec<crate::meta::KtOver
     v
 }
 
+static NO_FOREIGN: Events<ForeignEvent> = Events::new();
+
 struct ReelWrite<'a> {
-    clips: &'a [ClipEvent],
-    foreign: &'a [ForeignEvent],
-    transitions: &'a [TransitionEvent],
+    clips: &'a Events<ClipEvent>,
+    foreign: &'a Events<ForeignEvent>,
+    transitions: &'a Events<TransitionEvent>,
     /// Track-objects of a reel (R.62): name, toggles and chain travel to
     /// the OTIO track itself, the order and the rest — into the envelope.
     tracks: &'a [kt_model::Track],
@@ -821,6 +823,16 @@ fn chain_effects(
     out
 }
 
+/// The effect of an envelope: what this door puts next to its rows (`auto`, `in`) is the door's, the rest is
+/// the effect's, the rows this build does not know among them (found-defects 49).
+fn kt_fx(metadata: &Map<String, Value>) -> Option<kt_model::FxInstance> {
+    let mut rows = metadata.get(crate::meta::KT_NS)?.as_object()?.clone();
+    for k in ["auto", "in"] {
+        rows.shift_remove(k);
+    }
+    serde_json::from_value(Value::Object(rows)).ok()
+}
+
 /// A slot's inputs into its effect's `kt` envelope (fx-graph-dag D7): only when they are not the line,
 /// so a line's file does not move.
 fn put_in(md: &mut Map<String, Value>, fx_in: &[kt_model::SlotInputs], i: usize) {
@@ -858,7 +870,7 @@ fn read_chain_effects(
     for e in effects {
         match e {
             EffectNode::Effect(eff) if eff.effect_name.starts_with("kt:") => {
-                match kt_get::<kt_model::FxInstance>(&eff.metadata) {
+                match kt_fx(&eff.metadata) {
                     Some(inst) => {
                         fx_in.push(get_in(&eff.metadata));
                         fx.push(inst);
@@ -1255,7 +1267,7 @@ fn nest_to_otio(
         reel_children(
             &ReelWrite {
                 clips: &seq.clips,
-                foreign: &[],
+                foreign: &NO_FOREIGN,
                 transitions: &seq.transitions,
                 tracks: &seq.tracks,
                 timeline_end: Tick::ZERO,
@@ -1655,8 +1667,8 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
             match kt.as_ref().and_then(|k| k.sequences.iter().find(|s| s.id == id.0)) {
                 Some(meta) => {
                     seq.name = meta.name.clone();
-                    seq.morphers = meta.morphers.clone();
-                    seq.cameras = meta.cameras.clone();
+                    seq.morphers = meta.morphers.clone().into();
+                    seq.cameras = meta.cameras.clone().into();
                     seq.overlap_layers = meta.overlap_layers;
                     seq.published = meta.published.clone();
                     let facts = seq_facts.remove(&id).unwrap_or_default();
@@ -1683,9 +1695,9 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
             p.sequences.push(seq);
         }
     }
-    p.clips = std::mem::take(&mut root.clips);
-    p.transitions = std::mem::take(&mut root.transitions);
-    p.foreign = std::mem::take(&mut root.foreign);
+    p.clips = std::mem::take(&mut root.clips).into();
+    p.transitions = std::mem::take(&mut root.transitions).into();
+    p.foreign = std::mem::take(&mut root.foreign).into();
     if root.end > p.timeline_end.unwrap_or(Tick::ZERO) {
         p.timeline_end = Some(root.end);
     }
@@ -1744,17 +1756,17 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
             }
         }
         p.published = kt.published;
-        p.morphers = kt.morphers;
+        p.morphers = kt.morphers.into();
         // the morphers of a file BEFORE v4 — the former semantics: the patch on the whole target,
         // block time does not act (R.35, one-way upgrade)
         if file_v < crate::meta::KT_META_V4 {
-            for m in &mut p.morphers {
+            for m in p.morphers.edit_all() {
                 kt_model::migrate_legacy_morpher(m);
             }
         }
-        p.cameras = kt.cameras;
+        p.cameras = kt.cameras.into();
         // camera keyframes of the old domain → shared curves (R.34 K3)
-        for c in &mut p.cameras {
+        for c in p.cameras.edit_all() {
             kt_model::migrate_legacy_camera(c);
         }
         // out of range (a hand-written file): the defaults, not a document that fails to open
@@ -1861,7 +1873,7 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
             clean(&mut fx, audio);
             t.fx = fx;
         }
-        for c in p.clips.iter_mut() {
+        for c in p.clips.edit_all() {
             clean(&mut c.fx, false);
         }
     }
@@ -2436,8 +2448,8 @@ fn read_foreign_nest(
     );
     let both = body.clips.iter().any(|c| c.kind == ClipKind::Video)
         && body.clips.iter().any(|c| c.kind == ClipKind::Audio);
-    seq.clips = body.clips;
-    seq.transitions = body.transitions;
+    seq.clips = body.clips.into();
+    seq.transitions = body.transitions.into();
     cx.seq_facts.insert(addr, std::mem::take(&mut body.track_facts));
     cx.seqs.push((addr, seq));
 
@@ -2563,7 +2575,7 @@ fn nest_effects(
                 }
             }
             EffectNode::Effect(eff) if eff.effect_name.starts_with("kt:") => {
-                match kt_get::<kt_model::FxInstance>(&eff.metadata) {
+                match kt_fx(&eff.metadata) {
                     Some(inst) => {
                         fx_in.push(get_in(&eff.metadata));
                         fx.push(inst);
@@ -2786,16 +2798,16 @@ fn read_nest(
             ));
             let mut seq = Sequence::new(addr, st.name.clone());
             read_reel_settings(&st.metadata, &mut seq);
-            seq.clips = std::mem::take(&mut body.clips);
-            seq.transitions = std::mem::take(&mut body.transitions);
+            seq.clips = std::mem::take(&mut body.clips).into();
+            seq.transitions = std::mem::take(&mut body.transitions).into();
             cx.seq_facts.insert(addr, std::mem::take(&mut body.track_facts));
             cx.seqs.push((addr, seq));
         }
         None => {
             let mut seq = Sequence::new(seq_id, st.name.clone());
             read_reel_settings(&st.metadata, &mut seq);
-            seq.clips = std::mem::take(&mut body.clips);
-            seq.transitions = std::mem::take(&mut body.transitions);
+            seq.clips = std::mem::take(&mut body.clips).into();
+            seq.transitions = std::mem::take(&mut body.transitions).into();
             cx.seq_facts.insert(seq_id, std::mem::take(&mut body.track_facts));
             cx.seqs.push((seq_id, seq));
         }
@@ -2956,7 +2968,7 @@ fn clip_from_otio(
                 }
             }
             EffectNode::Effect(eff) if eff.effect_name.starts_with("kt:") => {
-                match kt_get::<kt_model::FxInstance>(&eff.metadata) {
+                match kt_fx(&eff.metadata) {
                     Some(inst) => {
                         // automation: the key "auto" next to the parameters.
                         // We parse AFTER the loop: the key domain for files before

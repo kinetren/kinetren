@@ -479,7 +479,7 @@ interface, space does not lead to pause until I close the effect window".
 
 #### Scenario: Automation in the FX window — one history step
 - **WHEN** a curve is added, keys are added, slots are moved, Cancel is pressed
-- **THEN** the curves move in parallel with the chain; the whole session is one undo step; Cancel returns both the chain and the curves
+- **THEN** the curves move in parallel with the chain; each gesture is one undo step; Cancel returns both the chain and the curves
 - **TEST** t193 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: Automation widget: mapping and stable input
@@ -494,7 +494,7 @@ interface, space does not lead to pause until I close the effect window".
 
 #### Scenario: Transition window
 - **WHEN** double-click on the transition window; choice of the look and the audio curve; "Cancel"; the transition dies
-- **THEN** the look and the curve reach the model on the same parameter grid; the rollback returns the original look; the session is one history step; the window of the dead transition closes by itself
+- **THEN** the look and the curve reach the model on the same parameter grid; the rollback returns the original look; each gesture is one history step; the window of the dead transition closes by itself
 - **TEST** t227 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: Camera window
@@ -924,7 +924,7 @@ therefore the reference is a group in the block, and completion is Tab in place.
 
 #### Scenario: The formula layer over the keys, in the graph and in the field
 - **WHEN** on a curve with keys and a zigzag, `k * 0.5 + 0.1` is typed into the layer field and Enter is pressed; then the field is cleared and Enter pressed
-- **THEN** the graph shows two lines: `k` (solid, the keys with diamonds) and the result (dashed); the keys and the zigzag are intact; after clearing, there is no dashed line, `k` is as before; the edits go into the session of the FX window (one history step per session, as for the whole window); when the field is closed, focus is released (Space again sets pause)
+- **THEN** the graph shows two lines: `k` (solid, the keys with diamonds) and the result (dashed); the keys and the zigzag are intact; after clearing, there is no dashed line, `k` is as before; the edits go into the session of the FX window (one history step per gesture, as for the whole window); when the field is closed, focus is released (Space again sets pause)
 - **PATH** curve block → "Layer" field → type `k*0.5+0.1` → Enter → a dashed line half as low appears above the keys → erase → Enter → the dashed line disappears
 - **TEST** t787e (`src/apps/kt-app/src/layout_tests.rs`), live scenario `src/scripts/live/curves.py`
 
@@ -1039,7 +1039,7 @@ repeatedly and during playback. The same verbs SHALL be in the right-click menu 
 hotkeys ALT+M / ALT+S — one body (rule 17); bare M and S remain with the marker and the cut
 (the owner's bindings), and the target of the key is the track of the SELECTED event; without a
 selection — the row under the pointer. The "Track properties" window SHALL edit the name, level,
-blend mode, switches AND THE CHAIN in one session and one undo step, release focus and
+blend mode, switches AND THE CHAIN in one session, each gesture one undo step, release focus and
 close with the Esc cascade. The track chain SHALL be drawn by the same strip widget as that of the
 event and the morpher; a track has no automation widget, and envelopes that arrived
 with an inserted chain SHALL be rejected with a reason and the address where to put them. A gesture over an
@@ -1069,7 +1069,7 @@ two compressors"; "this is trivially more conveniently done through fx-audio on 
 
 #### Scenario: The track properties window
 - **WHEN** the window is opened twice; the name, level, mode, switches are edited; "Cancel"
-- **THEN** the edits are one undo step, "Cancel" rolls back everything, focus is released, the limits come from the passport
+- **THEN** each edit is its own undo step (kkt-26.11.29 F6), "Cancel" rolls back everything, focus is released, the limits come from the passport
 - **TEST** t743 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: The track chain in its window
@@ -1084,7 +1084,7 @@ two compressors"; "this is trivially more conveniently done through fx-audio on 
 
 #### Scenario: Ducking — two compressors, not its own form
 - **WHEN** in the window of the background audio track the key is selected — the speech track; the speech has no compressor yet; then the threshold on the background and the threshold on the speech are edited; then the window is closed with "Cancel"
-- **THEN** two compressors are shown with the same widget (the second is muted); the speech compressor is created in one history step; both edits are one window session and one step; "Cancel" rolls back both; there is no ducking window of its own, no separate ducking fields, the parameters live in the project
+- **THEN** two compressors are shown with the same widget (the second is muted); the speech compressor is created in one history step; both edits are one window session, a step each (kkt-26.11.29 F6); "Cancel" rolls back both; there is no ducking window of its own, no separate ducking fields, the parameters live in the project
 - **TEST** t775 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: The key list does not offer the impossible
@@ -1571,6 +1571,12 @@ processor. Every green test ran an empty or a light project.
 - **THEN** every counter stands still
 - **PATH** open the project and touch nothing → the picture stands, and nothing runs behind it
 - **TEST** t1830, t1833 (`src/apps/kt-app/src/idle_tests.rs`)
+
+#### Scenario: A refusal's line ends and asks for nothing after
+- **WHEN** an action is refused (a locked track, an impossible paste) and its red line and the track's mark outlive their six seconds
+- **THEN** both are cleared by the frame that sees them expired, and from then on no frame is asked; a live refusal asks for the one frame of its end (found-defects 932: kept, they gave their expiry, 5 ms, on every frame for good)
+- **PATH** drag an event onto a locked track → the red line and the row's mark show, and go after six seconds; the window then stands with nothing drawn
+- **TEST** t3281 (`src/apps/kt-app/src/idle_tests.rs`)
 
 ### Requirement: A UI frame costs what is visible, not the project
 A UI frame SHALL do per-item work only for what it shows: the events whose body meets the view
