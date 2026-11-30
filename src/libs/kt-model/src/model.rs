@@ -2257,8 +2257,9 @@ impl TimelineModel {
                 }
             }
             Command::ReplaceMarkersOfKind { kind, markers } => {
-                if kind.is_mine() {
-                    return Err(CommandError::MarkerKindRefused("a run never makes or removes the person's markers"));
+                // a run replaces its own: a check's, a transcript's, a role's sections; the person's and his chapters never
+                if kind.is_mine() || *kind == MarkerKind::Chapter {
+                    return Err(CommandError::MarkerKindRefused("a run never makes or removes the person's markers or chapters"));
                 }
                 if markers.iter().any(|m| !m.kind.same_source(kind) || m.duration.0 < 0) {
                     return Err(CommandError::MarkerKindRefused("a run's marker of another source"));

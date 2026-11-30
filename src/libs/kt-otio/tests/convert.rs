@@ -3237,10 +3237,13 @@ fn t4401_marker_kinds_survive_the_exchange_door() {
     // a foreign namespace on a marker of ours stays, and ours is not kept twice
     let mut v2 = v.clone();
     v2["tracks"]["markers"][1]["metadata"]["resolve"] = serde_json::json!({ "flag": "blue" });
+    // and a key of a later build inside our "kt" object stays beside the kind
+    v2["tracks"]["markers"][1]["metadata"]["kt"]["later"] = serde_json::json!(7);
     let b = load_project(&v2.to_string(), None).expect("reads");
     assert_eq!(b.project.markers[1].kind, MarkerKind::Chapter);
     let again: serde_json::Value = serde_json::from_str(&save_project(&b.project, &b.retained, None)).unwrap();
     let meta = &again["tracks"]["markers"][1]["metadata"];
     assert_eq!(meta["resolve"]["flag"], "blue", "the foreign namespace was lost");
     assert_eq!(meta["kt"]["kind"]["of"], "chapter", "the kind was lost beside a foreign namespace");
+    assert_eq!(meta["kt"]["later"], 7, "a later build's key in our envelope was lost");
 }
