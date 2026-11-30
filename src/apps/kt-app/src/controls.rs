@@ -509,7 +509,6 @@ const VEGAS: &[(Cmd, &[Chord])] = &[
     (Cmd::TrackSolo, &[a(Key::S)]),
     (Cmd::RegionIn, &[p(Key::I)]),
     (Cmd::RegionOut, &[p(Key::O)]),
-    (Cmd::PunchOut, &[p(Key::C)]),
     (Cmd::Loop, &[p(Key::Q)]),
     (Cmd::Marker, &[p(Key::M)]),
     (Cmd::ZoomIn, &[p(Key::ArrowUp)]),
