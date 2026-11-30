@@ -44,6 +44,16 @@ pub(crate) const CHECKS: &[CheckDef] = &[
     CheckDef { id: "louder_channel", group: Group::Sound, name: k::compliance::LOUDER, rule: k::compliance::LOUDER_RULE },
 ];
 
+/// The edit check's last list and everything it is a function of (picture-check D5).
+pub(crate) struct CheckCache {
+    rev: u64,
+    off: Vec<String>,
+    sources: u64,
+    missing: u64,
+    lang: crate::i18n::Lang,
+    rows: std::sync::Arc<[Row]>,
+}
+
 /// A finding of any check, as the list shows it.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Row {
@@ -58,8 +68,10 @@ pub(crate) struct Row {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ListAct {
     Go(Tick, Option<ClipId>),
-    /// Mark the findings of these checks (all the list's checks for "Mark all").
+    /// Mark the findings of these checks.
     Mark(Vec<&'static str>),
+    /// "Mark all": every check of these groups that is on, so one with nothing found now clears its former markers.
+    MarkGroups(Vec<Group>),
 }
 
 /// Rows shown; more are counted.
@@ -118,9 +130,9 @@ impl KtApp {
         self.dirty_ui = true;
     }
 
-    /// The ids of a group's checks that are on.
-    pub(crate) fn checks_on(&self, g: Group) -> Vec<&'static str> {
-        CHECKS.iter().filter(|c| c.group == g && self.check_on(c.id)).map(|c| c.id).collect()
+    /// The ids of these groups' checks that are on (asked by a Mark all click, never per frame).
+    pub(crate) fn checks_on(&self, groups: &[Group]) -> Vec<&'static str> {
+        CHECKS.iter().filter(|c| groups.contains(&c.group) && self.check_on(c.id)).map(|c| c.id).collect()
     }
 
     /// The picture checks the export runs.
@@ -135,12 +147,19 @@ impl KtApp {
 
     /// The edit check now (picture-check D1): pure and instant; asked by the Edit menu and once per state while the
     /// render window is open (`compliance_cache`), never per frame of a project at rest.
-    pub(crate) fn edit_check_rows(&mut self) -> Vec<Row> {
-        let key = (self.model.revision(), self.workspace.compliance_off.clone());
-        if let Some((rev, off, rows)) = &self.compliance_cache
-            && (*rev, off.clone()) == key
+    ///
+    /// The list is a function of the model, the checks off, the sources' facts (a picture's size for bars), the
+    /// files missing now and the language of its words: each is in the key, so a file that comes back or a size
+    /// that arrives after the probe is never a stale row. A hit hands the same rows out, nothing copied.
+    pub(crate) fn edit_check_rows(&mut self) -> std::sync::Arc<[Row]> {
+        let (rev, sources, lang) = (self.model.revision(), self.player.sources_epoch(), crate::i18n::current());
+        // the set's own hash, order-free: no set is copied to ask it
+        let missing_now = self.placeholder_media.iter().fold(0u64, |h, m| h ^ m.0.wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(17));
+        if let Some(c) = &self.compliance_cache
+            && (c.rev, c.sources, c.missing, c.lang) == (rev, sources, missing_now, lang)
+            && c.off == self.workspace.compliance_off
         {
-            return rows.clone();
+            return c.rows.clone();
         }
         let missing = |m: kt_model::MediaId| self.placeholder_media.contains(&m);
         let size = |m: kt_model::MediaId| self.player.source_view(m);
@@ -163,7 +182,8 @@ impl KtApp {
                 Row { check: f.kind.id(), start: f.start, end: f.end, clip: f.clip, text }
             })
             .collect();
-        self.compliance_cache = Some((key.0, key.1, rows.clone()));
+        let rows: std::sync::Arc<[Row]> = rows.into();
+        self.compliance_cache = Some(CheckCache { rev, off: self.workspace.compliance_off.clone(), sources, missing: missing_now, lang, rows: rows.clone() });
         rows
     }
 
@@ -236,6 +256,10 @@ impl KtApp {
         match act {
             Some(ListAct::Go(t, c)) => self.go_to_finding(t, c),
             Some(ListAct::Mark(ids)) => self.mark_findings(rows, &ids),
+            Some(ListAct::MarkGroups(gs)) => {
+                let ids = self.checks_on(&gs);
+                self.mark_findings(rows, &ids);
+            }
             None => {}
         }
     }
@@ -262,10 +286,15 @@ impl KtApp {
                         }
                     }
                 });
+                // said BEFORE the render (told-before-render, the owner's 07.11): a picture check reads every frame
+                // on the computer, so an encoder on the graphics card takes the slower way
+                if g == Group::Picture && CHECKS.iter().any(|c| c.group == Group::Picture && self.check_on(c.id)) {
+                    let r = ui.weak(tr(k::compliance::PICTURE_ON_HOST));
+                    crate::widgets::field_probe::note("render.picture_on_host", r.rect);
+                }
             }
             ui.add_space(4.0);
-            let scope = self.checks_on(Group::Edit);
-            act = findings_list(ui, &rows, ListAt::RenderEdit, &scope);
+            act = findings_list(ui, &rows, ListAt::RenderEdit, &[Group::Edit]);
         });
         if let Some((id, on)) = flip {
             self.set_check_on(id, on);
@@ -276,7 +305,7 @@ impl KtApp {
 
 /// The findings, one a row: a click moves the playhead there; "Mark" beside a check's first row, "Mark all" under
 /// them. Nothing is changed by itself (rule 20).
-pub(crate) fn findings_list(ui: &mut egui::Ui, rows: &[Row], at: ListAt, scope: &[&'static str]) -> Option<ListAct> {
+pub(crate) fn findings_list(ui: &mut egui::Ui, rows: &[Row], at: ListAt, scope: &[Group]) -> Option<ListAct> {
     let mut act = None;
     if rows.is_empty() {
         ui.weak(tr(k::compliance::NONE));
@@ -324,7 +353,7 @@ pub(crate) fn findings_list(ui: &mut egui::Ui, rows: &[Row], at: ListAt, scope: 
     crate::widgets::field_probe::note(name, all.rect);
     crate::widgets::hint(&all, tr(k::compliance::MARK_ALL_HINT));
     if all.clicked() {
-        act = Some(ListAct::Mark(scope.to_vec()));
+        act = Some(ListAct::MarkGroups(scope.to_vec()));
     }
     act
 }

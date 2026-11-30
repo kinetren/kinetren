@@ -1614,15 +1614,12 @@ impl KtApp {
             && let Some(job) = &self.render_job
             && let Some(Ok(stats)) = &job.result
         {
-            let rows = self.export_rows(stats, job.from, job.fps);
-            self.render_found = Some(rows);
+            let rows: std::sync::Arc<[crate::compliance::Row]> = self.export_rows(stats, job.from, job.fps).into();
+            self.render_found = Some((self.model.revision(), rows));
         }
         let pic_any = self.picture_checks().any();
-        let found_scope: Vec<&'static str> = [crate::compliance::Group::Picture, crate::compliance::Group::Sound]
-            .into_iter()
-            .flat_map(|g| self.checks_on(g))
-            .collect();
-        let found_rows = self.render_found.clone();
+        // the same rows, no copy; edited since, the list says its times are of that render
+        let found_rows = self.render_found.as_ref().map(|(rev, rows)| (*rev != self.model.revision(), rows.clone()));
         let Some(job) = &mut self.render_job else { return };
         let job_container = job.opts.format.container.label();
         if job.poll() {
@@ -1670,7 +1667,7 @@ impl KtApp {
             None if matches!(job.result, Some(Err(_))) => tr(k::render::NO_ENCODER).to_string(),
             None => tr(k::render::CHOOSING).to_string(),
         };
-        let mut found: Option<Vec<crate::compliance::Row>> = None;
+        let mut found: Option<std::sync::Arc<[crate::compliance::Row]>> = None;
         let mut found_act = None;
         let out_rows: Vec<(&str, String)> = vec![
             (tr(k::render::ROW_RESOLUTION), format!("{}×{}", job.out_res.0, job.out_res.1)),
@@ -1820,8 +1817,16 @@ impl KtApp {
                             if !stats.picture.measured && pic_any {
                                 ui.weak(tr(k::compliance::UNMEASURED));
                             }
-                            if let Some(rows) = &found_rows {
-                                found_act = crate::compliance::findings_list(ui, rows, crate::compliance::ListAt::RenderFound, &found_scope);
+                            if let Some((edited, rows)) = &found_rows {
+                                if *edited {
+                                    ui.weak(tr(k::compliance::OF_THAT_RENDER));
+                                }
+                                found_act = crate::compliance::findings_list(
+                                    ui,
+                                    rows,
+                                    crate::compliance::ListAt::RenderFound,
+                                    &[crate::compliance::Group::Picture, crate::compliance::Group::Sound],
+                                );
                                 found = found_act.is_some().then(|| rows.clone());
                             }
                             let (frames, sound) = stats.short();

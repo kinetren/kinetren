@@ -786,11 +786,12 @@ pub struct KtApp {
     /// The zoom's corner menu was open last frame: its button stays while the pointer is in the menu.
     pub(crate) viewer_menu_open: bool,
     /// The edit check's last list and what it was made of: (revision, checks off, rows) (picture-check D5).
-    pub(crate) compliance_cache: Option<(u64, Vec<String>, Vec<crate::compliance::Row>)>,
+    pub(crate) compliance_cache: Option<crate::compliance::CheckCache>,
     /// Edit › Check the edit asked: the Diagnostics window shows the Edit check section.
     pub(crate) edit_check_open: bool,
-    /// The last render's findings as rows (picture-check D3), made once when its result arrived.
-    pub(crate) render_found: Option<Vec<crate::compliance::Row>>,
+    /// The last render's findings as rows (picture-check D3), made once when its result arrived, with the model's
+    /// revision then.
+    pub(crate) render_found: Option<(u64, std::sync::Arc<[crate::compliance::Row]>)>,
     /// The bytes texture's filter as last set: a zoom across 200 % sets it again from the frame held.
     pub(crate) preview_tex_smooth: bool,
     /// Rectangle of the media bin of the previous frame (R.49, item 365):
@@ -11803,8 +11804,7 @@ impl KtApp {
                         let rows = self.edit_check_rows();
                         let mut act = None;
                         let r = egui::CollapsingHeader::new(tr(k::compliance::EDIT_CHECK)).default_open(true).show(ui, |ui| {
-                            let scope = self.checks_on(crate::compliance::Group::Edit);
-                            act = crate::compliance::findings_list(ui, &rows, crate::compliance::ListAt::Diag, &scope);
+                            act = crate::compliance::findings_list(ui, &rows, crate::compliance::ListAt::Diag, &[crate::compliance::Group::Edit]);
                         });
                         crate::widgets::field_probe::note("diag.edit_check", r.header_response.rect);
                         self.findings_act(&rows, act);

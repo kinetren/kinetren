@@ -9267,6 +9267,16 @@ fn t3910_check_the_edit_finds_marks_and_undoes() {
     h.state_mut().undo();
     h.step();
     assert!(check_markers(&h, "flash_frames").is_empty() && check_markers(&h, "gaps").is_empty(), "one Undo did not take the marks back");
+
+    // a file goes missing and comes back with no edit: the list follows (its cache is keyed by the missing set)
+    let rev = h.state().model.revision();
+    h.state_mut().placeholder_media.insert(MediaId(1));
+    let missing = h.state_mut().edit_check_rows().iter().filter(|r| r.check == "missing_media").count();
+    assert!(missing > 0, "a missing file is not listed");
+    h.state_mut().placeholder_media.remove(&MediaId(1));
+    let missing = h.state_mut().edit_check_rows().iter().filter(|r| r.check == "missing_media").count();
+    assert_eq!(missing, 0, "a file that came back is still listed as missing");
+    assert_eq!(h.state().model.revision(), rev, "scene: nothing was edited");
 }
 
 /// Test t4405 (picture-check D6, the owner's G6: "нужно по всем проверкам делать галочку в рендере отдельную типо в
@@ -9315,6 +9325,8 @@ fn t4405_two_checks_off_one_marked_twice() {
     }
     let checks = h.state().picture_checks();
     assert!(!checks.flashing && !checks.levels && checks.black && checks.frozen, "the switches did not turn the two off: {checks:?}");
+    // said before the render: a picture check on reads every frame on the computer
+    assert!(crate::widgets::field_probe::rect_of("render.picture_on_host").is_some(), "the card does not say the picture checks read the frames on the host");
     assert_eq!(h.state().workspace.compliance_off, vec!["flashing".to_string(), "levels".to_string()], "the choice is not remembered");
 
     // a finished render: two black spans, marked

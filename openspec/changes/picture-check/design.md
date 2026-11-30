@@ -69,8 +69,14 @@ its markers only.
 Built (2026-11-30): the Compliance card stands in the render window's card flow, a tick per check under Edit, Picture and
 Sound (`compliance::CHECKS`), its rule as the hint and the edit's count beside it; the set is the workspace's
 (`compliance_off`). An edit or picture check that is off is not computed. The sound's three rows ride the loudness meter's
-one pass (`Finder`), which runs anyway: off, their rows are not listed. The edit list is laid out once per model revision
-and switch set (`compliance_cache`), the render's once when its result arrives (`render_found`). One list body
+one pass (`Finder`), which runs anyway: off, their rows are HIDDEN, not saved. The edit list is a function of the model's
+revision, the checks off, the sources' facts (`Player::sources_epoch`: a size that arrives after the probe, a file that is
+replaced), the missing set and the language: all five are its key (`CheckCache`), held as `Arc<[Row]>`, compared without a
+copy. The render's list is made once when its result arrives (`render_found`) with the revision then; edited since, it
+says its times are of that render.
+**Before the render** (spec-features' review, told-before-render's 07.11 "это надо говорить ПЕРЕД рендером"): a frame a device
+encoder takes straight from the card never reaches the host, so with any picture check on the export takes the upload way
+(`surfaces` off, the log says why) and the card says so before Render; unticking the picture checks gives the card's way back. One list body
 (`findings_list`) for the render window and the Diagnostics window's Edit check section; "Mark all" covers every check
 of its scope that is on, so a check with nothing found now clears its former markers.
 

@@ -726,6 +726,12 @@ impl Player {
         self.natives.read().ok()?.view_of(media)
     }
 
+    /// Moves when a source is observed, replaced or forgotten (`SourceFacts::epoch`): what a UI derived from the
+    /// sources' facts (a picture's size, a file that came back) is stale when it moved.
+    pub fn sources_epoch(&self) -> u64 {
+        self.natives.read().map(|f| f.epoch).unwrap_or(0)
+    }
+
     /// The LOGICAL raster of what is playing (the project's, or the entered reel's): the frame
     /// of "as is" is counted in its pixels, not in the preview canvas's (still-image-frame-rule).
     pub fn raster(&self) -> (u32, u32) {

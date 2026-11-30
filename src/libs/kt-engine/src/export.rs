@@ -996,6 +996,9 @@ pub fn export_mp4_with_backends(
         }
     };
     let (surfaces, no_way) = match way {
+        // a picture check reads every frame on the host (picture-check D6): the frames go by upload, and the
+        // render window says so before the render
+        Ok(_) if opts.picture.any() => (None, Some("the picture checks read the frames on the host".to_string())),
         Ok(way) => (Some(crate::surface::Run::new(way)), None),
         Err(why) => (None, Some(why).filter(|w| !w.is_empty())),
     };
