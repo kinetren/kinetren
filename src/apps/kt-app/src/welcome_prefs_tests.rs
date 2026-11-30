@@ -637,7 +637,11 @@ fn t4100_the_checkbox_turns_card_decoding_off_and_on() {
             loop {
                 h.step();
                 let now = kt_media::ffmpeg::decoding_now();
-                if now.iter().any(|(f, by)| f == "a.mkv" && by.is_ok() == on) && now.len() == 1 {
+                // and the turn's own picture decoded (found-defects 991): the line says what decodes once the source
+                // is opened or the device asked, before a picture comes; under load the turn ended there and its
+                // `Decoded` records came after the capture. The record is written before the frame enters the cache
+                let decoded = h.state().player.missing_layers(Tick(3000)).is_empty();
+                if now.iter().any(|(f, by)| f == "a.mkv" && by.is_ok() == on) && now.len() == 1 && decoded {
                     return now;
                 }
                 assert!(std::time::Instant::now() < deadline, "on the card {on}: {now:?}");
