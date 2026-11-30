@@ -41,7 +41,7 @@ merge. These changes are marked **v+**.
 | Change | Executor | Areas | What is left |
 |---|---|---|---|
 | `deadline-thread-priority`, then `determinism-relaxed` | mosh-sharp | new `kt-prio`, kt-time (`prio` hooks), PLAYER (the spawns), `render_cache.rs`, `copies.rs`, kt-app `audio_out.rs`, `bg.rs`, the performance panel, the release guard | every section (`rest-is-said` is in: its actors are the threads D6 names) |
-| ★ `durable-history-and-mix` | fx-graph | CACHE (`mix/`), AUDIO (`mix.rs`), PLAYER, kt-media (`sound_identity`) | the second reading's R1 (a rewritten block's bytes lost from the folder's count, `review-durable-mix.md`); section 1 (the restart line) a follow-up after the merge |
+| ★ `durable-history-and-mix` | fx-graph | CACHE (`mix/`), AUDIO (`mix.rs`), PLAYER, kt-media (`sound_identity`) | may merge at `39bd6dc0` (the review's three readings, `review-durable-mix.md`); section 1 (the restart line) a follow-up after the merge |
 | `second-source-input` (1.1 done, b61c9c33, format 13) | fx-graph | kt-plugin-api (`SourceDecl`), MODEL (`SourceRef`, the import door), the plan (`video.rs` reads), STREAM (`mosh::FROM`), AUDIO (the key mix), FX-UI | 1.2–3.3; started before `motion-driven-params` (the cost: "The plan's two rewrites", the 2026-11-30 note) |
 
 ## Built: to archive, not to build
