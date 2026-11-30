@@ -478,3 +478,98 @@ fn t2456_backspaces_read_in_one_frame_each_take_a_pen_point() {
     h.step();
     assert_eq!(h.state().mask_ctl.as_ref().map(|e| e.pen.len()), Some(1), "two Backspaces in one frame took one point");
 }
+
+/// Test t4230 (preview-canvas-and-gizmos D2, A26: "Контуры"): with the preview zoomed out, a rectangle drawn from the
+/// grey pasteboard across the picture's edge keeps its numbers past the frame; a path's vertex outside the canvas
+/// is dragged there; a title's frame is dragged on the grey and at 400 %, its position following the same numbers
+/// as at Fit, laid out at Fit's size.
+#[test]
+fn t4230_a_mask_and_a_title_are_edited_outside_the_canvas() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    use crate::viewer::{Viewer2d, Zoom};
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    h.state_mut().viewer2d = Viewer2d::at(Zoom::Pct(25));
+    h.step();
+    h.step();
+    let (rect, img) = (h.state().preview_rect, h.state().preview_img_rect);
+    assert!(rect.contains_rect(img.expand(20.0)), "scene: at 25 % the canvas has a pasteboard around it: {img:?} in {rect:?}");
+    // a rectangle from the grey into the picture
+    h.state_mut().arm_mask_tool(owner, MaskTool::Rect);
+    h.step();
+    let depth = h.state().model.undo_depth();
+    let (a, b) = (egui::pos2(img.left() - 15.0, img.center().y - 10.0), at(&h, owner, (0.4, 0.7)));
+    drag(&mut h, a, b, egui::Modifiers::NONE);
+    let ms = picture(&h, clip);
+    assert_eq!(ms.len(), 1, "a drag starting on the pasteboard drew no mask");
+    let MaskShape::Rect { cx, w, .. } = ms[0].shape else { panic!("not a rectangle: {:?}", ms[0].shape) };
+    assert!(cx - w / 2.0 < -0.02, "the box's left edge is not past the frame where it was drawn: cx {cx}, w {w}");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the drawing is one history step");
+    // a path's vertex outside the canvas
+    let m = Mask::new(
+        2,
+        "Mask 2",
+        MaskShape::Path { verts: vec![Vertex::corner(0, 0.3, 0.3), Vertex::corner(1, 1.15, 0.4), Vertex::corner(2, 0.5, 0.7)] },
+    );
+    let mut em = h.state().model.clip(clip).unwrap().masks.clone();
+    em.picture = vec![m];
+    h.state_mut().model.apply(Command::SetMasks { id: clip, masks: em }).unwrap();
+    h.state_mut().edit_mask(owner, Some(2));
+    h.step();
+    let from = at(&h, owner, (1.15, 0.4));
+    assert!(rect.contains(from) && !img.contains(from), "scene: the vertex stands on the pasteboard: {from:?}");
+    let to = at(&h, owner, (1.2, 0.5));
+    drag(&mut h, from, to, egui::Modifiers::NONE);
+    let ms = picture(&h, clip);
+    let MaskShape::Path { verts } = &ms[0].shape else { panic!("not a path") };
+    assert!((verts[1].x - 1.2).abs() < 0.03 && (verts[1].y - 0.5).abs() < 0.03, "the vertex outside the canvas did not follow: {:?}", verts[1]);
+    key(&mut h, egui::Key::Escape);
+    key(&mut h, egui::Key::Escape);
+
+    // a title: half its block outside the canvas, dragged on the grey, then at 400 %
+    use kt_model::GeneratorKind;
+    let (mut h, _g) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    h.state_mut().create_generator(GeneratorKind::default_text());
+    h.step();
+    let (_id, clip) = crate::layout_tests::made_generator(&h);
+    let gesture = h.state().fx_editors[0].gesture;
+    let mut kind = crate::layout_tests::gen_of(&h, clip);
+    if let GeneratorKind::Text { text, size, pos_x, .. } = &mut kind {
+        *text = "EDGE".into();
+        *size = 0.2;
+        *pos_x = 0.98;
+    }
+    assert!(h.state_mut().apply_coalesced(Command::SetClipGen { id: clip, kind: Some(kind) }, gesture));
+    let pos = |h: &Harness<'_, KtApp>| match crate::layout_tests::gen_of(h, clip) {
+        GeneratorKind::Text { pos_x, pos_y, .. } => (pos_x, pos_y),
+        _ => unreachable!(),
+    };
+    for (z, dx) in [(Zoom::Pct(25), -30.0f32), (Zoom::Pct(400), -40.0)] {
+        h.state_mut().viewer2d = Viewer2d::at(z);
+        if z == Zoom::Pct(400) {
+            // bring the title's place to the middle of the preview
+            let (rect, img) = (h.state().preview_rect, h.state().preview_img_rect);
+            let (x, y) = pos(&h);
+            let want = img.min + img.size() * egui::vec2(x as f32, y as f32);
+            h.state_mut().viewer2d.pan += rect.center() - want;
+        }
+        h.step();
+        h.step();
+        let img = h.state().preview_img_rect;
+        let (x0, y0) = pos(&h);
+        let c = img.min + img.size() * egui::vec2(x0 as f32, y0 as f32);
+        h.drag_at(c);
+        h.step();
+        h.hover_at(c + egui::vec2(dx * 0.2, 0.0));
+        h.step();
+        h.hover_at(c + egui::vec2(dx, 0.0));
+        h.step();
+        h.drop_at(c + egui::vec2(dx, 0.0));
+        h.step();
+        let (x1, _) = pos(&h);
+        let want = x0 + dx as f64 / img.width() as f64;
+        assert!((x1 - want).abs() < 0.01, "{z:?}: the title moved to {x1}, the same numbers as at Fit give {want}");
+    }
+}

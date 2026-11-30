@@ -67,6 +67,8 @@ pub enum Cmd {
     ScaleUp = 39,
     ScaleDown = 40,
     ScaleReset = 41,
+    /// preview-canvas-and-gizmos D1: the preview back to Fit.
+    PreviewFit = 42,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -133,6 +135,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::ScaleUp, Group::View, k::controls::cmd::SCALE_UP),
     (Cmd::ScaleDown, Group::View, k::controls::cmd::SCALE_DOWN),
     (Cmd::ScaleReset, Group::View, k::controls::cmd::SCALE_RESET),
+    (Cmd::PreviewFit, Group::View, k::controls::cmd::PREVIEW_FIT),
     (Cmd::Save, Group::File, k::controls::cmd::SAVE),
     (Cmd::SaveAs, Group::File, k::controls::cmd::SAVE_AS),
     (Cmd::NewProject, Group::File, k::controls::cmd::NEW_PROJECT),
@@ -141,7 +144,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 42;
+pub(crate) const CMD_COUNT: usize = 43;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)
@@ -474,6 +477,7 @@ const OWN: &[(Cmd, &[Chord])] = &[
     (Cmd::ScaleUp, &[c(Key::Equals)]),
     (Cmd::ScaleDown, &[c(Key::Minus)]),
     (Cmd::ScaleReset, &[c(Key::Num0)]),
+    (Cmd::PreviewFit, &[s(Key::Num0)]),
 ];
 
 /// VEGAS Pro's keys over ours (D2): what VEGAS's own list gives a key we have a command for. Its J,
@@ -517,6 +521,7 @@ const VEGAS: &[(Cmd, &[Chord])] = &[
     (Cmd::ScaleUp, &[c(Key::Equals)]),
     (Cmd::ScaleDown, &[c(Key::Minus)]),
     (Cmd::ScaleReset, &[c(Key::Num0)]),
+    (Cmd::PreviewFit, &[s(Key::Num0)]),
 ];
 
 const PREMIERE: &[(Cmd, &[Chord])] = &[
@@ -556,6 +561,7 @@ const PREMIERE: &[(Cmd, &[Chord])] = &[
     (Cmd::ScaleUp, &[c(Key::Equals)]),
     (Cmd::ScaleDown, &[c(Key::Minus)]),
     (Cmd::ScaleReset, &[c(Key::Num0)]),
+    (Cmd::PreviewFit, &[s(Key::Num0)]),
 ];
 
 const RESOLVE: &[(Cmd, &[Chord])] = &[
@@ -592,6 +598,7 @@ const RESOLVE: &[(Cmd, &[Chord])] = &[
     (Cmd::ScaleUp, &[ca(Key::Equals)]),
     (Cmd::ScaleDown, &[ca(Key::Minus)]),
     (Cmd::ScaleReset, &[ca(Key::Num0)]),
+    (Cmd::PreviewFit, &[s(Key::Num0)]),
 ];
 
 const FINAL_CUT: &[(Cmd, &[Chord])] = &[
@@ -633,6 +640,7 @@ const FINAL_CUT: &[(Cmd, &[Chord])] = &[
     (Cmd::ScaleUp, &[ca(Key::Equals)]),
     (Cmd::ScaleDown, &[ca(Key::Minus)]),
     (Cmd::ScaleReset, &[ca(Key::Num0)]),
+    (Cmd::PreviewFit, &[s(Key::Num0)]),
 ];
 
 const AFTER_EFFECTS: &[(Cmd, &[Chord])] = &[
@@ -669,6 +677,7 @@ const AFTER_EFFECTS: &[(Cmd, &[Chord])] = &[
     (Cmd::ScaleUp, &[c(Key::Equals)]),
     (Cmd::ScaleDown, &[c(Key::Minus)]),
     (Cmd::ScaleReset, &[c(Key::Num0)]),
+    (Cmd::PreviewFit, &[s(Key::Num0)]),
 ];
 
 /// The keys a code can carry, by number: **frozen, append only** (the position is the number).
