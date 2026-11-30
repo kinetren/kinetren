@@ -154,8 +154,16 @@ versions before this change: `own` → no source; `track_above` → `Place::Abov
   it for the stream's picture (D8) and as "made" for a sound (D10).
 - **Kept**: the ducking section's key choice (R.65, the owner's form) writes the same slot source; the
   generator form's interim combo of 2.1 is gone. `genp.track` left the catalogs.
-- **Not yet** (3.2): a bin card or an expanded band as a pick target, a double click on the box selecting the
-  source, a track's device sound half.
+- **2026-12-01, the rest of 3.1–3.2** (the orchestrator's decisions):
+  - a double click on the box's name selects the source on the timeline (an event; a track's or a place's events);
+  - **a track device's sound half, option (a)**: `Track.sound` (the owner's kkt-26.11.18b line 29) stays the model's
+    and the file's; the sound halves in a video track's pair graph carry a "Sounds on" dot whose release on an audio
+    track's header (or an audio event: its track) sets it — one undo step, a video track refused by changing nothing;
+  - **a composition's bin card**: its ONE instance on this timeline; none or several is a refusal that says why
+    ("no instance of X on this timeline", "X stands here N times: drop on the one you mean") — red outline and an
+    error line before the release, never a guessed "nearest". The instance event and the open reel stay targets.
+- **Rejected**: (b) for the sound half — the half in the video track's own chain reading the audio track as its source,
+  `Track.sound` removed: a second rework of track-device-sound's engine with nothing the person sees.
 - **2026-12-01, an instance as a key**: a composition instance is an event of its row whose sound is its sub-mix,
   so the key branch sums it as an event key (`sum_lane_of` by id); t4397's instance case. An instance's PICTURE for
   the stream (it decodes file frames, a sub-composite is not one) and its sound for the generators' feed (a file's

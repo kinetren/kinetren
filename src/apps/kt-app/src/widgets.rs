@@ -2252,6 +2252,8 @@ pub struct ChainChanged {
     pub pick_source: Option<usize>,
     /// A source box's name was double clicked: select that source on the timeline (and whether it is a sound).
     pub show_source: Option<(kt_model::sources::SourceRef, bool)>,
+    /// A sound half's dot was dragged out: the window arms the pick of its sound track.
+    pub pick_home: bool,
 }
 
 impl ChainChanged {
@@ -2313,6 +2315,9 @@ pub struct ChainCtx<'a> {
     pub picked: &'a mut Option<crate::ctx_menu::PanelTarget>,
     /// The reel the chain's sources are named in (second-source-input); `None` — a chain with no source boxes.
     pub sources: Option<&'a crate::source_ui::ReelSources<'a>>,
+    /// A video track's pair graph: its devices' sound halves carry a dot that picks the sound track (their
+    /// name the sound track's), second-source-input D11 (a).
+    pub sound_home: Option<&'a str>,
 }
 
 /// The media picker of the project with search — the same gesture as the effect picker.

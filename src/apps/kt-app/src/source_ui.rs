@@ -16,6 +16,9 @@ pub enum PickOwner {
     Track(TrackId),
     /// What an event's reactive generator hears.
     Gen(ClipId),
+    /// Where a video track's devices sound: its sound track (`Track.sound`, the owner's kkt-26.11.18b line 29;
+    /// second-source-input D11 (a) — the same gesture, the same field).
+    Home(TrackId),
 }
 
 /// A pick armed by dragging a source dot: released over an event or a track header, it sets the source.
@@ -211,11 +214,25 @@ pub fn with_source(fx_in: &[kt_model::SlotInputs], slot: usize, source: Option<S
     w
 }
 
-/// What stands under the pointer for a pick: the source address, its rectangle, its name.
-fn pick_target(app: &crate::app::KtApp, pos: egui::Pos2, sound: bool) -> Option<(SourceOf, egui::Rect, String)> {
-    let geom = app.tl_geom.as_ref()?;
+/// What stands under the pointer for a pick: the source address (or why there is none), its rectangle, its name.
+fn pick_target(app: &crate::app::KtApp, pos: egui::Pos2, sound: bool) -> Option<(Result<SourceOf, String>, egui::Rect, String)> {
     let p = app.model.project();
     let view = ReelSources { project: p, row: None };
+    // a composition's card in the bin: its ONE instance on this timeline; none or several is a refusal that says
+    // why — the program never guesses which one (the orchestrator, 2026-12-01)
+    for s in &p.sequences {
+        let Some(r) = app.bin_card_rect(s.id).filter(|r| r.contains(pos)) else { continue };
+        let on: Vec<ClipId> = p.clips.iter().filter(|c| c.media == s.id).map(|c| c.id).collect();
+        return Some(match on.as_slice() {
+            [one] => {
+                let of = SourceOf::Instance(*one);
+                (Ok(of), r, view.name(&SourceRef::new(of), sound))
+            }
+            [] => (Err(crate::tf!(k::fxsrc::NO_INSTANCE, s.name)), r, s.name.clone()),
+            many => (Err(crate::tf!(k::fxsrc::MANY_INSTANCES, s.name, many.len())), r, s.name.clone()),
+        });
+    }
+    let geom = app.tl_geom.as_ref()?;
     if !(pos.y > geom.lanes_top() && pos.y < geom.rect.bottom()) {
         return None;
     }
@@ -229,7 +246,7 @@ fn pick_target(app: &crate::app::KtApp, pos: egui::Pos2, sound: bool) -> Option<
             egui::pos2(geom.tick_to_x((c.start + c.duration).0), geom.lane_top(c.kind, c.lane) + geom.lane_h_of(c.kind, c.lane)),
         );
         let of = SourceOf::Event(id);
-        return Some((of, r, view.name(&SourceRef::new(of), sound)));
+        return Some((Ok(of), r, view.name(&SourceRef::new(of), sound)));
     }
     // a track header: the row under the pointer, left of the lanes
     let row = geom.row_at_y(pos.y)?;
@@ -238,7 +255,7 @@ fn pick_target(app: &crate::app::KtApp, pos: egui::Pos2, sound: bool) -> Option<
     let top = geom.row_top(row);
     let r = egui::Rect::from_min_max(egui::pos2(0.0, top), egui::pos2(geom.rect.left(), top + geom.row_h(row)));
     let of = SourceOf::Track(t.id);
-    Some((of, r, view.name(&SourceRef::new(of), sound)))
+    Some((Ok(of), r, view.name(&SourceRef::new(of), sound)))
 }
 
 impl crate::app::KtApp {
@@ -274,6 +291,7 @@ impl crate::app::KtApp {
     /// The armed pick, once a frame after the windows: the target under the pointer is outlined and named in
     /// the status line; a release over it sets the source (one undo step), a release elsewhere or Esc drops it.
     pub(crate) fn source_pick_frame(&mut self, ctx: &egui::Context) {
+        self.pick_refusal = None;
         let Some(pick) = self.source_pick else { return };
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.source_pick = None;
@@ -282,7 +300,7 @@ impl crate::app::KtApp {
         let pos = ctx.input(|i| i.pointer.latest_pos());
         let target = pos.and_then(|p| pick_target(self, p, pick.sound));
         match &target {
-            Some((_, r, name)) => {
+            Some((Ok(_), r, name)) => {
                 ctx.layer_painter(crate::app::under_windows()).rect_stroke(
                     r.expand(1.0),
                     3.0,
@@ -291,14 +309,27 @@ impl crate::app::KtApp {
                 );
                 self.hover_hint = Some(crate::tf!(k::fxsrc::SOURCE, name));
             }
+            // a refusal is shown as one before the release (rule 16): the obstacle outlined in the error colour
+            Some((Err(why), r, _)) => {
+                ctx.layer_painter(crate::app::under_windows()).rect_stroke(
+                    r.expand(1.0),
+                    3.0,
+                    egui::Stroke::new(2.0, crate::app::HINT_ERROR),
+                    egui::StrokeKind::Outside,
+                );
+                self.pick_refusal = Some(why.clone());
+            }
             None => self.hover_hint = Some(tr(k::fxsrc::PICK_NONE).to_string()),
         }
         if !ctx.input(|i| i.pointer.primary_released()) {
             return;
         }
         self.source_pick = None;
-        let Some((of, _, _)) = target else { return };
-        self.set_source(pick, Some(SourceRef::new(of)));
+        match target {
+            Some((Ok(of), _, _)) => self.set_source(pick, Some(SourceRef::new(of))),
+            Some((Err(why), _, _)) => self.warn(why),
+            None => {}
+        }
     }
 
     /// Set the source of `pick`'s owner: the slot's wiring, or what a generator hears. One undo step; a
@@ -306,6 +337,28 @@ impl crate::app::KtApp {
     pub(crate) fn set_source(&mut self, pick: SourcePick, source: Option<SourceRef>) {
         use kt_model::Command;
         let cmd = match pick.owner {
+            PickOwner::Home(id) => {
+                // the sound track: an audio track's header, or the track of an audio event
+                let p = self.model.project();
+                let view = ReelSources { project: p, row: None };
+                let to = match source.map(|s| s.of) {
+                    Some(SourceOf::Track(t)) => Some(t),
+                    Some(SourceOf::Event(e)) => p
+                        .clips
+                        .iter()
+                        .find(|c| c.id == e)
+                        .and_then(|c| p.track_at(kt_model::lane_key_of(c.kind), c.lane))
+                        .map(|t| t.id),
+                    _ => None,
+                };
+                let to = to.filter(|t| view.lane_of(*t).is_some_and(|(k, _)| k == LaneKind::Audio));
+                let Some(mut props) = p.track(id).map(|t| t.props()) else { return };
+                if to.is_none() || props.sound == to {
+                    return;
+                }
+                props.sound = to;
+                Command::SetTrackProps { id, props }
+            }
             PickOwner::Gen(id) => Command::SetClipGenSource { id, source },
             PickOwner::Clip(id) => {
                 let Some(c) = self.model.clip(id) else { return };

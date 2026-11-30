@@ -5080,6 +5080,13 @@ fn t885_seen_list_is_not_told_again() {
     assert_eq!(entries.count(), 0, "no entry for whoever already chose");
     assert_eq!(h.state().notices_unread, 0, "the bell stays quiet");
     eframe::App::on_exit(h.state_mut());
+    // the close waits for the sender at most `EXIT_BUDGET` of wall clock, and a loaded machine outlasted it
+    // (found-defects 1107: [] in a full run): the sender goes on after the budget, so the test reads the
+    // consequence, the two events delivered, not the close's moment
+    let deadline = kt_time::test_deadline();
+    while rec.events().len() < 2 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     let ev = rec.events();
     let names: Vec<&str> = ev.iter().map(|e| e["event"].as_str().unwrap_or("")).collect();
     assert_eq!(names, ["app_started", "app_closed"]);

@@ -581,12 +581,22 @@ fn t2984_the_prerender_yields_to_the_person() {
         assert!(Instant::now() < deadline, "the moment in work was not abandoned for Play");
         std::thread::sleep(Duration::from_millis(2));
     }
-    let n = rc.counts().0;
-    for _ in 0..20 {
-        assert!(!rc.busy(), "the prerender worked while playing");
-        std::thread::sleep(Duration::from_millis(25));
-    }
-    assert!(rc.counts().0 <= n + 1, "written while playing");
+    // what may not happen while playing is a moment's work STARTING (found-defects 1105): the written-moments
+    // counter moves when a segment is committed, and under load more than one moment composed before Play was
+    // committed after it (the counter's "n + 1" was red in a full run)
+    let playing_since = kt_time::trace::now_ns();
+    let items = kt_time::trace::testing::capture(|| {
+        for _ in 0..20 {
+            assert!(!rc.busy(), "the prerender worked while playing");
+            std::thread::sleep(Duration::from_millis(25));
+        }
+    });
+    let started: Vec<u64> = kt_time::trace::testing::recs(&items)
+        .iter()
+        .filter(|r| r.ev == kt_time::trace::Ev::Job as u16 && r.aux == kt_time::trace::job::PRERENDER && r.t > playing_since)
+        .map(|r| r.a)
+        .collect();
+    assert!(started.is_empty(), "moments composed while playing: {started:?}");
     // an export's vote: paused, nothing runs
     let vote = kt_time::sched::Vote::new(kt_time::sched::why::EXPORT);
     vote.set(true);

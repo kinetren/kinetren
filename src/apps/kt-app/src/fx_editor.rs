@@ -532,6 +532,7 @@ impl KtApp {
                                 project: &pub_doc,
                                 row: Some((kt_model::lane_key_of(v.kind), v.lane)),
                             }),
+                            sound_home: None,
                         },
                         Some(&mut pv),
                     );
@@ -807,6 +808,7 @@ impl KtApp {
                                         project: &pub_doc,
                                         row: Some((kt_model::lane_key_of(clip.kind), clip.lane)),
                                     }),
+                                    sound_home: None,
                                 },
                                 // an audio chain has no pictures: an audio thumbnail cannot be drawn
                                 // (the owner’s decision)

@@ -1319,3 +1319,50 @@ fn t4398_vectors_are_picked_on_the_timeline_and_switched_in_the_box() {
     h.step();
     assert_eq!(h.state().selected.iter().copied().collect::<Vec<_>>(), vec![ClipId(2)], "the double click did not select the source");
 }
+
+/// Test t4399 (second-source-input D11 (a), a video track's device sound): the sound half of a video track's VHS
+/// Tape carries a dot named by the sound track; dragged onto the header of another audio track, the device sounds
+/// there (`Track.sound`, the owner's line 29 field) in one undo step; dropped on a video track's header it changes
+/// nothing.
+/// - **PATH** open video track 1's window → add VHS Tape → its sound half's node has a dot "Sounds on" with "A1"
+///   beside it → drag the dot onto audio track 2's header → the header is outlined, the status line names it →
+///   release → the dot reads "A2", the Device sound row too → drag it onto video track 1's header → nothing changes
+#[test]
+fn t4399_a_track_device_sounds_where_its_dot_is_dropped() {
+    crate::plugins::install();
+    let mut h = harness();
+    crate::layout_tests::edit_project(h.state_mut(), |p| p.ensure_tracks(LaneKind::Audio, 2));
+    h.step();
+    let app = h.state_mut();
+    let v1 = app.model.project().track_at(LaneKind::Video, 0).unwrap().id;
+    let a1 = app.model.project().track_at(LaneKind::Audio, 0).unwrap().id;
+    let a2 = app.model.project().track_at(LaneKind::Audio, 1).unwrap().id;
+    app.open_track_window(v1);
+    h.step();
+    {
+        let app = h.state_mut();
+        let g = app.track_win.as_ref().unwrap().gesture;
+        app.apply_coalesced(Command::SetTrackFx { id: v1, fx: vec![FxInstance::builtin("vhs_tape")], bypass: vec![] }, g);
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    assert_eq!(h.state().model.project().track(v1).unwrap().sound, Some(a1));
+    let dot = (0..8).find_map(|i| crate::widgets::field_probe::rect_of(&format!("fx.homedot.{i}"))).expect("the sound half has no dot");
+    let header = |h: &Harness<'_, KtApp>, kind: LaneKind, lane: u32| {
+        let g = h.state().tl_geom.clone().expect("the timeline");
+        let row = g.rows.iter().position(|r| *r == (kind, lane)).expect("the row");
+        egui::pos2(g.rect.left() - 12.0, g.row_top(row) + g.row_h(row) * 0.5)
+    };
+    let depth = h.state().model.undo_depth();
+    let to = header(&h, LaneKind::Audio, 1);
+    drag(&mut h, dot.center(), to);
+    h.step();
+    assert_eq!(h.state().model.project().track(v1).unwrap().sound, Some(a2), "the device does not sound on the dropped track");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the pick is one undo step");
+    let dot = (0..8).find_map(|i| crate::widgets::field_probe::rect_of(&format!("fx.homedot.{i}"))).unwrap();
+    let to = header(&h, LaneKind::Video, 0);
+    drag(&mut h, dot.center(), to);
+    h.step();
+    assert_eq!(h.state().model.project().track(v1).unwrap().sound, Some(a2), "a video track's header became the sound track");
+}

@@ -178,14 +178,29 @@ mod crash_report_tests {
         let dir = std::env::temp_dir().join("kt-test-crashes");
         // the child's pid is not ours: the newest report of this binary written since the start
         let since = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
-        let raw = std::fs::read_dir(&dir)
+        let mine = |e: &std::fs::DirEntry| e.file_name().to_string_lossy().starts_with(&format!("{exe}-"));
+        let fresh = |e: &std::fs::DirEntry| e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t >= since);
+        let reports: Vec<(std::path::PathBuf, String)> = std::fs::read_dir(&dir)
             .unwrap()
             .flatten()
-            .filter(|e| e.file_name().to_string_lossy().starts_with(&format!("{exe}-")))
-            .filter(|e| e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t >= since))
+            .filter(|e| mine(e) && fresh(e))
             .filter_map(|e| std::fs::read_to_string(e.path()).ok().map(|t| (e.path(), t)))
-            .find(|(_, t)| t.contains("t2979_a_test_process_that_aborts_leaves_a_report"));
-        let (path, text) = raw.expect("a raw report of the aborted child");
+            .collect();
+        let raw = reports.iter().find(|(_, t)| t.contains("t2979_a_test_process_that_aborts_leaves_a_report")).cloned();
+        // an EMPTY report is the file the handler opens at install: the child died without its handler
+        // running (found-defects 1106: once under a full run). Its status says how — a SIGKILL is not ours
+        let empty: Vec<&std::path::PathBuf> = reports.iter().filter(|(_, t)| t.is_empty()).map(|(p, _)| p).collect();
+        for p in &empty {
+            let _ = std::fs::remove_file(p);
+        }
+        let (path, text) = raw.unwrap_or_else(|| {
+            panic!(
+                "no raw report of the aborted child (status {:?}; empty reports: {}); its stderr:\n{}",
+                out.status,
+                empty.len(),
+                String::from_utf8_lossy(&out.stderr)
+            )
+        });
         assert!(text.contains("signal: 6"), "the signal is named: {text:.300}");
         let _ = std::fs::remove_file(path);
     }

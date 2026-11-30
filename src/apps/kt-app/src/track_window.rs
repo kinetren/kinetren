@@ -182,6 +182,15 @@ impl KtApp {
         let mut src_pick: Option<crate::source_ui::SourcePick> = None;
         let mut src_show: Option<(kt_model::sources::SourceRef, bool)> = None;
         let src_doc = self.model.doc_arc();
+        // the sound track's name beside the sound halves' dot (a video track's pair graph)
+        let sound_name = sound_track
+            .as_ref()
+            .and_then(|t| {
+                let p = self.model.project();
+                let lane = p.tracks.iter().filter(|x| x.kind == LaneKind::Audio).position(|x| x.id == t.id)?;
+                Some(t.label(lane as u32))
+            })
+            .unwrap_or_default();
         let title = crate::tf!(k::track::TITLE, track.label(lane));
         let win = crate::window_shell::Shell::new(
             egui::Id::new(("track_window", w.id.0)),
@@ -407,10 +416,18 @@ impl KtApp {
                             chain: kt_model::ClipId(0),
                             picked: &mut picked,
                             sources: Some(&crate::source_ui::ReelSources { project: &src_doc, row: None }),
+                            sound_home: pair.map(|_| sound_name.as_str()),
                         },
                         None,
                     );
                     src_show = src_show.or(ch.show_source);
+                    if ch.pick_home {
+                        src_pick = Some(crate::source_ui::SourcePick {
+                            owner: crate::source_ui::PickOwner::Home(w.id),
+                            slot: 0,
+                            sound: true,
+                        });
+                    }
                     // the pair's virtual index: this track's slots, then its sound track's
                     if let Some(i) = ch.pick_source {
                         let (owner, slot) = match &sound_track {

@@ -1410,6 +1410,29 @@ pub fn chain_graph(
     // it arms the pick on the timeline (the window turns it into its owner's); a source shows its name by the
     // dot, and under the selected node its box: Raw, This place, a cross
     let mut boxed: Option<(usize, kt_model::sources::SourceRef, bool)> = None;
+    // a video track's devices sound on its sound track: their sound halves' dot picks it (D11 (a))
+    if let Some(home) = ctx.sound_home {
+        for (i, r) in rects.iter().enumerate() {
+            let Some(r) = *r else { continue };
+            let half = matches!(&edit.fx[i], FxInstance::Plugin(p)
+                if p.manifest().media == kt_plugin_api::Media::AudioFx
+                    && kt_model::plugin_slot::registry().counterpart(&p.id).is_some());
+            if !half || !r.intersects(canvas) {
+                continue;
+            }
+            let at = egui::pos2(r.left() + 8.0, r.bottom() + 7.0);
+            if crate::source_ui::dot(ui, at, egui::Id::new((&id, "home_dot", i)), tr(k::fxsrc::SOUND_HOME), true, &format!("fx.homedot.{i}"), hover) {
+                ch.pick_home = true;
+            }
+            ui.painter().with_clip_rect(canvas).text(
+                at + egui::vec2(9.0, 0.0),
+                egui::Align2::LEFT_CENTER,
+                home,
+                egui::FontId::proportional(10.0),
+                ui.visuals().weak_text_color(),
+            );
+        }
+    }
     for (i, r) in rects.iter().enumerate() {
         let Some(r) = *r else { continue };
         let Some((key, takes_sound)) = crate::source_ui::declared(&edit.fx[i]) else { continue };

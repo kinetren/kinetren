@@ -890,3 +890,64 @@ fn t3724_apply_to_all_brings_the_sound_to_every_reel() {
     let v = r.clips.iter().find(|c| c.id == ClipId(901)).unwrap();
     assert_eq!((a.lane, a.start, a.link_group), (0, v.start, v.link_group));
 }
+
+/// Test t4399 (a composition's bin card as a pick target, the orchestrator's rule of 2026-12-01): a waveform's
+/// Hears dot dropped on the card of a composition placed ONCE on this timeline hears that instance; placed twice,
+/// the drop is refused with the count and nothing changes — the program never guesses which one.
+/// - **PATH** a composition "Speech" placed once on audio track 1 → the waveform's window → drag the Hears dot onto
+///   Speech's card in the bin → the card is outlined, the status line names the instance → release → the box names
+///   it → place Speech a second time → drag again onto the card → the card is outlined red, the status line says
+///   "Speech stands here 2 times: drop on the one you mean" → release → the box is unchanged
+#[test]
+fn t4399_a_composition_card_gives_its_one_instance() {
+    use kt_model::sources::{SourceOf, SourceRef};
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness();
+    let before = h.state().model.project().clips.len();
+    create_from_edit(&mut h, "waveform");
+    let id = new_clips(&h, before)[0].id;
+    let inst = |id: u64, start: i64| {
+        let mut c = h.state().model.project().clips.iter().find(|c| c.kind == ClipKind::Video).unwrap().clone();
+        c.id = ClipId(id);
+        c.kind = ClipKind::Audio;
+        c.lane = 0;
+        c.media = MediaId(900);
+        c.r#gen = None;
+        c.gen_auto.clear();
+        c.gen_source = None;
+        c.link_group = None;
+        c.start = Tick(start);
+        c.source_in = Tick(0);
+        c
+    };
+    let (one, two) = (inst(950, 0), inst(951, 20 * 90_000));
+    crate::layout_tests::edit_project(h.state_mut(), |p| {
+        let mut reel = Sequence::new(MediaId(900), "Speech");
+        reel.clips = vec![ClipEvent { id: ClipId(960), media: MediaId(901), ..one.clone() }].into();
+        p.media.push(MediaRef::new(MediaId(901), "synth:sine"));
+        p.sequences.push(reel);
+        p.ensure_tracks(LaneKind::Audio, 1);
+        p.clips.push(one.clone());
+        p.normalize();
+    });
+    for _ in 0..4 {
+        h.step();
+    }
+    let heard = |h: &Harness<'_, KtApp>| h.state().model.clip(id).and_then(|c| c.gen_source);
+    let card = || h.state().bin_card_rect(MediaId(900)).expect("Speech's bin card").center();
+    let to = card();
+    let dot = crate::widgets::field_probe::rect_of("genw.hears.dot").expect("the Hears dot").center();
+    drag_to(&mut h, dot, to);
+    assert_eq!(heard(&h), Some(SourceRef::new(SourceOf::Instance(ClipId(950)))), "the card did not give its one instance");
+    // placed twice: a refusal that says why, and no change
+    crate::layout_tests::edit_project(h.state_mut(), |p| p.clips.push(two.clone()));
+    for _ in 0..4 {
+        h.step();
+    }
+    let to = h.state().bin_card_rect(MediaId(900)).unwrap().center();
+    let dot = crate::widgets::field_probe::rect_of("genw.hears.dot").unwrap().center();
+    drag_to(&mut h, dot, to);
+    assert_eq!(heard(&h), Some(SourceRef::new(SourceOf::Instance(ClipId(950)))), "a card of two instances changed the source");
+    let said = h.state().status.as_ref().map(|(t, _)| t.clone()).unwrap_or_default();
+    assert_eq!(said, crate::tf!(k::fxsrc::MANY_INSTANCES, "Speech", 2usize), "the refusal does not say why");
+}

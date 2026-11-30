@@ -509,6 +509,7 @@ impl KtApp {
                         chain: kt_model::ClipId(ed.id.0),
                         picked: &mut panel_pick,
                         sources: None,
+                        sound_home: None,
                     },
                     // Morpher: WYSIWYG is impossible by construction — the layer
                     // paints MANY targets (Below/Marks/Areas), and “the first

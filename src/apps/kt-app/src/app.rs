@@ -638,6 +638,8 @@ pub struct KtApp {
     /// A source dot dragged out of a graph or a generator's form: released over an event or a track
     /// header, it sets that source (second-source-input D4).
     pub source_pick: Option<crate::source_ui::SourcePick>,
+    /// Why the pick cannot take what is under the pointer, this frame: an error in the status line (rule 16).
+    pub pick_refusal: Option<String>,
     /// Refusal of an action outside the timeline (R.62): shown as an ERROR in the
     /// status line, like the gesture’s stop (`blocked`), with the same TTL as the status.
     pub error_status: Option<(String, std::time::Instant)>,
@@ -1237,6 +1239,7 @@ impl KtApp {
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
             source_pick: None,
+            pick_refusal: None,
             error_status: None,
             blocked: None,
             blocked_material: None,
@@ -1631,6 +1634,7 @@ impl KtApp {
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
             source_pick: None,
+            pick_refusal: None,
             error_status: None,
             blocked: None,
             blocked_material: None,
@@ -2906,6 +2910,7 @@ impl KtApp {
                 self.blocked_material
                     .map(|t| crate::tf!(k::tl::hint::TRIM_MATERIAL_END, format!("{:.1}", t as f64 / 90_000.0)))
             })
+            .or_else(|| self.pick_refusal.clone())
             .or_else(|| {
             self.error_status
                 .as_ref()
