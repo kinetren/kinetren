@@ -1,60 +1,31 @@
-//! The source hash of every family crate: the version of its plugins in the keys of the frames kept on
-//! disk (project-cache-folder D1b). Nobody has to move it by hand, so nobody can forget.
+//! The reference version of every built-in kind (determinism-relaxed D4): what names a plugin in the salts of the
+//! frames and mixes kept on disk. It is the hash of the stored references that hold the kind, not of its source: an edit
+//! within the kind's class keeps what was kept, a re-stored reference (a change that left the class) moves it. Nobody has
+//! to move it by hand, so nobody can forget.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-/// FNV-1a over a file's lines, comments and blank lines left out: an edit that can change no pixel
-/// makes nothing stale.
-fn hash_file(h: &mut u64, path: &Path) {
-    println!("cargo:rerun-if-changed={}", path.display());
-    let text = std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
-    for line in String::from_utf8_lossy(&text).lines() {
-        let l = line.trim();
-        if l.is_empty() || l.starts_with("//") {
-            continue;
-        }
-        for b in l.bytes().chain(*b"\n") {
-            *h = (*h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
-        }
-    }
-}
-
-const FNV: u64 = 0xcbf2_9ce4_8422_2325;
-
-/// The files under `dir`, by name.
-fn files(dir: &Path, out: &mut Vec<PathBuf>) {
-    println!("cargo:rerun-if-changed={}", dir.display());
-    let mut all: Vec<PathBuf> =
-        std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())).map(|e| e.unwrap().path()).collect();
-    all.sort();
-    for p in all {
-        if p.is_dir() {
-            files(&p, out);
-        } else if p.extension().is_some_and(|x| x == "rs" || x == "wgsl") {
-            out.push(p);
-        }
-    }
-}
+include!("../kt-time/src/refver.rs");
 
 fn main() {
-    let root = Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../plugins");
-    println!("cargo:rerun-if-changed={}", root.display());
-    let mut crates: Vec<PathBuf> = std::fs::read_dir(&root)
-        .expect("src/plugins")
-        .map(|e| e.unwrap().path())
-        .filter(|p| p.join("src").is_dir())
-        .collect();
-    crates.sort();
-    let mut text = String::from("const SOURCES: &[(&str, u64)] = &[\n");
-    for c in crates {
-        let mut h = FNV;
-        let mut all = Vec::new();
-        files(&c.join("src"), &mut all);
-        for f in all {
-            hash_file(&mut h, &f);
+    let libs = Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("..");
+    let mut text = String::from("/// (folder, file, its version) of every stored reference a kind can be held by.\nconst REFS: &[(&str, &str, u64)] = &[\n");
+    let mut gpu = Vec::new();
+    for dir in ["kt-engine", "kt-media", "kt-gpu"] {
+        let refs = libs.join(dir).join("references");
+        println!("cargo:rerun-if-changed={}", refs.display());
+        for (name, path) in references_in(&refs) {
+            println!("cargo:rerun-if-changed={}", path.display());
+            let v = file_version(&name, &std::fs::read(&path).unwrap());
+            if dir == "kt-gpu" {
+                gpu.push((name, v));
+            } else {
+                text.push_str(&format!("    ({dir:?}, {name:?}, 0x{v:016x}),\n"));
+            }
         }
-        text.push_str(&format!("    ({:?}, 0x{h:016x}),\n", c.file_name().unwrap().to_string_lossy()));
     }
     text.push_str("];\n");
-    std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("sources.rs"), text).unwrap();
+    let g = set_version(gpu.iter().map(|(n, v)| (n.as_str(), *v)));
+    text.push_str(&format!("/// The stored frames of the device's passes (kt-gpu): every video kind and transition is held by them.\nconst GPU_REFS: u64 = 0x{g:016x};\n"));
+    std::fs::write(Path::new(&std::env::var("OUT_DIR").unwrap()).join("refs.rs"), text).unwrap();
 }

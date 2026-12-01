@@ -611,3 +611,52 @@ fn t3608_a_moment_kept_at_one_quality_is_not_kept_at_another() {
     player.set_preview_quality(Quality { width: 320, height: 180 });
     assert!(matches!(player.present_preview(moments[5], SHOW), Some((_, true))), "still held by the executor");
 }
+
+/// t4183 (determinism-relaxed D4): the durable stores' salts carry a kind's REFERENCE version, not its source: the
+/// registry notes for each kind the hash of the stored references that hold it (an audio kind's t973c, t1981, t2171; a
+/// generator's t1048; a transition's t1019 and the device's stored frames; a video effect the device's frames) and
+/// nothing else, so a kernel edit that keeps the references keeps every kept frame and mix; a re-stored reference of a
+/// kind moves its version and no other kind's.
+#[test]
+fn t4183_a_durable_salt_follows_the_references_not_the_source() {
+    use kt_plugin_api::Media;
+    use kt_time::refver::{AUDIO_KIND_TESTS, GENERATOR_KIND_TESTS, TRANSITION_KIND_TESTS, file_version, is_kinds, references_in, set_version};
+    let reg = kt_plugins_builtin::install();
+    let libs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut refs: Vec<(String, u64)> = Vec::new();
+    for d in ["kt-engine", "kt-media"] {
+        for (n, p) in references_in(&libs.join(d).join("references")) {
+            let v = file_version(&n, &std::fs::read(p).unwrap());
+            refs.push((n, v));
+        }
+    }
+    let gpu: Vec<(String, u64)> = references_in(&libs.join("kt-gpu/references"))
+        .into_iter()
+        .map(|(n, p)| {
+            let v = file_version(&n, &std::fs::read(p).unwrap());
+            (n, v)
+        })
+        .collect();
+    let gpu = set_version(gpu.iter().map(|(n, v)| (n.as_str(), *v)));
+    let own = |refs: &[(String, u64)], tests: &[&str], id: &str| {
+        set_version(refs.iter().filter(|(n, _)| is_kinds(n, tests, id)).map(|(n, v)| (n.as_str(), *v)))
+    };
+    for (media, id, tests, device) in [
+        (Media::AudioFx, "phaser", AUDIO_KIND_TESTS, false),
+        (Media::Generator, "smpte", GENERATOR_KIND_TESTS, false),
+        (Media::Transition, "wipe", TRANSITION_KIND_TESTS, true),
+        (Media::VideoFx, "blur", &[][..], true),
+    ] {
+        assert!(tests.is_empty() || refs.iter().any(|(n, _)| is_kinds(n, tests, id)), "scene guard: {id} has references");
+        let o = own(&refs, tests, id);
+        let want = if device { o.rotate_left(1) ^ gpu } else { o };
+        assert_eq!(reg.source(media.family(), id), want, "{id}: the registry's version is not its references'");
+        assert_eq!(kt_plugins_builtin::reference_version(media, id), want);
+    }
+    // a re-store of one phaser reference moves phaser's version, and not gain's
+    let mut moved = refs.clone();
+    let at = moved.iter().position(|(n, _)| n == "t973c_phaser.bin").expect("t973c_phaser is stored");
+    moved[at].1 = file_version("t973c_phaser.bin", b"re-stored");
+    assert_ne!(own(&moved, AUDIO_KIND_TESTS, "phaser"), own(&refs, AUDIO_KIND_TESTS, "phaser"), "a re-store did not move the kind");
+    assert_eq!(own(&moved, AUDIO_KIND_TESTS, "gain"), own(&refs, AUDIO_KIND_TESTS, "gain"), "a re-store moved another kind");
+}

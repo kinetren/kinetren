@@ -24,7 +24,7 @@
 ## 3. Rules and salts
 
 - [x] 3.1 CLAUDE.md invariant 11 and the caches rule; the crate CLAUDE.md files (kt-plugin-api, kt-fx, kt-engine, kt-gpu, kt-text, kt-ffmpeg)
-- [ ] 3.2 the durable stores' salts carry the kinds' reference versions (D4); t4183
+- [x] 3.2 (built: `kt_time::refver`; kinds' and paths' versions from their stored references, D4 "As built"; t3808, t4145 rewritten, t2981 adjusted, durable-history-and-mix's t4145 scenario text) the durable stores' salts carry the kinds' reference versions (D4); t4183
 - [ ] 3.3 the shaper pins loosened to patch releases (D3)
 
 ## 4. Close

@@ -175,6 +175,18 @@ by a path version: `COMPOSITE_PATH_VERSION`, `AUDIO_PATH_VERSION`, the kernels' 
 - **Level 2 still holds inside one build:** a store is written and read by the same program on the same machine, except across
   an update, where level 3 is the promise.
 
+**As built (3.2):** no number is kept by hand. `kt_time::refver` hashes stored reference files; the build scripts of
+kt-plugins-builtin and kt-engine `include!` it.
+- A kind's version (`kt_plugins_builtin::reference_version`) is the hash of its own references: an audio kind's t973c,
+  t1981 and t2171, a generator's t1048, a transition's t1019. For what draws on the device it also takes the hash of
+  kt-gpu's stored frames, which are per test, not per kind, so every video effect shares that part and the salt still
+  names each kind by its id.
+- `COMPOSITE_PATH_VERSION` and `AUDIO_PATH_VERSION` are the hashes of the references `composite-path.txt` and
+  `audio-path.txt` now name (t3808, t4145). The WGSL text and the source files left the salts.
+- A re-store changes a file's bytes, so it moves exactly the salts that file holds (t4183).
+- The price: a path that changes past its class but that no reference exercises keeps its stale store. That is the
+  level-3 promise this design accepts; the answer is a reference for that path, not a source hash.
+
 `cached-final-render` reuses encoded GOPs. A GOP from the previous build stands beside fresh GOPs: the same rule, within the
 class.
 

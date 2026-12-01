@@ -12,6 +12,8 @@ pub mod block;
 pub mod cost;
 pub mod mem;
 pub mod prio;
+/// A path's or a kind's version in the durable stores' salts: the hash of its stored references (determinism-relaxed D4).
+pub mod refver;
 pub mod rest;
 pub mod sched;
 pub mod shutdown;

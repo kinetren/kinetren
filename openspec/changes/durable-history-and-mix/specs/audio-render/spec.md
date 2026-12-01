@@ -25,7 +25,7 @@ live again after a restart; durable-history-and-mix D5.
 
 #### Scenario: A copy of the picture does not lose the kept sound
 - **WHEN** a source reads its picture from a copy, and the salt's list is compared with its code
-- **THEN** its sound identity is its original's (the kept mix stays when the copy comes or goes), a plain source's is its identity, a sounding generator's key carries its plugin's version, and `AUDIO_PATH_VERSION` is the hash of the files and crate entries `audio-path.txt` names
+- **THEN** its sound identity is its original's (the kept mix stays when the copy comes or goes), a plain source's is its identity, a sounding generator's key carries its plugin's version, and `AUDIO_PATH_VERSION` is the hash of the stored references `audio-path.txt` names (determinism-relaxed D4)
 - **TEST** t4145, t3347b (`src/libs/kt-engine/tests/mix_durable.rs`)
 
 #### Scenario: Laps and linear play stay apart on disk

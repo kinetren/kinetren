@@ -1,21 +1,10 @@
-# What makes the kept mix's samples outside the audio plugins' kernels, from src/libs. `build.rs` hashes the
-# lines that are not comments into AUDIO_PATH_VERSION (durable-history-and-mix D5); t4145 holds the list whole.
-# A file that can change a sample of the final mix belongs here.
-kt-engine/src/audio.rs
-kt-engine/src/fxstore.rs
-kt-engine/src/mix.rs
-kt-engine/src/transitions.rs
-kt-fx/src/audio
-kt-ffmpeg/src/source_impl.rs
-kt-ffmpeg/src/api.rs
-kt-media/src/synthetic.rs
-kt-media/src/generator.rs
-kt-plugin-api/src/math.rs
-kt-plugin-api/src/dsp.rs
-kt-plugin-api/src/curves.rs
-kt-model/src/warp.rs
-kt-plugin-api/src/generator.rs
-# The external crates whose code makes samples: their Cargo.lock entries (name, version, checksum) are hashed.
-crate:rubato
-crate:realfft
-crate:rustfft
+# What holds the kept mix's samples outside the audio plugins' kernels: the stored references, from src/libs
+# (determinism-relaxed D4). `build.rs` hashes the named files into AUDIO_PATH_VERSION (durable-history-and-mix D5); t4145
+# holds the list. A name ending in `*` is every reference of that prefix. A change that moves a sample of the final mix
+# past its class re-stores one of these, and the kept mix goes cold; one that stays in the class keeps it.
+kt-engine/references/t11_audio.bin
+kt-engine/references/t2173_*
+kt-engine/references/t2680_*
+kt-engine/references/t2315_*
+kt-engine/references/t2317_*
+kt-fx/references/t2174_meter.bin
