@@ -1063,6 +1063,8 @@ struct Inner {
     ring: Vec<Option<RingSlot>>,
     /// The picture checks' reductions of frames drawn into surfaces, one per surface in flight (picture-check D6).
     checks: Vec<Option<RingSlot>>,
+    /// The staging buffer a wand's sub-composite is read back into, by analysis size (magic-wand-mask D3).
+    wand_buf: Option<(u32, u32, wgpu::Buffer)>,
     /// The ring's staging bytes, to the memory ledger as readback memory (made at the first slot).
     ring_account: Option<kt_time::mem::Account>,
     /// Submitted, not yet collected, in submission order.
@@ -1712,6 +1714,7 @@ impl GpuFxEngine {
                 staging: None,
                 ring: (0..RING_MAX).map(|_| None).collect(),
                 checks: (0..SURFACE_RING).map(|_| None).collect(),
+                wand_buf: None,
                 ring_account: None,
                 in_flight: Default::default(),
                 next_ticket: 0,
@@ -3474,13 +3477,19 @@ impl Inner {
             (w, h) = (tw, th);
         }
         let bpr = (aw * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-        crate::created();
-        let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("kt-gpu wand picture"),
-            size: bpr as u64 * ah as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
+        // one buffer per analysis size, kept: a range played once misses every frame, and nothing is created per frame
+        // after the first (t2023)
+        if !matches!(&self.wand_buf, Some((w, h, _)) if (*w, *h) == (aw, ah)) {
+            crate::created();
+            let b = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("kt-gpu wand picture"),
+                size: bpr as u64 * ah as u64,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            self.wand_buf = Some((aw, ah, b));
+        }
+        let buf = self.wand_buf.as_ref().map(|(_, _, b)| b.clone()).expect("made above");
         enc.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo { texture: &cur.texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
             wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(ah) } },
@@ -3512,7 +3521,7 @@ impl Inner {
             }
         }
         buf.unmap();
-        Ok(kt_fx::wand::WandPicture { w: aw, h: ah, rgba: std::sync::Arc::new(rgba), id })
+        Ok(kt_fx::wand::WandPicture::new(aw, ah, std::sync::Arc::new(rgba), id))
     }
 
     /// Encodes a set of jobs into an accumulator texture. ONE code at the root and in
@@ -3901,13 +3910,18 @@ impl Inner {
                 true => {
                     let id = plan_key(&n.plan);
                     let (aw, ah) = kt_fx::wand::analysis_size(sw, sh);
-                    let known = src
+                    // the contours found are carried, not asked again: another thread may evict them before the use
+                    let known: Option<Vec<_>> = src
                         .masks
                         .iter()
                         .flat_map(|o| o.masks.iter())
                         .filter(|m| m.shape.is_wand())
-                        .all(|m| kt_fx::wand::contours_known(id, aw, ah, &m.shape).is_some());
-                    Some(if known { kt_fx::wand::WandPicture::known(id, aw, ah) } else { self.wand_read(&jobs, (sw, sh), id)? })
+                        .map(|m| kt_fx::wand::contours_known(id, aw, ah, &m.shape).map(|c| (kt_fx::wand::shape_key(&m.shape), c)))
+                        .collect();
+                    Some(match known {
+                        Some(k) => kt_fx::wand::WandPicture::known(id, aw, ah, k),
+                        None => self.wand_read(&jobs, (sw, sh), id)?,
+                    })
                 }
             };
             // The REEL tier above the chain input (R.58, item 459): the sub-composite is

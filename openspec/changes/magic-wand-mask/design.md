@@ -66,8 +66,12 @@ picture of whatever owns its list:
   the list, and only on a miss reads the sub-composite back: its jobs composed in a submission of their own, reduced by
   area means to the analysis size (`reduce_steps`, the picture-check reduction), copied and waited for (`wand_read`),
   before the frame's own arena, timer and piece begin. The orchestrator's condition (2026-12-01): the wait is paid only
-  when the picture changes — a held frame reads nothing, a looped range nothing after its first lap (the memo holds 1024
-  contour sets: 30 s at 30 fps of one wand), nothing at rest. t3544 counts the readbacks (`kt_gpu::wand_reads`).
+  when the picture changes — a held frame reads nothing, a looped range nothing after its first lap (the memo is bounded
+  by 64 MB of contours on the memory ledger, oldest out first), nothing at rest. The FIRST lap waits one device round
+  trip per new frame: that is its price (owner check C20 measures it on a card). The read buffer is kept per analysis
+  size and reused. The contours the check found travel inside the picture (`WandPicture::known`), so an eviction
+  between the check and the rasterizer cannot draw an empty mask (spec-features' review, kt-fx t3537).
+  t3544 counts the readbacks (`kt_gpu::wand_reads`).
   A track's masks are static (`TrackCurvesUnsupported`): its seeds do not move, its picture does.
 - **The stream's own inputs** (`ops_for`, slots in front of a stage) carry no picture: a wand there covers nothing.
 - **Device decoding** (`device-decode-sources` D2): surfaces never meet the caches, so an event's bytes are host bytes.
@@ -75,8 +79,9 @@ picture of whatever owns its list:
 
 ## D4. Memos and cost
 
-- `wand::contours` behind a memo of 16 keyed by (`id`, the resolved shape's bits, the frame size): `Arc<Contours>`. A paused
-  frame, a static seed and the overlay share one entry (polylines: no ledger account).
+- `wand::contours` behind a memo keyed by (`id`, the resolved shape's bits, the frame size): `Arc<Contours>`, bounded by
+  64 MB of polylines on the memory ledger (`Tenant::Readback`), the oldest evicted first. A paused frame, a static seed
+  and the overlay share one entry.
 - `rasterize_cached`'s key gains `id` when the list holds a wand.
 - Cost at 960 wide: box mean of a 1080p frame ≈ 1 ms, fill and field ≈ 2–4 ms on one core, the rasterizer as before by
   the contour's length. Measured by t3542's companion bench line; above 8 ms a frame the analysis width falls to 640

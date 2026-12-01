@@ -2826,7 +2826,7 @@ fn layer_src<'a>(
         (_, i) => i,
     };
     if let Some(Some((f, id))) = &source_frame {
-        let pic = kt_fx::wand::WandPicture { w: f.width, h: f.height, rgba: Arc::new(FrameBytes(f.clone())), id: *id };
+        let pic = kt_fx::wand::WandPicture::new(f.width, f.height, Arc::new(FrameBytes(f.clone())), *id);
         for o in masks.iter_mut().filter(|o| o.masks.iter().any(|m| m.shape.is_wand())) {
             o.pixels = Some(pic.clone());
         }
@@ -2838,7 +2838,7 @@ fn layer_src<'a>(
         if let Some(b) = &blend {
             id = kt_plugin_api::stream::mix(id, kt_plugin_api::stream::mix(if b.leaf.key != 0 { b.leaf.key } else { b.content }, b.k as u64));
         }
-        let pic = kt_fx::wand::WandPicture { w: f.width, h: f.height, rgba: Arc::new(FrameBytes(f.clone())), id };
+        let pic = kt_fx::wand::WandPicture::new(f.width, f.height, Arc::new(FrameBytes(f.clone())), id);
         for o in masks.iter_mut().filter(|o| o.masks.iter().any(|m| m.shape.is_wand())) {
             o.pixels = Some(pic.clone());
         }

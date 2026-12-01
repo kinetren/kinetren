@@ -31,7 +31,7 @@ fn picture(id: u64) -> WandPicture {
             rgba[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
         }
     }
-    WandPicture { w: W, h: H, rgba: Arc::new(rgba), id }
+    WandPicture::new(W, H, Arc::new(rgba), id)
 }
 
 fn shape(seeds: &[(u32, f64, f64, bool)], range: bool, fill: bool) -> MaskShape {
@@ -119,6 +119,17 @@ fn t3537_the_same_bits_and_the_memo() {
     let other = contours_cached(&picture(8), &s2);
     assert_eq!(*other, *m1, "the same bytes under another identity");
     assert!(kt_fx::wand::computed() - before >= 2, "a picture of another identity was taken from the memo");
+    assert!(kt_fx::wand::memo_bytes() > 0 && kt_fx::wand::memo_bytes() <= kt_fx::wand::MEMO_BYTES, "the memo is not bounded by its bytes");
+
+    // a picture known by identity carries the contours its check found: the memo emptied between the check and the use
+    // (another thread's eviction) draws them still, never an empty mask (spec-features' review)
+    let found = kt_fx::wand::contours_known(7, W, H, &s2).expect("the contours are in the memo");
+    let known = WandPicture::known(7, W, H, vec![(kt_fx::wand::shape_key(&s2), found)]);
+    kt_fx::wand::forget_all();
+    assert!(kt_fx::wand::contours_known(7, W, H, &s2).is_none(), "scene: the memo was not emptied");
+    let m = Mask::new(1, "w", s2.clone());
+    let cov = rasterize_with(&[m], &MaskSpace::plain(W as f64, H as f64, W, H, H as f64), W, H, Some(&known)).cov;
+    assert!(cov.iter().any(|v| *v == 255), "an evicted memo drew an empty wand");
 }
 
 /// Test t3541: a wand under an ellipse that intersects it with feather 20 and expansion 4 — where the wand covers, the
@@ -127,7 +138,7 @@ fn t3537_the_same_bits_and_the_memo() {
 fn t3541_a_wand_in_a_list_of_shapes() {
     // a uniform picture: the wand takes it all
     let rgba: Vec<u8> = (0..W * H).flat_map(|_| [GREY[0], GREY[1], GREY[2], 255]).collect();
-    let pic = WandPicture { w: W, h: H, rgba: Arc::new(rgba), id: 11 };
+    let pic = WandPicture::new(W, H, Arc::new(rgba), 11);
     let sp = MaskSpace::plain(W as f64, H as f64, W, H, H as f64);
     let wand = Mask::new(1, "w", shape(&[(0, 160.0, 90.0, false)], false, false));
     let mut ell = Mask::new(2, "e", MaskShape::Ellipse { cx: 0.5, cy: 0.5, w: 0.5, h: 0.6, rot: 15.0 });

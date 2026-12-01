@@ -38,20 +38,33 @@ impl WandBytes for Vec<u8> {
 }
 
 /// A picture a wand reads: tightly packed RGBA, `w × h`, and the identity of its content (the memo's key; two pictures
-/// with one `id` are the same bytes). With no bytes (`rgba` empty) the contours come from the memo only.
+/// with one `id` are the same bytes). A picture known by identity alone carries no bytes but the contours its check
+/// found (`known`, by shape): a memo shared by preview, export and thumbnails may evict them between the check and
+/// the use, and an empty mask must never be drawn for that (spec-features' review).
 #[derive(Clone)]
 pub struct WandPicture {
     pub w: u32,
     pub h: u32,
     pub rgba: Arc<dyn WandBytes>,
     pub id: u64,
+    pub known: Arc<Vec<(String, Arc<Contours>)>>,
 }
 
 impl WandPicture {
-    /// A picture known by its identity alone: its contours are in the memo (a sub-composite not read back again).
-    pub fn known(id: u64, w: u32, h: u32) -> WandPicture {
-        WandPicture { w, h, rgba: Arc::new(Vec::new()), id }
+    /// A picture of its bytes.
+    pub fn new(w: u32, h: u32, rgba: Arc<dyn WandBytes>, id: u64) -> WandPicture {
+        WandPicture { w, h, rgba, id, known: Arc::new(Vec::new()) }
     }
+    /// A picture known by its identity alone, with the contours of each shape the check found (`shape_key` → contours):
+    /// a sub-composite not read back again.
+    pub fn known(id: u64, w: u32, h: u32, known: Vec<(String, Arc<Contours>)>) -> WandPicture {
+        WandPicture { w, h, rgba: Arc::new(Vec::new()), id, known: Arc::new(known) }
+    }
+}
+
+/// The key a shape is known by in a picture's `known` list.
+pub fn shape_key(shape: &MaskShape) -> String {
+    format!("{shape:?}")
 }
 
 /// The size a picture of `w × h` is analysed at: the same aspect, at most `ANALYSIS_W` wide.
@@ -380,13 +393,64 @@ fn march(f: &[f64], gw: usize, gh: usize) -> Vec<Vec<(f64, f64)>> {
 }
 
 /// The last contours computed (D4): keyed by the picture's identity, the shape at the frame and the picture's size; a
-/// paused frame, a static seed and the overlay share an entry.
-/// Large enough for a looped range's every frame of a wand on a sub-composite (30 s at 30 fps for one wand): its second
-/// lap reads nothing back (the orchestrator's condition on the readback, 2026-12-01).
-const MEMO_CAP: usize = 1024;
+/// paused frame, a static seed and the overlay share an entry. Bounded by BYTES (a detailed picture under "every
+/// matching pixel" keeps many regions: an entry can be megabytes), oldest first, on the memory ledger — a looped range
+/// of a wand on a sub-composite keeps its frames, so its second lap reads nothing back (the orchestrator's condition,
+/// 2026-12-01).
+pub const MEMO_BYTES: u64 = 64 << 20;
 type MemoEntry = (String, Arc<Contours>);
-static MEMO: Mutex<Vec<MemoEntry>> = Mutex::new(Vec::new());
+
+struct Memo {
+    entries: std::collections::VecDeque<(String, Arc<Contours>, u64)>,
+    bytes: u64,
+    account: Option<kt_time::mem::Account>,
+}
+
+static MEMO: Mutex<Memo> = Mutex::new(Memo { entries: std::collections::VecDeque::new(), bytes: 0, account: None });
 static COMPUTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// What a set of contours holds in memory.
+fn contour_bytes(c: &Contours) -> u64 {
+    c.iter().map(|l| 32 + l.len() as u64 * 16).sum::<u64>() + 32
+}
+
+impl Memo {
+    fn get(&mut self, key: &str) -> Option<Arc<Contours>> {
+        let i = self.entries.iter().position(|(k, ..)| k == key)?;
+        let e = self.entries.remove(i)?;
+        let c = e.1.clone();
+        self.entries.push_back(e);
+        Some(c)
+    }
+    fn put(&mut self, key: String, c: Arc<Contours>) {
+        let b = contour_bytes(&c);
+        self.entries.push_back((key, c, b));
+        self.bytes += b;
+        while self.bytes > MEMO_BYTES && self.entries.len() > 1 {
+            if let Some((_, _, b)) = self.entries.pop_front() {
+                self.bytes -= b;
+            }
+        }
+        self.account.get_or_insert_with(|| kt_time::mem::open(kt_time::mem::Tenant::Readback, 0)).set(self.bytes);
+    }
+}
+
+/// Drop every remembered contour (a test's eviction between a check and its use).
+#[doc(hidden)]
+pub fn forget_all() {
+    if let Ok(mut m) = MEMO.lock() {
+        m.entries.clear();
+        m.bytes = 0;
+        if let Some(a) = &m.account {
+            a.set(0);
+        }
+    }
+}
+
+/// The bytes the memo holds now.
+pub fn memo_bytes() -> u64 {
+    MEMO.lock().map(|m| m.bytes).unwrap_or(0)
+}
 
 /// The contours last drawn for a shape, whatever picture (D5): the overlay over the paused frame draws what the composite
 /// drew, without a picture of its own; bounded, a convenience only (nothing renders from it).
@@ -412,14 +476,15 @@ pub fn contours_shown(shape: &MaskShape) -> Option<Arc<Contours>> {
 
 /// `contours` through the memo.
 pub fn contours_cached(pic: &WandPicture, shape: &MaskShape) -> Arc<Contours> {
-    let key = format!("{:016x}|{}x{}|{shape:?}", pic.id, pic.w, pic.h);
-    if let Ok(mut memo) = MEMO.lock()
-        && let Some(i) = memo.iter().position(|(k, _)| *k == key)
-    {
-        let hit = memo.remove(i);
-        let c = hit.1.clone();
-        memo.push(hit);
-        drop(memo);
+    // the contours a known picture's check found: never the memo again, which another thread may have emptied
+    let sk = shape_key(shape);
+    if let Some((_, c)) = pic.known.iter().find(|(k, _)| *k == sk) {
+        shown(shape, c);
+        return c.clone();
+    }
+    let key = format!("{:016x}|{}x{}|{sk}", pic.id, pic.w, pic.h);
+    let hit = MEMO.lock().ok().and_then(|mut m| m.get(&key));
+    if let Some(c) = hit {
         shown(shape, &c);
         return c;
     }
@@ -430,10 +495,7 @@ pub fn contours_cached(pic: &WandPicture, shape: &MaskShape) -> Arc<Contours> {
     COMPUTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let c = Arc::new(contours(pic, shape));
     if let Ok(mut memo) = MEMO.lock() {
-        if memo.len() >= MEMO_CAP {
-            memo.remove(0);
-        }
-        memo.push((key, c.clone()));
+        memo.put(key, c.clone());
     }
     shown(shape, &c);
     c
@@ -446,8 +508,8 @@ pub fn computed() -> u64 {
 
 /// The memo's contours of a picture and a shape, if computed (the overlay draws them without computing).
 pub fn contours_known(pic_id: u64, w: u32, h: u32, shape: &MaskShape) -> Option<Arc<Contours>> {
-    let key = format!("{pic_id:016x}|{w}x{h}|{shape:?}");
-    MEMO.lock().ok()?.iter().find(|(k, _)| *k == key).map(|(_, c)| c.clone())
+    let key = format!("{pic_id:016x}|{w}x{h}|{}", shape_key(shape));
+    MEMO.lock().ok()?.get(&key)
 }
 
 impl PartialEq for WandPicture {
