@@ -748,7 +748,9 @@ impl Sched {
         let was = self.paused.swap(mask, Ordering::AcqRel);
         // a class that the new mask frees is a resume for it (CLOSING keeps `Visible` paused while `Background` resumes)
         let freed = Class::ALL.iter().any(|c| paused_under(*c, was) && !paused_under(*c, mask));
-        if (was == 0) != (mask == 0) {
+        // every change of the mask is said, not only the edge to and from nothing: a close while playing goes
+        // PLAYING → PLAYING|CLOSING → CLOSING, and the trace must show Background resuming (spec-engine's reading, M1)
+        if was != mask {
             let waiting: usize = Class::ALL
                 .iter()
                 .filter(|c| c.pausable())

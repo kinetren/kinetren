@@ -452,9 +452,18 @@ fn t3265_a_panic_in_a_pump_ends_no_queue() {
 fn t3641_the_closing_vote_holds_visible_and_frees_background() {
     let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
     let playing = Vote::new(why::PLAYING);
-    playing.set(true);
     let closing = Vote::new(why::CLOSING);
-    closing.set(true);
+    // every change of the mask is a record (spec-engine's M1): playing, playing+closing, closing, nothing
+    let items = trace::testing::capture(|| {
+        playing.set(true);
+        closing.set(true);
+        playing.set(false);
+        playing.set(true);
+    });
+    let masks: Vec<u64> =
+        trace::testing::recs(&items).iter().filter(|r| r.kind() == Some(Ev::SchedPause)).map(|r| r.a).collect();
+    let (p, c) = (why::PLAYING as u64, why::CLOSING as u64);
+    assert_eq!(masks, [p, p | c, c, p | c], "a change of the mask was not said");
     let ran = |name: &'static str, class: Class| {
         let lane = Lane::open(name, class);
         let done = Arc::new(AtomicBool::new(false));

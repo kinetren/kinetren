@@ -23,14 +23,15 @@ const TRIAL_FRAMES: usize = 3;
 /// The output of the trial: nothing is left behind, whatever happens to the process.
 pub(crate) const TRIAL_SINK: &str = "/dev/null";
 const ENCODER_TIMEOUT: Duration = Duration::from_secs(20);
-/// The device is asked on the UI thread when the render window opens (`available_encoders`).
+/// A device's trial opens the device only (`available_encoders`, `hw_report`, a decode node's verdict).
 const DEVICE_TIMEOUT: Duration = Duration::from_secs(5);
 /// The bounds above are the DRIVER's: they count from the trial's `started` word, printed before FFmpeg or the driver is
 /// touched. Starting the process itself — a debug binary of hundreds of megabytes on a loaded machine — has this bound of
 /// its own; counted together, the driver "did not answer in 20 s" while the process was still loading (stage 26's live
 /// `hwencode`, found-defects 999).
 const START_TIMEOUT: Duration = Duration::from_secs(120);
-/// What the trial says first, before any work.
+/// What the trial says first, before any work. A start past its bound is a verdict of time too (it begins with
+/// [`NO_ANSWER`]), so a verdict kept for the process asks again after a minute rather than refusing until a restart.
 const STARTED: &str = "started";
 
 /// How a verdict of time begins: it says as much of the machine's load as of the driver.
@@ -261,7 +262,7 @@ fn ask_with(args: &[String], timeout: Duration, env: &[(&str, &str)]) -> Verdict
                 let late = match alive {
                     Some(at) if at.elapsed() >= timeout => Some(format!("{NO_ANSWER} in {} s", timeout.as_secs_f32())),
                     None if spawned.elapsed() >= START_TIMEOUT => {
-                        Some(format!("the test process did not start in {} s", START_TIMEOUT.as_secs()))
+                        Some(format!("{NO_ANSWER}: the test process did not start in {} s", START_TIMEOUT.as_secs()))
                     }
                     _ => None,
                 };
