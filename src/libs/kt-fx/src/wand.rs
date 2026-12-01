@@ -388,6 +388,28 @@ type MemoEntry = (String, Arc<Contours>);
 static MEMO: Mutex<Vec<MemoEntry>> = Mutex::new(Vec::new());
 static COMPUTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+/// The contours last drawn for a shape, whatever picture (D5): the overlay over the paused frame draws what the composite
+/// drew, without a picture of its own; bounded, a convenience only (nothing renders from it).
+const SHOWN_CAP: usize = 64;
+static SHOWN: Mutex<Vec<MemoEntry>> = Mutex::new(Vec::new());
+
+fn shown(shape: &MaskShape, c: &Arc<Contours>) {
+    let key = format!("{shape:?}");
+    if let Ok(mut s) = SHOWN.lock() {
+        s.retain(|(k, _)| *k != key);
+        if s.len() >= SHOWN_CAP {
+            s.remove(0);
+        }
+        s.push((key, c.clone()));
+    }
+}
+
+/// The contours the last composite drew for this shape (the overlay's), if any.
+pub fn contours_shown(shape: &MaskShape) -> Option<Arc<Contours>> {
+    let key = format!("{shape:?}");
+    SHOWN.lock().ok()?.iter().rev().find(|(k, _)| *k == key).map(|(_, c)| c.clone())
+}
+
 /// `contours` through the memo.
 pub fn contours_cached(pic: &WandPicture, shape: &MaskShape) -> Arc<Contours> {
     let key = format!("{:016x}|{}x{}|{shape:?}", pic.id, pic.w, pic.h);
@@ -397,6 +419,8 @@ pub fn contours_cached(pic: &WandPicture, shape: &MaskShape) -> Arc<Contours> {
         let hit = memo.remove(i);
         let c = hit.1.clone();
         memo.push(hit);
+        drop(memo);
+        shown(shape, &c);
         return c;
     }
     // a picture known by identity alone, evicted meanwhile: nothing to compute from, and nothing kept under its key
@@ -411,6 +435,7 @@ pub fn contours_cached(pic: &WandPicture, shape: &MaskShape) -> Arc<Contours> {
         }
         memo.push((key, c.clone()));
     }
+    shown(shape, &c);
     c
 }
 

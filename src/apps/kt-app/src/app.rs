@@ -12938,6 +12938,7 @@ impl KtApp {
                 (crate::maskctl::MaskTool::Rect, tr(k::masks::RECT), None),
                 (crate::maskctl::MaskTool::Ellipse, tr(k::masks::ELLIPSE), None),
                 (crate::maskctl::MaskTool::Pen, tr(k::masks::PEN), Some("mask.menu.pen")),
+                (crate::maskctl::MaskTool::Wand, tr(k::masks::WAND), Some("mask.menu.wand")),
             ] {
                 let r = ui.button(label);
                 if let Some(probe) = probe {
