@@ -6548,21 +6548,6 @@ fn welcome_project(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
     path
 }
 
-/// Test 986 (welcome-window-and-tour, ui-reach): the welcome window shows the five built-in
-/// templates and the person's own, the recent rows (a poster and a placeholder) with names and
-/// folders, the tour tile, the Guide link and What's new; a template click makes an unnamed
-/// project of its size; Help → Welcome window… and a recent card open that project; with
-/// "Open the welcome window at start" off (in File › Preferences… since welcome-window-and-settings:
-/// the window's own checkbox duplicated the View one, kkt-26.11.01 item 13) the next start opens
-/// the last project and no window; nothing repaints while the mouse is still.
-///
-/// - **PATH** start Kinetren → the welcome window over an empty editor: "Start" with the template
-///   rows "1080p25 · 1080p30 · 4K30 · 9:16 · 1:1 · Shorts 60", "Recent" with two cards (a frame of
-///   the project and a grey placeholder with initials), "What's new in kt26.11" on the right, and
-///   Guide / Preferences… / Close below → click "9:16" → the window closes, the project is
-///   1080×1920 30 fps, untitled → Help → Welcome window… → click the first recent card → that
-///   project opens → File › Preferences… → uncheck "Open the welcome window at start" → quit and
-///   start again → the last project opens directly, no window
 /// t3642 (found-defects 1151): a close never waits on a compile. While the offline device's pipelines are held cold
 /// (warming), a poster with no kept composite of its moment is SKIPPED — nothing composes, the previous poster stays —
 /// and once the pipelines are warm the next request renders it.
@@ -6597,6 +6582,21 @@ fn t3642_a_poster_is_skipped_while_pipelines_warm() {
     assert!(out.exists(), "the next request did not render the skipped poster");
 }
 
+/// Test 986 (welcome-window-and-tour, ui-reach): the welcome window shows the five built-in
+/// templates and the person's own, the recent rows (a poster and a placeholder) with names and
+/// folders, the tour tile, the Guide link and What's new; a template click makes an unnamed
+/// project of its size; Help → Welcome window… and a recent card open that project; with
+/// "Open the welcome window at start" off (in File › Preferences… since welcome-window-and-settings:
+/// the window's own checkbox duplicated the View one, kkt-26.11.01 item 13) the next start opens
+/// the last project and no window; nothing repaints while the mouse is still.
+///
+/// - **PATH** start Kinetren → the welcome window over an empty editor: "Start" with the template
+///   rows "1080p25 · 1080p30 · 4K30 · 9:16 · 1:1 · Shorts 60", "Recent" with two cards (a frame of
+///   the project and a grey placeholder with initials), "What's new in kt26.11" on the right, and
+///   Guide / Preferences… / Close below → click "9:16" → the window closes, the project is
+///   1080×1920 30 fps, untitled → Help → Welcome window… → click the first recent card → that
+///   project opens → File › Preferences… → uncheck "Open the welcome window at start" → quit and
+///   start again → the last project opens directly, no window
 #[test]
 fn t986_welcome_window_templates_recent_whats_new_and_the_switch() {
     crate::alone::own_process!();
