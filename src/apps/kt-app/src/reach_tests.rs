@@ -9377,3 +9377,114 @@ fn t4405_two_checks_off_one_marked_twice() {
     assert_eq!(check_markers(&h, "black"), vec![(180_000, 60_000)], "the second run did not replace the first's markers");
     assert!(h.state().model.project().markers.iter().any(|m| m.name == "mine" && m.kind.is_mine()), "the person's marker changed");
 }
+
+/// The windows that may stand outside the main window: the owner's Q66 (a) — the 14 tools, the project settings
+/// and the render's progress (detached-windows D1).
+pub(crate) const DETACHABLE: &[&str] = &[
+    "fx", "morph", "transition", "camera", "track_window", "kt_program", "kt_search", "kt_notices", "kt_diag", "kt_guide",
+    "published_win", "kt_prefs", "kt_controls", "kt_ffmpeg", "project_settings", "kt_render_progress",
+];
+
+/// One pass of a detached window, as its OS window runs it: its own context, its own input (detached-windows D1).
+fn child_pass(app: &mut crate::app::KtApp, ctx: &egui::Context, id: egui::Id, events: Vec<egui::Event>) {
+    let raw = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 700.0))),
+        events,
+        ..Default::default()
+    };
+    let _ = ctx.run_ui(raw, |ui| app.draw_detached(ui, id));
+}
+
+/// Test t3901 (detached-windows D1, D3): the windows the owner named (Q66 a) and only they can stand outside — no
+/// question does; an effects window's detach button puts it out and its placement is kept per machine; its own
+/// pass draws it alone, in the whole OS window, with its title row; its dock button and Esc are heard there.
+/// - **PATH** double-click an event → the effects window → click the detach button left of its cross → the window
+///   stands as a window of its own → its body is the effects window's, its title row has the dock button and the
+///   cross → click the dock button → it is back inside → detach again, press Esc in it → it closes
+#[test]
+fn t3901_a_tool_window_stands_outside_and_comes_back() {
+    use kt_model::*;
+    // the sites: the owner's list, every one a registry window, no question among them
+    let dir = workspace_root().join("apps/kt-app/src");
+    let mut found: Vec<String> = Vec::new();
+    for e in std::fs::read_dir(&dir).expect("kt-app sources").flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.ends_with(".rs") || name.ends_with("_tests.rs") || name == "window_shell.rs" {
+            continue;
+        }
+        let src = strip_comments(&std::fs::read_to_string(e.path()).expect("file"));
+        for part in src.split(".detachable(\"").skip(1) {
+            found.push(part.split('"').next().unwrap_or_default().to_string());
+        }
+    }
+    found.sort();
+    let mut want: Vec<String> = DETACHABLE.iter().map(|s| s.to_string()).collect();
+    want.sort();
+    assert_eq!(found, want, "the windows that may stand outside are the owner's Q66 (a)");
+    for k in DETACHABLE {
+        assert!(WINDOWS.iter().any(|(w, _)| w == k), "“{k}” is no registry window");
+    }
+    for q in ["kt_ask", "kt_recovery", "seq_name", "paste_names", "preset_save", "pub_name", "env_fit"] {
+        assert!(!DETACHABLE.contains(&q), "the question “{q}” must stay over the main window");
+    }
+
+    crate::plugins::install();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![FxInstance::blur(3)]);
+    c.link_group = None;
+    c.fx_bypass = vec![false];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    h.step();
+    h.step();
+    assert!(!crate::window_shell::placement(&h.ctx, "fx").on, "scene: the window starts inside");
+    let detach = crate::widgets::field_probe::rect_of("win.detach").expect("the detach button in the title row");
+    let win = crate::widgets::field_probe::rect_of("win.fx").expect("the effects window");
+    assert!(win.contains(detach.center()) && detach.center().y < win.top() + 40.0, "the button stands in the title row");
+    h.hover_at(detach.center());
+    h.step();
+    click_at(&mut h, detach.center());
+    let out = crate::window_shell::placement(&h.ctx, "fx");
+    assert!(out.on, "the detach button did not put the window out");
+    assert!(out.size.is_some_and(|s| s[0] > 100.0), "the window's size was not kept: {out:?}");
+
+    // its own pass: the effects window alone, in the whole OS window
+    let id = egui::Id::new(("fx", ClipId(1)));
+    let child = egui::Context::default();
+    crate::window_shell::set_placement(&child, "fx", |p| p.on = true);
+    crate::widgets::field_probe::clear_seen();
+    child_pass(h.state_mut(), &child, id, vec![]);
+    child_pass(h.state_mut(), &child, id, vec![]);
+    let whole = crate::widgets::field_probe::rect_of("out.fx").expect("the OS window's pass drew the effects window");
+    assert_eq!(whole.size(), egui::vec2(900.0, 700.0), "the window does not fill its OS window");
+    let body = crate::widgets::field_probe::rect_of("win.fx").expect("its body");
+    assert!(body.width() > 800.0 && body.height() > 600.0, "the body does not fill the OS window: {body:?}");
+    assert!(crate::widgets::field_probe::rect_of("win.out_close").is_some(), "no cross in the title row");
+    // the dock button, in the same pass's title row
+    let dock = crate::widgets::field_probe::rect_of("win.dock").expect("the dock button");
+    let click = |at: egui::Pos2| {
+        vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE },
+            egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE },
+        ]
+    };
+    child_pass(h.state_mut(), &child, id, vec![egui::Event::PointerMoved(dock.center())]);
+    child_pass(h.state_mut(), &child, id, click(dock.center()));
+    assert!(!crate::window_shell::placement(&child, "fx").on, "the dock button did not bring the window back");
+    // Esc in its OS window closes it, as inside
+    child_pass(h.state_mut(), &child, id, vec![egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    assert!(h.state().fx_editors.iter().all(|e| !e.open), "Esc in the detached window did not close it");
+}

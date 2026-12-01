@@ -191,6 +191,7 @@ impl crate::app::KtApp {
             tr(k::controls::TITLE),
             crate::window_shell::Kind::Tool,
         )
+        .detachable("kt_controls")
         .size([960.0, 560.0], [560.0, 300.0])
         // centred once, as the welcome window: it is the first thing a person sees
         .default_pos(ctx.content_rect().center() - egui::vec2(480.0, 280.0))
@@ -483,6 +484,7 @@ impl crate::app::KtApp {
             tr(k::prefs::TITLE),
             crate::window_shell::Kind::Tool,
         )
+        .detachable("kt_prefs")
         .width(560.0, [420.0, 200.0])
         .probe("prefs.window")
         .show(ctx, |ui| {

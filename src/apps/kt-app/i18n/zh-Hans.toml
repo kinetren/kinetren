@@ -28,6 +28,8 @@ analysis_title = "正在分析素材"
 analysis_cancel = "取消"
 analysis_queued = "队列中：{0}"
 
+detach = "将此窗口移出主窗口：它会成为独立窗口，可放在任意屏幕上"
+dock = "将此窗口放回主窗口内"
 [menu.file]
 import_older = "导入旧版本 Kinetren 项目…"
 title = "文件"

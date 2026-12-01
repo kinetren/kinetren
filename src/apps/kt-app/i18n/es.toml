@@ -28,6 +28,8 @@ analysis_title = "Analizando el material"
 analysis_cancel = "Cancelar"
 analysis_queued = "en cola: {0}"
 
+detach = "Sacar esta ventana de la ventana principal: será una ventana propia, en cualquier pantalla"
+dock = "Volver a poner esta ventana dentro de la principal"
 [menu.file]
 import_older = "Importar proyecto de una versión anterior…"
 title = "Archivo"

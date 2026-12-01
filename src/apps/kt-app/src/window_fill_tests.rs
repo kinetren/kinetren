@@ -625,3 +625,58 @@ fn t3938_the_wheel_slides_a_narrow_toolbar() {
     }
     assert_eq!(h.state().tb_scroll, 0.0, "a row that fits does not stay slid");
 }
+
+/// Test t3902 (detached-windows D1, D3, D4): every window that may stand outside fills its OS window there as it
+/// fills its frame inside — at two sizes of the OS window its body takes the width and the height, its title row
+/// (title, dock, the cross a progress window has not) above it; and the size the system gives it is kept per machine.
+/// - **PATH** open each window the owner let stand outside → click its detach button → it is a window of its own →
+///   pull its edge larger, then smaller → its content follows the edge both times
+#[test]
+fn t3902_a_detached_window_fills_its_own_window() {
+    let mut problems: Vec<String> = Vec::new();
+    let mut checked = 0;
+    for (id, how, closes) in window_openers() {
+        if !crate::reach_tests::DETACHABLE.contains(&id) {
+            continue;
+        }
+        let OpenWin::By(open) = how else { continue };
+        let mut h = harness_sized(1920.0, 1200.0);
+        let layers = opened_layers(&mut h, open);
+        let Some(&layer) = layers.iter().find(|l| l.order == egui::Order::Middle) else {
+            problems.push(format!("“{id}”: the opener drew no window"));
+            continue;
+        };
+        let target = layer.id;
+        let child = egui::Context::default();
+        let out = egui::LayerId::new(egui::Order::Background, target.with("kt_out"));
+        for (w, hgt) in [(1200.0f32, 800.0f32), (640.0, 420.0)] {
+            let inner = egui::Rect::from_min_size(egui::pos2(300.0, 200.0), egui::vec2(w, hgt));
+            for _ in 0..3 {
+                let mut raw = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, inner.size())),
+                    ..Default::default()
+                };
+                let info = raw.viewports.entry(egui::ViewportId::ROOT).or_default();
+                info.inner_rect = Some(inner);
+                info.outer_rect = Some(inner);
+                let _ = child.run_ui(raw, |ui| h.state_mut().draw_detached(ui, target));
+            }
+            let Some(body) = crate::widgets::fill_probe::get(&child, out) else {
+                problems.push(format!("“{id}” at {w}×{hgt}: its OS window drew no filling body"));
+                continue;
+            };
+            let actions = matches!(closes, crate::reach_tests::Closes::Action);
+            let slack = if actions { 34.0 + 30.0 } else { 30.0 };
+            if body.bottom() < hgt - slack || body.width() < w - 40.0 {
+                problems.push(format!("“{id}” at {w}×{hgt}: the body is {:.0}×{:.0} to {:.0} — it does not fill", body.width(), body.height(), body.bottom()));
+            }
+            let kept = crate::window_shell::placement(&child, id);
+            if kept.size != Some([w, hgt]) {
+                problems.push(format!("“{id}”: the size {w}×{hgt} was not kept ({kept:?})"));
+            }
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, crate::reach_tests::DETACHABLE.len(), "a detachable window has no opener: {problems:?}");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}

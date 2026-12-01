@@ -635,6 +635,9 @@ pub struct KtApp {
     pub last_autosave: std::time::Instant,
     /// Hint of the hovered toolbar button — duplicated in the status bar (port).
     pub hover_hint: Option<String>,
+    /// The hint of what the pointer is over in a detached window: its pass takes it, the main status bar shows it
+    /// (rule 10, detached-windows).
+    child_hint: Option<String>,
     /// A source dot dragged out of a graph or a generator's form: released over an event or a track
     /// header, it sets that source (second-source-input D4).
     pub source_pick: Option<crate::source_ui::SourcePick>,
@@ -1238,6 +1241,7 @@ impl KtApp {
             render_setup: Default::default(),
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
+            child_hint: None,
             source_pick: None,
             pick_refusal: None,
             error_status: None,
@@ -1633,6 +1637,7 @@ impl KtApp {
             render_setup: Default::default(),
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
+            child_hint: None,
             source_pick: None,
             pick_refusal: None,
             error_status: None,
@@ -2056,6 +2061,18 @@ impl KtApp {
         ctx.move_to_top(under_windows());
         // the windows of the previous frame, top last: Esc picks from them (shared-window-shell)
         self.shell_seen = crate::window_shell::begin_frame(&ctx);
+        // what a detached window may show moved: its OS window is asked one repaint, never one per frame
+        // (detached-windows D2). Playing, the playhead is not in it: an effects window over a static chain stays still.
+        {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            let playing = self.player.transport.is_playing();
+            (self.model.revision(), &self.selected, self.notices.len(), playing, crate::wake::news()).hash(&mut h);
+            if !playing {
+                self.player.transport.playhead().0.hash(&mut h);
+            }
+            crate::window_shell::set_stamp(&ctx, h.finish());
+        }
         let ui_zoom = self.start.controls.ui_zoom_keys_free();
         if ctx.options(|o| o.zoom_with_keyboard) != ui_zoom {
             ctx.options_mut(|o| o.zoom_with_keyboard = ui_zoom);
@@ -2209,31 +2226,7 @@ impl KtApp {
 
         self.sample_perf();
         let windows_cost = crate::frame_cost::span(crate::frame_cost::Stage::Windows);
-        self.draw_search(&ctx);
-        self.draw_fx_editors(&ctx);
-        self.draw_transition_editors(&ctx);
-        self.draw_camera_editors(&ctx);
-        self.draw_morph_editors(&ctx);
-        self.draw_paste_names(&ctx);
-        self.draw_preset_save(&ctx);
-        self.draw_settings_window(&ctx);
-        self.draw_program_window(&ctx);
-        self.draw_match_window(&ctx);
-        self.draw_prefs_window(&ctx);
-        self.draw_controls_window(&ctx);
-        self.draw_track_window(&ctx);
-        self.draw_seq_name(&ctx);
-        // Public parameters of the composition (R.59, stage 3): name dialog,
-        // the author window and the consumer windows.
-        self.draw_publish_dialog(&ctx);
-        self.draw_published_win(&ctx);
-        self.draw_env_fit(&ctx);
-        // the field’s signal request is taken AFTER the windows are drawn — inside
-        // `Window::show` the model cannot be reached (the same mechanism as
-        // `hint_sink`)
-        self.drain_publish_req();
-        self.draw_render_dialog(&ctx);
-        self.draw_diagnostics(&ctx);
+        self.draw_tool_windows(&ctx);
         drop(windows_cost);
         // the static outline of the tour step's panel target, on the panels' own layer
         self.draw_lesson_outline(&ctx);
@@ -2555,98 +2548,7 @@ impl KtApp {
             }
         }
 
-        // analysis progress window (item 372). ONE for all tasks: a window for each
-        // would mean a palisade of windows with a queue of a dozen files.
-        if self.analysis.open {
-            let mut cancel = false;
-            crate::window_shell::Shell::new(
-                egui::Id::new("kt_analysis"),
-                tr(k::win::ANALYSIS_TITLE),
-                crate::window_shell::Kind::Progress {
-                    why: "the analysis runs over a queue of files for minutes; an Esc meant for the timeline must not cancel it, and the window has its own Cancel",
-                },
-            )
-                .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -16.0])
-                .width(260.0, [200.0, 60.0])
-                .show(ui.ctx(), |ui| {
-                    // the bar spans its window: pulled wider, the progress reads finer
-                    crate::widgets::window_body(ui, |ui| {
-                        ui.add(egui::ProgressBar::new(self.analysis.progress()));
-                        if self.analysis.queued() > 0 {
-                            ui.weak(crate::tf!(k::win::ANALYSIS_QUEUED, self.analysis.queued()));
-                        }
-                    });
-                    if ui.button(tr(k::win::ANALYSIS_CANCEL)).clicked() {
-                        cancel = true;
-                    }
-                });
-            if cancel {
-                self.analysis.cancel_all();
-            }
-        }
-
-        // FFmpeg window (windows-build): found or not, why, Download / Locate / Rescan
-        self.draw_ffmpeg_window(ui.ctx());
-        // the welcome window and the Guide (welcome-window-and-tour); the welcome window
-        // waits for the FFmpeg window when FFmpeg was missing at start (D4)
-        self.draw_welcome(ui.ctx());
-        self.draw_guide(ui.ctx());
-
-        // notifications window (item 18)
-        if self.notices_open {
-            let mut open = self.notices_open;
-            let win = crate::window_shell::Shell::new(
-                egui::Id::new("kt_notices"),
-                tr(k::win::NOTICES_TITLE),
-                crate::window_shell::Kind::Tool,
-            )
-                .size([460.0, 340.0], [320.0, 200.0])
-                // below the title row: placed by egui in the top-right corner, its resize edge
-                // (every window is resizable) covered the program's own window buttons (t129)
-                .default_pos(egui::pos2(ui.ctx().content_rect().right() - 484.0, 44.0))
-                .show(ui.ctx(), |ui| crate::widgets::window_fill(ui, |ui| {
-                    if self.notices.is_empty() {
-                        ui.weak(tr(k::win::NOTICES_EMPTY));
-                    }
-                    for (i, n) in self.notices.iter().enumerate().rev() {
-                        let col = match n.severity {
-                            Severity::Warn => egui::Color32::from_rgb(255, 190, 120),
-                            Severity::Info => egui::Color32::from_gray(200),
-                        };
-                        ui.horizontal_wrapped(|ui| {
-                            ui.weak(&n.at);
-                            ui.colored_label(col, &n.text);
-                            if n.repeats > 1 {
-                                ui.weak(format!("×{}", n.repeats));
-                            }
-                        });
-                        if let Some(NoticeAction::PersistentCache) = n.action {
-                            let r = ui.button(tr(k::prefs::CACHE_OPEN));
-                            crate::widgets::field_probe::note("notices.persistent_cache", r.rect);
-                            if r.clicked() {
-                                self.start.prefs_open = true;
-                                self.start.caches.show = true;
-                            }
-                        }
-                        // the rest of a long notice — collapsed until asked for
-                        if let Some(d) = &n.details {
-                            let r = egui::CollapsingHeader::new(tr(k::win::DETAILS))
-                                .id_salt(("kt_notice_details", i, &n.at))
-                                .default_open(false)
-                                .show(ui, |ui| ui.label(d));
-                            crate::widgets::field_probe::note("notices.details", r.header_response.rect);
-                            // the open part, for the live scenario's verdict (telemetry.py)
-                            if let Some(b) = &r.body_response {
-                                crate::widgets::field_probe::note("notices.details_body", b.rect);
-                            }
-                        }
-                    }
-                }));
-            if win.closed() {
-                open = false;
-            }
-            self.notices_open = open;
-        }
+        self.draw_late_windows(&ctx);
 
         // ---- resize of a borderless window from the edges and corners (items 11-13 round 8) ----
         // IMPORTANT: not a widget and not at the start of the frame. A widget lost the hit test
@@ -2809,6 +2711,173 @@ impl KtApp {
 
     /// One gesture, one undo step (kkt-26.11.29 F6): a released button, Enter or Tab, or the focus moving to
     /// another field ends what a window's edits coalesce, AFTER this frame wrote the gesture's last value.
+    /// The window sites drawn after the panels (the effects, transitions, cameras, morpher, settings …). A
+    /// detached window's child pass runs them again, and only its own draws (detached-windows D1).
+    fn draw_tool_windows(&mut self, ctx: &egui::Context) {
+        self.draw_search(&ctx);
+        self.draw_fx_editors(&ctx);
+        self.draw_transition_editors(&ctx);
+        self.draw_camera_editors(&ctx);
+        self.draw_morph_editors(&ctx);
+        self.draw_paste_names(&ctx);
+        self.draw_preset_save(&ctx);
+        self.draw_settings_window(&ctx);
+        self.draw_program_window(&ctx);
+        self.draw_match_window(&ctx);
+        self.draw_prefs_window(&ctx);
+        self.draw_controls_window(&ctx);
+        self.draw_track_window(&ctx);
+        self.draw_seq_name(&ctx);
+        // Public parameters of the composition (R.59, stage 3): name dialog,
+        // the author window and the consumer windows.
+        self.draw_publish_dialog(&ctx);
+        self.draw_published_win(&ctx);
+        self.draw_env_fit(&ctx);
+        // the field’s signal request is taken AFTER the windows are drawn — inside
+        // `Window::show` the model cannot be reached (the same mechanism as
+        // `hint_sink`)
+        self.drain_publish_req();
+        self.draw_render_dialog(&ctx);
+        self.draw_diagnostics(&ctx);
+    }
+
+    /// The window sites drawn after the questions: the analysis, FFmpeg, welcome, Guide and notices windows.
+    fn draw_late_windows(&mut self, ctx: &egui::Context) {
+        // analysis progress window (item 372). ONE for all tasks: a window for each
+        // would mean a palisade of windows with a queue of a dozen files.
+        if self.analysis.open {
+            let mut cancel = false;
+            crate::window_shell::Shell::new(
+                egui::Id::new("kt_analysis"),
+                tr(k::win::ANALYSIS_TITLE),
+                crate::window_shell::Kind::Progress {
+                    why: "the analysis runs over a queue of files for minutes; an Esc meant for the timeline must not cancel it, and the window has its own Cancel",
+                },
+            )
+                .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -16.0])
+                .width(260.0, [200.0, 60.0])
+                .show(ctx, |ui| {
+                    // the bar spans its window: pulled wider, the progress reads finer
+                    crate::widgets::window_body(ui, |ui| {
+                        ui.add(egui::ProgressBar::new(self.analysis.progress()));
+                        if self.analysis.queued() > 0 {
+                            ui.weak(crate::tf!(k::win::ANALYSIS_QUEUED, self.analysis.queued()));
+                        }
+                    });
+                    if ui.button(tr(k::win::ANALYSIS_CANCEL)).clicked() {
+                        cancel = true;
+                    }
+                });
+            if cancel {
+                self.analysis.cancel_all();
+            }
+        }
+
+        // FFmpeg window (windows-build): found or not, why, Download / Locate / Rescan
+        self.draw_ffmpeg_window(ctx);
+        // the welcome window and the Guide (welcome-window-and-tour); the welcome window
+        // waits for the FFmpeg window when FFmpeg was missing at start (D4)
+        self.draw_welcome(ctx);
+        self.draw_guide(ctx);
+
+        // notifications window (item 18)
+        if self.notices_open {
+            let mut open = self.notices_open;
+            let win = crate::window_shell::Shell::new(
+                egui::Id::new("kt_notices"),
+                tr(k::win::NOTICES_TITLE),
+                crate::window_shell::Kind::Tool,
+            )
+                .detachable("kt_notices")
+                .size([460.0, 340.0], [320.0, 200.0])
+                // below the title row: placed by egui in the top-right corner, its resize edge
+                // (every window is resizable) covered the program's own window buttons (t129)
+                .default_pos(egui::pos2(ctx.content_rect().right() - 484.0, 44.0))
+                .show(ctx, |ui| crate::widgets::window_fill(ui, |ui| {
+                    if self.notices.is_empty() {
+                        ui.weak(tr(k::win::NOTICES_EMPTY));
+                    }
+                    for (i, n) in self.notices.iter().enumerate().rev() {
+                        let col = match n.severity {
+                            Severity::Warn => egui::Color32::from_rgb(255, 190, 120),
+                            Severity::Info => egui::Color32::from_gray(200),
+                        };
+                        ui.horizontal_wrapped(|ui| {
+                            ui.weak(&n.at);
+                            ui.colored_label(col, &n.text);
+                            if n.repeats > 1 {
+                                ui.weak(format!("×{}", n.repeats));
+                            }
+                        });
+                        if let Some(NoticeAction::PersistentCache) = n.action {
+                            let r = ui.button(tr(k::prefs::CACHE_OPEN));
+                            crate::widgets::field_probe::note("notices.persistent_cache", r.rect);
+                            if r.clicked() {
+                                self.start.prefs_open = true;
+                                self.start.caches.show = true;
+                            }
+                        }
+                        // the rest of a long notice — collapsed until asked for
+                        if let Some(d) = &n.details {
+                            let r = egui::CollapsingHeader::new(tr(k::win::DETAILS))
+                                .id_salt(("kt_notice_details", i, &n.at))
+                                .default_open(false)
+                                .show(ui, |ui| ui.label(d));
+                            crate::widgets::field_probe::note("notices.details", r.header_response.rect);
+                            // the open part, for the live scenario's verdict (telemetry.py)
+                            if let Some(b) = &r.body_response {
+                                crate::widgets::field_probe::note("notices.details_body", b.rect);
+                            }
+                        }
+                    }
+                }));
+            if win.closed() {
+                open = false;
+            }
+            self.notices_open = open;
+        }
+    }
+
+    /// The pass of one detached window, run by its OS window when IT asks to be painted (its input, or the stamp
+    /// the main pass saw moved): the same window sites, only `target` draws (detached-windows D1, D2). The child's
+    /// keys reach the program's shortcuts as the detached preview's do; whatever the main window shows changed
+    /// asks it one repaint, a hover that changed nothing asks none.
+    pub(crate) fn draw_detached(&mut self, ui: &mut egui::Ui, target: egui::Id) {
+        let ctx = ui.ctx().clone();
+        let rev = self.model.revision();
+        let playing = self.player.transport.is_playing();
+        crate::clicks::begin_frame(&ctx);
+        let keys = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. })));
+        let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if keys && !esc && !ctx.egui_wants_keyboard_input() {
+            self.handle_keys(&ctx);
+        }
+        // its places in the main window's points: a live scenario presses them on the screen
+        let shift = ctx.input(|i| {
+            let root = i.raw.viewports.get(&egui::ViewportId::ROOT).and_then(|v| v.inner_rect);
+            match (i.viewport().inner_rect, root) {
+                (Some(me), Some(root)) => me.min - root.min,
+                _ => egui::Vec2::ZERO,
+            }
+        });
+        let news = crate::widgets::field_probe::shifted(shift, || {
+            crate::window_shell::child_pass(target, || {
+                self.draw_tool_windows(&ctx);
+                self.draw_late_windows(&ctx);
+            })
+        });
+        self.drain_publish_req();
+        self.end_gestures(&ctx);
+        // the hint of what the pointer is over in this window stands in the main status bar (rule 10)
+        let hint = crate::widgets::hint_sink::take();
+        let hint_moved = hint != self.child_hint;
+        self.child_hint = hint;
+        // under the live dump the main window writes what this pass noted
+        if news || hint_moved || rev != self.model.revision() || playing != self.player.transport.is_playing() || crate::widgets::field_probe::on() {
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        }
+    }
+
     fn end_gestures(&mut self, ctx: &egui::Context) {
         let focus = ctx.memory(|m| m.focused());
         let ended = ctx.input(|i| {
@@ -2891,7 +2960,7 @@ impl KtApp {
         // `widgets::hint_sink`, item 415): we take them exactly here, at the end of the
         // frame, so that the display place stays ONE (rule 10)
         if self.hover_hint.is_none() {
-            self.hover_hint = crate::widgets::hint_sink::take();
+            self.hover_hint = crate::widgets::hint_sink::take().or_else(|| self.child_hint.clone());
         } else {
             let _ = crate::widgets::hint_sink::take();
         }
@@ -3000,6 +3069,7 @@ impl KtApp {
             tr(k::win::SEARCH_TITLE),
             crate::window_shell::Kind::Tool,
         )
+            .detachable("kt_search")
             .anchor(egui::Align2::CENTER_CENTER, [0.0, -80.0])
             // SIZED, not fitted: a fitted window measures its content when it opens — the empty
             // field — and then fills that height, so the finds that arrive with the typing were
@@ -10899,6 +10969,8 @@ pub struct PerfState {
     pub decode: crate::graphs::RollingGraph,
     pub churn: crate::graphs::RollingGraph,
     last_sample: std::time::Instant,
+    /// Samples taken: what moves the Diagnostics window when it stands outside (detached-windows D2).
+    samples: u64,
     // previous cumulative values for deltas
     last_cache: kt_cache::CacheStats,
     last_decode: (u64, u64),
@@ -10997,6 +11069,7 @@ impl PerfState {
                 ],
             ),
             last_sample: std::time::Instant::now(),
+            samples: 0,
             last_cache: Default::default(),
             last_decode: (0, 0),
             last_io: (0, 0),
@@ -11602,6 +11675,7 @@ impl KtApp {
             return;
         }
         self.perf.last_sample = std::time::Instant::now();
+        self.perf.samples += 1;
         let ord = std::sync::atomic::Ordering::Relaxed;
         if self.perf.diag_open {
             self.sample_copies();
@@ -11849,6 +11923,8 @@ impl KtApp {
             tr(k::win::DIAG_TITLE),
             crate::window_shell::Kind::Tool,
         )
+            .detachable("kt_diag")
+            .stamp(self.perf.samples)
             // the default height follows the screen: a 720-point window on a 420-point screen put
             // its title (and the cross) above the top edge (t779)
             .size([640.0, default_h], [460.0, 320.0])
@@ -12042,6 +12118,33 @@ impl KtApp {
         if !self.held_input.is_empty() {
             ctx.request_repaint();
         }
+    }
+}
+
+/// The program's eframe app: [`KtApp`] behind the lock a detached window's pass takes too (detached-windows D1).
+struct SharedApp(std::sync::Arc<std::sync::Mutex<KtApp>>);
+
+impl SharedApp {
+    fn app(&self) -> std::sync::MutexGuard<'_, KtApp> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner())
+    }
+}
+
+impl eframe::App for SharedApp {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        eframe::App::raw_input_hook(&mut *self.app(), ctx, raw_input);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        eframe::App::ui(&mut *self.app(), ui, frame);
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::App::save(&mut *self.app(), storage);
+    }
+
+    fn on_exit(&mut self) {
+        eframe::App::on_exit(&mut *self.app());
     }
 }
 
@@ -12583,7 +12686,22 @@ pub fn run() -> eframe::Result {
                 Some(tile) => app.open_welcome(&cc.egui_ctx, Some(tile), false),
                 None => {}
             }
-            Ok(Box::new(app))
+            // the app behind a lock: a detached window's OS window is painted on its own (a deferred viewport)
+            // and draws its window through the app's sites (detached-windows D1). eframe runs every pass on this
+            // thread, so the lock is never contended; a pass that finds it held asks a repaint and draws nothing.
+            let shared = std::sync::Arc::new(std::sync::Mutex::new(app));
+            let weak = std::sync::Arc::downgrade(&shared);
+            crate::window_shell::set_host(
+                &cc.egui_ctx,
+                std::sync::Arc::new(move |ui: &mut egui::Ui, id: egui::Id| {
+                    let Some(app) = weak.upgrade() else { return };
+                    match app.try_lock() {
+                        Ok(mut app) => app.draw_detached(ui, id),
+                        Err(_) => ui.ctx().request_repaint(),
+                    }
+                }),
+            );
+            Ok(Box::new(SharedApp(shared)))
         }),
     );
     // the app and its threads are dropped (each join bounded): the drops' records reach the file

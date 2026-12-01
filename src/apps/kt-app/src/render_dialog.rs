@@ -1844,6 +1844,8 @@ impl KtApp {
                 why: "an export runs for minutes; an Esc meant for the timeline must not kill it, and the window has its own Cancel",
             },
         )
+            .detachable("kt_render_progress")
+            .stamp(so_far ^ ((frac * 1e6) as u64).rotate_left(32) ^ elapsed.as_secs())
             // 600: the loudness table (four rows with their norms, F-EXP-010) sits under the
             // summary; at 520 its last row — the channels — opened under the fold
             .default_size([2.0 * FORM_W + 40.0, 600.0])

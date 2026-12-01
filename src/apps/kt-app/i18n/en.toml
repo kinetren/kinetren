@@ -28,6 +28,8 @@ analysis_title = "Analysing the material"
 analysis_cancel = "Cancel"
 analysis_queued = "in queue: {0}"
 
+detach = "Move this window out of the main window: it becomes a window of its own, on any screen"
+dock = "Put this window back inside the main window"
 [menu.file]
 import_older = "Import older Kinetren project…"
 title = "File"

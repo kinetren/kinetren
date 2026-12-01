@@ -816,6 +816,7 @@ impl crate::app::KtApp {
             tr(k::guide::TITLE),
             crate::window_shell::Kind::Tool,
         )
+        .detachable("kt_guide")
         .size([820.0, 560.0], [520.0, 320.0])
         .probe("guide.window")
         .show(ctx, |ui| {

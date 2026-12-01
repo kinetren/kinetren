@@ -10,7 +10,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use kt_model::*;
 
-fn clip(id: u64, kind: ClipKind, fx: Vec<FxInstance>) -> ClipEvent {
+pub(crate) fn clip(id: u64, kind: ClipKind, fx: Vec<FxInstance>) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),

@@ -6,7 +6,7 @@
 
 - [x] 0.1 note F-UI-012
 - [x] 0.2 proposal, design (D1–D5, class walk), delta `ui-reach`; `openspec validate detached-windows --strict`
-- [ ] 0.3 test numbers from the orchestrator's block; the owner's answers folded in
+- [x] 0.3 test numbers from the orchestrator's block; the owner's answers folded in (design rev 2: a deferred viewport, D1 D2)
 
 ## 1. Build (kt-app)
 

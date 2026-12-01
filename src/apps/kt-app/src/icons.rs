@@ -52,6 +52,8 @@ pub const ARROWS_OUT: &str = "\u{E0A2}"; // free layout
 pub const ARROW_RIGHT: &str = "\u{E06C}"; // arrow-right
 pub const ARROW_LEFT: &str = "\u{E058}"; // arrow-left
 pub const SKIP_FWD: &str = "\u{E5A6}"; // to the next point
+pub const DETACH: &str = "\u{E5DE}"; // arrow-square-out: a window out of the main window (detached-windows)
+pub const DOCK: &str = "\u{E5DC}"; // arrow-square-in: back inside
 /// Pin of a public parameter of a composition (R.59, stage 3): stands before the
 /// label of a property declared outward, and on an instance event that
 /// has overrides.

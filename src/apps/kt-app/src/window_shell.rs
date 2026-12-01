@@ -23,6 +23,14 @@
 //!
 //! The guard is t921: `egui::Window::new`, `Modal::new`, `.vscroll(`, `.hscroll(` and
 //! `.collapsible(` stand in this file and nowhere else.
+//!
+//! **A window may stand outside the main window** (detached-windows; the owner, v26.10 line 65: "за пределы
+//! основного окна, без потери производительности, и с полностью тем же стилем"). A site opts in with
+//! `detachable("<registry id>")`; detached, the shell registers a DEFERRED viewport, which is painted only when
+//! it asks (its input, or `request_repaint_of` when the window's stamp moved), never with the main window's
+//! frames. Its callback is the app's `Host`: it locks the app and runs the window sites in a CHILD PASS, where
+//! every `show` but the target's returns at once and the target's draws its title row and body in the OS window
+//! (design D1, D2). An immediate viewport was painted with every frame of its parent (design rev 2).
 
 use eframe::egui;
 
@@ -97,6 +105,8 @@ pub(crate) struct Shell {
     default_pos: Option<egui::Pos2>,
     probe: Option<&'static str>,
     family: Option<&'static str>,
+    detach: Option<&'static str>,
+    stamp: u64,
 }
 
 impl Shell {
@@ -115,7 +125,23 @@ impl Shell {
             default_pos: None,
             probe: None,
             family: None,
+            detach: None,
+            stamp: 0,
         }
+    }
+
+    /// The window may stand outside the main window (detached-windows D1). The key is its row in the
+    /// `WINDOWS` registry; whether it is out, its size and place are kept per machine under it.
+    pub fn detachable(mut self, key: &'static str) -> Self {
+        self.detach = Some(key);
+        self
+    }
+
+    /// What moves in the window by itself (a sample counter, a meter, a progress): a detached window is
+    /// repainted when it or the app's stamp changes, never by the main window's frames (D2).
+    pub fn stamp(mut self, n: u64) -> Self {
+        self.stamp = n;
+        self
     }
 
     /// The window's default size and the minimum the person can shrink it to. Every window is
@@ -167,6 +193,17 @@ impl Shell {
     pub fn show<R>(self, ctx: &egui::Context, body: impl FnOnce(&mut egui::Ui) -> R) -> Shown {
         let id = self.id;
         let kind = self.kind;
+        // a child pass draws ONE window, in its OS window; every other site returns untouched
+        if let Some(target) = CHILD.get() {
+            if target != id {
+                return Shown { closed: None, response: None };
+            }
+            return self.show_outside(ctx, body);
+        }
+        let out = self.detach.is_some_and(|k| placement(ctx, k).on);
+        if out && let Some(host) = host(ctx) {
+            return self.register_outside(ctx, host);
+        }
         let family = self.family.map(family_id);
         let remembered = family.and_then(|f| ctx.data_mut(|d| d.get_persisted::<egui::Vec2>(f)));
         let (kind_default, kind_min) = kind.default_size();
@@ -207,7 +244,10 @@ impl Shell {
             crate::tele_journal::record(crate::tele_journal::Kind::Act, &format!("window opened: {t}"));
         }
         let mut open = true;
-        let mut w = egui::Window::new(self.title)
+        let title_h = title_height(ctx);
+        // a long title is cut before the detach button, not under it
+        let gap = egui::Atom::custom(id.with("kt_detach_gap"), egui::vec2(if self.detach.is_some() { title_h } else { 0.0 }, 0.0));
+        let mut w = egui::Window::new((self.title, gap))
             .id(id)
             .collapsible(false)
             .resizable(true)
@@ -247,6 +287,32 @@ impl Shell {
                 ctx.data_mut(|d| d.insert_persisted(f, size));
             }
         }
+        // the detach button (or, with no host to detach into, the dock button of a window that is out): in the
+        // title row left of the cross, an area drawn and hit with the window (a sublayer of its layer)
+        if let (Some(key), Some(r)) = (self.detach, r.as_ref()) {
+            let frame = egui::Frame::window(&ctx.global_style());
+            let m = frame.inner_margin;
+            let cross = if kind.has_cross() { title_h + ctx.global_style().spacing.item_spacing.x } else { 0.0 };
+            let min = egui::pos2(r.response.rect.right() - m.right as f32 - cross - title_h, r.response.rect.top() + m.top as f32);
+            let btn = egui::Area::new(id.with("kt_detach_btn"))
+                .order(r.response.layer_id.order)
+                .fixed_pos(min)
+                .show(ctx, |ui| detach_button(ui, title_h, out));
+            ctx.set_sublayer(r.response.layer_id, btn.response.layer_id);
+            if btn.inner {
+                let screen = ctx.input(|i| i.viewport().inner_rect).map(|v| v.min.to_vec2()).unwrap_or_default();
+                let rect = r.response.rect;
+                set_placement(ctx, key, |p| {
+                    p.on = !out;
+                    if !out {
+                        p.size = Some(rect.size().into());
+                        p.pos.get_or_insert((rect.min + screen).into());
+                    }
+                });
+                crate::tele_journal::record(crate::tele_journal::Kind::Act, &format!("window {}: {key}", if out { "docked" } else { "detached" }));
+                ctx.request_repaint();
+            }
+        }
         let esc = take_armed(ctx, id);
         let response = r.map(|r| {
             // a window told to close this frame is not what the NEXT frame's Esc closes (found-defects
@@ -275,6 +341,10 @@ pub(crate) fn modal<R>(
     id: egui::Id,
     body: impl FnOnce(&mut egui::Ui) -> R,
 ) -> Shown {
+    // a question stays over the main window: a detached window's pass never draws it (Q66 a)
+    if in_child_pass() {
+        return Shown { closed: None, response: None };
+    }
     // a modal cannot be resized: its body must not fill (it would take the whole screen) —
     // `window_body` reads this flag and keeps the content-sized, screen-capped body
     let r = egui::Modal::new(id).show(ctx, |ui| {
@@ -298,7 +368,273 @@ pub(crate) fn modal<R>(
 const FIT_FRAMES: u64 = 2;
 
 
+impl Shell {
+    /// The main pass of a detached window: register its OS window (it runs nothing here) and ask it a repaint
+    /// only when its stamp moved (D2). What its child pass decided (closed) is handed back here.
+    fn register_outside(self, ctx: &egui::Context, host: Host) -> Shown {
+        let id = self.id;
+        let p = placement(ctx, self.detach.unwrap_or_default());
+        let (kind_default, kind_min) = self.kind.default_size();
+        let min = self.min_size.unwrap_or(kind_min);
+        let size = p.size.map(egui::Vec2::from).or(self.default_size).unwrap_or(egui::vec2(self.default_width.unwrap_or(kind_default), min.y.max(240.0)));
+        let mut b = egui::ViewportBuilder::default()
+            .with_title(self.title.text())
+            .with_app_id(crate::app::APP_ID)
+            .with_decorations(false)
+            .with_resizable(true)
+            .with_inner_size(size)
+            .with_min_inner_size(min);
+        if let Some(pos) = p.pos {
+            b = b.with_position(egui::Pos2::from(pos));
+        }
+        let vid = viewport_of(id);
+        #[cfg(test)]
+        let embedded = TESTING_HOST.get();
+        #[cfg(not(test))]
+        let embedded = false;
+        if !embedded {
+            ctx.show_viewport_deferred(vid, b, move |ui, _| host(ui, id));
+        }
+        // the journal knows the window as open, in or out
+        ctx.data_mut(|d| {
+            let f = d.get_temp_mut_or_default::<Frame>(key());
+            if !f.open.iter().any(|(o, _)| *o == id) {
+                f.open.push((id, self.title.text().to_string()));
+            }
+            f.shown.push((id, egui::LayerId::background(), false));
+        });
+        let stamp = ctx.data(|d| d.get_temp::<u64>(stamp_id())).unwrap_or(0) ^ self.stamp.rotate_left(17);
+        let moved = ctx.data_mut(|d| {
+            let last = d.get_temp_mut_or_insert_with(id.with("kt_out_stamp"), || !stamp);
+            std::mem::replace(last, stamp) != stamp
+        });
+        if moved {
+            OUT_ASKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            ctx.request_repaint_of(vid);
+        }
+        // its cross and Esc are seen by its own pass, where the site closes it
+        Shown { closed: None, response: None }
+    }
+
+    /// The child pass of the target: the title row (title, dock, cross) and the body in the whole OS window,
+    /// drawn in the window's own frame. Its title row drags the window, its edges resize it.
+    fn show_outside<R>(self, ctx: &egui::Context, body: impl FnOnce(&mut egui::Ui) -> R) -> Shown {
+        let id = self.id;
+        let key = self.detach.unwrap_or_default();
+        let screen = ctx.content_rect();
+        let mut closed = None;
+        // the edges resize the window (no decorations): corners wider than edges, as the main window's
+        let pos = ctx.input(|i| i.pointer.hover_pos());
+        let zone = pos.and_then(|p| crate::app::resize_zone(screen, p, 5.0, 12.0));
+        if let Some(dir) = zone {
+            ctx.set_cursor_icon(crate::app::resize_cursor(dir));
+            if ctx.input(|i| i.pointer.primary_pressed()) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::BeginResize(dir));
+                crate::app::KtApp::release_pointer_after_wm_grab(ctx);
+            }
+        }
+        // where the person put it: kept per machine (on Wayland the system gives no place: only the size)
+        let (outer, inner) = ctx.input(|i| (i.viewport().outer_rect, i.viewport().inner_rect));
+        let main = ctx.input(|i| i.raw.viewports.get(&egui::ViewportId::ROOT).and_then(|v| v.outer_rect));
+        let p = placement(ctx, key);
+        let dragged = ctx.data_mut(|d| d.remove_temp::<bool>(id.with("kt_out_dragged"))).unwrap_or(false);
+        let place = outer.map(|r| <[f32; 2]>::from(r.min));
+        let size = inner.map(|r| <[f32; 2]>::from(r.size()));
+        if (place.is_some() && place != p.pos) || (size.is_some() && size != p.size) {
+            set_placement(ctx, key, |p| {
+                p.pos = place.or(p.pos);
+                p.size = size.or(p.size);
+            });
+        }
+        // a title dropped with the whole window inside the main window docks it (D3)
+        let mut dock = dragged && matches!((outer, main), (Some(o), Some(m)) if m.contains_rect(o));
+        let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        if esc && self.kind.takes_esc() {
+            closed = Some(Closed::Esc);
+        }
+        if ctx.input(|i| i.viewport().close_requested()) {
+            if self.kind.has_cross() {
+                closed = closed.or(Some(Closed::Cross));
+            } else {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
+        }
+        let title_h = title_height(ctx);
+        let frame = egui::Frame::window(&ctx.global_style()).corner_radius(0).shadow(egui::epaint::Shadow::NONE);
+        let r = egui::Area::new(id.with("kt_out"))
+            .fixed_pos(screen.min)
+            .order(egui::Order::Background)
+            .show(ctx, |ui| {
+                let inner = screen.size() - frame.total_margin().sum();
+                ui.set_min_size(inner);
+                ui.set_max_size(inner);
+                frame.show(ui, |ui| {
+                    ui.set_min_size(inner);
+                    // the title row: the same heading, fill and buttons as the inner window's
+                    let row = ui.horizontal(|ui| {
+                        ui.set_min_height(title_h);
+                        ui.add(egui::Label::new(self.title.clone().heading()).truncate().selectable(false));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if self.kind.has_cross() && close_button(ui, title_h) {
+                                closed = closed.or(Some(Closed::Cross));
+                            }
+                            if detach_button(ui, title_h, true) {
+                                dock = true;
+                            }
+                        });
+                    });
+                    let grab = ui.interact(row.response.rect, id.with("kt_out_title"), egui::Sense::click_and_drag());
+                    if grab.drag_started() && zone.is_none() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+                        ctx.data_mut(|d| d.insert_temp(id.with("kt_out_dragged"), true));
+                        crate::app::KtApp::release_pointer_after_wm_grab(ctx);
+                    }
+                    ui.separator();
+                    let r = body(ui);
+                    crate::widgets::fill_probe::measure_tail(ui);
+                    r
+                })
+            });
+        if let Some(p) = self.probe {
+            crate::widgets::field_probe::note(p, r.response.rect);
+        }
+        crate::widgets::field_probe::note(&format!("out.{key}"), screen);
+        if dock {
+            set_placement(ctx, key, |p| p.on = false);
+            crate::tele_journal::record(crate::tele_journal::Kind::Act, &format!("window docked: {key}"));
+            CHILD_NEWS.set(true);
+        }
+        if closed.is_some() {
+            CHILD_NEWS.set(true);
+        }
+        Shown { closed, response: Some(r.response) }
+    }
+}
+
+/// The detach button (or the dock button of a window that is out), at the title row's height.
+fn detach_button(ui: &mut egui::Ui, h: f32, out: bool) -> bool {
+    use crate::i18n::{k, tr};
+    let (icon, hint) = if out { (crate::icons::DOCK, tr(k::win::DOCK)) } else { (crate::icons::DETACH, tr(k::win::DETACH)) };
+    let r = ui.add_sized([h, h], egui::Button::new(icon).frame(false));
+    if r.hovered() {
+        crate::widgets::hint_sink::put(&hint);
+    }
+    crate::widgets::field_probe::note(if out { "win.dock" } else { "win.detach" }, r.rect);
+    r.clicked()
+}
+
+/// The cross of the detached title row: egui's own is private to `Window`, this one paints the same X.
+fn close_button(ui: &mut egui::Ui, h: f32) -> bool {
+    let size = ui.spacing().icon_width;
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(h, h), egui::Sense::click());
+    let rect = egui::Rect::from_center_size(rect.center(), egui::vec2(size, size));
+    let stroke = ui.style().interact(&r).fg_stroke;
+    let p = ui.painter();
+    p.line_segment([rect.left_top(), rect.right_bottom()], stroke);
+    p.line_segment([rect.right_top(), rect.left_bottom()], stroke);
+    crate::widgets::field_probe::note("win.out_close", r.rect);
+    r.clicked()
+}
+
+fn title_height(ctx: &egui::Context) -> f32 {
+    let style = ctx.global_style();
+    ctx.fonts_mut(|f| f.row_height(&egui::TextStyle::Heading.resolve(&style)))
+}
+
+/// The OS window of a detached window.
+pub(crate) fn viewport_of(id: egui::Id) -> egui::ViewportId {
+    egui::ViewportId(id.with("kt_detached"))
+}
+
+/// Where a detachable window stands, kept per machine in egui's persisted memory (eframe writes it to `app.ron`
+/// beside the windows' sizes), never in the project (D4).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Placement {
+    pub on: bool,
+    /// The OS window's outer top-left, in points of the screen; none on Wayland, where the system places it.
+    pub pos: Option<[f32; 2]>,
+    pub size: Option<[f32; 2]>,
+}
+
+fn placement_id(key: &str) -> egui::Id {
+    egui::Id::new(("kt_detached", key))
+}
+
+pub(crate) fn placement(ctx: &egui::Context, key: &str) -> Placement {
+    ctx.data_mut(|d| d.get_persisted::<(bool, Option<[f32; 2]>, Option<[f32; 2]>)>(placement_id(key)))
+        .map(|(on, pos, size)| Placement { on, pos, size })
+        .unwrap_or_default()
+}
+
+pub(crate) fn set_placement(ctx: &egui::Context, key: &str, f: impl FnOnce(&mut Placement)) {
+    let mut p = placement(ctx, key);
+    f(&mut p);
+    ctx.data_mut(|d| d.insert_persisted(placement_id(key), (p.on, p.pos, p.size)));
+}
+
+/// What draws a detached window: the app's lock and its window sites (installed once by `run`). The harness has
+/// none: a window that is out is drawn inside there, with its dock button.
+pub(crate) type Host = std::sync::Arc<dyn Fn(&mut egui::Ui, egui::Id) + Send + Sync>;
+
+fn host_id() -> egui::Id {
+    egui::Id::new("kt_window_host")
+}
+
+pub(crate) fn set_host(ctx: &egui::Context, host: Host) {
+    ctx.data_mut(|d| d.insert_temp(host_id(), host));
+}
+
+fn host(ctx: &egui::Context) -> Option<Host> {
+    #[cfg(test)]
+    if TESTING_HOST.get() {
+        return Some(std::sync::Arc::new(|_: &mut egui::Ui, _: egui::Id| {}));
+    }
+    if ctx.embed_viewports() {
+        return None;
+    }
+    ctx.data(|d| d.get_temp::<Host>(host_id()))
+}
+
+/// The repaints the main passes asked of detached windows (t3903 counts them: a playing main window over a still
+/// window asks none).
+static OUT_ASKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+
+fn stamp_id() -> egui::Id {
+    egui::Id::new("kt_window_stamp")
+}
+
+/// The app's stamp of this main frame: what every detached window may show moved (D2).
+pub(crate) fn set_stamp(ctx: &egui::Context, stamp: u64) {
+    ctx.data_mut(|d| d.insert_temp(stamp_id(), stamp));
+}
+
+/// Run the window sites for one detached window (`target`): its `show` draws it, every other returns at once.
+/// Says whether the pass did something the main window shows (docked, closed).
+pub(crate) fn child_pass(target: egui::Id, sites: impl FnOnce()) -> bool {
+    CHILD_PASSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    CHILD.set(Some(target));
+    CHILD_NEWS.set(false);
+    sites();
+    CHILD.set(None);
+    CHILD_NEWS.take()
+}
+
+static CHILD_PASSES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The passes the detached windows were painted in (the live dump's `detached_passes`).
+pub(crate) fn child_passes() -> u64 {
+    CHILD_PASSES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Is a child pass running (the sites skip what a detached window's pass must not do)?
+pub(crate) fn in_child_pass() -> bool {
+    CHILD.get().is_some()
+}
+
 thread_local! {
+    static CHILD: std::cell::Cell<Option<egui::Id>> = const { std::cell::Cell::new(None) };
+    static CHILD_NEWS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static IN_MODAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FITTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -377,4 +713,23 @@ pub(crate) fn arm_esc(ctx: &egui::Context, ids: Vec<egui::Id>) {
     if !ids.is_empty() {
         ctx.data_mut(|d| d.get_temp_mut_or_default::<Frame>(key()).armed = ids);
     }
+}
+
+// ---- test seams (at the end: the catalog scanners cut a file at its first `#[cfg(test)]`) ----
+
+#[cfg(test)]
+pub(crate) fn out_asks() -> u64 {
+    OUT_ASKS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// The harness embeds viewports, so a window that is out has no host there: this seam gives it one that draws
+/// nothing, and the main pass registers no viewport — what is tested is the main pass's decision.
+#[cfg(test)]
+pub(crate) fn testing_host(on: bool) {
+    TESTING_HOST.set(on);
+}
+
+#[cfg(test)]
+thread_local! {
+    static TESTING_HOST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

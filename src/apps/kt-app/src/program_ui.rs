@@ -148,6 +148,8 @@ impl KtApp {
             tr(k::loudness::PROGRAM_TITLE),
             crate::window_shell::Kind::Tool,
         )
+        .detachable("kt_program")
+        .stamp(self.heard_now().unwrap_or(0) ^ busy as u64)
         .size([440.0, 250.0], [300.0, 200.0])
         .show(ctx, |ui| {
             crate::widgets::window_body(ui, |ui| {

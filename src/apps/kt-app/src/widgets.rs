@@ -1187,6 +1187,17 @@ pub(crate) mod field_probe {
 
     thread_local! {
         static RECTS: RefCell<Vec<(String, egui::Rect)>> = const { RefCell::new(Vec::new()) };
+        /// Where a detached window's pass stands from the main window (detached-windows): its places are noted in
+        /// the main window's points, so a live scenario presses them on the screen as it presses the rest.
+        static SHIFT: std::cell::Cell<egui::Vec2> = const { std::cell::Cell::new(egui::Vec2::ZERO) };
+    }
+
+    /// Note the places of `f` moved by `by` (a detached window's pass).
+    pub(crate) fn shifted<R>(by: egui::Vec2, f: impl FnOnce() -> R) -> R {
+        let was = SHIFT.replace(by);
+        let r = f();
+        SHIFT.set(was);
+        r
     }
 
     #[cfg(test)]
@@ -1200,6 +1211,7 @@ pub(crate) mod field_probe {
     }
 
     pub(crate) fn note(name: &str, r: egui::Rect) {
+        let r = r.translate(SHIFT.get());
         // a harness test presses what a live scenario presses, by the same name
         #[cfg(test)]
         SEEN.with(|v| {
