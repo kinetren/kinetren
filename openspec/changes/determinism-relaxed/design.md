@@ -124,6 +124,9 @@ What this does not cover:
   wine moved almost nothing. Windows' own ucrt is measured by the windows-latest CI job; a red there is that platform's
   measurement, and the class is set at ×2 of it (an investigation, never a tweak).
 - **aarch64** is measured when `arm-build` runs.
+- **The run-time SIMD choices `cpu::with_baseline` does not reach** (spec-engine's class note): `kt_fx::simd` (a `OnceLock` of
+  the CPU or `KT_SIMD=0`) and rustfft's planner. The warp's sinc is compared in one process by t1067; the other `kt_fx::simd`
+  kernels and rustfft's paths were measured once (`KT_SIMD=0`, qemu without AVX) and have no test of their own.
 
 - **2.3's warp** (rubato's interpolator for our sinc copy) changes the arithmetic, not the platform: its difference is
   written beside the one re-store of 2.4, and the thresholds are not moved for it.

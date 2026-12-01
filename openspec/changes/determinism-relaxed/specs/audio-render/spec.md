@@ -21,6 +21,11 @@ compressor. The video's tolerance methodology is the one that tells a broken pat
 - **THEN** each result is within its row's class of its stored reference, and a kind without a row fails the test
 - **TEST** t4180 (`src/libs/kt-engine/tests/plugin_sound.rs`)
 
+#### Scenario: The warp's two sinc products agree
+- **WHEN** the warp's portable product (every CPU without AVX2+FMA, and aarch64) and its AVX `fmadd` product run the same probe (sub-sincs 0, 17, 127 at offsets 0, 3, 500), twice each
+- **THEN** each repeats its bits, and the two are within CLOSE's largest difference relative to the value
+- **TEST** t1067 (`src/libs/kt-engine/tests/fx.rs`)
+
 #### Scenario: The math forwards are accurate
 - **WHEN** every function of `kt_plugin_api::math` is swept over the ranges the kernels use
 - **THEN** each result is within 2 ulp of the former frozen function; a platform library farther off fails

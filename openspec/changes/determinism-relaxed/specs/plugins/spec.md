@@ -37,7 +37,7 @@ convenient `use`.
 
 #### Scenario: The crate graph keeps plugins at the leaves
 - **WHEN** the workspace manifests are read (normal, build and dev dependencies separately)
-- **THEN** the plugin API crate's normal dependencies are exactly the time crate, libm and serde; no
+- **THEN** the plugin API crate's normal dependencies are exactly the time crate and serde (libm only a dev-dependency, t4181's yardstick); no
   core crate has a normal or build dependency on a family crate or the assembler; every family
   crate depends on the API crate and only on crates from the declared closed list; the assembler
   appears as a normal dependency only of kt-app and kt-cli

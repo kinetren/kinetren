@@ -144,3 +144,22 @@ fn make_sincs(npoints: usize, factor: usize, f_cutoff: f32) -> Vec<Vec<f32>> {
     }
     sincs
 }
+
+/// The warp's two products on one probe, for t1067 (a test's door): the portable one, and the AVX `fmadd` one where the
+/// CPU has AVX and FMA (`None` elsewhere). The probe is a fixed wave against the table of (128, 0.7 ratio, 0.95, 128), at
+/// sub-sincs 0, 17, 127 and offsets 0, 3, 500.
+#[doc(hidden)]
+pub fn products_for_tests() -> (Vec<f32>, Option<Vec<f32>>) {
+    let s = WarpSinc::new(128, 0.7, 0.95, 128);
+    let wave: Vec<f32> = (0..1024).map(|i| ((i * 7919) % 2003) as f32 / 1001.0 - 1.0).collect();
+    let probe = || [0usize, 17, 127].into_iter().flat_map(|sub| [0usize, 3, 500].map(|idx| (sub, idx)));
+    let portable = probe().map(|(sub, idx)| WarpSinc::dot(&wave[idx..idx + s.len], &s.sincs[sub])).collect();
+    #[cfg(target_arch = "x86_64")]
+    if std::is_x86_feature_detected!("avx") && std::is_x86_feature_detected!("fma") {
+        // SAFETY: the CPU has AVX and FMA
+        let avx = probe().map(|(sub, idx)| unsafe { dot_avx(&wave[idx..idx + s.len], &s.sincs[sub]) }).collect();
+        return (portable, Some(avx));
+    }
+    (portable, None)
+}
+

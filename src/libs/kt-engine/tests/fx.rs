@@ -1007,3 +1007,26 @@ fn plug(id: &str, values: &[f64]) -> FxInstance {
     kt_plugins_builtin::install();
     FxInstance::plugin_with(id, values).expect("a built-in plugin")
 }
+
+/// t1067 (determinism-relaxed D3 revision 2, spec-engine's B1): the warp's two sinc products — the portable multiply-add
+/// every CPU without AVX2+FMA (and aarch64) runs, and the AVX `fmadd` one — each repeat their bits, and agree within CLOSE
+/// on the probe. `cpu::with_baseline` does not reach the warp's choice (`kt_fx::simd`), so this is the one test that runs
+/// the portable product on a machine with AVX.
+#[test]
+fn t1067_the_warp_sinc_products_agree_within_close() {
+    use kt_engine::testkit::AudioTol;
+    let (portable, avx) = kt_fx::audio::warp_sinc_products_for_tests();
+    let (again, avx_again) = kt_fx::audio::warp_sinc_products_for_tests();
+    let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(&portable), bits(&again), "the portable product does not repeat its bits");
+    let Some(avx) = avx else {
+        eprintln!("t1067: no AVX and FMA here, the portable product is the only one");
+        return;
+    };
+    assert_eq!(bits(&avx), bits(&avx_again.unwrap()), "the AVX product does not repeat its bits");
+    let AudioTol::Close { max_abs, .. } = AudioTol::CLOSE else { unreachable!() };
+    for (i, (p, a)) in portable.iter().zip(&avx).enumerate() {
+        // the class's largest difference, relative to the value (a product is not bounded by full scale)
+        assert!((p - a).abs() <= max_abs * a.abs().max(1.0), "probe {i}: portable {p} against AVX {a}");
+    }
+}
