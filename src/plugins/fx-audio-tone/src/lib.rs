@@ -716,6 +716,11 @@ pub const BAND_OUTPUTS: &[kt_plugin_api::OutputDecl] = &[
     kt_plugin_api::OutputDecl { name_key: "fxout.top", kind: kt_plugin_api::OutputKind::Sound },
 ];
 
+/// The extra outputs a crossover of `bands` bands gives: one fewer than its bands (the low one is the line output).
+fn bands_used(p: &ParamValues) -> usize {
+    (p.get(0).round() as usize).clamp(2, 4) - 1
+}
+
 /// The crossover (fx-graph-outputs, the owner's band-split example, `kkt-26.11.29` line 20): two to four bands
 /// split by Linkwitz–Riley 4th-order filters at movable frequencies. The low band is the line output, the
 /// others the extra outputs; merged by Sum they give back the input in magnitude (each lower band passes the
@@ -743,7 +748,7 @@ impl BandSplit {
                     keywords_key: "fxreg.kw.filter",
                     ..UiDecl::default()
                 },
-                Decl { state: true, outputs: BAND_OUTPUTS, ..Decl::default() },
+                Decl { state: true, outputs: BAND_OUTPUTS, outputs_used: Some(bands_used), ..Decl::default() },
             ),
         }
     }

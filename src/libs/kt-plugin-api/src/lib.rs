@@ -983,6 +983,9 @@ pub struct Decl {
     /// crossover, a key's matte, a reverb's wet. A wire may start from any of them (`FxIn::Out(slot, k)`, k ≥ 1:
     /// `outputs[k − 1]`); an output nobody reads is not computed (D2). Output 0 is the node's own and always exists.
     pub outputs: &'static [OutputDecl],
+    /// How many of `outputs` the slot's values use (a three-band crossover gives two of its three): the graph
+    /// offers only those. `None` — all of them.
+    pub outputs_used: Option<fn(&ParamValues) -> usize>,
 }
 
 /// What a source input takes (second-source-input D1).
@@ -1055,6 +1058,7 @@ impl Default for Decl {
             fresh: &[],
             sources: &[],
             outputs: &[],
+            outputs_used: None,
             gone_rows: &[],
         }
     }

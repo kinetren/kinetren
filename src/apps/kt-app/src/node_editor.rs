@@ -332,12 +332,25 @@ fn perform(op: Op, edit: &mut ChainEdit<'_>, lanes: &[u8], sound: impl Fn(u8) ->
         Op::Add { items, fx_in } => {
             let of: Vec<u8> = items.iter().map(|(f, _, _)| kind_lane(f)).collect();
             let wired = if fx_in.is_empty() { kt_model::fx_strip::line_links(&of) } else { kt_model::fx_strip::links_of(&fx_in, of.len(), 0) };
+            let fresh = fx_in.is_empty();
             for lane in [0u8, 1] {
                 let mine: Vec<Item> = items.iter().zip(&of).filter(|(_, l)| **l == lane).map(|(x, _)| x.clone()).collect();
                 let w = kt_model::fx_strip::wiring_of(&wired, &of, lane);
                 let after = add_after(&old, lane, edit.selected.fx());
-                s.block(lane, after, &w, mine.len());
+                let slots = s.block(lane, after, &w, mine.len());
+                // a sound kind with outputs, picked fresh, comes with its parts joined back (fx-graph-outputs D5):
+                // a Sum per extra output before the Output, so the sound is the input's until a part is processed
+                let joins: Vec<(usize, u8)> = slots
+                    .iter()
+                    .zip(&mine)
+                    .filter(|_| fresh && sound(lane))
+                    .flat_map(|(&slot, (f, _, _))| (1..=f.outputs_in_use().len() as u8).map(move |k| (slot, k)))
+                    .collect();
                 added.extend(mine);
+                for (slot, k) in joins {
+                    s.merge(lane, Node::Slot(slot, k));
+                    added.push((FxInstance::Merge { mode: MergeMode::Sum, mix: 1.0 }, false, Vec::new()));
+                }
             }
             select = (!added.is_empty()).then_some(n + added.len().saturating_sub(1)).or(select);
         }
@@ -345,7 +358,13 @@ fn perform(op: Op, edit: &mut ChainEdit<'_>, lanes: &[u8], sound: impl Fn(u8) ->
             what = "a branch".into();
             let Some(first) = items.first().cloned() else { return };
             if fx_in.is_empty() && items.len() == 1 {
-                s.branch(lane, from);
+                // from a node's EXTRA output the new slot stands on that output's wires (its band is processed
+                // where it is joined back); from anywhere else it is a new arm
+                if matches!(from, Node::Slot(_, k) if k > 0) {
+                    s.tap(lane, from);
+                } else {
+                    s.branch(lane, from);
+                }
                 added.push(first);
             } else {
                 // a preset as an arm: its first slot starts it, the block's wiring follows
@@ -1270,7 +1289,7 @@ pub fn chain_graph(
         }
         // the extra outputs (fx-graph-outputs D5): a dot each, named on hover; a wire drags out of it as out of
         // the main one, and dropped on empty space it opens the picker there
-        for (n, o) in edit.fx[i].outputs().iter().enumerate() {
+        for (n, o) in edit.fx[i].outputs_in_use().iter().enumerate() {
             let k = (n + 1) as u8;
             let at = out_pos_k(r, k);
             let sr = socket_rect(at, true, 5.0);

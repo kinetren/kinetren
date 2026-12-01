@@ -6237,6 +6237,18 @@ impl FxInstance {
         }
     }
 
+    /// The outputs the slot's values use (`Decl.outputs_used`): what the graph offers as dots and joins back.
+    pub fn outputs_in_use(&self) -> &'static [kt_plugin_api::OutputDecl] {
+        let all = self.outputs();
+        match self {
+            FxInstance::Plugin(p) => match p.plugin().and_then(|pl| pl.manifest().decl.outputs_used) {
+                Some(used) => &all[..used(&kt_plugin_api::ParamValues(p.values.clone())).min(all.len())],
+                None => all,
+            },
+            _ => all,
+        }
+    }
+
     pub fn has_key_socket(&self) -> bool {
         match self {
             FxInstance::Plugin(p) => {

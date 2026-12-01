@@ -192,6 +192,17 @@ impl Strip {
         self.push(lane, Links::line(from))
     }
 
+    /// A new slot ON the wires of `from` (fx-graph-outputs D5: a part of a node — a band — is processed where it is
+    /// joined): it reads `from`, and every slot that read `from` reads it. With no reader it is a branch.
+    pub fn tap(&mut self, lane: u8, from: Node) -> usize {
+        let readers = self.readers(lane, from);
+        let i = self.push(lane, Links::line(from));
+        for (r, s) in readers {
+            self.links[r].set(s, Node::Slot(i, 0));
+        }
+        i
+    }
+
     /// A Merge before the Output: the Output becomes its Background, `from` its Foreground (none when
     /// `from` is the Output: the socket waits for its wire).
     pub fn merge(&mut self, lane: u8, from: Node) -> usize {
