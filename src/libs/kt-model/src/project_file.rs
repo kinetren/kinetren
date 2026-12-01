@@ -43,7 +43,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::project::{Project, ProjectError};
+use crate::project::{FxInstance, Project, ProjectError};
 
 /// Marker key at the root of the file. By it the file is recognised as ours;
 /// its value is the format version.
@@ -116,11 +116,15 @@ pub const PROJECT_FILE_VERSION_REEL_MARKS: u32 = 11;
 pub const PROJECT_FILE_VERSION_MARKER_KINDS: u32 = 12;
 
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_MARKER_KINDS;
+/// A slot reads a source (second-source-input): another event, a track, an instance or a place.
+pub const PROJECT_FILE_VERSION_SOURCES: u32 = 13;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_SOURCES;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_marker_kinds() {
+    if project.has_sources() {
+        PROJECT_FILE_VERSION_SOURCES
+    } else if project.has_marker_kinds() {
         PROJECT_FILE_VERSION_MARKER_KINDS
     } else if project.has_reel_marks() {
         PROJECT_FILE_VERSION_REEL_MARKS
@@ -187,6 +191,10 @@ pub enum ProjectFileError {
     TooNew { version: u32 },
     #[error("invalid json: {0}")]
     Json(String),
+    /// The file holds a form a breaking change removed (`Decl::gone_rows`): only the import door turns it
+    /// into the current one. `what` — the plugin and the row.
+    #[error("the file holds an older form ({what}); open it through File / Import older Kinetren project…")]
+    OldForm { what: String },
     #[error("project invalid: {0}")]
     Model(#[from] ProjectError),
 }
@@ -268,9 +276,55 @@ pub fn from_text(text: &str) -> Result<ProjectFile, ProjectFileError> {
     let env: Envelope =
         serde_json::from_value(peek).map_err(|e| ProjectFileError::Json(e.to_string()))?;
     let mut project = env.project;
+    if let Some(what) = gone_row_in(&project) {
+        return Err(ProjectFileError::OldForm { what });
+    }
     project.normalize();
     project.validate()?;
     Ok(ProjectFile { project, otio: env.otio })
+}
+
+/// A row a breaking change removed, still in a slot (it reads as an unknown row, kept in `extra`): the
+/// plugin's id and the row. The reader refuses such a file by name rather than keep it silently unread.
+pub fn gone_row_in(project: &Project) -> Option<String> {
+    let reg = crate::plugin_slot::registry();
+    let slot = |f: &FxInstance| -> Option<String> {
+        let FxInstance::Plugin(p) = f else { return None };
+        let gone = reg.get(p.family, &p.id)?.manifest().decl.gone_rows;
+        gone.iter().find(|r| p.extra.contains_key(**r)).map(|r| format!("{} {r}", p.id))
+    };
+    // a generator's slot is read the same way (a reactive kind's former `track`)
+    let gens = project.clips.iter().chain(project.sequences.iter().flat_map(|s| s.clips.iter()));
+    for c in gens {
+        if let Some(crate::GeneratorKind::Plugin(p)) = &c.r#gen
+            && let Some(w) = reg
+                .get(p.family, &p.id)
+                .and_then(|pl| pl.manifest().decl.gone_rows.iter().find(|r| p.extra.contains_key(**r)).map(|r| format!("{} {r}", p.id)))
+        {
+            return Some(w);
+        }
+    }
+    let chains = project
+        .clips
+        .iter()
+        .flat_map(|c| c.fx.iter())
+        .chain(project.sequences.iter().flat_map(|s| s.clips.iter().flat_map(|c| c.fx.iter())))
+        .chain(project.tracks.iter().flat_map(|t| t.fx.iter()))
+        .chain(project.sequences.iter().flat_map(|s| s.tracks.iter().flat_map(|t| t.fx.iter())))
+        // a morpher patch's two chains, in the root and every reel (spec-features' review of 9158f575)
+        .chain(
+            project
+                .morphers
+                .iter()
+                .chain(project.sequences.iter().flat_map(|s| s.morphers.iter()))
+                .flat_map(|m| m.patch.video_fx.iter().chain(m.patch.audio_fx.iter())),
+        );
+    for f in chains {
+        if let Some(w) = slot(f) {
+            return Some(w);
+        }
+    }
+    None
 }
 
 /// What a JSON object without our marker resembles.

@@ -23,6 +23,7 @@ fn project(rules: &[Conform], project_rule: ConformRule) -> Project {
         let mut c = ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -160,6 +161,7 @@ fn t936_a_still_has_a_view_generators_and_the_placeholder_do_not() {
         let mut c = ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,

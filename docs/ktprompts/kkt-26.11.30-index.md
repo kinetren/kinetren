@@ -7,7 +7,7 @@ Columns and states — as in [`v26.10-index.md`](v26.10-index.md).
 
 | # | Line | Claim (brief) | State | Address | Stage |
 |---|---|---|---|---|---|
-| G1 | 4 | Q82: one scheme for an effect's second source (a source input wired to any event or track, raw or as made); the old own/above/below choices may go, breaking changes are fine | no: feature → F-CMP-006, change `second-source-input` (the old modes removed through the import door) | spec session | designed 2026-11-30 |
+| G1 | 4 | Q82: one scheme for an effect's second source (a source input wired to any event or track, raw or as made); the old own/above/below choices may go, breaking changes are fine | partial: `second-source-input` — the source on a slot and a generator, the door for the removed choices, the dot, the pick and the box (t4395–t4399, live `datamosh`, `gen_reactive`); left: an instance's sound and picture, a bin card and a band as targets, a track device's sound half | F-CMP-006 | in work 2026-12-01 |
 | G2 | 5 | Q67: on Wayland windows stand outside too, the system picks the place | no: feature, change `detached-windows` (Q2 a) | spec session | designed 2026-11-30 |
 | G3 | 6 | Q71: chains with their curves written once; breaking changes are fine | no: feature, change `project-scale` (Q2 a) | spec session | 26 |
 | G4 | 7 | Q70: open within 2 s, and a STREAMING project format ("почему нельзя сделать стриминговый формат"); breaking changes are fine | no: feature, change `project-scale` redesigned around a streaming format (Q1 b) | spec session | 26 |

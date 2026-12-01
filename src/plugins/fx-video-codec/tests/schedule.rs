@@ -80,7 +80,7 @@ fn streams() -> Vec<Lay> {
     out.push(Lay::new(-12, 0, 160, params(&[(rows::BEFORE, 12.0), (rows::MOSH, 1.0), (rows::GOP, 24.0)])));
     // beats: mosh on, a reset key at 40 and 90, bloom over [10, 30), freeze over [50, 66), per-frame
     // rotation and loss, vectors from a second input of two events
-    let mut b = Lay::new(0, 0, 200, params(&[(rows::GOP, 30.0), (rows::VECTORS_FROM, 1.0)]));
+    let mut b = Lay::new(0, 0, 200, params(&[(rows::GOP, 30.0)]));
     b.curve = Some(|k, v| {
         v[rows::MOSH] = if (5..120).contains(&k) { 1.0 } else { 0.0 };
         v[rows::RESET] = if (40..44).contains(&k) || (90..95).contains(&k) { 1.0 } else { 0.0 };
@@ -123,8 +123,10 @@ fn fold(lay: &Lay, order: &[i64]) -> u64 {
 }
 
 /// The values the per-call walk gave (stream-layout-per-build: pinned from it before the schedule
-/// was compiled).
-const PINNED: [u64; 3] = [0x9637_b77c_9a8b_a9bb, 0xe1b2_c8f1_41c3_9d49, 0xadd3_fce4_fe2f_75c9];
+/// was compiled). Re-pinned by second-source-input: the decoder's break hash no longer mixes the
+/// `vectors_from` row (the second input is the host's, by the slot's source); the one layout with a second
+/// input had that row set, so the needs and the held positions are the walk's as before — the keys moved.
+const PINNED: [u64; 3] = [0x62b5_af05_0abf_c766, 0xe7e8_dcf3_cfce_52cd, 0xa8b0_a305_6b85_c534];
 
 /// t2270: the compiled schedule answers exactly what the walk did, key by key, need by need.
 #[test]

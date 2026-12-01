@@ -53,29 +53,31 @@ fn is_comp(f: &kt_model::FxInstance) -> bool {
     f.tag() == "compressor"
 }
 
-/// a copy of the chain’s first compressor with another key — needed to
-/// ASK the model about a cycle without changing anything yet.
-fn comp_with_key(fx: &[kt_model::FxInstance], key: Option<TrackId>) -> kt_model::FxInstance {
-    let mut c = fx.iter().find(|f| is_comp(f)).cloned().unwrap_or_else(|| kt_model::FxInstance::builtin("compressor"));
-    c.set_sidechain_key(key);
-    c
+/// The key is the compressor slot's SOUND source (second-source-input): a track by id.
+fn key_of(track: TrackId) -> kt_model::sources::SourceRef {
+    kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(track))
 }
 
 /// Assign the key to the FIRST compressor of the chain; if there is none — create one (the person
 /// chose a key, so the device is needed for it, and it is not
 /// obliged to search for it in the catalogue). Removing the key does NOT delete the device: rule 20 —
-/// nothing is switched off by itself.
-fn set_key(fx: &mut Vec<kt_model::FxInstance>, bypass: &mut Vec<bool>, key: Option<TrackId>) {
-    if let Some(i) = fx.iter().position(is_comp) {
-        fx[i].set_sidechain_key(key);
-        return;
-    }
-    if key.is_some() {
-        let mut c = kt_model::FxInstance::builtin("compressor");
-        c.set_sidechain_key(key);
-        fx.push(c);
-        bypass.push(false);
-    }
+/// nothing is switched off by itself. The key is the slot's source, so the wiring changes with it.
+fn set_key(
+    fx: &mut Vec<kt_model::FxInstance>,
+    bypass: &mut Vec<bool>,
+    fx_in: &mut Vec<kt_model::SlotInputs>,
+    key: Option<TrackId>,
+) {
+    let slot = match fx.iter().position(is_comp) {
+        Some(i) => i,
+        None if key.is_some() => {
+            fx.push(kt_model::FxInstance::builtin("compressor"));
+            bypass.push(false);
+            fx.len() - 1
+        }
+        None => return,
+    };
+    kt_model::set_key_source(fx, fx_in, slot, key.map(key_of));
 }
 
 impl KtApp {
@@ -176,6 +178,19 @@ impl KtApp {
         let mut sound_edit: Option<(TrackId, Vec<kt_model::FxInstance>, Vec<bool>, bool)> = None;
         // a video track's sound track and its chain (the pair's second lane)
         let sound_track = track.sound.and_then(|sid| self.model.project().track(sid).cloned());
+        // a source dot dragged out of the graph: the pick of this track's (or its sound track's) slot
+        let mut src_pick: Option<crate::source_ui::SourcePick> = None;
+        let mut src_show: Option<(kt_model::sources::SourceRef, bool)> = None;
+        let src_doc = self.model.doc_arc();
+        // the sound track's name beside the sound halves' dot (a video track's pair graph)
+        let sound_name = sound_track
+            .as_ref()
+            .and_then(|t| {
+                let p = self.model.project();
+                let lane = p.tracks.iter().filter(|x| x.kind == LaneKind::Audio).position(|x| x.id == t.id)?;
+                Some(t.label(lane as u32))
+            })
+            .unwrap_or_default();
         let title = crate::tf!(k::track::TITLE, track.label(lane));
         let win = crate::window_shell::Shell::new(
             egui::Id::new(("track_window", w.id.0)),
@@ -342,9 +357,12 @@ impl KtApp {
                         .collect();
                     let track_keys: Vec<(usize, String)> = {
                         let p = self.model.project();
-                        fx.iter()
-                            .enumerate()
-                            .filter_map(|(i, f)| f.sidechain_key().and_then(|id| track_name(p, id)).map(|n| (i, n)))
+                        kt_model::key_sources(&fx, &track.fx_in)
+                            .into_iter()
+                            .filter_map(|(i, src)| {
+                                let kt_model::sources::SourceOf::Track(id) = src.of else { return None };
+                                track_name(p, id).map(|n| (i, n))
+                            })
                             .collect()
                     };
                     // A VIDEO TRACK AND ITS SOUND TRACK — one graph (track-device-sound, fx-graph
@@ -397,9 +415,28 @@ impl KtApp {
                             // and “zero” here means “not a clip”
                             chain: kt_model::ClipId(0),
                             picked: &mut picked,
+                            sources: Some(&crate::source_ui::ReelSources { project: &src_doc, row: None }),
+                            sound_home: pair.map(|_| sound_name.as_str()),
                         },
                         None,
                     );
+                    src_show = src_show.or(ch.show_source);
+                    if ch.pick_home {
+                        src_pick = Some(crate::source_ui::SourcePick {
+                            owner: crate::source_ui::PickOwner::Home(w.id),
+                            slot: 0,
+                            sound: true,
+                        });
+                    }
+                    // the pair's virtual index: this track's slots, then its sound track's
+                    if let Some(i) = ch.pick_source {
+                        let (owner, slot) = match &sound_track {
+                            Some(st) if pair.is_some() && i >= n_v => (st.id, i - n_v),
+                            _ => (w.id, i),
+                        };
+                        let sound = pair.is_some_and(|_| lanes.get(i).copied().unwrap_or(0) == 1) || audio;
+                        src_pick = Some(crate::source_ui::SourcePick { owner: crate::source_ui::PickOwner::Track(owner), slot, sound });
+                    }
                     changed_fx |= ch.any();
                     fx_off = !chain_on;
                     // THE SELECTED SLOT'S FORM, as in the event's window (found-defects 1004): the node shows
@@ -522,15 +559,17 @@ impl KtApp {
                     // that would make a cycle (the model would reject them anyway —
                     // rule 16: do not silently show the impossible)
                     let p = self.model.project();
-                    let mut cur_key = kt_model::sidechain_keys(&fx).next();
+                    let mut key_in = wiring.clone().unwrap_or_else(|| track.fx_in.clone());
+                    let mut cur_key = kt_model::sidechain_keys(&fx, &key_in).first().copied();
                     let offers: Vec<(TrackId, String)> = p
                         .tracks
                         .iter()
                         .enumerate()
                         .filter(|(_, t)| t.kind == LaneKind::Audio && t.id != w.id)
                         .filter(|(_, t)| {
-                            let probe = vec![comp_with_key(&fx, Some(t.id))];
-                            !kt_model::sidechain_cycle(&p.tracks, w.id, &probe)
+                            let probe = vec![kt_model::FxInstance::builtin("compressor")];
+                            let probe_in = vec![kt_model::SlotInputs { source: Some(key_of(t.id)), ..Default::default() }];
+                            !kt_model::sidechain_cycle(&p.tracks, w.id, &probe, &probe_in)
                         })
                         .map(|(i, t)| {
                             let lane = p
@@ -583,7 +622,8 @@ impl KtApp {
                     // action, rather than asking the person to find
                     // a compressor in the catalogue
                     if changed_fx {
-                        set_key(&mut fx, &mut bypass, cur_key);
+                        set_key(&mut fx, &mut bypass, &mut key_in, cur_key);
+                        wiring = Some(key_in);
                     }
                     // TWO COMPRESSORS SIDE BY SIDE, one widget edits both
                     // each half its share of the width: a `vertical` in a row takes all the room
@@ -757,6 +797,12 @@ impl KtApp {
                     );
                 }
             }
+        }
+        if src_pick.is_some() {
+            self.source_pick = src_pick;
+        }
+        if let Some((s, sound)) = src_show {
+            self.show_source(s, sound);
         }
         if let Some((kid, kfx, kby)) = key_edit.clone() {
             // the speech compressor — the SAME window session and the SAME history step

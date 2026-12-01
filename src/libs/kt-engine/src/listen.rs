@@ -4,9 +4,10 @@
 //! becomes one by the host's resolver ([`set_files`]), so a relative path of one project is never the
 //! other's file of the same name (found-defects 978). The host fills it (kt-app's background job, the render
 //! job and kt-cli before an export) and clears it when another project opens; what a render prepared is
-//! kept while it runs ([`Prepared`]). The engine only reads it. `gen_sources` turns a listening
-//! generator's track into its FEED ([`feed_for`]): the pieces of series of the file events on that
-//! track, in the generator's material time. The feed is part of `GenState`, so a series that arrives
+//! kept while it runs ([`Prepared`]). The engine only reads it. `gen_sources` turns what a listening
+//! generator HEARS (its event's `gen_source`, second-source-input) into its FEED ([`feed_for`]): the pieces of
+//! series of the file events of that source — an audio event, or the events on an audio track named by id
+//! or number — in the generator's material time. A composition instance gives no feed yet. The feed is part of `GenState`, so a series that arrives
 //! or a moved piece retunes the source, and `src_rev` carries the feed's key (the disk keys).
 //!
 //! What is heard is the FILE at the event's plain material time: a warp, a reverse or the event's
@@ -16,7 +17,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock, RwLock};
 
 use kt_model::shared::Events;
-use kt_model::{ClipEvent, ClipKind, FeedPiece, GenFeed, MediaId, Project};
+use kt_model::{ClipEvent, ClipKind, FeedPiece, GenFeed, LaneKind, MediaId, Project, Track};
 use kt_time::Tick;
 use kt_plugin_api::audio_series::AudioSeries;
 
@@ -116,14 +117,52 @@ fn is_file(path: &str) -> bool {
     !kt_model::is_pseudo_path(path)
 }
 
-/// The FILE events a listening generator `g` hears among `clips` (its reel's clips): the plain audio
-/// events on its track, overlapping it in time.
-fn heard<'a, 'p>(clips: &'a Events<ClipEvent>, g: &ClipEvent, media_path: &dyn Fn(MediaId) -> Option<&'p str>) -> Vec<(&'a ClipEvent, &'p str)> {
-    let Some(lane) = g.r#gen.as_ref().and_then(|k| k.listen_lane()) else { return Vec::new() };
+/// The tracks of the reel `seq` (`None` — the root).
+pub fn reel_tracks(project: &Project, seq: Option<MediaId>) -> &[Track] {
+    match seq.and_then(|id| project.sequence(id)) {
+        Some(s) => &s.tracks,
+        None => &project.tracks,
+    }
+}
+
+/// Which of `clips` the source `g` hears may be: an audio event (and the pieces a layer cut it into), or the
+/// events on an audio row. `None` — it hears nothing (no source, an instance, a row or event that is gone).
+fn heard_by(g: &ClipEvent, tracks: &[Track]) -> Option<impl Fn(&ClipEvent) -> bool> {
+    use kt_model::sources::{Place, SourceOf};
+    if !g.r#gen.as_ref().is_some_and(kt_model::GeneratorKind::listens) {
+        return None;
+    }
+    let lane_of = |id: kt_model::TrackId| -> Option<u32> {
+        let audio = tracks.iter().filter(|t| t.kind == LaneKind::Audio);
+        audio.clone().position(|t| t.id == id).map(|i| i as u32)
+    };
+    let (event, lane) = match g.gen_source?.of {
+        SourceOf::Event(id) => (Some(id), None),
+        SourceOf::Track(id) => (None, Some(lane_of(id)?)),
+        SourceOf::Place(Place::Number(n)) => (None, Some(n)),
+        // above/below a picture event names no audio row; an instance's sound is a later stage
+        SourceOf::Place(_) | SourceOf::Instance(_) => return None,
+    };
+    Some(move |a: &ClipEvent| match (event, lane) {
+        (Some(id), _) => kt_model::same_clip(a.id, id),
+        (_, Some(l)) => a.lane == l,
+        _ => false,
+    })
+}
+
+/// The FILE events a listening generator `g` hears among `clips` (its reel's clips, `tracks` its tracks): the
+/// plain audio events of its source, overlapping it in time.
+fn heard<'a, 'p>(
+    clips: &'a Events<ClipEvent>,
+    tracks: &[Track],
+    g: &ClipEvent,
+    media_path: &dyn Fn(MediaId) -> Option<&'p str>,
+) -> Vec<(&'a ClipEvent, &'p str)> {
+    let Some(hears) = heard_by(g, tracks) else { return Vec::new() };
     let (g0, g1) = (g.start.0, g.start.0 + g.duration.0);
     let mut out: Vec<(&'a ClipEvent, &'p str)> = clips
         .iter()
-        .filter(|a| a.kind == ClipKind::Audio && a.lane == lane && a.r#gen.is_none() && !a.reversed)
+        .filter(|a| a.kind == ClipKind::Audio && hears(a) && a.r#gen.is_none() && !a.reversed)
         .filter(|a| a.start.0 < g1 && g0 < a.start.0 + a.duration.0)
         .filter_map(|a| media_path(a.media).filter(|p| is_file(p)).map(|p| (a, p)))
         .collect();
@@ -133,11 +172,16 @@ fn heard<'a, 'p>(clips: &'a Events<ClipEvent>, g: &ClipEvent, media_path: &dyn F
 
 /// The feed of generator `g` among `clips`, with the series the registry knows; pieces whose series
 /// is not known yet are silence. Overlapping events: the earlier one is heard.
-pub fn feed_for<'p>(clips: &Events<ClipEvent>, g: &ClipEvent, media_path: &dyn Fn(MediaId) -> Option<&'p str>) -> GenFeed {
+pub fn feed_for<'p>(
+    clips: &Events<ClipEvent>,
+    tracks: &[Track],
+    g: &ClipEvent,
+    media_path: &dyn Fn(MediaId) -> Option<&'p str>,
+) -> GenFeed {
     let mut pieces: Vec<FeedPiece> = Vec::new();
     let mut taken = i64::MIN;
     let base = g.source_in.0 - g.start.0;
-    for (a, path) in heard(clips, g, media_path) {
+    for (a, path) in heard(clips, tracks, g, media_path) {
         let lo = a.start.0.max(g.start.0).max(taken);
         let hi = (a.start.0 + a.duration.0).min(g.start.0 + g.duration.0);
         if lo >= hi {
@@ -155,11 +199,11 @@ pub fn feed_for<'p>(clips: &Events<ClipEvent>, g: &ClipEvent, media_path: &dyn F
 pub fn heard_paths(project: &Project) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let path = |id: MediaId| project.media.iter().find(|m| m.id == id).map(|m| m.path.as_str());
-    let mut reels: Vec<&Events<ClipEvent>> = vec![&project.clips];
-    reels.extend(project.sequences.iter().map(|s| &s.clips));
-    for clips in reels {
-        for g in clips.iter().filter(|c| c.r#gen.as_ref().is_some_and(|k| k.listen_lane().is_some())) {
-            for (_, p) in heard(clips, g, &path) {
+    let mut reels: Vec<(&Events<ClipEvent>, &[Track])> = vec![(&project.clips, &project.tracks)];
+    reels.extend(project.sequences.iter().map(|s| (&s.clips, s.tracks.as_slice())));
+    for (clips, tracks) in reels {
+        for g in clips.iter().filter(|c| c.r#gen.as_ref().is_some_and(kt_model::GeneratorKind::listens)) {
+            for (_, p) in heard(clips, tracks, g, &path) {
                 if !out.iter().any(|o| o == p) {
                     out.push(p.to_string());
                 }

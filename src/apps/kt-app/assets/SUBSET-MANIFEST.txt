@@ -5,7 +5,7 @@ NotoSansSC-kt.otf
   source   /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc (face 2, sha256:b76b0433203017ca)
   codepoints 957 (from i18n/*.toml)
   features ''
-  size     183680 bytes, sha256:64424499fa277afb
+  size     183716 bytes, sha256:56b0276ffd36b02f
 
 NotoSansArabic-kt.ttf
   source   /usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf (face 0, sha256:504d7407d86875ac)

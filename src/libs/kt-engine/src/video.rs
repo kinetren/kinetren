@@ -1450,9 +1450,9 @@ impl VideoRenderer {
                 // same `feed_for` as `gen_sources`, so a series that arrives or a moved piece moves the
                 // layer and its `src_rev`
                 let heard = match &c.r#gen {
-                    Some(k) if k.listen_lane().is_some() => {
+                    Some(k) if k.listens() => {
                         let path = |id: MediaId| project.media.iter().find(|m| m.id == id).map(|m| m.path.as_str());
-                        crate::listen::feed_for(effective, c, &path).key()
+                        crate::listen::feed_for(effective, crate::listen::reel_tracks(project, seq), c, &path).key()
                     }
                     _ => 0,
                 };
@@ -1692,7 +1692,10 @@ impl VideoRenderer {
         // R.28; before that the v1 rule “on top is the one with the smaller start”
         // applied, and the timeline strip diverged with it). Test 162.
         clips.sort_by_key(|c| (std::cmp::Reverse(c.lane), c.start.0));
-        stream::link_stages(&mut clips, cams, (project.settings.width, project.settings.height));
+        // the video tracks by number: a source names a track by id (second-source-input)
+        let video_tracks: Vec<kt_model::TrackId> =
+            kt_model::Reel::tracks(&reel).iter().filter(|t| t.kind == kt_model::LaneKind::Video).map(|t| t.id).collect();
+        stream::link_stages(&mut clips, cams, (project.settings.width, project.settings.height), &video_tracks);
         // the track stages' events lie consecutively (the list is sorted by lane)
         let mut stages = stages;
         for st in &mut stages {
@@ -3087,10 +3090,13 @@ fn gen_sources_in(project: &Project) -> Vec<(MediaId, kt_model::GenState)> {
     //    the preview service counts it, and its sources must not be lost.
     // what a listening kind hears is a fact of its reel's clips (gen-audio-reactive)
     let path = |id: MediaId| project.media.iter().find(|m| m.id == id).map(|m| m.path.as_str());
-    let state = |c: &kt_model::ClipEvent, k: &kt_model::GeneratorKind, clips: &kt_model::shared::Events<kt_model::ClipEvent>| {
+    let state = |c: &kt_model::ClipEvent,
+                 k: &kt_model::GeneratorKind,
+                 clips: &kt_model::shared::Events<kt_model::ClipEvent>,
+                 seq: Option<MediaId>| {
         let mut st = kt_model::GenState::of(k.clone(), c.gen_auto.clone());
-        if k.listen_lane().is_some() {
-            st.feed = crate::listen::feed_for(clips, c, &path);
+        if k.listens() {
+            st.feed = crate::listen::feed_for(clips, crate::listen::reel_tracks(project, seq), c, &path);
         }
         st
     };
@@ -3098,7 +3104,7 @@ fn gen_sources_in(project: &Project) -> Vec<(MediaId, kt_model::GenState)> {
         let reel = crate::incremental::resolve(project, seq, &[]);
         for c in reel.clips.iter() {
             if let Some(k) = &c.r#gen {
-                push(gen_source_addr(c.id), state(c, k, &reel.clips));
+                push(gen_source_addr(c.id), state(c, k, &reel.clips, seq));
             }
         }
     }
@@ -3121,7 +3127,7 @@ fn gen_sources_in(project: &Project) -> Vec<(MediaId, kt_model::GenState)> {
         let reel = crate::incremental::resolve(project, seq, &ov);
         for c in reel.clips.iter() {
             if let Some(k) = &c.r#gen {
-                push(gen_source_addr_in(c.id, salt), state(c, k, &reel.clips));
+                push(gen_source_addr_in(c.id, salt), state(c, k, &reel.clips, seq));
             }
             if project.sequence(c.media).is_some()
                 && depth < kt_model::MAX_NEST_DEPTH

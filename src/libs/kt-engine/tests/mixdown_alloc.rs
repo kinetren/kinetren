@@ -87,6 +87,7 @@ fn event(id: u64, lane: u32, start: i64, len: i64, media: u64, fx: Vec<FxInstanc
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -165,9 +166,11 @@ fn project() -> Project {
     p.clips.push(inst);
     p.ensure_tracks(A, 4);
     let key = p.track_at(A, 2).unwrap().id;
-    let mut duck = FxInstance::plugin_with("compressor", &[-30.0, 12.0, 3.0, 10.0, 0.0, 0.0]).unwrap();
-    duck.set_sidechain_key(Some(key));
-    p.track_at_mut(A, 1).unwrap().fx = vec![fx("limiter", &[]), duck];
+    let duck = FxInstance::plugin_with("compressor", &[-30.0, 12.0, 3.0, 10.0, 0.0]).unwrap();
+    let t = p.track_at_mut(A, 1).unwrap();
+    t.fx = vec![fx("limiter", &[]), duck];
+    let src = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(key));
+    kt_model::set_key_source(&t.fx, &mut t.fx_in, 1, Some(src));
     p.validate().expect("a valid project");
     p
 }
@@ -224,7 +227,7 @@ fn t2684_a_warm_render_allocates_nothing() {
 fn t3292_a_warm_graph_allocates_nothing() {
     use kt_model::fx_graph::{FxIn, MergeMode, SlotInputs};
     kt_plugins_builtin::install();
-    let wire = |main: FxIn, second: Option<FxIn>| SlotInputs { main, second, matte: None };
+    let wire = |main: FxIn, second: Option<FxIn>| SlotInputs { main, second, matte: None, source: None };
     let sum = || FxInstance::Merge { mode: MergeMode::Sum, mix: 0.5 };
     let mut p = project();
     // 0 slowed (arm, a read) ; 1 limiter (arm) ; 2 compressor of the Source keyed by 1 ; 3 2+0 ; 4 3+1

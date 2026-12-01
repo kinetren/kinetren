@@ -186,6 +186,7 @@ fn t475_set_media_path_command() {
     p.clips.push(ClipEvent {
         r#gen: Some(kt_model::GeneratorKind::solid(0, 0, 0)),
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -405,6 +406,7 @@ fn t656_generator_values_live_on_the_event() {
     let plain = ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -480,6 +482,7 @@ fn t657_generator_values_are_validated_against_the_media() {
         p.clips.push(ClipEvent {
             r#gen: Some(GeneratorKind::solid(0, 0, 0)),
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,

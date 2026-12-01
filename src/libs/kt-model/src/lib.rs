@@ -25,6 +25,7 @@ pub mod project;
 pub mod project_file;
 pub mod published;
 pub mod shared;
+pub mod sources;
 pub mod slot_addr;
 pub mod warp;
 

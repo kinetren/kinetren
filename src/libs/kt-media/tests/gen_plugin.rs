@@ -161,6 +161,7 @@ fn t1050_a_missing_generator_kind_is_kept_and_named() {
     p.clips.push(ClipEvent {
         r#gen: Some(missing.clone()),
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

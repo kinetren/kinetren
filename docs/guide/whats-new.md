@@ -3,6 +3,10 @@
 The program shows the section of its own version in the welcome window. One section per
 month, newest first.
 
+## kt26.12
+
+- **An effect reads what you point it at.** Datamosh's vectors, a compressor's key and what a waveform, spectrum or level rings hears are no longer a fixed choice of "own", "the track above" or "track 2": drag the small dot under the effect's node (or beside "Hears") onto any event or a track's header. A box under the graph names what it reads; for Datamosh's vectors "Raw" reads the picture without its own effects, "This place" follows whatever stands on that row instead of that one event, the cross takes it off, and a double click on its name selects it on the timeline. A video track's VHS Tape and other devices sound where their sound half's dot is dropped. A compressor can now duck under one line of speech alone. A source that is deleted reads nothing and no longer blocks the edit. Projects from before open through File › Import older Kinetren project…, which turns the former choices into these sources.
+
 ## kt26.11
 
 - **Markers can be chapters of the video.** Make a marker a chapter with Kind › Chapter in its menu, and the render writes chapters into MP4, MOV, MKV and WebM that players jump between. "Copy chapter list" in a marker's menu or the render window gives the list a YouTube description takes, and names each chapter that breaks YouTube's rules (none at 00:00, fewer than three, shorter than 10 s); "Add a chapter marker at the start" fixes the first.

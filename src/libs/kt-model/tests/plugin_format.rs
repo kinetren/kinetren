@@ -382,13 +382,11 @@ fn moved_kinds() -> Vec<(FxInstance, String)> {
             FxInstance::builtin("compressor"),
             frozen(Frozen::Compressor { threshold_db: -18.0, ratio: 4.0, attack_ms: 10.0, release_ms: 150.0, makeup_db: 0.0, key: None }),
         ),
+        // the key is no row of the device since second-source-input (the slot's source); a set key's
+        // former text is the import door's (t4396)
         (
-            {
-                let mut c = FxInstance::plugin_with("compressor", &[-30.0, 12.0, 3.0, 10.0, 0.123456789, 0.0]).unwrap();
-                assert!(c.set_sidechain_key(Some(kt_model::TrackId(42))), "the compressor has no key row");
-                c
-            },
-            frozen(Frozen::Compressor { threshold_db: -30.0, ratio: 12.0, attack_ms: 3.0, release_ms: 10.0, makeup_db: 0.123456789, key: Some(42) }),
+            FxInstance::plugin_with("compressor", &[-30.0, 12.0, 3.0, 10.0, 0.123456789]).unwrap(),
+            frozen(Frozen::Compressor { threshold_db: -30.0, ratio: 12.0, attack_ms: 3.0, release_ms: 10.0, makeup_db: 0.123456789, key: None }),
         ),
         (FxInstance::plugin_with("mirror", &[0.0, 1.0]).unwrap(), frozen(Frozen::Mirror { horizontal: false, vertical: true })),
         (FxInstance::event_grid(), frozen(Frozen::EventGrid { cols: 2, rows: 2, center: true })),
@@ -506,6 +504,7 @@ fn project_with(fx: Vec<FxInstance>) -> Project {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -899,13 +898,13 @@ fn t1056_the_core_keeps_no_barrier() {
 #[test]
 fn t1247_the_datamosh_keeps_its_text() {
     kt_plugins_builtin::install();
-    let full = r#"{"kind":"datamosh","gop":0,"qp":30.5,"lines":"1080","block":"8","search":64,"before":300,"mosh":1.0,"reset":1.0,"bloom":1.0,"freeze":1.0,"mv_scale":-12.5,"mv_rotate":30.0,"mv_swap":true,"vectors_from":"track_below","residual":0.25,"loss":0.1,"seed":42}"#;
+    let full = r#"{"kind":"datamosh","gop":0,"qp":30.5,"lines":"1080","block":"8","search":64,"before":300,"mosh":1.0,"reset":1.0,"bloom":1.0,"freeze":1.0,"mv_scale":-12.5,"mv_rotate":30.0,"mv_swap":true,"residual":0.25,"loss":0.1,"seed":42}"#;
     let cases = [
         (r#"{"kind":"datamosh"}"#, r#"{"kind":"datamosh"}"#),
         (full, full),
         // the defaults written out read as the empty form
         (
-            r#"{"kind":"datamosh","gop":24,"qp":24.0,"lines":"360","block":"16","mosh":0.0,"mv_scale":1.0,"vectors_from":"own","residual":1.0}"#,
+            r#"{"kind":"datamosh","gop":24,"qp":24.0,"lines":"360","block":"16","mosh":0.0,"mv_scale":1.0,"residual":1.0}"#,
             r#"{"kind":"datamosh"}"#,
         ),
     ];

@@ -35,6 +35,7 @@ fn event(id: u64, lane: u32, start: i64, len: i64, media: u64, fx: Vec<FxInstanc
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -192,9 +193,11 @@ fn cases() -> Vec<(&'static str, Box<dyn Fn() -> Vec<f32>>)> {
             p.clips.push(event(3, 1, 72_000, 24_000, 2, vec![fx("eq", &[])], vec![]));
             p.ensure_tracks(A, 2);
             let speech = p.track_at(A, 1).unwrap().id;
-            let mut duck = FxInstance::plugin_with("compressor", &[-30.0, 12.0, 3.0, 10.0, 0.0, 0.0]).unwrap();
-            duck.set_sidechain_key(Some(speech));
-            p.track_at_mut(A, 0).unwrap().fx = vec![fx("limiter", &[]), duck];
+            let duck = FxInstance::plugin_with("compressor", &[-30.0, 12.0, 3.0, 10.0, 0.0]).unwrap();
+            let t = p.track_at_mut(A, 0).unwrap();
+            t.fx = vec![fx("limiter", &[]), duck];
+            let key = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(speech));
+            kt_model::set_key_source(&t.fx, &mut t.fx_in, 1, Some(key));
             p.validate().unwrap();
             render(&p, 0, DUR)
         }),

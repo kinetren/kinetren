@@ -25,6 +25,7 @@ fn base_project() -> Project {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -94,6 +95,7 @@ fn t18_add_media_preserves_cache_coverage_and_transport() {
     p2.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -379,6 +381,7 @@ fn t316_replace_media_updates_the_decode_stage() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -445,6 +448,7 @@ fn t500_retune_keeps_worker_and_renderer() {
         // R.59, stage 2: values are on the EVENT, the source sits at its address
         r#gen: Some(GeneratorKind::solid(0, 0, 0)),
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -587,6 +591,7 @@ fn t661_a_value_edit_does_not_rebuild_the_renderer() {
     project.clips.push(ClipEvent {
         r#gen: Some(GeneratorKind::solid(0, 0, 0)),
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

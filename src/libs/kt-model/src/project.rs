@@ -981,25 +981,59 @@ pub const TRACK_TAG: u64 = 1 << 61;
 /// SIDECHAIN KEYS of the chain (R.65): which devices have a second input assigned.
 /// One home for the answer to “what is a key in the chain” — it is asked by both the check
 /// of the command, and the engine, and the format.
-pub fn sidechain_keys(fx: &[FxInstance]) -> impl Iterator<Item = TrackId> + '_ {
-    fx.iter().filter_map(FxInstance::sidechain_key)
+///
+/// Since second-source-input a key is the SOURCE of a slot whose kind takes a sound: this answers the tracks
+/// those sources name directly (`SourceOf::Track`). A place or an event source names no track here.
+pub fn sidechain_keys(fx: &[FxInstance], fx_in: &[crate::fx_graph::SlotInputs]) -> Vec<TrackId> {
+    key_sources(fx, fx_in)
+        .into_iter()
+        .filter_map(|(_, s)| match s.of {
+            crate::sources::SourceOf::Track(id) => Some(id),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The keys of a chain: (slot, source) of every slot whose kind takes a sound and has a source.
+pub fn key_sources(fx: &[FxInstance], fx_in: &[crate::fx_graph::SlotInputs]) -> Vec<(usize, crate::sources::SourceRef)> {
+    fx.iter()
+        .enumerate()
+        .filter(|(_, f)| f.has_key_socket())
+        .filter_map(|(i, _)| fx_in.get(i).and_then(|x| x.source).map(|s| (i, s)))
+        .collect()
+}
+
+/// Set (or clear) the key of slot `slot`: its source on the chain's wiring. False when the slot's kind takes
+/// no sound.
+pub fn set_key_source(fx: &[FxInstance], fx_in: &mut Vec<crate::fx_graph::SlotInputs>, slot: usize, key: Option<crate::sources::SourceRef>) -> bool {
+    if !fx.get(slot).is_some_and(FxInstance::has_key_socket) {
+        return false;
+    }
+    if fx_in.len() <= slot {
+        if key.is_none() {
+            return true;
+        }
+        fx_in.resize(slot + 1, Default::default());
+    }
+    fx_in[slot].source = key;
+    // a line stays the empty list (fx_graph's canonical form)
+    while fx_in.last().is_some_and(|x| x.is_line()) {
+        fx_in.pop();
+    }
+    true
 }
 
 /// Whether the key graph closes if the track `target` gets the chain `fx`.
 ///
 /// A cycle cannot be executed: the frame of the track would depend on itself. Therefore
 /// it is rejected AT WRITE TIME (the engine insures itself with its own recursion break).
-pub fn sidechain_cycle(tracks: &[Track], target: TrackId, fx: &[FxInstance]) -> bool {
+pub fn sidechain_cycle(tracks: &[Track], target: TrackId, fx: &[FxInstance], fx_in: &[crate::fx_graph::SlotInputs]) -> bool {
     // a walk from each key of the proposed chain: if it reaches target — a cycle
     let keys_of = |id: TrackId| -> Vec<TrackId> {
         if id == target {
-            return sidechain_keys(fx).collect();
+            return sidechain_keys(fx, fx_in);
         }
-        tracks
-            .iter()
-            .find(|t| t.id == id)
-            .map(|t| sidechain_keys(&t.fx).collect())
-            .unwrap_or_default()
+        tracks.iter().find(|t| t.id == id).map(|t| sidechain_keys(&t.fx, &t.fx_in)).unwrap_or_default()
     };
     let mut seen: Vec<TrackId> = Vec::new();
     let mut stack: Vec<TrackId> = keys_of(target);
@@ -1673,6 +1707,12 @@ impl<'de> Deserialize<'de> for MorphPatch {
             video_auto: Vec<Vec<ParamCurve>>,
             #[serde(default)]
             audio_auto: Vec<Vec<ParamCurve>>,
+            // the two chains' wiring (fx-graph-dag D6) — and with it the slots' sources (second-source-input):
+            // the reader dropped them, so a branched or sourced patch lost its wiring on every reopen
+            #[serde(default)]
+            video_in: Vec<crate::fx_graph::SlotInputs>,
+            #[serde(default)]
+            audio_in: Vec<crate::fx_graph::SlotInputs>,
         }
         #[derive(Deserialize)]
         #[serde(untagged)]
@@ -1703,8 +1743,8 @@ impl<'de> Deserialize<'de> for MorphPatch {
                 audio_bypass: f.audio_bypass,
                 video_auto: f.video_auto,
                 audio_auto: f.audio_auto,
-                audio_in: Vec::new(),
-                video_in: Vec::new(),
+                audio_in: f.audio_in,
+                video_in: f.video_in,
             },
         })
     }
@@ -4094,6 +4134,10 @@ pub struct ClipEvent {
     /// They are resolved by the SOURCE through its own `pts`, not by the frame plan.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gen_auto: Vec<ParamCurve>,
+    /// What an audio-reactive generator HEARS (second-source-input: the former `track` row): a sound
+    /// source, the kind's declared one. `None` — it hears nothing and draws silence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gen_source: Option<crate::sources::SourceRef>,
     /// Overrides of the PUBLIC parameters of the REEL this event points to
     /// (R.59, stage 3).
     ///
@@ -5310,7 +5354,7 @@ pub enum FxInstance {
     // warp machinery finds it by `Decl.time_warp` (`warps_time`/`warp_rate`), its old `automation`
     // reaches `migrate_legacy_slowed` through the slot's passthrough.
     // Compressor is a plugin since plugin-api-stage1 (src/plugins/fx-audio-dynamics, D11.4): its
-    // sidechain `key` is a host-reference row, read and set by its role (`sidechain_key`).
+    // sidechain key is the slot's SOUND source since second-source-input (`key_sources`, `set_key_source`).
     // ---- video FX (port of bc_fx.cpp, item 25; parameters and defaults of v1) ----------
     // Posterize is a plugin since plugin-api-stage1 (src/plugins/fx-video-color): its file text is
     // the variant's (t973), its slot is `Plugin` below.
@@ -6182,33 +6226,14 @@ impl FxInstance {
 
 
 
-    /// The slot's sidechain key (R.65, D11.4): its `RowRole::SidechainKey` row, when set. ONE
-    /// home for "what is this device's key" — the engine routes by it, the format cleans by it,
-    /// the track window edits through `set_sidechain_key`.
-    pub fn sidechain_key(&self) -> Option<TrackId> {
-        match self {
-            FxInstance::Plugin(p) => p.refs(kt_plugin_api::RowRole::SidechainKey).next().map(|(_, id)| TrackId(id)),
-            _ => None,
-        }
-    }
-
-    /// The effect has a key input (a `RowRole::SidechainKey` row): its second socket may take an arm
-    /// of its own chain (fx-graph-dag D4), as a Merge's Foreground.
+    /// The effect has a key input — its kind takes a SOUND source (second-source-input; the compressor's key):
+    /// the key is the slot's source (`key_sources`), and its second socket may take an arm of its own chain
+    /// (fx-graph-dag D4), as a Merge's Foreground.
     pub fn has_key_socket(&self) -> bool {
         match self {
             FxInstance::Plugin(p) => {
-                let m = p.manifest();
-                (0..m.passport.len())
-                    .any(|i| matches!(m.row(i).store, kt_plugin_api::Store::Ref(kt_plugin_api::RowRole::SidechainKey)))
+                p.manifest().decl.sources.first().is_some_and(|d| d.kind == kt_plugin_api::SourceKind::Sound)
             }
-            _ => false,
-        }
-    }
-
-    /// Set (or clear) the sidechain key; false when the effect has no key input.
-    pub fn set_sidechain_key(&mut self, key: Option<TrackId>) -> bool {
-        match self {
-            FxInstance::Plugin(p) => p.set_ref(kt_plugin_api::RowRole::SidechainKey, key.map(|k| k.0)),
             _ => false,
         }
     }
@@ -6527,6 +6552,10 @@ pub enum ProjectError {
     BadTrackGraph(TrackId, usize, crate::fx_graph::GraphWhy),
     #[error("morpher {0:?}: the effect graph is refused at slot {1}: {2:?}")]
     BadPatchGraph(MorphId, usize, crate::fx_graph::GraphWhy),
+    #[error("clip {0:?}: the source of slot {1} is refused: {2:?}")]
+    BadSource(ClipId, usize, crate::sources::SourceWhy),
+    #[error("a source reads its own event back: {0:?}")]
+    SourceCycle(Vec<ClipId>),
     #[error("track {0:?}: {1}")]
     BadTrackMasks(TrackId, crate::mask::MaskError),
     #[error("track {0:?}: masks belong to video tracks")]
@@ -6830,6 +6859,14 @@ impl Project {
 
     /// Whether a chain anywhere is a graph — wired inputs or a Merge (fx-graph-dag D7): the file is
     /// then format 8.
+    /// Whether a slot reads a source (second-source-input): the file is then format 13.
+    pub fn has_sources(&self) -> bool {
+        let reel = |clips: &Events<ClipEvent>| {
+            clips.iter().any(|c| c.gen_source.is_some() || c.fx_in.iter().any(|i| i.source.is_some()))
+        };
+        reel(&self.clips) || self.sequences.iter().any(|s| reel(&s.clips))
+    }
+
     pub fn has_fx_graph(&self) -> bool {
         let merge = |fx: &[FxInstance]| fx.iter().any(FxInstance::is_merge);
         let reel = |clips: &Events<ClipEvent>, tracks: &[Track], morphers: &Events<MorpherEvent>| {
@@ -6940,7 +6977,7 @@ impl Project {
         let all = || self.tracks.iter().chain(self.sequences.iter().flat_map(|s| s.tracks.iter()));
         let m = all()
             .map(|t| t.id.0)
-            .chain(all().flat_map(|t| sidechain_keys(&t.fx)).map(|k| k.0))
+            .chain(all().flat_map(|t| sidechain_keys(&t.fx, &t.fx_in)).map(|k| k.0))
             .max()
             .unwrap_or(0);
         TrackId(m + 1)
@@ -7918,6 +7955,19 @@ impl Project {
                 check_clip_masks(c)?;
                 check_clip_graph(c)?;
             }
+            // an id on another timeline of the project: a source may not reach into another reel
+            let elsewhere = |clip: Option<ClipId>, track: Option<TrackId>| {
+                let mut reels: Vec<&dyn Reel> = vec![self as &dyn Reel];
+                reels.extend(self.sequences.iter().map(|s| s as &dyn Reel));
+                reels.into_iter().filter(|r| !std::ptr::addr_eq(*r, reel)).any(|r| {
+                    clip.is_some_and(|id| r.clips().iter().any(|c| c.id == id))
+                        || track.is_some_and(|id| r.tracks().iter().any(|t| t.id == id))
+                })
+            };
+            crate::sources::check_reel(reel, &|m| self.sequence(m).is_some(), &elsewhere).map_err(|e| match e {
+                crate::sources::SourceError::Bad { clip, slot, why } => ProjectError::BadSource(clip, slot, why),
+                crate::sources::SourceError::Cycle { path } => ProjectError::SourceCycle(path),
+            })?;
             for m in reel.morphers() {
                 for (fx, fx_in, sound) in [(&m.patch.video_fx, &m.patch.video_in, false), (&m.patch.audio_fx, &m.patch.audio_in, true)] {
                     crate::fx_graph::check_lane(fx, fx_in, 0, sound).map_err(|e| ProjectError::BadPatchGraph(m.id, e.slot, e.why))?;

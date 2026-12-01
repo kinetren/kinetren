@@ -23,16 +23,6 @@ pub enum Side {
     Second,
 }
 
-/// Where the second input comes from (a choice row the kernel declares).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SecondFrom {
-    None,
-    /// The track drawn above the event's own.
-    TrackAbove,
-    /// The track drawn below it.
-    TrackBelow,
-}
-
 /// The stream's layout as the host resolved it for one event. Reads no frame.
 pub trait StreamLayout {
     /// The size the host orders the stream's frames at (`lines`, the layer's aspect).
@@ -263,8 +253,6 @@ pub trait StreamKernel: Send + Sync {
     }
     /// How many frames of the event before the stream starts in (0 — it starts at the cut).
     fn before(&self, p: &[f64]) -> u32;
-    /// The second input.
-    fn second(&self, p: &[f64]) -> SecondFrom;
     /// The positions whose frames are still needed to produce frame `n`, given the memo; empty —
     /// the memo already holds it. Ascending, without duplicates.
     fn needs(&self, p: &[f64], lay: &dyn StreamLayout, n: i64, memo: &StreamMemo) -> Vec<(Side, i64)>;

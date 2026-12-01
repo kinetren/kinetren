@@ -1,7 +1,7 @@
 ---
 id: F-CMP-006
 title: A second input from any source — how an effect is told which layer, track or stream it reads
-status: researched
+status: candidate
 priority: B
 cost: L
 category: compositing/graph
@@ -123,6 +123,11 @@ Researched; the owner chose option (a) on 2026-11-30 (`kkt-26.11.30.txt` line 4,
 pin on the node with a pick gesture onto the timeline, a source box in the graph, "as made / raw" and "this thing / this
 place", recommended; (b) the same choice as a menu of every event and track with a Pick button; (c) relative places
 kept and a thing added by pick. A design follows his answer.
+
+2026-12-01: in work in `second-source-input` — the source address on a slot and a generator, the import door for the
+three removed choices, the stream's picture and the key's and the generators' sound read from it, the dot, the pick and
+the box (design D7–D11). Left: an instance's sound and picture, a bin card and an expanded band as pick targets, a
+track device's sound half on the same gesture.
 
 ## Sources
 

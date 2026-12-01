@@ -226,7 +226,7 @@ fn cases() -> Vec<(&'static str, Vec<f64>, Mock)> {
     // a second input of two events
     let mut t = Mock::new(0, 0, 60, |_| tex(6, 0, 0));
     t.second = vec![(0, 25, (0..25).map(|k| (k, tex(7, 0, 3 * k as i32))).collect()), (25, 60, (25..60).map(|k| (k, tex(8, k as i32, 0))).collect())];
-    v.push(("second input", params(&[(rows::VECTORS_FROM, 1.0), (rows::MOSH, 1.0), (rows::GOP, 12.0), (rows::MV_ROTATE, 30.0)]), t));
+    v.push(("second input", params(&[(rows::MOSH, 1.0), (rows::GOP, 12.0), (rows::MV_ROTATE, 30.0)]), t));
     v
 }
 

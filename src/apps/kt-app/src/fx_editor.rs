@@ -16,6 +16,9 @@ pub type ChainSnapshot = (ClipId, Vec<FxInstance>, Vec<Vec<kt_model::ParamCurve>
 /// Each member's context boxes (fx-graph v1c).
 pub type MemberBoxes = Vec<(ClipId, Vec<crate::widgets::ContextBox>)>;
 
+/// A generator event's source at the window's opening: (event, kind with values, curves, what it hears).
+pub type GenBackup = (ClipId, Option<GeneratorKind>, Vec<kt_model::ParamCurve>, Option<kt_model::sources::SourceRef>);
+
 pub struct FxEditor {
     /// Anchor of the window: the event by which it was opened (its id is the window id).
     pub clip: ClipId,
@@ -35,7 +38,7 @@ pub struct FxEditor {
     /// an event-generator the head of the strip is its SOURCE, and “Cancel”
     /// must return it too, otherwise the window would roll back half of its own
     /// session.
-    pub gen_backup: Vec<(ClipId, Option<GeneratorKind>, Vec<kt_model::ParamCurve>)>,
+    pub gen_backup: Vec<GenBackup>,
     /// The leading “Geometry” node at the moment of opening (R.62): “Cancel”
     /// returns it too — it is part of the same strip.
     pub geo_backup: Vec<(ClipId, kt_model::EventGeometry, usize, Vec<kt_model::ParamCurve>)>,
@@ -161,7 +164,7 @@ impl KtApp {
         let gen_backup = members
             .iter()
             .filter_map(|id| self.model.clip(*id))
-            .map(|m| (m.id, m.r#gen.clone(), m.gen_auto.clone()))
+            .map(|m| (m.id, m.r#gen.clone(), m.gen_auto.clone(), m.gen_source))
             .collect();
         let geo_backup = members
             .iter()
@@ -265,6 +268,10 @@ impl KtApp {
         // the right-click target in the chain strip (item 363): the strip is a widget,
         // it knows nothing about KtApp, and it hands the target outward
         let mut panel_pick: Option<crate::ctx_menu::PanelTarget> = None;
+        // a source dot dragged out of a graph: the pick of its event's slot (second-source-input D4)
+        let mut src_pick: Option<crate::source_ui::SourcePick> = None;
+        // a source box's name double clicked: that source is selected after the window
+        let mut src_show: Option<(kt_model::sources::SourceRef, bool)> = None;
         // the window lives as long as at least one of its chains is alive
         ed.members.retain(|id| self.model.clip(*id).is_some());
         // Publication (R.59, stage 3): the document is cloned ONCE per
@@ -303,6 +310,10 @@ impl KtApp {
             let skipped = self.presets.skipped();
             if skipped > 0 {
                 self.note(format!("{} {skipped}", tr(k::msg::PRESETS_SKIPPED)));
+            }
+            let gone = self.presets.gone().join(", ");
+            if !gone.is_empty() {
+                self.note(crate::tf!(k::msg::PRESETS_GONE_ROWS, gone));
             }
         }
         let mut preset_save: Option<kt_model::ops::FxChainBlock> = None;
@@ -352,6 +363,8 @@ impl KtApp {
             apply_all: bool,
             /// Change of the generator KIND: a property of the media, its own history step.
             switch_kind: Option<GeneratorKind>,
+            /// What a reactive generator hears — `SetClipGenSource`.
+            gen_source: Option<Option<kt_model::sources::SourceRef>>,
             /// The leading “Geometry” node, its position and curves (R.62) —
             /// `SetGeometry`, the same history step as the chain.
             geometry: Option<(kt_model::EventGeometry, usize, Vec<kt_model::ParamCurve>)>,
@@ -516,9 +529,34 @@ impl KtApp {
                         &mut fx_clip,
                         v.source_in,
                         &mut hover_out,
-                        &mut crate::widgets::ChainCtx { chain: vid, picked: &mut panel_pick },
+                        &mut crate::widgets::ChainCtx {
+                            chain: vid,
+                            picked: &mut panel_pick,
+                            sources: Some(&crate::source_ui::ReelSources {
+                                project: &pub_doc,
+                                row: Some((kt_model::lane_key_of(v.kind), v.lane)),
+                            }),
+                            sound_home: None,
+                        },
                         Some(&mut pv),
                     );
+                    src_show = src_show.or(ch.show_source);
+                    // the pair's virtual index: the video's spliced part (the lead no slot), then the audio's
+                    if let Some(i) = ch.pick_source {
+                        let sound = lanes.get(i).copied().unwrap_or(0) == 1;
+                        let (owner, slot) = if i < n_v {
+                            (vid, match v_lp {
+                                Some(lp) if i > lp => Some(i - 1),
+                                Some(lp) if i == lp => None,
+                                _ => Some(i),
+                            })
+                        } else {
+                            (aid, Some(i - n_v))
+                        };
+                        if let Some(slot) = slot {
+                            src_pick = Some(crate::source_ui::SourcePick { owner: crate::source_ui::PickOwner::Clip(owner), slot, sound });
+                        }
+                    }
                     ed.picker_query = query;
                     if let Some(t) = ch.open {
                         open_ctx = Some(t);
@@ -770,12 +808,33 @@ impl KtApp {
                                 &mut crate::widgets::ChainCtx {
                                     chain: *id,
                                     picked: &mut panel_pick,
+                                    sources: Some(&crate::source_ui::ReelSources {
+                                        project: &pub_doc,
+                                        row: Some((kt_model::lane_key_of(clip.kind), clip.lane)),
+                                    }),
+                                    sound_home: None,
                                 },
                                 // an audio chain has no pictures: an audio thumbnail cannot be drawn
                                 // (the owner’s decision)
                                 if clip.kind == ClipKind::Audio { None } else { Some(&mut pv) },
                             );
                                 w_s = kt_model::fx_strip::wiring_of(&links_s, &vec![0; links_s.len()], 0);
+                                src_show = src_show.or(ch.show_source);
+                                // the strip's slot in the model's numbers: the spliced lead is no slot
+                                if let Some(i) = ch.pick_source {
+                                    let slot = match lead_pos0 {
+                                        Some(lp) if i == lp => None,
+                                        Some(lp) if i > lp => Some(i - 1),
+                                        _ => Some(i),
+                                    };
+                                    if let (Some(slot), Some((_, sound))) = (slot, fx_s.get(i).and_then(crate::source_ui::declared)) {
+                                        src_pick = Some(crate::source_ui::SourcePick {
+                                            owner: crate::source_ui::PickOwner::Clip(*id),
+                                            slot,
+                                            sound,
+                                        });
+                                    }
+                                }
                                 ch
                             };
                             if let Some(why) = ch.refused.clone() {
@@ -914,6 +973,10 @@ impl KtApp {
                                     playhead,
                                     tl_view,
                                     axis_linked,
+                                    sources: &crate::source_ui::ReelSources {
+                                        project: &pub_doc,
+                                        row: Some((kt_model::lane_key_of(clip.kind), clip.lane)),
+                                    },
                                 };
                                 let view = ed.gen_views.entry(*id).or_default();
                                 let warn = ed.gen_warn.entry(*id).or_default();
@@ -930,6 +993,18 @@ impl KtApp {
                                 );
                                 if let Some(t) = gen_edit.seek {
                                     seek = Some(t);
+                                }
+                                if gen_edit.show
+                                    && let Some(s) = clip.gen_source
+                                {
+                                    src_show = Some((s, true));
+                                }
+                                if gen_edit.pick {
+                                    src_pick = Some(crate::source_ui::SourcePick {
+                                        owner: crate::source_ui::PickOwner::Gen(*id),
+                                        slot: kt_model::sources::GEN_SLOT,
+                                        sound: true,
+                                    });
                                 }
                                 // requests about the AXIS are collected from ALL
                                 // graphs of the window and applied once (R.40 item 15)
@@ -1250,6 +1325,7 @@ impl KtApp {
                         || gen_edit.changed.any()
                         || gen_edit.apply_all
                         || gen_edit.switch_kind.is_some()
+                        || gen_edit.source.is_some()
                         || geo_changed
                     {
                         edits.push(Edited {
@@ -1266,6 +1342,7 @@ impl KtApp {
                             own_step: gen_edit.preset,
                             apply_all: gen_edit.apply_all,
                             switch_kind: gen_edit.switch_kind,
+                            gen_source: gen_edit.source,
                             geometry: geo_changed.then_some(geometry_edit).flatten(),
                         });
                     }
@@ -1333,6 +1410,12 @@ impl KtApp {
         }
         if let Some(t) = panel_pick {
             self.set_panel_target(t); // targets cancel each other out (item 363)
+        }
+        if src_pick.is_some() {
+            self.source_pick = src_pick;
+        }
+        if let Some((s, sound)) = src_show {
+            self.show_source(s, sound);
         }
         for c in inst_ops {
             self.apply_coalesced(c, ed.gesture);
@@ -1426,7 +1509,10 @@ impl KtApp {
             }
             // ...and the SOURCE VALUES too: the head of the strip is part of the same
             // window session, and rolling back half of it would be a lie
-            for (id, kind, auto) in ed.gen_backup.clone() {
+            for (id, kind, auto, source) in ed.gen_backup.clone() {
+                if self.model.clip(id).is_some_and(|c| c.gen_source != source) {
+                    self.apply_coalesced(Command::SetClipGenSource { id, source }, ed.gesture);
+                }
                 if self.model.clip(id).is_none_or(|c| c.r#gen == kind && c.gen_auto == auto) {
                     continue;
                 }
@@ -1489,6 +1575,10 @@ impl KtApp {
                 let cmds = self.gen_kind_switch_cmds(media, &kind);
                 self.apply_batch(cmds);
                 continue;
+            }
+            // what it hears: a step of the window's session, as a value edit
+            if let Some(source) = e.gen_source {
+                self.apply_coalesced(Command::SetClipGenSource { id: e.clip, source }, ed.gesture);
             }
             // A preset sets EVERYTHING (values and curves) — also its own history step: pressed it,
             // did not like it, one Ctrl+Z restored the set.
@@ -2216,8 +2306,7 @@ pub(crate) fn draw_video_fx_params(
                 });
             }
             combo(ui, p, "block", tr(k::fx::MOSH_BLOCK), &["16×16", "8×8"], &mut ch);
-            let from = [tr(k::fx::MOSH_OWN), tr(k::fx::MOSH_ABOVE), tr(k::fx::MOSH_BELOW)];
-            combo(ui, p, "vectors_from", tr(k::fx::MOSH_FROM), &from, &mut ch);
+            // where the vectors come from is the slot's source (second-source-input): the node's source dot
             ui.horizontal(|ui| {
                 let mut on = p.get("mv_swap") == Some(1.0);
                 if ui.checkbox(&mut on, tr(k::fx::MOSH_SWAP)).changed() {
@@ -2369,7 +2458,7 @@ fn context_of(p: &kt_model::Project, c: &kt_model::ClipEvent) -> Vec<crate::widg
             target: ContextTarget::Track(t.id),
             label: crate::track_window::track_name(p, t.id).unwrap_or_default(),
             count: t.fx.len(),
-            key: kt_model::sidechain_keys(&t.fx).next().and_then(|k| crate::track_window::track_name(p, k)),
+            key: kt_model::sidechain_keys(&t.fx, &t.fx_in).first().and_then(|k| crate::track_window::track_name(p, *k)),
             lane: 0,
         });
     }

@@ -25,6 +25,7 @@ fn clip(id: u64, kind: ClipKind, lane: u32, media: u64, start: i64, dur: i64, so
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -57,11 +58,15 @@ fn project(track: f64) -> Project {
 fn project_with(track: f64, music: &str) -> Project {
     kt_plugins_builtin::install();
     let mut p = Project::new(settings());
-    let wave = GeneratorKind::plugin_with("waveform", &[("track", track)]).expect("the waveform kind");
+    let wave = GeneratorKind::plugin_with("waveform", &[]).expect("the waveform kind");
     p.media.push(MediaRef::new(MediaId(1), gen_kind_path(&wave)));
     p.media.push(MediaRef::new(MediaId(2), music));
     let mut g = clip(1, ClipKind::Video, 0, 1, 0, 8 * SEC, 0);
     g.r#gen = Some(wave);
+    // what it hears is the event's source (second-source-input): audio track `track`, 1-based here
+    g.gen_source = Some(kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Place(
+        kt_model::sources::Place::Number(track as u32 - 1),
+    )));
     p.clips.push(g);
     p.clips.push(clip(2, ClipKind::Audio, 0, 2, 2 * SEC, 4 * SEC, SEC));
     p

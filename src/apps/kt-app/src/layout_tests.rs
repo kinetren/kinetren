@@ -438,6 +438,7 @@ fn t94_forward_navigation_advances() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -524,6 +525,7 @@ fn t95_clip_drag_snaps_to_neighbour() {
                 p.clips.push(ClipEvent {
                     r#gen: None,
                     gen_auto: Vec::new(),
+                    gen_source: None,
                     overrides: Vec::new(),
                     geometry: Default::default(),
                     geometry_pos: 0,
@@ -1287,6 +1289,7 @@ fn t122_insert_lane_after_clicked_row() {
         p.clips.push(kt_model::ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -1383,6 +1386,7 @@ fn t120_space_hold_boosts_playback() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -1516,6 +1520,7 @@ fn t119_shift_nav_drags_region() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -2034,6 +2039,7 @@ fn t139_move_plan_crossfade_and_clamp() {
     let clip = |id: u64, lane: u32, start: i64, dur: i64| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -2143,6 +2149,7 @@ fn t139_drag_overlap_creates_crossfade() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -2227,6 +2234,7 @@ fn t140_transition_edge_and_body_drags() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -2349,6 +2357,7 @@ fn t163_overlap_drag_changes_nothing_but_position() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -2451,6 +2460,7 @@ fn t160_pulling_apart_restores_trimmed_material() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -2545,6 +2555,7 @@ fn t157_fade_edge_drag_without_neighbour() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -2786,6 +2797,7 @@ fn t169_preview_material_shifts_only_on_trim_start() {
     let orig = ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -2930,6 +2942,7 @@ fn t172_blocked_gesture_is_an_error_not_a_pale_hint() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -3051,6 +3064,7 @@ fn t173_corner_fade_and_level_gestures() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -3181,6 +3195,7 @@ fn t176_audio_and_video_share_one_level_line() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -3367,6 +3382,7 @@ fn t221_automation_widget_maps_material_and_keeps_input_stable() {
     let mut c = ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -3473,6 +3489,7 @@ fn t219_one_window_for_the_whole_link_group() {
     let clip = |id: u64, kind: ClipKind, lane: u32| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -3555,6 +3572,7 @@ fn t218_morpher_source_field_takes_files_and_reverts() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -3650,6 +3668,7 @@ fn t217_one_chain_widget_for_events_and_morphers() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -3754,6 +3773,7 @@ fn t193_fx_editor_automation_coalesces_into_one_undo() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -3911,6 +3931,7 @@ pub(crate) fn harness_three_clips_dt(
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -4112,6 +4133,7 @@ fn t211_returned_source_replaces_its_placeholder() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4200,6 +4222,7 @@ fn t2541_a_returned_file_gets_its_waveform() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4293,6 +4316,7 @@ fn t210_render_with_missing_sources_warns_and_runs() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4385,6 +4409,7 @@ fn t209_missing_source_opens_with_placeholder_and_notices() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4605,6 +4630,7 @@ fn t204_multi_drag_moves_the_whole_block() {
     let clip = |id: u64, start: i64| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4789,6 +4815,7 @@ fn t200_coalesced_edits_bump_revision_and_keep_dirty() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -5531,6 +5558,7 @@ fn t376_clip_ids_are_not_reused_within_a_session() {
         app.apply(Command::AddClip(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -6668,13 +6696,13 @@ fn t478_generator_edit_reaches_model_and_source() {
     h.step();
     let backup = h.state().fx_editors[0].gen_backup.clone();
     assert_eq!(
-        backup.iter().find(|(c, _, _)| *c == clip).map(|(_, k, _)| k.clone()).unwrap(),
+        backup.iter().find(|(c, _, _, _)| *c == clip).map(|(_, k, _, _)| k.clone()).unwrap(),
         Some(GeneratorKind::solid(0, 0, 0)),
         "backup — the values at the moment of opening"
     );
     {
         let app = h.state_mut();
-        let kind = backup.iter().find(|(c, _, _)| *c == clip).unwrap().1.clone();
+        let kind = backup.iter().find(|(c, _, _, _)| *c == clip).unwrap().1.clone();
         assert!(app.apply_coalesced(Command::SetClipGen { id: clip, kind }, gesture));
     }
     h.step();
@@ -7199,6 +7227,7 @@ fn t242_morph_editor_shows_target_mode_and_timing() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -7296,6 +7325,7 @@ fn t244_morpher_has_one_chain_with_pinned_head() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -7454,6 +7484,7 @@ fn t246_thin_row_is_clickable_and_zoom_anchor_holds() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -7680,6 +7711,7 @@ fn t248_video_warp_shows_only_what_matters() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -7744,6 +7776,7 @@ fn t249_previews_follow_the_warp() {
     let clip = |fx: Vec<FxInstance>, reversed: bool| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -7830,6 +7863,7 @@ fn t258_morph_layer_reuses_lane_and_honours_region() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -8208,6 +8242,7 @@ fn t265_automation_axis_and_field_bind() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -8847,6 +8882,7 @@ fn t281_typed_key_value_reaches_the_model() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -8953,6 +8989,7 @@ fn t286_region_edits_do_not_rebuild_the_engine() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -9088,6 +9125,7 @@ fn t343_paste_chain_into_morpher_carries_curves() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -9166,6 +9204,7 @@ pub(crate) fn harness_with_fx_window() -> egui_kittest::Harness<'static, crate::
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -9228,6 +9267,7 @@ pub(crate) fn sample_clip(id: kt_model::ClipId) -> kt_model::ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -9390,6 +9430,7 @@ fn harness_with_eq_window() -> egui_kittest::Harness<'static, crate::app::KtApp>
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -9980,6 +10021,7 @@ fn t460_fade_handle_redrag_keeps_kind() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -10081,6 +10123,7 @@ fn t460b_overlap_redrag_keeps_kind() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -13820,6 +13863,7 @@ fn t716b_lead_geometry_in_the_chain_editor() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -14207,6 +14251,7 @@ fn t722b_project_rule_change_repaints_the_paused_preview() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -15021,6 +15066,7 @@ fn t749_formula_is_typed_whole_and_drawn() {
         let mut c = ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -15310,6 +15356,7 @@ fn t751_the_menu_target_is_latched_on_press() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -16945,7 +16992,7 @@ fn t775_ducking_is_two_compressors_in_the_track_window() {
         .model
         .project()
         .track(bg)
-        .map(|t| kt_model::sidechain_keys(&t.fx).collect())
+        .map(|t| kt_model::sidechain_keys(&t.fx, &t.fx_in))
         .unwrap_or_default();
     assert_eq!(keys, vec![key], "key choice did not reach the model (or the device is not set up)");
 
@@ -16975,7 +17022,7 @@ fn t775_ducking_is_two_compressors_in_the_track_window() {
     h.step();
     let app = h.state();
     assert_eq!(
-        app.model.project().track(bg).map(|t| kt_model::sidechain_keys(&t.fx).count()),
+        app.model.project().track(bg).map(|t| kt_model::sidechain_keys(&t.fx, &t.fx_in).len()),
         Some(0),
         "“Cancel” did not remove the key"
     );
@@ -17005,9 +17052,14 @@ fn t776_key_list_offers_only_possible_tracks() {
     // A already listens to B — so B cannot listen to A (a cycle)
     {
         let app = h.state_mut();
-        let mut c = kt_model::FxInstance::builtin("compressor");
-        c.set_sidechain_key(Some(b));
-        app.apply(kt_model::Command::SetTrackFx { id: a, fx: vec![c], bypass: vec![] });
+        let fx = vec![kt_model::FxInstance::builtin("compressor")];
+        let mut fx_in = Vec::new();
+        let key = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(b));
+        assert!(kt_model::set_key_source(&fx, &mut fx_in, 0, Some(key)));
+        app.apply_batch(vec![
+            kt_model::Command::SetTrackFx { id: a, fx, bypass: vec![] },
+            kt_model::Command::SetTrackFxIn { id: a, fx_in },
+        ]);
     }
     h.step();
     h.state_mut().open_track_window(b);
@@ -18432,6 +18484,7 @@ fn t815_recovery_of_a_nested_scene_is_orders_of_magnitude_smaller() {
     let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -18631,6 +18684,7 @@ fn t905_preview_follows_the_loop_when_play_starts_outside() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -18785,6 +18839,7 @@ pub(crate) fn owner_morpher_scene(h: &mut Harness<'static, KtApp>) {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -18943,6 +18998,7 @@ pub(crate) fn transition_scene(h: &mut Harness<'static, KtApp>) {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -19107,6 +19163,7 @@ fn t914_speed_curve_shape_menu_offers_every_shape() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -22765,6 +22822,7 @@ fn faded_events(tpp: f64, fade: i64) -> Harness<'static, KtApp> {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,

@@ -16,9 +16,10 @@ pub mod walk;
 
 use std::sync::Arc;
 
-use kt_plugin_api::stream::{SecondFrom, Side, StreamInput, StreamKernel, StreamLayout, StreamMemo, StreamOut};
+use kt_plugin_api::stream::{Side, StreamInput, StreamKernel, StreamLayout, StreamMemo, StreamOut};
 use kt_plugin_api::{
-    Decl, Manifest, Media, ParamKind, ParamSpec, ParamUnit, Plugin, RowDecl, Store, UiDecl, UiVariant, VideoClass,
+    Decl, Manifest, Media, ParamKind, ParamSpec, ParamUnit, Plugin, RowDecl, SourceDecl, SourceKind, Store, UiDecl, UiVariant,
+    VideoClass,
 };
 
 /// The plugins of this family, in the assembler's order.
@@ -41,15 +42,15 @@ pub mod rows {
     pub const MV_SCALE: usize = 10;
     pub const MV_ROTATE: usize = 11;
     pub const MV_SWAP: usize = 12;
-    pub const VECTORS_FROM: usize = 13;
-    pub const RESIDUAL: usize = 14;
-    pub const LOSS: usize = 15;
-    pub const SEED: usize = 16;
+    // 13 was `vectors_from`: where the vectors come from is the slot's SOURCE (second-source-input)
+    pub const RESIDUAL: usize = 13;
+    pub const LOSS: usize = 14;
+    pub const SEED: usize = 15;
     /// The stream's sound (sim-audio-pairs): the audio bitrate and the codec's prediction.
-    pub const AUDIO_KBPS: usize = 17;
-    pub const AUDIO_PREDICT: usize = 18;
+    pub const AUDIO_KBPS: usize = 16;
+    pub const AUDIO_PREDICT: usize = 17;
     /// The picture carried at the layer's size (mosh-sharp, F-FX-015).
-    pub const SHARP: usize = 19;
+    pub const SHARP: usize = 18;
 }
 
 /// The datamosh: an own codec broken by its rows.
@@ -93,14 +94,13 @@ impl Datamosh {
             live("mv_scale", -16.0, 16.0, 1.0, 0.05, ParamUnit::Ratio),
             live("mv_rotate", -180.0, 180.0, 0.0, 1.0, ParamUnit::Deg),
             ParamSpec::flag_row("mv_swap", false),
-            ParamSpec::choice_row("vectors_from", mosh::FROM, 0),
             live("residual", 0.0, 1.0, 1.0, 0.01, ParamUnit::Percent),
             live("loss", 0.0, 1.0, 0.0, 0.01, ParamUnit::Percent),
             structural("seed", 0.0, 9999.0, 0.0, 1.0, ParamUnit::Count),
             // the stream's sound (sim-audio-pairs): read by the audio half only
             ParamSpec::choice_row("audio_kbps", sound::KBPS, 3),
             ParamSpec::flag_row("audio_predict", true),
-            // 19 — the codec decides at `lines`, a carrier executes its decisions at the layer's size
+            // 18 — the codec decides at `lines`, a carrier executes its decisions at the layer's size
             ParamSpec::flag_row("sharp", false),
         ]
     }
@@ -123,7 +123,6 @@ impl Datamosh {
             f64_row,
             f64_row,
             RowDecl { store: Store::Bool, omit_default: true },
-            RowDecl { store: Store::Choice(mosh::FROM), omit_default: true },
             f64_row,
             f64_row,
             u32_row,
@@ -141,7 +140,11 @@ impl Datamosh {
                 passport: Datamosh::passport(),
                 rows: Datamosh::rows(),
                 decl: Decl {
+                    // the old file form is the import door's (second-source-input)
+                    gone_rows: &["vectors_from"],
                     video_class: Some(VideoClass::Stream),
+                    // where the vectors come from (second-source-input): any event, track, instance or place
+                    sources: &[SourceDecl { name_key: "fxsrc.vectors", kind: SourceKind::Picture }],
                     // the stream's audio packets ride beside the picture's (sim-audio-pairs)
                     pair: Some("datamosh_sound"),
                     // the stream's sound rows: the picture never reads them
@@ -180,14 +183,11 @@ fn pass_through(input: &dyn StreamInput, n: i64, out: &mut Vec<u8>) -> Option<St
 }
 
 /// The presets (task 2.3): the classic cut mosh (every I-frame after the stream start dropped —
-/// the avidemux method; a `reset` curve key ends it on the beat), bloom, a vector transplant, a melt.
+/// the avidemux method; a `reset` curve key ends it on the beat), bloom, a melt. (The vector transplant went with
+/// `vectors_from`: a variant cannot name a source.)
 pub const VARIANTS: &[UiVariant] = &[
     UiVariant { name_key: "fxreg.var.mosh_cut", sets: &[("before", 12.0), ("mosh", 1.0)] },
     UiVariant { name_key: "fxreg.var.mosh_bloom", sets: &[("bloom", 1.0)] },
-    UiVariant {
-        name_key: "fxreg.var.mosh_transplant",
-        sets: &[("vectors_from", 1.0), ("residual", 0.3), ("gop", 0.0)],
-    },
     UiVariant {
         name_key: "fxreg.var.mosh_melt",
         sets: &[("before", 12.0), ("mosh", 1.0), ("residual", 0.25), ("qp", 30.0)],
@@ -223,6 +223,8 @@ impl DatamoshSound {
                 passport: Datamosh::passport(),
                 rows: Datamosh::rows(),
                 decl: Decl {
+                    // the old file form is the import door's (second-source-input)
+                    gone_rows: &["vectors_from"],
                     state: true,
                     lookahead: Some(|_, _| sound::LA),
                     // motion vectors and the picture's carrier have no audio meaning (mosh-sharp D5)
@@ -281,9 +283,6 @@ impl StreamKernel for Datamosh {
     }
     fn before(&self, p: &[f64]) -> u32 {
         mosh::Rows::from(p).before
-    }
-    fn second(&self, p: &[f64]) -> SecondFrom {
-        mosh::Rows::from(p).second
     }
     fn needs(&self, p: &[f64], lay: &dyn StreamLayout, n: i64, memo: &StreamMemo) -> Vec<(Side, i64)> {
         mosh::needs(mosh::Rows::from(p), lay, n, memo)
