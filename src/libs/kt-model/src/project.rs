@@ -6891,6 +6891,15 @@ impl Project {
             })
     }
 
+    /// A magic wand in any mask list (magic-wand-mask D6): the file needs the version that reads one.
+    pub fn has_wand_masks(&self) -> bool {
+        let wand = |l: &[crate::mask::Mask]| l.iter().any(|m| m.shape.is_wand());
+        let event = |c: &ClipEvent| c.masks.iter().any(|(_, m)| m.shape.is_wand());
+        self.clips.iter().any(event)
+            || self.tracks.iter().any(|t| wand(&t.masks))
+            || self.sequences.iter().any(|s| s.clips.iter().any(event) || s.tracks.iter().any(|t| wand(&t.masks)))
+    }
+
     pub fn new(settings: ProjectSettings) -> Project {
         Project {
             format_version: FORMAT_VERSION,

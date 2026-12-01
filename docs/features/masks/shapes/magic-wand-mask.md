@@ -1,18 +1,18 @@
 ---
 id: F-MSK-008
 title: Magic-wand mask — a region chosen by clicking on the picture
-status: candidate
+status: done
 priority: B
 cost: M
 category: masks/shapes
 editors: [vegas-pro-2026, premiere-26, resolve-21, fcp-12, after-effects-26, photoshop-27]
-we_have: no
+we_have: yes
 crates: [kt-model, kt-fx, kt-engine, kt-app]
 invariants: [4, 7, 11, 12]
 ui_rules: [13, 17, 22]
-round: null
-point: null
-tests: []
+round: kkt-26.11.20
+point: change magic-wand-mask (G1, A20)
+tests: [t3535, t3536, t3537, t3538, t3539, t3541, t3542, t3543, t3544]
 depends_on: [F-MSK-001, F-MSK-005]
 checked: 2026-11-20
 ---
@@ -82,34 +82,8 @@ editor rows carry [NOT VERIFIED] for the same reason.
 
 ## How it fits Kinotrain
 
-### What already exists
-
-- **Masks are one CPU coverage per raster**: `kt_fx::mask` (`src/libs/kt-fx/src/mask.rs`) turns an
-  ordered mask list (add/subtract/intersect/difference, feather, expansion, opacity, invert) into 8-bit
-  coverage that the GPU applies in one integer pass (`mask.wgsl`). A wand is one more mask shape whose
-  coverage comes from pixels instead of a contour.
-- **The pre-FX frame is CPU bytes in the frames cache** (`kt-cache`), read by the plan's common code
-  (frame blending, `layer_src`), so the wand can read the source picture without a GPU readback.
-- **The screen eyedropper** (F-MSK-007) and masks edited on the preview (shape-masks).
-- **Links** (R.61) and the point tracker design (change `point-tracker`) — a seed can be linked to a track.
-
-### What is missing
-
-- A mask shape driven by pixels; the coverage memo keyed by the frame's content.
-
-### What hinders
-
-- A wand on an effect slot after other effects would need the GPU's intermediate picture on the CPU;
-  the wand reads the SOURCE picture (the event's decoded frame) — stated, not hidden.
-
-### Which invariants it touches
-
-- **7** — computed in the plan's common code from the source frame (the frame-blending precedent), applied
-  by the one mask pass.
-- **4 / 11** — the coverage is a pure function of (frame content, seeds, parameters), memoized by them.
-- **12** — at rest nothing recomputes; dragging the tolerance recomputes the shown frame only.
-- UI rules 13, 17, 22.
-- CAPABILITY: openspec/specs/video-fx/
+CAPABILITY: openspec/specs/video-fx/
+Done in `magic-wand-mask` (2026-12-01): a Wand mask shape (seeds that add or subtract, tolerance, every matching pixel, RGB/luma/chroma, fill holes) whose contours are found every frame from the owner's picture and drawn by the one rasterizer — on an event from its decoded source, on a track or a composition instance from the sub-composite read back only when it changes.
 
 ## Estimate
 

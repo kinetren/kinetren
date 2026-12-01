@@ -684,17 +684,18 @@ fn mosh_lines(v: &str) -> f64 {
     keys.iter().position(|k| *k == v).unwrap_or_else(|| panic!("--mosh-lines takes one of {keys:?}")) as f64
 }
 
-/// `kt-cli showcase <out.ktren> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--force]`. `--heavy` lays Slowed, VHS
+/// `kt-cli showcase <out.ktren> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--track-wand] [--force]`. `--heavy` lays Slowed, VHS
 /// Tape and Camera ISP over both instances of the reel: the project of the idle-load guard (idle-cpu).
 /// `--mosh` puts Datamosh at the head of every styled montage cut (gpu-arbiter), `--mosh-behind` after
 /// its first look (stream-input-order), `--mosh-lines` codes its stream at N lines (stream-round-trips:
 /// the 1080-line Datamosh of found-defects 145), `--program` puts a +6 dB program stage on the master
-/// (loudness-norms).
+/// (loudness-norms), `--track-wand` a magic wand on the first video track (magic-wand-mask: the idle check of a wand whose
+/// picture is read back from the device).
 pub fn run(args: &[String], force: bool) -> i32 {
     let out = args.get(1).filter(|a| !a.starts_with("--"));
     let dir = args.iter().position(|a| a == "--sources").and_then(|i| args.get(i + 1));
     let (Some(out), Some(dir)) = (out, dir) else {
-        eprintln!("usage: kt-cli showcase <out.ktren> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--force]");
+        eprintln!("usage: kt-cli showcase <out.ktren> --sources <dir> [--heavy] [--mosh|--mosh-behind] [--mosh-lines N] [--program] [--track-wand] [--force]");
         return 2;
     };
     let src = match scan(dir) {
@@ -712,6 +713,21 @@ pub fn run(args: &[String], force: bool) -> i32 {
     }
     if args.iter().any(|a| a == "--program") {
         p.program = Some(kt_model::ProgramStage { gain_db: 6.0, measured: None });
+    }
+    if args.iter().any(|a| a == "--track-wand")
+        && let Some(t) = p.tracks.iter_mut().find(|t| t.kind == kt_model::LaneKind::Video)
+    {
+        t.masks.push(kt_model::Mask::new(
+            1,
+            "Wand 1",
+            kt_model::MaskShape::Wand {
+                seeds: vec![kt_model::Seed { id: 0, x: 0.5, y: 0.5, sub: false }],
+                tol: 30.0,
+                range: false,
+                space: kt_model::WandSpace::Rgb,
+                fill: false,
+            },
+        ));
     }
     if let Err(e) = p.validate() {
         eprintln!("showcase project is invalid: {e:?}");

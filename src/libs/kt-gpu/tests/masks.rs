@@ -52,7 +52,7 @@ fn masks() -> Vec<Mask> {
 type Case = (&'static str, Vec<FxInstance>, Vec<MaskOp>, bool, FrameTol);
 
 fn op(at: usize, kind: MaskOpKind, follow_lead: bool) -> MaskOp {
-    MaskOp { at, kind, masks: Arc::new(masks()), follow_lead, project_h: H as f64 }
+    MaskOp { at, kind, masks: Arc::new(masks()), follow_lead, project_h: H as f64, pixels: None }
 }
 
 #[test]
