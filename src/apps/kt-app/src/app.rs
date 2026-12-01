@@ -11684,6 +11684,7 @@ impl KtApp {
             Work::MixReplay => tr(k::perf::work::MIX_REPLAYS),
             Work::CompositeReplay => tr(k::perf::work::COMPOSITE_REPLAYS),
             Work::SchedJob => tr(k::perf::work::SCHED_JOBS),
+            Work::EventFingerprint => tr(k::perf::work::EVENT_FINGERPRINTS),
         };
         if let Some(s) = crate::load_watch::last() {
             let cpu = format!("{:.0}", s.cpu);

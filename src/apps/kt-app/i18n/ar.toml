@@ -1228,6 +1228,7 @@ engine_builds = "بناءات المحرك"
 mix_replays = "كتل صوت من المزج المحفوظ"
 composite_replays = "تراكيب محفوظة معروضة"
 sched_jobs = "مهام في الخلفية"
+event_fingerprints = "بصمات الأحداث"
 
 # Transitions (R.33 C4): kind, its parameters and audio curve.
 [trn]

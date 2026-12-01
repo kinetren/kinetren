@@ -51,10 +51,13 @@ pub enum Work {
     /// The scheduler started a job (one-scheduler): a thumbnail batch, an effect cell, a poster, a
     /// reel strip, an analysis, an index pass, a save, a media open.
     SchedJob,
+    /// An event's fingerprint was computed (a new version of it): counted for the whole process — the cost
+    /// meter's count is the computing thread's, and the first thread to ask computes it (found-defects 1108).
+    EventFingerprint,
 }
 
 impl Work {
-    pub const ALL: [Work; 17] = [
+    pub const ALL: [Work; 18] = [
         Work::UiFrame,
         Work::Composite,
         Work::DeviceSubmit,
@@ -72,6 +75,7 @@ impl Work {
         Work::MixReplay,
         Work::CompositeReplay,
         Work::SchedJob,
+        Work::EventFingerprint,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -93,6 +97,7 @@ impl Work {
             Work::MixReplay => "mix_replays",
             Work::CompositeReplay => "composite_replays",
             Work::SchedJob => "sched_jobs",
+            Work::EventFingerprint => "event_fingerprints",
         }
     }
 }

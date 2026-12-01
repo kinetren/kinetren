@@ -97,6 +97,7 @@ pub fn run(project: &Project, steps: usize) -> Result<(), String> {
     let b0 = count(Work::EngineBuild);
     for i in 0..steps {
         let c0 = cpu_s();
+        let f0 = count(Work::EventFingerprint);
         let t = Instant::now();
         let ((), walks) = kt_time::cost::meter(|| {
             project.clips[target].gain_db = -0.1 * (i + 1) as f32;
@@ -108,9 +109,12 @@ pub fn run(project: &Project, steps: usize) -> Result<(), String> {
         settle();
         // the settle's own wait is ~160 ms of sleep, no CPU
         cpu.push((cpu_s() - c0) * 1e3);
-        let built = player.built().cost;
+        // the build of THIS edit's version, and the fingerprints the whole process computed for it (found-defects
+        // 1108): a fingerprint is computed once per version by the FIRST thread to ask — the builder's own meter
+        // missed the ones the render or the UI thread asked first, which a loaded machine made more likely
+        let built = player.wait_built().cost;
         derived.push(built[Cost::EventDerive as usize]);
-        hashed.push(built[Cost::EventHash as usize]);
+        hashed.push(count(Work::EventFingerprint) - f0);
     }
     println!("  events derived by each edit's build: {derived:?}");
     println!("  events copied by each edit: {copied:?}; fingerprints by its build: {hashed:?}");

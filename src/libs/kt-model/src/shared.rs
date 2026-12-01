@@ -104,6 +104,7 @@ impl<T: std::fmt::Debug> Shared<T> {
     pub fn fp(&self) -> u64 {
         *self.0.fp.get_or_init(|| {
             kt_time::cost::add(kt_time::cost::Cost::EventHash, 1);
+            kt_time::work::bump(kt_time::work::Work::EventFingerprint);
             hash_debug(&self.0.value)
         })
     }
