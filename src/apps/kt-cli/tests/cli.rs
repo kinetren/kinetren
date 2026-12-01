@@ -1904,6 +1904,7 @@ fn t4368_chapters_are_printed_and_written() {
     p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "synth:ramp"));
     p.clips.push(kt_model::ClipEvent {
         r#gen: None,
+        gen_source: None,
         gen_auto: Vec::new(),
         gen_source: None,
         overrides: Vec::new(),

@@ -273,6 +273,11 @@ impl ClipMaskPlan {
         ClipMaskPlan::some(self.picture.clone(), slots)
     }
 
+    /// A wand among the masks (magic-wand-mask D3): the layer's source frame is read for it.
+    fn has_wand(&self) -> bool {
+        self.picture.iter().map(|(_, l)| l).chain(self.slots.iter().map(|(_, l, _)| l)).any(|l| l.iter().any(|m| m.shape.is_wand()))
+    }
+
     fn some(picture: Option<(usize, Vec<kt_model::Mask>)>, slots: Vec<(usize, Vec<kt_model::Mask>, bool)>) -> Option<Arc<ClipMaskPlan>> {
         if picture.is_none() && slots.is_empty() {
             return None;
@@ -292,6 +297,7 @@ impl ClipMaskPlan {
                 masks: plan.at(mat),
                 follow_lead: *follow,
                 project_h,
+                pixels: None,
             });
         }
         if let (Some((at, _)), Some(plan)) = (&self.picture, &self.picture_plan) {
@@ -301,6 +307,7 @@ impl ClipMaskPlan {
                 masks: plan.at(mat),
                 follow_lead: true,
                 project_h,
+                pixels: None,
             });
         }
         out
@@ -320,6 +327,7 @@ impl ClipMaskPlan {
                     masks: plan.at(mat),
                     follow_lead: *follow,
                     project_h,
+                    pixels: None,
                 });
             }
         }
@@ -2144,6 +2152,11 @@ impl VideoRenderer {
                 Some(p) => cs.order(cs.window(&needs, p.order_bytes), out),
                 None => cs.order(&needs, out),
             }
+            // a wand reads the SOURCE picture (the owner's Q35 a, magic-wand-mask D3): its frame is ordered as part of
+            // the moment, at the decode quality, as the read below takes it (invariant 4)
+            if c.masks.as_ref().is_some_and(|m| m.has_wand()) {
+                out.push((c.media, a, clip_decode_quality(c, quality)));
+            }
             return;
         }
         let dq = clip_decode_quality(c, quality);
@@ -2795,6 +2808,44 @@ fn layer_src<'a>(
             None => crate::video_plan::LayerInput::Frame(frame),
         },
     };
+    // a wand reads the event's decoded picture as the plan holds it, shared (magic-wand-mask D3): named by the leaf
+    // (the file's identity at this decode size), a blended frame by both leaves and the weight; a sub-composite's
+    // picture is the executor's to read. A stream stage's picture is not the source: its event's own frame is read
+    // (ordered with the moment by `leaf_keys`), and until it is there the moment has no picture
+    let mut masks = clip.masks.as_ref().map(|m| m.ops(mat, ctx.project_size.1.max(1) as f64)).unwrap_or_default();
+    let wand = masks.iter().any(|o| o.masks.iter().any(|m| m.shape.is_wand()));
+    let source_frame = match (wand, &streamed) {
+        (true, Some(_)) => {
+            let (got, ident) = cache.get_video_leaf(source, Some(dq), cache_idx);
+            Some(got.map(|(f, serial)| {
+                let l = Leaf::frame(ident, dq.width, dq.height, drawn);
+                (f, if l.key != 0 { l.key } else { serial })
+            }))
+        }
+        _ => None,
+    };
+    let input = match (&source_frame, input) {
+        (Some(None), _) => crate::video_plan::LayerInput::Frame(None),
+        (_, i) => i,
+    };
+    if let Some(Some((f, id))) = &source_frame {
+        let pic = kt_fx::wand::WandPicture::new(f.width, f.height, Arc::new(FrameBytes(f.clone())), *id);
+        for o in masks.iter_mut().filter(|o| o.masks.iter().any(|m| m.shape.is_wand())) {
+            o.pixels = Some(pic.clone());
+        }
+    } else if wand
+        && source_frame.is_none()
+        && let Some(f) = input.frame()
+    {
+        let mut id = if leaf.key != 0 { leaf.key } else { content };
+        if let Some(b) = &blend {
+            id = kt_plugin_api::stream::mix(id, kt_plugin_api::stream::mix(if b.leaf.key != 0 { b.leaf.key } else { b.content }, b.k as u64));
+        }
+        let pic = kt_fx::wand::WandPicture::new(f.width, f.height, Arc::new(FrameBytes(f.clone())), id);
+        for o in masks.iter_mut().filter(|o| o.masks.iter().any(|m| m.shape.is_wand())) {
+            o.pixels = Some(pic.clone());
+        }
+    }
     LayerSrc {
         source,
         cache_idx,
@@ -2816,11 +2867,16 @@ fn layer_src<'a>(
         blend,
         blend_mode: kt_model::BlendMode::Normal,
         lead: clip.lead,
-        masks: clip
-            .masks
-            .as_ref()
-            .map(|m| m.ops(mat, ctx.project_size.1.max(1) as f64))
-            .unwrap_or_default(),
+        masks,
+    }
+}
+
+/// A decoded frame's bytes as a wand reads them, shared with the plan (no copy).
+struct FrameBytes(Arc<VideoFrame>);
+
+impl kt_fx::wand::WandBytes for FrameBytes {
+    fn rgba(&self) -> &[u8] {
+        &self.0.rgba
     }
 }
 
@@ -2890,6 +2946,7 @@ fn track_stage_layer<'a>(
                 masks: st.mask_list.clone(),
                 follow_lead: false,
                 project_h: ctx.project_size.1.max(1) as f64,
+                pixels: None,
             }]
         },
         fx_in: &st.fx_in,

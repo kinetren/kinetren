@@ -118,9 +118,13 @@ pub const PROJECT_FILE_VERSION_MARKER_KINDS: u32 = 12;
 /// A slot reads a source (second-source-input): another event, a track, an instance or a place.
 pub const PROJECT_FILE_VERSION_SOURCES: u32 = 13;
 
+/// The version a file is written with WHEN a mask is a magic wand (magic-wand-mask D6): an older build does not know
+/// the shape and would refuse the whole file at its first mask list, so it refuses it by the version, naming it.
+pub const PROJECT_FILE_VERSION_WAND: u32 = 14;
+
 /// A wire starts from an effect's extra output (fx-graph-outputs D6: `FxIn::Out`, a band, a matte). An older build
 /// would not know the address — it is told the version and refuses.
-pub const PROJECT_FILE_VERSION_OUTPUTS: u32 = 14;
+pub const PROJECT_FILE_VERSION_OUTPUTS: u32 = 15;
 
 /// The highest version this build reads.
 pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_OUTPUTS;
@@ -129,6 +133,8 @@ pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_OUTPUTS;
 pub fn version_for(project: &Project) -> u32 {
     if project.has_outputs() {
         PROJECT_FILE_VERSION_OUTPUTS
+    } else if project.has_wand_masks() {
+        PROJECT_FILE_VERSION_WAND
     } else if project.has_sources() {
         PROJECT_FILE_VERSION_SOURCES
     } else if project.has_marker_kinds() {

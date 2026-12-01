@@ -136,6 +136,9 @@ window; see [Masks](effects-and-automation.md#masks).
 | click / click and drag with **Pen** | add a corner point / a smooth point |
 | click the first point / <kbd>Enter</kbd> | close the pen path (it needs three points) |
 | <kbd>Backspace</kbd> / <kbd>Delete</kbd> while drawing with **Pen** | remove the last point |
+| click with **Magic wand** / <kbd>Ctrl</kbd>+click | select the region of that colour / take a region away |
+| <kbd>Backspace</kbd> with **Magic wand** | remove the last point |
+| drag the ring around a wand point | widen or narrow the tolerance |
 | drag a point / a handle / the body | move the point / bend the curve / move the mask |
 | <kbd>Alt</kbd>+click a point | switch it between corner and smooth |
 | <kbd>Alt</kbd> while dragging a handle | move this handle without its pair |
