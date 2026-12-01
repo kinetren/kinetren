@@ -1076,3 +1076,56 @@ fn t3263_a_zoom_in_front_of_a_stream_asks_no_decode_step() {
         assert!(complete, "front {front}: the moshed layer has no picture");
     }
 }
+
+/// t3543 (magic-wand-mask D3): a wand on a Datamosh event reads the event's SOURCE picture, not the mosh: its frame is
+/// ordered with the moment; without it the moment has no picture, and once decoded the frame equals the warm one; the
+/// wand covers part of the frame and not all of it.
+#[test]
+fn t3543_a_wand_on_a_stream_event_reads_its_source() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    if no_device() {
+        return;
+    }
+    let n = Tick(38 * STEP);
+    let mut p = project(true);
+    let i = p.clips.iter().position(|c| c.id == ClipId(2)).unwrap();
+    p.clips[i].masks.picture = vec![Mask::new(
+        1,
+        "Wand 1",
+        MaskShape::Wand { seeds: vec![Seed { id: 0, x: 0.1, y: 0.1, sub: false }], tol: 20.0, range: false, space: WandSpace::Rgb, fill: false },
+    )];
+    p.validate().unwrap();
+    let vr = renderer(&p);
+    // the frame the wand reads: the event's own at the decode size, at its material moment (it starts at 30 frames)
+    let src = (MediaId(2), Tick(8 * STEP), Q);
+    let order = vr.layers_at(n, Q);
+    assert!(order.contains(&src), "the wand's source frame is not ordered with the moment: {order:?}");
+    let extra = [src];
+    // cold: everything but the source frame
+    let cold = big_cache();
+    let mut b = Tex::new(2, 2);
+    let mut a = Tex::new(1, 0);
+    for (m, pts, q) in vr.layers_at(n, Q).into_iter().filter(|k| *k != extra[0]) {
+        let s: &mut dyn MediaSource = if m == MediaId(1) { &mut a } else { &mut b };
+        cold.insert_video(kt_engine::source_id(m), Some(q), kt_engine::video_cache_idx(pts), Arc::new(s.read_video_frame(pts, Some(q)).unwrap()));
+    }
+    let (_, complete) = kt_gpu::testkit::compose(&vr, &cold, n, Q);
+    assert!(!complete, "the moment was complete without the wand's source frame");
+    let (m, pts, q) = extra[0];
+    cold.insert_video(kt_engine::source_id(m), Some(q), kt_engine::video_cache_idx(pts), Arc::new(b.read_video_frame(pts, Some(q)).unwrap()));
+    let (got, complete) = kt_gpu::testkit::compose(&vr, &cold, n, Q);
+    assert!(complete, "the moment stayed incomplete with its source frame decoded");
+    let warm_vr = renderer(&p);
+    let warm_cache = big_cache();
+    warm(&warm_vr, &warm_cache, n);
+    assert_eq!(kt_gpu::testkit::compose(&warm_vr, &warm_cache, n, Q).0, got, "cold and warm differ");
+    let plain = {
+        let (vr, c) = (renderer(&project(true)), big_cache());
+        warm(&vr, &c, n);
+        kt_gpu::testkit::compose(&vr, &c, n, Q).0
+    };
+    assert_ne!(got, plain, "the wand cut nothing");
+    assert!(got.chunks_exact(4).any(|px| px[3] > 0), "the wand cut everything");
+}
