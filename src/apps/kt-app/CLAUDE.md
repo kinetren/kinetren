@@ -1131,7 +1131,9 @@ Where to look in the code: `track_window.rs` (the ducking section), `pubparam.rs
   lane of the scheduler, coalesced by file, paused while playing by the votes): a poster is queued exactly when a project CLOSES,
   i.e. when its app is replaced. The frame comes from `reel_preview::render_poster` (the offline
   path's one body with the reel strip, t602) into `<store>/posters/<xxh3>.png`, never next to
-  the project. `on_exit` waits for it within 3 s.
+  the project. `on_exit` waits for it within 3 s. **A poster never waits on a compile** (found-defects 1151, t3642): a kept
+  composite of its moment first; else, while `kt_gpu::offline_warming()`, it is skipped (the previous one stays, the next
+  close or save renders it). A test that wants a poster right after an opening settles the offline engine first.
 - **The start window is three panes, each its own `window_body`** (welcome-window-and-settings
   D1): Start, Recent, What's new side by side, widths from `welcome::pane_widths`, the window
   SIZED (`.size`), never fitted. Between the panes there is no `ui.separator()`: in a horizontal

@@ -1507,6 +1507,11 @@ impl GpuFxEngine {
         self.compiled.prewarm(ids);
     }
 
+    /// Whether the device's warm worker still compiles: a frame composed now may wait on it.
+    pub fn warming(&self) -> bool {
+        self.compiled.warming()
+    }
+
     /// Wait until the device's warm worker has nothing left (an export before its first frame,
     /// tests, `kt-cli first-frame`).
     pub fn settle(&self) {

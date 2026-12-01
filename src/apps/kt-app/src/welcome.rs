@@ -396,11 +396,16 @@ fn poster_pump(ctx: &kt_time::sched::Ctx) -> kt_time::sched::Pump {
             _span.aux(kt_time::trace::job::POSTER);
             let ctl = crate::bg::BgCtl::from_flags(token, Default::default())
                 .in_class(kt_time::sched::Class::Background);
-            let rgba = job
-                .kept
-                .and_then(|read| read())
-                .map(|p| fit_poster(&p))
-                .or_else(|| crate::reel_preview::render_poster(&ctl, &job.project, job.base.as_deref(), job.at));
+            // a kept composite of the moment first: no device work. Otherwise, while the offline device still compiles
+            // pipelines, no poster: the previous one stays and the next close or save renders it — a close never waits
+            // on a compile (found-defects 1151: the poster ran past its budget on a pass still compiling)
+            let rgba = job.kept.and_then(|read| read()).map(|p| fit_poster(&p)).or_else(|| {
+                if kt_gpu::offline_warming() {
+                    crate::journal::log("POSTER", "poster skipped: pipelines warming");
+                    return None;
+                }
+                crate::reel_preview::render_poster(&ctl, &job.project, job.base.as_deref(), job.at)
+            });
             if let Some(rgba) = rgba {
                 write_poster(&job.out, rgba);
             }

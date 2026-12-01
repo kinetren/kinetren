@@ -1358,6 +1358,10 @@ mod records_tests {
         let mut app = crate::app::KtApp::open(&path).expect("open");
         app.start.store = StartStore::at(Some(store.clone()));
         let before = crate::welcome::posters_done();
+        // a poster is skipped while the offline device warms what the opening asked (found-defects 1151): settled first
+        if let Some(e) = kt_gpu::offline_engine() {
+            e.settle();
+        }
         app.queue_poster(); // what Ctrl+S and the close of a named project do
         assert!(crate::welcome::wait_posters(kt_time::TEST_WAIT), "the poster job hung");
         assert!(crate::welcome::posters_done() > before, "the job did not run");

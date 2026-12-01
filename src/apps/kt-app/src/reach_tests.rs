@@ -6563,6 +6563,40 @@ fn welcome_project(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
 ///   1080×1920 30 fps, untitled → Help → Welcome window… → click the first recent card → that
 ///   project opens → File › Preferences… → uncheck "Open the welcome window at start" → quit and
 ///   start again → the last project opens directly, no window
+/// t3642 (found-defects 1151): a close never waits on a compile. While the offline device's pipelines are held cold
+/// (warming), a poster with no kept composite of its moment is SKIPPED — nothing composes, the previous poster stays —
+/// and once the pipelines are warm the next request renders it.
+#[test]
+fn t3642_a_poster_is_skipped_while_pipelines_warm() {
+    crate::alone::own_process!();
+    crate::plugins::install();
+    let store_dir = welcome_store("t3642-store");
+    let projects = welcome_store("t3642-projects");
+    let project = welcome_project(&projects, "an edit");
+    let store = crate::user_store::StartStore::at(Some(store_dir));
+    let app = crate::app::KtApp::open(&project).expect("open");
+    let out = store.poster_path(&project).unwrap();
+    let job = || crate::welcome::PosterJob {
+        out: out.clone(),
+        project: app.model.project().clone(),
+        base: Some(projects.clone()),
+        at: kt_time::Tick(90_000),
+        kept: None,
+    };
+    kt_gpu::hold_warming_for_tests(true);
+    crate::welcome::request_poster(job());
+    assert!(crate::welcome::wait_posters(kt_time::TEST_WAIT), "the poster job hung");
+    assert!(!out.exists(), "a poster was composed while the pipelines were warming");
+    kt_gpu::hold_warming_for_tests(false);
+    // the opening warms the project's effects on the offline device: a poster waits for none of it, so the test does
+    if let Some(e) = kt_gpu::offline_engine() {
+        e.settle();
+    }
+    crate::welcome::request_poster(job());
+    assert!(crate::welcome::wait_posters(kt_time::TEST_WAIT), "the poster job hung");
+    assert!(out.exists(), "the next request did not render the skipped poster");
+}
+
 #[test]
 fn t986_welcome_window_templates_recent_whats_new_and_the_switch() {
     crate::alone::own_process!();
@@ -6587,6 +6621,10 @@ fn t986_welcome_window_templates_recent_whats_new_and_the_switch() {
     // the newest project's poster, by the real offline job (D5); the older one has none
     let app = crate::app::KtApp::open(&newest).expect("open");
     let job_out = store.poster_path(&newest).unwrap();
+    // a poster is skipped while the offline device warms what the opening asked (found-defects 1151): settled first
+    if let Some(e) = kt_gpu::offline_engine() {
+        e.settle();
+    }
     crate::welcome::request_poster(crate::welcome::PosterJob {
         out: job_out.clone(),
         project: app.model.project().clone(),
