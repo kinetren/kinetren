@@ -128,3 +128,62 @@ fn t4306_three_bands_sum_back_and_one_is_processed_alone() {
     assert!(level_db(&pressed(80.0)) < low_dry - 6.0, "the compressed low band did not drop");
     assert!((level_db(&pressed(12_000.0)) - high_dry).abs() < 0.05, "the highs changed under the lows' compressor");
 }
+
+/// The largest difference of two renders, sample by sample.
+fn max_diff(a: &[f32], b: &[f32]) -> f32 {
+    assert_eq!(a.len(), b.len());
+    a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold(0.0, f32::max)
+}
+
+/// t4306b (fx-graph-outputs D4, the class walk's sound rows): the parts a kind gives sum back. The filter's line and its
+/// "reject" are the input; stereo width's mid and side, an echo's and a reverb's dry and wet are the line output; and
+/// reading the parts leaves the line output as it was.
+#[test]
+fn t4306b_the_parts_of_a_kind_sum_back() {
+    let kind = |id: &str, v: &[f64]| FxInstance::plugin_with(id, v).unwrap_or_else(|| panic!("{id} is a built-in"));
+    let hz = 700.0;
+    // the filter: pass + reject = the input
+    let filter = || kind("filter", &[0.0, 800.0, 2.0]);
+    let dry = render(hz, vec![], vec![]);
+    let back = render(hz, vec![filter(), sum()], vec![SlotInputs::default(), merged(FxIn::Slot(0), FxIn::Out(0, 1))]);
+    assert!(max_diff(&back, &dry) < 1e-5, "filter: pass + reject is not the input ({})", max_diff(&back, &dry));
+    // the two extra outputs of each of these sum to its line output
+    let kinds: [(&str, Vec<f64>); 3] =
+        [("stereo_width", vec![1.5]), ("delay", vec![120.0, 0.5, 0.5, 0.0]), ("slowed_reverb", vec![1.0, 0.5])];
+    for (id, v) in kinds {
+        let line = render(hz, vec![kind(id, &v)], vec![]);
+        let parts = render(hz, vec![kind(id, &v), sum()], vec![SlotInputs::default(), merged(FxIn::Out(0, 1), FxIn::Out(0, 2))]);
+        assert!(max_diff(&parts, &line) < 1e-5, "{id}: its parts do not sum to its line output ({})", max_diff(&parts, &line));
+        // reading one part leaves the line output as it was
+        let read = render(
+            hz,
+            vec![kind(id, &v), kind("gain", &[-60.0]), sum()],
+            vec![SlotInputs::default(), SlotInputs { main: FxIn::Out(0, 2), ..Default::default() }, merged(FxIn::Slot(0), FxIn::Prev)],
+        );
+        let quiet = 10f32.powf(-3.0);
+        assert!(max_diff(&read, &line) < 2.0 * quiet, "{id}: reading a part moved the line output");
+        assert!(level_db(&parts) > level_db(&dry) - 20.0, "{id}: silent parts");
+    }
+}
+
+/// t4306c (fx-graph-outputs D4): a dynamics node's "gain" output is the gain it puts on each frame — 0..1, below 1 on
+/// a loud input, the makeup left out.
+#[test]
+fn t4306c_dynamics_give_their_gain() {
+    let kind = |id: &str, v: &[f64]| FxInstance::plugin_with(id, v).unwrap_or_else(|| panic!("{id} is a built-in"));
+    for (id, v) in [
+        ("compressor", vec![-40.0, 20.0, 1.0, 50.0, 6.0]),
+        ("limiter", vec![-20.0, -12.0, 5.0, 80.0]),
+        ("gate", vec![-80.0, 1.0, 40.0, 100.0]),
+    ] {
+        let g = render(200.0, vec![kind(id, &v), kind("gain", &[0.0])], vec![SlotInputs::default(), SlotInputs { main: FxIn::Out(0, 1), ..Default::default() }]);
+        let tail = &g[g.len() / 2..];
+        assert!(tail.iter().all(|x| (0.0..=1.0 + 1e-6).contains(x)), "{id}: a gain out of 0..1");
+        let mean = tail.iter().sum::<f32>() / tail.len() as f32;
+        if id == "gate" {
+            assert!(mean > 0.99, "{id}: an open gate's gain is not 1 ({mean})");
+        } else {
+            assert!(mean < 0.9 && mean > 0.0, "{id}: a loud sine's gain is not reduced ({mean})");
+        }
+    }
+}

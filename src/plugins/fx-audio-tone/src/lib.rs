@@ -34,7 +34,7 @@ impl StereoWidth {
                 // the variant's field: `width: f32`, default 1.0, always written
                 passport: vec![ParamSpec::num("width", 0.0, 2.0, 1.0, 0.01, ParamUnit::Ratio, ParamKind::Smooth)],
                 rows: vec![RowDecl { store: Store::F32, omit_default: false }],
-                decl: Decl { state: true, ..Decl::default() },
+                decl: Decl { state: true, outputs: WIDTH_OUTPUTS, ..Decl::default() },
                 ui: UiDecl {
                     name: "Stereo Width",
                     category_key: "fxreg.cat.stereo",
@@ -60,6 +60,13 @@ impl Plugin for StereoWidth {
         Some(self)
     }
 }
+
+/// Stereo width's extra outputs (fx-graph-outputs D4): the mid of what it gives in both channels and its side as
+/// (S, −S), so a Sum of the two is the line output again.
+pub const WIDTH_OUTPUTS: &[kt_plugin_api::OutputDecl] = &[
+    kt_plugin_api::OutputDecl { name_key: "fxout.ms_mid", kind: kt_plugin_api::OutputKind::Sound },
+    kt_plugin_api::OutputDecl { name_key: "fxout.ms_side", kind: kt_plugin_api::OutputKind::Sound },
+];
 
 impl AudioKernel for StereoWidth {
     fn build(&self, _opts: &HostOpts) -> Box<dyn AudioState> {
@@ -106,6 +113,19 @@ impl AudioState for WidthNode {
                 apply_width(fr, w);
             }
         })
+    }
+
+    fn process_split(&mut self, buf: &mut [f32], pos: i64, key: Option<&[f32]>, outs: &mut [Option<&mut [f32]>]) {
+        self.process(buf, pos, key);
+        for (i, fr) in buf.chunks_exact(CH).enumerate() {
+            let (m, s) = ((fr[0] + fr[1]) * 0.5, (fr[0] - fr[1]) * 0.5);
+            for (k, o) in outs.iter_mut().enumerate().take(2) {
+                if let Some(o) = o {
+                    let v = if k == 0 { [m, m] } else { [s, -s] };
+                    o[i * CH..i * CH + CH].copy_from_slice(&v);
+                }
+            }
+        }
     }
 
     fn reset(&mut self) {
@@ -588,7 +608,7 @@ impl Filter {
                 ],
                 vec![RowDecl { store: Store::Choice(FILTER_MODES), omit_default: false }, row(false), row(false)],
                 UiDecl { name: "Filter", category_key: "fxreg.cat.filter", keywords_key: "fxreg.kw.filter", ..UiDecl::default() },
-                Decl { state: true, tail: Some(filter_tail), ..Decl::default() },
+                Decl { state: true, tail: Some(filter_tail), outputs: FILTER_OUTPUTS, ..Decl::default() },
             ),
         }
     }
@@ -608,6 +628,11 @@ impl Plugin for Filter {
         Some(self)
     }
 }
+
+/// The filter's extra output (fx-graph-outputs D4): what it takes away — the input less what it passes (the line
+/// output), so a Sum of the two is the input exactly.
+pub const FILTER_OUTPUTS: &[kt_plugin_api::OutputDecl] =
+    &[kt_plugin_api::OutputDecl { name_key: "fxout.reject", kind: kt_plugin_api::OutputKind::Sound }];
 
 impl AudioKernel for Filter {
     fn build(&self, _opts: &HostOpts) -> Box<dyn AudioState> {
@@ -689,6 +714,18 @@ impl AudioState for FilterNode {
                 }
             }
         })
+    }
+
+    fn process_split(&mut self, buf: &mut [f32], pos: i64, key: Option<&[f32]>, outs: &mut [Option<&mut [f32]>]) {
+        if let Some(Some(o)) = outs.first_mut() {
+            o.copy_from_slice(buf);
+        }
+        self.process(buf, pos, key);
+        if let Some(Some(o)) = outs.first_mut() {
+            for (r, p) in o.iter_mut().zip(buf.iter()) {
+                *r -= *p;
+            }
+        }
     }
 
     fn tail(&self) -> Tick {
