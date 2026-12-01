@@ -15,6 +15,7 @@ The scenario does this by hand in a real window:
    the picture”.
 """
 import json
+import re
 import os
 import struct
 import subprocess
@@ -74,18 +75,16 @@ def drop_ducker(doc):
 
 
 def key_of(path):
-    """Sidechain key from the project file (or None)."""
+    """Sidechain key from the project file (or None): the compressor slot's SOURCE since second-source-input — a
+    track by id, carried in the effect envelope's `in` (`{"source": {"of": {"track": N}}}`)."""
     with open(path) as f:
         doc = json.load(f)
     for t in doc["tracks"]["children"]:
         for e in t.get("effects", []):
             kt = e.get("metadata", {}).get("kt", {})
-            for v in kt.values() if isinstance(kt, dict) else []:
-                if isinstance(v, dict) and "key" in v:
-                    return v["key"]
-        kt = t.get("metadata", {}).get("kt", {})
-        if isinstance(kt, dict) and "key" in json.dumps(kt):
-            return json.dumps(kt)
+            src = kt.get("in", {}).get("source") if isinstance(kt, dict) else None
+            if isinstance(src, dict):
+                return src.get("of", {}).get("track", src)
     return None
 
 
@@ -160,8 +159,11 @@ def main(out):
         app.save_now()
         # R.70: the saved project is .kt; the kt envelope is visible through the export door
         saved = open(app.project_now().otio_path).read()
-        app.expect('"key"' in saved, "sidechain key written to the file")
-        app.expect('"v": 12' in saved or '"v":12' in saved, "envelope version rose to v12")
+        # the key is the compressor slot's source (second-source-input): the effect envelope's `in` names the
+        # track; the file is of a version that knows it (12 brought the key, later ones the wiring and sources)
+        app.expect(key_of(app.project_now().otio_path) is not None, "sidechain key written to the file as the slot's source")
+        ver = re.search(r'"v":\s*(\d+)', saved)
+        app.expect(ver is not None and int(ver.group(1)) >= 12, f"envelope version at least v12 ({ver.group(1) if ver else None})")
 
     # 4) LISTEN: we render the same file — and the SAME file WITHOUT THE DEVICE. The speech in
     # both is one and the same, so the whole difference under it is the music. One run
