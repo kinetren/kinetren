@@ -154,13 +154,21 @@ between corner and smooth, double-click the outline adds a point, <kbd>Delete</k
 removes the selected one. **Edit on the picture** brings a mask's points back to the
 preview.
 
+**Magic wand** (right-click the preview → **Mask** → **Magic wand**, or the button in a **Masks** group) selects a
+region by its colour: click the picture and the region of that colour around the point becomes the mask; click again to
+add more, <kbd>Ctrl</kbd>+click to take a region away, <kbd>Backspace</kbd> drops the last point, <kbd>Esc</kbd> ends.
+Drag a point to move it, drag the ring around it to widen the **Tolerance**. Its row adds **Every matching pixel** (not
+only the region touching the point), what is compared (**Colour**, **Brightness** or **Hue**) and **Fill holes**. The
+outline is found anew on every frame from the picture under the mask, so it follows the object while its colour holds; a
+point can be keyed to follow it. It works on an event, on a track and on a composition.
+
 Each mask has **Mode** (Add, Subtract, Intersect, Difference — how it combines with the
 masks above it; they combine from the top down), **Invert**, **Opacity**, **Feather** with
 a **Falloff** (Smooth or Linear) and **Expansion**. Opacity, feather and expansion take
 curves like any parameter. The stopwatch **Animate the shape** keys the whole shape at the
 playhead; after that, dragging a point at another moment keys the shape there.
 
-A project with masks is saved as `.kt` format 2; older versions of the program cannot
+A project with masks is saved as `.ktren` format 2; older versions of the program cannot
 open it.
 
 ## Simulations

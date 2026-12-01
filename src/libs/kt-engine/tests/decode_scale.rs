@@ -34,6 +34,7 @@ fn project(w: u32, h: u32, fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>) -> P
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -417,6 +418,7 @@ fn t714_order_equals_read_on_every_conform_rule() {
         let mut c = ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,

@@ -2,8 +2,8 @@
 //! f32 sine/cosine in CYCLES and atan2 in cycles, the counter hash, uniform and Gaussian grain, and
 //! the u16 fixed-point packing of two values into one texel. Each function is a fixed sequence of
 //! f32 operations, written again verbatim in `wgsl/common.wgsl`; edit both in the same commit.
-//! No platform libm (t1066): WGSL's own `cos`/`atan2` are implementation-defined in accuracy, so the
-//! GPU would depend on the vendor.
+//! Not the platform's math: WGSL's own `cos`/`atan2` are implementation-defined in accuracy, so the GPU
+//! would depend on the vendor; the CPU model keeps the same text so the two agree.
 
 use kt_plugin_api::barrier::noise_hash;
 

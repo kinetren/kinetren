@@ -199,7 +199,7 @@ pub fn clock_text(d: std::time::Duration) -> String {
 }
 
 /// A time on the timeline in the log.
-fn tick_text(t: kt_time::Tick) -> String {
+pub(crate) fn tick_text(t: kt_time::Tick) -> String {
     clock_text(std::time::Duration::from_secs_f64(t.0.max(0) as f64 / 90_000.0))
 }
 
@@ -299,6 +299,8 @@ pub struct RenderJob {
     pub cancel_rect: Option<egui::Rect>,
     /// What the render was predicted to cost when it started (render-honest D4).
     pub cost: Option<RenderCost>,
+    /// The range's chapter list as a description takes it, made when the render started (chapters-from-markers D5).
+    pub chapters_text: String,
 }
 
 impl RenderJob {
@@ -345,6 +347,7 @@ impl RenderJob {
             final_size: None,
             cancel_rect: None,
             cost: None,
+            chapters_text: String::new(),
         }
     }
 
@@ -516,6 +519,11 @@ pub struct RenderSetup {
     pub new_name: String,
     /// The last settings were restored this session (rule 23: a tool remembers).
     pub restored: bool,
+    /// Write the range's chapter markers as the file's chapters (chapters-from-markers D4).
+    pub chapters: bool,
+    /// The Chapters line's list, by (the model's revision, the range): a frame of the open window builds nothing
+    /// (invariant 12); an edit or another range builds it once.
+    pub chapters_memo: Option<(u64, (Tick, Tick), std::sync::Arc<kt_model::chapters::ChapterList>)>,
 }
 
 impl Default for RenderSetup {
@@ -545,6 +553,8 @@ impl Default for RenderSetup {
             preset: None,
             new_name: String::new(),
             restored: false,
+            chapters: true,
+            chapters_memo: None,
         }
     }
 }
@@ -570,6 +580,7 @@ impl RenderSetup {
             fps: self.fps,
             format: self.format.clone(),
             placeholders: self.missing.clone(),
+            chapters: self.chapters,
             ..Default::default()
         }
     }
@@ -589,6 +600,7 @@ impl RenderSetup {
         }
         self.fps = o.fps;
         self.format = o.format.clone();
+        self.chapters = o.chapters;
     }
 
     /// Name the preset these settings are (the first whose settings they equal), or none.
@@ -912,6 +924,8 @@ impl KtApp {
                 let (w, h) = self.render_setup.resolution.unwrap_or(proj_res);
                 kt_gpu::memory::tight(kt_gpu::memory::available(), w, h)
             },
+            // the picture checks the person left on (picture-check D6)
+            picture: self.picture_checks(),
             ..self.render_setup.options()
         };
         // the next opening starts from these settings (rule 23); a store that cannot be written
@@ -1002,6 +1016,7 @@ impl KtApp {
         let cost = self.render_cost();
         let out_res = opts.resolution.unwrap_or(proj_res);
         let file_fps = opts.fps.unwrap_or(proj_fps);
+        self.render_found = None;
         self.render_job = Some(RenderJob::new(
             job,
             out_path,
@@ -1015,6 +1030,8 @@ impl KtApp {
             j.cost = Some(cost);
             j.loudness = loudness;
             j.from = range.map_or(kt_time::Tick(0), |r| r.0);
+            let (a, b) = range.unwrap_or((kt_time::Tick(0), kt_engine::export::project_range(self.model.doc())));
+            j.chapters_text = kt_model::chapters::youtube_text(&kt_model::chapters::list(self.model.doc(), a, b));
         }
         self.render_setup.open = false;
     }
@@ -1051,6 +1068,8 @@ impl KtApp {
                 flow.card(|ui| self.render_audio_group(ui));
                 let cost = self.render_cost();
                 flow.card(|ui| self.render_file_group(ui, region, full_len, &cost));
+                // a switch per check, the edit's findings now (picture-check D6)
+                flow.card(|ui| self.compliance_group(ui));
                 flow.end(ui);
                 if !self.render_setup.missing.is_empty() {
                     ui.add_space(4.0);
@@ -1514,6 +1533,21 @@ impl KtApp {
 
     fn render_file_group(&mut self, ui: &mut egui::Ui, region: Option<(Tick, Tick)>, full_len: Tick, cost: &RenderCost) {
         use kt_media::muxer::format::Container;
+        // the chapters of the range this window renders (chapters-from-markers D5): O(markers), the root's
+        let range = match region {
+            Some(r) if !self.render_setup.whole => r,
+            _ => (Tick(0), full_len),
+        };
+        let rev = self.model.revision();
+        let chapters = match &self.render_setup.chapters_memo {
+            Some((r, at, l)) if *r == rev && *at == range => l.clone(),
+            _ => {
+                let l = std::sync::Arc::new(kt_model::chapters::list(self.model.doc(), range.0, range.1));
+                self.render_setup.chapters_memo = Some((rev, range, l.clone()));
+                l
+            }
+        };
+        let mut chap_act = None;
         crate::widgets::group(ui, "render.file", tr(k::grp::FILE), |ui| {
             let s = &mut self.render_setup;
             egui::Grid::new("render_file").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
@@ -1570,6 +1604,42 @@ impl KtApp {
                 crate::widgets::field_probe::note("render.comment", r.rect);
                 ui.end_row();
 
+                // one line for the chapters (rule 13), its findings under it in the error style (rule 16)
+                ui.label(tr(k::render::CHAPTERS));
+                ui.horizontal_wrapped(|ui| {
+                    if chapters.items.is_empty() {
+                        let r = ui.weak(tr(k::render::CHAPTERS_NONE));
+                        crate::widgets::field_probe::note("render.chapters.none", r.rect);
+                    } else {
+                        let r = ui.label(crate::tf!(k::render::CHAPTERS_N, chapters.items.len()));
+                        crate::widgets::field_probe::note("render.chapters.count", r.rect);
+                        let r = ui.checkbox(&mut s.chapters, tr(k::render::CHAPTERS_IN_FILE));
+                        crate::widgets::field_probe::note("render.chapters.in_file", r.rect);
+                        let b = ui.button(tr(k::render::CHAPTERS_COPY));
+                        crate::widgets::field_probe::note("render.chapters.copy", b.rect);
+                        if b.clicked() {
+                            chap_act = Some(ChapAct::Copy);
+                        }
+                    }
+                });
+                ui.end_row();
+                let long = kt_model::chapters::long(&chapters);
+                for f in &chapters.findings {
+                    ui.label("");
+                    ui.horizontal_wrapped(|ui| {
+                        let r = ui.colored_label(crate::app::HINT_ERROR, chapter_finding_text(f, long));
+                        crate::widgets::field_probe::note("render.chapters.finding", r.rect);
+                        if matches!(f, kt_model::chapters::Finding::NoChapterAtStart { .. }) {
+                            let b = ui.button(tr(k::render::CHAPTERS_ADD_START));
+                            crate::widgets::field_probe::note("render.chapters.add_start", b.rect);
+                            if b.clicked() {
+                                chap_act = Some(ChapAct::AddStart(range.0));
+                            }
+                        }
+                    });
+                    ui.end_row();
+                }
+
                 let len = match region {
                     Some((a, b)) if !s.whole => b - a,
                     _ => full_len,
@@ -1600,10 +1670,57 @@ impl KtApp {
                 ui.end_row();
             });
         });
+        match chap_act {
+            Some(ChapAct::Copy) => self.copy_chapters(ui.ctx(), Some(range)),
+            Some(ChapAct::AddStart(at)) => self.add_chapter_at(at),
+            None => {}
+        }
+    }
+
+    /// The chapter list of `range` (the whole project when `None`) on the clipboard as a YouTube description takes it,
+    /// said in the status line (chapters-from-markers D5, rule 10). No chapter marker: said, nothing copied.
+    pub(crate) fn copy_chapters(&mut self, ctx: &egui::Context, range: Option<(Tick, Tick)>) {
+        let doc = self.model.doc();
+        let (a, b) = range.unwrap_or((Tick(0), kt_engine::export::project_range(doc)));
+        let list = kt_model::chapters::list(doc, a, b);
+        if list.items.is_empty() {
+            self.note(tr(k::msg::CHAPTERS_EMPTY));
+            return;
+        }
+        ctx.copy_text(kt_model::chapters::youtube_text(&list));
+        crate::tele_journal::record(crate::tele_journal::Kind::Act, "chapter list copied");
+        self.note(crate::tf!(k::msg::CHAPTERS_COPIED, list.items.len()));
+    }
+
+    /// "Add a chapter marker at the start" (D3): a Chapter marker named Intro at the range's start, one undo step; a
+    /// marker already there becomes the chapter, its name kept.
+    pub(crate) fn add_chapter_at(&mut self, at: Tick) {
+        use kt_model::{Command, MarkerKind};
+        let there = self.model.project().markers.iter().find(|m| m.t == at).map(|m| m.name.is_empty());
+        let mut cmds = Vec::new();
+        if there.is_none() {
+            cmds.push(Command::AddMarker { at, duration: Tick::ZERO });
+        }
+        if there.unwrap_or(true) {
+            cmds.push(Command::SetMarkerName { at, name: tr(k::render::CHAPTER_INTRO).to_string() });
+        }
+        cmds.push(Command::SetMarkerKind { at, kind: MarkerKind::Chapter });
+        self.apply_batch(cmds);
     }
 
     pub fn draw_render_dialog(&mut self, ctx: &egui::Context) {
         self.draw_render_setup(ctx);
+        // the result's findings as rows, made once when it arrives (picture-check D3): the window draws them every frame
+        if self.render_found.is_none()
+            && let Some(job) = &self.render_job
+            && let Some(Ok(stats)) = &job.result
+        {
+            let rows: std::sync::Arc<[crate::compliance::Row]> = self.export_rows(stats, job.from, job.fps).into();
+            self.render_found = Some((self.model.revision(), rows));
+        }
+        let pic_any = self.picture_checks().any();
+        // the same rows, no copy; edited since, the list says its times are of that render
+        let found_rows = self.render_found.as_ref().map(|(rev, rows)| (*rev != self.model.revision(), rows.clone()));
         let Some(job) = &mut self.render_job else { return };
         let job_container = job.opts.format.container.label();
         if job.poll() {
@@ -1651,7 +1768,9 @@ impl KtApp {
             None if matches!(job.result, Some(Err(_))) => tr(k::render::NO_ENCODER).to_string(),
             None => tr(k::render::CHOOSING).to_string(),
         };
-        let mut seek = None;
+        let mut copied = None;
+        let mut found: Option<std::sync::Arc<[crate::compliance::Row]>> = None;
+        let mut found_act = None;
         let out_rows: Vec<(&str, String)> = vec![
             (tr(k::render::ROW_RESOLUTION), format!("{}×{}", job.out_res.0, job.out_res.1)),
             (tr(k::render::ROW_FPS), crate::tf!(k::render::FPS_VALUE, job.fps)),
@@ -1794,7 +1913,36 @@ impl KtApp {
                             // нормой у каждого параметра")
                             if let Some(l) = stats.loudness {
                                 loudness_table(ui, &l, &job.loudness, stats.program.as_ref());
-                                seek = seek.or(sound_findings(ui, &stats.spans, job.from));
+                            }
+                            // the picture's and the sound's findings in one list (picture-check D3); a picture the
+                            // encoder took from the card is said to be unmeasured, never clean
+                            if !stats.picture.measured && pic_any {
+                                ui.weak(tr(k::compliance::UNMEASURED));
+                            }
+                            if let Some((edited, rows)) = &found_rows {
+                                if *edited {
+                                    ui.weak(tr(k::compliance::OF_THAT_RENDER));
+                                }
+                                found_act = crate::compliance::findings_list(
+                                    ui,
+                                    rows,
+                                    crate::compliance::ListAt::RenderFound,
+                                    &[crate::compliance::Group::Picture, crate::compliance::Group::Sound],
+                                );
+                                found = found_act.is_some().then(|| rows.clone());
+                            }
+                            // the chapters the file got and the same Copy (chapters-from-markers D5)
+                            if stats.chapters > 0 {
+                                ui.horizontal(|ui| {
+                                    let r = ui.label(crate::tf!(k::render::CHAPTERS_WRITTEN, stats.chapters));
+                                    crate::widgets::field_probe::note("render.chapters.written", r.rect);
+                                    let b = ui.button(tr(k::render::CHAPTERS_COPY));
+                                    crate::widgets::field_probe::note("render.chapters.copy_done", b.rect);
+                                    if b.clicked() {
+                                        ui.ctx().copy_text(job.chapters_text.clone());
+                                        copied = Some(stats.chapters);
+                                    }
+                                });
                             }
                             let (frames, sound) = stats.short();
                             if let Some((n, of)) = frames {
@@ -1904,9 +2052,12 @@ impl KtApp {
         if let Some(h) = hover {
             self.hover_hint = Some(h);
         }
-        // a finding's row moves the playhead to its place
-        if let Some(t) = seek {
-            self.player.seek(t);
+        // a finding's row moves the playhead to its place, "Mark" puts its check's findings on the ruler
+        if let Some(rows) = found {
+            self.findings_act(&rows, found_act);
+        }
+        if let Some(n) = copied {
+            self.note(crate::tf!(k::msg::CHAPTERS_COPIED, n));
         }
         let Some(job) = &mut self.render_job else { return };
         match act {
@@ -2095,32 +2246,23 @@ pub(crate) fn finding_text(s: &kt_fx::audio::findings::SoundSpan) -> String {
     }
 }
 
-/// Findings shown; more are counted.
-const FOUND_SHOWN: usize = 12;
+/// What the Chapters line's button asked.
+enum ChapAct {
+    Copy,
+    AddStart(Tick),
+}
 
-/// The findings at their times, under the table: a click moves the playhead there.
-pub(crate) fn sound_findings(
-    ui: &mut egui::Ui,
-    spans: &[kt_fx::audio::findings::SoundSpan],
-    from: kt_time::Tick,
-) -> Option<kt_time::Tick> {
-    let mut seek = None;
-    for (i, s) in spans.iter().take(FOUND_SHOWN).enumerate() {
-        let at = from + kt_time::Tick::from_audio_frames(s.from as i64);
-        let to = from + kt_time::Tick::from_audio_frames(s.to as i64);
-        let text = format!("{}–{}  {}", tick_text(at), tick_text(to), finding_text(s));
-        let r = ui.link(egui::RichText::new(text).color(egui::Color32::from_rgb(255, 190, 120)));
-        if i == 0 {
-            crate::widgets::field_probe::note("render.found", r.rect);
+/// A break of YouTube's chapter rules in the person's language: the chapter and its time named (rule 16).
+fn chapter_finding_text(f: &kt_model::chapters::Finding, long: bool) -> String {
+    use kt_model::chapters::{Finding, YOUTUBE_RULES, stamp, untitled};
+    match f {
+        Finding::NoChapterAtStart { .. } => crate::tf!(k::render::CHAPTERS_NO_START, stamp(0, long)),
+        Finding::TooFew(n) => crate::tf!(k::render::CHAPTERS_TOO_FEW, n, YOUTUBE_RULES.min_chapters),
+        Finding::TooShort { title, at, secs } => {
+            crate::tf!(k::render::CHAPTERS_TOO_SHORT, stamp(*at, long), title, secs, YOUTUBE_RULES.min_secs)
         }
-        if r.clicked() {
-            seek = Some(at);
-        }
+        Finding::Untitled { n, at } => crate::tf!(k::render::CHAPTERS_UNTITLED, stamp(*at, long), untitled(*n)),
     }
-    if spans.len() > FOUND_SHOWN {
-        ui.weak(crate::tf!(k::render::FOUND_MORE, spans.len() - FOUND_SHOWN));
-    }
-    seek
 }
 
 #[cfg(test)]

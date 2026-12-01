@@ -26,3 +26,6 @@ kt-plugin-api/src/pixfont.rs
 kt-plugin-api/src/stream.rs
 kt-plugin-api/src/trans.rs
 kt-text/src
+# The title's shaper and rasterizer move on patch releases (determinism-relaxed 3.3): their Cargo.lock entries.
+crate:harfrust
+crate:ab_glyph

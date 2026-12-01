@@ -124,3 +124,57 @@ keep only the final frames and recompute the history from the cut on a miss; he 
 
 - A restored run slower to read than the live render it replaces (a spinning disk): the trace shows restore time
   against render time per run, and `KT_RENDER_CACHE=off` turns it off.
+
+## D11. What the implementation decided (2026-11-30, branch `durable-mix`)
+
+- **Blocks, not runs.** A file is a grid-aligned block of 64 bursts of one context: `<block>.blk` the samples (a
+  whole burst per slot), `<block>.man` the durable scene per slot (0 — empty), written last; one entry of the folder
+  by their common stem. A restore reads the manifest, then the samples only when a slot matches. A write merges
+  into the block it lands in.
+- **Two lanes.** Writes go on `mix-disk` (class background, at rest anyway); reads on `mix-restore`, class NEAR:
+  a background lane waits out playback, and the restore is the look-ahead of a play.
+- **A reel's salt is all its sources**: `sound_salt` takes every medium and audio plugin of a nested reel, not the
+  ones heard in the burst (the reel's own time would have to be mapped); a superset only makes more misses.
+- **A retuned generator loses its sound identity** for the rest of the process (its sound moved with values its
+  raise did not name): its bursts are not written until it is raised again.
+- **The bars show what is restored**: the planner reads 8 s ahead of the playhead and the loop region as soon as the
+  prefetch passes, at rest too (the folder's opening is in the pass state), so the kept band is the store's runs; runs
+  elsewhere on disk show once the playhead nears them. No separate "restorable" layer.
+- **The restart line (section 1)** came after the tier, on `restart-line`: `trace summary`'s "after the start" over the
+  run's first minute — the positions the prefetch's advances walked and their wall time (the device's share is inside it;
+  a per-walk device time is not recorded), the live mix chunks in bursts, the `MIX_RESTORE` bursts; `trace cache` names
+  the kept mix's bursts written and restored with their bytes (t3336, t3337).
+
+### D11, after spec-engine's review (e7837754)
+
+- **B1** A sounding generator's key carries its kind's plugin version (`MediaParts::sound_key`), and the host's
+  generator helpers (`kt-plugin-api/src/generator.rs`) are in `audio-path.txt`: a tone's code update is a miss (t3347b).
+- **B2** The loader WAITS for room in the ring (it wakes the render thread and polls every 4 ms, stopping on
+  cancellation or the process's end); nothing read is thrown away (t3350).
+- **B3** The bursts handed for writing are bounded by the store's base in bursts (64 MB, 2.9 minutes): the samples
+  are the store's own `Arc`s, so the bound holds no copy while the store keeps them; past it the oldest go. A play
+  longer than that between two rests keeps its last 2.9 minutes on disk.
+- **B4** `audio-path.txt` names the external crates that make samples (`crate:rubato`, `crate:realfft`,
+  `crate:rustfft`): their `Cargo.lock` entries are hashed. rustfft picks its SIMD path at run time; a folder carried to
+  a machine with another path restores the first machine's render — another rounding of the same sound, which the
+  owner's relaxed determinism (G17, kkt-26.11.30) accepts; the salt does not name the CPU.
+- **M1** A nested reel's salt is computed once per pass of the writer or the planner (`sound_salt`'s `reels` memo), not per burst.
+- **M2** A mix entry is written with no render cost (`cost_us` 0): in the folder's one order by value it goes before
+  the frames and the copies. Known, left: the render time is not carried in a `Whole`.
+- **L1** A read checks the manifest again after the samples: a block rewritten between them is skipped. **L2** The
+  manifest's removal is told to the folder (`gone`). **L3** The asked set starts again past 4096 blocks.
+- **L4** A restored burst goes through the same admission as a kept one (`drop_one(Some(key))`): a lap burst past the
+  kept prefix is not admitted. **L5** The decoder is named by its major only, as the frames' salt. **L6** The drain
+  inserts into the store's maps (as a kept burst does): "allocates nothing" is not claimed for it.
+- **The idle check** ran as the live `idle` and `edit_drag` on the heavy project: every rest check ran nothing, with
+  the tier writing during `edit_drag`.
+
+### D11, after spec-engine's second reading (747ee7e2)
+
+- **R1** The block's manifest is never removed: `.man` and `.blk` are one entry of the folder, and the removal told
+  to it took the samples' bytes out of its count. A rewrite writes the manifest with the changing slots emptied,
+  then the samples, then the full manifest — a torn write still names none of what was being replaced. Found with it:
+  the write's `folder.wrote(rel, 0, cost)` set the entry's bytes to nothing (it takes the bytes the file holds); it is
+  gone until a render cost is carried (M2). t3346b: after rewrites of one block the bytes the folder counts for the mix
+  are the bytes on disk (red on 747ee7e2).
+- **R2** `build.rs` and t4145 hash every `Cargo.lock` entry of a named crate (two versions of one crate both make samples).

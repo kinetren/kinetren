@@ -2201,6 +2201,7 @@ dependencies = [
  "kt-otio",
  "kt-plugin-api",
  "kt-plugins-builtin",
+ "kt-prio",
  "kt-text",
  "kt-time",
  "kt-version",
@@ -2243,6 +2244,7 @@ dependencies = [
  "kt-otio",
  "kt-plugin-api",
  "kt-plugins-builtin",
+ "kt-prio",
  "kt-time",
  "kt-version",
  "libc",
@@ -2280,6 +2282,7 @@ dependencies = [
  "kt-model",
  "kt-plugin-api",
  "kt-plugins-builtin",
+ "kt-prio",
  "kt-time",
  "realfft",
  "rtrb",
@@ -2346,6 +2349,7 @@ name = "kt-media"
 version = "0.1.0"
 dependencies = [
  "kt-dirs",
+ "kt-engine",
  "kt-ffmpeg",
  "kt-gpu",
  "kt-model",
@@ -2415,9 +2419,19 @@ dependencies = [
  "generators-reactive",
  "generators-test",
  "kt-plugin-api",
+ "kt-time",
  "transitions-basic",
  "transitions-styled",
  "transitions-volume",
+]
+
+[[package]]
+name = "kt-prio"
+version = "0.1.0"
+dependencies = [
+ "kt-time",
+ "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

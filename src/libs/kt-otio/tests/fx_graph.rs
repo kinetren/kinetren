@@ -39,6 +39,7 @@ fn project() -> Project {
         fx_off: false,
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -58,7 +59,7 @@ fn graph() -> Vec<SlotInputs> {
     vec![
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
-        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None },
+        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, source: None },
     ]
 }
 

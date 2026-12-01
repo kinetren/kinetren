@@ -12,20 +12,20 @@
 
 ## 1. The restart line (telemetry)
 
-- [ ] 1.1 a restart recorder over the first minute after open: history positions walked (`walked()`
+- [x] 1.1 a restart recorder over the first minute after open: history positions walked (`walked()`
       `stream.rs:124`, `positions_walked()` `:141`) with device time, covered bursts rendered again, bursts
       restored; `kt-cli trace summary` line (`trace_query.rs:466`); t3336
-- [ ] 1.2 record kinds for mix runs in `kt_time::trace::render_cache` (`trace.rs:631`), with their bytes;
+- [x] 1.2 record kinds for mix runs in `kt_time::trace::render_cache` (`trace.rs:631`), with their bytes;
       `kt-cli trace cache` (`trace_query.rs:130`) prints them; t3337
 
 ## 2. The mix tier
 
-- [ ] 2.0 `MediaSource::sound_identity`, `MediaParts` keeps it at a raise and through `swap_picture`; `audio-path.txt`, `AUDIO_PATH_VERSION` (a guard like t3808's); t4145
-- [ ] 2.1 `Unit.data` becomes `Arc<[f32]>`; `MixCoverage` carries the snapshot of whole unwritten units; the `mix-disk` lane; the step of `run_prerender` (D5) writes runs (raw f32, a
+- [x] 2.0 `MediaSource::sound_identity`, `MediaParts` keeps it at a raise and through `swap_picture`; `audio-path.txt`, `AUDIO_PATH_VERSION` (a guard like t3808's); t4145
+- [x] 2.1 `Unit.data` becomes `Arc<[f32]>`; `MixCoverage` carries the snapshot of whole unwritten units; the `mix-disk` lane; the step of `run_prerender` (D5) writes runs (raw f32, a
       manifest per run) to `mix/v<FORMAT>/` through the folder's header and `ask_room`
-- [ ] 2.2 the prefetch thread asks the lane; the ring; the drain in `audio_render_loop` into `MixStore::write` as first recordings; the render thread never opens a file; t3346–t3350, t2684 green
-- [ ] 2.3 the bars' scan at rest adds restorable bursts; the export never reads the tier; t3351, t3352
-- [ ] 2.4 `cargo test -p kt-engine -p kt-cli`; clippy; the idle check on the heavy showcase (after the writes,
+- [x] 2.2 the prefetch thread asks the lane; the ring; the drain in `audio_render_loop` into `MixStore::write` as first recordings; the render thread never opens a file; t3346–t3350, t2684 green
+- [x] 2.3 the bars' scan at rest adds restorable bursts; the export never reads the tier; t3351, t3352
+- [x] 2.4 `cargo test -p kt-engine -p kt-cli`; clippy; the idle check on the heavy showcase (after the writes,
       nothing at rest); kt-engine `CLAUDE.md` ("the render thread never reads a file; a new kept result names its
       durable salt"); What's new line ("a restart no longer renders the covered sound again"); found-defects 770
       and 771 moved; commit; the report's "Найдено, не исправлено"

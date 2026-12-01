@@ -157,12 +157,19 @@ fn fit_gen_to_media(p: &Project, c: &mut ClipEvent) {
             if !same {
                 c.r#gen = Some(k);
                 c.gen_auto.clear();
+                c.gen_source = None;
             }
         }
         None => {
             c.r#gen = None;
             c.gen_auto.clear();
+            c.gen_source = None;
         }
+    }
+    // a reactive kind hears something from the start: the first audio track, as the former `track` row's
+    // default did (second-source-input; checklist rule 4 — the useful default)
+    if c.gen_source.is_none() && c.r#gen.as_ref().is_some_and(GeneratorKind::listens) {
+        c.gen_source = Some(crate::sources::SourceRef::new(crate::sources::SourceOf::Place(crate::sources::Place::Number(0))));
     }
 }
 
@@ -681,6 +688,12 @@ pub enum Command {
         id: ClipId,
         auto: Vec<ParamCurve>,
     },
+    /// What an audio-reactive generator hears (second-source-input): its event's sound source. It moves the
+    /// plan: the feed is the builder's (`gen_sources`).
+    SetClipGenSource {
+        id: ClipId,
+        source: Option<crate::sources::SourceRef>,
+    },
     /// “Edit in all places at once” is a SEPARATE command (the owner's decision in R.59):
     /// editing one event no longer touches its neighbors, while “places: N” remains available
     /// and fits into one history step.
@@ -746,6 +759,20 @@ pub enum Command {
     SetMarkerDuration {
         at: Tick,
         duration: Tick,
+    },
+    /// The marker's kind (marker-kinds): the person turns Mine into Chapter or Section and back, and keeps a program
+    /// marker as Mine. Check and Speech are never set by it: they are made by a run (`ReplaceMarkersOfKind`).
+    SetMarkerKind {
+        at: Tick,
+        kind: MarkerKind,
+    },
+    /// A run of the program (marker-kinds D2): every marker from the same source as `kind` (that check, the
+    /// transcript, that role) goes and `markers` come, each of that source, in one undo step. A marker that would
+    /// land on another marker's tick stands a frame after it: a marker's address is its tick, and the person's
+    /// marker there is never moved or replaced.
+    ReplaceMarkersOfKind {
+        kind: MarkerKind,
+        markers: Vec<Marker>,
     },
     /// Insert an empty track of the kind `kind` with rank `at` (R.62: one
     /// command for all four kinds); the content numbers of the kind ≥ at shift
@@ -965,6 +992,7 @@ impl Command {
             | Command::MapFxSlots { id, .. }
             | Command::SetClipGen { id, .. }
             | Command::SetClipGenAuto { id, .. }
+            | Command::SetClipGenSource { id, .. }
             | Command::UnlinkClip { id }
             | Command::SetOverride { id, .. }
             | Command::ClearOverride { id, .. }
@@ -1020,6 +1048,7 @@ impl Command {
             | Command::MapFxSlots { id, .. }
             | Command::SetClipGen { id, .. }
             | Command::SetClipGenAuto { id, .. }
+            | Command::SetClipGenSource { id, .. }
             | Command::UnlinkClip { id }
             | Command::SetOverride { id, .. }
             | Command::ClearOverride { id, .. }
@@ -1083,6 +1112,8 @@ impl Command {
             | Command::SetMarkerNote { .. }
             | Command::MoveMarker { .. }
             | Command::SetMarkerDuration { .. }
+            | Command::SetMarkerKind { .. }
+            | Command::ReplaceMarkersOfKind { .. }
             | Command::InsertTrack { .. }
             | Command::SetTrackProps { .. }
             | Command::SetTrackFx { .. }
@@ -1117,6 +1148,7 @@ impl Command {
             | Command::SetClipGen { .. }
             | Command::SetClipGenAuto { .. } => false,
             Command::NoteBirth { .. }
+            | Command::SetClipGenSource { .. }
             | Command::AddMedia { .. }
             | Command::AddClip(_)
             | Command::RemoveClip { .. }
@@ -1150,6 +1182,8 @@ impl Command {
             | Command::SetMarkerNote { .. }
             | Command::MoveMarker { .. }
             | Command::SetMarkerDuration { .. }
+            | Command::SetMarkerKind { .. }
+            | Command::ReplaceMarkersOfKind { .. }
             | Command::InsertTrack { .. }
             | Command::RemoveTrack { .. }
             | Command::SetTrackProps { .. }
@@ -1228,6 +1262,9 @@ pub enum CommandError {
     MarkerNotFound(Tick),
     #[error("marker at {0:?} already exists")]
     MarkerExists(Tick),
+    /// marker-kinds: the person's own kind is never made by a run, and a run's kind is never chosen by hand.
+    #[error("marker kind refused: {0}")]
+    MarkerKindRefused(&'static str),
     #[error("media {0:?} is used by clips")]
     MediaInUse(MediaId),
     #[error("sidechain key {0:?} is not an audio track of this reel (or is the track itself)")]
@@ -1399,6 +1436,7 @@ impl Band {
                 | Command::MapFxSlots { .. }
                 | Command::SetClipGen { .. }
                 | Command::SetClipGenAuto { .. }
+                | Command::SetClipGenSource { .. }
                 | Command::ApplyGenToAll { .. }
                 | Command::SetGenSound { .. }
                 | Command::LinkClips { .. }
@@ -1412,6 +1450,8 @@ impl Band {
                 | Command::SetMarkerNote { .. }
                 | Command::MoveMarker { .. }
                 | Command::SetMarkerDuration { .. }
+                | Command::SetMarkerKind { .. }
+                | Command::ReplaceMarkersOfKind { .. }
                 | Command::RemoveMedia { .. }
                 | Command::SetSettings { .. }
                 | Command::SetLoudness { .. }
@@ -2085,7 +2125,8 @@ impl TimelineModel {
                 // the sidechain lives ONLY in the track’s chain (the owner’s decision,
                 // R.65): an event has neither its own key window nor
                 // a place in the order of stages
-                if crate::sidechain_keys(fx).next().is_some() {
+                let c = find(*id)?;
+                if !crate::key_sources(fx, &c.fx_in).is_empty() {
                     return Err(CommandError::SidechainOnClip);
                 }
                 // ONE warp slot per chain (D11.5): the source is consumed at one rate, and the
@@ -2112,6 +2153,13 @@ impl TimelineModel {
             }
             Command::SetFxIn { id, fx_in } => {
                 let c = find(*id)?;
+                if !crate::key_sources(&c.fx, fx_in).is_empty() {
+                    return Err(CommandError::SidechainOnClip);
+                }
+                // a composition's picture is no source yet (second-source-input): refused here, where it is SET
+                if let Some(slot) = crate::sources::instance_picture(p, &c.fx, fx_in, &|m| p.sequence(m).is_some()) {
+                    return Err(CommandError::InvalidClip(ProjectError::BadSource(*id, slot, crate::sources::SourceWhy::InstancePicture)));
+                }
                 crate::fx_graph::check_lane(&c.fx, fx_in, c.geometry_pos, c.kind == crate::ClipKind::Audio)
                     .map_err(|e| CommandError::InvalidClip(ProjectError::BadGraph(*id, e.slot, e.why)))?;
             }
@@ -2121,6 +2169,7 @@ impl TimelineModel {
                 };
                 crate::fx_graph::check_lane(&t.fx, fx_in, 0, t.kind == crate::LaneKind::Audio)
                     .map_err(|e| CommandError::InvalidClip(ProjectError::BadTrackGraph(*id, e.slot, e.why)))?;
+                check_track_keys(p, *id, &t.fx, fx_in)?;
             }
             Command::SetTrackMasks { id, masks } => {
                 let Some(t) = p.track(*id) else {
@@ -2225,6 +2274,23 @@ impl TimelineModel {
                     return Err(CommandError::MarkerNotFound(*at));
                 }
             }
+            Command::SetMarkerKind { at, kind } => {
+                if !p.markers.iter().any(|m| m.t == *at) {
+                    return Err(CommandError::MarkerNotFound(*at));
+                }
+                if kind.is_programs() {
+                    return Err(CommandError::MarkerKindRefused("a check's or a transcript's marker is made by its run"));
+                }
+            }
+            Command::ReplaceMarkersOfKind { kind, markers } => {
+                // a run replaces its own: a check's, a transcript's, a role's sections; the person's and his chapters never
+                if kind.is_mine() || *kind == MarkerKind::Chapter {
+                    return Err(CommandError::MarkerKindRefused("a run never makes or removes the person's markers or chapters"));
+                }
+                if markers.iter().any(|m| !m.kind.same_source(kind) || m.duration.0 < 0) {
+                    return Err(CommandError::MarkerKindRefused("a run's marker of another source"));
+                }
+            }
             Command::SetMarkerDuration { at, duration } => {
                 if !p.markers.iter().any(|m| m.t == *at) {
                     return Err(CommandError::MarkerNotFound(*at));
@@ -2290,17 +2356,8 @@ impl TimelineModel {
                 // SIDECHAIN KEY (R.65): only to ITS OWN reel, only an audio track,
                 // not to itself and without a cycle. The refusal is named:
                 // a silent “the key did not work” would be worse than an error.
-                for k in crate::sidechain_keys(fx) {
-                    let ok = k != *id
-                        && p.track(k).is_some_and(|t| t.kind == LaneKind::Audio)
-                        && p.tracks.iter().any(|t| t.id == k);
-                    if !ok {
-                        return Err(CommandError::SidechainKeyInvalid(k));
-                    }
-                }
-                if crate::sidechain_cycle(&p.tracks, *id, fx) {
-                    return Err(CommandError::SidechainCycle(*id));
-                }
+                let fx_in = p.track(*id).map(|t| t.fx_in.clone()).unwrap_or_default();
+                check_track_keys(p, *id, fx, &fx_in)?;
             }
             Command::SetTrackFxOff { id, .. } => {
                 if p.track(*id).is_none() {
@@ -2472,6 +2529,10 @@ impl TimelineModel {
                 let mut probe = c.clone();
                 probe.gen_auto = auto.clone();
                 kt_check(p, &probe)?;
+            }
+            Command::SetClipGenSource { id, .. } => {
+                // the source itself is checked with the reel (`sources::check_reel`, the batch's validation)
+                find(*id)?;
             }
             Command::ApplyGenToAll { media, kind, auto } => {
                 if p.gen_media_path(*media).is_none() {
@@ -2898,6 +2959,9 @@ impl TimelineModel {
                 Self::clip_mut_on(p, id).gen_auto = auto;
                 sync_gen_to_link_group(p, id);
             }
+            Command::SetClipGenSource { id, source } => {
+                Self::clip_mut_on(p, id).gen_source = source;
+            }
             Command::ApplyGenToAll { media, kind, auto } => {
                 let apply = |clips: &mut Events<ClipEvent>| {
                     clips.edit_if(
@@ -2961,6 +3025,22 @@ impl TimelineModel {
             Command::SetMarkerDuration { at, duration } => {
                 if let Some(m) = p.markers.iter_mut().find(|m| m.t == at) {
                     m.duration = duration;
+                }
+            }
+            Command::SetMarkerKind { at, kind } => {
+                if let Some(m) = p.markers.iter_mut().find(|m| m.t == at) {
+                    m.kind = kind;
+                }
+            }
+            Command::ReplaceMarkersOfKind { kind, markers } => {
+                p.markers.retain(|m| !m.kind.same_source(&kind));
+                let step = Tick(90_000 / p.settings.fps.max(1) as i64);
+                for mut m in markers {
+                    while p.markers.iter().any(|o| o.t == m.t) {
+                        m.t = m.t + step;
+                    }
+                    let i = p.markers.partition_point(|o| o.t < m.t);
+                    p.markers.insert(i, m);
                 }
             }
             Command::InsertTrack { kind, at } => {
@@ -3390,4 +3470,38 @@ fn reconcile_reel(clips: &Events<ClipEvent>, transitions: &mut Events<Transition
         }
         (in_offset + out_offset >= MIN_TRANSITION_DURATION).then(|| written(t, swap, in_offset, out_offset))
     });
+}
+
+/// SIDECHAIN KEY (R.65; second-source-input: the key is the slot's source): only a track of ITS OWN reel,
+/// only an audio track, not itself and without a cycle. The refusal is named: a silent "the key did not work"
+/// would be worse than an error. A place source is resolved by the engine against the track's row.
+fn check_track_keys(
+    p: &Project,
+    id: TrackId,
+    fx: &[FxInstance],
+    fx_in: &[crate::fx_graph::SlotInputs],
+) -> Result<(), CommandError> {
+    for k in crate::sidechain_keys(fx, fx_in) {
+        let ok = k != id && p.tracks.iter().any(|t| t.id == k && t.kind == LaneKind::Audio);
+        if !ok {
+            return Err(CommandError::SidechainKeyInvalid(k));
+        }
+    }
+    // an event key: an audio event of this reel, when it is set (deleted later, it reads nothing)
+    for (slot, src) in crate::key_sources(fx, fx_in) {
+        if let crate::sources::SourceOf::Event(e) = src.of {
+            let why = match p.clips.iter().find(|c| c.id == e) {
+                None => Some(crate::sources::SourceWhy::OutsideReel),
+                Some(c) if c.kind != ClipKind::Audio => Some(crate::sources::SourceWhy::WrongKind),
+                Some(_) => None,
+            };
+            if let Some(why) = why {
+                return Err(CommandError::InvalidClip(ProjectError::BadSource(e, slot, why)));
+            }
+        }
+    }
+    if crate::sidechain_cycle(&p.tracks, id, fx, fx_in) {
+        return Err(CommandError::SidechainCycle(id));
+    }
+    Ok(())
 }

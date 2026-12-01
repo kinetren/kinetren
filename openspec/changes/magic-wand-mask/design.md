@@ -42,7 +42,7 @@ read at the seed every frame, so a change of light moves with it.
 5. the field `tol − distance` (its sign forced by membership, at least half a unit), marching squares with linear
    interpolation: the contour runs where the colour crosses the tolerance, between pixels. This is the anti-aliased
    edge; a saddle takes the mean's side.
-Integers until step 5, IEEE-exact operations there. Same bytes on every platform (t3537).
+Integers until step 5. The same bytes on one machine from run to run; across machines within the mask class of `FrameTol` (the owner relaxed the byte-for-byte rule on 2026-11-30, `determinism-relaxed`) (t3537).
 
 `rasterize` draws a wand as it draws any mask: `polyline` becomes `contours_of(m, sp, step, pixels) -> Vec<Vec<Pt>>`
 (one contour for the old shapes, the same numbers), `crossings` and the distance pass walk all of them, the winding is
@@ -50,28 +50,38 @@ non-zero as now (a hole's opposite direction cancels). t1269's frozen bytes do n
 
 ## D3. The pixels
 
-- `MaskOp` gains `pixels: Option<WandPixels>`, set only when its list holds a wand: `{ frame: Arc<VideoFrame>, leaf: Leaf,
-  id: [u64; 2] }`. Its `Debug` prints the `leaf` only: `moment_key.rs:119` hashes `MaskOp` by Debug, and the durable key
-  needs the file's identity, not the process's serial. `id` (content serials) keys the memory memos.
-- `layer_src` (`video.rs:2530`) has the leaf already and hands it to `ClipMaskPlan::ops`; frame blending hands the blended
-  frame with both leaves.
-- **A stream event** (Datamosh and its kind): the owner's choice is the SOURCE picture, so `leaf_keys` also orders the
-  event's frame at its decode quality when its masks hold a wand, and `layer_src` reads it beside the stream's picture.
-  No frame yet: the composite is incomplete, as for any missing frame. The order is the read (invariant 4).
-- **The stream's own inputs** (`ops_for`): the frame of the position being walked, which the walk decodes anyway.
-- **A second read of a graph** (`LayerSrc.reads`): that read's own frame.
-- **A composition instance**: no bytes; a wand in its list is skipped as if absent, its row in the list says "a
-  composition has no picture to read here", the menu's item is refused on it. Not refused by the model: a media replacement
-  or a morpher's source may make an event an instance, and a batch must not fail for that.
-- **A title or a generator**: frames of its source (processor bytes) — works.
-- **Device decoding** (`device-decode-sources` D2): "surfaces never meet the caches", so the bytes are host bytes as today.
+Revision 3 (2026-12-01, built): the owner's rule of 29.11 — no behaviour refused by the kind of its owner — removes the
+two refusals of revision 2 (a wand on a track refused by the model, on a composition instance skipped). A wand reads the
+picture of whatever owns its list:
+
+- **An event with a decoded frame** (a file, a generator, a title): `layer_src` hands the frame the plan already holds to
+  `MaskOp.pixels` as a `WandPicture` sharing the frame (`FrameBytes`, no copy), named by the leaf (the file's identity at
+  this decode size; the content serial where the cache knows none), a blended frame by both leaves and the weight.
+  `MaskOp`'s Debug prints that identity only, so the moment key stays durable.
+- **A stream event** (Datamosh and its kind): the owner's choice is the SOURCE picture, so the event's own frame at its
+  decode size is read beside the stream's (`leaf_keys` orders it with the moment; in practice the stream's order already
+  names it). Without it the layer's input is no frame: the moment is incomplete, as for any missing frame (t3543).
+- **A track and a composition instance**: their picture is a sub-composite that exists only on the device. kt-gpu's
+  `resolve_chain` (the `Nest` branch) keys it by the sub-plan's key (`plan_key`), asks the contour memo for every wand of
+  the list, and only on a miss reads the sub-composite back: its jobs composed in a submission of their own, reduced by
+  area means to the analysis size (`reduce_steps`, the picture-check reduction), copied and waited for (`wand_read`),
+  before the frame's own arena, timer and piece begin. The orchestrator's condition (2026-12-01): the wait is paid only
+  when the picture changes — a held frame reads nothing, a looped range nothing after its first lap (the memo is bounded
+  by 64 MB of contours on the memory ledger, oldest out first), nothing at rest. The FIRST lap waits one device round
+  trip per new frame: that is its price (owner check C20 measures it on a card). The read buffer is kept per analysis
+  size and reused. The contours the check found travel inside the picture (`WandPicture::known`), so an eviction
+  between the check and the rasterizer cannot draw an empty mask (spec-features' review, kt-fx t3537).
+  t3544 counts the readbacks (`kt_gpu::wand_reads`).
+  A track's masks are static (`TrackCurvesUnsupported`): its seeds do not move, its picture does.
+- **The stream's own inputs** (`ops_for`, slots in front of a stage) carry no picture: a wand there covers nothing.
+- **Device decoding** (`device-decode-sources` D2): surfaces never meet the caches, so an event's bytes are host bytes.
 - What "the source picture" costs (Q35 a): a wand on a slot after a strong colour effect selects by the colour before it.
-  The hint of the wand in an effect's list says "reads the source picture".
 
 ## D4. Memos and cost
 
-- `wand::contours` behind a memo of 16 keyed by (`id`, the resolved shape's bits, the frame size): `Arc<Contours>`. A paused
-  frame, a static seed and the overlay share one entry (polylines: no ledger account).
+- `wand::contours` behind a memo keyed by (`id`, the resolved shape's bits, the frame size): `Arc<Contours>`, bounded by
+  64 MB of polylines on the memory ledger (`Tenant::Readback`), the oldest evicted first. A paused frame, a static seed
+  and the overlay share one entry.
 - `rasterize_cached`'s key gains `id` when the list holds a wand.
 - Cost at 960 wide: box mean of a 1080p frame ≈ 1 ms, fill and field ≈ 2–4 ms on one core, the rasterizer as before by
   the contour's length. Measured by t3542's companion bench line; above 8 ms a frame the analysis width falls to 640
@@ -80,16 +90,17 @@ non-zero as now (a hole's opposite direction cancels). t1269's frozen bytes do n
 
 ## D5. The interface
 
-- `MaskTool::Wand` in the three lists that name tools: the preview's menu (`app.rs:12185`), the mask list's buttons
-  (`masks.rs:95`, not for a track), `MaskTool` itself.
+- `MaskTool::Wand` in the lists that name tools: the preview's menu, the mask list's buttons (a track's and an
+  instance's too: revision 3), `MaskTool` itself.
 - With the tool armed the picture is the tool's, as for the others: a click makes the mask (first) or a seed (then);
   Alt+click is caught by window managers (geomctl's lesson), so **Ctrl+click** makes a subtract seed; Backspace drops the
   last seed (`mask_keys`); Esc ends.
 - A drag that starts on a seed within `GRAB`: without moving off the seed for 4 px it is a seed move; the tolerance is
   dragged on a ring around the selected seed, its radius a fixed map of `tol` (8 + 0.9·tol screen px). One command per
   gesture (`SetMasks`, coalesced), keys by the rule of rows.
-- The overlay draws the contours from the memo through `View`; a mask whose contours are not in the memo yet (the frame
-  is being composed) draws its seeds only. Probes: `mask.contour.<i>` (as today), `mask.seed.<id>`, `mask.tol`.
+- The overlay draws the contours the memo holds (`kt_fx::wand::contours_known`) through `View`; a mask whose contours are
+  not known yet (the frame is being composed) draws its seeds only. Probes: `mask.contour.<i>` (as today),
+  `mask.seed.<id>`, `mask.tol`.
 - The list row of a wand: tolerance in the number row, then "Every matching pixel", the three spaces as words, "Fill holes".
 - Nothing in the interface waits: contours come from the compose thread's memo.
 
@@ -101,7 +112,7 @@ non-zero as now (a hole's opposite direction cancels). t1269's frozen bytes do n
 
 | Place | Depends only on the shape today? | Here |
 |---|---|---|
-| `rasterize_cached` memo | yes | + `id` |
+| `rasterize_cached` memo | yes | + the picture's identity (`rasterize_cached_with`) |
 | the GPU's coverage upload | keyed by the coverage's hash | fine |
 | the plan key, the durable key | `MaskOp` by Debug | `leaf` in Debug |
 | the present and read-back memos | by plan key | fine |

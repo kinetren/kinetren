@@ -30,6 +30,7 @@ fn clip(reversed: bool, fx: Vec<FxInstance>, kind: ClipKind) -> Project {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -366,6 +367,7 @@ fn signed_clip(rate: f64, source_in_frames: i64, reversed: bool) -> Project {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

@@ -478,3 +478,159 @@ fn t2456_backspaces_read_in_one_frame_each_take_a_pen_point() {
     h.step();
     assert_eq!(h.state().mask_ctl.as_ref().map(|e| e.pen.len()), Some(1), "two Backspaces in one frame took one point");
 }
+
+/// Test t4230 (preview-canvas-and-gizmos D2, A26: "Контуры"): with the preview zoomed out, a rectangle drawn from the
+/// grey pasteboard across the picture's edge keeps its numbers past the frame; a path's vertex outside the canvas
+/// is dragged there; a title's frame is dragged on the grey and at 400 %, its position following the same numbers
+/// as at Fit, laid out at Fit's size.
+#[test]
+fn t4230_a_mask_and_a_title_are_edited_outside_the_canvas() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    use crate::viewer::{Viewer2d, Zoom};
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    h.state_mut().viewer2d = Viewer2d::at(Zoom::Pct(25));
+    h.step();
+    h.step();
+    let (rect, img) = (h.state().preview_rect, h.state().preview_img_rect);
+    assert!(rect.contains_rect(img.expand(20.0)), "scene: at 25 % the canvas has a pasteboard around it: {img:?} in {rect:?}");
+    // a rectangle from the grey into the picture
+    h.state_mut().arm_mask_tool(owner, MaskTool::Rect);
+    h.step();
+    let depth = h.state().model.undo_depth();
+    let (a, b) = (egui::pos2(img.left() - 15.0, img.center().y - 10.0), at(&h, owner, (0.4, 0.7)));
+    drag(&mut h, a, b, egui::Modifiers::NONE);
+    let ms = picture(&h, clip);
+    assert_eq!(ms.len(), 1, "a drag starting on the pasteboard drew no mask");
+    let MaskShape::Rect { cx, w, .. } = ms[0].shape else { panic!("not a rectangle: {:?}", ms[0].shape) };
+    assert!(cx - w / 2.0 < -0.02, "the box's left edge is not past the frame where it was drawn: cx {cx}, w {w}");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the drawing is one history step");
+    // a path's vertex outside the canvas
+    let m = Mask::new(
+        2,
+        "Mask 2",
+        MaskShape::Path { verts: vec![Vertex::corner(0, 0.3, 0.3), Vertex::corner(1, 1.15, 0.4), Vertex::corner(2, 0.5, 0.7)] },
+    );
+    let mut em = h.state().model.clip(clip).unwrap().masks.clone();
+    em.picture = vec![m];
+    h.state_mut().model.apply(Command::SetMasks { id: clip, masks: em }).unwrap();
+    h.state_mut().edit_mask(owner, Some(2));
+    h.step();
+    let from = at(&h, owner, (1.15, 0.4));
+    assert!(rect.contains(from) && !img.contains(from), "scene: the vertex stands on the pasteboard: {from:?}");
+    let to = at(&h, owner, (1.2, 0.5));
+    drag(&mut h, from, to, egui::Modifiers::NONE);
+    let ms = picture(&h, clip);
+    let MaskShape::Path { verts } = &ms[0].shape else { panic!("not a path") };
+    assert!((verts[1].x - 1.2).abs() < 0.03 && (verts[1].y - 0.5).abs() < 0.03, "the vertex outside the canvas did not follow: {:?}", verts[1]);
+    key(&mut h, egui::Key::Escape);
+    key(&mut h, egui::Key::Escape);
+
+    // a title: half its block outside the canvas, dragged on the grey, then at 400 %
+    use kt_model::GeneratorKind;
+    let (mut h, _g) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    h.state_mut().create_generator(GeneratorKind::default_text());
+    h.step();
+    let (_id, clip) = crate::layout_tests::made_generator(&h);
+    let gesture = h.state().fx_editors[0].gesture;
+    let mut kind = crate::layout_tests::gen_of(&h, clip);
+    if let GeneratorKind::Text { text, size, pos_x, .. } = &mut kind {
+        *text = "EDGE".into();
+        *size = 0.2;
+        *pos_x = 0.98;
+    }
+    assert!(h.state_mut().apply_coalesced(Command::SetClipGen { id: clip, kind: Some(kind) }, gesture));
+    let pos = |h: &Harness<'_, KtApp>| match crate::layout_tests::gen_of(h, clip) {
+        GeneratorKind::Text { pos_x, pos_y, .. } => (pos_x, pos_y),
+        _ => unreachable!(),
+    };
+    for (z, dx) in [(Zoom::Pct(25), -30.0f32), (Zoom::Pct(400), -40.0)] {
+        h.state_mut().viewer2d = Viewer2d::at(z);
+        if z == Zoom::Pct(400) {
+            // bring the title's place to the middle of the preview
+            let (rect, img) = (h.state().preview_rect, h.state().preview_img_rect);
+            let (x, y) = pos(&h);
+            let want = img.min + img.size() * egui::vec2(x as f32, y as f32);
+            h.state_mut().viewer2d.pan += rect.center() - want;
+        }
+        h.step();
+        h.step();
+        let img = h.state().preview_img_rect;
+        let (x0, y0) = pos(&h);
+        let c = img.min + img.size() * egui::vec2(x0 as f32, y0 as f32);
+        h.drag_at(c);
+        h.step();
+        h.hover_at(c + egui::vec2(dx * 0.2, 0.0));
+        h.step();
+        h.hover_at(c + egui::vec2(dx, 0.0));
+        h.step();
+        h.drop_at(c + egui::vec2(dx, 0.0));
+        h.step();
+        let (x1, _) = pos(&h);
+        let want = x0 + dx as f64 / img.width() as f64;
+        assert!((x1 - want).abs() < 0.01, "{z:?}: the title moved to {x1}, the same numbers as at Fit give {want}");
+    }
+}
+
+/// Test t3539 (magic-wand-mask D5): Mask › Magic wand from the preview menu; a click makes a wand with that seed, its
+/// outline is drawn over the paused frame once the composite has it; dragging the ring widens the tolerance in one step;
+/// Ctrl+click adds a subtract seed; Backspace drops it; undo takes the steps back one by one; Esc ends the tool.
+/// - **PATH** right click on the picture → "Mask" → "Magic wand" → click on the picture → an outline, a seed with a ring →
+///   drag the ring outward → "Tolerance" grows → Ctrl+click elsewhere → a subtract seed → Backspace → it goes → Ctrl+Z →
+///   it is back → Esc → the tool ends
+#[test]
+fn t3539_the_wand_by_mouse() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    assert_eq!(h.state().mask_ctl.as_ref().map(|e| e.tool), Some(MaskTool::Wand), "the menu did not arm the wand");
+    let n = egui::Modifiers::NONE;
+    let depth = h.state().model.undo_depth();
+    let s = at(&h, owner, (0.4, 0.5));
+    click_at(&mut h, s, n);
+    let ms = picture(&h, clip);
+    assert_eq!(ms.len(), 1, "the click made no wand");
+    let MaskShape::Wand { seeds, tol, .. } = &ms[0].shape else { panic!("not a wand: {:?}", ms[0].shape) };
+    assert_eq!(seeds.len(), 1);
+    assert!((seeds[0].x - 0.4).abs() < 0.02 && (seeds[0].y - 0.5).abs() < 0.02, "the seed is not where it was clicked: {seeds:?}");
+    assert_eq!(*tol, kt_model::WAND_TOL);
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the click is one step");
+    // the outline comes once the composite drew the wand
+    let deadline = kt_time::test_deadline();
+    let shape = picture(&h, clip)[0].shape.clone();
+    loop {
+        h.step();
+        if kt_fx::wand::contours_shown(&shape).is_some_and(|c| !c.is_empty()) {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "no outline of the wand over the paused frame");
+    }
+    // the ring: right of the seed at its radius (8 + 0.9·tol screen px); dragged outward, the tolerance grows; one step
+    let ring = s + egui::vec2(8.0 + 0.9 * kt_model::WAND_TOL as f32, 0.0);
+    let depth = h.state().model.undo_depth();
+    drag(&mut h, ring, ring + egui::vec2(30.0, 0.0), n);
+    let MaskShape::Wand { tol, .. } = picture(&h, clip)[0].shape.clone() else { unreachable!() };
+    assert!(tol > kt_model::WAND_TOL + 20.0, "the ring did not widen the tolerance: {tol}");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the ring's drag is one step");
+    // Ctrl+click: a subtract seed; Backspace drops it
+    let c = at(&h, owner, (0.7, 0.3));
+    click_at(&mut h, c, egui::Modifiers::CTRL);
+    let MaskShape::Wand { seeds, .. } = picture(&h, clip)[0].shape.clone() else { unreachable!() };
+    assert_eq!(seeds.iter().map(|s| s.sub).collect::<Vec<_>>(), vec![false, true], "Ctrl+click made no subtract seed");
+    key(&mut h, egui::Key::Backspace);
+    let MaskShape::Wand { seeds, .. } = picture(&h, clip)[0].shape.clone() else { unreachable!() };
+    assert_eq!(seeds.len(), 1, "Backspace did not drop the last seed");
+    key(&mut h, egui::Key::Backspace);
+    assert!(matches!(&picture(&h, clip)[0].shape, MaskShape::Wand { seeds, .. } if seeds.len() == 1), "the last seed that adds went");
+    h.state_mut().undo();
+    h.step();
+    let MaskShape::Wand { seeds, .. } = picture(&h, clip)[0].shape.clone() else { unreachable!() };
+    assert_eq!(seeds.len(), 2, "undo did not bring the subtract seed back");
+    key(&mut h, egui::Key::Escape);
+    assert_ne!(h.state().mask_ctl.as_ref().map(|e| e.tool), Some(MaskTool::Wand), "Esc did not end the tool");
+}

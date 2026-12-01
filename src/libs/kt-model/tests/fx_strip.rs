@@ -46,7 +46,7 @@ fn t3296_the_strip_s_gestures_and_their_order() {
     assert_eq!((r.out[0], r.live(0)), (Some(2), vec![true, false, true]));
     // …and when the arm stands right before the Merge, the Background moves to the end
     let lane = vec![0u8; 3];
-    let w = vec![SlotInputs::default(), SlotInputs { main: FxIn::Source, ..Default::default() }, SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None }];
+    let w = vec![SlotInputs::default(), SlotInputs { main: FxIn::Source, ..Default::default() }, SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, source: None }];
     let mut r = Strip::new(&links_of(&w, 3, 0), &lane);
     r.remove(2);
     let (r, from) = settled(r);
@@ -107,14 +107,14 @@ fn t3297_the_lead_stands_before_every_branch() {
         SlotInputs::default(),
         SlotInputs::default(),
         SlotInputs { main: FxIn::Slot(0), ..Default::default() },
-        SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Prev), matte: None },
+        SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Prev), matte: None, source: None },
     ];
     let mut with = w.clone();
     fx_graph::insert_lead(&mut with, 4, 1);
     assert_eq!(with[3].main, FxIn::Slot(1), "the second reader of the blur skips the lead: {with:?}");
     assert_eq!(without_lead(&with, 5, 1), Ok(w.clone()), "taken off, the wiring is not what it was");
     // pos 0: the Source's readers read the lead
-    let src = vec![SlotInputs::default(), SlotInputs { main: FxIn::Source, ..Default::default() }, SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None }];
+    let src = vec![SlotInputs::default(), SlotInputs { main: FxIn::Source, ..Default::default() }, SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, source: None }];
     let mut with = src.clone();
     fx_graph::insert_lead(&mut with, 3, 0);
     assert_eq!(without_lead(&with, 4, 0), Ok(src));

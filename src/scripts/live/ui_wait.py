@@ -40,7 +40,7 @@ MOSH = {"kind": "datamosh", "gop": 600, "search": 64, "before": 300, "mosh": 1.0
 def moshed_project(out, sources):
     """The heavy showcase with Datamosh at its extremes on the file events of the first 10 s, and
     the event the person opens."""
-    proj = os.path.join(out, "heavy-mosh.kt")
+    proj = os.path.join(out, "heavy-mosh.ktren")
     subprocess.run(
         [kt_live.KT_CLI, "showcase", proj, "--sources", sources, "--heavy", "--force"],
         check=True, capture_output=True,

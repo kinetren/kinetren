@@ -75,7 +75,7 @@ def main(out):
             "the menu is in place while the pointer reaches the item",
         )
         app.click_probe("auto.shape.2", "“step” item")
-        saved = app.saved_project()  # .kt on disk, access to the envelope — through the export door
+        saved = app.saved_project()  # .ktren on disk, access to the envelope — through the export door
         app.expect(
             '"hold"' in open(saved.otio_path, encoding="utf-8").read(),
             "the segment shape reached the file",

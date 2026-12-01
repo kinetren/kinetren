@@ -3,10 +3,11 @@
 //! t2173 — the mixdown splits a block into runs of constant weight (one multiply per sample) and
 //! ramp runs (the per-sample formula). An edit with every kind of weight — gains, crossfades with
 //! handles in all four curves, a fade from nothing and to nothing, two and three overlapping events,
-//! an overlaid transition, a reversed event, events with effects and a ringing tail — renders the
-//! bytes it rendered before the runs existed (digests printed on the tree before them), in bursts
-//! and in odd slices, on the specialized path, inside `cpu::with_general` and on the baseline path
-//! (a constant run multiplies at the CPU's level, `fast!`).
+//! an overlaid transition, a reversed event, events with effects and a ringing tail — renders in
+//! bursts and in odd slices the same bytes, on the specialized path, inside `cpu::with_general` and on
+//! the baseline path (a constant run multiplies at the CPU's level, `fast!`): each path repeats its
+//! bytes, the paths are within `CLOSE` of each other and of the stored mix (determinism-relaxed D5;
+//! stored from the tree whose digests were printed before the runs, d5d5b6b9).
 
 use kt_engine::{AudioRenderer, DirectFetcher, FxStateStore};
 use kt_media::synthetic::{AudioPattern, SyntheticSource};
@@ -36,6 +37,7 @@ fn clip(id: u64, media: u64, lane: u32, start: i64, dur: i64, src_in: i64) -> Cl
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -151,47 +153,39 @@ fn render(p: &Project, step: usize) -> Vec<f32> {
     out
 }
 
-fn digest(out: &[f32]) -> u64 {
-    kt_fx::audio::cost::digest(out)
+fn bits(v: &[f32]) -> Vec<u32> {
+    v.iter().map(|x| x.to_bits()).collect()
 }
 
-/// (edit, slice, digest) printed on the tree before the runs (d5d5b6b9).
-#[rustfmt::skip]
-const DIGESTS: &[(&str, usize, u64)] = &[
-    ("plain", 1024, 0x372b9f52cb2328e8),
-    ("plain", 777, 0x372b9f52cb2328e8),
-    ("with effects", 1024, 0x7afced8703d7f06d),
-    ("with effects", 777, 0x7afced8703d7f06d),
-];
-
-fn digests() -> Vec<(&'static str, usize, u64)> {
+/// (edit, the mix in bursts) on the path the thread runs; the mix in slices of 777 frames is the same bytes.
+fn mixes() -> Vec<(&'static str, Vec<f32>)> {
     let mut v = Vec::new();
     for (name, p) in edits() {
-        for step in [1024usize, 777] {
-            v.push((name, step, digest(&render(&p, step))));
-        }
+        let bursts = render(&p, 1024);
+        assert!(bits(&bursts) == bits(&render(&p, 777)), "{name}: slices of 777 frames give other bytes than bursts");
+        v.push((name, bursts));
     }
     v
 }
 
 #[test]
 fn t2173_mixdown_runs_keep_the_bytes() {
+    use kt_engine::testkit::{AudioTol, assert_audio_close};
     kt_plugins_builtin::install();
-    let got = digests();
-    if std::env::var("KT_PRINT_DIGESTS").is_ok() {
-        for (n, s, d) in &got {
-            println!("    ({n:?}, {s}, 0x{d:016x}),");
-        }
-        return;
+    let refs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references");
+    let spec = mixes();
+    let general = kt_plugin_api::cpu::with_general(mixes);
+    let baseline = kt_plugin_api::cpu::with_baseline(mixes);
+    for ((name, a), (_, b)) in spec.iter().zip(mixes()) {
+        assert!(bits(a) == bits(&b), "{name}: the specialized path does not repeat its bytes");
     }
-    let general = kt_plugin_api::cpu::with_general(digests);
-    let baseline = kt_plugin_api::cpu::with_baseline(digests);
-    for (path, got) in [("specialized", got), ("general", general), ("baseline", baseline)] {
-        assert_eq!(got.len(), DIGESTS.len(), "a case without a digest: {got:#x?}");
-        for ((n, s, d), (wn, ws, wd)) in got.iter().zip(DIGESTS) {
-            assert_eq!((n, s), (wn, ws));
-            assert_eq!(d, wd, "{path}: {n} in slices of {s}: 0x{d:016x}, want 0x{wd:016x}");
-        }
+    for (((name, s), (_, g)), (_, b)) in spec.iter().zip(&general).zip(&baseline) {
+        let stored = format!("t2173_{}", name.replace(' ', "_"));
+        let want = kt_time::testing::bytes_f32(&kt_time::testing::reference(&refs, &stored, || kt_time::testing::f32_bytes(s)));
+        // the scene's worst kind is the Slowed+Reverb of the events with effects: CLOSE
+        assert_audio_close(s, &want, AudioTol::CLOSE, &format!("{name}: specialized"));
+        assert_audio_close(g, s, AudioTol::CLOSE, &format!("{name}: general against specialized"));
+        assert_audio_close(b, s, AudioTol::CLOSE, &format!("{name}: baseline against specialized"));
     }
 }
 
@@ -221,9 +215,11 @@ fn gapped(input: &[f32]) -> Vec<f32> {
     input.iter().enumerate().map(|(i, s)| if (i / 2 / 12_000) % 2 == 1 { 0.0 } else { *s }).collect()
 }
 
-/// (kind, scenario, digest) for every audio kind.
-fn kind_digests() -> Vec<(String, &'static str, u64)> {
+/// (kind, scenario, output) for every audio kind.
+fn kind_outputs() -> Vec<(String, &'static str, Vec<f32>)> {
     kt_plugins_builtin::install();
+    // two seconds: a one-pole smoother reaches its fixed point (`still`) about ten time constants after a move, 0.2 s at
+    // 20 ms and 1 s for the delay's 100 ms, so the paths are compared where the moved knobs stand still again
     let input = cost::stimulus(2 * 48_000);
     let quiet: Vec<f32> = input.iter().map(|s| s * 0.01).collect();
     let gaps = gapped(&input);
@@ -231,151 +227,61 @@ fn kind_digests() -> Vec<(String, &'static str, u64)> {
     for f in FxInstance::all().iter().filter(|f| f.is_audio()) {
         let tag = f.tag().to_string();
         let one = std::slice::from_ref(f);
-        v.push((tag.clone(), "quiet", cost::digest(&cost::chain_output(one, &quiet))));
-        v.push((tag.clone(), "gaps", cost::digest(&cost::chain_output(one, &gaps))));
+        v.push((tag.clone(), "quiet", cost::chain_output(one, &quiet)));
+        v.push((tag.clone(), "gaps", cost::chain_output(one, &gaps)));
         if let Some(m) = moved(f) {
-            v.push((tag.clone(), "moved", cost::digest(&cost::switched_output(f, &m, &input))));
-            v.push((tag.clone(), "back", cost::digest(&cost::switched_output(&m, f, &gaps))));
+            v.push((tag.clone(), "moved", cost::switched_output(f, &m, &input)));
+            v.push((tag.clone(), "back", cost::switched_output(&m, f, &gaps)));
         }
         if let Some(h) = cost::heavy(f) {
-            v.push((tag.clone(), "to heavy", cost::digest(&cost::switched_output(f, &h, &gaps))));
+            v.push((tag.clone(), "to heavy", cost::switched_output(f, &h, &gaps)));
         }
         // the camera's decimating codecs (the resampler's histories run only there)
         for (codec, name) in [(1.0, "codec 1"), (2.0, "codec 2")] {
             let mut c = f.clone();
             if c.set_param("mic_codec", codec) {
-                v.push((tag.clone(), name, cost::digest(&cost::chain_output(std::slice::from_ref(&c), &gaps))));
+                v.push((tag.clone(), name, cost::chain_output(std::slice::from_ref(&c), &gaps)));
             }
         }
     }
     v
 }
 
-/// Printed at d5d5b6b9, before the "stands still" paths.
-#[rustfmt::skip]
-const KIND_DIGESTS: &[(&str, &str, u64)] = &[
-    ("gain", "quiet", 0xd4455cd516ef2f5c),
-    ("gain", "gaps", 0xab36b83e4d6f0e6b),
-    ("gain", "moved", 0x0e861e2f0886dfa5),
-    ("gain", "back", 0xac0f8ffd4e556a9f),
-    ("slowed_reverb", "quiet", 0x2c6fa87234332faf),
-    ("slowed_reverb", "gaps", 0xb928af6b5367cfd1),
-    ("slowed_reverb", "moved", 0x226a688ccef69984),
-    ("slowed_reverb", "back", 0x7cfafb534c07b3c0),
-    ("slowed_reverb", "to heavy", 0xfbe9428d633fb3d3),
-    ("filter", "quiet", 0x8be87189bd99d71f),
-    ("filter", "gaps", 0x2b553a39b233a75a),
-    ("filter", "moved", 0xcbb7d9f2116a43e9),
-    ("filter", "back", 0x64aac5a7fccd5b2d),
-    ("eq", "quiet", 0xd4455cd516ef2f5c),
-    ("eq", "gaps", 0xab36b83e4d6f0e6b),
-    ("eq", "moved", 0xf311c3a4d416724c),
-    ("eq", "back", 0x2e090ffaeaaee758),
-    ("eq", "to heavy", 0xc189368461ab9503),
-    ("distortion", "quiet", 0x6acb9ba938e6092f),
-    ("distortion", "gaps", 0x0cb33a0074063dd9),
-    ("distortion", "moved", 0x2b18613127393fb7),
-    ("distortion", "back", 0xc7780d359ad3d138),
-    ("bitcrusher", "quiet", 0xe59710e85a38a525),
-    ("bitcrusher", "gaps", 0x7b196c4c66cec9a5),
-    ("bitcrusher", "moved", 0xd3b515c994709768),
-    ("bitcrusher", "back", 0x4b59298d528a5dfb),
-    ("stereo_width", "quiet", 0xd4455cd516ef2f5c),
-    ("stereo_width", "gaps", 0xab36b83e4d6f0e6b),
-    ("stereo_width", "moved", 0x3e281d250b6e5106),
-    ("stereo_width", "back", 0x3e3e187bb7ecdc05),
-    ("tremolo", "quiet", 0xb7de59b8f5c3d008),
-    ("tremolo", "gaps", 0x81ea4aa23c3c16cf),
-    ("tremolo", "moved", 0x0f89431e67186640),
-    ("tremolo", "back", 0x20276190e51d5bf8),
-    ("auto_pan", "quiet", 0x244d996742812c7b),
-    ("auto_pan", "gaps", 0x90f6c31b34f72046),
-    ("auto_pan", "moved", 0xc553c6938a3a2525),
-    ("auto_pan", "back", 0xdbeb06e23841ed0b),
-    ("vibrato", "quiet", 0xce7a6df8263967e5),
-    ("vibrato", "gaps", 0xb06774b9319f9e78),
-    ("vibrato", "moved", 0xe2289e7bb8567fe2),
-    ("vibrato", "back", 0x198c9bf630a537bb),
-    ("chorus", "quiet", 0xb87526ca4c54fe23),
-    ("chorus", "gaps", 0xec4dcafb12391eea),
-    ("chorus", "moved", 0x47faa897c9762684),
-    ("chorus", "back", 0xd0dc7ec612a0adb9),
-    ("chorus", "to heavy", 0xcfd36b836dfddda6),
-    ("flanger", "quiet", 0xdbff1efce2b0db26),
-    ("flanger", "gaps", 0xc3e1b99cbd1e764b),
-    ("flanger", "moved", 0xf3802b29531850d4),
-    ("flanger", "back", 0xad5eb5f56a9e768b),
-    ("flanger", "to heavy", 0x7b4ab0f8dcc0d9cf),
-    ("phaser", "quiet", 0x720af4c48788acfb),
-    ("phaser", "gaps", 0x3cec02e84043ae5e),
-    ("phaser", "moved", 0x47b7fa7a443e39a2),
-    ("phaser", "back", 0x6ec97f8a463a176d),
-    ("phaser", "to heavy", 0x0cf0426892243d53),
-    ("delay", "quiet", 0xc8ab5d74995a568b),
-    ("delay", "gaps", 0xcc2c4cb8bb11c007),
-    ("delay", "moved", 0x7e1e4723343ceb73),
-    ("delay", "back", 0x239a3322571a9904),
-    ("delay", "to heavy", 0x5f3ab9eb3bc702e5),
-    ("compressor", "quiet", 0xd4455cd516ef2f5c),
-    ("compressor", "gaps", 0x5ec295a89d980ff4),
-    ("compressor", "moved", 0x01e1b365630bf472),
-    ("compressor", "back", 0xa700a1b810d8c3e3),
-    ("compressor", "to heavy", 0xa0bf062303a88e34),
-    ("gate", "quiet", 0x2325d58ec5438625),
-    ("gate", "gaps", 0xe39c8f0d55af0aca),
-    ("gate", "moved", 0xb3ae677014ace8d9),
-    ("gate", "back", 0xcb37b91b9df1d259),
-    ("limiter", "quiet", 0x40ee83369b7ecb24),
-    ("limiter", "gaps", 0x63bed45e187343d0),
-    ("limiter", "moved", 0x38bca64e0e4469b0),
-    ("limiter", "back", 0x636eb26fc9d024e0),
-    ("limiter", "to heavy", 0x63bed45e187343d0),
-    ("pitch_shift", "quiet", 0xd4455cd516ef2f5c),
-    ("pitch_shift", "gaps", 0xab36b83e4d6f0e6b),
-    ("pitch_shift", "moved", 0x7b51035e9110224d),
-    ("pitch_shift", "back", 0x3acc9686c372e010),
-    ("pitch_shift", "to heavy", 0x3399a22a2e7db6d8),
-    ("vhs_tape_sound", "quiet", 0x5859c5d98b4139ec),
-    ("vhs_tape_sound", "gaps", 0x1b6c6505f14acd54),
-    ("vhs_tape_sound", "moved", 0x7f65c5884ce5e3a1),
-    ("vhs_tape_sound", "back", 0x4af1996707e6ee13),
-    ("vhs_tape_sound", "to heavy", 0x93bae5943318c820),
-    ("datamosh_sound", "quiet", 0xa57616f9e08be9cd),
-    ("datamosh_sound", "gaps", 0x5a1780c265e26994),
-    ("datamosh_sound", "moved", 0xd50ba03eddbccd1e),
-    ("datamosh_sound", "back", 0xd8a326e98d4c96a8),
-    ("datamosh_sound", "to heavy", 0x64da8ef63ed21bb5),
-    ("camera_isp_sound", "quiet", 0xe78b5f37e4f75f14),
-    ("camera_isp_sound", "gaps", 0x74823e67dfbc441c),
-    ("camera_isp_sound", "moved", 0x5d79d0bfd854248d),
-    ("camera_isp_sound", "back", 0x57ee8e0c3d18cef6),
-    ("camera_isp_sound", "to heavy", 0x0ddefb06bffa4567),
-    ("camera_isp_sound", "codec 1", 0x86dec5487bff7e4e),
-    ("camera_isp_sound", "codec 2", 0x44e69acd2f90c751),
-];
+/// Samples of a case's tail kept in its reference: half a second.
+const STORED: usize = 48_000;
 
+/// Every kind's outputs: each path repeats its bytes (level 2), the general path (the form before the "stands
+/// still" variants, d5d5b6b9) and the baseline path are within the kind's class of the specialized one, and the
+/// specialized one within the class of its stored reference `t2171_<kind>` (every scenario's last half second, in order):
+/// a change of the shared smoothers, re-tunes or rings moves both paths alike, and only the reference sees it
+/// (determinism-relaxed D5; spec-engine's reading of 4ab9dda2, M1).
 #[test]
 fn t2171_every_kind_keeps_its_bytes_at_rest_and_moving() {
-    let got = kind_digests();
-    if std::env::var("KT_PRINT_DIGESTS").is_ok() {
-        for (k, s, d) in &got {
-            println!("    ({k:?}, {s:?}, 0x{d:016x}),");
-        }
-        return;
+    use kt_engine::testkit::{assert_audio_close, audio_class};
+    use kt_time::testing::{bytes_f32, f32_bytes, reference};
+    let spec = kind_outputs();
+    for ((k, s, a), (_, _, b)) in spec.iter().zip(kind_outputs()) {
+        assert!(a.iter().map(|x| x.to_bits()).eq(b.iter().map(|x| x.to_bits())), "{k} {s}: the specialized path does not repeat its bytes");
     }
-    let check = |got: &[(String, &str, u64)], path: &str| {
-        let mut bad = Vec::new();
-        for (k, s, d) in got {
-            match KIND_DIGESTS.iter().find(|(wk, ws, _)| wk == k && ws == s) {
-                Some((_, _, w)) if w == d => {}
-                w => bad.push(format!("{path}: {k} {s}: 0x{d:016x}, want {:x?}", w.map(|r| r.2))),
-            }
+    let refs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references");
+    let mut kinds: Vec<&str> = spec.iter().map(|(k, _, _)| k.as_str()).collect();
+    kinds.dedup();
+    for k in kinds {
+        // each case's last half second: where the moved knobs stand still again (the reference's size, D5)
+        let got: Vec<f32> = spec.iter().filter(|(c, _, _)| c == k).flat_map(|(_, _, o)| o[o.len() - STORED..].iter().copied()).collect();
+        let want = bytes_f32(&reference(&refs, &format!("t2171_{k}"), || f32_bytes(&got)));
+        let tol = audio_class(k).unwrap_or_else(|| panic!("{k} has no class (t4180)"));
+        assert_audio_close(&got, &want, tol, &format!("t2171 {k}: specialized against its reference"));
+    }
+    for (path, other) in
+        [("general", kt_plugin_api::cpu::with_general(kind_outputs)), ("baseline", kt_plugin_api::cpu::with_baseline(kind_outputs))]
+    {
+        assert_eq!(other.len(), spec.len(), "{path}: another set of cases");
+        for ((k, s, a), (_, _, b)) in spec.iter().zip(&other) {
+            let tol = audio_class(k).unwrap_or_else(|| panic!("{k} has no class (t4180)"));
+            assert_audio_close(b, a, tol, &format!("{k} {s}: {path} against specialized"));
         }
-        assert!(bad.is_empty(), "{bad:#?}");
-    };
-    check(&got, "specialized");
-    check(&kt_plugin_api::cpu::with_general(kind_digests), "general");
-    check(&kt_plugin_api::cpu::with_baseline(kind_digests), "baseline");
+    }
 }
 
 // ---- t2176: the specialized paths pay -------------------------------------------------------

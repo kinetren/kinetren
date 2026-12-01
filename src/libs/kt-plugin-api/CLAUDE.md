@@ -6,7 +6,7 @@
 
 The plugin contract: a `Manifest` (id, passport rows, declarations, UI keys) plus pure kernels per
 family (`VideoKernel`/`GeoKernel`, `AudioKernel`, `TransKernel`, `GenKernel`), and the `Registry`
-keyed by `(Family, id)`. Depends on kt-time, serde and libm ONLY: a plugin crate sees nothing of the core.
+keyed by `(Family, id)`. Depends on kt-time and serde ONLY (libm only as t4181's dev-dependency): a plugin crate sees nothing of the core.
 
 - **A plugin id is the kind's file tag**, unique within its family (`Registry::get(family, id)`):
   the generator `checker` is not the transition `checker` (t1049). Changing an id changes files.
@@ -48,12 +48,11 @@ keyed by `(Family, id)`. Depends on kt-time, serde and libm ONLY: a plugin crate
 - **Helpers shared by kernels and the host live here so each has ONE text**: `geo::invert3` and
   `TRANSPARENT`, `trans::Img`, the generator helpers (`smooth`, `rgb`, `coverage`, `lowbias32`…),
   `pixfont` (moved from kt-media).
-- **`math` is the ONE math of the frozen paths** (ci-green-again, invariant 11): a kernel, a
-  curve, a generator or the engine calls `x.fsin()`/`10f32.fpowf(…)` (`math::FrozenMath`), never
-  `x.sin()`/`powf` — those are the PLATFORM's libm, and glibc and the Windows one round
-  differently (t973c/t1019/t1048 failed on windows-latest). The `f32` functions are the `f64` ones
-  rounded once (correctly rounded but for ~2⁻²⁸ of inputs); t1065 holds them within one ulp of
-  glibc, t1066 refuses a direct std call in the frozen crates and every family.
+- **`math` is the door to transcendental functions** (determinism-relaxed D3, formerly ci-green-again's frozen
+  math): a kernel, a curve, a generator or the engine calls `x.fsin()`/`10f32.fpowf(…)` (`math::FrozenMath`,
+  kept so no call site moved), or `std` directly: since determinism-relaxed `math` forwards to `std` (the platform's libm, `mul_add`
+  allowed), a last bit a platform moves is within the kinds' classes. t4181 holds the forwards within
+  two ulps of the former frozen functions (the `libm` crate, a dev-dependency only).
 - **A barrier may own a grid and many numbers** (vhs-tape-simulation): `Node::PassAt` renders a
   pass at its own size (checked like a resample, the graph still ends at the frame size), and
   `gpu_values` gives a kernel its passport values when eight cooked numbers do not fit. The host
@@ -78,7 +77,7 @@ keyed by `(Family, id)`. Depends on kt-time, serde and libm ONLY: a plugin crate
   project fps; it derives the state from rows + time, never shares it with the picture.
 - **`audio_codec` is the ONE lossy audio codec of the simulations** (sim-audio-pairs): an MDCT
   (2048/1024, sine window, through a 256-point FFT), AAC-Main-like per-line prediction with resets,
-  Rice-coded lines, a bit reservoir, a concealing decoder; frozen math, the same bytes everywhere.
+  Rice-coded lines, a bit reservoir, a concealing decoder; the same bytes run to run, within SIGNAL across machines (t2317).
   The predictor stays inside its stability triangle and the decoder inside its range: a broken
   stream smears and saturates, it never runs away (fed the wrong history it reached 56 000).
   A frame allocates only its packet's payload, once at the size the rate control measured: the
@@ -88,25 +87,27 @@ keyed by `(Family, id)`. Depends on kt-time, serde and libm ONLY: a plugin crate
   (Camera ISP's sensor-grid passes at K > 1) builds its former graph under `cpu::with_general`, so the
   two are compared EXACT on the device (t2310) and timed by `kt-cli pass-cost`.
 - **An audio state's block runs at the CPU's level** (audio-fx-cost): `process` wraps its body in
-  `kt_plugin_api::fast!({ … })` — the same text compiled again with AVX2, taken where the CPU has it,
-  the same bytes (t1981 on both paths, `KT_SIMD=0` / `cpu::with_baseline` force the baseline). The
+  `kt_plugin_api::fast!({ … })` — the same text compiled again with AVX2, taken where the CPU has it;
+  the two paths are each repeatable and within the kind's class of each other and of the stored
+  reference (t1981; `KT_SIMD=0` / `cpu::with_baseline` force the baseline). FMA and a new order of
+  sums are allowed. The
   shipped build is SSE2: there every `floor`/`round`/`trunc`/`fract` is a C-library call, so a
   per-sample helper the body calls is `#[inline]` or it keeps the call. A pure function a per-sample
   loop takes of a smoothed parameter (`10^(dB/20)`) goes through `dsp::Memo` (bits-keyed, exact). A
-  cheaper form of a frozen function is that function to the bit and proved on every input
-  (`math::powf_neg_half`, t1982). A new kind gets a row in t1980's bounds and t1981's digests
-  (`kt-cli fx-cost --digest`, `KT_PRINT_COST=1`).
+  cheaper form of a function (`math::powf_neg_half`) is held by its kinds' references, no bit-proof.
+  A new kind gets a row in t1980's bounds, a class in `testkit::audio_class` (t4180) and its stored
+  reference (`KT_STORE_REFERENCES=t1981_<kind>`, `KT_PRINT_COST=1`).
 - **Inner loops take once what is one value for a larger unit** (per-sample-costs): `math::exp10f` is
-  `powf(10, ·)` to the bit through `exp` (t2682, all 2³² floats) — a per-sample `10^x` calls it;
+  `10^x` through `exp` (several times cheaper than `pow`) — a per-sample `10^x` calls it;
   `dsp::wrap_next` wraps a ring without a division; `Biquad::tune_like` gives a second channel the
   first one's coefficients. A per-sample loop over a ring or two channels uses them.
-- **A kernel standing still takes its constant path, to the bit** (kernel-specialization): a re-tune
+- **A kernel standing still takes its constant path** (kernel-specialization): a re-tune
   only when its inputs' bits move (`Biquad::tune_key`, the EQ's seven values), one set of values for a
   block whose smoothers stand still (`SmoothedParam::still` is a FIXED POINT of the tick, not
   `value == target`: a glide stops ulps short of its target, and −0 ticks to +0; `advance(n)`), a
   computation skipped where its answer is known exactly (the compressor under `below_threshold`). Each
   variant keeps its general path, which `cpu::with_general` forces on a thread (read once per block):
-  t2171 holds every kind on the specialized, general and baseline paths to digests printed before, t2176
+  t2171 holds every kind's paths within its class of each other and of `t2171_<kind>`, t2176
   checks that a variant is still taken and pays. A new variant gets a row in both.
 - **`fuses_in_runs` is the ONE answer to "does this stage fuse into a point-wise run"**
   (fused-pointwise-runs): `PointWise`, `Gpu::Wgsl`, no barrier kernel. A point-wise tap is pasted

@@ -507,6 +507,12 @@ pub trait VideoGpuExec: Send + Sync {
     fn submit_surface(&self, _plan: &FramePlan<'_>, _layout: &crate::yuv::YuvLayout, _surface: &crate::surface::Imported) -> Result<u64, GpuExecError> {
         Err(GpuExecError::Unsupported("no surfaces"))
     }
+    /// `submit_surface` that also reduces the composite on the device to `picture::reduced_size` (the
+    /// picture checks, picture-check D6): `collect` then brings that small RGBA picture, nothing else
+    /// leaves the card. An executor that cannot leaves `collect`'s bytes empty: the frame is unmeasured.
+    fn submit_surface_measured(&self, plan: &FramePlan<'_>, layout: &crate::yuv::YuvLayout, surface: &crate::surface::Imported) -> Result<u64, GpuExecError> {
+        self.submit_surface(plan, layout, surface)
+    }
     /// `execute_once` into `layout`'s packed planes: the device's pass where the executor has one,
     /// else the CPU reference over its RGBA (`crate::yuv::convert`) — the same bytes either way.
     fn execute_once_yuv(

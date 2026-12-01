@@ -242,6 +242,11 @@ pub enum Ev {
     GpuWait = 126,
     /// A file's decoder and a device (device-decode-sources D7): `id` the file's [`name`], `aux` [`decode_open`].
     DecodeOpen = 127,
+    /// A thread's priority asked of the system (deadline-thread-priority D1): `a` the [`crate::prio::Want`], `aux` 0 — off
+    /// (no host or `KT_THREAD_PRIORITY=off`), 1 — granted, 2 — refused; `b` the level read back (a real-time priority,
+    /// a nice value, a Windows thread priority; two's complement), `c` the tid asked for (0 — the recording thread), `id`
+    /// the [`name`] of who granted it or why not.
+    Priority = 130,
 }
 
 /// The shortest wait a [`Ev::GpuWait`] is written for: shorter ones are the call itself.
@@ -275,7 +280,7 @@ pub mod cross {
 }
 
 impl Ev {
-    pub const ALL: [Ev; 62] = [
+    pub const ALL: [Ev; 63] = [
         Ev::FrameAsk,
         Ev::FrameLayer,
         Ev::FrameDrop,
@@ -338,6 +343,7 @@ impl Ev {
         Ev::CacheFolder,
         Ev::GpuWait,
         Ev::DecodeOpen,
+        Ev::Priority,
     ];
 
     pub fn from_u16(v: u16) -> Option<Ev> {
@@ -408,6 +414,7 @@ impl Ev {
             Ev::CacheFolder => "cache_folder",
             Ev::GpuWait => "gpu_wait",
             Ev::DecodeOpen => "decode_open",
+            Ev::Priority => "priority",
         }
     }
 }
@@ -783,6 +790,10 @@ pub mod render_cache {
     /// A segment reader opened (hw-segment-decode): `b` 1 — it decodes on the machine's device, 0 —
     /// on the processor; `id` the device's name or why there is none (a [`name`]).
     pub const READER: u32 = 9;
+    /// The kept mix's bursts handed to the disk (durable-history-and-mix D5): `b` how many.
+    pub const MIX_WRITE: u32 = 10;
+    /// The kept mix's bursts restored from disk into the store: `b` how many.
+    pub const MIX_RESTORE: u32 = 11;
     /// Why the prerender stopped (`ABANDON`/`STOPPED` `b`).
     pub mod why {
         pub const INPUT: u64 = 1;
@@ -1323,7 +1334,9 @@ static CONFIG: Mutex<Option<Config>> = Mutex::new(None);
 static WRITER: OnceLock<std::thread::Thread> = OnceLock::new();
 static PARKED: AtomicBool = AtomicBool::new(false);
 static DRAINED: AtomicU64 = AtomicU64::new(0);
-static WRITER_TID: AtomicU64 = AtomicU64::new(0);
+/// The writer's passes, counted at the top of each (rest-is-said D1: its own atomic, outside `rest::EPOCH` — recording
+/// is not work). With `PARKED` it says rest: parked and no pass since is a writer that did not wake (t2142).
+static PASSES: AtomicU64 = AtomicU64::new(0);
 static PAUSED: AtomicBool = AtomicBool::new(false);
 static CAPTURE: Mutex<Option<Vec<Item>>> = Mutex::new(None);
 static RUN_ID: AtomicU64 = AtomicU64::new(0);
@@ -1378,7 +1391,8 @@ pub fn install(cfg: Config) {
 
 /// Stop recording (tests): records made after this are not stored.
 pub fn uninstall() {
-    flush();
+    // a test's: it waits for the writer as long as a test waits
+    let _ = flush_until(crate::test_deadline());
     ON.store(false, Ordering::Release);
 }
 
@@ -1387,6 +1401,7 @@ pub const FLUSH_LIMIT: Duration = Duration::from_secs(2);
 
 /// Wait until everything recorded so far is in the file (a panic hook, a close), at most
 /// [`FLUSH_LIMIT`]. `false` — the writer stands (a busy disk) and the tail is not there yet.
+#[must_use = "false: the records are not in the file yet"]
 pub fn flush() -> bool {
     flush_until(Instant::now() + FLUSH_LIMIT)
 }
@@ -1412,11 +1427,6 @@ fn flush_until(until: Instant) -> bool {
     false
 }
 
-/// The writer thread's kernel id (Linux), for the at-rest test.
-pub fn writer_tid() -> u64 {
-    WRITER_TID.load(Ordering::Acquire)
-}
-
 /// Records lost to a full ring so far.
 pub fn dropped() -> u64 {
     DROPPED.load(Ordering::Relaxed)
@@ -1437,15 +1447,13 @@ struct Writer {
 }
 
 fn writer() {
-    if let Ok(p) = std::fs::read_link("/proc/thread-self")
-        && let Some(tid) = p.file_name().and_then(|n| n.to_str()).and_then(|n| n.parse().ok())
-    {
-        WRITER_TID.store(tid, Ordering::Release);
-    }
+    // deadline-thread-priority D6: recording is not work; the writer loses to the render under contention
+    let _ = crate::prio::ask(crate::prio::Want::Background);
     let mut w = Writer { seg: None, dir: None, seq: 0, heads: Vec::new(), lost_said: 0 };
     let mut recs = Vec::with_capacity(4096);
     let mut buf: Vec<u8> = Vec::with_capacity(1 << 20);
     loop {
+        PASSES.fetch_add(1, Ordering::Relaxed);
         if PAUSED.load(Ordering::Acquire) {
             std::thread::park_timeout(Duration::from_millis(5));
             continue;
@@ -1731,9 +1739,20 @@ pub mod testing {
     }
 
     /// Everything recorded so far is in the file or the capture. [`super::flush`] gives up after
-    /// [`FLUSH_LIMIT`]: on a busy disk a test then read what the writer had not written (found-defects 918).
+    /// [`FLUSH_LIMIT`]: on a busy disk a test then read what the writer had not written (found-defects 918, 961).
     pub fn flush() {
-        assert!(super::flush_until(crate::test_deadline()), "the trace's writer stands");
+        flush_until(crate::test_deadline());
+    }
+
+    /// [`flush`] up to `until`; past it, a failure that names the writer and what it has not written.
+    pub fn flush_until(until: Instant) {
+        let target = (HEAD.load(Ordering::Acquire), TEXTS_PUSHED.load(Ordering::Acquire));
+        if !super::flush_until(until) {
+            let left = target.0.saturating_sub(DRAINED.load(Ordering::Acquire));
+            let texts = target.1.saturating_sub(TEXTS_DONE.load(Ordering::Acquire));
+            let held = if PAUSED.load(Ordering::Acquire) { "held (pause_writer)" } else { "busy" };
+            panic!("the trace's writer stands, {held}: {left} records and {texts} texts not written; {}", crate::testing::context());
+        }
     }
 
     /// The records of a capture.

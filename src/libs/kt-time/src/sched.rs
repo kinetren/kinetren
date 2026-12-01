@@ -496,6 +496,9 @@ struct Sched {
     workers: usize,
     /// Per class: queued, started, done, cancelled.
     counts: [[AtomicU64; 4]; 6],
+    /// The ready queue as an actor (rest-is-said, the review's finding 1): working while a runnable lane waits for a
+    /// worker, said under `st`, so a post no worker has taken yet is not rest.
+    queue: crate::rest::Actor,
 }
 
 fn sched() -> &'static Sched {
@@ -513,12 +516,23 @@ fn sched() -> &'static Sched {
         paused: AtomicU32::new(0),
         workers: workers(),
         counts: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU64::new(0))),
+        queue: crate::rest::Actor::new("sched-queue"),
     })
 }
 
 /// The pool's size, from this machine's cores at run time: a quarter of them, at least three (one
 /// is always kept for the person's answers, and two background lanes may run side by side), at
 /// most six (the background work is decode- and device-bound; more threads only wait).
+/// Start the pool now, on the calling thread's priority (deadline-thread-priority, the review of 73b25c86, B2): a new
+/// thread inherits its creator's nice, so a pool started lazily by a lowered thread's first post would run every class,
+/// the person's answers too, lowered for the process's life. The hosts call it at their start; without it the first post
+/// starts the pool as before.
+pub fn start() {
+    let s = sched();
+    let mut st = s.lock();
+    s.spawn_once(&mut st);
+}
+
 pub fn workers() -> usize {
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     (cores / 4).clamp(3, 6)
@@ -529,15 +543,21 @@ impl Sched {
         self.st.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn ready(&'static self, lane: Arc<Lane>) {
-        let mut st = self.lock();
+    /// The pool's threads, once (under `st`).
+    fn spawn_once(&'static self, st: &mut St) {
         if !st.spawned {
             st.spawned = true;
             for i in 0..self.workers {
-                let _ = std::thread::Builder::new().name(format!("sched-{i}")).spawn(move || self.worker());
+                let _ = std::thread::Builder::new().name(format!("sched-{i}")).spawn(move || self.worker(i));
             }
         }
+    }
+
+    fn ready(&'static self, lane: Arc<Lane>) {
+        let mut st = self.lock();
+        self.spawn_once(&mut st);
         st.ready[lane.class as usize].push_back(lane);
+        self.queue.working("a lane ready");
         drop(st);
         self.work.notify_one();
     }
@@ -563,15 +583,21 @@ impl Sched {
         None
     }
 
-    fn worker(&'static self) {
+    fn worker(&'static self, i: usize) {
+        let me = crate::rest::Actor::new(&format!("sched-{i}"));
         loop {
             let lane = {
                 let mut st = self.lock();
                 loop {
                     if let Some(l) = self.pick(&mut st) {
+                        me.working("a job");
                         break l;
                     }
-                    st = self.work.wait(st).unwrap_or_else(|e| e.into_inner());
+                    // nothing runnable: the queue holds nothing a worker can take (a paused class waits for its
+                    // resume, which notifies), and this worker parks after the counters of the job before, under
+                    // the lock a post takes
+                    self.queue.quiet();
+                    st = me.park_wait(&self.work, st);
                 }
             };
             self.run(&lane);
@@ -590,6 +616,7 @@ impl Sched {
             }
             if again {
                 st.ready[lane.class as usize].push_back(lane);
+                self.queue.working("a lane ready");
             }
             drop(st);
             // a capped slot came free, or the lane has more: another worker may take it
@@ -703,6 +730,10 @@ impl Sched {
                 .map(|c| st.ready[*c as usize].len())
                 .sum();
             trace::ev(Ev::SchedPause).aux((mask != 0) as u32).a(mask as u64).b(waiting as u64).emit();
+        }
+        // a resume makes the waiting lanes runnable before any worker has woken to take them
+        if mask == 0 && was != 0 && st.ready.iter().any(|r| !r.is_empty()) {
+            self.queue.working("a resume");
         }
         drop(st);
         if mask == 0 && was != 0 {

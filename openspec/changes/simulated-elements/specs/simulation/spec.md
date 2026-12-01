@@ -19,7 +19,7 @@ Why: the owner, kkt-26.11.22 D3 — "как построить ТАКУЮ сис
 
 #### Scenario: The preview's size does not change the motion
 - **WHEN** a crawl on springs is composed at 360 and at 1080 lines and exported, and its offset row moves by less than 1/64 px a step
-- **THEN** every element's delta in fractions of the frame is equal bit for bit in the three, and at constant speed the deltas are zero
+- **THEN** every element's delta in fractions of the frame is equal in the three on this machine and build (determinism-relaxed level 2), and at constant speed the deltas are zero
 - **TEST** t3991 (`src/libs/kt-engine/tests/simulated_elements.rs`)
 
 #### Scenario: A plugin solver is a family member with a version
@@ -29,7 +29,7 @@ Why: the owner, kkt-26.11.22 D3 — "как построить ТАКУЮ сис
 
 ### Requirement: A simulation is a function of the edit
 A simulation's state at a moment SHALL be integrated from the owner's origin on its instance path, from rest, with a
-fixed step of 1/240 s of the owner's outer time, using only the frozen math; a frame SHALL read the state interpolated
+fixed step of 1/240 s of the owner's outer time, using the program's math door (`kt_plugin_api::math`); a frame SHALL read the state interpolated
 between the two steps around its moment. The origin SHALL look through cuts: a split, a left trim and the window of an
 instance SHALL NOT change the state at a moment; a held piece SHALL hold the state of the moment it holds. Its forces SHALL come only from what the edit determines: the outer time
 map's speed, acceleration and speed change, the home's own acceleration, a linked property, a track's sound analysis,
@@ -83,5 +83,5 @@ the whole project"; "no interface action waits for a picture".
 
 #### Scenario: A deep cold seek shows Loading, then the frame
 - **WHEN** an emitter of 20 000 particles running 5 minutes is opened and the playhead is clicked at 4:50, then a project without any set is planned
-- **THEN** the click returns at once, the frame reports "simulation behind" and the preview shows Loading until the state reaches 4:50, having stepped no more than the longest lifetime before it, then the frame equals an export's bit for bit in its poses, the ceiling reached on the way included; the project without sets has the same plan keys and bytes as before this change
+- **THEN** the click returns at once, the frame reports "simulation behind" and the preview shows Loading until the state reaches 4:50, having stepped no more than the longest lifetime before it, then the frame equals an export's on this machine and build in its poses (determinism-relaxed level 2), the ceiling reached on the way included; the project without sets has the same plan keys and bytes as before this change
 - **TEST** t3986 (`src/libs/kt-engine/tests/simulated_elements.rs`)

@@ -10,6 +10,7 @@ fn clip(id: u64, kind: ClipKind, group: Option<u64>) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -64,7 +65,7 @@ fn main(main: FxIn) -> SlotInputs {
 }
 
 fn merged(main: FxIn, second: FxIn) -> SlotInputs {
-    SlotInputs { main, second: Some(second), matte: None }
+    SlotInputs { main, second: Some(second), matte: None, source: None }
 }
 
 fn get(m: &TimelineModel, id: u64) -> ClipEvent {

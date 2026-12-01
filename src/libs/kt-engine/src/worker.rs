@@ -121,6 +121,8 @@ struct Shared {
     /// Pictures read, and the time they took (ns): how fast the source decodes.
     pictures: AtomicU64,
     picture_ns: AtomicU64,
+    /// The worker thread's address (rest-is-said, the review's finding 1): a request hands over to it under `queue`.
+    thread: kt_time::rest::Hand,
 }
 
 /// The worker's handle. Drop does NOT stop the thread — call `shutdown()`.
@@ -160,7 +162,12 @@ impl MediaWorker {
         cache: Arc<BurstCache>,
         stats: Arc<DecodeStats>,
     ) -> MediaWorker {
+        let source_id = crate::source_id(media);
+        // rest-is-said D1: made here, so a request hands over to it before it ever ran; it parks after the counters
+        // and the idle flag of its pass
+        let me = kt_time::rest::Actor::new(&format!("media-worker-{}", source_id.0));
         let shared = Arc::new(Shared {
+            thread: me.hand(),
             queue: Mutex::new(Queue::default()),
             cond: Condvar::new(),
             min_generation: AtomicU64::new(0),
@@ -174,17 +181,17 @@ impl MediaWorker {
             if let Some(s) = woken.upgrade() {
                 // under the lock: a worker between its look and its wait would not hear it
                 let _q = s.queue.lock().unwrap();
+                s.thread.hand("surfaces wanted");
                 s.cond.notify_all();
             }
         });
         kt_time::mem::on_surfaces_wanted(&wake);
-        let source_id = crate::source_id(media);
         cache.adopt(source_id, ident);
         let join = std::thread::Builder::new()
             .name(format!("media-worker-{}", media.0))
             .spawn(move || {
                 let _wake = wake;
-                worker_loop(&sh, source_id, ident, source.as_mut(), &cache, &stats)
+                worker_loop(&sh, me, source_id, ident, source.as_mut(), &cache, &stats)
             })
             .expect("spawn media worker");
         MediaWorker { shared, join: Some(join), media }
@@ -217,6 +224,7 @@ impl MediaWorker {
             trace_req(self.source_id(), req.kind, req.prio);
         }
         self.shared.idle.store(false, Ordering::Release);
+        self.shared.thread.hand("a request");
         drop(q);
         self.shared.cond.notify_one();
     }
@@ -241,6 +249,7 @@ impl MediaWorker {
         let mut q = self.shared.queue.lock().unwrap();
         q.retune = Some((r, stale));
         self.shared.idle.store(false, Ordering::Release);
+        self.shared.thread.hand("a retune");
         drop(q);
         self.shared.cond.notify_one();
     }
@@ -284,8 +293,16 @@ impl MediaWorker {
             }
             kept
         });
+        self.shared.thread.hand("a cancel");
         drop(q);
         self.shared.cond.notify_one();
+    }
+
+    /// Is the frame `pts` at `quality` queued or being decoded (rest-is-said D9): a moment waiting for it waits while it
+    /// is, and an answer that came without it ends the wait.
+    pub fn outstanding(&self, pts: i64, quality: Option<(u32, u32)>) -> bool {
+        let q = self.shared.queue.lock().unwrap();
+        q.in_flight.contains(&(pts, quality)) || q.video.keys().any(|k| k.1 == pts && k.2 == quality)
     }
 
     /// true when the queue is empty and the worker is not busy decoding.
@@ -303,6 +320,7 @@ impl MediaWorker {
         {
             let mut q = self.shared.queue.lock().unwrap();
             q.closed = true;
+            self.shared.thread.hand("closed");
         }
         self.shared.cond.notify_all();
         if let Some(j) = self.join.take() {
@@ -362,6 +380,7 @@ fn trace_decoded(source: SourceId, kind: kt_cache::BurstKind, idx: i64) {
 
 fn worker_loop(
     shared: &Shared,
+    me: kt_time::rest::Actor,
     source_id: SourceId,
     mut ident: kt_cache::SourceIdent,
     source: &mut dyn MediaSource,
@@ -507,22 +526,26 @@ fn worker_loop(
                         match left {
                             None => {
                                 wanted = now;
-                                q = shared.cond.wait(q).unwrap();
+                                q = me.park_wait(&shared.cond, q);
                             }
                             Some(d) if d.is_zero() => {
                                 (wanted, read_at) = (now, None);
+                                me.working("surfaces wanted");
                                 drop(q);
                                 source.rest();
                                 q = shared.queue.lock().unwrap();
                             }
                             // a want heard too early is heard once it has rested
-                            Some(d) => q = shared.cond.wait_timeout(q, d).unwrap().0,
+                            Some(d) => {
+                                q = me.due_wait(&shared.cond, q, d);
+                            }
                         }
                     }
                 }
             }
         };
         shared.idle.store(false, Ordering::Release);
+        me.working("a request");
         match job {
             Job::Audio { idx } => {
                 cursor_audio = idx * kt_time::AUDIO_BURST_TICKS;

@@ -238,7 +238,7 @@ impl Vignette {
                     positioned: true,
                     ..Decl::default()
                 },
-                ui: UiDecl { name: "Vignette", category_key: "fxreg.cat.style", keywords_key: "fxreg.kw.vignette", variants: VIGNETTE_VARIANTS, ..UiDecl::default() },
+                ui: UiDecl { name: "Vignette", category_key: "fxreg.cat.style", keywords_key: "fxreg.kw.vignette", variants: VIGNETTE_VARIANTS, handles: VIGNETTE_HANDLES, ..UiDecl::default() },
             },
         }
     }
@@ -593,3 +593,15 @@ impl VideoKernel for MatteView {
         [p.first().copied().unwrap_or(0.0) as f32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     }
 }
+
+/// The vignette's two rings (preview-canvas-and-gizmos D3): `r = |2·d| / √2` reaches the radius at `radius/√2`
+/// of the frame's width and height, the softness is measured outward from the radius.
+const VIGNETTE_HANDLES: &[kt_plugin_api::HandleDecl] = &[
+    kt_plugin_api::HandleDecl::Radius { row: "radius", at: kt_plugin_api::At::FrameCentre, unit: kt_plugin_api::RadiusUnit::Frame { kx: std::f64::consts::FRAC_1_SQRT_2, ky: std::f64::consts::FRAC_1_SQRT_2 }, from: None },
+    kt_plugin_api::HandleDecl::Radius {
+        row: "softness",
+        at: kt_plugin_api::At::FrameCentre,
+        unit: kt_plugin_api::RadiusUnit::Frame { kx: std::f64::consts::FRAC_1_SQRT_2, ky: std::f64::consts::FRAC_1_SQRT_2 },
+        from: Some("radius"),
+    },
+];

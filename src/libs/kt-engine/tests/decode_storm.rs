@@ -260,6 +260,7 @@ fn clip(id: u64, media: u64, start: i64, dur: i64, fx: Vec<FxInstance>) -> ClipE
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -421,6 +422,7 @@ fn t2044_a_short_loop_over_a_mosh_plays() {
             ..Default::default()
         },
     );
+    assert_eq!(r.gave_up, None, "the bench gave up");
     let c = counts.lock().unwrap();
     eprintln!(
         "history {history}: shown {}, incomplete {}, dropped unread {}, pictures {}, reopens {}",
@@ -445,12 +447,30 @@ fn t2459_the_bench_names_a_frame_behind_its_history() {
     if no_device() {
         return;
     }
-    let (player, ring) = mosh_player(CacheConfig { max_audio_bytes: 16 << 20, max_video_bytes: 256 << 20 });
-    let r = play_range(
-        &player,
-        ring,
-        BenchOptions { from: Tick(5 * SEC), to: Tick(5 * SEC + 8 * STEP), settle: Duration::ZERO, ..Default::default() },
-    );
+    // a cold start (found-defects 772): the stream memo is the process's, and a test of this binary that ran before
+    // in the same process (`cargo test` runs them as threads) left the mosh's history in it — the first composite came
+    // out complete. And the decoders stand until a composite said it is short: a loaded machine whose compose thread
+    // was late found the history whole at its first look
+    kt_engine::video::stream_memo().clear();
+    let gate = Arc::new(Gate::default());
+    let (player, ring) = mosh_player_gated(CacheConfig { max_audio_bytes: 16 << 20, max_video_bytes: 256 << 20 }, Some(&gate));
+    let r = std::thread::scope(|s| {
+        let p = &player;
+        let g = &gate;
+        s.spawn(move || {
+            let deadline = kt_time::test_deadline();
+            while p.video_cost().stages.stream_short == 0 && std::time::Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            g.release();
+        });
+        play_range(
+            &player,
+            ring,
+            BenchOptions { from: Tick(5 * SEC), to: Tick(5 * SEC + 8 * STEP), settle: Duration::ZERO, ..Default::default() },
+        )
+    });
+    assert_eq!(r.gave_up, None, "the bench gave up");
     assert!(r.incomplete > 0, "scene guard: the cold start's composites were incomplete");
     assert!(!r.catching_up.is_empty(), "{} incomplete composites, none named as catching up", r.incomplete);
     assert!(r.catching_up.iter().all(|&(_, n)| n > 0));
@@ -461,11 +481,18 @@ use kt_time::trace::{self, Ev, Rec};
 
 /// A player over the mosh project on model decoders, the test kit's executor, paused at `t`.
 fn mosh_player(cache: CacheConfig) -> (Player, rtrb::Consumer<f32>) {
+    mosh_player_gated(cache, None)
+}
+
+/// `mosh_player` whose decoders wait at `gate` in their first read, when one is given.
+fn mosh_player_gated(cache: CacheConfig, gate: Option<&Arc<Gate>>) -> (Player, rtrb::Consumer<f32>) {
     let counts = Arc::new(Mutex::new(Counts::default()));
-    let sources: Vec<(MediaId, Box<dyn MediaSource>)> = vec![
-        (MediaId(1), Box::new(GopSource::new(Duration::from_millis(1), counts.clone()))),
-        (MediaId(2), Box::new(GopSource::new(Duration::from_millis(1), counts))),
-    ];
+    let source = || {
+        let mut s = GopSource::new(Duration::from_millis(1), counts.clone());
+        s.gate = gate.cloned();
+        Box::new(s) as Box<dyn MediaSource>
+    };
+    let sources: Vec<(MediaId, Box<dyn MediaSource>)> = vec![(MediaId(1), source()), (MediaId(2), source())];
     let (player, ring) = Player::with_cache(mosh_project(), sources, cache);
     player.set_preview_quality(Q);
     player.set_video_gpu(Some(kt_gpu::testkit::engine()));
@@ -1028,6 +1055,9 @@ fn t2414_the_player_answers_the_catch_up_and_a_kept_moment_at_once() {
     if no_device() {
         return;
     }
+    // a cold start: the stream memo is the process's, and an earlier test of this binary in the same process left the
+    // mosh's history in it — the gated decoders then held nothing back and the frame came out complete (found-defects 772)
+    kt_engine::video::stream_memo().clear();
     let gate = Arc::new(Gate::default());
     let counts = Arc::new(Mutex::new(Counts::default()));
     let gated = |c: &Arc<Mutex<Counts>>| {
@@ -1252,4 +1282,87 @@ fn t3357_a_kept_moment_on_the_bytes_path_needs_no_history() {
     let own = |e: Ev| of(&items, e).into_iter().filter(|r| r.cause == frame).count();
     assert_eq!((own(Ev::StreamRun), own(Ev::StreamWalk)), (0, 0), "no stream stage ran and the history did not walk");
     assert_eq!(own(Ev::DecReq), 0, "no decode was asked");
+}
+
+/// Lets reads through one at a time, as a disk that answers late (rest-is-said D6).
+#[derive(Default)]
+struct Trickle {
+    left: Mutex<u64>,
+    cv: Condvar,
+}
+
+impl Trickle {
+    fn take(&self) {
+        let mut l = self.left.lock().unwrap();
+        while *l == 0 {
+            l = self.cv.wait(l).unwrap();
+        }
+        *l -= 1;
+    }
+    fn give(&self, n: u64) {
+        *self.left.lock().unwrap() += n;
+        self.cv.notify_all();
+    }
+}
+
+struct Late(GopSource, Arc<Trickle>);
+
+impl MediaSource for Late {
+    fn info(&self) -> &MediaInfo {
+        self.0.info()
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<AudioBurst, MediaError> {
+        self.0.read_audio_burst(idx)
+    }
+    fn read_video_frame(&mut self, p: Tick, q: Option<Quality>) -> Result<VideoFrame, MediaError> {
+        self.1.take();
+        self.0.read_video_frame(p, q)
+    }
+    fn keyframe_before(&self, p: Tick) -> Option<Tick> {
+        self.0.keyframe_before(p)
+    }
+}
+
+/// t4123 (rest-is-said D6, found-defects 960): a paused preview on a Datamosh whose source holds every read runs no
+/// prefetch pass once its requests are out; each frame the source then hands over runs one, and the moment comes out
+/// complete.
+#[test]
+fn t4123_a_paused_prefetch_waits_for_a_frame() {
+    let _g = serial();
+    if no_device() {
+        return;
+    }
+    let trickle = Arc::new(Trickle::default());
+    let counts = Arc::new(Mutex::new(Counts::default()));
+    let late = |c: &Arc<Mutex<Counts>>| Box::new(Late(GopSource::new(Duration::ZERO, c.clone()), trickle.clone())) as Box<dyn MediaSource>;
+    let sources = vec![(MediaId(1), late(&counts)), (MediaId(2), late(&counts))];
+    let (player, _ring) =
+        Player::with_cache(mosh_project(), sources, CacheConfig { max_audio_bytes: 16 << 20, max_video_bytes: 256 << 20 });
+    player.set_preview_quality(Q);
+    player.set_video_gpu(Some(kt_gpu::testkit::engine()));
+    let t = Tick(5 * SEC);
+    player.seek(t);
+    let passes = || player.loop_stats.prefetch_passes.load(std::sync::atomic::Ordering::Relaxed);
+    // the prefetch parks: its own word, not a quiet window counted by passes
+    // asked of THIS player's prefetch, by its address: a name is shared by every player of the process
+    let deadline = kt_time::test_deadline();
+    let rest = match kt_time::rest::reached_for(deadline, &[&player.prefetch_hand()]) {
+        Ok(r) => r,
+        Err(busy) => panic!("the prefetch never parked: {}", kt_time::rest::said(&busy)),
+    };
+    let p0 = passes();
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(rest.still(), Ok(()), "the paused prefetch woke while no frame came");
+    assert_eq!(passes(), p0, "a paused prefetch passed while no frame came (it passed every 100 ms)");
+    // each frame the source hands over runs a pass
+    for i in 1..=3 {
+        let before = passes();
+        trickle.give(1);
+        while passes() == before {
+            assert!(std::time::Instant::now() < deadline, "frame {i} ran no pass");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    trickle.give(u64::MAX / 4);
+    present_until_complete(&player, t);
 }

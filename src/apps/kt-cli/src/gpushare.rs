@@ -1,4 +1,4 @@
-//! `kt-cli gpu-share <project.kt> [--seconds N] [--arbiter on|off|both] [--display S] [--offline S]
+//! `kt-cli gpu-share <project.ktren> [--seconds N] [--arbiter on|off|both] [--display S] [--offline S]
 //! [--mosh S] [--size WxH]` (gpu-arbiter, D11): row 149 reproduced on this machine. A hardware card
 //! runs the display's frame, the offline work and the compute host's jobs through ONE ring; a
 //! software rasterizer gives every device a queue thread of its own and hides it. So here the three
@@ -214,7 +214,7 @@ fn one_mode(
 pub fn run(args: &[String]) -> i32 {
     let Some(input) = args.get(1).filter(|a| !a.starts_with("--")) else {
         eprintln!(
-            "usage: kt-cli gpu-share <project.kt> [--seconds N] [--arbiter on|off|both] [--display S] [--offline S] [--mosh S] [--size WxH]"
+            "usage: kt-cli gpu-share <project.ktren> [--seconds N] [--arbiter on|off|both] [--display S] [--offline S] [--mosh S] [--size WxH]"
         );
         return 2;
     };

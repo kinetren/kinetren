@@ -608,13 +608,14 @@ render log file is gone since export-readback (its lines are the telemetry's).
 - **TEST** t1311 (`src/apps/kt-app/src/journal.rs`)
 
 ### Requirement: A native crash leaves a report that names its thread and its stack
-The editor and kt-cli SHALL put a handler on SIGSEGV, SIGBUS, SIGILL, SIGFPE and SIGABRT that, at
+The editor and kt-cli SHALL put a handler on SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT and SIGXCPU that, at
 the signal and using only async-signal-safe means (system calls, fixed static buffers, the
 unwinder primed at start; no allocation and no lock of the program), writes a raw report: the
 build, the signal with its code and fault address, the process id, the faulting thread's name and
 id, its program counter, its stack (the unwinder's frames; when the unwinder stops within three
-frames, the code addresses found on the stack), the name of every thread, and the executable
-mappings. The handler SHALL then restore the default action and re-raise, so the process dies by its
+frames, the code addresses found on the stack), the name of every thread, every other thread's stack
+as that thread walked it at the crash (asked by a real-time signal, each within a bound; one that does
+not answer is written as no answer), and the executable mappings. The handler SHALL then restore the default action and re-raise, so the process dies by its
 own signal; an alarm SHALL bound it. A healthy process SHALL symbolize the raw report from the
 binaries' line tables (a frame with none keeps `module+offset`): the editor's supervisor right after
 the child's death, into `kt-app-crash.txt` with a `summary:` line (signal, thread, the top frame and
@@ -631,6 +632,11 @@ of one header line; H4: "debug сборка как-то обильно пада�
 - **WHEN** a child process with the handler installed writes through a null pointer in a thread named `kt-crash-probe`, beside three named threads
 - **THEN** it dies by SIGSEGV; the symbolized report says SIGSEGV, code 1 (address not mapped), address 0x0, thread `kt-crash-probe`; its frame 0 is `kt_crash::testing::kt_crash_probe_segv (libs/kt-crash/src/lib.rs:…)`, the caller is further down, every thread is listed with the faulted one marked; the summary begins `SIGSEGV in thread "kt-crash-probe" at kt_crash::testing::kt_crash_probe_segv`
 - **TEST** t2080 (`src/libs/kt-crash/tests/handler.rs`)
+
+#### Scenario: Every other thread's stack is in the report
+- **WHEN** a child process faults in one thread while three named threads sleep and a fourth blocks every signal (found-defects 994: a heap corruption is met by one thread and made by another)
+- **THEN** the symbolized report has "stacks of the other threads", and each sleeping thread's stack names its sleep and the test's closure it was called from, with file and line; a fourth thread that blocks every signal is written as no answer, and the report goes on
+- **TEST** t2080 (`src/libs/kt-crash/tests/handler.rs`), t2083 (`src/libs/kt-crash/src/symbols.rs`)
 
 #### Scenario: An abort names the code that aborted
 - **WHEN** a child process aborts in a named thread

@@ -455,6 +455,10 @@ impl Posters {
         self.rx = Some(rx);
         let ctx = ctx.clone();
         let _ = std::thread::Builder::new().name("kt-poster-load".into()).spawn(move || {
+            // rest-is-said D1: it works for its life
+            let _me = kt_time::rest::Actor::new("kt-poster-load");
+            // deadline-thread-priority D6: no deadline, so it loses to the render under contention
+            let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
             for (key, png) in rows {
                 let Ok(bytes) = std::fs::read(&png) else { continue };
                 let Ok(img) = image::load_from_memory(&bytes) else { continue };

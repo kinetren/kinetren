@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 use kt_cache::{BurstCache, SourceId};
 use kt_media::{Quality, VideoFrame};
 use kt_model::MediaId;
-use kt_plugin_api::stream::{mix, OnDevice, PlanCell, Rgba, SecondFrom, Side, StreamInput, StreamKernel, StreamLayout, StreamMemo};
+use kt_plugin_api::stream::{mix, OnDevice, PlanCell, Rgba, Side, StreamInput, StreamKernel, StreamLayout, StreamMemo};
 use kt_time::{FpsGrid, Tick};
 
 use super::{clip_base_quality, clip_frame_keys, video_cache_idx, VideoClip};
@@ -358,6 +358,8 @@ pub fn prewarm_stream_front(ids: Vec<String>, runs: Vec<Vec<String>>) {
         return;
     }
     let _ = std::thread::Builder::new().name("front-prewarm".into()).spawn(move || {
+            // rest-is-said D1: it works for its life
+            let _me = kt_time::rest::Actor::new("front-prewarm");
         if let Some(e) = front_exec() {
             e.prewarm(&ids);
             e.prewarm_runs(&runs);
@@ -465,7 +467,13 @@ fn input_slots(fx: &[kt_model::FxInstance]) -> Vec<usize> {
 
 /// Fill each stage's event before and second input (after the composition sort); `cams` and
 /// `project_size` are the composite's, as `layer_src` resolves a camera with them.
-pub(super) fn link_stages(clips: &mut [VideoClip], cams: &kt_model::shared::Events<kt_model::CameraEvent>, project_size: (u32, u32)) {
+/// `video_tracks` — the reel's video tracks by number: a source that names a track finds its row there.
+pub(super) fn link_stages(
+    clips: &mut [VideoClip],
+    cams: &kt_model::shared::Events<kt_model::CameraEvent>,
+    project_size: (u32, u32),
+    video_tracks: &[kt_model::TrackId],
+) {
     // no stage, no snapshot: a build without a stream stage copies no event (frame-work-by-edit)
     if !clips.iter().any(|c| c.stream.is_some() || c.reads.iter().any(|(_, r)| r.stream.is_some())) {
         return;
@@ -502,13 +510,26 @@ pub(super) fn link_stages(clips: &mut [VideoClip], cams: &kt_model::shared::Even
                 .find(|o| o.lane == c.lane && o.end == c.start && o.nest.is_none() && o.id != c.id)
                 .map(|o| Box::new(lite(o)));
         }
-        let lane = match k.second(&st.values) {
-            SecondFrom::None => None,
-            SecondFrom::TrackAbove => c.lane.checked_sub(1),
-            SecondFrom::TrackBelow => Some(c.lane + 1),
+        // the second input is the slot's SOURCE (second-source-input): an event, or what stands on a row
+        use kt_model::sources::{Place, SourceAs, SourceOf};
+        let source = c.fx_in.get(st.slot).and_then(|i| i.source);
+        let lane = match source.map(|s| s.of) {
+            Some(SourceOf::Place(Place::Above(n))) => c.lane.checked_sub(n as u32),
+            Some(SourceOf::Place(Place::Below(n))) => Some(c.lane + n as u32),
+            Some(SourceOf::Place(Place::Number(n))) => Some(n),
+            Some(SourceOf::Track(id)) => video_tracks.iter().position(|t| *t == id).map(|l| l as u32),
+            // an event and an instance are taken by id below; a composition's picture is a later stage
+            _ => None,
         };
         if let Some(l) = lane {
             st.second = snapshot.iter().filter(|o| o.lane == l && o.nest.is_none()).map(lite).collect();
+        } else if let Some(SourceOf::Event(id)) = source.map(|s| s.of) {
+            // the event followed by id: its pieces under a morpher layer are the event too
+            st.second = snapshot
+                .iter()
+                .filter(|o| kt_model::same_clip(o.id, id) && o.nest.is_none() && o.id != c.id)
+                .map(lite)
+                .collect();
         }
         st.second_reach = st
             .second
@@ -518,7 +539,9 @@ pub(super) fn link_stages(clips: &mut [VideoClip], cams: &kt_model::shared::Even
                 Some(*m)
             })
             .collect();
-        st.second_front = st.second.iter().map(|o| input_slots(&o.fx)).collect();
+        // as made: the slots that make the source's picture run; raw: its decoded material
+        let raw = source.is_some_and(|s| s.as_ == SourceAs::Raw);
+        st.second_front = st.second.iter().map(|o| if raw { Vec::new() } else { input_slots(&o.fx) }).collect();
         st.cams = cams.clone();
         st.project_size = project_size;
         // a camera-driven slot among the inputs' reads the cameras at each position (row 541)

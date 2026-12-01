@@ -392,7 +392,7 @@ pub struct KtApp {
     /// (bin-drag-moment): the event lands with that moment under the mouse.
     pub bin_press_moment: Option<(MediaId, i64, Tick)>,
     /// An effect's centre being dragged on the preview (fx-center-on-preview).
-    pub center_drag: Option<crate::centerctl::CenterDrag>,
+    pub handle_drag: Option<crate::handlectl::HandleDrag>,
     /// Card groups of the bin (item 13 round 11): they live here; they go into
     /// the project together with the rest of UiState.
     pub bin_groups: Vec<kt_model::BinGroup>,
@@ -635,6 +635,11 @@ pub struct KtApp {
     pub last_autosave: std::time::Instant,
     /// Hint of the hovered toolbar button — duplicated in the status bar (port).
     pub hover_hint: Option<String>,
+    /// A source dot dragged out of a graph or a generator's form: released over an event or a track
+    /// header, it sets that source (second-source-input D4).
+    pub source_pick: Option<crate::source_ui::SourcePick>,
+    /// Why the pick cannot take what is under the pointer, this frame: an error in the status line (rule 16).
+    pub pick_refusal: Option<String>,
     /// Refusal of an action outside the timeline (R.62): shown as an ERROR in the
     /// status line, like the gesture’s stop (`blocked`), with the same TTL as the status.
     pub error_status: Option<(String, std::time::Instant)>,
@@ -779,6 +784,21 @@ pub struct KtApp {
     /// Rectangle of the PICTURE ITSELF inside the preview (letterbox margins already cut):
     /// the “canvas → screen” scale is computed from it, not from the panel.
     pub preview_img_rect: egui::Rect,
+    /// The preview's zoom and pan (preview-canvas-and-gizmos D1): not stored, a new document opens at Fit.
+    pub viewer2d: crate::viewer::Viewer2d,
+    /// A middle drag panning the preview is going on.
+    pub(crate) viewer_mid: bool,
+    /// The zoom's corner menu was open last frame: its button stays while the pointer is in the menu.
+    pub(crate) viewer_menu_open: bool,
+    /// The edit check's last list and what it was made of: (revision, checks off, rows) (picture-check D5).
+    pub(crate) compliance_cache: Option<crate::compliance::CheckCache>,
+    /// Edit › Check the edit asked: the Diagnostics window shows the Edit check section.
+    pub(crate) edit_check_open: bool,
+    /// The last render's findings as rows (picture-check D3), made once when its result arrived, with the model's
+    /// revision then.
+    pub(crate) render_found: Option<(u64, std::sync::Arc<[crate::compliance::Row]>)>,
+    /// The bytes texture's filter as last set: a zoom across 200 % sets it again from the frame held.
+    pub(crate) preview_tex_smooth: bool,
     /// Rectangle of the media bin of the previous frame (R.49, item 365):
     /// it catches a right click on the free background.
     pub bin_rect: egui::Rect,
@@ -873,6 +893,7 @@ impl KtApp {
         // its own there and takes the bytes path
         let spawned = if kt_gpu::display_is_ui_only(&rs.adapter.get_info()) {
             std::thread::Builder::new().name("engine-build".into()).spawn(move || {
+                let _me = kt_time::rest::Actor::new("engine-build");
                 let built = kt_gpu::preview_engine_off_display().ok_or_else(|| "no device for the preview".to_string());
                 let _ = tx.send(built);
                 crate::wake::now();
@@ -881,6 +902,7 @@ impl KtApp {
             // the window's one context: the compute host's too where it shares the device (D2)
             let ctx = kt_gpu::compute::share_display(&rs.device, &rs.queue, rs.adapter.get_info());
             std::thread::Builder::new().name("engine-build".into()).spawn(move || {
+                let _me = kt_time::rest::Actor::new("engine-build");
                 let _ = tx.send(kt_gpu::GpuFxEngine::new_kept(ctx).map_err(|e| e.to_string()));
                 crate::wake::now();
             })
@@ -916,6 +938,8 @@ impl KtApp {
                 let slow = self.player.slow_gpu_setter();
                 let ahead = self.player.ahead_gpu_setter();
                 let _ = std::thread::Builder::new().name("offline-engine".into()).spawn(move || {
+            // rest-is-said D1: it works for its life
+            let _me = kt_time::rest::Actor::new("offline-engine");
                     // the slow route has the offline engine to itself (effect cells, reel strips
                     // and posters compose on its sibling), and its ring bounds what stands in front
                     // of the route's frame (scheduler-followups D6, row 290)
@@ -1106,7 +1130,7 @@ impl KtApp {
             bin_layout: std::collections::HashMap::new(),
             bin_drag: None,
             bin_press_moment: None,
-            center_drag: None,
+            handle_drag: None,
             bin_groups: Vec::new(),
             bin_sel: Default::default(),
             bin_rubber: None,
@@ -1188,6 +1212,13 @@ impl KtApp {
             glow_texture: None,
             preview_rect: egui::Rect::NOTHING,
             preview_img_rect: egui::Rect::NOTHING,
+            viewer2d: Default::default(),
+            viewer_mid: false,
+            viewer_menu_open: false,
+            compliance_cache: None,
+            edit_check_open: false,
+            render_found: None,
+            preview_tex_smooth: true,
             bin_rect: egui::Rect::NOTHING,
             meter_glow: None,
             thumbs: crate::thumbs::ThumbService::start(&project2, None),
@@ -1207,6 +1238,8 @@ impl KtApp {
             render_setup: Default::default(),
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
+            source_pick: None,
+            pick_refusal: None,
             error_status: None,
             blocked: None,
             blocked_material: None,
@@ -1302,8 +1335,18 @@ impl KtApp {
         Self::open_text(path, text)
     }
 
-    /// The body of an Open once its file is read: parse, then the app (it opens nothing).
+    /// The body of an Open once its file is read: parse, then the app (it opens nothing). A `.kt` of the former
+    /// build is refused here and named the import item (project-extension-ktren D1): the recents, the start and the
+    /// recovery import it themselves.
     fn open_text(path: &Path, text: String) -> Result<KtApp, String> {
+        if kt_model::project_file::is_former_name(path) {
+            // what the content says comes first (a file of the former program's name, a newer version); a file
+            // that reads is named the import door
+            return Err(match parse_project_text(path, text) {
+                Err(e) => e,
+                Ok(_) => crate::tf!(k::msg::KT_IMPORT_ONLY, tr(k::menu::file::IMPORT_OLDER)),
+            });
+        }
         let (project, retained, notices) = parse_project_text(path, text)?;
         crate::telemetry::signal(crate::telemetry::Signal::ProjectOpened(OpenHow::Open, &project));
         crate::tele_journal::project_act("project opened", Some(path));
@@ -1313,10 +1356,10 @@ impl KtApp {
     /// IMPORT DOOR (R.67, R.70): legacy `.ktproj`, our `.otio` of any
     /// envelope version (repairs of old forms are done by `kt_otio::import_older`)
     /// and a foreign `.otio`. The result is a document of ITS OWN format without a name, with
-    /// the edit flag raised and a hint “save as `<name>.kt` next to it”;
+    /// the edit flag raised and a hint “save as `<name>.ktren` next to it”; a project of the former `.kt`
+    /// extension comes here too (project-extension-ktren);
     /// the source file is never touched by the import. A project file does not go here —
     /// it has the “Open” door.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn open_older(path: &Path) -> Result<KtApp, String> {
         let text = read_project_text(path)?;
         Self::import_text(path, &text)
@@ -1337,6 +1380,20 @@ impl KtApp {
         };
         let b = match kt_otio::import_interchange(&text, path.parent()) {
             Ok(b) => b,
+            // a project of the former extension (project-extension-ktren D2): the same reader by content, the
+            // document unnamed, its media resolved against its own folder, the original untouched
+            Err(kt_otio::Error::ProjectFile) if kt_model::project_file::is_former_name(path) => {
+                let (project, retained, notices) = parse_project_text(path, text.clone())?;
+                let version = kt_model::project_file::version_for(&project);
+                crate::telemetry::signal(crate::telemetry::Signal::ProjectOpened(OpenHow::Import, &project));
+                crate::tele_journal::project_act("project imported", Some(path));
+                let mut app = Self::open_loaded(path, project, retained, notices)?;
+                app.project_path = None;
+                app.save_hint = Some(path.with_extension(kt_model::project_file::EXTENSION));
+                app.dirty_content = true;
+                app.note(crate::tf!(k::msg::IMPORT_OLDER_DONE, version));
+                return Ok(app);
+            }
             Err(kt_otio::Error::ProjectFile) => {
                 return Err(crate::tf!(k::msg::ALREADY_PROJECT, tr(k::menu::file::OPEN)));
             }
@@ -1468,7 +1525,7 @@ impl KtApp {
             bin_layout: std::collections::HashMap::new(),
             bin_drag: None,
             bin_press_moment: None,
-            center_drag: None,
+            handle_drag: None,
             bin_groups: Vec::new(),
             bin_sel: Default::default(),
             bin_rubber: None,
@@ -1550,6 +1607,13 @@ impl KtApp {
             glow_texture: None,
             preview_rect: egui::Rect::NOTHING,
             preview_img_rect: egui::Rect::NOTHING,
+            viewer2d: Default::default(),
+            viewer_mid: false,
+            viewer_menu_open: false,
+            compliance_cache: None,
+            edit_check_open: false,
+            render_found: None,
+            preview_tex_smooth: true,
             bin_rect: egui::Rect::NOTHING,
             meter_glow: None,
             thumbs: thumbs_svc,
@@ -1569,6 +1633,8 @@ impl KtApp {
             render_setup: Default::default(),
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
+            source_pick: None,
+            pick_refusal: None,
             error_status: None,
             blocked: None,
             blocked_material: None,
@@ -2623,6 +2689,8 @@ impl KtApp {
             }
             _ => {}
         }
+        // a source dot's pick over the timeline (second-source-input D4)
+        self.source_pick_frame(&ctx);
         // hint — last, over the status bar (item 1 round 9)
         self.draw_status_hint(&ctx);
 
@@ -2842,6 +2910,7 @@ impl KtApp {
                 self.blocked_material
                     .map(|t| crate::tf!(k::tl::hint::TRIM_MATERIAL_END, format!("{:.1}", t as f64 / 90_000.0)))
             })
+            .or_else(|| self.pick_refusal.clone())
             .or_else(|| {
             self.error_status
                 .as_ref()
@@ -3020,11 +3089,34 @@ impl KtApp {
         }
     }
 
+    /// The marker kinds the ruler shows (marker-kinds D3): the person's choice in the workspace, Speech hidden until
+    /// he touches it.
+    pub(crate) fn markers_shown(&self) -> Vec<kt_model::MarkerShow> {
+        let hidden = |s: kt_model::MarkerShow| match &self.workspace.markers_hidden {
+            Some(list) => list.iter().any(|t| t == marker_show_tag(s)),
+            None => s == kt_model::MarkerShow::Speech,
+        };
+        kt_model::MarkerShow::ALL.into_iter().filter(|s| !hidden(*s)).collect()
+    }
+
+    /// Show or hide a kind on the ruler; remembered across projects (UI rule 23).
+    pub(crate) fn set_marker_shown(&mut self, kind: kt_model::MarkerShow, on: bool) {
+        let shown = self.markers_shown();
+        let hidden: Vec<String> = kt_model::MarkerShow::ALL
+            .into_iter()
+            .filter(|s| if *s == kind { !on } else { !shown.contains(s) })
+            .map(|s| marker_show_tag(s).to_string())
+            .collect();
+        self.workspace.markers_hidden = Some(hidden);
+        self.dirty_ui = true;
+    }
+
     /// Jump to the previous/next stop point (item 16 round 8).
     /// `far` (Shift) — at once to the start/end of the project.
     pub(crate) fn jump_stop(&mut self, forward: bool, far: bool) {
+        let shown = self.markers_shown();
         let p = self.model.project();
-        let pts = stop_points(p);
+        let pts = stop_points(p, |m| shown.contains(&m.kind.show()));
         // “end” — not only the end of the material: a marker or region boundary
         // may lie further right, and then the forward jump would drag the cursor
         // BACK (item 7 round 10)
@@ -4552,6 +4644,14 @@ impl KtApp {
                 Err(e) => self.warn(format!("{}: {e}", path.display())),
             },
             OpenThen::Recovery(c) => self.restore_recovery_text(c, text),
+            // a recent row of the former extension imports in one click (project-extension-ktren D3)
+            OpenThen::Recent if kt_model::project_file::is_former_name(&path) => match Self::import_text(&path, &text) {
+                Ok(app) => {
+                    self.replace_with(app);
+                    self.start.welcome.open = false;
+                }
+                Err(e) => self.note(crate::tf!(k::msg::OPEN_FAILED, e)),
+            },
             then => match Self::open_text(&path, text) {
                 Ok(app) => {
                     if matches!(then, OpenThen::Rig) {
@@ -5233,11 +5333,15 @@ impl KtApp {
         ui: &mut egui::Ui,
         painter: &egui::Painter,
         img: egui::Rect,
+        fit: egui::Rect,
     ) {
         let Some((clip, gesture)) = self.edited_title() else { return };
         let Some(mut kind) = self.model.clip(clip).and_then(|c| c.r#gen.clone()) else { return };
         let before = kind.clone();
-        let (iw, ih) = (img.width().max(1.0) as u32, img.height().max(1.0) as u32);
+        // laid out at Fit's size and scaled to the canvas: at 400 % a layout at the canvas's size cost 16× a
+        // frame (preview-canvas-and-gizmos D2)
+        let (iw, ih) = (fit.width().max(1.0) as u32, fit.height().max(1.0) as u32);
+        let k = img.width() / fit.width().max(1.0);
         // the family's file is read beside the window (ui-disk-calls)
         if !crate::fonts::ready(&kind) {
             return;
@@ -5245,10 +5349,10 @@ impl KtApp {
         let Some(info) = kt_media::generator::title_layout(&kind, iw, ih) else { return };
         let b = info.block;
         let frame = egui::Rect::from_min_size(
-            img.min + egui::vec2(b.x as f32, b.y as f32),
-            egui::vec2(b.w.max(8.0) as f32, b.h.max(8.0) as f32),
+            img.min + egui::vec2(b.x as f32, b.y as f32) * k,
+            egui::vec2(b.w.max(8.0) as f32, b.h.max(8.0) as f32) * k,
         )
-        .intersect(img);
+        .intersect(self.preview_rect);
         painter.rect(
             frame,
             0.0,
@@ -5258,7 +5362,8 @@ impl KtApp {
         );
         let resp =
             ui.interact(frame.expand(8.0), ui.id().with(("title-drag", clip)), egui::Sense::drag());
-        if resp.dragged() {
+        // the primary button only: a middle drag pans the preview (preview-canvas-and-gizmos D1)
+        if resp.dragged_by(egui::PointerButton::Primary) {
             let d = resp.drag_delta();
             if d != egui::Vec2::ZERO
                 && let kt_model::GeneratorKind::Text { pos_x, pos_y, .. } = &mut kind
@@ -6684,7 +6789,9 @@ impl KtApp {
                     self.after_save = None;
                     return;
                 };
-                let p = if p.extension().is_none() {
+                // a name of the former extension is saved as `.ktren` (project-extension-ktren): a `.kt` written now
+                // would be refused by this build's own Open
+                let p = if p.extension().is_none() || kt_model::project_file::is_former_name(&p) {
                     p.with_extension(kt_model::project_file::EXTENSION)
                 } else {
                     p
@@ -7540,6 +7647,7 @@ impl KtApp {
             cmds.push(Command::AddClip(kt_model::ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -7713,6 +7821,7 @@ impl KtApp {
             cmds.push(Command::AddClip(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -7898,8 +8007,9 @@ impl KtApp {
             // has no bytes and drew nothing on the display target
             if on_display && c {
                 self.glow_skip = self.glow_skip.wrapping_add(1);
+                let smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
                 if let Some(d) = &mut self.preview_display {
-                    d.sync(self.smooth_scaling);
+                    d.sync(smooth);
                 }
                 self.preview_on_display = true;
                 if new_frame {
@@ -7939,7 +8049,8 @@ impl KtApp {
                     [cq.width as usize, cq.height as usize],
                     &rgba,
                 );
-                let opts = if self.smooth_scaling {
+                self.preview_tex_smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
+                let opts = if self.preview_tex_smooth {
                     egui::TextureOptions::LINEAR
                 } else {
                     egui::TextureOptions::NEAREST
@@ -7975,7 +8086,7 @@ impl KtApp {
                 self.incomplete_since = Some(std::time::Instant::now());
             }
             // the next insertion wakes this frame; one that landed before the arming is seen here
-            self.player.cache.on_next_insert(Box::new(crate::wake::soon));
+            self.player.cache.on_next_insert("preview", Box::new(crate::wake::soon));
             if self.player.cache.epoch() != self.compose_retry_epoch {
                 crate::wake::soon();
             }
@@ -8031,18 +8142,29 @@ impl KtApp {
             }
         }
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 4.0, egui::Color32::from_rgb(10, 10, 12));
-        // the frame's place: the picture's, and Loading's when there is none yet (no-partial-picture)
-        let img_rect = {
-            let scale =
-                (rect.width() / q.width as f32).min(rect.height() / q.height as f32).max(0.05);
-            let size = egui::vec2(q.width as f32 * scale, q.height as f32 * scale);
-            egui::Rect::from_center_size(rect.center(), size)
+        // the frame's place: the picture's, and Loading's when there is none yet (no-partial-picture);
+        // at a zoom the canvas, from the one function every control takes it from (preview-canvas-and-gizmos D1)
+        let view_frame = {
+            let proj = &self.model.project().settings;
+            crate::viewer::Frame {
+                rect,
+                raster: (q.width, q.height),
+                project: (proj.width, proj.height),
+                ppp: ui.ctx().pixels_per_point(),
+            }
         };
+        self.viewer_gestures(ui, &view_frame);
+        let zoomed = self.viewer2d.zoom != crate::viewer::Zoom::Fit;
+        let img_rect = self.viewer2d.canvas_rect(&view_frame);
+        // the pasteboard (D2): neutral grey around the canvas, no glow over it
+        let bg = if zoomed { egui::Color32::from_gray(38) } else { egui::Color32::from_rgb(10, 10, 12) };
+        painter.rect_filled(rect, 4.0, bg);
+        self.sync_preview_filter(ui.ctx());
         if let Some(tex_id) = self.preview_texture_id() {
             // ambient glow as on YouTube (item 18): a BLURRED mini-copy
             // (32×18, LINEAR stretch = strong blur) + vignette to the background
             if self.sw_render == Some(false)
+                && !zoomed
                 && let Some(glow) = self.preview_glow_id()
             {
                 let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
@@ -8146,17 +8268,19 @@ impl KtApp {
             // handles at a time; otherwise the frame, from this same single place
             if !self.mask_controls(ui, &painter, img_rect, (q.width, q.height)) {
                 self.geometry_controls(ui, &painter, img_rect, (q.width, q.height));
-                // an effect's centre over the frame, after it: the smaller target wins the pointer
-                // (fx-center-on-preview)
-                self.center_controls(ui, &painter, img_rect, (q.width, q.height));
+                // an effect's handles over the frame, after it: the smaller target wins the pointer (preview-canvas-and-gizmos D4)
+                self.handle_controls(ui, &painter, img_rect, (q.width, q.height));
             }
             // the show button — AFTER the frame: egui gives the pointer to the last
             // registered interactor, and the frame body (moving) covers the whole frame —
             // register the button earlier, and a click on it would go to the move
             // (caught by the live scenario `geomctl`)
-            self.geom_toggle_button(ui, img_rect);
-            self.title_drag_in_preview(ui, &painter, img_rect);
+            self.geom_toggle_button(ui, img_rect.intersect(rect));
+            self.title_drag_in_preview(ui, &painter, img_rect, view_frame.fit());
         }
+        self.viewer_corner(ui, &view_frame, zoomed);
+        // what of the canvas is on screen: the badge and Loading stand there (D2)
+        let shown = img_rect.intersect(rect);
         {
             // scrim — only if the incompleteness lasts >180 ms (v1); over the picture held, or over
             // the empty place when no complete frame has come yet: an incomplete one is never drawn
@@ -8174,13 +8298,13 @@ impl KtApp {
             // the Viewer's badge: the picture is the one after a node, not the edit's
             if let Some(v) = &self.viewer {
                 let text = crate::tf!(k::fx::graph::VIEWER, v.name);
-                let at = img_rect.left_top() + egui::vec2(10.0, 14.0);
+                let at = shown.left_top() + egui::vec2(10.0, 14.0);
                 let galley = painter.layout_no_wrap(text, egui::FontId::proportional(14.0), egui::Color32::from_gray(240));
                 painter.rect_filled(egui::Rect::from_min_size(at, galley.size()).expand(4.0), 3.0, crate::theme::ACCENT);
                 let (left, mut y) = (at.x, at.y);
                 let after_badge = at.x + galley.size().x + 12.0;
                 painter.galley(at, galley, egui::Color32::from_gray(240));
-                crate::widgets::field_probe::note("preview.viewer", img_rect);
+                crate::widgets::field_probe::note("preview.viewer", shown);
                 // what is looked at (chroma-key-upgrade D6): the picture, its matte, the matte's status
                 let (views, on) = (v.views, v.view);
                 // at the picture's right, before the frame's button: the effects window opens over its left
@@ -8189,12 +8313,12 @@ impl KtApp {
                     .iter()
                     .map(|m| painter.layout_no_wrap(m.label().to_string(), font.clone(), egui::Color32::WHITE).size().x + 16.0)
                     .sum();
-                let mut x = after_badge.max(img_rect.right() - 44.0 - wide);
+                let mut x = after_badge.max(shown.right() - 44.0 - wide);
                 for mode in views {
                     let grey = egui::Color32::from_gray(240);
                     let text = painter.layout_no_wrap(mode.label().to_string(), egui::FontId::proportional(13.0), grey);
                     // a narrow preview takes the rest to the next row
-                    if x + text.size().x + 6.0 > img_rect.right() && x > left {
+                    if x + text.size().x + 6.0 > shown.right() && x > left {
                         (x, y) = (left, y + text.size().y + 14.0);
                     }
                     let rect = egui::Rect::from_min_size(egui::pos2(x, y), text.size()).expand2(egui::vec2(6.0, 4.0));
@@ -8217,18 +8341,18 @@ impl KtApp {
             }
             if show_overlay {
                 // the README's hero waits for a frame without it (a picture mid-load is not one)
-                crate::widgets::field_probe::note("preview.loading", img_rect);
-                painter.rect_filled(img_rect, 2.0, egui::Color32::from_black_alpha(140));
+                crate::widgets::field_probe::note("preview.loading", shown);
+                painter.rect_filled(shown, 2.0, egui::Color32::from_black_alpha(140));
                 // a stream stage behind the frame: the catch-up is written where Loading is, in its
                 // place and style (kkt-26.11.10b K2: "в том же месте где loading писать")
                 let text = if self.preview_catching_up > 0 {
-                    crate::widgets::field_probe::note("preview.catching_up", img_rect);
+                    crate::widgets::field_probe::note("preview.catching_up", shown);
                     crate::tf!(k::perf::LOADING_CATCHING_UP, self.preview_catching_up)
                 } else {
                     tr(k::perf::LOADING).to_string()
                 };
                 painter.text(
-                    img_rect.center(),
+                    shown.center(),
                     egui::Align2::CENTER_CENTER,
                     text,
                     egui::FontId::proportional(16.0),
@@ -8521,6 +8645,31 @@ impl KtApp {
             (Some(d), true) => d.id(),
             _ => self.texture.as_ref().map(|t| t.id()),
         }
+    }
+
+    /// The picture's filter follows the zoom on a pause too (preview-canvas-and-gizmos D1): the device's
+    /// target is registered again only when the filter changed (one comparison a frame), the bytes texture is
+    /// set again from the frame held when its filter is not the one wanted.
+    fn sync_preview_filter(&mut self, ctx: &egui::Context) {
+        let smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
+        if self.preview_on_display {
+            if let Some(d) = &mut self.preview_display {
+                d.sync(smooth);
+            }
+            return;
+        }
+        if smooth == self.preview_tex_smooth {
+            return;
+        }
+        let Some((_, (w, h), true)) = self.preview_key else { return };
+        if self.preview_buf.len() != w as usize * h as usize * 4 {
+            return;
+        }
+        let Some(tex) = &mut self.texture else { return };
+        let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &self.preview_buf);
+        tex.set(image, if smooth { egui::TextureOptions::LINEAR } else { egui::TextureOptions::NEAREST });
+        self.preview_tex_smooth = smooth;
+        ctx.request_repaint();
     }
 
     fn preview_glow_id(&self) -> Option<egui::TextureId> {
@@ -9118,6 +9267,7 @@ impl KtApp {
                 Cmd::ScaleDown if !self.start.controls.ui_zoom_keys_free() => egui::gui_zoom::zoom_out(ctx),
                 Cmd::ScaleReset if !self.start.controls.ui_zoom_keys_free() => ctx.set_zoom_factor(1.0),
                 Cmd::ScaleUp | Cmd::ScaleDown | Cmd::ScaleReset => {}
+                Cmd::PreviewFit => self.viewer2d.fit(),
                 Cmd::SelectTool => self.sel_tool = !self.sel_tool,
                 Cmd::SaveAs => self.save_as(),
                 Cmd::NewProject => self.new_project(),
@@ -9205,6 +9355,9 @@ impl KtApp {
             if ext.as_deref() == Some("ktproj") {
                 // R.24 item 12: .ktproj does not open as a project — the import door
                 self.note(crate::tf!(k::msg::KTPROJ_IMPORT_ONLY, tr(k::menu::file::IMPORT_OLDER)));
+            } else if ext.as_deref() == Some(kt_model::project_file::FORMER_EXTENSION) {
+                // project-extension-ktren D1: a project of the former extension goes through the import door
+                self.note(crate::tf!(k::msg::KT_IMPORT_ONLY, tr(k::menu::file::IMPORT_OLDER)));
             } else if ext.as_deref() == Some("otio") {
                 // R.70: an exchange file is not a project; its door is import, and
                 // the notification names it by the menu item name (rule 19)
@@ -10503,19 +10656,42 @@ pub struct AreaEdit {
     pub buf: String,
 }
 
+/// The workspace's tag of a Show row (marker-kinds D3).
+pub(crate) fn marker_show_tag(s: kt_model::MarkerShow) -> &'static str {
+    match s {
+        kt_model::MarkerShow::Mine => "mine",
+        kt_model::MarkerShow::Chapters => "chapters",
+        kt_model::MarkerShow::Checks => "checks",
+        kt_model::MarkerShow::Speech => "speech",
+        kt_model::MarkerShow::Sections => "sections",
+    }
+}
+
+/// The name of a Show row and of a kind in the ruler's hint.
+pub(crate) fn marker_show_name(s: kt_model::MarkerShow) -> &'static str {
+    match s {
+        kt_model::MarkerShow::Mine => tr(k::tl::marker_kind::MINE),
+        kt_model::MarkerShow::Chapters => tr(k::tl::marker_kind::CHAPTERS),
+        kt_model::MarkerShow::Checks => tr(k::tl::marker_kind::CHECKS),
+        kt_model::MarkerShow::Speech => tr(k::tl::marker_kind::SPEECH),
+        kt_model::MarkerShow::Sections => tr(k::tl::marker_kind::SECTIONS),
+    }
+}
+
 /// Stop points for navigation (item 16, round 8): zero, region bounds, all
 /// markers, bounds of MERGED clips (where emptiness gives way to
 /// material) and the end of the project. Sorted, no duplicates. Built
 /// only on a keypress, not every frame.
-pub fn stop_points(p: &kt_model::Project) -> Vec<i64> {
+pub fn stop_points(p: &kt_model::Project, shown: impl Fn(&kt_model::Marker) -> bool) -> Vec<i64> {
     let mut v: Vec<i64> = vec![0];
     if let Some(r) = p.region {
         v.push(r.start.0);
         v.push(r.end.0);
     }
-    v.extend(p.markers.iter().map(|m| m.t.0));
+    // the markers of the kinds the ruler shows (marker-kinds D3): a hidden kind is no stop
+    v.extend(p.markers.iter().filter(|m| shown(m)).map(|m| m.t.0));
     // end of a range marker is also a stop point (R.24)
-    v.extend(p.markers.iter().filter(|m| m.is_range()).map(|m| m.end().0));
+    v.extend(p.markers.iter().filter(|m| m.is_range() && shown(m)).map(|m| m.end().0));
     // we merge overlapping clips: a boundary is a change of
     // “empty ↔ has material”, not every joint inside dense editing
     let mut spans: Vec<(i64, i64)> =
@@ -10887,7 +11063,7 @@ pub fn recovery_candidates_at(project: Option<&Path>, anon: &Path) -> Vec<Recove
 
     if let Some(proj) = project {
         let base = recovery_path_for(Some(proj));
-        let stem = base.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let stem = recovery_stem(&base);
         let proj_time = mtime(proj);
         if let Some(dir) = base.parent()
             && let Ok(rd) = std::fs::read_dir(dir)
@@ -10896,7 +11072,7 @@ pub fn recovery_candidates_at(project: Option<&Path>, anon: &Path) -> Vec<Recove
                 let name = e.file_name().to_string_lossy().into_owned();
                 // both `<name>.recovery.kt` itself and the files of second copies
                 // `<name>.recovery.kt.<pid>.kt`
-                if !name.starts_with(&stem) || !name.ends_with(RECOVERY_EXT) {
+                if !name.starts_with(&stem) || !is_recovery_name(&name) {
                     continue;
                 }
                 let path = e.path();
@@ -10910,13 +11086,13 @@ pub fn recovery_candidates_at(project: Option<&Path>, anon: &Path) -> Vec<Recove
     }
 
     // unnamed work — in the data directory
-    let stem = anon.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = recovery_stem(anon);
     if let Some(dir) = anon.parent()
         && let Ok(rd) = std::fs::read_dir(dir)
     {
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
-            if !name.starts_with(&stem) || !name.ends_with(RECOVERY_EXT) {
+            if !name.starts_with(&stem) || !is_recovery_name(&name) {
                 continue;
             }
             let path = e.path();
@@ -10931,13 +11107,27 @@ pub fn recovery_candidates_at(project: Option<&Path>, anon: &Path) -> Vec<Recove
 }
 
 /// The project file extension, with the dot — recovery files end with it too.
-const RECOVERY_EXT: &str = ".kt";
+const RECOVERY_EXT: &str = ".ktren";
+/// The former build's recovery files end with the former extension: still offered (project-extension-ktren D3).
+const FORMER_RECOVERY_EXT: &str = ".kt";
 /// Default name in the save dialog of an unnamed project.
-const UNTITLED_PROJECT: &str = "untitled.kt";
+const UNTITLED_PROJECT: &str = concat!("untitled", ".ktren");
 const _: () = assert!(RECOVERY_EXT.len() == kt_model::project_file::EXTENSION.len() + 1);
 const _: () = assert!(UNTITLED_PROJECT.len() == "untitled".len() + RECOVERY_EXT.len());
 
-/// Recovery file for this project: `<full name>.recovery.kt`
+/// A recovery file's name without its extension: the former build's (`.kt`) and this build's (`.ktren`) files of
+/// one project share it.
+fn recovery_stem(base: &Path) -> String {
+    let name = base.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    name.strip_suffix(RECOVERY_EXT).map(str::to_string).unwrap_or(name)
+}
+
+/// A recovery file of this build or of the former one (a crash before the update is recoverable after it).
+fn is_recovery_name(name: &str) -> bool {
+    name.ends_with(RECOVERY_EXT) || name.ends_with(FORMER_RECOVERY_EXT)
+}
+
+/// Recovery file for this project: `<full name>.recovery.ktren`
 /// NEXT TO the project, of the SAME format as the project (R.70: writing megabytes
 /// of the exchange format every half minute — both a delay and a loss window).
 /// The suffix is appended to the FULL name, rather than replacing the extension (lesson
@@ -11254,7 +11444,7 @@ pub(crate) fn pick_file(title: &str, filter: &str, exts: &[&str]) -> Option<std:
 /// The SAVE dialog — the same `KT_FILE_PICK` seam as `pick_file`:
 /// the virtual screen of live scenarios has no dialog, while the menu item
 /// is clicked for real. `hint` — where and under what name to suggest it
-/// (after importing `film.otio` — `film.kt` next to it).
+/// (after importing `film.otio` — `film.ktren` next to it).
 pub(crate) fn pick_save(
     title: &str,
     filter: &str,
@@ -11354,6 +11544,15 @@ pub(crate) fn parse_project_text(
             Err(crate::tf!(
                 k::msg::FORMER_NAME_IMPORT_ONLY,
                 path.display().to_string(),
+                tr(k::menu::file::IMPORT_OLDER)
+            ))
+        }
+        Err(ProjectFileError::OldForm { what }) => {
+            // a row a breaking change removed: the import door turns it into the current form (R.67)
+            Err(crate::tf!(
+                k::msg::OLD_FORM_IMPORT_ONLY,
+                path.display().to_string(),
+                what,
                 tr(k::menu::file::IMPORT_OLDER)
             ))
         }
@@ -11485,6 +11684,7 @@ impl KtApp {
             Work::MixReplay => tr(k::perf::work::MIX_REPLAYS),
             Work::CompositeReplay => tr(k::perf::work::COMPOSITE_REPLAYS),
             Work::SchedJob => tr(k::perf::work::SCHED_JOBS),
+            Work::EventFingerprint => tr(k::perf::work::EVENT_FINGERPRINTS),
         };
         if let Some(s) = crate::load_watch::last() {
             let cpu = format!("{:.0}", s.cpu);
@@ -11678,6 +11878,17 @@ impl KtApp {
                     .max_height(top_h)
                     .show(ui, |ui| {
                     let top = ui.cursor().top();
+                    // Edit › Check the edit (picture-check D3): a section of this window, not a window (UI rule 22)
+                    if self.edit_check_open {
+                        let rows = self.edit_check_rows();
+                        let mut act = None;
+                        let r = egui::CollapsingHeader::new(tr(k::compliance::EDIT_CHECK)).default_open(true).show(ui, |ui| {
+                            act = crate::compliance::findings_list(ui, &rows, crate::compliance::ListAt::Diag, &[crate::compliance::Group::Edit]);
+                        });
+                        crate::widgets::field_probe::note("diag.edit_check", r.header_response.rect);
+                        self.findings_act(&rows, act);
+                        ui.separator();
+                    }
                     // the former perf box of the left column (diagnostics-three-graphs D2)
                     self.draw_perf_section(ui);
                     ui.separator();
@@ -12314,6 +12525,11 @@ pub fn run() -> eframe::Result {
             let offer_controls = plan.offer_controls;
             let (window, after_ffmpeg, restored) = (plan.window, plan.after_ffmpeg, plan.open);
             let mut app = match restored {
+                // the last project of the former build is imported (project-extension-ktren D3); the argument names a
+                // file on purpose, and Open's door says where a `.kt` goes
+                Some(path) if kt_model::project_file::is_former_name(&path) && arg.as_deref().map(PathBuf::from) != Some(path.clone()) => {
+                    KtApp::open_older(&path).unwrap_or_else(|e| KtApp::new_empty(Some(e)))
+                }
                 Some(path) => {
                     let mut a = KtApp::open(&path).unwrap_or_else(|e| KtApp::new_empty(Some(e)));
                     a.claim_project_later(&path);
@@ -12622,8 +12838,8 @@ impl KtApp {
     fn import_older_dialog_now(&mut self) {
         let Some(p) = pick_file(
             tr(k::dialog::IMPORT_OLDER),
-            "OpenTimelineIO / legacy .ktproj",
-            &["otio", "ktproj"],
+            "Kinetren .kt / OpenTimelineIO / legacy .ktproj",
+            &[kt_model::project_file::FORMER_EXTENSION, "otio", "ktproj"],
         ) else {
             return;
         };
@@ -12746,6 +12962,7 @@ impl KtApp {
                 (crate::maskctl::MaskTool::Rect, tr(k::masks::RECT), None),
                 (crate::maskctl::MaskTool::Ellipse, tr(k::masks::ELLIPSE), None),
                 (crate::maskctl::MaskTool::Pen, tr(k::masks::PEN), Some("mask.menu.pen")),
+                (crate::maskctl::MaskTool::Wand, tr(k::masks::WAND), Some("mask.menu.wand")),
             ] {
                 let r = ui.button(label);
                 if let Some(probe) = probe {
@@ -13247,6 +13464,7 @@ mod repaint_tests {
         let clip = |id: u64, start: i64, dur: i64| ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -13275,7 +13493,7 @@ mod repaint_tests {
         p.clips.push(clip(2, 2500, 1500));
         p.markers.push(Marker::at(Tick(5000)));
         p.region = Some(Region { start: Tick(7000), end: Tick(9000) });
-        let pts = stop_points(&p);
+        let pts = stop_points(&p, |_| true);
         // points are aligned UP to the audio grid (a multiple of 15 ticks, item 7 of round 10):
         // a shift of ≤14 ticks = 0.15 ms, but a forward jump does not get stuck
         assert_eq!(pts, vec![0, 1005, 4005, 5010, 7005, 9000], "points: {pts:?}");
@@ -13310,7 +13528,7 @@ mod repaint_tests {
 
             settings_explicit: false,
         });
-        assert_eq!(stop_points(&empty), vec![0]);
+        assert_eq!(stop_points(&empty, |_| true), vec![0]);
     }
 
     /// Test 81 (item 4 of round 8): the shuttle's “second wind” — outside the widget

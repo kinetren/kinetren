@@ -243,6 +243,17 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 .find(|(n, _)| *n == i)
                 .map(|(_, e)| e.clone())
                 .unwrap_or_default();
+            // the kind (marker-kinds D5) in metadata["kt"]: a foreign editor sees a plain marker, a Chapter among them
+            // merged into a "kt" object the passthrough kept, never over it
+            let mut metadata = ex.metadata;
+            if !m.kind.is_mine() {
+                let kt = metadata.entry("kt").or_insert_with(|| serde_json::json!({}));
+                if let Some(o) = kt.as_object_mut() {
+                    o.insert("kind".into(), serde_json::to_value(&m.kind).unwrap_or_default());
+                } else {
+                    *kt = serde_json::json!({ "kind": m.kind });
+                }
+            }
             MarkerNode::Marker(Marker {
                 name: m.name.clone(),
                 color: m.color.clone().unwrap_or_else(Marker::default_color),
@@ -250,7 +261,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 // the note is the model's (marker-notes); a passthrough of an older project
                 // file still holding a comment in its extras gives it when the note is empty
                 comment: if m.note.is_empty() { ex.comment } else { m.note.clone() },
-                metadata: ex.metadata,
+                metadata,
                 extra: ex.extra,
             })
         })
@@ -420,7 +431,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 || p.sequences.iter().any(|s| s.raster.is_some() || s.fps.is_some());
             // v12 (R.65): the assigned sidechain KEY in the track chain
             let track_needs_v12 =
-                |t: &kt_model::Track| kt_model::sidechain_keys(&t.fx).next().is_some();
+                |t: &kt_model::Track| !kt_model::key_sources(&t.fx, &t.fx_in).is_empty();
             let has_v12 = p.tracks.iter().any(track_needs_v12)
                 || p.sequences.iter().any(|s| s.tracks.iter().any(track_needs_v12));
             // v13 (R.67): segment formula, layer over the keys, `k` in the formula
@@ -1291,6 +1302,7 @@ fn nest_to_otio(
             start: displaced_start(c, at),
             r#gen: c.r#gen.clone(),
             gen_auto: c.gen_auto.clone(),
+            gen_source: c.gen_source,
             overrides: c.overrides.clone(),
             geometry: (!c.geometry.is_default()).then_some(c.geometry),
             geometry_pos: c.geometry_pos,
@@ -1485,6 +1497,7 @@ fn clip_to_otio(
             start: displaced_start(c, at),
             r#gen: c.r#gen.clone(),
             gen_auto: c.gen_auto.clone(),
+            gen_source: c.gen_source,
             overrides: c.overrides.clone(),
             geometry: (!c.geometry.is_default()).then_some(c.geometry),
             geometry_pos: c.geometry_pos,
@@ -1595,15 +1608,22 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
         match m {
             MarkerNode::Marker(mk) => {
                 // the comment is the marker's NOTE (marker-notes): the model holds it, the extras
-                // keep only what the model does not know
-                if !mk.metadata.is_empty() || !mk.extra.is_empty() {
+                // keep only what the model does not know; our kind (marker-kinds) is the model's too
+                // only our key leaves the "kt" object; anything else in it stays in the passthrough
+                let mut metadata = mk.metadata.clone();
+                let kind = metadata
+                    .get_mut("kt")
+                    .and_then(|k| k.as_object_mut())
+                    .and_then(|o| o.remove("kind"))
+                    .and_then(|k| serde_json::from_value::<kt_model::MarkerKind>(k).ok())
+                    .unwrap_or_default();
+                if metadata.get("kt").is_some_and(|k| k.as_object().is_some_and(|o| o.is_empty())) {
+                    metadata.remove("kt");
+                }
+                if !metadata.is_empty() || !mk.extra.is_empty() {
                     retained.stack_marker_extras.push((
                         p.markers.len(),
-                        MarkerExtra {
-                            comment: String::new(),
-                            metadata: mk.metadata.clone(),
-                            extra: mk.extra.clone(),
-                        },
+                        MarkerExtra { comment: String::new(), metadata, extra: mk.extra.clone() },
                     ));
                 }
                 p.markers.push(kt_model::Marker {
@@ -1612,6 +1632,7 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
                     name: mk.name.clone(),
                     color: Some(mk.color.clone()),
                     note: mk.comment.clone(),
+                    kind,
                 })
             }
             MarkerNode::Unknown(_) => retained.stack_markers_foreign.push(m.clone()),
@@ -1853,28 +1874,106 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
     if p.timeline_end.is_some_and(|e| e <= material) {
         p.timeline_end = None;
     }
-    // The SIDECHAIN KEY (R.65) is read TOLERANTLY: a key on a track that is absent
-    // from the file, and a key on an EVENT — is “no key”, not a refusal to read.
-    // The file could have come from a foreign hand or from a future schema; the project must
-    // open, and the device sounds as an ordinary compressor.
+    // The rows second-source-input removed are read TOLERANTLY on every chain this read builds — events,
+    // tracks, morpher patches, in the root and every reel (spec-features' review of 9158f575): an `.otio` of
+    // the former schema carries them in the effect's envelope, and they become the slot's source here (this
+    // door is the import of such files). A key on a track absent from the file, a key on an EVENT, a source
+    // naming a track the reel lacks — "no key", not a refusal: the device sounds as an ordinary compressor.
     {
-        let known: std::collections::HashSet<kt_model::TrackId> =
-            p.tracks.iter().map(|t| t.id).collect();
-        let clean = |fx: &mut Vec<kt_model::FxInstance>, allow: bool| {
-            for f in fx.iter_mut() {
-                if f.sidechain_key().is_some_and(|k| !allow || !known.contains(&k)) {
-                    f.set_sidechain_key(None);
-                }
+        use kt_model::sources::{Place, SourceOf, SourceRef};
+        let removed = |f: &mut kt_model::FxInstance, kind: &str, row: &str| -> Option<serde_json::Value> {
+            match f {
+                kt_model::FxInstance::Plugin(pl) if pl.id == kind => pl.extra.remove(row),
+                _ => None,
             }
         };
+        // one chain: its slots, its wiring, whether it is a track's (and that track's id), the reel's audio tracks
+        let chain = |fx: &mut Vec<kt_model::FxInstance>,
+                         fx_in: &mut Vec<kt_model::SlotInputs>,
+                         track: Option<(kt_model::TrackId, bool)>,
+                         audio: &std::collections::HashSet<kt_model::TrackId>| {
+            for i in 0..fx.len() {
+                // the compressor's key: a track's slot reads that track
+                if let Some(k) = removed(&mut fx[i], "compressor", "key").and_then(|v| v.as_u64()).map(kt_model::TrackId)
+                    && let Some((own, true)) = track
+                    && k != own
+                    && audio.contains(&k)
+                {
+                    kt_model::set_key_source(fx, fx_in, i, Some(SourceRef::new(SourceOf::Track(k))));
+                }
+                // Datamosh's vectors: the row above or below, on an event's or a patch's slot; the sound half's
+                // row goes (its device's source is the picture half's)
+                let _ = removed(&mut fx[i], "datamosh_sound", "vectors_from");
+                if let Some(v) = removed(&mut fx[i], "datamosh", "vectors_from")
+                    && track.is_none()
+                {
+                    let place = match v.as_str() {
+                        Some("track_above") => Some(Place::Above(1)),
+                        Some("track_below") => Some(Place::Below(1)),
+                        _ => None,
+                    };
+                    if let Some(place) = place {
+                        if fx_in.len() <= i {
+                            fx_in.resize(i + 1, Default::default());
+                        }
+                        fx_in[i].source = Some(SourceRef::new(SourceOf::Place(place)));
+                    }
+                }
+            }
+            // a key source naming a track the reel lacks, or on a chain that is no audio track's, is no key
+            let snapshot = fx.clone();
+            for (slot, src) in kt_model::key_sources(&snapshot, fx_in) {
+                let dead = match (src.of, track) {
+                    (SourceOf::Track(k), Some((own, true))) => k == own || !audio.contains(&k),
+                    (_, Some((_, true))) => false,
+                    _ => true,
+                };
+                if dead {
+                    kt_model::set_key_source(&snapshot, fx_in, slot, None);
+                }
+            }
+            kt_model::fx_graph::canonical(fx_in, fx.len());
+        };
+        let reel_audio = |tracks: &[kt_model::Track]| -> std::collections::HashSet<kt_model::TrackId> {
+            tracks.iter().filter(|t| t.kind == kt_model::LaneKind::Audio).map(|t| t.id).collect()
+        };
+        // a reactive generator's former `track` row (1-based): what it hears, the audio track by number
+        let gen_track = |c: &mut kt_model::ClipEvent| {
+            if let Some(kt_model::GeneratorKind::Plugin(g)) = &mut c.r#gen
+                && crate::legacy_import::REACTIVE_KINDS.contains(&g.id.as_str())
+                && let Some(t) = g.extra.remove("track")
+            {
+                let n = (t.as_f64().unwrap_or(1.0).round().max(1.0) as u32) - 1;
+                c.gen_source = Some(SourceRef::new(SourceOf::Place(Place::Number(n))));
+            }
+        };
+        let audio = reel_audio(&p.tracks);
         for t in p.tracks.iter_mut() {
-            let audio = t.kind == kt_model::LaneKind::Audio;
-            let mut fx = std::mem::take(&mut t.fx);
-            clean(&mut fx, audio);
-            t.fx = fx;
+            let me = Some((t.id, t.kind == kt_model::LaneKind::Audio));
+            chain(&mut t.fx, &mut t.fx_in, me, &audio);
         }
         for c in p.clips.edit_all() {
-            clean(&mut c.fx, false);
+            gen_track(c);
+            chain(&mut c.fx, &mut c.fx_in, None, &audio);
+        }
+        for m in p.morphers.edit_all() {
+            chain(&mut m.patch.video_fx, &mut m.patch.video_in, None, &audio);
+            chain(&mut m.patch.audio_fx, &mut m.patch.audio_in, None, &audio);
+        }
+        for s in p.sequences.iter_mut() {
+            let audio = reel_audio(&s.tracks);
+            for t in s.tracks.iter_mut() {
+                let me = Some((t.id, t.kind == kt_model::LaneKind::Audio));
+                chain(&mut t.fx, &mut t.fx_in, me, &audio);
+            }
+            for c in s.clips.edit_all() {
+                gen_track(c);
+                chain(&mut c.fx, &mut c.fx_in, None, &audio);
+            }
+            for m in s.morphers.edit_all() {
+                chain(&mut m.patch.video_fx, &mut m.patch.video_in, None, &audio);
+                chain(&mut m.patch.audio_fx, &mut m.patch.audio_in, None, &audio);
+            }
         }
     }
 
@@ -2474,6 +2573,7 @@ fn read_foreign_nest(
     let make = |id: ClipId, kind: ClipKind, lane: u32| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -2830,6 +2930,7 @@ fn read_nest(
         // stage 3). A foreign file does not carry them and cannot.
         overrides: meta.as_ref().map(|m| m.overrides.clone()).unwrap_or_default(),
         gen_auto: Vec::new(),
+        gen_source: None,
         id,
         link_group: meta.as_ref().and_then(|m| m.link_group).map(GroupId),
         kind,
@@ -3064,6 +3165,10 @@ fn clip_from_otio(
             .filter(|_| is_ours && kt_model::parse_gen_path(&url).is_some())
             .map(|m| m.gen_auto.clone())
             .unwrap_or_default(),
+        gen_source: meta
+            .as_ref()
+            .filter(|_| is_ours && kt_model::parse_gen_path(&url).is_some())
+            .and_then(|m| m.gen_source),
         id,
         link_group: meta.as_ref().and_then(|m| m.link_group).map(GroupId),
         kind,

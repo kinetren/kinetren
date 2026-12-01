@@ -33,6 +33,7 @@ fn project(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>, reversed: bool) -> P
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -197,6 +198,7 @@ fn t247_layer_never_slices_a_stretched_clip() {
             name: "Insert".into(),
             color: None,
             note: String::new(),
+            kind: Default::default(),
         });
         p.ensure_tracks(kt_model::LaneKind::Morph, 1);
         p.morphers.push(MorpherEvent {

@@ -33,6 +33,7 @@ fn event(id: u64, start: i64, len: i64, source_in: i64, fx: Vec<FxInstance>) -> 
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

@@ -17,6 +17,7 @@ members = [
     "libs/kt-engine",
     "libs/kt-gpu",
     "libs/kt-crash",
+    "libs/kt-prio",
     "libs/kt-plugins-builtin",
     # the built-in plugin families (plugin-api-stage1, D6): leaves of the crate graph (t975)
     "plugins/fx-video-blur",
@@ -59,6 +60,7 @@ kt-fx = { path = "libs/kt-fx" }
 kt-engine = { path = "libs/kt-engine" }
 kt-gpu = { path = "libs/kt-gpu" }
 kt-crash = { path = "libs/kt-crash" }
+kt-prio = { path = "libs/kt-prio" }
 kt-plugins-builtin = { path = "libs/kt-plugins-builtin" }
 fx-video-blur = { path = "plugins/fx-video-blur" }
 fx-video-codec = { path = "plugins/fx-video-codec" }
@@ -92,8 +94,8 @@ pollster = "0.4"
 glam = "0.30"
 cpal = "0.16"
 rubato = "0.16"
-# the one math of the frozen paths (kt_plugin_api::math, ci-green-again): pure Rust, the same
-# bytes on every platform and CPU — the platform libm differs between glibc and mingw
+# the former frozen math (ci-green-again), kept as t4181's yardstick: the std forwards stay within two
+# ulps of it (determinism-relaxed D3); no product code calls it
 libm = "0.2.16"
 rusqlite = { version = "0.37", features = ["bundled"] }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }

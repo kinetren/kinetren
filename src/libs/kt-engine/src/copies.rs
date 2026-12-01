@@ -195,7 +195,7 @@ fn export_runs() -> bool {
     kt_time::sched::paused() & kt_time::sched::why::EXPORT != 0
 }
 
-pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, stop: Arc<AtomicBool>) {
+pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, stop: Arc<AtomicBool>, me: kt_time::rest::Actor) {
     // as the prerender's: an export's end wakes it (found-defects 915)
     let heard = c.clone();
     let _end = kt_time::sched::when_down(kt_time::sched::why::EXPORT, move || heard.wake.notify());
@@ -207,16 +207,25 @@ pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, s
         let cfg = c.cfg.lock().unwrap().clone();
         let built = parts.builds.latest();
         let Some(cfg) = cfg else {
-            c.wake.wait_since(seen);
+            {
+            c.wake.park_since(&me, seen);
+            me.working("a notify");
+        }
             continue;
         };
         if built.seq < parts.builds.want_seq() {
             // the build that lands notifies
-            c.wake.wait_since(seen);
+            {
+            c.wake.park_since(&me, seen);
+            me.working("a notify");
+        }
             continue;
         }
         let Ok(folder) = Folder::open(&cfg.root) else {
-            c.wake.wait_since(seen);
+            {
+            c.wake.park_since(&me, seen);
+            me.working("a notify");
+        }
             continue;
         };
         let (mode, q) = (c.mode(), parts.quality());
@@ -279,16 +288,26 @@ pub(crate) fn run(c: Arc<Copies>, parts: PreviewParts, media: Arc<MediaParts>, s
         let unavailable = c.unavailable.lock().unwrap().is_some();
         let Some((id, path, f, size)) = job.filter(|_| !unavailable) else {
             c.settled.store(true, Ordering::Release);
-            c.wake.wait_since(seen);
+            {
+            c.wake.park_since(&me, seen);
+            me.working("a notify");
+        }
             continue;
         };
         c.settled.store(false, Ordering::Release);
         if parts.transport.is_playing() || export_runs() {
-            c.wake.wait_since(seen);
+            {
+            c.wake.park_since(&me, seen);
+            me.working("a notify");
+        }
             continue;
         }
         if let Some(left) = parts.rc.quiet_left() {
-            c.wake.wait_timeout(left);
+            {
+            let d = left;
+            c.wake.due_for(&me, d);
+            me.working("its time");
+        }
             continue;
         }
         make(&c, &cfg, &parts, &media, &folder, id, &path, &f, size, &stop);

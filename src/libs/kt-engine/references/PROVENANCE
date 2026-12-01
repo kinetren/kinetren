@@ -1,0 +1,139 @@
+t1019_barn	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_blinds	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_blocks	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_blur_dissolve	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_checker	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_clock	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_crossfade	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_cube	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_dip	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_door	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_film_burn	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_flash	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_flip	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_glitch	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_iris	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_light_leaks	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_luma	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_page_peel	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_page_roll	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_pixelate	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_push	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_shake	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_slide	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_spin	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_spiral	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_split	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_squeeze	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_stretch	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_swap	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_whip	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_wipe	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_zoom	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1019_zoom_blur	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t11_audio	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t11_video	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_auto_pan	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_bitcrusher	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_camera_isp_sound	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_chorus	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_compressor	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t1981_datamosh_sound	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_delay	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_distortion	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_eq	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_filter	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_flanger	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_gain	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_gate	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_limiter	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_phaser	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t1981_pitch_shift	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t1981_slowed_reverb	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_stereo_width	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_tremolo	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_vhs_switches	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t1981_vhs_tape_sound	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t1981_vibrato	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_auto_pan	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_bitcrusher	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_camera_isp_sound	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_chorus	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_compressor	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2171_datamosh_sound	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2171_delay	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_distortion	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_eq	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_filter	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_flanger	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_gain	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_gate	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_limiter	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_phaser	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2171_pitch_shift	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2171_slowed_reverb	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_stereo_width	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_tremolo	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_vhs_tape_sound	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2171_vibrato	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2173_plain	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2173_with_effects	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2315_datamosh_plain	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2315_datamosh_predicting	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2315_limiter_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2315_limiter_still	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2315_mic_aac	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2315_mic_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2315_mic_linear_16k	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2315_mic_mulaw	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2315_mic_mulaw_stereo	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2315_pitch_wsola	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2315_pitch_wsola_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2315_vhs_dropouts_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2315_vhs_ep_stereo	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2315_vhs_head_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2315_vhs_linear	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2315_vhs_tracking_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2317_predict_false	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2317_predict_true	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2680_chorus_rate_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2680_compressor_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2680_delay_time_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2680_eq_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2680_filter_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2680_flanger_rate_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2680_freeverb_moving	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2680_nested_reel	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2680_phaser_depth_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2680_phaser_rate_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2680_strength	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2680_track_key	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2680_tremolo_rate_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2680_twin_and_laps_vocoder	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2680_twin_and_laps_wsola	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2680_vocoder_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2680_warp_curved	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t2680_warp_extended	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t485_title_video	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t946_range	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_auto_pan	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_bitcrusher	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_camera_isp_sound	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_chorus	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_compressor	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_datamosh_sound	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_delay	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_distortion	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_eq	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_filter	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_flanger	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_gain	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_gate	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_limiter	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_phaser	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t973c_pitch_shift	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t973c_slowed_reverb	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
+t973c_stereo_width	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_tremolo	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_vhs_tape_sound	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_vibrato	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30

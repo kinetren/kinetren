@@ -71,6 +71,7 @@ fn t212_keys_stick_to_material_through_edits() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -251,6 +252,7 @@ fn clip_with_fx() -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -583,6 +585,7 @@ fn t248_warp_rate_is_shared_by_the_link_group() {
     let mk = |id: u64, kind: ClipKind| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -1075,6 +1078,7 @@ fn t747b_rate_curve_from_old_file_sounds_piecewise_linear() {
     let mut clip = ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -1187,6 +1191,7 @@ fn t787c_layer_formula_over_keys_and_removal() {
     let clip = |curve: ParamCurve| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

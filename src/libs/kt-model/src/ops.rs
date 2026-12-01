@@ -517,6 +517,11 @@ pub fn paste_block(
         if !m.note.is_empty() {
             cmds.push(Command::SetMarkerNote { at: t, note: m.note.clone() });
         }
+        // a person's kind travels too (chapters-from-markers): a pasted Chapter is a chapter; a program's kind is not
+        // a person's to make, so a Check or Speech marker comes in as Mine
+        if matches!(m.kind, MarkerKind::Chapter | MarkerKind::Section { .. }) {
+            cmds.push(Command::SetMarkerKind { at: t, kind: m.kind.clone() });
+        }
     }
     for m in &block.morphers {
         let mut copy = m.clone();
@@ -1468,6 +1473,7 @@ pub fn collapse_into_sequence(
         cmds.push(Command::AddClip(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -1929,6 +1935,7 @@ pub fn import_as_sequences(
         cmds.push(Command::AddClip(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,

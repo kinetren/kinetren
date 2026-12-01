@@ -12,7 +12,7 @@
 ## 1. The system (kt-sim, kt-plugin-api)
 
 - [ ] 1.1 `ElementSet`, `Element`, `Pose`, operators; the `sim` family (`SimKernel`, registry, versions); t3984
-- [ ] 1.2 the integrator: the outer clock per instance path, fixed step, frozen math, interpolation, memory checkpoints; t3968, t3970
+- [ ] 1.2 the integrator: the outer clock per instance path, fixed step, the math door (`kt_plugin_api::math`), interpolation, memory checkpoints; t3968, t3970
 - [ ] 1.3 drivers (outer channels, home acceleration, links, sound analysis, tracker, other sets) and the dependency order; t3985
 
 - [ ] 1.4 the reference frame and exact homes (D15); t3991

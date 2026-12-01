@@ -121,6 +121,44 @@ impl Vertex {
     }
 }
 
+/// A seed of a magic wand (magic-wand-mask D1): a point of the owner's frame whose colour, read every frame, the
+/// region grows from (`sub` — a region taken away). Its id is stable as a vertex's: rows `s<id>.x`, `s<id>.y`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Seed {
+    pub id: u32,
+    pub x: f64,
+    pub y: f64,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub sub: bool,
+}
+
+/// What a wand compares (D2): every channel, the brightness, or the colour without its brightness.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WandSpace {
+    #[default]
+    Rgb,
+    Luma,
+    Chroma,
+}
+
+impl WandSpace {
+    pub const ALL: [WandSpace; 3] = [WandSpace::Rgb, WandSpace::Luma, WandSpace::Chroma];
+    pub fn tag(self) -> &'static str {
+        match self {
+            WandSpace::Rgb => "rgb",
+            WandSpace::Luma => "luma",
+            WandSpace::Chroma => "chroma",
+        }
+    }
+    fn is_rgb(&self) -> bool {
+        *self == WandSpace::Rgb
+    }
+}
+
+/// The tolerance a new wand starts from (hundredths of the full range).
+pub const WAND_TOL: f64 = 12.0;
+
 /// The shape of a mask. Primitives keep their few numbers (they animate and track as a
 /// centre and a size); a path is a list of vertices.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -148,6 +186,19 @@ pub enum MaskShape {
     },
     /// A CLOSED path of cubic segments; at least three vertices.
     Path { verts: Vec<Vertex> },
+    /// A magic wand (magic-wand-mask): the region of the picture whose colour is within `tol` of the seeds' colour,
+    /// grown from the seeds (or, `range`, every such pixel), its outline found every frame from the picture under the
+    /// mask. `tol` in hundredths of the full range; `fill` closes its holes.
+    Wand {
+        seeds: Vec<Seed>,
+        tol: f64,
+        #[serde(default, skip_serializing_if = "is_false")]
+        range: bool,
+        #[serde(default, skip_serializing_if = "WandSpace::is_rgb")]
+        space: WandSpace,
+        #[serde(default, skip_serializing_if = "is_false")]
+        fill: bool,
+    },
 }
 
 impl MaskShape {
@@ -156,7 +207,12 @@ impl MaskShape {
             MaskShape::Rect { .. } => "rect",
             MaskShape::Ellipse { .. } => "ellipse",
             MaskShape::Path { .. } => "path",
+            MaskShape::Wand { .. } => "wand",
         }
+    }
+    /// A wand: its outline comes from the picture, not from its numbers.
+    pub fn is_wand(&self) -> bool {
+        matches!(self, MaskShape::Wand { .. })
     }
 }
 
@@ -310,6 +366,14 @@ impl Mask {
                     }
                 }
             }
+            MaskShape::Wand { seeds, .. } => {
+                v.push(row("tol".into(), 0.0, 100.0, WAND_TOL, 0.5, ParamUnit::None));
+                for s in seeds {
+                    for r in SEED_ROWS {
+                        v.push(row(format!("s{}.{r}", s.id), -COORD_LIM, COORD_LIM, 0.0, 0.001, ParamUnit::Percent));
+                    }
+                }
+            }
         }
         v
     }
@@ -352,6 +416,18 @@ impl Mask {
                     "oy" => p.oy,
                     _ => return None,
                 })
+            }
+            MaskShape::Wand { seeds, tol, .. } => {
+                if name == "tol" {
+                    return Some(*tol);
+                }
+                let (id, r) = parse_seed_row(name)?;
+                let s = seeds.iter().find(|s| s.id == id)?;
+                match r {
+                    "x" => Some(s.x),
+                    "y" => Some(s.y),
+                    _ => None,
+                }
             }
         }
     }
@@ -401,6 +477,19 @@ impl Mask {
                         "iy" => p.iy = v,
                         "ox" => p.ox = v,
                         "oy" => p.oy = v,
+                        _ => return false,
+                    }
+                }
+                MaskShape::Wand { seeds, tol, .. } => {
+                    if name == "tol" {
+                        *tol = v;
+                        return true;
+                    }
+                    let Some((id, r)) = parse_seed_row(name) else { return false };
+                    let Some(s) = seeds.iter_mut().find(|s| s.id == id) else { return false };
+                    match r {
+                        "x" => s.x = v,
+                        "y" => s.y = v,
                         _ => return false,
                     }
                 }
@@ -564,6 +653,16 @@ fn vertex_row(p: &Vertex, r: &str) -> f64 {
     }
 }
 
+/// The two rows of a wand's seed.
+pub const SEED_ROWS: [&str; 2] = ["x", "y"];
+
+/// `s3.x` → (3, "x").
+pub fn parse_seed_row(name: &str) -> Option<(u32, &str)> {
+    let rest = name.strip_prefix('s')?;
+    let (id, r) = rest.split_once('.')?;
+    Some((id.parse().ok()?, r))
+}
+
 /// `v12.ox` → (12, "ox").
 pub fn parse_vertex_row(name: &str) -> Option<(u32, &str)> {
     let rest = name.strip_prefix('v')?;
@@ -660,6 +759,8 @@ pub fn shape_cubics(shape: &MaskShape, rw: f64, rh: f64) -> Vec<[(f64, f64); 4]>
                 })
                 .collect()
         }
+        // a wand's outline is the picture's (kt_fx::wand), not its numbers'
+        MaskShape::Wand { .. } => Vec::new(),
     }
 }
 
@@ -707,6 +808,10 @@ pub enum MaskError {
     NotFinite(MaskId),
     #[error("mask {0}: a curve names a missing row {1:?}")]
     OrphanCurve(MaskId, String),
+    #[error("mask {0}: a magic wand needs at least one seed that adds")]
+    NoSeed(MaskId),
+    #[error("mask {0}: two seeds share the id {1}")]
+    DuplicateSeed(MaskId, u32),
 }
 
 /// Check one list (ids, names, vertices, numbers, curves).
@@ -725,6 +830,16 @@ pub fn check_masks(list: &[Mask]) -> Result<(), MaskError> {
             for (j, v) in verts.iter().enumerate() {
                 if verts[..j].iter().any(|o| o.id == v.id) {
                     return Err(MaskError::DuplicateVertex(m.id, v.id));
+                }
+            }
+        }
+        if let MaskShape::Wand { seeds, .. } = &m.shape {
+            if !seeds.iter().any(|s| !s.sub) {
+                return Err(MaskError::NoSeed(m.id));
+            }
+            for (j, s) in seeds.iter().enumerate() {
+                if seeds[..j].iter().any(|o| o.id == s.id) {
+                    return Err(MaskError::DuplicateSeed(m.id, s.id));
                 }
             }
         }

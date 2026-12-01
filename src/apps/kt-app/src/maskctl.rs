@@ -54,6 +54,8 @@ pub enum MaskTool {
     Rect,
     Ellipse,
     Pen,
+    /// The magic wand (magic-wand-mask D5): a click makes a wand or adds a seed, Ctrl+click a subtract seed.
+    Wand,
 }
 
 /// What a drag holds.
@@ -71,6 +73,10 @@ pub enum Grab {
     Draw,
     /// A pen vertex being pulled smooth.
     PenSmooth,
+    /// A wand's seed.
+    Seed(u32),
+    /// The tolerance ring around the selected seed.
+    Tol,
 }
 
 #[derive(Debug, Clone)]
@@ -155,6 +161,27 @@ fn invert(m: [f64; 6]) -> [f64; 6] {
     [ia, ib, -(ia * c + ib * f), id, ie, -(id * c + ie * f)]
 }
 
+/// The ring of a wand's tolerance around its selected seed, screen px (a fixed map of `tol`, D5).
+fn tol_radius(tol: f64) -> f32 {
+    8.0 + 0.9 * tol as f32
+}
+
+/// The tolerance a ring of `r` screen px stands for.
+fn tol_of_radius(r: f32) -> f64 {
+    (((r - 8.0) / 0.9) as f64).clamp(0.0, 100.0)
+}
+
+/// The outlines of a mask on the screen: a shape's one outline; a wand's contours as the last composite drew them (none
+/// yet while it is being composed: its seeds are drawn alone).
+fn outlines(m: &Mask, v: &View) -> Vec<Vec<egui::Pos2>> {
+    if !m.shape.is_wand() {
+        return vec![outline(m, v)];
+    }
+    kt_fx::wand::contours_shown(&m.shape)
+        .map(|cs| cs.iter().map(|c| c.iter().map(|&(x, y)| v.to_screen((x * v.sp.ref_w, y * v.sp.ref_h))).collect()).collect())
+        .unwrap_or_default()
+}
+
 /// The outline of a mask on the screen: its cubics flattened (display only).
 fn outline(m: &Mask, v: &View) -> Vec<egui::Pos2> {
     let mut pts = Vec::new();
@@ -212,7 +239,7 @@ fn prim_box(m: &Mask, rw: f64, rh: f64) -> Option<PrimBox> {
         MaskShape::Rect { cx, cy, w, h, rot, .. } | MaskShape::Ellipse { cx, cy, w, h, rot } => {
             Some(((cx * rw, cy * rh), ((w * rw / 2.0).abs(), (h * rh / 2.0).abs()), rot))
         }
-        MaskShape::Path { .. } => None,
+        MaskShape::Path { .. } | MaskShape::Wand { .. } => None,
     }
 }
 
@@ -226,6 +253,15 @@ fn handles(m: &Mask, v: &View, sel: Option<u32>) -> Vec<(Grab, egui::Pos2)> {
     let mut out = Vec::new();
     let (rw, rh) = (v.sp.ref_w, v.sp.ref_h);
     match &m.shape {
+        MaskShape::Wand { seeds, tol, .. } => {
+            for s in seeds {
+                out.push((Grab::Seed(s.id), v.to_screen((s.x * rw, s.y * rh))));
+            }
+            // the ring's handle: to the right of the selected seed (or the first)
+            if let Some(s) = sel.and_then(|id| seeds.iter().find(|s| s.id == id)).or(seeds.first()) {
+                out.push((Grab::Tol, v.to_screen((s.x * rw, s.y * rh)) + egui::vec2(tol_radius(*tol), 0.0)));
+            }
+        }
         MaskShape::Path { verts } => {
             for p in verts {
                 out.push((Grab::Vertex(p.id), v.to_screen((p.x * rw, p.y * rh))));
@@ -263,6 +299,8 @@ fn handle_tag(g: Grab) -> Option<String> {
         Grab::HandleOut(id) => format!("mask.out.{id}"),
         Grab::Rot => "mask.rot".into(),
         Grab::Feather => "mask.feather".into(),
+        Grab::Seed(id) => format!("mask.seed.{id}"),
+        Grab::Tol => "mask.tol".into(),
         _ => return None,
     })
 }
@@ -270,6 +308,9 @@ fn handle_tag(g: Grab) -> Option<String> {
 fn hint_for(g: Option<Grab>, tool: MaskTool) -> &'static str {
     match (tool, g) {
         (MaskTool::Pen, _) => tr(k::masks::HINT_PEN),
+        (_, Some(Grab::Seed(_))) => tr(k::masks::HINT_SEED),
+        (_, Some(Grab::Tol)) => tr(k::masks::HINT_TOL),
+        (MaskTool::Wand, _) => tr(k::masks::HINT_WAND),
         (MaskTool::Rect | MaskTool::Ellipse, _) => tr(k::masks::HINT_DRAW),
         (_, Some(Grab::Vertex(_))) => tr(k::masks::HINT_VERTEX),
         (_, Some(Grab::HandleIn(_) | Grab::HandleOut(_))) => tr(k::masks::HINT_TANGENT),
@@ -386,6 +427,13 @@ impl KtApp {
                 i.num_presses(egui::Key::Delete),
             )
         });
+        if e.tool == MaskTool::Wand {
+            if back + del > 0 {
+                self.drop_seeds(e.owner, e.mask, back + del);
+                return (true, false);
+            }
+            return (false, false);
+        }
         if e.tool == MaskTool::Pen {
             if enter && e.pen.len() >= 3 {
                 self.finish_pen();
@@ -418,6 +466,71 @@ impl KtApp {
             return (true, false);
         }
         (false, false)
+    }
+
+    /// Backspace with the wand: its last `n` seeds go (one history step); its last seed that adds is kept, said.
+    fn drop_seeds(&mut self, owner: MaskOwner, mask: Option<MaskId>, n: usize) {
+        let Some(id) = mask else { return };
+        let Some(mut list) = self.mask_list_of(owner) else { return };
+        let Some(m) = list.iter_mut().find(|m| m.id == id) else { return };
+        let MaskShape::Wand { seeds, .. } = &mut m.shape else { return };
+        let mut dropped = Vec::new();
+        for _ in 0..n {
+            let keeps_one = seeds.iter().filter(|s| !s.sub).count() > 1 || seeds.last().is_some_and(|s| s.sub);
+            if seeds.len() <= 1 || !keeps_one {
+                self.refuse(tr(k::masks::ONE_SEED));
+                break;
+            }
+            if let Some(s) = seeds.pop() {
+                dropped.push(s.id);
+            }
+        }
+        if dropped.is_empty() {
+            return;
+        }
+        m.auto.retain(|c| !kt_model::parse_seed_row(&c.param).is_some_and(|(id, _)| dropped.contains(&id)));
+        self.gesture_counter += 1;
+        let g = self.gesture_counter;
+        self.commit_masks(owner, list, g);
+        if let Some(e) = self.mask_ctl.as_mut() {
+            e.sel = None;
+        }
+    }
+
+    /// A click of the wand at the normalized point `q`: the first click makes a wand with that seed, the next ones add
+    /// seeds to it (`sub` — a region taken away). One history step each.
+    fn wand_click(&mut self, owner: MaskOwner, q: (f64, f64), sub: bool) {
+        let Some(mut list) = self.mask_list_of(owner) else { return };
+        let cur = self.mask_ctl.as_ref().and_then(|e| e.mask).filter(|id| list.iter().any(|m| m.id == *id && m.shape.is_wand()));
+        let (id, seed) = match cur.and_then(|id| list.iter_mut().find(|m| m.id == id)) {
+            Some(m) => {
+                let MaskShape::Wand { seeds, .. } = &mut m.shape else { return };
+                let sid = seeds.iter().map(|s| s.id).max().map_or(0, |x| x + 1);
+                seeds.push(kt_model::Seed { id: sid, x: q.0, y: q.1, sub });
+                (m.id, sid)
+            }
+            None => {
+                let id = kt_model::next_mask_id(&list);
+                let name = kt_model::next_mask_name(&list, tr(k::masks::WAND_STEM));
+                let shape = MaskShape::Wand {
+                    seeds: vec![kt_model::Seed { id: 0, x: q.0, y: q.1, sub: false }],
+                    tol: kt_model::WAND_TOL,
+                    range: false,
+                    space: kt_model::WandSpace::Rgb,
+                    fill: false,
+                };
+                list.push(Mask::new(id, name.clone(), shape));
+                self.note(crate::tf!(k::masks::ADDED, name));
+                (id, 0)
+            }
+        };
+        self.gesture_counter += 1;
+        let g = self.gesture_counter;
+        self.commit_masks(owner, list, g);
+        if let Some(e) = self.mask_ctl.as_mut() {
+            e.mask = Some(id);
+            e.sel = Some(seed);
+        }
     }
 
     /// Close the pen path into a new mask (one history step).
@@ -479,6 +592,15 @@ impl KtApp {
         Some(View { inv: invert(sp.xf), sp, img, canvas: canvas_f })
     }
 
+    /// The canvas as a slot's frame: a morpher's patch and a track's chain see the canvas
+    /// (preview-canvas-and-gizmos D4).
+    pub(crate) fn canvas_view(&self, img: egui::Rect, canvas: (u32, u32)) -> View {
+        let canvas_f = (canvas.0.max(2) as f64, canvas.1.max(2) as f64);
+        let project_h = self.model.project().settings.height.max(1) as f64;
+        let sp = MaskSpace::plain(canvas_f.0, canvas_f.1, canvas.0, canvas.1, project_h);
+        View { inv: invert(sp.xf), sp, img, canvas: canvas_f }
+    }
+
     /// A point of the owner's reference frame (normalized) on the screen — the same map the overlay
     /// draws with (for the tests that act where a person acts).
     #[cfg(test)]
@@ -532,11 +654,20 @@ impl KtApp {
         let accent = crate::theme::ACCENT;
         let dim = egui::Color32::from_rgba_unmultiplied(255, 210, 120, 170);
         for (i, m) in shown.iter().enumerate() {
-            let pts = outline(m, &v);
             let on = edit.mask == Some(m.id);
             let col = if on { accent } else { dim };
-            painter.add(egui::Shape::closed_line(pts.clone(), egui::Stroke::new(if on { 1.6 } else { 1.0 }, col)));
-            if m.feather > 0.0 {
+            let all = outlines(m, &v);
+            for c in all.iter().skip(1) {
+                painter.add(egui::Shape::closed_line(c.clone(), egui::Stroke::new(if on { 1.6 } else { 1.0 }, col)));
+            }
+            let pts = all.into_iter().flatten().collect::<Vec<_>>();
+            let pts = if m.shape.is_wand() { pts } else { outline(m, &v) };
+            if !m.shape.is_wand() {
+                painter.add(egui::Shape::closed_line(pts.clone(), egui::Stroke::new(if on { 1.6 } else { 1.0 }, col)));
+            } else if let Some(first) = outlines(m, &v).into_iter().next() {
+                painter.add(egui::Shape::closed_line(first, egui::Stroke::new(if on { 1.6 } else { 1.0 }, col)));
+            }
+            if m.feather > 0.0 && !m.shape.is_wand() {
                 let d = (m.feather / 2.0 * v.sp.px * v.zoom()) as f32;
                 let mut o = offset(&pts, d);
                 if let Some(f) = o.first().copied() {
@@ -561,7 +692,7 @@ impl KtApp {
                 crate::widgets::field_probe::note(&format!("mask.pen.{i}"), egui::Rect::from_center_size(*p, egui::vec2(GRAB, GRAB)));
             }
             if let (Some(last), Some(ptr)) = (pts.last(), ui.ctx().pointer_latest_pos())
-                && img.contains(ptr)
+                && self.preview_rect.contains(ptr)
             {
                 painter.line_segment([*last, ptr], egui::Stroke::new(1.0, accent.gamma_multiply(0.6)));
             }
@@ -573,15 +704,25 @@ impl KtApp {
         }
         let cur = edit.mask.and_then(|id| shown.iter().find(|m| m.id == id)).cloned();
         let mut hs: Vec<(Grab, egui::Pos2)> = Vec::new();
-        if edit.tool == MaskTool::Edit
+        if (edit.tool == MaskTool::Edit || edit.tool == MaskTool::Wand)
             && let Some(m) = &cur
+            && (edit.tool == MaskTool::Edit || m.shape.is_wand())
         {
             hs = handles(m, &v, edit.sel);
-            // the feather handle: on the outer edge above the topmost point
+            // the feather handle: on the outer edge above the topmost point (a wand's edge is the picture's)
             let pts = outline(m, &v);
-            if let Some(top) = pts.iter().copied().min_by(|a, b| a.y.total_cmp(&b.y)) {
+            if !m.shape.is_wand()
+                && let Some(top) = pts.iter().copied().min_by(|a, b| a.y.total_cmp(&b.y))
+            {
                 let d = (m.feather / 2.0 * v.sp.px * v.zoom()) as f32;
                 hs.push((Grab::Feather, top - egui::vec2(0.0, d + 10.0)));
+            }
+            // a wand's ring of tolerance around the selected seed
+            if let MaskShape::Wand { seeds, tol, .. } = &m.shape
+                && let Some(s) = edit.sel.and_then(|id| seeds.iter().find(|s| s.id == id)).or(seeds.first())
+            {
+                let c = v.to_screen((s.x * v.sp.ref_w, s.y * v.sp.ref_h));
+                painter.circle_stroke(c, tol_radius(*tol), egui::Stroke::new(1.0, accent.gamma_multiply(0.8)));
             }
             for (g, p) in &hs {
                 match g {
@@ -602,6 +743,18 @@ impl KtApp {
                     }
                     Grab::Rot => {
                         painter.circle_stroke(*p, DOT, egui::Stroke::new(1.5, accent));
+                    }
+                    Grab::Seed(id) => {
+                        let sub = matches!(&cur, Some(Mask { shape: MaskShape::Wand { seeds, .. }, .. }) if seeds.iter().any(|s| s.id == *id && s.sub));
+                        if sub {
+                            painter.circle_stroke(*p, DOT + 0.5, egui::Stroke::new(1.5, accent));
+                            painter.line_segment([*p - egui::vec2(DOT, 0.0), *p + egui::vec2(DOT, 0.0)], egui::Stroke::new(1.5, accent));
+                        } else {
+                            painter.circle_filled(*p, DOT + 0.5, accent);
+                        }
+                    }
+                    Grab::Tol => {
+                        painter.circle_filled(*p, DOT - 0.5, accent);
                     }
                     Grab::Feather => {
                         let r = DOT + 1.0;
@@ -626,7 +779,8 @@ impl KtApp {
         // ---- GESTURE -----------------------------------------------------
         // a drawing tool takes the whole picture (an explicit state: the click is the tool's);
         // editing takes the handles and the contours only, so a click elsewhere still plays
-        let contours: Vec<Vec<egui::Pos2>> = shown.iter().map(|m| outline(m, &v)).collect();
+        let contours: Vec<Vec<egui::Pos2>> =
+            shown.iter().map(|m| if m.shape.is_wand() { outlines(m, &v).into_iter().flatten().collect() } else { outline(m, &v) }).collect();
         let zone = if edit.tool == MaskTool::Edit {
             let mut pts: Vec<egui::Pos2> = hs.iter().map(|(_, p)| *p).collect();
             for c in &contours {
@@ -635,9 +789,11 @@ impl KtApp {
             if pts.is_empty() {
                 return true;
             }
-            egui::Rect::from_points(&pts).expand(GRAB).intersect(img.expand(GRAB))
+            egui::Rect::from_points(&pts).expand(GRAB).intersect(self.preview_rect)
         } else {
-            img
+            // a shape may start on the pasteboard: its coordinates are not clamped to the picture
+            // (preview-canvas-and-gizmos D2)
+            self.preview_rect
         };
         let id = ui.id().with("maskctl");
         let resp = ui.interact(zone, id, egui::Sense::click_and_drag());
@@ -666,6 +822,7 @@ impl KtApp {
             && let Some(p) = pointer
         {
             let over = if edit.tool == MaskTool::Edit { near_handle(p) } else { None };
+            let over = if edit.tool == MaskTool::Wand { near_handle(p) } else { over };
             ui.ctx().set_cursor_icon(match (edit.tool, over) {
                 (MaskTool::Edit, Some(Grab::Rot)) => egui::CursorIcon::Alias,
                 (MaskTool::Edit, Some(_)) => egui::CursorIcon::Crosshair,
@@ -698,6 +855,19 @@ impl KtApp {
                         }
                     }
                 }
+                MaskTool::Wand => match near_handle(p) {
+                    Some(Grab::Seed(id)) => {
+                        if let Some(e) = self.mask_ctl.as_mut() {
+                            e.sel = Some(id);
+                        }
+                    }
+                    Some(_) => {}
+                    None => {
+                        let ctrl = ui.input(|i| i.modifiers.command || i.modifiers.ctrl);
+                        let q = v.norm(v.screen_to_ref(p));
+                        self.wand_click(edit.owner, q, ctrl);
+                    }
+                },
                 MaskTool::Edit => {
                     let g = near_handle(p);
                     match (g, &cur) {
@@ -737,7 +907,7 @@ impl KtApp {
 
         // DRAGS: the press decides what is held; the whole gesture computes from the press
         let origin = ui.ctx().input(|i| i.pointer.press_origin()).or(pointer);
-        if resp.dragged()
+        if resp.dragged_by(egui::PointerButton::Primary)
             && let Some(o) = origin
         {
             let oc = v.canvas_of_screen(o);
@@ -747,6 +917,7 @@ impl KtApp {
                 let grab = match edit.tool {
                     MaskTool::Rect | MaskTool::Ellipse => Some(Grab::Draw),
                     MaskTool::Pen => Some(Grab::PenSmooth),
+                    MaskTool::Wand => near_handle(o),
                     MaskTool::Edit => near_handle(o).or_else(|| {
                         let hit = mask_under(o);
                         if hit.is_some() && hit != edit.mask
@@ -760,7 +931,7 @@ impl KtApp {
                 };
                 let mask_now = self.mask_ctl.as_ref().and_then(|e| e.mask);
                 let start = mask_now.and_then(|id| shown.iter().find(|m| m.id == id)).cloned();
-                if let Grab::Vertex(vid) = grab.unwrap_or(Grab::Body)
+                if let Grab::Vertex(vid) | Grab::Seed(vid) = grab.unwrap_or(Grab::Body)
                     && let Some(e) = self.mask_ctl.as_mut()
                 {
                     e.sel = Some(vid);
@@ -784,7 +955,7 @@ impl KtApp {
                 }
             }
         }
-        if resp.drag_stopped() {
+        if resp.drag_stopped_by(egui::PointerButton::Primary) {
             if let Some(e) = self.mask_ctl.as_mut() {
                 if e.drag.as_ref().is_some_and(|d| d.grab == Grab::Draw) {
                     e.tool = MaskTool::Edit;
@@ -793,7 +964,7 @@ impl KtApp {
             }
             return true;
         }
-        if !resp.dragged() {
+        if !resp.dragged_by(egui::PointerButton::Primary) {
             return true;
         }
         let Some(drag) = self.mask_ctl.as_ref().and_then(|e| e.drag.clone()) else { return true };
@@ -878,6 +1049,19 @@ impl KtApp {
                             if let MaskShape::Rect { rot, .. } | MaskShape::Ellipse { rot, .. } = shape {
                                 *rot = r;
                             }
+                        }
+                    }
+                    (Grab::Seed(id), MaskShape::Wand { seeds, .. }) => {
+                        if let Some(s) = seeds.iter_mut().find(|s| s.id == id) {
+                            s.x += d.0 / rw;
+                            s.y += d.1 / rh;
+                        }
+                    }
+                    (Grab::Tol, MaskShape::Wand { seeds, tol, .. }) => {
+                        let sel = self.mask_ctl.as_ref().and_then(|e| e.sel);
+                        if let Some(s) = sel.and_then(|id| seeds.iter().find(|s| s.id == id)).or(seeds.first()) {
+                            let c = v.to_screen((s.x * rw, s.y * rh));
+                            *tol = tol_of_radius(ptr.distance(c));
                         }
                     }
                     (Grab::Feather, _) => {

@@ -10,6 +10,7 @@ fn clip(id: u64, kind: ClipKind, fx: Vec<FxInstance>) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -472,7 +473,7 @@ fn arm(main: fx_graph::FxIn) -> fx_graph::SlotInputs {
 }
 
 fn merge_of(main: fx_graph::FxIn, second: fx_graph::FxIn) -> fx_graph::SlotInputs {
-    fx_graph::SlotInputs { main, second: Some(second), matte: None }
+    fx_graph::SlotInputs { main, second: Some(second), matte: None, source: None }
 }
 
 fn merge_fx() -> FxInstance {
@@ -568,6 +569,7 @@ fn t3223_pairs_mirror_presence_not_wires() {
         main: FxIn::Slot(0),
         second: Some(FxIn::Slot(1)),
         matte: Some(fx_graph::Matte { from: FxIn::Source, by: fx_graph::MatteFrom::Luma }),
+        source: None,
     });
     assert!(m.apply(Command::SetMorpher(ev)).is_err(), "a Matte on the sound was accepted");
 }

@@ -1996,3 +1996,75 @@ executes them.
 - **WHEN** the FX window shows a branched graph on the heavy showcase, on a pause, with the mouse moving over it
 - **THEN** no frame is asked at rest; a hover lays nothing out (the layout is kept per wiring); the work counters of the idle check stay at their rest values
 - **TEST** t3221 (`src/apps/kt-app/src/idle_tests.rs`)
+
+### Requirement: Effect handles come from declared kinds of rows
+An effect MAY declare that rows of its passport are a centre, a radius, an angle or a quad on the frame; the preview SHALL
+draw and accept these handles for the selected slot of an event's, a morpher's and a track's open window, on a pause, each
+gesture one undo step editing the key at the cursor where the row has a curve, with the number the form shows. A
+declaration naming a row the passport lacks SHALL be refused at registration. Every built-in row that is a place on the
+frame SHALL be declared.
+Why: F-UI-011 trick 2 — handles from types, so every effect is controllable on screen; the owner's B9 — "нет нормальнго
+управления эффектом в превью".
+
+#### Scenario: Twirl and Corner Pin by their handles
+- **WHEN** a Twirl slot is selected and its circle and dial are dragged, the dial past a full turn; a Corner Pin slot's four corners are dragged onto a quad; a Vignette on a track is selected in the track's window and its two rings dragged
+- **THEN** the rows follow, the twirl's angle past 360°, the corners match the points; the track's chain takes the radius and the softness; each drag is one undo step; during playback nothing is drawn
+- **PATH** select the event → effects window → click the Twirl node → a circle and a dial stand on the preview → drag the circle outward → "Radius" follows and the picture twists wider → drag the dial round twice → "Angle" reads past 360 → click the Corner Pin node → four corners → drag each → the picture is pinned there
+- **TEST** t3598 (`src/apps/kt-app/src/reach_tests.rs`)
+
+#### Scenario: A declaration is checked
+- **WHEN** plugins declaring a radius over a missing row, a choice row and a centre that is not declared are registered, and the built-in set is read
+- **THEN** each is refused naming the row; the built-in declarations are those of the list in the design, and every smooth row named `center_*`, `radius` on a frame unit, or a corner pair is among them or on the list of exceptions with its reason
+- **TEST** t4231 (`src/libs/kt-plugins-builtin/tests/handles.rs`)
+
+### Requirement: Check the edit, with jumps to every finding
+Edit → "Check the edit" SHALL list, without decoding, flash frames shorter than the threshold, gaps where no
+picture event is active, events on missing media or with missing plugins, and events barred by the fit rule;
+the render window SHALL show the same list when it opens and the export's picture findings after it; a click
+on a finding SHALL move the playhead to it and select its event; "Mark all" SHALL put every finding on the ruler as a
+marker of kind Check of its check, replacing that check's former ones, in one undo step; nothing SHALL be changed by itself.
+Why: F-EXP-009 trick 1 — half of the mistakes are in the edit; rule 20.
+
+#### Scenario: A flash frame and a gap found and marked
+- **WHEN** an edit with a one-frame leftover after a cut and two gaps is checked from the Edit menu, the flash row clicked, then "Mark all", then Undo
+- **THEN** the list shows the flash and the gaps at their times; the click puts the playhead on the leftover and selects it; "Mark all" adds a Check marker per finding and leaves the person's marker; one Undo removes them all; a file that goes missing and comes back with no edit is listed and then not
+- **PATH** click "Edit" → "Check the edit" → the Diagnostics window's Edit check section lists the gaps and "Flash frame: 1 frames" at their times → click the flash row → the playhead jumps, the leftover is selected → click "Mark all" → red triangles over the findings on the ruler → Ctrl+Z → gone
+- **TEST** t3909 (`src/libs/kt-model/tests/lint.rs`), t3910 (`src/apps/kt-app/src/reach_tests.rs`), live scenario `compliance`
+
+### Requirement: Every check has its own switch in a Compliance section
+The render window SHALL list every check of the picture, the sound and the edit in a Compliance section, each with its own checkbox,
+its rule and its last result; an edit or picture check that is off SHALL be neither computed nor reported, a sound check that is
+off SHALL not be reported (the sound's findings ride the loudness meter's one pass); with a picture check on the card SHALL say BEFORE
+the render that the frames are read on the computer, and the export SHALL then pass every frame through it so the checks measure;
+"Mark" SHALL make markers of kind Check of that check only, replaced by its next run.
+Why: the owner, `kkt-26.11.30.txt` line 9: "нужно по всем проверкам делать галочку в рендере отдельную типо в раздел комплаенса";
+line 8: marker kinds.
+
+#### Scenario: Two checks off, one marked twice
+- **WHEN** the person turns off flashing and levels, renders, marks the black spans, edits one away and renders again
+- **THEN** neither flashing nor levels is computed or listed; with black and frozen still on the card says before the render that the frames are read on the computer; after the second render the black-span markers are the remaining ones and his own markers are untouched
+- **PATH** File › Render… → the Compliance card lists the checks with ticks under Edit, Picture and Sound → untick Flashing and Levels → Render → the result lists the findings of the other checks → "Mark" beside the Black row → triangles on the ruler → delete one black gap → render again → "Mark" → one triangle less, his flags stay
+- **TEST** t4405 (`src/apps/kt-app/src/reach_tests.rs`), t4406 (`src/libs/kt-engine/tests/picture_check.rs`)
+
+### Requirement: Chapters are made on the marker and copied where the render is set
+A marker's right-click menu SHALL carry "Chapter" (a check item) and "Copy chapter list" naming its range (the
+region or the whole project); a chapter marker SHALL be drawn with a chapter flag on the ruler, its name on the
+time caption row. The render settings' File group SHALL show one Chapters line — the count from markers, "in the
+file" (on by default), "Copy chapter list" — with the list's findings in the error style and, for a list with no
+chapter at its start, the action "Add a chapter marker at the start"; the finished render SHALL say how many
+chapters it wrote and offer the same Copy. Copy SHALL put the list on the clipboard and say so in the status hint.
+With the render window open on a project with chapter markers and nothing moving the program SHALL request no
+repaint.
+Why: rules 13, 16, 17, 18, 20; Q1 (a) — Premiere and Final Cut Pro make chapters a marker kind.
+
+#### Scenario: From markers to a copied list by mouse
+- **WHEN** the harness right-clicks three markers and picks Kind › Chapter on each, one of them 7 s from the next, opens Render settings, reads the Chapters line, presses "Copy chapter list", moves the short chapter's marker 5 s later, presses Copy again, and the render finishes
+- **THEN** the markers are chapters; the Chapters line reads 3 with a red finding naming the 7 s chapter at its time; the clipboard holds the list as it stands and the status line says it was copied; after the move the finding is gone and the clipboard holds the new list; the finished render says how many chapters it wrote beside the same Copy
+- **PATH** right-click the marker at 0:00 → Kind › Chapter → the marker shows the chapter pennant → the same on the markers at 0:40 and 0:47 → File → Render… → the File group reads "Chapters: 3 from markers · in the file ✓ · Copy chapter list" with a red line "00:40 Chapter 2 — 7 s, YouTube needs 10 s" → click "Copy chapter list" → the status line says "Chapter list copied — chapters: 3" → the marker at 0:47 moved to 0:52 → no red line → Copy → the finished render reads "Chapters written: 3" beside Copy chapter list
+- **TEST** t4367 (`src/apps/kt-app/src/layout_tests.rs`), live scenario `chapters` (t4369)
+
+#### Scenario: A list without a chapter at its start offers the fix as a gesture
+- **WHEN** the only chapter markers stand at 0:05, 0:30 and 1:00 and the render window is opened
+- **THEN** the Chapters line names "no chapter at 00:00" and offers "Add a chapter marker at the start"; pressing it adds a chapter marker "Intro" at the range's start in one undo step and the finding is gone; nothing changes until it is pressed
+- **PATH** File → Render… → the File group shows the red line "No chapter at 00:00 — YouTube will not show chapters" and the button "Add a chapter marker at the start" → click it → the ruler shows a chapter flag "Intro" at 0:00 → the red line is gone → Ctrl+Z → the flag and the line come back
+- **TEST** t4367 (`src/apps/kt-app/src/layout_tests.rs`)

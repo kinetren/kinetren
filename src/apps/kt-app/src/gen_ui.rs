@@ -608,6 +608,12 @@ pub struct GenEdit {
     /// Where to move the main cursor (a gesture on the graph’s mini-timeline).
     pub seek: Option<kt_time::Tick>,
     pub axis: crate::automation::AxisReq,
+    /// What a reactive kind now hears (second-source-input): `Some(None)` — nothing.
+    pub source: Option<Option<kt_model::sources::SourceRef>>,
+    /// Its "Hears" dot was dragged out: the window arms the pick on the timeline.
+    pub pick: bool,
+    /// Its box's name was double clicked: select what it hears.
+    pub show: bool,
 }
 
 /// What the form needs to know about the place where it is drawn.
@@ -631,6 +637,8 @@ pub struct GenCtx<'a> {
     pub default_shape: kt_model::SegShape,
     /// The link targets “Is driven…” (R.67) — from a window that has a document.
     pub links: Option<&'a dyn Fn() -> Vec<crate::automation::LinkEvent>>,
+    /// The reel a reactive kind's source is named in (second-source-input).
+    pub sources: &'a crate::source_ui::ReelSources<'a>,
 }
 
 /// The generator form: kind, values, curves — in ONE body for all entries.
@@ -702,6 +710,12 @@ pub fn draw_gen_section(
     if out.switch_kind.is_some() {
         // the kind goes away entirely — there is no point drawing the old form any further
         return out;
+    }
+
+    // ---- what a reactive kind HEARS: the event's sound source (second-source-input; the former `track`
+    // row stood first, and so does this) -------------------------
+    if kind.listens() {
+        draw_hears(ui, clip, ctx.sources, hover, &mut out);
     }
 
     // ---- title: row, warnings, presets -------------------------
@@ -930,6 +944,37 @@ fn choice_rows(ui: &mut egui::Ui, kind: &mut GeneratorKind) -> bool {
 /// a number (“the first legitimate exception” F-TXT-001):
 /// The title's source and, for a stopwatch or a countdown, its format (text-counter-source): two
 /// rows of buttons, the same look as the alignment. `true` — changed.
+/// The "Hears" row (second-source-input D4): the dot that arms the pick on the timeline and, when the event
+/// hears something, the source box — the same body as a node's in the graph.
+fn draw_hears(
+    ui: &mut egui::Ui,
+    clip: &kt_model::ClipEvent,
+    view: &crate::source_ui::ReelSources<'_>,
+    hover: &mut Option<String>,
+    out: &mut GenEdit,
+) {
+    let name = tr(k::fxsrc::HEARS);
+    ui.horizontal(|ui| {
+        ui.label(name);
+        let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+        if crate::source_ui::dot(ui, r.center(), egui::Id::new(("gen_hears_dot", clip.id.0)), name, clip.gen_source.is_some(), "genw.hears.dot", hover) {
+            out.pick = true;
+        }
+        match &clip.gen_source {
+            Some(s) => {
+                let b = crate::source_ui::source_box(ui, s, view, true, "genw.hears", hover);
+                if let Some(set) = b.set {
+                    out.source = Some(set);
+                }
+                out.show |= b.show;
+            }
+            None => {
+                ui.weak(tr(k::fxsrc::NONE));
+            }
+        }
+    });
+}
+
 fn draw_title_source(ui: &mut egui::Ui, g: &mut GeneratorKind) -> bool {
     use kt_model::{CountFormat, TextSource};
     let GeneratorKind::Text { source, count_format, .. } = g else { return false };

@@ -157,6 +157,14 @@ impl Kind {
         self
     }
 
+    /// The kind's source inputs (second-source-input: a reactive kind's "Hears") and the rows it no longer
+    /// has (`Decl.gone_rows`: a file holding one opens through the import door).
+    pub fn with_sources(mut self, sources: &'static [crate::SourceDecl], gone: &'static [&'static str]) -> Kind {
+        self.m.decl.sources = sources;
+        self.m.decl.gone_rows = gone;
+        self
+    }
+
     /// The kind synthesizes its sound (a sound kind; see `sound`).
     pub fn with_synth(mut self, synth: Synth) -> Kind {
         self.synth = Some(synth);

@@ -10,6 +10,8 @@ mod nodes;
 pub mod primitives;
 pub mod program;
 mod sinc;
+#[doc(hidden)]
+pub use sinc::products_for_tests as warp_sinc_products_for_tests;
 mod warp;
 
 pub use graph::{ChainGraph, Feed, SoundSplit, chain_fingerprint_in, chain_lookahead_in, sound_split};

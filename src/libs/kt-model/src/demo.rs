@@ -28,6 +28,7 @@ pub fn demo_project(sources: DemoSources) -> Project {
                 fx: Vec<FxInstance>| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

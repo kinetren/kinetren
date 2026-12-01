@@ -31,6 +31,7 @@ fn clip(id: u64, lane: u32, fx: Vec<FxInstance>, fx_in: Vec<SlotInputs>, blend: 
         ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -108,7 +109,7 @@ fn merge(mode: BlendMode, mix: f64) -> FxInstance {
 }
 
 fn merged(main: FxIn, second: FxIn) -> SlotInputs {
-    SlotInputs { main, second: Some(second), matte: None }
+    SlotInputs { main, second: Some(second), matte: None, source: None }
 }
 
 /// Test t3204 (fx-graph-dag D5; capability `video-plan`): for each of the nine modes, ONE event
@@ -153,7 +154,7 @@ fn t3201_highlights_blurred_and_laid_back() {
     let fx = vec![FxInstance::blur(8), merge(BlendMode::Screen, 1.0)];
     let fx_in = vec![
         SlotInputs::default(),
-        SlotInputs { main: FxIn::Source, second: Some(FxIn::Prev), matte: Some(Matte { from: FxIn::Source, by: MatteFrom::Luma }) },
+        SlotInputs { main: FxIn::Source, second: Some(FxIn::Prev), matte: Some(Matte { from: FxIn::Source, by: MatteFrom::Luma }), source: None },
     ];
     let p = project(vec![clip(1, 0, fx.clone(), fx_in.clone(), BlendMode::Normal)]);
     let t = Tick(SPAN / 2);
@@ -237,7 +238,7 @@ fn t3202_a_matte_made_from_the_picture() {
         let fx = vec![FxInstance::blur(8), merge(BlendMode::Normal, mix)];
         let fx_in = vec![
             SlotInputs::default(),
-            SlotInputs { main: FxIn::Source, second: Some(FxIn::Prev), matte: Some(Matte { from: FxIn::Source, by }) },
+            SlotInputs { main: FxIn::Source, second: Some(FxIn::Prev), matte: Some(Matte { from: FxIn::Source, by }), source: None },
         ];
         let out = compose(&project(vec![clip(1, 0, fx, fx_in, BlendMode::Normal)]), t);
         let k = (mix * 4096.0f64).round() as u32;

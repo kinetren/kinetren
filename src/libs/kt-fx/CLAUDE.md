@@ -97,7 +97,8 @@ the GPU full pass).
 
 - The video kernels left for the GPU (compute-kernels-render); `simd.rs` picks the level of the audio
   kernels. `KT_SIMD=0` — forced scalar.
-- **A SIMD kernel MUST be BYTE-FOR-BYTE equal to the scalar one on any CPU** (invariant 11).
+- **A SIMD kernel is within its kind's class of the scalar one, and each repeats its bytes on its machine**
+  (invariant 11, determinism-relaxed). FMA and a new order of sums are allowed.
 - Any new division/rounding trick is closed by an EXHAUSTIVE micro-test: `/255` is the magic
   `(x*0x8080_8081)>>39` (the common `(t+(t>>8))>>8` is wrong at 255³!).
 
@@ -162,14 +163,11 @@ Tests: t519 (the fold), t520 (pixels), t521 (the composite, independently of kt-
 - The skirt threshold in test 4: the Hann window smears a non-bin-centred tone to ~−59 dB over ±7 bins — hence the exclusion of ±16 bins; the artifacts of the old engine (±47 Hz = ±64 bins) are still caught.
 - The sinc resampler has a group delay of ~3k source frames — accounted for in the tolerance of the consumption test.
 - rubato ratio = 1/rate (rate 0.5 → the output is twice the input, the pitch drops — the desired slowed aesthetic).
-- **The warp's sinc interpolator is OURS** (`audio/sinc.rs`, ci-green-again): rubato built its
-  128×128 table with the platform's `sinf`/`cosf` and picked its dot product by the CPU (AVX+FMA,
-  SSE, scalar — three roundings), so Slowed+Reverb sounded different on Windows and on a CPU
-  without FMA. `FrozenSinc` is rubato's `make_sincs` on `kt_plugin_api::math` and its AVX+FMA
-  product as THE rounding: the portable path does the same eight lanes with `fmaf`, the AVX path
-  is taken only behind `simd_level()`; t1067 holds them bit-equal. FMA is the DEFINITION here, not
-  an optimisation. rubato itself still does
-  the ratio, the buffering and the linear blend of two sincs.
+- **The warp's sinc interpolator is ours for its shared table** (`audio/sinc.rs`): rubato's own interpolators build
+  the 128×128 table at every construction, and a warp is built at every seek, fresh entry and lap entry
+  (local-cost-queue). `WarpSinc` is rubato's `make_sincs` built once per (length, oversampling, cutoff), with an AVX
+  `fmadd` product and a portable multiply-add; since determinism-relaxed the two agree within CLOSE (the frozen math
+  and t1067's bit-equality went). rubato itself still does the ratio, the buffering and the linear blend of two sincs.
 
 ## New effect parameters (R.33 C5, item 228)
 
@@ -212,9 +210,9 @@ BOTH formulas of the tail — `AudioNode::tail()` and the static `chain_tail`
 
 Checklist "add an audio effect" (plugin-api-stage1, stage 3 — every user audio kind is a plugin;
 the core keeps only `layer_mix`; Slowed+Reverb moved in 3b.2 — a time effect declares
-`Decl.time_warp` and the warp machinery finds it by that; the compressor moved in 3b.1, its sidechain `key`
-a `Store::Ref(RowRole::SidechainKey)` row the engine routes by role — a new effect with a key
-input declares the same row and gets the key signal in `process` with no host code): in its family crate under `src/plugins/fx-audio-*` — a `Manifest` (id = the file's
+`Decl.time_warp` and the warp machinery finds it by that; the compressor moved in 3b.1; its sidechain key is
+the slot's SOUND source since second-source-input (`Decl.sources`, the engine routes by it) — a new effect with a key
+input declares a `SourceKind::Sound` source and gets the key signal in `process` with no host code): in its family crate under `src/plugins/fx-audio-*` — a `Manifest` (id = the file's
 `kind`, `Media::AudioFx`, the passport in FILE order with a `RowDecl` per row: `F32`/`U32`/…, a
 `Choice`/`Bool` store for an enum/bool field with `ParamSpec::choice_row`/`flag_row`,
 `omit_default` where the file leaves the row out at its default; `Decl.tail`/`lookahead` formulas
@@ -368,8 +366,8 @@ frozen form follow from `FxInstance::all()`; the semantic test — in geo_fuse (
 ## Shape masks (shape-masks)
 
 - `mask.rs` is the ONE rasterizer: an ordered mask list + `MaskSpace` (reference px → raster px,
-  `MaskSpace::placed` over a Geometry node's `Placement`) → an 8-bit `Coverage`. Exact IEEE ops and
-  the frozen math only; the bytes are frozen by t1269. A wide band is sampled on a coarser grid
+  `MaskSpace::placed` over a Geometry node's `Placement`) → an 8-bit `Coverage`. The coverage repeats its
+  bytes on one machine and holds its stored reference within BILINEAR (t1269). A wide band is sampled on a coarser grid
   (the distance field is 1-Lipschitz) — keep the cost O(perimeter).
 - **One mask px** is a project pixel of the reference frame's height on the raster (`px_of`) — not a
   raster or a native pixel: the interface and the engine use different reference sizes and must

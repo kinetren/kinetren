@@ -136,6 +136,9 @@ window; see [Masks](effects-and-automation.md#masks).
 | click / click and drag with **Pen** | add a corner point / a smooth point |
 | click the first point / <kbd>Enter</kbd> | close the pen path (it needs three points) |
 | <kbd>Backspace</kbd> / <kbd>Delete</kbd> while drawing with **Pen** | remove the last point |
+| click with **Magic wand** / <kbd>Ctrl</kbd>+click | select the region of that colour / take a region away |
+| <kbd>Backspace</kbd> with **Magic wand** | remove the last point |
+| drag the ring around a wand point | widen or narrow the tolerance |
 | drag a point / a handle / the body | move the point / bend the curve / move the mask |
 | <kbd>Alt</kbd>+click a point | switch it between corner and smooth |
 | <kbd>Alt</kbd> while dragging a handle | move this handle without its pair |
@@ -204,6 +207,10 @@ The mask keys work only while nothing else has the keyboard focus.
 | <kbd>Enter</kbd> / <kbd>Esc</kbd> while renaming a track, marker, area, bin group or published parameter | save / cancel the name |
 | click a head on the VHS Tape drum, then **Clean** / **Dirty** / **Clogged** / **Chipped** | set the condition of that head |
 | drag a title on the preview while its window is open | move the title |
+| <kbd>Ctrl</kbd>+wheel over the preview | zoom the preview in or out around the mouse: 25 % to 400 % of the project's pixels; the grey around the picture holds the frame, masks and handles that fall outside it |
+| wheel / <kbd>Shift</kbd>+wheel / middle drag over a zoomed preview | move the picture |
+| <kbd>Shift</kbd>+<kbd>0</kbd>, or the button at the preview's lower right | the whole picture again (Fit), in every style |
+| drag a ring, a dial, a corner or a cross on the preview while an effect's node is selected | change that effect's radius, angle, corner or centre: Twirl, Vignette, Kaleidoscope, Halftone, Corner Pin, Radial Blur |
 | drag / double-click the title bar | move the window / maximize or restore it |
 
 The status line always shows what the thing under the mouse does.

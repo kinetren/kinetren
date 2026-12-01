@@ -330,6 +330,7 @@ fn scene(
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -649,6 +650,7 @@ fn t254_click_is_a_click() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -740,6 +742,7 @@ fn t547_gallery_click_reaches_the_model() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -1063,6 +1066,7 @@ fn picker_harness(
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -1319,6 +1323,7 @@ fn strip_metrics(file: &str) -> (f32, Vec<PaintedText>) {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -2948,16 +2953,20 @@ fn t777_sidechain_is_reachable_and_names_its_refusals() {
     // REFUSAL NAMED: the model rejects the cycle with a reason, not silently
     {
         let app = h.state_mut();
-        let mut c = kt_model::FxInstance::builtin("compressor");
-        c.set_sidechain_key(Some(key));
-        app.apply(kt_model::Command::SetTrackFx { id: bg, fx: vec![c.clone()], bypass: vec![] });
+        // the key is the compressor slot's source (second-source-input)
+        let keyed = |on: kt_model::TrackId, to: kt_model::TrackId| {
+            let fx = vec![kt_model::FxInstance::builtin("compressor")];
+            let mut fx_in = Vec::new();
+            let src = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(to));
+            assert!(kt_model::set_key_source(&fx, &mut fx_in, 0, Some(src)));
+            vec![
+                kt_model::Command::SetTrackFx { id: on, fx, bypass: vec![] },
+                kt_model::Command::SetTrackFxIn { id: on, fx_in },
+            ]
+        };
+        app.apply_batch(keyed(bg, key));
         // the reverse key — a cycle
-        let mut back = kt_model::FxInstance::builtin("compressor");
-        back.set_sidechain_key(Some(bg));
-        let e = app
-            .model
-            .apply(kt_model::Command::SetTrackFx { id: key, fx: vec![back], bypass: vec![] })
-            .unwrap_err();
+        let e = app.model.apply_batch(keyed(key, bg)).unwrap_err();
         assert!(
             matches!(e, kt_model::CommandError::SidechainCycle(_)),
             "cycle rejected without a named reason: {e:?}"
@@ -3348,6 +3357,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -3417,7 +3427,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
     assert_eq!(app.project_path, None, "after import the document has no path: the project file is not yet written");
     assert_eq!(
         app.save_hint.as_deref(),
-        Some(path.with_extension("kt").as_path()),
+        Some(path.with_extension("ktren").as_path()),
         "save hint — .kt next to the source"
     );
     assert!(app.dirty_content, "after import the document is marked with edits (asterisk)");
@@ -3437,7 +3447,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
 
     // --- saving writes ITS OWN format, and “Open” already reads it itself -------
     let out = crate::app::project_text_of(doc, &Default::default(), None);
-    let out_path = dir.join("saved.kt");
+    let out_path = dir.join("saved.ktren");
     std::fs::write(&out_path, &out).unwrap();
     let reopened = KtApp::open(&out_path).expect("after import and save the file reads by itself");
     assert_eq!(reopened.model.project().morphers[0].targets, MorphTargets::Below);
@@ -4563,6 +4573,7 @@ fn r70_project() -> kt_model::Project {
     let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4655,7 +4666,7 @@ fn t818_open_accepts_only_the_project_format_and_names_the_import_door() {
     let p = r70_project();
 
     // its own format — opens, model field-by-field
-    let ours = dir.join("film.kt");
+    let ours = dir.join("film.ktren");
     std::fs::write(&ours, crate::app::project_text_of(&p, &Default::default(), None)).unwrap();
     let app = crate::app::KtApp::open(&ours).expect("own file must open");
     assert_eq!(app.model.project().clips, p.clips);
@@ -4681,7 +4692,7 @@ fn t818_open_accepts_only_the_project_format_and_names_the_import_door() {
     let text = std::fs::read_to_string(&ours).unwrap();
     let newer = text.replacen("\"kinetren\": 1", "\"kinetren\": 99", 1);
     assert_ne!(newer, text);
-    let future = dir.join("future.kt");
+    let future = dir.join("future.ktren");
     std::fs::write(&future, newer).unwrap();
     let err3 = crate::app::KtApp::open(&future).err().expect("a file of a future version must not be read");
     assert!(err3.contains("99"), "error does not name the version: {err3}");
@@ -4738,7 +4749,7 @@ fn t819_the_import_door_takes_legacy_old_and_foreign_and_yields_a_project() {
         assert_eq!(app.project_path, None, "{what}: the imported document must not have a path");
         assert_eq!(
             app.save_hint.as_deref(),
-            Some(src.with_extension("kt").as_path()),
+            Some(src.with_extension("ktren").as_path()),
             "{what}: save hint — .kt next to the source"
         );
         assert!(app.dirty_content, "{what}: asterisk after import");
@@ -4748,7 +4759,7 @@ fn t819_the_import_door_takes_legacy_old_and_foreign_and_yields_a_project() {
     assert!(!h.state().retained.is_empty(), "foreign passthrough was lost on import");
 
     // a project file does not go into the import door: the error names “Open”
-    let ours = dir.join("ours.kt");
+    let ours = dir.join("ours.ktren");
     std::fs::write(&ours, crate::app::project_text_of(&r70_project(), &Default::default(), None)).unwrap();
     let n0 = h.state().notices.len();
     h.state_mut().import_older_path(&ours);
@@ -4799,7 +4810,7 @@ fn t820_export_otio_is_a_named_menu_action_and_leaves_the_project_alone() {
     std::fs::write(&foreign, r70_foreign_otio()).unwrap();
     h.state_mut().import_older_path(&foreign);
     h.step();
-    let kt = dir.join("film.kt");
+    let kt = dir.join("film.ktren");
     {
         let app = h.state_mut();
         let text = app.project_text(&app.model.document(), kt.parent());
@@ -4863,7 +4874,7 @@ fn t821_dropping_three_kinds_of_files_gives_three_named_outcomes() {
     use crate::i18n::{k, tr};
     let dir = r70_dir("t821");
     let p = r70_project();
-    let kt = dir.join("film.kt");
+    let kt = dir.join("film.ktren");
     std::fs::write(&kt, crate::app::project_text_of(&p, &Default::default(), None)).unwrap();
     let otio = dir.join("film.otio");
     std::fs::write(&otio, kt_otio::save_project(&p, &Default::default(), None)).unwrap();
@@ -4916,7 +4927,7 @@ fn t832_project_of_the_former_name_comes_in_through_the_import_door() {
     let dir = r70_dir("t832");
     let p = r70_project();
     let text = crate::app::project_text_of(&p, &Default::default(), None);
-    let old = dir.join("old.kt");
+    let old = dir.join("old.ktren");
     std::fs::write(&old, text.replacen("\"kinetren\"", "\"kinotrain\"", 1)).unwrap();
     let before = std::fs::read(&old).unwrap();
     assert_ne!(before, text.as_bytes(), "the scene must carry the former marker");
@@ -4932,7 +4943,7 @@ fn t832_project_of_the_former_name_comes_in_through_the_import_door() {
     assert_eq!(app.model.project().clips, p.clips, "events equal to the file");
     assert_eq!(app.model.project().sequences.len(), p.sequences.len());
     assert_eq!(app.project_path, None, "an imported document has no path");
-    assert_eq!(app.save_hint.as_deref(), Some(old.with_extension("kt").as_path()));
+    assert_eq!(app.save_hint.as_deref(), Some(old.with_extension("ktren").as_path()));
     assert!(app.dirty_content, "the star after the import");
     assert_eq!(std::fs::read(&old).unwrap(), before, "the import touched the source");
 }
@@ -5069,6 +5080,13 @@ fn t885_seen_list_is_not_told_again() {
     assert_eq!(entries.count(), 0, "no entry for whoever already chose");
     assert_eq!(h.state().notices_unread, 0, "the bell stays quiet");
     eframe::App::on_exit(h.state_mut());
+    // the close waits for the sender at most `EXIT_BUDGET` of wall clock, and a loaded machine outlasted it
+    // (found-defects 1107: [] in a full run): the sender goes on after the budget, so the test reads the
+    // consequence, the two events delivered, not the close's moment
+    let deadline = kt_time::test_deadline();
+    while rec.events().len() < 2 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     let ev = rec.events();
     let names: Vec<&str> = ev.iter().map(|e| e["event"].as_str().unwrap_or("")).collect();
     assert_eq!(names, ["app_started", "app_closed"]);
@@ -5137,7 +5155,7 @@ fn t850_ffmpeg_window_from_not_found_to_playing() {
 
     // a project with one video clip on a real fixture file
     let video = crate::util::tests::fixture("testsrc_h264.mp4");
-    let path = dir.join("p.kt");
+    let path = dir.join("p.ktren");
     let mut p = kt_model::Project::new(kt_model::ProjectSettings {
         fps: 25,
         width: 320,
@@ -5758,6 +5776,7 @@ fn t917_slowed_event_copies_pastes_and_splits() {
                 p.clips.push(ClipEvent {
                     r#gen: None,
                     gen_auto: Vec::new(),
+                    gen_source: None,
                     overrides: Vec::new(),
                     geometry: Default::default(),
                     geometry_pos: 0,
@@ -5934,6 +5953,7 @@ fn t912_morpher_picker_offers_audio_effects() {
                 p.clips.push(ClipEvent {
                     r#gen: None,
                     gen_auto: Vec::new(),
+                    gen_source: None,
                     overrides: Vec::new(),
                     geometry: Default::default(),
                     geometry_pos: 0,
@@ -6446,6 +6466,7 @@ fn t976_a_test_door_plugin_reaches_the_picker_and_no_reference_list() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -6521,7 +6542,7 @@ fn welcome_store(tag: &str) -> std::path::PathBuf {
 /// A real project file made of generators (so it opens with a picture and nothing missing).
 fn welcome_project(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
     let p = crate::lessons::lesson_project();
-    let path = dir.join(format!("{name}.kt"));
+    let path = dir.join(format!("{name}.ktren"));
     let text = crate::app::project_text_of(&p, &Default::default(), Some(dir));
     crate::app::write_project_atomic(&path, &text).unwrap();
     path
@@ -7390,11 +7411,11 @@ fn t884_real_ui_paths_move_the_counters() {
     h.step();
     let dir = std::env::temp_dir().join(format!("kt-t884-{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
-    h.state_mut().project_path = Some(dir.join("p.kt"));
+    h.state_mut().project_path = Some(dir.join("p.ktren"));
     h.key_press_modifiers(ctrl, egui::Key::S);
     h.step();
     h.step();
-    assert!(dir.join("p.kt").exists(), "Ctrl+S wrote the project");
+    assert!(dir.join("p.ktren").exists(), "Ctrl+S wrote the project");
 
     let s = t.snapshot();
     assert_eq!(s.media_imported.get("video"), Some(&1), "{s:?}");
@@ -8540,7 +8561,7 @@ fn t3609_a_disk_call_of_the_close_is_bounded_and_named() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut h = crate::layout_tests::harness();
-    h.state_mut().project_path = Some(dir.join("film.kt"));
+    h.state_mut().project_path = Some(dir.join("film.ktren"));
     h.state_mut().workspace_file = Some(dir.join("workspace.json"));
     h.state_mut().dirty_content = true;
     let synced = kt_time::block::here();
@@ -8580,7 +8601,7 @@ fn t3447_a_heavy_range_survives_an_edit_beside_it_and_the_store_says_so() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let app = h.state_mut();
-    app.project_path = Some(dir.join("film.kt"));
+    app.project_path = Some(dir.join("film.ktren"));
     let root = app.cache_folder().unwrap();
     app.player.set_preview_quality(kt_media::Quality { width: 160, height: 90 });
     let mut p = kt_model::demo::demo_project(kt_model::demo::DemoSources::Generators);
@@ -8873,7 +8894,7 @@ fn t3566_the_matte_view_is_nowhere_to_be_picked() {
     let mut p = h.state().model.project().clone();
     p.clips[0].fx = vec![stage()];
     let text = kt_model::project_file::to_text(&p, None);
-    let e = crate::app::parse_project_text(std::path::Path::new("/nowhere/stage.kt"), text).expect_err("a file with the stage opened");
+    let e = crate::app::parse_project_text(std::path::Path::new("/nowhere/stage.ktren"), text).expect_err("a file with the stage opened");
     assert!(e.contains("matte_view"), "the refusal does not name the stage: {e}");
 }
 
@@ -8935,4 +8956,424 @@ fn t3737_a_test_does_not_count_frames_for_a_condition() {
     for e in STEPS_ARE_THE_GESTURE {
         assert!(seen.contains(e), "the list names a loop that is gone: {e:?}");
     }
+}
+
+// ---- preview-canvas-and-gizmos D3–D4: t3598 ----
+
+/// A video event with `fx` in slot 0 at 0..2 s, its effects window open with the slot selected, the playhead
+/// inside it (the scene of t3123).
+fn handle_scene(fx: kt_model::FxInstance) -> egui_kittest::Harness<'static, crate::app::KtApp> {
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    crate::layout_tests::edit_project(app, |p| {
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        p.clips.push(ClipEvent {
+            r#gen: None,
+            gen_auto: Vec::new(),
+            gen_source: None,
+            overrides: Vec::new(),
+            geometry: Default::default(),
+            geometry_pos: 0,
+            geometry_auto: Vec::new(),
+            id: ClipId(1),
+            link_group: None,
+            kind: ClipKind::Video,
+            lane: 0,
+            start: kt_time::Tick(0),
+            duration: kt_time::Tick(180_000),
+            source_in: kt_time::Tick(0),
+            media: MediaId(1),
+            gain_db: 0.0,
+            reversed: false,
+            fx: vec![fx],
+            fx_bypass: vec![false],
+            fx_auto: vec![vec![]],
+            opacity: 1.0,
+            fx_off: false,
+            masks: Default::default(),
+            fx_in: Vec::new(),
+        });
+    });
+    app.push_project_to_player();
+    app.open_fx_editor(ClipId(1));
+    if let Some(ed) = app.fx_editors.first_mut() {
+        ed.selected.insert(ClipId(1), crate::widgets::ChainSel::Fx(0));
+    }
+    app.player.seek(kt_time::Tick(45_000));
+    for _ in 0..4 {
+        h.step();
+    }
+    h
+}
+
+/// Drag from `from` along `path` (screen points), one frame a point; the press and the release are events.
+fn handle_drag(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, from: egui::Pos2, path: &[egui::Pos2]) {
+    h.hover_at(from);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for p in path {
+        h.hover_at(*p);
+        h.step();
+    }
+    let end = *path.last().unwrap_or(&from);
+    h.event(egui::Event::PointerButton { pos: end, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.step();
+}
+
+fn probe(name: &str) -> egui::Rect {
+    crate::widgets::field_probe::rect_of(name).unwrap_or_else(|| panic!("no handle {name} on the preview"))
+}
+
+/// Test t3598 (preview-canvas-and-gizmos, the owner's B9: "нет нормальнго управления эффектом в превью"): the
+/// Twirl's ring and dial, the dial turned twice past a full circle; the Corner Pin's four corners onto a quad; a
+/// track's Vignette from the track's window, both rings. Each drag is one undo step; nothing during playback.
+#[test]
+fn t3598_twirl_corner_pin_and_a_track_vignette_by_their_handles() {
+    use kt_model::FxInstance;
+    crate::plugins::install();
+    // --- the Twirl
+    let mut h = handle_scene(FxInstance::builtin("twirl"));
+    let param = |h: &egui_kittest::Harness<'static, crate::app::KtApp>, n: &str| {
+        h.state().model.clip(kt_model::ClipId(1)).unwrap().fx[0].get_param(n).unwrap()
+    };
+    let img = h.state().preview_img_rect;
+    let ring = probe("fx.handle.radius.radius").center();
+    assert!((ring.y - img.center().y).abs() < 2.0 && ring.x > img.center().x, "the ring's knob stands right of the centre: {ring:?}");
+    let (r0, depth) = (param(&h, "radius"), h.state().model.undo_depth());
+    let out = ring + egui::vec2(img.width() * 0.08, 0.0);
+    handle_drag(&mut h, ring, &[ring + egui::vec2(4.0, 0.0), out]);
+    let r1 = param(&h, "radius");
+    assert!(r1 > r0 + 0.05, "the ring dragged outward did not widen the radius: {r0} → {r1}");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the ring's drag is one undo step");
+    // the dial round twice, clockwise
+    let tip = probe("fx.handle.angle.angle").center();
+    let c = img.center();
+    let arm = (tip - c).length();
+    let a0 = param(&h, "angle");
+    let start = (tip - c).angle();
+    let path: Vec<egui::Pos2> = (1..=48)
+        .map(|k| {
+            let a = start + k as f32 / 48.0 * 2.0 * std::f32::consts::TAU;
+            c + egui::vec2(a.cos(), a.sin()) * arm
+        })
+        .collect();
+    handle_drag(&mut h, tip, &path);
+    let a1 = param(&h, "angle");
+    assert!(a1 - a0 > 600.0 || a1 >= 719.0, "two turns of the dial did not read past 360°: {a0} → {a1}");
+    assert_eq!(h.state().model.undo_depth(), depth + 2, "the dial's drag is one undo step");
+    // nothing during playback
+    h.state_mut().player.transport.set_playing(true);
+    crate::widgets::field_probe::forget("fx.handle.angle.angle");
+    h.step();
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("fx.handle.angle.angle").is_none(), "a handle covers the picture during playback");
+    h.state_mut().player.transport.set_playing(false);
+
+    // --- the Corner Pin: each corner onto a point of a quad
+    let mut h = handle_scene(FxInstance::builtin("corner_pin"));
+    // at Fit the corners sit on the preview's edge, the top ones under the window's drag strip: the preview is
+    // zoomed out so they stand on the grey, as a person does it
+    h.state_mut().viewer2d = crate::viewer::Viewer2d::at(crate::viewer::Zoom::Pct(25));
+    h.step();
+    h.step();
+    let img = h.state().preview_img_rect;
+    let want = [(0.1, 0.15), (0.85, 0.05), (0.2, 0.9), (0.95, 0.8)];
+    let depth = h.state().model.undo_depth();
+    for (k, (row, (wx, wy))) in ["x0", "x1", "x2", "x3"].iter().zip(want).enumerate() {
+        let from = probe(&format!("fx.handle.quad.{row}")).center();
+        let to = img.min + img.size() * egui::vec2(wx as f32, wy as f32);
+        handle_drag(&mut h, from, &[from + (to - from) * 0.1, from + (to - from) * 0.6, to]);
+        let ry = format!("y{}", &row[1..]);
+        let (x, y) = (param(&h, row), param(&h, &ry));
+        assert!((x - wx).abs() < 0.02 && (y - wy).abs() < 0.02, "corner {row} is at ({x}, {y}), dragged to ({wx}, {wy})");
+        assert_eq!(h.state().model.undo_depth(), depth + k + 1, "corner {row}'s drag is one undo step");
+    }
+
+    // --- a Vignette on the video track, from the track's window
+    let mut h = handle_scene(FxInstance::builtin("color_grade"));
+    let track = {
+        let app = h.state_mut();
+        let t = app.model.project().tracks.iter().find(|t| t.kind == kt_model::LaneKind::Video).expect("a video track").clone();
+        let mut fx = t.fx.clone();
+        fx.push(FxInstance::builtin("vignette"));
+        let mut bypass = t.fx_bypass.clone();
+        bypass.push(false);
+        assert!(app.apply(kt_model::Command::SetTrackFx { id: t.id, fx, bypass }));
+        app.fx_editors.clear();
+        app.open_track_window(t.id);
+        if let Some(w) = app.track_win.as_mut() {
+            w.selected = crate::widgets::ChainSel::Fx(t.fx.len());
+        }
+        t.id
+    };
+    for _ in 0..3 {
+        h.step();
+    }
+    let tparam = |h: &egui_kittest::Harness<'static, crate::app::KtApp>, n: &str| {
+        h.state().model.project().track(track).unwrap().fx.last().unwrap().get_param(n).unwrap()
+    };
+    let img = h.state().preview_img_rect;
+    let (r0, s0, depth) = (tparam(&h, "radius"), tparam(&h, "softness"), h.state().model.undo_depth());
+    let from = probe("fx.handle.radius.radius").center();
+    handle_drag(&mut h, from, &[from - egui::vec2(4.0, 0.0), from - egui::vec2(img.width() * 0.1, 0.0)]);
+    let r1 = tparam(&h, "radius");
+    assert!(r1 < r0 - 0.05, "the track's radius ring dragged inward did not shrink: {r0} → {r1}");
+    // the softness ring runs past the picture: zoomed out, it stands on the grey; the canvas is moved left, out
+    // from under the track window, as a person pans it
+    h.state_mut().viewer2d = crate::viewer::Viewer2d::at(crate::viewer::Zoom::Pct(25));
+    h.state_mut().viewer2d.pan = egui::vec2(-420.0, 0.0);
+    for _ in 0..3 {
+        h.step();
+    }
+    let img = h.state().preview_img_rect;
+    let from = probe("fx.handle.radius.softness").center();
+    assert!(
+        h.state().preview_rect.contains(from) && h.ctx.layer_id_at(from).is_some_and(|l| l.order == egui::Order::Background),
+        "scene: the softness knob is on the preview, under no window: {from:?}"
+    );
+    let out = (from - img.center()).normalized() * img.width() * 0.08;
+    handle_drag(&mut h, from, &[from + out * 0.1, from + out]);
+    let s1 = tparam(&h, "softness");
+    assert!(s1 > s0 + 0.03, "the softness ring dragged outward did not widen: {s0} → {s1}");
+    assert_eq!(h.state().model.undo_depth(), depth + 2, "each ring's drag is one undo step");
+}
+
+// ---- marker-kinds: t4403 ----
+
+/// Right click at `pos` (the ruler's marker flag), then a click on the menu row a probe names.
+fn marker_menu_pick(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, pos: egui::Pos2, path: &[&str]) {
+    h.hover_at(pos);
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    h.step();
+    h.step();
+    for (i, name) in path.iter().enumerate() {
+        crate::widgets::field_probe::forget(name);
+        h.step();
+        let r = crate::widgets::field_probe::rect_of(name).unwrap_or_else(|| panic!("no {name} in the marker's menu"));
+        if i + 1 < path.len() {
+            h.hover_at(r.center());
+            h.step();
+            h.step();
+        } else {
+            h.drag_at(r.center());
+            h.step();
+            h.drop_at(r.center());
+            h.step();
+            h.step();
+        }
+    }
+}
+
+/// Test t4403 (marker-kinds, the owner's G18: "Вид маркера «Глава» (рек.)"): the person turns his marker into a
+/// Chapter from its menu and keeps a check's finding as his own; the first is drawn as a pennant, the second as his
+/// flag; each is one undo step, and two Ctrl+Z bring both back.
+#[test]
+fn t4403_a_kind_is_chosen_by_mouse() {
+    use kt_model::MarkerKind;
+    let mut h = crate::layout_tests::harness_marker_kinds();
+    let geom = h.state().tl_geom.clone().expect("geometry");
+    let flag = |t: i64| egui::pos2(geom.tick_to_x(t), geom.rect.top() + crate::timeline::RULER_H - 6.0);
+    let kind_at = |h: &egui_kittest::Harness<'static, crate::app::KtApp>, t: i64| {
+        h.state().model.project().markers.iter().find(|m| m.t.0 == t).map(|m| m.kind.clone())
+    };
+    let depth = h.state().model.undo_depth();
+
+    // right click a marker's flag → Kind › Chapter
+    marker_menu_pick(&mut h, flag(30_000), &["tl.marker_kind", "tl.marker_kind.chapter"]);
+    assert_eq!(kind_at(&h, 30_000), Some(MarkerKind::Chapter), "Kind › Chapter did not make a chapter");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the kind is one undo step");
+    crate::widgets::field_probe::forget("tl.marker.chapters.30000");
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("tl.marker.chapters.30000").is_some(), "the chapter is not drawn as a pennant");
+
+    // a check's finding has no Kind menu, it is kept as mine
+    marker_menu_pick(&mut h, flag(170_000), &["tl.marker_keep"]);
+    assert_eq!(kind_at(&h, 170_000), Some(MarkerKind::Mine), "Keep as mine did not make it the person's");
+    assert_eq!(h.state().model.undo_depth(), depth + 2);
+    assert_eq!(h.state().model.project().markers.iter().find(|m| m.t.0 == 170_000).map(|m| m.note.as_str()), Some("black 1 s"), "keeping it lost the finding's note");
+
+    // Ctrl+Z twice: both as before
+    h.state_mut().undo();
+    h.state_mut().undo();
+    h.step();
+    assert!(matches!(kind_at(&h, 170_000), Some(MarkerKind::Check { .. })), "undo did not give the finding back");
+    assert_eq!(kind_at(&h, 30_000), Some(MarkerKind::Mine), "undo did not give the person's flag back");
+
+    // a finding's menu removes every marker of its run, never the person's
+    let mine = h.state().model.project().markers.iter().filter(|m| !m.kind.is_programs()).count();
+    marker_menu_pick(&mut h, flag(170_000), &["tl.marker_clear_run"]);
+    assert!(h.state().model.project().markers.iter().all(|m| !m.kind.is_programs()), "the run's markers stayed");
+    assert_eq!(h.state().model.project().markers.len(), mine, "removing the run's markers took the person's");
+}
+
+// ---- picture-check: t3910, t4405 ----
+
+/// A click on a published place, from where the person acts.
+fn press_place(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, name: &str) {
+    crate::widgets::field_probe::forget(name);
+    h.step();
+    h.step();
+    let r = crate::widgets::field_probe::rect_of(name).unwrap_or_else(|| panic!("{name} is not on screen"));
+    h.hover_at(r.center());
+    h.step();
+    h.drag_at(r.center());
+    h.step();
+    h.drop_at(r.center());
+    h.step();
+    h.step();
+}
+
+fn check_markers(h: &egui_kittest::Harness<'static, crate::app::KtApp>, id: &str) -> Vec<(i64, i64)> {
+    h.state()
+        .model
+        .project()
+        .markers
+        .iter()
+        .filter(|m| m.kind == kt_model::MarkerKind::Check { check: id.into() })
+        .map(|m| (m.t.0, m.duration.0))
+        .collect()
+}
+
+/// Test t3910 (picture-check D1, D3, the owner's T15): Edit › Check the edit lists a one-frame leftover after a cut
+/// and the gaps in the Diagnostics window's Edit check section; a click on the leftover's row puts the playhead on it
+/// and selects it; "Mark all" puts the findings on the ruler as their checks' markers in one undo step; Undo takes
+/// them all back; the person's own marker is never touched.
+#[test]
+fn t3910_check_the_edit_finds_marks_and_undoes() {
+    use kt_model::*;
+    let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    {
+        let app = h.state_mut();
+        // a one-frame leftover right after the second event (the harness's project is at 30 fps)
+        let mut p = app.model.project().clone();
+        let mut left = p.clips.iter().find(|c| c.id == ClipId(2)).cloned().expect("the second event");
+        left.id = ClipId(9);
+        left.start = kt_time::Tick(150_000);
+        left.duration = kt_time::Tick(3_000);
+        p.clips.push(left);
+        p.markers.push(Marker::named(kt_time::Tick(10_000), "mine"));
+        app.model = kt_model::TimelineModel::new(p);
+        app.perf.diag_open = false;
+    }
+    h.step();
+    press_place(&mut h, "menu.edit");
+    press_place(&mut h, "menu.edit.check");
+    assert!(h.state().perf.diag_open && h.state().edit_check_open, "Check the edit did not open the Edit check section");
+    h.step();
+    let rows = h.state_mut().edit_check_rows();
+    let got: Vec<(&str, i64, i64)> = rows.iter().map(|r| (r.check, r.start.0, r.end.0)).collect();
+    assert_eq!(
+        got,
+        vec![("gaps", 50_000, 100_000), ("flash_frames", 150_000, 153_000), ("gaps", 153_000, 200_000)],
+        "the edit check's list"
+    );
+    assert!(rows[1].text.contains('1'), "the flash row does not count its frame: {:?}", rows[1].text);
+    // the leftover's row: the playhead on it, the leftover selected
+    press_place(&mut h, "diag.edit_found.1");
+    assert_eq!(h.state().player.transport.playhead().0 / 15, 150_000 / 15, "the row did not move the playhead to the leftover");
+    assert!(h.state().selected.contains(&ClipId(9)), "the row did not select the leftover");
+    // Mark all: one undo step, the person's marker untouched
+    let depth = h.state().model.undo_depth();
+    press_place(&mut h, "diag.edit_found.mark_all");
+    assert_eq!(check_markers(&h, "flash_frames"), vec![(150_000, 3_000)], "the flash is not marked");
+    assert_eq!(check_markers(&h, "gaps"), vec![(50_000, 50_000), (153_000, 47_000)], "the gaps are not marked");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "Mark all is one undo step");
+    assert!(h.state().model.project().markers.iter().any(|m| m.name == "mine" && m.kind.is_mine()), "the person's marker changed");
+    h.state_mut().undo();
+    h.step();
+    assert!(check_markers(&h, "flash_frames").is_empty() && check_markers(&h, "gaps").is_empty(), "one Undo did not take the marks back");
+
+    // a file goes missing and comes back with no edit: the list follows (its cache is keyed by the missing set)
+    let rev = h.state().model.revision();
+    h.state_mut().placeholder_media.insert(MediaId(1));
+    let missing = h.state_mut().edit_check_rows().iter().filter(|r| r.check == "missing_media").count();
+    assert!(missing > 0, "a missing file is not listed");
+    h.state_mut().placeholder_media.remove(&MediaId(1));
+    let missing = h.state_mut().edit_check_rows().iter().filter(|r| r.check == "missing_media").count();
+    assert_eq!(missing, 0, "a file that came back is still listed as missing");
+    assert_eq!(h.state().model.revision(), rev, "scene: nothing was edited");
+}
+
+/// Test t4405 (picture-check D6, the owner's G6: "нужно по всем проверкам делать галочку в рендере отдельную типо в
+/// раздел комплаенса"): the render window's Compliance card has a switch per check; flashing and levels unticked are
+/// off for the export and stay off; a render's black spans marked, a second render with one black span less leaves
+/// one marker less, and the person's marker stays.
+#[test]
+fn t4405_two_checks_off_one_marked_twice() {
+    use kt_engine::picture::{PictureFinding, PictureReport, PictureSpan};
+    let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    {
+        let app = h.state_mut();
+        app.workspace.compliance_off.clear();
+        let mut p = app.model.project().clone();
+        p.markers.push(kt_model::Marker::named(kt_time::Tick(10_000), "mine"));
+        app.model = kt_model::TimelineModel::new(p);
+        app.render_setup.open = true;
+    }
+    h.step();
+    for id in ["flashing", "levels"] {
+        // the card stands under the others: the window's body is scrolled to it, as a person does
+        let name = format!("render.check.{id}");
+        let deadline = kt_time::test_deadline();
+        let in_view = |n: &str| match (crate::widgets::field_probe::rect_of(n), crate::widgets::field_probe::rect_of("win.render")) {
+            (Some(r), Some(w)) => r.bottom() < w.bottom() - 40.0,
+            _ => false,
+        };
+        h.step();
+        while !in_view(&name) {
+            assert!(std::time::Instant::now() < deadline, "{name} never came into view");
+            if let Some(w) = crate::widgets::field_probe::rect_of("win.render") {
+                h.hover_at(w.center());
+                h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -120.0), modifiers: egui::Modifiers::NONE, phase: egui::TouchPhase::Move });
+            }
+            h.step();
+        }
+        // the wheel scrolls smoothly: the card stands still before it is pressed
+        let mut last = crate::widgets::field_probe::rect_of(&name);
+        h.step();
+        while crate::widgets::field_probe::rect_of(&name) != last {
+            assert!(std::time::Instant::now() < deadline, "{name} never stood still");
+            last = crate::widgets::field_probe::rect_of(&name);
+            h.step();
+        }
+        press_place(&mut h, &name);
+    }
+    let checks = h.state().picture_checks();
+    assert!(!checks.flashing && !checks.levels && checks.black && checks.frozen, "the switches did not turn the two off: {checks:?}");
+    assert_eq!(h.state().workspace.compliance_off, vec!["flashing".to_string(), "levels".to_string()], "the choice is not remembered");
+
+    // a finished render: two black spans, marked
+    let finish = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, spans: Vec<(u64, u64)>| {
+        let app = h.state_mut();
+        app.render_setup.open = false;
+        crate::layout_tests::scripted_render(app);
+        app.render_found = None;
+        let stats = kt_engine::export::ExportStats {
+            picture: PictureReport {
+                measured: true,
+                spans: spans.into_iter().map(|(from, to)| PictureSpan { what: PictureFinding::Black, from, to, value: 0.0 }).collect(),
+            },
+            ..Default::default()
+        };
+        app.render_job.as_mut().unwrap().on_result(Ok(stats));
+        for _ in 0..3 {
+            h.step();
+        }
+    };
+    finish(&mut h, vec![(0, 20), (60, 80)]);
+    press_place(&mut h, "render.found.mark.black");
+    assert_eq!(check_markers(&h, "black"), vec![(0, 60_000), (180_000, 60_000)], "the black spans are not marked");
+    // a second render with one black span less
+    h.state_mut().render_job = None;
+    finish(&mut h, vec![(60, 80)]);
+    press_place(&mut h, "render.found.mark.black");
+    assert_eq!(check_markers(&h, "black"), vec![(180_000, 60_000)], "the second run did not replace the first's markers");
+    assert!(h.state().model.project().markers.iter().any(|m| m.name == "mine" && m.kind.is_mine()), "the person's marker changed");
 }

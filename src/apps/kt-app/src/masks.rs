@@ -26,9 +26,11 @@ pub fn row_label(name: &str) -> String {
         "h" => tr(k::masks::LABEL_H).to_string(),
         "rot" => tr(k::masks::LABEL_ROT).to_string(),
         "round" => tr(k::masks::LABEL_ROUND).to_string(),
-        n => match kt_model::parse_vertex_row(n) {
-            Some((id, r)) => crate::tf!(k::masks::LABEL_POINT, id, r),
-            None => n.to_string(),
+        "tol" => tr(k::masks::TOLERANCE).to_string(),
+        n => match (kt_model::parse_vertex_row(n), kt_model::parse_seed_row(n)) {
+            (Some((id, r)), _) => crate::tf!(k::masks::LABEL_POINT, id, r),
+            (_, Some((id, r))) => crate::tf!(k::masks::LABEL_SEED, id, r),
+            _ => n.to_string(),
         },
     }
 }
@@ -95,12 +97,14 @@ pub fn mask_list(
             (MaskTool::Rect, tr(k::masks::RECT), tr(k::masks::RECT_HINT)),
             (MaskTool::Ellipse, tr(k::masks::ELLIPSE), tr(k::masks::ELLIPSE_HINT)),
             (MaskTool::Pen, tr(k::masks::PEN), tr(k::masks::PEN_HINT)),
+            (MaskTool::Wand, tr(k::masks::WAND), tr(k::masks::WAND_HINT)),
         ] {
             let r = ui.button(label);
             // the live scenario draws an effect's mask with the ellipse, the README shot with the pen
             match tool {
                 MaskTool::Ellipse => crate::widgets::field_probe::note("masks.tool.ellipse", r.rect),
                 MaskTool::Pen => crate::widgets::field_probe::note("masks.tool.pen", r.rect),
+                MaskTool::Wand => crate::widgets::field_probe::note("masks.tool.wand", r.rect),
                 _ => {}
             }
             if crate::app::hint_into(hover, r, hint).clicked() {
@@ -175,7 +179,7 @@ pub fn mask_list(
             ui.horizontal(|ui| {
                 let specs = m.specs();
                 let mut auto = std::mem::take(&mut m.auto);
-                for name in ["opacity", "feather", "expansion"] {
+                for name in ["opacity", "feather", "expansion", "tol"] {
                     let Some(spec) = specs.iter().find(|s| s.name == name) else { continue };
                     let mut bind = (!tracked).then_some(crate::widgets::CurveBind { curves: &mut auto, sel: None, at: cx.at });
                     let ch = crate::widgets::param_row_bound_ex(ui, &mut m.params(), spec, bind.as_mut(), None, None);
@@ -196,6 +200,34 @@ pub fn mask_list(
                     out.changed = true;
                 }
             });
+            // a wand's own switches (magic-wand-mask D5): what counts as its colour and how far the region goes
+            if let kt_model::MaskShape::Wand { range, space, fill, .. } = &mut m.shape {
+                ui.horizontal_wrapped(|ui| {
+                    let r = ui.checkbox(range, tr(k::masks::EVERY_MATCH));
+                    crate::widgets::field_probe::note(&format!("masks.row.{i}.range"), r.rect);
+                    if crate::app::hint_into(hover, r, tr(k::masks::EVERY_MATCH_HINT)).changed() {
+                        out.changed = true;
+                    }
+                    let mut sp = *space;
+                    for (s, label) in [
+                        (kt_model::WandSpace::Rgb, tr(k::masks::SPACE_RGB)),
+                        (kt_model::WandSpace::Luma, tr(k::masks::SPACE_LUMA)),
+                        (kt_model::WandSpace::Chroma, tr(k::masks::SPACE_CHROMA)),
+                    ] {
+                        let r = ui.selectable_value(&mut sp, s, label);
+                        crate::app::hint_into(hover, r, tr(k::masks::SPACE_HINT));
+                    }
+                    if sp != *space {
+                        *space = sp;
+                        out.changed = true;
+                    }
+                    let r = ui.checkbox(fill, tr(k::masks::FILL_HOLES));
+                    crate::widgets::field_probe::note(&format!("masks.row.{i}.fill"), r.rect);
+                    if crate::app::hint_into(hover, r, tr(k::masks::FILL_HINT)).changed() {
+                        out.changed = true;
+                    }
+                });
+            }
         });
     }
     if let Some((a, b)) = swap {

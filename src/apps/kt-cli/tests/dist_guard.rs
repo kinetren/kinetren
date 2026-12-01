@@ -90,6 +90,14 @@ const FILES: &[&str] = &[
     "src/libs/kt-engine/tests/pitch_edges.rs",
     "src/libs/kt-gpu/tests/camera_isp.rs",
     "src/libs/kt-gpu/tests/compute_start.rs",
+    // the plays against the bench's wall-clock device that run with the machine (render-starve, row 933)
+    "src/libs/kt-engine/tests/mix_player.rs",
+    "src/libs/kt-engine/tests/start_pass.rs",
+    "src/libs/kt-engine/tests/preview_throughput.rs",
+    "src/libs/kt-engine/tests/player_dynamic.rs",
+    "src/libs/kt-engine/tests/play_start.rs",
+    "src/libs/kt-engine/tests/decode_storm.rs",
+    "src/libs/kt-engine/tests/mix_durable.rs",
 ];
 
 fn copy_tree(tag: &str) -> PathBuf {
@@ -333,7 +341,7 @@ fn t866_guard_catches_ffmpeg9_drift() {
 
 /// Test 931 (i18n-gaps, D2): the MIME file names our files and only ours.
 ///
-/// `*.kt` is also Kotlin's glob, so the project type carries a magic rule on its root marker;
+/// The project is `*.ktren` (project-extension-ktren): `*.kt` is Kotlin's glob and never ours;
 /// `*.ktproj` is its own legacy type (the former program's format, opened to name the import door);
 /// the desktop entry lists exactly the three types. Each class of drift is red on a copy.
 #[test]
@@ -343,7 +351,19 @@ fn t931_mime_names_our_files_and_only_ours() {
         return;
     }
     type Break = fn(&Path);
-    let cases: [(&str, Break, &str); 4] = [
+    let cases: [(&str, Break, &str); 5] = [
+        (
+            "kotlin-glob",
+            |d| {
+                edit(
+                    d,
+                    "src/packaging/com.kinetren.Kinetren.xml",
+                    "<glob pattern=\"*.ktren\"/>",
+                    "<glob pattern=\"*.ktren\"/>\n    <glob pattern=\"*.kt\"/>",
+                )
+            },
+            "must not claim `*.kt`",
+        ),
         (
             "no-magic",
             |d| edit(d, "src/packaging/com.kinetren.Kinetren.xml", "offset=\"0:64\"", "offset=\"x\""),
@@ -355,8 +375,8 @@ fn t931_mime_names_our_files_and_only_ours() {
                 edit(
                     d,
                     "src/packaging/com.kinetren.Kinetren.xml",
-                    "<glob pattern=\"*.kt\"/>",
-                    "<glob pattern=\"*.kt\"/>\n    <glob pattern=\"*.ktproj\"/>",
+                    "<glob pattern=\"*.ktren\"/>",
+                    "<glob pattern=\"*.ktren\"/>\n    <glob pattern=\"*.ktproj\"/>",
                 )
             },
             "`*.ktproj` belongs to the legacy type only",
@@ -448,7 +468,7 @@ fn t935_the_mime_database_tells_our_project_from_kotlin() {
         conform: Default::default(),
         settings_explicit: false,
     });
-    std::fs::write(files.join("film.kt"), kt_model::project_file::to_text(&p, None)).unwrap();
+    std::fs::write(files.join("film.ktren"), kt_model::project_file::to_text(&p, None)).unwrap();
     std::fs::write(files.join("Main.kt"), "package demo\n\nfun main() {\n    println(\"hi\")\n}\n")
         .unwrap();
     std::fs::copy(repo().join("src/fixtures/demo.ktproj"), files.join("demo.ktproj")).unwrap();
@@ -468,7 +488,7 @@ fn t935_the_mime_database_tells_our_project_from_kotlin() {
             .map(|t| t.trim().to_string())
             .unwrap_or_else(|| format!("(no answer: {text:?} {:?})", String::from_utf8_lossy(&out.stderr)))
     };
-    assert_eq!(gio("film.kt"), "application/x-kinetren-project", "GIO: our project");
+    assert_eq!(gio("film.ktren"), "application/x-kinetren-project", "GIO: our project");
     if freedesktop.exists() {
         assert_eq!(gio("Main.kt"), "text/x-kotlin", "GIO: a Kotlin source is not ours");
     }
@@ -485,7 +505,7 @@ fn t935_the_mime_database_tells_our_project_from_kotlin() {
                 .unwrap();
             String::from_utf8_lossy(&out.stdout).trim().to_string()
         };
-        assert_eq!(perl("film.kt"), "application/x-kinetren-project", "mimetype: our project");
+        assert_eq!(perl("film.ktren"), "application/x-kinetren-project", "mimetype: our project");
         assert_eq!(perl("demo.ktproj"), "application/x-kinotrain-legacy-project", "mimetype: the older format");
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -1494,4 +1514,169 @@ fn t3633_the_showcase_is_cut_from_a_named_list() {
         }
     }
     assert!(bad.is_empty(), "copies the fixture pool by extension: {bad:?}");
+}
+
+/// Test t4117 (rest-is-said D1, design Risks): every thread the product starts by name is an actor of `kt_time::rest`, or
+/// stands here with the reason it is none. A thread forgotten makes `rest::reached` say rest too early, as before.
+#[test]
+fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
+    const NOT_ACTORS: &[(&str, &str)] = &[
+        ("trace-writer", "recording is not work: the trace's own state, outside the rest's epoch"),
+        ("load-watch", "its second is its design; it records nothing at rest"),
+        ("audio-drop", "a drop handed off the render thread; it ends"),
+        ("app-drop", "a closed project's drop; it ends"),
+        ("journal", "writes what others did; never wakes by itself"),
+        ("tele-journal", "writes what others did; never wakes by itself"),
+        ("kt-telemetry", "sends what others did, by the person's consent; never wakes by itself"),
+        ("small-files", "writes what others asked; never wakes by itself"),
+        ("map-watch", "waits on the system's notice of a mapping; asks no work of the program"),
+        ("kt-update-check", "one fetch at the start; it ends"),
+        ("exit-watch", "the close's bound"),
+        ("close-", "the close's own writes"),
+        ("offline-park", "the close's"),
+        ("live-", "the live bench's"),
+        ("t2084-fault", "a test's"),
+        ("t2740-holder", "a test's"),
+        ("kt-cli-probe", "kt-cli's own measurement"),
+    ];
+    let root = repo().join("src");
+    let mut files = Vec::new();
+    let mut walk = vec![root.join("libs"), root.join("apps"), root.join("plugins")];
+    while let Some(d) = walk.pop() {
+        for e in std::fs::read_dir(&d).unwrap().flatten() {
+            let p = e.path();
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            if p.is_dir() && name != "tests" && name != "target" && name != "vendor" {
+                walk.push(p);
+            } else if name.ends_with(".rs") && !name.ends_with("_tests.rs") && name != "tests.rs" {
+                files.push(p);
+            }
+        }
+    }
+    // the product's part of a file: up to its first test module at zero indentation
+    let text = |p: &std::path::Path| {
+        let s = std::fs::read_to_string(p).unwrap();
+        s.find("\n#[cfg(test)]").map_or(s.clone(), |i| s[..i].to_string())
+    };
+    let literal = |s: &str, at: usize| -> Option<String> {
+        let rest = &s[at..];
+        let q = rest.find('"')?;
+        let body = &rest[q + 1..];
+        let end = body.find(|c| c == '"' || c == '{')?;
+        Some(body[..end].to_string())
+    };
+    let mut actors = Vec::new();
+    // each actor with the product text of the file it is made in: its priority class is asked there
+    let mut actor_files: Vec<(String, String)> = Vec::new();
+    let mut threads = Vec::new();
+    for p in &files {
+        let s = text(p);
+        let mut i = 0;
+        while let Some(j) = s[i..].find("rest::Actor::new(") {
+            let at = i + j + "rest::Actor::new(".len();
+            if let Some(n) = literal(&s, at) {
+                actor_files.push((n.clone(), s.clone()));
+                actors.push(n);
+            }
+            i = at;
+        }
+        let mut i = 0;
+        while let Some(j) = s[i..].find("thread::Builder::new()") {
+            let at = i + j;
+            let window = &s[at..(at + 200).min(s.len())];
+            let rel = p.strip_prefix(&root).unwrap().display().to_string();
+            match window.find(".name(") {
+                Some(k) if window[k..].starts_with(".name(\"") || window[k..].starts_with(".name(format!(\"") => {
+                    threads.push((literal(window, k).unwrap(), rel));
+                }
+                // a name made at run time: its file must hold an actor
+                _ => threads.push((format!("<{rel}>"), rel)),
+            }
+            i = at + 1;
+        }
+    }
+    let mut missing = Vec::new();
+    for (name, file) in &threads {
+        let registered = if name.starts_with('<') {
+            files.iter().any(|p| p.ends_with(file) && text(p).contains("rest::Actor::new("))
+        } else {
+            // the same literal, both cut at a `format!` hole: a prefix ("render-cache") covered more than it names (the
+            // review of 666d2620, LOW 9)
+            actors.iter().any(|a| !a.is_empty() && name == a)
+                // a reason given for a family says so by its trailing dash ("live-": every live bench thread)
+                || NOT_ACTORS.iter().any(|(n, _)| name == n || (n.ends_with('-') && name.starts_with(n)))
+        };
+        if !registered {
+            missing.push(format!("{name} ({file})"));
+        }
+    }
+    assert!(threads.len() > 20, "scene guard: {} named threads found", threads.len());
+    assert!(missing.is_empty(), "a thread neither an actor nor named with its reason: {missing:#?}");
+
+    // deadline-thread-priority D6 (task 1.4): every actor names its priority class. A thread is lowered only if it is a
+    // LEAF: it starts no shared thread, directly or by waking a lazy one (the scheduler's pool, the compute host, a media
+    // worker), because on Linux a new thread inherits its creator's nice (heavy_loop's first try; the review of 73b25c86,
+    // B1 and B2). t3636's player run reads every thread's nice. "background" and "render" are asked
+    // where the actor is made (`Want::Background`, `Want::Render`); the rest say why they stay as they are. A new actor
+    // without a row is red: the walk of who competes with the sound cannot fall behind silently.
+    const CLASSES: &[(&str, &str)] = &[
+        ("audio-render", "render"),
+        ("audio-output", "unchanged: it opens the device and asks real time for the callback's thread (Want::Device)"),
+        ("prefetch", "unchanged: it feeds the render; raised, it would compete with what it feeds"),
+        ("media-worker-", "unchanged: one thread serves playback and background requests alike"),
+        ("sched-", "unchanged: one pool runs every class; its pausable classes stop while a player plays"),
+        ("sched-queue", "unchanged: a queue, no thread"),
+        ("preview-compose", "unchanged: a late frame is skipped, the sound is not (the owner's rule)"),
+        ("engine-build", "unchanged: an edit's build, off the UI"),
+        ("geom-dump", "unchanged: the live bench's dump"),
+        ("offline-engine", "unchanged: builds the slow route's engine once"),
+        ("render-cache", "unchanged: the prerender wakes shared threads (the scheduler's pool, the compute host, workers' spans) that would inherit its nice"),
+        ("render-cache-read", "unchanged: it decodes the disk tier's moments the preview restores, which a composite waits on"),
+        ("source-copies", "unchanged: a swap starts the source's media worker, which serves playback and would inherit its nice"),
+        ("job-", "unchanged: an export, a clipboard read, a download — what a person waits for; the export's threads inherit its priority"),
+        ("fonts", "background"),
+        ("kt-poster-load", "background"),
+        ("front-prewarm", "unchanged: it may make a device, whose driver threads inherit its priority and serve the preview"),
+        ("pipeline-warm", "unchanged: a driver compiles on it and may start threads that inherit its priority"),
+        ("pass-times", "unchanged: it times the display device's passes; a lowered one would time the wrong device"),
+        ("compute-open", "unchanged: it opens the compute device, whose driver threads inherit its priority"),
+        ("compute-warm", "unchanged: it opens and warms the compute device, whose driver threads inherit its priority"),
+    ];
+    let mut unclassed = Vec::new();
+    for (name, text) in &actor_files {
+        match CLASSES.iter().find(|(n, _)| n == name).map(|(_, c)| *c) {
+            None => unclassed.push(format!("{name}: no priority class")),
+            Some("background") if !text.contains("Want::Background") => unclassed.push(format!("{name}: background, never asked")),
+            Some("render") if !text.contains("Want::Render") => unclassed.push(format!("{name}: render, never asked")),
+            _ => {}
+        }
+    }
+    assert!(unclassed.is_empty(), "{unclassed:#?}");
+}
+
+/// Test t4122 (rest-is-said D5): a red run's message survives the green run after it. `scripts/red.sh` copies the
+/// junit of a run with one failure; a green run then overwrites nextest's file; the copy still holds the test's
+/// name and its assertion, and the script printed them.
+#[test]
+fn t4122_a_reds_message_survives_the_rerun() {
+    if cfg!(windows) {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("kt-t4122-{}", std::process::id()));
+    let junit = dir.join("nextest/default/junit.xml");
+    std::fs::create_dir_all(junit.parent().unwrap()).unwrap();
+    let red = r#"<?xml version="1.0" encoding="UTF-8"?><testsuites><testsuite name="kt-engine::mix_player"><testcase name="t1935_covered_loop_replays" classname="kt-engine::mix_player"><failure message="test failed">thread 't1935' panicked at libs/kt-engine/tests/mix_player.rs:149:9:
+assertion `left == right` failed: the sound stopped (a rebuild took 902ms)</failure></testcase></testsuite></testsuites>"#;
+    std::fs::write(&junit, red).unwrap();
+    let out = Command::new("bash").arg(repo().join("src/scripts/red.sh")).env("KT_TARGET", &dir).output().unwrap();
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(out.status.success(), "{said}{}", String::from_utf8_lossy(&out.stderr));
+    assert!(said.contains("t1935_covered_loop_replays") && said.contains("the sound stopped"), "{said}");
+    // the green run after it
+    std::fs::write(&junit, r#"<?xml version="1.0"?><testsuites><testsuite name="x"><testcase name="ok"/></testsuite></testsuites>"#).unwrap();
+    let kept: Vec<_> = std::fs::read_dir(dir.join("reds")).unwrap().flatten().collect();
+    assert_eq!(kept.len(), 1);
+    let text = std::fs::read_to_string(kept[0].path()).unwrap();
+    assert!(text.contains("t1935_covered_loop_replays") && text.contains("the sound stopped"), "{text}");
+    let _ = std::fs::remove_dir_all(&dir);
 }

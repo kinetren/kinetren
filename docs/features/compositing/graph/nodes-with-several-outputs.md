@@ -49,7 +49,7 @@ tail) gives each part a socket; the person wires a part through effects of its o
 ## The trick behind it
 
 **1. A split that sums back to the input.** A crossover's bands are only useful if, with nothing between, they add up to
-the input exactly (Linkwitz–Riley crossovers sum flat in magnitude; a linear-phase split sums sample-exact). Otherwise
+the input exactly (Linkwitz–Riley crossovers sum flat in magnitude; a linear-phase split sums back within the audio tolerance). Otherwise
 "split, do nothing, merge" changes the sound and every band edit carries that error.
 
 **2. One computation, several readers.** The keyer computes the matte once; giving the matte and the picture as two

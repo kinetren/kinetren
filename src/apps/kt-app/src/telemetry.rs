@@ -2285,7 +2285,8 @@ mod tests {
 
     /// The doors of `telemetry::signal`, per file. A new door is a deliberate edit of this
     /// list (t887): the owner asked that telemetry not smear across the code.
-    const DOORS: &[(&str, usize)] = &[("app.rs", 14), ("render_dialog.rs", 1)];
+    // app.rs 15: project-extension-ktren added the import of a project of the former `.kt` name
+    const DOORS: &[(&str, usize)] = &[("app.rs", 15), ("render_dialog.rs", 1)];
     /// At most this many doors in all (spec).
     const MAX_DOORS: usize = 16;
 

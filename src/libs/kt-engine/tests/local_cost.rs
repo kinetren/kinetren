@@ -4,8 +4,8 @@
 //! ceiling, Pitch (WSOLA) with a curved shift, VHS Tape's sound with curves on the linear track's
 //! head, its bias, its dropouts and the tracking, the camera microphone with each codec and curves on
 //! its rows, Datamosh's sound predicting with losses. Each renders 4 s of an event through the real
-//! renderer (curves are the event's automation), as digests printed on the tree BEFORE
-//! local-cost-queue (`KT_PRINT_DIGESTS=1`), on the CPU's path and on the baseline path.
+//! renderer (curves are the event's automation), on the CPU's path and on the baseline path, held to stored references
+//! within SIGNAL (determinism-relaxed D5; the former digests were printed before local-cost-queue).
 
 use kt_engine::{AudioRenderer, DirectFetcher, FxStateStore};
 use kt_media::synthetic::{AudioPattern, SyntheticSource};
@@ -30,6 +30,7 @@ fn project(fx: FxInstance, auto: Vec<ParamCurve>, pattern: &str) -> Project {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -127,51 +128,42 @@ fn cases() -> Vec<(&'static str, FxInstance, Vec<ParamCurve>)> {
     ]
 }
 
-/// (case, digest) printed on the tree before local-cost-queue (87f6f38d).
-#[rustfmt::skip]
-const DIGESTS: &[(&str, u64)] = &[
-    ("limiter curved", 0x1f3d47ce297b3c01),
-    ("limiter still", 0x4632173eddefeda5),
-    ("pitch wsola", 0xee8ce7bb7a674939),
-    ("pitch wsola curved", 0x3fe6760d52e7794d),
-    ("vhs linear", 0xca68073caebeba19),
-    ("vhs head curved", 0xd5c2838828a63071),
-    ("vhs dropouts curved", 0x0a784900a6d0d49d),
-    ("vhs tracking curved", 0xc0b55f520ee6021c),
-    ("vhs ep stereo", 0xb8262b85e20a45b9),
-    ("mic aac", 0xf0dff3d01e8d21d5),
-    ("mic linear 16k", 0xcba0760ddc1577fe),
-    ("mic mulaw", 0x8a26efff4b4ad0e8),
-    ("mic mulaw stereo", 0xa0044c5753bd8f33),
-    ("mic curved", 0x5e918a7afdc9c902),
-    ("datamosh predicting", 0x54302d4a0ab72bbc),
-    ("datamosh plain", 0x09665277f9a88d3d),
-];
-
-fn digests() -> Vec<String> {
-    let print = std::env::var("KT_PRINT_DIGESTS").is_ok();
-    let mut bad = Vec::new();
-    for (name, fx, auto) in cases() {
-        let got = kt_fx::audio::cost::digest(&render(fx, auto));
-        if print {
-            println!("    (\"{name}\", 0x{got:016x}),");
-        }
-        match DIGESTS.iter().find(|(n, _)| *n == name) {
-            Some((_, want)) if *want == got => {}
-            Some((_, want)) => bad.push(format!("{name}: 0x{got:016x}, want 0x{want:016x}")),
-            None => bad.push(format!("{name}: no row (KT_PRINT_DIGESTS=1 prints it)")),
-        }
-    }
-    bad
+/// Half a second from the middle of a case's output: the stored reference's window, where the curves move
+/// (determinism-relaxed D5: a reference is sized by what it must catch; the whole length is compared between the paths).
+fn middle(out: &[f32]) -> &[f32] {
+    let half = out.len() / 2 / CH * CH;
+    let w = 24_000 * CH;
+    &out[half.saturating_sub(w / 2)..(half + w / 2).min(out.len())]
 }
 
+fn bits(v: &[f32]) -> Vec<u32> {
+    v.iter().map(|x| x.to_bits()).collect()
+}
+
+fn outputs() -> Vec<(&'static str, Vec<f32>)> {
+    cases().into_iter().map(|(name, fx, auto)| (name, render(fx, auto))).collect()
+}
+
+/// Every case is a SIGNAL kind (the limiter, pitch, the tape's, the camera's and the codec's sound): each path repeats its
+/// bytes, the baseline path is within SIGNAL of the CPU's, and the CPU's middle half second within SIGNAL of its stored
+/// reference `t2315_<case>` (determinism-relaxed D5; stored from the tree whose digests were printed at 87f6f38d).
 #[test]
 fn t2315_the_curved_and_switched_forms_keep_their_bytes() {
+    use kt_engine::testkit::{AudioTol, assert_audio_close};
+    use kt_time::testing::{bytes_f32, f32_bytes, reference};
     kt_plugins_builtin::install();
-    let fast = digests();
-    assert!(fast.is_empty(), "the CPU's path moved bytes: {fast:#?}");
-    let base = kt_plugin_api::cpu::with_baseline(digests);
-    assert!(base.is_empty(), "the baseline path moved bytes: {base:#?}");
+    let refs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references");
+    let fast = outputs();
+    for ((name, a), (_, b)) in fast.iter().zip(outputs()) {
+        assert!(bits(a) == bits(&b), "{name}: the CPU's path does not repeat its bytes");
+    }
+    let base = kt_plugin_api::cpu::with_baseline(outputs);
+    for ((name, f), (_, b)) in fast.iter().zip(&base) {
+        assert_audio_close(b, f, AudioTol::SIGNAL, &format!("{name}: the baseline path against the CPU's"));
+        let stored = format!("t2315_{}", name.replace(' ', "_"));
+        let want = bytes_f32(&reference(&refs, &stored, || f32_bytes(middle(f))));
+        assert_audio_close(middle(f), &want, AudioTol::SIGNAL, &format!("{name} against its reference"));
+    }
 }
 
 /// Not a check: with `KT_PRINT_COST=1` (on a release build) each case's render of 4 s against the

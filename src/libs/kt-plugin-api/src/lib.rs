@@ -2,8 +2,7 @@
 //! effect, transition and generator describes itself with, and — from stage 2 on — the manifest,
 //! the kernel traits and the registry.
 //!
-//! This crate is LOW on purpose (design D1): it depends on kt-time, serde and libm (the leaf the
-//! frozen math is built on, `math`) only, so a plugin
+//! This crate is LOW on purpose (design D1): it depends on kt-time and serde only, so a plugin
 //! crate does not depend on kt-model and an edit of one effect does not cascade through the core.
 //! kt-model re-exports everything here under its former names.
 
@@ -971,6 +970,33 @@ pub struct Decl {
     /// passport's default, so a project saved before keeps its look (`project-format`); the registry
     /// refuses a name the passport lacks.
     pub fresh: &'static [(&'static str, f64)],
+    /// The kind's SOURCE inputs (second-source-input, the owner's G1): what it reads from another event,
+    /// track or composition — Datamosh's vectors, a compressor's key, what a reactive generator hears. The
+    /// host keeps the address on the slot and hands the source in as a read; the kind names only what it
+    /// takes. Index 0 is the one the model stores today.
+    pub sources: &'static [SourceDecl],
+    /// Rows a breaking change removed (second-source-input: Datamosh's `vectors_from` became its source). A
+    /// file that still holds one is opened only by the import door, which turns it into the new form; the
+    /// plain reader refuses it by name instead of keeping it as an unread row.
+    pub gone_rows: &'static [&'static str],
+}
+
+/// What a source input takes (second-source-input D1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceKind {
+    /// A picture: an event's frame, a track's or a composition's composite.
+    Picture,
+    /// A picture read as a coverage.
+    Matte,
+    /// A sound: an event's, a track's or a composition's.
+    Sound,
+}
+
+/// One source input of a kind: its name (a catalog key path) and what it takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SourceDecl {
+    pub name_key: &'static str,
+    pub kind: SourceKind,
 }
 
 /// A time-warp declaration (D11.5): which rows the host's warp machinery reads.
@@ -1002,6 +1028,8 @@ impl Default for Decl {
             pair: None,
             foreign_rows: &[],
             fresh: &[],
+            sources: &[],
+            gone_rows: &[],
         }
     }
 }
@@ -1033,6 +1061,59 @@ pub struct UiDecl {
     /// A stage the host uses for itself (chroma-key-upgrade D6: the Viewer's matte view): no picker, library
     /// or guide names it, and a project that holds one is refused.
     pub internal: bool,
+    /// The rows that are a place on the frame, drawn and dragged over the preview (preview-canvas-and-gizmos D3,
+    /// F-UI-011 trick 2: handles from types, not a widget per effect). `register` refuses one naming a row
+    /// that is not a smooth number of the passport.
+    pub handles: &'static [HandleDecl],
+}
+
+/// A handle over the preview made of rows of the passport (preview-canvas-and-gizmos D3).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HandleDecl {
+    /// A point, each row −1..1 across the slot's frame.
+    Centre { x: &'static str, y: &'static str },
+    /// A ring around `at`; `from` names the row it is measured from (a softness outside a radius).
+    Radius { row: &'static str, at: At, unit: RadiusUnit, from: Option<&'static str> },
+    /// A dial around `at`, in degrees; `zero` is where 0 points, screen degrees clockwise from the right.
+    Angle { row: &'static str, at: At, zero: f64 },
+    /// Four corners, each a pair of rows 0..1 of the canvas, in the order the plugin reads them.
+    Quad { rows: [[&'static str; 2]; 4] },
+}
+
+/// Where a ring or a dial stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum At {
+    FrameCentre,
+    /// The slot's own `Centre` declaration.
+    Centre,
+}
+
+/// How a radius row turns into screen distance.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RadiusUnit {
+    /// `v · min(w, h) / 2`: a circle.
+    ShortSemiAxis,
+    /// An ellipse `v · k · (w, h)`.
+    Frame { kx: f64, ky: f64 },
+}
+
+impl HandleDecl {
+    /// Every row the handle names.
+    pub fn rows(&self) -> Vec<&'static str> {
+        match self {
+            HandleDecl::Centre { x, y } => vec![x, y],
+            HandleDecl::Radius { row, from, .. } => std::iter::once(*row).chain(*from).collect(),
+            HandleDecl::Angle { row, .. } => vec![row],
+            HandleDecl::Quad { rows } => rows.iter().flatten().copied().collect(),
+        }
+    }
+
+    fn at(&self) -> Option<At> {
+        match self {
+            HandleDecl::Radius { at, .. } | HandleDecl::Angle { at, .. } => Some(*at),
+            _ => None,
+        }
+    }
 }
 
 /// The most rows a node of the effect graph shows: a device with eighty rows stays a small node,
@@ -1598,6 +1679,20 @@ impl Registry {
         }
         if m.media == Media::VideoFx && m.decl.pair.is_some() && m.ui.main.is_empty() {
             return refuse("a simulated device without its main rows");
+        }
+        // the handles (preview-canvas-and-gizmos D3): rows that are smooth numbers, a ring or a dial at a centre the
+        // slot declares
+        for h in m.ui.handles {
+            for row in h.rows() {
+                match m.passport.iter().find(|r| r.name == row) {
+                    Some(r) if r.ty == ParamType::Num && r.kind == ParamKind::Smooth => {}
+                    Some(_) => return refuse(&format!("a handle over the row {row}, which is not a smooth number")),
+                    None => return refuse(&format!("a handle over the row {row}, which the passport lacks")),
+                }
+            }
+            if h.at() == Some(At::Centre) && !m.ui.handles.iter().any(|c| matches!(c, HandleDecl::Centre { .. })) {
+                return refuse(&format!("a handle over the row {} at a centre the effect does not declare", h.rows()[0]));
+            }
         }
         if self.get(m.media.family(), &m.id).is_some() {
             return refuse("an id registered twice in its family");

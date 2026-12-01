@@ -15,6 +15,7 @@ fn clip(id: u64, kind: ClipKind, lane: u32, start: Tick, dur: Tick) -> ClipEvent
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -569,6 +570,7 @@ fn t247_named_areas_and_references() {
         name: "final".into(),
         color: None,
         note: String::new(),
+        kind: Default::default(),
     });
     assert!(matches!(bad.validate(), Err(ProjectError::DuplicateName(..))));
 
@@ -627,6 +629,7 @@ fn t247_marks_give_windows_and_merge() {
         name: "a".into(),
         color: None,
         note: String::new(),
+        kind: Default::default(),
     });
     p.markers.push(Marker {
         t: Tick(45_000),
@@ -634,6 +637,7 @@ fn t247_marks_give_windows_and_merge() {
         name: "b".into(),
         color: None,
         note: String::new(),
+        kind: Default::default(),
     });
     let mut m = layer(Tick(0), Tick(1));
     m.targets =
@@ -648,7 +652,7 @@ fn t247_marks_give_windows_and_merge() {
     assert_eq!(eff[1].media, MediaId(2));
     // a point marker does not define a window
     let mut q = base();
-    q.markers.push(Marker { t: Tick(30_000), duration: Tick::ZERO, name: "t".into(), color: None, note: String::new() });
+    q.markers.push(Marker { t: Tick(30_000), duration: Tick::ZERO, name: "t".into(), color: None, note: String::new(), kind: Default::default() });
     let mut m = layer(Tick(0), Tick(1));
     m.targets = MorphTargets::Marks { names: vec!["t".into()] };
     q.morphers.push(m);
@@ -679,6 +683,7 @@ fn t249_clipboard_carries_morphers_areas_and_marks() {
         name: "Insert".into(),
         color: None,
         note: String::new(),
+        kind: Default::default(),
     });
     // a morpher on the FIRST clip and a morpher-reference to an area
     p.morphers.push(layer(Tick(0), Tick(45_000)));
@@ -803,6 +808,7 @@ fn t266_morph_layer_curves_rebase_to_target_material() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -901,6 +907,7 @@ fn warped(rate: f64, keys: Vec<AutoKey>, reversed: bool) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

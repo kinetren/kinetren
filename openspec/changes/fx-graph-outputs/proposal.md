@@ -19,7 +19,7 @@ The greenscreen computes a matte and a despill and gives only their product; the
   today's. A node shows a dot per output, named; a wire from an output is a wire as today (`FxIn::Slot(n)` grows an output
   index; 0 by default, so every file stands).
 - **The crossover** (`band_split`, sound): two to four bands with Linkwitz–Riley 4th-order filters at movable frequencies;
-  the bands sum back to the input in magnitude (flat), and a "linear phase" choice sums sample-exact at the cost of a
+  the bands sum back to the input in magnitude (flat), and a "linear phase" choice sums back within the audio tolerance (`determinism-relaxed`'s `AudioTol`) at the cost of a
   latency the host compensates (PDC, R.48). Its outputs are the bands; Merge Sum puts them back.
 - **Parts of existing effects as outputs** (the walk in design D4): the greenscreen's matte and its despill amount, the
   channels of a split (R, G, B, A; Y, Cb, Cr), mid and side, Slowed+Reverb's dry and wet, VHS Tape's luma and chroma,

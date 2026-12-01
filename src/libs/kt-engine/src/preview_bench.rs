@@ -46,6 +46,9 @@ pub struct BenchOptions {
     /// D4): the app opens it on Play (7–20 ms here, seconds under load, found-defects 425). Zero —
     /// a device that is always open, as the bench modelled before.
     pub device_open: Duration,
+    /// End when this is raised, instead of after `loop_for` (rest-is-said D3): a test ends by what was played, a
+    /// thread of its own raising it after the sound it waits for.
+    pub stop_when: Option<&'static AtomicBool>,
 }
 
 impl Default for BenchOptions {
@@ -63,6 +66,7 @@ impl Default for BenchOptions {
             first_shown_by: None,
             capture: false,
             device_open: Duration::ZERO,
+            stop_when: None,
         }
     }
 }
@@ -127,6 +131,8 @@ pub struct BenchReport {
     /// Play → the first sound, in ms, as the render thread measured it (`AudioShared::first_sound_us`,
     /// the trace's `play` aux `first_sound`); 0 — none came.
     pub first_sound_ms: f64,
+    /// The bench ended by neither what was played nor shown, and why (rest-is-said D3): a test asserts `None` first.
+    pub gave_up: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -161,6 +167,9 @@ fn output_clock(
     // it drains the flush itself, open or closed, as the app's output thread does
     player_shared.drains_flush.store(true, Ordering::Release);
     std::thread::spawn(move || {
+        // it stands for the sound callback's thread: it asks what the app asks for that thread
+        // (deadline-thread-priority D2), or under a load `nice` and `all` would starve it alike
+        kt_time::prio::ask(kt_time::prio::Want::Device);
         let mut played = Vec::new();
         // the device opened on Play: its first callback comes `open_delay` after the Play was seen;
         // a pause closes it (the app keeps it a second, then pauses it: the bench plays once)
@@ -299,9 +308,20 @@ pub fn play_range(player: &Player, ring: rtrb::Consumer<f32>, o: BenchOptions) -
         }
         match o.loop_for {
             Some(_) if r.shown == 0 && o.first_shown_by.is_some_and(|by| Instant::now() < by) => {}
-            Some(d) if sounding.is_some_and(|s| s.elapsed() >= d) => break,
-            // a start that never sounds does not hold the bench forever
-            Some(d) if sounding.is_none() && started.elapsed() >= d + Duration::from_secs(60) => break,
+            Some(_) if o.stop_when.is_some_and(|s| s.load(Ordering::Acquire)) => {
+                if sounding.is_none() {
+                    let busy = kt_time::rest::said(&kt_time::rest::busy());
+                    r.gave_up = Some(format!("stopped from outside before any sound; not at rest: {busy}"));
+                }
+                break;
+            }
+            Some(d) if o.stop_when.is_none() && sounding.is_some_and(|s| s.elapsed() >= d) => break,
+            // a start that never sounds does not hold the bench forever, and says so
+            Some(d) if sounding.is_none() && started.elapsed() >= d + Duration::from_secs(60) => {
+                let busy = kt_time::rest::said(&kt_time::rest::busy());
+                r.gave_up = Some(format!("no sound {:?} after Play; not at rest: {busy}", started.elapsed()));
+                break;
+            }
             None if t >= o.to => break,
             _ => {}
         }

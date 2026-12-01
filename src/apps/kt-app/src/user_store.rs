@@ -72,6 +72,9 @@ pub struct FxPresetStore {
     /// How many records did not parse (an unknown effect kind from a future
     /// version): they remain in the file untouched, but are not shown.
     skipped: usize,
+    /// The rows a change removed that stood in the person's presets ("datamosh vectors_from"): left out as
+    /// the records are read (a block has no wiring for a place source), said once (second-source-input).
+    gone: Vec<String>,
     /// `None` — the store in memory (tests): the home directory is not touched.
     dir: Option<PathBuf>,
 }
@@ -85,6 +88,7 @@ impl Default for FxPresetStore {
             readonly: false,
             loaded: false,
             skipped: 0,
+            gone: Vec::new(),
             // under tests — memory only, unless a directory is set explicitly
             dir: (!cfg!(test) || std::env::var_os("KT_USER_STORE_DIR").is_some()).then(store_dir),
         }
@@ -121,6 +125,11 @@ impl FxPresetStore {
     /// future version). They remain in the file untouched.
     pub fn skipped(&self) -> usize {
         self.skipped
+    }
+
+    /// The removed rows the person's presets held, left out when they were read (each "kind row" once).
+    pub fn gone(&self) -> &[String] {
+        &self.gone
     }
 
     /// The file read and parsed (at the program's start: never on a later gesture, found-defects 911).
@@ -187,12 +196,16 @@ impl FxPresetStore {
     }
 
     fn reload_rows(&mut self) {
-        let mut rows: Vec<PresetRow> = self.raw.iter().filter_map(|v| decode(v, false)).collect();
+        let mut gone: Vec<String> = Vec::new();
+        let mut rows: Vec<PresetRow> = self.raw.iter().filter_map(|v| decode(v, false, &mut gone)).collect();
+        gone.sort();
+        gone.dedup();
+        self.gone = gone;
         self.skipped = self.raw.len() - rows.len();
         if let Ok(f) = serde_json::from_str::<serde_json::Value>(FACTORY) {
             let list = f.get("presets").and_then(|x| x.as_array()).cloned().unwrap_or_default();
             let before = rows.len();
-            rows.extend(list.iter().filter_map(|v| decode(v, true)));
+            rows.extend(list.iter().filter_map(|v| decode(v, true, &mut Vec::new())));
             debug_assert_eq!(
                 rows.len() - before,
                 list.len(),
@@ -216,7 +229,7 @@ impl FxPresetStore {
 
 /// Parse one record. An unknown effect kind, an empty name or broken
 /// curves — the record is skipped (it stays in the file).
-fn decode(v: &serde_json::Value, factory: bool) -> Option<PresetRow> {
+fn decode(v: &serde_json::Value, factory: bool, gone: &mut Vec<String>) -> Option<PresetRow> {
     // the slots are read BEFORE the picker's registry is asked: without the plugin set a moved
     // kind would read as a missing plugin (plugin-api-stage1)
     crate::plugins::install();
@@ -224,8 +237,20 @@ fn decode(v: &serde_json::Value, factory: bool) -> Option<PresetRow> {
     if name.is_empty() {
         return None;
     }
-    let slots: Vec<kt_model::ops::FxSlotBlock> =
+    let mut slots: Vec<kt_model::ops::FxSlotBlock> =
         serde_json::from_value(v.get("slots")?.clone()).ok()?;
+    // a row a change removed (`Decl.gone_rows`) would ride the preset into a project the plain reader then
+    // refuses: left out here, said once (second-source-input, spec-features' review of 9158f575)
+    for s in slots.iter_mut() {
+        if let kt_model::FxInstance::Plugin(pl) = &mut s.fx {
+            let rows = pl.plugin().map(|p| p.manifest().decl.gone_rows).unwrap_or(&[]);
+            for r in rows {
+                if pl.extra.remove(*r).is_some() {
+                    gone.push(format!("{} {r}", pl.id));
+                }
+            }
+        }
+    }
     if slots.is_empty() {
         return None;
     }
@@ -359,6 +384,31 @@ mod tests {
         assert!(store.add("Mine", &chain_with_curve()).is_err(), "the write must refuse");
     }
 
+    /// Test t4396 (second-source-input, spec-features' review of 9158f575): a preset saved before a change removed a
+    /// row (Datamosh's `vectors_from`, the compressor's `key`) is read without it — applied, it would put the row into
+    /// a project the plain reader then refuses — and the library says once which rows it left out.
+    #[test]
+    fn t4396_a_preset_loses_the_rows_a_change_removed() {
+        crate::plugins::install();
+        let dir = tmp_dir("gone-rows");
+        std::fs::write(
+            dir.join("fx-presets.json"),
+            r#"{"version":1,"presets":[
+                {"name":"Old mosh","slots":[{"fx":{"kind":"datamosh","vectors_from":"track_above"}}]},
+                {"name":"Old duck","slots":[{"fx":{"kind":"compressor","key":3}}]}
+            ]}"#,
+        )
+        .unwrap();
+        let mut store = FxPresetStore::at(dir);
+        let rows: Vec<PresetRow> = store.rows().iter().filter(|r| !r.factory).cloned().collect();
+        assert_eq!(rows.len(), 2, "the old presets are still shown");
+        for r in &rows {
+            let kt_model::FxInstance::Plugin(pl) = &r.block.slots[0].fx else { panic!("a plugin slot") };
+            assert!(!pl.extra.contains_key("vectors_from") && !pl.extra.contains_key("key"), "{}: the row rides along", r.name);
+        }
+        assert_eq!(store.gone(), ["compressor key", "datamosh vectors_from"], "the left-out rows are not said");
+    }
+
     /// Test 347 (R.48, item 346): where a preset may legitimately be inserted is decided by
     /// the REGISTRY, not by guesswork. A mixed chain is not visible in either the audio or
     /// the video window — but it is legitimate for the morpher, and it shows the whole
@@ -439,14 +489,14 @@ mod tests {
         let mut w = Workspace::default();
         w.meters_w = 123.0;
         w.set_view(
-            Some(std::path::Path::new("/tmp/p.kt")),
+            Some(std::path::Path::new("/tmp/p.ktren")),
             ProjectView { view_start: 5.0, ticks_per_px: 700.0, cursor: 4242 },
         );
         save_workspace_at(&path, &w);
         let back = load_workspace_at(&path);
         assert_eq!(back.meters_w, 123.0, "meter width did not survive the round trip through the file");
         assert_eq!(
-            back.view_of(Some(std::path::Path::new("/tmp/p.kt")))
+            back.view_of(Some(std::path::Path::new("/tmp/p.ktren")))
                 .map(|v| (v.ticks_per_px, v.cursor)),
             Some((700.0, 4242)),
             "the project kind did not survive the round trip"
@@ -457,7 +507,7 @@ mod tests {
         std::fs::write(&old, "{\"version\":1,\"meters_w\":77.0,\"views\":[]}\n").unwrap();
         let back = load_workspace_at(&old);
         assert_eq!(back.meters_w, 77.0);
-        assert!(back.view_of(Some(std::path::Path::new("/tmp/p.kt"))).is_none());
+        assert!(back.view_of(Some(std::path::Path::new("/tmp/p.ktren"))).is_none());
         let _ = std::fs::remove_dir_all(&d);
     }
 }
@@ -502,6 +552,11 @@ pub struct Workspace {
     /// off is the person’s decision, and it is remembered.
     /// `None` — the key is not in the file (first launch): the default is taken.
     pub geom_controls: Option<bool>,
+    /// The marker kinds the ruler hides (marker-kinds D3), by tag; `None` — never touched: Speech hidden (a
+    /// transcript makes hundreds), the rest shown.
+    pub markers_hidden: Option<Vec<String>>,
+    /// The compliance checks the person turned off (picture-check D6), by id; every other runs.
+    pub compliance_off: Vec<String>,
     /// The file was read from a future version — read-only.
     readonly: bool,
 }
@@ -543,6 +598,15 @@ pub fn load_workspace_at(path: &std::path::Path) -> Workspace {
     let mut w = Workspace { readonly: ver > WORKSPACE_VERSION, ..Default::default() };
     w.meters_w = v.get("meters_w").and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
     w.geom_controls = v.get("geom_controls").and_then(|x| x.as_bool());
+    w.markers_hidden = v
+        .get("markers_hidden")
+        .and_then(|x| x.as_array())
+        .map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect());
+    w.compliance_off = v
+        .get("compliance_off")
+        .and_then(|x| x.as_array())
+        .map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
     if let Some(arr) = v.get("views").and_then(|x| x.as_array()) {
         for e in arr.iter().take(WORKSPACE_KEEP) {
             let (Some(path), Some(vs), Some(tp)) = (
@@ -590,6 +654,12 @@ pub fn save_workspace_at(path: &std::path::Path, w: &Workspace) {
     // “default”, and it stays on
     if let Some(on) = w.geom_controls {
         doc["geom_controls"] = serde_json::json!(on);
+    }
+    if let Some(hidden) = &w.markers_hidden {
+        doc["markers_hidden"] = serde_json::json!(hidden);
+    }
+    if !w.compliance_off.is_empty() {
+        doc["compliance_off"] = serde_json::json!(w.compliance_off);
     }
     // no fsync: two of them held a close for 21 s on a busy disk (found-defects 831)
     crate::later::write(path, format!("{doc:#}\n"));
@@ -1194,7 +1264,7 @@ mod records_tests {
         let mut s = StartStore::at(Some(store.clone()));
         let mut paths = Vec::new();
         for i in 0..14 {
-            let p = projects.join(format!("p{i:02}.kt"));
+            let p = projects.join(format!("p{i:02}.ktren"));
             std::fs::write(&p, "x").unwrap();
             s.touch_recent(&p, Some("1080p30"));
             // the poster job's product (its own half of t985 runs the real render)
@@ -1226,7 +1296,7 @@ mod records_tests {
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         names.sort();
-        assert!(names.iter().all(|n| n.ends_with(".kt")), "a foreign file in the project folder: {names:?}");
+        assert!(names.iter().all(|n| n.ends_with(".ktren")), "a foreign file in the project folder: {names:?}");
         // Clear: the list empties, the posters it owned go
         let mut back = back;
         back.clear_recent();
@@ -1261,7 +1331,7 @@ mod records_tests {
 
         // a file of version 99: read, never overwritten
         let future = tmp("t985-future");
-        let text = r#"{"version":99,"recent":[{"path":"/x/a.kt","name":"a","opened":5}]}"#;
+        let text = r#"{"version":99,"recent":[{"path":"/x/a.ktren","name":"a","opened":5}]}"#;
         std::fs::write(future.join("recent.json"), text).unwrap();
         let mut s = StartStore::at(Some(future.clone()));
         assert_eq!(s.recent.len(), 1, "a future file is read");
@@ -1282,7 +1352,7 @@ mod records_tests {
         crate::plugins::install();
         let store = tmp("t985p-store");
         let projects = tmp("t985p-projects");
-        let path = projects.join("edit.kt");
+        let path = projects.join(format!("edit.{}", kt_model::project_file::EXTENSION));
         let text = crate::app::project_text_of(&crate::lessons::lesson_project(), &Default::default(), Some(&projects));
         crate::app::write_project_atomic(&path, &text).unwrap();
         let mut app = crate::app::KtApp::open(&path).expect("open");
@@ -1307,7 +1377,7 @@ mod records_tests {
         names.sort();
         assert!(
             // the project's own cache folder is the project's, not the poster's
-            names.iter().all(|n| n == "edit.kt" || n == kt_media::cache_folder::DIR_NAME),
+            names.iter().all(|n| (n.starts_with("edit") && n.ends_with(kt_model::project_file::EXTENSION)) || n == kt_media::cache_folder::DIR_NAME),
             "a poster file appeared next to the project: {names:?}"
         );
         assert!(!names.iter().any(|n| n.ends_with(".png")), "a PNG in the project folder: {names:?}");

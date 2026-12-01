@@ -30,3 +30,41 @@ threads-required = 'num-cpus'
 [[profile.default.overrides]]
 filter = 'test(t2436_)'
 threads-required = 'num-cpus'
+
+# A play against the bench's wall-clock device runs with the machine (render-starve, found-defects 933).
+# The audio render thread is an ordinary thread: under a full parallel run (load ~30 and more on 32
+# threads) its 8 ms sleep came back 100–800 ms late — `schedstat` showed it runnable and waiting for a
+# processor up to 158 ms of every 250 — and the ring (341 ms) ran dry: t1935 and t2216 red in stage 25's
+# finish, green alone. No lock, pool or device was behind it. Every test that plays through
+# `preview_bench::play_range` and judges underruns or real time is here (t1538 judges the opposite).
+[[profile.default.overrides]]
+filter = 'test(t1935_) | test(t2216_) | test(t1537_) | test(t1529_) | test(t4103_) | test(t2540_) | test(t2645_) | test(t2044_) | test(t2459_) | test(t3351_)'
+threads-required = 'num-cpus'
+
+# A red keeps its message (rest-is-said D5): nextest writes every run's results here, the failures with their output.
+# It overwrites the file each run: finish.sh copies a red run's to target/reds/ (scripts/red.sh), and a hand run
+# copies it before its rerun.
+[profile.default.junit]
+path = "junit.xml"
+store-failure-output = true
+store-success-output = false
+
+# The stretch (rest-is-said D4): `make test-stretch` runs this profile with KT_REST_STRETCH_MS=400, every actor holding
+# 400 ms before it says it parked. A test that opens its window at a flag of the program is red at once; one that asks
+# `rest::reached` is green. finish.sh does not run it. Exempt by name: the tests whose limit IS the check (t1671's list)
+# — a bound of a person-facing time is not a wait for rest.
+[profile.stretch]
+default-filter = '''
+all()
+- binary_id(kt-engine::video_stall)
+- binary_id(kt-engine::close_segment)
+- binary_id(kt-gpu::exit_hook)
+- binary_id(kt-gpu::arbiter)
+- (package(kt-app) & (test(/^frame_cost_tests::/) | test(/^telemetry::/) | test(/^update_check::/) | test(/^exit_watch::/)))
+- (package(kt-time) & test(/^shutdown::/))
+'''
+
+[profile.stretch.junit]
+path = "junit.xml"
+store-failure-output = true
+store-success-output = false

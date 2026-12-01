@@ -8,12 +8,14 @@
 //! The implementation — stage M1.
 
 pub mod autoplan;
+pub mod chapters;
 pub mod demo;
 pub mod formula;
 pub mod fx_graph;
 pub mod fx_strip;
 pub mod genmedia;
 pub mod links;
+pub mod lint;
 pub mod loudness;
 pub mod mask;
 pub mod model;
@@ -23,6 +25,7 @@ pub mod project;
 pub mod project_file;
 pub mod published;
 pub mod shared;
+pub mod sources;
 pub mod slot_addr;
 pub mod warp;
 

@@ -101,7 +101,7 @@ pub(crate) fn harness_sized(w: f32, h: f32) -> Harness<'static, KtApp> {
 pub(crate) fn unwritable_path(tag: &str) -> std::path::PathBuf {
     let f = std::env::temp_dir().join(format!("kt-unwritable-{tag}-{}", std::process::id()));
     std::fs::write(&f, b"a file, not a directory").unwrap();
-    f.join("sub").join("x.kt")
+    f.join("sub").join("x.ktren")
 }
 
 /// The ACTUAL rectangle of the panel (not the requested size: the egui separator
@@ -438,6 +438,7 @@ fn t94_forward_navigation_advances() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -524,6 +525,7 @@ fn t95_clip_drag_snaps_to_neighbour() {
                 p.clips.push(ClipEvent {
                     r#gen: None,
                     gen_auto: Vec::new(),
+                    gen_source: None,
                     overrides: Vec::new(),
                     geometry: Default::default(),
                     geometry_pos: 0,
@@ -1287,6 +1289,7 @@ fn t122_insert_lane_after_clicked_row() {
         p.clips.push(kt_model::ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -1383,6 +1386,7 @@ fn t120_space_hold_boosts_playback() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -1516,6 +1520,7 @@ fn t119_shift_nav_drags_region() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -2034,6 +2039,7 @@ fn t139_move_plan_crossfade_and_clamp() {
     let clip = |id: u64, lane: u32, start: i64, dur: i64| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -2143,6 +2149,7 @@ fn t139_drag_overlap_creates_crossfade() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -2227,6 +2234,7 @@ fn t140_transition_edge_and_body_drags() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -2349,6 +2357,7 @@ fn t163_overlap_drag_changes_nothing_but_position() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -2451,6 +2460,7 @@ fn t160_pulling_apart_restores_trimmed_material() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -2545,6 +2555,7 @@ fn t157_fade_edge_drag_without_neighbour() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -2675,7 +2686,7 @@ fn t142_marker_range_gesture_and_edges() {
     // snap and stop_points see BOTH edges of the range
     let targets = h.state().snap_targets(None);
     assert!(targets.contains(&30_000) && targets.contains(&90_000), "{targets:?}");
-    let stops = crate::app::stop_points(h.state().model.project());
+    let stops = crate::app::stop_points(h.state().model.project(), |_| true);
     assert!(stops.contains(&30_000) && stops.contains(&90_000), "{stops:?}");
 
     // the strip is pure geometry: a narrow band on the time-label row
@@ -2731,15 +2742,15 @@ fn t150_project_io_is_otio() {
     // (item 352) the name also has the process number — see t363
     let pid = std::process::id();
     assert_eq!(
-        kt_otio::atomic_tmp_path(Path::new("/x/a.kt")),
-        PathBuf::from(format!("/x/a.kt.{pid}.tmp"))
+        kt_otio::atomic_tmp_path(Path::new("/x/a.ktren")),
+        PathBuf::from(format!("/x/a.ktren.{pid}.tmp"))
     );
     assert_eq!(
-        kt_otio::atomic_tmp_path(Path::new("/x/a.b.kt")),
-        PathBuf::from(format!("/x/a.b.kt.{pid}.tmp"))
+        kt_otio::atomic_tmp_path(Path::new("/x/a.b.ktren")),
+        PathBuf::from(format!("/x/a.b.ktren.{pid}.tmp"))
     );
     // recovery of an unnamed project — also .kt
-    assert!(crate::app::autosave_path().to_string_lossy().ends_with("autosave-project.kt"));
+    assert!(crate::app::autosave_path().to_string_lossy().ends_with("autosave-project.ktren"));
 
     let dir = std::env::temp_dir().join(format!("kt-t150-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -2757,7 +2768,7 @@ fn t150_project_io_is_otio() {
 
         settings_explicit: false,
     });
-    let otio = dir.join("ok.kt");
+    let otio = dir.join("ok.ktren");
     std::fs::write(&otio, crate::app::project_text_of(&p, &Default::default(), None))
         .unwrap();
     let (loaded, _, _) = crate::app::load_project_file(&otio).expect("otio opens");
@@ -2786,6 +2797,7 @@ fn t169_preview_material_shifts_only_on_trim_start() {
     let orig = ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -2930,6 +2942,7 @@ fn t172_blocked_gesture_is_an_error_not_a_pale_hint() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -3051,6 +3064,7 @@ fn t173_corner_fade_and_level_gestures() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -3181,6 +3195,7 @@ fn t176_audio_and_video_share_one_level_line() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -3308,7 +3323,7 @@ fn t3819_a_lost_shared_device_poisons_both_and_the_work_is_saved() {
     let dir = std::env::temp_dir().join(format!("kt-t3819-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("lost.kt");
+    let path = dir.join("lost.ktren");
     let mut h = harness();
     {
         let app = h.state_mut();
@@ -3367,6 +3382,7 @@ fn t221_automation_widget_maps_material_and_keeps_input_stable() {
     let mut c = ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -3473,6 +3489,7 @@ fn t219_one_window_for_the_whole_link_group() {
     let clip = |id: u64, kind: ClipKind, lane: u32| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -3555,6 +3572,7 @@ fn t218_morpher_source_field_takes_files_and_reverts() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -3650,6 +3668,7 @@ fn t217_one_chain_widget_for_events_and_morphers() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -3754,6 +3773,7 @@ fn t193_fx_editor_automation_coalesces_into_one_undo() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -3825,7 +3845,7 @@ fn t194_autosave_runs_in_background() {
     use kt_model::*;
     let dir = std::env::temp_dir().join(format!("kt-t194-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t194.kt");
+    let target = dir.join("t194.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -3911,6 +3931,7 @@ pub(crate) fn harness_three_clips_dt(
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -4091,7 +4112,7 @@ fn t211_returned_source_replaces_its_placeholder() {
     use kt_time::Tick;
     let dir = std::env::temp_dir().join(format!("kt-t211-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("t211.kt");
+    let path = dir.join("t211.ktren");
 
     let mut p = Project::new(ProjectSettings {
         fps: 30,
@@ -4112,6 +4133,7 @@ fn t211_returned_source_replaces_its_placeholder() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4184,7 +4206,7 @@ fn t2541_a_returned_file_gets_its_waveform() {
     let dir = std::env::temp_dir().join(format!("kt-t2541-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("t2541.kt");
+    let path = dir.join("t2541.ktren");
     let mut p = Project::new(ProjectSettings {
         fps: 30,
         width: 320,
@@ -4200,6 +4222,7 @@ fn t2541_a_returned_file_gets_its_waveform() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4293,6 +4316,7 @@ fn t210_render_with_missing_sources_warns_and_runs() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4339,7 +4363,7 @@ fn t210_render_with_missing_sources_warns_and_runs() {
     {
         let app = h.state_mut();
         app.model = kt_model::TimelineModel::new(p);
-        app.project_path = Some(dir.join("t210.kt"));
+        app.project_path = Some(dir.join("t210.ktren"));
         app.start_render();
     }
     h.step();
@@ -4365,7 +4389,7 @@ fn t209_missing_source_opens_with_placeholder_and_notices() {
     use kt_time::Tick;
     let dir = std::env::temp_dir().join(format!("kt-t209-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("t209.kt");
+    let path = dir.join("t209.ktren");
 
     let mut p = Project::new(ProjectSettings {
         fps: 30,
@@ -4385,6 +4409,7 @@ fn t209_missing_source_opens_with_placeholder_and_notices() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4510,9 +4535,9 @@ fn t207_double_click_on_marked_range_selects_it() {
 
     // ---- pure part: which range is under the click ----
     let markers = vec![
-        Marker { t: Tick(30_000), duration: Tick(60_000), name: "a".into(), color: None, note: String::new() },
-        Marker { t: Tick(60_000), duration: Tick(60_000), name: "b".into(), color: None, note: String::new() },
-        Marker { t: Tick(500_000), duration: Tick::ZERO, name: "point".into(), color: None, note: String::new() },
+        Marker { t: Tick(30_000), duration: Tick(60_000), name: "a".into(), color: None, note: String::new(), kind: Default::default() },
+        Marker { t: Tick(60_000), duration: Tick(60_000), name: "b".into(), color: None, note: String::new(), kind: Default::default() },
+        Marker { t: Tick(500_000), duration: Tick::ZERO, name: "point".into(), color: None, note: String::new(), kind: Default::default() },
     ];
     let tol = 4_000;
     assert_eq!(
@@ -4543,6 +4568,7 @@ fn t207_double_click_on_marked_range_selects_it() {
             name: "chorus".into(),
             color: None,
             note: String::new(),
+            kind: Default::default(),
         }];
         app.model = kt_model::TimelineModel::new(p);
     }
@@ -4604,6 +4630,7 @@ fn t204_multi_drag_moves_the_whole_block() {
     let clip = |id: u64, start: i64| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4752,10 +4779,11 @@ fn t201_render_file_name_follows_template() {
         name: "chorus".into(),
         color: None,
         note: String::new(),
+        kind: Default::default(),
     });
     p.region = Some(Region { start: kt_time::Tick(90_000), end: kt_time::Tick(90_000 * 5) });
     app.model = kt_model::TimelineModel::new(p);
-    app.project_path = Some(std::path::PathBuf::from("/tmp/kt-t201/song.kt"));
+    app.project_path = Some(std::path::PathBuf::from("/tmp/kt-t201/song.ktren"));
     assert_eq!(app.default_render_name(), "kt-song-chorus-4s.mp4");
 
     // the region did not match the marker — the segment of the region is dropped (the name does not lie)
@@ -4777,7 +4805,7 @@ fn t200_coalesced_edits_bump_revision_and_keep_dirty() {
     use kt_model::*;
     let dir = std::env::temp_dir().join(format!("kt-t200-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t200.kt");
+    let target = dir.join("t200.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -4787,6 +4815,7 @@ fn t200_coalesced_edits_bump_revision_and_keep_dirty() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4848,7 +4877,7 @@ fn t200_coalesced_edits_bump_revision_and_keep_dirty() {
 fn t199_guarded_write_never_goes_backwards() {
     let dir = std::env::temp_dir().join(format!("kt-t199g-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let f = dir.join("p.kt");
+    let f = dir.join("p.ktren");
     let guard = std::sync::Mutex::new(0u64);
 
     use crate::app::SaveOutcome;
@@ -4874,7 +4903,7 @@ fn t199_background_autosave_never_overwrites_newer_save() {
     use kt_model::*;
     let dir = std::env::temp_dir().join(format!("kt-t199-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t199.kt");
+    let target = dir.join("t199.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -4972,7 +5001,7 @@ fn t390_workspace_does_not_travel_in_the_project_file() {
     let dir = std::env::temp_dir().join(format!("kt-t390-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t390.kt");
+    let target = dir.join("t390.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -5023,7 +5052,7 @@ fn t391_workspace_falls_back_to_file_and_project_keeps_its_own() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let ws = dir.join("workspace.json");
-    let proj = dir.join("p.kt");
+    let proj = dir.join("p.ktren");
 
     // an empty store imposes nothing
     let w = load_workspace_at(&ws);
@@ -5040,7 +5069,7 @@ fn t391_workspace_falls_back_to_file_and_project_keeps_its_own() {
     let v = back.view_of(Some(&proj)).expect("the view was not read");
     assert_eq!((v.view_start, v.ticks_per_px, v.cursor), (7.0, 13.0, 42));
     // the view of another project is not overwritten
-    assert!(back.view_of(Some(&dir.join("other.kt"))).is_none());
+    assert!(back.view_of(Some(&dir.join("other.ktren"))).is_none());
 
     // a broken file does not bring the program down and does not impose junk
     std::fs::write(&ws, "{ this is not json").unwrap();
@@ -5529,6 +5558,7 @@ fn t376_clip_ids_are_not_reused_within_a_session() {
         app.apply(Command::AddClip(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -5730,7 +5760,7 @@ fn t372_drop_is_the_last_line_of_defence() {
     let dir = std::env::temp_dir().join(format!("kt-t372-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let proj = dir.join("t372.kt");
+    let proj = dir.join("t372.ktren");
     let rec = crate::app::recovery_path_for(Some(&proj));
 
     {
@@ -5781,9 +5811,9 @@ fn t365_recovery_candidates_are_picked_by_time() {
     let dir = std::env::temp_dir().join(format!("kt-t365-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let proj = dir.join("film.kt");
+    let proj = dir.join("film.ktren");
     let rec = crate::app::recovery_path_for(Some(&proj));
-    let anon = dir.join("anon").join("autosave-project.kt");
+    let anon = dir.join("anon").join("autosave-project.ktren");
     std::fs::create_dir_all(anon.parent().unwrap()).unwrap();
 
     let touch = |p: &std::path::Path, secs_ago: u64| {
@@ -5825,9 +5855,9 @@ fn t366_unnamed_work_is_offered_even_when_project_opens() {
     let dir = std::env::temp_dir().join(format!("kt-t366-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let proj = dir.join("A.kt");
+    let proj = dir.join("A.ktren");
     std::fs::write(&proj, "{}").unwrap();
-    let anon = dir.join("data").join("autosave-project.kt");
+    let anon = dir.join("data").join("autosave-project.ktren");
     std::fs::create_dir_all(anon.parent().unwrap()).unwrap();
     std::fs::write(&anon, "{}").unwrap();
 
@@ -5859,7 +5889,7 @@ fn t367_restore_puts_work_in_editor_and_repeats() {
     let dir = std::env::temp_dir().join(format!("kt-t367-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let proj = dir.join("t367.kt");
+    let proj = dir.join("t367.ktren");
     std::fs::write(&proj, "the original file of the user").unwrap();
 
     // in the recovery file — work with three media
@@ -5945,8 +5975,8 @@ fn t368_forget_removes_file_and_later_keeps_it() {
     let dir = std::env::temp_dir().join(format!("kt-t368-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let a = dir.join("a.recovery.kt");
-    let b = dir.join("b.recovery.kt");
+    let a = dir.join("a.recovery.ktren");
+    let b = dir.join("b.recovery.ktren");
     std::fs::write(&a, "{}").unwrap();
     std::fs::write(&b, "{}").unwrap();
     let cand = |p: &std::path::Path| crate::app::RecoveryCandidate {
@@ -6001,10 +6031,10 @@ fn t1076_sandbox_is_never_the_last_project() {
     let dir = std::env::temp_dir().join(format!("kt-t1076-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("lessons")).unwrap();
-    let lesson = dir.join("lessons").join("lesson-5.kt");
+    let lesson = dir.join("lessons").join("lesson-5.ktren");
     std::fs::write(&lesson, "{}").unwrap();
     assert!(crate::lessons::is_sandbox(&lesson), "the scene's path is not a sandbox");
-    let film = dir.join("film.kt");
+    let film = dir.join("film.ktren");
     std::fs::write(&film, "{}").unwrap();
 
     let mut h = harness();
@@ -6063,13 +6093,13 @@ fn t1077_restore_raises_the_restored_sources() {
     let gone = dir.join("gone").join("2026-09-19 20-16-02.mkv");
     let mut work = Project::new(settings());
     work.media.push(MediaRef::new(MediaId(1), gone.to_string_lossy().to_string()));
-    let anon = dir.join("data").join("autosave-project.kt");
+    let anon = dir.join("data").join("autosave-project.ktren");
     std::fs::create_dir_all(anon.parent().unwrap()).unwrap();
     std::fs::write(&anon, crate::app::project_text_of(&work, &Default::default(), None)).unwrap();
 
     let mut app = KtApp::new_with_project(None, lesson.clone());
     app.recovery_on_drop = false;
-    app.project_path = Some(dir.join("lessons").join("lesson-5.kt"));
+    app.project_path = Some(dir.join("lessons").join("lesson-5.ktren"));
     assert!(app.placeholder_media.is_empty(), "the scene: the lesson's source is a real one");
     app.offer_recovery_list(crate::app::recovery_candidates_at(None, &anon), true);
     assert_eq!(app.recovery_offer.len(), 1);
@@ -6086,7 +6116,7 @@ fn t1077_restore_raises_the_restored_sources() {
     assert!(!app.recovery_on_drop, "the harness's drop barrier was not carried over");
 
     // a project's recovery restores under that project's name
-    let proj = dir.join("film.kt");
+    let proj = dir.join("film.ktren");
     std::fs::write(&proj, "the user's file").unwrap();
     let rec = crate::app::recovery_path_for(Some(&proj));
     std::fs::write(&rec, crate::app::project_text_of(&work, &Default::default(), None)).unwrap();
@@ -6113,7 +6143,7 @@ fn t1077_restore_raises_the_restored_sources() {
 #[test]
 fn t363_second_copy_has_its_own_tmp_and_recovery() {
     let pid = std::process::id();
-    let tmp = kt_otio::atomic_tmp_path(std::path::Path::new("/w/film.kt"));
+    let tmp = kt_otio::atomic_tmp_path(std::path::Path::new("/w/film.ktren"));
     assert!(
         tmp.to_string_lossy().contains(&pid.to_string()),
         "the temporary name has no process number: {}",
@@ -6122,20 +6152,20 @@ fn t363_second_copy_has_its_own_tmp_and_recovery() {
     assert!(tmp.to_string_lossy().ends_with(".tmp"));
     // the file name, not the whole path: Windows rebuilds the path with its own separator
     let tmp_name = tmp.file_name().unwrap().to_string_lossy().to_string();
-    assert!(tmp_name.starts_with("film.kt."), "part of the project name was eaten");
+    assert!(tmp_name.starts_with("film.ktren."), "part of the project name was eaten");
     assert_eq!(tmp.parent(), Some(std::path::Path::new("/w")), "the temporary file lives next to the project");
 
     let mut h = harness();
     let app = h.state_mut();
-    app.project_path = Some(std::path::PathBuf::from("/w/film.kt"));
+    app.project_path = Some(std::path::PathBuf::from("/w/film.ktren"));
     let owner = app.recovery_target();
-    assert_eq!(owner, std::path::Path::new("/w/film.kt.recovery.kt"));
+    assert_eq!(owner, std::path::Path::new("/w/film.ktren.recovery.ktren"));
     // the same program, but the project is held by someone else
     app.lock_holder = Some(Some(4242));
     let second = app.recovery_target();
     assert_ne!(owner, second, "the second copy writes into another recovery file");
     assert!(second.to_string_lossy().contains(&pid.to_string()));
-    assert!(second.to_string_lossy().ends_with(".kt"), "the recovery must be .kt");
+    assert!(second.to_string_lossy().ends_with(".ktren"), "the recovery must be .ktren");
 }
 
 /// Test 364 (R.49 A4): a second copy is not forbidden, but degrades honestly.
@@ -6148,7 +6178,7 @@ fn t364_locked_project_asks_before_first_save() {
     let dir = std::env::temp_dir().join(format!("kt-t364-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t364.kt");
+    let target = dir.join("t364.ktren");
     std::fs::write(&target, "foreign content").unwrap();
 
     let mut h = harness();
@@ -6213,10 +6243,10 @@ fn t364_locked_project_asks_before_first_save() {
 #[test]
 fn t357_recovery_path_appends_to_full_name() {
     use crate::app::recovery_path_for;
-    let a = recovery_path_for(Some(std::path::Path::new("/w/film.kt")));
-    let b = recovery_path_for(Some(std::path::Path::new("/w/film.mp4.kt")));
-    assert_eq!(a, std::path::Path::new("/w/film.kt.recovery.kt"));
-    assert_eq!(b, std::path::Path::new("/w/film.mp4.kt.recovery.kt"));
+    let a = recovery_path_for(Some(std::path::Path::new("/w/film.ktren")));
+    let b = recovery_path_for(Some(std::path::Path::new("/w/film.mp4.ktren")));
+    assert_eq!(a, std::path::Path::new("/w/film.ktren.recovery.ktren"));
+    assert_eq!(b, std::path::Path::new("/w/film.mp4.ktren.recovery.ktren"));
     assert_ne!(a, b, "two different projects share one recovery file");
     assert_eq!(a.parent(), Some(std::path::Path::new("/w")), "the recovery lies next to it");
     assert_eq!(
@@ -6235,7 +6265,7 @@ fn t358_autosave_writes_recovery_not_project() {
     let dir = std::env::temp_dir().join(format!("kt-t358-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t358.kt");
+    let target = dir.join("t358.ktren");
     std::fs::write(&target, "the original file of the user").unwrap();
 
     let mut h = harness();
@@ -6275,9 +6305,9 @@ fn t359_save_drops_only_own_recovery() {
     let dir = std::env::temp_dir().join(format!("kt-t359-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t359.kt");
+    let target = dir.join("t359.ktren");
     let mine = crate::app::recovery_path_for(Some(&target));
-    let alien = dir.join("other.kt.recovery.kt");
+    let alien = dir.join("other.kt.recovery.ktren");
     std::fs::write(&mine, "my snapshot").unwrap();
     std::fs::write(&alien, "unsaved work of another").unwrap();
 
@@ -6306,7 +6336,7 @@ fn t360_viewport_drift_does_not_write() {
     let dir = std::env::temp_dir().join(format!("kt-t360-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t360.kt");
+    let target = dir.join("t360.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -6345,7 +6375,7 @@ fn t361_recovery_guard_does_not_block_save() {
     let dir = std::env::temp_dir().join(format!("kt-t361-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t361.kt");
+    let target = dir.join("t361.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -6382,7 +6412,7 @@ fn t355_save_reports_skipped_and_keeps_dirty() {
     use kt_model::*;
     let dir = std::env::temp_dir().join(format!("kt-t355-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("t355.kt");
+    let target = dir.join("t355.ktren");
 
     let mut h = harness();
     let app = h.state_mut();
@@ -6666,13 +6696,13 @@ fn t478_generator_edit_reaches_model_and_source() {
     h.step();
     let backup = h.state().fx_editors[0].gen_backup.clone();
     assert_eq!(
-        backup.iter().find(|(c, _, _)| *c == clip).map(|(_, k, _)| k.clone()).unwrap(),
+        backup.iter().find(|(c, _, _, _)| *c == clip).map(|(_, k, _, _)| k.clone()).unwrap(),
         Some(GeneratorKind::solid(0, 0, 0)),
         "backup — the values at the moment of opening"
     );
     {
         let app = h.state_mut();
-        let kind = backup.iter().find(|(c, _, _)| *c == clip).unwrap().1.clone();
+        let kind = backup.iter().find(|(c, _, _, _)| *c == clip).unwrap().1.clone();
         assert!(app.apply_coalesced(Command::SetClipGen { id: clip, kind }, gesture));
     }
     h.step();
@@ -7197,6 +7227,7 @@ fn t242_morph_editor_shows_target_mode_and_timing() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -7294,6 +7325,7 @@ fn t244_morpher_has_one_chain_with_pinned_head() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -7452,6 +7484,7 @@ fn t246_thin_row_is_clickable_and_zoom_anchor_holds() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -7678,6 +7711,7 @@ fn t248_video_warp_shows_only_what_matters() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -7742,6 +7776,7 @@ fn t249_previews_follow_the_warp() {
     let clip = |fx: Vec<FxInstance>, reversed: bool| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -7828,6 +7863,7 @@ fn t258_morph_layer_reuses_lane_and_honours_region() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -8206,6 +8242,7 @@ fn t265_automation_axis_and_field_bind() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -8845,6 +8882,7 @@ fn t281_typed_key_value_reaches_the_model() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -8951,6 +8989,7 @@ fn t286_region_edits_do_not_rebuild_the_engine() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -9086,6 +9125,7 @@ fn t343_paste_chain_into_morpher_carries_curves() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -9164,6 +9204,7 @@ pub(crate) fn harness_with_fx_window() -> egui_kittest::Harness<'static, crate::
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -9226,6 +9267,7 @@ pub(crate) fn sample_clip(id: kt_model::ClipId) -> kt_model::ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -9388,6 +9430,7 @@ fn harness_with_eq_window() -> egui_kittest::Harness<'static, crate::app::KtApp>
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -9978,6 +10021,7 @@ fn t460_fade_handle_redrag_keeps_kind() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -10079,6 +10123,7 @@ fn t460b_overlap_redrag_keeps_kind() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -10928,7 +10973,7 @@ fn t576_dropping_a_project_asks_and_keeps_the_work() {
     let (mut h, _) = harness_three_clips();
     let dir = std::env::temp_dir().join("kt-t576");
     let _ = std::fs::create_dir_all(&dir);
-    let foreign = dir.join("foreign.kt");
+    let foreign = dir.join("foreign.ktren");
     {
         // a foreign project on disk — minimal, but legitimate
         let mut p = kt_model::Project::new(h.state().model.project().settings.clone());
@@ -10991,7 +11036,7 @@ fn t577_dropping_a_project_can_insert_it_as_a_composition() {
     let (mut h, _) = harness_three_clips();
     let dir = std::env::temp_dir().join("kt-t577");
     let _ = std::fs::create_dir_all(&dir);
-    let foreign = dir.join("foreign.kt");
+    let foreign = dir.join("foreign.ktren");
     {
         let mut p = kt_model::Project::new(h.state().model.project().settings.clone());
         p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "synth:1"));
@@ -11540,7 +11585,7 @@ fn t640_reel_preview_survives_reopen_from_sidecar() {
     let dir = std::env::temp_dir().join(format!("kt-t640-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("t640.kt");
+    let path = dir.join("t640.ktren");
     // a source file, so that the media fingerprint has something to sniff: the content
     // of the role does not matter (it cannot be opened — the clip is honestly empty); the path,
     // size and mtime are what matter
@@ -13818,6 +13863,7 @@ fn t716b_lead_geometry_in_the_chain_editor() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -14205,6 +14251,7 @@ fn t722b_project_rule_change_repaints_the_paused_preview() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -14467,7 +14514,7 @@ fn t1672_a_chord_read_on_a_stalled_frame_stays_a_chord() {
     let dir = std::env::temp_dir().join(format!("kt-t1672-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("chord.kt");
+    let path = dir.join("chord.ktren");
     {
         let app = h.state_mut();
         app.project_path = Some(path.clone());
@@ -15019,6 +15066,7 @@ fn t749_formula_is_typed_whole_and_drawn() {
         let mut c = ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -15308,6 +15356,7 @@ fn t751_the_menu_target_is_latched_on_press() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -16943,7 +16992,7 @@ fn t775_ducking_is_two_compressors_in_the_track_window() {
         .model
         .project()
         .track(bg)
-        .map(|t| kt_model::sidechain_keys(&t.fx).collect())
+        .map(|t| kt_model::sidechain_keys(&t.fx, &t.fx_in))
         .unwrap_or_default();
     assert_eq!(keys, vec![key], "key choice did not reach the model (or the device is not set up)");
 
@@ -16973,7 +17022,7 @@ fn t775_ducking_is_two_compressors_in_the_track_window() {
     h.step();
     let app = h.state();
     assert_eq!(
-        app.model.project().track(bg).map(|t| kt_model::sidechain_keys(&t.fx).count()),
+        app.model.project().track(bg).map(|t| kt_model::sidechain_keys(&t.fx, &t.fx_in).len()),
         Some(0),
         "“Cancel” did not remove the key"
     );
@@ -17003,9 +17052,14 @@ fn t776_key_list_offers_only_possible_tracks() {
     // A already listens to B — so B cannot listen to A (a cycle)
     {
         let app = h.state_mut();
-        let mut c = kt_model::FxInstance::builtin("compressor");
-        c.set_sidechain_key(Some(b));
-        app.apply(kt_model::Command::SetTrackFx { id: a, fx: vec![c], bypass: vec![] });
+        let fx = vec![kt_model::FxInstance::builtin("compressor")];
+        let mut fx_in = Vec::new();
+        let key = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(b));
+        assert!(kt_model::set_key_source(&fx, &mut fx_in, 0, Some(key)));
+        app.apply_batch(vec![
+            kt_model::Command::SetTrackFx { id: a, fx, bypass: vec![] },
+            kt_model::Command::SetTrackFxIn { id: a, fx_in },
+        ]);
     }
     h.step();
     h.state_mut().open_track_window(b);
@@ -18041,7 +18095,7 @@ fn t795_reel_frames_reach_the_disk_and_cancel_is_not_a_failure() {
     let dir = std::env::temp_dir().join(format!("kt-t795-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("t795.kt");
+    let path = dir.join("t795.ktren");
     let seq = {
         let (h, _g, seq) = harness_with_nest();
         let mut doc = h.state().model.document().clone();
@@ -18142,7 +18196,7 @@ fn harness_still_of(
     if let Some(fixture) = fixture {
         std::fs::copy(crate::util::tests::fixture(fixture), &img).expect("copy of the fixture");
     }
-    let path = dir.join("still.kt");
+    let path = dir.join("still.ktren");
     let mut p = Project::new(ProjectSettings {
         fps: 30,
         width: 320,
@@ -18383,7 +18437,7 @@ fn t797_added_media_path_becomes_absolute() {
     p.ensure_tracks(LaneKind::Video, 1);
     p.validate().unwrap();
     // the project LIES NEXT TO THE PICTURE, in the same `sources/`
-    let proj = dir.join("sources/p.kt");
+    let proj = dir.join("sources/p.ktren");
     let text = crate::app::project_text_of(&p, &Default::default(), proj.parent());
     std::fs::write(&proj, &text).unwrap();
     let doc: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -18430,6 +18484,7 @@ fn t815_recovery_of_a_nested_scene_is_orders_of_magnitude_smaller() {
     let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -18489,7 +18544,7 @@ fn t815_recovery_of_a_nested_scene_is_orders_of_magnitude_smaller() {
     let dir = std::env::temp_dir().join(format!("kt-t815-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let target = dir.join("big.kt");
+    let target = dir.join("big.ktren");
     let mut h = harness();
     let app = h.state_mut();
     app.project_path = Some(target.clone());
@@ -18629,6 +18684,7 @@ fn t905_preview_follows_the_loop_when_play_starts_outside() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -18783,6 +18839,7 @@ pub(crate) fn owner_morpher_scene(h: &mut Harness<'static, KtApp>) {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -18941,6 +18998,7 @@ pub(crate) fn transition_scene(h: &mut Harness<'static, KtApp>) {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -19105,6 +19163,7 @@ fn t914_speed_curve_shape_menu_offers_every_shape() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -19416,6 +19475,7 @@ fn t926_copy_after_a_range_marker_double_click() {
                     name: "m".into(),
                     color: None,
                     note: String::new(),
+                    kind: Default::default(),
                 }];
             });
         }
@@ -20193,7 +20253,7 @@ fn t1413_reel_preview_does_not_mark_the_project_edited() {
     let dir = std::env::temp_dir().join(format!("kt-t1413-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("t1413.kt");
+    let path = dir.join("t1413.ktren");
     let seq = {
         let (h, _g, seq) = harness_with_nest();
         let p = h.state().model.document().clone();
@@ -22509,7 +22569,7 @@ fn t3842_preferences_list_the_cache_folders() {
     let make = |n: &str, project: bool| {
         let d = dir.join(n);
         std::fs::create_dir_all(&d).unwrap();
-        let kt = d.join("film.kt");
+        let kt = d.join("film.ktren");
         if project {
             std::fs::write(&kt, b"x").unwrap();
         }
@@ -22762,6 +22822,7 @@ fn faded_events(tpp: f64, fade: i64) -> Harness<'static, KtApp> {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -23122,4 +23183,557 @@ fn t3280_the_timeline_scrollbar_is_the_styles() {
     }
     let hot = handle(&h);
     assert!((hot.width() - s.bar_width).abs() < 0.5, "under the pointer the bar is {} wide, the style's is {}", hot.width(), s.bar_width);
+}
+
+/// Ctrl+wheel over the preview at `at`, `dy` lines (up > 0 zooms in): the modifier travels as its own
+/// event and in the wheel's, as `geom_drag` sends it.
+pub(crate) fn ctrl_wheel(h: &mut Harness<'_, KtApp>, at: egui::Pos2, dy: f32) {
+    h.hover_at(at);
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::CTRL));
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, dy),
+        modifiers: egui::Modifiers::CTRL,
+        phase: egui::TouchPhase::Move,
+    });
+    h.step();
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    h.step();
+}
+
+/// t3597 (preview-canvas-and-gizmos, the owner's B9: "нет возможности отзумиться в превью чтобы поправить большой
+/// зум, или задать поворот"): an event zoomed past the preview runs off it; Ctrl+wheel down shrinks the canvas, the
+/// frame and its handles stand on the grey around it and are dragged there, one undo step each; Shift+0 fits.
+#[test]
+fn t3597_a_3x_zoom_is_edited_on_the_pasteboard() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    use crate::viewer::Zoom;
+    use kt_fx::geom::Handle;
+    let (mut h, clip) = harness_geom_ctl();
+    {
+        let app = h.state_mut();
+        let mut g = app.model.clip(clip).unwrap().geometry;
+        // past the preview at Fit; the harness's preview is ~525 px wide, so a 3× frame (the live scenario's)
+        // would not fit even at 25 %: 1.6× does, and runs off at Fit all the same
+        g.zoom = 1.6;
+        app.gesture_counter += 1;
+        let gesture = app.gesture_counter;
+        app.set_geometry_coalesced(clip, g, gesture);
+    }
+    h.step();
+    h.step();
+    let rect = h.state().preview_rect;
+    let corner = handle_pos(&h, clip, Handle::BottomRight);
+    assert!(!rect.contains(corner), "scene: at Fit the zoomed frame's corner is off the preview: {corner:?} in {rect:?}");
+    // down the steps until the whole frame is on screen
+    for _ in 0..12 {
+        if rect.contains(handle_pos(&h, clip, Handle::BottomRight)) && rect.contains(handle_pos(&h, clip, Handle::Rot)) {
+            break;
+        }
+        ctrl_wheel(&mut h, rect.center(), -1.0);
+    }
+    let zoom = h.state().viewer2d.zoom;
+    assert!(matches!(zoom, Zoom::Pct(z) if z <= 50), "Ctrl+wheel down did not zoom the preview out: {zoom:?}");
+    let (img, from) = (h.state().preview_img_rect, handle_pos(&h, clip, Handle::BottomRight));
+    assert!(rect.contains(from) && !img.contains(from), "the corner stands on the pasteboard: {from:?}, canvas {img:?}");
+    assert!(img.width() < rect.width(), "the canvas is smaller than the preview: {img:?} in {rect:?}");
+
+    let depth = h.state().model.undo_depth();
+    let z0 = h.state().model.clip(clip).unwrap().geometry.zoom;
+    let to = egui::pos2((from.x - 30.0).max(rect.left() + 4.0), (from.y - 20.0).max(rect.top() + 4.0));
+    geom_drag(&mut h, from, to, egui::Modifiers::NONE);
+    let z1 = h.state().model.clip(clip).unwrap().geometry.zoom;
+    assert!(z1 < z0 - 1e-3, "dragging the corner inward on the pasteboard did not shrink the zoom: {z0} → {z1}");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the corner's drag is one undo step");
+
+    let from = handle_pos(&h, clip, Handle::Rot);
+    assert!(rect.contains(from), "the rotation handle is reachable: {from:?} in {rect:?}");
+    geom_drag(&mut h, from, from + egui::vec2(60.0, 20.0), egui::Modifiers::NONE);
+    let rot = h.state().model.clip(clip).unwrap().geometry.rot;
+    assert!(rot.abs() > 1.0, "the rotation handle did not turn the layer on the pasteboard: {rot}");
+    assert_eq!(h.state().model.undo_depth(), depth + 2, "the turn is one undo step");
+
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Num0);
+    h.step();
+    assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "Shift+0 did not fit the preview");
+    h.step();
+    let fit = h.state().preview_img_rect;
+    assert!(rect.contains_rect(fit), "after Fit the picture is whole in the preview: {fit:?} in {rect:?}");
+}
+
+/// t4229 (preview-canvas-and-gizmos D1): the point under the pointer stays across the steps; the pan keeps a
+/// tenth of the canvas in view for any preview size; the command stands in View with Shift+0 in every style,
+/// Ctrl+0 stays the interface's; a new document opens at Fit.
+#[test]
+fn t4229_the_point_under_the_pointer_stays_and_the_canvas_is_not_lost() {
+    use crate::controls::{COMMANDS, Choice, Cmd, Controls, Group, Style};
+    use crate::viewer::{Frame, STEPS, Viewer2d, Zoom};
+    // pure: the steps around a point
+    let f = Frame {
+        rect: egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(800.0, 450.0)),
+        raster: (960, 540),
+        project: (1920, 1080),
+        ppp: 1.0,
+    };
+    let mut v = Viewer2d::default();
+    let r0 = v.canvas_rect(&f);
+    assert_eq!(r0, f.fit(), "Fit is the arithmetic the preview always had");
+    let at = r0.min + r0.size() * egui::vec2(0.9, 0.85);
+    let u = (at - r0.min) / r0.size();
+    let mut seen = Vec::new();
+    while v.zoom != Zoom::Pct(400) {
+        assert!(seen.len() < STEPS.len(), "the steps never reach 400 %: {seen:?}");
+        v.step(1, at, &f);
+        let r = v.canvas_rect(&f);
+        let p = r.min + u * r.size();
+        // the clamp may move the canvas only when a tenth would leave the preview: at this corner it does not
+        assert!((p - at).length() <= 1.0, "{:?}: the pixel under the pointer moved to {p:?} from {at:?}", v.zoom);
+        seen.push(v.zoom);
+    }
+    assert_eq!(seen.last(), Some(&Zoom::Pct(400)), "the steps end at 400 %: {seen:?}");
+    assert!(seen.windows(2).all(|w| match (w[0], w[1]) {
+        (Zoom::Pct(a), Zoom::Pct(b)) => a < b,
+        _ => false,
+    }), "each step goes up: {seen:?}");
+    // the clamp, for this preview, a resized one and a detached one
+    for rect in [f.rect, egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(320.0, 200.0)), egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1600.0, 900.0))] {
+        let f = Frame { rect, ..f };
+        for z in STEPS {
+            let mut v = Viewer2d::at(Zoom::Pct(z));
+            for d in [egui::vec2(1e5, 0.0), egui::vec2(-1e5, 0.0), egui::vec2(0.0, 1e5), egui::vec2(0.0, -1e5)] {
+                v.pan_by(d, &f);
+                let r = v.canvas_rect(&f);
+                let i = r.intersect(rect);
+                // a tenth of the canvas, or the whole preview when a tenth is wider than it
+                let (kw, kh) = ((0.1 * r.width()).min(rect.width()), (0.1 * r.height()).min(rect.height()));
+                assert!(
+                    i.width() >= kw - 0.5 && i.height() >= kh - 0.5,
+                    "{z} % in {rect:?}: the canvas {r:?} is lost after a pan of {d:?}"
+                );
+            }
+        }
+    }
+    let mut v = Viewer2d::default();
+    assert!(!v.pan_by(egui::vec2(50.0, 0.0), &f), "at Fit the wheel pans nothing");
+    // the command
+    let row = COMMANDS.iter().find(|c| c.0 == Cmd::PreviewFit).expect("PreviewFit in the table");
+    assert_eq!(row.1, Group::View, "Fit the preview stands in View");
+    assert_eq!(Cmd::PreviewFit as u8, 42, "the frozen number");
+    for s in Style::ALL {
+        let c = Controls::new(Choice::of(s));
+        assert_eq!(c.label(Cmd::PreviewFit), "Shift+0", "{s:?}: Fit the preview on Shift+0");
+        assert_ne!(c.label(Cmd::ScaleReset), "Shift+0", "{s:?}: the interface's reset is not Fit's key");
+    }
+    // in the program: zoomed, Ctrl+wheel up over a point keeps it, a new document is at Fit
+    let (mut h, _) = harness_three_clips_dt(Some(0.02));
+    h.step();
+    let rect = h.state().preview_rect;
+    let img = h.state().preview_img_rect;
+    assert!(img.width() > 40.0, "scene: the preview stands: {img:?}");
+    let at = img.min + img.size() * egui::vec2(0.8, 0.75);
+    let u = (at - img.min) / img.size();
+    ctrl_wheel(&mut h, at, 1.0);
+    let zoom = h.state().viewer2d.zoom;
+    assert!(matches!(zoom, Zoom::Pct(_)), "Ctrl+wheel up did not zoom the preview: {zoom:?}");
+    let r = h.state().preview_img_rect;
+    let p = r.min + u * r.size();
+    assert!((p - at).length() <= 1.0, "the point under the pointer moved: {p:?} from {at:?}");
+    assert!(h.state().player.transport.is_playing() == false, "a wheel is not a click: nothing plays");
+    h.hover_at(rect.center());
+    h.step();
+    assert!(h.state().viewer2d.zoom != Zoom::Fit);
+    let next = crate::app::KtApp::new_empty(None);
+    h.state_mut().replace_with(next);
+    h.step();
+    assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "a new document opens at Fit (A26: the zoom is not stored)");
+}
+
+/// The timeline scene of the marker kinds: three events (0–50 000, 100 000–150 000, 200 000–250 000 ticks), the
+/// person's markers at 30 000 and 220 000, a chapter at 120 000, the black-frames check's finding at 170 000.
+pub(crate) fn harness_marker_kinds() -> Harness<'static, KtApp> {
+    use kt_model::*;
+    use kt_time::Tick;
+    let (mut h, _) = harness_three_clips_dt(Some(0.02));
+    {
+        let app = h.state_mut();
+        for t in [30_000, 120_000, 220_000] {
+            app.apply(Command::AddMarker { at: Tick(t), duration: Tick::ZERO });
+        }
+        app.apply(Command::SetMarkerKind { at: Tick(120_000), kind: MarkerKind::Chapter });
+        let check = MarkerKind::Check { check: "black_frames".into() };
+        app.apply(Command::ReplaceMarkersOfKind {
+            kind: check.clone(),
+            markers: vec![Marker { note: "black 1 s".into(), kind: check, ..Marker::at(Tick(170_000)) }],
+        });
+        app.workspace.markers_hidden = None;
+    }
+    h.step();
+    h.step();
+    h
+}
+
+/// t4402 (marker-kinds D3, the owner's G5: "чтобы не запутаться в своих маркерах кашу не устроить"): Checks
+/// hidden by the ruler's Show menu disappear from the ruler, D jumps past the hidden finding to the next shown stop,
+/// a drag does not snap to it, and the ruler's hint counts each kind, the hidden one said so; shown again, all
+/// come back. Speech is hidden until the person touches it.
+#[test]
+fn t4402_shown_kinds_navigation_and_the_snap() {
+    use crate::i18n::{k, tr};
+    use kt_model::MarkerShow;
+    let mut h = harness_marker_kinds();
+    assert!(!h.state().markers_shown().contains(&MarkerShow::Speech), "Speech is shown before the person asked");
+    let geom = h.state().tl_geom.clone().expect("geometry");
+    assert!(crate::widgets::field_probe::rect_of("tl.marker.checks.170000").is_some(), "the finding's triangle is not drawn");
+    assert!(crate::widgets::field_probe::rect_of("tl.marker.chapters.120000").is_some(), "the chapter's pennant is not drawn");
+    assert!(h.state().snap_targets(None).contains(&170_000), "scene: a shown finding is a snap target");
+
+    // right-click the ruler where no marker stands → Show markers › untick Checks
+    let ruler = egui::pos2(geom.tick_to_x(80_000), geom.rect.top() + crate::timeline::RULER_H * 0.5);
+    right_click_at(&mut h, ruler);
+    let show = crate::widgets::field_probe::rect_of("tl.markers_show").expect("the Show markers item in the ruler's menu");
+    h.hover_at(show.center());
+    h.step();
+    h.step();
+    let checks = crate::widgets::field_probe::rect_of("tl.markers_show.checks").expect("the Checks row of the Show menu");
+    h.drag_at(checks.center());
+    h.step();
+    h.drop_at(checks.center());
+    h.step();
+    h.step();
+    assert!(!h.state().markers_shown().contains(&MarkerShow::Checks), "the Show menu did not hide the Checks");
+    assert_eq!(h.state().workspace.markers_hidden.as_deref().map(|v| v.to_vec()), Some(vec!["checks".to_string(), "speech".to_string()]), "the choice is not remembered");
+    h.key_press(egui::Key::Escape);
+    h.step();
+    crate::widgets::field_probe::forget("tl.marker.checks.170000");
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("tl.marker.checks.170000").is_none(), "a hidden finding is still drawn");
+
+    // D from the end of the second event skips the hidden finding
+    h.state_mut().player.seek(kt_time::Tick(150_000));
+    h.step();
+    h.key_press(egui::Key::D);
+    h.step();
+    // the playhead lands on the audio grid at or just past a stop (`Tick::align_audio_up`)
+    let at = h.state().player.transport.playhead().0;
+    assert!((200_000..200_030).contains(&at), "D stopped at a hidden finding or passed the next stop: {at}");
+    assert!(!h.state().snap_targets(None).contains(&170_000), "a drag snaps to a hidden finding");
+    assert!(h.state().snap_targets(None).contains(&220_000), "a shown marker stopped catching a drag");
+
+    // the ruler's hint counts each kind
+    h.hover_at(egui::pos2(geom.tick_to_x(80_000), geom.rect.top() + crate::timeline::RULER_H * 0.5));
+    h.step();
+    let hint = h.state().hover_hint.clone().unwrap_or_default();
+    let want = [
+        format!("{} 2", crate::app::marker_show_name(MarkerShow::Mine)),
+        format!("{} 1", crate::app::marker_show_name(MarkerShow::Chapters)),
+        crate::tf!(k::tl::marker_kind::HIDDEN, format!("{} 1", crate::app::marker_show_name(MarkerShow::Checks))),
+    ];
+    for w in &want {
+        assert!(hint.contains(w.as_str()), "the ruler's hint lacks {w:?}: {hint:?}");
+    }
+    assert!(hint.starts_with(tr(k::tl::hint::RULER)), "the ruler's own hint is gone: {hint:?}");
+
+    // shown again
+    h.state_mut().set_marker_shown(MarkerShow::Checks, true);
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("tl.marker.checks.170000").is_some(), "shown again, the finding is not drawn");
+    assert!(h.state().snap_targets(None).contains(&170_000));
+}
+
+/// A project file of the former build (`.kt`) with a media file beside it named relatively, in its own folder.
+fn former_project(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    use kt_model::*;
+    let dir = std::env::temp_dir().join(format!("kt-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("media")).unwrap();
+    let mut p = Project::new(ProjectSettings {
+        fps: 30,
+        width: 320,
+        height: 180,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.media.push(MediaRef::new(MediaId(1), "media/shot.mp4"));
+    let path = dir.join("old.kt");
+    std::fs::write(&path, kt_model::project_file::to_text(&p, None)).unwrap();
+    (dir, path)
+}
+
+/// t4260 (project-extension-ktren D1): a `.kt` dropped, opened by the dialog's door or by Open's body is refused and
+/// the notice names the import item; the window stays as it was and nothing is written.
+#[test]
+fn t4260_a_kt_is_refused_by_open_and_named_by_the_door() {
+    use crate::i18n::{k, tr};
+    let (dir, path) = former_project("t4260");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut h = harness_lang(crate::i18n::Lang::En);
+    h.step();
+    let clips = h.state().model.project().clips.len();
+    let item = tr(k::menu::file::IMPORT_OLDER);
+    // the drop
+    h.state_mut().route_dropped(path.clone(), None, None);
+    h.step();
+    assert!(h.state().notices.back().is_some_and(|n| n.text.contains(item)), "the drop did not name the import item");
+    assert!(h.state().ask.is_none() && h.state().pending_drop.is_none(), "a .kt drop asked to open or insert it");
+    // the Open dialog's door
+    h.state_mut().ask_open(path.clone(), crate::app::OpenThen::Open, None);
+    step_until(&mut h, "the read", |a| a.opening.is_none());
+    h.step();
+    assert!(h.state().project_path.is_none(), "Open opened a .kt");
+    assert!(h.state().notices.iter().rev().take(3).any(|n| n.text.contains(item)), "Open did not name the import item");
+    assert_eq!(h.state().model.project().clips.len(), clips, "the window changed");
+    // Open's body (the editor's argument goes through it)
+    let e = KtApp::open(&path).err().expect("KtApp::open took a .kt");
+    assert!(e.contains(item), "the refusal does not name the import item: {e}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "the .kt was written");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2, "something was written beside it");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// t4261 (project-extension-ktren D2, D3): a `.kt` row of the recents imports in one click: an unnamed document whose
+/// save name is `old.ktren` beside it, its relative media resolved against its own folder, the original untouched;
+/// File › Import older takes it the same way.
+#[test]
+fn t4261_the_recents_import_a_kt_with_its_media() {
+    let (dir, path) = former_project("t4261");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let mut h = harness_lang(crate::i18n::Lang::En);
+    h.step();
+    h.state_mut().ask_open(path.clone(), crate::app::OpenThen::Recent, None);
+    step_until(&mut h, "the import", |a| a.opening.is_none() && a.model.project().media.len() == 1);
+    h.step();
+    let app = h.state();
+    assert!(app.project_path.is_none(), "an import must be unnamed");
+    assert_eq!(app.save_hint.as_deref(), Some(dir.join("old.ktren").as_path()), "the save name beside it");
+    assert!(app.dirty_content, "an import is unsaved work");
+    let media = &app.model.project().media[0];
+    assert_eq!(std::path::Path::new(&media.path), dir.join("media/shot.mp4"), "the media is not resolved against the .kt's folder");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text, "the original was touched");
+    // the import door's own body takes it too
+    let b = KtApp::open_older(&path).expect("the import door takes a .kt");
+    assert!(b.project_path.is_none() && b.save_hint.as_deref() == Some(dir.join("old.ktren").as_path()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// t4262 (project-extension-ktren D3): the recovery folder holds one file of the former build (`.kt`) and one of
+/// this (`.ktren`): both are offered, newest first, and the former one restores; a new project's recovery and an
+/// unnamed one's are `.ktren`.
+#[test]
+fn t4262_a_recovery_file_of_the_former_build_is_offered() {
+    let (dir, path) = former_project("t4262");
+    let project = dir.join("film.ktren");
+    std::fs::copy(&path, &project).unwrap();
+    // the project is older than both recovery files
+    let old_time = std::time::SystemTime::now() - std::time::Duration::from_secs(600);
+    let set = |p: &std::path::Path, t: std::time::SystemTime| std::fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
+    set(&project, old_time);
+    let former = dir.join("film.ktren.recovery.kt");
+    let now = dir.join("film.ktren.recovery.ktren");
+    std::fs::copy(&path, &former).unwrap();
+    std::fs::copy(&path, &now).unwrap();
+    set(&former, std::time::SystemTime::now() - std::time::Duration::from_secs(60));
+    set(&now, std::time::SystemTime::now() - std::time::Duration::from_secs(120));
+    let found: Vec<std::path::PathBuf> = crate::app::recovery_candidates(Some(&project)).into_iter().map(|c| c.path).collect();
+    assert!(found.contains(&former) && found.contains(&now), "both recovery files are offered: {found:?}");
+    assert_eq!(found.first(), Some(&former), "newest first");
+    assert!(crate::app::recovery_path_for(Some(&project)).to_string_lossy().ends_with(".recovery.ktren"));
+    assert!(crate::app::autosave_path().to_string_lossy().ends_with(".ktren"));
+    // the former one restores
+    let mut h = harness_lang(crate::i18n::Lang::En);
+    h.step();
+    let cand = crate::app::recovery_candidates(Some(&project)).into_iter().find(|c| c.path == former).unwrap();
+    h.state_mut().ask_open(former.clone(), crate::app::OpenThen::Recovery(cand), None);
+    step_until(&mut h, "the restore", |a| a.opening.is_none() && a.model.project().media.len() == 1);
+    assert_eq!(h.state().model.project().media.len(), 1, "the former recovery file did not restore");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Press a published place and return what that frame put on the clipboard.
+fn click_copy(h: &mut Harness<'static, KtApp>, name: &str) -> Option<String> {
+    crate::widgets::field_probe::forget(name);
+    h.step();
+    // a card under the others: the window's body is turned with the wheel until it shows, then waits to stand still
+    let deadline = kt_time::test_deadline();
+    let win = if name.starts_with("render.chapters.copy_done") { "win.render_progress" } else { "win.render" };
+    let in_view = |n: &str| match (crate::widgets::field_probe::rect_of(n), crate::widgets::field_probe::rect_of(win)) {
+        (Some(r), Some(w)) => r.bottom() < w.bottom() - 40.0 && r.top() > w.top(),
+        (Some(_), None) => true,
+        _ => false,
+    };
+    while !in_view(name) {
+        assert!(std::time::Instant::now() < deadline, "{name} never came into view");
+        if let Some(w) = crate::widgets::field_probe::rect_of(win) {
+            h.hover_at(w.center());
+            h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -120.0), modifiers: egui::Modifiers::NONE, phase: egui::TouchPhase::Move });
+        }
+        h.step();
+    }
+    let mut last = crate::widgets::field_probe::rect_of(name);
+    h.step();
+    while crate::widgets::field_probe::rect_of(name) != last {
+        assert!(std::time::Instant::now() < deadline, "{name} never stood still");
+        last = crate::widgets::field_probe::rect_of(name);
+        h.step();
+    }
+    let at = crate::widgets::field_probe::rect_of(name).unwrap_or_else(|| panic!("no {name}")).center();
+    h.hover_at(at);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    let copied = h.output().platform_output.commands.iter().find_map(|c| match c {
+        egui::OutputCommand::CopyText(t) => Some(t.clone()),
+        _ => None,
+    });
+    h.step();
+    copied
+}
+
+/// A one-event project of `secs` with plain markers at `at` (seconds), zoomed to fit.
+fn harness_chapters(secs: i64, at: &[i64]) -> Harness<'static, KtApp> {
+    use kt_model::*;
+    use kt_time::Tick;
+    let mut h = harness_lang_dt(crate::i18n::Lang::En, Some(0.02));
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:1"));
+        p.clips.push(ClipEvent {
+            r#gen: None,
+            gen_source: None,
+            gen_auto: Vec::new(),
+            overrides: Vec::new(),
+            geometry: Default::default(),
+            geometry_pos: 0,
+            geometry_auto: Vec::new(),
+            masks: Default::default(),
+            id: ClipId(1),
+            link_group: None,
+            kind: ClipKind::Video,
+            lane: 0,
+            start: Tick(0),
+            duration: Tick(secs * 90_000),
+            source_in: Tick(0),
+            media: MediaId(1),
+            gain_db: 0.0,
+            reversed: false,
+            fx: vec![],
+            fx_bypass: vec![],
+            fx_auto: vec![],
+            opacity: 1.0,
+            fx_off: false,
+            fx_in: Vec::new(),
+        });
+        for s in at {
+            p.markers.push(Marker::at(Tick(s * 90_000)));
+        }
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.player.seek(Tick(0));
+    }
+    h.step();
+    h.state_mut().zoom_fit();
+    h.step();
+    h.step();
+    h
+}
+
+/// t4367 (chapters-from-markers D5): three markers made chapters by mouse, one 7 s from the next: the render window's
+/// Chapters line counts them with a red finding naming the short one, Copy puts the list as it stands on the
+/// clipboard and says so; moved 5 s later the finding goes and Copy gives the new list; the finished render says how
+/// many it wrote. A list with no chapter at its start offers "Add a chapter marker at the start", one undo step.
+/// - **PATH** right-click the marker at 0:00 → Kind › Chapter → the marker shows the chapter pennant → the same on the
+///   markers at 0:40 and 0:47 → File → Render… → the File group reads "Chapters: 3 from markers · in the file ✓ · Copy
+///   chapter list" with a red line "00:40 Chapter 2 — 7 s, YouTube needs 10 s" → click "Copy chapter list" → the status
+///   line says "Chapter list copied — chapters: 3" → the marker at 0:47 moved to 0:52 → no red line → Copy → the
+///   finished render reads "Chapters written: 3" beside Copy chapter list
+#[test]
+fn t4367_chapters_from_markers_by_mouse() {
+    use kt_model::{Command, MarkerKind};
+    use kt_time::Tick;
+    const S: i64 = 90_000;
+    let mut h = harness_chapters(120, &[0, 40, 47]);
+    let geom = h.state().tl_geom.clone().expect("geometry");
+    for s in [0, 40, 47] {
+        let x = geom.tick_to_x(s * S) + if s == 0 { 2.0 } else { 0.0 };
+        let pos = egui::pos2(x, geom.rect.top() + crate::timeline::RULER_H - 6.0);
+        right_click_at(&mut h, pos);
+        for (i, name) in ["tl.marker_kind", "tl.marker_kind.chapter"].iter().enumerate() {
+            crate::widgets::field_probe::forget(name);
+            h.step();
+            let r = crate::widgets::field_probe::rect_of(name).unwrap_or_else(|| panic!("no {name} in the menu of the marker at {s} s"));
+            if i == 0 {
+                h.hover_at(r.center());
+                h.step();
+                h.step();
+            } else {
+                h.drag_at(r.center());
+                h.step();
+                h.drop_at(r.center());
+                h.step();
+                h.step();
+            }
+        }
+        let kind = h.state().model.project().markers.iter().find(|m| m.t.0 == s * S).map(|m| m.kind.clone());
+        assert_eq!(kind, Some(MarkerKind::Chapter), "the marker at {s} s is not a chapter");
+    }
+
+    render_settings_scene(&mut h);
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.count").is_some(), "no Chapters line in the File group");
+    assert!(h.state().render_setup.chapters, "chapters in the file are off by default");
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.finding").is_some(), "the 7 s chapter is not named");
+    let texts = shown_texts(&h);
+    assert!(texts.iter().any(|t| t.contains("00:40") && t.contains("7 s")), "the finding does not name the chapter and its length: {texts:?}");
+    let copied = click_copy(&mut h, "render.chapters.copy").expect("Copy put nothing on the clipboard");
+    assert_eq!(copied, "00:00 Chapter 1\n00:40 Chapter 2\n00:47 Chapter 3\n");
+    assert_eq!(h.state().status_line_shown.0, crate::tf!(k::msg::CHAPTERS_COPIED, 3));
+
+    h.state_mut().apply(Command::MoveMarker { from: Tick(47 * S), to: Tick(52 * S) });
+    crate::widgets::field_probe::forget("render.chapters.finding");
+    h.step();
+    h.step();
+    let left = shown_texts(&h);
+    assert!(!left.iter().any(|t| t.contains("YouTube needs 10 s")), "the finding stayed after the move: {left:?}");
+    let copied = click_copy(&mut h, "render.chapters.copy").expect("the second Copy");
+    assert_eq!(copied, "00:00 Chapter 1\n00:40 Chapter 2\n00:52 Chapter 3\n");
+
+    // the finished render: the count it wrote and the same Copy
+    h.state_mut().render_setup.open = false;
+    scripted_render(h.state_mut());
+    h.state_mut().render_job.as_mut().unwrap().chapters_text = copied.clone();
+    h.state_mut().render_job.as_mut().unwrap().on_result(Ok(kt_engine::export::ExportStats { video_frames: 30, chapters: 3, ..Default::default() }));
+    h.step();
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.written").is_some(), "the finished render does not say its chapters");
+    assert_eq!(click_copy(&mut h, "render.chapters.copy_done").as_deref(), Some(copied.as_str()));
+
+    // no chapter at the start: the action, one undo step, and back
+    let mut h = harness_chapters(120, &[5, 30, 60]);
+    {
+        let app = h.state_mut();
+        for s in [5, 30, 60] {
+            app.apply(Command::SetMarkerKind { at: Tick(s * S), kind: MarkerKind::Chapter });
+        }
+    }
+    render_settings_scene(&mut h);
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.add_start").is_some(), "no Add a chapter marker at the start");
+    let depth = h.state().model.undo_depth();
+    let _ = click_copy(&mut h, "render.chapters.add_start");
+    let intro = h.state().model.project().markers.iter().find(|m| m.t.0 == 0).cloned().expect("no marker at the start");
+    assert_eq!((intro.kind, intro.name.as_str()), (MarkerKind::Chapter, "Intro"));
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the action is one undo step");
+    crate::widgets::field_probe::forget("render.chapters.add_start");
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.add_start").is_none(), "the action stayed after the fix");
+    h.state_mut().undo();
+    h.step();
+    h.step();
+    assert!(h.state().model.project().markers.iter().all(|m| m.t.0 != 0), "undo left the marker");
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.add_start").is_some(), "the action did not come back with undo");
 }

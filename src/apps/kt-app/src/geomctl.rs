@@ -394,7 +394,9 @@ impl KtApp {
             pts.push(handle_screen(&pl, *h, &to_screen));
         }
         let body = egui::Rect::from_points(&pts);
-        let resp = ui.interact(body.expand(GRAB), id, egui::Sense::click_and_drag());
+        // the pasteboard (preview-canvas-and-gizmos D2): handles beyond the picture are grabbed wherever the
+        // preview shows them
+        let resp = ui.interact(body.expand(GRAB).intersect(self.preview_rect), id, egui::Sense::click_and_drag());
         // the frame covers the picture: its right click is the PREVIEW's menu (one body)
         let mut pick = crate::app::PreviewMenuPick::default();
         let (detached, mode_now) = (self.preview_detached, self.geom_ctl);
@@ -413,7 +415,8 @@ impl KtApp {
         //    stop/start in the middle of a movement, and re-taking it while
         //    `press_origin` is alive counted the distance traveled twice (t760).
         let origin = ui.ctx().input(|i| i.pointer.press_origin()).or(pointer);
-        if resp.dragged()
+        // the primary button only: a middle drag pans the preview (preview-canvas-and-gizmos D1)
+        if resp.dragged_by(egui::PointerButton::Primary)
             && let Some(o) = origin
         {
             let oc = to_canvas(o);
@@ -445,10 +448,10 @@ impl KtApp {
             });
             crate::widgets::hint_sink::put(hint_for(over));
         }
-        if resp.drag_stopped() {
+        if resp.drag_stopped_by(egui::PointerButton::Primary) {
             self.geom_drag = None;
         }
-        if !resp.dragged() {
+        if !resp.dragged_by(egui::PointerButton::Primary) {
             return;
         }
         let Some(drag) = self.geom_drag.filter(|d| d.clip == clip) else { return };

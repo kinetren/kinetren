@@ -231,39 +231,7 @@ fn t2559_an_open_gallery_of_a_heavy_event_costs_nothing_at_rest() {
     crate::i18n::set_lang(crate::i18n::Lang::En);
     let mut h = crate::layout_tests::harness();
     let app = h.state_mut();
-    let mut p = app.model.project().clone();
-    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    let mut mosh = FxInstance::plugin("datamosh").expect("datamosh");
-    for (name, v) in [("lines", 0.0), ("before", 0.0), ("mosh", 1.0), ("gop", 12.0)] {
-        assert!(mosh.set_param(name, v), "{name}");
-    }
-    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
-        r#gen: None,
-        gen_auto: Vec::new(),
-        overrides: Vec::new(),
-        geometry: Default::default(),
-        geometry_pos: 0,
-        geometry_auto: Vec::new(),
-        masks: Default::default(),
-        id: ClipId(id),
-        link_group: None,
-        kind: ClipKind::Video,
-        lane: 0,
-        start: kt_time::Tick(start),
-        duration: kt_time::Tick(90_000),
-        source_in: kt_time::Tick(0),
-        media: MediaId(1),
-        gain_db: 0.0,
-        reversed: false,
-        fx_bypass: vec![],
-        fx_auto: vec![],
-        fx,
-        opacity: 1.0,
-        fx_off: false,
-        fx_in: Vec::new(),
-    };
-    p.clips.push(clip(1, 0, vec![mosh, FxInstance::plugin("vhs_tape").expect("vhs_tape")]));
-    p.validate().unwrap();
+    let p = mosh_scene(app.model.project().clone());
     app.model = kt_model::TimelineModel::new(p);
     app.push_project_to_player();
     app.open_fx_editor(ClipId(1));
@@ -306,8 +274,8 @@ fn t2559_an_open_gallery_of_a_heavy_event_costs_nothing_at_rest() {
 /// Test t2813 (render-settings): the render settings window open over a heavy event (Datamosh and
 /// VHS Tape) costs nothing at rest: still or with the pointer moving over the window, the program
 /// asks for no frame on its account, composes nothing new and starts no export.
-/// - **PATH** a project with an event carrying Datamosh and VHS Tape → File → Render… → the
-///   settings window stands open; the mouse rests, then moves over the window: nothing redraws by
+/// - **PATH** a project with an event carrying Datamosh and VHS Tape and two chapter markers → File → Render… → the
+///   settings window stands open with its Chapters line and a red finding; the mouse rests, then moves over the window: nothing redraws by
 ///   itself and the processor stays idle
 #[test]
 fn t2813_an_open_render_settings_window_costs_nothing_at_rest() {
@@ -323,6 +291,7 @@ fn t2813_an_open_render_settings_window_costs_nothing_at_rest() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -345,6 +314,11 @@ fn t2813_an_open_render_settings_window_costs_nothing_at_rest() {
         fx_off: false,
         fx_in: Vec::new(),
     });
+    // chapter markers with a broken rule (chapters-from-markers D11): the window's Chapters line and its finding
+    // are drawn, and at rest they cost nothing either
+    for (t, name) in [(0, "Intro"), (30_000, "Cut")] {
+        p.markers.push(Marker { name: name.into(), kind: MarkerKind::Chapter, ..Marker::at(kt_time::Tick(t)) });
+    }
     p.validate().unwrap();
     app.model = kt_model::TimelineModel::new(p);
     app.push_project_to_player();
@@ -361,6 +335,7 @@ fn t2813_an_open_render_settings_window_costs_nothing_at_rest() {
     for _ in 0..20 {
         h.step();
     }
+    assert!(crate::widgets::field_probe::rect_of("render.chapters.count").is_some(), "the window has no Chapters line");
     let composites = h.state().composites;
     let cpu0 = cpu_time();
     for _ in 0..120 {
@@ -404,6 +379,7 @@ fn t3003_an_open_node_editor_costs_nothing_at_rest() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -538,11 +514,12 @@ fn t3221_an_open_branched_graph_costs_nothing_at_rest() {
     let merge = || FxInstance::Merge { mode: MergeMode::Blend(BlendMode::Screen), mix: 0.5 };
     let fx = vec![fx("datamosh"), fx("vhs_tape"), merge(), FxInstance::slowed_reverb(0.5, 0.35, 100.0), merge(), fx("camera_isp")];
     let from = |main: FxIn| SlotInputs { main, ..Default::default() };
-    let onto = |main: FxIn| SlotInputs { main, second: Some(FxIn::Prev), matte: None };
+    let onto = |main: FxIn| SlotInputs { main, second: Some(FxIn::Prev), matte: None, source: None };
     let fx_in = vec![from(FxIn::Prev), from(FxIn::Source), onto(FxIn::Slot(0)), from(FxIn::Source), onto(FxIn::Slot(2)), from(FxIn::Prev)];
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -713,6 +690,45 @@ fn t3236_an_open_track_pair_costs_nothing_at_rest() {
     assert!(next_repaint(&h) > Duration::from_secs(3600), "after a hover the track pair asks for a frame in {:?}", next_repaint(&h));
 }
 
+/// The scene of t2559 and t4124 over `p`: a second of `synth:ramp` under a Datamosh and a VHS Tape.
+fn mosh_scene(mut p: kt_model::Project) -> kt_model::Project {
+    use kt_model::*;
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut mosh = FxInstance::plugin("datamosh").expect("datamosh");
+    for (name, v) in [("lines", 0.0), ("before", 0.0), ("mosh", 1.0), ("gop", 12.0)] {
+        assert!(mosh.set_param(name, v), "{name}");
+    }
+    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
+        r#gen: None,
+        gen_auto: Vec::new(),
+        gen_source: None,
+        overrides: Vec::new(),
+        geometry: Default::default(),
+        geometry_pos: 0,
+        geometry_auto: Vec::new(),
+        masks: Default::default(),
+        id: ClipId(id),
+        link_group: None,
+        kind: ClipKind::Video,
+        lane: 0,
+        start: kt_time::Tick(start),
+        duration: kt_time::Tick(90_000),
+        source_in: kt_time::Tick(0),
+        media: MediaId(1),
+        gain_db: 0.0,
+        reversed: false,
+        fx_bypass: vec![],
+        fx_auto: vec![],
+        fx,
+        opacity: 1.0,
+        fx_off: false,
+        fx_in: Vec::new(),
+    };
+    p.clips.push(clip(1, 0, vec![mosh, FxInstance::plugin("vhs_tape").expect("vhs_tape")]));
+    p.validate().unwrap();
+    p
+}
+
 /// Test t3822 (stream-picture-stays D2, D3): a paused Datamosh moment on one device costs nothing at
 /// rest. The compute host holds the mosh's pictures and the preview composes on its device; once the
 /// history is walked and the frame shown, a pointer moving over the preview walks no position, composes
@@ -745,6 +761,7 @@ fn t3822_a_paused_mosh_on_one_device_costs_nothing() {
     let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -936,4 +953,229 @@ fn t3281_an_expired_refusal_asks_for_no_frame() {
     h.step();
     let d = next_repaint(&h);
     assert!(d > Duration::from_secs(1) && d <= Duration::from_millis(STATUS_TTL_MS + 5), "a refusal asks for its end in {d:?}");
+}
+
+/// Test t3599 (preview-canvas-and-gizmos D5): zooming and panning a paused preview composes nothing, decodes
+/// nothing and asks no compose; after the last gesture no frame is asked. The display draws the presented
+/// picture scaled (A26: "Контуры"), the preview's key is the moment and the raster, not the rectangle.
+#[test]
+fn t3599_a_look_at_the_preview_composes_nothing() {
+    crate::alone::own_process!();
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    use crate::viewer::{STEPS, Zoom};
+    let (mut h, _) = crate::layout_tests::harness_geom_ctl();
+    let deadline = kt_time::test_deadline();
+    while !h.state().preview_current {
+        assert!(std::time::Instant::now() < deadline, "the paused frame never came out complete");
+        std::thread::sleep(Duration::from_millis(5));
+        h.step();
+    }
+    let seen = |h: &Harness<'_, KtApp>| {
+        (h.state().composites, h.state().preview_asked.map(|a| a.0), h.state().player.cache.video_inserted())
+    };
+    // the pause settles first: the prefetch around the playhead fills and the frame comes out, with no gesture
+    let mut still = 0;
+    let mut last = seen(&h);
+    while still < 30 {
+        assert!(std::time::Instant::now() < deadline, "the pause never settled: {last:?}");
+        std::thread::sleep(Duration::from_millis(10));
+        h.step();
+        let now = seen(&h);
+        still = if now == last { still + 1 } else { 0 };
+        last = now;
+    }
+    let before = seen(&h);
+    let rect = h.state().preview_rect;
+    let at = rect.center() + egui::vec2(rect.width() * 0.2, rect.height() * 0.1);
+    for _ in 0..STEPS.len() + 1 {
+        crate::layout_tests::ctrl_wheel(&mut h, at, 1.0);
+    }
+    assert_eq!(h.state().viewer2d.zoom, Zoom::Pct(400), "Ctrl+wheel up walks to 400 %");
+    for _ in 0..STEPS.len() + 1 {
+        crate::layout_tests::ctrl_wheel(&mut h, at, -1.0);
+    }
+    assert_eq!(h.state().viewer2d.zoom, Zoom::Pct(25), "and down to 25 %");
+    // the wheel and a middle drag pan
+    let pan0 = h.state().viewer2d.pan;
+    h.hover_at(at);
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -40.0),
+        modifiers: egui::Modifiers::NONE,
+        phase: egui::TouchPhase::Move,
+    });
+    h.step();
+    h.step();
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Middle, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for k in 1..=4 {
+        h.hover_at(at + egui::vec2(15.0 * k as f32, 0.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton {
+        pos: at + egui::vec2(60.0, 0.0),
+        button: egui::PointerButton::Middle,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.step();
+    let pan1 = h.state().viewer2d.pan;
+    assert!(pan1.x > pan0.x + 20.0 && pan1.y != pan0.y, "the wheel and the middle drag pan: {pan0:?} → {pan1:?}");
+    assert!(!h.state().player.transport.is_playing(), "a middle drag is not a click");
+    assert_eq!(seen(&h), before, "(composites, compose asked, decoded) moved for a look");
+    // hands off: nothing asks a frame (the scene's own status line and the autosave of the generator it made are
+    // not the look's)
+    h.state_mut().status = None;
+    h.state_mut().dirty_content = false;
+    h.event(egui::Event::PointerGone);
+    for _ in 0..4 {
+        h.step();
+    }
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "after the look a frame is asked in {:?}", next_repaint(&h));
+    // the pointer resting over the zoomed preview, its corner button shown: nothing is asked either
+    h.hover_at(at);
+    for _ in 0..4 {
+        h.step();
+    }
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "the pointer resting over the zoomed preview asks a frame in {:?}", next_repaint(&h));
+    assert_eq!(seen(&h), before, "nothing was composed after the look");
+}
+
+/// A `synth:ramp` whose pictures wait until the test lets them through, one by one (t4124); its sound is free.
+struct HeldPictures {
+    inner: kt_media::synthetic::SyntheticSource,
+    gate: std::sync::Arc<(std::sync::Mutex<u64>, std::sync::Condvar)>,
+}
+
+impl kt_media::MediaSource for HeldPictures {
+    fn info(&self) -> &kt_media::MediaInfo {
+        self.inner.info()
+    }
+    // a name of its own: the ramp it wraps names its frames by its values, and what the ramp before it decoded and composed
+    // would stand for these held pictures
+    fn identity(&self) -> Option<kt_media::SourceIdent> {
+        None
+    }
+    fn read_audio_burst(&mut self, idx: i64) -> Result<kt_media::AudioBurst, kt_media::MediaError> {
+        self.inner.read_audio_burst(idx)
+    }
+    fn read_video_frame(
+        &mut self,
+        pts: kt_time::Tick,
+        quality: Option<kt_media::Quality>,
+    ) -> Result<kt_media::VideoFrame, kt_media::MediaError> {
+        let (n, cv) = &*self.gate;
+        let mut left = n.lock().unwrap();
+        while *left == 0 {
+            left = cv.wait(left).unwrap();
+        }
+        *left -= 1;
+        drop(left);
+        self.inner.read_video_frame(pts, quality)
+    }
+    fn keyframe_before(&self, pts: kt_time::Tick) -> Option<kt_time::Tick> {
+        self.inner.keyframe_before(pts)
+    }
+}
+
+/// Test t4124 (rest-is-said D6; t3822's scene as a person has it): a paused Datamosh whose source holds every picture.
+/// The prefetch parks waiting for the next frame, then the preview arms its own wait for it; one frame comes, and BOTH
+/// are called: the preview asks a frame, the prefetch passes. A single waiter of the cache let the preview's arming
+/// replace the prefetch's, and that one never passed again (found-defects 960).
+/// - **PATH** a project with a Datamosh over a file that is slow to open → the playhead stands on the mosh, paused →
+///   the preview says Loading and nothing runs → the file gives a frame → the preview and the look-ahead both move
+#[test]
+fn t4124_a_frame_wakes_the_preview_and_the_prefetch() {
+    crate::alone::own_process!();
+    use kt_time::work::{count, Work};
+    crate::plugins::install();
+    kt_plugin_api::compute::install(kt_gpu::compute::open);
+    kt_gpu::compute::hold_pictures_for_tests();
+    let Some(engine) = kt_gpu::front_on_compute() else {
+        eprintln!("skipped: no compute device");
+        return;
+    };
+    let mut h = rest_harness();
+    let app = h.state_mut();
+    app.model_rev += 1;
+    app.sync_media_sources();
+    let p = mosh_scene(app.model.project().clone());
+    app.model = kt_model::TimelineModel::new(p);
+    app.model_rev += 1;
+    app.sync_media_sources();
+    app.push_project_to_player();
+    // the ramp is raised on the media lane: the held source takes its place once it stands, or the raise lands after the
+    // swap and the ramp decodes
+    let deadline = kt_time::test_deadline();
+    while !h.state().media_asks.is_empty() {
+        assert!(std::time::Instant::now() < deadline, "the sources were never raised");
+        h.step();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let app = h.state_mut();
+    // what the ramp decoded or walked is dropped, or it stands for the held pictures (the cache's entries and the
+    // process's stream memo)
+    let gate = std::sync::Arc::new((std::sync::Mutex::new(0u64), std::sync::Condvar::new()));
+    let held = HeldPictures {
+        inner: kt_media::synthetic::SyntheticSource::new(
+            kt_time::Tick(90_000 * 3600),
+            kt_media::synthetic::AudioPattern::Ramp,
+        ),
+        gate: gate.clone(),
+    };
+    app.player.replace_media(kt_model::MediaId(1), Box::new(held));
+    app.player.cache.invalidate_source(kt_engine::source_id(kt_model::MediaId(1)));
+    kt_engine::video::stream_memo().clear();
+    app.player.set_video_gpu(Some(engine as std::sync::Arc<dyn kt_engine::VideoGpuExec>));
+    app.player.seek(kt_time::Tick(60_000));
+    app.preview_key = None;
+    // let every picture through at the end, a red included: the player's drop joins its workers
+    struct Open(std::sync::Arc<(std::sync::Mutex<u64>, std::sync::Condvar)>);
+    impl Drop for Open {
+        fn drop(&mut self) {
+            *self.0.0.lock().unwrap_or_else(|p| p.into_inner()) = u64::MAX / 2;
+            self.0.1.notify_all();
+        }
+    }
+    let _open = Open(gate.clone());
+
+    // the preview composes the moment short and the prefetch, its requests out, parks with no clock
+    // asked once: an ask each step replaced the one being composed before it was answered
+    let deadline = kt_time::test_deadline();
+    while h.state().incomplete_since.is_none() {
+        h.step();
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(std::time::Instant::now() < deadline, "the held moment never came out incomplete");
+    }
+    let rest = match kt_time::rest::reached_for(deadline, &[&h.state().player.prefetch_hand()]) {
+        Ok(r) => r,
+        Err(busy) => panic!("the prefetch never parked: {}", kt_time::rest::said(&busy)),
+    };
+    let passes = count(Work::PrefetchPass);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(rest.still(), Ok(()), "the paused prefetch woke with nothing arrived");
+    assert_eq!(count(Work::PrefetchPass), passes, "a pass ran with nothing arrived");
+    // the preview arms its wait AFTER the prefetch's: the arming the single waiter lost
+    h.state_mut().preview_key = None;
+    h.step();
+    assert!(h.state().incomplete_since.is_some(), "scene guard: the moment is still short");
+    let wakes = crate::wake::count();
+    // one frame
+    {
+        let (n, cv) = &*gate;
+        *n.lock().unwrap() = 1;
+        cv.notify_all();
+    }
+    while count(Work::PrefetchPass) == passes || crate::wake::count() == wakes {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "one frame came: prefetch passes {} → {}, preview wakes {wakes} → {}",
+            passes,
+            count(Work::PrefetchPass),
+            crate::wake::count()
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }

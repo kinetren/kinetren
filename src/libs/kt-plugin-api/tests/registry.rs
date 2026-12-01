@@ -157,9 +157,6 @@ impl kt_plugin_api::stream::StreamKernel for S {
     fn before(&self, _p: &[f64]) -> u32 {
         0
     }
-    fn second(&self, _p: &[f64]) -> kt_plugin_api::stream::SecondFrom {
-        kt_plugin_api::stream::SecondFrom::None
-    }
     fn needs(
         &self,
         _p: &[f64],

@@ -11,10 +11,11 @@
 mod alone;
 mod analysis;
 mod app;
+mod source_ui;
 mod audio_out;
 mod listen;
 mod automation;
-mod centerctl;
+mod handlectl;
 mod clicks;
 mod eyedropper;
 mod bench;
@@ -23,6 +24,7 @@ mod bin_panel;
 mod cache_prefs;
 mod copies_ui;
 mod camera_editor;
+mod compliance;
 mod controls;
 mod ctx_menu;
 #[cfg(test)]
@@ -119,6 +121,7 @@ mod update_check;
 mod user_store;
 mod welcome;
 mod util;
+mod viewer;
 mod widgets;
 mod wake;
 mod window_frame;
@@ -140,5 +143,8 @@ fn main() -> eframe::Result {
     }
     // the editor's process: a fatal signal leaves a report naming its thread and stack (segv-crashes)
     journal::install_crash_handler();
+    // the threads that keep a deadline ask the system, the background gives up (deadline-thread-priority); before any
+    // of them starts, the trace's writer included
+    kt_prio::install();
     app::run()
 }

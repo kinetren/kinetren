@@ -444,6 +444,11 @@ Diagnostics log answered three halves of one question.
 - **THEN** the sink hands over play, one wrap, the run of a hundred with the time of its last repeat, and pause
 - **TEST** t1965 (`src/libs/kt-engine/src/flight.rs`)
 
+#### Scenario: The loop region the render thread starts with is pushed
+- **WHEN** the player's loop region is set before the render thread's first pass (its priority request held until then, as the host's bus call outlasts the app's `set_loop_region` after the open)
+- **THEN** the black box has a loop-region record with those bounds, so `trace loop` finds the loop's laps (found-defects 998)
+- **TEST** t3639 (`src/libs/kt-engine/tests/render_region.rs`)
+
 #### Scenario: A note is stamped at the second it happened
 - **WHEN** the load watch's probe sees two new callback underruns and a no-read drop in one sample, with no UI frame
 - **THEN** the journal has NOTE records stamped with that sample's time

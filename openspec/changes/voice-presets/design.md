@@ -20,7 +20,7 @@ chain preset sets everything. They stand among the audio presets with the keywor
 `out = in · ((1−mix) + mix · sin(2π·φ(n)))`, where φ is the prefix integral of the carrier curve by `LfoDrive` (the LFO
 rule: a function of the clip position, not a counter). Rows `hz` 0–4000 (smooth, curvable), `mix` 0–1. State none but
 the bound curve; `fork`, `reset` as tremolo; `lookahead` 0; tail 0. Determinism: the phase is f64, the sine is the host's
-frozen `FrozenMath` sine (invariant 11). Identity at mix 0 byte for byte (a branch, not a multiply).
+`FrozenMath` sine (a forward to `std` since `determinism-relaxed`: the same on one machine, within `AudioTol` across). Identity at mix 0 byte for byte (a branch, not a multiply).
 
 ### D3. Class walk
 The audio picker shows factory chain presets only as video ones do today (`fx-preset-change`, `presets-everywhere` own

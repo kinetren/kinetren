@@ -25,6 +25,7 @@ fn base_project() -> Project {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -94,6 +95,7 @@ fn t18_add_media_preserves_cache_coverage_and_transport() {
     p2.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -379,6 +381,7 @@ fn t316_replace_media_updates_the_decode_stage() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -445,6 +448,7 @@ fn t500_retune_keeps_worker_and_renderer() {
         // R.59, stage 2: values are on the EVENT, the source sits at its address
         r#gen: Some(GeneratorKind::solid(0, 0, 0)),
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -587,6 +591,7 @@ fn t661_a_value_edit_does_not_rebuild_the_renderer() {
     project.clips.push(ClipEvent {
         r#gen: Some(GeneratorKind::solid(0, 0, 0)),
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -647,8 +652,19 @@ fn t2540_a_replaced_source_is_heard_through_a_covered_loop() {
     };
     let (player, ring) = Player::new(base_project(), vec![(MediaId(1), dc(1.0))]);
     let replays = || kt_time::work::count(kt_time::work::Work::MixReplay);
+    // the bench ends a second of PLAYED sound after the swap, not after six seconds of a machine's wall (rest-is-said D3)
+    let stop: &'static std::sync::atomic::AtomicBool = Box::leak(Box::new(std::sync::atomic::AtomicBool::new(false)));
+    let late = std::env::var("KT_T2540_LATE_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0u64);
     let r = std::thread::scope(|s| {
         let swap = s.spawn(|| {
+            // the bench ends when this thread does, a panic included: its assertion is the red, not a hang
+            struct Stop(&'static std::sync::atomic::AtomicBool);
+            impl Drop for Stop {
+                fn drop(&mut self) {
+                    self.0.store(true, std::sync::atomic::Ordering::Release);
+                }
+            }
+            let _stop = Stop(stop);
             // the loop plays from the kept mix first
             let r0 = replays();
             let deadline = kt_time::test_deadline();
@@ -656,7 +672,21 @@ fn t2540_a_replaced_source_is_heard_through_a_covered_loop() {
                 assert!(std::time::Instant::now() < deadline, "the covered loop never replayed its kept mix");
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
+            std::thread::sleep(std::time::Duration::from_millis(late));
+            let built0 = player.built_seq();
             player.replace_media(MediaId(1), dc(0.25));
+            // the folds count from the replace's build landing, not from the call (the review of 666d2620, LOW 6): a late
+            // build under load left the last half second at the old level
+            while player.built_seq() <= built0 {
+                assert!(std::time::Instant::now() < deadline, "the replace's build was never published");
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            // the region is half a second: three folds are a second and more of sound after the swap
+            let w0 = player.transport.wraps();
+            while player.transport.wraps() < w0 + 3 {
+                assert!(std::time::Instant::now() < deadline, "the loop stopped folding after the swap");
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
         });
         let r = play_range(
             &player,
@@ -665,10 +695,12 @@ fn t2540_a_replaced_source_is_heard_through_a_covered_loop() {
                 from: Tick(45_000),
                 to: Tick(90_000),
                 loop_for: Some(std::time::Duration::from_secs(6)),
+                stop_when: Some(stop),
                 capture: true,
                 ..Default::default()
             },
         );
+        assert_eq!(r.gave_up, None, "the bench gave up");
         swap.join().unwrap();
         r
     });
@@ -681,4 +713,48 @@ fn t2540_a_replaced_source_is_heard_through_a_covered_loop() {
         (ratio - 0.25).abs() < 0.05,
         "the last half second plays at {ratio:.3} of the former level: the former file's kept mix is still replayed"
     );
+}
+
+/// t4121 (rest-is-said D3): a starved run is not a played one. A player whose source never answers is stopped from
+/// outside, and the report says it gave up and who was not at rest; the dynamic loop with its swap three times later
+/// than the former six seconds plays on a second past the swap and hears the new level (t2540 run so).
+#[test]
+fn t4121_a_starved_run_is_not_a_played_one() {
+    use kt_engine::preview_bench::{BenchOptions, play_range};
+    // a device that takes longer to open than the bench is let run: no first sound comes
+    let (player, ring) = Player::new(
+        base_project(),
+        vec![(MediaId(1), Box::new(SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Dc { value: 1.0 })))],
+    );
+    let stop: &'static std::sync::atomic::AtomicBool = Box::leak(Box::new(std::sync::atomic::AtomicBool::new(false)));
+    let r = std::thread::scope(|s| {
+        s.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            stop.store(true, std::sync::atomic::Ordering::Release);
+        });
+        play_range(
+            &player,
+            ring,
+            BenchOptions {
+                from: Tick(45_000),
+                to: Tick(90_000),
+                loop_for: Some(std::time::Duration::from_secs(1)),
+                stop_when: Some(stop),
+                device_open: std::time::Duration::from_secs(6),
+                ..Default::default()
+            },
+        )
+    });
+    let said = r.gave_up.expect("a run that never sounded read as a played one");
+    assert!(said.contains("before any sound") && said.contains("not at rest: "), "{said}");
+    // the late swap: t2540 in a child, its swap past the former window
+    if std::env::var("KT_T2540_LATE_MS").is_err() {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["t2540_a_replaced_source_is_heard_through_a_covered_loop", "--exact", "--nocapture"])
+            .env("KT_T2540_LATE_MS", "12000")
+            .output()
+            .unwrap();
+        let all = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success() && all.contains("1 passed"), "{all}");
+    }
 }

@@ -9,6 +9,8 @@ publish.workspace = true
 # depend on it (t975); the registry it builds is handed to the core at run time.
 [dependencies]
 kt-plugin-api = { workspace = true }
+# `refver`: a kind's version, its source and its references (determinism-relaxed D4)
+kt-time = { workspace = true }
 fx-video-blur = { workspace = true }
 fx-video-tape = { workspace = true }
 

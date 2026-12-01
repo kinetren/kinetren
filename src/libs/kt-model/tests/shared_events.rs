@@ -14,6 +14,7 @@ fn clip(id: u64, kind: ClipKind, lane: u32, at: i64) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -311,7 +312,7 @@ fn commands(n: u64) -> Vec<(&'static str, Vec<Command>)> {
                     fx_in: vec![
                         Default::default(),
                         fx_graph::SlotInputs { main: fx_graph::FxIn::Source, ..Default::default() },
-                        fx_graph::SlotInputs { main: fx_graph::FxIn::Prev, second: Some(fx_graph::FxIn::Slot(0)), matte: None },
+                        fx_graph::SlotInputs { main: fx_graph::FxIn::Prev, second: Some(fx_graph::FxIn::Slot(0)), matte: None, source: None },
                     ],
                 },
             ],

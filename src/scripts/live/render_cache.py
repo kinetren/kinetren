@@ -45,13 +45,20 @@ def counted(answer, prefix):
     return 0
 
 
+def settled(app):
+    """The prerender's own word, twice: its look-up found nothing to write, and its thread says it rests
+    (rest-is-said D1; the flag alone is set inside the pass, before the thread parks)."""
+    g = app.geom()
+    return g.get("rc_settled") and "render-cache" not in (g.get("rest") or [])
+
+
 def main(out):
     require_tools()
     # the virtual screen has no hardware encoder, and the cache takes no processor codec on its own
     # (kkt-26.11.18b U4): the scenario forces the export's software H.264 to run the same path
     os.environ.setdefault("KT_RENDER_CACHE_ENCODER", "libx264")
     sources = fixture_sources(os.path.join(out, "sources"))
-    proj = os.path.join(out, "heavy.kt")
+    proj = os.path.join(out, "heavy.ktren")
     subprocess.run([kt_live.KT_CLI, "showcase", proj, "--sources", sources, "--heavy", "--force"],
                    check=True, capture_output=True)
     one_second_loop(proj)
@@ -63,7 +70,7 @@ def main(out):
         # the program's own word that the prerender is done (found-defects 950): at load ~300 the
         # program got so little processor that its share read as quiet while the prerender still
         # composed, and the first segment was committed 5 s after the "quiet"
-        app.until(lambda: app.geom().get("rc_settled") and cache_files(out) > 0, timeout=300)
+        app.until(lambda: settled(app) and cache_files(out) > 0, timeout=300)
         opened = cache_files(out)
         app.expect(opened > 0, "the program wrote slow moments to disk at rest after the opening")
         app.step("open", f"the heavy project is open; at rest the program wrote {opened} slow moments to disk")
@@ -76,7 +83,7 @@ def main(out):
         app.key("space")
         app.until(lambda: not app.playing(), timeout=10.0)
         wait_quiet(meter, "after the play and its prerender")
-        app.until(lambda: app.geom().get("rc_settled"), timeout=300)
+        app.until(lambda: settled(app), timeout=300)
         written = cache_files(out)
         app.expect(written >= opened, "the render cache kept its files")
         app.step("prerendered", f"{written} moments on disk; the program rests")

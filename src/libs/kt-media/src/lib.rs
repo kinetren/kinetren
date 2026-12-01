@@ -193,6 +193,12 @@ pub trait MediaSource: Send {
     fn identity(&self) -> Option<SourceIdent> {
         None
     }
+    /// What its SOUND is (durable-history-and-mix D5): the name a kept mix of it is stored under. The
+    /// picture's identity by default; a source whose picture is read from another file (a copy) keeps
+    /// its original's, since its sound is the original's.
+    fn sound_identity(&self) -> Option<SourceIdent> {
+        self.identity()
+    }
     /// Sample-accurate: burst `idx` covers the source's samples [idx*1024, (idx+1)*1024).
     fn read_audio_burst(&mut self, idx: i64) -> Result<AudioBurst, MediaError>;
     fn read_video_frame(

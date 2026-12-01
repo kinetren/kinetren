@@ -19,7 +19,7 @@ cargo test                 # conformance on real fixtures is on by default
 cargo clippy --all-targets
 cargo run -p kt-app        # GUI
 cargo run -p kt-cli -- …   # headless render/export
-cargo run -p kt-cli -- probe <project.kt> <from_s> <to_s> [--time]
+cargo run -p kt-cli -- probe <project.ktren> <from_s> <to_s> [--time]
                            # "what sounds at this spot" (R.43): effective events
                            # AFTER morpher layers, the prefetch order, foreign media in it
                            # and the engine build cost. The first thing to ask
@@ -27,7 +27,10 @@ cargo run -p kt-cli -- probe <project.kt> <from_s> <to_s> [--time]
                            # --time: does the audio render keep up with real time
                            # (judge SPEED only on a RELEASE build — debug
                            # is 9 times slower, item 301)
-cargo run -p kt-cli -- pause-scan <project.kt> <step_s> [--size WxH] [--wait-s N]
+cargo run -p kt-cli -- chapters <project.ktren>
+                           # the Chapter markers as a YouTube description list on stdout, each
+                           # break of YouTube's rules on stderr (chapters-from-markers)
+cargo run -p kt-cli -- pause-scan <project.ktren> <step_s> [--size WxH] [--wait-s N]
                            # seeks every step and composes as a paused preview does: a moment
                            # that never comes out complete is a frame that retries for ever
 cargo run -p kt-cli -- trace [<dir>] loading|loop|during <a> <b>|slow|frame <id>|summary|machine|dump|chrome <out.json>
@@ -35,10 +38,10 @@ cargo run -p kt-cli -- trace [<dir>] loading|loop|during <a> <b>|slow|frame <id>
                            # was Loading, pass by pass over a loop, what ran in a window, the slowest
                            # frames' critical path. The owner's file: <data>/trace (send the folder).
                            # `--trace DIR` on any kt-cli command records that run's trace there
-cargo run -p kt-cli -- showcase <out.kt> --sources <dir> --heavy
+cargo run -p kt-cli -- showcase <out.ktren> --sources <dir> --heavy
                            # the project of the idle-load guard: ten releases of a composition
                            # under Slowed, VHS Tape and Camera ISP, and a dense edit
-cargo run -p kt-cli -- preview <project.kt> <from_s> <to_s> [--size WxH]
+cargo run -p kt-cli -- preview <project.ktren> <from_s> <to_s> [--size WxH]
                            # plays a range through the real player against a wall-clock
                            # output device: V-fps and V-skipped as the performance panel
                            # counts them, and a frame's time stage by stage. On a RELEASE
@@ -75,7 +78,7 @@ src/apps/kt-cli     headless render (determinism, golden tests, CI)
 src/libs/kt-time    90 kHz ticks, ranges, fps/audio-burst grids (no dependencies)
 src/libs/kt-model   timeline model, commands, undo
 src/libs/kt-otio    OpenTimelineIO (.otio) exchange DOORS: import/export, schemas+passthrough,
-                     metadata["kt"]; the PROJECT file is our own `.kt` (kt-model::project_file, R.70)
+                     metadata["kt"]; the PROJECT file is our own `.ktren` (a `.kt` of an earlier build comes in through import) (kt-model::project_file, R.70)
 src/libs/kt-media   MediaSource trait, bridge to kt-ffmpeg, SyntheticSource, sidecar index DB
 src/libs/kt-text    title rasterization: harfrust+ab_glyph, vendored Noto Sans (R.52)
 src/libs/kt-cache   burst cache + coverage (the only truth about "warmth")
@@ -123,7 +126,7 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
 8. **Timeline scroll/zoom produces no decode requests.** Waveforms come from the peak pyramid, thumbnails from the sidecar, reel previews from the cache keyed by `content_hash` with a disk tier — `media-index`, `compositions`.
 9. **Export is fully in-process.** libavformat/libavcodec of the system FFmpeg, an encoder cascade with a real open check; no temporary files, no external binary. The one exception: our own binary, started once, meets a libva driver first, so a driver that faults cannot end the render — `export`.
 10. **The binary does not link against libav*.** FFmpeg loaded at run time, the major version from `avcodec_version()`, one binary for FFmpeg 6/7/8/9: Linux by SONAME (`ldd … | grep -c libav` == 0), Windows from ONE folder found by the search plan or downloaded on a click (the PE imports name no av*/sw* DLL and no mingw runtime) — `media-index`.
-11. **Determinism.** Audio — byte for byte, always; video — byte for byte between runs on one device, across machines — within tolerances of the stored frames; no wall clock in offline paths; no platform libm on a frozen path — `kt_plugin_api::math` (t1066) — `video-plan`, `export`.
+11. **Determinism, in three levels** (determinism-relaxed; owner, 2026-11-30: "отменяем строгость правила байт в байт"). Exact everywhere: inputs, keys, integer kernels, the file text. The same bytes run to run on one machine and build, and between two forms of one path there. Across machines, builds and libms: within the kind's class of ONE stored reference (`AudioTol` for sound, `FrameTol` for pictures), re-stored only by a change that leaves the class, with its measurement. No wall clock in offline paths — `video-plan`, `export`, `audio-render`.
 12. **Video display is not quantized by the audio callback, the UI does not heat the system.** The display position is interpolated (`video_playhead()`), repaint only while something moves, no allocations in draw paths — `transport`, `ui-timeline`.
 
 ## Rules for agents
@@ -141,7 +144,7 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
   CORE section of `ktprompts_v26.10`: "any agent that adds any new feature that breaks otio must
   record it in a separate list"): a row in that section of `docs/ktprompts/v26.10-index.md` — since
   which change, what the model has, what the `.otio` export does with it (drops, flattens, writes
-  into `metadata["kt"]`). The project lives in `.kt`; OTIO is only a door, supported last.
+  into `metadata["kt"]`). The project lives in `.ktren`; OTIO is only a door, supported last.
 - **The owner's claims files are indexed** (R.71): every `docs/ktprompts/<name>.txt` (verbatim) has
   `<name>-index.md` — a row per numbered item with its source line, a state from the closed set
   (`done` R.NN + a live test / `partial` / `no` → capability or note / `question` / `future`) and a
@@ -202,7 +205,9 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
 - **Caches are allowed where they pay** (owner, 2026-11-01): a memo or a disk tier is a normal
   tool, not a last resort. It must be keyed by what determines the result (content hashes,
   revisions — never a guess that can go stale silently), bounded in size, and invisible to
-  determinism (invariant 11: the same bytes with and without it).
+  determinism (invariant 11: the same bytes with and without it on one machine). A durable store is salted by the
+  code that makes it (its source, comments left out) and its stored references: an edit or a re-store moves the salt,
+  never a guess about which edits matter (determinism-relaxed D4).
 - **No co-authorship in commits** (owner, 2026-10-21): agents MUST NOT add `Co-Authored-By:` or any other AI/agent attribution lines to commit messages, tags or PR texts — "these are junk lines". Commits are authored as the repository's configured identity (`log <log@kinetren.com>`, set in the local git config); do not override it.
 - **A test waits for what must happen with `kt_time::test_deadline()`** (test-stability, t1671): a ten-minute guard against a hang, no claim about speed. A wall-clock limit of its own is allowed only where the limit IS the check, and the list in t1671 names it with its reason. A red under load is a cause to find, not noise to rerun: a retry of a test is not a fix. A live scenario reads a CONSEQUENCE with `app.until(…)`, `app.wait_gone(…)` or `wait_playhead`, never the dump right after a gesture.
 - `cargo test` must be green on every commit; all tests named in the `TEST` lines of the specs (running tNNN numbering) are regression tests and must not be weakened/removed without an explicit decision of the user.

@@ -2,14 +2,14 @@
 """Live scenario R.70: export to OpenTimelineIO — a NAMED action, not a save.
 
 Decision of the owner: “we are moving away from the otio format, keeping otio only for
-export”. The project lives in its own `.kt` format; the exchange file is made by a separate
+export”. The project lives in its own `.ktren` format; the exchange file is made by a separate
 menu item, and after it the project on disk and the asterisk in the title are as they were.
 
 PATH (from the ui-reach spec, scenario “Export to OTIO from the menu”):
 1. File → “Export” submenu → “OpenTimelineIO…” item → system dialog
    (there is none in Xvfb — the answer is replaced by `KT_FILE_PICK`, the item itself is clicked);
 2. the exchange file appeared on disk: it is OTIO with all the events of the edit;
-3. the `.kt` project file is byte for byte as before, the asterisk as it was, in
+3. the `.ktren` project file is byte for byte as before, the asterisk as it was, in
    notifications — “exported: <path>”.
 """
 import json
@@ -26,7 +26,7 @@ OWN_PROCESS = True
 
 def main(out):
     require_tools()
-    # the demo is the scenario’s exchange file; the program imports it via Live (.kt beside it)
+    # the demo is the scenario’s exchange file; the program imports it via Live (.ktren beside it)
     proj = demo_project(os.path.join(out, "export_otio.otio"))
     dst = os.path.join(out, "exported.otio")
     if os.path.exists(dst):

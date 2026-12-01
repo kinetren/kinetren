@@ -38,6 +38,8 @@ with libav*"), `export` (the encoder cascade).
   are written with `AVFMT_FLAG_BITEXACT` — without it a random SegmentUID made every file differ
   (t2805); never set it on MP4 (it drops the muxer tag and moves every former export's bytes).
   An audio sample is converted in Rust (`quantize`, no libm). `probe_output` is the tests' reader.
+  Chapters (`OutputFormat.chapters`, chapters-from-markers D4) are set on the context before the header: `av_mallocz`'d
+  so `avformat_free_context` frees them, ids from 1, time base 1/90000; empty — the former bytes (t4363).
 - **Adding a major** (ffmpeg-9, design D1/D2) — five steps, each guarded:
   1. `scripts/vendor-ffmpeg-headers.sh <version> <sha256>` from the official signed tarball
      (`vendor/ffmpeg-N/SOURCE` records it); the Dockerfile's `ffmpeg-test` stage builds the
@@ -116,7 +118,7 @@ with libav*"), `export` (the encoder cascade).
   `(matrix, range)` is part of `SwsKey`. A new conversion to RGBA goes through `Rgba::convert` or
   resolves the colour the same way.
 - **PQ, HLG and wide primaries are mapped at the decode** (`hdr.rs`, hdr-sources-to-sdr): swscale only scales, to 16 bits; matrix,
-  light, tone map, gamut and codes are f32 additions, products and divisions in a written order (no FMA, no libm) over tables of the frozen math. A moved byte moves `HDR_MAP_VERSION`, which is
+  light, tone map, gamut and codes are f32 additions, products and divisions in a written order over tables of `kt_plugin_api::math` (std since determinism-relaxed). A change that moves the picture past its class moves `HDR_MAP_VERSION`, which is
   in the name of every mapped source. The peak is the STREAM's (`PrebuiltIndex.hdr_peak`), never a picture's. t3800–t3807, t4142.
 - `read_video_span_sizes` decodes each picture once for every size asked at it (D7, t1454);
   `video_cursor` says where the decoder stands, for a caller choosing among decoders of one file;

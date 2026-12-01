@@ -42,10 +42,11 @@ def scene(dest):
             clip(2, "audio", 0, []),
             clip(3, "video", 8 * SEC, [{"kind": "camera_isp"}]),
         ],
-        # the audio track ducks under the music track: its compressor is keyed by track 4
+        # the audio track ducks under the music track: its compressor's key is the slot's source, track 4
+        # (second-source-input: the former `key` row opens only through the import door)
         "tracks": [
             {"id": 1, "kind": "video"},
-            {"id": 2, "kind": "audio", "fx": [{"kind": "compressor", "key": 4}]},
+            {"id": 2, "kind": "audio", "fx": [{"kind": "compressor"}], "fx_in": [{"source": {"of": {"track": 4}}}]},
             {"id": 3, "kind": "morph"},
             {"id": 4, "kind": "audio"},
         ],
@@ -60,7 +61,7 @@ def scene(dest):
         "overlap_layers": True,
     }
     with open(dest, "w") as f:
-        json.dump({"kinetren": 1, "project": project}, f, indent=2)
+        json.dump({"kinetren": 13, "project": project}, f, indent=2)
     return dest
 
 
@@ -92,7 +93,7 @@ def kinds(chain):
 
 def main(out):
     require_tools()
-    proj = scene(os.path.join(out, "node_graph.kt"))
+    proj = scene(os.path.join(out, "node_graph.ktren"))
 
     with Live("node_graph", out, project=proj) as app:
         app.double_click(app.x_at(3 * SEC), app.lane_y("morph", 0, frac=0.5))

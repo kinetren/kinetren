@@ -94,7 +94,8 @@ struct RingSlot {
 /// A submitted frame: on the device (with its submission) or ready without one (an empty plan).
 struct InFlight {
     ticket: u64,
-    /// Its staging slot in the ring (none for an empty plan).
+    /// Its staging slot in the ring (none for an empty plan); a frame drawn into a surface: its slot of
+    /// `checks`, the reduction read back for the picture checks (none — unmeasured).
     slot: usize,
     complete: bool,
     gpu: Option<wgpu::SubmissionIndex>,
@@ -107,12 +108,37 @@ struct InFlight {
     drawn: Option<(Arc<std::sync::atomic::AtomicBool>, Arc<crate::surface::Surface>)>,
 }
 
+/// The picture checks' reduction of a `w`×`h` composite, step by step (picture-check D6): halvings while both sides
+/// stay at least twice the reduction's, then the reduction itself. Every pass takes one uniform slot.
+fn check_steps(w: u32, h: u32) -> Vec<(u32, u32)> {
+    reduce_steps(w, h, kt_engine::picture::reduced_size(w, h))
+}
+
+/// An area-mean reduction of `w × h` to `(rw, rh)` step by step: exact halvings while both sides stay at least twice
+/// the target, then the target (none when the size is already it).
+fn reduce_steps(w: u32, h: u32, (rw, rh): (u32, u32)) -> Vec<(u32, u32)> {
+    if (w, h) == (rw, rh) {
+        return Vec::new();
+    }
+    let (mut w, mut h) = (w, h);
+    let mut out = Vec::new();
+    while w / 2 >= rw && h / 2 >= rh && w / 2 > 0 && h / 2 > 0 {
+        (w, h) = (w / 2, h / 2);
+        out.push((w, h));
+    }
+    if out.last() != Some(&(rw, rh)) {
+        out.push((rw, rh));
+    }
+    out
+}
+
 /// Where a submitted frame goes.
 #[derive(Clone, Copy)]
 enum Out<'a> {
     Rgba,
     Planes(&'a kt_engine::yuv::YuvLayout),
-    Surface(&'a kt_engine::yuv::YuvLayout, &'a Arc<crate::surface::Surface>),
+    /// With `true` the composite is also reduced for the picture checks and that is read back (picture-check D6).
+    Surface(&'a kt_engine::yuv::YuvLayout, &'a Arc<crate::surface::Surface>, bool),
 }
 
 /// An imported surface of ours that `layout` can be drawn into.
@@ -508,6 +534,8 @@ fn chain_ops(
     src_has_alpha: bool,
     // mask application points (shape-masks), at the chain positions
     masks: &[kt_fx::mask::MaskOp],
+    // the picture a wand reads when its op carries none (a sub-composite read back, magic-wand-mask D3)
+    wand: Option<&kt_fx::wand::WandPicture>,
     // the chain's wiring aligned with `fx` (fx-graph-dag D3): empty — a line
     fx_in: &[kt_model::SlotInputs],
     // the slots whose output is a read's frame, and each read's output (size, alpha) (D2)
@@ -569,13 +597,13 @@ fn chain_ops(
         }
         for op in masks.iter().filter(|o| o.at == at && matches!(o.kind, MaskOpKind::Mix { .. })) {
             let sp = kt_fx::mask::mask_space(op, fx, in_logical, (out_w, out_h), (w, h), lead);
-            let (cov, key) = coverage_frame(&kt_fx::mask::rasterize_cached(&op.masks, &sp, w, h));
+            let (cov, key) = coverage_frame(&kt_fx::mask::rasterize_cached_with(&op.masks, &sp, w, h, op.pixels.as_ref().or(wand)));
             ops.push(FxOp::MaskMix { cov, key, dry_alpha: *snap_alpha, wet_alpha: cur_alpha });
             produced |= *snap_alpha;
         }
         for op in masks.iter().filter(|o| o.at == at && o.kind == MaskOpKind::Alpha) {
             let sp = kt_fx::mask::mask_space(op, fx, in_logical, (out_w, out_h), (w, h), lead);
-            let (cov, key) = coverage_frame(&kt_fx::mask::rasterize_cached(&op.masks, &sp, w, h));
+            let (cov, key) = coverage_frame(&kt_fx::mask::rasterize_cached_with(&op.masks, &sp, w, h, op.pixels.as_ref().or(wand)));
             ops.push(FxOp::MaskAlpha { cov, key, has_alpha: cur_alpha || produced });
             produced = true;
         }
@@ -1033,6 +1061,10 @@ struct Inner {
     /// while the caller builds and submits the next; `RING_MAX` places, made as first used, a frame
     /// takes the first free one below `ring_depth` of its size (export-readback D1).
     ring: Vec<Option<RingSlot>>,
+    /// The picture checks' reductions of frames drawn into surfaces, one per surface in flight (picture-check D6).
+    checks: Vec<Option<RingSlot>>,
+    /// The staging buffer a wand's sub-composite is read back into, by analysis size (magic-wand-mask D3).
+    wand_buf: Option<(u32, u32, wgpu::Buffer)>,
     /// The ring's staging bytes, to the memory ledger as readback memory (made at the first slot).
     ring_account: Option<kt_time::mem::Account>,
     /// Submitted, not yet collected, in submission order.
@@ -1681,6 +1713,8 @@ impl GpuFxEngine {
                 glow: None,
                 staging: None,
                 ring: (0..RING_MAX).map(|_| None).collect(),
+                checks: (0..SURFACE_RING).map(|_| None).collect(),
+                wand_buf: None,
                 ring_account: None,
                 in_flight: Default::default(),
                 next_ticket: 0,
@@ -2178,20 +2212,12 @@ impl VideoGpuExec for GpuFxEngine {
     }
 
     fn submit_surface(&self, plan: &FramePlan<'_>, layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported) -> Result<u64, GpuExecError> {
-        let s = surface_of(layout, surface)?;
-        self.yield_to_display();
-        let _hold = crate::holds::within(self.role(), "submit");
-        let _gate = self.compiled.gl_gate();
-        let mut g = self.locked();
-        let before = g.in_flight.len();
-        let r = g.guarded(|g| g.submit_as(plan, Out::Surface(layout, &s)));
-        // refused after it was put in the ring: nobody will collect it
-        if r.is_err() {
-            g.in_flight.truncate(before);
-        }
-        r
+        self.surface_frame(plan, layout, surface, false)
     }
 
+    fn submit_surface_measured(&self, plan: &FramePlan<'_>, layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported) -> Result<u64, GpuExecError> {
+        self.surface_frame(plan, layout, surface, true)
+    }
     fn takes_surfaces(&self) -> Result<(), String> {
         if crate::surface::copies() {
             return Ok(());
@@ -2275,6 +2301,22 @@ impl VideoGpuExec for GpuFxEngine {
 }
 
 impl GpuFxEngine {
+    /// A frame drawn into an encoder's surface, reduced for the picture checks with `measure`.
+    fn surface_frame(&self, plan: &FramePlan<'_>, layout: &kt_engine::yuv::YuvLayout, surface: &kt_engine::surface::Imported, measure: bool) -> Result<u64, GpuExecError> {
+        let s = surface_of(layout, surface)?;
+        self.yield_to_display();
+        let _hold = crate::holds::within(self.role(), "submit");
+        let _gate = self.compiled.gl_gate();
+        let mut g = self.locked();
+        let before = g.in_flight.len();
+        let r = g.guarded(|g| g.submit_as(plan, Out::Surface(layout, &s, measure)));
+        // refused after it was put in the ring: nobody will collect it
+        if r.is_err() {
+            g.in_flight.truncate(before);
+        }
+        r
+    }
+
     /// Run `f` on this engine's device, past its gate (tests, the proof of a surface).
     pub(crate) fn with_device<R>(&self, f: impl FnOnce(&wgpu::Device, &wgpu::Queue) -> R) -> R {
         let _gate = self.compiled.gl_gate();
@@ -2345,7 +2387,7 @@ impl Inner {
         }
         let depth = match to {
             Out::Planes(l) => ring_depth_bytes(l.frame_bytes(ow, oh) as u64),
-            Out::Surface(_, s) if (s.w, s.h) != (ow, oh) => {
+            Out::Surface(_, s, _) if (s.w, s.h) != (ow, oh) => {
                 return Err(GpuExecError::Validation(format!("a surface of {}×{} for a frame of {ow}×{oh}", s.w, s.h)));
             }
             Out::Surface(..) => SURFACE_RING,
@@ -2387,8 +2429,11 @@ impl Inner {
             });
             return Ok(ticket);
         }
-        // the conversion pass takes one uniform slot
-        let total: u32 = jobs.iter().map(|j| j.slot_units()).sum::<u32>() + !matches!(to, Out::Rgba) as u32;
+        // the conversion pass takes one uniform slot, the picture checks' reduction another
+        let total: u32 = jobs.iter().map(|j| j.slot_units()).sum::<u32>() + !matches!(to, Out::Rgba) as u32 + match to {
+                Out::Surface(_, _, true) => check_steps(ow, oh).len() as u32,
+                _ => 0,
+            };
         if total > self.arena_slots {
             let slots = total.next_power_of_two();
             crate::created();
@@ -2408,8 +2453,9 @@ impl Inner {
         self.piece = Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(Role::Export)));
         let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu") });
         let result = self.encode_jobs(&mut enc, &jobs, ow, oh);
-        if let Out::Surface(l, s) = to {
-            return self.submit_surface_frame(enc, result, l, s, ticket, complete, meta, (mark, upload_before));
+        if let Out::Surface(l, s, measure) = to {
+            let check = if measure { self.reduce_for_checks(&mut enc, &result, ow, oh) } else { usize::MAX };
+            return self.submit_surface_frame(enc, result, l, s, ticket, complete, check, meta, (mark, upload_before));
         }
         // the encoder's planes made here, after the composite (export-host-copy D3): a word texture
         // of the packed bytes, copied into the slot instead of the composite
@@ -2504,6 +2550,7 @@ impl Inner {
         s: &Arc<crate::surface::Surface>,
         ticket: u64,
         complete: bool,
+        check: usize,
         meta: crate::pass_time::FrameMeta,
         (mark, upload_before): (Instant, (u64, u64)),
     ) -> Result<u64, GpuExecError> {
@@ -2533,8 +2580,13 @@ impl Inner {
         let tell = done.clone();
         self.queue.on_submitted_work_done(move || tell.store(true, std::sync::atomic::Ordering::Release));
         self.pool.release(result);
+        if let Some(c) = self.checks.get(check).and_then(|c| c.as_ref()) {
+            *c.mapped.lock().unwrap() = None;
+            let mapped = c.mapped.clone();
+            c.buf.slice(..).map_async(wgpu::MapMode::Read, move |r| *mapped.lock().unwrap() = Some(r.is_ok()));
+        }
         let (out_w, out_h) = (s.w, s.h);
-        self.in_flight.push_back(InFlight { ticket, slot: usize::MAX, complete, gpu: Some(sub), out_w, out_h, planes: None, drawn: Some((done, s.clone())) });
+        self.in_flight.push_back(InFlight { ticket, slot: check, complete, gpu: Some(sub), out_w, out_h, planes: None, drawn: Some((done, s.clone())) });
         Ok(ticket)
     }
 
@@ -2561,11 +2613,69 @@ impl Inner {
         self.piece = Some(crate::arbiter::Piece::begin(&self.arb, self.timer.last_frame(Role::Export)));
         let enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu proof") });
         let spent = (self.upload.spent_ns, self.upload.spent_bytes);
-        self.submit_surface_frame(enc, src, l, s, ticket, true, meta, (Instant::now(), spent))?;
+        self.submit_surface_frame(enc, src, l, s, ticket, true, usize::MAX, meta, (Instant::now(), spent))?;
         // not one of the ring's: waited for here, whatever is in flight before it
         let sub = self.in_flight.pop_back().and_then(|f| f.gpu);
         self.device.poll(wgpu::PollType::Wait { submission_index: sub, timeout: None }).map_err(|_| GpuExecError::DeviceLost)?;
         s.copy_out(&self.device, &self.queue).map_err(|e| GpuExecError::Validation(format!("the surface's copy: {e}")))
+    }
+
+    /// The composite reduced to `picture::reduced_size` by the resample pass and copied into a free slot of
+    /// `checks` (picture-check D6): the picture checks of a frame drawn into a surface read 36 KB, never the
+    /// frame. Its slot; the slots are made at first use and kept, one per surface in flight.
+    fn reduce_for_checks(&mut self, enc: &mut wgpu::CommandEncoder, result: &Tex, ow: u32, oh: u32) -> usize {
+        let (rw, rh) = kt_engine::picture::reduced_size(ow, oh);
+        let i = (0..self.checks.len())
+            .find(|i| !self.in_flight.iter().any(|f| f.drawn.is_some() && f.slot == *i))
+            .expect("fewer surfaces in flight than the ring leave a slot free");
+        let bpr = (rw * 4).next_multiple_of(256);
+        if !matches!(&self.checks[i], Some(c) if c.w == rw && c.h == rh) {
+            crate::created();
+            self.checks[i] = Some(RingSlot {
+                buf: self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("kt-gpu picture checks"),
+                    size: bpr as u64 * rh as u64,
+                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                    mapped_at_creation: false,
+                }),
+                bpr,
+                w: rw,
+                h: rh,
+                mapped: Default::default(),
+            });
+        }
+        // an AREA mean: exact halvings (a bilinear tap at a ratio of 2 is the mean of a 2×2 cell), then one step
+        // under a ratio of 2 whose taps touch every pixel left. A single resample at 15:1 read one pixel of 225, and
+        // a cursor or a typed word between the sample points made changing frames hash equal (spec-features' review)
+        let dummy = self.dummy.view.clone();
+        let (mut w, mut h) = (ow, oh);
+        let mut held: Option<Tex> = None;
+        for (tw, th) in check_steps(ow, oh) {
+            let t = self.pool.acquire(&self.device, tw, th);
+            let u = UniformData {
+                u: [tw, th, w, h, 0, 0, 0, 0],
+                f: [0.0, 0.0, w as f32, h as f32, 0.0, 0.0, 0.0, 0.0],
+                ..Default::default()
+            };
+            let src = held.as_ref().map_or_else(|| result.view.clone(), |s| s.view.clone());
+            self.pass(enc, Pipe::Resample, &t.view, &src, &dummy, &dummy, u);
+            if let Some(s) = held.replace(t) {
+                self.pool.release(s);
+            }
+            (w, h) = (tw, th);
+        }
+        let t = held.expect("at least one step");
+        let c = self.checks[i].as_ref().unwrap();
+        enc.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo { texture: &t.texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &c.buf,
+                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(rh) },
+            },
+            wgpu::Extent3d { width: rw, height: rh, depth_or_array_layers: 1 },
+        );
+        self.pool.release(t);
+        i
     }
 
     /// The composite `src` as luma and chroma of `s`. No cut point inside: the two draws and what stands
@@ -2637,10 +2747,23 @@ impl Inner {
         };
         waited.map_err(|_| GpuExecError::DeviceLost)?;
         self.last_stages.wait_ns = mark.elapsed().as_nanos() as u64;
-        // drawn into an encoder's surface: there is nothing to copy
+        // drawn into an encoder's surface: only the picture checks' reduction comes back, when asked
         if let Some((_, s)) = &f.drawn {
             s.copy_out(&self.device, &self.queue).map_err(|e| GpuExecError::Validation(format!("the surface's copy: {e}")))?;
             out.clear();
+            if let Some(c) = self.checks.get(f.slot).and_then(|c| c.as_ref()) {
+                if *c.mapped.lock().unwrap() != Some(true) {
+                    return Err(GpuExecError::DeviceLost);
+                }
+                {
+                    let data = c.buf.slice(..).get_mapped_range().map_err(|_| GpuExecError::DeviceLost)?;
+                    for row in 0..c.h as usize {
+                        let at = row * c.bpr as usize;
+                        out.extend_from_slice(&data[at..at + c.w as usize * 4]);
+                    }
+                }
+                c.buf.unmap();
+            }
             self.harvest();
             return Ok(f.complete);
         }
@@ -3317,6 +3440,90 @@ impl Inner {
         Ok(HeldOut::Held(crate::held::held(out, len, self.device.clone(), spares)))
     }
 
+    /// The picture a wand on a sub-composite reads (magic-wand-mask D3, the owner's 29.11: a track and a composition
+    /// instance are owners like any event): the sub-plan's jobs composed on the device in a submission of their own,
+    /// reduced to the analysis size by area means, read back and waited for. Called while a frame is resolved, before
+    /// its own arena, timer and piece begin; only when the contour memo misses the sub-plan's key, so a held or looped
+    /// range reads nothing back after its first lap (the orchestrator's condition, 2026-12-01).
+    fn wand_read(&mut self, jobs: &[Job], (sw, sh): (u32, u32), id: u64) -> Result<kt_fx::wand::WandPicture, GpuExecError> {
+        WAND_READS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (aw, ah) = kt_fx::wand::analysis_size(sw, sh);
+        let steps = reduce_steps(sw, sh, (aw, ah));
+        let total: u32 = jobs.iter().map(|j| j.slot_units()).sum::<u32>() + steps.len() as u32;
+        if total > self.arena_slots {
+            let slots = total.next_power_of_two();
+            crate::created();
+            self.arena = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("kt-gpu uniforms"),
+                size: SLOT * slots as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.arena_slots = slots;
+            self.binds.clear();
+        }
+        self.slot = 0;
+        let meta = crate::pass_time::FrameMeta { out: (sw, sh), ..Default::default() };
+        self.timer.begin();
+        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("kt-gpu wand") });
+        let mut cur = self.encode_jobs(&mut enc, jobs, sw, sh);
+        let dummy = self.dummy.view.clone();
+        let (mut w, mut h) = (sw, sh);
+        for (tw, th) in steps {
+            let t = self.pool.acquire(&self.device, tw, th);
+            let u = UniformData { u: [tw, th, w, h, 0, 0, 0, 0], f: [0.0, 0.0, w as f32, h as f32, 0.0, 0.0, 0.0, 0.0], ..Default::default() };
+            self.pass(&mut enc, Pipe::Resample, &t.view, &cur.view, &dummy, &dummy, u);
+            self.pool.release(std::mem::replace(&mut cur, t));
+            (w, h) = (tw, th);
+        }
+        let bpr = (aw * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+        // one buffer per analysis size, kept: a range played once misses every frame, and nothing is created per frame
+        // after the first (t2023)
+        if !matches!(&self.wand_buf, Some((w, h, _)) if (*w, *h) == (aw, ah)) {
+            crate::created();
+            let b = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("kt-gpu wand picture"),
+                size: bpr as u64 * ah as u64,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            self.wand_buf = Some((aw, ah, b));
+        }
+        let buf = self.wand_buf.as_ref().map(|(_, _, b)| b.clone()).expect("made above");
+        enc.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo { texture: &cur.texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bpr), rows_per_image: Some(ah) } },
+            wgpu::Extent3d { width: aw, height: ah, depth_or_array_layers: 1 },
+        );
+        self.timer.end(&mut enc, Role::Offline, meta);
+        kt_time::work::bump(kt_time::work::Work::DeviceSubmit);
+        self.staged.flush(&self.queue, &self.arena);
+        let sub = { let _h = crate::holds::hold(self.role(), "submit"); self.queue.submit([enc.finish()]) };
+        self.timer.submitted(&self.queue, Role::Offline, meta);
+        self.pool.release(cur);
+        let (tx, rx) = std::sync::mpsc::channel();
+        buf.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+            let _ = tx.send(r);
+        });
+        {
+            let _h = crate::holds::hold(self.role(), "wand wait");
+            crate::wait_for(&self.device, sub).map_err(|_| GpuExecError::DeviceLost)?;
+        }
+        if !matches!(rx.recv(), Ok(Ok(()))) {
+            return Err(GpuExecError::DeviceLost);
+        }
+        let mut rgba = Vec::with_capacity(aw as usize * ah as usize * 4);
+        {
+            let data = buf.slice(..).get_mapped_range().map_err(|_| GpuExecError::DeviceLost)?;
+            for row in 0..ah as usize {
+                let at = row * bpr as usize;
+                rgba.extend_from_slice(&data[at..at + aw as usize * 4]);
+            }
+        }
+        buf.unmap();
+        Ok(kt_fx::wand::WandPicture::new(aw, ah, std::sync::Arc::new(rgba), id))
+    }
+
     /// Encodes a set of jobs into an accumulator texture. ONE code at the root and in
     /// a subtree of an embedding (R.50): otherwise the rule “the first layer writes over the
     /// transparent one” would have to be kept in sync in two places.
@@ -3696,6 +3903,27 @@ impl Inner {
         if let Some(n) = src.input.nest() {
             let (jobs, sub_ok) = self.resolve_plan(&n.plan)?;
             let (sw, sh) = (n.plan.out_w, n.plan.out_h);
+            // a wand reads this sub-composite (a composition instance, a track — magic-wand-mask D3): from the contour
+            // memo by the sub-plan's key, read back from the device only when that key misses
+            let wand = match sub_ok && src.masks.iter().any(|o| o.masks.iter().any(|m| m.shape.is_wand())) {
+                false => None,
+                true => {
+                    let id = plan_key(&n.plan);
+                    let (aw, ah) = kt_fx::wand::analysis_size(sw, sh);
+                    // the contours found are carried, not asked again: another thread may evict them before the use
+                    let known: Option<Vec<_>> = src
+                        .masks
+                        .iter()
+                        .flat_map(|o| o.masks.iter())
+                        .filter(|m| m.shape.is_wand())
+                        .map(|m| kt_fx::wand::contours_known(id, aw, ah, &m.shape).map(|c| (kt_fx::wand::shape_key(&m.shape), c)))
+                        .collect();
+                    Some(match known {
+                        Some(k) => kt_fx::wand::WandPicture::known(id, aw, ah, k),
+                        None => self.wand_read(&jobs, (sw, sh), id)?,
+                    })
+                }
+            };
             // The REEL tier above the chain input (R.58, item 459): the sub-composite is
             // assembled larger than this instance’s chain can
             // consume. We fit it in BEFORE the chain: `Resample` to the whole
@@ -3705,7 +3933,7 @@ impl Inner {
             let (cw, ch) = fit.unwrap_or((sw, sh));
             let (mut ops, (fw, fh), ha, ha_known, (mw, mh)) =
                 // the sub-composite always has alpha (see below)
-                chain_ops(&src.fx, cw, ch, src.src_scale, ow, oh, src.u, t, src.cam3d, src.lead, true, &src.masks, src.fx_in, &[], &[]);
+                chain_ops(&src.fx, cw, ch, src.src_scale, ow, oh, src.u, t, src.cam3d, src.lead, true, &src.masks, wand.as_ref(), src.fx_in, &[], &[]);
             self.bind_runs(&mut ops);
             if fit.is_some() {
                 ops.insert(
@@ -3766,6 +3994,7 @@ impl Inner {
             src.lead,
             ialpha,
             &src.masks,
+            None,
             src.fx_in,
             &read_slots,
             &read_out,
@@ -4518,6 +4747,14 @@ impl Inner {
 /// a composite kept while a run ran in one form is not served once it runs in the other.
 fn plan_key(plan: &FramePlan<'_>) -> u64 {
     kt_engine::moment_key::moment_key(plan) ^ crate::compiled::forms_revision().wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
+
+/// Sub-composites read back for a wand (magic-wand-mask D3): counted, so a test holds them to the changes of the picture.
+static WAND_READS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// How many sub-composites were read back for a wand since the process started.
+pub fn wand_reads() -> u64 {
+    WAND_READS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Held stream pictures an engine converted on its device, and read back from another (tests,

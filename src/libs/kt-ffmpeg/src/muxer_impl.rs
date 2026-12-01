@@ -131,6 +131,11 @@ pub fn probe_output(api: &'static Api, path: &str) -> Result<crate::format::Outp
         out.format = core::ffi::CStr::from_ptr((*(*fmt).iformat).name).to_string_lossy().into_owned();
         out.title = dict((*fmt).metadata, "title");
         out.comment = dict((*fmt).metadata, "comment");
+        for i in 0..(*fmt).nb_chapters as usize {
+            let c = *(*fmt).chapters.add(i);
+            let s = |v: i64| v as f64 * (*c).time_base.num as f64 / (*c).time_base.den as f64;
+            out.chapters.push((s((*c).start), s((*c).end), dict((*c).metadata, "title").unwrap_or_default()));
+        }
         let mut vidx = -1;
         let mut vtb = tb(1, 1);
         for i in 0..(*fmt).nb_streams as usize {
@@ -703,6 +708,32 @@ impl Muxer {
             if !v.is_empty() {
                 let (ck, cv) = (CString::new(k).unwrap(), CString::new(v.replace('\0', "")).unwrap());
                 unsafe { (api.av_dict_set)(&mut (*fmt).metadata, ck.as_ptr(), cv.as_ptr(), 0) };
+            }
+        }
+        // the chapters, set before the header as libavformat asks (chapters-from-markers D4): libavutil's memory,
+        // freed with the context; ids from 1 (Matroska's chapter UIDs under BITEXACT), the time base the ticks'
+        if !form.chapters.is_empty() {
+            let n = form.chapters.len();
+            unsafe {
+                let list = (api.av_mallocz)(n * core::mem::size_of::<*mut ffi::AVChapter>()) as *mut *mut ffi::AVChapter;
+                if list.is_null() {
+                    return Err(FfError::Av("no memory for the chapters".into()));
+                }
+                (*fmt).chapters = list;
+                for (i, c) in form.chapters.iter().enumerate() {
+                    let ch = (api.av_mallocz)(core::mem::size_of::<ffi::AVChapter>()) as *mut ffi::AVChapter;
+                    if ch.is_null() {
+                        return Err(FfError::Av("no memory for a chapter".into()));
+                    }
+                    (*ch).id = i as i64 + 1;
+                    (*ch).time_base = tb(1, 90_000);
+                    (*ch).start = c.start;
+                    (*ch).end = c.end;
+                    let (ck, cv) = (CString::new("title").unwrap(), CString::new(c.title.replace('\0', "")).unwrap());
+                    (api.av_dict_set)(&mut (*ch).metadata, ck.as_ptr(), cv.as_ptr(), 0);
+                    *list.add(i) = ch;
+                    (*fmt).nb_chapters = i as u32 + 1;
+                }
             }
         }
 

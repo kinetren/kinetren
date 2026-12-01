@@ -145,7 +145,7 @@ pub fn load_project(
 
 /// Import of an OLD-version project envelope (R.67): fixes for old forms, then
 /// the normal read. See `legacy_import`.
-pub use legacy_import::{FIXUPS, Fixup, import_older};
+pub use legacy_import::{FIXUPS, Fixup, KT_FIXES, KtFix, import_older, import_older_project};
 
 /// IMPORT DOOR (R.70) — one for three inputs: legacy `.ktproj`, our `.otio`
 /// of any envelope version, and a foreign `.otio`. The rule for choosing the path lives HERE,
@@ -160,7 +160,12 @@ pub fn import_interchange(
     base_dir: Option<&std::path::Path>,
 ) -> Result<ProjectBundle, Error> {
     match detect(text)? {
-        FileFormat::Project => Err(Error::ProjectFile),
+        // a project of an older form (a row a breaking change removed): the door fixes it; any other project
+        // file opens by "Open"
+        FileFormat::Project => match kt_model::project_file::from_text(text) {
+            Err(kt_model::project_file::ProjectFileError::OldForm { .. }) => import_older_project(text, base_dir),
+            _ => Err(Error::ProjectFile),
+        },
         // a project of the former name: the key is renamed, the rest is read
         // by the normal reader (owner's rule R.67 — repairs live here)
         FileFormat::FormerProject => {

@@ -239,7 +239,7 @@ fn t2236_media_and_save_gestures_block_nothing_on_the_ui_thread() {
     }
     assert!(h.state().model.project().media.iter().any(|m| m.id == media));
 
-    let path = dir.join("t2236.kt");
+    let path = dir.join("t2236.ktren");
     h.state_mut().project_path = Some(path.clone());
     h.state_mut().save();
     h.step();
@@ -380,8 +380,8 @@ fn t2306_save_and_continue_goes_on_when_the_write_lands() {
     let dir = std::env::temp_dir().join(format!("kt-t2306-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let a = dir.join("a.kt");
-    let b = dir.join("b.kt");
+    let a = dir.join("a.ktren");
+    let b = dir.join("b.ktren");
     let text = crate::app::project_text_of(&crate::lessons::lesson_project(), &Default::default(), Some(&dir));
     crate::app::write_project_atomic(&b, &text).unwrap();
     let mut h = dirty_named(&a);
@@ -411,7 +411,7 @@ fn t2307_a_gesture_after_ctrl_s_waits_for_the_write() {
     let dir = std::env::temp_dir().join(format!("kt-t2307-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let a = dir.join("a.kt");
+    let a = dir.join("a.ktren");
     let mut h = dirty_named(&a);
     h.step();
     h.state_mut().save();
@@ -436,7 +436,7 @@ fn t2452_a_view_edit_during_the_write_keeps_its_asterisk() {
     let dir = std::env::temp_dir().join(format!("kt-t2452-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let mut h = dirty_named(&dir.join("a.kt"));
+    let mut h = dirty_named(&dir.join("a.ktren"));
     h.step();
     h.state_mut().save();
     if h.state().saving.is_none() {
@@ -466,7 +466,7 @@ fn t2453_closing_while_playing_lets_the_close_jobs_run() {
     let dir = std::env::temp_dir().join(format!("kt-t2453-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let mut h = dirty_named(&dir.join("a.kt"));
+    let mut h = dirty_named(&dir.join("a.ktren"));
     h.step();
     let app = h.state_mut();
     app.player.play();
@@ -504,7 +504,7 @@ fn t2495_the_insurance_autosave_writes_while_playing() {
     let dir = std::env::temp_dir().join(format!("kt-t2495-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    let mut h = dirty_named(&dir.join("a.kt"));
+    let mut h = dirty_named(&dir.join("a.ktren"));
     h.step();
     let app = h.state_mut();
     app.player.play();
@@ -517,7 +517,7 @@ fn t2495_the_insurance_autosave_writes_while_playing() {
     h.step();
 
     // posted on a pause, then held by a playback's vote: another interval moves it to the insurance lane
-    let mut h = dirty_named(&dir.join("b.kt"));
+    let mut h = dirty_named(&dir.join("b.ktren"));
     h.step();
     let vote = kt_time::sched::Vote::new(kt_time::sched::why::PLAYING);
     vote.set(true);
@@ -596,7 +596,7 @@ fn t2330_opening_a_project_blocks_nothing_on_the_ui_thread() {
     h.step();
     h.state_mut().add_media_clip_at(&wav.to_string_lossy(), Tick(300_000), None);
     h.step();
-    let path = dir.join("t2330.kt");
+    let path = dir.join("t2330.ktren");
     h.state_mut().project_path = Some(path.clone());
     h.state_mut().save();
     step_until(&mut h, "the save", |a| a.saving.is_none() && path.exists());
@@ -654,7 +654,7 @@ fn t2332_edits_during_the_load_land_on_the_loaded_project() {
     h.step();
     h.state_mut().add_media_clip_at(&wav.to_string_lossy(), Tick(300_000), None);
     h.step();
-    let path = dir.join("t2332.kt");
+    let path = dir.join("t2332.ktren");
     h.state_mut().project_path = Some(path.clone());
     h.state_mut().save();
     step_until(&mut h, "the save", |a| a.saving.is_none() && path.exists());
@@ -708,7 +708,7 @@ fn t2333_a_save_on_a_busy_disk_blocks_nothing() {
     let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
     let dir = std::env::temp_dir().join(format!("kt-t2333-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("t2333.kt");
+    let path = dir.join("t2333.ktren");
     h.state_mut().project_path = Some(path.clone());
     h.step();
     let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));

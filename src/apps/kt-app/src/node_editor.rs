@@ -256,6 +256,8 @@ enum Op {
     Out(usize),
     /// What a Merge's matte is made of.
     By(usize, MatteFrom),
+    /// The slot's source input (second-source-input): set, changed in its box, or taken off.
+    Source(usize, Option<kt_model::sources::SourceRef>),
 }
 
 /// What a layout is made of: the wiring, the devices, the lanes, the time kinds.
@@ -391,6 +393,12 @@ fn perform(op: Op, edit: &mut ChainEdit<'_>, lanes: &[u8], sound: impl Fn(u8) ->
         Op::By(i, by) => {
             if let Some(m) = s.links[i].matte.as_mut() {
                 m.1 = by;
+            }
+        }
+        Op::Source(i, src) => {
+            what = "a source".into();
+            if let Some(l) = s.links.get_mut(i) {
+                l.source = src;
             }
         }
     }
@@ -963,7 +971,7 @@ pub fn chain_graph(
         let resp = ui.interact(r.intersect(canvas), egui::Id::new((&id, "src", lane_slots(l))), egui::Sense::drag());
         painter.circle_filled(at, if resp.hovered() { 5.0 } else { 3.0 }, lane_color(l));
         let resp = crate::app::hint_into(hover, resp, tr(k::fx::graph::OUT_SOCKET_HINT));
-        if resp.drag_started() {
+        if resp.drag_started_by(egui::PointerButton::Primary) {
             egui::DragAndDrop::set_payload(ui.ctx(), WireDrag { view: view_id, lane: lane_slots(l) as u8, from: Node::Source, was: None });
         }
     }
@@ -1144,7 +1152,7 @@ pub fn chain_graph(
                     view.detail = Some(true);
                     view.pan = ((r.left() - canvas.left()) - aw * 0.5).max(0.0);
                 }
-                if resp.drag_started() {
+                if resp.drag_started_by(egui::PointerButton::Primary) {
                     egui::DragAndDrop::set_payload(ui.ctx(), NodeDrag { view: view_id, slot: i, lane: of[i] });
                 }
                 if name.chars().count() > crate::widgets::SLOT_NAME_CHARS {
@@ -1248,7 +1256,7 @@ pub fn chain_graph(
         let resp = ui.interact(sr.intersect(canvas), egui::Id::new((&id, "out", i)), egui::Sense::drag());
         painter.circle_filled(at, if resp.hovered() { 5.0 } else { 3.5 }, lane_color(lane));
         let resp = crate::app::hint_into(hover, resp, tr(k::fx::graph::OUT_SOCKET_HINT));
-        if resp.drag_started() {
+        if resp.drag_started_by(egui::PointerButton::Primary) {
             egui::DragAndDrop::set_payload(ui.ctx(), WireDrag { view: view_id, lane: of[i], from: Node::Slot(i), was: None });
         }
         let mine = sockets(&edit, i);
@@ -1272,7 +1280,7 @@ pub fn chain_graph(
                 painter.circle_stroke(at, radius, egui::Stroke::new(1.2, lane_color(lane)));
             }
             let resp = crate::app::hint_into(hover, resp, &crate::tf!(k::fx::graph::IN_SOCKET_HINT, socket_name(&edit.fx[i], sk)));
-            if resp.drag_started()
+            if resp.drag_started_by(egui::PointerButton::Primary)
                 && let Some(from) = wired
             {
                 egui::DragAndDrop::set_payload(ui.ctx(), WireDrag { view: view_id, lane: of[i], from, was: Some((i, sk)) });
@@ -1396,6 +1404,75 @@ pub fn chain_graph(
             3.0,
         ));
         crate::widgets::field_probe::note(&format!("fx.key.{slot}"), kr);
+    }
+
+    // THE SOURCES (second-source-input D4): a dot under the input of a node whose kind reads a source; dragged,
+    // it arms the pick on the timeline (the window turns it into its owner's); a source shows its name by the
+    // dot, and under the selected node its box: Raw, This place, a cross
+    let mut boxed: Option<(usize, kt_model::sources::SourceRef, bool)> = None;
+    // a video track's devices sound on its sound track: their sound halves' dot picks it (D11 (a))
+    if let Some(home) = ctx.sound_home {
+        for (i, r) in rects.iter().enumerate() {
+            let Some(r) = *r else { continue };
+            let half = matches!(&edit.fx[i], FxInstance::Plugin(p)
+                if p.manifest().media == kt_plugin_api::Media::AudioFx
+                    && kt_model::plugin_slot::registry().counterpart(&p.id).is_some());
+            if !half || !r.intersects(canvas) {
+                continue;
+            }
+            let at = egui::pos2(r.left() + 8.0, r.bottom() + 7.0);
+            if crate::source_ui::dot(ui, at, egui::Id::new((&id, "home_dot", i)), tr(k::fxsrc::SOUND_HOME), true, &format!("fx.homedot.{i}"), hover) {
+                ch.pick_home = true;
+            }
+            ui.painter().with_clip_rect(canvas).text(
+                at + egui::vec2(9.0, 0.0),
+                egui::Align2::LEFT_CENTER,
+                home,
+                egui::FontId::proportional(10.0),
+                ui.visuals().weak_text_color(),
+            );
+        }
+    }
+    for (i, r) in rects.iter().enumerate() {
+        let Some(r) = *r else { continue };
+        let Some((key, takes_sound)) = crate::source_ui::declared(&edit.fx[i]) else { continue };
+        if !r.intersects(canvas) {
+            continue;
+        }
+        let src = strip.links.get(i).and_then(|l| l.source);
+        let at = egui::pos2(r.left() + 8.0, r.bottom() + 7.0);
+        let name = crate::source_ui::input_name(key);
+        if crate::source_ui::dot(ui, at, egui::Id::new((&id, "src_dot", i)), name, src.is_some(), &format!("fx.srcdot.{i}"), hover) {
+            ch.pick_source = Some(i);
+        }
+        let Some(src) = src else { continue };
+        let Some(view) = ctx.sources else { continue };
+        let painter = ui.painter().with_clip_rect(canvas);
+        painter.text(
+            at + egui::vec2(9.0, 0.0),
+            egui::Align2::LEFT_CENTER,
+            view.name(&src, takes_sound),
+            egui::FontId::proportional(10.0),
+            ui.visuals().weak_text_color(),
+        );
+        if *edit.selected == ChainSel::Fx(i) {
+            boxed = Some((i, src, takes_sound));
+        }
+    }
+    // the selected node's box, under the graph in the window's flow (the canvas is fitted to the nodes)
+    if let (Some((i, src, takes_sound)), Some(view)) = (boxed, ctx.sources) {
+        let b = crate::source_ui::source_box(ui, &src, view, takes_sound, &format!("fx.srcbox.{i}"), hover);
+        if let Some(set) = b.set {
+            op = Some(Op::Source(i, set));
+        }
+        if b.show {
+            // a place is resolved here, where the owner's row is known: the track standing there now
+            let shown = match src.of {
+                kt_model::sources::SourceOf::Place(_) => view.flip(&src, takes_sound).unwrap_or(src),
+                _ => src,
+            };
+            ch.show_source = Some((shown, takes_sound));
+        }
     }
 
     ui.data_mut(|d| d.insert_temp(view_id, view));

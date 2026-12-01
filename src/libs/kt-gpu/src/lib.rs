@@ -37,7 +37,7 @@ pub use exit::{busy, wait_background};
 /// Write the pass times measured since the last write (the program's close, on a thread).
 pub use seeds::flush as flush_pass_times;
 pub use pipeline_cache::set_cache_dir;
-pub use engine::{held_pictures, present_checks, present_waits, DisplayTarget, GpuFxEngine, assembled_composite, assembled_shaders, plugin_taps, plugin_transitions, plugin_warps};
+pub use engine::{held_pictures, wand_reads, present_checks, present_waits, DisplayTarget, GpuFxEngine, assembled_composite, assembled_shaders, plugin_taps, plugin_transitions, plugin_warps};
 
 /// Textures, buffers and pipelines the engine and the compute host created since the process
 /// started (gpu-pass-cost): after warm-up a frame creates none (t2023). Bind groups and command
@@ -148,6 +148,14 @@ pub fn assert_frames_close(cpu: &[u8], gpu: &[u8], w: u32, h: u32, tol: FrameTol
     let total = cpu.len();
     let mean = sum as f64 / total as f64;
     let frac = over as f64 / total as f64;
+    if std::env::var_os("KT_PRINT_DIFF").is_some() {
+        // determinism-relaxed 1.2: what a platform, a device or the math moved, for thresholds at twice it
+        let over1 = hist[2..].iter().sum::<usize>() as f64 / total as f64;
+        eprintln!("KT_DIFF frame\t{label}\tworst {worst}\tover1 {:.4}%\tmean {mean:.4}", over1 * 100.0);
+        if std::env::var_os("KT_PRINT_DIFF").is_some_and(|v| v == "only") {
+            return;
+        }
+    }
     let ok = worst <= tol.outlier_max.max(tol.max_lsb)
         && frac <= tol.outlier_frac
         && mean <= tol.mean_lsb;

@@ -56,6 +56,8 @@ macro_rules! ffmpeg_api {
             avutil::av_dict_set:
                 unsafe extern "C" fn(*mut *mut ffi::AVDictionary, *const c_char, *const c_char, c_int) -> c_int,
             avutil::av_dict_free: unsafe extern "C" fn(*mut *mut ffi::AVDictionary),
+            // the output's chapters are libavutil's memory, freed by `avformat_free_context` (chapters-from-markers D4)
+            avutil::av_mallocz: unsafe extern "C" fn(usize) -> *mut c_void,
             // the output probe reads the title back (render-settings t2802)
             avutil::av_dict_get: unsafe extern "C" fn(
                 *const ffi::AVDictionary, *const c_char, *const ffi::AVDictionaryEntry, c_int) -> *mut ffi::AVDictionaryEntry,

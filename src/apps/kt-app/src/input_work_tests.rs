@@ -68,6 +68,7 @@ fn fx_scene(fx: FxInstance, audio: bool) -> Harness<'static, KtApp> {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -492,7 +493,7 @@ fn t3122_every_colour_button_has_the_eyedropper() {
 
 fn center_of(h: &Harness<'static, KtApp>) -> [f64; 2] {
     let c = h.state().model.clip(kt_model::ClipId(1)).expect("the event");
-    crate::centerctl::PAIR.map(|n| c.fx[0].get_param(n).unwrap_or(f64::NAN))
+    crate::handlectl::PAIR.map(|n| c.fx[0].get_param(n).unwrap_or(f64::NAN))
 }
 
 fn drag_by(h: &mut Harness<'static, KtApp>, from: egui::Pos2, by: egui::Vec2) {

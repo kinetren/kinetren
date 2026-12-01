@@ -38,8 +38,8 @@ platform and every optimisation; the owner relaxed that (2026-11-30, Q87).
 
 #### Scenario: Regenerating a reference that did not change gives the same bytes
 - **WHEN** the reference tool renders the stored streams again on the machine that stored them, with nothing changed
-- **THEN** the result equals the stored file byte for byte
-- **TEST** t4182 (`src/libs/kt-engine/tests/golden_export.rs`)
+- **THEN** the result equals the stored file byte for byte, and stores made at once by separate test processes keep every file's provenance row (the list is rewritten under a lock)
+- **TEST** t4182 (`src/libs/kt-engine/tests/golden_export.rs`), t3637 (`src/libs/kt-time/tests/reference_store.rs`)
 
 ## REMOVED Requirements
 
@@ -47,6 +47,7 @@ platform and every optimisation; the owner relaxed that (2026-11-30, Q87).
 **Reason**: the owner relaxed "byte for byte" (2026-11-30, Q87). The platform's libm differs from glibc by a last bit, which
 is within `AudioTol`/`FrameTol`. `kt_plugin_api::math` stays as forwards to `std`.
 **Migration**:
-- t1065, t1066 and t1067 are deleted together with the scanner and the sinc copy;
+- t1065 and t1066 are deleted together with the scanner; the warp's sinc copy stays as `WarpSinc` for its shared table
+  (design D3 revision 2), its bit rule goes, and t1067 now holds its two products within CLOSE of each other;
 - t4181 holds the forwards' accuracy within 2 ulp of the former functions;
 - t973c, t1019, t1048 and t11 hold their stored references through their classes.

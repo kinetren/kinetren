@@ -36,6 +36,7 @@ fn clip(id: u64, lane: u32, media: u64, at: std::ops::Range<i64>) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -286,6 +287,8 @@ fn t3453_a_cheap_copy_goes_before_an_expensive_frame() {
         f.wrote(rel, 4000, cost_us);
         f.used(rel);
     };
+    // "read just now" holds until the test lifts it, however long a loaded machine takes (found-defects 997)
+    f.set_protect_for_tests(Some(kt_time::TEST_WAIT));
     put(frames, 40_000);
     put(copy, 3_000);
     f.set_cap(f.sizes().values().map(|s| s.0).sum::<u64>() + 1000);
@@ -330,6 +333,7 @@ fn t3445_an_export_never_reads_the_store() {
     let folder = Folder::peek(root.path()).expect("the store's folder");
     // the preview's own reads end with it: what is counted now is the export's
     drop(player);
+    player_gone();
     let reads = || [Tenant::Frames, Tenant::Copy].map(|t| (folder.counts(t).0, folder.counts(t).1));
     let at_start = reads();
     let again = export();
@@ -624,4 +628,17 @@ fn t3446_the_disk_tier_keeps_copy_and_original_apart() {
     player.copies().set_mode(copy::CopyMode::AsPreview);
     wait("the copy came back", || card(&player) == copy_at(8));
     assert_eq!(shade(&player), Some(190), "and the copy's is there still");
+}
+
+/// The dropped player's threads have ENDED (rest-is-said): a bounded close returns while a thread it left behind still
+/// runs, and the window after the drop must not hold that thread's work.
+fn player_gone() {
+    let ours = |n: &str| {
+        ["engine-build", "audio-render", "prefetch", "preview-compose", "source-copies", "render-cache", "render-cache-read"]
+            .contains(&n)
+            || n.starts_with("media-worker-")
+    };
+    if let Err(left) = kt_time::rest::gone(kt_time::test_deadline(), ours) {
+        panic!("the dropped player's threads are still there: {left:?}");
+    }
 }

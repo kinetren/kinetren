@@ -58,6 +58,10 @@ pub struct SlotInputs {
     pub second: Option<FxIn>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub matte: Option<Matte>,
+    /// The slot's SOURCE input (second-source-input): another event, a track, an instance or a place the
+    /// kind reads (`kt_plugin_api::Decl::sources`, its first).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<crate::sources::SourceRef>,
 }
 
 fn is_prev(i: &FxIn) -> bool {
@@ -374,6 +378,7 @@ pub fn derive(fx_in: &[SlotInputs], keep: &[usize]) -> Vec<SlotInputs> {
                 main: at(resolve(k, s.main), i),
                 second: s.second.map(|x| at(resolve(k, x), i)),
                 matte: s.matte.map(|m| Matte { from: at(resolve(k, m.from), i), by: m.by }),
+                source: s.source,
             }
         })
         .collect();
@@ -464,6 +469,7 @@ pub fn remove_slot(fx_in: &mut Vec<SlotInputs>, n: usize, i: usize) {
             main: encode(at, fix(resolve(k, s.main))),
             second: s.second.map(|x| encode(at, fix(resolve(k, x)))),
             matte: s.matte.map(|m| Matte { from: encode(at, fix(resolve(k, m.from))), by: m.by }),
+            source: s.source,
         });
     }
     canonical(&mut out, n - 1);
@@ -489,7 +495,7 @@ pub fn insert_slot(fx_in: &mut Vec<SlotInputs>, n: usize, i: usize) {
         let at = k;
         if k == i {
             let main = if i < n { resolve(i, inputs(fx_in, i).main) } else { resolve(i, FxIn::Prev) };
-            out.push(SlotInputs { main: encode(at, up(main)), second: None, matte: None });
+            out.push(SlotInputs { main: encode(at, up(main)), second: None, matte: None, source: None });
             continue;
         }
         let o = if k < i { k } else { k - 1 };
@@ -499,6 +505,7 @@ pub fn insert_slot(fx_in: &mut Vec<SlotInputs>, n: usize, i: usize) {
             main: encode(at, main),
             second: s.second.map(|x| encode(at, up(resolve(o, x)))),
             matte: s.matte.map(|m| Matte { from: encode(at, up(resolve(o, m.from))), by: m.by }),
+            source: s.source,
         });
     }
     canonical(&mut out, n + 1);
@@ -575,6 +582,7 @@ pub fn splice(target: &mut Vec<SlotInputs>, n0: usize, patch: &[SlotInputs], m: 
             main: encode(at, out_of(resolve(j, s.main))),
             second: s.second.map(|x| encode(at, out_of(resolve(j, x)))),
             matte: s.matte.map(|mt| Matte { from: encode(at, out_of(resolve(j, mt.from))), by: mt.by }),
+            source: s.source,
         });
     }
     canonical(target, n0 + m);

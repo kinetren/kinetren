@@ -130,7 +130,7 @@ fn flatten(seg: &[Pt; 4], step: f64, out: &mut Vec<Pt>) {
     }
 }
 
-/// The closed polyline of one mask in raster px.
+/// The closed polyline of one shape mask in raster px.
 fn polyline(m: &Mask, sp: &MaskSpace, step: f64) -> Vec<Pt> {
     let cubics = m.cubics(sp.ref_w, sp.ref_h);
     let mut pts = Vec::new();
@@ -144,20 +144,35 @@ fn polyline(m: &Mask, sp: &MaskSpace, step: f64) -> Vec<Pt> {
     pts
 }
 
-/// Sorted crossings of the horizontal line `y` with the closed polyline: (x, winding dir).
-fn crossings(poly: &[Pt], y: f64, out: &mut Vec<(f64, i32)>) {
+/// The closed polylines of one mask in raster px (magic-wand-mask D2): one for a shape; a wand's contours on the
+/// picture it reads (none without one), each point a normalized point of the reference frame.
+fn polylines(m: &Mask, sp: &MaskSpace, step: f64, pic: Option<&crate::wand::WandPicture>) -> Vec<Vec<Pt>> {
+    if !m.shape.is_wand() {
+        return vec![polyline(m, sp, step)];
+    }
+    let Some(pic) = pic else { return Vec::new() };
+    crate::wand::contours_cached(pic, &m.shape)
+        .iter()
+        .map(|c| c.iter().map(|&(x, y)| sp.map((x * sp.ref_w, y * sp.ref_h))).collect())
+        .collect()
+}
+
+/// Sorted crossings of the horizontal line `y` with the closed polylines: (x, winding dir).
+fn crossings(polys: &[Vec<Pt>], y: f64, out: &mut Vec<(f64, i32)>) {
     out.clear();
-    let n = poly.len();
-    for i in 0..n {
-        let (a, b) = (poly[i], poly[(i + 1) % n]);
-        if a.1 == b.1 {
-            continue;
-        }
-        // half-open on y: the lower end counts, the upper does not (no double hits at vertices)
-        let (lo, hi, dir) = if a.1 < b.1 { (a, b, 1) } else { (b, a, -1) };
-        if y >= lo.1 && y < hi.1 {
-            let t = (y - lo.1) / (hi.1 - lo.1);
-            out.push((lo.0 + (hi.0 - lo.0) * t, dir));
+    for poly in polys {
+        let n = poly.len();
+        for i in 0..n {
+            let (a, b) = (poly[i], poly[(i + 1) % n]);
+            if a.1 == b.1 {
+                continue;
+            }
+            // half-open on y: the lower end counts, the upper does not (no double hits at vertices)
+            let (lo, hi, dir) = if a.1 < b.1 { (a, b, 1) } else { (b, a, -1) };
+            if y >= lo.1 && y < hi.1 {
+                let t = (y - lo.1) / (hi.1 - lo.1);
+                out.push((lo.0 + (hi.0 - lo.0) * t, dir));
+            }
         }
     }
     out.sort_by(|p, q| p.0.total_cmp(&q.0));
@@ -174,7 +189,7 @@ fn seg_dist2(p: Pt, a: Pt, b: Pt) -> f64 {
 }
 
 /// The coverage of ONE mask as f32 0..1 on the raster (before the mode).
-fn one_mask(m: &Mask, sp: &MaskSpace, w: u32, h: u32) -> Vec<f32> {
+fn one_mask(m: &Mask, sp: &MaskSpace, w: u32, h: u32, pic: Option<&crate::wand::WandPicture>) -> Vec<f32> {
     let (wu, hu) = (w as usize, h as usize);
     let feather = (m.feather.max(0.0) * sp.px).max(0.0);
     let expansion = m.expansion * sp.px;
@@ -185,9 +200,9 @@ fn one_mask(m: &Mask, sp: &MaskSpace, w: u32, h: u32) -> Vec<f32> {
     // the sample step of the distance grid: 1 for narrow bands, coarser for wide ones
     let s = ((core / 8.0).floor()).clamp(1.0, 32.0);
     let band = core + 2.0 * s;
-    let poly = polyline(m, sp, 0.25 * s);
+    let polys: Vec<Vec<Pt>> = polylines(m, sp, 0.25 * s, pic).into_iter().filter(|p| p.len() >= 3).collect();
     let mut out = vec![0f32; wu * hu];
-    if poly.len() < 3 {
+    if polys.is_empty() {
         return out;
     }
     let si = s as usize;
@@ -199,7 +214,7 @@ fn one_mask(m: &Mask, sp: &MaskSpace, w: u32, h: u32) -> Vec<f32> {
     let mut d = vec![0f32; gw * gh];
     let mut cross = Vec::new();
     for j in 0..gh {
-        crossings(&poly, node(j), &mut cross);
+        crossings(&polys, node(j), &mut cross);
         let mut k = 0usize;
         let mut wind = 0i32;
         for i in 0..gw {
@@ -212,10 +227,8 @@ fn one_mask(m: &Mask, sp: &MaskSpace, w: u32, h: u32) -> Vec<f32> {
         }
     }
     // the band: each edge visits the nodes of its own expanded box, keeping the nearest
-    let n = poly.len();
     let mut near = vec![f64::INFINITY; gw * gh];
-    for e in 0..n {
-        let (a, b) = (poly[e], poly[(e + 1) % n]);
+    for (a, b) in polys.iter().flat_map(|poly| (0..poly.len()).map(move |e| (poly[e], poly[(e + 1) % poly.len()]))) {
         let to_i = |v: f64| ((v / s) - 0.5).floor();
         let (x0, x1) = (to_i(a.0.min(b.0) - band).max(0.0), to_i(a.0.max(b.0) + band) + 1.0);
         let (y0, y1) = (to_i(a.1.min(b.1) - band).max(0.0), to_i(a.1.max(b.1) + band) + 1.0);
@@ -275,11 +288,16 @@ fn one_mask(m: &Mask, sp: &MaskSpace, w: u32, h: u32) -> Vec<f32> {
 /// The modes are the soft Boolean forms, top to bottom; the start is empty, or full when the
 /// first mask subtracts or intersects.
 pub fn rasterize(masks: &[Mask], sp: &MaskSpace, w: u32, h: u32) -> Coverage {
+    rasterize_with(masks, sp, w, h, None)
+}
+
+/// `rasterize` with the picture a wand in the list reads (magic-wand-mask D3); a wand without one covers nothing.
+pub fn rasterize_with(masks: &[Mask], sp: &MaskSpace, w: u32, h: u32, pic: Option<&crate::wand::WandPicture>) -> Coverage {
     let len = w as usize * h as usize;
     let full = masks.first().is_some_and(|m| matches!(m.mode, MaskMode::Subtract | MaskMode::Intersect));
     let mut acc = vec![if full { 1f32 } else { 0f32 }; len];
     for m in masks {
-        let c = one_mask(m, sp, w, h);
+        let c = one_mask(m, sp, w, h, pic);
         let op = m.opacity.clamp(0.0, 1.0) as f32;
         for (a, v) in acc.iter_mut().zip(c) {
             let mut v = if m.invert { 1.0 - v } else { v };
@@ -305,7 +323,19 @@ static MEMO: Mutex<Vec<MemoEntry>> = Mutex::new(Vec::new());
 
 /// `rasterize` through the memo: a static mask on a playing event is rasterized once.
 pub fn rasterize_cached(masks: &[Mask], sp: &MaskSpace, w: u32, h: u32) -> Arc<Coverage> {
-    let key = format!("{masks:?}|{sp:?}|{w}x{h}");
+    rasterize_cached_with(masks, sp, w, h, None)
+}
+
+/// `rasterize_cached` with a wand's picture: its identity joins the key when the list holds a wand.
+pub fn rasterize_cached_with(
+    masks: &[Mask],
+    sp: &MaskSpace,
+    w: u32,
+    h: u32,
+    pic: Option<&crate::wand::WandPicture>,
+) -> Arc<Coverage> {
+    let pic = pic.filter(|_| masks.iter().any(|m| m.shape.is_wand()));
+    let key = format!("{masks:?}|{sp:?}|{w}x{h}|{pic:?}");
     if let Ok(mut memo) = MEMO.lock()
         && let Some(i) = memo.iter().position(|(k, _)| *k == key)
     {
@@ -314,7 +344,7 @@ pub fn rasterize_cached(masks: &[Mask], sp: &MaskSpace, w: u32, h: u32) -> Arc<C
         memo.push(hit);
         return c;
     }
-    let c = Arc::new(rasterize(masks, sp, w, h));
+    let c = Arc::new(rasterize_with(masks, sp, w, h, pic));
     if let Ok(mut memo) = MEMO.lock() {
         if memo.len() >= MEMO_CAP {
             memo.remove(0);
@@ -347,6 +377,9 @@ pub struct MaskOp {
     pub follow_lead: bool,
     /// The project's logical height — what one mask px is measured against (`px_of`).
     pub project_h: f64,
+    /// The picture a wand in `masks` reads (magic-wand-mask D3): set only when the list holds one. Its Debug is its
+    /// identity, which the moment's key hashes.
+    pub pixels: Option<crate::wand::WandPicture>,
 }
 
 /// The chain positions mask ops cut the chain at (the dry snapshots and the application

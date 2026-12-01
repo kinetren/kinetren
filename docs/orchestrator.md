@@ -18,7 +18,9 @@ goes here, with its date, in the same turn.
   defect or a choice the orchestrator can decide is decided, not handed to him.
 - **The orchestrator merges** ("сам вливай и управляй ими", 2026-11-01). The executor branch goes
   into the orchestrator's own branch first (conflicts resolved there; the full workspace tests on
-  the merged tree when both sides carry code; load-sensitive reds rerun alone), then `master`
+  the merged tree when both sides carry code; a red's evidence is kept first — `src/scripts/red.sh`
+  copies nextest's junit to `target/reds/` and prints each failed test's last assertion, finish.sh does it
+  itself — and a load-sensitive red is then rerun alone, its kept message read for the cause), then `master`
   takes it by a merge commit, `git merge --no-ff -m "<stage>: <changes merged>" orch-26-11-01`,
   never a fast-forward (2026-11-09: "все правки в master идут строго через merge, чтобы в master на
   правки было по одному коммиту, а всякие промежуточные были в петле сбоку и не мешали в
@@ -182,6 +184,10 @@ for the owner and another 50 minutes unmerged, while the last word to him was "t
 - Check `df -h /media/e/developer` (not `/`) before a merge test. Borrow the target of the executor
   being merged; archive its session only after the merge test (the app deletes archived
   worktrees). Prune targets; remove merged worktrees.
+- **A target stays under 40 GB** (2026-12-01: the disk hit 100 % twice in a day with three executors
+  building; builds died with ENOSPC and a written file came out empty). After every commit an executor
+  runs target-prune and deletes `target/debug/incremental`; over 40 GB it deletes `target/debug/deps`
+  too. Feature switches that double the artefacts (frozen vs std math) are built one at a time.
 
 ## Reports to the owner
 

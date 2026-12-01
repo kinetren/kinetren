@@ -41,7 +41,8 @@ struct TrackStage {
     ///
     /// A dead key (no track, a track that is not audio) does not get here — the device then
     /// works as an ordinary compressor, as the spec says.
-    keys: Vec<(usize, kt_model::TrackId, u32)>,
+    /// (slot, the key track, its lane, only this event and its pieces — an event source).
+    keys: Vec<(usize, kt_model::TrackId, u32, Option<kt_model::ClipId>)>,
 }
 
 /// A clip prepared for audio render (boundaries in 48 kHz frames).
@@ -841,19 +842,36 @@ impl AudioRenderer {
                     // keys are LIVE: the track exists and it is audio. The track number
                     // (lane) is computed by its rank among the audio tracks — in the same way
                     // as the rest of the mix computes it.
-                    let keys: Vec<(usize, kt_model::TrackId, u32)> = fx
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(slot, f)| {
-                            // routed by the row's ROLE (D11.4): any plugin with a key input
-                            let k = f.sidechain_key()?;
-                            let lane = tracks
-                                .iter()
-                                .filter(|t| t.kind == kt_model::LaneKind::Audio)
-                                .position(|t| t.id == k)?;
-                            Some((slot, k, lane as u32))
-                        })
-                        .collect();
+                    // the key is the slot's SOUND source (second-source-input): a track by id, a place
+                    // counted from this track's row, one audio event or a composition instance (as made: its own
+                    // effects, not its track's chain)
+                    let audio: Vec<kt_model::TrackId> =
+                        tracks.iter().filter(|t| t.kind == kt_model::LaneKind::Audio).map(|t| t.id).collect();
+                    let keys: Vec<(usize, kt_model::TrackId, u32, Option<kt_model::ClipId>)> =
+                        kt_model::key_sources(&fx, &graph.fx_in)
+                            .into_iter()
+                            .filter_map(|(slot, src)| {
+                                use kt_model::sources::{Place, SourceOf};
+                                let (at, only) = match src.of {
+                                    SourceOf::Track(id) => (audio.iter().position(|t| *t == id)?, None),
+                                    SourceOf::Place(Place::Above(n)) => ((lane as usize).checked_sub(n as usize)?, None),
+                                    SourceOf::Place(Place::Below(n)) => (lane as usize + n as usize, None),
+                                    SourceOf::Place(Place::Number(n)) => (n as usize, None),
+                                    // an event, or a composition instance: its sub-mix is the instance's sound, summed
+                                    // as any event of its row is
+                                    SourceOf::Event(id) | SourceOf::Instance(id) => {
+                                        let e = effective.iter().find(|c| {
+                                            kt_model::same_clip(c.id, id) && c.kind == kt_model::ClipKind::Audio
+                                        })?;
+                                        (e.lane as usize, Some(id))
+                                    }
+                                };
+                                let k = *audio.get(at)?;
+                                // a track keyed by itself would read its own output; an event of its own
+                                // row is legal (the event is summed in its own key branch)
+                                (k != t.id || only.is_some()).then_some((slot, k, at as u32, only))
+                            })
+                            .collect();
                     stages.push(TrackStage {
                         id: t.id,
                         lane,
@@ -880,7 +898,7 @@ impl AudioRenderer {
                     // turn; we take ALL the ready ones at once, IN THE FORMER
                     // ORDER — this is what stability is
                     let ready = |s: &TrackStage, rest: &[TrackStage]| {
-                        s.keys.iter().all(|(_, k, _)| !rest.iter().any(|r| r.id == *k))
+                        s.keys.iter().all(|(_, k, _, only)| only.is_some() || !rest.iter().any(|r| r.id == *k))
                     };
                     let any = rest.iter().any(|s| ready(s, &rest));
                     if !any {
@@ -1100,6 +1118,89 @@ impl AudioRenderer {
         h.digest()
     }
 
+    /// The salt of what makes the sound of the timeline frames `range` (durable-history-and-mix D5): over the
+    /// same widened range as [`Self::scene_hash`], the sound identity of every medium heard (`ident`), a
+    /// reel's inner media all of them, and the kernel version of every audio plugin in their chains and the
+    /// track stages. `None` — a medium heard has no identity: the burst is not kept on disk.
+    /// `reels` — the salts of the nested reels met so far in one caller's pass (a reel is walked once, not
+    /// per burst).
+    pub fn sound_salt(
+        &self,
+        range: std::ops::Range<i64>,
+        ident: &dyn Fn(kt_model::MediaId) -> Option<u64>,
+        reels: &mut std::collections::HashMap<usize, Option<u64>>,
+    ) -> Option<u64> {
+        let (tail, la) = self.stage_reach;
+        let wide = range.start - tail..range.end + la;
+        let mut ids: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        let mut h = xxhash_rust::xxh3::Xxh3::new();
+        for st in &self.stages {
+            plugin_ids(&st.fx, &mut ids);
+        }
+        for i in self.active_clips(&wide) {
+            let c = &self.clips[i];
+            match c.nest.and_then(|k| self.nests.get(&k)) {
+                Some(sub) => {
+                    let at = sub as *const AudioRenderer as usize;
+                    let salt = match reels.get(&at) {
+                        Some(s) => *s,
+                        None => {
+                            let mut sub_ids = std::collections::BTreeSet::new();
+                            let s = sub.all_sounds(ident, &mut sub_ids).map(|s| {
+                                let reg = kt_model::plugin_slot::registry();
+                                let mut h = xxhash_rust::xxh3::Xxh3::new();
+                                h.update(&s.to_le_bytes());
+                                for id in sub_ids {
+                                    h.update(id.as_bytes());
+                                    h.update(&crate::render_cache::kernel_version(reg, kt_plugin_api::Family::Fx, id).to_le_bytes());
+                                }
+                                h.digest()
+                            });
+                            reels.insert(at, s);
+                            s
+                        }
+                    };
+                    h.update(&salt?.to_le_bytes());
+                }
+                None => h.update(&ident(c.media)?.to_le_bytes()),
+            }
+            plugin_ids(&c.fx, &mut ids);
+            for r in &c.reads {
+                plugin_ids(&r.fx, &mut ids);
+            }
+        }
+        let reg = kt_model::plugin_slot::registry();
+        for id in ids {
+            h.update(id.as_bytes());
+            h.update(&crate::render_cache::kernel_version(reg, kt_plugin_api::Family::Fx, id).to_le_bytes());
+        }
+        Some(h.digest())
+    }
+
+    /// Every medium and audio plugin of the reel, whatever is heard where: a reel's salt is that of all its
+    /// sources (a superset is safe — another burst's change only makes a miss).
+    fn all_sounds<'a>(
+        &'a self,
+        ident: &dyn Fn(kt_model::MediaId) -> Option<u64>,
+        ids: &mut std::collections::BTreeSet<&'a str>,
+    ) -> Option<u64> {
+        let mut h = xxhash_rust::xxh3::Xxh3::new();
+        for st in &self.stages {
+            plugin_ids(&st.fx, ids);
+        }
+        for c in &self.clips {
+            match c.nest.and_then(|k| self.nests.get(&k)) {
+                Some(sub) => h.update(&sub.all_sounds(ident, ids)?.to_le_bytes()),
+                None => h.update(&ident(c.media)?.to_le_bytes()),
+            }
+            plugin_ids(&c.fx, ids);
+            for r in &c.reads {
+                plugin_ids(&r.fx, ids);
+            }
+        }
+        Some(h.digest())
+    }
+
     /// How long the chains heard in the timeline frames `range` must run before what they give
     /// is what a continuous play gives (kept-mix-settle): an event's chain its seek pre-roll and
     /// look-ahead (`max(tail, MIN_PREROLL) + look-ahead`, as `hard_seek` warms it), a track stage its
@@ -1303,7 +1404,7 @@ impl AudioRenderer {
             .stages
             .iter()
             .filter(|s| !s.keys.is_empty())
-            .map(|s| (s.id, s.keys.iter().map(|(_, k, lane)| (*k, *lane)).collect()))
+            .map(|s| (s.id, s.keys.iter().map(|(_, k, lane, _)| (*k, *lane)).collect()))
             .collect();
         for (target, keys) in &with_keys {
             let opts = self.opts;
@@ -1507,8 +1608,9 @@ impl AudioRenderer {
         let empty = kt_fx::AutoProfiles::default();
         let reach = |fx: &[kt_model::FxInstance], la: i64| kt_fx::chain_tail(fx, &empty).to_audio_frames() + la;
         let mut p = reach(&st.fx, st.la);
-        for (_, key_id, _) in &st.keys {
-            let key = self.stages.iter().find(|k| k.id == *key_id).map_or(0, |k| reach(&k.fx, k.la));
+        for (_, key_id, _, only) in &st.keys {
+            // an event key runs no track chain: its reach is its own events' pre-roll
+            let key = if only.is_some() { 0 } else { self.stages.iter().find(|k| k.id == *key_id).map_or(0, |k| reach(&k.fx, k.la)) };
             p = p.max(key + st.la);
         }
         p
@@ -1518,7 +1620,7 @@ impl AudioRenderer {
     fn stage_rings(&self, st: &TrackStage, win: &std::ops::Range<i64>) -> bool {
         self.active_clips(win).into_iter().any(|i| {
             let lane = self.clips[i].lane;
-            lane == st.lane || st.keys.iter().any(|(_, _, l)| *l == lane)
+            lane == st.lane || st.keys.iter().any(|(_, _, l, _)| *l == lane)
         })
     }
 
@@ -1631,7 +1733,7 @@ impl AudioRenderer {
         // KEY SIGNALS (R.65) — ON THE TARGET WINDOW: the detector and what it
         // compresses must be time-aligned, otherwise ducking
         // triggers earlier or later than the speech.
-        for (slot, key_id, key_lane) in &st.keys {
+        for (slot, key_id, key_lane, only) in &st.keys {
             let mut kb = store.pool().samples(frames * AUDIO_CHANNELS);
             // KEY WINDOW — the position of THOSE SAME samples this slot processes: nodes
             // with lookahead BEFORE it return their output through
@@ -1644,8 +1746,11 @@ impl AudioRenderer {
                 // its OWN branch: its own event and key-chain states —
                 // one processor cannot be run twice per frame
                 let sub = store.key_mut(st.id);
-                self.sum_lane(*key_lane, fetcher, sub, &win, &mut kb, stats);
-                if let Some(p) = sub.track_mut(*key_id) {
+                self.sum_lane_of(*key_lane, *only, fetcher, sub, &win, &mut kb, stats);
+                // an event source is the event as made (its own effects), not its track's output
+                if only.is_none()
+                    && let Some(p) = sub.track_mut(*key_id)
+                {
                     // INSIDE the key branch there are no keys: a compressor with
                     // a key works here as a plain one — that is how recursion is cut
                     p.process(win.start, &mut kb);
@@ -1673,11 +1778,26 @@ impl AudioRenderer {
         out: &mut [f32],
         stats: &mut RenderStats,
     ) {
+        self.sum_lane_of(lane, None, fetcher, store, win, out, stats)
+    }
+
+    /// `sum_lane` of one event (and the pieces a layer cut it into) when `only` names it — an event key.
+    #[allow(clippy::too_many_arguments)]
+    fn sum_lane_of(
+        &self,
+        lane: u32,
+        only: Option<kt_model::ClipId>,
+        fetcher: &mut dyn AudioFetcher,
+        store: &mut crate::fxstore::FxStateStore,
+        win: &std::ops::Range<i64>,
+        out: &mut [f32],
+        stats: &mut RenderStats,
+    ) {
         let mut active = store.pool().indices();
         self.active_clips_into(win, &mut active);
         for &ci in &active {
             let clip = &self.clips[ci];
-            if clip.lane != lane {
+            if clip.lane != lane || only.is_some_and(|id| !kt_model::same_clip(clip.id, id)) {
                 continue;
             }
             fetcher.begin_clip(clip.id);
@@ -2664,4 +2784,13 @@ fn fill_source_signed(
         f += take;
     }
     true
+}
+
+/// The plugin ids of a chain.
+fn plugin_ids<'a>(fx: &'a [kt_model::FxInstance], out: &mut std::collections::BTreeSet<&'a str>) {
+    for f in fx {
+        if let kt_model::FxInstance::Plugin(p) = f {
+            out.insert(&p.id);
+        }
+    }
 }

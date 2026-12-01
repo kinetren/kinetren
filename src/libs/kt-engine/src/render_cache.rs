@@ -198,7 +198,7 @@ pub struct DiskStore {
     codec: Arc<dyn SegmentCodec>,
     ix: Mutex<Index>,
     /// The thread that owns every open segment reader (invariant 5: a decoder has one owner).
-    reader: Mutex<Option<(std::sync::mpsc::Sender<ReadAsk>, std::thread::JoinHandle<()>)>>,
+    reader: Mutex<Option<Reader>>,
 }
 
 /// Why a write kept nothing.
@@ -462,13 +462,23 @@ impl DiskStore {
         if g.is_none() {
             let (tx, rx) = std::sync::mpsc::channel::<ReadAsk>();
             let codec = self.codec.clone();
+            // rest-is-said D1: made here, so an ask hands over to it before it ever ran
+            let me = kt_time::rest::Actor::new("render-cache-read");
+            let hand = me.hand();
+            let asks = Arc::new(AtomicU64::new(0));
+            let left = asks.clone();
             let t = std::thread::Builder::new()
                 .name("render-cache-read".into())
-                .spawn(move || read_loop(codec, rx))
+                .spawn(move || read_loop(codec, rx, me, left))
                 .ok()?;
-            *g = Some((tx, t));
+            *g = Some(Reader { tx, thread: t, hand, asks });
         }
-        g.as_ref()?.0.send(a).ok()
+        let r = g.as_ref()?;
+        // counted and handed over before the send: the reader parks only with nothing left to read (the review's
+        // finding 1)
+        r.asks.fetch_add(1, Ordering::SeqCst);
+        r.hand.hand("a read");
+        r.tx.send(a).ok()
     }
 
     fn drop_segment(&self, id: u64) {
@@ -597,19 +607,31 @@ impl DiskStore {
     }
 }
 
+/// The reader thread's side of the store: its channel, its thread, its address and the asks it has not yet taken.
+struct Reader {
+    tx: std::sync::mpsc::Sender<ReadAsk>,
+    thread: std::thread::JoinHandle<()>,
+    hand: kt_time::rest::Hand,
+    asks: Arc<AtomicU64>,
+}
+
 impl Drop for DiskStore {
     fn drop(&mut self) {
-        if let Some((tx, t)) = self.reader.lock().unwrap().take() {
-            drop(tx);
-            kt_time::shutdown::join("render-cache-read", t, kt_time::shutdown::deadline());
+        if let Some(r) = self.reader.lock().unwrap().take() {
+            drop(r.tx);
+            kt_time::shutdown::join("render-cache-read", r.thread, kt_time::shutdown::deadline());
         }
     }
 }
 
 /// The reader thread: the open segment readers, the most recently used kept.
-fn read_loop(codec: Arc<dyn SegmentCodec>, rx: std::sync::mpsc::Receiver<ReadAsk>) {
+fn read_loop(codec: Arc<dyn SegmentCodec>, rx: std::sync::mpsc::Receiver<ReadAsk>, me: kt_time::rest::Actor, asks: Arc<AtomicU64>) {
     let mut open: Vec<(PathBuf, Box<dyn SegmentReader>)> = Vec::new();
-    while let Ok((path, frame, w, h, fps, reply)) = rx.recv() {
+    loop {
+        me.park_unless(&asks);
+        let Ok((path, frame, w, h, fps, reply)) = rx.recv() else { break };
+        me.working("a read");
+        asks.fetch_sub(1, Ordering::SeqCst);
         let i = match open.iter().position(|(p, _)| *p == path) {
             Some(i) => i,
             None => match codec.reader(&path, fps) {
@@ -735,7 +757,7 @@ impl Made {
 }
 
 /// A plugin's version: the source it was built from and the WGSL text it runs.
-fn kernel_version(reg: &kt_plugin_api::Registry, family: Family, id: &str) -> u64 {
+pub(crate) fn kernel_version(reg: &kt_plugin_api::Registry, family: Family, id: &str) -> u64 {
     type Known = Mutex<HashMap<(Family, String, u64), u64>>;
     static WGSL: std::sync::OnceLock<Known> = std::sync::OnceLock::new();
     let source = reg.source(family, id);
@@ -906,6 +928,8 @@ pub struct RenderCache {
     last_input: AtomicU64,
     /// The prerender's park and its quiet wait.
     pub(crate) wake: crate::player::Wake,
+    /// A moment is being composed and waits for its frames: input wakes it (rest-is-said D9).
+    composing: std::sync::atomic::AtomicBool,
     /// A heavy moment was measured since the prerender last looked.
     pub(crate) news: AtomicBool,
     /// Told when what lies on disk for the bars moved.
@@ -976,6 +1000,13 @@ impl RenderCache {
 
     pub fn is_on(&self) -> bool {
         self.cfg.lock().unwrap().is_some()
+    }
+
+    /// The project's cache folder and the decoder's major, for the kept mix's runs (the render-cache thread:
+    /// opening it may touch the disk).
+    pub(crate) fn mix_folder(&self) -> Option<(Arc<Folder>, u32)> {
+        let cfg = self.cfg.lock().unwrap().clone()?;
+        Some((Folder::open(&cfg.root).ok()?, cfg.made.decoder))
     }
 
     /// The store for the display's device, opened at the first ask.
@@ -1059,6 +1090,10 @@ impl RenderCache {
     /// The person acted (D4): an atomic stamp, no notify.
     pub fn note_input(&self) {
         self.last_input.store(trace::now_ns().max(1), Ordering::Release);
+        // a moment waiting for its frames hears it at once; at rest this stays the atomic it is
+        if self.composing.load(Ordering::Acquire) {
+            self.wake.notify();
+        }
     }
 
     /// How long until the quiet is reached; `None` — it is.
@@ -1285,7 +1320,7 @@ fn open_seg(
 /// The player's `render-cache` thread (D4): parks with no clock while there is nothing to do; at rest,
 /// after the quiet, composes the moments [`candidates`] names one at a time and writes the heavy ones
 /// into a segment, a run of consecutive moments one video file holds.
-pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::sync::atomic::AtomicBool>) {
+pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::sync::atomic::AtomicBool>, me: kt_time::rest::Actor) {
     use std::collections::HashSet;
     let rc = parts.rc.clone();
     let mut done: HashSet<i64> = HashSet::new();
@@ -1332,15 +1367,44 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                 trace::ev(Ev::RenderCache).aux(rc::STOPPED).b(why).emit();
                 worked = false;
             }
-            rc.wake.wait_since(seen);
+            {
+            rc.wake.park_since(&me, seen);
+            me.working("a notify");
+        }
             continue;
         }
+        // the kept mix goes to disk first, under the same quiet (durable-history-and-mix D5): a machine with
+        // no hardware encoder, or no device, keeps its mix too
+        // the folder first, written or not: a restart's player restores from it before it keeps anything
+        if !parts.mix.disk.has_folder()
+            && let Some((folder, decoder)) = rc.mix_folder()
+        {
+            parts.mix.disk.set_folder(folder, decoder);
+            parts.wake.notify();
+        }
+        if parts.mix.disk.has_pending() {
+            if let Some(left) = rc.quiet_left() {
+                rc.wake.wait_timeout(left);
+                continue;
+            }
+            let built = parts.builds.latest();
+            let n = parts.mix.disk.write_pending(&built.audio);
+            if n > 0 {
+                trace::ev(Ev::RenderCache).aux(rc::MIX_WRITE).b(n as u64).emit();
+            }
+        }
         let Some(display) = parts.display_exec() else {
-            rc.wake.wait_since(seen);
+            {
+            rc.wake.park_since(&me, seen);
+            me.working("a notify");
+        }
             continue;
         };
         let Some(store) = rc.store(display.info()) else {
-            rc.wake.wait_since(seen);
+            {
+            rc.wake.park_since(&me, seen);
+            me.working("a notify");
+        }
             continue;
         };
         // the versions before the build, and the build of them: what is looked up with an older build is
@@ -1351,7 +1415,11 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
         if built.seq < parts.builds.want_seq() || built.version != versions.0 {
             // a build in flight: its version's moments are the ones to make (it lands within a quiet)
             commit(&rc, &mut seg);
-            rc.wake.wait_timeout(QUIET);
+            {
+            let d = QUIET;
+            rc.wake.due_for(&me, d);
+            me.working("its time");
+        }
             continue;
         }
         let video = built.video.clone();
@@ -1376,7 +1444,11 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             scanned = scan(&parts, &rc, &store, &display, &video, versions, q, region, head).then_some((sk, bucket));
             if scanned.is_none() {
                 // broken off by the person: again at their rest
-                rc.wake.wait_timeout(rc.quiet_left().unwrap_or(QUIET));
+                {
+            let d = rc.quiet_left().unwrap_or(QUIET);
+            rc.wake.due_for(&me, d);
+            me.working("its time");
+        }
                 continue;
             }
         }
@@ -1386,7 +1458,10 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                 rc.flush();
             }
             rc.settled.store(true, Ordering::Release);
-            rc.wake.wait_since(seen);
+            {
+            rc.wake.park_since(&me, seen);
+            me.working("a notify");
+        }
             continue;
         }
         let costs = parts.preview_costs.lock().unwrap().at_size((q.width, q.height));
@@ -1410,13 +1485,20 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                 rc.flush();
             }
             rc.settled.store(true, Ordering::Release);
-            rc.wake.wait_since(seen);
+            {
+            rc.wake.park_since(&me, seen);
+            me.working("a notify");
+        }
             continue;
         };
         rc.settled.store(false, Ordering::Release);
         if let Some(left) = rc.quiet_left() {
             commit(&rc, &mut seg);
-            rc.wake.wait_timeout(left);
+            {
+            let d = left;
+            rc.wake.due_for(&me, d);
+            me.working("its time");
+        }
             continue;
         }
         if seg.as_ref().is_some_and(|s| (s.next != t && !s.build.is_empty()) || s.build.len() >= s.store.segment_frames(q.width, q.height)) {
@@ -1640,13 +1722,27 @@ fn one(
     let at = std::time::Instant::now();
     let mut buf = Vec::new();
     let mut moved = (kt_plugin_api::stream::positions_walked(), parts.cache.video_inserted());
-    let mut since = std::time::Instant::now();
+    // asked once; asked again once if every request came back without the frame (rest-is-said D9: no clock decides
+    // that a source will not answer, row 839)
+    let mut asked = 0u32;
+    struct Composing<'a>(&'a RenderCache);
+    impl Drop for Composing<'_> {
+        fn drop(&mut self) {
+            self.0.composing.store(false, Ordering::Release);
+        }
+    }
+    rc.composing.store(true, Ordering::Release);
+    let _composing = Composing(rc);
     let (dk, w, h, held) = loop {
         if check() {
             span.c(2);
             return Outcome::Stopped(why());
         }
-        let missing = parts.request_layers(video, Tick(t), q, crate::Priority::Thumbnail);
+        let missing = parts.layers_missing(video, Tick(t), q);
+        if asked == 0 && missing > 0 {
+            parts.request_layers(video, Tick(t), q, crate::Priority::Thumbnail);
+            asked = 1;
+        }
         if missing == 0 {
             if video.has_stream_stages() {
                 crate::video::stop_when(trace::stop::PRERENDER, check.clone(), || video.stream_advance(&parts.cache, Tick(t), q));
@@ -1676,16 +1772,32 @@ fn one(
                 }
             }
         }
-        // waiting for a decode or a walk: give up when nothing moved for three seconds
+        // waiting for a decode or a walk: while something moved, look again at once
         let now = (kt_plugin_api::stream::positions_walked(), parts.cache.video_inserted());
         if now != moved {
             moved = now;
-            since = std::time::Instant::now();
-        } else if since.elapsed() > Duration::from_secs(3) {
-            span.c(2);
-            return Outcome::Incomplete;
+            continue;
         }
-        std::thread::sleep(Duration::from_millis(4));
+        // nothing outstanding and the frame not there: the source answered without it. Asked once more; a second
+        // answer without it is incomplete (three such and the moment is done for the state, as before). Only while no
+        // decoder works: a stream stage's history decodes frames the moment's own layers do not name, and its compose
+        // is short while they come (the review of 666d2620, finding 2: a Datamosh moment was given up in microseconds)
+        if parts.layers_outstanding(video, Tick(t), q) == 0 && !parts.decoders_busy() {
+            if asked >= 2 {
+                span.c(2);
+                return Outcome::Incomplete;
+            }
+            asked += 1;
+            parts.request_layers(video, Tick(t), q, crate::Priority::Thumbnail);
+            continue;
+        }
+        // parked on the next frame or any input; the bound is only the check's own step: four looks a second
+        let w = rc.clone();
+        parts.cache.on_next_insert("prerender", Box::new(move || w.wake.notify()));
+        let seen = rc.wake.seen();
+        if parts.cache.video_inserted() == moved.1 {
+            rc.wake.wait_timeout_since(seen, Duration::from_millis(250));
+        }
     };
     let dev = exec.last_device_ns();
     let ns = if dev > 0 { dev } else { at.elapsed().as_nanos() as u64 };

@@ -273,6 +273,11 @@ impl ClipMaskPlan {
         ClipMaskPlan::some(self.picture.clone(), slots)
     }
 
+    /// A wand among the masks (magic-wand-mask D3): the layer's source frame is read for it.
+    fn has_wand(&self) -> bool {
+        self.picture.iter().map(|(_, l)| l).chain(self.slots.iter().map(|(_, l, _)| l)).any(|l| l.iter().any(|m| m.shape.is_wand()))
+    }
+
     fn some(picture: Option<(usize, Vec<kt_model::Mask>)>, slots: Vec<(usize, Vec<kt_model::Mask>, bool)>) -> Option<Arc<ClipMaskPlan>> {
         if picture.is_none() && slots.is_empty() {
             return None;
@@ -292,6 +297,7 @@ impl ClipMaskPlan {
                 masks: plan.at(mat),
                 follow_lead: *follow,
                 project_h,
+                pixels: None,
             });
         }
         if let (Some((at, _)), Some(plan)) = (&self.picture, &self.picture_plan) {
@@ -301,6 +307,7 @@ impl ClipMaskPlan {
                 masks: plan.at(mat),
                 follow_lead: true,
                 project_h,
+                pixels: None,
             });
         }
         out
@@ -320,6 +327,7 @@ impl ClipMaskPlan {
                     masks: plan.at(mat),
                     follow_lead: *follow,
                     project_h,
+                    pixels: None,
                 });
             }
         }
@@ -1450,9 +1458,9 @@ impl VideoRenderer {
                 // same `feed_for` as `gen_sources`, so a series that arrives or a moved piece moves the
                 // layer and its `src_rev`
                 let heard = match &c.r#gen {
-                    Some(k) if k.listen_lane().is_some() => {
+                    Some(k) if k.listens() => {
                         let path = |id: MediaId| project.media.iter().find(|m| m.id == id).map(|m| m.path.as_str());
-                        crate::listen::feed_for(effective, c, &path).key()
+                        crate::listen::feed_for(effective, crate::listen::reel_tracks(project, seq), c, &path).key()
                     }
                     _ => 0,
                 };
@@ -1692,7 +1700,10 @@ impl VideoRenderer {
         // R.28; before that the v1 rule “on top is the one with the smaller start”
         // applied, and the timeline strip diverged with it). Test 162.
         clips.sort_by_key(|c| (std::cmp::Reverse(c.lane), c.start.0));
-        stream::link_stages(&mut clips, cams, (project.settings.width, project.settings.height));
+        // the video tracks by number: a source names a track by id (second-source-input)
+        let video_tracks: Vec<kt_model::TrackId> =
+            kt_model::Reel::tracks(&reel).iter().filter(|t| t.kind == kt_model::LaneKind::Video).map(|t| t.id).collect();
+        stream::link_stages(&mut clips, cams, (project.settings.width, project.settings.height), &video_tracks);
         // the track stages' events lie consecutively (the list is sorted by lane)
         let mut stages = stages;
         for st in &mut stages {
@@ -2105,6 +2116,22 @@ impl VideoRenderer {
         }
     }
 
+    /// The moments the footage under `t` is at: every leaf with a grid of its own (a file's video, not a generator, a
+    /// still, a placeholder or a reel's own time), by its address and its source moment, the reels descended into.
+    /// Two frames whose lists differ ought to differ: the picture check reads a repeat there as frozen footage, and
+    /// a still, a speed 0 or a frame hold (the same list) as intended (picture-check D2).
+    pub fn moving_at(&self, t: Tick) -> Vec<(MediaId, Tick)> {
+        let mut out = Vec::new();
+        for c in self.active(t) {
+            match c.nest.and_then(|k| self.nests.get(&k)) {
+                Some(sub) => out.extend(sub.moving_at(clip_inner_tick(c, t, &self.grid))),
+                None if !c.procedural => out.push((c.media, clip_source_pts(c, t, &self.grid))),
+                None => {}
+            }
+        }
+        out
+    }
+
     /// The frames a LEAF layer reads at `t`: the stream frames its stage still needs at the codec's
     /// size, or its frame (and the blend pair's) at its decode quality.
     fn leaf_keys(
@@ -2124,6 +2151,11 @@ impl VideoRenderer {
             match self.pacing() {
                 Some(p) => cs.order(cs.window(&needs, p.order_bytes), out),
                 None => cs.order(&needs, out),
+            }
+            // a wand reads the SOURCE picture (the owner's Q35 a, magic-wand-mask D3): its frame is ordered as part of
+            // the moment, at the decode quality, as the read below takes it (invariant 4)
+            if c.masks.as_ref().is_some_and(|m| m.has_wand()) {
+                out.push((c.media, a, clip_decode_quality(c, quality)));
             }
             return;
         }
@@ -2776,6 +2808,44 @@ fn layer_src<'a>(
             None => crate::video_plan::LayerInput::Frame(frame),
         },
     };
+    // a wand reads the event's decoded picture as the plan holds it, shared (magic-wand-mask D3): named by the leaf
+    // (the file's identity at this decode size), a blended frame by both leaves and the weight; a sub-composite's
+    // picture is the executor's to read. A stream stage's picture is not the source: its event's own frame is read
+    // (ordered with the moment by `leaf_keys`), and until it is there the moment has no picture
+    let mut masks = clip.masks.as_ref().map(|m| m.ops(mat, ctx.project_size.1.max(1) as f64)).unwrap_or_default();
+    let wand = masks.iter().any(|o| o.masks.iter().any(|m| m.shape.is_wand()));
+    let source_frame = match (wand, &streamed) {
+        (true, Some(_)) => {
+            let (got, ident) = cache.get_video_leaf(source, Some(dq), cache_idx);
+            Some(got.map(|(f, serial)| {
+                let l = Leaf::frame(ident, dq.width, dq.height, drawn);
+                (f, if l.key != 0 { l.key } else { serial })
+            }))
+        }
+        _ => None,
+    };
+    let input = match (&source_frame, input) {
+        (Some(None), _) => crate::video_plan::LayerInput::Frame(None),
+        (_, i) => i,
+    };
+    if let Some(Some((f, id))) = &source_frame {
+        let pic = kt_fx::wand::WandPicture::new(f.width, f.height, Arc::new(FrameBytes(f.clone())), *id);
+        for o in masks.iter_mut().filter(|o| o.masks.iter().any(|m| m.shape.is_wand())) {
+            o.pixels = Some(pic.clone());
+        }
+    } else if wand
+        && source_frame.is_none()
+        && let Some(f) = input.frame()
+    {
+        let mut id = if leaf.key != 0 { leaf.key } else { content };
+        if let Some(b) = &blend {
+            id = kt_plugin_api::stream::mix(id, kt_plugin_api::stream::mix(if b.leaf.key != 0 { b.leaf.key } else { b.content }, b.k as u64));
+        }
+        let pic = kt_fx::wand::WandPicture::new(f.width, f.height, Arc::new(FrameBytes(f.clone())), id);
+        for o in masks.iter_mut().filter(|o| o.masks.iter().any(|m| m.shape.is_wand())) {
+            o.pixels = Some(pic.clone());
+        }
+    }
     LayerSrc {
         source,
         cache_idx,
@@ -2797,11 +2867,16 @@ fn layer_src<'a>(
         blend,
         blend_mode: kt_model::BlendMode::Normal,
         lead: clip.lead,
-        masks: clip
-            .masks
-            .as_ref()
-            .map(|m| m.ops(mat, ctx.project_size.1.max(1) as f64))
-            .unwrap_or_default(),
+        masks,
+    }
+}
+
+/// A decoded frame's bytes as a wand reads them, shared with the plan (no copy).
+struct FrameBytes(Arc<VideoFrame>);
+
+impl kt_fx::wand::WandBytes for FrameBytes {
+    fn rgba(&self) -> &[u8] {
+        &self.0.rgba
     }
 }
 
@@ -2871,6 +2946,7 @@ fn track_stage_layer<'a>(
                 masks: st.mask_list.clone(),
                 follow_lead: false,
                 project_h: ctx.project_size.1.max(1) as f64,
+                pixels: None,
             }]
         },
         fx_in: &st.fx_in,
@@ -3071,10 +3147,13 @@ fn gen_sources_in(project: &Project) -> Vec<(MediaId, kt_model::GenState)> {
     //    the preview service counts it, and its sources must not be lost.
     // what a listening kind hears is a fact of its reel's clips (gen-audio-reactive)
     let path = |id: MediaId| project.media.iter().find(|m| m.id == id).map(|m| m.path.as_str());
-    let state = |c: &kt_model::ClipEvent, k: &kt_model::GeneratorKind, clips: &kt_model::shared::Events<kt_model::ClipEvent>| {
+    let state = |c: &kt_model::ClipEvent,
+                 k: &kt_model::GeneratorKind,
+                 clips: &kt_model::shared::Events<kt_model::ClipEvent>,
+                 seq: Option<MediaId>| {
         let mut st = kt_model::GenState::of(k.clone(), c.gen_auto.clone());
-        if k.listen_lane().is_some() {
-            st.feed = crate::listen::feed_for(clips, c, &path);
+        if k.listens() {
+            st.feed = crate::listen::feed_for(clips, crate::listen::reel_tracks(project, seq), c, &path);
         }
         st
     };
@@ -3082,7 +3161,7 @@ fn gen_sources_in(project: &Project) -> Vec<(MediaId, kt_model::GenState)> {
         let reel = crate::incremental::resolve(project, seq, &[]);
         for c in reel.clips.iter() {
             if let Some(k) = &c.r#gen {
-                push(gen_source_addr(c.id), state(c, k, &reel.clips));
+                push(gen_source_addr(c.id), state(c, k, &reel.clips, seq));
             }
         }
     }
@@ -3105,7 +3184,7 @@ fn gen_sources_in(project: &Project) -> Vec<(MediaId, kt_model::GenState)> {
         let reel = crate::incremental::resolve(project, seq, &ov);
         for c in reel.clips.iter() {
             if let Some(k) = &c.r#gen {
-                push(gen_source_addr_in(c.id, salt), state(c, k, &reel.clips));
+                push(gen_source_addr_in(c.id, salt), state(c, k, &reel.clips, seq));
             }
             if project.sequence(c.media).is_some()
                 && depth < kt_model::MAX_NEST_DEPTH

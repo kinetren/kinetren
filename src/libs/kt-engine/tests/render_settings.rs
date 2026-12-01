@@ -29,6 +29,7 @@ fn project(secs: i64) -> Project {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -539,4 +540,98 @@ fn t3601_a_fractional_rate_and_own_times_are_written() {
     let want: Vec<i64> = times.windows(2).map(|w| ((w[1] - w[0]) as f64 * unit).round() as i64).collect();
     eprintln!("t3601: {pts:?}");
     assert_eq!(gaps, want, "the frames are written at their own times: {pts:?}");
+}
+
+/// A project of `secs` with chapter markers (seconds, title) and a plain marker at `plain` s.
+fn with_chapters(secs: i64, chapters: &[(f64, &str)], plain: f64) -> Project {
+    let mut p = project(secs);
+    let at = |s: f64| Tick((s * 90_000.0) as i64);
+    for (s, name) in chapters {
+        p.markers.push(Marker { name: (*name).into(), kind: MarkerKind::Chapter, ..Marker::at(at(*s)) });
+    }
+    p.markers.push(Marker { name: "work".into(), ..Marker::at(at(plain)) });
+    p.markers.sort_by_key(|m| m.t);
+    p.validate().unwrap();
+    p
+}
+
+/// The chapters a file holds, to a tick (seconds × 90000 rounded) and their titles.
+fn chapters_of(out: &std::path::Path) -> Vec<(i64, i64, String)> {
+    probe(out).chapters.into_iter().map(|(a, b, t)| ((a * 90_000.0).round() as i64, (b * 90_000.0).round() as i64, t)).collect()
+}
+
+/// t4363 (chapters-from-markers D4): a three-chapter project into MP4, MOV, MKV and WebM, twice and with
+/// `chapters=off`: the file's chapters are the markers' with their titles and times, two runs are byte-equal, and
+/// off or a project without chapter markers writes the former bytes.
+#[test]
+fn t4363_every_container_carries_the_chapters() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let p = with_chapters(6, &[(0.0, "Intro"), (2.0, "Import"), (4.0, "Export")], 3.0);
+    let plain = project(6);
+    let want = vec![(0, 180_000, "Intro".to_string()), (180_000, 360_000, "Import".into()), (360_000, 540_000, "Export".into())];
+    let mut checked = 0;
+    for (name, f) in [
+        ("libx264", OutputFormat::default()),
+        ("libx264", OutputFormat { container: Container::Mov, ..Default::default() }),
+        ("libx264", OutputFormat { container: Container::Mkv, ..Default::default() }),
+        ("libvpx-vp9", OutputFormat { container: Container::Webm, video: VideoCodec::Vp9, audio: AudioCodec::Opus, ..Default::default() }),
+    ] {
+        if !has_encoder(name) || !has_audio(f.audio) {
+            eprintln!("t4363: {name} or {:?} not in this FFmpeg, {:?} not checked", f.audio, f.container);
+            continue;
+        }
+        let opts = ExportOptions { force_encoder: Some(name.into()), encoder_threads: Some(1), format: f.clone(), ..Default::default() };
+        let ext = f.container.extension();
+        let file = |n: &str| dir.path().join(format!("{n}.{ext}"));
+        let (stats, _, _) = export(&p, &file("a"), &opts).unwrap();
+        export(&p, &file("b"), &opts).unwrap();
+        assert_eq!(stats.chapters, 3, "{ext}: the render did not count its chapters");
+        assert_eq!(chapters_of(&file("a")), want, "{ext}: the file's chapters");
+        assert!(std::fs::read(file("a")).unwrap() == std::fs::read(file("b")).unwrap(), "{ext}: two runs differ");
+        let off = ExportOptions { chapters: false, ..opts.clone() };
+        let (stats, _, _) = export(&p, &file("off"), &off).unwrap();
+        export(&plain, &file("plain"), &opts).unwrap();
+        assert_eq!(stats.chapters, 0);
+        assert!(chapters_of(&file("off")).is_empty(), "{ext}: chapters=off wrote chapters");
+        assert!(std::fs::read(file("off")).unwrap() == std::fs::read(file("plain")).unwrap(), "{ext}: off is not the former file");
+        checked += 1;
+    }
+    assert!(checked >= 3, "MP4, MOV and MKV must be checked");
+    // the setting's text: written only when off
+    let pairs = kt_engine::export_settings::pairs(&ExportOptions { chapters: false, ..Default::default() });
+    assert!(pairs.iter().any(|(k, v)| k == "chapters" && v == "off"));
+    assert!(!kt_engine::export_settings::pairs(&ExportOptions::default()).iter().any(|(k, _)| k == "chapters"), "a former preset's text moved");
+    let back = kt_engine::export_settings::from_pairs(ExportOptions::default(), [("chapters", "off")]).unwrap();
+    assert!(!back.chapters);
+}
+
+/// t4364 (chapters-from-markers D2): a region render's chapters start at zero with the chapter in effect at the
+/// region's start; a chapter past its end is dropped.
+#[test]
+fn t4364_a_region_render_starts_its_chapters_at_zero() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) || !has_encoder("libx264") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let p = with_chapters(6, &[(0.0, "Intro"), (2.0, "Import"), (4.0, "Export")], 3.0);
+    let out = dir.path().join("region.mp4");
+    let opts = ExportOptions { force_encoder: Some("libx264".into()), ..Default::default() };
+    let stats = kt_engine::export_mp4_with_backends(
+        &p,
+        sources(),
+        sources(),
+        &out.to_string_lossy(),
+        Some((Tick(135_000), Tick(315_000))),
+        &opts,
+        &kt_gpu::testkit::backends(),
+        &Arc::new(AtomicBool::new(false)),
+        &Arc::new(AtomicBool::new(false)),
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(stats.chapters, 2);
+    assert_eq!(chapters_of(&out), vec![(0, 45_000, "Intro".to_string()), (45_000, 180_000, "Import".into())]);
 }
