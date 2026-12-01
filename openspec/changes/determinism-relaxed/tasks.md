@@ -29,6 +29,6 @@
 
 ## 4. Close
 
-- [ ] 4.1 What's new: no line (a person notices nothing; the speedups that follow write their own)
-- [ ] 4.2 registry `kkt-26.11.30-index.md` G17 moved
+- [x] 4.1 What's new: no line (a person notices nothing; the speedups that follow write their own)
+- [x] 4.2 registry `kkt-26.11.30-index.md` G17 moved
 - [ ] 4.3 `finish.sh` (orchestrator), version in the report
