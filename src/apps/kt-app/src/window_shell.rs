@@ -288,18 +288,20 @@ impl Shell {
             }
         }
         // the detach button (or, with no host to detach into, the dock button of a window that is out): in the
-        // title row left of the cross, an area drawn and hit with the window (a sublayer of its layer)
+        // title row left of the cross
         if let (Some(key), Some(r)) = (self.detach, r.as_ref()) {
             let frame = egui::Frame::window(&ctx.global_style());
             let m = frame.inner_margin;
             let cross = if kind.has_cross() { title_h + ctx.global_style().spacing.item_spacing.x } else { 0.0 };
             let min = egui::pos2(r.response.rect.right() - m.right as f32 - cross - title_h, r.response.rect.top() + m.top as f32);
-            let btn = egui::Area::new(id.with("kt_detach_btn"))
-                .order(r.response.layer_id.order)
-                .fixed_pos(min)
-                .show(ctx, |ui| detach_button(ui, title_h, out));
-            ctx.set_sublayer(r.response.layer_id, btn.response.layer_id);
-            if btn.inner {
+            // on the window's own layer (no layer of its own: the window guards count layers), registered after the
+            // title row, so its click wins there
+            let mut ui = egui::Ui::new(
+                ctx.clone(),
+                id.with("kt_detach_btn"),
+                egui::UiBuilder::new().layer_id(r.response.layer_id).max_rect(egui::Rect::from_min_size(min, egui::vec2(title_h, title_h))),
+            );
+            if detach_button(&mut ui, title_h, out) {
                 let screen = ctx.input(|i| i.viewport().inner_rect).map(|v| v.min.to_vec2()).unwrap_or_default();
                 let rect = r.response.rect;
                 set_placement(ctx, key, |p| {
@@ -387,13 +389,19 @@ impl Shell {
         if let Some(pos) = p.pos {
             b = b.with_position(egui::Pos2::from(pos));
         }
+        // a tool window is OWNED by the program: above the main window while one of the program's windows has the
+        // focus (a click on the main window raised it over the detached one, which a single screen then hid), and an
+        // ordinary window when the person is in another program. egui gives no owner, so the level stands for it
+        let ours = ctx.input(|i| i.raw.viewports.values().any(|v| v.focused == Some(true)));
+        b = b.with_window_level(if ours { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal });
         let vid = viewport_of(id);
+        let site = self.detach.unwrap_or_default();
         #[cfg(test)]
         let embedded = TESTING_HOST.get();
         #[cfg(not(test))]
         let embedded = false;
         if !embedded {
-            ctx.show_viewport_deferred(vid, b, move |ui, _| host(ui, id));
+            ctx.show_viewport_deferred(vid, b, move |ui, _| host(ui, id, site));
         }
         // the journal knows the window as open, in or out
         ctx.data_mut(|d| {
@@ -403,7 +411,11 @@ impl Shell {
             }
             f.shown.push((id, egui::LayerId::background(), false));
         });
-        let stamp = ctx.data(|d| d.get_temp::<u64>(stamp_id())).unwrap_or(0) ^ self.stamp.rotate_left(17);
+        let mut stamp = ctx.data(|d| d.get_temp::<u64>(stamp_id())).unwrap_or(0) ^ self.stamp.rotate_left(17);
+        // a window whose last pass drew the playhead (an automation graph) follows it, as it does inside
+        if ctx.data(|d| d.get_temp::<bool>(id.with("kt_out_time"))).unwrap_or(false) {
+            stamp ^= ctx.data(|d| d.get_temp::<u64>(time_id())).unwrap_or(0).rotate_left(41);
+        }
         let moved = ctx.data_mut(|d| {
             let last = d.get_temp_mut_or_insert_with(id.with("kt_out_stamp"), || !stamp);
             std::mem::replace(last, stamp) != stamp
@@ -473,7 +485,6 @@ impl Shell {
                     // the title row: the same heading, fill and buttons as the inner window's
                     let row = ui.horizontal(|ui| {
                         ui.set_min_height(title_h);
-                        ui.add(egui::Label::new(self.title.clone().heading()).truncate().selectable(false));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if self.kind.has_cross() && close_button(ui, title_h) {
                                 closed = closed.or(Some(Closed::Cross));
@@ -481,16 +492,26 @@ impl Shell {
                             if detach_button(ui, title_h, true) {
                                 dock = true;
                             }
+                            // the title centred over the window, as egui's title row has it inside
+                            ui.centered_and_justified(|ui| {
+                                ui.add(egui::Label::new(self.title.clone().heading()).truncate().selectable(false));
+                            });
                         });
                     });
-                    let grab = ui.interact(row.response.rect, id.with("kt_out_title"), egui::Sense::click_and_drag());
+                    // the title row drags the window, but not over its buttons: a widget registered later wins the hit
+                    let buttons = 2.0 * (title_h + ui.spacing().item_spacing.x);
+                    let free = row.response.rect.with_max_x(row.response.rect.right() - buttons);
+                    let grab = ui.interact(free, id.with("kt_out_title"), egui::Sense::click_and_drag());
                     if grab.drag_started() && zone.is_none() {
                         ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                         ctx.data_mut(|d| d.insert_temp(id.with("kt_out_dragged"), true));
                         crate::app::KtApp::release_pointer_after_wm_grab(ctx);
                     }
                     ui.separator();
+                    SHOWS_TIME.set(false);
                     let r = body(ui);
+                    let time = SHOWS_TIME.take();
+                    ctx.data_mut(|d| d.insert_temp(id.with("kt_out_time"), time));
                     crate::widgets::fill_probe::measure_tail(ui);
                     r
                 })
@@ -574,25 +595,24 @@ pub(crate) fn set_placement(ctx: &egui::Context, key: &str, f: impl FnOnce(&mut 
 
 /// What draws a detached window: the app's lock and its window sites (installed once by `run`). The harness has
 /// none: a window that is out is drawn inside there, with its dock button.
-pub(crate) type Host = std::sync::Arc<dyn Fn(&mut egui::Ui, egui::Id) + Send + Sync>;
+pub(crate) type Host = std::sync::Arc<dyn Fn(&mut egui::Ui, egui::Id, &'static str) + Send + Sync>;
 
-fn host_id() -> egui::Id {
-    egui::Id::new("kt_window_host")
-}
+/// The process's host: set once by `run` (egui's temporary memory does not outlive the start).
+static HOST: std::sync::Mutex<Option<Host>> = std::sync::Mutex::new(None);
 
-pub(crate) fn set_host(ctx: &egui::Context, host: Host) {
-    ctx.data_mut(|d| d.insert_temp(host_id(), host));
+pub(crate) fn set_host(host: Host) {
+    *HOST.lock().unwrap_or_else(|p| p.into_inner()) = Some(host);
 }
 
 fn host(ctx: &egui::Context) -> Option<Host> {
     #[cfg(test)]
     if TESTING_HOST.get() {
-        return Some(std::sync::Arc::new(|_: &mut egui::Ui, _: egui::Id| {}));
+        return Some(std::sync::Arc::new(|_: &mut egui::Ui, _: egui::Id, _: &'static str| {}));
     }
     if ctx.embed_viewports() {
         return None;
     }
-    ctx.data(|d| d.get_temp::<Host>(host_id()))
+    HOST.lock().unwrap_or_else(|p| p.into_inner()).clone()
 }
 
 /// The repaints the main passes asked of detached windows (t3903 counts them: a playing main window over a still
@@ -607,6 +627,20 @@ fn stamp_id() -> egui::Id {
 /// The app's stamp of this main frame: what every detached window may show moved (D2).
 pub(crate) fn set_stamp(ctx: &egui::Context, stamp: u64) {
     ctx.data_mut(|d| d.insert_temp(stamp_id(), stamp));
+}
+
+fn time_id() -> egui::Id {
+    egui::Id::new("kt_window_time")
+}
+
+/// The frame the video playhead shows: what a window drawing the playhead follows (D2).
+pub(crate) fn set_time(ctx: &egui::Context, frame: u64) {
+    ctx.data_mut(|d| d.insert_temp(time_id(), frame));
+}
+
+/// The body drawn now shows the playhead (the automation graph says so): its window, out, follows it.
+pub(crate) fn shows_time() {
+    SHOWS_TIME.set(true);
 }
 
 /// Run the window sites for one detached window (`target`): its `show` draws it, every other returns at once.
@@ -635,6 +669,7 @@ pub(crate) fn in_child_pass() -> bool {
 thread_local! {
     static CHILD: std::cell::Cell<Option<egui::Id>> = const { std::cell::Cell::new(None) };
     static CHILD_NEWS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static SHOWS_TIME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static IN_MODAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FITTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

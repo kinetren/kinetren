@@ -659,7 +659,7 @@ fn t3902_a_detached_window_fills_its_own_window() {
                 let info = raw.viewports.entry(egui::ViewportId::ROOT).or_default();
                 info.inner_rect = Some(inner);
                 info.outer_rect = Some(inner);
-                let _ = child.run_ui(raw, |ui| h.state_mut().draw_detached(ui, target));
+                child.run_ui(raw, |ui| h.state_mut().draw_detached(ui, target, id)).textures_delta.clear();
             }
             let Some(body) = crate::widgets::fill_probe::get(&child, out) else {
                 problems.push(format!("“{id}” at {w}×{hgt}: its OS window drew no filling body"));
@@ -677,6 +677,9 @@ fn t3902_a_detached_window_fills_its_own_window() {
         }
         checked += 1;
     }
-    assert_eq!(checked, crate::reach_tests::DETACHABLE.len(), "a detachable window has no opener: {problems:?}");
+    // the render's progress opens only on a running export (t779's PROGRESS_WINDOWS): the live `detached` and the
+    // shell's one body cover it
+    let without = crate::reach_tests::DETACHABLE.iter().filter(|k| crate::reach_tests::PROGRESS_WINDOWS.contains(k)).count();
+    assert_eq!(checked, crate::reach_tests::DETACHABLE.len() - without, "a detachable window has no opener: {problems:?}");
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

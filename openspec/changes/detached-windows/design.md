@@ -41,13 +41,32 @@
   window is detached (cheap: it registers, it runs nothing). The builder: no decorations, the title, the inner size
   and min size, the remembered outer position. `cb` is a `Host` closure the app installs once in the context
   (`window_shell::set_host`): it upgrades a `Weak<Mutex<KtApp>>`, `try_lock`s it and runs `KtApp::draw_detached`.
-- **One body, two hosts.** `draw_detached` runs the app's window sites (`draw_tool_windows`, `draw_late_windows`)
-  under `window_shell::child_pass(target)`: every `Shell::show` but the target's returns at once without its body, the
-  target's draws its title row (title, dock, cross) and its body in a full-viewport area with the window frame. So a
-  window's code exists once; a site needs no change beyond `.detachable`.
+- **One body, two hosts.** `draw_detached(ui, target, key)` runs ONE site, the window's own (a dispatch by registry
+  key), under `window_shell::child_pass(target)`: in a per-object family every `Shell::show` but the target's returns
+  at once, the target's draws its title row (title, dock, cross) and its body in a full-viewport area with the window
+  frame. So a window's code exists once; a site needs no change beyond `.detachable`.
+- **The walk of what runs before `show`** (spec-features' review). Running every site in each child pass would run their
+  pre-`show` code once more per child paint: the welcome window consumes `after_ffmpeg` and `at_whats_new`, the render
+  and FFmpeg windows poll their jobs and ask repaints, the dialogs take their state and put it back. Hence the dispatch:
+  no other site runs (t3901b holds the other windows' state across child passes). The 16 sites' own pre-`show` code:
+  the take-and-put of their state (fx, transition, camera, morph, track, settings, published: put back after `show`),
+  `presets_reported` (idempotent), the render window's `render_found` (keyed by revision) and job poll, the FFmpeg
+  window's poll, its one-shot rescan and disk question; their repaint asks name the MAIN viewport
+  (`request_repaint_of(ROOT)`), which repaints the window by its stamp. `program_win = false` runs only when the
+  window is not to be drawn at all.
+- **A gesture belongs to its viewport.** egui's focus is per viewport, so `end_gestures` keeps the focus per viewport
+  and ends only a gesture whose last edit was made in the same viewport: a detached window's pass ended the main
+  window's typing on every keystroke (one undo step per letter, t3901b, red on the former rule).
+- **The lock** cannot be held when a pass starts (one thread); a `debug_assert` says so, a failure draws nothing.
 - **Its title row** drags the OS window (`StartDrag`), its edges resize it (`BeginResize`), each followed by the pointer
   release (`release_pointer_after_wm_grab`'s rule). Esc and the OS close request in the child are the shell's
-  `Closed`, the same action as the cross. The child's other keys go to `handle_keys` (as the detached preview's).
+  `Closed`, the same action as the cross. The child's other keys, when no field of it takes them, are handed to the main
+  window's next frame (`raw_input_hook`) and read there as its own: run in the child's pass, Space's hold and the double
+  press kept a bookkeeping of their own and Space did not play (live `detached`).
+- **It stays above the main window while the program is in use.** egui gives a viewport no owner, and a click on the
+  main window raised it over the detached one: on a single screen the window was buried (found by the live `detached`).
+  The level stands for the owner: `AlwaysOnTop` while one of the program's windows has the focus, `Normal` while the
+  person is in another program.
 - **No host** (the harness: `embed_viewports`) — the detached state draws the window inside with the dock button.
 
 ## D2. Repaint per surface (rev 2)
@@ -73,14 +92,26 @@ On X11 and Windows the outer position and size are read from the child's viewpor
 and stored; on Wayland (`WAYLAND_DISPLAY` and no position given back) only the size and the detached flag
 (Q2 a). A stored position outside every monitor is dropped (the window opens at the system's place).
 
-## D5. Class walk — "a second surface that costs while nothing in it moves"
+## D5. Class walk — "a second surface that costs while nothing in it moves", and "what moves in it" (rev 2)
 
-| Surface | Today | Here |
+| Window (key) | What moves in it on its own | Its repaint |
 |---|---|---|
-| detached preview | immediate viewport, repaints with playback (it shows the playing picture — correct) | unchanged |
-| detached tool windows | — | D2 gate |
-| egui tooltips/popups in a child | drawn in the child | the same gate (they come with input) |
-| the main window behind a detached window | its own rest rules | unchanged |
+| fx, morph, transition, camera | the automation graph's playhead line | the playhead's frame, only while its last pass drew a graph (`shows_time`) |
+| track_window | its chain's graph when one is shown; its masks are static | as above |
+| kt_program | the measured program sound, the analysis running | `.stamp(heard, busy)` |
+| kt_diag | its samples, twice a second | `.stamp(samples)` |
+| kt_render_progress | frames, bytes, time | `.stamp(bytes, fraction, seconds)` |
+| kt_ffmpeg | the download's bytes and mirror | `.stamp(done, mirror, running)` |
+| kt_search, kt_notices, kt_guide, published_win, kt_prefs, kt_controls, project_settings | nothing but the model, selection and notices | the app stamp only |
+| detached preview | the picture (immediate viewport, unchanged) | every frame — it shows the playing picture |
+| egui tooltips and popups in a child | come with its input | its own passes |
+| the main window behind | its own rest rules | unchanged |
+
+The app stamp (every detached window): the model revision, the selection, the notices, the transport's state and, on
+a pause, the playhead and `wake::news` (playing, the news ticks with every composed preview frame — in the stamp it
+painted the window with every main frame, which the live `detached` measured once the window stood on top; a hidden
+window had read 0 because eframe does not paint an occluded viewport). Playing over a still chain with no graph shown: no paint (t3903); a graph shown
+follows the playhead (t3903b).
 
 ## Rejected
 

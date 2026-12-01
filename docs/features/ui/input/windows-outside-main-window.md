@@ -1,18 +1,18 @@
 ---
 id: F-UI-012
 title: Tool windows outside the main window, in the program's own style
-status: candidate
+status: done
 priority: B
 cost: M
 category: ui/input
 editors: [vegas-pro-2026, premiere-26, resolve-21, fcp-12, after-effects-26]
-we_have: partial
+we_have: yes
 crates: [kt-app]
 invariants: [12]
 ui_rules: [13, 22]
 round: null
-point: null
-tests: []
+point: change detached-windows
+tests: [t3901, t3901b, t3902, t3903, t3903b]
 depends_on: []
 checked: 2026-11-20
 ---
@@ -63,27 +63,10 @@ NO QUOTES: no web access in this spec session (2026-11-20). The search would be 
 
 ## How it fits Kinotrain
 
-### What already exists
-
-- The detached preview: `ctx.show_viewport_immediate` with `ViewportId::from_hash_of("kt-preview-window")`
-  (`src/apps/kt-app/src/app.rs`), Esc returns it.
-- The window shell (`src/apps/kt-app/src/window_shell.rs`): every window is made by it; its kind decides Esc, the
-  cross and the size; sizes are remembered per kind.
-- The main window's own title bar (StartDrag + `release_pointer_after_wm_grab`, kt-app CLAUDE.md).
-
-### What is missing
-
-- A detach for registry windows; their own chrome as an OS window; remembered placement.
-
-### What hinders
-
-- Immediate viewports are drawn in the parent's frame: a detached window must not repaint with every playing
-  frame unless its content moves (invariant 12; a measured acceptance).
-
-### Which invariants it touches
-
-- **12** — repaint only on change, per surface. UI rules 13 and 22.
-- CAPABILITY: openspec/specs/ui-reach/
+Built as a property of the window shell (`window_shell.rs`): a deferred viewport per detached window, drawn by the
+window's own site through the app's lock, repainted only when its stamp moves. The design, the walk and the class
+table are in `openspec/changes/detached-windows/design.md`. Invariant 12, UI rules 13 and 22.
+CAPABILITY: openspec/specs/ui-reach/
 
 ## Estimate
 
@@ -101,6 +84,12 @@ NO QUOTES: no web access in this spec session (2026-11-20). The search would be 
 Take it as a property of the window shell: any tool window of the registry can be detached into an OS window
 drawn with the program's own title bar and theme, docked back by a button or Esc, its placement remembered in
 the machine's settings, and a detached window repaints only when its content changes.
+
+**Done** (change `detached-windows`, 2026-12-01): the 16 windows the owner named (Q66 a) detach into DEFERRED viewports
+(an immediate one is painted with every frame of the main window — design rev 2), drawn by the same site code; the
+questions stay over the main window; on Wayland the system places them (Q67 a). A detached effects window over a
+still chain paints nothing while the project plays (t3903, live `detached`); one showing an automation graph follows
+the playhead (t3903b).
 
 ## Sources
 

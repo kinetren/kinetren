@@ -9385,6 +9385,19 @@ pub(crate) const DETACHABLE: &[&str] = &[
     "published_win", "kt_prefs", "kt_controls", "kt_ffmpeg", "project_settings", "kt_render_progress",
 ];
 
+/// The input of a detached window's own pass on the program's one context (its viewport and the main one known).
+pub(crate) fn child_input(window: egui::Id, size: egui::Vec2) -> egui::RawInput {
+    let vid = crate::window_shell::viewport_of(window);
+    let mut raw = egui::RawInput {
+        viewport_id: vid,
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+        ..Default::default()
+    };
+    raw.viewports.insert(egui::ViewportId::ROOT, Default::default());
+    raw.viewports.insert(vid, Default::default());
+    raw
+}
+
 /// One pass of a detached window, as its OS window runs it: its own context, its own input (detached-windows D1).
 fn child_pass(app: &mut crate::app::KtApp, ctx: &egui::Context, id: egui::Id, events: Vec<egui::Event>) {
     let raw = egui::RawInput {
@@ -9392,7 +9405,7 @@ fn child_pass(app: &mut crate::app::KtApp, ctx: &egui::Context, id: egui::Id, ev
         events,
         ..Default::default()
     };
-    let _ = ctx.run_ui(raw, |ui| app.draw_detached(ui, id));
+    ctx.run_ui(raw, |ui| app.draw_detached(ui, id, "fx")).textures_delta.clear();
 }
 
 /// Test t3901 (detached-windows D1, D3): the windows the owner named (Q66 a) and only they can stand outside — no
@@ -9475,8 +9488,11 @@ fn t3901_a_tool_window_stands_outside_and_comes_back() {
             egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE },
         ]
     };
-    child_pass(h.state_mut(), &child, id, vec![egui::Event::PointerMoved(dock.center())]);
-    child_pass(h.state_mut(), &child, id, click(dock.center()));
+    let mut ev = click(dock.center()).into_iter();
+    for e in [ev.next(), ev.next(), ev.next()].into_iter().flatten() {
+        child_pass(h.state_mut(), &child, id, vec![e]);
+    }
+    child_pass(h.state_mut(), &child, id, vec![]);
     assert!(!crate::window_shell::placement(&child, "fx").on, "the dock button did not bring the window back");
     // Esc in its OS window closes it, as inside
     child_pass(h.state_mut(), &child, id, vec![egui::Event::Key {
@@ -9487,4 +9503,61 @@ fn t3901_a_tool_window_stands_outside_and_comes_back() {
         modifiers: egui::Modifiers::NONE,
     }]);
     assert!(h.state().fx_editors.iter().all(|e| !e.open), "Esc in the detached window did not close it");
+}
+
+/// Test t3901b (detached-windows, spec-features' review): a gesture begun in one window is ended only by that window's
+/// passes. egui's focus is per viewport: a detached window's pass saw its own (none) and ended the main window's
+/// gesture on every keystroke, so a track name typed with a detached window open became one undo step per letter.
+/// A detached window's pass leaves the other windows' state as it was.
+/// - **PATH** the effects window stands outside → open a track's window in the main window → type three letters into
+///   its name → Ctrl+Z → the whole name goes at once
+#[test]
+fn t3901b_a_detached_window_ends_no_gesture_of_the_main_window() {
+    use kt_model::*;
+    crate::plugins::install();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![FxInstance::blur(3)]);
+    c.link_group = None;
+    c.fx_bypass = vec![false];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    let tid = app.model.project().track_at(LaneKind::Video, 0).unwrap().id;
+    app.open_track_window(tid);
+    app.notices_open = true;
+    app.search_open = true;
+    h.step();
+    h.step();
+    let fx = egui::Id::new(("fx", ClipId(1)));
+    let child = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
+        // the detached window's pass on the program's one context, as its OS window runs it
+        let raw = child_input(fx, egui::vec2(700.0, 500.0));
+        let ctx = h.ctx.clone();
+        ctx.run_ui(raw, |ui| h.state_mut().draw_detached(ui, fx, "fx")).textures_delta.clear();
+    };
+    // the other windows as the main window left them
+    let state = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| {
+        let a = h.state();
+        (a.model.revision(), a.notices_open, a.search_open, a.fx_editors.len(), a.track_win.is_some())
+    };
+    let before = state(&h);
+    child(&mut h);
+    child(&mut h);
+    assert_eq!(state(&h), before, "a detached window's pass changed the state of the other windows");
+
+    let depth = h.state().model.undo_depth();
+    for ch in ["a", "b", "c"] {
+        h.event(egui::Event::Text(ch.into()));
+        h.step();
+        child(&mut h);
+        h.step();
+    }
+    let name = h.state().model.project().tracks.iter().find(|t| t.id == tid).map(|t| t.props().name.clone()).unwrap_or_default();
+    assert!(name.ends_with("abc"), "scene: the name field did not take the letters: “{name}”");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the typed name is not one undo step with a detached window open");
 }

@@ -316,7 +316,11 @@ pub struct KtApp {
     /// Input held back for the next frame: the moves after a button's event (`clicks::hold_back`).
     pub(crate) held_input: Vec<egui::Event>,
     /// The field that held the focus at the last frame's end: a move of it ends a gesture (F6).
-    gesture_focus: Option<egui::Id>,
+    gesture_focus: std::collections::HashMap<egui::ViewportId, Option<egui::Id>>,
+    /// Where the gesture being coalesced took its last edit, and the revision seen then: a pass ends only a gesture
+    /// begun in its own viewport — egui's focus is per viewport, and a detached window's pass ended every keystroke
+    /// of a field in the main window (detached-windows, spec-features' review).
+    gesture_at: (egui::ViewportId, u64),
     /// Current speed-up multiplier from holding Space (None = not speeding up). After a
     /// release during playback it stays set while it decays to 1× (USABILITY 3).
     pub space_boost: Option<f32>,
@@ -638,6 +642,8 @@ pub struct KtApp {
     /// The hint of what the pointer is over in a detached window: its pass takes it, the main status bar shows it
     /// (rule 10, detached-windows).
     child_hint: Option<String>,
+    /// Keys pressed in a detached window, handed to the main window's next frame (detached-windows D1).
+    forwarded_keys: Vec<egui::Event>,
     /// A source dot dragged out of a graph or a generator's form: released over an event or a track
     /// header, it sets that source (second-source-input D4).
     pub source_pick: Option<crate::source_ui::SourcePick>,
@@ -1099,7 +1105,8 @@ impl KtApp {
             space_press: None,
             key_clock: KeyClock::default(),
             held_input: Vec::new(),
-            gesture_focus: None,
+            gesture_focus: Default::default(),
+            gesture_at: (egui::ViewportId::ROOT, 0),
             space_boost: None,
             space_held_s: 0.0,
             follow_playhead: false,
@@ -1242,6 +1249,7 @@ impl KtApp {
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
             child_hint: None,
+            forwarded_keys: Vec::new(),
             source_pick: None,
             pick_refusal: None,
             error_status: None,
@@ -1495,7 +1503,8 @@ impl KtApp {
             space_press: None,
             key_clock: KeyClock::default(),
             held_input: Vec::new(),
-            gesture_focus: None,
+            gesture_focus: Default::default(),
+            gesture_at: (egui::ViewportId::ROOT, 0),
             space_boost: None,
             space_held_s: 0.0,
             follow_playhead: false,
@@ -1638,6 +1647,7 @@ impl KtApp {
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
             child_hint: None,
+            forwarded_keys: Vec::new(),
             source_pick: None,
             pick_refusal: None,
             error_status: None,
@@ -2067,11 +2077,17 @@ impl KtApp {
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
             let playing = self.player.transport.is_playing();
-            (self.model.revision(), &self.selected, self.notices.len(), playing, crate::wake::news()).hash(&mut h);
+            (self.model.revision(), &self.selected, self.notices.len(), playing).hash(&mut h);
+            // on a pause: the playhead, and the news of background work a window may show (picker cells, thumbnails).
+            // Playing, the news ticks with every composed preview frame and that work is paused anyway: in the stamp
+            // it painted a detached window with every frame of the main one (found by the live `detached`)
             if !playing {
-                self.player.transport.playhead().0.hash(&mut h);
+                (self.player.transport.playhead().0, crate::wake::news()).hash(&mut h);
             }
             crate::window_shell::set_stamp(&ctx, h.finish());
+            // the frame the video playhead shows: a detached window that draws the playhead follows it
+            let step = (90_000 / self.model.project().settings.fps.max(1) as i64).max(1);
+            crate::window_shell::set_time(&ctx, (self.player.video_playhead().0 / step) as u64);
         }
         let ui_zoom = self.start.controls.ui_zoom_keys_free();
         if ctx.options(|o| o.zoom_with_keyboard) != ui_zoom {
@@ -2709,36 +2725,34 @@ impl KtApp {
         self.end_gestures(&ctx);
     }
 
-    /// One gesture, one undo step (kkt-26.11.29 F6): a released button, Enter or Tab, or the focus moving to
-    /// another field ends what a window's edits coalesce, AFTER this frame wrote the gesture's last value.
     /// The window sites drawn after the panels (the effects, transitions, cameras, morpher, settings …). A
     /// detached window's child pass runs them again, and only its own draws (detached-windows D1).
     fn draw_tool_windows(&mut self, ctx: &egui::Context) {
-        self.draw_search(&ctx);
-        self.draw_fx_editors(&ctx);
-        self.draw_transition_editors(&ctx);
-        self.draw_camera_editors(&ctx);
-        self.draw_morph_editors(&ctx);
-        self.draw_paste_names(&ctx);
-        self.draw_preset_save(&ctx);
-        self.draw_settings_window(&ctx);
-        self.draw_program_window(&ctx);
-        self.draw_match_window(&ctx);
-        self.draw_prefs_window(&ctx);
-        self.draw_controls_window(&ctx);
-        self.draw_track_window(&ctx);
-        self.draw_seq_name(&ctx);
+        self.draw_search(ctx);
+        self.draw_fx_editors(ctx);
+        self.draw_transition_editors(ctx);
+        self.draw_camera_editors(ctx);
+        self.draw_morph_editors(ctx);
+        self.draw_paste_names(ctx);
+        self.draw_preset_save(ctx);
+        self.draw_settings_window(ctx);
+        self.draw_program_window(ctx);
+        self.draw_match_window(ctx);
+        self.draw_prefs_window(ctx);
+        self.draw_controls_window(ctx);
+        self.draw_track_window(ctx);
+        self.draw_seq_name(ctx);
         // Public parameters of the composition (R.59, stage 3): name dialog,
         // the author window and the consumer windows.
-        self.draw_publish_dialog(&ctx);
-        self.draw_published_win(&ctx);
-        self.draw_env_fit(&ctx);
+        self.draw_publish_dialog(ctx);
+        self.draw_published_win(ctx);
+        self.draw_env_fit(ctx);
         // the field’s signal request is taken AFTER the windows are drawn — inside
         // `Window::show` the model cannot be reached (the same mechanism as
         // `hint_sink`)
         self.drain_publish_req();
-        self.draw_render_dialog(&ctx);
-        self.draw_diagnostics(&ctx);
+        self.draw_render_dialog(ctx);
+        self.draw_diagnostics(ctx);
     }
 
     /// The window sites drawn after the questions: the analysis, FFmpeg, welcome, Guide and notices windows.
@@ -2780,6 +2794,11 @@ impl KtApp {
         self.draw_welcome(ctx);
         self.draw_guide(ctx);
 
+        self.draw_notices(ctx);
+    }
+
+    /// The notices window (item 18).
+    fn draw_notices(&mut self, ctx: &egui::Context) {
         // notifications window (item 18)
         if self.notices_open {
             let mut open = self.notices_open;
@@ -2842,16 +2861,23 @@ impl KtApp {
     /// the main pass saw moved): the same window sites, only `target` draws (detached-windows D1, D2). The child's
     /// keys reach the program's shortcuts as the detached preview's do; whatever the main window shows changed
     /// asks it one repaint, a hover that changed nothing asks none.
-    pub(crate) fn draw_detached(&mut self, ui: &mut egui::Ui, target: egui::Id) {
+    pub(crate) fn draw_detached(&mut self, ui: &mut egui::Ui, target: egui::Id, key: &str) {
         let ctx = ui.ctx().clone();
         let rev = self.model.revision();
         let playing = self.player.transport.is_playing();
         crate::clicks::begin_frame(&ctx);
-        let keys = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { pressed: true, .. })));
-        let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        if keys && !esc && !ctx.egui_wants_keyboard_input() {
-            self.handle_keys(&ctx);
-        }
+        // the program's keys pressed in it go to the main window's next frame, read there as its own input (Space's
+        // hold, the double press, the chords keep their one bookkeeping); its Esc and what a field takes stay here
+        let typing = ctx.egui_wants_keyboard_input();
+        let keys: Vec<egui::Event> = ctx.input(|i| {
+            i.events
+                .iter()
+                .filter(|e| matches!(e, egui::Event::Key { key, .. } if *key != egui::Key::Escape) && !typing)
+                .cloned()
+                .collect()
+        });
+        let forwarded = !keys.is_empty();
+        self.forwarded_keys.extend(keys);
         // its places in the main window's points: a live scenario presses them on the screen
         let shift = ctx.input(|i| {
             let root = i.raw.viewports.get(&egui::ViewportId::ROOT).and_then(|v| v.inner_rect);
@@ -2861,9 +2887,24 @@ impl KtApp {
             }
         });
         let news = crate::widgets::field_probe::shifted(shift, || {
-            crate::window_shell::child_pass(target, || {
-                self.draw_tool_windows(&ctx);
-                self.draw_late_windows(&ctx);
+            crate::window_shell::child_pass(target, || match key {
+                "fx" => self.draw_fx_editors(&ctx),
+                "morph" => self.draw_morph_editors(&ctx),
+                "transition" => self.draw_transition_editors(&ctx),
+                "camera" => self.draw_camera_editors(&ctx),
+                "track_window" => self.draw_track_window(&ctx),
+                "kt_program" => self.draw_program_window(&ctx),
+                "kt_search" => self.draw_search(&ctx),
+                "kt_notices" => self.draw_notices(&ctx),
+                "kt_diag" => self.draw_diagnostics(&ctx),
+                "kt_guide" => self.draw_guide(&ctx),
+                "published_win" => self.draw_published_win(&ctx),
+                "kt_prefs" => self.draw_prefs_window(&ctx),
+                "kt_controls" => self.draw_controls_window(&ctx),
+                "kt_ffmpeg" => self.draw_ffmpeg_window(&ctx),
+                "project_settings" => self.draw_settings_window(&ctx),
+                "kt_render_progress" => self.draw_render_dialog(&ctx),
+                _ => debug_assert!(false, "a detachable window “{key}” with no site in the dispatch"),
             })
         });
         self.drain_publish_req();
@@ -2873,13 +2914,21 @@ impl KtApp {
         let hint_moved = hint != self.child_hint;
         self.child_hint = hint;
         // under the live dump the main window writes what this pass noted
-        if news || hint_moved || rev != self.model.revision() || playing != self.player.transport.is_playing() || crate::widgets::field_probe::on() {
+        if news || forwarded || hint_moved || rev != self.model.revision() || playing != self.player.transport.is_playing() || crate::widgets::field_probe::on() {
             ctx.request_repaint_of(egui::ViewportId::ROOT);
         }
     }
 
+    /// One gesture, one undo step (kkt-26.11.29 F6): a released button, Enter or Tab, or the focus moving to
+    /// another field ends what a window's edits coalesce, AFTER this frame wrote the gesture's last value.
     fn end_gestures(&mut self, ctx: &egui::Context) {
+        let vp = ctx.viewport_id();
+        let rev = self.model.revision();
+        if rev != self.gesture_at.1 {
+            self.gesture_at = (vp, rev);
+        }
         let focus = ctx.memory(|m| m.focused());
+        let was = self.gesture_focus.insert(vp, focus).flatten();
         let ended = ctx.input(|i| {
             i.events.iter().any(|e| {
                 matches!(
@@ -2888,9 +2937,8 @@ impl KtApp {
                         | egui::Event::Key { key: egui::Key::Enter | egui::Key::Tab, pressed: true, .. }
                 )
             })
-        }) || focus != self.gesture_focus;
-        self.gesture_focus = focus;
-        if ended {
+        }) || focus != was;
+        if ended && self.gesture_at.0 == vp {
             self.model.end_gesture();
         }
     }
@@ -12150,6 +12198,10 @@ impl eframe::App for SharedApp {
 
 impl eframe::App for KtApp {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        // the keys a detached window took come first, as pressed before this frame's own
+        if !self.forwarded_keys.is_empty() {
+            raw_input.events.splice(0..0, self.forwarded_keys.drain(..));
+        }
         self.key_clock.widen_before_input(ctx);
         self.hold_back_input(ctx, raw_input);
     }
@@ -12692,12 +12744,13 @@ pub fn run() -> eframe::Result {
             let shared = std::sync::Arc::new(std::sync::Mutex::new(app));
             let weak = std::sync::Arc::downgrade(&shared);
             crate::window_shell::set_host(
-                &cc.egui_ctx,
-                std::sync::Arc::new(move |ui: &mut egui::Ui, id: egui::Id| {
+                std::sync::Arc::new(move |ui: &mut egui::Ui, id: egui::Id, key: &'static str| {
                     let Some(app) = weak.upgrade() else { return };
-                    match app.try_lock() {
-                        Ok(mut app) => app.draw_detached(ui, id),
-                        Err(_) => ui.ctx().request_repaint(),
+                    // eframe runs every pass on this one thread: the lock is free whenever a pass starts
+                    let got = app.try_lock();
+                    debug_assert!(got.is_ok(), "a detached window's pass found the app locked");
+                    if let Ok(mut app) = got {
+                        app.draw_detached(ui, id, key);
                     }
                 }),
             );

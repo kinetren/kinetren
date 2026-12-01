@@ -11,8 +11,9 @@ PATH (ui-reach "Detach the effects window and play", on OUR fixture):
 
 1. double-click an event → the effects window → its detach button (left of the cross);
 2. it is a window of its own: its title row has the dock button and the cross;
-3. an effect added in it lands in the project (Ctrl+S pressed in it saves);
-4. Space in the main window: the project plays, the detached window paints nothing;
+3. an effect and a curve added in it land in the project (Ctrl+S pressed in it saves);
+4. Space in the main window before the edit: the project plays, the still detached window paints nothing; after
+   it, its automation graph follows the playhead;
 5. its dock button: the window is back inside.
 """
 import os
@@ -22,8 +23,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 from kt_live import Live, pattern_media, project_with_clips, require_tools  # noqa: E402
 
 SEC = 90000
-# the start and the stop of play are news to the window (the transport's state is in its stamp), a hint may be
-PLAY_PASSES = 4
+# while the main window plays, a still detached window is asked nothing; one pass of slack for a stamp read across
+# the moment the play started
+PLAY_PASSES = 1
 
 
 def main(out):
@@ -49,27 +51,49 @@ def main(out):
         app.expect(app.has_probe("win.out_close"), "its title row has the cross")
         app.step("outside", "the detach button: the effects window is a window of its own, in the program's style")
 
+        def play(name, what):
+            """Space in the main window: the main frames and the detached passes WHILE it plays (its start, the seek
+            before it and its stop are news to the window once each, and are left out)."""
+            app.click(app.x_at(1 * SEC), app.ruler_y())
+            app.key("space")
+            app.expect(app.until(lambda: app.geom().get("playing")), "Space started the play")
+            g0 = app.geom()
+            app.wait_playhead(lambda t: t > 2.0 * SEC, "the project plays")
+            g1 = app.geom()
+            app.key("space")
+            app.expect(app.until(lambda: not app.geom().get("playing")), "Space stopped the play")
+            drawn = g1.get("frame", 0) - g0.get("frame", 0)
+            app.expect(drawn > 10, f"the main window painted while it played ({drawn} frames)")
+            passes = g1.get("detached_passes", 0) - g0.get("detached_passes", 0)
+            app.step(name, f"{what}: while playing the main window painted {drawn} frames, the detached window {passes}")
+            return drawn, passes
+
+        # play over a still window (the Geometry node alone, no graph): the detached window paints nothing
+        _, still = play("played-still", "Space over the detached window with nothing moving in it")
+        app.expect(still <= PLAY_PASSES, f"the still detached window was painted {still} times while the main window played")
+
         # an edit in it reaches the project
         app.click_probe("fxreg.add", "the effects picker in the detached window")
         for ch in "radial":
             app.key(ch)
         app.click_probe("fxreg.tpl.radial_blur", "“Radial blur” in the picker")
         app.expect(app.until(lambda: "radial_blur" in app.saved_text()), "the effect added in the detached window is in the file")
-        app.step("edited", "an effect added in the detached window: the preview and the file have it")
+        # a curve on it: the automation graph with the playhead line, in the detached window
+        fields = lambda: [f["param"] for f in app.geom().get("fields", [])]  # noqa: E731
+        add = next((k for k in fields() if k.startswith("auto.add.")), None)
+        if add is None:
+            app.click_probe("auto.add", "“+ curve” in the detached window")
+            app.until(lambda: any(k.startswith("auto.add.") for k in fields()))
+            add = next((k for k in fields() if k.startswith("auto.add.")), None)
+        app.expect(add is not None, "the “+ curve” menu has a parameter")
+        if add:
+            app.click_probe(add, f"parameter “{add}”")
+        app.expect(app.has_probe("auto.graph"), "the automation graph is shown in the detached window")
+        app.step("edited", "an effect and its curve added in the detached window: the file has them, the graph is shown")
 
-        # play: the main window paints its frames, the detached window none
-        app.click(app.x_at(1 * SEC), app.ruler_y())
-        before = app.geom().get("detached_passes", 0)
-        frames = app.geom().get("frame", 0)
-        app.key("space")
-        app.wait_playhead(lambda t: t > 3 * SEC, "the project plays")
-        app.key("space")
-        app.expect(app.until(lambda: not app.geom().get("playing")), "Space stopped the play")
-        g = app.geom()
-        passes = g.get("detached_passes", 0) - before
-        app.expect(g.get("frame", 0) - frames > 10, f"the main window painted while it played ({g.get('frame', 0) - frames} frames)")
-        app.expect(passes <= PLAY_PASSES, f"the detached window was painted {passes} times while the main window played")
-        app.step("played", f"Space: the project played, the detached window painted {passes} times")
+        # its automation graph shows the playhead: the detached window follows the play, as it does inside
+        _, follows = play("played-graph", "Space over the detached window showing the automation graph")
+        app.expect(follows > 3, f"the detached window's graph did not follow the playhead ({follows} passes)")
 
         app.click_probe("win.dock", "the dock button")
         app.expect(app.wait_gone("out.fx"), "the window is no longer outside")
