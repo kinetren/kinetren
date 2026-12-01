@@ -55,14 +55,20 @@ def main(out):
         before = geometry()
         for i in range(6):
             app.double_click_probe("title.drag", "the title strip's free part was published")
-            app.wait_frame(3, what=f"frames after maximize toggle {i + 1}", soft=True)
-            app.settle(timeout=5.0)
+            def grew(g):
+                return g["w"] > before["w"] or g["h"] > before["h"]
+
+            def back(g):
+                return abs(g["w"] - before["w"]) <= 2 and abs(g["h"] - before["h"]) <= 2
+
+            # an odd toggle maximizes, an even one restores. The window manager applies it frames later
+            # under load: read at once, the size was one toggle behind and every resize below met a
+            # window still maximized (stage 26's first try)
+            want = grew if i % 2 == 0 else back
+            app.until(lambda: want(geometry()), timeout=15.0)
             app.expect(app.alive(), f"the program lives after maximize toggle {i + 1}")
             now = geometry()
-            grew = now["w"] > before["w"] or now["h"] > before["h"]
-            back = abs(now["w"] - before["w"]) <= 2 and abs(now["h"] - before["h"]) <= 2
-            # an odd toggle maximizes, an even one restores
-            app.expect(grew if i % 2 == 0 else back,
+            app.expect(want(now),
                        f"toggle {i + 1}: the window took its size ({before['w']}x{before['h']} -> {now['w']}x{now['h']})")
             if i == 0:
                 app.step("maximized", "the window fills the screen while the loop plays")
@@ -70,6 +76,7 @@ def main(out):
 
         for w, h in ((1100, 700), (1500, 900), (900, 680), (1440, 860)):
             app.resize(w, h)
+            app.until(lambda: abs(geometry()["w"] - w) <= 2 and abs(geometry()["h"] - h) <= 2, timeout=15.0)
             app.expect(app.alive(), f"the program lives after a resize to {w}x{h}")
             now = geometry()
             app.expect(abs(now["w"] - w) <= 2 and abs(now["h"] - h) <= 2,

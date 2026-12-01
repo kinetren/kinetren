@@ -54,12 +54,17 @@ def main(out):
         app.key("space")
         app.until(lambda: app.playing(), timeout=10.0)
         app.expect(app.playing(), "playback started (no audio device?)")
-        # the first lap composes and renders; once a whole second shows only kept composites
-        # the range is covered (a lap of heavy frames on llvmpipe takes seconds)
+        # the first lap composes and renders; once a whole second shows only kept composites AND plays only
+        # the kept mix the range is covered (a lap of heavy frames on llvmpipe takes seconds). The sound is
+        # kept later than the picture: kept-mix-settle keeps nothing until the effects' state at the wrap
+        # has converged, laps of a reverb's tail; gated on the picture alone, the window below measured
+        # those laps' renders (stage 26's first try: 99 renders beside 187 replays)
         def covered():
             w, _ = meter.over(1.0)
-            return w.get("composite_replays", 0) > 0 and w.get("composites", 0) == w.get("composite_replays", 0)
-        app.expect(app.until(covered, timeout=240.0), "the loop never came to play only kept composites")
+            picture = w.get("composite_replays", 0) > 0 and w.get("composites", 0) == w.get("composite_replays", 0)
+            sound = w.get("mix_replays", 0) > 0 and w.get("audio_renders", 0) <= 2
+            return picture and sound
+        app.expect(app.until(covered, timeout=240.0), "the loop never came to play only kept composites and the kept mix")
         app.step("covered", "the loop has played twice: the strips over it are bright")
 
         g0 = app.geom()
