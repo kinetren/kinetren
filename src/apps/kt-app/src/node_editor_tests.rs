@@ -1244,7 +1244,8 @@ fn t3245_addresses_follow_a_node_and_cancel_gives_them_back() {
 ///   and the status line names it → release → the dot fills and the node reads the event's name → click the node
 ///   → a box "Source: … #2" with "Raw", "This place" and a cross → click "Raw" → it is lit → Ctrl+Z → it is off
 ///   again → click "This place" → the box names video track 2 → double click the box's name → the event on
-///   video track 2 is selected
+///   video track 2 is selected; dragging the dot onto the composition placed on that track is refused: outlined red,
+///   the status line says its picture cannot be a source yet
 #[test]
 fn t4398_vectors_are_picked_on_the_timeline_and_switched_in_the_box() {
     use kt_model::sources::{Place, SourceAs, SourceOf, SourceRef};
@@ -1263,6 +1264,16 @@ fn t4398_vectors_are_picked_on_the_timeline_and_switched_in_the_box() {
         b.lane = 1;
         p.clips.push(a);
         p.clips.push(b);
+        // a composition placed on video track 2, after event 2: its picture is no source yet
+        let mut seq = Sequence::new(MediaId(100), "Drums");
+        seq.clips.push(ClipEvent { id: ClipId(30), lane: 0, ..clip(30, ClipKind::Video, vec![]) });
+        p.sequences.push(seq);
+        let mut inst = clip(3, ClipKind::Video, vec![]);
+        inst.link_group = None;
+        inst.lane = 1;
+        inst.media = MediaId(100);
+        inst.start = kt_time::Tick(180_000);
+        p.clips.push(inst);
         p.ensure_tracks(LaneKind::Video, 2);
         p.validate().unwrap();
         app.model = TimelineModel::new(p);
@@ -1279,6 +1290,15 @@ fn t4398_vectors_are_picked_on_the_timeline_and_switched_in_the_box() {
         let x = g.tick_to_x(90_000).max(g.rect.left() + 20.0);
         egui::pos2(x, g.lane_top(ClipKind::Video, 1) + g.lane_h_of(ClipKind::Video, 1) * 0.5)
     };
+    // the composition's instance: refused with why, nothing set
+    let on_instance = {
+        let g = h.state().tl_geom.clone().expect("the timeline");
+        egui::pos2(g.tick_to_x(270_000), g.lane_top(ClipKind::Video, 1) + g.lane_h_of(ClipKind::Video, 1) * 0.5)
+    };
+    drag(&mut h, at(&format!("fx.srcdot.{i}")), on_instance);
+    assert_eq!(source(&h), None, "a composition's picture became the vectors' source");
+    let said = h.state().status.as_ref().map(|(t, _)| t.clone()).unwrap_or_default();
+    assert_eq!(said, crate::tf!(k::fxsrc::NO_INSTANCE_PICTURE, "Drums"), "the refusal does not say why");
     let depth = h.state().model.undo_depth();
     drag(&mut h, at(&format!("fx.srcdot.{i}")), target);
     assert_eq!(source(&h), Some(SourceRef::new(SourceOf::Event(ClipId(2)))), "the pick did not set the vectors' source");
@@ -1317,7 +1337,8 @@ fn t4398_vectors_are_picked_on_the_timeline_and_switched_in_the_box() {
         h.step();
     }
     h.step();
-    assert_eq!(h.state().selected.iter().copied().collect::<Vec<_>>(), vec![ClipId(2)], "the double click did not select the source");
+    // the place is the row: both its events, the composition's instance among them
+    assert_eq!(h.state().selected.iter().copied().collect::<Vec<_>>(), vec![ClipId(2), ClipId(3)], "the double click did not select the source");
 }
 
 /// Test t4399 (second-source-input D11 (a), a video track's device sound): the sound half of a video track's VHS

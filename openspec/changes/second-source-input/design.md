@@ -183,3 +183,7 @@ chains), the envelope clipboard (curves only), the workspace record (no chains).
 only: a sound source has no raw read yet (D10), a switch there would be dead (rule 9); the OTIO lost-list carries the
 slot's source and `gen_source`.
 
+- **An instance as a picture source is refused** (spec-features on 2356b501): its picture is not read yet, so the
+  mosh would silently run on its own vectors. `SourceWhy::InstancePicture` in the model (as an instance or as the
+  event it is); the pick outlines it red before the release with a named line (`fxsrc.no_instance_picture`), on the
+  timeline and on the bin card. A sound source keeps taking an instance (its sub-mix).

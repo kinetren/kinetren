@@ -72,6 +72,10 @@ pub enum SourceWhy {
     NotAnInstance,
     /// A place that has no track of the slot's kind (above the top, a number past the last).
     NoSuchPlace,
+    /// A composition instance as a PICTURE source: its picture is not read yet (the stream decodes file frames,
+    /// a sub-composite is none), so the effect would silently run on its own (spec-features' review of 2356b501).
+    /// A sound source takes an instance: the key reads its sub-mix.
+    InstancePicture,
 }
 
 /// A refusal: the event, the slot, why; or a cycle through events.
@@ -180,6 +184,9 @@ pub fn check_reel(
                     }
                     if sounds(s.kind) != takes_sound {
                         return Err(bad(SourceWhy::WrongKind));
+                    }
+                    if !takes_sound && is_reel(s.media) {
+                        return Err(bad(SourceWhy::InstancePicture));
                     }
                     to.push(id);
                 }

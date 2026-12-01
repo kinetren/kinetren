@@ -111,6 +111,23 @@ fn t4395_a_slot_reads_a_source_of_its_kind() {
     seq.clips.push(clip(30, ClipKind::Video, 0, vec![]));
     inner.sequences.push(seq);
     assert_eq!(why(&with_source(inner, 10, 0, SourceOf::Event(ClipId(30)))), Some(SourceWhy::OutsideReel));
+    // a composition instance as a PICTURE source: refused by name (its picture is not read yet), however it is
+    // named — as an instance or as the event it is; the key (a sound) takes one
+    let mut placed = project();
+    let mut seq = Sequence::new(MediaId(100), "Piece");
+    seq.clips.push(clip(31, ClipKind::Video, 0, vec![]));
+    placed.sequences.push(seq);
+    let mut inst = clip(12, ClipKind::Video, 1, vec![]);
+    inst.media = MediaId(100);
+    inst.start = Tick(1_000_000);
+    placed.clips.push(inst);
+    let mut ainst = clip(22, ClipKind::Audio, 1, vec![]);
+    ainst.media = MediaId(100);
+    ainst.start = Tick(1_000_000);
+    placed.clips.push(ainst);
+    assert_eq!(why(&with_source(placed.clone(), 10, 0, SourceOf::Instance(ClipId(12)))), Some(SourceWhy::InstancePicture));
+    assert_eq!(why(&with_source(placed.clone(), 10, 0, SourceOf::Event(ClipId(12)))), Some(SourceWhy::InstancePicture));
+    assert_eq!(why(&with_source(placed, 20, 0, SourceOf::Instance(ClipId(22)))), None);
     // an address that names nothing NOW is no refusal (it reads nothing there): a place above the top row, a
     // number past the last, a deleted event — moving the event or deleting its source stays possible
     assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Place(Place::Above(1)))), None);

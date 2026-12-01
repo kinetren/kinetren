@@ -228,6 +228,9 @@ fn pick_target(app: &crate::app::KtApp, pos: egui::Pos2, sound: bool) -> Option<
     for s in &p.sequences {
         let Some(r) = app.bin_card_rect(s.id).filter(|r| r.contains(pos)) else { continue };
         let on: Vec<ClipId> = p.clips.iter().filter(|c| c.media == s.id).map(|c| c.id).collect();
+        if !sound {
+            return Some((Err(crate::tf!(k::fxsrc::NO_INSTANCE_PICTURE, s.name)), r, s.name.clone()));
+        }
         return Some(match on.as_slice() {
             [one] => {
                 let of = SourceOf::Instance(*one);
@@ -246,10 +249,15 @@ fn pick_target(app: &crate::app::KtApp, pos: egui::Pos2, sound: bool) -> Option<
         let hits = crate::timeline::rubber_hits(geom, p, egui::Rect::from_center_size(pos, egui::vec2(1.0, 1.0)));
         let id = *hits.clips.first()?;
         let c = p.clips.iter().find(|c| c.id == id)?;
+        // an instance's picture is not read yet: refused before the release, as the model refuses it
+        let reel = (!sound).then(|| p.sequence(c.media)).flatten();
         let r = egui::Rect::from_min_max(
             egui::pos2(geom.tick_to_x(c.start.0), geom.lane_top(c.kind, c.lane)),
             egui::pos2(geom.tick_to_x((c.start + c.duration).0), geom.lane_top(c.kind, c.lane) + geom.lane_h_of(c.kind, c.lane)),
         );
+        if let Some(s) = reel {
+            return Some((Err(crate::tf!(k::fxsrc::NO_INSTANCE_PICTURE, s.name)), r, s.name.clone()));
+        }
         let of = SourceOf::Event(id);
         return Some((Ok(of), r, view.name(&SourceRef::new(of), sound)));
     }
