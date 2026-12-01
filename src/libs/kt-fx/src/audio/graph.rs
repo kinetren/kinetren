@@ -76,11 +76,12 @@ fn takes_second(f: &FxInstance) -> bool {
     f.is_merge() || f.has_key_socket()
 }
 
-/// A value of the pass: the chain's input or a step's output (by slot).
+/// A value of the pass: the chain's input or a step's output (by slot, and the output's number: 0 the
+/// working buffer, k ≥ 1 a declared extra output, fx-graph-outputs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Val {
     Src,
-    Out(usize),
+    Out(usize, u8),
 }
 
 /// The value standing at `node`: a slot without a step passes its main input.
@@ -89,8 +90,9 @@ fn value(fx: &[FxInstance], graph: &ChainGraph, node: Node) -> Val {
     loop {
         match node {
             Node::Source => return Val::Src,
-            Node::Slot(j) if is_step(fx, graph, j) => return Val::Out(j),
-            Node::Slot(j) => node = fx_graph::resolve(j, fx_graph::inputs(&graph.fx_in, j).main),
+            Node::Slot(j, out) if is_step(fx, graph, j) => return Val::Out(j, out),
+            // a slot without a step passes its main input (it has no outputs of its own)
+            Node::Slot(j, _) => node = fx_graph::resolve(j, fx_graph::inputs(&graph.fx_in, j).main),
         }
     }
 }
@@ -110,7 +112,7 @@ fn step_inputs(fx: &[FxInstance], graph: &ChainGraph, i: usize) -> (Option<Val>,
 fn output(fx: &[FxInstance], graph: &ChainGraph) -> Val {
     match fx.len() {
         0 => Val::Src,
-        n => value(fx, graph, Node::Slot(n - 1)),
+        n => value(fx, graph, Node::Slot(n - 1, 0)),
     }
 }
 
@@ -119,7 +121,7 @@ fn live_slots(fx: &[FxInstance], graph: &ChainGraph) -> Vec<bool> {
     let n = fx.len();
     let mut live = vec![false; n];
     let mark = |v: Val, live: &mut Vec<bool>| {
-        if let Val::Out(j) = v {
+        if let Val::Out(j, _) = v {
             live[j] = true;
         }
     };
@@ -152,6 +154,9 @@ pub(crate) struct Step {
     pub d_second: i64,
     /// The look-ahead of the step's input path (after alignment).
     pub lat_in: i64,
+    /// The extra outputs a later step (or the Output) reads, each written into its register in the step's
+    /// own call (fx-graph-outputs D2, D3): (output, register). Empty — `process` as before.
+    pub extra: Vec<(u8, usize)>,
 }
 
 /// The plan of a graph pass over the processor's nodes.
@@ -178,7 +183,8 @@ impl GraphPlan {
         let mut lat_out = vec![0i64; n];
         let lat = |v: Val, lat_out: &[i64]| match v {
             Val::Src => 0,
-            Val::Out(s) => idx(s).map_or(0, |k| lat_out[k]),
+            // every output of a node has the node's look-ahead (D3): parallel paths stay aligned
+            Val::Out(s, _) => idx(s).map_or(0, |k| lat_out[k]),
         };
         let mut steps: Vec<Step> = (0..n).map(|_| Step::default()).collect();
         for k in 0..n {
@@ -231,7 +237,24 @@ impl GraphPlan {
                 steps[k].second = reg(s);
                 debug_assert!(steps[k].second.is_some(), "a second input not held");
             }
-            cur = Val::Out(slots[k]);
+            // the extra outputs read later: a register each, written by this step's call (D2: an output
+            // nobody reads is not asked for)
+            let mut outs: Vec<u8> = uses
+                .iter()
+                .filter(|(at, _)| *at > k)
+                .filter_map(|(_, v)| match *v {
+                    Val::Out(s, o) if s == slots[k] && o > 0 => Some(o),
+                    _ => None,
+                })
+                .collect();
+            outs.sort_unstable();
+            outs.dedup();
+            for o in outs {
+                reg_of.push((Val::Out(slots[k], o), regs));
+                steps[k].extra.push((o, regs));
+                regs += 1;
+            }
+            cur = Val::Out(slots[k], 0);
         }
         let out_load = (out != cur).then(|| reg_of.iter().find(|(u, _)| *u == out).map(|(_, r)| *r)).flatten();
         GraphPlan { steps, out_load, regs, la: la_out }
@@ -346,6 +369,37 @@ impl GraphState {
             return Some(&self.second[..len]);
         }
         plan.steps[k].second.map(|r| &self.regs[r][..len])
+    }
+
+    /// Run step `k` with its extra outputs (fx-graph-outputs D3): `run` gets the working buffer, the second input
+    /// and a slot per output (`Some` for each the plan reads), each a register of this chunk's length. The second
+    /// input is copied into the pass's own buffer first, so the registers can be lent out at once.
+    pub fn split(
+        &mut self,
+        plan: &GraphPlan,
+        k: usize,
+        delayed: bool,
+        sub: &mut [f32],
+        run: impl FnOnce(&mut [f32], Option<&[f32]>, &mut [Option<&mut [f32]>]),
+    ) {
+        let st = &plan.steps[k];
+        let len = sub.len();
+        if !delayed && let Some(r) = st.second {
+            let v = std::mem::take(&mut self.second);
+            self.second = super::copy_into(v, &self.regs[r][..len]);
+        }
+        let has_second = st.second.is_some();
+        let mut outs: [Option<&mut [f32]>; kt_plugin_api::MAX_OUTPUTS] = Default::default();
+        let GraphState { regs, second, .. } = self;
+        for (r, buf) in regs.iter_mut().enumerate() {
+            if let Some(&(out, _)) = st.extra.iter().find(|(_, x)| *x == r) {
+                if buf.len() < len {
+                    buf.resize(len, 0.0);
+                }
+                outs[usize::from(out) - 1] = Some(&mut buf[..len]);
+            }
+        }
+        run(sub, has_second.then(|| &second[..len]), &mut outs);
     }
 
     /// After the last step: the Output into `sub`.

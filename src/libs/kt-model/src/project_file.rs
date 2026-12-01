@@ -115,14 +115,21 @@ pub const PROJECT_FILE_VERSION_REEL_MARKS: u32 = 11;
 /// build would read the program's markers as his and mix them, the very thing the kinds are for — so it refuses.
 pub const PROJECT_FILE_VERSION_MARKER_KINDS: u32 = 12;
 
-/// The highest version this build reads.
 /// A slot reads a source (second-source-input): another event, a track, an instance or a place.
 pub const PROJECT_FILE_VERSION_SOURCES: u32 = 13;
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_SOURCES;
+
+/// A wire starts from an effect's extra output (fx-graph-outputs D6: `FxIn::Out`, a band, a matte). An older build
+/// would not know the address — it is told the version and refuses.
+pub const PROJECT_FILE_VERSION_OUTPUTS: u32 = 14;
+
+/// The highest version this build reads.
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_OUTPUTS;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_sources() {
+    if project.has_outputs() {
+        PROJECT_FILE_VERSION_OUTPUTS
+    } else if project.has_sources() {
         PROJECT_FILE_VERSION_SOURCES
     } else if project.has_marker_kinds() {
         PROJECT_FILE_VERSION_MARKER_KINDS

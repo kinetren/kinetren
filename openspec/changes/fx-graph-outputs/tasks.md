@@ -3,11 +3,11 @@
 > DESIGN ONLY until the orchestrator's go. After `fx-graph-dag` is archived. Tests t4304–t4308.
 
 ## 1. Contract and model
-- [ ] 1.1 `OutputDecl`, the registry's refusals; `FxIn::Slot(n, out)` with `out` omitted at 0; t4304 (`src/libs/kt-plugin-api/tests/outputs.rs`)
+- [ ] 1.1 `OutputDecl`, the registry's refusals; `FxIn::Slot(n, out)` with `out` omitted at 0; t4304 (`src/libs/kt-plugin-api/tests/outputs.rs`) — written (D7: `FxIn::Out`, `Node::Slot(slot, out)`, `NoSuchOutput`, version 14; t4304 in kt-plugin-api and kt-model), runs after stage 26's finish
 - [ ] 1.2 the planner computes an output only when read (D2); t4305 (`src/libs/kt-fx/tests/graph_outputs.rs`): no extra wire, the same plan
 
 ## 2. Sound
-- [ ] 2.1 `process_split`, `band_split` (LR4 and linear phase), Merge Sum of N; t4306 (`src/libs/kt-engine/tests/band_split.rs`)
+- [ ] 2.1 `process_split`, `band_split` (LR4 and linear phase), Merge Sum of N; t4306 (`src/libs/kt-engine/tests/band_split.rs`) — `process_split`, the sound plan's extra outputs and `band_split` LR4 written (D7); linear phase and Merge of N next
 - [ ] 2.2 the outputs of `filter`, `slowed_reverb`, `delay`, `stereo_width`, the dynamics' gain (D4)
 
 ## 3. Picture

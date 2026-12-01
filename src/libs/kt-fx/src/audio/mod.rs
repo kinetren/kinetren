@@ -1581,6 +1581,14 @@ impl Pass<'_> {
                 continue;
             }
             let len = sub.len();
+            // a step whose extra outputs a wire reads writes them in the same call (fx-graph-outputs D3)
+            if let Some((p, st)) = g.as_mut()
+                && !p.steps[i].extra.is_empty()
+            {
+                let pos = (self.pos)(i);
+                st.split(p, i, delayed, sub, |sub, second, outs| node.process_split(sub, pos, second, outs));
+                continue;
+            }
             let second = g.as_ref().and_then(|(p, st)| st.second(p, i, delayed, len));
             match node {
                 AudioNode::Merge { crossfade, mix } => {

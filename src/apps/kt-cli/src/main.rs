@@ -119,7 +119,9 @@ fn graph_lines(fx: &[kt_model::FxInstance], fx_in: &[kt_model::fx_graph::SlotInp
     use kt_model::fx_graph::{self, Node, Socket};
     let name = |n: Node| match n {
         Node::Source => "source".to_string(),
-        Node::Slot(j) => format!("{j}:{}", fx[j].tag()),
+        Node::Slot(j, 0) => format!("{j}:{}", fx[j].tag()),
+        // an extra output (fx-graph-outputs): the slot and the output's number
+        Node::Slot(j, k) => format!("{j}:{}.{k}", fx[j].tag()),
     };
     let live = fx_graph::reaches_output(fx_in, fx.len());
     let mut out: Vec<String> = (0..fx.len())

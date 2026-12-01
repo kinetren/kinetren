@@ -469,3 +469,58 @@ fn t3256_the_models_own_slot_joins_the_trunk() {
     assert_eq!(held.fx.iter().filter(|f| f.warps_time()).count(), 1, "one warp slot per chain");
     assert_eq!(clip_warp(&held).map(|w| w.used()), Some(0), "an arm's Slowed took the hold");
 }
+
+/// A sound kind with two extra outputs (the bands of a crossover, before `band_split` exists).
+struct TwoOut(kt_plugin_api::Manifest);
+
+impl kt_plugin_api::Plugin for TwoOut {
+    fn manifest(&self) -> &kt_plugin_api::Manifest {
+        &self.0
+    }
+}
+
+const TWO: [kt_plugin_api::OutputDecl; 2] =
+    [kt_plugin_api::OutputDecl { name_key: "fxout.low", kind: kt_plugin_api::OutputKind::Sound }; 2];
+
+fn install_two_out() {
+    kt_plugins_builtin::install_with(|reg| {
+        let m = kt_plugin_api::Manifest {
+            id: "two_out".into(),
+            media: kt_plugin_api::Media::AudioFx,
+            passport: vec![],
+            rows: vec![],
+            decl: kt_plugin_api::Decl { outputs: &TWO, ..Default::default() },
+            ui: kt_plugin_api::UiDecl { name: "Two out", category_key: "fxreg.cat.dynamics", keywords_key: "fxreg.kw.compressor", ..Default::default() },
+        };
+        reg.register_for_test(std::sync::Arc::new(TwoOut(m))).expect("two_out registers");
+    });
+}
+
+/// Test t4304 (fx-graph-outputs D1, D6; capability `project-format`): a wire may start from a kind's declared extra
+/// output — `FxIn::Out(slot, k)`, written `{"out": [slot, k]}` — and from no other: an output past the declared
+/// ones, or on a kind that declares none, is refused with the slot's address (`NoSuchOutput`). A file with such a wire
+/// is version 14 by content; one without stays at its former version.
+#[test]
+fn t4304_a_wire_starts_from_a_declared_output() {
+    install_two_out();
+    let mut m = TimelineModel::new(project());
+    let sum = FxInstance::Merge { mode: MergeMode::Sum, mix: 1.0 };
+    m.apply(Command::SetFx { id: ClipId(11), fx: vec![fx("two_out"), sum] }).expect("the chain");
+    let wire = |m: &mut TimelineModel, second: FxIn| {
+        m.apply(Command::SetFxIn { id: ClipId(11), fx_in: vec![SlotInputs::default(), merged(FxIn::Prev, second)] })
+    };
+    wire(&mut m, FxIn::Out(0, 1)).expect("the first extra output");
+    wire(&mut m, FxIn::Out(0, 2)).expect("the second extra output");
+    assert_eq!(why(wire(&mut m, FxIn::Out(0, 3))), Some((1, GraphWhy::NoSuchOutput)), "an output past the declared");
+    let text = serde_json::to_string(&get(&m, 11).fx_in).unwrap();
+    assert!(text.contains("\"out\":[0,2]"), "the address's file form: {text}");
+    assert_eq!(project_file::version_for(m.project()), project_file::PROJECT_FILE_VERSION_OUTPUTS);
+    let back = project_file::from_text(&project_file::to_text(m.project(), None)).expect("reads back").project;
+    assert_eq!(back.clips.iter().find(|c| c.id == ClipId(11)).unwrap().fx_in[1].second, Some(FxIn::Out(0, 2)));
+    // a kind with no extra output
+    m.apply(Command::SetFx { id: ClipId(11), fx: vec![fx("gain"), FxInstance::Merge { mode: MergeMode::Sum, mix: 1.0 }] })
+        .expect("a plain chain");
+    assert_eq!(why(wire(&mut m, FxIn::Out(0, 1))), Some((1, GraphWhy::NoSuchOutput)), "a kind with no outputs");
+    wire(&mut m, FxIn::Slot(0)).expect("output 0 as before");
+    assert!(project_file::version_for(m.project()) < project_file::PROJECT_FILE_VERSION_OUTPUTS, "no extra wire, no new version");
+}

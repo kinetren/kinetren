@@ -655,7 +655,7 @@ fn wired(h: &Harness<'_, KtApp>) -> Vec<String> {
     let c = event(h);
     let name = |n: Node| match n {
         Node::Source => "source".to_string(),
-        Node::Slot(j) => c.fx[j].tag().to_string(),
+        Node::Slot(j, _) => c.fx[j].tag().to_string(),
     };
     (0..c.fx.len())
         .map(|i| {
@@ -1064,7 +1064,7 @@ fn t3299_a_read_has_its_row_and_a_cell_its_place() {
     let (tags, w) = chain(Place::After(ClipId(1), 1));
     assert_eq!(tags, ["slowed_reverb", "blur", "glow", "merge"]);
     assert_eq!((w[2].main, w[3].main, w[3].second), (FxIn::Slot(0), FxIn::Slot(1), Some(FxIn::Prev)), "the candidate is not on the arm into the Merge");
-    assert_eq!(chain(Place::Arm(ClipId(1), Node::Slot(2))), (vec!["blur".into(), "glow".into()], vec![]));
+    assert_eq!(chain(Place::Arm(ClipId(1), Node::Slot(2, 0))), (vec!["blur".into(), "glow".into()], vec![]));
     assert_eq!(chain(Place::Clip(ClipId(1))).0, ["slowed_reverb", "blur", "merge", "glow"], "the tail is not the tail");
 }
 

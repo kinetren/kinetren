@@ -168,6 +168,14 @@ impl AudioNode {
         }
     }
 
+    /// `process` with the extra outputs a wire reads (fx-graph-outputs D3); only a plugin has outputs.
+    pub(crate) fn process_split(&mut self, buf: &mut [f32], pos: i64, key: Option<&[f32]>, outs: &mut [Option<&mut [f32]>]) {
+        match self {
+            AudioNode::Plugin(n) => n.process_split(buf, pos, key, outs),
+            other => other.process(buf, pos, key),
+        }
+    }
+
     /// Lookahead of the node in frames (R.48, item 337): how much CONTENT
     /// ahead of the output position the node needs in order to give its output WITHOUT
     /// delay. A node with a non-zero lookahead must itself align

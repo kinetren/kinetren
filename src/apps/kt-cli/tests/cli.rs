@@ -1905,6 +1905,7 @@ fn t4368_chapters_are_printed_and_written() {
     p.clips.push(kt_model::ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

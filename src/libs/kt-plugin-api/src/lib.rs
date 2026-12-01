@@ -979,6 +979,10 @@ pub struct Decl {
     /// file that still holds one is opened only by the import door, which turns it into the new form; the
     /// plain reader refuses it by name instead of keeping it as an unread row.
     pub gone_rows: &'static [&'static str],
+    /// The kind's outputs BEYOND its line output (fx-graph-outputs D1): the parts it computes — a band of a
+    /// crossover, a key's matte, a reverb's wet. A wire may start from any of them (`FxIn::Out(slot, k)`, k ≥ 1:
+    /// `outputs[k − 1]`); an output nobody reads is not computed (D2). Output 0 is the node's own and always exists.
+    pub outputs: &'static [OutputDecl],
 }
 
 /// What a source input takes (second-source-input D1).
@@ -998,6 +1002,27 @@ pub struct SourceDecl {
     pub name_key: &'static str,
     pub kind: SourceKind,
 }
+
+/// What an output carries (fx-graph-outputs D1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutputKind {
+    /// A picture, as the node's own output.
+    Picture,
+    /// A coverage (a key's matte, a mask), to be read by a Merge's Matte or drawn grey.
+    Matte,
+    /// A sound: a band, a wet, a gain curve.
+    Sound,
+}
+
+/// One output beyond the node's line output: its name (a catalog key path) and what it carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutputDecl {
+    pub name_key: &'static str,
+    pub kind: OutputKind,
+}
+
+/// The most outputs a kind declares beyond its line output (fx-graph-outputs D1).
+pub const MAX_OUTPUTS: usize = 8;
 
 /// A time-warp declaration (D11.5): which rows the host's warp machinery reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1029,6 +1054,7 @@ impl Default for Decl {
             foreign_rows: &[],
             fresh: &[],
             sources: &[],
+            outputs: &[],
             gone_rows: &[],
         }
     }
@@ -1489,6 +1515,15 @@ pub trait AudioState: Send {
     /// One chunk in place (f32 48 kHz/2ch interleaved); `pos` — the clip-local frame of its first
     /// frame; `key` — the sidechain signal of the same window, when the host has one.
     fn process(&mut self, buf: &mut [f32], pos: i64, key: Option<&[f32]>);
+    /// `process`, and the extra outputs a wire reads (fx-graph-outputs D3): `outs[k − 1]` is `Some` for each output
+    /// `k` the graph reads this chunk — the same window, the same frames as `buf`, ONE state for all (a band's filter
+    /// memory is the node's). A kind with outputs implements it; the default runs `process` and gives silence.
+    fn process_split(&mut self, buf: &mut [f32], pos: i64, key: Option<&[f32]>, outs: &mut [Option<&mut [f32]>]) {
+        self.process(buf, pos, key);
+        for o in outs.iter_mut().flatten() {
+            o.fill(0.0);
+        }
+    }
     /// The look-ahead the built state uses, in frames (agrees with the manifest's formula, t322g).
     fn lookahead(&self) -> i64 {
         0
@@ -1692,6 +1727,19 @@ impl Registry {
             }
             if h.at() == Some(At::Centre) && !m.ui.handles.iter().any(|c| matches!(c, HandleDecl::Centre { .. })) {
                 return refuse(&format!("a handle over the row {} at a centre the effect does not declare", h.rows()[0]));
+            }
+        }
+        // the outputs (fx-graph-outputs D1): a sound kind gives sounds, a picture kind pictures and mattes
+        if m.decl.outputs.len() > MAX_OUTPUTS {
+            return refuse("more outputs than a node gives");
+        }
+        let sound = m.media == Media::AudioFx;
+        for o in m.decl.outputs {
+            match (sound, o.kind) {
+                (true, OutputKind::Picture) => return refuse("a picture output on a sound kind"),
+                (true, OutputKind::Matte) => return refuse("a matte output on a sound kind"),
+                (false, OutputKind::Sound) => return refuse("a sound output on a picture kind"),
+                _ => {}
             }
         }
         if self.get(m.media.family(), &m.id).is_some() {

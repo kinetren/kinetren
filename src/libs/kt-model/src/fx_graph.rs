@@ -30,6 +30,9 @@ pub enum FxIn {
     Source,
     /// An earlier slot's output.
     Slot(u32),
+    /// An earlier slot's EXTRA output `k` ≥ 1 (fx-graph-outputs D1): `Decl.outputs[k − 1]` — a band, a matte, a wet.
+    /// Output 0 is written `Slot(n)`, so every file without extra outputs keeps its text.
+    Out(u32, u8),
 }
 
 /// How a matte input becomes a coverage.
@@ -102,7 +105,8 @@ impl Default for MergeMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Node {
     Source,
-    Slot(usize),
+    /// A slot's output: 0 its line output, k ≥ 1 its declared output `k − 1` (fx-graph-outputs).
+    Slot(usize, u8),
 }
 
 impl Node {
@@ -110,7 +114,7 @@ impl Node {
     fn pos(self) -> isize {
         match self {
             Node::Source => -1,
-            Node::Slot(j) => j as isize,
+            Node::Slot(j, _) => j as isize,
         }
     }
 }
@@ -124,9 +128,10 @@ pub fn inputs(fx_in: &[SlotInputs], i: usize) -> SlotInputs {
 pub fn resolve(i: usize, input: FxIn) -> Node {
     match input {
         FxIn::Prev if i == 0 => Node::Source,
-        FxIn::Prev => Node::Slot(i - 1),
+        FxIn::Prev => Node::Slot(i - 1, 0),
         FxIn::Source => Node::Source,
-        FxIn::Slot(j) => Node::Slot(j as usize),
+        FxIn::Slot(j) => Node::Slot(j as usize, 0),
+        FxIn::Out(j, k) => Node::Slot(j as usize, k),
     }
 }
 
@@ -135,8 +140,9 @@ pub fn encode(i: usize, node: Node) -> FxIn {
     match node {
         Node::Source if i == 0 => FxIn::Prev,
         Node::Source => FxIn::Source,
-        Node::Slot(j) if j + 1 == i => FxIn::Prev,
-        Node::Slot(j) => FxIn::Slot(j as u32),
+        Node::Slot(j, 0) if j + 1 == i => FxIn::Prev,
+        Node::Slot(j, 0) => FxIn::Slot(j as u32),
+        Node::Slot(j, k) => FxIn::Out(j as u32, k),
     }
 }
 
@@ -204,6 +210,8 @@ pub enum GraphWhy {
     ModeOnLane,
     /// The wiring list is longer than the chain.
     TooLong,
+    /// A wire from an output the slot's kind does not declare (fx-graph-outputs D1).
+    NoSuchOutput,
 }
 
 /// A refusal with the slot's address.
@@ -239,6 +247,12 @@ pub fn check(fx: &[FxInstance], fx_in: &[SlotInputs], lead: usize) -> Result<(),
         for (node, _) in reads_of(fx_in, i) {
             if node.pos() >= i as isize {
                 return Err(GraphError { slot: i, why: GraphWhy::Forward });
+            }
+            if let Node::Slot(j, k) = node
+                && k > 0
+                && fx.get(j).is_none_or(|f| f.outputs().len() < k as usize)
+            {
+                return Err(GraphError { slot: i, why: GraphWhy::NoSuchOutput });
             }
         }
         // a second input on a Merge (its Foreground) or on a keyed effect (its key, design D4)
@@ -291,7 +305,7 @@ pub fn reaches_output(fx_in: &[SlotInputs], n: usize) -> Vec<bool> {
             continue;
         }
         for (node, _) in reads_of(fx_in, i) {
-            if let Node::Slot(j) = node {
+            if let Node::Slot(j, _) = node {
                 live[j] = true;
             }
         }
@@ -351,7 +365,7 @@ pub fn ancestors(fx_in: &[SlotInputs], t: usize) -> Vec<usize> {
             continue;
         }
         for (node, _) in reads_of(fx_in, i) {
-            if let Node::Slot(j) = node {
+            if let Node::Slot(j, _) = node {
                 keep[j] = true;
             }
         }
@@ -365,7 +379,7 @@ pub fn derive(fx_in: &[SlotInputs], keep: &[usize]) -> Vec<SlotInputs> {
     let at = |node: Node, i: usize| -> FxIn {
         let n = match node {
             Node::Source => Node::Source,
-            Node::Slot(j) => keep.iter().position(|k| *k == j).map_or(Node::Source, Node::Slot),
+            Node::Slot(j, out) => keep.iter().position(|k| *k == j).map_or(Node::Source, |p| Node::Slot(p, out)),
         };
         encode(i, n)
     };
@@ -456,8 +470,9 @@ pub fn remove_slot(fx_in: &mut Vec<SlotInputs>, n: usize, i: usize) {
     let gone = resolve(i, inputs(fx_in, i).main);
     let fix = |node: Node| -> Node {
         match node {
-            Node::Slot(j) if j == i => gone,
-            Node::Slot(j) if j > i => Node::Slot(j - 1),
+            // a reader of the removed slot, of any of its outputs, reads its main input instead
+            Node::Slot(j, _) if j == i => gone,
+            Node::Slot(j, out) if j > i => Node::Slot(j - 1, out),
             other => other,
         }
     };
@@ -486,7 +501,7 @@ pub fn insert_slot(fx_in: &mut Vec<SlotInputs>, n: usize, i: usize) {
     let i = i.min(n);
     let up = |node: Node| -> Node {
         match node {
-            Node::Slot(j) if j >= i => Node::Slot(j + 1),
+            Node::Slot(j, out) if j >= i => Node::Slot(j + 1, out),
             other => other,
         }
     };
@@ -500,7 +515,7 @@ pub fn insert_slot(fx_in: &mut Vec<SlotInputs>, n: usize, i: usize) {
         }
         let o = if k < i { k } else { k - 1 };
         let s = inputs(fx_in, o);
-        let main = if o == i { Node::Slot(i) } else { up(resolve(o, s.main)) };
+        let main = if o == i { Node::Slot(i, 0) } else { up(resolve(o, s.main)) };
         out.push(SlotInputs {
             main: encode(at, main),
             second: s.second.map(|x| encode(at, up(resolve(o, x)))),
@@ -570,8 +585,8 @@ pub fn splice(target: &mut Vec<SlotInputs>, n0: usize, patch: &[SlotInputs], m: 
     let out_of = |node: Node| -> Node {
         match node {
             Node::Source if n0 == 0 => Node::Source,
-            Node::Source => Node::Slot(n0 - 1),
-            Node::Slot(j) => Node::Slot(n0 + j),
+            Node::Source => Node::Slot(n0 - 1, 0),
+            Node::Slot(j, out) => Node::Slot(n0 + j, out),
         }
     };
     target.resize(n0, SlotInputs::default());
@@ -600,7 +615,7 @@ pub fn insert_lead(fx_in: &mut Vec<SlotInputs>, n: usize, pos: usize) {
     let pos = pos.min(n);
     let before = resolve(pos, inputs(fx_in, pos).main);
     fx_in.resize(n + 1, SlotInputs::default());
-    let lead = |i: usize, x: FxIn| if resolve(i, x) == before { encode(i, Node::Slot(pos)) } else { x };
+    let lead = |i: usize, x: FxIn| if resolve(i, x) == before { encode(i, Node::Slot(pos, 0)) } else { x };
     for (i, s) in fx_in.iter_mut().enumerate().skip(pos + 1) {
         s.main = lead(i, s.main);
         s.second = s.second.map(|x| lead(i, x));

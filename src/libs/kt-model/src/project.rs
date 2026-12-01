@@ -6229,6 +6229,14 @@ impl FxInstance {
     /// The effect has a key input — its kind takes a SOUND source (second-source-input; the compressor's key):
     /// the key is the slot's source (`key_sources`), and its second socket may take an arm of its own chain
     /// (fx-graph-dag D4), as a Merge's Foreground.
+    /// The kind's outputs beyond its line output (fx-graph-outputs D1): `FxIn::Out(slot, k)` reads `outputs()[k − 1]`.
+    pub fn outputs(&self) -> &'static [kt_plugin_api::OutputDecl] {
+        match self {
+            FxInstance::Plugin(p) => p.plugin().map(|pl| pl.manifest().decl.outputs).unwrap_or(&[]),
+            _ => &[],
+        }
+    }
+
     pub fn has_key_socket(&self) -> bool {
         match self {
             FxInstance::Plugin(p) => {
@@ -6865,6 +6873,23 @@ impl Project {
             clips.iter().any(|c| c.gen_source.is_some() || c.fx_in.iter().any(|i| i.source.is_some()))
         };
         reel(&self.clips) || self.sequences.iter().any(|s| reel(&s.clips))
+    }
+
+    /// A wire from an effect's extra output (fx-graph-outputs D6), on any chain of the project and its reels.
+    pub fn has_outputs(&self) -> bool {
+        use crate::fx_graph::FxIn;
+        let wired = |w: &[crate::fx_graph::SlotInputs]| {
+            w.iter().any(|s| {
+                [Some(s.main), s.second, s.matte.map(|m| m.from)].into_iter().flatten().any(|x| matches!(x, FxIn::Out(..)))
+            })
+        };
+        let reel = |clips: &Events<ClipEvent>, tracks: &[Track], morphers: &Events<MorpherEvent>| {
+            clips.iter().any(|c| wired(&c.fx_in))
+                || tracks.iter().any(|t| wired(&t.fx_in))
+                || morphers.iter().any(|m| wired(&m.patch.video_in) || wired(&m.patch.audio_in))
+        };
+        reel(&self.clips, &self.tracks, &self.morphers)
+            || self.sequences.iter().any(|s| reel(&s.clips, &s.tracks, &s.morphers))
     }
 
     pub fn has_fx_graph(&self) -> bool {

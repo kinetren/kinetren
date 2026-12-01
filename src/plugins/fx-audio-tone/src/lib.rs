@@ -16,7 +16,8 @@ use kt_plugin_api::{
 pub fn plugins() -> Vec<Arc<dyn Plugin>> {
     vec![
         Arc::new(Filter::new()),
-        Arc::new(Eq::new()), Arc::new(Distortion::new()), Arc::new(Bitcrusher::new()), Arc::new(StereoWidth::new())]
+        Arc::new(Eq::new()), Arc::new(Distortion::new()), Arc::new(Bitcrusher::new()), Arc::new(StereoWidth::new()),
+        Arc::new(BandSplit::new())]
 }
 
 /// Stereo width m/s (R.47): 0 — mono, 1 — as recorded, 2 — wider.
@@ -706,3 +707,205 @@ impl AudioState for FilterNode {
         self.q.reset_to_target();
     }
 }
+
+
+/// The crossover's extra outputs (fx-graph-outputs): the bands above the low one, which is the line output.
+pub const BAND_OUTPUTS: &[kt_plugin_api::OutputDecl] = &[
+    kt_plugin_api::OutputDecl { name_key: "fxout.mid", kind: kt_plugin_api::OutputKind::Sound },
+    kt_plugin_api::OutputDecl { name_key: "fxout.high", kind: kt_plugin_api::OutputKind::Sound },
+    kt_plugin_api::OutputDecl { name_key: "fxout.top", kind: kt_plugin_api::OutputKind::Sound },
+];
+
+/// The crossover (fx-graph-outputs, the owner's band-split example, `kkt-26.11.29` line 20): two to four bands
+/// split by Linkwitz–Riley 4th-order filters at movable frequencies. The low band is the line output, the
+/// others the extra outputs; merged by Sum they give back the input in magnitude (each lower band passes the
+/// higher crossovers' all-pass, so every band carries the same phase).
+pub struct BandSplit {
+    m: Manifest,
+}
+
+impl BandSplit {
+    pub fn new() -> BandSplit {
+        let f = |n, lo, hi, d| ParamSpec::num(n, lo, hi, d, 1.0, ParamUnit::Hz, ParamKind::Smooth);
+        BandSplit {
+            m: audio_manifest(
+                "band_split",
+                vec![
+                    ParamSpec::num("bands", 2.0, 4.0, 3.0, 1.0, ParamUnit::None, ParamKind::Structural),
+                    f("low_hz", 40.0, 2_000.0, 200.0),
+                    f("mid_hz", 200.0, 8_000.0, 2_000.0),
+                    f("high_hz", 1_000.0, 16_000.0, 8_000.0),
+                ],
+                vec![row(false), row(false), row(false), row(false)],
+                UiDecl {
+                    name: "Band split",
+                    category_key: "fxreg.cat.filter",
+                    keywords_key: "fxreg.kw.filter",
+                    ..UiDecl::default()
+                },
+                Decl { state: true, outputs: BAND_OUTPUTS, ..Decl::default() },
+            ),
+        }
+    }
+}
+
+impl Default for BandSplit {
+    fn default() -> BandSplit {
+        BandSplit::new()
+    }
+}
+
+impl Plugin for BandSplit {
+    fn manifest(&self) -> &Manifest {
+        &self.m
+    }
+    fn audio(&self) -> Option<&dyn AudioKernel> {
+        Some(self)
+    }
+}
+
+impl AudioKernel for BandSplit {
+    fn build(&self, _opts: &HostOpts) -> Box<dyn AudioState> {
+        Box::new(BandSplitNode { bands: 3, freqs: [200.0, 2_000.0, 8_000.0], tuned: None, ch: Default::default() })
+    }
+}
+
+/// A Linkwitz–Riley 4th-order low- and high-pass at one frequency: two Butterworth sections each.
+#[derive(Clone, Copy, Default)]
+struct Lr4 {
+    lp: [Biquad; 2],
+    hp: [Biquad; 2],
+}
+
+impl Lr4 {
+    fn tune(&mut self, f: f32) {
+        let q = std::f32::consts::FRAC_1_SQRT_2;
+        for b in &mut self.lp {
+            b.tune(&BiquadKind::Lowpass, f, q, 0.0);
+        }
+        for b in &mut self.hp {
+            b.tune(&BiquadKind::Highpass, f, q, 0.0);
+        }
+    }
+
+    /// (low, high) of `x`.
+    #[inline]
+    fn split(&mut self, x: f32) -> (f32, f32) {
+        let lo = self.lp[0].process(x);
+        let lo = self.lp[1].process(lo);
+        let hi = self.hp[0].process(x);
+        let hi = self.hp[1].process(hi);
+        (lo, hi)
+    }
+
+    /// The crossover's all-pass at its frequency: the sum of its two halves (what a band below it must
+    /// pass so its phase is that of the bands above, which went through this split).
+    #[inline]
+    fn allpass(&mut self, x: f32) -> f32 {
+        let (lo, hi) = self.split(x);
+        lo + hi
+    }
+}
+
+/// One channel of the crossover: the split at each frequency and the compensating all-passes.
+#[derive(Clone, Copy, Default)]
+struct BandChannel {
+    split: [Lr4; 3],
+    /// The low band through the 2nd and 3rd crossovers' all-pass; the 2nd band through the 3rd's.
+    ap_low: [Lr4; 2],
+    ap_mid: Lr4,
+}
+
+#[derive(Clone)]
+struct BandSplitNode {
+    bands: usize,
+    freqs: [f32; 3],
+    tuned: Option<[u32; 3]>,
+    ch: [BandChannel; CH],
+}
+
+impl BandSplitNode {
+    fn retune(&mut self) {
+        let key = self.freqs.map(f32::to_bits);
+        if self.tuned == Some(key) {
+            return;
+        }
+        self.tuned = Some(key);
+        let [f1, f2, f3] = self.freqs;
+        for c in &mut self.ch {
+            c.split[0].tune(f1);
+            c.split[1].tune(f2);
+            c.split[2].tune(f3);
+            c.ap_low[0].tune(f2);
+            c.ap_low[1].tune(f3);
+            c.ap_mid.tune(f3);
+        }
+    }
+
+    /// The bands of one sample of channel `c`: [low, b2, b3, b4] (the bands past `bands` are silent).
+    #[inline]
+    fn bands_of(&mut self, c: usize, x: f32) -> [f32; 4] {
+        let n = self.bands;
+        let ch = &mut self.ch[c];
+        let (mut low, rest) = ch.split[0].split(x);
+        if n == 2 {
+            return [low, rest, 0.0, 0.0];
+        }
+        let (mut b2, rest) = ch.split[1].split(rest);
+        low = ch.ap_low[0].allpass(low);
+        if n == 3 {
+            return [low, b2, rest, 0.0];
+        }
+        let (b3, b4) = ch.split[2].split(rest);
+        low = ch.ap_low[1].allpass(low);
+        b2 = ch.ap_mid.allpass(b2);
+        [low, b2, b3, b4]
+    }
+}
+
+impl AudioState for BandSplitNode {
+    fn apply(&mut self, k: &[f64], _structural: bool) {
+        self.bands = (k[0].round() as usize).clamp(2, 4);
+        // the frequencies stand in order: each at least a little above the one below
+        let f1 = k[1] as f32;
+        let f2 = (k[2] as f32).max(f1 * 1.05);
+        let f3 = (k[3] as f32).max(f2 * 1.05);
+        self.freqs = [f1, f2, f3];
+        self.retune();
+    }
+
+    fn process(&mut self, buf: &mut [f32], _pos: i64, _key: Option<&[f32]>) {
+        kt_plugin_api::fast!({
+            for (i, v) in buf.iter_mut().enumerate() {
+                *v = self.bands_of(i % CH, *v)[0];
+            }
+        });
+    }
+
+    fn process_split(&mut self, buf: &mut [f32], _pos: i64, _key: Option<&[f32]>, outs: &mut [Option<&mut [f32]>]) {
+        for i in 0..buf.len() {
+            let b = self.bands_of(i % CH, buf[i]);
+            buf[i] = b[0];
+            for (k, o) in outs.iter_mut().enumerate().take(3) {
+                if let Some(o) = o {
+                    o[i] = b[k + 1];
+                }
+            }
+        }
+    }
+
+    fn reset(&mut self) {
+        let tuned = self.tuned.take();
+        for c in &mut self.ch {
+            *c = BandChannel::default();
+        }
+        // the coefficients again, the state zeroed
+        let _ = tuned;
+        self.retune();
+    }
+
+    fn fork(&self) -> Option<Box<dyn AudioState>> {
+        Some(Box::new(self.clone()))
+    }
+}
+
