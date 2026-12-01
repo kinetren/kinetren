@@ -31,6 +31,7 @@ fn project_pair() -> Project {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -371,6 +372,7 @@ fn t174_clip_opacity_scales_the_layer() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -881,6 +883,7 @@ fn t464_overlap_transition_reaches_picture() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -1186,6 +1189,7 @@ fn t521_alpha_layer_under_a_chain_shows_through() {
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,

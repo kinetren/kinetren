@@ -14,6 +14,7 @@ fn clip(id: u64, kind: ClipKind, fx: Vec<FxInstance>) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -279,12 +280,14 @@ fn t2996_layers_and_the_track_stand_after_the_event() {
     p.ensure_tracks(LaneKind::Audio, 2);
     p.ensure_tracks(LaneKind::Morph, 2);
     let music = p.track_at(LaneKind::Audio, 1).unwrap().id;
-    let mut comp = FxInstance::plugin("compressor").unwrap();
-    assert!(comp.set_sidechain_key(Some(music)));
+    let comp = FxInstance::plugin("compressor").unwrap();
     let track = p.track_at(LaneKind::Audio, 0).unwrap().id;
     if let Some(t) = p.track_at_mut(LaneKind::Audio, 0) {
         t.fx = vec![comp];
         t.fx_bypass = vec![false];
+        // the key is the slot's source (second-source-input)
+        let src = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(music));
+        assert!(kt_model::set_key_source(&t.fx, &mut t.fx_in, 0, Some(src)));
     }
     for (id, lane) in [(1u64, 0u32), (2, 1)] {
         p.morphers.push(MorpherEvent {
@@ -766,7 +769,7 @@ fn t3219_disconnect_insert_on_a_wire_and_remove() {
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
         SlotInputs::default(),
-        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None },
+        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, source: None },
     ];
     let fx = vec![FxInstance::builtin("vignette"), FxInstance::builtin("glow"), FxInstance::blur(3), merge];
     assert!(h.state_mut().apply_batch(vec![
@@ -827,7 +830,7 @@ fn t3220_refusals_name_their_reason_and_change_nothing() {
     let mosh = FxInstance::plugin("datamosh").unwrap();
     let merge = || FxInstance::Merge { mode: MergeMode::default(), mix: 1.0 };
     let src = || SlotInputs { main: FxIn::Source, ..Default::default() };
-    let onto = |main: u32| SlotInputs { main: FxIn::Slot(main), second: Some(FxIn::Prev), matte: None };
+    let onto = |main: u32| SlotInputs { main: FxIn::Slot(main), second: Some(FxIn::Prev), matte: None, source: None };
     // three Datamosh arms merged one by one over a blur: four reads
     let fx = vec![FxInstance::blur(3), mosh.clone(), merge(), mosh.clone(), merge(), mosh, merge()];
     let w = vec![SlotInputs::default(), src(), onto(0), src(), onto(2), src(), onto(4)];
@@ -893,7 +896,7 @@ fn t3207_the_viewer_shows_a_node_of_an_arm_by_its_ancestors() {
     let w = vec![
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
-        SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None },
+        SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, source: None },
     ];
     assert!(h.state_mut().apply_batch(vec![Command::SetFx { id: ClipId(1), fx }, Command::SetFxIn { id: ClipId(1), fx_in: w }]));
     h.step();
@@ -1029,7 +1032,7 @@ fn t3299_a_read_has_its_row_and_a_cell_its_place() {
     let w = vec![
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
-        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None },
+        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, source: None },
     ];
     assert!(h.state_mut().apply_batch(vec![Command::SetFx { id: ClipId(1), fx }, Command::SetFxIn { id: ClipId(1), fx_in: w }]));
     let wait = kt_time::test_deadline();
@@ -1229,3 +1232,158 @@ fn t3245_addresses_follow_a_node_and_cancel_gives_them_back() {
     assert_eq!(path(&h), None, "the follower follows the Vignette that took the Glow's number");
 }
 
+
+// ---- second-source-input 3.1: the source dot, the pick, the box ------------------------------------------
+
+/// Test t4398 (second-source-input D4): Datamosh's node has a "Vectors" dot under its input; dragged onto an event
+/// on another track it sets the slot's source to that event in one undo step; the selected node's box names it,
+/// its "Raw" switch reads it without its effects, "This place" turns it into the row it stands on, and Ctrl+Z
+/// gives back the switch.
+/// - **PATH** double click an event with Datamosh → the graph shows the node with a small dot under its input,
+///   "Vectors: drag onto…" on hover → drag from the dot onto the event on video track 2 → the event is outlined
+///   and the status line names it → release → the dot fills and the node reads the event's name → click the node
+///   → a box "Source: … #2" with "Raw", "This place" and a cross → click "Raw" → it is lit → Ctrl+Z → it is off
+///   again → click "This place" → the box names video track 2 → double click the box's name → the event on
+///   video track 2 is selected; dragging the dot onto the composition placed on that track is refused: outlined red,
+///   the status line says its picture cannot be a source yet
+#[test]
+fn t4398_vectors_are_picked_on_the_timeline_and_switched_in_the_box() {
+    use kt_model::sources::{Place, SourceAs, SourceOf, SourceRef};
+    crate::plugins::install();
+    // a double click is two presses closer than egui's 0.3 s: the harness steps 20 ms
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, Some(0.02));
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut a = clip(1, ClipKind::Video, vec![FxInstance::plugin("datamosh").unwrap()]);
+        a.link_group = None;
+        a.fx_bypass = vec![false];
+        let mut b = clip(2, ClipKind::Video, vec![]);
+        b.link_group = None;
+        b.lane = 1;
+        p.clips.push(a);
+        p.clips.push(b);
+        // a composition placed on video track 2, after event 2: its picture is no source yet
+        let mut seq = Sequence::new(MediaId(100), "Drums");
+        seq.clips.push(ClipEvent { id: ClipId(30), lane: 0, ..clip(30, ClipKind::Video, vec![]) });
+        p.sequences.push(seq);
+        let mut inst = clip(3, ClipKind::Video, vec![]);
+        inst.link_group = None;
+        inst.lane = 1;
+        inst.media = MediaId(100);
+        inst.start = kt_time::Tick(180_000);
+        p.clips.push(inst);
+        p.ensure_tracks(LaneKind::Video, 2);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    let i = (0..8).find(|i| crate::widgets::field_probe::rect_of(&format!("fx.srcdot.{i}")).is_some()).expect("Datamosh's node has no source dot");
+    let source = |h: &Harness<'_, KtApp>| event(h).fx_in.first().and_then(|x| x.source);
+    assert_eq!(source(&h), None);
+    let target = {
+        let g = h.state().tl_geom.clone().expect("the timeline");
+        let x = g.tick_to_x(90_000).max(g.rect.left() + 20.0);
+        egui::pos2(x, g.lane_top(ClipKind::Video, 1) + g.lane_h_of(ClipKind::Video, 1) * 0.5)
+    };
+    // the composition's instance: refused with why, nothing set
+    let on_instance = {
+        let g = h.state().tl_geom.clone().expect("the timeline");
+        egui::pos2(g.tick_to_x(270_000), g.lane_top(ClipKind::Video, 1) + g.lane_h_of(ClipKind::Video, 1) * 0.5)
+    };
+    drag(&mut h, at(&format!("fx.srcdot.{i}")), on_instance);
+    assert_eq!(source(&h), None, "a composition's picture became the vectors' source");
+    let said = h.state().status.as_ref().map(|(t, _)| t.clone()).unwrap_or_default();
+    assert_eq!(said, crate::tf!(k::fxsrc::NO_INSTANCE_PICTURE, "Drums"), "the refusal does not say why");
+    let depth = h.state().model.undo_depth();
+    drag(&mut h, at(&format!("fx.srcdot.{i}")), target);
+    assert_eq!(source(&h), Some(SourceRef::new(SourceOf::Event(ClipId(2)))), "the pick did not set the vectors' source");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the pick is one undo step");
+    // the box under the selected node
+    click_at(&mut h, at(&format!("fx.node.{i}")));
+    for _ in 0..2 {
+        h.step();
+    }
+    click_at(&mut h, at(&format!("fx.srcbox.{i}.raw")));
+    for _ in 0..3 {
+        h.step();
+    }
+    assert_eq!(source(&h).map(|s| s.as_), Some(SourceAs::Raw), "Raw did not reach the slot");
+    h.state_mut().undo();
+    h.step();
+    h.step();
+    assert_eq!(source(&h).map(|s| s.as_), Some(SourceAs::Made), "Ctrl+Z did not give back the switch");
+    click_at(&mut h, at(&format!("fx.srcbox.{i}.place")));
+    for _ in 0..3 {
+        h.step();
+    }
+    assert_eq!(source(&h).map(|s| s.of), Some(SourceOf::Place(Place::Below(1))), "This place did not turn the event into its row");
+    // a double click on the box's name selects what stands there: the place's track's events
+    h.state_mut().selected.clear();
+    let name = at(&format!("fx.srcbox.{i}.name"));
+    // the clicks before stand inside egui's double-click window: past it, two clicks are a double, not a triple
+    h.hover_at(name);
+    for _ in 0..40 {
+        h.step();
+    }
+    for _ in 0..2 {
+        h.event(egui::Event::PointerButton { pos: name, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+        h.step();
+        h.event(egui::Event::PointerButton { pos: name, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+        h.step();
+    }
+    h.step();
+    // the place is the row: both its events, the composition's instance among them
+    assert_eq!(h.state().selected.iter().copied().collect::<Vec<_>>(), vec![ClipId(2), ClipId(3)], "the double click did not select the source");
+}
+
+/// Test t4399 (second-source-input D11 (a), a video track's device sound): the sound half of a video track's VHS
+/// Tape carries a dot named by the sound track; dragged onto the header of another audio track, the device sounds
+/// there (`Track.sound`, the owner's line 29 field) in one undo step; dropped on a video track's header it changes
+/// nothing.
+/// - **PATH** open video track 1's window → add VHS Tape → its sound half's node has a dot "Sounds on" with "A1"
+///   beside it → drag the dot onto audio track 2's header → the header is outlined, the status line names it →
+///   release → the dot reads "A2", the Device sound row too → drag it onto video track 1's header → nothing changes
+#[test]
+fn t4399_a_track_device_sounds_where_its_dot_is_dropped() {
+    crate::plugins::install();
+    let mut h = harness();
+    crate::layout_tests::edit_project(h.state_mut(), |p| p.ensure_tracks(LaneKind::Audio, 2));
+    h.step();
+    let app = h.state_mut();
+    let v1 = app.model.project().track_at(LaneKind::Video, 0).unwrap().id;
+    let a1 = app.model.project().track_at(LaneKind::Audio, 0).unwrap().id;
+    let a2 = app.model.project().track_at(LaneKind::Audio, 1).unwrap().id;
+    app.open_track_window(v1);
+    h.step();
+    {
+        let app = h.state_mut();
+        let g = app.track_win.as_ref().unwrap().gesture;
+        app.apply_coalesced(Command::SetTrackFx { id: v1, fx: vec![FxInstance::builtin("vhs_tape")], bypass: vec![] }, g);
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    assert_eq!(h.state().model.project().track(v1).unwrap().sound, Some(a1));
+    let dot = (0..8).find_map(|i| crate::widgets::field_probe::rect_of(&format!("fx.homedot.{i}"))).expect("the sound half has no dot");
+    let header = |h: &Harness<'_, KtApp>, kind: LaneKind, lane: u32| {
+        let g = h.state().tl_geom.clone().expect("the timeline");
+        let row = g.rows.iter().position(|r| *r == (kind, lane)).expect("the row");
+        egui::pos2(g.rect.left() - 12.0, g.row_top(row) + g.row_h(row) * 0.5)
+    };
+    let depth = h.state().model.undo_depth();
+    let to = header(&h, LaneKind::Audio, 1);
+    drag(&mut h, dot.center(), to);
+    h.step();
+    assert_eq!(h.state().model.project().track(v1).unwrap().sound, Some(a2), "the device does not sound on the dropped track");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the pick is one undo step");
+    let dot = (0..8).find_map(|i| crate::widgets::field_probe::rect_of(&format!("fx.homedot.{i}"))).unwrap();
+    let to = header(&h, LaneKind::Video, 0);
+    drag(&mut h, dot.center(), to);
+    h.step();
+    assert_eq!(h.state().model.project().track(v1).unwrap().sound, Some(a2), "a video track's header became the sound track");
+}

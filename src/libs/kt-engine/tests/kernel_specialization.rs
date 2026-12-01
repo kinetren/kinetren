@@ -37,6 +37,7 @@ fn clip(id: u64, media: u64, lane: u32, start: i64, dur: i64, src_in: i64) -> Cl
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -217,8 +218,9 @@ fn gapped(input: &[f32]) -> Vec<f32> {
 /// (kind, scenario, output) for every audio kind.
 fn kind_outputs() -> Vec<(String, &'static str, Vec<f32>)> {
     kt_plugins_builtin::install();
-    // half a second (a sounding quarter, then a silent one in `gaps`): the length of the stored references
-    let input = cost::stimulus(24_000);
+    // two seconds: a one-pole smoother reaches its fixed point (`still`) about ten time constants after a move, 0.2 s at
+    // 20 ms and 1 s for the delay's 100 ms, so the paths are compared where the moved knobs stand still again
+    let input = cost::stimulus(2 * 48_000);
     let quiet: Vec<f32> = input.iter().map(|s| s * 0.01).collect();
     let gaps = gapped(&input);
     let mut v = Vec::new();
@@ -245,9 +247,12 @@ fn kind_outputs() -> Vec<(String, &'static str, Vec<f32>)> {
     v
 }
 
+/// Samples of a case's tail kept in its reference: half a second.
+const STORED: usize = 48_000;
+
 /// Every kind's outputs: each path repeats its bytes (level 2), the general path (the form before the "stands
 /// still" variants, d5d5b6b9) and the baseline path are within the kind's class of the specialized one, and the
-/// specialized one within the class of its stored reference `t2171_<kind>` (every scenario of the kind, in order):
+/// specialized one within the class of its stored reference `t2171_<kind>` (every scenario's last half second, in order):
 /// a change of the shared smoothers, re-tunes or rings moves both paths alike, and only the reference sees it
 /// (determinism-relaxed D5; spec-engine's reading of 4ab9dda2, M1).
 #[test]
@@ -262,7 +267,8 @@ fn t2171_every_kind_keeps_its_bytes_at_rest_and_moving() {
     let mut kinds: Vec<&str> = spec.iter().map(|(k, _, _)| k.as_str()).collect();
     kinds.dedup();
     for k in kinds {
-        let got: Vec<f32> = spec.iter().filter(|(c, _, _)| c == k).flat_map(|(_, _, o)| o.iter().copied()).collect();
+        // each case's last half second: where the moved knobs stand still again (the reference's size, D5)
+        let got: Vec<f32> = spec.iter().filter(|(c, _, _)| c == k).flat_map(|(_, _, o)| o[o.len() - STORED..].iter().copied()).collect();
         let want = bytes_f32(&reference(&refs, &format!("t2171_{k}"), || f32_bytes(&got)));
         let tol = audio_class(k).unwrap_or_else(|| panic!("{k} has no class (t4180)"));
         assert_audio_close(&got, &want, tol, &format!("t2171 {k}: specialized against its reference"));

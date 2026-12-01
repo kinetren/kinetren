@@ -6,6 +6,7 @@ month, newest first.
 ## kt26.12
 
 - **The magic wand selects a region by its colour.** Right-click the picture › Mask › Magic wand and click: the region of that colour around the point becomes a mask, its outline found anew on every frame; Ctrl+click takes a region away, the ring around the point widens the tolerance, and the mask's row turns on every matching pixel, compares brightness or hue alone and fills holes. It works on an event, on a track and on a composition.
+- **An effect reads what you point it at.** Datamosh's vectors, a compressor's key and what a waveform, spectrum or level rings hears are no longer a fixed choice of "own", "the track above" or "track 2": drag the small dot under the effect's node (or beside "Hears") onto any event or a track's header. A box under the graph names what it reads; for Datamosh's vectors "Raw" reads the picture without its own effects, "This place" follows whatever stands on that row instead of that one event, the cross takes it off, and a double click on its name selects it on the timeline. A video track's VHS Tape and other devices sound where their sound half's dot is dropped. A compressor can now duck under one line of speech alone. A source that is deleted reads nothing and no longer blocks the edit. Projects from before open through File › Import older Kinetren project…, which turns the former choices into these sources.
 
 ## kt26.11
 

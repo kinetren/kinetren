@@ -26,6 +26,7 @@ fn project_with_fx(fx: Vec<FxInstance>, start_frames: i64) -> Project {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

@@ -15,6 +15,6 @@ Why: the owner's G1 — option (a) of Q82.
 
 #### Scenario: Every former place uses the source
 - **WHEN** the compressor's key, a waveform generator's hearing and a video track's device sound are set by the pick gesture
-- **THEN** each shows its source box and none shows a former track number row
-- **PATH** open the music track's window → the compressor node shows a "Key" dot → drag it onto the speech track's header → a box "Source: Speech" → open a waveform generator's window → drag its "Hears" dot onto the music event → a box "Source: music.wav #4" → open a video track's window with VHS Tape → drag its sound half's dot onto an audio track → a box; no window shows a track number row
-- **TEST** t4399 (`src/apps/kt-app/src/reach_tests.rs`)
+- **THEN** each shows its source (the key and the hearing in a box; the device's sound track by the dot's name and the Device sound row, the owner's field `Track.sound` kept), none shows a former track number row, and a composition's bin card gives its one instance on this timeline or is refused with why (none, or "stands here N times")
+- **PATH** open the music track's window → the compressor node shows a "Key" dot → drag it onto the speech track's header → a box "Source: Speech" → open a waveform generator's window → drag its "Hears" dot onto the music event → a box "Source: music.wav #4" → open a video track's window with VHS Tape → drag its sound half's "Sounds on" dot onto audio track 2's header → the dot and the Device sound row name it; no window shows a track number row
+- **TEST** t4399 (`src/apps/kt-app/src/gen_audio_tests.rs`, `src/apps/kt-app/src/node_editor_tests.rs`)

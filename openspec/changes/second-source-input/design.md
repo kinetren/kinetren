@@ -67,3 +67,123 @@ versions before this change: `own` → no source; `track_above` → `Place::Abov
 
 - **Keeping the relative modes as rows beside the pin** — he asked them removed; a `Place` source keeps what they did.
 - **A menu of every event** (Q82 b) — he chose a.
+
+## D7. What stage 1.1 decided (2026-11-30)
+
+- **One source a slot**: `SlotInputs.source: Option<SourceRef>`, the kind's FIRST declared source. `SlotInputs` stays
+  `Copy` (the graph code copies it everywhere) and every kind declares one source today; a second index is a later
+  change of this field, not of its users. The source travels with its slot through every graph rewrite (`remove_slot`,
+  `insert_slot`, the strip's `Links`).
+- **The address's file form**: format 13 by content (`has_sources`); `as` is written only when `raw`.
+- **The checks per reel** (`sources::check_reel`, from `validate`): not declared, wrong kind, outside the reel, not an
+  instance, no such place, and a cycle through events — a track or a place source reads every event on its row.
+- **Declared now**: Datamosh "Vectors" (picture), the compressor "Key" (sound). Their catalog keys (`fxsrc.*`) and the
+  reactive generators' "Hears" come with the interface (3.1/3.2): an unused key turns t125 red, a new glyph t100.
+
+## D8. The Datamosh slice of 1.2 and 2.1 (2026-11-30)
+
+- **Gone rows are declared** (`Decl.gone_rows`): a removed row read from a file lands in the slot's `extra` (kept and
+  written back, as a newer build's row is), so without this the plain reader would open an old file silently wrong.
+  `project_file::from_text` refuses a slot whose `extra` holds one (`ProjectFileError::OldForm { what }`), and kt-app
+  names File → Import older Kinetren project….
+- **The import door takes project files of an older form**: `import_interchange` sends a `.kt` the reader refused as
+  `OldForm` to `import_older_project` — the JSON fixes of `KT_FIXES` (Datamosh `vectors_from`: own → none,
+  track_above → `Place::Above(1)`, track_below → `Place::Below(1)` on the slot's wiring), then the plain reader. Any
+  other project file still answers "Open".
+- **The kernel no longer chooses its second input**: `SecondFrom` and `StreamKernel::second` are gone. The host links
+  the stream's second input from the slot's source (`video_stream::link_stages`: a place or a track → its row's
+  events, an event → that event and its pieces; `Raw` reads the events without the slots in front); the kernel asks
+  only `StreamLayout::second_start`, which answers `None` with no source. Its break hash no longer mixes the row:
+  the kept and walked keys moved once (t2270 re-pinned with the reason).
+- **The "Transplant" variant went with the row**: a variant cannot name a source. The combo in the effect form went
+  too; picking the source is the node's source dot (3.1). An instance source has no picture yet (a later stage).
+
+## D9. The compressor's key slice (2026-11-30)
+
+- **The key is the slot's SOUND source**: the compressor's `key` row (`Store::Ref(RowRole::SidechainKey)`) is gone and
+  declared a gone row; `FxInstance::has_key_socket` is "the kind's first source takes a sound". The model's questions
+  take the wiring with the chain: `key_sources(fx, fx_in)`, `sidechain_keys` (the tracks named directly),
+  `set_key_source` (one door for the window, the tests and the OTIO door), `sidechain_cycle(…, fx_in)`. The device
+  row passport lost one value (5 numbers, not 6).
+- **The R.65 rules are the same rules over the source**: a key only on a track's chain (`SetFx`/`SetFxIn` on an event
+  that would hold a key → `SidechainOnClip`), only an audio track of this reel, not itself, no cycle
+  (`check_track_keys` for `SetTrackFx` with the track's wiring and for `SetTrackFxIn` with the new one).
+- **The engine reads the source**: a track by id → its rank among the audio tracks; a place → the row counted from the
+  stage's own row (`Above`/`Below`/`Number`); an event or an instance keys nothing yet (the sound sources' stage).
+  `as raw` is not read yet either: the key branch is the key track's chain as before.
+- **Old files**: a `.kt` with the row is refused by the plain reader (`compressor key`) and the import door
+  (`KT_FIXES`) moves a track's `key` to its slot's source and drops an event's (it never sounded). An `.otio` of the
+  former schema carries the row in the effect's envelope; its tolerant read does the same, and a source naming a
+  track the file lacks reads as no key (t773).
+
+## D10. The sound sources (2026-11-30)
+
+- **A reactive generator HEARS its event's `gen_source`** (`ClipEvent.gen_source`, beside `gen`/`gen_auto`; the
+  `track` row of waveform, spectrum and level rings is gone and declared a gone row; their kinds declare one
+  sound source, `fxsrc.hears`). The feed (`listen::feed_for`) reads an audio event and the pieces a layer cut
+  it into, an audio track by id, or the audio track by number; above/below from a picture event names no
+  audio row (refused), an instance's sound gives no feed yet. A new reactive event hears the first audio
+  track (`fit_gen_to_media`), as the row's default did. The `Debug` of `ClipEvent` grew a field: content hashes
+  moved once, as with `fx_in` (fx-graph-dag D1).
+- **The compressor's key from one event**: the key branch sums that event (as made: its own effects, not its
+  track's chain) through `sum_lane_of`; a stage keyed by an event waits for no stage. An event key on a
+  track slot must name an audio event of the reel when set (`BadSource`).
+- **An address that names nothing NOW is no refusal** (revises D7's checks): a deleted event or track, a place
+  with no row reads nothing — the source is "gone", the edit that removed it or moved the event is not refused
+  for it. Refused stay: undeclared, the wrong kind, an event or track of ANOTHER reel (`OutsideReel`, asked of
+  the other timelines), not an instance, above/below from an event of the other kind, a cycle.
+- **Not yet**: "raw" for a sound source reads as "made" (the key branch and the feed have no raw read; the
+  feed is the file's series either way); an instance's sound (key and feed).
+- **Old files**: the door's `kt_generator_track` (track n → `Place::Number(n − 1)`), and the OTIO tolerant read
+  the same. t1048's three reactive rows re-pinned: their text lost `track`, the shaders read the same values.
+
+## D11. The interface of 3.1 (2026-11-30)
+
+- **One body, `source_ui.rs`**: the dot (`dot`), the box (`source_box`: "Source: name", Raw, This place, a cross),
+  the names and the thing↔place turn (`ReelSources`), the pick (`SourcePick`, `KtApp::source_pick_frame`,
+  `set_source`). The graph draws a dot under every node whose kind declares a source and the selected node's box
+  under the canvas (the canvas is fitted to the nodes: a box inside it was clipped away); the generator's form
+  draws its "Hears" row with the same dot and box. A window turns a dragged dot into its owner's pick (an event's
+  slot — the spliced lead is no slot — a track's or its sound track's slot, a generator).
+- **The pick**: after the windows, every frame while armed: the event under the pointer (the selection frame's hit)
+  or the track header's row is outlined and named in the status line; the release sets the source as one undo
+  step (`SetFxIn`, `SetTrackFxIn`, `SetClipGenSource`); a release on nothing or Esc drops it. A refusal is the
+  command's, named (rule 16).
+- **This place**: an event or a track becomes the place where it stands — above/below the owner event's row
+  when of its kind, else by number; a place becomes the track standing there. Raw is stored now; the engine reads
+  it for the stream's picture (D8) and as "made" for a sound (D10).
+- **Kept**: the ducking section's key choice (R.65, the owner's form) writes the same slot source; the
+  generator form's interim combo of 2.1 is gone. `genp.track` left the catalogs.
+- **2026-12-01, the rest of 3.1–3.2** (the orchestrator's decisions):
+  - a double click on the box's name selects the source on the timeline (an event; a track's or a place's events);
+  - **a track device's sound half, option (a)**: `Track.sound` (the owner's kkt-26.11.18b line 29) stays the model's
+    and the file's; the sound halves in a video track's pair graph carry a "Sounds on" dot whose release on an audio
+    track's header (or an audio event: its track) sets it — one undo step, a video track refused by changing nothing;
+  - **a composition's bin card**: its ONE instance on this timeline; none or several is a refusal that says why
+    ("no instance of X on this timeline", "X stands here N times: drop on the one you mean") — red outline and an
+    error line before the release, never a guessed "nearest". The instance event and the open reel stay targets.
+- **Rejected**: (b) for the sound half — the half in the video track's own chain reading the audio track as its source,
+  `Track.sound` removed: a second rework of track-device-sound's engine with nothing the person sees.
+- **2026-12-01, an instance as a key**: a composition instance is an event of its row whose sound is its sub-mix,
+  so the key branch sums it as an event key (`sum_lane_of` by id); t4397's instance case. An instance's PICTURE for
+  the stream (it decodes file frames, a sub-composite is not one) and its sound for the generators' feed (a file's
+  series) stay out.
+
+## D12. The old forms the review found past the door (spec-features, 9158f575)
+
+The class: a row `second-source-input` removed, standing somewhere the door or the readers did not walk. Walked and
+fixed: (1) the sound half `datamosh_sound` holds `vectors_from` too (the pair writes one set of values into both
+halves): the door drops it, its device's source being the picture half's; (2) morpher patches, in the root and every
+reel: `gone_row_in` and `KT_FIXES` walk them (one walker for every chain: events, tracks, patches), a patch's Datamosh
+row becomes its slot's place source — and `MorphPatch`'s reader, which dropped a patch's wiring altogether, reads it
+(found-defects 1109); (3) the OTIO tolerant read converts all three rows on every chain it builds, reels and patches
+included; (4) the person's preset library: a preset saved before keeps the row in its slot, so the rows are dropped as
+the library is read and said once in the status line. Not affected: the FX clipboard (filled in memory from this build's
+chains), the envelope clipboard (curves only), the workspace record (no chains). (5) Raw is shown for a picture's source
+only: a sound source has no raw read yet (D10), a switch there would be dead (rule 9); the OTIO lost-list carries the
+slot's source and `gen_source`.
+
+- **An instance as a picture source is refused** (spec-features on 2356b501): its picture is not read yet, so the
+  mosh would silently run on its own vectors. `SourceWhy::InstancePicture` in the model (as an instance or as the
+  event it is); the pick outlines it red before the release with a named line (`fxsrc.no_instance_picture`), on the
+  timeline and on the bin card. A sound source keeps taking an instance (its sub-mix).

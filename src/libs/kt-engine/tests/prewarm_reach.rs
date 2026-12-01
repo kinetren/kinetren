@@ -133,12 +133,12 @@ fn t3242_a_branched_chain_is_prewarmed_arm_by_arm() {
     let line = kt_engine::prewarm::run_shapes(&p);
     assert_eq!(line, [vec!["color_grade", "posterize", "duotone", "vignette"]].into());
     let src = SlotInputs { main: FxIn::Source, ..Default::default() };
-    p.tracks[0].fx_in = vec![SlotInputs::default(), SlotInputs::default(), src, SlotInputs::default(), SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Prev), matte: None }];
+    p.tracks[0].fx_in = vec![SlotInputs::default(), SlotInputs::default(), src, SlotInputs::default(), SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Prev), matte: None, source: None }];
     p.validate().unwrap();
     assert_eq!(kt_engine::prewarm::run_shapes(&p), [vec!["color_grade", "posterize"], vec!["duotone", "vignette"]].into());
     assert!(kt_engine::prewarm::effect_ids(&p).contains("merge"));
     // the first arm taken off the Merge: it dangles and brings no run
-    p.tracks[0].fx_in[4] = SlotInputs { main: FxIn::Prev, second: None, matte: None };
+    p.tracks[0].fx_in[4] = SlotInputs { main: FxIn::Prev, second: None, matte: None, source: None };
     p.validate().unwrap();
     assert_eq!(kt_engine::prewarm::run_shapes(&p), [vec!["duotone", "vignette"]].into());
 }

@@ -126,7 +126,6 @@ fn generator_param_label(name: &str) -> Option<&'static str> {
         "top" => tr(k::genp::TOP),
         "accent" => tr(k::genp::ACCENT),
         "fill_time" => tr(k::genp::FILL_TIME),
-        "track" => tr(k::genp::TRACK),
         "height" => tr(k::genp::HEIGHT),
         "gain" => tr(k::genp::GAIN),
         "style" => tr(k::genp::STYLE),
@@ -2249,6 +2248,12 @@ pub struct ChainChanged {
     /// The Viewer asked: `Some(Some(i))` — show the picture after strip slot `i`; `Some(None)` —
     /// back to the whole picture (fx-graph D11).
     pub viewer: Option<Option<usize>>,
+    /// A source dot of this strip slot was dragged out: the owner arms its pick (second-source-input D4).
+    pub pick_source: Option<usize>,
+    /// A source box's name was double clicked: select that source on the timeline (and whether it is a sound).
+    pub show_source: Option<(kt_model::sources::SourceRef, bool)>,
+    /// A sound half's dot was dragged out: the window arms the pick of its sound track.
+    pub pick_home: bool,
 }
 
 impl ChainChanged {
@@ -2308,6 +2313,11 @@ pub fn elided_name(ui: &egui::Ui, name: &str, color: egui::Color32, off: bool) -
 pub struct ChainCtx<'a> {
     pub chain: kt_model::ClipId,
     pub picked: &'a mut Option<crate::ctx_menu::PanelTarget>,
+    /// The reel the chain's sources are named in (second-source-input); `None` — a chain with no source boxes.
+    pub sources: Option<&'a crate::source_ui::ReelSources<'a>>,
+    /// A video track's pair graph: its devices' sound halves carry a dot that picks the sound track (their
+    /// name the sound track's), second-source-input D11 (a).
+    pub sound_home: Option<&'a str>,
 }
 
 /// The media picker of the project with search — the same gesture as the effect picker.

@@ -101,14 +101,20 @@ references stored on glibc with the frozen math:
 | glibc, `std` forwards (2.1's form; `powf_neg_half` and `exp10f` without their fallbacks, 2.2's) | 28 of 413 | CLOSE kinds: phaser max\|Δ\| 4.17e-7, RMS −148.1 dBFS; SIGNAL kinds: pitch shift 5.1e-6 LU, 6.5e-6 dB a band (max\|Δ\| 1.18e-5) | 0 | meter 1.23e-8 (t2174); transitions 0 (t1019) |
 | mingw under wine, `std` forwards | 3 of 373 (the GPU tests skip) | 7.1e-15 | 0 of 4 | transitions 1.9e-21 relative |
 | the AVX2 against the baseline path (t1981, t2171, t2173, both libms) | 0 | — | — | — |
+| the scalar path (`KT_SIMD=0`: the warp's portable product of D3 revision 2, the audio kernels' baseline), `std` | 33 of 428 | the EQ curved 9.5e-7 (CLOSE), RMS −148.8 dBFS; the rest as on AVX | 0 of 75 | — |
+| rustfft's SSE path (`qemu-x86_64 -cpu Nehalem`, no AVX; spec-engine's third reading: `RealFftPlanner::new()` picks AVX, SSE or NEON itself, `cpu::with_baseline` does not reach it), `std` | t973c: 7 of 84; t2680: 4 of 15 | Pitch's vocoder 2.71e-3 dB a band, max\|Δ\| 3.7e-3 (t2680's laps); pitch WSOLA 1.96e-5, 1.3e-6 LU | — | — |
 
-The worst cases by kind (`std` on glibc): phaser 4.17e-7 (t2171's moving knobs), 3.28e-7 (t1981); filter 8.9e-8; EQ and
+The worst cases by kind (`std` on glibc): Pitch's vocoder 2.8e-3 max\|Δ\| (SIGNAL, t2680); phaser 5.25e-7 (t2171's 2 s cases), 4.17e-7 (t2171's moving knobs), 3.28e-7 (t1981); filter 8.9e-8; EQ and
 compressor 6.0e-8; slowed reverb 3.7e-9; the export (t11) 3.6e-12. The rest were the same bits.
 
 Thresholds, ×2 the largest:
-- `CLOSE`: max\|Δ\| ≤ 8.4e-7, RMS ≤ −142 dBFS (was 2⁻¹⁶ and −120);
-- `SIGNAL`: ±1.1e-5 LU, ±1.3e-5 dB a band above −60 dBFS (was ±0.1 LU and ±0.5 dB). No decision flipped in any case; a
-  flip would be a measured difference, and the class takes it at that point;
+- `CLOSE`: max\|Δ\| ≤ 1.9e-6, RMS ≤ −142 dBFS (was 2⁻¹⁶ and −120): twice the EQ's 9.5e-7 with curved bands on the scalar
+  path (`KT_SIMD=0`, t2680); on AVX the worst was phaser's 5.25e-7 in t2171's 2 s cases;
+- `SIGNAL`: ±1.1e-5 LU, ±5.5e-3 dB a band above −60 dBFS (was ±0.1 LU and ±0.5 dB). The band is twice Pitch's vocoder in
+  t2680's loop laps on rustfft's SSE path (2.71e-3 dB, max\|Δ\| 3.7e-3, `qemu-x86_64 -cpu Nehalem`: a CPU without AVX; on
+  AVX with `std` it moved 8.8e-4 dB: its phase estimate moves with the last bits), measured in section 2's
+  workspace run: t2315, t2680 and t2317 were still digests in 1.2's sweep and are references now, stored from the
+  frozen math and measured against it. The rest of them stayed under the CLOSE and SIGNAL numbers above;
 - the meter (t2174): 2.5e-8 LU/dB;
 - the transitions' numbers (t1019): ×2 is below the type, so the floor is two f32 ulps relative (2⁻²²);
 - `FrameTol`: unchanged. The math moved no frame; the video classes were measured on the devices (`video-plan`).
@@ -118,6 +124,10 @@ What this does not cover:
   wine moved almost nothing. Windows' own ucrt is measured by the windows-latest CI job; a red there is that platform's
   measurement, and the class is set at ×2 of it (an investigation, never a tweak).
 - **aarch64** is measured when `arm-build` runs.
+- **The run-time SIMD choices `cpu::with_baseline` does not reach** (spec-engine's class note): `kt_fx::simd` (a `OnceLock` of
+  the CPU or `KT_SIMD=0`) and rustfft's planner. The warp's sinc is compared in one process by t1067; the other `kt_fx::simd`
+  kernels and rustfft's paths were measured once (`KT_SIMD=0`, qemu without AVX) and have no test of their own.
+
 - **2.3's warp** (rubato's interpolator for our sinc copy) changes the arithmetic, not the platform: its difference is
   written beside the one re-store of 2.4, and the thresholds are not moved for it.
 
@@ -129,7 +139,7 @@ What this does not cover:
 | The scanner forbidding `std` functions | t1066 `kt-cli/tests/frozen_math.rs` (95 lines), over 7 crates and every plugin family | Every kernel author meets it. | Deleted. |
 | The glibc sweep | t1065 (`kt-plugin-api/tests/math.rs`), 200 000 inputs × 10 functions | A test minute a run. | Deleted. |
 | Bit-proofs of cheaper forms | t1982 (`powf_neg_half`), t2682 (`exp10f`), with their fallback branches near rounding boundaries | Every speedup of a `pow` needs an exhaustive proof, or is not taken. | Deleted. A cheaper form is held by `CLOSE` through its kind's reference; the fallback branches go. |
-| rubato's sinc copy | `kt-fx/src/audio/sinc.rs` (172 lines), t1067 | A fork of a library to keep in step by hand. | Deleted; rubato's own interpolator, whose run-time SIMD choice is fixed per machine (level 2 holds). |
+| rubato's sinc copy | `kt-fx/src/audio/sinc.rs` (172 lines), t1067 | A fork of a library to keep in step by hand. | Kept for its shared table, its bit rule and t1067 deleted (revision 2 below): rubato's own builds the table at every construction. |
 | SIMD as a byte-exact twin | `plugins` "An audio kernel's block runs at the CPU's level, with the same bytes"; `kt-fx/CLAUDE.md:100`; `video-plan/design.md:91` (no FMA, reassociation or rcp in SIMD) | An SSE tier was rejected ("a bit-exact second implementation kept forever", `video-plan/design.md:65`); hand SIMD was rejected (`plugins/design.md:169`); AVX2 of the fused geometry waits on the 1.3× rule (`video-plan/design.md:100`). | The tiers agree within the kind's class. FMA, reassociation, `rcp`/`rsqrt` with a refinement step, and `f32` where `f64` was are allowed. Each tier is repeatable on its machine (level 2). |
 | A specific order of float sums | `overlap_weight` in ascending index (`audio-render/design.md:67`); track stages must not reorder; loop laps oldest first; lane splits in the original order (`audio-fx` "cheaper keeps its bytes") | Every optimisation reproduces the old arithmetic verbatim. Frozen oracles live inside tests (t603d, t643, t695b, t2060, t1910). | A FIXED order (level 2), any order a change chooses. The oracles become `CLOSE` comparisons where a change moves them; they stand as they are until then. |
 | The per-platform golden table | t11 `golden_export.rs:314-328` (linux/x86_64, windows/x86_64); "a new platform's constant after its first green run" | A new platform is a re-based constant and a recorded machine. | One stored reference per stream, held by the class on every platform. |
@@ -140,22 +150,44 @@ What this does not cover:
 | HDR tables "no FMA, no libm" | `kt-ffmpeg/CLAUDE.md:119` | Frozen `pow`/`exp` in table building. | `std` in the table building; `HDR_MAP_VERSION` rises only on a change outside the class (D4). |
 | Re-synthesis rejected for bytes | `speech-voiceover/design.md:290` | — | The takes are still kept beside the project: the owner chose the folder (Q87 option 1) so the voice he approved travels with the project. The reason is now approval, not bytes. |
 
-## D4. Durable stores: when the path salt rises
+### D3, revision 2 (2026-12-01): the warp's sinc stays, without its bit rule
+
+2.3 was to delete `kt-fx/src/audio/sinc.rs` for rubato's own interpolator. Doing it would bring a cost back onto the render
+thread: rubato's `ScalarInterpolator`/`AvxInterpolator::new` build the 128 × 128 table (16 384 points, four trig calls
+each) at every construction and take no shared table, and a warp is built at every seek, fresh entry and lap entry of a
+warped event — the cost local-cost-queue removed (`audio-fx` "An audio kernel computes a per-block constant once": "the
+warp's sinc table once per (length, oversampling, cutoff), not per seek"). So the copy stays as `WarpSinc`, for its shared
+table only; what goes is the bit machinery: the frozen math under the table (2.1 made it `std`), the "AVX+FMA product is
+THE rounding" rule, the portable path's `fmaf` per tap (a C-library call on the SSE2 build) and t1067. The AVX `fmadd`
+product and the portable multiply-add agree within CLOSE, each repeatable on its machine.
+
+## D4. Durable stores: the salt follows the code, and a re-store too
 
 The disk prerender, the durable mix (`durable-history-and-mix`) and the cached final render (`cached-final-render`) are salted
-by a path version: `COMPOSITE_PATH_VERSION`, `AUDIO_PATH_VERSION`, the kernels' source hashes.
+by what makes their result: `COMPOSITE_PATH_VERSION`, `AUDIO_PATH_VERSION` (the files and `crate:` entries their lists name,
+comments left out), and each kind's version.
 
-- **Today** any change that moves a bit must raise the salt, and every store goes cold.
-- **New rule:** the salt rises when the stored reference of a path leaves its class (the reference test fails and the change
-  re-stores it). A kept result of the previous build beside a live one of this build differs by less than the class, so a
-  kept moment and a live one join without a seam anyone can see or hear.
-- **The kernels' source hashes in the salt become the kinds' reference versions:** a number each kind raises when its reference
-  is re-stored. A comment edit no longer empties the prerender.
-- **Level 2 still holds inside one build:** a store is written and read by the same program on the same machine, except across
-  an update, where level 3 is the promise.
+- **Level 3 is between machines running ONE code**, never across a change of the code. A kept result was made by this code on
+  this machine (level 2), or by this code elsewhere within the class (a project folder moved). A code edit moves the salt.
+- **A kind's version is its family crate's source** (comments and blank lines left out, `kt_time::refver::source_version`),
+  **its WGSL text, and beside them the stored references that hold the kind** (`kt_plugins_builtin::reference_version`: an
+  audio kind's t973c, t1981 and t2171, a generator's t1048, a transition's t1019, and for what draws on the device kt-gpu's
+  stored frames). A re-store moves it too; it never stands in for the source. t4183.
+- **`crate:harfrust` and `crate:ab_glyph` are in `composite-path.txt`**: 3.3 lets them move on patch releases, and a new
+  release is new code under the title (t3808).
+- **The price:** an optimisation within the class empties once what it touched, and the prerender at rest fills it again. That
+  is background work, never a wrong picture.
 
-`cached-final-render` reuses encoded GOPs. A GOP from the previous build stands beside fresh GOPs: the same rule, within the
-class.
+**Rejected (3.2's first build, 43d8d74a): the salts as the hash of the stored references alone.** The design said "the kernels'
+source hashes become the kinds' reference versions", and that is what was built. It is a guess about coverage, and the owner's
+caches rule forbids a key "that can go stale silently" (2026-11-01). A video effect has no reference of its own: its version
+was the ~27 stored frames of kt-gpu, so a fix of the effect at any setting those frames do not run kept the disk prerender
+playing the old picture while the export drew the new one, and nobody would say so. The audio kinds were held at their
+defaults, heavy settings and t2171's movements only. `video_plan`, `conform`, `yuv`, the masks, kt-text and the shaders left
+the composite's salt, and `audio.rs`, `mix.rs`, the warp, `source_impl.rs` and the rubato/realfft/rustfft entries left the
+mix's (spec-engine's reading of 43d8d74a).
+
+`cached-final-render` reuses encoded GOPs by the same salt: a GOP of another code is a miss.
 
 ## D5. The tests that change
 
@@ -186,7 +218,8 @@ New:
   accuracy floor, not a bit rule: a platform libm that is wrong is caught, one that rounds differently is not.
 - **t4182:** a stored reference regenerated by the tool equals what it replaces when nothing changed (the tool is
   repeatable, level 2).
-- **t4183:** the durable stores' salts carry the kinds' reference versions, not source hashes (D4).
+- **t4183:** a kind's salt is its crate's source beside its references: a code edit moves it and no other crate's, a comment
+  moves nothing, a re-store moves it (D4).
 
 ## D6. Class walk: every place the rule acts
 

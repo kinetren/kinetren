@@ -25,6 +25,7 @@ fn player() -> (Player, rtrb::Consumer<f32>) {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

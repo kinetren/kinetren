@@ -438,6 +438,9 @@ pub struct KtClipMeta {
     pub r#gen: Option<kt_model::GeneratorKind>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gen_auto: Vec<kt_model::ParamCurve>,
+    /// What an audio-reactive generator hears (second-source-input).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gen_source: Option<kt_model::sources::SourceRef>,
     /// Overrides of the public parameters of the REEL for THIS instance
     /// (R.59, stage 3). Empty — the instance plays the template.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -1,7 +1,8 @@
 //! t2317 (local-cost-queue, row 314; capability `plugins`): a frame of the shared audio codec
 //! allocates nothing but its packet's payload, once — the transforms' scratch is on the stack, the
-//! predictors update without copying the prediction — and the decoded samples are the bytes they
-//! were before (a digest printed on the tree before the change).
+//! predictors update without copying the prediction — and the decoded samples repeat their bytes and stay within SIGNAL
+//! (a quantiser decides) of the stored references `t2317_predict_<bool>` (determinism-relaxed D5; stored from the tree
+//! whose digests were printed before local-cost-queue, 87f6f38d). It lives in kt-engine for the test kit's classes.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -48,19 +49,16 @@ fn signal(n: usize) -> Vec<f64> {
         .collect()
 }
 
-/// (predict, digest of the decoded samples' bits) printed before local-cost-queue (87f6f38d).
-const DIGESTS: [(bool, u64); 2] = [(false, 0xc7f4_0992_3281_ff0b), (true, 0x9dcd_1b63_e7f9_6c32)];
-
 #[test]
 fn t2317_a_codec_frame_allocates_only_its_payload() {
     let frames = 68;
     let x = signal((frames + 1) * N);
-    let mut bad = Vec::new();
-    for (predict, want) in DIGESTS {
+    let refs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references");
+    let run = |predict: bool| {
         let mut enc = Encoder::new(48.0);
         let mut dec = Decoder::new(7);
         let mut out = vec![0f64; N];
-        let mut h = 0xcbf2_9ce4_8422_2325u64;
+        let mut decoded = Vec::with_capacity(frames * N * 2);
         let mut worst = 0;
         for f in 0..frames {
             let before = allocs();
@@ -72,19 +70,19 @@ fn t2317_a_codec_frame_allocates_only_its_payload() {
                 worst = worst.max(used);
             }
             drop(pkt);
-            for v in &out {
-                h = (h ^ v.to_bits()).wrapping_mul(0x0000_0100_0000_01b3);
-            }
+            // the codec is mono: a stream for the classes carries it on both channels
+            decoded.extend(out.iter().flat_map(|v| [*v as f32, *v as f32]));
         }
-        if std::env::var("KT_PRINT_DIGESTS").is_ok() {
-            println!("({predict}, 0x{h:016x})");
-        }
-        if h != want {
-            bad.push(format!("predict={predict}: 0x{h:016x}, want 0x{want:016x}"));
-        }
-        if worst > 1 {
-            bad.push(format!("predict={predict}: a frame allocated {worst} times (the payload is one)"));
-        }
+        (decoded, worst)
+    };
+    for predict in [false, true] {
+        let (a, worst) = run(predict);
+        assert!(worst <= 1, "predict={predict}: a frame allocated {worst} times (the payload is one)");
+        let (b, _) = run(predict);
+        assert!(a.iter().map(|v| v.to_bits()).eq(b.iter().map(|v| v.to_bits())), "predict={predict}: not repeatable");
+        let want = kt_time::testing::bytes_f32(&kt_time::testing::reference(&refs, &format!("t2317_predict_{predict}"), || {
+            kt_time::testing::f32_bytes(&a)
+        }));
+        kt_engine::testkit::assert_audio_close(&a, &want, kt_engine::testkit::AudioTol::SIGNAL, &format!("predict={predict}"));
     }
-    assert!(bad.is_empty(), "{bad:#?}");
 }

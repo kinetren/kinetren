@@ -29,6 +29,7 @@ fn t2216_a_starts_pass_reaches_the_device_whole() {
     let mut c = ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

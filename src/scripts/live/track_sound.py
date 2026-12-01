@@ -16,7 +16,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from kt_live import Live, require_tools  # noqa: E402
+from kt_live import Live, geometry, require_tools  # noqa: E402
 
 SEC = 90000
 
@@ -76,6 +76,18 @@ def main(out):
         app.expect(v.get("sound") == a.get("id"), f"the sound track is Audio 1: {v.get('sound')}")
         app.expect(kinds(a) == ["vhs_tape_sound"], f"Audio 1 holds the tape's sound half: {kinds(a)}")
         app.step("tape", "VHS Tape added → the picture and sound lanes, the halves in one column, “Device sound: Audio 1”")
+
+        # the sound half's dot (second-source-input D11 (a)): the same field by the pick gesture; dropped on a
+        # VIDEO track's header it changes nothing — the device sounds only on an audio track
+        app.expect(app.has_probe("fx.homedot.1"), "the sound half carries the Sounds-on dot")
+        dot = next((f for f in app.geom().get("fields", []) if f["param"] == "fx.homedot.1"), None)
+        if dot:
+            win = geometry()
+            header_x = win["x"] + int(app.geom()["timeline"]["left"]) - 15
+            app.drag(win["x"] + int(dot["x"] + dot["w"] / 2), win["y"] + int(dot["y"] + dot["h"] / 2), header_x, app.lane_y("video", 0))
+            v, a = tracks(app.saved_text())
+            app.expect(v.get("sound") == a.get("id"), f"a video header did not become the sound track: {v.get('sound')}")
+            app.step("home", "the Sounds-on dot dropped on Video 1's header: the device still sounds on Audio 1")
 
         app.click_probe("fx.slot.1.on", "the sound half's switch")
         app.expect(app.until(lambda: (tracks(app.saved_text())[1].get("fx_bypass") or [False])[0] is True),

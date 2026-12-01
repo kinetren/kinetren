@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 
 use kt_plugin_api::generator::lowbias32;
 use kt_plugin_api::math::FrozenMath;
-use kt_plugin_api::stream::{mix, SecondFrom, Side, StreamInput, StreamLayout, StreamMemo};
+use kt_plugin_api::stream::{mix, Side, StreamInput, StreamLayout, StreamMemo};
 
 use crate::codec::{self, Cfg, Clean, Planes};
 
@@ -38,7 +38,6 @@ const MAX_WALK: usize = 8192;
 pub const LINES: &[&str] = &["144", "240", "360", "480", "720", "1080"];
 pub const LINES_PX: [u32; 6] = [144, 240, 360, 480, 720, 1080];
 pub const BLOCKS: &[&str] = &["16", "8"];
-pub const FROM: &[&str] = &["own", "track_above", "track_below"];
 
 /// The rows, read for one position.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -55,7 +54,6 @@ pub struct Rows {
     pub scale: f64,
     pub rotate: f64,
     pub swap: bool,
-    pub second: SecondFrom,
     pub gain_q8: i32,
     pub loss: f64,
     pub seed: u32,
@@ -88,11 +86,6 @@ impl Rows {
             scale: row(p, MV_SCALE, 1.0).clamp(-16.0, 16.0),
             rotate: row(p, MV_ROTATE, 0.0).clamp(-180.0, 180.0),
             swap: row(p, MV_SWAP, 0.0) >= 0.5,
-            second: match n(VECTORS_FROM, 0.0, 0.0, 2.0) as u32 {
-                1 => SecondFrom::TrackAbove,
-                2 => SecondFrom::TrackBelow,
-                _ => SecondFrom::None,
-            },
             gain_q8: (row(p, RESIDUAL, 1.0).clamp(0.0, 1.0) * 256.0).round() as i32,
             loss: row(p, LOSS, 0.0).clamp(0.0, 1.0),
             seed: n(SEED, 0.0, 0.0, 9999.0) as u32,
@@ -119,7 +112,6 @@ impl Rows {
     fn break_hash(&self, enc: u64) -> u64 {
         let mut h = mix(enc, 0x0b0e_a4ed);
         h = mix(h, self.swap as u64);
-        h = mix(h, self.second as u64);
         // a carried picture never answers for the codec's (mosh-sharp D4)
         if self.sharp {
             h = mix(h, 0x5ea7_c0de);
@@ -254,9 +246,7 @@ impl Plan {
 
     /// The GOP start of the second input at `k` (its event's start, the GOP grid from there).
     fn second_gs(&self, lay: &dyn StreamLayout, k: i64) -> Option<i64> {
-        if self.r.second == SecondFrom::None {
-            return None;
-        }
+        // no source, no second input: the host answers None
         let s = lay.second_start(k)?;
         Some(s + (k - s).max(0) / self.g * self.g)
     }
@@ -901,7 +891,7 @@ fn broken(s: &Plan, input: &dyn StreamInput, n: i64, memo: &StreamMemo) -> Optio
             }
             Node::Inter { p, .. } => {
                 let own = clean_at(s, input, memo, Side::Main, p)?;
-                let second = if r.second != SecondFrom::None && lay.second_start(p).is_some() {
+                let second = if lay.second_start(p).is_some() {
                     Some(clean_at(s, input, memo, Side::Second, p)?)
                 } else {
                     None

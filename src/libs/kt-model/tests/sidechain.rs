@@ -25,6 +25,7 @@ fn aclip(id: u64, lane: u32) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -64,16 +65,25 @@ fn scene() -> (TimelineModel, TrackId, TrackId, TrackId) {
     (TimelineModel::new(p), music, speech, video)
 }
 
-fn comp_keyed(key: Option<TrackId>) -> FxInstance {
-    {
-        let mut c = kt_model::FxInstance::plugin_with("compressor", &[-24.0, 8.0, 5.0, 120.0, 0.0, 0.0]).unwrap();
-        c.set_sidechain_key(key);
-        c
-    }
+fn comp() -> FxInstance {
+    kt_model::FxInstance::plugin_with("compressor", &[-24.0, 8.0, 5.0, 120.0, 0.0]).unwrap()
 }
 
-fn set_track_fx(m: &mut TimelineModel, id: TrackId, fx: Vec<FxInstance>) -> Result<(), CommandError> {
-    m.apply(Command::SetTrackFx { id, fx, bypass: vec![] })
+/// The compressor's key is its slot's source (second-source-input): the wiring that names `key`.
+fn key_in(key: Option<TrackId>) -> Vec<SlotInputs> {
+    let mut w = Vec::new();
+    let src = key.map(|k| sources::SourceRef::new(sources::SourceOf::Track(k)));
+    assert!(kt_model::set_key_source(&[comp()], &mut w, 0, src));
+    w
+}
+
+/// A track's chain of one keyed compressor, as the track window sends it: the slots and the wiring, one step.
+fn keyed(m: &mut TimelineModel, id: TrackId, key: Option<TrackId>) -> Result<(), CommandError> {
+    m.apply_batch(vec![
+        Command::SetTrackFx { id, fx: vec![comp()], bypass: vec![] },
+        Command::SetTrackFxIn { id, fx_in: key_in(key) },
+    ])
+    .map(|_| ())
 }
 
 /// Test 772 (R.65): the key is checked, the rejection is named, the model is untouched.
@@ -83,10 +93,10 @@ fn t772_sidechain_key_is_validated_and_refusals_are_named() {
     let (mut m, music, speech, video) = scene();
 
     // --- the normal case: music listens to speech ------------------------
-    set_track_fx(&mut m, music, vec![comp_keyed(Some(speech))]).expect("a keyframe on speech is legal");
+    keyed(&mut m, music, Some(speech)).expect("a keyframe on speech is legal");
     assert_eq!(
-        m.project().track(music).map(|t| kt_model::sidechain_keys(&t.fx).count()),
-        Some(1),
+        m.project().track(music).map(|t| kt_model::sidechain_keys(&t.fx, &t.fx_in)),
+        Some(vec![speech]),
         "the keyframe did not reach the model"
     );
 
@@ -97,7 +107,7 @@ fn t772_sidechain_key_is_validated_and_refusals_are_named() {
         (video, "a keyframe on a VIDEO track"),
         (TrackId(9999), "a keyframe on a nonexistent track"),
     ] {
-        let e = set_track_fx(&mut m, music, vec![comp_keyed(Some(key))]).unwrap_err();
+        let e = keyed(&mut m, music, Some(key)).unwrap_err();
         assert!(
             matches!(e, CommandError::SidechainKeyInvalid(_)),
             "{what}: expected a named error, got {e:?}"
@@ -106,7 +116,7 @@ fn t772_sidechain_key_is_validated_and_refusals_are_named() {
     assert_eq!(m.undo_depth(), depth, "a rejected command has no right to touch history");
 
     // --- CYCLE: speech listens to music, which listens to speech ---------------
-    let e = set_track_fx(&mut m, speech, vec![comp_keyed(Some(music))]).unwrap_err();
+    let e = keyed(&mut m, speech, Some(music)).unwrap_err();
     assert!(matches!(e, CommandError::SidechainCycle(_)), "the cycle must be rejected: {e:?}");
     // …and a cycle longer than two steps — too
     let (mut m3, a, b, _) = scene();
@@ -114,14 +124,17 @@ fn t772_sidechain_key_is_validated_and_refusals_are_named() {
     p.ensure_tracks(A, 3);
     let c = track_index(&p.tracks, A, 2).map(|i| p.tracks[i].id).unwrap();
     m3 = TimelineModel::new(p);
-    set_track_fx(&mut m3, a, vec![comp_keyed(Some(b))]).expect("a listens to b");
-    set_track_fx(&mut m3, b, vec![comp_keyed(Some(c))]).expect("b listens to c");
-    let e = set_track_fx(&mut m3, c, vec![comp_keyed(Some(a))]).unwrap_err();
+    keyed(&mut m3, a, Some(b)).expect("a listens to b");
+    keyed(&mut m3, b, Some(c)).expect("b listens to c");
+    let e = keyed(&mut m3, c, Some(a)).unwrap_err();
     assert!(matches!(e, CommandError::SidechainCycle(_)), "a cycle of three links: {e:?}");
 
     // --- a key on an EVENT is impossible ------------------------------------
     let e = m
-        .apply(Command::SetFx { id: ClipId(1), fx: vec![comp_keyed(Some(speech))] })
+        .apply_batch(vec![
+            Command::SetFx { id: ClipId(1), fx: vec![comp()] },
+            Command::SetFxIn { id: ClipId(1), fx_in: key_in(Some(speech)) },
+        ])
         .unwrap_err();
     assert!(
         matches!(e, CommandError::SidechainOnClip),
@@ -129,12 +142,12 @@ fn t772_sidechain_key_is_validated_and_refusals_are_named() {
     );
 
     // --- deleting a key track does NOT edit other devices’ (rule 20) ---
-    let before = m.project().track(music).map(|t| t.fx.clone());
+    let before = m.project().track(music).map(|t| (t.fx.clone(), t.fx_in.clone()));
     let lane = m.project().tracks.iter().position(|t| t.id == speech).unwrap();
     let _ = lane;
     m.apply(Command::RemoveTrack { kind: A, at: 1 }).expect("speech track deleted");
     assert_eq!(
-        m.project().track(music).map(|t| t.fx.clone()),
+        m.project().track(music).map(|t| (t.fx.clone(), t.fx_in.clone())),
         before,
         "deleting the keyframe track rewrote a foreign instrument — that is an edit made on behalf of the user"
     );

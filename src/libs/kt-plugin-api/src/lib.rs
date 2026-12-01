@@ -2,8 +2,7 @@
 //! effect, transition and generator describes itself with, and — from stage 2 on — the manifest,
 //! the kernel traits and the registry.
 //!
-//! This crate is LOW on purpose (design D1): it depends on kt-time, serde and libm (the leaf the
-//! frozen math is built on, `math`) only, so a plugin
+//! This crate is LOW on purpose (design D1): it depends on kt-time and serde only, so a plugin
 //! crate does not depend on kt-model and an edit of one effect does not cascade through the core.
 //! kt-model re-exports everything here under its former names.
 
@@ -971,6 +970,33 @@ pub struct Decl {
     /// passport's default, so a project saved before keeps its look (`project-format`); the registry
     /// refuses a name the passport lacks.
     pub fresh: &'static [(&'static str, f64)],
+    /// The kind's SOURCE inputs (second-source-input, the owner's G1): what it reads from another event,
+    /// track or composition — Datamosh's vectors, a compressor's key, what a reactive generator hears. The
+    /// host keeps the address on the slot and hands the source in as a read; the kind names only what it
+    /// takes. Index 0 is the one the model stores today.
+    pub sources: &'static [SourceDecl],
+    /// Rows a breaking change removed (second-source-input: Datamosh's `vectors_from` became its source). A
+    /// file that still holds one is opened only by the import door, which turns it into the new form; the
+    /// plain reader refuses it by name instead of keeping it as an unread row.
+    pub gone_rows: &'static [&'static str],
+}
+
+/// What a source input takes (second-source-input D1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceKind {
+    /// A picture: an event's frame, a track's or a composition's composite.
+    Picture,
+    /// A picture read as a coverage.
+    Matte,
+    /// A sound: an event's, a track's or a composition's.
+    Sound,
+}
+
+/// One source input of a kind: its name (a catalog key path) and what it takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SourceDecl {
+    pub name_key: &'static str,
+    pub kind: SourceKind,
 }
 
 /// A time-warp declaration (D11.5): which rows the host's warp machinery reads.
@@ -1002,6 +1028,8 @@ impl Default for Decl {
             pair: None,
             foreign_rows: &[],
             fresh: &[],
+            sources: &[],
+            gone_rows: &[],
         }
     }
 }

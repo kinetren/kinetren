@@ -1,6 +1,7 @@
 //! The audio-reactive generators (gen-audio-reactive, F-TXT-011, `v26.10` G5): a waveform, a
-//! spectrum and level rings. Each hears an audio TRACK (its `track` row, 1-based): the host hands the
-//! frame the values of the track's files at its moment (`audio_series::frame_values`), and the kind
+//! spectrum and level rings. Each HEARS a sound source (second-source-input: the event's `gen_source`, the
+//! former `track` row): the host hands the frame the values of the source's files at its moment
+//! (`audio_series::frame_values`), and the kind
 //! draws them on the compute device from one storage buffer (`shader_frame_audio`). Heard nothing,
 //! a kind draws silence: a flat line, empty bars, the rings at rest.
 
@@ -31,10 +32,10 @@ fn pct(n: &'static str, lo: f64, hi: f64, d: f64) -> Row {
     smooth(n, lo, hi, d, 0.001, ParamUnit::Percent)
 }
 
-/// The audio track a kind hears (1-based).
-fn track() -> Row {
-    count("track", 1.0, 16.0, 1.0)
-}
+/// What a kind hears: one sound source (second-source-input); the former `track` row is gone.
+const HEARS: &[kt_plugin_api::SourceDecl] =
+    &[kt_plugin_api::SourceDecl { name_key: "fxsrc.hears", kind: kt_plugin_api::SourceKind::Sound }];
+const GONE: &[&str] = &["track"];
 
 fn rgba4(st: [&'static str; 4], d: [f64; 4]) -> Vec<Row> {
     vec![rgb(st[0], d[0]), rgb(st[1], d[1]), rgb(st[2], d[2]), rgb(st[3], d[3])]
@@ -56,38 +57,38 @@ const fn decl(path: &'static [PathTok], colors: &'static [(&'static str, &'stati
 
 const SILENT: [f32; at::LEN] = [0.0; at::LEN];
 
-/// A waveform (rows: track, cy, height, thickness, gain, style, feather, colour×4).
+/// A waveform (rows: cy, height, thickness, gain, style, feather, colour×4).
 fn waveform_heard(p: &[f64], _: Tick, w: u32, h: u32, au: &[f32; at::LEN]) -> Box<[u8]> {
     let fh = h.max(1) as f32;
     let v = [
-        rgba_at(p, 7),
-        [p[1] as f32 * fh, p[2] as f32 * fh * 0.5, (p[3] as f32 * fh).max(1.0), p[4] as f32],
-        [p[5] as f32, feather_px(p[6], h), 0.0, 0.0],
+        rgba_at(p, 6),
+        [p[0] as f32 * fh, p[1] as f32 * fh * 0.5, (p[2] as f32 * fh).max(1.0), p[3] as f32],
+        [p[4] as f32, feather_px(p[5], h), 0.0, 0.0],
         [0.0; 4],
     ];
     shader_frame_audio("generator:waveform", WAVEFORM, w, h, [0, 0], v, au)
 }
 
-/// A spectrum (rows: track, left, bottom, width, height, gap, hold, style, feather, colour×4,
+/// A spectrum (rows: left, bottom, width, height, gap, hold, style, feather, colour×4,
 /// top colour×4).
 fn spectrum_heard(p: &[f64], _: Tick, w: u32, h: u32, au: &[f32; at::LEN]) -> Box<[u8]> {
     let (fw, fh) = (w.max(1) as f32, h.max(1) as f32);
     let v = [
-        rgba_at(p, 9),
-        [p[1] as f32 * fw, p[2] as f32 * fh, p[3] as f32 * fw, p[4] as f32 * fh],
-        [p[5] as f32, p[6] as f32, p[7] as f32, feather_px(p[8], h)],
-        rgba_at(p, 13),
+        rgba_at(p, 8),
+        [p[0] as f32 * fw, p[1] as f32 * fh, p[2] as f32 * fw, p[3] as f32 * fh],
+        [p[4] as f32, p[5] as f32, p[6] as f32, feather_px(p[7], h)],
+        rgba_at(p, 12),
     ];
     shader_frame_audio("generator:spectrum", SPECTRUM, w, h, [0, 0], v, au)
 }
 
-/// Level rings (rows: track, cx, cy, radius, react, rings, spacing, thickness, feather, colour×4).
+/// Level rings (rows: cx, cy, radius, react, rings, spacing, thickness, feather, colour×4).
 fn rings_heard(p: &[f64], _: Tick, w: u32, h: u32, au: &[f32; at::LEN]) -> Box<[u8]> {
     let (fw, fh) = (w.max(1) as f32, h.max(1) as f32);
     let v = [
-        rgba_at(p, 9),
-        [p[1] as f32 * fw, p[2] as f32 * fh, p[3] as f32 * fh, p[4] as f32 * fh],
-        [p[5] as f32, p[6] as f32 * fh, (p[7] as f32 * fh).max(1.0), feather_px(p[8], h)],
+        rgba_at(p, 8),
+        [p[0] as f32 * fw, p[1] as f32 * fh, p[2] as f32 * fh, p[3] as f32 * fh],
+        [p[4] as f32, p[5] as f32 * fh, (p[6] as f32 * fh).max(1.0), feather_px(p[7], h)],
         [0.0; 4],
     ];
     shader_frame_audio("generator:levelrings", RINGS, w, h, [0, 0], v, au)
@@ -116,7 +117,6 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
                 REACT,
                 [
                     vec![
-                        track(),
                         pct("cy", 0.0, 1.0, 0.5),
                         pct("height", 0.02, 1.0, 0.3),
                         pct("thickness", 0.001, 0.05, 0.006),
@@ -131,7 +131,6 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
                 .collect(),
                 decl(
                     &[
-                        PathTok { key: "tr", val: PathVal::Int("track", 1, 16) },
                         PathTok { key: "y", val: PathVal::Unit("cy") },
                         PathTok { key: "h", val: PathVal::Unit("height") },
                         PathTok { key: "th", val: PathVal::Unit("thickness") },
@@ -144,7 +143,8 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
                 ),
                 waveform,
             )
-            .with_listen(waveform_heard, WAVEFORM),
+            .with_listen(waveform_heard, WAVEFORM)
+            .with_sources(HEARS, GONE),
         ),
         Arc::new(
             kind(
@@ -153,7 +153,6 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
                 REACT,
                 [
                     vec![
-                        track(),
                         pct("left", 0.0, 1.0, 0.1),
                         pct("bottom", 0.0, 1.0, 0.85),
                         pct("w", 0.05, 1.0, 0.8),
@@ -171,7 +170,6 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
                 .collect(),
                 decl(
                     &[
-                        PathTok { key: "tr", val: PathVal::Int("track", 1, 16) },
                         PathTok { key: "l", val: PathVal::Unit("left") },
                         PathTok { key: "b", val: PathVal::Unit("bottom") },
                         PathTok { key: "w", val: PathVal::Span("w") },
@@ -187,7 +185,8 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
                 ),
                 spectrum,
             )
-            .with_listen(spectrum_heard, SPECTRUM),
+            .with_listen(spectrum_heard, SPECTRUM)
+            .with_sources(HEARS, GONE),
         ),
         Arc::new(
             kind(
@@ -196,7 +195,6 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
                 REACT,
                 [
                     vec![
-                        track(),
                         pct("cx", 0.0, 1.0, 0.5),
                         pct("cy", 0.0, 1.0, 0.5),
                         pct("radius", 0.0, 1.0, 0.12),
@@ -213,7 +211,6 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
                 .collect(),
                 decl(
                     &[
-                        PathTok { key: "tr", val: PathVal::Int("track", 1, 16) },
                         PathTok { key: "x", val: PathVal::Unit("cx") },
                         PathTok { key: "y", val: PathVal::Unit("cy") },
                         PathTok { key: "r", val: PathVal::Unit("radius") },
@@ -228,7 +225,8 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
                 ),
                 rings,
             )
-            .with_listen(rings_heard, RINGS),
+            .with_listen(rings_heard, RINGS)
+            .with_sources(HEARS, GONE),
         ),
     ]
 }

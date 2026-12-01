@@ -2419,6 +2419,7 @@ dependencies = [
  "generators-reactive",
  "generators-test",
  "kt-plugin-api",
+ "kt-time",
  "transitions-basic",
  "transitions-styled",
  "transitions-volume",

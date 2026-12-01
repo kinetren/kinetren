@@ -30,6 +30,7 @@ fn clip(id: u64, lane: u32, start_f: i64, dur_f: i64, media: u64) -> ClipEvent {
     ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -106,12 +107,22 @@ fn music_only(p: &Project, bursts: i64) -> Vec<f32> {
     full.iter().zip(speech.iter()).map(|(a, b)| a - b).collect()
 }
 
-fn ducker(key: Option<TrackId>) -> FxInstance {
-    {
-        let mut c = kt_model::FxInstance::plugin_with("compressor", &[-30.0, 12.0, 3.0, 10.0, 0.0, 0.0]).unwrap();
-        c.set_sidechain_key(key);
-        c
-    }
+fn ducker() -> FxInstance {
+    kt_model::FxInstance::plugin_with("compressor", &[-30.0, 12.0, 3.0, 10.0, 0.0]).unwrap()
+}
+
+/// Put a chain on a track with its keyed slot's source on `key` (second-source-input: the key is the slot's
+/// source, not a row of the device).
+fn keyed(t: &mut Track, fx: Vec<FxInstance>, key: Option<TrackId>) {
+    keyed_by(t, fx, key.map(sources::SourceOf::Track));
+}
+
+/// `keyed` with any source address.
+fn keyed_by(t: &mut Track, fx: Vec<FxInstance>, key: Option<sources::SourceOf>) {
+    let slot = fx.iter().position(FxInstance::has_key_socket).expect("a keyed slot");
+    t.fx = fx;
+    t.fx_in.clear();
+    assert!(kt_model::set_key_source(&t.fx, &mut t.fx_in, slot, key.map(sources::SourceRef::new)));
 }
 
 /// Scene: the music (track 0) sounds continuously, the speech (track 1) in two
@@ -127,7 +138,7 @@ fn scene(key_on_music: bool) -> (Project, TrackId, TrackId) {
     let music = p.track_at(A, 0).unwrap().id;
     let speech = p.track_at(A, 1).unwrap().id;
     if key_on_music {
-        p.track_at_mut(A, 0).unwrap().fx = vec![ducker(Some(speech))];
+        keyed(p.track_at_mut(A, 0).unwrap(), vec![ducker()], Some(speech));
     }
     p.validate().unwrap();
     (p, music, speech)
@@ -204,7 +215,7 @@ fn t770_stage_order_alignment_and_determinism() {
     // and the key must arrive at THE SAME window — the ducking does not “drift” in time.
     // We measure the MUSIC SEPARATELY: on the sum the speech is louder and masks the dip.
     let (mut p2, _, sp2) = scene(false);
-    p2.track_at_mut(A, 0).unwrap().fx = vec![FxInstance::builtin("limiter"), ducker(Some(sp2))];
+    keyed(p2.track_at_mut(A, 0).unwrap(), vec![FxInstance::builtin("limiter"), ducker()], Some(sp2));
     p2.validate().unwrap();
     let with_key = music_only(&p2, 12);
     let (mut p3, _, _) = scene(false);
@@ -236,7 +247,7 @@ fn t771_dead_and_muted_key() {
     install();
     // --- DEAD KEY: there is no track with such an id -------------------------
     let (mut p, _, _) = scene(false);
-    p.track_at_mut(A, 0).unwrap().fx = vec![ducker(Some(TrackId(9999)))];
+    keyed(p.track_at_mut(A, 0).unwrap(), vec![ducker()], Some(TrackId(9999)));
     p.validate().unwrap();
     let dead = stream(&p, &mut sources(), 12);
     assert!(dead.iter().all(|s| s.is_finite()), "the dead key gave non-numbers");
@@ -244,7 +255,7 @@ fn t771_dead_and_muted_key() {
     // …and the instrument works as an ORDINARY compressor: its own input is above the threshold,
     // so the music is compressed in the PAUSE as well (evenly, without ducking)
     let (mut p_self, _, _) = scene(false);
-    p_self.track_at_mut(A, 0).unwrap().fx = vec![ducker(None)];
+    p_self.track_at_mut(A, 0).unwrap().fx = vec![ducker()];
     p_self.validate().unwrap();
     let selfkey = stream(&p_self, &mut sources(), 12);
     for b in [5usize, 6, 11] {
@@ -316,9 +327,13 @@ impl KeyEcho {
             m: Manifest {
                 id: "key_echo".into(),
                 media: Media::AudioFx,
-                passport: vec![ParamSpec::ref_row("key")],
-                rows: vec![RowDecl { store: Store::Ref(RowRole::SidechainKey), omit_default: true }],
-                decl: Decl { state: true, ..Decl::default() },
+                passport: vec![],
+                rows: vec![],
+                decl: Decl {
+                    state: true,
+                    sources: &[SourceDecl { name_key: "fxsrc.key", kind: SourceKind::Sound }],
+                    ..Decl::default()
+                },
                 ui: UiDecl { name: "Key echo", category_key: "fxreg.cat.dynamics", keywords_key: "fxreg.kw.compressor", ..UiDecl::default() },
             },
         }
@@ -355,9 +370,10 @@ impl kt_plugin_api::AudioState for KeyEchoState {
 /// Test 995 (plugin-api-stage1, D11.4; capability `plugins`): a host-reference row routes without
 /// engine code.
 ///
-/// The compressor's key is a `Store::Ref(RowRole::SidechainKey)` row. (1) The file holds the
-/// former `key` text — the track id, absent when none — and the reopened project sounds the
-/// same. (2) A second plugin with a key input (`key_echo`, registered by this test only) gets
+/// The compressor's key is its slot's SOUND source (second-source-input; it was a
+/// `Store::Ref(RowRole::SidechainKey)` row). (1) The file holds the source on the track's wiring — the
+/// track id, absent when none; the device's own text has no key — and the reopened project sounds the
+/// same. (2) A second plugin with a sound source input (`key_echo`, registered by this test only) gets
 /// the key signal with no engine code naming it: its track's output is the speech. (3) Deleting
 /// the key track keeps the key (rule 20, t772), and a NEW track never inherits the dead id, so
 /// the key does not start listening to someone else's signal.
@@ -366,19 +382,19 @@ fn t995_a_host_reference_row_routes_without_engine_code() {
     install();
     // (1) the file form and the reopened sound
     let (p, music, speech) = scene(true);
+    let wires = serde_json::to_string(&p.track(music).unwrap().fx_in).unwrap();
+    assert!(wires.contains(&format!("\"source\":{{\"of\":{{\"track\":{}}}}}", speech.0)), "the key is not the slot's source: {wires}");
     let slot = serde_json::to_string(&p.track(music).unwrap().fx[0]).unwrap();
-    assert!(slot.contains(&format!("\"key\":{}", speech.0)), "the key is not the former text: {slot}");
-    let unkeyed = serde_json::to_string(&ducker(None)).unwrap();
-    assert!(!unkeyed.contains("key"), "an empty key is written: {unkeyed}");
+    assert!(!slot.contains("key"), "the device still writes a key: {slot}");
     let back = kt_model::project_file::from_text(&kt_model::project_file::to_text(&p, None)).expect("reopens").project;
-    assert_eq!(back.track(music).unwrap().fx[0].sidechain_key(), Some(speech), "the key did not survive the file");
+    let t = back.track(music).unwrap();
+    assert_eq!(kt_model::sidechain_keys(&t.fx, &t.fx_in), vec![speech], "the key did not survive the file");
     assert_eq!(stream(&back, &mut sources(), 12), stream(&p, &mut sources(), 12), "the reopened project sounds otherwise");
 
     // (2) the routing is the row's role: a plugin the engine has never heard of gets the key
     let (mut pe, music_e, speech_e) = scene(false);
-    let mut echo = FxInstance::plugin("key_echo").expect("the test plugin is installed");
-    assert!(echo.set_sidechain_key(Some(speech_e)), "key_echo has no key row");
-    pe.track_mut(music_e).unwrap().fx = vec![echo];
+    let echo = FxInstance::plugin("key_echo").expect("the test plugin is installed");
+    keyed(pe.track_mut(music_e).unwrap(), vec![echo], Some(speech_e));
     pe.validate().unwrap();
     // the music track's whole output is the echo: the mix minus the same scene without the plugin
     // is the echo less the music it replaced
@@ -404,7 +420,8 @@ fn t995_a_host_reference_row_routes_without_engine_code() {
     pd.ensure_tracks(A, 2);
     let new = pd.track_at(A, 1).unwrap().id;
     assert_ne!(new, speech_d, "a new track inherited the dead key's id — the key now listens to it");
-    assert_eq!(pd.track(music_d).unwrap().fx[0].sidechain_key(), Some(speech_d), "the dead key was rewritten");
+    let t = pd.track(music_d).unwrap();
+    assert_eq!(kt_model::sidechain_keys(&t.fx, &t.fx_in), vec![speech_d], "the dead key was rewritten");
 }
 
 /// t2375 (kept-mix-settle, the class walk): a seek resets the key branch too. The key track's own
@@ -471,4 +488,83 @@ fn t3364_a_keyed_stage_prerolls_its_key_branch() {
     assert!(dip > 0.05, "scene guard: the echo ducks the music there ({dip})");
     let err = seek.iter().zip(want).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
     assert!(err < dip / 10.0, "the seek's ducking is not the continuous play's: {err} against a dip of {dip}");
+}
+
+/// Test t4397 (the sound half: a key from one EVENT): the music's compressor keys on the second line of speech
+/// alone (its event, as made), not on its track. The music dips under that line and not under the first; a
+/// key on the row below (a place) hears both lines; the event deleted, the key reads nothing.
+#[test]
+fn t4397_a_key_from_one_event_hears_that_event_only() {
+    install();
+    let (p_plain, _, _) = scene(false);
+    let plain = stream(&p_plain, &mut sources(), 12);
+    let (mut p, music, _) = scene(false);
+    keyed_by(p.track_mut(music).unwrap(), vec![ducker()], Some(sources::SourceOf::Event(ClipId(3))));
+    p.validate().unwrap();
+    let out = stream(&p, &mut sources(), 12);
+    for b in [7usize, 8] {
+        assert!(rms(&out, b) < rms(&plain, b) * 0.9, "burst {b}: no dip under the keyed line ({} against {})", rms(&out, b), rms(&plain, b));
+    }
+    for b in [1usize, 2] {
+        assert!(
+            (rms(&out, b) - rms(&plain, b)).abs() < rms(&plain, b) * 0.05,
+            "burst {b}: the other line of the same track keyed the music ({} against {})",
+            rms(&out, b),
+            rms(&plain, b)
+        );
+    }
+    // the row below (a place): both lines
+    let (mut q, music_q, _) = scene(false);
+    keyed_by(q.track_mut(music_q).unwrap(), vec![ducker()], Some(sources::SourceOf::Place(sources::Place::Below(1))));
+    q.validate().unwrap();
+    let both = stream(&q, &mut sources(), 12);
+    for b in [1usize, 2, 7, 8] {
+        assert!(rms(&both, b) < rms(&plain, b) * 0.9, "burst {b}: the place below did not key ({})", rms(&both, b));
+    }
+    // the keyed event deleted: the source names nothing, the project stays valid, and the device is an
+    // ordinary compressor (t771's dead key)
+    let mut gone = p.clone();
+    gone.clips.retain(|c| c.id != ClipId(3));
+    gone.validate().expect("a deleted source is no refusal");
+    let mut plain_gone = p_plain.clone();
+    plain_gone.clips.retain(|c| c.id != ClipId(3));
+    plain_gone.track_mut(music).unwrap().fx = vec![ducker()];
+    let a = stream(&gone, &mut sources(), 12);
+    let b = stream(&plain_gone, &mut sources(), 12);
+    for k in [1usize, 2, 7, 8] {
+        assert!((rms(&a, k) - rms(&b, k)).abs() < rms(&b, k) * 0.05, "burst {k}: a deleted key still ducks");
+    }
+}
+
+/// Test t4397 (the sound half: a key from a composition INSTANCE): the speech moved into a composition, its
+/// instance on audio track 2; the music's compressor keyed on the instance ducks under the composition's lines and
+/// returns between them, as with the speech on the track itself.
+#[test]
+fn t4397_a_key_from_an_instance_hears_the_composition() {
+    install();
+    let (mut p, music, _) = scene(false);
+    // the two lines go into a composition; its instance stands on the speech's row for the whole run
+    let lines: Vec<ClipEvent> = p.clips.iter().filter(|c| c.lane == 1).cloned().collect();
+    p.clips.retain(|c| c.lane != 1);
+    let mut s = Sequence::new(MediaId(100), "Speech");
+    for mut c in lines {
+        c.lane = 0;
+        s.clips.push(c);
+    }
+    s.ensure_tracks(A, 1);
+    p.sequences.push(s);
+    let mut inst = clip(9, 1, 0, 12 * D, 100);
+    inst.source_in = Tick(0);
+    p.clips.push(inst);
+    p.validate().unwrap();
+    let plain = stream(&p, &mut sources(), 12);
+    keyed_by(p.track_mut(music).unwrap(), vec![ducker()], Some(sources::SourceOf::Instance(ClipId(9))));
+    p.validate().unwrap();
+    let out = stream(&p, &mut sources(), 12);
+    for b in [1usize, 2, 7, 8] {
+        assert!(rms(&out, b) < rms(&plain, b) * 0.9, "burst {b}: no dip under the composition's line ({} against {})", rms(&out, b), rms(&plain, b));
+    }
+    for b in [5usize, 6] {
+        assert!((rms(&out, b) - rms(&plain, b)).abs() < rms(&plain, b) * 0.05, "burst {b}: the music did not return between the lines");
+    }
 }

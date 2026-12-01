@@ -7,7 +7,8 @@ PATH (generators "An audio-reactive generator listens to a track's files"):
 
 1. a project with a music file on audio track 1: a 440 Hz tone that sounds 1.5 s and pauses 1.5 s;
 2. Edit → Create a generator… → its window → Kind → Reacts to sound → Spectrum: a spectrum over the
-   black frame, its window shows "Hears track 1";
+   black frame, its window shows "Hears" with a box naming audio track 1; its dot dragged onto that track's
+   header keeps it hearing the track;
 3. the playhead at 0.7 s (the tone sounds): the bar of the tone's band stands tall;
 4. the playhead at 2.6 s (a pause): the bars are down.
 """
@@ -63,9 +64,21 @@ def main(out):
         app.key("shift+Home")  # the project's start (Home is the previous edit point in the owner's keys)
         app.step("open", "a music file on audio track 1, the video track empty")
         app.new_generator("spectrum", what="the Spectrum cell")
-        app.expect(app.until(lambda: field(app, "lbl.track") is not None or app.has_probe("genw.kind.pick", tries=2)),
+        app.expect(app.until(lambda: app.has_probe("genw.kind.pick", tries=2)),
                    "the spectrum's window is open")
-        app.step("spectrum", "a Spectrum at the cursor, its window with Hears track 1")
+        # what it hears is its event's source (second-source-input): the box names audio track 1; its dot dragged
+        # onto that track's header sets it to the track itself
+        app.expect(app.has_probe("genw.hears"), "the window shows what the spectrum hears (its source box)")
+        app.step("spectrum", "a Spectrum at the cursor, its window with Hears: Audio 1")
+        app.expect(app.has_probe("genw.hears.dot"), "the Hears dot is published")
+        dot = field(app, "genw.hears.dot")
+        if dot:
+            win = geometry()
+            g = app.geom()
+            header_x = win["x"] + int(g["timeline"]["left"]) - 15
+            app.drag(win["x"] + int(dot["x"] + dot["w"] / 2), win["y"] + int(dot["y"] + dot["h"] / 2), header_x, app.lane_y("audio", 0))
+            app.expect(app.has_probe("genw.hears"), "after the pick the box still names what it hears")
+            app.step("hears", "the Hears dot dropped on audio track 1's header: the box names the track")
         app.key("Escape")
         app.until(lambda: field(app, "preview.frame") is not None)
         frame = field(app, "preview.frame")

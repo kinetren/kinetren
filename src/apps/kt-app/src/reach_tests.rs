@@ -330,6 +330,7 @@ fn scene(
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
@@ -649,6 +650,7 @@ fn t254_click_is_a_click() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -740,6 +742,7 @@ fn t547_gallery_click_reaches_the_model() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -1063,6 +1066,7 @@ fn picker_harness(
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -1319,6 +1323,7 @@ fn strip_metrics(file: &str) -> (f32, Vec<PaintedText>) {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -2948,16 +2953,20 @@ fn t777_sidechain_is_reachable_and_names_its_refusals() {
     // REFUSAL NAMED: the model rejects the cycle with a reason, not silently
     {
         let app = h.state_mut();
-        let mut c = kt_model::FxInstance::builtin("compressor");
-        c.set_sidechain_key(Some(key));
-        app.apply(kt_model::Command::SetTrackFx { id: bg, fx: vec![c.clone()], bypass: vec![] });
+        // the key is the compressor slot's source (second-source-input)
+        let keyed = |on: kt_model::TrackId, to: kt_model::TrackId| {
+            let fx = vec![kt_model::FxInstance::builtin("compressor")];
+            let mut fx_in = Vec::new();
+            let src = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(to));
+            assert!(kt_model::set_key_source(&fx, &mut fx_in, 0, Some(src)));
+            vec![
+                kt_model::Command::SetTrackFx { id: on, fx, bypass: vec![] },
+                kt_model::Command::SetTrackFxIn { id: on, fx_in },
+            ]
+        };
+        app.apply_batch(keyed(bg, key));
         // the reverse key — a cycle
-        let mut back = kt_model::FxInstance::builtin("compressor");
-        back.set_sidechain_key(Some(bg));
-        let e = app
-            .model
-            .apply(kt_model::Command::SetTrackFx { id: key, fx: vec![back], bypass: vec![] })
-            .unwrap_err();
+        let e = app.model.apply_batch(keyed(key, bg)).unwrap_err();
         assert!(
             matches!(e, kt_model::CommandError::SidechainCycle(_)),
             "cycle rejected without a named reason: {e:?}"
@@ -3348,6 +3357,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
     p.clips.push(ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -4563,6 +4573,7 @@ fn r70_project() -> kt_model::Project {
     let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
         r#gen: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -5069,6 +5080,13 @@ fn t885_seen_list_is_not_told_again() {
     assert_eq!(entries.count(), 0, "no entry for whoever already chose");
     assert_eq!(h.state().notices_unread, 0, "the bell stays quiet");
     eframe::App::on_exit(h.state_mut());
+    // the close waits for the sender at most `EXIT_BUDGET` of wall clock, and a loaded machine outlasted it
+    // (found-defects 1107: [] in a full run): the sender goes on after the budget, so the test reads the
+    // consequence, the two events delivered, not the close's moment
+    let deadline = kt_time::test_deadline();
+    while rec.events().len() < 2 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     let ev = rec.events();
     let names: Vec<&str> = ev.iter().map(|e| e["event"].as_str().unwrap_or("")).collect();
     assert_eq!(names, ["app_started", "app_closed"]);
@@ -5758,6 +5776,7 @@ fn t917_slowed_event_copies_pastes_and_splits() {
                 p.clips.push(ClipEvent {
                     r#gen: None,
                     gen_auto: Vec::new(),
+                    gen_source: None,
                     overrides: Vec::new(),
                     geometry: Default::default(),
                     geometry_pos: 0,
@@ -5934,6 +5953,7 @@ fn t912_morpher_picker_offers_audio_effects() {
                 p.clips.push(ClipEvent {
                     r#gen: None,
                     gen_auto: Vec::new(),
+                    gen_source: None,
                     overrides: Vec::new(),
                     geometry: Default::default(),
                     geometry_pos: 0,
@@ -6446,6 +6466,7 @@ fn t976_a_test_door_plugin_reaches_the_picker_and_no_reference_list() {
             p.clips.push(ClipEvent {
                 r#gen: None,
                 gen_auto: Vec::new(),
+                gen_source: None,
                 overrides: Vec::new(),
                 geometry: Default::default(),
                 geometry_pos: 0,
@@ -8951,6 +8972,7 @@ fn handle_scene(fx: kt_model::FxInstance) -> egui_kittest::Harness<'static, crat
         p.clips.push(ClipEvent {
             r#gen: None,
             gen_auto: Vec::new(),
+            gen_source: None,
             overrides: Vec::new(),
             geometry: Default::default(),
             geometry_pos: 0,
