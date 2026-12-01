@@ -212,7 +212,7 @@ fn prim_box(m: &Mask, rw: f64, rh: f64) -> Option<PrimBox> {
         MaskShape::Rect { cx, cy, w, h, rot, .. } | MaskShape::Ellipse { cx, cy, w, h, rot } => {
             Some(((cx * rw, cy * rh), ((w * rw / 2.0).abs(), (h * rh / 2.0).abs()), rot))
         }
-        MaskShape::Path { .. } => None,
+        MaskShape::Path { .. } | MaskShape::Wand { .. } => None,
     }
 }
 

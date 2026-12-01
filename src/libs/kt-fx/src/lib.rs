@@ -34,6 +34,7 @@ pub mod conform;
 pub mod geom;
 pub mod key_analyze;
 pub mod mask;
+pub mod wand;
 pub mod plan;
 pub mod simd;
 pub mod video;

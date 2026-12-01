@@ -37,7 +37,7 @@ pub use exit::{busy, wait_background};
 /// Write the pass times measured since the last write (the program's close, on a thread).
 pub use seeds::flush as flush_pass_times;
 pub use pipeline_cache::set_cache_dir;
-pub use engine::{held_pictures, present_checks, present_waits, DisplayTarget, GpuFxEngine, assembled_composite, assembled_shaders, plugin_taps, plugin_transitions, plugin_warps};
+pub use engine::{held_pictures, wand_reads, present_checks, present_waits, DisplayTarget, GpuFxEngine, assembled_composite, assembled_shaders, plugin_taps, plugin_transitions, plugin_warps};
 
 /// Textures, buffers and pipelines the engine and the compute host created since the process
 /// started (gpu-pass-cost): after warm-up a frame creates none (t2023). Bind groups and command

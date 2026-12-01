@@ -115,12 +115,18 @@ pub const PROJECT_FILE_VERSION_REEL_MARKS: u32 = 11;
 /// build would read the program's markers as his and mix them, the very thing the kinds are for — so it refuses.
 pub const PROJECT_FILE_VERSION_MARKER_KINDS: u32 = 12;
 
+/// The version a file is written with WHEN a mask is a magic wand (magic-wand-mask D6): an older build does not know
+/// the shape and would refuse the whole file at its first mask list, so it refuses it by the version, naming it.
+pub const PROJECT_FILE_VERSION_WAND: u32 = 13;
+
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_MARKER_KINDS;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_WAND;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_marker_kinds() {
+    if project.has_wand_masks() {
+        PROJECT_FILE_VERSION_WAND
+    } else if project.has_marker_kinds() {
         PROJECT_FILE_VERSION_MARKER_KINDS
     } else if project.has_reel_marks() {
         PROJECT_FILE_VERSION_REEL_MARKS

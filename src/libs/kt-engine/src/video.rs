@@ -292,6 +292,7 @@ impl ClipMaskPlan {
                 masks: plan.at(mat),
                 follow_lead: *follow,
                 project_h,
+                pixels: None,
             });
         }
         if let (Some((at, _)), Some(plan)) = (&self.picture, &self.picture_plan) {
@@ -301,6 +302,7 @@ impl ClipMaskPlan {
                 masks: plan.at(mat),
                 follow_lead: true,
                 project_h,
+                pixels: None,
             });
         }
         out
@@ -320,6 +322,7 @@ impl ClipMaskPlan {
                     masks: plan.at(mat),
                     follow_lead: *follow,
                     project_h,
+                    pixels: None,
                 });
             }
         }
@@ -2792,6 +2795,22 @@ fn layer_src<'a>(
             None => crate::video_plan::LayerInput::Frame(frame),
         },
     };
+    // a wand reads the event's decoded picture as the plan holds it, shared (magic-wand-mask D3): named by the leaf
+    // (the file's identity at this decode size), a blended frame by both leaves and the weight; a sub-composite's
+    // picture is the executor's to read
+    let mut masks = clip.masks.as_ref().map(|m| m.ops(mat, ctx.project_size.1.max(1) as f64)).unwrap_or_default();
+    if let Some(f) = input.frame()
+        && masks.iter().any(|o| o.masks.iter().any(|m| m.shape.is_wand()))
+    {
+        let mut id = if leaf.key != 0 { leaf.key } else { content };
+        if let Some(b) = &blend {
+            id = kt_plugin_api::stream::mix(id, kt_plugin_api::stream::mix(if b.leaf.key != 0 { b.leaf.key } else { b.content }, b.k as u64));
+        }
+        let pic = kt_fx::wand::WandPicture { w: f.width, h: f.height, rgba: Arc::new(FrameBytes(f.clone())), id };
+        for o in masks.iter_mut().filter(|o| o.masks.iter().any(|m| m.shape.is_wand())) {
+            o.pixels = Some(pic.clone());
+        }
+    }
     LayerSrc {
         source,
         cache_idx,
@@ -2813,11 +2832,16 @@ fn layer_src<'a>(
         blend,
         blend_mode: kt_model::BlendMode::Normal,
         lead: clip.lead,
-        masks: clip
-            .masks
-            .as_ref()
-            .map(|m| m.ops(mat, ctx.project_size.1.max(1) as f64))
-            .unwrap_or_default(),
+        masks,
+    }
+}
+
+/// A decoded frame's bytes as a wand reads them, shared with the plan (no copy).
+struct FrameBytes(Arc<VideoFrame>);
+
+impl kt_fx::wand::WandBytes for FrameBytes {
+    fn rgba(&self) -> &[u8] {
+        &self.0.rgba
     }
 }
 
@@ -2887,6 +2911,7 @@ fn track_stage_layer<'a>(
                 masks: st.mask_list.clone(),
                 follow_lead: false,
                 project_h: ctx.project_size.1.max(1) as f64,
+                pixels: None,
             }]
         },
         fx_in: &st.fx_in,

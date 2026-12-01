@@ -393,3 +393,77 @@ fn t1264_the_file_version_is_set_by_content() {
     let t3 = t2.replace("\"kinetren\": 2", &format!("\"kinetren\": {above}"));
     assert!(matches!(project_file::from_text(&t3), Err(project_file::ProjectFileError::TooNew { version }) if version == above));
 }
+
+fn wand(id: MaskId, seeds: &[(u32, f64, f64, bool)]) -> Mask {
+    Mask::new(
+        id,
+        format!("Wand {id}"),
+        MaskShape::Wand {
+            seeds: seeds.iter().map(|&(id, x, y, sub)| Seed { id, x, y, sub }).collect(),
+            tol: WAND_TOL,
+            range: false,
+            space: WandSpace::Rgb,
+            fill: false,
+        },
+    )
+}
+
+/// Test t3538 (magic-wand-mask D1, D6): a wand of three seeds, one keyed and one led by a formula, round-trips the file
+/// byte-stable and raises it to the wand's version (a file without a wand keeps its version); its rows are the
+/// tolerance and each seed's x and y, a keyed seed moves with its curve; a wand with no seed that adds and two seeds of
+/// one id are refused by name. A wand on a track is a mask like any other (the owner's 29.11: nothing is refused by the
+/// kind of its owner).
+#[test]
+fn t3538_a_wand_round_trips_and_raises_the_file() {
+    let plain = project();
+    let vt = plain.tracks.iter().position(|t| t.kind == LaneKind::Video).unwrap();
+    let mut with_rect = plain.clone();
+    with_rect.clips[0].masks.picture.push(rect(1));
+    assert_ne!(project_file::version_for(&with_rect), project_file::PROJECT_FILE_VERSION_WAND, "a classic mask raised the file");
+
+    let mut p = plain.clone();
+    let mut m = wand(1, &[(0, 0.3, 0.4, false), (1, 0.6, 0.5, true), (2, 0.7, 0.2, false)]);
+    m.auto.push(keys("s0.x", &[(0, 0.3), (SEC, 0.6)]));
+    m.auto.push(ParamCurve { param: "s2.y".into(), keys: Vec::new(), source: CurveSource::Formula { expr: "0.2 + t / 10".into() } });
+    m.feather = 3.0;
+    p.clips[0].masks.picture.push(m.clone());
+    p.tracks[vt].masks.push(wand(5, &[(0, 0.5, 0.5, false)]));
+    p.validate().expect("a wand on an event and on a track");
+    assert_eq!(project_file::version_for(&p), project_file::PROJECT_FILE_VERSION_WAND);
+    let text = project_file::to_text(&p, None);
+    assert!(text.contains("\"shape\": \"wand\""), "{text}");
+    let back = project_file::from_text(&text).expect("the wand reads back").project;
+    assert_eq!(back.clips[0].masks, p.clips[0].masks);
+    assert_eq!(back.tracks[vt].masks, p.tracks[vt].masks);
+    assert_eq!(project_file::to_text(&back, None), text, "the write is not byte-stable");
+    assert!(project_file::PROJECT_FILE_READS >= project_file::PROJECT_FILE_VERSION_WAND);
+
+    // the rows: the tolerance and each seed's position; a keyed seed follows its curve
+    let names: Vec<String> = m.specs().into_iter().map(|s| s.name.into_owned()).collect();
+    for r in ["tol", "s0.x", "s0.y", "s1.x", "s2.y"] {
+        assert!(names.iter().any(|n| n == r), "no row {r}: {names:?}");
+    }
+    assert_eq!(m.get("tol"), Some(WAND_TOL));
+    let mid = m.at(Tick(SEC / 2));
+    assert!((mid.get("s0.x").unwrap() - 0.45).abs() < 1e-9, "the keyed seed did not move: {:?}", mid.get("s0.x"));
+    let mut n = m.clone();
+    assert!(n.set("tol", 140.0) && n.get("tol") == Some(100.0), "the tolerance is not clamped by its passport");
+    assert!(n.set("s1.y", 0.9) && n.get("s1.y") == Some(0.9));
+    assert!(!n.set("s9.x", 0.1), "a row of a missing seed was written");
+    assert!(m.cubics(64.0, 36.0).is_empty(), "a wand's outline is the picture's, not its numbers'");
+
+    // refused by name
+    let bad = |f: &dyn Fn(&mut Project)| {
+        let mut q = plain.clone();
+        f(&mut q);
+        q.validate().unwrap_err()
+    };
+    assert!(matches!(
+        bad(&|q| q.clips[0].masks.picture = vec![wand(1, &[(0, 0.5, 0.5, true)])]),
+        ProjectError::BadMasks(_, MaskError::NoSeed(1))
+    ));
+    assert!(matches!(
+        bad(&|q| q.clips[0].masks.picture = vec![wand(1, &[(0, 0.5, 0.5, false), (0, 0.2, 0.2, false)])]),
+        ProjectError::BadMasks(_, MaskError::DuplicateSeed(1, 0))
+    ));
+}
