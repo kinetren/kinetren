@@ -28,8 +28,26 @@ from Xlib.ext import xtest
 
 # the window's X11 class is the application ID (kt-app APP_ID, flatpak-flathub D1; dist-check t966)
 WM_CLASS = "com.kinetren.Kinetren"
-d = display.Display()
-root = d.screen().root
+# The display is opened at the FIRST use, not at import (found-defects 993): `kt_live` imports this module, and a test
+# that imports it with no display (the rule for test runs) died at the import. `probe.d` / `probe.root` from outside go
+# through the module's `__getattr__`; inside, each function asks `_connect()`.
+_CONN = []
+
+
+def _connect():
+    """(the display, its root window), opened once."""
+    if not _CONN:
+        conn = display.Display()
+        _CONN.append((conn, conn.screen().root))
+    return _CONN[0]
+
+
+def __getattr__(name):
+    if name == "d":
+        return _connect()[0]
+    if name == "root":
+        return _connect()[1]
+    raise AttributeError(name)
 
 # HOW MUCH TIME WAS SLEPT HERE (R.69). The driver sleeps inside itself, and until R.69 that
 # sleep was invisible: the guard `live-sleeps.py` looked only at the rig and
@@ -50,6 +68,7 @@ def pixels(x, y, w=1, h=1):
     The ZPixmap format gives 4 bytes per point (BGRX) at depth 24;
     the number of bytes per point is computed from the data length, not assumed.
     """
+    root = _connect()[1]
     img = root.get_image(int(x), int(y), int(w), int(h), X.ZPixmap, 0xFFFFFFFF)
     data = img.data
     if isinstance(data, str):  # old python3-xlib returns str
@@ -75,6 +94,7 @@ def _nap(seconds):
 
 
 def window():
+    root = _connect()[1]
     def walk(w):
         try:
             cls = w.get_wm_class()
@@ -109,6 +129,7 @@ def window():
 
 
 def origin(w):
+    root = _connect()[1]
     g = w.get_geometry()
     t = w.translate_coords(root, 0, 0)
     return -t.x, -t.y, g.width, g.height
@@ -118,6 +139,7 @@ def close_window():
     """Ask the window to close, as the window manager’s close button does
     (WM_DELETE_WINDOW). This is exactly the path the program intercepts to
     ask about unsaved work (R.49, item 354)."""
+    d = _connect()[0]
     w = window()
     # the eframe window lies inside the openbox frame — the protocol hangs on it itself
     wm_protocols = d.intern_atom("WM_PROTOCOLS")
@@ -130,6 +152,7 @@ def close_window():
 
 
 def move(x, y, pause=0.05):
+    d = _connect()[0]
     xtest.fake_input(d, X.MotionNotify, x=int(x), y=int(y))
     d.sync()
     _nap(pause)
@@ -142,6 +165,7 @@ def button(pressed, b=1, pause=0.09):
     The live-scenario harness passes almost zero and waits for the FRAME itself (R.68): its wait
     is more precise, and under load it stretches along with the frame.
     """
+    d = _connect()[0]
     xtest.fake_input(d, X.ButtonPress if pressed else X.ButtonRelease, b)
     d.sync()
     _nap(pause)
@@ -149,6 +173,7 @@ def button(pressed, b=1, pause=0.09):
 
 def key(spec, pause=0.05, after=0.12):
     """Key (with modifiers joined by “+”); pauses — see `button`."""
+    d = _connect()[0]
     *mods, name = spec.split("+")
     table = {"ctrl": "Control_L", "shift": "Shift_L", "alt": "Alt_L"}
     mcodes = [d.keysym_to_keycode(XK.string_to_keysym(table[m.lower()])) for m in mods]
@@ -171,6 +196,7 @@ def hold(spec, secs):
     X11 auto-repeat then sends a series of KeyPress events with repeat — exactly
     what the earlier Space handler broke on.
     """
+    d = _connect()[0]
     *mods, name = spec.split("+")
     table = {"ctrl": "Control_L", "shift": "Shift_L", "alt": "Alt_L"}
     mcodes = [d.keysym_to_keycode(XK.string_to_keysym(table[m.lower()])) for m in mods]
