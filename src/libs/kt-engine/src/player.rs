@@ -2864,6 +2864,12 @@ fn audio_render_loop(ctx: RenderCtx) {
     // disarms until the next jump, and render/prefetch/transport see
     // effective_region = None (linear playback of what is under the cursor).
     let mut last_region: Option<(i64, i64)> = *loop_region.lock().unwrap();
+    // The region the thread starts with is said too (found-defects 998): a region set before this line (the host's
+    // priority request above can outlast the app's `set_loop_region` after the open) changed nothing the loop below can
+    // see, and a trace that never hears it has no laps
+    if let Some((rs, re)) = last_region {
+        flight.push(crate::flight::Ev::Region, rs, re);
+    }
     let mut loop_armed = loop_arm_after_jump(render_head, last_region, 1);
     let mut last_effective_some = loop_armed && last_region.is_some();
     // the loop whose laps the kept mix keeps a prefix of when it is longer than the bound
