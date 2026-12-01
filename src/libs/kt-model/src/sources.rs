@@ -137,6 +137,27 @@ pub fn place_lanes(reel: &dyn Reel, c: &ClipEvent, src: &SourceOf, want: LaneKin
     })
 }
 
+/// The first slot of `fx` whose PICTURE source names a composition instance in `reel` (as an instance or as the
+/// event it is): its picture is not read yet (`SourceWhy::InstancePicture`). Asked by the command that sets a
+/// wiring, never by `validate` (an edit elsewhere is not refused for it).
+pub fn instance_picture(
+    reel: &dyn Reel,
+    fx: &[crate::project::FxInstance],
+    fx_in: &[crate::fx_graph::SlotInputs],
+    is_reel: &dyn Fn(crate::project::MediaId) -> bool,
+) -> Option<usize> {
+    fx_in.iter().enumerate().find_map(|(slot, inp)| {
+        let src = inp.source?;
+        let picture = fx.get(slot).and_then(declared).is_some_and(|k| k != kt_plugin_api::SourceKind::Sound);
+        let id = match src.of {
+            SourceOf::Event(id) | SourceOf::Instance(id) => id,
+            _ => return None,
+        };
+        let c = reel.clips().iter().find(|c| c.id == id)?;
+        (picture && is_reel(c.media)).then_some(slot)
+    })
+}
+
 /// The slot number a refusal names for an event generator's own source ("Hears").
 pub const GEN_SLOT: usize = usize::MAX;
 
@@ -185,9 +206,9 @@ pub fn check_reel(
                     if sounds(s.kind) != takes_sound {
                         return Err(bad(SourceWhy::WrongKind));
                     }
-                    if !takes_sound && is_reel(s.media) {
-                        return Err(bad(SourceWhy::InstancePicture));
-                    }
+                    // an instance as a picture source is refused by the command that sets it
+                    // (`instance_picture`), not here: an edit elsewhere (a selection made a composition keeping
+                    // the event's id) is not refused for it — it reads nothing, as a gone source does (D10)
                     to.push(id);
                 }
                 SourceOf::Track(_) | SourceOf::Place(_) => {
