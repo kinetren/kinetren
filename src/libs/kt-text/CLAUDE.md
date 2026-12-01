@@ -17,11 +17,11 @@ A title frame is a deterministic function (parameters, W, H). Therefore:
    `assets/FONT-MANIFEST.txt`: the release, sha256). System fonts never get into the path
    of a FRAME; the choice of a system family (C4) is a resolve into a CONCRETE file, whose path and sha256 enter the identity of the frame, and
    a miss on another machine is a substitution with the vendored font + a visible notice.
-   Replacing/updating a font file is a deliberate regeneration of the title goldens
+   Replacing/updating a font file is a deliberate re-store of the title's references
    with an entry in the manifest.
-2. **`harfrust` and `ab_glyph` are pinned as `=x.y.z`** in Cargo.toml (like wgpu:
-   "STRICTLY the same version"). Their `cargo update` = a regeneration of the goldens,
-   not a routine. If an upgrade of egui raises the transitive version of harfrust —
+2. **`harfrust` and `ab_glyph` move on patch releases only (`~x.y.z`)** (determinism-relaxed D3): the title
+   is held by its stored frames within GEOM (t480 in kt-media's `title_raster.rs`, t485). A minor version that moves
+   glyphs past the class is a visible change: reviewed, and its references re-stored with the reason. If an upgrade of egui raises the transitive version of harfrust —
    two of them LAWFULLY live in the tree: the bytes of the title do not depend on the GUI.
 3. **Hinting is not executed**: the unhinted build is vendored, ab_glyph
    ignores the instructions. No "system" text rendering whatsoever.

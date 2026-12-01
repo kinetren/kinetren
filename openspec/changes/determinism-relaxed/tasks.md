@@ -25,7 +25,7 @@
 
 - [x] 3.1 CLAUDE.md invariant 11 and the caches rule; the crate CLAUDE.md files (kt-plugin-api, kt-fx, kt-engine, kt-gpu, kt-text, kt-ffmpeg)
 - [x] 3.2 (built: `kt_time::refver`; kinds' and paths' versions from their stored references, D4 "As built"; t3808, t4145 rewritten, t2981 adjusted, durable-history-and-mix's t4145 scenario text) the durable stores' salts carry the kinds' reference versions (D4); t4183
-- [ ] 3.3 the shaper pins loosened to patch releases (D3)
+- [x] 3.3 (harfrust `~0.12.0`, ab_glyph `~0.2.32`; t480's hash anchor became the stored raster `t480_title` within GEOM in kt-media's `title_raster.rs`) the shaper pins loosened to patch releases (D3)
 
 ## 4. Close
 

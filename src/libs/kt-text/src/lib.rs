@@ -886,25 +886,17 @@ fn dt_1d(f: &[i64], out: &mut [i64], v: &mut [usize], z: &mut [f64]) {
 mod tests {
     use super::*;
 
-    fn fnv(bytes: &[u8]) -> u64 {
-        let mut h = 0xcbf29ce484222325u64;
-        for &b in bytes {
-            h ^= b as u64;
-            h = h.wrapping_mul(0x100000001b3);
-        }
-        h
-    }
-
     fn sample() -> TextParams {
         TextParams {
             text: "Привет, Kinotrain!\nтитр".into(), size: 0.12, ..TextParams::default()
         }
     }
 
-    /// t480: the same input → the same bytes; the anchor hash is the guard of the pins
-    /// of the font and the crates (it turns red when they change — and that is its job).
+    /// t480 (with kt-media's `title_raster.rs`): the same input → the same bytes, a real inscription in straight alpha.
+    /// The raster itself is held by its stored reference within GEOM there (determinism-relaxed: the shapers move on
+    /// patch releases, a release that moves the glyphs past the class is a reviewed re-store).
     #[test]
-    fn t480_render_is_deterministic_with_anchor_hash() {
+    fn t480_render_is_deterministic() {
         let p = sample();
         let a = render_rgba(&p, 320, 180);
         let b = render_rgba(&p, 320, 180);
@@ -914,20 +906,6 @@ mod tests {
         assert!(ink > 300, "there is no text in the frame: {ink} pixels");
         // straight alpha: the colour of a pixel is exactly the fill colour
         assert!(a.chunks_exact(4).filter(|px| px[3] > 0).all(|px| px[..3] == [255, 255, 255]));
-        assert_eq!(
-            fnv(&a),
-            0x5a04dd9723ca145b,
-            "rasterization anchor: after updating the font/crates, regenerate deliberately \
-             (cargo test -p kt-text -- t480_print)"
-        );
-    }
-
-    /// Anchor stamp for t480 (see CLAUDE.md: an update = an event).
-    #[test]
-    #[ignore = "anchor generator: cargo test -p kt-text -- --ignored t480_print"]
-    fn t480_print_anchor() {
-        let a = render_rgba(&sample(), 320, 180);
-        println!("t480 anchor = 0x{:016x}", fnv(&a));
     }
 
     /// t481: scale invariance — the layout in a ×2 frame is exactly ×2
