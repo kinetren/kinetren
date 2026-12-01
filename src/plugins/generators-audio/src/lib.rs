@@ -10,7 +10,7 @@
 //! - **every sine is `generator::sine`**, the host's 1 kHz tone's own text: a 1 kHz tone equals
 //!   SMPTE's byte for byte (t1155);
 //! - **levels are AES17 dBFS**: a sine's level is its peak, a noise's its RMS on the same scale;
-//! - transcendental functions only through `kt_plugin_api::math` (t1066).
+//! - transcendental functions through `kt_plugin_api::math` (forwards to std, determinism-relaxed D3).
 
 use std::f64::consts::{LN_10, SQRT_2, TAU};
 use std::sync::Arc;

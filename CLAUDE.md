@@ -126,7 +126,7 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
 8. **Timeline scroll/zoom produces no decode requests.** Waveforms come from the peak pyramid, thumbnails from the sidecar, reel previews from the cache keyed by `content_hash` with a disk tier — `media-index`, `compositions`.
 9. **Export is fully in-process.** libavformat/libavcodec of the system FFmpeg, an encoder cascade with a real open check; no temporary files, no external binary. The one exception: our own binary, started once, meets a libva driver first, so a driver that faults cannot end the render — `export`.
 10. **The binary does not link against libav*.** FFmpeg loaded at run time, the major version from `avcodec_version()`, one binary for FFmpeg 6/7/8/9: Linux by SONAME (`ldd … | grep -c libav` == 0), Windows from ONE folder found by the search plan or downloaded on a click (the PE imports name no av*/sw* DLL and no mingw runtime) — `media-index`.
-11. **Determinism.** Audio — byte for byte, always; video — byte for byte between runs on one device, across machines — within tolerances of the stored frames; no wall clock in offline paths; no platform libm on a frozen path — `kt_plugin_api::math` (t1066) — `video-plan`, `export`.
+11. **Determinism, in three levels** (determinism-relaxed; owner, 2026-11-30: "отменяем строгость правила байт в байт"). Exact everywhere: inputs, keys, integer kernels, the file text. The same bytes run to run on one machine and build, and between two forms of one path there. Across machines, builds and libms: within the kind's class of ONE stored reference (`AudioTol` for sound, `FrameTol` for pictures), re-stored only by a change that leaves the class, with its measurement. No wall clock in offline paths — `video-plan`, `export`, `audio-render`.
 12. **Video display is not quantized by the audio callback, the UI does not heat the system.** The display position is interpolated (`video_playhead()`), repaint only while something moves, no allocations in draw paths — `transport`, `ui-timeline`.
 
 ## Rules for agents
@@ -205,7 +205,9 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
 - **Caches are allowed where they pay** (owner, 2026-11-01): a memo or a disk tier is a normal
   tool, not a last resort. It must be keyed by what determines the result (content hashes,
   revisions — never a guess that can go stale silently), bounded in size, and invisible to
-  determinism (invariant 11: the same bytes with and without it).
+  determinism (invariant 11: the same bytes with and without it on one machine). A durable store is salted by the
+  code that makes it (its source, comments left out) and its stored references: an edit or a re-store moves the salt,
+  never a guess about which edits matter (determinism-relaxed D4).
 - **No co-authorship in commits** (owner, 2026-10-21): agents MUST NOT add `Co-Authored-By:` or any other AI/agent attribution lines to commit messages, tags or PR texts — "these are junk lines". Commits are authored as the repository's configured identity (`log <log@kinetren.com>`, set in the local git config); do not override it.
 - **A test waits for what must happen with `kt_time::test_deadline()`** (test-stability, t1671): a ten-minute guard against a hang, no claim about speed. A wall-clock limit of its own is allowed only where the limit IS the check, and the list in t1671 names it with its reason. A red under load is a cause to find, not noise to rerun: a retry of a test is not a fix. A live scenario reads a CONSEQUENCE with `app.until(…)`, `app.wait_gone(…)` or `wait_playhead`, never the dump right after a gesture.
 - `cargo test` must be green on every commit; all tests named in the `TEST` lines of the specs (running tNNN numbering) are regression tests and must not be weakened/removed without an explicit decision of the user.

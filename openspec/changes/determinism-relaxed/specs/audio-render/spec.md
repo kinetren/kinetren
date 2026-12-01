@@ -16,19 +16,29 @@ investigation, not a tweak.
 Why: the owner relaxed "byte for byte" (2026-11-30, Q87). One threshold would be too loose for a mix or too tight for a
 compressor. The video's tolerance methodology is the one that tells a broken path apart from a different rounding.
 
+A durable store (the disk prerender, the kept mix, the cached render) SHALL be salted by the code that makes its result — the
+files and Cargo.lock entries its path list names, and each kind's family source and WGSL, comments left out — and beside them
+by the kind's stored references. The references MUST NOT stand in for the source: they cover the settings a test runs, not
+every setting a person uses (the owner's caches rule, no key that can go stale silently).
+
 #### Scenario: Every audio kind holds its reference within its class
 - **WHEN** every audio kind renders its cases at its defaults and at its heavy settings
 - **THEN** each result is within its row's class of its stored reference, and a kind without a row fails the test
 - **TEST** t4180 (`src/libs/kt-engine/tests/plugin_sound.rs`)
+
+#### Scenario: The warp's two sinc products agree
+- **WHEN** the warp's portable product (every CPU without AVX2+FMA, and aarch64) and its AVX `fmadd` product run the same probe (sub-sincs 0, 17, 127 at offsets 0, 3, 500), twice each
+- **THEN** each repeats its bits, and the two are within CLOSE's largest difference relative to the value
+- **TEST** t1067 (`src/libs/kt-engine/tests/fx.rs`)
 
 #### Scenario: The math forwards are accurate
 - **WHEN** every function of `kt_plugin_api::math` is swept over the ranges the kernels use
 - **THEN** each result is within 2 ulp of the former frozen function; a platform library farther off fails
 - **TEST** t4181 (`src/libs/kt-plugin-api/tests/math.rs`)
 
-#### Scenario: A durable store's salt follows the references
-- **WHEN** a kernel's source changes and its kind's reference still holds, and when a reference is re-stored
-- **THEN** the disk prerender's, the durable mix's and the cached render's salts are unchanged in the first case and move in the second
+#### Scenario: A kind's salt follows its source and its references
+- **WHEN** a family crate's code changes, a comment in it changes, and a kind's stored reference is re-stored
+- **THEN** the code edit moves the versions of that crate's kinds and of no other crate's, the comment moves nothing, and the re-store moves that kind's version and no other kind's
 - **TEST** t4183 (`src/libs/kt-engine/tests/moment_key.rs`)
 
 ## MODIFIED Requirements

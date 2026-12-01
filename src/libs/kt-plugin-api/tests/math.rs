@@ -1,10 +1,8 @@
-//! t1065 (ci-green-again, invariant 11): the one math of the frozen paths stays within one ulp of
-//! glibc on a sweep of every function it offers.
-//!
-//! `kt_plugin_api::math` replaced the platform libm in the kernels so Linux and Windows give the
-//! same bytes (the owner, 01.11: "own math, close to Linux, where Linux is the more accurate one").
-//! "Close" is held here: on Linux with glibc, std's functions ARE glibc, and every input of the
-//! sweep must land within one ulp of them. Elsewhere there is no glibc to ask, so the test says so.
+//! t4181 (determinism-relaxed D3): `kt_plugin_api::math` forwards to `std`, the platform's libm, and stays
+//! within two ulps of the former frozen functions (the `libm` crate; an `f32` one was its `f64` function
+//! rounded once) on a sweep of the ranges the kernels use. An accuracy floor, not a bit rule: a platform
+//! libm that is wrong is caught, one that rounds a last bit differently is not. It replaces t1065 (one ulp
+//! of glibc, 200 000 points a function), t1982 and t2682 (the cheaper forms to the bit on every float).
 
 use kt_plugin_api::math;
 
@@ -68,59 +66,59 @@ impl Tally {
 }
 
 #[test]
-fn t1065_the_frozen_math_is_within_one_ulp_of_glibc() {
-    if !(cfg!(target_os = "linux") && cfg!(target_env = "gnu")) {
-        eprintln!("t1065 not run: std's functions are glibc only on Linux; the Linux job runs it");
-        return;
-    }
-    const N: usize = 200_000;
+fn t4181_the_forwards_stay_within_two_ulps_of_the_former_math() {
+    const N: usize = 20_000;
     let mut all = Vec::new();
     macro_rules! one32 {
-        ($name:literal, $ours:expr, $std:expr, $lo:expr, $hi:expr) => {{
+        ($name:literal, $ours:expr, $former:expr, $lo:expr, $hi:expr) => {{
             let mut t = Tally::new($name);
             for x in sweep($lo, $hi, N) {
                 let x = x as f32;
-                let (a, b): (f32, f32) = ($ours(x), $std(x));
-                t.add(ulps32(a, b), || format!("{x:e}: ours {a:e}, glibc {b:e}"));
+                let (a, b): (f32, f32) = ($ours(x), $former(x));
+                t.add(ulps32(a, b), || format!("{x:e}: std {a:e}, former {b:e}"));
             }
             all.push(t);
         }};
     }
     macro_rules! one64 {
-        ($name:literal, $ours:expr, $std:expr, $lo:expr, $hi:expr) => {{
+        ($name:literal, $ours:expr, $former:expr, $lo:expr, $hi:expr) => {{
             let mut t = Tally::new($name);
             for x in sweep($lo, $hi, N) {
-                let (a, b): (f64, f64) = ($ours(x), $std(x));
-                t.add(ulps64(a, b), || format!("{x:e}: ours {a:e}, glibc {b:e}"));
+                let (a, b): (f64, f64) = ($ours(x), $former(x));
+                t.add(ulps64(a, b), || format!("{x:e}: std {a:e}, former {b:e}"));
             }
             all.push(t);
         }};
     }
+    let f = |g: fn(f64) -> f64| move |x: f32| g(x as f64) as f32;
     // the ranges the kernels use, and beyond: phases of LFOs and tones run to thousands of radians
-    one32!("sinf", math::sinf, f32::sin, -2000.0, 2000.0);
-    one32!("cosf", math::cosf, f32::cos, -2000.0, 2000.0);
-    one32!("sincosf.0", |x| math::sincosf(x).0, |x: f32| x.sin_cos().0, -50.0, 50.0);
-    one32!("sincosf.1", |x| math::sincosf(x).1, |x: f32| x.sin_cos().1, -50.0, 50.0);
-    one32!("tanf", math::tanf, f32::tan, -1.57, 1.57);
-    one32!("expf", math::expf, f32::exp, -87.0, 88.0);
-    one32!("log10f", math::log10f, f32::log10, 1e-30, 1e30);
-    one32!("asinf", math::asinf, f32::asin, -1.0, 1.0);
-    one32!("powf(10, x)", |x| math::powf(10.0, x), |x: f32| 10f32.powf(x), -30.0, 30.0);
-    one32!("powf(2, x)", |x| math::powf(2.0, x), |x: f32| 2f32.powf(x), -100.0, 100.0);
-    one32!("powf(x, 1.7)", |x| math::powf(x, 1.7), |x: f32| x.powf(1.7), 0.0, 1000.0);
-    one32!("atan2f(x, 1-x)", |x| math::atan2f(x, 1.0 - x), |x: f32| x.atan2(1.0 - x), -10.0, 10.0);
-    one64!("sin", math::sin, f64::sin, -1e5, 1e5);
-    one64!("cos", math::cos, f64::cos, -1e5, 1e5);
-    one64!("sincos.0", |x| math::sincos(x).0, |x: f64| x.sin_cos().0, -50.0, 50.0);
-    one64!("exp", math::exp, f64::exp, -700.0, 700.0);
-    one64!("log10", math::log10, f64::log10, 1e-300, 1e300);
-    one64!("pow(10, x)", |x| math::pow(10.0, x), |x: f64| 10f64.powf(x), -300.0, 300.0);
-    one64!("pow(2, x)", |x| math::pow(2.0, x), |x: f64| 2f64.powf(x), -10.0, 10.0);
-    one64!("atan2(x, 1-x)", |x| math::atan2(x, 1.0 - x), |x: f64| x.atan2(1.0 - x), -10.0, 10.0);
+    one32!("sinf", math::sinf, f(libm::sin), -2000.0, 2000.0);
+    one32!("cosf", math::cosf, f(libm::cos), -2000.0, 2000.0);
+    one32!("sincosf.0", |x| math::sincosf(x).0, f(libm::sin), -50.0, 50.0);
+    one32!("sincosf.1", |x| math::sincosf(x).1, f(libm::cos), -50.0, 50.0);
+    one32!("tanf", math::tanf, f(libm::tan), -1.57, 1.57);
+    one32!("expf", math::expf, f(libm::exp), -87.0, 88.0);
+    one32!("log10f", math::log10f, f(libm::log10), 1e-30, 1e30);
+    one32!("asinf", math::asinf, f(libm::asin), -1.0, 1.0);
+    one32!("powf(10, x)", |x| math::powf(10.0, x), |x: f32| libm::pow(10.0, x as f64) as f32, -30.0, 30.0);
+    one32!("powf(2, x)", |x| math::powf(2.0, x), |x: f32| libm::pow(2.0, x as f64) as f32, -100.0, 100.0);
+    one32!("powf(x, 1.7)", |x| math::powf(x, 1.7), |x: f32| libm::pow(x as f64, 1.7f32 as f64) as f32, 0.0, 1000.0);
+    one32!("atan2f(x, 1-x)", |x| math::atan2f(x, 1.0 - x), |x: f32| libm::atan2(x as f64, (1.0 - x) as f64) as f32, -10.0, 10.0);
+    one32!("powf_neg_half", math::powf_neg_half, |x: f32| libm::pow(x as f64, -0.5) as f32, 1e-30, 1e30);
+    one32!("exp10f", math::exp10f, |x: f32| libm::pow(10.0, x as f64) as f32, -37.0, 37.0);
+    one32!("fmaf(x, 0.7, 1-x)", |x| math::fmaf(x, 0.7, 1.0 - x), |x: f32| libm::fmaf(x, 0.7, 1.0 - x), -1e3, 1e3);
+    one64!("sin", math::sin, libm::sin, -1e5, 1e5);
+    one64!("cos", math::cos, libm::cos, -1e5, 1e5);
+    one64!("sincos.0", |x| math::sincos(x).0, libm::sin, -50.0, 50.0);
+    one64!("exp", math::exp, libm::exp, -700.0, 700.0);
+    one64!("log10", math::log10, libm::log10, 1e-300, 1e300);
+    one64!("pow(10, x)", |x| math::pow(10.0, x), |x: f64| libm::pow(10.0, x), -300.0, 300.0);
+    one64!("pow(2, x)", |x| math::pow(2.0, x), |x: f64| libm::pow(2.0, x), -10.0, 10.0);
+    one64!("atan2(x, 1-x)", |x| math::atan2(x, 1.0 - x), |x: f64| libm::atan2(x, 1.0 - x), -10.0, 10.0);
     let mut report = String::new();
     for t in &all {
         report.push_str(&format!(
-            "{:>15}: {} points, {} differ ({:.4} %), worst {} ulp {}\n",
+            "{:>18}: {} points, {} differ ({:.4} %), worst {} ulp {}\n",
             t.name,
             t.n,
             t.differ,
@@ -130,67 +128,6 @@ fn t1065_the_frozen_math_is_within_one_ulp_of_glibc() {
         ));
     }
     println!("{report}");
-    let bad: Vec<_> = all.iter().filter(|t| t.worst > 1).map(|t| t.name).collect();
-    assert!(bad.is_empty(), "more than one ulp from glibc: {bad:?}\n{report}");
-}
-
-/// t1982 (audio-fx-cost): `powf_neg_half` is `powf(x, -0.5)` to the bit on EVERY positive `f32`
-/// (and on zero, the infinities, NaN and the negatives, where it calls `powf` itself) — the
-/// exhaustive check a rounding trick on a frozen path owes (kt-fx CLAUDE.md, SIMD).
-#[test]
-fn t1982_powf_neg_half_is_powf_on_every_float() {
-    use kt_plugin_api::math::{powf, powf_neg_half};
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(16) as u32;
-    let top = f32::INFINITY.to_bits(); // positive finite floats are the bit patterns below it
-    let per = top.div_ceil(threads);
-    let bad: u64 = std::thread::scope(|s| {
-        let jobs: Vec<_> = (0..threads)
-            .map(|t| {
-                s.spawn(move || {
-                    let mut bad = 0u64;
-                    for b in (t * per)..((t + 1) * per).min(top) {
-                        let x = f32::from_bits(b);
-                        if powf_neg_half(x).to_bits() != powf(x, -0.5).to_bits() {
-                            bad += 1;
-                        }
-                    }
-                    bad
-                })
-            })
-            .collect();
-        jobs.into_iter().map(|j| j.join().unwrap()).sum()
-    });
-    assert_eq!(bad, 0, "powf_neg_half differs from powf(x, -0.5) on {bad} floats");
-    for x in [0.0f32, -0.0, -1.0, f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
-        assert_eq!(powf_neg_half(x).to_bits(), powf(x, -0.5).to_bits(), "{x}");
-    }
-}
-
-/// t2682 (per-sample-costs): `exp10f` is `powf(10.0, y)` to the bit on EVERY `f32` — the finite
-/// ones both signs, the infinities and the NaNs — the exhaustive check a cheaper form of a frozen
-/// function owes (kt-plugin-api CLAUDE.md, audio-fx-cost).
-#[test]
-fn t2682_exp10f_is_powf_ten_on_every_float() {
-    use kt_plugin_api::math::{exp10f, powf};
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(16) as u64;
-    let top = 1u64 << 32;
-    let per = top.div_ceil(threads);
-    let bad: u64 = std::thread::scope(|s| {
-        let jobs: Vec<_> = (0..threads)
-            .map(|t| {
-                s.spawn(move || {
-                    let mut bad = 0u64;
-                    for b in (t * per)..((t + 1) * per).min(top) {
-                        let y = f32::from_bits(b as u32);
-                        if exp10f(y).to_bits() != powf(10.0, y).to_bits() {
-                            bad += 1;
-                        }
-                    }
-                    bad
-                })
-            })
-            .collect();
-        jobs.into_iter().map(|j| j.join().unwrap()).sum()
-    });
-    assert_eq!(bad, 0, "exp10f differs from powf(10, y) on {bad} floats");
+    let bad: Vec<_> = all.iter().filter(|t| t.worst > 2).map(|t| t.name).collect();
+    assert!(bad.is_empty(), "more than two ulps from the former math: {bad:?}\n{report}");
 }

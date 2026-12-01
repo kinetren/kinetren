@@ -221,7 +221,9 @@ fn t2981_the_durable_key_survives_a_process_and_follows_the_picture() {
 fn t3808_the_composite_paths_version_follows_its_code() {
     let libs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let list = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("composite-path.txt")).unwrap();
-    let named: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    let all_named: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    let named: Vec<&str> = all_named.iter().copied().filter(|l| !l.starts_with("crate:")).collect();
+    let crates: Vec<&str> = all_named.iter().filter_map(|l| l.strip_prefix("crate:")).collect();
     let mut files: Vec<std::path::PathBuf> = Vec::new();
     fn all(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
         let mut v: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
@@ -250,7 +252,24 @@ fn t3808_the_composite_paths_version_follows_its_code() {
             }
         }
     }
-    assert_eq!(h, kt_engine::render_cache::COMPOSITE_PATH_VERSION, "the version is not the hash of the files: {named:?}");
+    // the title's shaper and rasterizer move on patch releases (determinism-relaxed 3.3): their Cargo.lock entries
+    let lock = std::fs::read_to_string(libs.join("../Cargo.lock")).unwrap();
+    for c in &crates {
+        let head = format!("name = \"{c}\"");
+        let all: Vec<String> = lock
+            .split("[[package]]")
+            .filter(|b| b.lines().any(|l| l.trim() == head))
+            .map(|b| b.lines().filter(|l| l.starts_with("name") || l.starts_with("version") || l.starts_with("checksum")).collect::<Vec<_>>().join("\n"))
+            .collect();
+        assert!(!all.is_empty(), "composite-path.txt names crate {c}, which Cargo.lock does not have");
+        for b in all.join("\n").bytes().chain(*b"\n") {
+            h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    assert_eq!(h, kt_engine::render_cache::COMPOSITE_PATH_VERSION, "the version is not the hash of the files and crates: {all_named:?}");
+    for c in ["harfrust", "ab_glyph"] {
+        assert!(crates.contains(&c), "the crate {c} draws a title and is not in composite-path.txt");
+    }
     // a file of the executor, the planner or the conversions that reads or writes pixels
     let has = |f: &str| named.iter().any(|n| f == *n || f.starts_with(&format!("{n}/")));
     for f in [

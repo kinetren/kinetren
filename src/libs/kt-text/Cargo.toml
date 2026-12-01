@@ -10,8 +10,8 @@ publish.workspace = true
 # of a title are a function of these versions; their cargo update is a deliberate
 # regeneration of the goldens. The versions coincide with the transitive ones of epaint —
 # on a future upgrade of egui two will LEGITIMATELY appear in the tree.
-harfrust = "=0.12.0"
-ab_glyph = "=0.2.32"
+harfrust = "~0.12.0"
+ab_glyph = "~0.2.32"
 # Enumeration and resolution of SYSTEM families (C4). This version too is exact: the
 # order of the file traversal/priority determines WHICH file is chosen under the name of a
 # family, and the path+bytes of the file enter the identity of the frame.

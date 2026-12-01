@@ -67,10 +67,10 @@ impl Warp {
             (rate.clamp(0.25, 32.0), WARP_RATIO_REL_LEGACY)
         };
         // ratio = f_out / f_in = 1 / rate (rate 0.5 → twice as much output). The interpolator is
-        // ours (`sinc.rs`): rubato's table on the platform libm and its CPU-picked product gave
-        // other bytes on Windows (ci-green-again); its parameters stay rubato's former ones —
-        // sinc_len 128, cutoff 0.95, oversampling 128, BlackmanHarris2, linear between sincs
-        let sinc = super::sinc::FrozenSinc::new(128, 1.0 / anchor, 0.95, 128);
+        // ours (`sinc.rs`) for its shared table: rubato's own builds it at every construction; its
+        // parameters are rubato's — sinc_len 128, cutoff 0.95, oversampling 128, BlackmanHarris2,
+        // linear between sincs
+        let sinc = super::sinc::WarpSinc::new(128, 1.0 / anchor, 0.95, 128);
         let mut rs = SincFixedOut::<f32>::new_with_interpolator(
             1.0 / anchor,
             rel,

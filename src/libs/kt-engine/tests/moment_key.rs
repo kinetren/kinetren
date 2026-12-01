@@ -611,3 +611,56 @@ fn t3608_a_moment_kept_at_one_quality_is_not_kept_at_another() {
     player.set_preview_quality(Quality { width: 320, height: 180 });
     assert!(matches!(player.present_preview(moments[5], SHOW), Some((_, true))), "still held by the executor");
 }
+
+/// t4183 (determinism-relaxed D4): a kind's version in the durable stores' salts is its family crate's SOURCE (comments
+/// and blank lines left out) beside the stored references that hold it. An edit of the code moves the version of the
+/// crate's kinds and of no other crate's; an edit of a comment moves nothing; a re-store of a kind's reference moves that
+/// kind's version and no other kind's. The references never stand in for the source: they cover the settings a test runs,
+/// not every setting a person uses.
+#[test]
+fn t4183_a_kinds_salt_follows_its_source_and_its_references() {
+    use kt_plugin_api::{Family, Media};
+    use kt_time::refver::{AUDIO_KIND_TESTS, file_version, is_kinds, references_in, set_version, source_version};
+    let reg = kt_plugins_builtin::install();
+    let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    // the registry notes source and references, for every family
+    for (krate, media, id) in [
+        ("fx-audio-modulation", Media::AudioFx, "phaser"),
+        ("fx-video-blur", Media::VideoFx, "blur"),
+        ("transitions-basic", Media::Transition, "wipe"),
+        ("generators-test", Media::Generator, "smpte"),
+    ] {
+        assert_eq!(kt_plugins_builtin::source_of(krate), source_version(&plugins.join(krate).join("src")), "{krate}: the source as built");
+        assert_eq!(reg.source(media.family(), id), kt_plugins_builtin::kind_version(krate, media, id), "{id}");
+    }
+    // an edit of the code moves the crate's version, a comment does not; the other crate's stays
+    let tmp = tempfile::tempdir().unwrap();
+    let copy = tmp.path().join("src");
+    std::fs::create_dir_all(&copy).unwrap();
+    let lib = std::fs::read_to_string(plugins.join("fx-audio-modulation/src/lib.rs")).unwrap();
+    std::fs::write(copy.join("lib.rs"), &lib).unwrap();
+    let before = source_version(&copy);
+    std::fs::write(copy.join("lib.rs"), format!("{lib}\n// a comment changes no sample\n\n")).unwrap();
+    assert_eq!(source_version(&copy), before, "a comment moved the version");
+    std::fs::write(copy.join("lib.rs"), format!("{lib}\nconst _EDIT: u8 = 1;\n")).unwrap();
+    assert_ne!(source_version(&copy), before, "an edit of the code did not move the version");
+    assert_eq!(kt_plugins_builtin::source_of("fx-audio-tone"), source_version(&plugins.join("fx-audio-tone/src")), "another crate moved");
+    assert_ne!(reg.source(Family::Fx, "phaser"), reg.source(Family::Fx, "gain"), "two crates, two versions");
+    // a re-store of one phaser reference moves phaser's references, and not gain's
+    let refs: Vec<(String, u64)> = references_in(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references"))
+        .into_iter()
+        .map(|(n, p)| {
+            let v = file_version(&n, &std::fs::read(p).unwrap());
+            (n, v)
+        })
+        .collect();
+    let own = |refs: &[(String, u64)], id: &str| {
+        set_version(refs.iter().filter(|(n, _)| is_kinds(n, AUDIO_KIND_TESTS, id)).map(|(n, v)| (n.as_str(), *v)))
+    };
+    assert_eq!(own(&refs, "phaser"), kt_plugins_builtin::reference_version(Media::AudioFx, "phaser"));
+    let mut moved = refs.clone();
+    let at = moved.iter().position(|(n, _)| n == "t973c_phaser.bin").expect("t973c_phaser is stored");
+    moved[at].1 = file_version("t973c_phaser.bin", b"re-stored");
+    assert_ne!(own(&moved, "phaser"), own(&refs, "phaser"), "a re-store did not move the kind");
+    assert_eq!(own(&moved, "gain"), own(&refs, "gain"), "a re-store moved another kind");
+}
