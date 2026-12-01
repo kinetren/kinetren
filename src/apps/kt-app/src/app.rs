@@ -12202,6 +12202,16 @@ impl eframe::App for KtApp {
         use kt_time::shutdown::record;
         // a close eframe made without our frame (a session's end) is named too
         self.note_close_asked();
+        // The close holds back what a play had paused BEFORE it pauses the player (found-defects 1150): the reel strips,
+        // effect cells and thumbnails (`Visible`) would start inside the bounded exit and take the device the poster
+        // renders on. Up for the rest of the process: nothing it holds back is the close's. Not under the harness, whose
+        // apps close in one process with the next test's
+        #[cfg(not(test))]
+        std::mem::forget({
+            let v = kt_time::sched::Vote::new(kt_time::sched::why::CLOSING);
+            v.set(true);
+            v
+        });
         // Closed while playing: the player's vote would hold the autosave and the poster jobs
         // this close waits for (Background lanes), each for its whole bound (class-walk-revision)
         self.player.pause();

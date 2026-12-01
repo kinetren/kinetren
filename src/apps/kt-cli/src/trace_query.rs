@@ -1730,7 +1730,7 @@ pub fn during(run: &Run, from: u64, to: u64) -> String {
             Ev::FrameDone => format!("frame_done:{}", if r.aux == 1 { "complete" } else { "incomplete" }),
             Ev::MixChunk => format!("mix_chunk:{}", r.aux),
             Ev::SchedQueue | Ev::SchedRun | Ev::SchedCancel => sched_word(run, k, r),
-            Ev::SchedPause => format!("sched_{}", if r.aux == 1 { "pause" } else { "resume" }),
+            Ev::SchedPause => sched_pause_word(r.a as u32),
             Ev::Block => format!("block:{}:{}", if r.a == kt_time::block::role::UI as u64 { "ui" } else { "render" }, kt_time::block::kind::name(r.aux)),
             _ => k.name().to_string(),
         };
@@ -1917,3 +1917,14 @@ pub fn chrome(run: &Run) -> String {
 
 #[cfg(test)]
 mod tests;
+
+/// A pause record by its mask: `sched_resume`, or `sched_pause:` and the reasons up (a close's `closing` holds only Visible).
+fn sched_pause_word(mask: u32) -> String {
+    use kt_time::sched::why;
+    if mask == 0 {
+        return "sched_resume".into();
+    }
+    let names = [(why::PLAYING, "playing"), (why::EXPORT, "export"), (why::HELD, "held"), (why::CLOSING, "closing")];
+    let up: Vec<&str> = names.iter().filter(|(w, _)| mask & w != 0).map(|(_, n)| *n).collect();
+    format!("sched_pause:{}", up.join("+"))
+}

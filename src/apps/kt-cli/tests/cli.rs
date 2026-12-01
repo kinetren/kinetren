@@ -1405,6 +1405,26 @@ fn t1553_a_driver_that_hangs_is_left_behind() {
     assert!(started.elapsed() < kt_time::TEST_WAIT, "{:?}", started.elapsed());
 }
 
+/// t3640 (found-defects 999): the driver's bound counts from the trial's own start, not from the spawn. A process that
+/// takes longer to start than the driver may take (a debug binary on a loaded machine: stage 26's live `hwencode` read
+/// "the driver did not answer in 20 s") still meets a healthy driver, and the hardware encoder is chosen.
+#[test]
+fn t3640_the_drivers_bound_counts_from_the_trials_start() {
+    let Some(fake) = FakeVa::new("t3640") else { return };
+    let out = fake.out("slow-start.mp4");
+    let r = fake
+        .command("")
+        .env("KT_HW_TRIAL_TIMEOUT_MS", "1000")
+        .env("KT_HW_TRIAL_START_DELAY_MS", "2500")
+        .args(["export", &fake.project(), &out])
+        .output()
+        .unwrap();
+    let all = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    assert!(r.status.success(), "{all}");
+    assert!(!all.contains("did not answer"), "the start was counted against the driver: {all}");
+    assert!(all.contains("encoder: h264_vaapi (hardware, nv12)"), "{all}");
+}
+
 /// t1554 (the export spec's cancel-and-error scenario on a hardware encoder): a driver that passes
 /// the trial and fails in the MIDDLE of the render is a clear error, with no partial file — the
 /// frames of a stream cannot move to another encoder half way.

@@ -444,3 +444,41 @@ fn t3265_a_panic_in_a_pump_ends_no_queue() {
     let n = runs.load(Ordering::SeqCst);
     assert!((2..=20).contains(&n), "{n} runs of a pump that only panics");
 }
+
+/// t3641 (found-defects 1150): the close's vote pauses only `Visible`. With the playing vote and the closing vote up both
+/// classes wait; the playing vote down (the close pauses the player) frees `Background` — the poster's lane runs — and keeps
+/// `Visible` (the reel strips that took the poster's device inside the bounded exit) waiting until the closing vote goes.
+#[test]
+fn t3641_the_closing_vote_holds_visible_and_frees_background() {
+    let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
+    let playing = Vote::new(why::PLAYING);
+    let closing = Vote::new(why::CLOSING);
+    // every change of the mask is a record (spec-engine's M1): playing, playing+closing, closing, nothing
+    let items = trace::testing::capture(|| {
+        playing.set(true);
+        closing.set(true);
+        playing.set(false);
+        playing.set(true);
+    });
+    let masks: Vec<u64> =
+        trace::testing::recs(&items).iter().filter(|r| r.kind() == Some(Ev::SchedPause)).map(|r| r.a).collect();
+    let (p, c) = (why::PLAYING as u64, why::CLOSING as u64);
+    assert_eq!(masks, [p, p | c, c, p | c], "a change of the mask was not said");
+    let ran = |name: &'static str, class: Class| {
+        let lane = Lane::open(name, class);
+        let done = Arc::new(AtomicBool::new(false));
+        let d = done.clone();
+        lane.post(move |_| d.store(true, Ordering::Release));
+        (lane, done)
+    };
+    let (_vis, vis_done) = ran("t3641:strips", Class::Visible);
+    let (_bg, bg_done) = ran("t3641:poster", Class::Background);
+    assert!(class_paused(Class::Visible) && class_paused(Class::Background));
+    // the close pauses the player: the poster's class is free, the strips' is not
+    playing.set(false);
+    assert!(!class_paused(Class::Background) && class_paused(Class::Visible));
+    until("the Background job runs while the close holds Visible", || bg_done.load(Ordering::Acquire));
+    assert!(!vis_done.load(Ordering::Acquire), "a Visible job ran under the closing vote");
+    closing.set(false);
+    until("the Visible job runs once the closing vote is down", || vis_done.load(Ordering::Acquire));
+}
