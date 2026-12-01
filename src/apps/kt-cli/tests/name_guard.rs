@@ -7,12 +7,13 @@
 
 use std::path::{Path, PathBuf};
 
-/// Files whose former-name text is frozen data: title golden hashes (the
-/// sample text is part of the pinned render) and the section heading of
-/// the feature notes, which `features-index.py` checks in ~100 documents.
+/// Files whose former-name text is frozen data: the title's stored frames and raster (the
+/// sample text is part of the stored render: t485, t480 in kt-text and kt-media's `title_raster.rs`) and the section
+/// heading of the feature notes, which `features-index.py` checks in ~100 documents.
 const FROZEN: &[&str] = &[
     "apps/kt-app/src/layout_tests.rs",
     "libs/kt-engine/tests/title_golden.rs",
+    "libs/kt-media/tests/title_raster.rs",
     "libs/kt-text/src/lib.rs",
     "scripts/features-index.py",
 ];
