@@ -5,8 +5,8 @@ The preview's Mask menu and an event's mask lists SHALL offer "Magic wand"; with
 that seed, further clicks add seeds, Ctrl+click adds a subtract seed, Backspace drops the last one and Esc ends; a seed
 SHALL be moved by dragging it and the tolerance set by dragging the ring around the selected seed, one undo step a
 gesture, keyed where the row has a curve. The region's outline SHALL be shown over the paused frame and follow the gesture.
-The mask's row SHALL show tolerance, "every matching pixel", the colour space and "fill holes". The item SHALL be absent
-from a track's list and refused with its reason on a composition instance.
+The mask's row SHALL show tolerance, "every matching pixel", the colour space and "fill holes". The item SHALL be offered
+wherever masks are: an event's picture and slots, a track, a composition instance.
 Why: UI rules 13, 17, 22 — the masks' place and gestures.
 
 #### Scenario: Select the sky by mouse
