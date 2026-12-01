@@ -125,8 +125,20 @@ fn t4395_a_slot_reads_a_source_of_its_kind() {
     ainst.media = MediaId(100);
     ainst.start = Tick(1_000_000);
     placed.clips.push(ainst);
-    assert_eq!(why(&with_source(placed.clone(), 10, 0, SourceOf::Instance(ClipId(12)))), Some(SourceWhy::InstancePicture));
-    assert_eq!(why(&with_source(placed.clone(), 10, 0, SourceOf::Event(ClipId(12)))), Some(SourceWhy::InstancePicture));
+    // the COMMAND that sets it refuses; a project that holds one (an edit elsewhere made the event an instance)
+    // is not refused for it — it reads nothing, as a gone source does
+    let set = |p: &Project, id: u64, of: SourceOf| {
+        let mut m = TimelineModel::new(p.clone());
+        let fx_in = vec![SlotInputs { source: Some(SourceRef::new(of)), ..Default::default() }];
+        m.apply(Command::SetFxIn { id: ClipId(id), fx_in })
+    };
+    for of in [SourceOf::Instance(ClipId(12)), SourceOf::Event(ClipId(12))] {
+        match set(&placed, 10, of) {
+            Err(CommandError::InvalidClip(ProjectError::BadSource(_, _, SourceWhy::InstancePicture))) => {}
+            other => panic!("{of:?}: an instance's picture was accepted as the vectors: {other:?}"),
+        }
+        assert_eq!(why(&with_source(placed.clone(), 10, 0, of)), None, "{of:?}: validate refused a stored source");
+    }
     assert_eq!(why(&with_source(placed, 20, 0, SourceOf::Instance(ClipId(22)))), None);
     // an address that names nothing NOW is no refusal (it reads nothing there): a place above the top row, a
     // number past the last, a deleted event — moving the event or deleting its source stays possible

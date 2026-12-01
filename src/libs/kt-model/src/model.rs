@@ -2156,6 +2156,10 @@ impl TimelineModel {
                 if !crate::key_sources(&c.fx, fx_in).is_empty() {
                     return Err(CommandError::SidechainOnClip);
                 }
+                // a composition's picture is no source yet (second-source-input): refused here, where it is SET
+                if let Some(slot) = crate::sources::instance_picture(p, &c.fx, fx_in, &|m| p.sequence(m).is_some()) {
+                    return Err(CommandError::InvalidClip(ProjectError::BadSource(*id, slot, crate::sources::SourceWhy::InstancePicture)));
+                }
                 crate::fx_graph::check_lane(&c.fx, fx_in, c.geometry_pos, c.kind == crate::ClipKind::Audio)
                     .map_err(|e| CommandError::InvalidClip(ProjectError::BadGraph(*id, e.slot, e.why)))?;
             }
