@@ -21,7 +21,8 @@ A title frame is a deterministic function (parameters, W, H). Therefore:
    with an entry in the manifest.
 2. **`harfrust` and `ab_glyph` move on patch releases only (`~x.y.z`)** (determinism-relaxed D3): the title
    is held by its stored frames within GEOM (t480 in kt-media's `title_raster.rs`, t485). A minor version that moves
-   glyphs past the class is a visible change: reviewed, and its references re-stored with the reason. If an upgrade of egui raises the transitive version of harfrust —
+   glyphs past the class is a visible change: reviewed, and its references re-stored with the reason. Their
+   Cargo.lock entries are in kt-engine's `composite-path.txt` (`crate:` lines): a release moves the kept frames' salt. If an upgrade of egui raises the transitive version of harfrust —
    two of them LAWFULLY live in the tree: the bytes of the title do not depend on the GUI.
 3. **Hinting is not executed**: the unhinted build is vendored, ab_glyph
    ignores the instructions. No "system" text rendering whatsoever.

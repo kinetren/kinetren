@@ -756,10 +756,29 @@ impl Made {
     }
 }
 
-/// A plugin's version: the reference version its assembler noted (determinism-relaxed D4, `kt_plugins_builtin::reference_version`),
-/// the hash of the stored references that hold the kind. A kernel or WGSL edit within the kind's class keeps it.
+/// A plugin's version: the source it was built from and the WGSL text it runs.
 pub(crate) fn kernel_version(reg: &kt_plugin_api::Registry, family: Family, id: &str) -> u64 {
-    reg.source(family, id)
+    type Known = Mutex<HashMap<(Family, String, u64), u64>>;
+    static WGSL: std::sync::OnceLock<Known> = std::sync::OnceLock::new();
+    let source = reg.source(family, id);
+    let Some(p) = reg.get(family, id) else { return source };
+    let of = std::sync::Arc::as_ptr(p) as *const () as u64;
+    let mut known = WGSL.get_or_init(Default::default).lock().unwrap();
+    let wgsl = *known.entry((family, id.to_string(), of)).or_insert_with(|| {
+        let mut h = Xxh3::new();
+        match p.manifest().decl.gpu {
+            kt_plugin_api::Gpu::Wgsl(t) | kt_plugin_api::Gpu::Warp(t) => h.update(t.as_bytes()),
+            _ => {}
+        }
+        for t in p.barrier().map(|b| b.shaders()).unwrap_or_default() {
+            h.update(t.as_bytes());
+        }
+        for s in p.compute_shaders() {
+            h.update(s.text.as_bytes());
+        }
+        h.digest()
+    });
+    source.rotate_left(1) ^ wgsl
 }
 
 /// The plugins whose kernels run in a plan.

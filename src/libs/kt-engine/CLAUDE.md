@@ -93,9 +93,9 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
     store never writes to again, handed at its publish to the disk tier; the `render-cache` thread writes the
     pending bursts at rest (its quiet, before any device or encoder) in blocks of `mix/v<FORMAT>/` under a DURABLE
     scene — `scene_hash` mixed with `AudioRenderer::sound_salt` (the media's `sound_identity`, a copy's being its
-    original's; the audio plugins' reference versions) and the build's salt (the decoder's major,
-    `AUDIO_PATH_VERSION`: the hash of the stored references `audio-path.txt` names — **a new reference that holds the
-    final mix goes into that list**, t4145; determinism-relaxed D4: an edit within the class keeps the kept mix). The prefetch thread plans the reads ahead of the playhead and over the loop (`mix-restore`,
+    original's; the audio plugins' kernel versions) and the build's salt (the decoder's major,
+    `AUDIO_PATH_VERSION` of `audio-path.txt`: **a new file that can change a sample of the mix goes into that
+    list**, t4145). The prefetch thread plans the reads ahead of the playhead and over the loop (`mix-restore`,
     class near); the render thread drains the ring at the top of a pass into the store as first recordings and
     opens no file. A medium with no durable identity keeps nothing on disk; the export never reads it (t3352).
 - **The audio render thread never builds a renderer** (the player's `engine-build` thread does, edit-without-rebuild): `AudioRenderer::new` took 412 ms on the owner's 1974-event project against a 341 ms ring, and 5–7 s in a loaded test run. During playback the old renderer plays until the new one is published; a build asked on a pause holds the next start (`build_holds_start`, time stands before the first frame). The opening's build is the first model. **The swap costs what the edit changed** (t1940): `sync_fx_since` skips every event whose `AudioClip.fp` is unchanged, a reel's pre-roll is computed once per build (`preroll_bursts`), and the old renderer is dropped on another thread; `LoopStats::max_swap_us` reports the longest swap (0.6 ms at load 48, was 244–425 ms).
@@ -207,9 +207,8 @@ Render graph, decode scheduler, transport, prefetch, export. The core builds wit
   worker the cache still answers the old frames, and their old name is what keeps the picture honest
   (t4109). A plan with a frame whose name dies with the process has no disk key (`FramePlan::durable`). Its
   SALT is what makes the pixels, not the build (project-cache-folder D1b, `Made`): the decoder's major,
-  the plugins that run in the plan (their reference versions, `kt-plugins-builtin/build.rs`: the hash of the stored
-  references that hold each kind, determinism-relaxed D4, t4183), `COMPOSITE_PATH_VERSION` (the hash of the stored
-  references `composite-path.txt` names — **a new reference that holds a
+  the plugins that run in the plan (their crates' source hashes, `kt-plugins-builtin/build.rs`, and WGSL),
+  `COMPOSITE_PATH_VERSION` (the hash of `composite-path.txt`'s files — **a new file that can change a
   composite's pixel goes into that list**, t3808). The device and its driver are the folder. The pictures are
   SEGMENTS in the project's cache folder (`results/`, written in that folder's cycle; a frame of another
   salt is a miss and its segment goes when met) of hardware-encoded video (render-cache-codec, the owner's kkt-26.11.18b U4): the host's

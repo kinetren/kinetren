@@ -121,8 +121,8 @@ fn adopt(p: &Project, cache: &kt_cache::BurstCache) {
 
 /// Test t2981 (render-cache-disk D1): the durable key is the same from two renderers over two frames
 /// caches with their own serials, decoded or not; an effect parameter, the file's modification time, a
-/// generator's value, the quality, the decoder's major, the composite path's version, a kernel that runs in the plan
-/// (its id and its reference version, determinism-relaxed D4: t4183) each give another key, and the device class another folder; a build that changes none of
+/// generator's value, the quality, the decoder's major, the composite code's version, a kernel's version
+/// or WGSL text each give another key, and the device class another folder; a build that changes none of
 /// them keeps the key.
 #[test]
 fn t2981_the_durable_key_survives_a_process_and_follows_the_picture() {
@@ -187,8 +187,8 @@ fn t2981_the_durable_key_survives_a_process_and_follows_the_picture() {
         let other = key_made(&p, &c1, t, Q, &m);
         assert!(other.key == k.key && other.salt != k.salt, "{what}");
     }
-    // a kernel that runs in the plan: its id and its reference version (determinism-relaxed D4: a re-stored reference
-    // moves it, t4183); a kernel that does not run changes nothing. Asked over the registry the key reads
+    // a kernel that runs in the plan: another source (a release that changed it), another WGSL text; a
+    // kernel that does not run changes nothing. Asked over the registry the key reads
     let with = |id: &str| {
         let mut q = p.clone();
         q.clips[1].fx.push(FxInstance::plugin(id).unwrap());
@@ -196,10 +196,11 @@ fn t2981_the_durable_key_survives_a_process_and_follows_the_picture() {
     };
     let reg = kt_plugin_api::installed().unwrap();
     use kt_plugin_api::Family;
-    assert_ne!(reg.source(Family::Fx, "vhs"), 0, "the assembler names every plugin's reference version");
+    assert_ne!(reg.source(Family::Fx, "vhs"), 0, "the assembler names every plugin's source");
+    assert_ne!(reg.source(Family::Fx, "vhs"), reg.source(Family::Fx, "blur"), "of its own crate");
     assert_ne!(with("vhs"), k.salt, "a kernel that runs is in the salt");
-    assert_ne!(with("vhs"), with("blur"), "two kinds held by the same references are two names");
-    assert_ne!(with("vhs"), with("halftone"));
+    assert_ne!(with("vhs"), with("blur"));
+    assert_ne!(with("vhs"), with("halftone"), "two kernels of one crate are two texts");
     // another device class is another folder of the same cache, and neither touches the other
     let root = tempfile::tempdir().unwrap();
     let raw = || std::sync::Arc::new(kt_engine::render_cache::RawSegments) as std::sync::Arc<dyn kt_engine::render_cache::SegmentCodec>;
@@ -212,41 +213,83 @@ fn t2981_the_durable_key_survives_a_process_and_follows_the_picture() {
     assert!(a.dir() != b.dir() && a.contains(k) && !b.contains(k), "another driver's frames are never read");
 }
 
-/// A path list's version as `build.rs` computes it: the stored references it names (determinism-relaxed D4).
-fn listed_version(list: &str) -> (u64, Vec<String>) {
-    use kt_time::refver::{file_version, references_in, set_version};
+/// Test t3808 (project-cache-folder D1b): `COMPOSITE_PATH_VERSION` follows the code that makes a
+/// composite's pixels outside the kernels: it is the hash of the files `composite-path.txt` names as they
+/// are now, every shader of kt-gpu and every file of the list is there, and a file that executes a plan is
+/// not missing from it.
+#[test]
+fn t3808_the_composite_paths_version_follows_its_code() {
     let libs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let mut all: Vec<(String, u64)> = Vec::new();
-    for e in list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
-        let (d, pick) = e.rsplit_once('/').expect("a reference is named with its folder");
-        let found: Vec<_> = references_in(&libs.join(d))
-            .into_iter()
-            .filter(|(n, _)| pick.is_empty() || pick.strip_suffix('*').map_or(n == pick, |p| n.starts_with(p)))
-            .collect();
-        assert!(!found.is_empty(), "{e} names no stored reference");
-        for (n, p) in found {
-            all.push((format!("{d}/{n}"), file_version(&n, &std::fs::read(p).unwrap())));
+    let list = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("composite-path.txt")).unwrap();
+    let all_named: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    let named: Vec<&str> = all_named.iter().copied().filter(|l| !l.starts_with("crate:")).collect();
+    let crates: Vec<&str> = all_named.iter().filter_map(|l| l.strip_prefix("crate:")).collect();
+    let mut files: Vec<std::path::PathBuf> = Vec::new();
+    fn all(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        let mut v: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+        v.sort();
+        for p in v {
+            if p.is_dir() {
+                all(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs" || x == "wgsl") {
+                out.push(p);
+            }
         }
     }
-    let names = all.iter().map(|(n, _)| n.clone()).collect();
-    (set_version(all.iter().map(|(n, v)| (n.as_str(), *v))), names)
-}
-
-/// Test t3808 (project-cache-folder D1b; determinism-relaxed D4): `COMPOSITE_PATH_VERSION` is the hash of the stored
-/// references `composite-path.txt` names — the export's frames, the title's, the owner's grid range, the effect
-/// thumbnails, the mask coverage and every stored frame of the device's passes — not of source files: a change within
-/// the class keeps the kept frames, a re-stored reference moves them.
-#[test]
-fn t3808_the_composite_paths_version_follows_its_references() {
-    let list = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("composite-path.txt")).unwrap();
-    let (v, names) = listed_version(&list);
-    assert_eq!(v, kt_engine::render_cache::COMPOSITE_PATH_VERSION, "the version is not the hash of the references: {names:?}");
-    for n in ["kt-engine/references/t11_video.bin", "kt-engine/references/t485_title_video.bin", "kt-fx/references/t1269_coverage.bin"] {
-        assert!(names.iter().any(|x| x == n), "{n} holds a composite's pixels and is not in composite-path.txt");
+    for n in &named {
+        let p = libs.join(n);
+        assert!(p.exists(), "composite-path.txt names {n}, which is not there");
+        if p.is_dir() { all(&p, &mut files) } else { files.push(p) }
     }
-    let libs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    for (n, _) in kt_time::refver::references_in(&libs.join("kt-gpu/references")) {
-        assert!(names.contains(&format!("kt-gpu/references/{n}")), "the device's stored frame {n} is not in the version");
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for f in &files {
+        for line in std::fs::read_to_string(f).unwrap().lines() {
+            let l = line.trim();
+            if !l.is_empty() && !l.starts_with("//") {
+                for b in l.bytes().chain(*b"\n") {
+                    h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+                }
+            }
+        }
+    }
+    // the title's shaper and rasterizer move on patch releases (determinism-relaxed 3.3): their Cargo.lock entries
+    let lock = std::fs::read_to_string(libs.join("../Cargo.lock")).unwrap();
+    for c in &crates {
+        let head = format!("name = \"{c}\"");
+        let all: Vec<String> = lock
+            .split("[[package]]")
+            .filter(|b| b.lines().any(|l| l.trim() == head))
+            .map(|b| b.lines().filter(|l| l.starts_with("name") || l.starts_with("version") || l.starts_with("checksum")).collect::<Vec<_>>().join("\n"))
+            .collect();
+        assert!(!all.is_empty(), "composite-path.txt names crate {c}, which Cargo.lock does not have");
+        for b in all.join("\n").bytes().chain(*b"\n") {
+            h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    assert_eq!(h, kt_engine::render_cache::COMPOSITE_PATH_VERSION, "the version is not the hash of the files and crates: {all_named:?}");
+    for c in ["harfrust", "ab_glyph"] {
+        assert!(crates.contains(&c), "the crate {c} draws a title and is not in composite-path.txt");
+    }
+    // a file of the executor, the planner or the conversions that reads or writes pixels
+    let has = |f: &str| named.iter().any(|n| f == *n || f.starts_with(&format!("{n}/")));
+    for f in [
+        "kt-gpu/src/engine.rs",
+        "kt-gpu/src/compiled.rs",
+        "kt-gpu/src/shaders/composite.wgsl",
+        "kt-gpu/src/shaders/geom_fused.wgsl",
+        "kt-fx/src/plan.rs",
+        "kt-fx/src/geom.rs",
+        "kt-engine/src/yuv.rs",
+        "kt-engine/src/transitions.rs",
+    ] {
+        assert!(has(f), "{f} makes pixels and is not in composite-path.txt");
+    }
+    let mut shaders = Vec::new();
+    for c in ["kt-gpu", "kt-engine", "kt-fx", "kt-media", "kt-text", "kt-plugin-api"] {
+        all(&libs.join(c).join("src"), &mut shaders);
+    }
+    for s in shaders.iter().filter(|p| p.extension().is_some_and(|x| x == "wgsl")) {
+        assert!(files.contains(s), "{} is a shader outside composite-path.txt", s.display());
     }
 }
 

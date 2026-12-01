@@ -612,51 +612,55 @@ fn t3608_a_moment_kept_at_one_quality_is_not_kept_at_another() {
     assert!(matches!(player.present_preview(moments[5], SHOW), Some((_, true))), "still held by the executor");
 }
 
-/// t4183 (determinism-relaxed D4): the durable stores' salts carry a kind's REFERENCE version, not its source: the
-/// registry notes for each kind the hash of the stored references that hold it (an audio kind's t973c, t1981, t2171; a
-/// generator's t1048; a transition's t1019 and the device's stored frames; a video effect the device's frames) and
-/// nothing else, so a kernel edit that keeps the references keeps every kept frame and mix; a re-stored reference of a
-/// kind moves its version and no other kind's.
+/// t4183 (determinism-relaxed D4): a kind's version in the durable stores' salts is its family crate's SOURCE (comments
+/// and blank lines left out) beside the stored references that hold it. An edit of the code moves the version of the
+/// crate's kinds and of no other crate's; an edit of a comment moves nothing; a re-store of a kind's reference moves that
+/// kind's version and no other kind's. The references never stand in for the source: they cover the settings a test runs,
+/// not every setting a person uses.
 #[test]
-fn t4183_a_durable_salt_follows_the_references_not_the_source() {
-    use kt_plugin_api::Media;
-    use kt_time::refver::{AUDIO_KIND_TESTS, GENERATOR_KIND_TESTS, TRANSITION_KIND_TESTS, file_version, is_kinds, references_in, set_version};
+fn t4183_a_kinds_salt_follows_its_source_and_its_references() {
+    use kt_plugin_api::{Family, Media};
+    use kt_time::refver::{AUDIO_KIND_TESTS, file_version, is_kinds, references_in, set_version, source_version};
     let reg = kt_plugins_builtin::install();
-    let libs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let mut refs: Vec<(String, u64)> = Vec::new();
-    for d in ["kt-engine", "kt-media"] {
-        for (n, p) in references_in(&libs.join(d).join("references")) {
-            let v = file_version(&n, &std::fs::read(p).unwrap());
-            refs.push((n, v));
-        }
+    let plugins = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    // the registry notes source and references, for every family
+    for (krate, media, id) in [
+        ("fx-audio-modulation", Media::AudioFx, "phaser"),
+        ("fx-video-blur", Media::VideoFx, "blur"),
+        ("transitions-basic", Media::Transition, "wipe"),
+        ("generators-test", Media::Generator, "smpte"),
+    ] {
+        assert_eq!(kt_plugins_builtin::source_of(krate), source_version(&plugins.join(krate).join("src")), "{krate}: the source as built");
+        assert_eq!(reg.source(media.family(), id), kt_plugins_builtin::kind_version(krate, media, id), "{id}");
     }
-    let gpu: Vec<(String, u64)> = references_in(&libs.join("kt-gpu/references"))
+    // an edit of the code moves the crate's version, a comment does not; the other crate's stays
+    let tmp = tempfile::tempdir().unwrap();
+    let copy = tmp.path().join("src");
+    std::fs::create_dir_all(&copy).unwrap();
+    let lib = std::fs::read_to_string(plugins.join("fx-audio-modulation/src/lib.rs")).unwrap();
+    std::fs::write(copy.join("lib.rs"), &lib).unwrap();
+    let before = source_version(&copy);
+    std::fs::write(copy.join("lib.rs"), format!("{lib}\n// a comment changes no sample\n\n")).unwrap();
+    assert_eq!(source_version(&copy), before, "a comment moved the version");
+    std::fs::write(copy.join("lib.rs"), format!("{lib}\nconst _EDIT: u8 = 1;\n")).unwrap();
+    assert_ne!(source_version(&copy), before, "an edit of the code did not move the version");
+    assert_eq!(kt_plugins_builtin::source_of("fx-audio-tone"), source_version(&plugins.join("fx-audio-tone/src")), "another crate moved");
+    assert_ne!(reg.source(Family::Fx, "phaser"), reg.source(Family::Fx, "gain"), "two crates, two versions");
+    // a re-store of one phaser reference moves phaser's references, and not gain's
+    let refs: Vec<(String, u64)> = references_in(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("references"))
         .into_iter()
         .map(|(n, p)| {
             let v = file_version(&n, &std::fs::read(p).unwrap());
             (n, v)
         })
         .collect();
-    let gpu = set_version(gpu.iter().map(|(n, v)| (n.as_str(), *v)));
-    let own = |refs: &[(String, u64)], tests: &[&str], id: &str| {
-        set_version(refs.iter().filter(|(n, _)| is_kinds(n, tests, id)).map(|(n, v)| (n.as_str(), *v)))
+    let own = |refs: &[(String, u64)], id: &str| {
+        set_version(refs.iter().filter(|(n, _)| is_kinds(n, AUDIO_KIND_TESTS, id)).map(|(n, v)| (n.as_str(), *v)))
     };
-    for (media, id, tests, device) in [
-        (Media::AudioFx, "phaser", AUDIO_KIND_TESTS, false),
-        (Media::Generator, "smpte", GENERATOR_KIND_TESTS, false),
-        (Media::Transition, "wipe", TRANSITION_KIND_TESTS, true),
-        (Media::VideoFx, "blur", &[][..], true),
-    ] {
-        assert!(tests.is_empty() || refs.iter().any(|(n, _)| is_kinds(n, tests, id)), "scene guard: {id} has references");
-        let o = own(&refs, tests, id);
-        let want = if device { o.rotate_left(1) ^ gpu } else { o };
-        assert_eq!(reg.source(media.family(), id), want, "{id}: the registry's version is not its references'");
-        assert_eq!(kt_plugins_builtin::reference_version(media, id), want);
-    }
-    // a re-store of one phaser reference moves phaser's version, and not gain's
+    assert_eq!(own(&refs, "phaser"), kt_plugins_builtin::reference_version(Media::AudioFx, "phaser"));
     let mut moved = refs.clone();
     let at = moved.iter().position(|(n, _)| n == "t973c_phaser.bin").expect("t973c_phaser is stored");
     moved[at].1 = file_version("t973c_phaser.bin", b"re-stored");
-    assert_ne!(own(&moved, AUDIO_KIND_TESTS, "phaser"), own(&refs, AUDIO_KIND_TESTS, "phaser"), "a re-store did not move the kind");
-    assert_eq!(own(&moved, AUDIO_KIND_TESTS, "gain"), own(&refs, AUDIO_KIND_TESTS, "gain"), "a re-store moved another kind");
+    assert_ne!(own(&moved, "phaser"), own(&refs, "phaser"), "a re-store did not move the kind");
+    assert_eq!(own(&moved, "gain"), own(&refs, "gain"), "a re-store moved another kind");
 }

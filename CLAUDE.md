@@ -202,8 +202,9 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
 - **Caches are allowed where they pay** (owner, 2026-11-01): a memo or a disk tier is a normal
   tool, not a last resort. It must be keyed by what determines the result (content hashes,
   revisions — never a guess that can go stale silently), bounded in size, and invisible to
-  determinism (invariant 11: the same bytes with and without it on one machine; a store kept by an
-  earlier build joins within the class, its salt raised only when a reference leaves it).
+  determinism (invariant 11: the same bytes with and without it on one machine). A durable store is salted by the
+  code that makes it (its source, comments left out) and its stored references: an edit or a re-store moves the salt,
+  never a guess about which edits matter (determinism-relaxed D4).
 - **No co-authorship in commits** (owner, 2026-10-21): agents MUST NOT add `Co-Authored-By:` or any other AI/agent attribution lines to commit messages, tags or PR texts — "these are junk lines". Commits are authored as the repository's configured identity (`log <log@kinetren.com>`, set in the local git config); do not override it.
 - **A test waits for what must happen with `kt_time::test_deadline()`** (test-stability, t1671): a ten-minute guard against a hang, no claim about speed. A wall-clock limit of its own is allowed only where the limit IS the check, and the list in t1671 names it with its reason. A red under load is a cause to find, not noise to rerun: a retry of a test is not a fix. A live scenario reads a CONSEQUENCE with `app.until(…)`, `app.wait_gone(…)` or `wait_playhead`, never the dump right after a gesture.
 - `cargo test` must be green on every commit; all tests named in the `TEST` lines of the specs (running tNNN numbering) are regression tests and must not be weakened/removed without an explicit decision of the user.

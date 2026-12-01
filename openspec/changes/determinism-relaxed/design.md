@@ -161,34 +161,33 @@ table only; what goes is the bit machinery: the frozen math under the table (2.1
 THE rounding" rule, the portable path's `fmaf` per tap (a C-library call on the SSE2 build) and t1067. The AVX `fmadd`
 product and the portable multiply-add agree within CLOSE, each repeatable on its machine.
 
-## D4. Durable stores: when the path salt rises
+## D4. Durable stores: the salt follows the code, and a re-store too
 
 The disk prerender, the durable mix (`durable-history-and-mix`) and the cached final render (`cached-final-render`) are salted
-by a path version: `COMPOSITE_PATH_VERSION`, `AUDIO_PATH_VERSION`, the kernels' source hashes.
+by what makes their result: `COMPOSITE_PATH_VERSION`, `AUDIO_PATH_VERSION` (the files and `crate:` entries their lists name,
+comments left out), and each kind's version.
 
-- **Today** any change that moves a bit must raise the salt, and every store goes cold.
-- **New rule:** the salt rises when the stored reference of a path leaves its class (the reference test fails and the change
-  re-stores it). A kept result of the previous build beside a live one of this build differs by less than the class, so a
-  kept moment and a live one join without a seam anyone can see or hear.
-- **The kernels' source hashes in the salt become the kinds' reference versions:** a number each kind raises when its reference
-  is re-stored. A comment edit no longer empties the prerender.
-- **Level 2 still holds inside one build:** a store is written and read by the same program on the same machine, except across
-  an update, where level 3 is the promise.
+- **Level 3 is between machines running ONE code**, never across a change of the code. A kept result was made by this code on
+  this machine (level 2), or by this code elsewhere within the class (a project folder moved). A code edit moves the salt.
+- **A kind's version is its family crate's source** (comments and blank lines left out, `kt_time::refver::source_version`),
+  **its WGSL text, and beside them the stored references that hold the kind** (`kt_plugins_builtin::reference_version`: an
+  audio kind's t973c, t1981 and t2171, a generator's t1048, a transition's t1019, and for what draws on the device kt-gpu's
+  stored frames). A re-store moves it too; it never stands in for the source. t4183.
+- **`crate:harfrust` and `crate:ab_glyph` are in `composite-path.txt`**: 3.3 lets them move on patch releases, and a new
+  release is new code under the title (t3808).
+- **The price:** an optimisation within the class empties once what it touched, and the prerender at rest fills it again. That
+  is background work, never a wrong picture.
 
-**As built (3.2):** no number is kept by hand. `kt_time::refver` hashes stored reference files; the build scripts of
-kt-plugins-builtin and kt-engine `include!` it.
-- A kind's version (`kt_plugins_builtin::reference_version`) is the hash of its own references: an audio kind's t973c,
-  t1981 and t2171, a generator's t1048, a transition's t1019. For what draws on the device it also takes the hash of
-  kt-gpu's stored frames, which are per test, not per kind, so every video effect shares that part and the salt still
-  names each kind by its id.
-- `COMPOSITE_PATH_VERSION` and `AUDIO_PATH_VERSION` are the hashes of the references `composite-path.txt` and
-  `audio-path.txt` now name (t3808, t4145). The WGSL text and the source files left the salts.
-- A re-store changes a file's bytes, so it moves exactly the salts that file holds (t4183).
-- The price: a path that changes past its class but that no reference exercises keeps its stale store. That is the
-  level-3 promise this design accepts; the answer is a reference for that path, not a source hash.
+**Rejected (3.2's first build, 43d8d74a): the salts as the hash of the stored references alone.** The design said "the kernels'
+source hashes become the kinds' reference versions", and that is what was built. It is a guess about coverage, and the owner's
+caches rule forbids a key "that can go stale silently" (2026-11-01). A video effect has no reference of its own: its version
+was the ~27 stored frames of kt-gpu, so a fix of the effect at any setting those frames do not run kept the disk prerender
+playing the old picture while the export drew the new one, and nobody would say so. The audio kinds were held at their
+defaults, heavy settings and t2171's movements only. `video_plan`, `conform`, `yuv`, the masks, kt-text and the shaders left
+the composite's salt, and `audio.rs`, `mix.rs`, the warp, `source_impl.rs` and the rubato/realfft/rustfft entries left the
+mix's (spec-engine's reading of 43d8d74a).
 
-`cached-final-render` reuses encoded GOPs. A GOP from the previous build stands beside fresh GOPs: the same rule, within the
-class.
+`cached-final-render` reuses encoded GOPs by the same salt: a GOP of another code is a miss.
 
 ## D5. The tests that change
 
@@ -219,7 +218,8 @@ New:
   accuracy floor, not a bit rule: a platform libm that is wrong is caught, one that rounds differently is not.
 - **t4182:** a stored reference regenerated by the tool equals what it replaces when nothing changed (the tool is
   repeatable, level 2).
-- **t4183:** the durable stores' salts carry the kinds' reference versions, not source hashes (D4).
+- **t4183:** a kind's salt is its crate's source beside its references: a code edit moves it and no other crate's, a comment
+  moves nothing, a re-store moves it (D4).
 
 ## D6. Class walk: every place the rule acts
 

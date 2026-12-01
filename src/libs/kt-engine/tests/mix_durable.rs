@@ -5,37 +5,76 @@ use kt_media::MediaSource;
 use kt_media::synthetic::{AudioPattern, CheckerSource, SyntheticSource};
 use kt_time::Tick;
 
-/// A path list's version as `build.rs` computes it: the stored references it names (determinism-relaxed D4).
-fn listed_version(list: &str) -> (u64, Vec<String>) {
-    use kt_time::refver::{file_version, references_in, set_version};
+/// Test t4145 (D5's salt): `AUDIO_PATH_VERSION` is the hash of the files `audio-path.txt` names, the list
+/// names what makes the final mix, and a source whose picture is read from a copy keeps its original's
+/// sound identity — a kept mix stays when the copy comes or goes.
+#[test]
+fn t4145_the_mix_salt_follows_its_code_and_the_sound_is_the_originals() {
     let libs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let mut all: Vec<(String, u64)> = Vec::new();
-    for e in list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
-        let (d, pick) = e.rsplit_once('/').expect("a reference is named with its folder");
-        let found: Vec<_> = references_in(&libs.join(d))
-            .into_iter()
-            .filter(|(n, _)| pick.is_empty() || pick.strip_suffix('*').map_or(n == pick, |p| n.starts_with(p)))
-            .collect();
-        assert!(!found.is_empty(), "{e} names no stored reference");
-        for (n, p) in found {
-            all.push((format!("{d}/{n}"), file_version(&n, &std::fs::read(p).unwrap())));
+    let list = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("audio-path.txt")).unwrap();
+    let all_named: Vec<&str> = list.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
+    let named: Vec<&str> = all_named.iter().copied().filter(|l| !l.starts_with("crate:")).collect();
+    let crates: Vec<&str> = all_named.iter().filter_map(|l| l.strip_prefix("crate:")).collect();
+    let mut files: Vec<std::path::PathBuf> = Vec::new();
+    fn all(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        let mut v: Vec<_> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+        v.sort();
+        for p in v {
+            if p.is_dir() {
+                all(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs" || x == "wgsl") {
+                out.push(p);
+            }
         }
     }
-    let names = all.iter().map(|(n, _)| n.clone()).collect();
-    (set_version(all.iter().map(|(n, v)| (n.as_str(), *v))), names)
-}
-
-/// Test t4145 (D5's salt; determinism-relaxed D4): `AUDIO_PATH_VERSION` is the hash of the stored references
-/// `audio-path.txt` names — the export's sound, the mixdown's runs, the inner loops, the curved forms, the codec and the
-/// meter — not of source files; and a source whose picture is read from a copy keeps its original's sound identity — a
-/// kept mix stays when the copy comes or goes.
-#[test]
-fn t4145_the_mix_salt_follows_its_references_and_the_sound_is_the_originals() {
-    let list = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("audio-path.txt")).unwrap();
-    let (v, names) = listed_version(&list);
-    assert_eq!(v, kt_engine::mix::AUDIO_PATH_VERSION, "the version is not the hash of the references: {names:?}");
-    for n in ["kt-engine/references/t11_audio.bin", "kt-engine/references/t2173_plain.bin", "kt-engine/references/t2680_warp_curved.bin"] {
-        assert!(names.iter().any(|x| x == n), "{n} holds the final mix and is not in audio-path.txt");
+    for n in &named {
+        let p = libs.join(n);
+        assert!(p.exists(), "audio-path.txt names {n}, which is not there");
+        if p.is_dir() { all(&p, &mut files) } else { files.push(p) }
+    }
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for f in &files {
+        for line in std::fs::read_to_string(f).unwrap().lines() {
+            let l = line.trim();
+            if !l.is_empty() && !l.starts_with("//") {
+                for b in l.bytes().chain(*b"\n") {
+                    h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+                }
+            }
+        }
+    }
+    let lock = std::fs::read_to_string(libs.join("../Cargo.lock")).unwrap();
+    for c in &crates {
+        let head = format!("name = \"{c}\"");
+        let all: Vec<String> = lock
+            .split("[[package]]")
+            .filter(|b| b.lines().any(|l| l.trim() == head))
+            .map(|b| b.lines().filter(|l| l.starts_with("name") || l.starts_with("version") || l.starts_with("checksum")).collect::<Vec<_>>().join("\n"))
+            .collect();
+        assert!(!all.is_empty(), "audio-path.txt names crate {c}, which Cargo.lock does not have");
+        let e = all.join("\n");
+        for b in e.bytes().chain(*b"\n") {
+            h = (h ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+    assert_eq!(h, kt_engine::mix::AUDIO_PATH_VERSION, "the version is not the hash of the files and crates: {all_named:?}");
+    for c in ["rubato", "realfft", "rustfft"] {
+        assert!(crates.contains(&c), "the crate {c} makes samples and is not in audio-path.txt");
+    }
+    let has = |f: &str| named.iter().any(|n| f == *n || f.starts_with(&format!("{n}/")));
+    for f in [
+        "kt-engine/src/audio.rs",
+        "kt-engine/src/fxstore.rs",
+        "kt-engine/src/mix.rs",
+        "kt-fx/src/audio/mod.rs",
+        "kt-fx/src/audio/warp.rs",
+        "kt-fx/src/audio/sinc.rs",
+        "kt-ffmpeg/src/source_impl.rs",
+        "kt-plugin-api/src/math.rs",
+        "kt-plugin-api/src/dsp.rs",
+        "kt-plugin-api/src/generator.rs",
+    ] {
+        assert!(has(f), "{f} makes the final mix and is not in audio-path.txt");
     }
 
     // the sound of a copy is the original's; its picture is not

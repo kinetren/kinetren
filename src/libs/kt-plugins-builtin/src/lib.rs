@@ -28,12 +28,17 @@ pub const BUILTIN_IDS: &[&str] =
     "waveform", "spectrum", "levelrings",
 ];
 
-// the stored references a kind is held by (build.rs): `REFS`, `GPU_REFS`
-include!(concat!(env!("OUT_DIR"), "/refs.rs"));
+// the source hash of each family crate and the stored references (build.rs): `SOURCES`, `REFS`, `GPU_REFS`
+include!(concat!(env!("OUT_DIR"), "/sources.rs"));
 
-/// A kind's version in the durable stores' salts (determinism-relaxed D4): its own references (the audio kinds' t973c,
-/// t1981 and t2171, the generators' t1048, the transitions' t1019) and, for what draws on the device, the device's stored
-/// frames. It moves when one of them is re-stored, never with a source edit that stays in the class.
+/// The source version of a family crate (`kt_time::refver::source_version` of its `src`).
+pub fn source_of(family: &str) -> u64 {
+    SOURCES.iter().find(|(n, _)| *n == family).map(|(_, h)| *h).expect("a family crate build.rs does not know")
+}
+
+/// The stored references that hold a kind (determinism-relaxed D4): its own (an audio kind's t973c, t1981 and t2171, a
+/// generator's t1048, a transition's t1019) and, for what draws on the device, the device's stored frames. It is the SECOND
+/// half of a kind's version, beside its crate's source: a re-store moves the version too, never instead of an edit.
 pub fn reference_version(media: kt_plugin_api::Media, id: &str) -> u64 {
     use kt_plugin_api::Media;
     use kt_time::refver::{AUDIO_KIND_TESTS, GENERATOR_KIND_TESTS, TRANSITION_KIND_TESTS, is_kinds, set_version};
@@ -45,6 +50,11 @@ pub fn reference_version(media: kt_plugin_api::Media, id: &str) -> u64 {
     };
     let own = set_version(REFS.iter().filter(|(_, n, _)| is_kinds(n, tests, id)).map(|(_, n, v)| (*n, *v)));
     if device { own.rotate_left(1) ^ GPU_REFS } else { own }
+}
+
+/// A kind's version in the durable salts: its crate's source and its references.
+pub fn kind_version(crate_name: &str, media: kt_plugin_api::Media, id: &str) -> u64 {
+    source_of(crate_name) ^ reference_version(media, id).rotate_left(7)
 }
 
 /// The registry of the built-in set; panics on a refusal or when the families do not give exactly
@@ -70,13 +80,13 @@ pub fn builtin() -> Registry {
         ("generators-audio", generators_audio::plugins()),
         ("generators-reactive", generators_reactive::plugins()),
     ];
-    for (_crate, plugins) in families {
+    for (crate_name, plugins) in families {
         for p in plugins {
             let (id, media) = (p.manifest().id.to_string(), p.manifest().media);
             if let Err(e) = reg.register(p) {
                 panic!("built-in plugin {id}: {e}");
             }
-            reg.set_source(media.family(), &id, reference_version(media, &id));
+            reg.set_source(media.family(), &id, kind_version(crate_name, media, &id));
         }
     }
     let ids: Vec<String> = reg.ids().iter().map(|s| s.to_string()).collect();
