@@ -310,7 +310,15 @@ pub fn gone_row_in(project: &Project) -> Option<String> {
         .flat_map(|c| c.fx.iter())
         .chain(project.sequences.iter().flat_map(|s| s.clips.iter().flat_map(|c| c.fx.iter())))
         .chain(project.tracks.iter().flat_map(|t| t.fx.iter()))
-        .chain(project.sequences.iter().flat_map(|s| s.tracks.iter().flat_map(|t| t.fx.iter())));
+        .chain(project.sequences.iter().flat_map(|s| s.tracks.iter().flat_map(|t| t.fx.iter())))
+        // a morpher patch's two chains, in the root and every reel (spec-features' review of 9158f575)
+        .chain(
+            project
+                .morphers
+                .iter()
+                .chain(project.sequences.iter().flat_map(|s| s.morphers.iter()))
+                .flat_map(|m| m.patch.video_fx.iter().chain(m.patch.audio_fx.iter())),
+        );
     for f in chains {
         if let Some(w) = slot(f) {
             return Some(w);

@@ -187,67 +187,44 @@ fn kt_generator_track(doc: &mut Value) -> usize {
     n
 }
 
-/// Every track of the document and of its reels.
-fn for_each_track(doc: &mut Value, mut f: impl FnMut(&mut Value)) {
+/// Who owns a chain: the fixes differ by it (a key sounds only on a track; a stream device is no track's).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Owner {
+    Event,
+    Track,
+    Patch,
+}
+
+/// Every effect chain of the document and of its reels, with its wiring's key: an event's and a track's
+/// (`fx`, `fx_in`), a morpher patch's two (`video_fx`/`video_in`, `audio_fx`/`audio_in`).
+fn for_each_chain(doc: &mut Value, mut f: impl FnMut(&mut serde_json::Map<String, Value>, &str, &str, Owner)) {
     let Some(project) = doc.get_mut("project") else { return };
-    if let Some(Value::Array(ts)) = project.get_mut("tracks") {
-        for t in ts.iter_mut() {
-            f(t);
-        }
-    }
-    if let Some(Value::Array(seqs)) = project.get_mut("sequences") {
-        for s in seqs.iter_mut() {
-            if let Some(Value::Array(ts)) = s.get_mut("tracks") {
-                for t in ts.iter_mut() {
-                    f(t);
+    let reel = |r: &mut Value, f: &mut dyn FnMut(&mut serde_json::Map<String, Value>, &str, &str, Owner)| {
+        for (list, owner) in [("clips", Owner::Event), ("tracks", Owner::Track)] {
+            if let Some(Value::Array(xs)) = r.get_mut(list) {
+                for x in xs.iter_mut().filter_map(Value::as_object_mut) {
+                    f(x, "fx", "fx_in", owner);
                 }
             }
         }
+        if let Some(Value::Array(ms)) = r.get_mut("morphers") {
+            for m in ms.iter_mut() {
+                if let Some(patch) = m.get_mut("patch").and_then(Value::as_object_mut) {
+                    f(patch, "video_fx", "video_in", Owner::Patch);
+                    f(patch, "audio_fx", "audio_in", Owner::Patch);
+                }
+            }
+        }
+    };
+    reel(project, &mut f);
+    if let Some(Value::Array(seqs)) = project.get_mut("sequences") {
+        for s in seqs.iter_mut() {
+            reel(s, &mut f);
+        }
     }
 }
 
-/// Take the `key` row out of every compressor slot of a chain: (slot, the track id it named).
-fn take_keys(owner: &mut Value) -> Vec<(usize, Value)> {
-    let Some(Value::Array(fx)) = owner.get_mut("fx") else { return Vec::new() };
-    let mut out = Vec::new();
-    for (i, slot) in fx.iter_mut().enumerate() {
-        let Some(o) = slot.as_object_mut() else { continue };
-        if o.get("kind").and_then(Value::as_str) != Some("compressor") {
-            continue;
-        }
-        if let Some(k) = o.remove("key") {
-            out.push((i, k));
-        }
-    }
-    out
-}
-
-/// The compressor's `key` row (a track id, R.65): on a track it becomes the slot's source, that track; on an
-/// event — where a key never sounded (the sidechain lives only in a track's chain) — it is dropped.
-fn kt_compressor_key(doc: &mut Value) -> usize {
-    let mut n = 0;
-    for_each_track(doc, |t| {
-        let keys = take_keys(t);
-        n += keys.len();
-        if keys.is_empty() {
-            return;
-        }
-        let obj = t.as_object_mut().expect("a track is an object");
-        let Value::Array(w) = obj.entry("fx_in").or_insert_with(|| Value::Array(Vec::new())) else { return };
-        for (i, k) in keys {
-            while w.len() <= i {
-                w.push(Value::Object(Default::default()));
-            }
-            if let Some(slot) = w[i].as_object_mut() {
-                slot.insert("source".into(), serde_json::json!({ "of": { "track": k } }));
-            }
-        }
-    });
-    for_each_event(doc, |c| n += take_keys(c).len());
-    n
-}
-
-/// Every event's chain of the document and of its reels: (the chain, the event's wiring).
+/// Every event of the document and of its reels.
 fn for_each_event(doc: &mut Value, mut f: impl FnMut(&mut Value)) {
     let Some(project) = doc.get_mut("project") else { return };
     if let Some(Value::Array(cs)) = project.get_mut("clips") {
@@ -266,40 +243,66 @@ fn for_each_event(doc: &mut Value, mut f: impl FnMut(&mut Value)) {
     }
 }
 
+/// Take `row` out of every slot of `kind` in a chain: (slot, the value it held).
+fn take_row(chain: &mut serde_json::Map<String, Value>, fx: &str, kind: &str, row: &str) -> Vec<(usize, Value)> {
+    let Some(Value::Array(slots)) = chain.get_mut(fx) else { return Vec::new() };
+    slots
+        .iter_mut()
+        .enumerate()
+        .filter_map(|(i, slot)| {
+            let o = slot.as_object_mut()?;
+            if o.get("kind").and_then(Value::as_str) != Some(kind) {
+                return None;
+            }
+            o.remove(row).map(|v| (i, v))
+        })
+        .collect()
+}
+
+/// Put `source` on slot `i` of a chain's wiring (the plain reader canonicalizes it).
+fn set_source(chain: &mut serde_json::Map<String, Value>, wiring: &str, i: usize, source: Value) {
+    let Value::Array(w) = chain.entry(wiring).or_insert_with(|| Value::Array(Vec::new())) else { return };
+    while w.len() <= i {
+        w.push(Value::Object(Default::default()));
+    }
+    if let Some(slot) = w[i].as_object_mut() {
+        slot.insert("source".into(), source);
+    }
+}
+
+/// The compressor's `key` row (a track id, R.65): on a track it becomes the slot's source, that track; on an
+/// event or a morpher patch — where a key never sounded (the sidechain lives only in a track's chain) — it is
+/// dropped.
+fn kt_compressor_key(doc: &mut Value) -> usize {
+    let mut n = 0;
+    for_each_chain(doc, |chain, fx, wiring, owner| {
+        for (i, k) in take_row(chain, fx, "compressor", "key") {
+            n += 1;
+            if owner == Owner::Track {
+                set_source(chain, wiring, i, serde_json::json!({ "of": { "track": k } }));
+            }
+        }
+    });
+    n
+}
+
 /// `vectors_from` of a Datamosh slot: `own` — no source; `track_above` / `track_below` — the row above or below
-/// the event, as a place source on the slot's wiring.
+/// the event, as a place source on the slot's wiring (an event's or a morpher patch's: a patch's reads from its
+/// target's row). The sound half (`datamosh_sound`) carried the same value, the pair writing one set into both
+/// halves: its row is dropped, its device's source being the picture half's. A track holds no stream device.
 fn kt_mosh_vectors_from(doc: &mut Value) -> usize {
     let mut n = 0;
-    for_each_event(doc, |c| {
-        let Some(Value::Array(fx)) = c.get_mut("fx") else { return };
-        let mut set: Vec<(usize, Option<&'static str>)> = Vec::new();
-        for (i, slot) in fx.iter_mut().enumerate() {
-            let Some(o) = slot.as_object_mut() else { continue };
-            if o.get("kind").and_then(Value::as_str) != Some("datamosh") {
-                continue;
-            }
-            let Some(v) = o.remove("vectors_from") else { continue };
+    for_each_chain(doc, |chain, fx, wiring, owner| {
+        n += take_row(chain, fx, "datamosh_sound", "vectors_from").len();
+        for (i, v) in take_row(chain, fx, "datamosh", "vectors_from") {
             n += 1;
             let place = match v.as_str() {
-                Some("track_above") => Some("above"),
-                Some("track_below") => Some("below"),
-                _ => None,
+                Some("track_above") => "above",
+                Some("track_below") => "below",
+                _ => continue,
             };
-            set.push((i, place));
-        }
-        if set.iter().all(|(_, p)| p.is_none()) {
-            return;
-        }
-        let obj = c.as_object_mut().expect("an event is an object");
-        let wiring = obj.entry("fx_in").or_insert_with(|| Value::Array(Vec::new()));
-        let Value::Array(w) = wiring else { return };
-        for (i, place) in set {
-            let Some(place) = place else { continue };
-            while w.len() <= i {
-                w.push(Value::Object(Default::default()));
-            }
-            if let Some(slot) = w[i].as_object_mut() {
-                slot.insert("source".into(), serde_json::json!({ "of": { "place": { place: 1 } } }));
+            if owner != Owner::Track {
+                set_source(chain, wiring, i, serde_json::json!({ "of": { "place": { place: 1 } } }));
             }
         }
     });

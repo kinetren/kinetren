@@ -1874,72 +1874,105 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
     if p.timeline_end.is_some_and(|e| e <= material) {
         p.timeline_end = None;
     }
-    // The SIDECHAIN KEY (R.65) is read TOLERANTLY: a key on a track that is absent
-    // from the file, and a key on an EVENT — is “no key”, not a refusal to read.
-    // The file could have come from a foreign hand or from a future schema; the project must
-    // open, and the device sounds as an ordinary compressor. Since second-source-input the key
-    // is the slot's source; a file of the former schema carries it as the slot's `key` row,
-    // which becomes the source of that slot here (the OTIO door is the import of such files).
+    // The rows second-source-input removed are read TOLERANTLY on every chain this read builds — events,
+    // tracks, morpher patches, in the root and every reel (spec-features' review of 9158f575): an `.otio` of
+    // the former schema carries them in the effect's envelope, and they become the slot's source here (this
+    // door is the import of such files). A key on a track absent from the file, a key on an EVENT, a source
+    // naming a track the reel lacks — "no key", not a refusal: the device sounds as an ordinary compressor.
     {
-        let known: std::collections::HashSet<kt_model::TrackId> = p
-            .tracks
-            .iter()
-            .filter(|t| t.kind == kt_model::LaneKind::Audio)
-            .map(|t| t.id)
-            .collect();
-        let take_rows = |fx: &mut Vec<kt_model::FxInstance>| -> Vec<(usize, kt_model::TrackId)> {
-            let mut out = Vec::new();
-            for (i, f) in fx.iter_mut().enumerate() {
-                if !f.has_key_socket() {
-                    continue;
-                }
-                let kt_model::FxInstance::Plugin(pl) = f else { continue };
-                if let Some(v) = pl.extra.remove("key")
-                    && let Some(id) = v.as_u64()
-                {
-                    out.push((i, kt_model::TrackId(id)));
-                }
+        use kt_model::sources::{Place, SourceOf, SourceRef};
+        let removed = |f: &mut kt_model::FxInstance, kind: &str, row: &str| -> Option<serde_json::Value> {
+            match f {
+                kt_model::FxInstance::Plugin(pl) if pl.id == kind => pl.extra.remove(row),
+                _ => None,
             }
-            out
         };
-        for t in p.tracks.iter_mut() {
-            let audio = t.kind == kt_model::LaneKind::Audio;
-            let own = t.id;
-            for (slot, k) in take_rows(&mut t.fx) {
-                if audio && k != own && known.contains(&k) {
-                    let key = kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Track(k));
-                    kt_model::set_key_source(&t.fx, &mut t.fx_in, slot, Some(key));
+        // one chain: its slots, its wiring, whether it is a track's (and that track's id), the reel's audio tracks
+        let chain = |fx: &mut Vec<kt_model::FxInstance>,
+                         fx_in: &mut Vec<kt_model::SlotInputs>,
+                         track: Option<(kt_model::TrackId, bool)>,
+                         audio: &std::collections::HashSet<kt_model::TrackId>| {
+            for i in 0..fx.len() {
+                // the compressor's key: a track's slot reads that track
+                if let Some(k) = removed(&mut fx[i], "compressor", "key").and_then(|v| v.as_u64()).map(kt_model::TrackId)
+                    && let Some((own, true)) = track
+                    && k != own
+                    && audio.contains(&k)
+                {
+                    kt_model::set_key_source(fx, fx_in, i, Some(SourceRef::new(SourceOf::Track(k))));
+                }
+                // Datamosh's vectors: the row above or below, on an event's or a patch's slot; the sound half's
+                // row goes (its device's source is the picture half's)
+                let _ = removed(&mut fx[i], "datamosh_sound", "vectors_from");
+                if let Some(v) = removed(&mut fx[i], "datamosh", "vectors_from")
+                    && track.is_none()
+                {
+                    let place = match v.as_str() {
+                        Some("track_above") => Some(Place::Above(1)),
+                        Some("track_below") => Some(Place::Below(1)),
+                        _ => None,
+                    };
+                    if let Some(place) = place {
+                        if fx_in.len() <= i {
+                            fx_in.resize(i + 1, Default::default());
+                        }
+                        fx_in[i].source = Some(SourceRef::new(SourceOf::Place(place)));
+                    }
                 }
             }
-            // a source naming a track the file does not have is no key either
-            let fx = t.fx.clone();
-            for (slot, src) in kt_model::key_sources(&fx, &t.fx_in) {
-                let dead = match src.of {
-                    kt_model::sources::SourceOf::Track(k) => !audio || k == own || !known.contains(&k),
-                    _ => !audio,
+            // a key source naming a track the reel lacks, or on a chain that is no audio track's, is no key
+            let snapshot = fx.clone();
+            for (slot, src) in kt_model::key_sources(&snapshot, fx_in) {
+                let dead = match (src.of, track) {
+                    (SourceOf::Track(k), Some((own, true))) => k == own || !audio.contains(&k),
+                    (_, Some((_, true))) => false,
+                    _ => true,
                 };
                 if dead {
-                    kt_model::set_key_source(&fx, &mut t.fx_in, slot, None);
+                    kt_model::set_key_source(&snapshot, fx_in, slot, None);
                 }
             }
-        }
+            kt_model::fx_graph::canonical(fx_in, fx.len());
+        };
+        let reel_audio = |tracks: &[kt_model::Track]| -> std::collections::HashSet<kt_model::TrackId> {
+            tracks.iter().filter(|t| t.kind == kt_model::LaneKind::Audio).map(|t| t.id).collect()
+        };
         // a reactive generator's former `track` row (1-based): what it hears, the audio track by number
-        for c in p.clips.edit_all() {
+        let gen_track = |c: &mut kt_model::ClipEvent| {
             if let Some(kt_model::GeneratorKind::Plugin(g)) = &mut c.r#gen
                 && crate::legacy_import::REACTIVE_KINDS.contains(&g.id.as_str())
                 && let Some(t) = g.extra.remove("track")
             {
                 let n = (t.as_f64().unwrap_or(1.0).round().max(1.0) as u32) - 1;
-                c.gen_source = Some(kt_model::sources::SourceRef::new(kt_model::sources::SourceOf::Place(
-                    kt_model::sources::Place::Number(n),
-                )));
+                c.gen_source = Some(SourceRef::new(SourceOf::Place(Place::Number(n))));
             }
+        };
+        let audio = reel_audio(&p.tracks);
+        for t in p.tracks.iter_mut() {
+            let me = Some((t.id, t.kind == kt_model::LaneKind::Audio));
+            chain(&mut t.fx, &mut t.fx_in, me, &audio);
         }
         for c in p.clips.edit_all() {
-            take_rows(&mut c.fx);
-            let fx = c.fx.clone();
-            for (slot, _) in kt_model::key_sources(&fx, &c.fx_in) {
-                kt_model::set_key_source(&fx, &mut c.fx_in, slot, None);
+            gen_track(c);
+            chain(&mut c.fx, &mut c.fx_in, None, &audio);
+        }
+        for m in p.morphers.edit_all() {
+            chain(&mut m.patch.video_fx, &mut m.patch.video_in, None, &audio);
+            chain(&mut m.patch.audio_fx, &mut m.patch.audio_in, None, &audio);
+        }
+        for s in p.sequences.iter_mut() {
+            let audio = reel_audio(&s.tracks);
+            for t in s.tracks.iter_mut() {
+                let me = Some((t.id, t.kind == kt_model::LaneKind::Audio));
+                chain(&mut t.fx, &mut t.fx_in, me, &audio);
+            }
+            for c in s.clips.edit_all() {
+                gen_track(c);
+                chain(&mut c.fx, &mut c.fx_in, None, &audio);
+            }
+            for m in s.morphers.edit_all() {
+                chain(&mut m.patch.video_fx, &mut m.patch.video_in, None, &audio);
+                chain(&mut m.patch.audio_fx, &mut m.patch.audio_in, None, &audio);
             }
         }
     }

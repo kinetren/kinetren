@@ -311,6 +311,10 @@ impl KtApp {
             if skipped > 0 {
                 self.note(format!("{} {skipped}", tr(k::msg::PRESETS_SKIPPED)));
             }
+            let gone = self.presets.gone().join(", ");
+            if !gone.is_empty() {
+                self.note(crate::tf!(k::msg::PRESETS_GONE_ROWS, gone));
+            }
         }
         let mut preset_save: Option<kt_model::ops::FxChainBlock> = None;
         let mut preset_action: Option<crate::widgets::PresetAction> = None;

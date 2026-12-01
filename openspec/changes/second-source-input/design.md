@@ -168,3 +168,18 @@ versions before this change: `own` → no source; `track_above` → `Place::Abov
   so the key branch sums it as an event key (`sum_lane_of` by id); t4397's instance case. An instance's PICTURE for
   the stream (it decodes file frames, a sub-composite is not one) and its sound for the generators' feed (a file's
   series) stay out.
+
+## D12. The old forms the review found past the door (spec-features, 9158f575)
+
+The class: a row `second-source-input` removed, standing somewhere the door or the readers did not walk. Walked and
+fixed: (1) the sound half `datamosh_sound` holds `vectors_from` too (the pair writes one set of values into both
+halves): the door drops it, its device's source being the picture half's; (2) morpher patches, in the root and every
+reel: `gone_row_in` and `KT_FIXES` walk them (one walker for every chain: events, tracks, patches), a patch's Datamosh
+row becomes its slot's place source — and `MorphPatch`'s reader, which dropped a patch's wiring altogether, reads it
+(found-defects 1109); (3) the OTIO tolerant read converts all three rows on every chain it builds, reels and patches
+included; (4) the person's preset library: a preset saved before keeps the row in its slot, so the rows are dropped as
+the library is read and said once in the status line. Not affected: the FX clipboard (filled in memory from this build's
+chains), the envelope clipboard (curves only), the workspace record (no chains). (5) Raw is shown for a picture's source
+only: a sound source has no raw read yet (D10), a switch there would be dead (rule 9); the OTIO lost-list carries the
+slot's source and `gen_source`.
+

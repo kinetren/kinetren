@@ -178,11 +178,16 @@ pub fn source_box(
                 let name = ui.add(egui::Label::new(egui::RichText::new(crate::tf!(k::fxsrc::SOURCE, view.name(s, sound))).small()).sense(egui::Sense::click()));
                 crate::widgets::field_probe::note(&format!("{probe}.name"), name.rect);
                 show = crate::app::hint_into(hover, name, tr(k::fxsrc::SHOW_HINT)).double_clicked();
-                let mut raw = s.as_ == SourceAs::Raw;
-                let rb = crate::app::hint_into(hover, ui.toggle_value(&mut raw, egui::RichText::new(tr(k::fxsrc::RAW)).small()), tr(k::fxsrc::RAW_HINT));
-                crate::widgets::field_probe::note(&format!("{probe}.raw"), rb.rect);
-                if rb.changed() {
-                    out = Some(Some(SourceRef { of: s.of, as_: if raw { SourceAs::Raw } else { SourceAs::Made } }));
+                // Raw only where it is read: a picture's source (the stream's second input). A sound source is read
+                // as made — the key branch and the generators' series have no raw read (D10) — so a switch there
+                // would be a dead control (rule 9)
+                if !sound {
+                    let mut raw = s.as_ == SourceAs::Raw;
+                    let rb = crate::app::hint_into(hover, ui.toggle_value(&mut raw, egui::RichText::new(tr(k::fxsrc::RAW)).small()), tr(k::fxsrc::RAW_HINT));
+                    crate::widgets::field_probe::note(&format!("{probe}.raw"), rb.rect);
+                    if rb.changed() {
+                        out = Some(Some(SourceRef { of: s.of, as_: if raw { SourceAs::Raw } else { SourceAs::Made } }));
+                    }
                 }
                 let mut here = matches!(s.of, SourceOf::Place(_));
                 let flip = view.flip(s, sound);

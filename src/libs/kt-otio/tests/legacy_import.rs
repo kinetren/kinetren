@@ -185,3 +185,87 @@ fn t4396_the_import_door_turns_a_generator_track_into_what_it_hears() {
     assert!(!pl.extra.contains_key("track"), "the row stayed");
     assert!(b.notices.iter().any(|n| n.contains("generator") && n.contains("×1")), "{:?}", b.notices);
 }
+
+/// Test t4396 (spec-features' review of 9158f575): the former `vectors_from` everywhere it stood — the sound half
+/// `datamosh_sound` (the pair wrote one set of values into both halves) and a morpher patch's Datamosh, in the root
+/// and in a reel. The plain reader refuses each, naming it; the door drops the sound half's row and turns the
+/// patch's into its slot's source, and its result reads by the plain reader.
+#[test]
+fn t4396_the_door_reaches_the_sound_half_and_the_morpher_patches() {
+    kt_plugins_builtin::install();
+    let mut p = Project::new(ProjectSettings {
+        fps: 25,
+        width: 320,
+        height: 180,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.media.push(MediaRef::new(MediaId(1), "synth:1"));
+    let mut v = clip(10, 0);
+    v.fx = vec![FxInstance::plugin("datamosh").unwrap()];
+    let mut a = clip(11, 0);
+    a.kind = ClipKind::Audio;
+    a.fx = vec![FxInstance::plugin("datamosh_sound").unwrap()];
+    p.clips.push(v.clone());
+    p.clips.push(a);
+    p.ensure_tracks(LaneKind::Video, 2);
+    p.ensure_tracks(LaneKind::Audio, 1);
+    p.ensure_tracks(LaneKind::Morph, 1);
+    let morpher = |id: u64, target: u64| MorpherEvent {
+        id: MorphId(id),
+        lane: 0,
+        start: Tick(0),
+        duration: Tick(90_000),
+        targets: MorphTargets::Clips { ids: vec![ClipId(target)] },
+        patch: MorphPatch { video_fx: vec![FxInstance::plugin("datamosh").unwrap()], ..Default::default() },
+        timed: true,
+        strength: 1.0,
+        fade_in: Tick::ZERO,
+        fade_out: Tick::ZERO,
+        enabled: true,
+    };
+    p.morphers.push(morpher(1, 10));
+    let mut s = Sequence::new(MediaId(100), "Piece");
+    s.clips.push(ClipEvent { id: ClipId(20), ..v.clone() });
+    s.ensure_tracks(LaneKind::Video, 1);
+    s.ensure_tracks(LaneKind::Morph, 1);
+    s.morphers.push(morpher(2, 20));
+    p.sequences.push(s);
+    p.validate().unwrap();
+    let mut doc: serde_json::Value = serde_json::from_str(&project_file::to_text(&p, None)).unwrap();
+    let put = |slot: &mut serde_json::Value, v: &str| {
+        slot.as_object_mut().unwrap().insert("vectors_from".into(), v.into());
+    };
+    // the sound half alone first: it must be refused and opened by the door on its own
+    let mut sound_only = doc.clone();
+    put(&mut sound_only["project"]["clips"][1]["fx"][0], "track_above");
+    let text = sound_only.to_string();
+    match project_file::from_text(&text) {
+        Err(project_file::ProjectFileError::OldForm { what }) => assert!(what.contains("datamosh_sound vectors_from"), "{what}"),
+        other => panic!("the sound half's row was not refused: {:?}", other.map(|_| ())),
+    }
+    let b = kt_otio::import_interchange(&text, None).expect("the door opens the sound half's row");
+    let FxInstance::Plugin(pl) = &b.project.clips.iter().find(|c| c.id == ClipId(11)).unwrap().fx[0] else { panic!() };
+    assert!(!pl.extra.contains_key("vectors_from"), "the sound half's row stayed");
+    // the patches, in the root and in the reel
+    put(&mut doc["project"]["morphers"][0]["patch"]["video_fx"][0], "track_below");
+    put(&mut doc["project"]["sequences"][0]["morphers"][0]["patch"]["video_fx"][0], "track_above");
+    let text = doc.to_string();
+    assert!(
+        matches!(project_file::from_text(&text), Err(project_file::ProjectFileError::OldForm { .. })),
+        "a morpher patch's row opened by the plain reader"
+    );
+    let b = kt_otio::import_interchange(&text, None).expect("the door opens the patches");
+    let root = &b.project.morphers.iter().next().unwrap().patch;
+    assert_eq!(root.video_in.first().and_then(|i| i.source).map(|s| s.of), Some(SourceOf::Place(Place::Below(1))));
+    let inner = &b.project.sequences[0].morphers.iter().next().unwrap().patch;
+    assert_eq!(inner.video_in.first().and_then(|i| i.source).map(|s| s.of), Some(SourceOf::Place(Place::Above(1))));
+    for patch in [root, inner] {
+        let FxInstance::Plugin(pl) = &patch.video_fx[0] else { panic!() };
+        assert!(!pl.extra.contains_key("vectors_from"), "a patch's row stayed");
+    }
+    project_file::from_text(&project_file::to_text(&b.project, None)).expect("the plain reader reads the result");
+}

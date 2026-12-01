@@ -3260,3 +3260,74 @@ fn t4401_marker_kinds_survive_the_exchange_door() {
     assert_eq!(meta["kt"]["kind"]["of"], "chapter", "the kind was lost beside a foreign namespace");
     assert_eq!(meta["kt"]["later"], 7, "a later build's key in our envelope was lost");
 }
+
+/// Put `row: value` into every effect object of `kind` in an OTIO document (the former schema's envelope).
+fn put_row(v: &mut serde_json::Value, kind: &str, row: &str, value: serde_json::Value) -> usize {
+    match v {
+        serde_json::Value::Object(o) => {
+            let mut n = 0;
+            if o.get("kind").and_then(|k| k.as_str()) == Some(kind) {
+                o.insert(row.into(), value.clone());
+                n += 1;
+            }
+            for (_, x) in o.iter_mut() {
+                n += put_row(x, kind, row, value.clone());
+            }
+            n
+        }
+        serde_json::Value::Array(a) => a.iter_mut().map(|x| put_row(x, kind, row, value.clone())).sum(),
+        _ => 0,
+    }
+}
+
+/// Test t773 (second-source-input, spec-features' review of 9158f575): an `.otio` of the former schema converts its
+/// removed rows on EVERY chain the read builds — Datamosh's `vectors_from` on an event (the row above) and its sound
+/// half's (dropped), a compressor's `key` on a reel's track, a reactive generator's `track` in a reel — and the
+/// project then saves into a file the plain reader opens.
+#[test]
+fn t773_the_otio_read_converts_the_former_rows_everywhere() {
+    kt_plugins_builtin::install();
+    use kt_model::LaneKind::Audio as A;
+    use kt_model::sources::{Place, SourceOf};
+    let mut p = rich_project();
+    let at = |p: &Project, id: u64| p.clips.iter().position(|c| c.id == ClipId(id)).unwrap();
+    let i = at(&p, 1);
+    p.clips[i].fx = vec![FxInstance::plugin("datamosh").unwrap()];
+    let i = at(&p, 11);
+    p.clips[i].fx = vec![FxInstance::plugin("datamosh_sound").unwrap()];
+    // a reel: a ducking track keyed on another, and a waveform
+    let wave = GeneratorKind::plugin_with("waveform", &[]).unwrap();
+    p.media.push(MediaRef::new(MediaId(7), gen_kind_path(&wave)));
+    let mut s = Sequence::new(MediaId(100), "Piece");
+    s.ensure_tracks(A, 2);
+    s.ensure_tracks(kt_model::LaneKind::Video, 1);
+    s.tracks.iter_mut().find(|t| t.kind == A).unwrap().fx = vec![FxInstance::plugin("compressor").unwrap()];
+    let mut g = clip(30, ClipKind::Video, 0, 0, 90_000, 7);
+    g.r#gen = Some(wave);
+    s.clips.push(g);
+    s.clips.push(clip(31, ClipKind::Audio, 1, 0, 90_000, 2));
+    s.clips.push(clip(32, ClipKind::Audio, 0, 0, 90_000, 3));
+    p.sequences.push(s);
+    p.clips.push(clip(40, ClipKind::Video, 2, 0, 90_000, 100));
+    p.ensure_tracks(kt_model::LaneKind::Video, 3);
+    p.normalize();
+    p.validate().unwrap();
+    // the reel's tracks get their ids from the project (`normalize`): the speech track's, as the file names it
+    let speech = p.sequences[0].tracks.iter().filter(|t| t.kind == A).nth(1).unwrap().id;
+    let text = save_project(&p, &Retained::default(), None);
+    let mut doc: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert!(put_row(&mut doc, "datamosh", "vectors_from", "track_above".into()) >= 1, "no Datamosh in the envelope");
+    assert!(put_row(&mut doc, "datamosh_sound", "vectors_from", "track_above".into()) >= 1, "no sound half in the envelope");
+    assert!(put_row(&mut doc, "compressor", "key", speech.0.into()) >= 1, "no compressor in the envelope");
+    assert!(put_row(&mut doc, "waveform", "track", 2.into()) >= 1, "no waveform in the envelope");
+    let back = load_project(&doc.to_string(), None).expect("the former schema reads").project;
+    let c1 = back.clips.iter().find(|c| c.id == ClipId(1)).unwrap();
+    assert_eq!(c1.fx_in.first().and_then(|i| i.source).map(|s| s.of), Some(SourceOf::Place(Place::Above(1))), "vectors_from");
+    let reel = back.sequences.iter().find(|s| s.id == MediaId(100)).expect("the reel");
+    let duck = reel.tracks.iter().find(|t| t.kind == A).unwrap();
+    assert_eq!(kt_model::sidechain_keys(&duck.fx, &duck.fx_in), vec![speech], "the reel's key");
+    let wave = reel.clips.iter().find(|c| c.id == ClipId(30)).unwrap();
+    assert_eq!(wave.gen_source.map(|s| s.of), Some(SourceOf::Place(Place::Number(1))), "the reel's generator track");
+    // nothing of the former rows is left: the plain reader opens what it saves
+    kt_model::project_file::from_text(&kt_model::project_file::to_text(&back, None)).expect("Open reads the saved project");
+}

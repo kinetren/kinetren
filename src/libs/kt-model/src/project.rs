@@ -1707,6 +1707,12 @@ impl<'de> Deserialize<'de> for MorphPatch {
             video_auto: Vec<Vec<ParamCurve>>,
             #[serde(default)]
             audio_auto: Vec<Vec<ParamCurve>>,
+            // the two chains' wiring (fx-graph-dag D6) — and with it the slots' sources (second-source-input):
+            // the reader dropped them, so a branched or sourced patch lost its wiring on every reopen
+            #[serde(default)]
+            video_in: Vec<crate::fx_graph::SlotInputs>,
+            #[serde(default)]
+            audio_in: Vec<crate::fx_graph::SlotInputs>,
         }
         #[derive(Deserialize)]
         #[serde(untagged)]
@@ -1737,8 +1743,8 @@ impl<'de> Deserialize<'de> for MorphPatch {
                 audio_bypass: f.audio_bypass,
                 video_auto: f.video_auto,
                 audio_auto: f.audio_auto,
-                audio_in: Vec::new(),
-                video_in: Vec::new(),
+                audio_in: f.audio_in,
+                video_in: f.video_in,
             },
         })
     }

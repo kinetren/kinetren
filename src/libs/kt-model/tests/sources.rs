@@ -177,3 +177,30 @@ fn t4395_a_reactive_generator_hears_a_sound_source() {
     p.clips[i] = c;
     assert_eq!(why(&p), Some(SourceWhy::NotDeclared));
 }
+
+/// Test t4395 (found-defects 1109): a morpher patch's wiring survives the project file — its slots' sources and
+/// its branches. `MorphPatch`'s own reader dropped `video_in`/`audio_in`, so every reopen lost them.
+#[test]
+fn t4395_a_patch_keeps_its_wiring_in_the_file() {
+    let mut p = project();
+    p.ensure_tracks(LaneKind::Morph, 1);
+    let mut patch = MorphPatch { video_fx: vec![fx("datamosh")], ..Default::default() };
+    patch.video_in = vec![SlotInputs { source: Some(SourceRef::new(SourceOf::Place(Place::Below(1)))), ..Default::default() }];
+    p.morphers.push(MorpherEvent {
+        id: MorphId(1),
+        lane: 0,
+        start: Tick(0),
+        duration: Tick(90_000),
+        targets: MorphTargets::Clips { ids: vec![ClipId(10)] },
+        patch,
+        timed: true,
+        strength: 1.0,
+        fade_in: Tick::ZERO,
+        fade_out: Tick::ZERO,
+        enabled: true,
+    });
+    p.validate().unwrap();
+    let back = project_file::from_text(&project_file::to_text(&p, None)).expect("the file reads back").project;
+    let m = back.morphers.iter().next().unwrap();
+    assert_eq!(m.patch.video_in.first().and_then(|i| i.source).map(|s| s.of), Some(SourceOf::Place(Place::Below(1))), "the patch's wiring was lost");
+}
