@@ -25,6 +25,8 @@ The time model of the whole engine. Zero dependencies (except serde).
   (`Vote`, dropped with their owner), tokens, per-class counters, `SchedQueue/Run/Cancel/Pause`
   records. Workers and checkpoints wait on condvars: nothing here may wake on a clock. Std only. A thread
   of its own that looks at `paused()` and parks registers `when_down` (found-defects 915, t3261).
+  A reason may pause some classes only: `why::CLOSING` pauses `Visible` (the close's poster runs on `Background`); a
+  class asks `class_paused(c)` / `paused_under(c, mask)`, never `paused() != 0` (found-defects 1150, t3641).
 - **`rest` is the one statement of rest** (rest-is-said D1, t4117, t4118): a background thread or service holds a
   `rest::Actor`, says `working(why)` when it takes work and its park as the LAST act of its pass. **The park and the
   hand-over are said under the lock of the condition it waits on**: it parks through `Actor::park_wait`/`due_wait` (the
