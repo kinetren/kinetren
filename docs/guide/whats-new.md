@@ -3,6 +3,10 @@
 The program shows the section of its own version in the welcome window. One section per
 month, newest first.
 
+## kt26.12
+
+- **The magic wand selects a region by its colour.** Right-click the picture › Mask › Magic wand and click: the region of that colour around the point becomes a mask, its outline found anew on every frame; Ctrl+click takes a region away, the ring around the point widens the tolerance, and the mask's row turns on every matching pixel, compares brightness or hue alone and fills holes. It works on an event, on a track and on a composition.
+
 ## kt26.11
 
 - **Markers can be chapters of the video.** Make a marker a chapter with Kind › Chapter in its menu, and the render writes chapters into MP4, MOV, MKV and WebM that players jump between. "Copy chapter list" in a marker's menu or the render window gives the list a YouTube description takes, and names each chapter that breaks YouTube's rules (none at 00:00, fewer than three, shorter than 10 s); "Add a chapter marker at the start" fixes the first.

@@ -225,3 +225,69 @@ fn t3544_the_track_wand_reads_back_only_a_changed_picture() {
     compose(&e, &cache, Tick(20 * FRAME));
     assert_eq!(kt_gpu::wand_reads(), quiet, "a wand on an event read a sub-composite back");
 }
+
+fn compose_at(p: &Project, q: Quality, t: Tick) -> Vec<u8> {
+    let cache = kt_cache::BurstCache::new(kt_cache::CacheConfig::default());
+    let mut facts = kt_engine::SourceFacts::default();
+    facts.observe(MediaId(1), Ball::new().info());
+    let video = VideoRenderer::new_with_facts(p, &facts);
+    let mut s = Ball::new();
+    for (media, pts, dq) in video.layers_at(t, q) {
+        let frame = s.read_video_frame(pts, Some(dq)).unwrap();
+        cache.insert_video(kt_engine::source_id(media), Some(dq), kt_engine::video::video_cache_idx(pts), frame.into());
+    }
+    kt_gpu::testkit::compose(&video, &cache, t, q).0
+}
+
+/// Test t3542: a wand intersected by a feathered, expanded ellipse is drawn by the one rasterizer as the ellipse alone
+/// would be where the wand covers; composed at two decode sizes the coverage agrees within two code values away from the
+/// contours (the analysis reads each size's own frame).
+#[test]
+fn t3542_a_wand_in_a_list_at_two_decode_sizes() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let mut ell = Mask::new(2, "Ellipse", MaskShape::Ellipse { cx: 60.0 / 128.0, cy: 0.5, w: 0.5, h: 0.6, rot: 0.0 });
+    ell.mode = MaskMode::Intersect;
+    ell.feather = 6.0;
+    ell.expansion = 2.0;
+    let mut wand = follow();
+    wand.auto.clear();
+    if let MaskShape::Wand { seeds, tol, .. } = &mut wand.shape {
+        // the wall: the whole frame but the ball
+        let (x, y) = Ball::centre(30);
+        seeds[0].x = (x + 40.0) / 128.0;
+        seeds[0].y = y / 72.0;
+        *tol = 20.0;
+    }
+    let p = project(vec![wand, ell.clone()], vec![]);
+    let t = Tick(30 * FRAME);
+    let one = compose_at(&p, Q, t);
+    let two = compose_at(&p, Quality { width: Q.width * 2, height: Q.height * 2 }, t);
+    let a1 = |x: u32, y: u32| one[((y * Q.width + x) * 4 + 3) as usize] as i32;
+    // the larger size, box-reduced to the smaller
+    let a2 = |x: u32, y: u32| {
+        let w2 = Q.width * 2;
+        let at = |xx: u32, yy: u32| two[((yy * w2 + xx) * 4 + 3) as usize] as i32;
+        (at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1) + 2) / 4
+    };
+    // away from every edge (the ball's, the ellipse's ramp): both sides of a pixel and its neighbours are settled
+    let settled = |f: &dyn Fn(u32, u32) -> i32, x: u32, y: u32| {
+        (x.saturating_sub(2)..(x + 3).min(Q.width)).all(|i| (y.saturating_sub(2)..(y + 3).min(Q.height)).all(|j| matches!(f(i, j), 0 | 255)))
+    };
+    let mut compared = 0;
+    for y in 0..Q.height {
+        for x in 0..Q.width {
+            if settled(&a1, x, y) && settled(&a2, x, y) {
+                assert!((a1(x, y) - a2(x, y)).abs() <= 2, "({x}, {y}): {} against {}", a1(x, y), a2(x, y));
+                compared += 1;
+            }
+        }
+    }
+    assert!(compared > 2000, "too few settled pixels to compare: {compared}");
+    // inside the ellipse but on the ball the wand cuts; on the wall inside the ellipse it keeps
+    let (bx, by) = Ball::centre(30);
+    assert_eq!(a1(bx as u32, by as u32), 0, "the ball was not cut by the wand");
+    assert_eq!(a1(36, 36), 255, "the wall inside the ellipse is not kept");
+    assert_eq!(a1(4, 4), 0, "the wall outside the ellipse is kept");
+}

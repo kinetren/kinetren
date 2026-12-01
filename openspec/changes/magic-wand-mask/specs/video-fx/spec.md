@@ -24,8 +24,8 @@ Why: invariants 7 and 11 — one rasterizer; F-MSK-008; the owner, kkt-26.11.20 
 - **TEST** t3537 (`src/libs/kt-fx/tests/wand.rs`)
 
 #### Scenario: A list of shapes and a wand, at two decode steps
-- **WHEN** a wand intersects an ellipse with feather 20 and expansion 4 on an event zoomed by its Geometry node, composed with the decode at 1× and at 2×
-- **THEN** the intersection is feathered and grown as the ellipse alone would be, the two decode steps agree within two code values away from the contour, and the old shapes' bytes are those of t1269
+- **WHEN** a wand on the wall is intersected by a feathered, expanded ellipse over the ball, composed at one size and at twice it (each size decodes and analyses its own frame); and on a uniform picture a wand is intersected by an ellipse alone
+- **THEN** the two sizes agree within two code values away from the contours, the ball is cut and the wall inside the ellipse kept; where the wand covers, the list is the ellipse's own coverage; the old shapes' bytes are those of t1269
 - **TEST** t3542 (`src/libs/kt-engine/tests/wand_mask.rs`), t3541 (`src/libs/kt-fx/tests/wand.rs`)
 
 ### Requirement: A wand reads the picture of whatever owns it
