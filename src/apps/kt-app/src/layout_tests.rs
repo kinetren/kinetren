@@ -23606,6 +23606,7 @@ fn harness_chapters(secs: i64, at: &[i64]) -> Harness<'static, KtApp> {
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         p.clips.push(ClipEvent {
             r#gen: None,
+            gen_source: None,
             gen_auto: Vec::new(),
             overrides: Vec::new(),
             geometry: Default::default(),
