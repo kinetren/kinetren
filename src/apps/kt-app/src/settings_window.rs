@@ -168,6 +168,7 @@ impl KtApp {
             title,
             crate::window_shell::Kind::Dialog,
         )
+            .detachable("project_settings")
             .width(560.0, [420.0, 240.0])
             .show(ctx, |ui| {
                 crate::widgets::window_body(ui, |ui| {

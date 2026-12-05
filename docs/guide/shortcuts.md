@@ -56,7 +56,7 @@ in the menu of a track's empty space.
 | <kbd>M</kbd> | add a marker at the playhead, or remove the one next to it; with the playhead inside the region, add or remove a range marker over the region |
 | click a marker on the ruler | move the playhead onto it (a range marker's flags only drag) |
 | drag a marker | move it |
-| right-click a marker › **Note…** | a field at the flag for the marker's note: <kbd>Enter</kbd> starts a new line, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> or a click elsewhere keeps it, <kbd>Esc</kbd> leaves the note as it was; pointing at the flag reads the note in the status line |
+| right-click a marker › **Note…** | a field at the flag for the marker's note: <kbd>Enter</kbd> or a click elsewhere keeps it, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> starts a new line, <kbd>Esc</kbd> leaves the note as it was; pointing at the flag shows the whole note under it |
 | drag the start / end flag of a range marker | move that edge; the other one stays |
 | drag a region edge | move it |
 | double-click a range marker on the ruler | region over it, with its events selected |
@@ -77,9 +77,10 @@ in the menu of a track's empty space.
 | Keys | Action |
 |---|---|
 | <kbd>Enter</kbd> in the welcome window | take the highlighted tile (the tour, the last project or a template) |
-| <kbd>Esc</kbd> | close the window on top (the welcome window, Preferences, the Guide, an effects window) |
+| <kbd>Esc</kbd> | undo the newest thing first: a region or a selection made after the window on top opened, then that window (the welcome window, Preferences, the Guide, an effects window) |
 | drag a window's corner | make it larger: what is inside takes the room |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> | mark this moment in the telemetry journal (Diagnostics lists it; the same as its "Mark the moment" button), in every key style |
+| drag a tool window's title past the main window's edge | it becomes a window of its own, wholly on the screen; drag its title anywhere, over the main window too; its button left of the cross brings it back; **View › Reset window positions** (also in Preferences) brings every window back |
 
 ## View and zoom
 
@@ -172,7 +173,7 @@ The mask keys work only while nothing else has the keyboard focus.
 | click the frame of a bin group | select the whole group |
 | <kbd>Ctrl</kbd>+click / <kbd>Shift</kbd>+click a card | add it to the bin selection or take it out |
 | drag a card | onto the timeline, or to another spot in the bin; on the timeline the whole file lands with the moment you pressed on (the scrubbed one) under the mouse |
-| <kbd>Alt</kbd> / <kbd>Alt</kbd>+<kbd>Shift</kbd> while a card is over a track | the file's start / its end lands under the mouse instead; pressed or released before the drop, the ghost follows |
+| <kbd>Alt</kbd> / <kbd>Alt</kbd>+<kbd>Shift</kbd> while a card or a file is dragged over a track | its start / its end lands at the playhead, on the track under the mouse; press them once the drag has begun (a window manager takes Alt held with the press); pressed or released before the drop, the ghost follows |
 | drag across the bin background | select cards with a frame; <kbd>Ctrl</kbd> or <kbd>Shift</kbd> adds to the selection |
 | double-click a generator card | its parameters |
 | click / drag / cross on a node of the effect graph | select / reorder / remove |
@@ -199,6 +200,7 @@ The mask keys work only while nothing else has the keyboard focus.
 | drag a selected key | move every selected key together: the same time and value shift, stopping before an unselected key |
 | <kbd>Ctrl</kbd>+click the key-before / key-after button | lock every curve of the slot, not just one |
 | <kbd>Tab</kbd> / <kbd>Enter</kbd> in a formula field | complete a name / apply |
+| <kbd>Enter</kbd> / <kbd>Ctrl</kbd>+<kbd>Enter</kbd> in a title's text | apply / a new line |
 | drag a point of the equalizer graph | its frequency and gain |
 | wheel over the middle point of a band | its Q |
 | drag the picture / a corner / the rotate handle / the anchor dot / a crop side in the transform frame | move / scale / rotate / move the anchor / crop |

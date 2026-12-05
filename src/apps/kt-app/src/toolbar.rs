@@ -642,6 +642,15 @@ impl KtApp {
                 self.notices_open = true;
                 ui.close();
             }
+            // a detached window lost on a screen that is gone comes back from here, as from Preferences (H6)
+            ui.separator();
+            let r = ui.button(tr(k::menu::view::RESET_WINDOWS));
+            crate::widgets::field_probe::note("view.reset_windows", r.rect);
+            let r = self.hint(r, tr(k::menu::view::RESET_WINDOWS_HINT));
+            if r.clicked() {
+                crate::window_shell::reset_places(ui.ctx());
+                ui.close();
+            }
         });
         crate::widgets::field_probe::note("menu.view", view_btn.response.rect);
         // Help (welcome-window-and-tour): the Guide, the tour, the welcome window, What's new

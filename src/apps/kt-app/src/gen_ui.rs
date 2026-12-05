@@ -722,11 +722,17 @@ pub fn draw_gen_section(
     if matches!(kind, GeneratorKind::Text { .. }) {
         {
             let GeneratorKind::Text { text, .. } = kind else { unreachable!() };
-            let te = egui::TextEdit::multiline(text)
-                .id(egui::Id::new(("title-text", clip.id.0)))
-                .desired_rows(3)
-                .desired_width(f32::INFINITY);
+            // Enter applies, Ctrl+Enter is a new line, as every one-purpose text (UI checklist item 37)
+            let te = widgets::one_purpose(
+                egui::TextEdit::multiline(text)
+                    .id(egui::Id::new(("title-text", clip.id.0)))
+                    .desired_rows(3)
+                    .desired_width(f32::INFINITY),
+            );
             let r = ui.add(te);
+            if widgets::enter_applies(ui, &r) {
+                r.surrender_focus();
+            }
             crate::widgets::field_probe::note("titlew.text", r.rect);
             widgets::hint(&r, tr(k::titlew::HINT_TEXT));
             // PUBLISHING THE HEADLINE — the very reason the whole round

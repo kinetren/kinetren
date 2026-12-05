@@ -5,7 +5,7 @@ The harness (t3113) drives the field in egui; here the real window:
 
 1. a marker at 2 s (M), named "chorus";
 2. right click on its flag → Note…: a multi-line field opens under the flag; two lines typed with
-   Enter between them, a click elsewhere keeps them — the note glyph stands after the name;
+   Ctrl+Enter between them, Enter keeps them — the note glyph stands after the name;
 3. hovering the flag, the status line reads both lines;
 4. the saved project holds the two-line note.
 """
@@ -44,20 +44,21 @@ def main(out):
         f = next(f for f in app.geom()["fields"] if f["param"] == "tl.marker_note.field")
         app.expect(f["h"] > 40, f"the note field is multi-line: {f}")
         app.type_text("take 3")
-        app.key("Return")
+        app.key("ctrl+Return")
         app.type_text("warmer")
-        app.step("typing", "two lines typed into the note field")
-        # an empty spot well clear of the field (it covers the ruler and the track under the flag)
-        app.click(app.x_at(8 * SEC), app.lane_y("audio", 0))
-        app.expect(app.wait_gone("tl.marker_note.field"), "a click elsewhere closed the field")
+        app.step("typing", "two lines typed into the note field (Ctrl+Enter between them)")
+        # Enter applies it (the owner's line 42 of kkt-26.12.05: Enter applies, Ctrl+Enter a new line)
+        app.key("Return")
+        app.expect(app.wait_gone("tl.marker_note.field"), "Enter applied the note and closed the field")
         app.expect(app.has_probe(f"tl.marker_note_mark.{2 * SEC}"), "the note glyph stands after the name")
         app.step("glyph", "the note glyph after the marker's name")
 
         # --- 3. hover reads the note ----------------------------------------------------------
         app.hover(*flag)
         read = app.until(lambda: app.geom().get("status", "") == "take 3 · warmer")
-        app.step("hover", "the status line reads the note")
+        app.step("hover", "the status line reads the note, and the whole note stands under the flag")
         app.expect(read, f"hovering the flag reads the note: “{app.geom().get('status', '')}”")
+        app.expect(app.has_probe("tl.marker_note.read"), "the whole note stands under the flag while it is hovered (H18)")
 
         # --- 4. on disk -------------------------------------------------------------------------
         text = app.saved_text()

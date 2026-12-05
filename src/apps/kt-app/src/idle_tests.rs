@@ -1180,3 +1180,117 @@ fn t4124_a_frame_wakes_the_preview_and_the_prefetch() {
         std::thread::sleep(Duration::from_millis(5));
     }
 }
+
+/// Test t3903 (detached-windows D2): a detached effects window over a still chain is asked to repaint only when
+/// what it shows moves — never by the main window's frames: not with the pointer moving over the main window, not
+/// while the project plays; an edit, the start and the stop of play and a seek on a pause ask it once each.
+/// - **PATH** double-click an event → the effects window → its detach button → it stands outside → the mouse moves
+///   over the timeline → Space: the project plays → the detached window stays still → Space → an effect's value is
+///   changed → the detached window shows it
+#[test]
+fn t3903_a_detached_window_is_not_painted_with_the_main_window() {
+    crate::alone::own_process!();
+    use kt_model::*;
+    crate::plugins::install();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = rest_harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![FxInstance::blur(3)]);
+    c.link_group = None;
+    c.fx_bypass = vec![false];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.push_project_to_player();
+    app.open_fx_editor(ClipId(1));
+    crate::window_shell::set_placement(&h.ctx, "fx", |p| p.on = true);
+    crate::window_shell::testing_host(true);
+    for _ in 0..4 {
+        h.step();
+    }
+    let asks = crate::window_shell::out_asks;
+    let first = asks();
+    assert!(first >= 1, "the window that went out was never asked to paint");
+    // the pointer over the main window: nothing the detached window shows moves
+    for i in 0..30 {
+        h.event(egui::Event::PointerMoved(egui::pos2(200.0 + i as f32 * 9.0, 500.0)));
+        h.step();
+    }
+    assert_eq!(asks(), first, "a pointer over the main window repainted the detached window");
+    // playing: the main window paints its frames, the window over a still chain none
+    h.state_mut().player.play();
+    h.step();
+    let playing = asks();
+    assert_eq!(playing, first + 1, "the start of play is news to the window once");
+    for _ in 0..60 {
+        h.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(asks(), playing, "the detached window was repainted with the playing main window");
+    h.state_mut().player.pause();
+    h.step();
+    assert_eq!(asks(), playing + 1, "the stop of play is news once");
+    // an edit is news
+    let edited = h.state_mut().apply(Command::SetFxOff { id: ClipId(1), off: true });
+    assert!(edited, "scene: the edit did not land");
+    h.step();
+    assert_eq!(asks(), playing + 2, "an edit did not reach the detached window");
+    // a seek on a pause moves what an automation graph shows
+    h.state_mut().player.seek(kt_time::Tick(90_000));
+    h.step();
+    h.step();
+    assert!(asks() >= playing + 3, "a seek on a pause did not reach the detached window");
+    crate::window_shell::testing_host(false);
+}
+
+/// Test t3903b (detached-windows D2, spec-features' review): a detached window whose last pass drew the playhead (an
+/// automation graph) follows it while the project plays, as it does inside; one that drew none stays still (t3903).
+/// - **PATH** the effects window stands outside with a curve shown → Space → its playhead line moves with the play
+#[test]
+fn t3903b_a_detached_window_showing_the_playhead_follows_it() {
+    crate::alone::own_process!();
+    use kt_model::*;
+    crate::plugins::install();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = rest_harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![FxInstance::blur(3)]);
+    c.link_group = None;
+    c.fx_bypass = vec![false];
+    c.fx_auto = vec![vec![ParamCurve::constant("radius", kt_time::Tick(0), kt_time::Tick(180_000), 3.0, SegShape::Linear)]];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.push_project_to_player();
+    app.open_fx_editor(ClipId(1));
+    crate::window_shell::set_placement(&h.ctx, "fx", |p| p.on = true);
+    crate::window_shell::testing_host(true);
+    for _ in 0..4 {
+        h.step();
+    }
+    let fx = egui::Id::new(("fx", ClipId(1)));
+    // the window's own pass, on the program's one context: its automation graph draws the playhead
+    for _ in 0..2 {
+        let raw = crate::reach_tests::child_input(fx, egui::vec2(900.0, 900.0));
+        let ctx = h.ctx.clone();
+        ctx.run_ui(raw, |ui| h.state_mut().draw_detached(ui, fx, "fx")).textures_delta.clear();
+    }
+    let shows = h.ctx.data(|d| d.get_temp::<bool>(fx.with("kt_out_time"))).unwrap_or(false);
+    assert!(shows, "the detached effects window drew its curve's graph and did not say it shows the playhead");
+    h.state_mut().player.play();
+    h.step();
+    let asks = crate::window_shell::out_asks;
+    let playing = asks();
+    for i in 1..=5 {
+        h.state_mut().player.seek(kt_time::Tick(i * 30_000));
+        h.step();
+        h.step();
+    }
+    assert!(asks() >= playing + 3, "a window showing the playhead did not follow it while playing ({} asks)", asks() - playing);
+    h.state_mut().player.pause();
+    crate::window_shell::testing_host(false);
+}

@@ -1723,12 +1723,13 @@ impl KtApp {
         let found_rows = self.render_found.as_ref().map(|(rev, rows)| (*rev != self.model.revision(), rows.clone()));
         let Some(job) = &mut self.render_job else { return };
         let job_container = job.opts.format.container.label();
+        // a detached progress window's pass sends its news to the main window (detached-windows D1)
         if job.poll() {
-            ctx.request_repaint();
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
         }
         // the window moves only while the job runs (invariant 12, the t38 family)
         if job.is_running() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            ctx.request_repaint_after_for(std::time::Duration::from_millis(100), egui::ViewportId::ROOT);
         }
         #[derive(Clone, Copy, PartialEq)]
         enum Act {
@@ -1844,6 +1845,8 @@ impl KtApp {
                 why: "an export runs for minutes; an Esc meant for the timeline must not kill it, and the window has its own Cancel",
             },
         )
+            .detachable("kt_render_progress")
+            .stamp(so_far ^ ((frac * 1e6) as u64).rotate_left(32) ^ elapsed.as_secs())
             // 600: the loudness table (four rows with their norms, F-EXP-010) sits under the
             // summary; at 520 its last row — the channels — opened under the fold
             .default_size([2.0 * FORM_W + 40.0, 600.0])

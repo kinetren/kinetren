@@ -339,6 +339,7 @@ impl KtApp {
             title,
             crate::window_shell::Kind::Tool,
         )
+            .detachable("morph")
             .width(if is_batch { 560.0 } else { 440.0 }, [380.0, 140.0])
             .remember("morph")
             .show(ctx, |ui| {

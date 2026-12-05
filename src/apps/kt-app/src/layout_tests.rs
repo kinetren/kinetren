@@ -22079,8 +22079,9 @@ fn t3105_a_region_cropping_the_selected_event_copies_its_part() {
 /// click elsewhere keeps the text as ONE undo step, Esc cancels; the flag then shows the note glyph
 /// and the status line reads the note on hover.
 /// - **PATH** right-click a marker's flag → Note… → a multi-line field under the flag; type two
-///   lines (Enter between them) and click elsewhere → the note glyph stands after the flag; hover
-///   the flag → the status line reads both lines; Note… again, type more, Esc → the note as it was
+///   lines (Ctrl+Enter between them) and press Enter → the note glyph stands after the flag; hover
+///   the flag → the status line reads both lines and the whole note stands under the flag; Note… again, type more,
+///   Esc → the note as it was
 #[test]
 fn t3113_a_marker_note_is_typed_at_the_flag_and_read_on_hover() {
     use crate::i18n::{k, tr};
@@ -22102,31 +22103,33 @@ fn t3113_a_marker_note_is_typed_at_the_flag_and_read_on_hover() {
     let field = crate::widgets::field_probe::rect_of("tl.marker_note.field").expect("the note field is not drawn");
     assert!(field.height() > 40.0, "the note field is one line: {field:?}");
     let depth = h.state().model.undo_depth();
+    // Ctrl+Enter makes the new line (the owner's line 42 of kkt-26.12.05, UI checklist item 37)
     for ev in [
         egui::Event::Text("take 3".into()),
-        egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE },
+        egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND },
         egui::Event::Text("warmer".into()),
     ] {
         h.event(ev);
         h.step();
     }
     assert_eq!(note(&h), "", "the note was written while typing");
-    // a click elsewhere keeps the text
-    let away = egui::pos2(g.tick_to_x(200_000), g.rect.center().y);
-    h.drag_at(away);
-    h.drop_at(away);
+    assert!(h.state().marker_note.is_some(), "Ctrl+Enter closed the field instead of making a new line");
+    // Enter applies it
+    h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
     h.step();
     h.step();
-    assert!(h.state().marker_note.is_none(), "the field stayed open after a click elsewhere");
+    assert!(h.state().marker_note.is_none(), "Enter did not apply the note");
     assert_eq!(note(&h), "take 3\nwarmer", "the typed lines are not the marker's note");
     assert_eq!(h.state().model.undo_depth(), depth + 1, "the note is not one undo step");
     assert!(crate::widgets::field_probe::rect_of("tl.marker_note_mark.60000").is_some(), "the flag shows no note glyph");
 
-    // hover: the status line reads the note
+    // hover: the status line reads the note, and the whole note stands under the flag, wrapped (H18)
     h.hover_at(flag);
     h.step();
     h.step();
     assert_eq!(h.state().status_line_shown.0, "take 3 · warmer", "the hover does not read the note");
+    let read = crate::widgets::field_probe::rect_of("tl.marker_note.read").expect("the hovered note is not shown under its flag");
+    assert!(read.height() > 30.0, "the note under the flag is not its two lines: {read:?}");
 
     // Esc cancels an edit
     right_click_at(&mut h, flag);
@@ -22149,8 +22152,14 @@ fn t3113_a_marker_note_is_typed_at_the_flag_and_read_on_hover() {
 type BinDropSeen = (i64, i64, Option<egui::Rect>, Option<String>, f64, Vec<String>);
 
 fn bin_drop(frac: f32, mods: egui::Modifiers, at: i64) -> BinDropSeen {
+    bin_drop_with_playhead(frac, mods, at, 0)
+}
+
+/// `bin_drop` with the playhead at `playhead` (the owner's I1: Alt lands the start at the playhead).
+fn bin_drop_with_playhead(frac: f32, mods: egui::Modifiers, at: i64, playhead: i64) -> BinDropSeen {
     use kt_model::*;
     let mut h = harness_lang(crate::i18n::Lang::En);
+    h.state_mut().player.seek(kt_time::Tick(playhead));
     let video = crate::util::tests::fixture("testsrc_12s.mp4");
     h.state_mut().apply(Command::AddMedia { id: MediaId(1), path: video });
     let deadline = kt_time::test_deadline();
@@ -22226,16 +22235,26 @@ fn t3117_a_bin_card_lands_with_the_scrubbed_moment_under_the_mouse() {
     assert_eq!(hint.as_deref(), Some(tr(k::hint::BIN_DROP_MOMENT)), "the status line does not say the landing");
 }
 
-/// t3118: Alt pressed mid-drag puts the event's start under the mouse, Alt+Shift its end.
+/// t3118 (the owner's I1 of kkt-26.12.06, inverting U9's reading): Alt pressed mid-drag puts the event's start AT THE
+/// PLAYHEAD, Alt+Shift its end there — "поставить по началу к курсору … кнопка для начала и кнопка по концу", and
+/// "курсор" in his words is the timeline's cursor; the track is the one under the mouse.
+/// - **PATH** the playhead at 0:30 → drag a bin card over track V1 at 0:20 → hold Alt → the green outline starts at the
+///   playhead on V1 → release → the event starts at 0:30 on V1; again with Alt+Shift → it ends at 0:30
 #[test]
-fn t3118_alt_lands_the_start_and_alt_shift_the_end_under_the_mouse() {
-    let at = 20 * 90_000;
-    let (start, _, _, hint, tol, _) = bin_drop(0.5, egui::Modifiers::ALT, at);
-    assert!(((start - at) as f64).abs() <= tol, "Alt did not put the start under the mouse: {start} vs {at}");
+fn t3118_alt_lands_the_start_and_alt_shift_the_end_at_the_playhead() {
+    let (at, playhead) = (20 * 90_000, 30 * 90_000);
+    // where the ghost of a plain drop stands, to know the screen's scale (3000 ticks a point)
+    let (plain_start, _, plain_ghost, _, _, _) = bin_drop_with_playhead(0.5, egui::Modifiers::NONE, at, playhead);
+    let plain_ghost = plain_ghost.expect("the drop ghost is drawn");
+    let (start, _, ghost, hint, _, _) = bin_drop_with_playhead(0.5, egui::Modifiers::ALT, at, playhead);
+    assert_eq!(start, playhead, "Alt did not put the start at the playhead (the mouse stood at {at})");
     assert_eq!(hint.as_deref(), Some(tr(k::hint::BIN_DROP_START)));
+    let ghost = ghost.expect("the drop ghost is drawn with Alt");
+    let want = plain_ghost.left() + ((playhead - plain_start) as f32 / 3000.0);
+    assert!((ghost.left() - want).abs() <= 3.0, "the ghost did not stand at the playhead before the release: {} vs {want}", ghost.left());
     let mods = egui::Modifiers { alt: true, shift: true, ..Default::default() };
-    let (start, dur, _, hint, tol, _) = bin_drop(0.5, mods, at);
-    assert!(((start + dur - at) as f64).abs() <= tol, "Alt+Shift did not put the end under the mouse: {start}+{dur} vs {at}");
+    let (start, dur, _, hint, _, _) = bin_drop_with_playhead(0.5, mods, at, playhead);
+    assert_eq!(start + dur, playhead, "Alt+Shift did not put the end at the playhead");
     assert_eq!(hint.as_deref(), Some(tr(k::hint::BIN_DROP_END)));
 }
 

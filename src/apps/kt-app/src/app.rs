@@ -223,6 +223,11 @@ pub struct KtApp {
     /// The selection as the last frame began, and the region it was made under (kkt-26.11.29 F2): a region
     /// other than that one was set AFTER the selection, and is what Copy and Cut take.
     pub(crate) sel_made: (std::collections::BTreeSet<ClipId>, Option<kt_model::Region>),
+    /// The frame the region or the selection last changed, and the frame the window on top first appeared: Esc undoes
+    /// the newer of the two first (UI checklist item 36, the owner's H32: "esc не окно закрывает а все таки регион
+    /// снимает").
+    marks_since: (u64, u64),
+    top_window_since: Option<u64>,
     /// Selection tool mode (toolbar button, as in Vegas): a plain
     /// drag on empty space draws a frame instead of a region. Session-only —
     /// not written into the project.
@@ -267,6 +272,9 @@ pub struct KtApp {
     pub preview_click_at: Option<std::time::Instant>,
     /// Mouse position during file DnD (X11 polling; None on Wayland).
     pub dnd_hover: Option<egui::Pos2>,
+    /// Alt and Shift held while a file from the system is dragged over the window: read beside the pointer, since the
+    /// window gets no keys during a foreign drag (the owner's I1: Alt — the start at the playhead, Alt+Shift — the end)
+    pub dnd_mods: (bool, bool),
     /// A bin card over the lanes this frame: where its event would start and its length
     /// (bin-drag-moment) — the drop ghost draws the real event.
     pub dnd_bin: Option<(i64, Option<Tick>)>,
@@ -316,7 +324,11 @@ pub struct KtApp {
     /// Input held back for the next frame: the moves after a button's event (`clicks::hold_back`).
     pub(crate) held_input: Vec<egui::Event>,
     /// The field that held the focus at the last frame's end: a move of it ends a gesture (F6).
-    gesture_focus: Option<egui::Id>,
+    gesture_focus: std::collections::HashMap<egui::ViewportId, Option<egui::Id>>,
+    /// Where the gesture being coalesced took its last edit, and the revision seen then: a pass ends only a gesture
+    /// begun in its own viewport — egui's focus is per viewport, and a detached window's pass ended every keystroke
+    /// of a field in the main window (detached-windows, spec-features' review).
+    gesture_at: (egui::ViewportId, u64),
     /// Current speed-up multiplier from holding Space (None = not speeding up). After a
     /// release during playback it stays set while it decays to 1× (USABILITY 3).
     pub space_boost: Option<f32>,
@@ -635,6 +647,13 @@ pub struct KtApp {
     pub last_autosave: std::time::Instant,
     /// Hint of the hovered toolbar button — duplicated in the status bar (port).
     pub hover_hint: Option<String>,
+    /// The hint of what the pointer is over in a detached window: its pass takes it, the main status bar shows it
+    /// (rule 10, detached-windows).
+    child_hint: Option<String>,
+    /// The places a detached window's last pass noted, kept for the live dump while the window is out.
+    child_probes: std::collections::HashMap<egui::Id, Vec<(String, egui::Rect)>>,
+    /// Keys pressed in a detached window, handed to the main window's next frame (detached-windows D1).
+    forwarded_keys: Vec<egui::Event>,
     /// A source dot dragged out of a graph or a generator's form: released over an event or a track
     /// header, it sets that source (second-source-input D4).
     pub source_pick: Option<crate::source_ui::SourcePick>,
@@ -1065,6 +1084,8 @@ impl KtApp {
             ticks_per_px: 900.0,
             selected: std::collections::BTreeSet::new(),
             sel_made: Default::default(),
+            marks_since: (0, 0),
+            top_window_since: None,
             sel_tool: false,
             auto_axis_linked: Self::default_axis_linked(),
             selected_morph: BTreeSet::new(),
@@ -1079,6 +1100,7 @@ impl KtApp {
             speed_rect: egui::Rect::NOTHING,
             preview_click_at: None,
             dnd_hover: None,
+            dnd_mods: (false, false),
             dnd_bin: None,
             tl_geom: None,
             geom_dump_path: std::env::var("KT_GEOM_DUMP").ok(),
@@ -1097,7 +1119,8 @@ impl KtApp {
             space_press: None,
             key_clock: KeyClock::default(),
             held_input: Vec::new(),
-            gesture_focus: None,
+            gesture_focus: Default::default(),
+            gesture_at: (egui::ViewportId::ROOT, 0),
             space_boost: None,
             space_held_s: 0.0,
             follow_playhead: false,
@@ -1238,6 +1261,9 @@ impl KtApp {
             render_setup: Default::default(),
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
+            child_hint: None,
+            child_probes: Default::default(),
+            forwarded_keys: Vec::new(),
             source_pick: None,
             pick_arm: None,
             pick_refusal: None,
@@ -1460,6 +1486,8 @@ impl KtApp {
             ticks_per_px: 900.0,
             selected: std::collections::BTreeSet::new(),
             sel_made: Default::default(),
+            marks_since: (0, 0),
+            top_window_since: None,
             sel_tool: false,
             auto_axis_linked: Self::default_axis_linked(),
             selected_morph: BTreeSet::new(),
@@ -1474,6 +1502,7 @@ impl KtApp {
             speed_rect: egui::Rect::NOTHING,
             preview_click_at: None,
             dnd_hover: None,
+            dnd_mods: (false, false),
             dnd_bin: None,
             tl_geom: None,
             geom_dump_path: std::env::var("KT_GEOM_DUMP").ok(),
@@ -1492,7 +1521,8 @@ impl KtApp {
             space_press: None,
             key_clock: KeyClock::default(),
             held_input: Vec::new(),
-            gesture_focus: None,
+            gesture_focus: Default::default(),
+            gesture_at: (egui::ViewportId::ROOT, 0),
             space_boost: None,
             space_held_s: 0.0,
             follow_playhead: false,
@@ -1633,6 +1663,9 @@ impl KtApp {
             render_setup: Default::default(),
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
+            child_hint: None,
+            child_probes: Default::default(),
+            forwarded_keys: Vec::new(),
             source_pick: None,
             pick_arm: None,
             pick_refusal: None,
@@ -2057,6 +2090,24 @@ impl KtApp {
         ctx.move_to_top(under_windows());
         // the windows of the previous frame, top last: Esc picks from them (shared-window-shell)
         self.shell_seen = crate::window_shell::begin_frame(&ctx);
+        // what a detached window may show moved: its OS window is asked one repaint, never one per frame
+        // (detached-windows D2). Playing, the playhead is not in it: an effects window over a static chain stays still.
+        {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            let playing = self.player.transport.is_playing();
+            (self.model.revision(), &self.selected, self.notices.len(), playing).hash(&mut h);
+            // on a pause: the playhead, and the news of background work a window may show (picker cells, thumbnails).
+            // Playing, the news ticks with every composed preview frame and that work is paused anyway: in the stamp
+            // it painted a detached window with every frame of the main one (found by the live `detached`)
+            if !playing {
+                (self.player.transport.playhead().0, crate::wake::news()).hash(&mut h);
+            }
+            crate::window_shell::set_stamp(&ctx, h.finish());
+            // the frame the video playhead shows: a detached window that draws the playhead follows it
+            let step = (90_000 / self.model.project().settings.fps.max(1) as i64).max(1);
+            crate::window_shell::set_time(&ctx, (self.player.video_playhead().0 / step) as u64);
+        }
         let ui_zoom = self.start.controls.ui_zoom_keys_free();
         if ctx.options(|o| o.zoom_with_keyboard) != ui_zoom {
             ctx.options_mut(|o| o.zoom_with_keyboard = ui_zoom);
@@ -2064,7 +2115,21 @@ impl KtApp {
         self.key_clock.widen_clicks(&ctx);
         if self.sel_made.0 != self.selected {
             self.sel_made = (self.selected.clone(), self.model.project().region);
+            self.marks_since.0 = ctx.cumulative_frame_nr();
         }
+        // the region's own change (its hash: the frame number of its last move)
+        let region_now = self.model.project().region.map_or(0, |r| (r.start.0 as u64).rotate_left(21) ^ r.end.0 as u64 ^ 1);
+        if region_now != self.marks_since.1 {
+            self.marks_since = (ctx.cumulative_frame_nr(), region_now);
+        }
+        // the detached windows' places in the live dump, while they stand out
+        if crate::widgets::field_probe::on() {
+            self.child_probes.retain(|id, _| crate::window_shell::window_out(&ctx, *id) == Some(true));
+            for kept in self.child_probes.values() {
+                crate::widgets::field_probe::note_kept(kept);
+            }
+        }
+        self.top_window_since = self.shell_seen.last().and_then(|id| crate::window_shell::first_frame(&ctx, *id));
         self.handle_keys(&ctx);
         crate::window_shell::arm_esc(&ctx, std::mem::take(&mut self.shell_esc));
         // Speed-up by holding Space — EXACTLY once per frame (handle_keys when
@@ -2210,31 +2275,7 @@ impl KtApp {
 
         self.sample_perf();
         let windows_cost = crate::frame_cost::span(crate::frame_cost::Stage::Windows);
-        self.draw_search(&ctx);
-        self.draw_fx_editors(&ctx);
-        self.draw_transition_editors(&ctx);
-        self.draw_camera_editors(&ctx);
-        self.draw_morph_editors(&ctx);
-        self.draw_paste_names(&ctx);
-        self.draw_preset_save(&ctx);
-        self.draw_settings_window(&ctx);
-        self.draw_program_window(&ctx);
-        self.draw_match_window(&ctx);
-        self.draw_prefs_window(&ctx);
-        self.draw_controls_window(&ctx);
-        self.draw_track_window(&ctx);
-        self.draw_seq_name(&ctx);
-        // Public parameters of the composition (R.59, stage 3): name dialog,
-        // the author window and the consumer windows.
-        self.draw_publish_dialog(&ctx);
-        self.draw_published_win(&ctx);
-        self.draw_env_fit(&ctx);
-        // the field’s signal request is taken AFTER the windows are drawn — inside
-        // `Window::show` the model cannot be reached (the same mechanism as
-        // `hint_sink`)
-        self.drain_publish_req();
-        self.draw_render_dialog(&ctx);
-        self.draw_diagnostics(&ctx);
+        self.draw_tool_windows(&ctx);
         drop(windows_cost);
         // the static outline of the tour step's panel target, on the panels' own layer
         self.draw_lesson_outline(&ctx);
@@ -2556,98 +2597,7 @@ impl KtApp {
             }
         }
 
-        // analysis progress window (item 372). ONE for all tasks: a window for each
-        // would mean a palisade of windows with a queue of a dozen files.
-        if self.analysis.open {
-            let mut cancel = false;
-            crate::window_shell::Shell::new(
-                egui::Id::new("kt_analysis"),
-                tr(k::win::ANALYSIS_TITLE),
-                crate::window_shell::Kind::Progress {
-                    why: "the analysis runs over a queue of files for minutes; an Esc meant for the timeline must not cancel it, and the window has its own Cancel",
-                },
-            )
-                .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -16.0])
-                .width(260.0, [200.0, 60.0])
-                .show(ui.ctx(), |ui| {
-                    // the bar spans its window: pulled wider, the progress reads finer
-                    crate::widgets::window_body(ui, |ui| {
-                        ui.add(egui::ProgressBar::new(self.analysis.progress()));
-                        if self.analysis.queued() > 0 {
-                            ui.weak(crate::tf!(k::win::ANALYSIS_QUEUED, self.analysis.queued()));
-                        }
-                    });
-                    if ui.button(tr(k::win::ANALYSIS_CANCEL)).clicked() {
-                        cancel = true;
-                    }
-                });
-            if cancel {
-                self.analysis.cancel_all();
-            }
-        }
-
-        // FFmpeg window (windows-build): found or not, why, Download / Locate / Rescan
-        self.draw_ffmpeg_window(ui.ctx());
-        // the welcome window and the Guide (welcome-window-and-tour); the welcome window
-        // waits for the FFmpeg window when FFmpeg was missing at start (D4)
-        self.draw_welcome(ui.ctx());
-        self.draw_guide(ui.ctx());
-
-        // notifications window (item 18)
-        if self.notices_open {
-            let mut open = self.notices_open;
-            let win = crate::window_shell::Shell::new(
-                egui::Id::new("kt_notices"),
-                tr(k::win::NOTICES_TITLE),
-                crate::window_shell::Kind::Tool,
-            )
-                .size([460.0, 340.0], [320.0, 200.0])
-                // below the title row: placed by egui in the top-right corner, its resize edge
-                // (every window is resizable) covered the program's own window buttons (t129)
-                .default_pos(egui::pos2(ui.ctx().content_rect().right() - 484.0, 44.0))
-                .show(ui.ctx(), |ui| crate::widgets::window_fill(ui, |ui| {
-                    if self.notices.is_empty() {
-                        ui.weak(tr(k::win::NOTICES_EMPTY));
-                    }
-                    for (i, n) in self.notices.iter().enumerate().rev() {
-                        let col = match n.severity {
-                            Severity::Warn => egui::Color32::from_rgb(255, 190, 120),
-                            Severity::Info => egui::Color32::from_gray(200),
-                        };
-                        ui.horizontal_wrapped(|ui| {
-                            ui.weak(&n.at);
-                            ui.colored_label(col, &n.text);
-                            if n.repeats > 1 {
-                                ui.weak(format!("×{}", n.repeats));
-                            }
-                        });
-                        if let Some(NoticeAction::PersistentCache) = n.action {
-                            let r = ui.button(tr(k::prefs::CACHE_OPEN));
-                            crate::widgets::field_probe::note("notices.persistent_cache", r.rect);
-                            if r.clicked() {
-                                self.start.prefs_open = true;
-                                self.start.caches.show = true;
-                            }
-                        }
-                        // the rest of a long notice — collapsed until asked for
-                        if let Some(d) = &n.details {
-                            let r = egui::CollapsingHeader::new(tr(k::win::DETAILS))
-                                .id_salt(("kt_notice_details", i, &n.at))
-                                .default_open(false)
-                                .show(ui, |ui| ui.label(d));
-                            crate::widgets::field_probe::note("notices.details", r.header_response.rect);
-                            // the open part, for the live scenario's verdict (telemetry.py)
-                            if let Some(b) = &r.body_response {
-                                crate::widgets::field_probe::note("notices.details_body", b.rect);
-                            }
-                        }
-                    }
-                }));
-            if win.closed() {
-                open = false;
-            }
-            self.notices_open = open;
-        }
+        self.draw_late_windows(&ctx);
 
         // ---- resize of a borderless window from the edges and corners (items 11-13 round 8) ----
         // IMPORTANT: not a widget and not at the start of the frame. A widget lost the hit test
@@ -2808,10 +2758,240 @@ impl KtApp {
         self.end_gestures(&ctx);
     }
 
+    /// The window sites drawn after the panels (the effects, transitions, cameras, morpher, settings …). A
+    /// detached window's child pass runs them again, and only its own draws (detached-windows D1).
+    fn draw_tool_windows(&mut self, ctx: &egui::Context) {
+        self.draw_search(ctx);
+        self.draw_fx_editors(ctx);
+        self.draw_transition_editors(ctx);
+        self.draw_camera_editors(ctx);
+        self.draw_morph_editors(ctx);
+        self.draw_paste_names(ctx);
+        self.draw_preset_save(ctx);
+        self.draw_settings_window(ctx);
+        self.draw_program_window(ctx);
+        self.draw_match_window(ctx);
+        self.draw_prefs_window(ctx);
+        self.draw_controls_window(ctx);
+        self.draw_track_window(ctx);
+        self.draw_seq_name(ctx);
+        // Public parameters of the composition (R.59, stage 3): name dialog,
+        // the author window and the consumer windows.
+        self.draw_publish_dialog(ctx);
+        self.draw_published_win(ctx);
+        self.draw_env_fit(ctx);
+        // the field’s signal request is taken AFTER the windows are drawn — inside
+        // `Window::show` the model cannot be reached (the same mechanism as
+        // `hint_sink`)
+        self.drain_publish_req();
+        self.draw_render_dialog(ctx);
+        self.draw_diagnostics(ctx);
+    }
+
+    /// The window sites drawn after the questions: the analysis, FFmpeg, welcome, Guide and notices windows.
+    fn draw_late_windows(&mut self, ctx: &egui::Context) {
+        // analysis progress window (item 372). ONE for all tasks: a window for each
+        // would mean a palisade of windows with a queue of a dozen files.
+        if self.analysis.open {
+            let mut cancel = false;
+            let held = self.analysis_held();
+            crate::window_shell::Shell::new(
+                egui::Id::new("kt_analysis"),
+                tr(k::win::ANALYSIS_TITLE),
+                crate::window_shell::Kind::Progress {
+                    why: "the analysis runs over a queue of files for minutes; an Esc meant for the timeline must not cancel it, and the window has its own Cancel",
+                },
+            )
+                .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -16.0])
+                .width(260.0, [200.0, 60.0])
+                .show(ctx, |ui| {
+                    // the bar spans its window: pulled wider, the progress reads finer
+                    crate::widgets::window_body(ui, |ui| {
+                        // the fraction written on the bar, and what holds it when it stands (UI checklist item 35, the
+                        // owner's з10: "нет прогресс бара никакого… анализ не завершится пока я не остановлю
+                        // проигрывание... и мне об этом даже не говорится")
+                        // the hold on the bar itself: a line under it went into the fitted window's scroll, unseen
+                        let r = ui.add(analysis_bar(self.analysis.progress(), held));
+                        crate::widgets::field_probe::note("analysis.bar", r.rect);
+                        if self.analysis.queued() > 0 {
+                            ui.weak(crate::tf!(k::win::ANALYSIS_QUEUED, self.analysis.queued()));
+                        }
+                    });
+                    if ui.button(tr(k::win::ANALYSIS_CANCEL)).clicked() {
+                        cancel = true;
+                    }
+                });
+            if cancel {
+                self.analysis.cancel_all();
+            }
+        }
+
+        // FFmpeg window (windows-build): found or not, why, Download / Locate / Rescan
+        self.draw_ffmpeg_window(ctx);
+        // the welcome window and the Guide (welcome-window-and-tour); the welcome window
+        // waits for the FFmpeg window when FFmpeg was missing at start (D4)
+        self.draw_welcome(ctx);
+        self.draw_guide(ctx);
+
+        self.draw_notices(ctx);
+    }
+
+    /// What holds the background analyses now (their lane pauses while the project plays or a render runs): said in
+    /// the window that waits on them (UI checklist item 35).
+    pub(crate) fn analysis_held(&self) -> Option<crate::i18n::Key> {
+        // a job on the lane, waiting or working (a lane paused by the play holds it before it starts)
+        if self.analysis.current().is_none() {
+            return None;
+        }
+        if self.render_job.as_ref().is_some_and(|j| j.is_running()) {
+            Some(k::win::ANALYSIS_PAUSED_RENDER)
+        } else if self.player.transport.is_playing() {
+            Some(k::win::ANALYSIS_PAUSED_PLAY)
+        } else {
+            None
+        }
+    }
+
+    /// The notices window (item 18).
+    fn draw_notices(&mut self, ctx: &egui::Context) {
+        // notifications window (item 18)
+        if self.notices_open {
+            let mut open = self.notices_open;
+            let win = crate::window_shell::Shell::new(
+                egui::Id::new("kt_notices"),
+                tr(k::win::NOTICES_TITLE),
+                crate::window_shell::Kind::Tool,
+            )
+                .detachable("kt_notices")
+                .size([460.0, 340.0], [320.0, 200.0])
+                // below the title row: placed by egui in the top-right corner, its resize edge
+                // (every window is resizable) covered the program's own window buttons (t129)
+                .default_pos(egui::pos2(ctx.content_rect().right() - 484.0, 44.0))
+                .show(ctx, |ui| crate::widgets::window_fill(ui, |ui| {
+                    if self.notices.is_empty() {
+                        ui.weak(tr(k::win::NOTICES_EMPTY));
+                    }
+                    for (i, n) in self.notices.iter().enumerate().rev() {
+                        let col = match n.severity {
+                            Severity::Warn => egui::Color32::from_rgb(255, 190, 120),
+                            Severity::Info => egui::Color32::from_gray(200),
+                        };
+                        ui.horizontal_wrapped(|ui| {
+                            ui.weak(&n.at);
+                            ui.colored_label(col, &n.text);
+                            if n.repeats > 1 {
+                                ui.weak(format!("×{}", n.repeats));
+                            }
+                        });
+                        if let Some(NoticeAction::PersistentCache) = n.action {
+                            let r = ui.button(tr(k::prefs::CACHE_OPEN));
+                            crate::widgets::field_probe::note("notices.persistent_cache", r.rect);
+                            if r.clicked() {
+                                self.start.prefs_open = true;
+                                self.start.caches.show = true;
+                            }
+                        }
+                        // the rest of a long notice — collapsed until asked for
+                        if let Some(d) = &n.details {
+                            let r = egui::CollapsingHeader::new(tr(k::win::DETAILS))
+                                .id_salt(("kt_notice_details", i, &n.at))
+                                .default_open(false)
+                                .show(ui, |ui| ui.label(d));
+                            crate::widgets::field_probe::note("notices.details", r.header_response.rect);
+                            // the open part, for the live scenario's verdict (telemetry.py)
+                            if let Some(b) = &r.body_response {
+                                crate::widgets::field_probe::note("notices.details_body", b.rect);
+                            }
+                        }
+                    }
+                }));
+            if win.closed() {
+                open = false;
+            }
+            self.notices_open = open;
+        }
+    }
+
+    /// The pass of one detached window, run by its OS window when IT asks to be painted (its input, or the stamp
+    /// the main pass saw moved): the same window sites, only `target` draws (detached-windows D1, D2). The child's
+    /// keys reach the program's shortcuts as the detached preview's do; whatever the main window shows changed
+    /// asks it one repaint, a hover that changed nothing asks none.
+    pub(crate) fn draw_detached(&mut self, ui: &mut egui::Ui, target: egui::Id, key: &str) {
+        let ctx = ui.ctx().clone();
+        let rev = self.model.revision();
+        let playing = self.player.transport.is_playing();
+        crate::clicks::begin_frame(&ctx);
+        // the program's keys pressed in it go to the main window's next frame, read there as its own input (Space's
+        // hold, the double press, the chords keep their one bookkeeping); its Esc and what a field takes stay here
+        let typing = ctx.egui_wants_keyboard_input();
+        let keys: Vec<egui::Event> = ctx.input(|i| {
+            i.events
+                .iter()
+                .filter(|e| matches!(e, egui::Event::Key { key, .. } if *key != egui::Key::Escape) && !typing)
+                .cloned()
+                .collect()
+        });
+        let forwarded = !keys.is_empty();
+        self.forwarded_keys.extend(keys);
+        // its places in the main window's points: a live scenario presses them on the screen
+        let shift = ctx.input(|i| {
+            let root = i.raw.viewports.get(&egui::ViewportId::ROOT).and_then(|v| v.inner_rect);
+            match (i.viewport().inner_rect, root) {
+                (Some(me), Some(root)) => me.min - root.min,
+                _ => egui::Vec2::ZERO,
+            }
+        });
+        // the hints of what the pointer is over IN this window: `hint()` writes `hover_hint` and the shared widgets the
+        // sink; both are taken after the pass and shown in the main status line (H4: the line did not change)
+        let main_hint = self.hover_hint.take();
+        let (news, noted) = crate::widgets::field_probe::shifted(shift, || {
+            crate::window_shell::child_pass(target, || match key {
+                "fx" => self.draw_fx_editors(&ctx),
+                "morph" => self.draw_morph_editors(&ctx),
+                "transition" => self.draw_transition_editors(&ctx),
+                "camera" => self.draw_camera_editors(&ctx),
+                "track_window" => self.draw_track_window(&ctx),
+                "kt_program" => self.draw_program_window(&ctx),
+                "kt_search" => self.draw_search(&ctx),
+                "kt_notices" => self.draw_notices(&ctx),
+                "kt_diag" => self.draw_diagnostics(&ctx),
+                "kt_guide" => self.draw_guide(&ctx),
+                "published_win" => self.draw_published_win(&ctx),
+                "kt_prefs" => self.draw_prefs_window(&ctx),
+                "kt_controls" => self.draw_controls_window(&ctx),
+                "kt_ffmpeg" => self.draw_ffmpeg_window(&ctx),
+                "project_settings" => self.draw_settings_window(&ctx),
+                "kt_render_progress" => self.draw_render_dialog(&ctx),
+                _ => debug_assert!(false, "a detachable window “{key}” with no site in the dispatch"),
+            })
+        });
+        // the dump keeps this window's places between its passes (the live scenarios read them)
+        if crate::widgets::field_probe::on() {
+            self.child_probes.insert(target, noted);
+        }
+        self.drain_publish_req();
+        self.end_gestures(&ctx);
+        // the hint of what the pointer is over in this window stands in the main status bar (rule 10)
+        let hint = crate::widgets::hint_sink::take().or_else(|| self.hover_hint.take());
+        self.hover_hint = main_hint;
+        let hint_moved = hint != self.child_hint;
+        self.child_hint = hint;
+        // under the live dump the main window writes what this pass noted
+        if news || forwarded || hint_moved || rev != self.model.revision() || playing != self.player.transport.is_playing() || crate::widgets::field_probe::on() {
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        }
+    }
+
     /// One gesture, one undo step (kkt-26.11.29 F6): a released button, Enter or Tab, or the focus moving to
     /// another field ends what a window's edits coalesce, AFTER this frame wrote the gesture's last value.
     fn end_gestures(&mut self, ctx: &egui::Context) {
+        let vp = ctx.viewport_id();
+        let rev = self.model.revision();
+        if rev != self.gesture_at.1 {
+            self.gesture_at = (vp, rev);
+        }
         let focus = ctx.memory(|m| m.focused());
+        let was = self.gesture_focus.insert(vp, focus).flatten();
         let ended = ctx.input(|i| {
             i.events.iter().any(|e| {
                 matches!(
@@ -2820,9 +3000,8 @@ impl KtApp {
                         | egui::Event::Key { key: egui::Key::Enter | egui::Key::Tab, pressed: true, .. }
                 )
             })
-        }) || focus != self.gesture_focus;
-        self.gesture_focus = focus;
-        if ended {
+        }) || focus != was;
+        if ended && self.gesture_at.0 == vp {
             self.model.end_gesture();
         }
     }
@@ -2892,7 +3071,7 @@ impl KtApp {
         // `widgets::hint_sink`, item 415): we take them exactly here, at the end of the
         // frame, so that the display place stays ONE (rule 10)
         if self.hover_hint.is_none() {
-            self.hover_hint = crate::widgets::hint_sink::take();
+            self.hover_hint = crate::widgets::hint_sink::take().or_else(|| self.child_hint.clone());
         } else {
             let _ = crate::widgets::hint_sink::take();
         }
@@ -3001,6 +3180,7 @@ impl KtApp {
             tr(k::win::SEARCH_TITLE),
             crate::window_shell::Kind::Tool,
         )
+            .detachable("kt_search")
             .anchor(egui::Align2::CENTER_CENTER, [0.0, -80.0])
             // SIZED, not fitted: a fitted window measures its content when it opens — the empty
             // field — and then fills that height, so the finds that arrive with the typing were
@@ -3625,6 +3805,18 @@ impl KtApp {
         // Esc itself, and the cascade closed the window in the same frame)
         if self.source_pick.is_some() {
             self.cancel_source_pick();
+            return;
+        }
+        // 0) a region or a selection made AFTER the window on top opened goes first: Esc undoes the newest state
+        // (UI checklist item 36, the owner's H32). One made before it, or none, leaves the order as it was.
+        let marks = self.model.project().region.is_some() || !self.selected.is_empty();
+        if marks && self.top_window_since.is_some_and(|w| self.marks_since.0 > w) {
+            if self.model.project().region.is_some() {
+                self.clear_region_keep_loop();
+            }
+            self.selected.clear();
+            self.selected_morph.clear();
+            self.selected_camera.clear();
             return;
         }
         // 1) the window ON TOP (shared-window-shell). Not a hand-kept list: the list lost the
@@ -7473,6 +7665,11 @@ impl KtApp {
     }
 
     pub fn add_media_clip_at(&mut self, path: &str, at: Tick, lane_hint: Option<(ClipKind, u32)>) {
+        self.add_media_clip_anchored(path, at, lane_hint, false);
+    }
+
+    /// `add_media_clip_at` with the clip's END at `at` when `ends` (a drop with Alt+Shift: the end at the playhead).
+    pub fn add_media_clip_anchored(&mut self, path: &str, at: Tick, lane_hint: Option<(ClipKind, u32)>, ends: bool) {
         let path = Self::absolute_media_path(path);
         let base = self.project_path.as_deref().and_then(|p| p.parent().map(|b| b.to_path_buf()));
         let resolved = resolve_media_path(base.as_deref(), &path);
@@ -7486,7 +7683,7 @@ impl KtApp {
             reply.send(MediaDone::Opened(crate::util::open_source_for(&r, db.as_deref(), crate::util::Purpose::Preview)));
             crate::wake::now();
         });
-        self.media_asks.push(MediaAsk { answer, then: MediaThen::AddClip { path, resolved, at, lane_hint } });
+        self.media_asks.push(MediaAsk { answer, then: MediaThen::AddClip { path, resolved, at, lane_hint, ends } });
         self.take_media(media_grace());
     }
 
@@ -7497,6 +7694,7 @@ impl KtApp {
         resolved: String,
         at: Tick,
         lane_hint: Option<(ClipKind, u32)>,
+        ends: bool,
         opened: Result<Box<dyn kt_media::MediaSource>, String>,
     ) {
         let src = match opened {
@@ -7508,6 +7706,13 @@ impl KtApp {
         };
         let media_id = MediaId(self.next_media_id());
         let info = src.info().clone();
+        // its end at `at`: the start is the length before it (the same length `clip_cmds_for` gives the clip)
+        let at = if ends {
+            let len = if info.duration.0 > 0 { info.duration } else { Tick(90_000 * 5) };
+            Tick((at.0 - len.0).max(self.time_floor()))
+        } else {
+            at
+        };
         // the sync snapshot — BEFORE apply: we raise the source ourselves below (R.52)
         self.media_paths.insert(media_id, path.clone());
         let mut cmds = vec![Command::AddMedia { id: media_id, path: path.clone() }];
@@ -7557,8 +7762,8 @@ impl KtApp {
                         }
                     }
                 }
-                (MediaThen::AddClip { path, resolved, at, lane_hint }, MediaDone::Opened(o)) => {
-                    self.add_media_clip_opened(path, resolved, at, lane_hint, o)
+                (MediaThen::AddClip { path, resolved, at, lane_hint, ends }, MediaDone::Opened(o)) => {
+                    self.add_media_clip_opened(path, resolved, at, lane_hint, ends, o)
                 }
                 (MediaThen::Place { media_id, path, at, lane_hint }, MediaDone::Info(info)) => match info {
                     Ok(info) => {
@@ -9316,6 +9521,9 @@ impl KtApp {
         if hovering && let Some(p) = dnd_pointer_pos(ctx) {
             self.dnd_hover = Some(p);
         }
+        if hovering || !dropped.is_empty() {
+            self.dnd_mods = dnd_modifiers(ctx);
+        }
         if hovering {
             ctx.request_repaint(); // mouse movement during DnD is not sent — polling
         }
@@ -9338,7 +9546,11 @@ impl KtApp {
                     return None;
                 }
                 let lane = g.lane_at_y(pos.y)?;
-                let at = self.snap(g.x_to_tick(pos.x).max(0), None);
+                // Alt: the clip starts at the playhead, Alt+Shift: it ends there; the track follows the mouse (I1)
+                let at = match crate::timeline::BinLanding::of(self.dnd_mods.0, self.dnd_mods.1) {
+                    crate::timeline::BinLanding::Moment => self.snap(g.x_to_tick(pos.x).max(0), None),
+                    _ => self.player.transport.playhead().0,
+                };
                 Some((Tick(at), lane))
             })
         };
@@ -9391,13 +9603,24 @@ impl KtApp {
                 // clip on the timeline
                 self.set_morph_source_file(id, &path.to_string_lossy());
             } else if let Some((at, lane)) = target {
-                self.add_media_clip_at(&path.to_string_lossy(), at, Some(lane));
+                let ends = crate::timeline::BinLanding::of(self.dnd_mods.0, self.dnd_mods.1) == crate::timeline::BinLanding::End;
+                self.add_media_clip_anchored(&path.to_string_lossy(), at, Some(lane), ends);
             } else {
                 self.add_media_clip(&path.to_string_lossy());
             }
         }
     }
 }
+/// A background analysis's bar: its percentage, and what holds it when it stands (UI checklist item 35).
+pub(crate) fn analysis_bar(progress: f32, held: Option<crate::i18n::Key>) -> egui::ProgressBar {
+    let pct = format!("{}%", (progress * 100.0).round() as u32);
+    let text = match held {
+        Some(why) => format!("{pct} · {}", tr(why)),
+        None => pct,
+    };
+    egui::ProgressBar::new(progress).text(text)
+}
+
 /// The action of the Space transport machine (item 15 of round 6, test 58).
 #[derive(Debug, PartialEq, Eq)]
 pub enum TransportAction {
@@ -10193,18 +10416,8 @@ const LOADING_SCRIM: std::time::Duration = std::time::Duration::from_millis(180)
 /// (x11rb). On Wayland/without X11 → None (fallback: drop on the playhead).
 #[cfg(target_os = "linux")]
 fn dnd_pointer_pos(ctx: &egui::Context) -> Option<egui::Pos2> {
-    use x11rb::connection::Connection;
     use x11rb::protocol::xproto::ConnectionExt;
-    static X11: std::sync::OnceLock<Option<(x11rb::rust_connection::RustConnection, u32)>> =
-        std::sync::OnceLock::new();
-    let conn = X11
-        .get_or_init(|| {
-            x11rb::connect(None).ok().map(|(c, screen)| {
-                let root = c.setup().roots[screen].root;
-                (c, root)
-            })
-        })
-        .as_ref()?;
+    let conn = x11_conn()?;
     let reply = conn.0.query_pointer(conn.1).ok()?.reply().ok()?;
     let inner = ctx.input(|i| i.viewport().inner_rect)?;
     let ppp = ctx.pixels_per_point();
@@ -10213,6 +10426,44 @@ fn dnd_pointer_pos(ctx: &egui::Context) -> Option<egui::Pos2> {
         reply.root_y as f32 / ppp - inner.min.y,
     );
     (p.x >= 0.0 && p.y >= 0.0).then_some(p)
+}
+
+/// The X server, asked the pointer and the modifiers during a foreign drag (one connection for the process).
+#[cfg(target_os = "linux")]
+fn x11_conn() -> Option<&'static (x11rb::rust_connection::RustConnection, u32)> {
+    use x11rb::connection::Connection;
+    static X11: std::sync::OnceLock<Option<(x11rb::rust_connection::RustConnection, u32)>> = std::sync::OnceLock::new();
+    X11.get_or_init(|| {
+        x11rb::connect(None).ok().map(|(c, screen)| {
+            let root = c.setup().roots[screen].root;
+            (c, root)
+        })
+    })
+    .as_ref()
+}
+
+/// Alt and Shift as the system holds them now: a foreign drag gives the window no keys (X11: the pointer query's mask).
+#[cfg(target_os = "linux")]
+fn dnd_modifiers(ctx: &egui::Context) -> (bool, bool) {
+    use x11rb::protocol::xproto::{ConnectionExt, KeyButMask};
+    let fallback = ctx.input(|i| (i.modifiers.alt, i.modifiers.shift));
+    let Some((conn, root)) = x11_conn() else { return fallback };
+    match conn.query_pointer(*root).ok().and_then(|c| c.reply().ok()) {
+        Some(r) => (r.mask.contains(KeyButMask::MOD1), r.mask.contains(KeyButMask::SHIFT)),
+        None => fallback,
+    }
+}
+
+#[cfg(windows)]
+fn dnd_modifiers(_ctx: &egui::Context) -> (bool, bool) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_MENU, VK_SHIFT};
+    let down = |k: u16| unsafe { GetKeyState(k as i32) } < 0;
+    (down(VK_MENU), down(VK_SHIFT))
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+fn dnd_modifiers(ctx: &egui::Context) -> (bool, bool) {
+    ctx.input(|i| (i.modifiers.alt, i.modifiers.shift))
 }
 
 /// Windows (windows-build): winit does not report the pointer during an OLE drag either —
@@ -10906,6 +11157,8 @@ pub struct PerfState {
     pub decode: crate::graphs::RollingGraph,
     pub churn: crate::graphs::RollingGraph,
     last_sample: std::time::Instant,
+    /// Samples taken: what moves the Diagnostics window when it stands outside (detached-windows D2).
+    samples: u64,
     // previous cumulative values for deltas
     last_cache: kt_cache::CacheStats,
     last_decode: (u64, u64),
@@ -11004,6 +11257,7 @@ impl PerfState {
                 ],
             ),
             last_sample: std::time::Instant::now(),
+            samples: 0,
             last_cache: Default::default(),
             last_decode: (0, 0),
             last_io: (0, 0),
@@ -11201,7 +11455,9 @@ enum MediaThen {
     /// `sync_media_sources`: note the lengths and the errors.
     Sync,
     /// `add_media_clip_at`: the media, its clips and its source.
-    AddClip { path: String, resolved: String, at: Tick, lane_hint: Option<(ClipKind, u32)> },
+    /// `ends`: `at` is where the clip ENDS (Alt+Shift over a track: its end at the playhead); its start is known once
+    /// the file opened
+    AddClip { path: String, resolved: String, at: Tick, lane_hint: Option<(ClipKind, u32)>, ends: bool },
     /// `place_media_at`: the clips.
     Place { media_id: MediaId, path: String, at: Tick, lane_hint: Option<(ClipKind, u32)> },
     /// `poll_returned_sources`: the files that came back.
@@ -11609,6 +11865,7 @@ impl KtApp {
             return;
         }
         self.perf.last_sample = std::time::Instant::now();
+        self.perf.samples += 1;
         let ord = std::sync::atomic::Ordering::Relaxed;
         if self.perf.diag_open {
             self.sample_copies();
@@ -11856,6 +12113,8 @@ impl KtApp {
             tr(k::win::DIAG_TITLE),
             crate::window_shell::Kind::Tool,
         )
+            .detachable("kt_diag")
+            .stamp(self.perf.samples)
             // the default height follows the screen: a 720-point window on a 420-point screen put
             // its title (and the cross) above the top edge (t779)
             .size([640.0, default_h], [460.0, 320.0])
@@ -12052,8 +12311,39 @@ impl KtApp {
     }
 }
 
+/// The program's eframe app: [`KtApp`] behind the lock a detached window's pass takes too (detached-windows D1).
+struct SharedApp(std::sync::Arc<std::sync::Mutex<KtApp>>);
+
+impl SharedApp {
+    fn app(&self) -> std::sync::MutexGuard<'_, KtApp> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner())
+    }
+}
+
+impl eframe::App for SharedApp {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        eframe::App::raw_input_hook(&mut *self.app(), ctx, raw_input);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        eframe::App::ui(&mut *self.app(), ui, frame);
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::App::save(&mut *self.app(), storage);
+    }
+
+    fn on_exit(&mut self) {
+        eframe::App::on_exit(&mut *self.app());
+    }
+}
+
 impl eframe::App for KtApp {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        // the keys a detached window took come first, as pressed before this frame's own
+        if !self.forwarded_keys.is_empty() {
+            raw_input.events.splice(0..0, self.forwarded_keys.drain(..));
+        }
         self.key_clock.widen_before_input(ctx);
         self.hold_back_input(ctx, raw_input);
     }
@@ -12600,7 +12890,23 @@ pub fn run() -> eframe::Result {
                 Some(tile) => app.open_welcome(&cc.egui_ctx, Some(tile), false),
                 None => {}
             }
-            Ok(Box::new(app))
+            // the app behind a lock: a detached window's OS window is painted on its own (a deferred viewport)
+            // and draws its window through the app's sites (detached-windows D1). eframe runs every pass on this
+            // thread, so the lock is never contended; a pass that finds it held asks a repaint and draws nothing.
+            let shared = std::sync::Arc::new(std::sync::Mutex::new(app));
+            let weak = std::sync::Arc::downgrade(&shared);
+            crate::window_shell::set_host(
+                std::sync::Arc::new(move |ui: &mut egui::Ui, id: egui::Id, key: &'static str| {
+                    let Some(app) = weak.upgrade() else { return };
+                    // eframe runs every pass on this one thread: the lock is free whenever a pass starts
+                    let got = app.try_lock();
+                    debug_assert!(got.is_ok(), "a detached window's pass found the app locked");
+                    if let Ok(mut app) = got {
+                        app.draw_detached(ui, id, key);
+                    }
+                }),
+            );
+            Ok(Box::new(SharedApp(shared)))
         }),
     );
     // the app and its threads are dropped (each join bounded): the drops' records reach the file

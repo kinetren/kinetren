@@ -6919,6 +6919,8 @@ fn no_teaching_layer_over_the_ui() {
         "marker-name-edit",
         // the marker's note typed at its flag (marker-notes), the same inline field as its name
         "marker-note-edit",
+        // a hovered marker's note read whole under its flag (H18): it stands only while the flag is hovered, and takes no input
+        "marker-note-read",
         // the armed colour eyedropper (chroma-key-eyedropper): one transparent layer takes the pick's
         // click so it acts on nothing under it; it exists only between the pipette and the click
         "eyedropper",
@@ -9376,4 +9378,601 @@ fn t4405_two_checks_off_one_marked_twice() {
     press_place(&mut h, "render.found.mark.black");
     assert_eq!(check_markers(&h, "black"), vec![(180_000, 60_000)], "the second run did not replace the first's markers");
     assert!(h.state().model.project().markers.iter().any(|m| m.name == "mine" && m.kind.is_mine()), "the person's marker changed");
+}
+
+pub(crate) use crate::window_shell::DETACHABLE;
+
+/// The input of a detached window's own pass on the program's one context (its viewport and the main one known).
+pub(crate) fn child_input(window: egui::Id, size: egui::Vec2) -> egui::RawInput {
+    let vid = crate::window_shell::viewport_of(window);
+    let mut raw = egui::RawInput {
+        viewport_id: vid,
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+        ..Default::default()
+    };
+    raw.viewports.insert(egui::ViewportId::ROOT, Default::default());
+    raw.viewports.insert(vid, Default::default());
+    raw
+}
+
+/// One pass of a detached window, as its OS window runs it: its own context, its own input (detached-windows D1).
+fn child_pass(app: &mut crate::app::KtApp, ctx: &egui::Context, id: egui::Id, events: Vec<egui::Event>) {
+    let raw = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 700.0))),
+        events,
+        ..Default::default()
+    };
+    ctx.run_ui(raw, |ui| app.draw_detached(ui, id, "fx")).textures_delta.clear();
+}
+
+/// Test t3901 (detached-windows D1, D3): the windows the owner named (Q66 a) and only they can stand outside — no
+/// question does; an effects window's detach button puts it out and its placement is kept per machine; its own
+/// pass draws it alone, in the whole OS window, with its title row; its dock button and Esc are heard there, its hint
+/// stands in the main status line (H4) and its buttons stay put from pass to pass (H5). No button detaches it: dragged
+/// by its title out of the main window, it stands outside (the owner's H3).
+/// - **PATH** double-click an event → the effects window → drag its title within the main window: it moves → drag its
+///   title past the main window's edge → the window stands as a window of its own → its body is the effects window's,
+///   its title row has the dock button and the cross → click the dock button → it is back inside → out again, Esc in
+///   it → it closes
+#[test]
+fn t3901_a_tool_window_stands_outside_and_comes_back() {
+    use kt_model::*;
+    // the sites: the owner's list, every one a registry window, no question among them
+    let dir = workspace_root().join("apps/kt-app/src");
+    let mut found: Vec<String> = Vec::new();
+    for e in std::fs::read_dir(&dir).expect("kt-app sources").flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.ends_with(".rs") || name.ends_with("_tests.rs") || name == "window_shell.rs" {
+            continue;
+        }
+        let src = strip_comments(&std::fs::read_to_string(e.path()).expect("file"));
+        for part in src.split(".detachable(\"").skip(1) {
+            found.push(part.split('"').next().unwrap_or_default().to_string());
+        }
+    }
+    found.sort();
+    let mut want: Vec<String> = DETACHABLE.iter().map(|s| s.to_string()).collect();
+    want.sort();
+    assert_eq!(found, want, "the windows that may stand outside are the owner's Q66 (a)");
+    for k in DETACHABLE {
+        assert!(WINDOWS.iter().any(|(w, _)| w == k), "“{k}” is no registry window");
+    }
+    for q in ["kt_ask", "kt_recovery", "seq_name", "paste_names", "preset_save", "pub_name", "env_fit"] {
+        assert!(!DETACHABLE.contains(&q), "the question “{q}” must stay over the main window");
+    }
+
+    crate::plugins::install();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![FxInstance::blur(3)]);
+    c.link_group = None;
+    c.fx_bypass = vec![false];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    h.step();
+    h.step();
+    assert!(!crate::window_shell::placement(&h.ctx, "fx").on, "scene: the window starts inside");
+    let win = crate::widgets::field_probe::rect_of("win.fx").expect("the effects window");
+    // no button detaches (H3): there is none in the title row
+    assert!(crate::widgets::field_probe::rect_of("win.detach").is_none(), "a detach button is still in the title row");
+    // the title dragged inside the main window only moves the window
+    let title = egui::pos2(win.left() + 60.0, win.top() + 10.0);
+    let screen = h.ctx.content_rect();
+    let drag = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, title: egui::Pos2, to: egui::Pos2| {
+        h.hover_at(title);
+        h.step();
+        h.event(egui::Event::PointerButton { pos: title, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+        h.step();
+        h.event(egui::Event::PointerMoved(title + egui::vec2(8.0, 8.0)));
+        h.step();
+        for i in 1..=6 {
+            h.event(egui::Event::PointerMoved(title + (to - title) * (i as f32 / 6.0)));
+            h.step();
+        }
+        h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+        h.step();
+        h.step();
+    };
+    drag(&mut h, title, title + egui::vec2(120.0, 60.0));
+    assert!(!crate::window_shell::placement(&h.ctx, "fx").on, "a drag inside the main window put the window out");
+    // dragged out of the main window, it stands outside
+    let win = crate::widgets::field_probe::rect_of("win.fx").expect("the effects window");
+    let title = egui::pos2(win.left() + 60.0, win.top() + 10.0);
+    drag(&mut h, title, egui::pos2(screen.right() + 80.0, win.top() + 10.0));
+    let out = crate::window_shell::placement(&h.ctx, "fx");
+    assert!(out.on, "a window dragged out of the main window did not stand outside");
+    assert!(out.size.is_some_and(|s| s[0] > 100.0), "the window's size was not kept: {out:?}");
+
+    // its own pass: the effects window alone, in the whole OS window
+    let id = egui::Id::new(("fx", ClipId(1)));
+    let child = egui::Context::default();
+    crate::window_shell::set_placement(&child, "fx", |p| p.on = true);
+    crate::widgets::field_probe::clear_seen();
+    child_pass(h.state_mut(), &child, id, vec![]);
+    child_pass(h.state_mut(), &child, id, vec![]);
+    // its buttons stand still from pass to pass and inside the window (H5: they slid past its edge and back)
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        child_pass(h.state_mut(), &child, id, vec![]);
+        seen.push(crate::widgets::field_probe::rect_of("fx.done").expect("the Done button"));
+    }
+    assert!(seen.windows(2).all(|w| w[0] == w[1]), "the detached window's buttons moved from pass to pass: {seen:?}");
+    assert!(seen[0].bottom() <= 700.0, "the detached window's buttons stand past its bottom: {:?}", seen[0]);
+    let whole = crate::widgets::field_probe::rect_of("out.fx").expect("the OS window's pass drew the effects window");
+    assert_eq!(whole.size(), egui::vec2(900.0, 700.0), "the window does not fill its OS window");
+    let body = crate::widgets::field_probe::rect_of("win.fx").expect("its body");
+    assert!(body.width() > 800.0 && body.height() > 600.0, "the body does not fill the OS window: {body:?}");
+    assert!(crate::widgets::field_probe::rect_of("win.out_close").is_some(), "no cross in the title row");
+    // the dock button, in the same pass's title row
+    let dock = crate::widgets::field_probe::rect_of("win.dock").expect("the dock button");
+    let click = |at: egui::Pos2| {
+        vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE },
+            egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE },
+        ]
+    };
+    // its hint stands in the main status line (H4): the pointer over its dock button, then a main frame
+    child_pass(h.state_mut(), &child, id, vec![egui::Event::PointerMoved(dock.center())]);
+    child_pass(h.state_mut(), &child, id, vec![]);
+    h.step();
+    let want = crate::i18n::tr(crate::i18n::k::win::DOCK);
+    assert_eq!(h.state().status_line_shown.0, want, "the detached window's hint is not in the main status line");
+    let mut ev = click(dock.center()).into_iter();
+    for e in [ev.next(), ev.next(), ev.next()].into_iter().flatten() {
+        child_pass(h.state_mut(), &child, id, vec![e]);
+    }
+    child_pass(h.state_mut(), &child, id, vec![]);
+    assert!(!crate::window_shell::placement(&child, "fx").on, "the dock button did not bring the window back");
+    // Esc in its OS window closes it, as inside
+    child_pass(h.state_mut(), &child, id, vec![egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    assert!(h.state().fx_editors.iter().all(|e| !e.open), "Esc in the detached window did not close it");
+}
+
+/// Test t3901b (detached-windows, spec-features' review): a gesture begun in one window is ended only by that window's
+/// passes. egui's focus is per viewport: a detached window's pass saw its own (none) and ended the main window's
+/// gesture on every keystroke, so a track name typed with a detached window open became one undo step per letter.
+/// A detached window's pass leaves the other windows' state as it was.
+/// - **PATH** the effects window stands outside → open a track's window in the main window → type three letters into
+///   its name → Ctrl+Z → the whole name goes at once
+#[test]
+fn t3901b_a_detached_window_ends_no_gesture_of_the_main_window() {
+    use kt_model::*;
+    crate::plugins::install();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![FxInstance::blur(3)]);
+    c.link_group = None;
+    c.fx_bypass = vec![false];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    let tid = app.model.project().track_at(LaneKind::Video, 0).unwrap().id;
+    app.open_track_window(tid);
+    app.notices_open = true;
+    app.search_open = true;
+    h.step();
+    h.step();
+    let fx = egui::Id::new(("fx", ClipId(1)));
+    let child = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
+        // the detached window's pass on the program's one context, as its OS window runs it
+        let raw = child_input(fx, egui::vec2(700.0, 500.0));
+        let ctx = h.ctx.clone();
+        ctx.run_ui(raw, |ui| h.state_mut().draw_detached(ui, fx, "fx")).textures_delta.clear();
+    };
+    // the other windows as the main window left them
+    let state = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| {
+        let a = h.state();
+        (a.model.revision(), a.notices_open, a.search_open, a.fx_editors.len(), a.track_win.is_some())
+    };
+    let before = state(&h);
+    child(&mut h);
+    child(&mut h);
+    assert_eq!(state(&h), before, "a detached window's pass changed the state of the other windows");
+
+    let depth = h.state().model.undo_depth();
+    for ch in ["a", "b", "c"] {
+        h.event(egui::Event::Text(ch.into()));
+        h.step();
+        child(&mut h);
+        h.step();
+    }
+    let name = h.state().model.project().tracks.iter().find(|t| t.id == tid).map(|t| t.props().name.clone()).unwrap_or_default();
+    assert!(name.ends_with("abc"), "scene: the name field did not take the letters: “{name}”");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the typed name is not one undo step with a detached window open");
+}
+
+/// Test t3901c (detached-windows, the owner's H2, H6, H7): two effects windows out stand at their own places — the
+/// second a step below the first, and moving one does not move the other; a window standing over the main window
+/// stays outside; Reset window positions brings every window back inside and forgets their places.
+/// - **PATH** two events' effects windows dragged out → the second opens a step below the first → move the first over
+///   the main window → it stays a window of its own, the second stays where it was → View › Reset window positions →
+///   both are back inside
+#[test]
+fn t3901c_detached_windows_keep_their_own_places_and_reset() {
+    use kt_model::*;
+    crate::plugins::install();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    for (id, lane) in [(1, 0), (2, 1)] {
+        let mut c = crate::node_editor_tests::clip(id, ClipKind::Video, vec![FxInstance::blur(3)]);
+        (c.link_group, c.lane) = (None, lane);
+        c.fx_bypass = vec![false];
+        p.clips.push(c);
+    }
+    p.ensure_tracks(LaneKind::Video, 2);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    app.open_fx_editor(ClipId(2));
+    crate::window_shell::set_placement(&h.ctx, "fx", |p| {
+        p.on = true;
+        p.pos = Some([400.0, 300.0]);
+        p.size = Some([500.0, 400.0]);
+    });
+    crate::window_shell::testing_host(true);
+    h.step();
+    h.step();
+    let (a, b) = (egui::Id::new(("fx", ClipId(1))), egui::Id::new(("fx", ClipId(2))));
+    let (pa, pb) = (crate::window_shell::window_place(&h.ctx, a).0, crate::window_shell::window_place(&h.ctx, b).0);
+    assert!(pa.is_some() && pb.is_some() && pa != pb, "the two windows share one place: {pa:?} {pb:?}");
+    // the first moved by the system over the main window: its own pass reads its new place
+    let mut raw = child_input(a, egui::vec2(500.0, 400.0));
+    let info = raw.viewports.entry(crate::window_shell::viewport_of(a)).or_default();
+    info.outer_rect = Some(egui::Rect::from_min_size(egui::pos2(120.0, 120.0), egui::vec2(500.0, 400.0)));
+    info.inner_rect = info.outer_rect;
+    raw.viewports.entry(egui::ViewportId::ROOT).or_default().outer_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0)));
+    let ctx = h.ctx.clone();
+    for _ in 0..2 {
+        ctx.run_ui(raw.clone(), |ui| h.state_mut().draw_detached(ui, a, "fx")).textures_delta.clear();
+    }
+    h.step();
+    assert_eq!(crate::window_shell::window_place(&h.ctx, a).0, Some([120.0, 120.0]), "the first window's own place was not kept");
+    assert_eq!(crate::window_shell::window_place(&h.ctx, b).0, pb, "moving the first window moved the second");
+    assert!(crate::window_shell::placement(&h.ctx, "fx").on, "a window standing over the main window fell back inside");
+    // reset: everything inside, every place forgotten
+    crate::window_shell::reset_places(&h.ctx);
+    h.step();
+    assert!(!crate::window_shell::placement(&h.ctx, "fx").on, "Reset left the effects windows outside");
+    assert_eq!(crate::window_shell::window_place(&h.ctx, a), (None, None), "Reset kept a window's place");
+    // its OS window lives until the next main pass: a pass of it then must not write it back out (the live run's loop)
+    for _ in 0..2 {
+        ctx.run_ui(raw.clone(), |ui| h.state_mut().draw_detached(ui, a, "fx")).textures_delta.clear();
+    }
+    h.step();
+    assert_ne!(crate::window_shell::window_out(&h.ctx, a), Some(true), "a late pass of the reset window put it back outside");
+    crate::window_shell::testing_host(false);
+}
+
+/// Test t3755 (UI checklist item 32, the owner's H14 of kkt-26.12.05: "контролс persistance cache при выборе As in the
+/// preview - СЛИШКОМ длинный … почему там так мало пунктов? ну типо 1/16 по какой причине нет?"): the persistent
+/// cache switch beside the preview quality stays short at every choice in every language, and its list has every step
+/// the preview offers (1/2 … 1/16).
+/// - **PATH** the switch beside the preview quality → it reads "Auto" with the disk icon, no wider than the quality combo
+///   → its list: Auto, 1/2, 1/4, 1/8, 1/16, Off → 1/16 → the switch reads 1/16
+#[test]
+fn t3755_the_cache_switch_is_short_and_has_every_step() {
+    let codes = ["preview", "half", "quarter", "eighth", "sixteenth", "off"];
+    for lang in [crate::i18n::Lang::En, crate::i18n::Lang::Ru, crate::i18n::Lang::Es, crate::i18n::Lang::Zh, crate::i18n::Lang::Ar] {
+        crate::i18n::set_lang(lang);
+        let mut h = crate::layout_tests::harness();
+        // egui's combo width (its neighbours, the preview quality among them, stand at it): grown by a long name, the
+        // switch pushed the row
+        let combo = h.ctx.global_style().spacing.combo_width;
+        let mut widest = 0.0f32;
+        for code in codes {
+            h.state_mut().start.store.set_persistent_cache(code);
+            h.step();
+            h.step();
+            let w = crate::widgets::field_probe::rect_of("pcache.switch").expect("the switch is published").width();
+            widest = widest.max(w);
+        }
+        assert!(widest <= combo + 1.0, "{lang:?}: the cache switch grew to {widest} points (a combo is {combo}) at one of its choices");
+    }
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    // the list: every step of the preview's own list
+    let mut h = crate::layout_tests::harness();
+    h.step();
+    let at = crate::widgets::field_probe::rect_of("pcache.switch").expect("the switch").center();
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    h.step();
+    h.step();
+    for p in ["pcache.preview", "pcache.half", "pcache.quarter", "pcache.eighth", "pcache.sixteenth", "pcache.off"] {
+        assert!(crate::widgets::field_probe::rect_of(p).is_some(), "the cache list has no “{p}”");
+    }
+    let at = crate::widgets::field_probe::rect_of("pcache.sixteenth").unwrap().center();
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    h.step();
+    h.step();
+    assert_eq!(h.state().cache_mode(), kt_media::copy::CopyMode::Sixteenth, "1/16 was not taken");
+}
+
+/// Test t3756 (UI checklist item 35, the owner's H27 and з10 of kkt-26.12.05: "в окне анализа материала - нет прогресс
+/// бара никакого… анализ не завершится пока я не остановлю проигрывание... и мне об этом даже не говорится"): an
+/// analysis shows its fraction on a bar, and while the project plays (its lane is paused) the window says so and when
+/// it goes on; stopped, the line goes.
+/// - **PATH** Program loudness › Measure → the analysis window: a bar with its percentage → Space: the window says the
+///   analysis waits while the project plays → Space again: the line goes, the bar moves on
+#[test]
+fn t3756_an_analysis_says_its_progress_and_what_holds_it() {
+    let mut h = crate::layout_tests::harness();
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    h.state_mut().analysis.request_with(crate::analysis::AnalysisKind::Program, 0, true, move |_ctl, send| {
+        send.send(0.4);
+        let _ = rx.recv_timeout(std::time::Duration::from_secs(60));
+        Err("stopped by the test".into())
+    });
+    let deadline = kt_time::test_deadline();
+    while h.state().analysis.progress() < 0.39 && std::time::Instant::now() < deadline {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("analysis.bar").is_some(), "the analysis window has no bar");
+    let texts = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| painted_texts(h).into_iter().map(|t| t.drawn).collect::<Vec<_>>();
+    assert!(texts(&h).iter().any(|t| t.contains("40%")), "the bar does not say its fraction: {:?}", texts(&h));
+    let held = crate::i18n::tr(crate::i18n::k::win::ANALYSIS_PAUSED_PLAY);
+    assert!(!texts(&h).iter().any(|t| t.contains(held)), "the hold is said while nothing holds it");
+    h.state_mut().player.play();
+    h.step();
+    h.step();
+    assert!(texts(&h).iter().any(|t| t.contains(held)), "playing, the analysis window does not say what holds it: {:?}", texts(&h));
+    h.state_mut().player.pause();
+    h.step();
+    h.step();
+    assert!(!texts(&h).iter().any(|t| t.contains(held)), "stopped, the hold is still said");
+    let _ = tx.send(());
+}
+
+/// Test t3757 (UI checklist items 28 and 39, the owner's H16 and H17 of kkt-26.12.05: "я не делал рендера проекта а
+/// комплаенс уже показывает… gap: 299 frames of black причем эти фреймы вне региона рендера", "маркеры комплаенса можно
+/// пометить все.. но их нельзя все убрать.. их нельзя резолвить или ставить в игнор"): the render window's findings are
+/// the edit's within the render's range, said so; a finding can be ignored (its marker goes, and it is not shown in this
+/// project again), every compliance marker cleared at once, and a marker resolved from its own menu.
+/// - **PATH** a gap at 4–18 s, the region 0–3 s → File › Render… → Compliance: nothing found, the line says it is the edit
+///   within the render's range → Whole project → the gap is listed → Mark all → its marker on the ruler → Clear markers →
+///   it goes → Mark → right click the marker → Resolve → the marker goes and the gap is no longer listed
+#[test]
+fn t3757_findings_belong_to_the_render_and_can_be_ignored_and_cleared() {
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        for (id, start) in [(1u64, 0i64), (2, 18)] {
+            let mut c = crate::node_editor_tests::clip(id, ClipKind::Video, vec![]);
+            (c.link_group, c.start, c.duration) = (None, kt_time::Tick(start * 90_000), kt_time::Tick(4 * 90_000));
+            p.clips.push(c);
+        }
+        p.region = Region::normalized(kt_time::Tick(0), kt_time::Tick(3 * 90_000));
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+    }
+    crate::layout_tests::render_settings_scene(&mut h);
+    h.step();
+    let rows = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
+        let (a, b) = h.state().render_span();
+        h.state_mut().edit_check_rows().iter().filter(|r| r.end > a && r.start < b && r.check == "gaps").count()
+    };
+    assert_eq!(rows(&mut h), 0, "a gap outside the region is listed for a render of the region");
+    assert!(crate::widgets::field_probe::rect_of("render.edit_found").is_none(), "the window lists a finding outside the region");
+    h.state_mut().render_setup.whole = true;
+    h.step();
+    h.step();
+    assert_eq!(rows(&mut h), 1, "the whole project's render does not list the gap");
+    assert!(crate::widgets::field_probe::rect_of("render.edit_found").is_some(), "the window does not list the gap");
+    // Mark all, then Clear markers
+    let markers = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| {
+        h.state().model.project().markers.iter().filter(|m| matches!(m.kind, MarkerKind::Check { .. })).count()
+    };
+    // the buttons are there; what they do, as the window carries it out (the body may scroll them past the harness's view)
+    for probe in ["render.edit_found.mark_all", "render.edit_found.clear_marks", "render.edit_found.0.ignore"] {
+        assert!(crate::widgets::field_probe::rect_of(probe).is_some(), "the compliance list has no “{probe}”");
+    }
+    let act = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, a: crate::compliance::ListAct| {
+        let (lo, hi) = h.state().render_span();
+        let rows: Vec<crate::compliance::Row> = h.state_mut().edit_check_rows().iter().filter(|r| r.end > lo && r.start < hi).cloned().collect();
+        h.state_mut().findings_act(&rows, Some(a));
+        h.step();
+        h.step();
+    };
+    act(&mut h, crate::compliance::ListAct::MarkGroups(vec![crate::compliance::Group::Edit]));
+    assert!(markers(&h) >= 1, "Mark all put no marker");
+    act(&mut h, crate::compliance::ListAct::ClearMarks);
+    assert_eq!(markers(&h), 0, "Clear markers left a compliance marker");
+    // ignored from the list: the row goes, and so does its marker
+    act(&mut h, crate::compliance::ListAct::MarkGroups(vec![crate::compliance::Group::Edit]));
+    act(&mut h, crate::compliance::ListAct::Ignore(0));
+    assert_eq!(rows(&mut h), 0, "an ignored finding is still listed");
+    assert_eq!(markers(&h), 0, "an ignored finding's marker stayed");
+    h.state_mut().workspace = Default::default();
+    h.step();
+    // marked again, then resolved from the marker itself
+    act(&mut h, crate::compliance::ListAct::MarkGroups(vec![crate::compliance::Group::Edit]));
+    let start = h.state().model.project().markers.iter().find(|m| matches!(m.kind, MarkerKind::Check { .. })).map(|m| m.t).expect("the marker");
+    h.state_mut().ignore_finding("gaps", start);
+    h.step();
+    h.step();
+    assert_eq!(markers(&h), 0, "Resolve left the marker");
+    assert_eq!(rows(&mut h), 0, "a resolved finding is listed again");
+    assert!(
+        h.state().workspace.ignored_of(None).iter().any(|k| k.starts_with("gaps@")),
+        "the resolved finding is not remembered for the project"
+    );
+}
+
+/// Test t3758 (UI checklist item 36, the owner's H32 of kkt-26.12.05: "вот я открываю fx-окно, выделяю регион, и esc не
+/// окно закрывает а все таки регион снимает"): Esc undoes the newest state first — a region made after the effects
+/// window opened goes before the window; a region made before it stays until the window is closed.
+/// - **PATH** double-click an event → the effects window → drag a region on the ruler → Esc: the region goes, the window
+///   stays → Esc: the window closes; again with the region first: Esc closes the window, the next Esc the region
+#[test]
+fn t3758_esc_undoes_the_newest_state_first() {
+    use kt_model::*;
+    crate::plugins::install();
+    let scene = || {
+        let mut h = crate::layout_tests::harness();
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![FxInstance::blur(3)]);
+        c.link_group = None;
+        c.fx_bypass = vec![false];
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        h.step();
+        h
+    };
+    let region = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
+        h.state_mut().model.set_region(Region::normalized(kt_time::Tick(0), kt_time::Tick(90_000)));
+        h.step();
+        h.step();
+    };
+    let open = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
+        h.state_mut().open_fx_editor(ClipId(1));
+        h.step();
+        h.step();
+    };
+    let esc = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
+        h.key_press(egui::Key::Escape);
+        h.step();
+        h.step();
+    };
+    let window = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| h.state().fx_editors.iter().any(|e| e.open);
+    let has_region = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| h.state().model.project().region.is_some();
+    // the window first, then the region: the region goes first
+    let mut h = scene();
+    open(&mut h);
+    region(&mut h);
+    esc(&mut h);
+    assert!(!has_region(&h), "the first Esc did not clear the region made after the window");
+    assert!(window(&h), "the first Esc closed the window instead of the newer region");
+    esc(&mut h);
+    assert!(!window(&h), "the second Esc did not close the window");
+    // the region first, then the window: the window goes first
+    let mut h = scene();
+    region(&mut h);
+    open(&mut h);
+    esc(&mut h);
+    assert!(!window(&h), "the first Esc did not close the window opened after the region");
+    assert!(has_region(&h), "the first Esc cleared the older region too");
+    esc(&mut h);
+    assert!(!has_region(&h), "the second Esc did not clear the region");
+}
+
+/// Test t3901d (detached-windows, spec-features' B1 and B3): out or in is each window's own — one effects window dragged
+/// out leaves the other open one inside, and docking one leaves the other out; a press on the cross's top-right pixel
+/// closes the window (the corner's resize zone gives way to the title row's buttons).
+/// - **PATH** two events' effects windows open inside → drag the first past the main window's edge → the second stays
+///   inside → its dock button brings the first back, the second untouched → out again, press the very corner of its cross
+///   → it closes
+#[test]
+fn t3901d_each_window_is_out_or_in_by_itself() {
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    for (id, lane) in [(1, 0), (2, 1)] {
+        let mut c = crate::node_editor_tests::clip(id, ClipKind::Video, vec![FxInstance::blur(3)]);
+        (c.link_group, c.lane) = (None, lane);
+        c.fx_bypass = vec![false];
+        p.clips.push(c);
+    }
+    p.ensure_tracks(LaneKind::Video, 2);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    app.open_fx_editor(ClipId(2));
+    h.step();
+    h.step();
+    let (a, b) = (egui::Id::new(("fx", ClipId(1))), egui::Id::new(("fx", ClipId(2))));
+    let out = |h: &egui_kittest::Harness<'static, crate::app::KtApp>, id| crate::window_shell::window_out(&h.ctx, id);
+    assert_eq!((out(&h, a), out(&h, b)), (Some(false), Some(false)), "scene: both windows stand inside, each by its own state");
+    // the first dragged out: by the shell's drag rule, as t3901 drives it with the mouse
+    let r = egui::AreaState::load(&h.ctx, a).expect("the first window").rect();
+    let from = egui::pos2(r.left() + 60.0, r.top() + 10.0);
+    let to = egui::pos2(h.ctx.content_rect().right() + 80.0, from.y);
+    h.hover_at(from);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.event(egui::Event::PointerMoved(from + egui::vec2(8.0, 8.0)));
+    h.step();
+    for i in 1..=6 {
+        h.event(egui::Event::PointerMoved(from + (to - from) * (i as f32 / 6.0)));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.step();
+    assert_eq!(out(&h, a), Some(true), "the dragged window did not stand outside");
+    assert_eq!(out(&h, b), Some(false), "the other effects window was pulled out with it");
+    // the first's own pass: a press on the cross's top-right pixel closes it
+    let child = egui::Context::default();
+    let pass = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, events: Vec<egui::Event>| {
+        let mut raw = child_input(a, egui::vec2(700.0, 500.0));
+        raw.events = events;
+        child.run_ui(raw, |ui| h.state_mut().draw_detached(ui, a, "fx")).textures_delta.clear();
+    };
+    crate::widgets::field_probe::clear_seen();
+    pass(&mut h, vec![]);
+    pass(&mut h, vec![]);
+    let cross = crate::widgets::field_probe::rect_of("win.out_close").expect("the cross");
+    let corner = egui::pos2(cross.right() - 1.0, cross.top() + 1.0);
+    pass(&mut h, vec![egui::Event::PointerMoved(corner)]);
+    pass(&mut h, vec![egui::Event::PointerButton { pos: corner, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }]);
+    pass(&mut h, vec![egui::Event::PointerButton { pos: corner, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }]);
+    h.step();
+    assert!(!h.state().fx_editors.iter().any(|e| e.clip == ClipId(1) && e.open), "a press on the cross's corner did not close the window");
+    assert!(h.state().fx_editors.iter().any(|e| e.clip == ClipId(2) && e.open), "the other window closed with it");
+    assert_eq!(out(&h, b), Some(false), "the other window's state moved");
+}
+
+/// Test t3901e (detached-windows, spec-features' B2): a window dragged out of a maximized main window (whose only
+/// "outside" is the screen's last pixel) opens wholly on the monitor; one dragged onto another monitor keeps its place.
+/// - **PATH** the main window maximized → drag the effects window's title to the screen's edge → the window stands wholly
+///   on the screen beside the edge, its title still under the pointer where it fits
+#[test]
+fn t3901e_a_window_dragged_out_opens_on_the_screen() {
+    let mon = Some(egui::vec2(1920.0, 1080.0));
+    let size = egui::vec2(560.0, 500.0);
+    // the last pixel of a maximized window, the title grabbed 60 points in
+    let p = crate::window_shell::fit_on_monitor(egui::pos2(1919.0, 300.0), egui::vec2(60.0, 10.0), size, mon);
+    assert!(p.x + size.x <= 1920.0 && p.x >= 0.0, "the window opened past the screen's right edge: {p:?}");
+    assert_eq!(p.y, 290.0, "the title is not under the pointer where it fits");
+    // the bottom edge too
+    let p = crate::window_shell::fit_on_monitor(egui::pos2(900.0, 1079.0), egui::vec2(60.0, 10.0), size, mon);
+    assert!(p.y + size.y <= 1080.0, "the window opened past the screen's bottom: {p:?}");
+    // a pointer on another monitor (right of this one) keeps the place it asks
+    let p = crate::window_shell::fit_on_monitor(egui::pos2(2300.0, 300.0), egui::vec2(60.0, 10.0), size, mon);
+    assert_eq!(p, egui::pos2(2240.0, 290.0), "a window dragged to the next monitor was pulled back");
 }
