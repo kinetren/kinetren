@@ -5660,12 +5660,15 @@ impl KtApp {
                 [egui::pos2(x0, rect.top() + RULER_H), egui::pos2(x0, rect.bottom())],
                 egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(160, 240, 180, 180)),
             );
-            if self.dnd_bin.is_some() && !ui.input(|i| i.modifiers.alt) {
-                // the point of the file that is under the mouse — a tick through the ghost
-                painter.line_segment(
-                    [egui::pos2(pos.x, top + 1.0), egui::pos2(pos.x, top + lane_h - 3.0)],
-                    egui::Stroke::new(1.5, egui::Color32::WHITE),
-                );
+            if self.dnd_bin.is_some() {
+                // the point of the file that is under the mouse — a tick through the ghost; with Alt the file lands
+                // at the playhead, and nothing of it is under the mouse
+                if !ui.input(|i| i.modifiers.alt) {
+                    painter.line_segment(
+                        [egui::pos2(pos.x, top + 1.0), egui::pos2(pos.x, top + lane_h - 3.0)],
+                        egui::Stroke::new(1.5, egui::Color32::WHITE),
+                    );
+                }
                 crate::widgets::field_probe::note("tl.drop_ghost", ghost);
             }
         }

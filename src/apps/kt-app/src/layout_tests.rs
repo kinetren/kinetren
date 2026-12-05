@@ -22235,16 +22235,20 @@ fn t3117_a_bin_card_lands_with_the_scrubbed_moment_under_the_mouse() {
 /// t3118 (the owner's I1 of kkt-26.12.06, inverting U9's reading): Alt pressed mid-drag puts the event's start AT THE
 /// PLAYHEAD, Alt+Shift its end there — "поставить по началу к курсору … кнопка для начала и кнопка по концу", and
 /// "курсор" in his words is the timeline's cursor; the track is the one under the mouse.
-/// - **PATH** the playhead at 0:40 → drag a bin card over track V1 at 0:20 → hold Alt → the green outline starts at the
-///   playhead on V1 → release → the event starts at 0:40 on V1; again with Alt+Shift → it ends at 0:40
+/// - **PATH** the playhead at 0:30 → drag a bin card over track V1 at 0:20 → hold Alt → the green outline starts at the
+///   playhead on V1 → release → the event starts at 0:30 on V1; again with Alt+Shift → it ends at 0:30
 #[test]
 fn t3118_alt_lands_the_start_and_alt_shift_the_end_at_the_playhead() {
-    let (at, playhead) = (20 * 90_000, 40 * 90_000);
+    let (at, playhead) = (20 * 90_000, 30 * 90_000);
+    // where the ghost of a plain drop stands, to know the screen's scale (3000 ticks a point)
+    let (plain_start, _, plain_ghost, _, _, _) = bin_drop_with_playhead(0.5, egui::Modifiers::NONE, at, playhead);
+    let plain_ghost = plain_ghost.expect("the drop ghost is drawn");
     let (start, _, ghost, hint, _, _) = bin_drop_with_playhead(0.5, egui::Modifiers::ALT, at, playhead);
     assert_eq!(start, playhead, "Alt did not put the start at the playhead (the mouse stood at {at})");
     assert_eq!(hint.as_deref(), Some(tr(k::hint::BIN_DROP_START)));
-    let ghost = ghost.expect("the drop ghost is drawn");
-    assert!(ghost.left() > 20.0 * 90_000.0 / 3000.0 + 100.0, "the ghost stood at the mouse, not at the playhead: {ghost:?}");
+    let ghost = ghost.expect("the drop ghost is drawn with Alt");
+    let want = plain_ghost.left() + ((playhead - plain_start) as f32 / 3000.0);
+    assert!((ghost.left() - want).abs() <= 3.0, "the ghost did not stand at the playhead before the release: {} vs {want}", ghost.left());
     let mods = egui::Modifiers { alt: true, shift: true, ..Default::default() };
     let (start, dur, _, hint, _, _) = bin_drop_with_playhead(0.5, mods, at, playhead);
     assert_eq!(start + dur, playhead, "Alt+Shift did not put the end at the playhead");

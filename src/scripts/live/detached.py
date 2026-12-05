@@ -2,9 +2,8 @@
 """Live scenario detached-windows (t3901–t3903): a tool window stands outside the main window, in the program's own
 style, and costs nothing while the main window plays.
 
-The owner's claim (`docs/ktprompts/v26.10.txt` line 65, W2): "окна fx и прочие окна не должны ограничиваться основным
-окном приложения, хочется их выдвигать и за пределы основного окна, без потери производительности, и с полностью тем
-же стилем самого окна." His answers: Q66 (a) — the tools, the project settings and the render's progress stand outside;
+The owner's claim (`docs/ktprompts/v26.10.txt` line 65, W2): FX and other windows out of the main window, without
+losing speed, in the window's own style. His answers: Q66 (a) — the tools, the project settings and the render's progress stand outside;
 Q67 (a) — on Wayland too, the system places them.
 
 PATH (ui-reach "Detach the effects window and play", on OUR fixture):
