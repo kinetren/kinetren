@@ -210,6 +210,13 @@ impl Viewer2d {
         }
     }
 
+    /// One step about `at`, in the frame last measured (a key over the preview).
+    pub fn step_at(&mut self, dir: i32, at: egui::Pos2) {
+        if let Some(f) = self.last {
+            self.step(dir, at, &f);
+        }
+    }
+
     /// A screen move of the canvas; nothing at Fit (the wheel and a middle drag pan only a zoomed canvas).
     pub fn pan_by(&mut self, d: egui::Vec2, f: &Frame) -> bool {
         self.canvas_rect(f);

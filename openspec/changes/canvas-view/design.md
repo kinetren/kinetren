@@ -70,6 +70,11 @@ impl CanvasView {
      focused text field. A numpad with NumLock on sends Shift+Num0 as Shift+Insert, which is the owner's з6.
    - `Plus`/`Minus` are the numpad's +/− in egui: they join `ZoomIn`/`ZoomOut` beside each style's own keys, scoped
      the same way.
+   - *Built (executor, 2026-12-06), instead of the alias row*: `controls::numpad_digit` (canvas-view-and-pick D4) reads
+     the PHYSICAL digit where Shift turned a numpad digit into a navigation key, in `Controls::pressed`. Every
+     numpad digit under Shift is then the digit in every table (no row per style), and a real Insert key stays Insert
+     (an alias row made Shift+Insert, a paste in other programs, a Frame all over a canvas). Guard t4414. The +/− keys
+     join the zoom keys over the preview (`KtApp::preview_keys`) and over the graph.
 
 ## D2. The effect graph on the canvas, step by step
 

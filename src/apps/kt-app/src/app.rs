@@ -9117,6 +9117,31 @@ impl KtApp {
         }
     }
 
+    /// The zoom keys over the preview act on it (canvas-view D1.6): `ZoomIn`/`ZoomOut` to the next or previous step about
+    /// the pointer, eased; `ZoomFit` is its Frame all. The numpad's +/− zoom over a canvas too.
+    fn preview_keys(&mut self, ctx: &egui::Context, k: &mut crate::controls::Pressed) {
+        use crate::controls::Cmd;
+        let Some(p) = ctx.input(|i| i.pointer.latest_pos()).filter(|p| self.preview_rect.contains(*p)) else { return };
+        let (plus, minus) = ctx.input(|i| (i.key_pressed(egui::Key::Plus), i.key_pressed(egui::Key::Minus)));
+        if plus && !k.iter().any(|c| c == Cmd::ZoomIn) {
+            k.add(Cmd::ZoomIn);
+        }
+        if minus && !k.iter().any(|c| c == Cmd::ZoomOut) {
+            k.add(Cmd::ZoomOut);
+        }
+        for (cmd, act) in [(Cmd::ZoomIn, 1), (Cmd::ZoomOut, -1), (Cmd::ZoomFit, 0)] {
+            if k.iter().any(|c| c == cmd) {
+                k.remove(cmd);
+                if act == 0 {
+                    self.viewer2d.fit();
+                } else {
+                    self.viewer2d.step_at(act, p);
+                }
+                ctx.request_repaint();
+            }
+        }
+    }
+
     fn handle_keys(&mut self, ctx: &egui::Context) {
         // GATE — TEXT INPUT, not “something is focused” (R.63 item 4).
         //
@@ -9199,6 +9224,7 @@ impl KtApp {
         }
         // THE EFFECT GRAPH under the pointer takes the table's Delete, mute and zoom keys first
         self.graph_keys(ctx, &mut k);
+        self.preview_keys(ctx, &mut k);
         // EVERY PRESS, IN ORDER (test-hygiene, found-defects 99/166): a slow frame reads several
         // keys at once, and a set of the frame's commands made → → → ← no step at all. A command
         // that opens a window or writes the file runs once a frame; one that opens a text field
