@@ -79,6 +79,19 @@ fn render(hz: f64, fx: Vec<FxInstance>, fx_in: Vec<SlotInputs>) -> Vec<f32> {
 /// The level of the second half (the filters settled), in dB.
 fn level_db(v: &[f32]) -> f64 {
     let tail = &v[v.len() / 2..];
+    rms_db(tail)
+}
+
+/// The level of the second half over a whole number of periods of `hz`: a window of a part period weighs a
+/// phase-shifted sine otherwise (the bands' all-passes shift it), 0.03 dB at 80 Hz over 34 periods.
+fn level_db_at(v: &[f32], hz: f64) -> f64 {
+    let frames = v.len() / 2 / CH;
+    let periods = (frames as f64 * hz / 48_000.0).floor();
+    let n = (periods * 48_000.0 / hz).round() as usize;
+    rms_db(&v[v.len() - n * CH..])
+}
+
+fn rms_db(tail: &[f32]) -> f64 {
     let ms = tail.iter().map(|s| (*s as f64).powi(2)).sum::<f64>() / tail.len() as f64;
     10.0 * ms.log10()
 }
@@ -103,8 +116,8 @@ fn t4306_three_bands_sum_back_and_one_is_processed_alone() {
         )
     };
     for hz in [80.0, 200.0, 700.0, 2_000.0, 5_000.0, 12_000.0] {
-        let dry = level_db(&render(hz, vec![], vec![]));
-        let wet = level_db(&back(hz));
+        let dry = level_db_at(&render(hz, vec![], vec![]), hz);
+        let wet = level_db_at(&back(hz), hz);
         assert!((wet - dry).abs() < 0.01, "{hz} Hz: the bands do not sum back ({wet:.4} dB against {dry:.4} dB)");
     }
     // the split alone gives the low band: a high sine is gone from its line output
@@ -140,6 +153,7 @@ fn max_diff(a: &[f32], b: &[f32]) -> f32 {
 /// reading the parts leaves the line output as it was.
 #[test]
 fn t4306b_the_parts_of_a_kind_sum_back() {
+    kt_plugins_builtin::install();
     let kind = |id: &str, v: &[f64]| FxInstance::plugin_with(id, v).unwrap_or_else(|| panic!("{id} is a built-in"));
     let hz = 700.0;
     // the filter: pass + reject = the input
@@ -170,6 +184,7 @@ fn t4306b_the_parts_of_a_kind_sum_back() {
 /// a loud input, the makeup left out.
 #[test]
 fn t4306c_dynamics_give_their_gain() {
+    kt_plugins_builtin::install();
     let kind = |id: &str, v: &[f64]| FxInstance::plugin_with(id, v).unwrap_or_else(|| panic!("{id} is a built-in"));
     for (id, v) in [
         ("compressor", vec![-40.0, 20.0, 1.0, 50.0, 6.0]),

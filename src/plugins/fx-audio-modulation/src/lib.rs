@@ -1285,19 +1285,20 @@ pub const DRY_WET: &[kt_plugin_api::OutputDecl] = &[
 ];
 
 /// The wet part from the dry one and the line output: `outs[1] = buf − dry`, the dry kept in `outs[0]` when read.
-/// The dry part was written into whichever of the two is lent (`dry_buf`).
+/// The dry part was written into whichever of the two is lent (`dry_buf`). `outs` is the host's array of every output a
+/// kind may have (`MAX_OUTPUTS`), not only these two.
 fn wet_from_dry(buf: &[f32], outs: &mut [Option<&mut [f32]>]) {
-    if let [d, Some(w)] = outs {
-        match d {
-            Some(d) => {
-                for ((w, d), b) in w.iter_mut().zip(d.iter()).zip(buf) {
-                    *w = *b - *d;
-                }
+    let [d, w, ..] = outs else { return };
+    let Some(w) = w else { return };
+    match d {
+        Some(d) => {
+            for ((w, d), b) in w.iter_mut().zip(d.iter()).zip(buf) {
+                *w = *b - *d;
             }
-            None => {
-                for (w, b) in w.iter_mut().zip(buf) {
-                    *w = *b - *w;
-                }
+        }
+        None => {
+            for (w, b) in w.iter_mut().zip(buf) {
+                *w = *b - *w;
             }
         }
     }

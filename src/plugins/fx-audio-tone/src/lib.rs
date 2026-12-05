@@ -808,7 +808,8 @@ impl Plugin for BandSplit {
 
 impl AudioKernel for BandSplit {
     fn build(&self, _opts: &HostOpts) -> Box<dyn AudioState> {
-        Box::new(BandSplitNode { bands: 3, freqs: [200.0, 2_000.0, 8_000.0], tuned: None, ch: Default::default() })
+        let freqs = [200.0, 2_000.0, 8_000.0];
+        Box::new(BandSplitNode { bands: 3, base: freqs, freqs, tuned: None, ch: Default::default() })
     }
 }
 
@@ -861,12 +862,22 @@ struct BandChannel {
 #[derive(Clone)]
 struct BandSplitNode {
     bands: usize,
+    /// The rows' values: what a curve-less frequency stays at.
+    base: [f32; 3],
     freqs: [f32; 3],
     tuned: Option<[u32; 3]>,
     ch: [BandChannel; CH],
 }
 
 impl BandSplitNode {
+    /// The frequencies in order (each at least a little above the one below), the filters tuned for them.
+    fn set_freqs(&mut self, [f1, f2, f3]: [f32; 3]) {
+        let f2 = f2.max(f1 * 1.05);
+        let f3 = f3.max(f2 * 1.05);
+        self.freqs = [f1, f2, f3];
+        self.retune();
+    }
+
     fn retune(&mut self) {
         let key = self.freqs.map(f32::to_bits);
         if self.tuned == Some(key) {
@@ -909,11 +920,15 @@ impl AudioState for BandSplitNode {
     fn apply(&mut self, k: &[f64], _structural: bool) {
         self.bands = (k[0].round() as usize).clamp(2, 4);
         // the frequencies stand in order: each at least a little above the one below
-        let f1 = k[1] as f32;
-        let f2 = (k[2] as f32).max(f1 * 1.05);
-        let f3 = (k[3] as f32).max(f2 * 1.05);
-        self.freqs = [f1, f2, f3];
-        self.retune();
+        self.base = [k[1] as f32, k[2] as f32, k[3] as f32];
+        self.set_freqs(self.base);
+    }
+
+    fn set_targets(&mut self, c: &dyn SlotCurves, s: f64) {
+        // a frequency's curve moves the split once a chunk; the filters re-tune only when a bit moved
+        let at = |name, base: f32| c.value(name, base as f64, s) as f32;
+        let [b1, b2, b3] = self.base;
+        self.set_freqs([at("low_hz", b1), at("mid_hz", b2), at("high_hz", b3)]);
     }
 
     fn process(&mut self, buf: &mut [f32], _pos: i64, _key: Option<&[f32]>) {

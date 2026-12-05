@@ -70,6 +70,8 @@ const TRACK_H: f32 = 8.0;
 const BRANCH_ZONE: f32 = 44.0;
 /// How near a wire a dropped node lands on it.
 const WIRE_GRAB: f32 = 9.0;
+/// The distance between a node's extra output dots (fx-graph-outputs D5).
+const OUT_STEP: f32 = 12.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lane {
@@ -858,13 +860,18 @@ pub fn chain_graph(
         egui::pos2(r.left(), r.top() + y)
     };
     let out_pos = |r: egui::Rect| egui::pos2(r.right(), r.top() + HEADER_H * 0.5);
-    // an extra output k (fx-graph-outputs D5): a dot under the main one on the node's right edge
+    // an extra output k (fx-graph-outputs D5): a node shows a dot under the main one on its right edge; a chip (one
+    // row high) along its bottom edge from the right, `OUT_STEP` apart — stacked in its 22 points, the dots' grab zones
+    // overlapped and the last one took a press aimed at the first (t4308)
     let out_pos_k = |r: egui::Rect, k: u8| {
         if k == 0 {
             return out_pos(r);
         }
-        let step = if detail { 11.0 } else { (r.height() - HEADER_H * 0.5) / 4.0 };
-        egui::pos2(r.right(), (r.top() + HEADER_H * 0.5 + step * f32::from(k)).min(r.bottom() - 2.0))
+        if detail {
+            egui::pos2(r.right(), r.top() + HEADER_H * 0.5 + OUT_STEP * f32::from(k))
+        } else {
+            egui::pos2(r.right() - OUT_STEP * f32::from(k), r.bottom())
+        }
     };
     let gap_x = if detail { GAP } else { CHIP_GAP };
     // every wire with its points: a node's input (`to`), or the lane's Out (`None`)
@@ -1279,7 +1286,9 @@ pub fn chain_graph(
             egui::Rect::from_min_max(egui::pos2(x.0, at.y - h), egui::pos2(x.1, at.y + h))
         };
         let at = out_pos(r);
-        let sr = socket_rect(at, true, 8.0);
+        // the main output's zone stops where the first extra dot's begins
+        let main_h = if detail && !edit.fx[i].outputs_in_use().is_empty() { OUT_STEP * 0.5 - 0.5 } else { 8.0 };
+        let sr = socket_rect(at, true, main_h);
         crate::widgets::field_probe::note(&format!("fx.out.{i}"), sr);
         let resp = ui.interact(sr.intersect(canvas), egui::Id::new((&id, "out", i)), egui::Sense::drag());
         painter.circle_filled(at, if resp.hovered() { 5.0 } else { 3.5 }, lane_color(lane));
@@ -1292,7 +1301,12 @@ pub fn chain_graph(
         for (n, o) in edit.fx[i].outputs_in_use().iter().enumerate() {
             let k = (n + 1) as u8;
             let at = out_pos_k(r, k);
-            let sr = socket_rect(at, true, 5.0);
+            // a grab zone of its own, no wider than the step to the next dot
+            let sr = if detail {
+                socket_rect(at, true, OUT_STEP * 0.5 - 0.5)
+            } else {
+                egui::Rect::from_center_size(at, egui::vec2(OUT_STEP - 1.0, OUT_STEP - 1.0))
+            };
             crate::widgets::field_probe::note(&format!("fx.out.{i}.{k}"), sr);
             let resp = ui.interact(sr.intersect(canvas), egui::Id::new((&id, "out", i, k)), egui::Sense::drag());
             painter.circle_stroke(at, if resp.hovered() { 4.5 } else { 3.0 }, egui::Stroke::new(1.5, lane_color(lane)));

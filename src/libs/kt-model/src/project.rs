@@ -5549,6 +5549,7 @@ impl FxInstance {
                 FxInstance::builtin("distortion"),
                 FxInstance::builtin("bitcrusher"),
                 FxInstance::builtin("stereo_width"),
+                FxInstance::builtin("band_split"),
                 FxInstance::builtin("tremolo"),
                 FxInstance::builtin("auto_pan"),
                 FxInstance::builtin("vibrato"),
