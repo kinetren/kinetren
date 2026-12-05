@@ -1,0 +1,69 @@
+# Proposal: program-loudness-levels
+
+> DESIGN (spec-engine, 2026-12-05, orch `bca9f4ce`). The owner's з10 (kkt-26.12.05 H26; H27 and H28 are its defects, taken by
+> executors). Survey: F-AUD-015. Tests reserved: t4420–t4431.
+
+## Why
+
+The owner (kkt-26.12.05 з10, H26):
+
+> "program loudless устроена очень странно и дешево.. непонятно как им пользоваться, ты точно его делал как в професиональных
+> программах? это он так там топорно устроен что ты его один раз прогоняешь анализом и далее не можешь нигде
+> скорректировать/отключить/переанализировать? И я правильно понимаю что корректировка это одно ебаное число на ВЕСЬ проект??? ну и
+> кнопка в мониторинге звука - ну немного странно выглядит.. и над ней кнопка мута.. как будто бы потеря места или несуразность
+> какая-то.. дешевизна.."
+
+What is built (loudness-norms, archived 2026-11-25):
+- Correcting, switching off and re-measuring all exist, but behind a 22-px row under the meters that reads only "Program". So he
+  could not find them. That is H29's "the button says nothing until pressed".
+- The clip match ("Match loudness…") exists only in context menus, and it leaves nothing on the event to show it was done.
+- No live loudness meter exists. The meters draw peaks; the BS.1770 meter runs only in passes.
+- The only scope of a measurement is the whole project.
+- No render can be normalized on its own. Delivering −14 and −23 from one project means changing the project between the two
+  renders.
+- The measuring job stops silently while anything plays (H28), and its window has no bar (H27).
+
+The survey (F-AUD-015) shows what professional programs do:
+- a live meter on the master;
+- a measurement over a chosen scope;
+- corrections that are visible values at the level they act: a clip's gain, a track's fader, the master step;
+- a normalization step of one render.
+
+The programme's integrated loudness IS one number. That part of our design was right, but it was the only level shown.
+
+## What Changes
+
+- **A live loudness readout** under the meters: momentary, short-term and integrated loudness, LRA and true peak of the program
+  output. It is coloured against the target and computed while playing only.
+- **A Loudness panel** (dockable, the readout opens it) holds four levels, each with on/off, its value, what it measured and over
+  what, and "Measure again":
+  - the program stage;
+  - the tracks (a new track-level match that sets the track's gain);
+  - the selected events (the existing match);
+  - the target.
+- **The scope of a measurement is chosen**: the whole project, the region or loop, or the selection.
+- **A clean play is a measurement.** A straight 1× play through the scope, with no starve, seek or edit, gives its integrated value
+  for free and offers it in place of an analysis pass.
+- **A matched event or track carries a mark**: the target, what it measured, and its sound fingerprint. So it shows "changed since
+  measured" and can be re-matched or cleared from its menu.
+- **A render may normalize itself** (render preset: off, the project target, or a custom target and ceiling). The step is measured
+  over the rendered range, applied after the program stage, and reported. The project is not changed.
+- **The listening controls** (mute, fader) are drawn as the monitor's own row, apart from the loudness readout. The two no longer
+  look like one control.
+- H27 and H28 are defects. The design fixes what they must do (D5): the bar, and "waiting: playback runs", with the play
+  measurement as the way out.
+
+## Capabilities
+
+- `audio-render`: the live meter, scoped measurement, the play measurement, the track match, the matched marks.
+- `export`: the per-render normalization step and its report.
+- `ui-reach`: the readout, the panel, the paths.
+
+## Impact
+
+- kt-fx: the meter gains momentary and short-term readouts. Same code, f64.
+- kt-engine: a probe-side live meter, `match_tracks`, the scope argument of `match_program`, and the play measurement's record.
+- kt-model: `Matched` on events and tracks; the render preset's normalization. The file is raised by content.
+- kt-app: the meters column, the Loudness panel, the menus, the render dialog.
+- Invariant 2: the live meter reads the program output, never effect state. Invariant 6: no work on the callback. Invariant 11: a
+  render without the step is byte-equal to today. Invariant 12: the readout repaints only while it moves.

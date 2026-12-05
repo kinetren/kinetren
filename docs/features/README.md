@@ -63,14 +63,14 @@ The YAML frontmatter is the only place in `docs/` with a machine-readable format
 | `morpher/` | MPH | adjustment layers: ours against someone else's | 8 / 8 |
 | `color/` | CLR | color correction, scopes, LUT, color management | 9 / 9 |
 | `masks/` | MSK | masks, keying, tracking, stabilization | 10 / 6 |
-| `audio/` | AUD | audio processing, mixing and generators | 14 / 10 |
+| `audio/` | AUD | audio processing, mixing and generators | 15 / 10 |
 | `timeline/` | TL | operations on events, edit structure | 16 / 5 |
 | `titles/` | TXT | titles, generators, subtitles | 12 / 4 |
 | `time/` | SPD | speed, retiming, synchronization, frame rate conform | 6 / 5 |
 | `automation/` | AUT | keyframes, curves, presets | 14 / 8 |
 | `media/` | MED | media organization, proxies, sources, analysis | 11 / 3 |
 | `export/` | EXP | presets, queue, smart render | 12 / 3 |
-| `project/` | PRJ | sequences, history, versions | 6 / 2 |
+| `project/` | PRJ | sequences, history, versions | 7 / 2 |
 | `ui/` | UI | viewer, input, layouts, chain editing | 13 / 3 |
 | `plugins/` | EXT | OFX/VST hosts, scripting, the contract of foreign code, compute backends of the kernels | 7 / 7 |
 | `help/` | HLP | hints, help, learning, documentation | 36 / 36 |
