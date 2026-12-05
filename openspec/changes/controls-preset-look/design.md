@@ -52,7 +52,11 @@ Habits { empty_click: MovesPlayhead | ClearsSelection, bin_place: Click | Double
 - **ClearsSelection**: the playhead moves only from the ruler and the time row. The status line's hint on the empty
   lanes says so (checklist 34).
 - **place_track Selected**: the track of the selected header, or of the last selected event, gets the file; with none,
-  the first. This is also the answer to H1's "dragging to the cursor edge is not always handy".
+  the first.
+- **H1 is not answered here.** "Курсор" in the owner's words is the timeline cursor, the playhead (kkt-26.12.06 I1). His
+  H1 is the bin DRAG: one held key puts the clip's start at the playhead, another its end. That gesture is the same in
+  every tile; it is a `ui-timeline` defect for the small-change lane (I1), not a preset habit. Its keys follow the
+  tile only where the tile's own key table takes those modifiers.
 - **Keys** already differ per tile (`KEYS`); the place commands get rows: VEGAS A / Shift+A (place from the playhead,
   place ending at it), Premiere `,` insert and `.` overwrite at the playhead, Resolve F9 insert, F10 overwrite, F12 place
   on top. Insert ripples by the ripple mode's rules; overwrite replaces. The commands are one implementation (`Cmd`

@@ -133,13 +133,13 @@ for the owner and another 50 minutes unmerged, while the last word to him was "t
 
 The owner, kkt-26.12.05 H34: "я по прежнему напоминаю чтобы агенты записывали проблемы с которыми мы сталкиваемся и не
 допускали их более". Every class he repeated is a numbered item of the UI checklist in `src/apps/kt-app/CLAUDE.md`
-(1–40, with its guard test or the test it still needs). So:
+(1–41, with its guard test or the test it still needs). So:
 
 - **Every review of a branch that touches the interface is against the WHOLE list**, not the items its brief named. The
   review names each item the change touches and how it holds (a test, a live step, or why it does not apply). The
   spec session reviews this way from 2026-12-05.
 - **An executor's brief for UI work names the checklist** and ends with that walk in its report.
-- **A new repeated complaint becomes item 41, 42…** before its fix starts, with its rounds, its quotes and its guard.
+- **A new repeated complaint becomes the next numbered item** before its fix starts, with its rounds, its quotes and its guard.
 
 ## What executors find and leave
 

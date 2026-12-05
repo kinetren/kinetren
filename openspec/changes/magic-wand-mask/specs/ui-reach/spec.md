@@ -12,5 +12,5 @@ Why: UI rules 13, 17, 22 — the masks' place and gestures.
 #### Scenario: Select the sky by mouse
 - **WHEN** the preview is right-clicked on the sky, Mask → "Magic wand" chosen and the sky clicked, the ring dragged outward, a cloud Ctrl+clicked, then Ctrl+Z pressed
 - **THEN** a mask with one seed appears and its outline runs along the horizon; the tolerance row and the outline grow while dragging; the cloud leaves the region; undo brings it back; the whole gesture never waits for a picture
-- **PATH** right click on the sky → "Mask" → "Magic wand" → the cursor is the tool's → click on the sky → an outline along the horizon, a seed with a ring → drag the ring outward → the outline grows into the haze, "Tolerance" follows in the mask's row → Ctrl+click a cloud → the outline goes round it → Ctrl+Z → the cloud is back inside
+- **PATH** right click on the sky → "Mask" → "Magic wand" → the mouse pointer is the tool's → click on the sky → an outline along the horizon, a seed with a ring → drag the ring outward → the outline grows into the haze, "Tolerance" follows in the mask's row → Ctrl+click a cloud → the outline goes round it → Ctrl+Z → the cloud is back inside
 - **TEST** t3539 (`src/apps/kt-app/src/mask_tests.rs`), t3540 (live scenario `wand`)
