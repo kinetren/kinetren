@@ -17,7 +17,7 @@
 # a second failure counts as red.
 #
 #     ./scripts/live-check.sh                # all scenarios
-#     ./scripts/live-check.sh handles fade   # only the named ones
+#     ./scripts/live-check.sh fade forms     # only the named ones
 #     KT_LIVE_WORKERS=1 ./scripts/live-check.sh   # strictly one by one, no re-runs
 #
 # Screenshots and logs — target/live-out/<scenario>/, emptied before each run; a lone retry keeps
@@ -61,8 +61,15 @@ if ! command -v Xvfb > /dev/null; then
     echo "no Xvfb: sudo apt install xvfb openbox" >&2
     exit 2
 fi
-if [ ! -x "$root/target/debug/kinetren" ]; then
-    echo "no target/debug/kinetren: cargo build -p kt-app" >&2
+# The program the scenarios drive is built from THIS tree: `cargo test` builds only test binaries, and a run on
+# an older target/debug/kinetren judged code that was not there (stage26-reds-b: three reds and a green on a
+# binary a day old). finish.sh has built it already, so here it is a no-op. Not when a test drives this script
+# (the guards t801/t802 under cargo test, which holds the build lock) or KT_LIVE_APP names another program.
+if [ -z "${KT_LIVE_APP:-}" ] && [ -z "${CARGO_MANIFEST_DIR:-}" ] && command -v cargo > /dev/null; then
+    (cd "$root" && cargo build -q -p kt-app -p kt-cli) || { echo "live-check: the build failed" >&2; exit 2; }
+fi
+if [ ! -x "${KT_LIVE_APP:-$root/target/debug/kinetren}" ]; then
+    echo "no ${KT_LIVE_APP:-target/debug/kinetren}: cargo build -p kt-app" >&2
     exit 2
 fi
 

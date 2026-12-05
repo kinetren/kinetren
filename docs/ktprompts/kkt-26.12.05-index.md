@@ -1,0 +1,45 @@
+# Registry of the owner's list `kkt-26.12.05`
+
+Source — [`kkt-26.12.05.txt`](kkt-26.12.05.txt) (verbatim, his remarks of 05.12.2026 on version 26.12.01, items з1–з17).
+Columns and states — as in [`v26.10-index.md`](v26.10-index.md). His closing words (line 46): every usability item is an
+EXAMPLE of a class, fixed everywhere and not let back in; the same for the program's substance.
+
+## Registry
+
+| # | Line | Claim (brief) | State | Address | Stage |
+|---|---|---|---|---|---|
+| H1 | 4 | the guide's search dumps junk, no highlight of the words, no search inside the documents; he could not learn how to drop bin media at the playhead (dragging to the cursor edge is not always handy) | no: defect → `ui-reach` (guide search: ranked results with snippets and highlights, in-page find), and a feature, no note yet: put bin media at the playhead (a key / a menu item) | executor (small-change lane); guide text by the spec session | 27 |
+| H2 | 6 | a detached window collapses back inside when dragged by its title; only the system's alt+drag moved it; it breaks again whenever it is over the main window | no: defect → `ui-reach`, change `detached-windows` (unmerged) | executor (small-change lane) | 27 |
+| H3 | 7 | no "press a button to detach": dragging a window outside the main one detaches it, nothing else | no: defect → `ui-reach`, change `detached-windows` | executor (small-change lane) | 27 |
+| H4 | 8 | hover hints do not work in a detached window (the status line at the lower right, where he ALWAYS looks for hints, does not change) | no: defect → `ui-reach`, change `detached-windows` | executor (small-change lane) | 27 |
+| H5 | 9 | a detached FX window's buttons at the bottom flicker: hidden or half transparent, depending on the mouse's movement | no: defect → `ui-reach`, change `detached-windows` | executor (small-change lane) | 27 |
+| H6 | 10 | nowhere to reset the detached windows' positions (a lost or forgotten window); nothing in the settings | no: defect → `ui-reach`, change `detached-windows` | executor (small-change lane) | 27 |
+| H7 | 11 | a second detached FX window covers the first and the two cannot be separated | no: defect → `ui-reach`, change `detached-windows` | executor (small-change lane) | 27 |
+| H8 | 12 | a shared `Documents/kinetren-cache` folder exists: the project's cache must sit beside the project by default; a shared cache only if the person chooses it in the settings | no: defect → `media-index` (the project's cache folder) | executor (engine lane) | 27 |
+| H9 | 13 | no V-enc graph in Diagnostics for the project cache (or are raw frames stored?), no graphs for the new caches at all | no: defect → `telemetry` (graphs of the caches) | spec session (design), then executor | 27 |
+| H10 | 14 | the cache folder's layout: long paths in reels, many small files, fragmentation; use a fs-in-fs: blobs of N MB worked inside, new blobs as needed, rotation inside the blobs at the limit, no re-creating files; mind btrfs | no: feature, no note yet: blob store for the cache folder (a design with measurements) | spec session (design) | later |
+| H11 | 15 | he played a region of a saved project, reopened the program, and no cache was there: what does it save besides thumbnails and peaks? | no: defect → `media-index` (persistent cache restore) | executor (engine lane) | 27 |
+| H12 | 16 | with thumbs in the cache folder, is `ktindex` still needed? | question: is the sidecar index still needed beside the cache folder's thumbs? Answered by the engine spec session's audit (to be written) | spec session | 27 |
+| H13 | 17 | the results cache: `v3/<hash>/frames` stays empty after rendering regions, no trace of a render cache anywhere in the UI | no: defect → `export` (cached-final-render state is said where it is not built), audit by the engine spec session | spec session, then executor | 27 |
+| H14 | 18 | the persistent-cache control with "As in the preview" is far too long (a banal interface problem agents keep forgetting); why so few choices (no 1/16)? | no: defect → `ui-controls` | executor (small-change lane) | 27 |
+| H15 | 19 | the render settings window cannot be moved, so he cannot look at the compliance markers | no: defect → `ui-reach` | executor (small-change lane) | 27 |
+| H16 | 20 | the compliance list shows findings without any render, e.g. "gap: 299 frames of black", outside the render's region | no: defect → `export` (picture-check scope) | executor (small-change lane) | 27 |
+| H17 | 21 | compliance markers: "mark all" exists but no "remove all", no resolve, no ignore so they stop showing; markers and compliance are cheap and inconvenient | no: defect → `ui-timeline` (marker kinds), change `picture-check` follow-up | executor (small-change lane) | 27 |
+| H18 | 22 | a marker's note is very inconvenient to read | no: defect → `ui-timeline` | executor (small-change lane) | 27 |
+| H19 | 23 | in the graph: Frame all does nothing, the wheel does not drag, Ctrl+wheel works every other time and zooms crudely with no smooth zoom; a click on a node does not open its effect in the FX panel below | no: defect → `ui-controls` (the node editor's view), FX-UI | executor (graph lane) | 27 |
+| H20 | 24 | Datamosh's vectors dot: dragging it onto a track or event does nothing (it works for the ducking key); the highlight is hard to see; no cursor | no: defect → `ui-reach` (second-source-input's pick) | executor (graph lane) | 27 |
+| H21 | 25 | a click on the dot arms the pick, and there is no way to cancel it: unintuitive | no: defect → `ui-reach` (second-source-input's pick) | executor (graph lane) | 27 |
+| H22 | 26 | the preview's view has the same cheapness (zoom/pan), and Shift+0 on the numpad does not work | no: defect → `ui-controls` (preview-canvas-and-gizmos) | executor (graph lane) | 27 |
+| H23 | 27 | the magic wand must work in real time, not ask him to select on every frame; or is the automatic mode not built and only the simplest one added? | no: feature, no note yet: an automatic wand mask that follows the picture over time (A20 revision), design first | spec session (design), then executor | 27 |
+| H24 | 28 | a region selected before stepping into a composition is not selected inside it; selecting one inside drops the loop set one level up | no: defect → `compositions`, `transport` | executor (engine lane) | 27 |
+| H25 | 29 | a frequent crash: SIGSEGV in thread "render-cache", from `kt_ffmpeg::v7::Muxer::finish_mut` (muxer_impl.rs:1068), kt26.12.01-e44361f | no: defect → `export`, `media-index` (the disk prerender's muxer) | executor (engine lane), first | 27 |
+| H26 | 35 | Program loudness is crude: one analysis, then no way to correct, turn off or re-analyse; one number for the WHOLE project; the button under the meters looks odd with the mute above it | no: feature revision, change `loudness-norms` follow-up: how professional programs do it (design first) | spec session (design), then executor | 27 |
+| H27 | 36 | the material analysis window has no progress bar | no: defect → `ui-reach` | executor (small-change lane) | 27 |
+| H28 | 37 | the analysis does not finish until playback stops, and nothing tells him so | no: defect → `audio-render`, `ui-reach` | executor (engine lane) | 27 |
+| H29 | 38 | walk the whole interface and remove self-evident lines ("The guide pages are in English"), with judgement: "empty - drop media files on the window" is useful and must be laid out properly; grouped media move only by the group's frame; the "Program" button says nothing until pressed (the opposite problem) | no: defect → `ui-reach` (a text walk of every window) | executor (small-change lane) | 27 |
+| H30 | 39 | "Insert frame hold" is crude: two kinds of hold were discussed (Q90: synced / classic); compositions cannot be held; why "insert"; and a "take a still" into the clipboard to paste elsewhere | no: feature revision, change `save-frame` (G20) follow-up | spec session (design), then executor | 27 |
+| H31 | 40 | a loop region played, paused, its right edge extended, played again: it plays shifted forward (and likely the reverse); moving the edges live must not restart the region's playback | no: defect → `transport` | executor (engine lane) | 27 |
+| H32 | 41 | Esc in reverse order: with an FX window open and a region set, Esc clears the region first, not the window | no: defect → `ui-reach` (the Esc cascade) | executor (small-change lane) | 27 |
+| H33 | 42 | in a marker's note, and in other such places, Enter applies and Ctrl+Enter makes a new line | no: defect → `ui-controls` (every multi-line field) | executor (small-change lane) | 27 |
+| H34 | 43 | agents must record the problems we meet and not let them happen again (a repeat) | no: defect → `ui-reach` (process: `docs/ui-pitfalls.md`, a reviewer checklist named in kt-app's CLAUDE.md) | spec session | 27 |
+| H35 | 44 | other programs draw audio peaks differently; switching the controls preset still shows ours; the program imitates other layouts and habits weakly | no: feature, no note yet: what a controls preset changes beyond keys (peaks, look, habits) | spec session (design), then executor | later |

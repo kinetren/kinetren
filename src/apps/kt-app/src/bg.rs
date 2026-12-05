@@ -82,7 +82,7 @@ impl BgCtl {
     fn held(&self) -> bool {
         !self.cancel.is_cancelled()
             && (self.pause.load(Ordering::Acquire)
-                || self.class.is_some_and(|c| c.pausable() && kt_time::sched::paused() != 0))
+                || self.class.is_some_and(kt_time::sched::class_paused))
     }
 
     /// “Is it time to finish”. Also WAITS until the pause is lifted: a pause is not
