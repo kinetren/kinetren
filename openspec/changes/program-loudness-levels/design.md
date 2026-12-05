@@ -199,31 +199,31 @@ through a surface that does not say what it is, and a stale value gives no sign 
 - The live meter's integrated value differs from the analysis when the play starved. D4 refuses that play, but the readout itself
   still shows the starved value. The panel marks it "starved: 2 gaps" so it is not trusted.
 
-## Tests (reserved t4420–t4431)
+## Tests (reserved t4500–t4511)
 
-- **t4420.** The probe meter equals the pass meter: momentary, short-term, integrated, LRA and TP over the golden audio, ±0.01 LU.
-- **t4421.** The play measurement:
+- **t4500.** The probe meter equals the pass meter: momentary, short-term, integrated, LRA and TP over the golden audio, ±0.01 LU.
+- **t4501.** The play measurement:
   - a clean 1× play of the project lands the same gain as "Match the program" (±0.05 dB);
   - a starved play, a seek, a 2× play, an edit during play and a partial play are each refused, with their reason.
-- **t4422.** Track match. Three tracks of different loudness are matched to −14/−22/−18. Each stem measures its target ±0.3 with
+- **t4502.** Track match. Three tracks of different loudness are matched to −14/−22/−18. Each stem measures its target ±0.3 with
   the others muted, and one Undo restores the gains.
-- **t4423.** Matched marks:
+- **t4503.** Matched marks:
   - a hand edit clears the mark;
   - Clear match restores the gain;
   - an event's fingerprint moving shows the amber sign;
   - the file and OTIO round-trip.
-- **t4424.** Scoped measurement. A region of the golden project measured alone equals a render of that region measured by the
+- **t4504.** Scoped measurement. A region of the golden project measured alone equals a render of that region measured by the
   render report.
-- **t4425.** Render normalization:
+- **t4505.** Render normalization:
   - Off is byte-equal to the golden;
   - ProjectTarget −14 measures −14.0 ±0.2 with TP ≤ the ceiling;
   - two renders are byte-equal;
   - a region render normalizes over its region;
   - the project is unchanged.
-- **t4426.** The waiting progress window: a play during "Match the program" shows "Waiting: playback is running" and the bar
+- **t4506.** The waiting progress window: a play during "Match the program" shows "Waiting: playback is running" and the bar
   fraction; a render shows its own reason.
-- **t4427.** The readout at rest: no repaint and no meter work while paused (idle harness counters). The live idle check runs on
+- **t4507.** The readout at rest: no repaint and no meter work while paused (idle harness counters). The live idle check runs on
   the heavy showcase.
-- **t4428.** Reach: readout → panel → Match track → Use this play → Render with normalization. A live scenario with
+- **t4508.** Reach: readout → panel → Match track → Use this play → Render with normalization. A live scenario with
   screenshots is written with the panel.
-- **t4429.** Spare.
+- **t4509.** Spare.

@@ -261,17 +261,17 @@ The owner asks: "если есть thumbs внутри cachedir, то как я 
 - **A subvolume** cannot be removed by `rm -rf` on older kernels without `user_subvol_rm_allowed`. "Delete the cache" in
   Preferences removes it with `BTRFS_IOC_SNAP_DESTROY` when allowed, and otherwise empties it and says so.
 
-## Tests (reserved t4432–t4439)
+## Tests (reserved t4512–t4519)
 
-- **t4432.** Store round trip: entries of every tenant written, read, reclaimed (`ring` drops, `keep` copies forward). The blob
+- **t4512.** Store round trip: entries of every tenant written, read, reclaimed (`ring` drops, `keep` copies forward). The blob
   files keep their inode across reclaims.
-- **t4433.** Crash: the writer is killed after the header, after the payload, before the index publish, and in the middle of a
+- **t4513.** Crash: the writer is killed after the header, after the payload, before the index publish, and in the middle of a
   reclaim. Each reopens with a stale index and a bounded tail, every entry reads right or as a miss, and none reads another's bytes.
-- **t4434.** A reader racing a reclaim by another process reads a miss, never wrong bytes.
-- **t4435.** Two processes on one folder: both write, each sees the other's entries after its publish, and drops stay single.
-- **t4436.** Migration: an old folder's `media/` and `reels/` come into `keep`, `mix/` and `results/` go, copies stay, and the bars
+- **t4514.** A reader racing a reclaim by another process reads a miss, never wrong bytes.
+- **t4515.** Two processes on one folder: both write, each sees the other's entries after its publish, and drops stay single.
+- **t4516.** Migration: an old folder's `media/` and `reels/` come into `keep`, `mix/` and `results/` go, copies stay, and the bars
   and thumbs read the same.
-- **t4437.** btrfs where the test machine has it (a loop image when the runner allows; otherwise skipped with its reason): the
+- **t4517.** btrfs where the test machine has it (a loop image when the runner allows; otherwise skipped with its reason): the
   subvolume, nocow on `blobs/`, extents after three cap-fills under 2 per MiB, reflink of a copy.
-- **t4438.** `kt-cli cache-bench` prints both layouts and its file-system line on tmpfs and ext4.
-- **t4439.** The index publish happens only at the moments `usage.tsv` is written. An idle folder writes nothing (rest-costs-nothing).
+- **t4518.** `kt-cli cache-bench` prints both layouts and its file-system line on tmpfs and ext4.
+- **t4519.** The index publish happens only at the moments `usage.tsv` is written. An idle folder writes nothing (rest-costs-nothing).

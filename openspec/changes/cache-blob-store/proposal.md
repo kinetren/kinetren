@@ -1,7 +1,7 @@
 # Proposal: cache-blob-store
 
 > DESIGN (spec-engine, 2026-12-05, orch `bca9f4ce`). The owner's з3 (kkt-26.12.05 H10; H12 answered in design §"ktindex"). Survey:
-> F-PRJ-007. Tests reserved: t4432–t4439. The default folder location (H8) and the restart restore (H11) are mosh-sharp's; this
+> F-PRJ-007. Tests reserved: t4512–t4519. The default folder location (H8) and the restart restore (H11) are mosh-sharp's; this
 > change follows them.
 
 ## Why

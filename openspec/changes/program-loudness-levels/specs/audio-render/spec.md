@@ -12,12 +12,12 @@ F-AUD-005 deferred "the live EBU mode of the meter" as its own stage. program-lo
 #### Scenario: The live meter equals the pass meter
 - **WHEN** the golden audio project plays from its start to its end at 1× and is measured by the export pass
 - **THEN** the live meter's integrated loudness, LRA and true peak equal the pass's within 0.01 LU / 0.01 dB, and its momentary and short-term series equal the pass meter's fed the same samples
-- **TEST** t4420 (`src/libs/kt-engine/tests/program_player.rs`)
+- **TEST** t4500 (`src/libs/kt-engine/tests/program_player.rs`)
 
 #### Scenario: At rest the meter costs nothing
 - **WHEN** a project with heavy effects is paused after a play, and the mouse moves over the meters
 - **THEN** no meter work runs and the readout requests no repaint; the readout holds its last value
-- **TEST** t4427 (`src/apps/kt-app/src/program_tests.rs`), live `idle` on the heavy showcase
+- **TEST** t4507 (`src/apps/kt-app/src/program_tests.rs`), live `idle` on the heavy showcase
 
 ### Requirement: A clean play of a scope is a loudness measurement
 A play SHALL keep a record of its pre-stage integrated loudness: the span played, its laps, the scope's sound
@@ -33,12 +33,12 @@ the integrated value. program-loudness-levels D4.
 #### Scenario: A clean play matches the program as the pass does
 - **WHEN** the project is played once through at 1×, then "Use the measurement of this play" is pressed; separately "Match the program" runs on the same project
 - **THEN** both land the same gain within 0.05 dB and the same measured value
-- **TEST** t4421 (`src/libs/kt-engine/tests/program_player.rs`)
+- **TEST** t4501 (`src/libs/kt-engine/tests/program_player.rs`)
 
 #### Scenario: A play that is not clean is refused with its reason
 - **WHEN** a play starves once, a play is sought, a play runs at 2×, an event's gain changes during a play, and a play starts at 0:30
 - **THEN** each is refused, and the reason names the starve's time, the seek, the rate, the changed sound and the start
-- **TEST** t4421 (`src/libs/kt-engine/tests/program_player.rs`)
+- **TEST** t4501 (`src/libs/kt-engine/tests/program_player.rs`)
 
 ### Requirement: A measurement has a scope the person chose
 Measuring and matching SHALL take a scope: the project, the region (the loop region when one is set), or the selection,
@@ -49,7 +49,7 @@ program-loudness-levels D2.
 #### Scenario: A region measured alone equals its render
 - **WHEN** a region of the golden project is measured alone, and the same region is rendered
 - **THEN** the reading equals the render report's integrated loudness within 0.05 LU, and the program stage is unchanged
-- **TEST** t4424 (`src/libs/kt-engine/tests/program_loudness.rs`)
+- **TEST** t4504 (`src/libs/kt-engine/tests/program_loudness.rs`)
 
 ### Requirement: A track's loudness is matched by its gain
 "Match track loudness" SHALL measure the track's stem alone (every other track muted, the program stage off) through the
@@ -61,7 +61,7 @@ edit. program-loudness-levels D3.
 #### Scenario: Three tracks matched to three targets
 - **WHEN** a dialogue, a music and an effects track of different loudness are matched to −14, −22 and −18
 - **THEN** each stem, measured with the others muted, reads its target within 0.3 LU; one Undo restores the three gains
-- **TEST** t4422 (`src/libs/kt-engine/tests/program_loudness.rs`)
+- **TEST** t4502 (`src/libs/kt-engine/tests/program_loudness.rs`)
 
 ### Requirement: A match leaves a mark on what it moved
 A clip or track match SHALL leave on the event or track a mark: the target, the value it measured, the gain before it and
@@ -74,4 +74,4 @@ be told from hand gain. program-loudness-levels D7.
 #### Scenario: The mark follows the gain
 - **WHEN** an event is matched, its sound changed by an effect, its gain then edited by hand; another event matched and cleared; the project saved, reopened and exported to OTIO
 - **THEN** the first shows "changed since measured" after the effect and no mark after the hand edit; the second's gain is the one from before its match; the marks survive the file and appear in the OTIO metadata
-- **TEST** t4423 (`src/libs/kt-model/tests/program_loudness.rs`)
+- **TEST** t4503 (`src/libs/kt-model/tests/program_loudness.rs`)

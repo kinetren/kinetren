@@ -16,17 +16,17 @@ Why: the owner, kkt-26.12.05 з3 (H10) — "fs-in-fs … дошли до пре�
 #### Scenario: Write, reclaim and rotate
 - **WHEN** entries of every tenant are written past a small cap three times over, a `keep` entry is read after its blob was reclaimed, and the blob files' inodes are compared before and after
 - **THEN** every entry within the cap reads its bytes; the `ring` blob of least value went first; the `keep` entry was copied forward and reads; each blob file kept its inode, its generation rose with each reclaim
-- **TEST** t4432 (`src/libs/kt-media/tests/blobs.rs`)
+- **TEST** t4512 (`src/libs/kt-media/tests/blobs.rs`)
 
 #### Scenario: A reader racing a reclaim reads a miss
 - **WHEN** one process reads an entry while another reclaims its blob between the index lookup and the read
 - **THEN** the read is a miss by the header's generation or checksum, never another entry's bytes
-- **TEST** t4434 (`src/libs/kt-media/tests/blobs.rs`)
+- **TEST** t4514 (`src/libs/kt-media/tests/blobs.rs`)
 
 #### Scenario: Two processes on one folder
 - **WHEN** two processes with projects in one folder write entries at once and publish
 - **THEN** each wrote into blobs it held, each sees the other's entries after the other's publish, and a drop runs in one of them only
-- **TEST** t4435 (`src/libs/kt-media/tests/blobs.rs`)
+- **TEST** t4515 (`src/libs/kt-media/tests/blobs.rs`)
 
 ### Requirement: The store's index is published at rest and a crash costs a bounded tail
 The store SHALL publish its index (key → blob, offset, length, generation; per blob its generation and cursor) by tmp and
@@ -40,12 +40,12 @@ than have to drop its entire cache" (F-PRJ-007); media-index design forbids a sc
 #### Scenario: The writer killed at every step
 - **WHEN** the writer is killed after an entry's header, after its payload, before the index publish, and in the middle of a reclaim, and the folder is opened again each time
 - **THEN** the open reads the index and a tail bounded by what was written since its publish; every entry reads its own bytes or a miss
-- **TEST** t4433 (`src/libs/kt-media/tests/blobs.rs`)
+- **TEST** t4513 (`src/libs/kt-media/tests/blobs.rs`)
 
 #### Scenario: At rest the store writes nothing
 - **WHEN** a project is open and idle for two minutes after a play
 - **THEN** the index is published only at the stamps' moments and then not again; no blob is written
-- **TEST** t4439 (`src/libs/kt-media/tests/blobs.rs`)
+- **TEST** t4519 (`src/libs/kt-media/tests/blobs.rs`)
 
 ### Requirement: An old folder is brought into the store
 On the first open of a folder with no `blobs/`, its `media/` and `reels/` files SHALL be imported into the `keep` family on
@@ -56,7 +56,7 @@ cache-blob-store D8.
 #### Scenario: A folder of the file layout opens
 - **WHEN** a project whose folder holds media entries, reels, mix blocks, frame segments and a copy opens with this build
 - **THEN** its thumbs, peaks and reel strips read the same from the store; the mix and frame files are gone; the copy plays
-- **TEST** t4436 (`src/libs/kt-media/tests/blobs.rs`)
+- **TEST** t4516 (`src/libs/kt-media/tests/blobs.rs`)
 
 ### Requirement: The store uses the file system it is on
 On btrfs the store's directory SHALL be created as a subvolume where the kernel allows it and SHALL be marked no-copy-on-write
@@ -67,7 +67,7 @@ churn, nocow is settable only on an empty file or directory (F-PRJ-007). cache-b
 #### Scenario: On btrfs
 - **WHEN** a folder is created on btrfs (a loop image where the runner allows it; otherwise the test says why it is skipped) and filled past its cap three times
 - **THEN** `blobs/` is a subvolume or, refused, a directory, and carries the no-copy-on-write flag; the blobs hold under 2 extents per MiB; a copy moved to another folder on the same file system shares its extents
-- **TEST** t4437 (`src/libs/kt-media/tests/blobs.rs`)
+- **TEST** t4517 (`src/libs/kt-media/tests/blobs.rs`)
 
 ### Requirement: The bench measures both layouts on the folder's own disk
 `kt-cli cache-bench <dir>` SHALL build a synthetic tenant mix in both layouts in `<dir>` and print per-operation p50/p99 of
@@ -79,4 +79,4 @@ frame segments move into blobs (stage 2). cache-blob-store D11.
 #### Scenario: The bench on tmpfs and ext4
 - **WHEN** the bench runs for one played minute in a tmpfs folder and an ext4 folder
 - **THEN** it prints both layouts' lines and the file system line, removes what it wrote, and exits 0
-- **TEST** t4438 (`src/apps/kt-cli/tests/cli.rs`)
+- **TEST** t4518 (`src/apps/kt-cli/tests/cli.rs`)

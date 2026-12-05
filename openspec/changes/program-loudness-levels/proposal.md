@@ -1,7 +1,7 @@
 # Proposal: program-loudness-levels
 
 > DESIGN (spec-engine, 2026-12-05, orch `bca9f4ce`). The owner's з10 (kkt-26.12.05 H26; H27 and H28 are its defects, taken by
-> executors). Survey: F-AUD-015. Tests reserved: t4420–t4431.
+> executors). Survey: F-AUD-015. Tests reserved: t4500–t4511.
 
 ## Why
 
