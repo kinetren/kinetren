@@ -4,7 +4,7 @@ use crate::canvas_view::{Axes, CanvasOpts, CanvasView, D2, DRect, PlainWheel};
 use eframe::egui;
 
 fn opts(axes: Axes) -> CanvasOpts {
-    CanvasOpts { axes, zoom: (1e-9, 1e3), plain_wheel: PlainWheel::Parent, pad: 10.0, middle_pans: true, double_frames: true }
+    CanvasOpts { axes, zoom: (1e-9, 1e3), plain_wheel: PlainWheel::Parent, pad: 10.0, middle_pans: true, double_frames: true, fit_max: f64::INFINITY, center: true }
 }
 
 fn rect(x0: f32, y0: f32, x1: f32, y1: f32) -> egui::Rect {

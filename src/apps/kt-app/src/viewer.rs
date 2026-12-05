@@ -96,6 +96,8 @@ impl Frame {
             middle_pans: true,
             // a double click of the left button detaches the preview: Frame all is the middle button's
             double_frames: false,
+            fit_max: f64::INFINITY,
+            center: true,
         }
     }
 }

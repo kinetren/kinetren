@@ -101,6 +101,11 @@ pub struct CanvasOpts {
     /// A double click on empty canvas is Frame all (the preview's double click detaches it: there a double click of the
     /// middle button frames).
     pub double_frames: bool,
+    /// Frame all's largest zoom (the graph frames no larger than its natural size).
+    pub fit_max: f64,
+    /// Frame all centres the content; otherwise it stands at the viewport's top-left (the graph reads from its start,
+    /// as its layout always did).
+    pub center: bool,
 }
 
 /// The transform from canvas units to the screen, for this frame.
@@ -180,21 +185,26 @@ impl CanvasView {
     pub fn fit_of(viewport: egui::Rect, content: DRect, opts: &CanvasOpts) -> (D2, D2) {
         let room_w = (viewport.width() - 2.0 * opts.pad).max(1.0) as f64;
         let room_h = (viewport.height() - 2.0 * opts.pad).max(1.0) as f64;
-        let zx = (room_w / content.width().max(1e-9)).clamp(opts.zoom.0, opts.zoom.1);
+        let top = opts.zoom.1.min(opts.fit_max);
+        let zx = (room_w / content.width().max(1e-9)).clamp(opts.zoom.0, top);
         let z = match opts.axes {
             Axes::Both => {
-                let zy = (room_h / content.height().max(1e-9)).clamp(opts.zoom.0, opts.zoom.1);
+                let zy = (room_h / content.height().max(1e-9)).clamp(opts.zoom.0, top);
                 let z = zx.min(zy);
                 D2::new(z, z)
             }
             Axes::X => D2::new(zx, 1.0),
         };
-        // centred in the viewport
-        let c = content.center();
-        let half = D2::new(viewport.width() as f64 * 0.5 / z.x, viewport.height() as f64 * 0.5 / z.y);
-        let pan = match opts.axes {
-            Axes::Both => D2::new(c.x - half.x, c.y - half.y),
-            Axes::X => D2::new(c.x - half.x, content.min.y),
+        let pan = if opts.center {
+            let c = content.center();
+            let half = D2::new(viewport.width() as f64 * 0.5 / z.x, viewport.height() as f64 * 0.5 / z.y);
+            match opts.axes {
+                Axes::Both => D2::new(c.x - half.x, c.y - half.y),
+                Axes::X => D2::new(c.x - half.x, content.min.y),
+            }
+        } else {
+            let pad = opts.pad as f64;
+            D2::new(content.min.x - pad / z.x, content.min.y - if opts.axes == Axes::Both { pad / z.y } else { 0.0 })
         };
         (z, pan)
     }
@@ -250,12 +260,33 @@ impl CanvasView {
         self.fit = false;
     }
 
-    /// Fitted, the view follows a resize or a new content at once (no ease on a resize).
+    /// Fitted, the view follows a resize or a new content at once (no ease on a resize: a window opening grows over
+    /// frames, and an ease restarted at each of them left the canvas behind for frames — the harness pressed nodes where
+    /// they had stood).
     pub fn refit(&mut self, viewport: egui::Rect, content: DRect, opts: &CanvasOpts) {
         if self.fit && self.framed != Some((viewport, content)) {
-            let easing = self.to.is_some();
-            self.frame_all(viewport, content, opts, easing);
+            self.frame_all(viewport, content, opts, false);
         }
+    }
+
+    /// Keep at least `margin` screen px of the content inside the viewport on each axis (a pan cannot lose it).
+    pub fn keep_in(&mut self, viewport: egui::Rect, content: DRect, margin: f32) {
+        let r = self.xf(viewport).rect(content);
+        let m = margin.min(r.width() * 0.5).min(r.height() * 0.5);
+        let dx = if r.right() < viewport.left() + m { viewport.left() + m - r.right() } else if r.left() > viewport.right() - m { viewport.right() - m - r.left() } else { 0.0 };
+        let dy = if r.bottom() < viewport.top() + m { viewport.top() + m - r.bottom() } else if r.top() > viewport.bottom() - m { viewport.bottom() - m - r.top() } else { 0.0 };
+        if dx != 0.0 || dy != 0.0 {
+            self.pan.x -= dx as f64 / self.zoom.x;
+            self.pan.y -= dy as f64 / self.zoom.y;
+        }
+    }
+
+    /// Show `zoom` and `pan` at once, no ease, out of Frame all (a view that changes its layout under the pointer).
+    pub fn jump_to(&mut self, zoom: D2, pan: D2) {
+        self.zoom = zoom;
+        self.pan = pan;
+        self.to = None;
+        self.fit = false;
     }
 
     /// Still easing.
