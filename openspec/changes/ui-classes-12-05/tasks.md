@@ -14,3 +14,4 @@
 - [x] 1.6 H32: Esc undoes the newest state first (a region or a selection made after the window on top opened); t3758
 - [x] 1.7 spec-features' advice: "Ignored: N — show again" in the card; the Alt+Shift clamp and an unseen Alt landing are
       said in the status line; t3118b, t3757, live `compliance`
+- [x] 1.8 Resolve's ignore follows its marker through the history (Ctrl+Z shows the finding again); the Alt+Shift clamp in the error style; t3757, t3118b

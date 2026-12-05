@@ -22151,6 +22151,11 @@ fn t3113_a_marker_note_is_typed_at_the_flag_and_read_on_hover() {
 /// the carried card's timecode texts.
 type BinDropSeen = (i64, i64, Option<egui::Rect>, Option<String>, f64, Vec<String>);
 
+thread_local! {
+    /// Whether the last `bin_drop` saw the status line in the error style before the release (rule 16).
+    static DROP_SAID_AS_ERROR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn bin_drop(frac: f32, mods: egui::Modifiers, at: i64) -> BinDropSeen {
     bin_drop_with_playhead(frac, mods, at, 0)
 }
@@ -22197,6 +22202,7 @@ fn bin_drop_with_playhead(frac: f32, mods: egui::Modifiers, at: i64, playhead: i
     h.step();
     let ghost = crate::widgets::field_probe::rect_of("tl.drop_ghost");
     let hint = h.state().hover_hint.clone();
+    DROP_SAID_AS_ERROR.with(|e| e.set(h.state().status_line_shown.1 == crate::app::HintKind::Error));
     // what the carried card's strip says: the moment it was pressed on, not the pointer's
     let card_tc: Vec<String> = crate::reach_tests::painted_texts(&h)
         .into_iter()
@@ -23845,6 +23851,7 @@ fn t3118b_a_clamped_or_unseen_landing_is_said() {
     assert_eq!(start, 0, "the clamped clip did not land at the edit's start");
     let want = crate::tf!(k::hint::BIN_DROP_CLAMPED, crate::util::format_timecode(kt_time::Tick(0), fps));
     assert_eq!(hint.as_deref(), Some(want.as_str()), "the clamp was not said");
+    assert!(DROP_SAID_AS_ERROR.with(|e| e.get()), "the clamp was said as a plain hint, not in the error style (rule 16)");
     // the view ends near 0:58 at 3000 ticks a point: a playhead at 3:20 is off the screen
     let far = 200 * 90_000;
     let (start, _, _, hint, _, _) = bin_drop_with_playhead(0.5, egui::Modifiers::ALT, at, far);

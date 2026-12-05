@@ -196,6 +196,22 @@ impl KtApp {
             })
             .collect();
         let rows: std::sync::Arc<[Row]> = rows.into();
+        // Resolve's ignore follows its marker through the history: a marker of the finding that came back (Ctrl+Z after
+        // Resolve) shows the finding again — one step, as the person sees it (spec-features' review)
+        let back: Vec<String> = self
+            .model
+            .project()
+            .markers
+            .iter()
+            .filter_map(|m| match &m.kind {
+                MarkerKind::Check { check } => Some(finding_key(check, m.t)),
+                _ => None,
+            })
+            .filter(|k| self.workspace.ignored_of(self.project_path.as_deref()).contains(k))
+            .collect();
+        for k in back {
+            self.workspace.unignore(self.project_path.as_deref(), &k);
+        }
         let ignored = self.workspace.ignored_of(self.project_path.as_deref());
         let rows: std::sync::Arc<[Row]> = rows.iter().filter(|r| !ignored.contains(&finding_key(r.check, r.start))).cloned().collect();
         self.compliance_cache = Some(CheckCache {

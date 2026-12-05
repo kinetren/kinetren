@@ -662,6 +662,9 @@ pub struct KtApp {
     pub(crate) pick_arm: Option<(egui::Pos2, bool)>,
     /// Why the pick cannot take what is under the pointer, this frame: an error in the status line (rule 16).
     pub pick_refusal: Option<String>,
+    /// What a drag in flight cannot do as asked, for this frame (rule 16: in the error style): an Alt+Shift landing
+    /// clamped to the edit's start.
+    pub drop_refusal: Option<String>,
     /// Refusal of an action outside the timeline (R.62): shown as an ERROR in the
     /// status line, like the gesture’s stop (`blocked`), with the same TTL as the status.
     pub error_status: Option<(String, std::time::Instant)>,
@@ -1267,6 +1270,7 @@ impl KtApp {
             source_pick: None,
             pick_arm: None,
             pick_refusal: None,
+            drop_refusal: None,
             error_status: None,
             blocked: None,
             blocked_material: None,
@@ -1669,6 +1673,7 @@ impl KtApp {
             source_pick: None,
             pick_arm: None,
             pick_refusal: None,
+            drop_refusal: None,
             error_status: None,
             blocked: None,
             blocked_material: None,
@@ -2139,6 +2144,7 @@ impl KtApp {
         self.post_audio_errors();
         self.handle_drops(&ctx);
         self.hover_hint = None;
+        self.drop_refusal = None;
         self.no_resize_rects.clear();
         let rate = self.player.playback_rate();
         if rate.abs() > 0.01 {
@@ -3091,6 +3097,7 @@ impl KtApp {
                     .map(|t| crate::tf!(k::tl::hint::TRIM_MATERIAL_END, format!("{:.1}", t as f64 / 90_000.0)))
             })
             .or_else(|| self.pick_refusal.clone())
+            .or_else(|| self.drop_refusal.clone())
             .or_else(|| {
             self.error_status
                 .as_ref()

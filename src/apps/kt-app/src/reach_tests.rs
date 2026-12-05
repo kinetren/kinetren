@@ -9821,6 +9821,13 @@ fn t3757_findings_belong_to_the_render_and_can_be_ignored_and_cleared() {
     h.step();
     assert_eq!(markers(&h), 0, "Resolve left the marker");
     assert_eq!(rows(&mut h), 0, "a resolved finding is listed again");
+    // Ctrl+Z brings the marker back, and with it the finding: one step
+    h.state_mut().undo();
+    h.step();
+    h.step();
+    assert_eq!(markers(&h), 1, "undo did not bring the resolved marker back");
+    assert_eq!(rows(&mut h), 1, "undo brought the marker back but left its finding ignored");
+    act(&mut h, crate::compliance::ListAct::Ignore(0));
     assert!(
         h.state().workspace.ignored_of(None).iter().any(|k| k.starts_with("gaps@")),
         "the resolved finding is not remembered for the project"

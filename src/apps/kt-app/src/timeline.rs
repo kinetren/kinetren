@@ -5616,6 +5616,9 @@ impl KtApp {
             let fps = self.model.project().settings.fps;
             let shown_from = self.view_start;
             let shown_to = shown_from + rect.width() as f64 * self.ticks_per_px;
+            if start != asked {
+                self.drop_refusal = Some(crate::tf!(k::hint::BIN_DROP_CLAMPED, crate::util::format_timecode(Tick(start), fps)));
+            }
             self.hover_hint = Some(if start != asked {
                 crate::tf!(k::hint::BIN_DROP_CLAMPED, crate::util::format_timecode(Tick(start), fps))
             } else if (start as f64) < shown_from || (start as f64) > shown_to {
