@@ -529,6 +529,13 @@ impl crate::app::KtApp {
                 if let Some(c) = picked {
                     self.write_lang(ui.ctx(), c);
                 }
+                // the detached windows' places (H6), beside the other things of how the program looks
+                let r = ui.button(tr(k::menu::view::RESET_WINDOWS));
+                crate::widgets::field_probe::note("prefs.reset_windows", r.rect);
+                let r = self.hint(r, tr(k::menu::view::RESET_WINDOWS_HINT));
+                if r.clicked() {
+                    crate::window_shell::reset_places(ui.ctx());
+                }
                 let mut eco = self.start.store.start.economy_ui;
                 let r = ui.checkbox(&mut eco, tr(k::prefs::ECONOMY));
                 crate::widgets::field_probe::note("prefs.economy", r.rect);

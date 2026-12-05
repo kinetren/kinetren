@@ -246,7 +246,7 @@ impl Shell {
         let mut open = true;
         let title_h = title_height(ctx);
         // a long title is cut before the detach button, not under it
-        let gap = egui::Atom::custom(id.with("kt_detach_gap"), egui::vec2(if self.detach.is_some() { title_h } else { 0.0 }, 0.0));
+        let gap = egui::Atom::custom(id.with("kt_detach_gap"), egui::vec2(if out { title_h } else { 0.0 }, 0.0));
         let mut w = egui::Window::new((self.title, gap))
             .id(id)
             .collapsible(false)
@@ -287,31 +287,47 @@ impl Shell {
                 ctx.data_mut(|d| d.insert_persisted(f, size));
             }
         }
-        // the detach button (or, with no host to detach into, the dock button of a window that is out): in the
-        // title row left of the cross
-        if let (Some(key), Some(r)) = (self.detach, r.as_ref()) {
+        // a window dragged by its title out of the main window stands outside from then on (the owner, H3: "вытаскиваешь
+        // окно за пределы основного - значит оно уже вытаскивается и всё"): the pointer leaving the main window while
+        // the title is held detaches it under the pointer. No button does it.
+        if let (Some(key), Some(r)) = (self.detach, r.as_ref())
+            && !out
+        {
+            // egui moves a window by its area's "move" widget, or by the title row in its title-bar drag mode
+            let held = ctx.dragged_id().is_some_and(|d| d == id.with("move") || d == id.with("__title_click"));
+            let at = ctx.input(|i| i.pointer.latest_pos());
+            if held && let Some(at) = at && !ctx.content_rect().shrink(1.0).contains(at) {
+                let origin = ctx.input(|i| i.viewport().inner_rect).map(|v| v.min.to_vec2()).unwrap_or_default();
+                let rect = r.response.rect;
+                // the window under the pointer, held where its title was taken
+                let grab = ctx.input(|i| i.pointer.press_origin()).map(|p| p - rect.min).unwrap_or(egui::vec2(rect.width() / 2.0, title_h / 2.0));
+                let pos: [f32; 2] = (at - grab + origin).into();
+                set_placement(ctx, key, |p| {
+                    p.on = true;
+                    p.size = Some(rect.size().into());
+                    p.pos = Some(pos);
+                });
+                set_window_place(ctx, id, Some(pos), Some(rect.size().into()));
+                ctx.stop_dragging();
+                crate::tele_journal::record(crate::tele_journal::Kind::Act, &format!("window detached: {key}"));
+                ctx.request_repaint();
+            }
+        }
+        // with no OS window to stand in (the harness), a window that is out stays inside with its dock button
+        if let (Some(key), Some(r)) = (self.detach, r.as_ref())
+            && out
+        {
             let frame = egui::Frame::window(&ctx.global_style());
             let m = frame.inner_margin;
             let cross = if kind.has_cross() { title_h + ctx.global_style().spacing.item_spacing.x } else { 0.0 };
             let min = egui::pos2(r.response.rect.right() - m.right as f32 - cross - title_h, r.response.rect.top() + m.top as f32);
-            // on the window's own layer (no layer of its own: the window guards count layers), registered after the
-            // title row, so its click wins there
             let mut ui = egui::Ui::new(
                 ctx.clone(),
                 id.with("kt_detach_btn"),
                 egui::UiBuilder::new().layer_id(r.response.layer_id).max_rect(egui::Rect::from_min_size(min, egui::vec2(title_h, title_h))),
             );
-            if detach_button(&mut ui, title_h, out) {
-                let screen = ctx.input(|i| i.viewport().inner_rect).map(|v| v.min.to_vec2()).unwrap_or_default();
-                let rect = r.response.rect;
-                set_placement(ctx, key, |p| {
-                    p.on = !out;
-                    if !out {
-                        p.size = Some(rect.size().into());
-                        p.pos.get_or_insert((rect.min + screen).into());
-                    }
-                });
-                crate::tele_journal::record(crate::tele_journal::Kind::Act, &format!("window {}: {key}", if out { "docked" } else { "detached" }));
+            if dock_button(&mut ui, title_h) {
+                set_placement(ctx, key, |p| p.on = false);
                 ctx.request_repaint();
             }
         }
@@ -378,7 +394,24 @@ impl Shell {
         let p = placement(ctx, self.detach.unwrap_or_default());
         let (kind_default, kind_min) = self.kind.default_size();
         let min = self.min_size.unwrap_or(kind_min);
-        let size = p.size.map(egui::Vec2::from).or(self.default_size).unwrap_or(egui::vec2(self.default_width.unwrap_or(kind_default), min.y.max(240.0)));
+        // each window keeps its own place (H7: a second effects window opened over the first, and the family's one
+        // place made the two follow each other); a new window of the family opens a step below the last one
+        let (mine_pos, mine_size) = window_place(ctx, id);
+        let site = self.detach.unwrap_or_default();
+        let frame = ctx.cumulative_frame_nr();
+        let nth = ctx.data_mut(|d| {
+            let c = d.get_temp_mut_or_insert_with(egui::Id::new(("kt_out_count", site)), || (frame, 0u32));
+            if c.0 != frame {
+                *c = (frame, 0);
+            }
+            c.1 += 1;
+            c.1 - 1
+        });
+        let pos = mine_pos.or_else(|| p.pos.map(|q| [q[0] + 32.0 * nth as f32, q[1] + 32.0 * nth as f32]));
+        if mine_pos.is_none() && pos.is_some() {
+            set_window_place(ctx, id, pos, mine_size.or(p.size));
+        }
+        let size = mine_size.or(p.size).map(egui::Vec2::from).or(self.default_size).unwrap_or(egui::vec2(self.default_width.unwrap_or(kind_default), min.y.max(240.0)));
         let mut b = egui::ViewportBuilder::default()
             .with_title(self.title.text())
             .with_app_id(crate::app::APP_ID)
@@ -386,7 +419,7 @@ impl Shell {
             .with_resizable(true)
             .with_inner_size(size)
             .with_min_inner_size(min);
-        if let Some(pos) = p.pos {
+        if let Some(pos) = pos {
             b = b.with_position(egui::Pos2::from(pos));
         }
         // a tool window is OWNED by the program: above the main window while one of the program's windows has the
@@ -395,7 +428,6 @@ impl Shell {
         let ours = ctx.input(|i| i.raw.viewports.values().any(|v| v.focused == Some(true)));
         b = b.with_window_level(if ours { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal });
         let vid = viewport_of(id);
-        let site = self.detach.unwrap_or_default();
         #[cfg(test)]
         let embedded = TESTING_HOST.get();
         #[cfg(not(test))]
@@ -447,19 +479,20 @@ impl Shell {
         }
         // where the person put it: kept per machine (on Wayland the system gives no place: only the size)
         let (outer, inner) = ctx.input(|i| (i.viewport().outer_rect, i.viewport().inner_rect));
-        let main = ctx.input(|i| i.raw.viewports.get(&egui::ViewportId::ROOT).and_then(|v| v.outer_rect));
-        let p = placement(ctx, key);
-        let dragged = ctx.data_mut(|d| d.remove_temp::<bool>(id.with("kt_out_dragged"))).unwrap_or(false);
         let place = outer.map(|r| <[f32; 2]>::from(r.min));
         let size = inner.map(|r| <[f32; 2]>::from(r.size()));
-        if (place.is_some() && place != p.pos) || (size.is_some() && size != p.size) {
+        let (was_pos, was_size) = window_place(ctx, id);
+        if (place.is_some() && place != was_pos) || (size.is_some() && size != was_size) {
+            set_window_place(ctx, id, place.or(was_pos), size.or(was_size));
+            // the family's next window opens where the person last put one
             set_placement(ctx, key, |p| {
                 p.pos = place.or(p.pos);
                 p.size = size.or(p.size);
             });
         }
-        // a title dropped with the whole window inside the main window docks it (D3)
-        let mut dock = dragged && matches!((outer, main), (Some(o), Some(m)) if m.contains_rect(o));
+        // it stands anywhere, over the main window too (H2: a drop over the main window docked it, and the first drag
+        // by the title read the window's place before the system had moved it): only its dock button brings it back
+        let mut dock = false;
         let esc = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         if esc && self.kind.takes_esc() {
             closed = Some(Closed::Esc);
@@ -476,12 +509,17 @@ impl Shell {
         let r = egui::Area::new(id.with("kt_out"))
             .fixed_pos(screen.min)
             .order(egui::Order::Background)
+            // a pass runs only on the window's own news: an area fading in again at each one dimmed what it drew
+            .fade_in(false)
+            .constrain(false)
             .show(ctx, |ui| {
-                let inner = screen.size() - frame.total_margin().sum();
-                ui.set_min_size(inner);
-                ui.set_max_size(inner);
-                frame.show(ui, |ui| {
-                    ui.set_min_size(inner);
+                // the window's frame painted over the whole OS window, and the content laid out inside it at its own
+                // size: a content stretched to the window made the body's reserve for the buttons below it (measured
+                // the pass before, `fill_probe::tail`) the distance to the window's bottom, so it swung from pass to
+                // pass and the buttons slid past the edge and back (H5)
+                let content = screen - frame.total_margin();
+                ui.painter().add(frame.paint(content));
+                ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
                     // the title row: the same heading, fill and buttons as the inner window's
                     let row = ui.horizontal(|ui| {
                         ui.set_min_height(title_h);
@@ -489,7 +527,7 @@ impl Shell {
                             if self.kind.has_cross() && close_button(ui, title_h) {
                                 closed = closed.or(Some(Closed::Cross));
                             }
-                            if detach_button(ui, title_h, true) {
+                            if dock_button(ui, title_h) {
                                 dock = true;
                             }
                             // the title centred over the window, as egui's title row has it inside
@@ -504,7 +542,6 @@ impl Shell {
                     let grab = ui.interact(free, id.with("kt_out_title"), egui::Sense::click_and_drag());
                     if grab.drag_started() && zone.is_none() {
                         ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
-                        ctx.data_mut(|d| d.insert_temp(id.with("kt_out_dragged"), true));
                         crate::app::KtApp::release_pointer_after_wm_grab(ctx);
                     }
                     ui.separator();
@@ -515,6 +552,7 @@ impl Shell {
                     crate::widgets::fill_probe::measure_tail(ui);
                     r
                 })
+                .inner
             });
         if let Some(p) = self.probe {
             crate::widgets::field_probe::note(p, r.response.rect);
@@ -532,15 +570,14 @@ impl Shell {
     }
 }
 
-/// The detach button (or the dock button of a window that is out), at the title row's height.
-fn detach_button(ui: &mut egui::Ui, h: f32, out: bool) -> bool {
+/// The dock button of a window that stands outside, at the title row's height.
+fn dock_button(ui: &mut egui::Ui, h: f32) -> bool {
     use crate::i18n::{k, tr};
-    let (icon, hint) = if out { (crate::icons::DOCK, tr(k::win::DOCK)) } else { (crate::icons::DETACH, tr(k::win::DETACH)) };
-    let r = ui.add_sized([h, h], egui::Button::new(icon).frame(false));
+    let r = ui.add_sized([h, h], egui::Button::new(crate::icons::DOCK).frame(false));
     if r.hovered() {
-        crate::widgets::hint_sink::put(&hint);
+        crate::widgets::hint_sink::put(tr(k::win::DOCK));
     }
-    crate::widgets::field_probe::note(if out { "win.dock" } else { "win.detach" }, r.rect);
+    crate::widgets::field_probe::note("win.dock", r.rect);
     r.clicked()
 }
 
@@ -591,6 +628,44 @@ pub(crate) fn set_placement(ctx: &egui::Context, key: &str, f: impl FnOnce(&mut 
     let mut p = placement(ctx, key);
     f(&mut p);
     ctx.data_mut(|d| d.insert_persisted(placement_id(key), (p.on, p.pos, p.size)));
+}
+
+/// The windows that may stand outside the main window: the owner's Q66 (a) — the 14 tools, the project settings and
+/// the render's progress. Each site says `.detachable(<one of these>)` (t3901 holds the two lists equal).
+pub(crate) const DETACHABLE: &[&str] = &[
+    "fx", "morph", "transition", "camera", "track_window", "kt_program", "kt_search", "kt_notices", "kt_diag", "kt_guide",
+    "published_win", "kt_prefs", "kt_controls", "kt_ffmpeg", "project_settings", "kt_render_progress",
+];
+
+fn places_gen(ctx: &egui::Context) -> u32 {
+    ctx.data_mut(|d| d.get_persisted::<u32>(egui::Id::new("kt_detached_gen"))).unwrap_or(0)
+}
+
+fn window_place_id(ctx: &egui::Context, id: egui::Id) -> egui::Id {
+    egui::Id::new(("kt_detached_win", places_gen(ctx))).with(id)
+}
+
+/// One window's own place outside: its outer top-left (none on Wayland) and its size.
+pub(crate) fn window_place(ctx: &egui::Context, id: egui::Id) -> (Option<[f32; 2]>, Option<[f32; 2]>) {
+    let key = window_place_id(ctx, id);
+    ctx.data_mut(|d| d.get_persisted::<(Option<[f32; 2]>, Option<[f32; 2]>)>(key)).unwrap_or((None, None))
+}
+
+fn set_window_place(ctx: &egui::Context, id: egui::Id, pos: Option<[f32; 2]>, size: Option<[f32; 2]>) {
+    let key = window_place_id(ctx, id);
+    ctx.data_mut(|d| d.insert_persisted(key, (pos, size)));
+}
+
+/// Every window back inside the main window, every remembered place forgotten (H6: a window lost on a screen that is
+/// gone, or forgotten). Preferences and View › Reset window positions call it.
+pub(crate) fn reset_places(ctx: &egui::Context) {
+    for k in DETACHABLE {
+        ctx.data_mut(|d| d.remove::<(bool, Option<[f32; 2]>, Option<[f32; 2]>)>(placement_id(k)));
+    }
+    let next = places_gen(ctx).wrapping_add(1);
+    ctx.data_mut(|d| d.insert_persisted(egui::Id::new("kt_detached_gen"), next));
+    crate::tele_journal::record(crate::tele_journal::Kind::Act, "window positions reset");
+    ctx.request_repaint();
 }
 
 /// What draws a detached window: the app's lock and its window sites (installed once by `run`). The harness has

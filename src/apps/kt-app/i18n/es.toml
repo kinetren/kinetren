@@ -28,7 +28,6 @@ analysis_title = "Analizando el material"
 analysis_cancel = "Cancelar"
 analysis_queued = "en cola: {0}"
 
-detach = "Sacar esta ventana de la ventana principal: será una ventana propia, en cualquier pantalla"
 dock = "Volver a poner esta ventana dentro de la principal"
 [menu.file]
 import_older = "Importar proyecto de una versión anterior…"
@@ -63,6 +62,8 @@ detach_preview = "Separar previsualización"
 attach_preview = "Acoplar previsualización"
 diagnostics = "Diagnóstico…"
 notices = "Avisos"
+reset_windows = "Restablecer la posición de las ventanas"
+reset_windows_hint = "Todas las ventanas vuelven dentro de la principal; se olvidan los lugares de las ventanas sacadas"
 
 # Toolbar: button hints. The accelerator in parentheses is part of the hint.
 [tb]

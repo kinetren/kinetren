@@ -2886,6 +2886,9 @@ impl KtApp {
                 _ => egui::Vec2::ZERO,
             }
         });
+        // the hints of what the pointer is over IN this window: `hint()` writes `hover_hint` and the shared widgets the
+        // sink; both are taken after the pass and shown in the main status line (H4: the line did not change)
+        let main_hint = self.hover_hint.take();
         let news = crate::widgets::field_probe::shifted(shift, || {
             crate::window_shell::child_pass(target, || match key {
                 "fx" => self.draw_fx_editors(&ctx),
@@ -2910,7 +2913,8 @@ impl KtApp {
         self.drain_publish_req();
         self.end_gestures(&ctx);
         // the hint of what the pointer is over in this window stands in the main status bar (rule 10)
-        let hint = crate::widgets::hint_sink::take();
+        let hint = crate::widgets::hint_sink::take().or_else(|| self.hover_hint.take());
+        self.hover_hint = main_hint;
         let hint_moved = hint != self.child_hint;
         self.child_hint = hint;
         // under the live dump the main window writes what this pass noted

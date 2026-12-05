@@ -79,18 +79,33 @@ playing main window with a detached effects window over a static chain therefore
 The other way: a child pass that changed the model, the transport or a hint asks one main repaint
 (`request_repaint_of(ROOT)`); a hover that changes nothing asks none.
 
-## D3. Docking and the registry
+## D3. Detaching and docking (rev 3, the owner's remarks of 2026-12-05, H2–H7)
 
-The dock button and dragging the child's title over the main window's rect (on release) dock it: the state
-returns to inside, the inner window opens at its remembered inner place. The `WINDOWS` registry gains a column
-"detachable" (true for tools); the guards t779/t921/t1125 run for both hosts (a detached window's body fills
-it, its buttons are visible, it has no window-level scroll).
+- **Dragged out, it stands out; no button** (H3: "вытаскиваешь окно за пределы основного - значит оно уже
+  вытаскивается и всё.. без дополнительного нажатия"). The inner window has no detach button. While its title (or its
+  body, egui's area "move") is held and the pointer leaves the main window, the window goes out under the pointer,
+  held where its title was taken (`press_origin`), at its inner size.
+- **Out, it stands anywhere, over the main window too** (H2). Rev 2 docked a window whose title was dropped wholly
+  inside the main window — and read that at the first pass after `StartDrag`, before the system had moved it: the
+  first drag of a window just put out docked it at once, and only the system's alt+drag moved it. Only its dock button
+  (and Reset) brings it back.
+- **Each window its own place** (H7: a second effects window covered the first and followed it). The family keeps the
+  detached state and the place of the last window moved (where its next window opens); each window keeps its own place
+  and size (`window_place`, by window id) and is given its position at creation only from there. A family's window
+  that has no place yet opens a step (32 points) below the one before it in the same frame.
+- **Reset window positions** (H6: a lost or forgotten window), in Preferences and in View: every family back inside,
+  every window's place forgotten (a generation number in the persisted memory keys the per-window places).
+- **Its hints stand in the main status line** (H4): `hint()` writes `hover_hint`, the shared widgets the sink; the
+  child pass takes both (the main window's own hover saved and restored around it) and the main frame shows it below
+  its own hover. Rev 2 took only the sink: every `hint()` of a window was lost.
+- **Its buttons hold** (H5): the outer host's area does not fade in (each pass runs only on the window's news, and an
+  area appearing again faded in what it drew) and is not constrained; the frame fills the OS window exactly.
+- The guards t779/t921/t1125 run inside; t3902 runs every detachable window in its own window (its body fills it).
 
 ## D4. Placement
 
 On X11 and Windows the outer position and size are read from the child's viewport info when it moves/resizes
-and stored; on Wayland (`WAYLAND_DISPLAY` and no position given back) only the size and the detached flag
-(Q2 a). A stored position outside every monitor is dropped (the window opens at the system's place).
+and stored per window (D3); on Wayland only the size and the detached state (Q2 a): the system places it.
 
 ## D5. Class walk — "a second surface that costs while nothing in it moves", and "what moves in it" (rev 2)
 

@@ -9378,12 +9378,7 @@ fn t4405_two_checks_off_one_marked_twice() {
     assert!(h.state().model.project().markers.iter().any(|m| m.name == "mine" && m.kind.is_mine()), "the person's marker changed");
 }
 
-/// The windows that may stand outside the main window: the owner's Q66 (a) — the 14 tools, the project settings
-/// and the render's progress (detached-windows D1).
-pub(crate) const DETACHABLE: &[&str] = &[
-    "fx", "morph", "transition", "camera", "track_window", "kt_program", "kt_search", "kt_notices", "kt_diag", "kt_guide",
-    "published_win", "kt_prefs", "kt_controls", "kt_ffmpeg", "project_settings", "kt_render_progress",
-];
+pub(crate) use crate::window_shell::DETACHABLE;
 
 /// The input of a detached window's own pass on the program's one context (its viewport and the main one known).
 pub(crate) fn child_input(window: egui::Id, size: egui::Vec2) -> egui::RawInput {
@@ -9410,10 +9405,13 @@ fn child_pass(app: &mut crate::app::KtApp, ctx: &egui::Context, id: egui::Id, ev
 
 /// Test t3901 (detached-windows D1, D3): the windows the owner named (Q66 a) and only they can stand outside — no
 /// question does; an effects window's detach button puts it out and its placement is kept per machine; its own
-/// pass draws it alone, in the whole OS window, with its title row; its dock button and Esc are heard there.
-/// - **PATH** double-click an event → the effects window → click the detach button left of its cross → the window
-///   stands as a window of its own → its body is the effects window's, its title row has the dock button and the
-///   cross → click the dock button → it is back inside → detach again, press Esc in it → it closes
+/// pass draws it alone, in the whole OS window, with its title row; its dock button and Esc are heard there, its hint
+/// stands in the main status line (H4) and its buttons stay put from pass to pass (H5). No button detaches it: dragged
+/// by its title out of the main window, it stands outside (the owner's H3).
+/// - **PATH** double-click an event → the effects window → drag its title within the main window: it moves → drag its
+///   title past the main window's edge → the window stands as a window of its own → its body is the effects window's,
+///   its title row has the dock button and the cross → click the dock button → it is back inside → out again, Esc in
+///   it → it closes
 #[test]
 fn t3901_a_tool_window_stands_outside_and_comes_back() {
     use kt_model::*;
@@ -9457,14 +9455,35 @@ fn t3901_a_tool_window_stands_outside_and_comes_back() {
     h.step();
     h.step();
     assert!(!crate::window_shell::placement(&h.ctx, "fx").on, "scene: the window starts inside");
-    let detach = crate::widgets::field_probe::rect_of("win.detach").expect("the detach button in the title row");
     let win = crate::widgets::field_probe::rect_of("win.fx").expect("the effects window");
-    assert!(win.contains(detach.center()) && detach.center().y < win.top() + 40.0, "the button stands in the title row");
-    h.hover_at(detach.center());
-    h.step();
-    click_at(&mut h, detach.center());
+    // no button detaches (H3): there is none in the title row
+    assert!(crate::widgets::field_probe::rect_of("win.detach").is_none(), "a detach button is still in the title row");
+    // the title dragged inside the main window only moves the window
+    let title = egui::pos2(win.left() + 60.0, win.top() + 10.0);
+    let screen = h.ctx.content_rect();
+    let drag = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, title: egui::Pos2, to: egui::Pos2| {
+        h.hover_at(title);
+        h.step();
+        h.event(egui::Event::PointerButton { pos: title, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+        h.step();
+        h.event(egui::Event::PointerMoved(title + egui::vec2(8.0, 8.0)));
+        h.step();
+        for i in 1..=6 {
+            h.event(egui::Event::PointerMoved(title + (to - title) * (i as f32 / 6.0)));
+            h.step();
+        }
+        h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+        h.step();
+        h.step();
+    };
+    drag(&mut h, title, title + egui::vec2(120.0, 60.0));
+    assert!(!crate::window_shell::placement(&h.ctx, "fx").on, "a drag inside the main window put the window out");
+    // dragged out of the main window, it stands outside
+    let win = crate::widgets::field_probe::rect_of("win.fx").expect("the effects window");
+    let title = egui::pos2(win.left() + 60.0, win.top() + 10.0);
+    drag(&mut h, title, egui::pos2(screen.right() + 80.0, win.top() + 10.0));
     let out = crate::window_shell::placement(&h.ctx, "fx");
-    assert!(out.on, "the detach button did not put the window out");
+    assert!(out.on, "a window dragged out of the main window did not stand outside");
     assert!(out.size.is_some_and(|s| s[0] > 100.0), "the window's size was not kept: {out:?}");
 
     // its own pass: the effects window alone, in the whole OS window
@@ -9474,6 +9493,14 @@ fn t3901_a_tool_window_stands_outside_and_comes_back() {
     crate::widgets::field_probe::clear_seen();
     child_pass(h.state_mut(), &child, id, vec![]);
     child_pass(h.state_mut(), &child, id, vec![]);
+    // its buttons stand still from pass to pass and inside the window (H5: they slid past its edge and back)
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        child_pass(h.state_mut(), &child, id, vec![]);
+        seen.push(crate::widgets::field_probe::rect_of("fx.done").expect("the Done button"));
+    }
+    assert!(seen.windows(2).all(|w| w[0] == w[1]), "the detached window's buttons moved from pass to pass: {seen:?}");
+    assert!(seen[0].bottom() <= 700.0, "the detached window's buttons stand past its bottom: {:?}", seen[0]);
     let whole = crate::widgets::field_probe::rect_of("out.fx").expect("the OS window's pass drew the effects window");
     assert_eq!(whole.size(), egui::vec2(900.0, 700.0), "the window does not fill its OS window");
     let body = crate::widgets::field_probe::rect_of("win.fx").expect("its body");
@@ -9488,6 +9515,12 @@ fn t3901_a_tool_window_stands_outside_and_comes_back() {
             egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE },
         ]
     };
+    // its hint stands in the main status line (H4): the pointer over its dock button, then a main frame
+    child_pass(h.state_mut(), &child, id, vec![egui::Event::PointerMoved(dock.center())]);
+    child_pass(h.state_mut(), &child, id, vec![]);
+    h.step();
+    let want = crate::i18n::tr(crate::i18n::k::win::DOCK);
+    assert_eq!(h.state().status_line_shown.0, want, "the detached window's hint is not in the main status line");
     let mut ev = click(dock.center()).into_iter();
     for e in [ev.next(), ev.next(), ev.next()].into_iter().flatten() {
         child_pass(h.state_mut(), &child, id, vec![e]);
@@ -9560,4 +9593,63 @@ fn t3901b_a_detached_window_ends_no_gesture_of_the_main_window() {
     let name = h.state().model.project().tracks.iter().find(|t| t.id == tid).map(|t| t.props().name.clone()).unwrap_or_default();
     assert!(name.ends_with("abc"), "scene: the name field did not take the letters: “{name}”");
     assert_eq!(h.state().model.undo_depth(), depth + 1, "the typed name is not one undo step with a detached window open");
+}
+
+/// Test t3901c (detached-windows, the owner's H2, H6, H7): two effects windows out stand at their own places — the
+/// second a step below the first, and moving one does not move the other; a window standing over the main window
+/// stays outside; Reset window positions brings every window back inside and forgets their places.
+/// - **PATH** two events' effects windows dragged out → the second opens a step below the first → move the first over
+///   the main window → it stays a window of its own, the second stays where it was → View › Reset window positions →
+///   both are back inside
+#[test]
+fn t3901c_detached_windows_keep_their_own_places_and_reset() {
+    use kt_model::*;
+    crate::plugins::install();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    for (id, lane) in [(1, 0), (2, 1)] {
+        let mut c = crate::node_editor_tests::clip(id, ClipKind::Video, vec![FxInstance::blur(3)]);
+        (c.link_group, c.lane) = (None, lane);
+        c.fx_bypass = vec![false];
+        p.clips.push(c);
+    }
+    p.ensure_tracks(LaneKind::Video, 2);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    app.open_fx_editor(ClipId(2));
+    crate::window_shell::set_placement(&h.ctx, "fx", |p| {
+        p.on = true;
+        p.pos = Some([400.0, 300.0]);
+        p.size = Some([500.0, 400.0]);
+    });
+    crate::window_shell::testing_host(true);
+    h.step();
+    h.step();
+    let (a, b) = (egui::Id::new(("fx", ClipId(1))), egui::Id::new(("fx", ClipId(2))));
+    let (pa, pb) = (crate::window_shell::window_place(&h.ctx, a).0, crate::window_shell::window_place(&h.ctx, b).0);
+    assert!(pa.is_some() && pb.is_some() && pa != pb, "the two windows share one place: {pa:?} {pb:?}");
+    // the first moved by the system over the main window: its own pass reads its new place
+    let mut raw = child_input(a, egui::vec2(500.0, 400.0));
+    let info = raw.viewports.entry(crate::window_shell::viewport_of(a)).or_default();
+    info.outer_rect = Some(egui::Rect::from_min_size(egui::pos2(120.0, 120.0), egui::vec2(500.0, 400.0)));
+    info.inner_rect = info.outer_rect;
+    raw.viewports.entry(egui::ViewportId::ROOT).or_default().outer_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0)));
+    let ctx = h.ctx.clone();
+    for _ in 0..2 {
+        ctx.run_ui(raw.clone(), |ui| h.state_mut().draw_detached(ui, a, "fx")).textures_delta.clear();
+    }
+    h.step();
+    assert_eq!(crate::window_shell::window_place(&h.ctx, a).0, Some([120.0, 120.0]), "the first window's own place was not kept");
+    assert_eq!(crate::window_shell::window_place(&h.ctx, b).0, pb, "moving the first window moved the second");
+    assert!(crate::window_shell::placement(&h.ctx, "fx").on, "a window standing over the main window fell back inside");
+    // reset: everything inside, every place forgotten
+    crate::window_shell::reset_places(&h.ctx);
+    h.step();
+    assert!(!crate::window_shell::placement(&h.ctx, "fx").on, "Reset left the effects windows outside");
+    assert_eq!(crate::window_shell::window_place(&h.ctx, a), (None, None), "Reset kept a window's place");
+    crate::window_shell::testing_host(false);
 }

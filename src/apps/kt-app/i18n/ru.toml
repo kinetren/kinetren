@@ -28,7 +28,6 @@ analysis_title = "Анализ материала"
 analysis_cancel = "Отмена"
 analysis_queued = "в очереди: {0}"
 
-detach = "Вынести окно за пределы основного: оно станет отдельным окном на любом экране"
 dock = "Вернуть окно внутрь основного"
 [menu.file]
 import_older = "Импортировать проект старой версии…"
@@ -63,6 +62,8 @@ detach_preview = "Отделить превью"
 attach_preview = "Вернуть превью"
 diagnostics = "Диагностика…"
 notices = "Уведомления"
+reset_windows = "Сбросить положение окон"
+reset_windows_hint = "Все окна возвращаются внутрь основного; запомненные места вынесенных окон забываются"
 
 # Toolbar: button hints. The accelerator in parentheses is part of the hint.
 [tb]

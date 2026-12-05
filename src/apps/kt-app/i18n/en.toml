@@ -28,7 +28,6 @@ analysis_title = "Analysing the material"
 analysis_cancel = "Cancel"
 analysis_queued = "in queue: {0}"
 
-detach = "Move this window out of the main window: it becomes a window of its own, on any screen"
 dock = "Put this window back inside the main window"
 [menu.file]
 import_older = "Import older Kinetren project…"
@@ -63,6 +62,8 @@ detach_preview = "Detach preview"
 attach_preview = "Dock preview"
 diagnostics = "Diagnostics…"
 notices = "Notices"
+reset_windows = "Reset window positions"
+reset_windows_hint = "Every window back inside the main window; the places detached windows had are forgotten"
 
 # Toolbar: button hints. The accelerator in parentheses is part of the hint.
 [tb]

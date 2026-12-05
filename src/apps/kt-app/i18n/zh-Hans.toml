@@ -28,7 +28,6 @@ analysis_title = "正在分析素材"
 analysis_cancel = "取消"
 analysis_queued = "队列中：{0}"
 
-detach = "将此窗口移出主窗口：它会成为独立窗口，可放在任意屏幕上"
 dock = "将此窗口放回主窗口内"
 [menu.file]
 import_older = "导入旧版本 Kinetren 项目…"
@@ -63,6 +62,8 @@ detach_preview = "分离预览"
 attach_preview = "停靠预览"
 diagnostics = "诊断…"
 notices = "通知"
+reset_windows = "重置窗口位置"
+reset_windows_hint = "所有窗口回到主窗口内；忘记已移出窗口的位置"
 
 # Toolbar: button hints. The accelerator in parentheses is part of the hint.
 [tb]
