@@ -3173,3 +3173,8 @@ His closing line: "все что я перечислил по юзабилити
 2. **"Курсор" in his words is the TIMELINE CURSOR (the playhead)**, not the mouse pointer. On 18.11 "a если прожали alt то
    начало события будет под курсор" was built as "under the mouse"; it means: while dragging from the bin, Alt puts the
    clip's start at the playhead and Alt+Shift its end (the track still follows the mouse).
+3. **The disk prerender encodes always and caches DURING playback** (same day): "кодировать превью всегда. и причем тут в
+   покое? … мы делаем кэширование даже НЕ В ПОКОЕ! в этом же и смысл!!! иначе оно в регион-лупе вообще никогда не построит
+   кеш пока пользователь не остановится". No hardware encoder → a software one. "At rest only" for the disk tier is wrong:
+   a loop playing must fill it. (The rest-costs-nothing rule is about a program with nothing to do, not about caching what
+   is being played.)
