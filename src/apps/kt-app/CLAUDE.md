@@ -389,6 +389,25 @@ The rules above were written down — and did not work: the R.38 mechanism turne
     The same holds for a BASE without a curve (input-without-work, kkt-26.11.07b G5/G7): every number field goes through `param_edit` with `clamp_existing_to_range(false)` / `SliderClamping::Edits`, and `write_base` sends nothing for a value the carrier already holds after its own clamp and cast. A plugin row stored as f32 holds -0.8 as -0.800000012, under the floor: clamped on display it was an edit on every mouse move, and each edit rebuilt the whole engine. A colour button rounds and compares (`fx_editor::write_rgb8`). Guards t1870-t1872, t1877.
 26. **A new UI scenario has a `PATH` line, a live scenario has a screenshot per step.** What the person sees is part of the contract (`- **PATH**` in the spec, the guard t799), and part of the report (`kt_live.step(name)` → `target/live-out/<scenario>/NN-name.png`, which `finish.sh` lists). "HOW MANY TIMES MUST I REPEAT SO THAT ALL THE AGENTS THINK ABOUT THE USER" (the owner, R.67) — seven rounds of prose did not work. The run is on OUR fixtures, not on his projects.
 27. **A useful control is on by default and is remembered.** The geometry frame in the preview started `Off` and was not remembered — for a person it did not exist (R.67). The default is in `user_store` with the useful value; switching it off is remembered.
+28. **A zoomable canvas has the one view behaviour** (kkt-26.12.05 з5/з6: "Frame all не работает в графе, колесико для драга
+    тоже, ctrl+wheel работает очень странно через раз … нет (ан-)зума плавного"; "у превью … та же проблема — дешевизна").
+    Every canvas reads its input through `canvas_view::read` and moves through its `Glide`: Ctrl+wheel and a pinch anywhere
+    over the canvas — by the POINTER's rectangle, never a response's `hovered()` (a node or a handle over the canvas made it
+    work "only aimed into emptiness") — smooth and anchored at the pointer; the wheel pans an axis the content overflows
+    and is taken out of the input; a middle drag pans; Frame all and the numpad keys work; a glide asks frames only while
+    it moves, and a layout change is shown at once. A canvas with a gesture reading or a motion of its own is a defect.
+    Guards t4412, t4413, t3599, t3597, t4229 (the preview); the graph and the curves take it with `canvas-view`.
+29. **An arm-and-pick completes by a drag and by a click, and is put down** (з5: "достаточно просто кликнуть на кружок..
+    и никак действие выбора отменить нельзя", "хайлайт очень не выделяющийся … и курсора нет"). A control that arms a
+    pick (the source dot, the pipette, the wand) completes on a drag's release over a target AND, clicked, on the next
+    click on one; Esc (among the cascade's first steps, not after the window), a right click and a click on empty space
+    cancel it; the pointer is the pick's crosshair; what takes it is tinted and outlined, a refusal in the error colour
+    with its reason BEFORE the release or click; a thing a window covers is no target; a control nothing completes is not
+    drawn (the morpher patch's source dot was a dead one); a control's hit zone stands inside its own panel (the vectors
+    dot hung under the graph, over the form, which took the press). Guards t4415, t4416, t4417.
+30. **A key is the key pressed, not what the system turned it into.** Shift with NumLock on turns a numpad digit into a
+    navigation key (Shift+KP0 is KP_Insert): the table reads the physical digit then (`controls::numpad_digit`; з6:
+    "shift+0 на нумпаде не работает"). A new key reader goes through `Controls::pressed`. Guard t4414.
 
 ### How to read user remarks
 

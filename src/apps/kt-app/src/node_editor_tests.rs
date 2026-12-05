@@ -1369,6 +1369,11 @@ fn t4399_a_track_device_sounds_where_its_dot_is_dropped() {
         h.step();
     }
     assert_eq!(h.state().model.project().track(v1).unwrap().sound, Some(a1));
+    // the track window opens over the headers in the harness's screen: moved aside by its title, as a person would, so
+    // the header the dot is dropped on is seen (a target a window covers is none — canvas-view-and-pick D5)
+    let g = h.state().tl_geom.clone().expect("the timeline");
+    let row = g.rows.iter().position(|r| *r == (LaneKind::Audio, 1)).expect("the row");
+    crate::layout_tests::uncover(&mut h, egui::pos2(g.rect.left() - 12.0, g.row_top(row) + g.row_h(row) * 0.5));
     let dot = (0..8).find_map(|i| crate::widgets::field_probe::rect_of(&format!("fx.homedot.{i}"))).expect("the sound half has no dot");
     let header = |h: &Harness<'_, KtApp>, kind: LaneKind, lane: u32| {
         let g = h.state().tl_geom.clone().expect("the timeline");
@@ -1386,4 +1391,114 @@ fn t4399_a_track_device_sounds_where_its_dot_is_dropped() {
     drag(&mut h, dot.center(), to);
     h.step();
     assert_eq!(h.state().model.project().track(v1).unwrap().sound, Some(a2), "a video track's header became the sound track");
+}
+
+/// The scene of the source picks (canvas-view-and-pick D5): Datamosh on video event 1, a video event 2 on video track
+/// 2, an audio event 3; event 1's effects window open.
+fn pick_scene() -> (Harness<'static, KtApp>, usize) {
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, Some(0.02));
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut a = clip(1, ClipKind::Video, vec![FxInstance::plugin("datamosh").unwrap()]);
+        a.link_group = None;
+        a.fx_bypass = vec![false];
+        let mut b = clip(2, ClipKind::Video, vec![]);
+        b.link_group = None;
+        b.lane = 1;
+        let mut c = clip(3, ClipKind::Audio, vec![]);
+        c.link_group = None;
+        p.clips.push(a);
+        p.clips.push(b);
+        p.clips.push(c);
+        p.ensure_tracks(LaneKind::Video, 2);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    let i = (0..8).find(|i| crate::widgets::field_probe::rect_of(&format!("fx.srcdot.{i}")).is_some()).expect("Datamosh's node has no source dot");
+    (h, i)
+}
+
+/// The middle of event `id`'s body on the timeline.
+fn on_event(h: &Harness<'_, KtApp>, id: u64) -> egui::Pos2 {
+    let g = h.state().tl_geom.clone().expect("the timeline");
+    let c = h.state().model.clip(ClipId(id)).unwrap().clone();
+    let x = g.tick_to_x((c.start + kt_time::Tick(c.duration.0 / 2)).0).max(g.rect.left() + 20.0);
+    egui::pos2(x, g.lane_top(c.kind, c.lane) + g.lane_h_of(c.kind, c.lane) * 0.5)
+}
+
+/// t4415 (canvas-view-and-pick D5; the owner's з5: "достаточно просто кликнуть на кружок.. и никак действие выбора
+/// отменить нельзя", "кружок … я его тяну … и ничего не происходит"): Datamosh's vectors dot stands inside its graph
+/// (it hung past the canvas, over the form, which took the press); a click on it arms the pick with the crosshair
+/// and waits for a click: on the audio event it is refused before anything is set, the pick stays; on the video event
+/// it sets the source as one undo step. Armed again, a click on empty space, a right click and Esc each put it down,
+/// and Esc leaves the effects window open.
+/// - **PATH** double click an event with Datamosh → its node shows the vectors dot under it, inside the graph → click
+///   the dot → the pointer is a crosshair, the status line says what to click and how to cancel → hover the audio
+///   event → it is tinted red, the status line says it has no picture → click it → nothing is set, still armed →
+///   click the event on video track 2 → the dot fills, one undo step → click the dot, click the empty ruler → the
+///   crosshair goes, nothing changed → click the dot, right click → it goes → click the dot, Esc → it goes, the
+///   effects window stays open
+#[test]
+fn t4415_a_source_is_picked_by_a_click_and_the_pick_cancels() {
+    use kt_model::sources::{SourceOf, SourceRef};
+    let (mut h, i) = pick_scene();
+    let dot = at(&format!("fx.srcdot.{i}"));
+    let graph = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
+    assert!(graph.contains(dot), "the vectors dot stands outside its graph ({dot:?} in {graph:?}): the form below takes its press");
+    let source = |h: &Harness<'_, KtApp>| event(h).fx_in.first().and_then(|x| x.source);
+    let armed = |h: &Harness<'_, KtApp>| h.state().source_pick.is_some();
+    // a click arms and waits
+    click_at(&mut h, dot);
+    h.step();
+    assert!(armed(&h), "a click on the dot did not arm the pick");
+    h.hover_at(on_event(&h, 3));
+    h.step();
+    assert_eq!(h.output().platform_output.cursor_icon, egui::CursorIcon::Crosshair, "an armed pick has no cursor of its own");
+    assert!(h.state().pick_refusal.is_some(), "the audio event under a picture pick is not refused before the click");
+    let t = on_event(&h, 3);
+    click_at(&mut h, t);
+    h.step();
+    assert_eq!(source(&h), None, "a refused target was set");
+    assert!(armed(&h), "a click on a refused target put the pick down: the person picks another");
+    let depth = h.state().model.undo_depth();
+    let t = on_event(&h, 2);
+    click_at(&mut h, t);
+    for _ in 0..2 {
+        h.step();
+    }
+    assert_eq!(source(&h), Some(SourceRef::new(SourceOf::Event(ClipId(2)))), "the click on the video event did not set the vectors");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the pick is one undo step");
+    assert!(!armed(&h), "the pick stayed armed after it took its target");
+    // the three ways to put it down
+    let empty = {
+        let g = h.state().tl_geom.clone().unwrap();
+        egui::pos2(g.rect.right() - 30.0, g.rect.bottom() - 6.0)
+    };
+    click_at(&mut h, dot);
+    h.step();
+    assert!(armed(&h), "scene guard: armed again");
+    click_at(&mut h, empty);
+    h.step();
+    assert!(!armed(&h), "a click on empty space did not cancel the pick");
+    click_at(&mut h, dot);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: empty, button: egui::PointerButton::Secondary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.event(egui::Event::PointerButton { pos: empty, button: egui::PointerButton::Secondary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    assert!(!armed(&h), "a right click did not cancel the pick");
+    click_at(&mut h, dot);
+    h.step();
+    h.key_press(egui::Key::Escape);
+    h.step();
+    assert!(!armed(&h), "Esc did not cancel the pick");
+    assert!(h.state().fx_editors.iter().any(|e| e.open), "Esc closed the effects window together with the pick");
+    assert_eq!(source(&h), Some(SourceRef::new(SourceOf::Event(ClipId(2)))), "a cancelled pick changed the source");
 }

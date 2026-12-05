@@ -43,8 +43,27 @@ a digit: the person pressed the digit.
 
 ## D5. Arm-and-pick
 
-See the class walk below (filled as the sites are done).
+One behaviour for every control that arms a pick: a drag completes on its release over a target, a click arms and waits
+for a click on one; Esc (among the cascade's first steps), a right click and a click on empty space put it down; the
+crosshair; the target tinted and outlined (3 points), a refused one in the error colour with its reason before the
+release or the click; a thing a window covers is no target. Waiting for a click, the source pick's layer under the
+windows takes the clicks the timeline and the bin would take (a click that picks does not also select or move the
+playhead).
 
 ## Class walk
 
-(filled per stage: every canvas, every pick site, what was found)
+**Canvases.** The preview (on the shared view: continuous zoom, glide, Ctrl+wheel anywhere, the wheel and a middle drag
+when zoomed, Fit); the effect graph (its own reading through `hovered()`, no real zoom — parked on `canvas-graph-wip`,
+built from spec-features' `canvas-view` design); the automation curves (their own scale; with `canvas-view`); the
+timeline (its own wheel table by style, `controls::Wheel`: not a canvas of this class, left); the EQ's response graph
+(no zoom: left); the mask editor and the gizmos over the preview (they take the preview's canvas rectangle: follow it).
+
+**Picks** (the walk in full: the source dot, the colour pipette, the mask tools and the wand, the parameter link):
+- the source dot (graph nodes, the home dot, the generator's Hears): drag only, its own Esc after which the cascade also
+  closed the window, no cursor, a faint outline under windows, the kind and the owner refused only after the release,
+  a target under a window accepted, the vectors dot past the canvas's edge, a dead dot in the morpher's patch — all fixed;
+- the pipette: click only, a drag on the layer kept it armed, no right click — a drag out of the button takes the colour
+  at its release, a right click puts it down, a ring at the pointer;
+- the wand: a press that moved kept no seed — it seeds at the press; the other mask tools draw by a drag already;
+- the parameter link (R.61): a menu, no pick — nothing to do.
+- **Left as a follow-up**: picking a morpher patch's source by mouse (the patch has no owner the pick names yet).

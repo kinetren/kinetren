@@ -638,6 +638,9 @@ pub struct KtApp {
     /// A source dot dragged out of a graph or a generator's form: released over an event or a track
     /// header, it sets that source (second-source-input D4).
     pub source_pick: Option<crate::source_ui::SourcePick>,
+    /// The armed pick's press point and whether it waits for a click (a click on the dot armed it) rather than a
+    /// release (a drag out of the dot): canvas-view-and-pick D5.
+    pub(crate) pick_arm: Option<(egui::Pos2, bool)>,
     /// Why the pick cannot take what is under the pointer, this frame: an error in the status line (rule 16).
     pub pick_refusal: Option<String>,
     /// Refusal of an action outside the timeline (R.62): shown as an ERROR in the
@@ -1236,6 +1239,7 @@ impl KtApp {
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
             source_pick: None,
+            pick_arm: None,
             pick_refusal: None,
             error_status: None,
             blocked: None,
@@ -1630,6 +1634,7 @@ impl KtApp {
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
             source_pick: None,
+            pick_arm: None,
             pick_refusal: None,
             error_status: None,
             blocked: None,
@@ -3614,6 +3619,12 @@ impl KtApp {
         }
         // 0) an armed eyedropper: Esc puts it down, the window under it stays (chroma-key-eyedropper)
         if crate::eyedropper::cancel() {
+            return;
+        }
+        // 0) an armed source pick: Esc puts it down, the window that armed it stays (canvas-view-and-pick D5; it read
+        // Esc itself, and the cascade closed the window in the same frame)
+        if self.source_pick.is_some() {
+            self.cancel_source_pick();
             return;
         }
         // 1) the window ON TOP (shared-window-shell). Not a hand-kept list: the list lost the

@@ -70,6 +70,8 @@ const TRACK_H: f32 = 8.0;
 const BRANCH_ZONE: f32 = 44.0;
 /// How near a wire a dropped node lands on it.
 const WIRE_GRAB: f32 = 9.0;
+/// The row under the nodes their source dots stand in (canvas-view-and-pick D5).
+const DOT_ROOM: f32 = 14.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lane {
@@ -717,7 +719,15 @@ pub fn chain_graph(
         .collect();
     let band_h: Vec<f32> = lane_h.iter().map(|h| h.iter().sum::<f32>() + LANE_GAP * (lanes.len() as f32 - 1.0)).collect();
     let keys_h = if edit.keys.is_empty() { 0.0 } else { KEY_H + LANE_GAP };
-    let height = PAD * 2.0 + band_h.iter().sum::<f32>() + (bands as f32 - 1.0) * LANE_GAP * 1.5 + keys_h;
+    // the source dots hang under their nodes: the canvas keeps their row (canvas-view-and-pick D5). A dot under a
+    // node of the lowest row stood past the canvas's edge, over the form below, which took the press: Datamosh's
+    // vectors could not be dragged out (the owner's з5), the ducking key had the keys' strip under it
+    let dotted = ctx.sources.is_some() && edit.fx.iter().any(|f| crate::source_ui::declared(f).is_some());
+    let homed = ctx.sound_home.is_some()
+        && edit.fx.iter().any(|f| matches!(f, FxInstance::Plugin(p)
+            if p.manifest().media == kt_plugin_api::Media::AudioFx && kt_model::plugin_slot::registry().counterpart(&p.id).is_some()));
+    let dots_h = if dotted || homed { DOT_ROOM } else { 0.0 };
+    let height = PAD * 2.0 + band_h.iter().sum::<f32>() + (bands as f32 - 1.0) * LANE_GAP * 1.5 + keys_h + dots_h;
     let (canvas, canvas_resp) = ui.allocate_exact_size(egui::vec2(aw, height), egui::Sense::click_and_drag());
     crate::widgets::field_probe::note("fx.graph", canvas);
     // the table's keys act here while the pointer is over the graph (`KtApp::graph_keys`)
@@ -1436,7 +1446,8 @@ pub fn chain_graph(
     for (i, r) in rects.iter().enumerate() {
         let Some(r) = *r else { continue };
         let Some((key, takes_sound)) = crate::source_ui::declared(&edit.fx[i]) else { continue };
-        if !r.intersects(canvas) {
+        // with no reel to name sources in (the morpher's patch) nobody turns a dot into a pick: no dead control
+        if !r.intersects(canvas) || ctx.sources.is_none() {
             continue;
         }
         let src = strip.links.get(i).and_then(|l| l.source);

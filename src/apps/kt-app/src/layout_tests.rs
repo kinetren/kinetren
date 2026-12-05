@@ -23201,6 +23201,29 @@ pub(crate) fn ctrl_wheel(h: &mut Harness<'_, KtApp>, at: egui::Pos2, dy: f32) {
     h.step();
 }
 
+/// Move the window that covers `at` aside by its title, as a person would to see what is under it (a target a window
+/// covers is no pick's target — canvas-view-and-pick D5). Nothing when no window covers it.
+pub fn uncover(h: &mut Harness<'_, KtApp>, at: egui::Pos2) {
+    let Some(layer) = h.ctx.layer_id_at(at).filter(|l| l.order == egui::Order::Middle) else { return };
+    let Some(r) = h.ctx.memory(|m| m.area_rect(layer.id)) else { return };
+    let screen = h.ctx.content_rect();
+    let grab = egui::pos2(r.center().x, r.top() + 10.0);
+    let to = grab + egui::vec2(screen.right() - 10.0 - r.right(), 0.0);
+    h.hover_at(grab);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: grab, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for k in 1..=5 {
+        h.hover_at(grab + (to - grab) * (k as f32 / 5.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(h.ctx.layer_id_at(at).is_none_or(|l| l.order != egui::Order::Middle), "the window over {at:?} did not move aside");
+}
+
 /// Draw until the preview's canvas stands: it glides to a new zoom (canvas-view-and-pick D3), and a gesture aimed at a
 /// handle mid-glide misses it — as a person's would.
 pub fn settle_view(h: &mut Harness<'_, KtApp>) {
