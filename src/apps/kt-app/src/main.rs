@@ -37,6 +37,8 @@ mod disk_tests;
 #[cfg(test)]
 mod idle_tests;
 #[cfg(test)]
+mod canvas_view_tests;
+#[cfg(test)]
 mod ui_wait_tests;
 #[cfg(test)]
 mod input_work_tests;

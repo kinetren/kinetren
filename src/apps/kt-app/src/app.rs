@@ -8014,7 +8014,7 @@ impl KtApp {
             // has no bytes and drew nothing on the display target
             if on_display && c {
                 self.glow_skip = self.glow_skip.wrapping_add(1);
-                let smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
+                let smooth = self.viewer2d.zoom().smooth(self.smooth_scaling);
                 if let Some(d) = &mut self.preview_display {
                     d.sync(smooth);
                 }
@@ -8056,7 +8056,7 @@ impl KtApp {
                     [cq.width as usize, cq.height as usize],
                     &rgba,
                 );
-                self.preview_tex_smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
+                self.preview_tex_smooth = self.viewer2d.zoom().smooth(self.smooth_scaling);
                 let opts = if self.preview_tex_smooth {
                     egui::TextureOptions::LINEAR
                 } else {
@@ -8161,8 +8161,8 @@ impl KtApp {
             }
         };
         self.viewer_gestures(ui, &view_frame);
-        let zoomed = self.viewer2d.zoom != crate::viewer::Zoom::Fit;
-        let img_rect = self.viewer2d.shown_rect(ui.ctx(), &view_frame);
+        let zoomed = self.viewer2d.zoom() != crate::viewer::Zoom::Fit;
+        let img_rect = self.viewer2d.canvas_rect(&view_frame);
         // the pasteboard (D2): neutral grey around the canvas, no glow over it
         let bg = if zoomed { egui::Color32::from_gray(38) } else { egui::Color32::from_rgb(10, 10, 12) };
         painter.rect_filled(rect, 4.0, bg);
@@ -8658,7 +8658,7 @@ impl KtApp {
     /// target is registered again only when the filter changed (one comparison a frame), the bytes texture is
     /// set again from the frame held when its filter is not the one wanted.
     fn sync_preview_filter(&mut self, ctx: &egui::Context) {
-        let smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
+        let smooth = self.viewer2d.zoom().smooth(self.smooth_scaling);
         if self.preview_on_display {
             if let Some(d) = &mut self.preview_display {
                 d.sync(smooth);

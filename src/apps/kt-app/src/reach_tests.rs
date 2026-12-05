@@ -9125,7 +9125,7 @@ fn t3598_twirl_corner_pin_and_a_track_vignette_by_their_handles() {
     // the softness ring runs past the picture: zoomed out, it stands on the grey; the canvas is moved left, out
     // from under the track window, as a person pans it
     h.state_mut().viewer2d = crate::viewer::Viewer2d::at(crate::viewer::Zoom::Pct(25));
-    h.state_mut().viewer2d.pan = egui::vec2(-420.0, 0.0);
+    h.state_mut().viewer2d.set_pan(egui::vec2(-420.0, 0.0));
     for _ in 0..3 {
         h.step();
     }

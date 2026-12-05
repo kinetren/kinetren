@@ -553,7 +553,7 @@ fn t4230_a_mask_and_a_title_are_edited_outside_the_canvas() {
             let (rect, img) = (h.state().preview_rect, h.state().preview_img_rect);
             let (x, y) = pos(&h);
             let want = img.min + img.size() * egui::vec2(x as f32, y as f32);
-            h.state_mut().viewer2d.pan += rect.center() - want;
+            h.state_mut().viewer2d.set_pan(rect.center() - want);
         }
         h.step();
         h.step();

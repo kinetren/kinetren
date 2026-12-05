@@ -23275,7 +23275,7 @@ fn t3597_a_3x_zoom_is_edited_on_the_pasteboard() {
         // the canvas glides to its zoom (canvas-view-and-pick D3): the handles are read where it stands
         settle_view(&mut h);
     }
-    let zoom = h.state().viewer2d.zoom;
+    let zoom = h.state().viewer2d.zoom();
     assert!(matches!(zoom, Zoom::Pct(z) if z <= 50), "Ctrl+wheel down did not zoom the preview out: {zoom:?}");
     let (img, from) = (h.state().preview_img_rect, handle_pos(&h, clip, Handle::BottomRight));
     assert!(rect.contains(from) && !img.contains(from), "the corner stands on the pasteboard: {from:?}, canvas {img:?}");
@@ -23298,7 +23298,7 @@ fn t3597_a_3x_zoom_is_edited_on_the_pasteboard() {
 
     h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Num0);
     h.step();
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "Shift+0 did not fit the preview");
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Fit, "Shift+0 did not fit the preview");
     settle_view(&mut h);
     let fit = h.state().preview_img_rect;
     assert!(rect.contains_rect(fit), "after Fit the picture is whole in the preview: {fit:?} in {rect:?}");
@@ -23324,14 +23324,14 @@ fn t4229_the_point_under_the_pointer_stays_and_the_canvas_is_not_lost() {
     let at = r0.min + r0.size() * egui::vec2(0.9, 0.85);
     let u = (at - r0.min) / r0.size();
     let mut seen = Vec::new();
-    while v.zoom != Zoom::Pct(400) {
+    while v.zoom() != Zoom::Pct(400) {
         assert!(seen.len() < STEPS.len(), "the steps never reach 400 %: {seen:?}");
         v.step(1, at, &f);
         let r = v.canvas_rect(&f);
         let p = r.min + u * r.size();
         // the clamp may move the canvas only when a tenth would leave the preview: at this corner it does not
-        assert!((p - at).length() <= 1.0, "{:?}: the pixel under the pointer moved to {p:?} from {at:?}", v.zoom);
-        seen.push(v.zoom);
+        assert!((p - at).length() <= 1.0, "{:?}: the pixel under the pointer moved to {p:?} from {at:?}", v.zoom());
+        seen.push(v.zoom());
     }
     assert_eq!(seen.last(), Some(&Zoom::Pct(400)), "the steps end at 400 %: {seen:?}");
     assert!(seen.windows(2).all(|w| match (w[0], w[1]) {
@@ -23376,7 +23376,7 @@ fn t4229_the_point_under_the_pointer_stays_and_the_canvas_is_not_lost() {
     let at = img.min + img.size() * egui::vec2(0.8, 0.75);
     let u = (at - img.min) / img.size();
     ctrl_wheel(&mut h, at, 1.0);
-    let zoom = h.state().viewer2d.zoom;
+    let zoom = h.state().viewer2d.zoom();
     assert!(matches!(zoom, Zoom::Pct(_)), "Ctrl+wheel up did not zoom the preview: {zoom:?}");
     let r = h.state().preview_img_rect;
     let p = r.min + u * r.size();
@@ -23387,11 +23387,11 @@ fn t4229_the_point_under_the_pointer_stays_and_the_canvas_is_not_lost() {
     // egui spreads a wheel's notch over frames, and the zoom is continuous (canvas-view-and-pick D3): its tail ends
     // before the next document opens
     settle_view(&mut h);
-    assert!(h.state().viewer2d.zoom != Zoom::Fit);
+    assert!(h.state().viewer2d.zoom() != Zoom::Fit);
     let next = crate::app::KtApp::new_empty(None);
     h.state_mut().replace_with(next);
     h.step();
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "a new document opens at Fit (A26: the zoom is not stored)");
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Fit, "a new document opens at Fit (A26: the zoom is not stored)");
 }
 
 /// The timeline scene of the marker kinds: three events (0–50 000, 100 000–150 000, 200 000–250 000 ticks), the
@@ -23798,7 +23798,7 @@ fn t4414_shift_and_the_numpad_zero_fit_the_preview() {
     for _ in 0..3 {
         ctrl_wheel(&mut h, rect.center(), 1.0);
     }
-    assert!(h.state().viewer2d.zoom != Zoom::Fit, "scene guard: Ctrl+wheel zoomed the preview in");
+    assert!(h.state().viewer2d.zoom() != Zoom::Fit, "scene guard: Ctrl+wheel zoomed the preview in");
     h.hover_at(rect.center());
     h.event(egui::Event::Key {
         key: egui::Key::Insert,
@@ -23808,7 +23808,7 @@ fn t4414_shift_and_the_numpad_zero_fit_the_preview() {
         modifiers: egui::Modifiers::SHIFT,
     });
     h.step();
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "Shift + the numpad's 0 did not fit the preview");
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Fit, "Shift + the numpad's 0 did not fit the preview");
     assert_eq!(crate::controls::numpad_digit(egui::Key::End, Some(egui::Key::Num1)), egui::Key::Num1, "every numpad digit");
     assert_eq!(crate::controls::numpad_digit(egui::Key::Insert, Some(egui::Key::Insert)), egui::Key::Insert, "the Insert key stays");
 }

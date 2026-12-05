@@ -4,8 +4,8 @@
 > Order: 1 → 2 (the graph, the owner's first complaint) → 3, 4 and 5 in any order → 6.
 
 ## 1. The widget
-- [ ] 1.1 `canvas_view.rs`: f64 state, raw wheel notches with modifiers, `layer_id_at` scope, consumption, the eased
-  zoom about the pointer, the middle drag, Frame all and the sticky fit; t4438, t4439 (`src/apps/kt-app/src/canvas_view_tests.rs`)
+- [x] 1.1 `canvas_view.rs`: f64 state, raw wheel notches with modifiers, `layer_id_at` scope, consumption, the eased
+  zoom about the pointer, the middle drag, Frame all and the sticky fit; t4438, t4439 (`src/apps/kt-app/src/canvas_view_tests.rs`) — done; canvas-view-and-pick's t4412/t4413 rewritten on it
 - [ ] 1.2 `controls.rs`: the zoom keys scoped to the canvas under the pointer; the Shift+Insert alias beside Shift+Num0
   and Plus/Minus beside the zoom keys, appended rows; t1700 (ours) still lists the owner's table unchanged except the
   scoped aliases

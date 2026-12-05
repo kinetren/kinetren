@@ -993,13 +993,14 @@ fn t3599_a_look_at_the_preview_composes_nothing() {
     for _ in 0..12 * STEPS.len() {
         crate::layout_tests::ctrl_wheel(&mut h, at, 1.0);
     }
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Pct(400), "Ctrl+wheel up walks to 400 %");
+    // the continuous range's ends (canvas-view D3: 10–800 %)
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Pct(crate::viewer::RANGE.1 as u16), "Ctrl+wheel up walks to the range's top");
     for _ in 0..12 * STEPS.len() {
         crate::layout_tests::ctrl_wheel(&mut h, at, -1.0);
     }
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Pct(25), "and down to 25 %");
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Pct(crate::viewer::RANGE.0 as u16), "and down to its bottom");
     // the wheel and a middle drag pan
-    let pan0 = h.state().viewer2d.pan;
+    let pan0 = h.state().viewer2d.pan();
     h.hover_at(at);
     h.event(egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,
@@ -1022,7 +1023,7 @@ fn t3599_a_look_at_the_preview_composes_nothing() {
         modifiers: egui::Modifiers::NONE,
     });
     h.step();
-    let pan1 = h.state().viewer2d.pan;
+    let pan1 = h.state().viewer2d.pan();
     assert!(pan1.x > pan0.x + 20.0 && pan1.y != pan0.y, "the wheel and the middle drag pan: {pan0:?} → {pan1:?}");
     assert!(!h.state().player.transport.is_playing(), "a middle drag is not a click");
     assert_eq!(seen(&h), before, "(composites, compose asked, decoded) moved for a look");
