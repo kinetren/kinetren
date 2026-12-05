@@ -15,6 +15,6 @@ Why: the owner, kkt-26.12.05 з3 (H9) — "где в графиках диагн
 - **TEST** t4520 (`src/libs/kt-engine/tests/render_cache.rs`)
 
 #### Scenario: The graph is there and quiet when closed
-- **WHEN** Diagnostics is opened after a play and a rest, then closed
+- **WHEN** Diagnostics is opened while a heavy loop plays and the tier writes, then closed
 - **THEN** the Disk cache graph shows its six series and its text; with the panel closed nothing samples and nothing repaints
 - **TEST** t4521 (`src/apps/kt-app/src/layout_tests.rs`)

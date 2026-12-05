@@ -6,30 +6,11 @@ gives options with what each changes; the recommended one is first. A question a
 reason. When he answers, the answer goes verbatim into `docs/ktprompts/`, the row of `docs/owner-checks.md` moves to Answered,
 and the text here is removed.
 
-**Waiting: Q92** (2026-12-06). Before it, no question was waiting (2026-11-30). He answered Q66, Q68, Q69, Q74 on 2026-11-29 (`docs/ktprompts/kkt-26.11.29.txt`) and every
+**No question is waiting** (2026-12-06: Q92 was answered the same day, kkt-26.12.06 I2; its text as asked is in this file's git history, 0bb86583). He answered Q66, Q68, Q69, Q74 on 2026-11-29 (`docs/ktprompts/kkt-26.11.29.txt`) and every
 other one on 2026-11-30 (`docs/ktprompts/kkt-26.11.30.txt`, rows G1–G21); the texts as asked are in this file's git history
 (c858b0f3). Where each answer went: the "The owner's answers" sections of the changes named in `docs/owner-checks.md`.
 
 ---
-
-## Q92 — диск-кэш кадров без аппаратного кодировщика (kkt-26.12.05 з3, H13; `cache-graphs` D4)
-
-Ваши слова (`docs/ktprompts/kkt-26.12.05.txt`, з3): «Не очень понимаю как results cache работает, может в 26.12.01-e44361f1 он не
-сделан еще - но в папке results cache есть v3/<hash>/frames и там пусто, я порендерил еще пару регионов и даже подпапок еще не
-создалось и в ui я вообще нигде следов render cache не нашел.»
-
-Что сейчас: папка `results/v3/<хэш>/frames` — дисковый кэш ПРЕВЬЮ, не рендеров. Он пишет только в покое (1,5 с без ввода), только
-тяжёлые моменты и только через аппаратный кодировщик H.264 (VAAPI/NVENC/QSV/AMF). Если аппаратного кодировщика нет, проба не
-проходит и папка остаётся пустой — ровно то, что вы увидели. Рендер (экспорт) эту папку не наполняет вовсе. По `cache-graphs`
-переключатель «Постоянный кэш» будет говорить своё состояние, в том числе «недоступен — нет аппаратного кодировщика».
-
-Вопрос: что делать на машине без аппаратного кодировщика?
-- **а) (по умолчанию, пока нет ответа)** Оставить выключенным и честно говорить почему. Покой ничего не стоит; тяжёлые места после
-  перезапуска считаются заново.
-- **б)** Включить программный кодировщик (x264 ultrafast, только ключевые кадры) в покое, на потоке с пониженным приоритетом. Кадры
-  переживут перезапуск, но в покое будет занят процессор — это отступление от правила «программа в покое ничего не стоит», только
-  пока кэш включён и вы ничего не делаете.
-- **в)** То же, что б), но только по явной галочке в настройках, выключенной по умолчанию.
 
 ## Closed without asking
 

@@ -77,4 +77,4 @@ Measured on this machine (ext4, a disk the other sessions share, design §Measur
   - 5: the store is per process, with no decoder shared;
   - 11: the cache stays invisible to determinism;
   - the cache rules (keyed by what decides the result, bounded) hold;
-  - the program at rest writes only at the moments it writes today.
+  - the program at rest writes nothing once the writers have drained (disk-cache-during-play writes while playing).
