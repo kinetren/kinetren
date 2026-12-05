@@ -3127,3 +3127,39 @@ His messages of 31.10 and 20.11 about a channel with videos about the program (n
    other languages recorded for the future (Q86). The library list on kinetren.com, the key his (Q77). Flatpak:
    whole disk, English page, no settings carried over (Q75). `.ktren` in the nearest release (Q80). Windows outside
    on Wayland with the system's placement (Q67).
+
+## 2026-12-05 — remarks on version 26.12.01 (verbatim: `docs/ktprompts/kkt-26.12.05.txt`, rows H1–H35)
+
+His closing line: "все что я перечислил по юзабилити - это примеры, нужно везде подобные косяки починить и не допускать в
+будущем. Ну и аналогично может где-то по существу самой программы." Every item below is a CLASS.
+
+1. ⚠ (R.8, R.11, R.38 and on) **Agents do not think and do not remember the interface's banal problems** (з4, з5, з16:
+   "агенты не работали (!) опять (!) не думали (!) и не запомнили эту банальную проблему интерфейсов", "я по прежнему
+   напоминаю чтобы агенты записывали проблемы … и не допускали их более"). Each such problem goes into kt-app's UI
+   checklist (`apps/kt-app/CLAUDE.md`) as a numbered item with a guard test where one can be written, and every UI branch is
+   reviewed against the WHOLE checklist before it merges.
+2. The classes of this round:
+   - **a canvas's view** (the graph, the preview): Frame all, wheel drag, Ctrl+wheel zoom that always works and is smooth,
+     numpad Shift+0; one view behaviour for every canvas (з5, з6);
+   - **a pick or a mode that arms**: dragging works as well as clicking, a visible cursor and a strong highlight, Esc or a
+     click elsewhere cancels it (з5);
+   - **a window**: every window can be moved; a detached window moves by its title without falling back inside, detaches
+     by being dragged outside, shows its hints in the main status line, keeps its buttons steady, can be separated from
+     another, and positions can be reset (з2, з4);
+   - **a control's width** is bounded and its choices complete (з4: "As in the preview" too long; why no 1/16);
+   - **Esc unwinds the innermost state first** (a region before a window) (з14); **Enter applies a one-purpose text
+     field, Ctrl+Enter makes a new line** (з15);
+   - **no self-evident text**, with judgement: useful hints stay and are laid out properly; a button that says nothing
+     until pressed is the opposite fault (з11);
+   - **a result list belongs to its scope**: compliance shows only what the render covers, and its markers can be cleared,
+     resolved and ignored; a marker's note is easy to read (з4);
+   - **a long job says its progress and what holds it** (з10: the analysis waits for playback to stop, silently);
+   - **the guide is searchable**: ranked results with snippets, highlighted words, find inside a page (з1).
+3. **The project's cache sits beside the project by default**; a shared cache only when the person chooses it (з3: "Я против
+   чтобы это было по умолчанию"). The cache folder's layout is to be designed for few large files (a blob store, his
+   fs-in-fs idea, btrfs in mind); the persistent cache must survive a restart; Diagnostics shows the caches.
+4. Substance: the magic wand works on its own over time (з7); Program loudness as professional programs do it, not one
+   number once (з10); frame holds of both kinds, of compositions too, and a still to the clipboard (з12); controls presets
+   imitate other programs' look and habits, peaks included (з17); a region and a loop survive stepping into a composition
+   (з8); a loop's edge moved during or between plays keeps playing without a shift or a restart (з13).
+5. A crash: SIGSEGV in "render-cache" at `Muxer::finish_mut` (з9) — first.
