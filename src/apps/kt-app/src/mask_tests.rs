@@ -634,3 +634,28 @@ fn t3539_the_wand_by_mouse() {
     key(&mut h, egui::Key::Escape);
     assert_ne!(h.state().mask_ctl.as_ref().map(|e| e.tool), Some(MaskTool::Wand), "Esc did not end the tool");
 }
+
+/// Test t4417 (canvas-view-and-pick D5, the class of arm-and-pick): with the wand armed, a press on the picture that
+/// moves before its release gives the seed a click there gives; a drag kept nothing (a hand that moves a pixel or two
+/// while clicking lost the pick).
+/// - **PATH** the preview's menu → Wand → press on the picture, move a few pixels, release → the wand mask with its seed
+///   at the press, one undo step
+#[test]
+fn t4417_a_wand_pressed_and_moved_still_seeds() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    let owner = MaskOwner::Picture(clip);
+    preview_menu(&mut h, crate::i18n::tr(crate::i18n::k::masks::WAND));
+    assert_eq!(h.state().mask_ctl.as_ref().map(|e| e.tool), Some(MaskTool::Wand), "scene guard: the wand is armed");
+    let depth = h.state().model.undo_depth();
+    let s = at(&h, owner, (0.4, 0.5));
+    drag(&mut h, s, s + egui::vec2(9.0, 4.0), egui::Modifiers::NONE);
+    let ms = picture(&h, clip);
+    assert_eq!(ms.len(), 1, "a press that moved before its release made no wand");
+    let MaskShape::Wand { seeds, .. } = &ms[0].shape else { panic!("not a wand: {:?}", ms[0].shape) };
+    assert_eq!(seeds.len(), 1);
+    assert!((seeds[0].x - 0.4).abs() < 0.02 && (seeds[0].y - 0.5).abs() < 0.02, "the seed is not at the press: {seeds:?}");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the seed is one step");
+}

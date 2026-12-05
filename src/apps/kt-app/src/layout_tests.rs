@@ -23201,6 +23201,45 @@ pub(crate) fn ctrl_wheel(h: &mut Harness<'_, KtApp>, at: egui::Pos2, dy: f32) {
     h.step();
 }
 
+/// Move the window that covers `at` aside by its title, as a person would to see what is under it (a target a window
+/// covers is no pick's target — canvas-view-and-pick D5). Nothing when no window covers it.
+pub fn uncover(h: &mut Harness<'_, KtApp>, at: egui::Pos2) {
+    let Some(layer) = h.ctx.layer_id_at(at).filter(|l| l.order == egui::Order::Middle) else { return };
+    let Some(r) = h.ctx.memory(|m| m.area_rect(layer.id)) else { return };
+    let screen = h.ctx.content_rect();
+    let grab = egui::pos2(r.center().x, r.top() + 10.0);
+    let to = grab + egui::vec2(screen.right() - 10.0 - r.right(), 0.0);
+    h.hover_at(grab);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: grab, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for k in 1..=5 {
+        h.hover_at(grab + (to - grab) * (k as f32 / 5.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(h.ctx.layer_id_at(at).is_none_or(|l| l.order != egui::Order::Middle), "the window over {at:?} did not move aside");
+}
+
+/// Draw until the preview's canvas stands: it glides to a new zoom (canvas-view-and-pick D3), and a gesture aimed at a
+/// handle mid-glide misses it — as a person's would.
+pub fn settle_view(h: &mut Harness<'_, KtApp>) {
+    let deadline = kt_time::test_deadline();
+    let mut last = h.state().preview_img_rect;
+    while std::time::Instant::now() < deadline {
+        h.step();
+        let now = h.state().preview_img_rect;
+        if now == last {
+            return;
+        }
+        last = now;
+    }
+    panic!("the preview's canvas never stood still");
+}
+
 /// t3597 (preview-canvas-and-gizmos, the owner's B9: "нет возможности отзумиться в превью чтобы поправить большой
 /// зум, или задать поворот"): an event zoomed past the preview runs off it; Ctrl+wheel down shrinks the canvas, the
 /// frame and its handles stand on the grey around it and are dragged there, one undo step each; Shift+0 fits.
@@ -23233,6 +23272,8 @@ fn t3597_a_3x_zoom_is_edited_on_the_pasteboard() {
             break;
         }
         ctrl_wheel(&mut h, rect.center(), -1.0);
+        // the canvas glides to its zoom (canvas-view-and-pick D3): the handles are read where it stands
+        settle_view(&mut h);
     }
     let zoom = h.state().viewer2d.zoom;
     assert!(matches!(zoom, Zoom::Pct(z) if z <= 50), "Ctrl+wheel down did not zoom the preview out: {zoom:?}");
@@ -23258,7 +23299,7 @@ fn t3597_a_3x_zoom_is_edited_on_the_pasteboard() {
     h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Num0);
     h.step();
     assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "Shift+0 did not fit the preview");
-    h.step();
+    settle_view(&mut h);
     let fit = h.state().preview_img_rect;
     assert!(rect.contains_rect(fit), "after Fit the picture is whole in the preview: {fit:?} in {rect:?}");
 }
@@ -23343,6 +23384,9 @@ fn t4229_the_point_under_the_pointer_stays_and_the_canvas_is_not_lost() {
     assert!(h.state().player.transport.is_playing() == false, "a wheel is not a click: nothing plays");
     h.hover_at(rect.center());
     h.step();
+    // egui spreads a wheel's notch over frames, and the zoom is continuous (canvas-view-and-pick D3): its tail ends
+    // before the next document opens
+    settle_view(&mut h);
     assert!(h.state().viewer2d.zoom != Zoom::Fit);
     let next = crate::app::KtApp::new_empty(None);
     h.state_mut().replace_with(next);
@@ -23736,4 +23780,35 @@ fn t4367_chapters_from_markers_by_mouse() {
     h.step();
     assert!(h.state().model.project().markers.iter().all(|m| m.t.0 != 0), "undo left the marker");
     assert!(crate::widgets::field_probe::rect_of("render.chapters.add_start").is_some(), "the action did not come back with undo");
+}
+
+/// t4414 (canvas-view-and-pick D4; the owner's з6: "shift+0 на нумпаде не работает"): Shift and the numpad's 0 fit the
+/// preview. With NumLock on, Shift inverts it: the event's key is Insert and only its physical key is the digit, so the
+/// table's Shift+0 never matched.
+/// - **PATH** the preview zoomed in by Ctrl+wheel (its corner says a percent) → Shift held, numpad 0 pressed → the
+///   picture is whole in the preview again, the corner says Fit
+#[test]
+fn t4414_shift_and_the_numpad_zero_fit_the_preview() {
+    use crate::viewer::Zoom;
+    let mut h = harness();
+    for _ in 0..4 {
+        h.step();
+    }
+    let rect = h.state().preview_rect;
+    for _ in 0..3 {
+        ctrl_wheel(&mut h, rect.center(), 1.0);
+    }
+    assert!(h.state().viewer2d.zoom != Zoom::Fit, "scene guard: Ctrl+wheel zoomed the preview in");
+    h.hover_at(rect.center());
+    h.event(egui::Event::Key {
+        key: egui::Key::Insert,
+        physical_key: Some(egui::Key::Num0),
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::SHIFT,
+    });
+    h.step();
+    assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "Shift + the numpad's 0 did not fit the preview");
+    assert_eq!(crate::controls::numpad_digit(egui::Key::End, Some(egui::Key::Num1)), egui::Key::Num1, "every numpad digit");
+    assert_eq!(crate::controls::numpad_digit(egui::Key::Insert, Some(egui::Key::Insert)), egui::Key::Insert, "the Insert key stays");
 }

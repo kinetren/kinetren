@@ -989,11 +989,12 @@ fn t3599_a_look_at_the_preview_composes_nothing() {
     let before = seen(&h);
     let rect = h.state().preview_rect;
     let at = rect.center() + egui::vec2(rect.width() * 0.2, rect.height() * 0.1);
-    for _ in 0..STEPS.len() + 1 {
+    // the zoom is continuous (canvas-view-and-pick D3): the wheel walks it until the range's end holds it
+    for _ in 0..12 * STEPS.len() {
         crate::layout_tests::ctrl_wheel(&mut h, at, 1.0);
     }
     assert_eq!(h.state().viewer2d.zoom, Zoom::Pct(400), "Ctrl+wheel up walks to 400 %");
-    for _ in 0..STEPS.len() + 1 {
+    for _ in 0..12 * STEPS.len() {
         crate::layout_tests::ctrl_wheel(&mut h, at, -1.0);
     }
     assert_eq!(h.state().viewer2d.zoom, Zoom::Pct(25), "and down to 25 %");

@@ -135,10 +135,11 @@ impl ReelSources<'_> {
     }
 }
 
-/// The source dot at `at`, named on hover; `true` when a drag started from it (the pick is armed).
+/// The source dot at `at`, named on hover; `true` when a drag started from it or it was clicked (the pick is armed:
+/// a drag completes on its release, a click waits for a click on a target — canvas-view-and-pick D5).
 pub fn dot(ui: &mut egui::Ui, at: egui::Pos2, id: egui::Id, name: &str, set: bool, probe: &str, hover: &mut Option<String>) -> bool {
     let r = egui::Rect::from_center_size(at, egui::vec2(12.0, 12.0));
-    let resp = ui.interact(r, id, egui::Sense::drag());
+    let resp = ui.interact(r, id, egui::Sense::click_and_drag());
     let color = ui.visuals().strong_text_color();
     let radius = if resp.hovered() || resp.dragged() { 5.0 } else { 3.5 };
     if set {
@@ -148,7 +149,7 @@ pub fn dot(ui: &mut egui::Ui, at: egui::Pos2, id: egui::Id, name: &str, set: boo
     }
     crate::widgets::field_probe::note(probe, r);
     let resp = crate::app::hint_into(hover, resp, &crate::tf!(k::fxsrc::DOT_HINT, name));
-    resp.drag_started_by(egui::PointerButton::Primary)
+    resp.drag_started_by(egui::PointerButton::Primary) || resp.clicked()
 }
 
 /// What the person did in a source box.
@@ -220,7 +221,8 @@ pub fn with_source(fx_in: &[kt_model::SlotInputs], slot: usize, source: Option<S
 }
 
 /// What stands under the pointer for a pick: the source address (or why there is none), its rectangle, its name.
-fn pick_target(app: &crate::app::KtApp, pos: egui::Pos2, sound: bool) -> Option<(Result<SourceOf, String>, egui::Rect, String)> {
+fn pick_target(app: &crate::app::KtApp, pos: egui::Pos2, pick: SourcePick) -> Option<(Result<SourceOf, String>, egui::Rect, String)> {
+    let sound = pick.sound;
     let p = app.model.project();
     let view = ReelSources { project: p, row: None };
     // a composition's card in the bin: its ONE instance on this timeline; none or several is a refusal that says
@@ -259,7 +261,12 @@ fn pick_target(app: &crate::app::KtApp, pos: egui::Pos2, sound: bool) -> Option<
             return Some((Err(crate::tf!(k::fxsrc::NO_INSTANCE_PICTURE, s.name)), r, s.name.clone()));
         }
         let of = SourceOf::Event(id);
-        return Some((Ok(of), r, view.name(&SourceRef::new(of), sound)));
+        let name = view.name(&SourceRef::new(of), sound);
+        // what the model would refuse on the release is refused before it (rule 16): the other kind, the owner itself
+        if let Some(why) = refusal(pick, Some(c.kind == kt_model::ClipKind::Audio), matches!(pick.owner, PickOwner::Clip(o) | PickOwner::Gen(o) if o == id), &name) {
+            return Some((Err(why), r, name));
+        }
+        return Some((Ok(of), r, name));
     }
     // a track header: the row under the pointer, left of the lanes
     let row = geom.row_at_y(pos.y)?;
@@ -268,7 +275,50 @@ fn pick_target(app: &crate::app::KtApp, pos: egui::Pos2, sound: bool) -> Option<
     let top = geom.row_top(row);
     let r = egui::Rect::from_min_max(egui::pos2(0.0, top), egui::pos2(geom.rect.left(), top + geom.row_h(row)));
     let of = SourceOf::Track(t.id);
-    Some((Ok(of), r, view.name(&SourceRef::new(of), sound)))
+    let name = view.name(&SourceRef::new(of), sound);
+    let audio = match kind {
+        LaneKind::Audio => Some(true),
+        LaneKind::Video => Some(false),
+        _ => None,
+    };
+    if let Some(why) = refusal(pick, audio, matches!(pick.owner, PickOwner::Track(o) | PickOwner::Home(o) if o == t.id), &name) {
+        return Some((Err(why), r, name));
+    }
+    Some((Ok(of), r, name))
+}
+
+/// Why a pick cannot take a thing it is over: of the other kind (`audio`: the thing is a sound; `None`: it has
+/// neither picture nor sound, a morph or camera row), or the owner itself.
+fn refusal(pick: SourcePick, audio: Option<bool>, own: bool, name: &str) -> Option<String> {
+    if own {
+        return Some(crate::tf!(k::fxsrc::OWN, name));
+    }
+    match (pick.sound, audio) {
+        (true, Some(true)) | (false, Some(false)) => None,
+        (true, _) => Some(crate::tf!(k::fxsrc::NOT_SOUND, name)),
+        (false, _) => Some(crate::tf!(k::fxsrc::NOT_PICTURE, name)),
+    }
+}
+
+/// The name of the input an armed pick chooses for ("Vectors", "Key", "Hears", "Sounds on").
+fn input_name_of(app: &crate::app::KtApp, pick: SourcePick) -> String {
+    let p = app.model.project();
+    let slot_input = |fx: &[kt_model::FxInstance]| fx.get(pick.slot).and_then(declared).map(|(key, _)| input_name(key).to_string());
+    match pick.owner {
+        PickOwner::Home(_) => tr(k::fxsrc::SOUND_HOME).to_string(),
+        PickOwner::Gen(_) => tr(k::fxsrc::HEARS).to_string(),
+        PickOwner::Clip(id) => p.clips.iter().find(|c| c.id == id).and_then(|c| slot_input(&c.fx)).unwrap_or_default(),
+        PickOwner::Track(id) => p.track(id).and_then(|t| slot_input(&t.fx)).unwrap_or_default(),
+    }
+}
+
+/// The armed pick's strong highlight of what it is over (canvas-view-and-pick D5; the owner's з5: "хайлайт очень не
+/// выделяющийся его сложно заметить"): a filled tint and a thick outline, the accent or the error colour.
+fn highlight(ctx: &egui::Context, r: egui::Rect, ok: bool) {
+    let c = if ok { crate::theme::ACCENT } else { crate::app::HINT_ERROR };
+    let p = ctx.layer_painter(crate::app::under_windows());
+    p.rect_filled(r.expand(1.0), 3.0, c.gamma_multiply(0.22));
+    p.rect_stroke(r.expand(1.0), 3.0, egui::Stroke::new(3.0, c), egui::StrokeKind::Outside);
 }
 
 impl crate::app::KtApp {
@@ -301,48 +351,84 @@ impl crate::app::KtApp {
         self.center_view_on(at);
     }
 
-    /// The armed pick, once a frame after the windows: the target under the pointer is outlined and named in
-    /// the status line; a release over it sets the source (one undo step), a release elsewhere or Esc drops it.
+    /// The armed pick, once a frame after the windows (canvas-view-and-pick D5; the owner's з5): a drag out of the dot
+    /// completes on its release over a target; a click on the dot leaves the pick waiting for a click on one. The
+    /// target under the pointer is tinted and outlined, a refused one in the error colour with its reason, and the
+    /// pointer is the pick's crosshair. A release or a click on empty space, a right click and Esc (the cascade's
+    /// first step) cancel it. Waiting for a click, a layer under the windows takes the clicks the timeline and the
+    /// bin would take: a click that picks does not also move the playhead or select.
     pub(crate) fn source_pick_frame(&mut self, ctx: &egui::Context) {
         self.pick_refusal = None;
-        let Some(pick) = self.source_pick else { return };
-        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.source_pick = None;
+        let Some(pick) = self.source_pick else {
+            self.pick_arm = None;
+            return;
+        };
+        let (press, released, right, pos) = ctx.input(|i| {
+            (i.pointer.press_origin(), i.pointer.primary_released(), i.pointer.secondary_clicked(), i.pointer.latest_pos())
+        });
+        let (origin, click) = *self.pick_arm.get_or_insert((press.or(pos).unwrap_or_default(), false));
+        if right {
+            self.cancel_source_pick();
             return;
         }
-        let pos = ctx.input(|i| i.pointer.latest_pos());
-        let target = pos.and_then(|p| pick_target(self, p, pick.sound));
+        ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+        // a thing a window covers is not a target: the release over a window lands in it
+        // (windows are egui's Middle order; a tooltip or the status line's layer over the pointer is no window)
+        let under_window = |p: egui::Pos2| ctx.layer_id_at(p).is_some_and(|l| l.order == egui::Order::Middle);
+        let target = pos.filter(|p| !under_window(*p)).and_then(|p| pick_target(self, p, pick));
+        let taken = if click {
+            let screen = ctx.content_rect();
+            let area = egui::Area::new(egui::Id::new("kt_source_pick_layer"))
+                .order(egui::Order::Background)
+                .fixed_pos(screen.min)
+                .interactable(true)
+                .show(ctx, |ui| ui.allocate_response(screen.size(), egui::Sense::click()));
+            area.inner.clicked()
+        } else {
+            released
+        };
+        let name = input_name_of(self, pick);
         match &target {
-            Some((Ok(_), r, name)) => {
-                ctx.layer_painter(crate::app::under_windows()).rect_stroke(
-                    r.expand(1.0),
-                    3.0,
-                    egui::Stroke::new(2.0, crate::theme::ACCENT),
-                    egui::StrokeKind::Outside,
-                );
-                self.hover_hint = Some(crate::tf!(k::fxsrc::SOURCE, name));
+            Some((Ok(_), r, what)) => {
+                highlight(ctx, *r, true);
+                self.hover_hint = Some(crate::tf!(k::fxsrc::SOURCE, what));
             }
-            // a refusal is shown as one before the release (rule 16): the obstacle outlined in the error colour
+            // a refusal is shown as one before the release (rule 16): the obstacle in the error colour
             Some((Err(why), r, _)) => {
-                ctx.layer_painter(crate::app::under_windows()).rect_stroke(
-                    r.expand(1.0),
-                    3.0,
-                    egui::Stroke::new(2.0, crate::app::HINT_ERROR),
-                    egui::StrokeKind::Outside,
-                );
+                highlight(ctx, *r, false);
                 self.pick_refusal = Some(why.clone());
             }
+            None if click => self.hover_hint = Some(crate::tf!(k::fxsrc::PICK_ARMED, name)),
             None => self.hover_hint = Some(tr(k::fxsrc::PICK_NONE).to_string()),
         }
-        if !ctx.input(|i| i.pointer.primary_released()) {
+        if !taken {
             return;
         }
-        self.source_pick = None;
-        match target {
-            Some((Ok(of), _, _)) => self.set_source(pick, Some(SourceRef::new(of))),
-            Some((Err(why), _, _)) => self.warn(why),
-            None => {}
+        // a click on the dot (released where it was pressed): the pick waits for a click on a target
+        if !click && pos.is_some_and(|p| (p - origin).length() <= 6.0) {
+            self.pick_arm = Some((origin, true));
+            return;
         }
+        match target {
+            Some((Ok(of), _, _)) => {
+                self.cancel_source_pick();
+                self.set_source(pick, Some(SourceRef::new(of)));
+            }
+            Some((Err(why), _, _)) => {
+                self.warn(why);
+                // waiting for a click, a refused target leaves the pick armed for another one
+                if !click {
+                    self.cancel_source_pick();
+                }
+            }
+            None => self.cancel_source_pick(),
+        }
+    }
+
+    /// Put the armed pick down (Esc, a right click, a release or a click on nothing).
+    pub(crate) fn cancel_source_pick(&mut self) {
+        self.source_pick = None;
+        self.pick_arm = None;
     }
 
     /// Set the source of `pick`'s owner: the slot's wiring, or what a generator hears. One undo step; a
