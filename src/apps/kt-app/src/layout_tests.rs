@@ -23831,3 +23831,24 @@ fn t4414_shift_and_the_numpad_zero_fit_the_preview() {
     assert_eq!(crate::controls::numpad_digit(egui::Key::End, Some(egui::Key::Num1)), egui::Key::Num1, "every numpad digit");
     assert_eq!(crate::controls::numpad_digit(egui::Key::Insert, Some(egui::Key::Insert)), egui::Key::Insert, "the Insert key stays");
 }
+
+/// t3118b (spec-features' review of the owner's I1, rule 16): Alt+Shift with the playhead earlier than the file is long
+/// says the clip lands at the edit's start, never silently; an Alt landing beyond the screen names its time.
+/// - **PATH** the playhead at 0:05, a 12 s card dragged over V1 with Alt+Shift → the status line says it lands at the
+///   edit's start → release → it starts at 0:00; the playhead far past the view, Alt → the status line names the time
+#[test]
+fn t3118b_a_clamped_or_unseen_landing_is_said() {
+    let at = 20 * 90_000;
+    let fps = harness().state().model.project().settings.fps;
+    let mods = egui::Modifiers { alt: true, shift: true, ..Default::default() };
+    let (start, _, _, hint, _, _) = bin_drop_with_playhead(0.5, mods, at, 5 * 90_000);
+    assert_eq!(start, 0, "the clamped clip did not land at the edit's start");
+    let want = crate::tf!(k::hint::BIN_DROP_CLAMPED, crate::util::format_timecode(kt_time::Tick(0), fps));
+    assert_eq!(hint.as_deref(), Some(want.as_str()), "the clamp was not said");
+    // the view ends near 0:58 at 3000 ticks a point: a playhead at 3:20 is off the screen
+    let far = 200 * 90_000;
+    let (start, _, _, hint, _, _) = bin_drop_with_playhead(0.5, egui::Modifiers::ALT, at, far);
+    assert_eq!(start, far);
+    let time = crate::util::format_timecode(kt_time::Tick(far), fps);
+    assert!(hint.as_deref().is_some_and(|h| h.contains(&time)), "an unseen landing does not name its time: {hint:?}");
+}

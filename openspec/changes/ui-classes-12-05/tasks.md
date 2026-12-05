@@ -12,3 +12,5 @@
       a title's text) apply on Enter, Ctrl+Enter makes a new line (`widgets::one_purpose`); t3113 inverted by the owner's
       line 42, live `marker_notes`
 - [x] 1.6 H32: Esc undoes the newest state first (a region or a selection made after the window on top opened); t3758
+- [x] 1.7 spec-features' advice: "Ignored: N — show again" in the card; the Alt+Shift clamp and an unseen Alt landing are
+      said in the status line; t3118b, t3757, live `compliance`

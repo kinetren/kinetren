@@ -9825,6 +9825,11 @@ fn t3757_findings_belong_to_the_render_and_can_be_ignored_and_cleared() {
         h.state().workspace.ignored_of(None).iter().any(|k| k.starts_with("gaps@")),
         "the resolved finding is not remembered for the project"
     );
+    // and brought back: an ignore is no dead end either
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("render.edit_found.show_ignored").is_some(), "no “Ignored: N” to bring them back");
+    act(&mut h, crate::compliance::ListAct::ShowIgnored);
+    assert_eq!(rows(&mut h), 1, "the ignored finding did not come back");
 }
 
 /// Test t3758 (UI checklist item 36, the owner's H32 of kkt-26.12.05: "вот я открываю fx-окно, выделяю регион, и esc не
@@ -9963,7 +9968,7 @@ fn t3901d_each_window_is_out_or_in_by_itself() {
 ///   on the screen beside the edge, its title still under the pointer where it fits
 #[test]
 fn t3901e_a_window_dragged_out_opens_on_the_screen() {
-    let mon = Some(egui::vec2(1920.0, 1080.0));
+    let mon = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0)));
     let size = egui::vec2(560.0, 500.0);
     // the last pixel of a maximized window, the title grabbed 60 points in
     let p = crate::window_shell::fit_on_monitor(egui::pos2(1919.0, 300.0), egui::vec2(60.0, 10.0), size, mon);
@@ -9975,4 +9980,8 @@ fn t3901e_a_window_dragged_out_opens_on_the_screen() {
     // a pointer on another monitor (right of this one) keeps the place it asks
     let p = crate::window_shell::fit_on_monitor(egui::pos2(2300.0, 300.0), egui::vec2(60.0, 10.0), size, mon);
     assert_eq!(p, egui::pos2(2240.0, 290.0), "a window dragged to the next monitor was pulled back");
+    // a maximized main window on the secondary monitor (it starts at 1920): its last pixel clamps there
+    let second = Some(egui::Rect::from_min_size(egui::pos2(1920.0, 0.0), egui::vec2(2560.0, 1440.0)));
+    let p = crate::window_shell::fit_on_monitor(egui::pos2(4479.0, 300.0), egui::vec2(60.0, 10.0), size, second);
+    assert!(p.x + size.x <= 4480.0 && p.x >= 1920.0, "on the secondary monitor the window opened past its edge: {p:?}");
 }

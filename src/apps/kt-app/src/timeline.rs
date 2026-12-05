@@ -5608,9 +5608,21 @@ impl KtApp {
             let (alt, shift) = ui.input(|i| (i.modifiers.alt, i.modifiers.shift));
             let landing = BinLanding::of(alt, shift);
             let under = self.snap(x_to_tick(pos.x), None);
-            let start = landing.start(under, self.player.transport.playhead().0, drag.1, drag.2).max(self.time_floor());
+            let asked = landing.start(under, self.player.transport.playhead().0, drag.1, drag.2);
+            let start = asked.max(self.time_floor());
             self.dnd_bin = Some((start, drag.2));
-            self.hover_hint = Some(tr(landing.hint()).to_string());
+            // said, never silent (rule 16): an end at a playhead earlier than the file is long lands it at the start;
+            // a landing off the screen names its time
+            let fps = self.model.project().settings.fps;
+            let shown_from = self.view_start;
+            let shown_to = shown_from + rect.width() as f64 * self.ticks_per_px;
+            self.hover_hint = Some(if start != asked {
+                crate::tf!(k::hint::BIN_DROP_CLAMPED, crate::util::format_timecode(Tick(start), fps))
+            } else if (start as f64) < shown_from || (start as f64) > shown_to {
+                format!("{} · {}", tr(landing.hint()), crate::util::format_timecode(Tick(start), fps))
+            } else {
+                tr(landing.hint()).to_string()
+            });
             if ui.input(|i| i.pointer.any_released()) {
                 let _ = egui::DragAndDrop::take_payload::<crate::bin_panel::BinDrag>(ui.ctx());
                 self.bin_press_moment = None;
