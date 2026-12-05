@@ -1,0 +1,110 @@
+---
+id: F-MSK-010
+title: A wand that follows the picture — the seeds carried over time, the region found again on every frame
+status: candidate
+priority: B
+cost: M
+category: masks/shapes
+editors: [vegas-pro-2026, premiere-26, resolve-21, fcp-12, after-effects-26]
+we_have: partial
+crates: [kt-model, kt-fx, kt-engine, kt-app]
+invariants: [4, 5, 7, 11, 12]
+ui_rules: [4, 12, 16, 27]
+round: kkt-26.12.05
+point: H23
+tests: []
+depends_on: [F-MSK-008, F-MSK-005]
+checked: 2026-12-05
+---
+
+# F-MSK-010 — A wand that follows the picture — the seeds carried over time, the region found again on every frame
+
+## Essence
+
+The editor clicks once on a shirt, a car or the sky at one frame of a moving shot, and the mask holds that
+object for the whole event. Nobody keys the click point frame by frame. The owner, `kkt-26.12.05.txt` line 27
+(H23): "я имел ввиду нормальный wagic wand который работает в реальном времени... ты пользователю предлагаешь
+каждый кадр выделять?" The built wand (F-MSK-008) recomputes its region every frame, but from seeds that stand
+still unless keyed: over a moving shot the click point falls off the object.
+
+## Who has it and how
+
+| Editor | Version | What it is called | How it works |
+|---|---|---|---|
+| After Effects | 26 | Roto Brush 3: base frame, span, Freeze | strokes on a base frame propagate frame by frame inside a span (20 frames by default, edges dragged); Freeze caches the propagated segmentation, and the matte can still be refined without propagating again (src 1) |
+| DaVinci Resolve | 21 | Magic Mask (2): strokes/clicks, Track Forward/Reverse, reference frames | the strokes themselves are tracked forward and backward and their positions per frame are cached; dragging a stroke at a frame makes a REFERENCE frame that overrides the track there; one-frame tracking for hard motion; "Clear Selected Track Data" (src 2) |
+| Adobe Premiere | 26 | Object mask | a click selects an object, tracked forward/backward by a model [NOT VERIFIED live] |
+| Final Cut Pro | 12 | Magnetic Mask | AI isolation with an analysis pass over the clip [NOT VERIFIED live] |
+| VEGAS Pro | 2026 | AI Smart Masking | AI segmentation tracked through the event [NOT VERIFIED live] |
+
+## The trick behind it
+
+**1. What is tracked is the person's CLICK, and the matte is re-derived from it per frame.** Resolve caches
+the strokes' positions per frame and keeps them apart from the reference frames (where the person dragged a
+stroke). Repeatability comes from the reference frames, speed from the cache (src 2). A correction is "drag
+the click at this frame"; it never repaints a mask.
+
+**2. The work is a pass in time order, and its result is a cache.** Propagation needs the previous frame's
+answer, so every tool runs an analysis pass from a base or reference frame, forward and backward, and keeps
+the result. AE's Freeze names that cache (src 1); Resolve's tracked frames are the same thing. Random access
+(scrub, render) reads the cache; what is not analysed yet is shown as such.
+
+**3. A colour seed sits where a point tracker cannot hold.** A wand is clicked into a FLAT area (a shirt, the
+sky), and a flat patch has no texture for template matching. What has texture is the region's EDGE. So the
+carrier to track is the seed's whole region box (its outline against the surroundings), and inside the box
+moved to the next frame the seed is found again by colour. This is the detail neural tools hide and a plain
+point tracker gets wrong.
+
+## Pros
+
+- One click holds a moving object: the owner's "в реальном времени" without a network.
+- Corrections are ordinary seed keys (reference frames); nothing new to learn.
+- The region stays exact per frame (F-MSK-008); only the seed's position comes from history.
+
+## Cons
+
+- A pass in time order over the event: a cost once per edit of the seeds, shown with progress.
+- An object that leaves the frame or is hidden loses its seed; the loss must be said at its time.
+- On a track or composition it needs the sub-composite read back on every frame of the pass.
+
+## What users say
+
+NO QUOTES: the 2026-12-05 search read Adobe's Roto Brush help and Adobe community threads on re-propagation
+(src 1), and Blackmagic's forum and manual pages on Magic Mask tracking (src 2). The thread texts were seen only
+as search snippets, so nothing is quoted verbatim. The owner's words are in "Essence".
+
+## How it fits Kinotrain
+
+CAPABILITY: openspec/specs/video-fx/
+- The wand today: `MaskShape::Wand` seeds as mask rows (`src/libs/kt-model/src/mask.rs`), contours per frame in
+  `src/libs/kt-fx/src/wand.rs`, the picture from `layer_src` (`src/libs/kt-engine/src/video.rs`) or the
+  sub-composite read back (`src/libs/kt-gpu/src/engine.rs` `wand_read`).
+- The matcher to reuse: `point-tracker` D3 (ZNCC over a luma pyramid, sub-pixel, confidence), not built yet.
+- Invariant 4: a span not followed yet is cold on the coverage bars and asked in the order; invariant 5: the pass
+  opens its own offline source; invariant 11: the path is a function of the frames and the seeds; invariant 12:
+  nothing runs at rest once the path is known. UI rules 4 and 27: following is on by default.
+
+## Estimate
+
+| What | Answer |
+|---|---|
+| Scope | M |
+| Where | kt-fx (the follow step), kt-engine (the follow job, the path cache, the order), kt-model (one flag on a seed), kt-app (the seed path, the lost mark, progress) |
+| Project format | a seed's `follow: false` only, by content |
+| Tests | a moving disc followed from one click; a reference key re-follows; loss said; cache and idle |
+| Depends on | F-MSK-008 (done); the matcher of F-MSK-005 (built here first if `point-tracker` has not landed) |
+| Breaks compatibility | no |
+
+## Verdict
+
+Candidate, designed as `wand-follow` (2026-12-05): each seed is carried by its region's box (ZNCC over the edge
+texture) and found again by colour inside it. The pass runs in time order from the seed's keys, which are the
+reference frames, and its path is a cache keyed by what determines it. The region stays the per-frame wand.
+
+## Sources
+
+- (src 1) Adobe, "Roto Brush and Refine Matte": https://helpx.adobe.com/ca/after-effects/desktop/roto-brush-and-refine-matte/roto-brush/roto-brush-refine-matte.html ;
+  Adobe community, "after effects roto brush slow propagation and span adjustment":
+  https://community.adobe.com/t5/after-effects-discussions/after-effects-roto-brush-slow-propagation-and-span-adjustment/m-p/14517112 (search result, 2026-12-05)
+- (src 2) Blackmagic forum, "Tracking problems in magic mask": https://forum.blackmagicdesign.com/viewtopic.php?p=1144507 ;
+  DaVinci Resolve 18.6 manual mirror, Magic Mask: https://www.steakunderwater.com/VFXPedia/__man/Resolve18-6/DaVinciResolve18_Manual_files/part2861.htm (search result, 2026-12-05)
