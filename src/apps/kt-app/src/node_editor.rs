@@ -94,6 +94,9 @@ struct View {
     /// as chips wrapped into bands at their natural size ("чтобы не скролить", kkt-26.11.18b U7); a zoom or a pan leaves
     /// it for the one-row layout at scale 1 about the node under the pointer, Frame all comes back to it.
     banded: bool,
+    /// The layout's size at scale 1 last frame: a fitted view takes this frame's fit BEFORE the layout is laid out at its
+    /// zoom (a window opening grows over frames, and a fit taken after the layout drew one frame behind it).
+    content1: Option<(f32, f32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -104,7 +107,7 @@ enum Ask {
 
 impl Default for View {
     fn default() -> View {
-        View { cv: crate::canvas_view::CanvasView::default(), detail: true, ask: None, banded: false }
+        View { cv: crate::canvas_view::CanvasView::default(), detail: true, ask: None, banded: false, content1: None }
     }
 }
 
@@ -605,6 +608,18 @@ pub fn chain_graph(
     let mut view: View = ui.data(|d| d.get_temp(view_id)).unwrap_or_default();
     // the scale shown (canvas-view D2): the layout below is drawn at it; the canvas's frame (`CanvasView::show`, after
     // the canvas is measured) eases it and reads the input
+    if view.cv.fit
+        && !view.banded
+        && !ui.input(|i| i.pointer.any_down())
+        && let Some((w1, h1)) = view.content1
+    {
+        // the viewport's size this frame, by the rule below (only its size decides the fit)
+        let room_h = ui.clip_rect().height().max(1.0);
+        let height = h1.clamp(CHIP_H * 4.0, (room_h * DETAIL_SHARE).max(CHIP_H * 4.0));
+        let vp = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(ui.available_width().max(200.0), height));
+        let content = crate::canvas_view::DRect::new(crate::canvas_view::D2::new(0.0, 0.0), crate::canvas_view::D2::new(w1 as f64, h1 as f64));
+        view.cv.frame_all(vp, content, &graph_opts(), false);
+    }
     let z = view.z();
     if view.banded {
         view.detail = false;
@@ -1585,6 +1600,7 @@ pub fn chain_graph(
         }
     }
 
+    view.content1 = Some((w1, h1));
     // a zoom or a pan over the overview leaves it: the one row at scale 1, the node under the pointer in the middle
     if view.banded && !view.cv.fit {
         let p = ui.input(|i| i.pointer.latest_pos()).unwrap_or(canvas.center());

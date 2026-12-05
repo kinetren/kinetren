@@ -67,7 +67,25 @@ fn morpher_harness(patch: MorphPatch) -> Harness<'static, KtApp> {
     app.open_morph_editor(MorphId(1));
     h.step();
     h.step();
+    settle_graph(&mut h);
     h
+}
+
+/// Draw until the graph stands: a window opening grows over frames and the framed graph follows it (canvas-view D1.5);
+/// a press aimed at a node before it stood would miss it, as a person's would.
+fn settle_graph(h: &mut Harness<'static, KtApp>) {
+    let deadline = kt_time::test_deadline();
+    let probe = || (crate::widgets::field_probe::rect_of("fx.graph"), crate::widgets::field_probe::rect_of("fx.node.0"));
+    let mut last = probe();
+    while std::time::Instant::now() < deadline {
+        h.step();
+        let now = probe();
+        if now == last {
+            return;
+        }
+        last = now;
+    }
+    panic!("the graph never stood still");
 }
 
 /// The name label of a node (the speaker marks a device's sound half).

@@ -331,7 +331,10 @@ impl CanvasView {
         // click plays and double click detaches) only hovers, so its own widget keeps the click
         let sense = if opts.double_frames { egui::Sense::click_and_drag() } else { egui::Sense::hover() };
         let resp = ui.interact(viewport, id, sense);
-        self.refit(viewport, content, opts);
+        // never re-framed under the person's hand: a drag in progress (a wire, a node) keeps the view until its release
+        if !ui.input(|i| i.pointer.any_down()) {
+            self.refit(viewport, content, opts);
+        }
         let layer = ui.layer_id();
         let ctx = ui.ctx().clone();
         let pointer = ctx.input(|i| i.pointer.latest_pos());
