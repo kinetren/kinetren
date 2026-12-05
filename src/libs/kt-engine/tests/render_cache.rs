@@ -1483,3 +1483,75 @@ fn player_gone() {
         panic!("the dropped player's threads are still there: {left:?}");
     }
 }
+
+/// A raw codec whose writers count their finishes and fail them when told.
+struct Finishes {
+    raw: kt_engine::render_cache::RawSegments,
+    finished: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    fail: bool,
+}
+
+struct FinishWriter {
+    inner: Box<dyn kt_engine::render_cache::SegmentWriter>,
+    finished: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    fail: bool,
+}
+
+impl kt_engine::render_cache::SegmentWriter for FinishWriter {
+    fn push(&mut self, rgba: &[u8]) -> Result<(), String> {
+        self.inner.push(rgba)
+    }
+    fn finish(self: Box<Self>) -> Result<u64, String> {
+        self.finished.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let r = self.inner.finish();
+        if self.fail { Err("the encoder failed".into()) } else { r }
+    }
+    fn encoder(&self) -> &str {
+        "counted"
+    }
+}
+
+impl kt_engine::render_cache::SegmentCodec for Finishes {
+    fn codec(&self) -> &str {
+        self.raw.codec()
+    }
+    fn writer(&self, path: &std::path::Path, w: u32, h: u32, fps: u32) -> Result<Box<dyn kt_engine::render_cache::SegmentWriter>, String> {
+        let inner = self.raw.writer(path, w, h, fps)?;
+        Ok(Box::new(FinishWriter { inner, finished: self.finished.clone(), fail: self.fail }))
+    }
+    fn reader(&self, path: &std::path::Path, fps: u32) -> Result<Box<dyn kt_engine::render_cache::SegmentReader>, String> {
+        self.raw.reader(path, fps)
+    }
+    fn extension(&self) -> &str {
+        self.raw.extension()
+    }
+}
+
+/// Test t3646 (found-defects 1152): a segment with no frame (the prerender's encoder probe among them) is committed
+/// without finishing its writer — a device encoder's flush is never driven for nothing — and leaves no file; a segment
+/// whose finish fails leaves no file either.
+#[test]
+fn t3646_an_empty_segment_is_never_finished() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = Folder::open(&root.path().join("kinetren-cache")).unwrap();
+    let files = |d: &std::path::Path| std::fs::read_dir(d).map(|r| r.count()).unwrap_or(0);
+    for fail in [false, true] {
+        let finished = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let codec = std::sync::Arc::new(Finishes { raw: kt_engine::render_cache::RawSegments, finished: finished.clone(), fail });
+        let store = DiskStore::open(folder.clone(), &format!("card|Test|{fail}"), None, codec).unwrap();
+        let empty = store.begin(4, 4, 30).unwrap();
+        assert_eq!(store.commit(empty, false), Ok(0), "an empty segment commits to nothing");
+        assert_eq!(finished.load(std::sync::atomic::Ordering::SeqCst), 0, "an empty segment's writer was finished");
+        assert_eq!(files(store.dir()), 0, "an empty segment left a file");
+        let k = DiskKey { key: 2, salt: 1 };
+        let mut seg = store.begin(4, 4, 30).unwrap();
+        seg.push(k, &[9; 64]).unwrap();
+        let r = store.commit(seg, false);
+        assert_eq!(finished.load(std::sync::atomic::Ordering::SeqCst), 1);
+        if fail {
+            assert!(r.is_err() && !store.contains(k) && files(store.dir()) == 0, "a failed segment left a file: {r:?}");
+        } else {
+            assert!(r.is_ok() && store.contains(k), "{r:?}");
+        }
+    }
+}

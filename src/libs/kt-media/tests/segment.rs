@@ -827,3 +827,29 @@ fn t4101_the_environment_wins_over_the_box() {
         _ => assert!(is_device(&said), "{said:?}"),
     }
 }
+
+/// Test t3645 (found-defects 1152): an abandoned segment leaves no file and its encoder is freed with no flush, with
+/// frames in it or none: the owner's crash was the device encoder's flush on the `render-cache` thread.
+#[test]
+fn t3645_an_abandoned_segment_is_not_flushed() {
+    if kt_ffmpeg::rescan().is_err() {
+        eprintln!("t3645: no FFmpeg: skipped");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let codec = FfmpegSegments { forced: Some("libx264".into()) };
+    let before = kt_ffmpeg::hw_seam::flushes();
+    for frames in [0u32, 3] {
+        let path = dir.path().join(format!("{frames}.mkv"));
+        let Ok(mut w) = codec.writer(&path, W, H, 25) else {
+            eprintln!("t3645: this FFmpeg has no libx264: skipped");
+            return;
+        };
+        for i in 0..frames {
+            w.push(&frame(i)).unwrap();
+        }
+        drop(w);
+        assert!(!path.exists(), "an abandoned segment of {frames} frames left its file");
+    }
+    assert_eq!(kt_ffmpeg::hw_seam::flushes(), before, "an abandoned segment's encoder was flushed");
+}

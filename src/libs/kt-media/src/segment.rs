@@ -196,9 +196,10 @@ pub mod ffmpeg {
 
     impl Drop for Writer {
         fn drop(&mut self) {
-            // an abandoned segment leaves no half file behind
+            // an abandoned segment leaves no half file behind, and its encoder is freed with no flush: nothing it holds
+            // is wanted (found-defects 1152)
             if let Some(m) = self.mux.take() {
-                let _ = m.finish();
+                drop(m);
                 let _ = std::fs::remove_file(&self.path);
             }
         }

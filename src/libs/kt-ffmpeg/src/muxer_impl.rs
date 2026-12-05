@@ -398,6 +398,12 @@ pub struct Muxer {
     trial_args: Vec<String>,
     /// The surfaces a test's encoder keeps (the seam's count of them).
     kept: (usize, std::collections::VecDeque<*mut ffi::AVBufferRef>),
+    /// Frames each encoder took so far: [video, audio]. One that took none is not flushed (found-defects 1152).
+    sent: [u64; 2],
+    /// The first error of a send or a receive: the encoder is asked nothing more, not even its flush (found-defects 1152).
+    broken: Option<String>,
+    /// The seam's failing send (found-defects 1152).
+    send_fails: Option<usize>,
 }
 
 unsafe impl Send for Muxer {}
@@ -805,6 +811,9 @@ impl Muxer {
             hwframe,
             trial_args: crate::hw_trial::encoder_args(enc_name, cfg),
             kept: (crate::hw_seam::get().encoder_keeps, Default::default()),
+            sent: [0, 0],
+            broken: None,
+            send_fails: crate::hw_seam::get().send_fails,
         })
     }
 
@@ -952,8 +961,25 @@ impl Muxer {
         Ok(())
     }
 
+    /// Send a frame; an encoder that failed once is asked nothing more (found-defects 1152): a device encoder driven
+    /// on after an error, its flush among it, may fault in its driver.
     fn encode(&mut self, frame: *mut ffi::AVFrame, video: bool) -> Result<(), FfError> {
+        if let Some(why) = &self.broken {
+            return Err(FfError::Av(format!("the encoder failed earlier ({why})")));
+        }
+        let r = self.encode_once(frame, video);
+        match &r {
+            Ok(()) => self.sent[usize::from(!video)] += 1,
+            Err(e) => self.broken = Some(e.to_string()),
+        }
+        r
+    }
+
+    fn encode_once(&mut self, frame: *mut ffi::AVFrame, video: bool) -> Result<(), FfError> {
         let api = self.api;
+        if self.send_fails.is_some_and(|n| self.sent[usize::from(!video)] + 1 == n as u64) {
+            return Err(FfError::Av("encoder send: the seam refused it".into()));
+        }
         let (enc, stream_idx, tb_src) = if video {
             (self.venc, self.vstream_idx, self.vtb)
         } else {
@@ -1057,6 +1083,10 @@ impl Muxer {
 
     fn finish_mut(&mut self) -> Result<(), FfError> {
         let api = self.api;
+        // a failed encoder gets no flush and the file no trailer: the caller drops the half file (found-defects 1152)
+        if let Some(why) = &self.broken {
+            return Err(FfError::Av(format!("the encoder failed earlier ({why})")));
+        }
         // pad the incomplete audio frame with silence
         if !self.aenc.is_null() && !self.audio_fifo.is_empty() {
             let need = self.frame_size * AUDIO_CHANNELS - self.audio_fifo.len();
@@ -1064,10 +1094,15 @@ impl Muxer {
             let fifo = std::mem::take(&mut self.audio_fifo);
             self.write_audio(&fifo)?;
         }
-        // flush the encoders
-        unsafe { (api.avcodec_send_frame)(self.venc, core::ptr::null()) };
-        self.drain(self.venc, self.vstream_idx, self.vtb)?;
-        if !self.aenc.is_null() {
+        // flush the encoders that took a frame: one that took none holds nothing, and a device encoder's flush with
+        // nothing sent is a path its driver may never have walked (found-defects 1152: the prerender's empty probe)
+        if self.sent[0] > 0 {
+            crate::hw_seam::flushed();
+            unsafe { (api.avcodec_send_frame)(self.venc, core::ptr::null()) };
+            self.drain(self.venc, self.vstream_idx, self.vtb)?;
+        }
+        if !self.aenc.is_null() && self.sent[1] > 0 {
+            crate::hw_seam::flushed();
             unsafe { (api.avcodec_send_frame)(self.aenc, core::ptr::null()) };
             self.drain(self.aenc, self.astream_idx, tb(1, AUDIO_SAMPLE_RATE as c_int))?;
         }

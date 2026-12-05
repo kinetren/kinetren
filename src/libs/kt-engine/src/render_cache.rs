@@ -578,11 +578,20 @@ impl DiskStore {
     /// The bytes on disk.
     pub fn commit(&self, b: SegmentBuild, evict_session: bool) -> Result<u64, PutError> {
         let SegmentBuild { id, writer, manifest, cost } = b;
-        let video = writer.finish().map_err(PutError::Io)?;
+        // an empty segment (the encoder's probe among them) is dropped unfinished: its encoder took no frame, and a
+        // device encoder's flush is not driven for nothing (found-defects 1152)
         if manifest.keys.is_empty() {
+            drop(writer);
             let _ = std::fs::remove_file(self.video(id));
             return Ok(0);
         }
+        let video = match writer.finish() {
+            Ok(v) => v,
+            Err(e) => {
+                let _ = std::fs::remove_file(self.video(id));
+                return Err(PutError::Io(e));
+            }
+        };
         let text = manifest.to_text();
         let bytes = video + text.len() as u64;
         if !self.make_room(bytes, evict_session) {
@@ -1586,7 +1595,9 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                     s.moments.push((t, dk));
                     s.next = t + step;
                 } else {
-                    // a frame the encoder refused: the segment ends before it
+                    // a frame the encoder refused: the segment ends there, and with it the frames before (a failed
+                    // encoder is not flushed, found-defects 1152); they are not taken again this run, or an encoder that
+                    // fails the same way would loop at rest
                     commit(&rc, &mut seg);
                 }
             }

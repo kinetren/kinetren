@@ -1735,6 +1735,21 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 - **THEN** each read is the picture of that number, and the file names its own rate to any other reader
 - **TEST** t3615 (`src/libs/kt-media/tests/segment.rs`)
 
+#### Scenario: An encoder is flushed only after frames and never after a failure
+- **WHEN** a muxer took no frame, took three, had a send refused (the seam's), or is dropped
+- **THEN** the empty one finishes with no flush, the one with frames is flushed once, the failed one refuses every later frame and its finish without calling the encoder, the dropped one is not flushed (found-defects 1152: the owner's SIGSEGV in the `render-cache` thread's flush)
+- **TEST** t3644 (`src/libs/kt-ffmpeg/tests/encoder_end.rs`)
+
+#### Scenario: An abandoned segment is not flushed
+- **WHEN** a segment writer with no frame, or with three, is dropped unfinished
+- **THEN** its file is gone and its encoder was freed with no flush (found-defects 1152)
+- **TEST** t3645 (`src/libs/kt-media/tests/segment.rs`)
+
+#### Scenario: An empty segment is never finished
+- **WHEN** the store commits a segment with no frame (the prerender's encoder probe among them), and a segment whose finish fails
+- **THEN** the empty one commits to nothing with its writer never finished and no file left; the failed one leaves no file and no frame (found-defects 1152)
+- **TEST** t3646 (`src/libs/kt-engine/tests/render_cache.rs`)
+
 #### Scenario: A segment is read by the hardware decoder, the processor only without one
 - **WHEN** a segment is read on this machine (no render node here), and in a child process on the fake VA driver of `fixtures/fake_va` (its encoder writes I_PCM macroblocks, its VLD entry point reads them back) a segment its encoder wrote is read out of order and twice
 - **THEN** on this machine the reader names the processor and why (no VAAPI device) and reads every frame as the processor's decoder does; on the fake device every decoder of the file decodes on it (`vaapi <node>`, also the ones a later read adds), each frame is within the RGB → 4:2:0 → RGB round trip of the frame written (mean ≤ 3) and within swscale's rounding of NV12 against yuv420p of the processor's decode (mean ≤ 2), and the driver counts at least the pictures read; the disk tier's reader records which decoder reads (`render_cache` aux `READER`). Windows asks D3D11VA the same way (found-defects 775)
