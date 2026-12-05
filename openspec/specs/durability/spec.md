@@ -939,6 +939,11 @@ and the decoder, the sound device's thread, the effect cells and kt-gpu's exit h
 - **THEN** no poster is composed and the previous one stays, the journal says "poster skipped: pipelines warming"; once warm, the next request renders it (found-defects 1151)
 - **TEST** t3642 (`src/apps/kt-app/src/reach_tests.rs`)
 
+#### Scenario: A poster's kept read never waits on a warming display device
+- **WHEN** the poster of a close or a save reads the preview's kept composite while the display device still compiles pipelines
+- **THEN** the read gives nothing at once and asks the device for nothing (the poster then goes the offline way, skipped while that device warms too); any other kept read still reads the composite (found-defects 1151)
+- **TEST** t3643 (`src/libs/kt-engine/tests/compose_queue.rs`)
+
 #### Scenario: The process ends before the native libraries' destructors
 - **WHEN** a process registers a library's destructor (as a library loaded before the end), registers a last step, calls `kt_time::shutdown::end_before_libraries`, leaves a thread working, and exits with status 7; separately the same without the end
 - **THEN** with the end the last step runs, the status stays 7 and the library's destructor never runs; without it the destructor runs and the step does not. The end is registered after every native library the program loads: each GPU device (kt-gpu `errors::watch`, so llvmpipe's libLLVM and a card driver's statics), FFmpeg's libraries, the first hardware (libva) device, the first sound device; its last steps are the GPU's background work waited for, the trace and C's stdio flushed (found-defects 784/785, 695, 172)

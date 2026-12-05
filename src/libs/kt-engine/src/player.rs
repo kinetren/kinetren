@@ -859,7 +859,15 @@ impl Player {
     pub fn kept_picture_reader(&self, t: Tick) -> KeptReader {
         let parts = self.preview_parts();
         let want = self.builds.want_seq();
-        Box::new(move || parts.kept_picture(t, want))
+        Box::new(move || parts.kept_picture(t, want, false))
+    }
+
+    /// [`Self::kept_picture_reader`] for a close's or a save's poster: while the display device still compiles
+    /// pipelines it gives nothing at once instead of waiting on the device (found-defects 1151).
+    pub fn poster_picture_reader(&self, t: Tick) -> KeptReader {
+        let parts = self.preview_parts();
+        let want = self.builds.want_seq();
+        Box::new(move || parts.kept_picture(t, want, true))
     }
 
     pub fn play(&self) {
@@ -1932,12 +1940,17 @@ impl PreviewParts {
     }
 
     /// `Player::kept_picture_reader`'s body: the kept composite of `t`, read back, or the disk tier's.
-    pub(crate) fn kept_picture(&self, t: Tick, want: u64) -> Option<crate::render_cache::Picture> {
+    pub(crate) fn kept_picture(&self, t: Tick, want: u64, unless_warming: bool) -> Option<crate::render_cache::Picture> {
         let built = self.builds.latest();
         if built.seq != want {
             return None;
         }
         let display = self.display_exec()?;
+        // a read back waits for the device, and a pass still compiling holds it (found-defects 1151): a poster's read
+        // gives nothing then, and the poster skips rather than waits
+        if unless_warming && display.warming() {
+            return None;
+        }
         let q = self.quality();
         let t = built.video.grid.align_floor(t);
         let plan = built.video.probe_plan(&self.cache, t, q);

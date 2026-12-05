@@ -2167,6 +2167,10 @@ impl VideoGpuExec for GpuFxEngine {
         true
     }
 
+    fn warming(&self) -> bool {
+        self.compiled.warming()
+    }
+
     fn read_kept(&self, key: u64, out: &mut Vec<u8>) -> Option<(u32, u32)> {
         self.yield_to_display();
         let _hold = crate::holds::within(self.role(), "read_kept");
