@@ -22079,8 +22079,9 @@ fn t3105_a_region_cropping_the_selected_event_copies_its_part() {
 /// click elsewhere keeps the text as ONE undo step, Esc cancels; the flag then shows the note glyph
 /// and the status line reads the note on hover.
 /// - **PATH** right-click a marker's flag → Note… → a multi-line field under the flag; type two
-///   lines (Enter between them) and click elsewhere → the note glyph stands after the flag; hover
-///   the flag → the status line reads both lines; Note… again, type more, Esc → the note as it was
+///   lines (Ctrl+Enter between them) and press Enter → the note glyph stands after the flag; hover
+///   the flag → the status line reads both lines and the whole note stands under the flag; Note… again, type more,
+///   Esc → the note as it was
 #[test]
 fn t3113_a_marker_note_is_typed_at_the_flag_and_read_on_hover() {
     use crate::i18n::{k, tr};
@@ -22102,31 +22103,33 @@ fn t3113_a_marker_note_is_typed_at_the_flag_and_read_on_hover() {
     let field = crate::widgets::field_probe::rect_of("tl.marker_note.field").expect("the note field is not drawn");
     assert!(field.height() > 40.0, "the note field is one line: {field:?}");
     let depth = h.state().model.undo_depth();
+    // Ctrl+Enter makes the new line (the owner's line 42 of kkt-26.12.05, UI checklist item 37)
     for ev in [
         egui::Event::Text("take 3".into()),
-        egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE },
+        egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND },
         egui::Event::Text("warmer".into()),
     ] {
         h.event(ev);
         h.step();
     }
     assert_eq!(note(&h), "", "the note was written while typing");
-    // a click elsewhere keeps the text
-    let away = egui::pos2(g.tick_to_x(200_000), g.rect.center().y);
-    h.drag_at(away);
-    h.drop_at(away);
+    assert!(h.state().marker_note.is_some(), "Ctrl+Enter closed the field instead of making a new line");
+    // Enter applies it
+    h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
     h.step();
     h.step();
-    assert!(h.state().marker_note.is_none(), "the field stayed open after a click elsewhere");
+    assert!(h.state().marker_note.is_none(), "Enter did not apply the note");
     assert_eq!(note(&h), "take 3\nwarmer", "the typed lines are not the marker's note");
     assert_eq!(h.state().model.undo_depth(), depth + 1, "the note is not one undo step");
     assert!(crate::widgets::field_probe::rect_of("tl.marker_note_mark.60000").is_some(), "the flag shows no note glyph");
 
-    // hover: the status line reads the note
+    // hover: the status line reads the note, and the whole note stands under the flag, wrapped (H18)
     h.hover_at(flag);
     h.step();
     h.step();
     assert_eq!(h.state().status_line_shown.0, "take 3 · warmer", "the hover does not read the note");
+    let read = crate::widgets::field_probe::rect_of("tl.marker_note.read").expect("the hovered note is not shown under its flag");
+    assert!(read.height() > 30.0, "the note under the flag is not its two lines: {read:?}");
 
     // Esc cancels an edit
     right_click_at(&mut h, flag);

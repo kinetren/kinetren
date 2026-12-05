@@ -5,3 +5,10 @@
       `CopyMode`); t3755, live `persistent_cache`
 - [x] 1.3 H27, з10: an analysis bar says its percentage and what holds it (the play, a render), in the analysis window and the
       program loudness window; t3756
+- [x] 1.4 H16, H17: the render window lists the edit's findings within the render's range and says so; Ignore per finding
+      (remembered per project, its marker goes), Clear markers beside Mark all and in a compliance marker's menu, Resolve
+      in its menu; t3757, live `compliance`
+- [x] 1.5 H18, H33: a hovered marker's note stands whole under its flag; one-purpose multi-line fields (a marker's note,
+      a title's text) apply on Enter, Ctrl+Enter makes a new line (`widgets::one_purpose`); t3113 inverted by the owner's
+      line 42, live `marker_notes`
+- [x] 1.6 H32: Esc undoes the newest state first (a region or a selection made after the window on top opened); t3758

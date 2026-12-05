@@ -2566,6 +2566,13 @@ mark_all_hint = "Put every finding on the ruler as its check's markers, replacin
 unmeasured = "The picture was not measured: the encoder took the frames straight from the card"
 edit_check = "Edit check"
 of_that_render = "Found in that render: the edit has changed since"
+scope = "In the edit now, within the render's range: before any render"
+ignore = "Ignore"
+ignore_hint = "Stop showing this finding in this project; its marker goes"
+clear_marks = "Clear markers"
+clear_marks_hint = "Take every compliance marker off the ruler; your markers stay"
+resolve = "Resolve"
+resolve_hint = "Done with this finding: its marker goes and the finding is no longer shown in this project"
 
 [fxsrc]
 vectors = "Vectors"

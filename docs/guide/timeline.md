@@ -58,7 +58,7 @@ fade.
 ## Markers and the region
 
 **M** toggles a marker at the playhead; drag a marker to move it, right-click it for **Note…**
-(as many lines as you like, shown in the status line when you point at the flag) or to delete it. A range marker spans time and can be turned into the region by double-clicking its
+(Enter keeps it, Ctrl+Enter starts a new line; point at the flag and the whole note shows under it) or to delete it. A range marker spans time and can be turned into the region by double-clicking its
 band. The region is set by dragging on the ruler, by **I**/**O**, or with
 a triple click (or **Shift+double-click**) on an event. **L** loops it, **C** cuts its interior out of every track it crosses; the render uses it when it
 exists. With one event selected, **Ctrl+C** copies the part of it under the region.

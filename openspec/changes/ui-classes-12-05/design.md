@@ -23,3 +23,27 @@ under it went into the fitted window's scroll. The program loudness window measu
 same bar while it measures. Class walk: the render window's progress names its phase and frames; the FFmpeg download
 its bytes and speed; the copies' making its frame on the card; the follow of a wand (wand-follow, not built) will take
 `analysis_bar`.
+
+## D4. A result list belongs to its scope; a finding is never a dead end (H16, H17, items 39 and 28)
+
+The render window's Compliance card listed the edit's lint (picture-check D6: the edit as it stands) over the whole
+project, with no word that no render had run: "gap: 299 frames of black" outside the region read as a render's result.
+It now lists the findings within the render's range (`render_span`: the region unless "whole") under a line that says
+what the list is. A finding can be ignored (`Workspace::compliance_ignored` per project: its check and start; its
+marker goes); Clear markers stands beside Mark all and in a compliance marker's menu, with Resolve (the marker goes and
+the finding is ignored). Class walk: Diagnostics' list and the render's own findings take the same list widget, so
+Ignore and Clear markers stand in all three.
+
+## D5. Enter applies a one-purpose field; a note reads whole (H33, H18, item 37)
+
+`widgets::one_purpose` sets the multi-line return key to Ctrl+Enter and `enter_applies` reads a plain Enter by the key
+event's own modifiers (the frame's modifier state lags the event, t1672). The marker's note applies on Enter; the
+title's text gives up its focus (its edits apply as typed). Class walk: single-line fields already apply on Enter
+(names, timecode, values); the formula field applies on Enter; the two multi-line fields of the program are these two.
+A hovered marker's note stands whole and wrapped under its flag (the status line keeps its one line, rule 10).
+
+## D6. Esc undoes the newest state (H32, item 36)
+
+`escape_action` weighs the frame the region or the selection last changed (`marks_since`) against the frame the
+window on top first appeared (`window_shell::first_frame`): the newer goes first. Before, any window went before any
+region.

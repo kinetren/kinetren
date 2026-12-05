@@ -34,3 +34,32 @@ Why: the owner, kkt-26.12.05 lines 36–37 (H27): "в окне анализа м
 - **THEN** the bar reads 40 %; playing, it adds that the analysis waits while the project plays; stopped, that goes
 - **PATH** Program loudness › Measure → the analysis window: a bar with its percentage → Space → the bar says it waits while the project plays → Space → the words go
 - **TEST** t3756 (`src/apps/kt-app/src/reach_tests.rs`)
+
+### Requirement: The render's findings are its range's, and none is a dead end
+The render window SHALL list the edit's findings within the range the render covers and say that they are the edit's
+before a render; each finding SHALL offer Ignore (not shown again in this project, its marker removed); the list and a
+compliance marker's menu SHALL offer Clear markers, and the marker's menu Resolve.
+Why: the owner, kkt-26.12.05 lines 20–21 (H16, H17): "я не делал рендера проекта а комплаенс уже показывает… вне региона
+рендера", "маркеры комплаенса можно пометить все.. но их нельзя все убрать.. их нельзя резолвить или ставить в игнор".
+
+#### Scenario: A gap outside the region, ignored and cleared
+- **WHEN** a gap stands at 4–18 s and the region is 0–3 s; then the whole project is chosen; Mark all, Clear markers, Mark
+  all, Ignore, Resolve
+- **THEN** nothing is listed for the region; the whole project lists the gap; Clear markers leaves no compliance marker;
+  an ignored finding and its marker go; a resolved one goes and is remembered for the project
+- **PATH** File › Render… → Compliance: nothing found, the line says the edit within the render's range → Whole project →
+  the gap → Mark all → Clear markers → Mark → right click the marker → Resolve
+- **TEST** t3757 (`src/apps/kt-app/src/reach_tests.rs`), live scenario `compliance`
+
+### Requirement: Esc undoes the newest state first
+Esc SHALL clear a region or a selection made after the window on top opened before it closes that window; one made
+before stays until the window is closed.
+Why: the owner, kkt-26.12.05 line 41 (H32): "открываю fx-окно, выделяю регион, и esc не окно закрывает а все таки регион
+снимает".
+
+#### Scenario: The region made after the window goes first
+- **WHEN** the effects window opens, then a region is set, then Esc twice; again with the region first
+- **THEN** the first Esc clears the region and keeps the window, the second closes it; with the region first the window
+  closes first
+- **PATH** double-click an event → the effects window → drag a region on the ruler → Esc: the region goes → Esc: the window closes
+- **TEST** t3758 (`src/apps/kt-app/src/reach_tests.rs`)

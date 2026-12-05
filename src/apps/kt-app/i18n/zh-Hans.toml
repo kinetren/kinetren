@@ -2561,6 +2561,13 @@ mark_all_hint = "将所有结果作为各自检查的标记放到标尺上，替
 unmeasured = "画面未测量：编码器直接从显卡取帧"
 edit_check = "剪辑检查"
 of_that_render = "在那次渲染中发现：之后剪辑已更改"
+scope = "当前剪辑中、渲染范围内：尚未渲染"
+ignore = "忽略"
+ignore_hint = "在此项目中不再显示该发现；其标记移除"
+clear_marks = "清除标记"
+clear_marks_hint = "移除标尺上所有检查标记；你的标记保留"
+resolve = "已解决"
+resolve_hint = "此发现已处理：标记移除，此项目中不再显示"
 
 [fxsrc]
 vectors = "向量"

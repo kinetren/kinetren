@@ -200,7 +200,9 @@ impl Shell {
             }
             return self.show_outside(ctx, body);
         }
-        let out = self.detach.is_some_and(|k| placement(ctx, k).on);
+        // out or in is the WINDOW's (spec-features' B1: one effects window dragged out pulled its whole family out); a
+        // window of the family with no state of its own yet opens where the family's last one stood
+        let out = self.detach.is_some_and(|k| window_out(ctx, id).unwrap_or_else(|| placement(ctx, k).on));
         if out && let Some(host) = host(ctx) {
             return self.register_outside(ctx, host);
         }
@@ -242,6 +244,8 @@ impl Shell {
         });
         if let Some(t) = opened {
             crate::tele_journal::record(crate::tele_journal::Kind::Act, &format!("window opened: {t}"));
+            // the frame it appeared THIS time (Esc weighs a newer region against it, item 36)
+            ctx.data_mut(|d| d.insert_temp(id.with("kt_opened"), frame));
         }
         let mut open = true;
         let title_h = title_height(ctx);
@@ -305,13 +309,14 @@ impl Shell {
                 let rect = r.response.rect;
                 // the window under the pointer, held where its title was taken
                 let grab = ctx.input(|i| i.pointer.press_origin()).map(|p| p - rect.min).unwrap_or(egui::vec2(rect.width() / 2.0, title_h / 2.0));
-                let pos: [f32; 2] = (at - grab + origin).into();
+                let monitor = ctx.input(|i| i.viewport().monitor_size);
+                let pos: [f32; 2] = fit_on_monitor(at + origin, grab, rect.size(), monitor).into();
                 set_placement(ctx, key, |p| {
                     p.on = true;
                     p.size = Some(rect.size().into());
                     p.pos = Some(pos);
                 });
-                set_window_place(ctx, id, Some(pos), Some(rect.size().into()));
+                set_window_place(ctx, id, true, Some(pos), Some(rect.size().into()));
                 ctx.stop_dragging();
                 crate::tele_journal::record(crate::tele_journal::Kind::Act, &format!("window detached: {key}"));
                 ctx.request_repaint();
@@ -332,8 +337,14 @@ impl Shell {
             );
             if dock_button(&mut ui, title_h) {
                 set_placement(ctx, key, |p| p.on = false);
+                let (_, pos, size) = window_state(ctx, id);
+                set_window_place(ctx, id, false, pos, size);
                 ctx.request_repaint();
             }
+        }
+        // a window shown inside keeps "inside" as its own state: a sibling dragged out later does not pull it out
+        if self.detach.is_some() && !out && window_out(ctx, id).is_none() {
+            set_window_place(ctx, id, false, None, None);
         }
         let esc = take_armed(ctx, id);
         let response = r.map(|r| {
@@ -367,6 +378,9 @@ pub(crate) fn modal<R>(
     if in_child_pass() {
         return Shown { closed: None, response: None };
     }
+    // and no window kept on top covers it
+    let frame = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| d.insert_temp(question_id(), frame));
     // a modal cannot be resized: its body must not fill (it would take the whole screen) —
     // `window_body` reads this flag and keeps the content-sized, screen-capped body
     let r = egui::Modal::new(id).show(ctx, |ui| {
@@ -400,7 +414,7 @@ impl Shell {
         let min = self.min_size.unwrap_or(kind_min);
         // each window keeps its own place (H7: a second effects window opened over the first, and the family's one
         // place made the two follow each other); a new window of the family opens a step below the last one
-        let (mine_pos, mine_size) = window_place(ctx, id);
+        let (_, mine_pos, mine_size) = window_state(ctx, id);
         let site = self.detach.unwrap_or_default();
         let frame = ctx.cumulative_frame_nr();
         let nth = ctx.data_mut(|d| {
@@ -413,7 +427,7 @@ impl Shell {
         });
         let pos = mine_pos.or_else(|| p.pos.map(|q| [q[0] + 32.0 * nth as f32, q[1] + 32.0 * nth as f32]));
         if mine_pos.is_none() && pos.is_some() {
-            set_window_place(ctx, id, pos, mine_size.or(p.size));
+            set_window_place(ctx, id, true, pos, mine_size.or(p.size));
         }
         let size = mine_size.or(p.size).map(egui::Vec2::from).or(self.default_size).unwrap_or(egui::vec2(self.default_width.unwrap_or(kind_default), min.y.max(240.0)));
         let mut b = egui::ViewportBuilder::default()
@@ -430,7 +444,9 @@ impl Shell {
         // focus (a click on the main window raised it over the detached one, which a single screen then hid), and an
         // ordinary window when the person is in another program. egui gives no owner, so the level stands for it
         let ours = ctx.input(|i| i.raw.viewports.values().any(|v| v.focused == Some(true)));
-        b = b.with_window_level(if ours { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal });
+        // a question over the main window (save on close, a name) is never covered by a window kept on top
+        let asking = ctx.data(|d| d.get_temp::<u64>(question_id())).is_some_and(|f| f + 1 >= ctx.cumulative_frame_nr());
+        b = b.with_window_level(if ours && !asking { egui::WindowLevel::AlwaysOnTop } else { egui::WindowLevel::Normal });
         let vid = viewport_of(id);
         #[cfg(test)]
         let embedded = TESTING_HOST.get();
@@ -473,7 +489,15 @@ impl Shell {
         let mut closed = None;
         // the edges resize the window (no decorations): corners wider than edges, as the main window's
         let pos = ctx.input(|i| i.pointer.hover_pos());
-        let zone = pos.and_then(|p| crate::app::resize_zone(screen, p, 5.0, 12.0));
+        // the title row's buttons stand in the top-right corner zone: a press there is the cross's or the dock's, never a
+        // resize (spec-features' B3, checklist 15)
+        let title_h = title_height(ctx);
+        let frame = egui::Frame::window(&ctx.global_style()).corner_radius(0).shadow(egui::epaint::Shadow::NONE);
+        let buttons = egui::Rect::from_min_max(
+            egui::pos2(screen.right() - frame.total_margin().right - 2.0 * (title_h + ctx.global_style().spacing.item_spacing.x) - 2.0, screen.top()),
+            egui::pos2(screen.right(), screen.top() + frame.total_margin().top + title_h + 2.0),
+        );
+        let zone = pos.filter(|p| !buttons.contains(*p)).and_then(|p| crate::app::resize_zone(screen, p, 5.0, 12.0));
         if let Some(dir) = zone {
             ctx.set_cursor_icon(crate::app::resize_cursor(dir));
             if ctx.input(|i| i.pointer.primary_pressed()) {
@@ -485,9 +509,11 @@ impl Shell {
         let (outer, inner) = ctx.input(|i| (i.viewport().outer_rect, i.viewport().inner_rect));
         let place = outer.map(|r| <[f32; 2]>::from(r.min));
         let size = inner.map(|r| <[f32; 2]>::from(r.size()));
-        let (was_pos, was_size) = window_place(ctx, id);
-        if (place.is_some() && place != was_pos) || (size.is_some() && size != was_size) {
-            set_window_place(ctx, id, place.or(was_pos), size.or(was_size));
+        // the place and size of a window that IS out: a pass that runs after a dock or a reset (the OS window lives until
+        // the next main pass) must not write it back out — it did, and the window came back outside, passing for ever
+        let (now, was_pos, was_size) = window_state(ctx, id);
+        if now == Some(true) && ((place.is_some() && place != was_pos) || (size.is_some() && size != was_size)) {
+            set_window_place(ctx, id, true, place.or(was_pos), size.or(was_size));
             // the family's next window opens where the person last put one
             set_placement(ctx, key, |p| {
                 p.pos = place.or(p.pos);
@@ -508,8 +534,6 @@ impl Shell {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             }
         }
-        let title_h = title_height(ctx);
-        let frame = egui::Frame::window(&ctx.global_style()).corner_radius(0).shadow(egui::epaint::Shadow::NONE);
         let r = egui::Area::new(id.with("kt_out"))
             .fixed_pos(screen.min)
             .order(egui::Order::Background)
@@ -564,6 +588,7 @@ impl Shell {
         crate::widgets::field_probe::note(&format!("out.{key}"), screen);
         if dock {
             set_placement(ctx, key, |p| p.on = false);
+            set_window_place(ctx, id, false, place, size);
             crate::tele_journal::record(crate::tele_journal::Kind::Act, &format!("window docked: {key}"));
             CHILD_NEWS.set(true);
         }
@@ -649,15 +674,45 @@ fn window_place_id(ctx: &egui::Context, id: egui::Id) -> egui::Id {
     egui::Id::new(("kt_detached_win", places_gen(ctx))).with(id)
 }
 
-/// One window's own place outside: its outer top-left (none on Wayland) and its size.
-pub(crate) fn window_place(ctx: &egui::Context, id: egui::Id) -> (Option<[f32; 2]>, Option<[f32; 2]>) {
+/// One window's own state: out or in, its outer top-left outside (none on Wayland) and its size; `None` for out — the
+/// window has no state of its own yet.
+pub(crate) fn window_state(ctx: &egui::Context, id: egui::Id) -> (Option<bool>, Option<[f32; 2]>, Option<[f32; 2]>) {
     let key = window_place_id(ctx, id);
-    ctx.data_mut(|d| d.get_persisted::<(Option<[f32; 2]>, Option<[f32; 2]>)>(key)).unwrap_or((None, None))
+    ctx.data_mut(|d| d.get_persisted::<(bool, Option<[f32; 2]>, Option<[f32; 2]>)>(key))
+        .map_or((None, None, None), |(on, pos, size)| (Some(on), pos, size))
 }
 
-fn set_window_place(ctx: &egui::Context, id: egui::Id, pos: Option<[f32; 2]>, size: Option<[f32; 2]>) {
+/// Whether this window stands outside, by its own state.
+pub(crate) fn window_out(ctx: &egui::Context, id: egui::Id) -> Option<bool> {
+    window_state(ctx, id).0
+}
+
+/// One window's own place outside: its outer top-left and its size.
+pub(crate) fn window_place(ctx: &egui::Context, id: egui::Id) -> (Option<[f32; 2]>, Option<[f32; 2]>) {
+    let (_, pos, size) = window_state(ctx, id);
+    (pos, size)
+}
+
+fn set_window_place(ctx: &egui::Context, id: egui::Id, on: bool, pos: Option<[f32; 2]>, size: Option<[f32; 2]>) {
     let key = window_place_id(ctx, id);
-    ctx.data_mut(|d| d.insert_persisted(key, (pos, size)));
+    ctx.data_mut(|d| d.insert_persisted(key, (on, pos, size)));
+}
+
+fn question_id() -> egui::Id {
+    egui::Id::new("kt_window_question")
+}
+
+/// Where a window dragged out opens (spec-features' B2): under the pointer, held where its title was taken — but wholly
+/// on the main window's monitor when the pointer is still on it (a maximized main window's only "outside" is its last
+/// pixel, and the window opened mostly off the screen). A pointer on another monitor keeps its place there.
+pub(crate) fn fit_on_monitor(at: egui::Pos2, grab: egui::Vec2, size: egui::Vec2, monitor: Option<egui::Vec2>) -> egui::Pos2 {
+    let want = at - grab;
+    let Some(mon) = monitor else { return want };
+    let on_it = at.x >= 0.0 && at.y >= 0.0 && at.x <= mon.x && at.y <= mon.y;
+    if !on_it {
+        return want;
+    }
+    egui::pos2(want.x.clamp(0.0, (mon.x - size.x).max(0.0)), want.y.clamp(0.0, (mon.y - size.y).max(0.0)))
 }
 
 /// Every window back inside the main window, every remembered place forgotten (H6: a window lost on a screen that is
@@ -820,6 +875,11 @@ pub(crate) fn begin_frame(ctx: &egui::Context) -> Vec<egui::Id> {
         .collect();
     v.sort_by_key(|(pos, _)| *pos);
     v.into_iter().map(|(_, id)| id).collect()
+}
+
+/// The frame a window appeared, this time it is open (Esc weighs it against a region made after it, item 36).
+pub(crate) fn first_frame(ctx: &egui::Context, id: egui::Id) -> Option<u64> {
+    ctx.data(|d| d.get_temp::<u64>(id.with("kt_opened")))
 }
 
 /// Hand Esc to the windows `escape_action` picked: the `show` of each this frame reports `Closed::Esc`.

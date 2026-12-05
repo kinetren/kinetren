@@ -223,6 +223,11 @@ pub struct KtApp {
     /// The selection as the last frame began, and the region it was made under (kkt-26.11.29 F2): a region
     /// other than that one was set AFTER the selection, and is what Copy and Cut take.
     pub(crate) sel_made: (std::collections::BTreeSet<ClipId>, Option<kt_model::Region>),
+    /// The frame the region or the selection last changed, and the frame the window on top first appeared: Esc undoes
+    /// the newer of the two first (UI checklist item 36, the owner's H32: "esc не окно закрывает а все таки регион
+    /// снимает").
+    marks_since: (u64, u64),
+    top_window_since: Option<u64>,
     /// Selection tool mode (toolbar button, as in Vegas): a plain
     /// drag on empty space draws a frame instead of a region. Session-only —
     /// not written into the project.
@@ -645,6 +650,8 @@ pub struct KtApp {
     /// The hint of what the pointer is over in a detached window: its pass takes it, the main status bar shows it
     /// (rule 10, detached-windows).
     child_hint: Option<String>,
+    /// The places a detached window's last pass noted, kept for the live dump while the window is out.
+    child_probes: std::collections::HashMap<egui::Id, Vec<(String, egui::Rect)>>,
     /// Keys pressed in a detached window, handed to the main window's next frame (detached-windows D1).
     forwarded_keys: Vec<egui::Event>,
     /// A source dot dragged out of a graph or a generator's form: released over an event or a track
@@ -1076,6 +1083,8 @@ impl KtApp {
             ticks_per_px: 900.0,
             selected: std::collections::BTreeSet::new(),
             sel_made: Default::default(),
+            marks_since: (0, 0),
+            top_window_since: None,
             sel_tool: false,
             auto_axis_linked: Self::default_axis_linked(),
             selected_morph: BTreeSet::new(),
@@ -1253,6 +1262,7 @@ impl KtApp {
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
             child_hint: None,
+            child_probes: Default::default(),
             forwarded_keys: Vec::new(),
             source_pick: None,
             pick_refusal: None,
@@ -1475,6 +1485,8 @@ impl KtApp {
             ticks_per_px: 900.0,
             selected: std::collections::BTreeSet::new(),
             sel_made: Default::default(),
+            marks_since: (0, 0),
+            top_window_since: None,
             sel_tool: false,
             auto_axis_linked: Self::default_axis_linked(),
             selected_morph: BTreeSet::new(),
@@ -1652,6 +1664,7 @@ impl KtApp {
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
             child_hint: None,
+            child_probes: Default::default(),
             forwarded_keys: Vec::new(),
             source_pick: None,
             pick_refusal: None,
@@ -2101,7 +2114,21 @@ impl KtApp {
         self.key_clock.widen_clicks(&ctx);
         if self.sel_made.0 != self.selected {
             self.sel_made = (self.selected.clone(), self.model.project().region);
+            self.marks_since.0 = ctx.cumulative_frame_nr();
         }
+        // the region's own change (its hash: the frame number of its last move)
+        let region_now = self.model.project().region.map_or(0, |r| (r.start.0 as u64).rotate_left(21) ^ r.end.0 as u64 ^ 1);
+        if region_now != self.marks_since.1 {
+            self.marks_since = (ctx.cumulative_frame_nr(), region_now);
+        }
+        // the detached windows' places in the live dump, while they stand out
+        if crate::widgets::field_probe::on() {
+            self.child_probes.retain(|id, _| crate::window_shell::window_out(&ctx, *id) == Some(true));
+            for kept in self.child_probes.values() {
+                crate::widgets::field_probe::note_kept(kept);
+            }
+        }
+        self.top_window_since = self.shell_seen.last().and_then(|id| crate::window_shell::first_frame(&ctx, *id));
         self.handle_keys(&ctx);
         crate::window_shell::arm_esc(&ctx, std::mem::take(&mut self.shell_esc));
         // Speed-up by holding Space — EXACTLY once per frame (handle_keys when
@@ -2916,7 +2943,7 @@ impl KtApp {
         // the hints of what the pointer is over IN this window: `hint()` writes `hover_hint` and the shared widgets the
         // sink; both are taken after the pass and shown in the main status line (H4: the line did not change)
         let main_hint = self.hover_hint.take();
-        let news = crate::widgets::field_probe::shifted(shift, || {
+        let (news, noted) = crate::widgets::field_probe::shifted(shift, || {
             crate::window_shell::child_pass(target, || match key {
                 "fx" => self.draw_fx_editors(&ctx),
                 "morph" => self.draw_morph_editors(&ctx),
@@ -2937,6 +2964,10 @@ impl KtApp {
                 _ => debug_assert!(false, "a detachable window “{key}” with no site in the dispatch"),
             })
         });
+        // the dump keeps this window's places between its passes (the live scenarios read them)
+        if crate::widgets::field_probe::on() {
+            self.child_probes.insert(target, noted);
+        }
         self.drain_publish_req();
         self.end_gestures(&ctx);
         // the hint of what the pointer is over in this window stands in the main status bar (rule 10)
@@ -3767,6 +3798,18 @@ impl KtApp {
         }
         // 0) an armed eyedropper: Esc puts it down, the window under it stays (chroma-key-eyedropper)
         if crate::eyedropper::cancel() {
+            return;
+        }
+        // 0) a region or a selection made AFTER the window on top opened goes first: Esc undoes the newest state
+        // (UI checklist item 36, the owner's H32). One made before it, or none, leaves the order as it was.
+        let marks = self.model.project().region.is_some() || !self.selected.is_empty();
+        if marks && self.top_window_since.is_some_and(|w| self.marks_since.0 > w) {
+            if self.model.project().region.is_some() {
+                self.clear_region_keep_loop();
+            }
+            self.selected.clear();
+            self.selected_morph.clear();
+            self.selected_camera.clear();
             return;
         }
         // 1) the window ON TOP (shared-window-shell). Not a hand-kept list: the list lost the

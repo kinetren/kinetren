@@ -1190,14 +1190,33 @@ pub(crate) mod field_probe {
         /// Where a detached window's pass stands from the main window (detached-windows): its places are noted in
         /// the main window's points, so a live scenario presses them on the screen as it presses the rest.
         static SHIFT: std::cell::Cell<egui::Vec2> = const { std::cell::Cell::new(egui::Vec2::ZERO) };
+        /// What a detached window's pass noted (`shifted` hands it back).
+        static CAUGHT: RefCell<Option<Vec<(String, egui::Rect)>>> = const { RefCell::new(None) };
     }
 
-    /// Note the places of `f` moved by `by` (a detached window's pass).
-    pub(crate) fn shifted<R>(by: egui::Vec2, f: impl FnOnce() -> R) -> R {
+    /// Note the places of `f` moved by `by` (a detached window's pass); returns them too, so the main window's dump
+    /// keeps them between the window's own passes (a pass runs only on its news).
+    pub(crate) fn shifted<R>(by: egui::Vec2, f: impl FnOnce() -> R) -> (R, Vec<(String, egui::Rect)>) {
         let was = SHIFT.replace(by);
+        CAUGHT.with(|c| *c.borrow_mut() = on().then(Vec::new));
         let r = f();
         SHIFT.set(was);
-        r
+        let noted = CAUGHT.with(|c| c.borrow_mut().take()).unwrap_or_default();
+        (r, noted)
+    }
+
+    /// Note places kept from a detached window's last pass (they are already moved).
+    pub(crate) fn note_kept(kept: &[(String, egui::Rect)]) {
+        if !on() {
+            return;
+        }
+        RECTS.with(|v| {
+            let mut v = v.borrow_mut();
+            for (n, r) in kept {
+                v.retain(|(m, _)| m != n);
+                v.push((n.clone(), *r));
+            }
+        });
     }
 
     #[cfg(test)]
@@ -1220,6 +1239,11 @@ pub(crate) mod field_probe {
         if !on() {
             return;
         }
+        CAUGHT.with(|c| {
+            if let Some(c) = c.borrow_mut().as_mut() {
+                c.push((name.to_string(), r));
+            }
+        });
         RECTS.with(|v| {
             let mut v = v.borrow_mut();
             v.retain(|(n, _)| n != name);
@@ -2462,4 +2486,20 @@ pub fn paint_scrollbar(ui: &egui::Ui, id: egui::Id, bar: egui::Rect, handle: egu
     painter.rect_filled(bar, w.corner_radius, visuals.extreme_bg_color.gamma_multiply(background_opacity));
     painter.rect_filled(handle, w.corner_radius, color.gamma_multiply(handle_opacity));
     handle
+}
+
+/// A multi-line field of one purpose (a marker's note, a title's text): Ctrl+Enter makes a new line and Enter applies
+/// (UI checklist item 37; the owner, kkt-26.12.05 line 42: "нажатие enter приводило к применению заметки. ну да а
+/// ctrl+enter новая строка"). Build the field through this, then ask `enter_applies` after adding it.
+pub fn one_purpose(te: egui::TextEdit<'_>) -> egui::TextEdit<'_> {
+    te.return_key(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Enter))
+}
+
+/// Enter (no modifier) pressed in a `one_purpose` field this frame: the field's text is to be applied.
+pub fn enter_applies(ui: &egui::Ui, r: &egui::Response) -> bool {
+    // the modifiers the key went down with (a chord is what was held then, t1672), not the frame's end state
+    (r.has_focus() || r.lost_focus())
+        && ui.input(|i| {
+            i.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Enter, pressed: true, modifiers, .. } if modifiers.is_none()))
+        })
 }

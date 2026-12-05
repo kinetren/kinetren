@@ -475,7 +475,8 @@ mod tests {
         assert_eq!(w(false, (960, 540)), Some(4));
         assert_eq!(w(false, (640, 360)), Some(4), "between two: the one that holds it");
         assert_eq!(w(false, (320, 180)), Some(8));
-        assert_eq!(w(false, (100, 50)), Some(8), "at least an eighth");
+        assert_eq!(w(false, (320, 180)), Some(8));
+        assert_eq!(w(false, (100, 50)), Some(16), "at least a sixteenth: the preview's smallest (the owner's H14)");
         assert_eq!(w(false, (2560, 1440)), None, "more than a half: the original");
         assert_eq!((f.wanted(CopyMode::Half, true, (3840, 2160)), f.wanted(CopyMode::Off, false, (320, 180))), (Some(2), None));
         assert!(f.heavy(false));

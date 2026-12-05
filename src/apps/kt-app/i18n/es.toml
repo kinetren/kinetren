@@ -2561,6 +2561,13 @@ mark_all_hint = "Poner todos los hallazgos en la regla como marcadores de su com
 unmeasured = "La imagen no se midió: el codificador tomó los fotogramas directamente de la tarjeta"
 edit_check = "Comprobación de la edición"
 of_that_render = "Hallado en ese render: la edición ha cambiado desde entonces"
+scope = "En la edición ahora, dentro del rango del render: antes de renderizar"
+ignore = "Ignorar"
+ignore_hint = "Dejar de mostrar este hallazgo en este proyecto; su marcador se va"
+clear_marks = "Quitar marcadores"
+clear_marks_hint = "Quitar de la regla todos los marcadores de las comprobaciones; los tuyos quedan"
+resolve = "Resuelto"
+resolve_hint = "Hallazgo atendido: su marcador se va y no se vuelve a mostrar en este proyecto"
 
 [fxsrc]
 vectors = "Vectores"

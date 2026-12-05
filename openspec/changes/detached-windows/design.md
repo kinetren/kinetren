@@ -89,6 +89,17 @@ The other way: a child pass that changed the model, the transport or a hint asks
   inside the main window — and read that at the first pass after `StartDrag`, before the system had moved it: the
   first drag of a window just put out docked it at once, and only the system's alt+drag moved it. Only its dock button
   (and Reset) brings it back.
+- **Out or in is each window's own** (spec-features' B1): one effects window dragged out pulled its family out and one
+  dock button docked them all. A window keeps `(out, place, size)` by its id (`window_state`); one shown inside records
+  "inside" at once, so a sibling dragged out later leaves it; the family remembers only whether (and where) its NEXT
+  window opens. t3901d.
+- **It opens on the screen** (B2): a maximized main window's only "outside" is its last pixel; `fit_on_monitor` keeps
+  the window wholly on the main window's monitor while the pointer is on it, and leaves a window dragged to another
+  monitor where it was asked. t3901e.
+- **The corner gives way to the buttons** (B3): the title row's cross and dock stand in the top-right resize corner; a
+  press there is theirs. t3901d.
+- **A question is never covered** (advised): while a modal question shows over the main window, a detached window is
+  not kept on top.
 - **Each window its own place** (H7: a second effects window covered the first and followed it). The family keeps the
   detached state and the place of the last window moved (where its next window opens); each window keeps its own place
   and size (`window_place`, by window id) and is given its position at creation only from there. A family's window

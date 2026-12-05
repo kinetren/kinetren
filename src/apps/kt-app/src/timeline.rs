@@ -3426,6 +3426,7 @@ impl KtApp {
         // cursor icon + CONTEXT HINT of the zone (item 1 round 9: the timeline had
         // not a single hint — and this is the largest area of the window)
         let mut hover_clip: Option<ClipId> = None;
+        let mut note_read: Option<(i64, String)> = None;
         if self.drag.is_none()
             && let Some(pos) = hover
         {
@@ -3440,7 +3441,12 @@ impl KtApp {
                 // a marker with a note: the status line reads the note (the one place of hints,
                 // rule 10); its lines are joined, the line is one
                 match self.model.project().markers.iter().find(|k| k.t.0 == mt).filter(|k| !k.note.is_empty()) {
-                    Some(k) => hint_owned = Some(k.note.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join(" · ")),
+                    Some(k) => {
+                        hint_owned = Some(k.note.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join(" · "));
+                        // and the note itself, whole and wrapped, beside the flag (the owner's H18: "комментарии в маркерах
+                        // очень неудобно читать" — one status line cut a long note)
+                        note_read = Some((mt, k.note.clone()));
+                    }
                     None => zone_hint = Some(tr(k::tl::hint::MARKER)),
                 }
             } else if region_edge_at(self, pos).is_some() {
@@ -6101,9 +6107,26 @@ impl KtApp {
             }
         }
 
+        // ---- a hovered marker's note, whole and wrapped, under its flag (H18): the status line keeps its one line --
+        if let Some((mt, note)) = note_read.filter(|(mt, _)| self.marker_note.as_ref().is_none_or(|e| e.at != *mt)) {
+            let x = tick_to_x(mt);
+            let r = egui::Area::new(egui::Id::new("marker-note-read"))
+                .order(egui::Order::Foreground)
+                .interactable(false)
+                .fixed_pos(egui::pos2(x + 6.0, rect.top() + RULER_H + 2.0))
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.set_max_width(360.0);
+                        ui.add(egui::Label::new(egui::RichText::new(note).size(13.0)).wrap());
+                    });
+                });
+            crate::widgets::field_probe::note("tl.marker_note.read", r.response.rect);
+        }
+
         // ---- inline marker NOTE entry (marker-notes, `v26.10` U8) ----------------
-        // Multi-line: Enter is a new line; Ctrl+Enter or a click elsewhere keeps the text (a note
-        // typed is not thrown away by a stray click), Esc cancels. One undo step when it closes.
+        // Multi-line: Enter applies, Ctrl+Enter is a new line (UI checklist item 37, the owner's line 42 of
+        // kkt-26.12.05); a click elsewhere keeps the text (a note typed is not thrown away by a stray click), Esc
+        // cancels. One undo step when it closes.
         if let Some(ed) = self.marker_note.clone() {
             let x = tick_to_x(ed.at);
             let mut buf = ed.buf.clone();
@@ -6114,22 +6137,21 @@ impl KtApp {
                 .fixed_pos(egui::pos2(x + 6.0, rect.top() + TIME_TOP))
                 .show(ui.ctx(), |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        let r = ui.add(
+                        let r = ui.add(crate::widgets::one_purpose(
                             egui::TextEdit::multiline(&mut buf)
                                 .id(egui::Id::new("marker-note-field"))
                                 .hint_text(tr(k::tl::field::MARKER_NOTE))
                                 .desired_rows(4)
-                                .desired_width(260.0),
-                        );
+                                .desired_width(320.0),
+                        ));
                         crate::widgets::field_probe::note("tl.marker_note.field", r.rect);
                         if focus {
                             r.request_focus();
                             focus = false;
                         }
-                        let ctrl_enter = ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
                         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                             done = Some(false);
-                        } else if ctrl_enter || (r.lost_focus() && !r.has_focus()) {
+                        } else if crate::widgets::enter_applies(ui, &r) || (r.lost_focus() && !r.has_focus()) {
                             done = Some(true);
                         }
                     });
@@ -6137,7 +6159,7 @@ impl KtApp {
             match done {
                 Some(true) => {
                     self.marker_note = None;
-                    // a trailing newline from Ctrl+Enter or the end of typing is not part of the note
+                    // a trailing newline from the end of typing is not part of the note
                     let note = buf.trim_end().to_string();
                     let same = self.model.project().markers.iter().any(|m| m.t.0 == ed.at && m.note == note);
                     if !same {
@@ -7375,6 +7397,27 @@ impl KtApp {
                 if ui.button(tr(k::tl::menu::REMOVE_MARKER)).clicked() {
                     self.apply(Command::RemoveMarker { at: Tick(m) });
                     ui.close();
+                }
+                // a check's finding is resolved here, or every check's marker taken off at once (the owner's H17)
+                let check = self.model.project().markers.iter().find(|k| k.t.0 == m).and_then(|k| match &k.kind {
+                    kt_model::MarkerKind::Check { check } => Some(check.clone()),
+                    _ => None,
+                });
+                if let Some(check) = check {
+                    let b = ui.button(tr(k::compliance::RESOLVE));
+                    crate::widgets::field_probe::note("tl.marker_resolve", b.rect);
+                    let b = self.hint(b, tr(k::compliance::RESOLVE_HINT));
+                    if b.clicked() {
+                        self.ignore_finding(&check, Tick(m));
+                        ui.close();
+                    }
+                    let b = ui.button(tr(k::compliance::CLEAR_MARKS));
+                    crate::widgets::field_probe::note("tl.marker_clear_checks", b.rect);
+                    let b = self.hint(b, tr(k::compliance::CLEAR_MARKS_HINT));
+                    if b.clicked() {
+                        self.clear_check_markers();
+                        ui.close();
+                    }
                 }
                 self.markers_show_menu(ui);
             }
