@@ -14,6 +14,16 @@ in the same menu). Drag a header to reorder tracks; drag its bottom edge to
 change its height, right-click the edge to reset it. **Shift+wheel** scrolls tracks,
 **Ctrl+Shift+wheel** changes all track heights.
 
+## From the media bin to the timeline
+
+To put a file so that it starts at the playhead, **click its card** in the media bin: the whole
+file lands at the playhead on the first video track (its sound on the first audio track). The
+card's right-click menu has the same command, **Place at playhead**.
+
+Dragging a card puts the file where you drop it: the moment you scrubbed to on the card lands under
+the mouse. Hold **Alt** while the card is over a track to put the file's start under the mouse
+instead (**Alt+Shift**: its end).
+
 ## Events
 
 | Gesture | Result |
