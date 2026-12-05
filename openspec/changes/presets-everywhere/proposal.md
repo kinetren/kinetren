@@ -21,7 +21,7 @@ transitions, masks, cameras, generator values and morpher patches have neither p
   same code): chain and slot presets exist; curve, transition, mask, camera, generator and patch presets are
   added. A curve preset stores its keys relative (domain 0..1 of its span, values in the row's unit) and is
   fitted to the target row's range.
-- **Take from event…** (Vegas/Premiere "Paste Attributes", by pointing instead of the clipboard): the cursor
+- **Take from event…** (Vegas/Premiere "Paste Attributes", by pointing instead of the clipboard): the mouse pointer
   becomes a picker, a click on another event (or transition, camera block, track header) opens a checklist of
   what it has — picture chain, sound chain, their curves, geometry, masks, level/gain, generator values — with
   "keep timing / stretch to length" for keys; OK applies to the current target (or every selected event) in one

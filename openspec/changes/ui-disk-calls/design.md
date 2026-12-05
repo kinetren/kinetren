@@ -53,5 +53,5 @@ dropped what it returned. `kt_live.FAILED` collects what any check printed, and 
 whatever its last line did; the scenarios return their verdict all the same, and `live-sleeps.py` refuses one that does not.
 
 ## Rejected
-- **A general "busy" cursor** — the window is not busy; what waits says so where it was asked.
+- **A general "busy" mouse pointer** — the window is not busy; what waits says so where it was asked.
 - **Reading the presets on their own thread at start** — the start reads its records before the first frame anyway.

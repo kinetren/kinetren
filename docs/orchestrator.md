@@ -129,6 +129,18 @@ for the owner and another 50 minutes unmerged, while the last word to him was "t
   the current stage's work no longer fills three slots, the next stage's work that touches other
   files starts early.
 
+## A UI review is against the whole checklist (2026-12-05)
+
+The owner, kkt-26.12.05 H34: "я по прежнему напоминаю чтобы агенты записывали проблемы с которыми мы сталкиваемся и не
+допускали их более". Every class he repeated is a numbered item of the UI checklist in `src/apps/kt-app/CLAUDE.md`
+(1–41, with its guard test or the test it still needs). So:
+
+- **Every review of a branch that touches the interface is against the WHOLE list**, not the items its brief named. The
+  review names each item the change touches and how it holds (a test, a live step, or why it does not apply). The
+  spec session reviews this way from 2026-12-05.
+- **An executor's brief for UI work names the checklist** and ends with that walk in its report.
+- **A new repeated complaint becomes the next numbered item** before its fix starts, with its rounds, its quotes and its guard.
+
 ## What executors find and leave
 
 2026-11-04: "а ты вообще читаешь что там агенты находят какие-то баги которые не трогают? Как бы нам
@@ -210,7 +222,7 @@ an executor. A free executor gets its next work in the same turn.
 
 **Test numbers by block** (2026-11-20, after three collisions in one day): each session takes numbers only
 from its own block: fx-graph t3200–t3299, spec-engine t3300–t3399, spec-features t3400–t3599, mosh-sharp
-t3600–t3699, features-slow t3700–t3799, spec-engine's second block t3800–t3899 (2026-11-20, its first ran out), spec-features' second block t3900–t4099 (2026-11-20). spec-engine's third block t4100–t4199 (2026-11-22), spec-features' third block t4200–t4299 (2026-11-24), spec-features' fourth block t4300–t4399 (2026-11-29; the channel designs of `claude/youtube-channel-specs`, once t4100–t4179, renumbered into t4310–t4389). spec-features' fifth block t4400–t4499 (2026-11-30). The next free block starts at t4500. A collision found at a merge is renumbered on the later branch.
+t3600–t3699, features-slow t3700–t3799, spec-engine's second block t3800–t3899 (2026-11-20, its first ran out), spec-features' second block t3900–t4099 (2026-11-20). spec-engine's third block t4100–t4199 (2026-11-22), spec-features' third block t4200–t4299 (2026-11-24), spec-features' fourth block t4300–t4399 (2026-11-29; the channel designs of `claude/youtube-channel-specs`, once t4100–t4179, renumbered into t4310–t4389). spec-features' fifth block t4400–t4499 (2026-11-30). spec-engine's fourth block t4500–t4599 (2026-12-06; `program-loudness-levels` t4500–t4511, `cache-blob-store` t4512–t4519, `cache-graphs` t4520–t4525, `disk-cache-during-play` t4526–t4531, renumbered from t4420–t4445 which collided with `frame-hold-kinds` and `controls-preset-look`). The next free block starts at t4600. A collision found at a merge is renumbered on the later branch.
 
 **found-defects rows by block** (2026-11-20, after rows 819–823 were taken twice): fx-graph 900–949,
 mosh-sharp 950–999, features-slow 1000–1049, spec-engine 1050–1099, spec-features 1100–1149; the

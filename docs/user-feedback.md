@@ -3163,3 +3163,18 @@ His closing line: "все что я перечислил по юзабилити
    imitate other programs' look and habits, peaks included (з17); a region and a loop survive stepping into a composition
    (з8); a loop's edge moved during or between plays keeps playing without a shift or a restart (з13).
 5. A crash: SIGSEGV in "render-cache" at `Muxer::finish_mut` (з9) — first.
+
+## 2026-12-06 — answer on з1 (verbatim: `docs/ktprompts/kkt-26.12.06.txt`, row I1)
+
+⚠ 2 (kkt-26.11.18b line 32). "сделай заметку для агентов что вот эти все пункты меню в таких простых вещах не применимы,
+совсем очевидно же что можно зажать какую-нибудь кнопку и поставить по началу к курсору … ЧТОБЫ БЫЛА КНОПКА ДЛЯ НАЧАЛА И
+КНОПКА ПО КОНЦУ". Two rules:
+1. **A simple action is a gesture with a modifier, not a menu item.** A menu item may exist beside it, never instead of it.
+2. **"Курсор" in his words is the TIMELINE CURSOR (the playhead)**, not the mouse pointer. On 18.11 "a если прожали alt то
+   начало события будет под курсор" was built as "under the mouse"; it means: while dragging from the bin, Alt puts the
+   clip's start at the playhead and Alt+Shift its end (the track still follows the mouse).
+3. **The disk prerender encodes always and caches DURING playback** (same day): "кодировать превью всегда. и причем тут в
+   покое? … мы делаем кэширование даже НЕ В ПОКОЕ! в этом же и смысл!!! иначе оно в регион-лупе вообще никогда не построит
+   кеш пока пользователь не остановится". No hardware encoder → a software one. "At rest only" for the disk tier is wrong:
+   a loop playing must fill it. (The rest-costs-nothing rule is about a program with nothing to do, not about caching what
+   is being played.)
