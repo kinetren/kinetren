@@ -5602,7 +5602,7 @@ impl KtApp {
             let (alt, shift) = ui.input(|i| (i.modifiers.alt, i.modifiers.shift));
             let landing = BinLanding::of(alt, shift);
             let under = self.snap(x_to_tick(pos.x), None);
-            let start = (under - landing.offset(drag.1, drag.2)).max(self.time_floor());
+            let start = landing.start(under, self.player.transport.playhead().0, drag.1, drag.2).max(self.time_floor());
             self.dnd_bin = Some((start, drag.2));
             self.hover_hint = Some(tr(landing.hint()).to_string());
             if ui.input(|i| i.pointer.any_released()) {
@@ -5635,7 +5635,13 @@ impl KtApp {
             // the system is opened only on the drop, so its ghost stays a ~3 s mark at the mouse
             let (at, len) = match self.dnd_bin {
                 Some((start, len)) => (start, len.map_or(90_000 * 3, |l| l.0)),
-                None => (self.snap(g.x_to_tick(pos.x).max(self.time_floor()), None), 90_000 * 3),
+                // a file from the system: its length is known on the drop; Alt puts the mark's start at the playhead,
+                // Alt+Shift its end (I1)
+                None => {
+                    let under = self.snap(g.x_to_tick(pos.x).max(self.time_floor()), None);
+                    let landing = BinLanding::of(self.dnd_mods.0, self.dnd_mods.1);
+                    (landing.start(under, self.player.transport.playhead().0, 0, Some(Tick(90_000 * 3))).max(self.time_floor()), 90_000 * 3)
+                }
             };
             let x0 = g.tick_to_x(at);
             let ghost_w = ((len as f64 / self.ticks_per_px) as f32).max(3.0); // min 3 px
@@ -5654,7 +5660,7 @@ impl KtApp {
                 [egui::pos2(x0, rect.top() + RULER_H), egui::pos2(x0, rect.bottom())],
                 egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(160, 240, 180, 180)),
             );
-            if self.dnd_bin.is_some() {
+            if self.dnd_bin.is_some() && !ui.input(|i| i.modifiers.alt) {
                 // the point of the file that is under the mouse — a tick through the ghost
                 painter.line_segment(
                     [egui::pos2(pos.x, top + 1.0), egui::pos2(pos.x, top + lane_h - 3.0)],
@@ -7388,8 +7394,10 @@ impl KtApp {
 }
 
 
-/// Which point of a bin card's file lands under the mouse (bin-drag-moment, the owner's U9 of
-/// kkt-26.11.18b): the scrubbed moment by default, its start with Alt, its end with Alt+Shift.
+/// Where a dragged file lands (bin-drag-moment, the owner's U9 of kkt-26.11.18b, and his I1 of kkt-26.12.06): the
+/// scrubbed moment under the mouse by default; with Alt its START at the playhead, with Alt+Shift its END at the
+/// playhead — "курсор" in his words is the timeline's cursor, the playhead (U9 was built as "under the mouse", and he
+/// called it "говно"). The track follows the mouse in all three.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BinLanding {
     Moment,
@@ -7406,12 +7414,12 @@ impl BinLanding {
         }
     }
 
-    /// From the event's start to the point under the mouse.
-    pub(crate) fn offset(self, moment: i64, len: Option<Tick>) -> i64 {
+    /// The event's start: the scrubbed `moment` under the mouse at `under`, or its start / its end at the `playhead`.
+    pub(crate) fn start(self, under: i64, playhead: i64, moment: i64, len: Option<Tick>) -> i64 {
         match self {
-            Self::Moment => moment,
-            Self::Start => 0,
-            Self::End => len.map_or(0, |l| l.0),
+            Self::Moment => under - moment,
+            Self::Start => playhead,
+            Self::End => playhead - len.map_or(0, |l| l.0),
         }
     }
 

@@ -267,6 +267,9 @@ pub struct KtApp {
     pub preview_click_at: Option<std::time::Instant>,
     /// Mouse position during file DnD (X11 polling; None on Wayland).
     pub dnd_hover: Option<egui::Pos2>,
+    /// Alt and Shift held while a file from the system is dragged over the window: read beside the pointer, since the
+    /// window gets no keys during a foreign drag (the owner's I1: Alt — the start at the playhead, Alt+Shift — the end)
+    pub dnd_mods: (bool, bool),
     /// A bin card over the lanes this frame: where its event would start and its length
     /// (bin-drag-moment) — the drop ghost draws the real event.
     pub dnd_bin: Option<(i64, Option<Tick>)>,
@@ -1087,6 +1090,7 @@ impl KtApp {
             speed_rect: egui::Rect::NOTHING,
             preview_click_at: None,
             dnd_hover: None,
+            dnd_mods: (false, false),
             dnd_bin: None,
             tl_geom: None,
             geom_dump_path: std::env::var("KT_GEOM_DUMP").ok(),
@@ -1485,6 +1489,7 @@ impl KtApp {
             speed_rect: egui::Rect::NOTHING,
             preview_click_at: None,
             dnd_hover: None,
+            dnd_mods: (false, false),
             dnd_bin: None,
             tl_geom: None,
             geom_dump_path: std::env::var("KT_GEOM_DUMP").ok(),
@@ -7588,6 +7593,11 @@ impl KtApp {
     }
 
     pub fn add_media_clip_at(&mut self, path: &str, at: Tick, lane_hint: Option<(ClipKind, u32)>) {
+        self.add_media_clip_anchored(path, at, lane_hint, false);
+    }
+
+    /// `add_media_clip_at` with the clip's END at `at` when `ends` (a drop with Alt+Shift: the end at the playhead).
+    pub fn add_media_clip_anchored(&mut self, path: &str, at: Tick, lane_hint: Option<(ClipKind, u32)>, ends: bool) {
         let path = Self::absolute_media_path(path);
         let base = self.project_path.as_deref().and_then(|p| p.parent().map(|b| b.to_path_buf()));
         let resolved = resolve_media_path(base.as_deref(), &path);
@@ -7601,7 +7611,7 @@ impl KtApp {
             reply.send(MediaDone::Opened(crate::util::open_source_for(&r, db.as_deref(), crate::util::Purpose::Preview)));
             crate::wake::now();
         });
-        self.media_asks.push(MediaAsk { answer, then: MediaThen::AddClip { path, resolved, at, lane_hint } });
+        self.media_asks.push(MediaAsk { answer, then: MediaThen::AddClip { path, resolved, at, lane_hint, ends } });
         self.take_media(media_grace());
     }
 
@@ -7612,6 +7622,7 @@ impl KtApp {
         resolved: String,
         at: Tick,
         lane_hint: Option<(ClipKind, u32)>,
+        ends: bool,
         opened: Result<Box<dyn kt_media::MediaSource>, String>,
     ) {
         let src = match opened {
@@ -7623,6 +7634,13 @@ impl KtApp {
         };
         let media_id = MediaId(self.next_media_id());
         let info = src.info().clone();
+        // its end at `at`: the start is the length before it (the same length `clip_cmds_for` gives the clip)
+        let at = if ends {
+            let len = if info.duration.0 > 0 { info.duration } else { Tick(90_000 * 5) };
+            Tick((at.0 - len.0).max(self.time_floor()))
+        } else {
+            at
+        };
         // the sync snapshot — BEFORE apply: we raise the source ourselves below (R.52)
         self.media_paths.insert(media_id, path.clone());
         let mut cmds = vec![Command::AddMedia { id: media_id, path: path.clone() }];
@@ -7672,8 +7690,8 @@ impl KtApp {
                         }
                     }
                 }
-                (MediaThen::AddClip { path, resolved, at, lane_hint }, MediaDone::Opened(o)) => {
-                    self.add_media_clip_opened(path, resolved, at, lane_hint, o)
+                (MediaThen::AddClip { path, resolved, at, lane_hint, ends }, MediaDone::Opened(o)) => {
+                    self.add_media_clip_opened(path, resolved, at, lane_hint, ends, o)
                 }
                 (MediaThen::Place { media_id, path, at, lane_hint }, MediaDone::Info(info)) => match info {
                     Ok(info) => {
@@ -9431,6 +9449,9 @@ impl KtApp {
         if hovering && let Some(p) = dnd_pointer_pos(ctx) {
             self.dnd_hover = Some(p);
         }
+        if hovering || !dropped.is_empty() {
+            self.dnd_mods = dnd_modifiers(ctx);
+        }
         if hovering {
             ctx.request_repaint(); // mouse movement during DnD is not sent — polling
         }
@@ -9453,7 +9474,11 @@ impl KtApp {
                     return None;
                 }
                 let lane = g.lane_at_y(pos.y)?;
-                let at = self.snap(g.x_to_tick(pos.x).max(0), None);
+                // Alt: the clip starts at the playhead, Alt+Shift: it ends there; the track follows the mouse (I1)
+                let at = match crate::timeline::BinLanding::of(self.dnd_mods.0, self.dnd_mods.1) {
+                    crate::timeline::BinLanding::Moment => self.snap(g.x_to_tick(pos.x).max(0), None),
+                    _ => self.player.transport.playhead().0,
+                };
                 Some((Tick(at), lane))
             })
         };
@@ -9506,7 +9531,8 @@ impl KtApp {
                 // clip on the timeline
                 self.set_morph_source_file(id, &path.to_string_lossy());
             } else if let Some((at, lane)) = target {
-                self.add_media_clip_at(&path.to_string_lossy(), at, Some(lane));
+                let ends = crate::timeline::BinLanding::of(self.dnd_mods.0, self.dnd_mods.1) == crate::timeline::BinLanding::End;
+                self.add_media_clip_anchored(&path.to_string_lossy(), at, Some(lane), ends);
             } else {
                 self.add_media_clip(&path.to_string_lossy());
             }
@@ -10308,18 +10334,8 @@ const LOADING_SCRIM: std::time::Duration = std::time::Duration::from_millis(180)
 /// (x11rb). On Wayland/without X11 → None (fallback: drop on the playhead).
 #[cfg(target_os = "linux")]
 fn dnd_pointer_pos(ctx: &egui::Context) -> Option<egui::Pos2> {
-    use x11rb::connection::Connection;
     use x11rb::protocol::xproto::ConnectionExt;
-    static X11: std::sync::OnceLock<Option<(x11rb::rust_connection::RustConnection, u32)>> =
-        std::sync::OnceLock::new();
-    let conn = X11
-        .get_or_init(|| {
-            x11rb::connect(None).ok().map(|(c, screen)| {
-                let root = c.setup().roots[screen].root;
-                (c, root)
-            })
-        })
-        .as_ref()?;
+    let conn = x11_conn()?;
     let reply = conn.0.query_pointer(conn.1).ok()?.reply().ok()?;
     let inner = ctx.input(|i| i.viewport().inner_rect)?;
     let ppp = ctx.pixels_per_point();
@@ -10328,6 +10344,44 @@ fn dnd_pointer_pos(ctx: &egui::Context) -> Option<egui::Pos2> {
         reply.root_y as f32 / ppp - inner.min.y,
     );
     (p.x >= 0.0 && p.y >= 0.0).then_some(p)
+}
+
+/// The X server, asked the pointer and the modifiers during a foreign drag (one connection for the process).
+#[cfg(target_os = "linux")]
+fn x11_conn() -> Option<&'static (x11rb::rust_connection::RustConnection, u32)> {
+    use x11rb::connection::Connection;
+    static X11: std::sync::OnceLock<Option<(x11rb::rust_connection::RustConnection, u32)>> = std::sync::OnceLock::new();
+    X11.get_or_init(|| {
+        x11rb::connect(None).ok().map(|(c, screen)| {
+            let root = c.setup().roots[screen].root;
+            (c, root)
+        })
+    })
+    .as_ref()
+}
+
+/// Alt and Shift as the system holds them now: a foreign drag gives the window no keys (X11: the pointer query's mask).
+#[cfg(target_os = "linux")]
+fn dnd_modifiers(ctx: &egui::Context) -> (bool, bool) {
+    use x11rb::protocol::xproto::{ConnectionExt, KeyButMask};
+    let fallback = ctx.input(|i| (i.modifiers.alt, i.modifiers.shift));
+    let Some((conn, root)) = x11_conn() else { return fallback };
+    match conn.query_pointer(*root).ok().and_then(|c| c.reply().ok()) {
+        Some(r) => (r.mask.contains(KeyButMask::MOD1), r.mask.contains(KeyButMask::SHIFT)),
+        None => fallback,
+    }
+}
+
+#[cfg(windows)]
+fn dnd_modifiers(_ctx: &egui::Context) -> (bool, bool) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_MENU, VK_SHIFT};
+    let down = |k: u16| unsafe { GetKeyState(k as i32) } < 0;
+    (down(VK_MENU), down(VK_SHIFT))
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+fn dnd_modifiers(ctx: &egui::Context) -> (bool, bool) {
+    ctx.input(|i| (i.modifiers.alt, i.modifiers.shift))
 }
 
 /// Windows (windows-build): winit does not report the pointer during an OLE drag either —
@@ -11319,7 +11373,9 @@ enum MediaThen {
     /// `sync_media_sources`: note the lengths and the errors.
     Sync,
     /// `add_media_clip_at`: the media, its clips and its source.
-    AddClip { path: String, resolved: String, at: Tick, lane_hint: Option<(ClipKind, u32)> },
+    /// `ends`: `at` is where the clip ENDS (Alt+Shift over a track: its end at the playhead); its start is known once
+    /// the file opened
+    AddClip { path: String, resolved: String, at: Tick, lane_hint: Option<(ClipKind, u32)>, ends: bool },
     /// `place_media_at`: the clips.
     Place { media_id: MediaId, path: String, at: Tick, lane_hint: Option<(ClipKind, u32)> },
     /// `poll_returned_sources`: the files that came back.

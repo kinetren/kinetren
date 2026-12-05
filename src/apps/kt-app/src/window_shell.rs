@@ -256,8 +256,12 @@ impl Shell {
         if kind.has_cross() {
             w = w.open(&mut open);
         }
+        // an anchor is where the window FIRST appears, never a pin: egui's `anchor` fixes a window in place, and the
+        // render settings window could not be moved off the compliance markers it lists (the owner's H15; checklist
+        // item 30, t3904)
         if let Some((a, o)) = self.anchor {
-            w = w.anchor(a, o);
+            let screen = ctx.content_rect();
+            w = w.pivot(a).default_pos(a.pos_in_rect(&screen) + o);
         }
         if let Some(p) = self.default_pos {
             w = w.default_pos(p);
