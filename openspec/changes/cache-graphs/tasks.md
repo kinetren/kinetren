@@ -8,7 +8,7 @@
 ## 0. Notes first
 
 - [x] 0.1 Proposal, design, deltas `telemetry`, `media-index`; `--strict`
-- [x] 0.2 Owner question Q92 for D4 (software intra encoder at rest or not); default a) until he answers
+- [x] 0.2 Owner question Q92 for D4, answered 2026-12-06 (kkt-26.12.06 I2): always encode, during play too → `disk-cache-during-play`
 
 ## 1. Counters and the graph
 

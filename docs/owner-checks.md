@@ -50,12 +50,12 @@ The ready text of every question, in Russian with computed options, is in [`owne
 
 | # | Since | Question (the options and what each changes are in the proposal) | Change |
 |---|---|---|---|
-| Q92 | 2026-12-06 | no hardware encoder: does the disk prerender get a software encoder at rest, or stay off and say why (default until he answers: off, the control says why) | `docs/owner-questions.md` Q92; `cache-graphs` D4 (kkt-26.12.05 H13); executor after the change is taken |
 
 ## Answered
 
 | # | Asked | Answer | Went to |
 |---|---|---|---|
+| Q92 | 2026-12-06 | answered 2026-12-06: "кодировать превью всегда … мы делаем кэширование даже НЕ В ПОКОЕ!" — verbatim `docs/ktprompts/kkt-26.12.06.txt` line 7 (I2) | change `disk-cache-during-play` (frames and mix written while playing, processor encoder where no hardware one); `cache-graphs` D4 |
 | Q67 | 2026-11-24 | `detached-windows` Q2: Wayland places windows itself | the same — answered 2026-11-30 → kkt-26.11.30 G2 |
 | Q70 | 2026-11-24 | `project-scale` Q1: the budget at a million events (sizes computed) | `openspec/changes/project-scale/proposal.md` — answered 2026-11-30 → kkt-26.11.30 G4 |
 | Q71 | 2026-11-24 | `project-scale` Q2: references for chains, or for whole events too | the same — answered 2026-11-30 → kkt-26.11.30 G3 |

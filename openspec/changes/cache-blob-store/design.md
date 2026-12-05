@@ -103,7 +103,8 @@ So the store must be built so that the bench (D11) settles it on his disk, not o
   - They are rebuilt from the cut.
   - Reclaim picks the blob with the least value per byte (sum of its live entries' `value()`), oldest first among ties. That is the
     one order by value (project-cache-folder D3, the owner's B2) at blob granularity.
-  - A blob's entries were written together, during one rest after one play, so their values are close and the coarser granularity
+  - A blob's entries were written together, from one stretch of play (disk-cache-during-play writes while playing), so their
+    values are close and the coarser granularity
     loses little.
 - **`keep`**: the media index (peaks, packets, thumbs, posters, loudness, series, camera), sync pairs, reel strips, peaks and refs.
   - When a `keep` blob is reclaimed, its live entries are copied forward into the open blob first (compaction).

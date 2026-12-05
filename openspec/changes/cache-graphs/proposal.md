@@ -16,7 +16,7 @@ What the code does:
 **`results/v3/<device hash>/frames` is the PREVIEW's disk tier** (render-cache-disk, render-cache-codec). It is not a cache of
 renders.
 - Its one writer is the player's `render-cache` thread. Other conditions apply:
-  - it writes only at rest, after 1.5 s with no input;
+  - it writes only at rest, after 1.5 s with no input (the owner's I2 of 2026-12-06 overturns this: `disk-cache-during-play`);
   - it writes only moments measured heavier than half a frame period;
   - it writes only through a hardware H.264 encoder (all-intra, quality 16, at the preview size).
 - With no hardware encoder the probe fails and nothing is written. The folder exists and stays empty: exactly his finding.
@@ -40,13 +40,13 @@ renders.
   - Its text gives occupancy per tenant against the cap, and drops.
   - The counters it needs are added: encode timer, disk misses, bytes read.
 - **The tier's state is said where the person looks.**
-  - **The Persistent cache control.** It names its state: on with what it keeps; off; waiting for a rest; "not available: no
-    hardware encoder (the reason)".
+  - **The Persistent cache control.** It names its state: what it keeps; writing; off; and which encoder writes (the processor's
+    where no hardware one opens).
   - **The timeline's rendered bar.** It tells moments kept on disk from moments kept in memory.
   - **The guide.** It says what the tier is and that an export does not fill it.
 - **The folder name `results/` stops misleading.** The tier moves to `preview/` with cache-blob-store's migration: that drops and
   rebuilds it in any case.
-- A question for the owner (design D4): whether machines with no hardware encoder get a software intra encoder at rest.
+- No hardware encoder (design D4): answered by the owner on 2026-12-06 (I2), the processor encodes, during play too.
 
 ## Capabilities
 

@@ -16,7 +16,7 @@ and concludes it does nothing.** Places walked:
 
 | Place | State known to the program | Said to the person? | Verdict |
 |---|---|---|---|
-| Disk frames tier | on, off, no encoder, waiting for rest, stores/restores | one text line in Diagnostics | **this change** (D2, D3) |
+| Disk frames tier | on, off, which encoder, stores/restores | one text line in Diagnostics | **this change** (D2, D3) |
 | Disk mix tier | written, restored | nowhere | **this change** (D2) |
 | Copies (proxies) | sizes, reads | Diagnostics text | fine; the graph adds their bytes |
 | Media index (thumbs, peaks) | built, missing | the bin card and the strips show them | fine |
@@ -28,7 +28,7 @@ and concludes it does nothing.** Places walked:
 
 ### D1. What is stored (the owner's question)
 
-- Frames: H.264, every frame a key frame, no B-frames, quality 16, MKV, at the PREVIEW's size, through a hardware encoder. Measured
+- Frames: H.264, every frame a key frame, no B-frames, quality 16, MKV, at the PREVIEW's size, through a hardware encoder (and, by disk-cache-during-play, the processor's where none opens). Measured
   at about 95 KB per frame at 360p (render-cache-codec).
 - Mix: raw interleaved f32, 512 KiB per 1.37 s block.
 - No raw frames. So an encode graph is meaningful, and it is missing.
@@ -57,29 +57,27 @@ and concludes it does nothing.** Places walked:
 
 - **The Persistent cache control** (beside the preview quality) carries a short state after its label:
   - "kept 340 MB";
-  - "waiting for a rest";
+  - "writing" (while the writer has moments to write: during play too, disk-cache-during-play);
   - "off";
-  - "not available — no hardware encoder". Its hover gives the reason line `RENDER_CACHE_OFF` has today.
+  - the encoder in its hover, "processor encoder" said in the control where no hardware one opens (the owner's I2: the
+    preview is always encoded).
   - The control obeys the window form rules: it is not lengthened past its row. The owner's з4 complained of an over-long control
     here, so the state shortens to an icon plus the hover when the row is narrow.
 - **The rendered-run bar.** It draws moments kept on disk in a darker band of the same colour as moments kept in memory. Both play
   without work (invariant 4), but the person can see what survives a restart.
 - **The guide** (`getting-started.md`) gains three sentences:
-  - what the disk tier keeps (heavy moments, at the preview's size, at rest);
+  - what the disk tier keeps (the moments worth keeping, at the preview's size, written while playing and at rest);
   - that an export does not fill it;
   - that reusing earlier renders is not built yet.
 
-### D4. A question for the owner: no hardware encoder
+### D4. No hardware encoder: answered — the processor encodes, always
 
-- On a machine with no VAAPI/NVENC/QSV/AMF encoder the tier never writes. That is his machine, if Diagnostics shows the
-  "no encoder" line.
-- The choice:
-  - **a)** leave it: no disk frames there, and say so (D3);
-  - **b)** offer a software intra encoder (x264 ultrafast, all-intra) at rest on a lowered leaf thread (deadline-thread-priority).
-    It costs processor time at rest, which the owner's rest rule normally forbids, but only while the person asked for the cache
-    and is idle.
-- **Until he answers: a).** The control says "not available — no hardware encoder". The question is Q92 in `docs/owner-checks.md`
-  and `docs/owner-questions.md`, with what each option means (and a third: b behind a setting, off by default).
+- Asked as Q92 on 2026-12-06 with three options (stay off; a software encoder at rest; the same behind a setting).
+- **The owner (kkt-26.12.06 line 7, I2):** "кодировать превью всегда. и причем тут в покое? … мы делаем кэширование даже НЕ В
+  ПОКОЕ! в этом же и смысл!!! иначе оно в регион-лупе вообще никогда не построит кеш пока пользователь не остановится".
+- So none of the three: the tier writes while playing as well as at rest, and a machine with no hardware encoder writes with the
+  processor's. That is the change `disk-cache-during-play` (D1, D2). This change only says it: the control names the processor
+  encoder, and V-enc graphs its cost.
 
 ### D5. The folder name
 
@@ -103,7 +101,7 @@ and concludes it does nothing.** Places walked:
   - the mix's restore and miss counters move the same way.
 - **t4521.** The Disk cache graph appears in Diagnostics with its six series and its text; with the panel closed nothing samples
   (layout harness).
-- **t4522.** The Persistent cache control shows each of the four states, from a forced "no encoder" probe, a play, a rest and a kept
+- **t4522.** The Persistent cache control shows its states, from the processor encoder writing during a play, the fake driver's, off, and a kept
   store. A narrow row shows the icon and the hover.
 - **t4523.** The rendered-run bar draws a disk-kept moment in the darker band, and a memory-kept one in the plain band.
 - **t4524.** Spare (the folder rename lands with cache-blob-store t4516).
