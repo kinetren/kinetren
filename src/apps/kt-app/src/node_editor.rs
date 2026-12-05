@@ -77,13 +77,94 @@ enum Lane {
     Sound,
 }
 
-/// The view of one graph, kept for the window's session (egui's temporary memory: nothing is
-/// stored in the project). `detail: None` — the fit decides.
-#[derive(Clone, Copy, Default, Debug)]
+/// The view of one graph, kept for the window's session (egui's temporary memory: nothing is stored in the project).
+/// A continuous zoom of the layout (canvas-view-and-pick D2): the layout's geometry and type are multiplied by the
+/// scale, the pan moves it in the canvas; chips are the level of detail below `CHIP_SCALE`, drawn where the nodes
+/// stand, so nothing reflows as the scale passes it. Shown values glide to their targets (`canvas_view::TAU`).
+#[derive(Clone, Copy, Debug)]
 struct View {
-    detail: Option<bool>,
-    pan: f32,
+    /// The scale shown and its target.
+    z: f32,
+    zt: f32,
+    /// The layout's offset in the canvas, shown and target, screen points.
+    pan: egui::Vec2,
+    pant: egui::Vec2,
+    /// Frame all is kept: the layout refitted as it changes, until a zoom or a pan.
+    fitting: bool,
+    /// A glide is on its way.
+    going: bool,
+    /// A middle drag that began over the canvas.
+    mid: bool,
+    /// The view was laid out once: the first fit is shown at once, not glided into.
+    seen: bool,
 }
+
+impl Default for View {
+    fn default() -> View {
+        View { z: 1.0, zt: 1.0, pan: egui::Vec2::ZERO, pant: egui::Vec2::ZERO, fitting: true, going: false, mid: false, seen: false }
+    }
+}
+
+impl View {
+    /// Frame all, glided to.
+    fn frame_all(&mut self) {
+        self.fitting = true;
+        self.going = true;
+    }
+
+    /// The target scale `nz` around the canvas point `at` (relative to the canvas's corner): the layout point under it
+    /// stays under it.
+    fn zoom_to(&mut self, nz: f32, at: egui::Vec2) {
+        let nz = nz.clamp(Z_MIN, Z_MAX);
+        let p = (at - self.pant) / self.zt;
+        self.pant = at - p * nz;
+        self.zt = nz;
+        self.fitting = false;
+        self.going = true;
+    }
+
+    /// One frame of the glide: the scale in its log, the pan linearly; true while it moves.
+    fn advance(&mut self, dt: f32) -> bool {
+        if !self.going {
+            self.z = self.zt;
+            self.pan = self.pant;
+            return false;
+        }
+        let k = 1.0 - (-dt.max(0.0) / crate::canvas_view::TAU).exp();
+        self.z = (self.z.ln() + (self.zt.ln() - self.z.ln()) * k).exp();
+        self.pan += (self.pant - self.pan) * k;
+        if (self.z - self.zt).abs() < 1e-4 && (self.pan - self.pant).length() < 0.05 {
+            self.z = self.zt;
+            self.pan = self.pant;
+            self.going = false;
+        }
+        self.going
+    }
+}
+
+/// A node's child UI at the view's scale: its type, spacing and controls multiplied, so a zoomed node is the same node
+/// larger, not a node with its contents spilling or shrinking (canvas-view-and-pick D2).
+fn scale_ui(ui: &mut egui::Ui, z: f32) {
+    if (z - 1.0).abs() < 1e-3 {
+        return;
+    }
+    let st = ui.style_mut();
+    for f in st.text_styles.values_mut() {
+        f.size *= z;
+    }
+    st.spacing.item_spacing *= z;
+    st.spacing.button_padding *= z;
+    st.spacing.interact_size *= z;
+    st.spacing.icon_width *= z;
+    st.spacing.icon_width_inner *= z;
+    st.spacing.icon_spacing *= z;
+    st.spacing.slider_width *= z;
+}
+
+/// The scale bounds of a graph, and the scale below which its nodes are chips.
+const Z_MIN: f32 = 0.2;
+const Z_MAX: f32 = 2.0;
+const CHIP_SCALE: f32 = 0.6;
 
 /// A command of the key table acting on the graph under the pointer (fx-graph v1c): the table's
 /// own keys, scoped by where the pointer is, as the mask keys are on the preview — no new key and
@@ -528,6 +609,11 @@ pub fn chain_graph(
     edit.auto.resize(edit.fx.len(), Vec::new());
     let view_id = egui::Id::new((&id, "fx_graph_view"));
     let mut view: View = ui.data(|d| d.get_temp(view_id)).unwrap_or_default();
+    // the glide (canvas-view-and-pick D2): what this frame shows; the layout below is drawn at this scale
+    if view.advance(ui.input(|i| i.stable_dt)) {
+        ui.ctx().request_repaint();
+    }
+    let z = view.z;
     // a key of the table pressed over this graph in the frame before
     let mut key_remove: Option<usize> = None;
     if let Some((vid, key)) = ui.data(|d| d.get_temp::<(egui::Id, GraphKey)>(key_slot()))
@@ -540,9 +626,15 @@ pub fn chain_graph(
                 edit.bypass[i] = !edit.bypass[i];
                 ch.bypass = true;
             }
-            (GraphKey::Fit, _) => view = View::default(),
-            (GraphKey::Detail, _) => view.detail = Some(true),
-            (GraphKey::Chips, _) => view.detail = Some(false),
+            (GraphKey::Fit, _) => view.frame_all(),
+            (GraphKey::Detail, _) => {
+                let at = view.pant + egui::vec2(120.0, 40.0);
+                view.zoom_to(view.zt * 1.25, at);
+            }
+            (GraphKey::Chips, _) => {
+                let at = view.pant + egui::vec2(120.0, 40.0);
+                view.zoom_to(view.zt / 1.25, at);
+            }
             _ => {}
         }
     }
@@ -623,13 +715,13 @@ pub fn chain_graph(
 
     // the fit: the detailed nodes when they fit the width, else chips in bands
     let aw = ui.available_width().max(200.0);
-    let head_full = if edit.head.is_some() { HEAD_W } else { END_W };
-    let head_chip = if edit.head.is_some() { CHIP_W } else { END_W };
+    let head_full = if edit.head.is_some() { (HEAD_W * z) } else { (END_W * z) };
+    let head_chip = if edit.head.is_some() { (CHIP_W * z) } else { (END_W * z) };
     // a column is as wide as its widest node: one with sliders, or a narrow one without
-    let mut col_w: Vec<f32> = vec![NARROW_W; n_fx];
+    let mut col_w: Vec<f32> = vec![(NARROW_W * z); n_fx];
     for (i, c) in col.iter().enumerate() {
         if !main_specs(&edit.fx[i]).is_empty() || reads.contains(&i) {
-            col_w[*c] = NODE_W;
+            col_w[*c] = (NODE_W * z);
         }
     }
     // the context boxes (the layers over the event, its track) are columns after the chain's own
@@ -638,17 +730,17 @@ pub fn chain_graph(
     let ctx_in = |lane: u8| edit.context.iter().filter(move |b| b.lane == lane).count();
     let n_ctx = ctx_in(0).max(ctx_in(1));
     let total = n_fx + n_ctx;
-    col_w.extend(std::iter::repeat_n(CTX_W, n_ctx));
+    col_w.extend(std::iter::repeat_n((CTX_W * z), n_ctx));
     let col_x: Vec<f32> = col_w.iter().scan(0.0, |acc, w| {
         let x = *acc;
-        *acc += w + GAP;
+        *acc += w + (GAP * z);
         Some(x)
     }).collect();
-    let detail_w = PAD * 2.0 + head_full + GAP + col_w.iter().map(|w| w + GAP).sum::<f32>() + END_W;
+    let detail_w = (PAD * z) * 2.0 + head_full + (GAP * z) + col_w.iter().map(|w| w + (GAP * z)).sum::<f32>() + (END_W * z);
     // the detailed nodes when they fit the width AND leave the form below its room: at most
     // `DETAIL_SHARE` of the window's visible height (a pair's two lanes of sliders took half a
     // window, and the form's fields went under the fold — live `formula`, `vhs_sound`)
-    let node_h = |edit: &ChainEdit<'_>, i: usize| HEADER_H + (main_specs(&edit.fx[i]).len() + extra_rows(edit, i)) as f32 * ROW_H + NODE_PAD * 2.0;
+    let node_h = |edit: &ChainEdit<'_>, i: usize| (HEADER_H * z) + (main_specs(&edit.fx[i]).len() + extra_rows(edit, i)) as f32 * (ROW_H * z) + (NODE_PAD * z) * 2.0;
     // the height of every row of every lane, and of the lane with its tracks
     let rows_of = |detail: bool| -> Vec<Vec<f32>> {
         lanes
@@ -659,31 +751,34 @@ pub fn chain_graph(
                 (0..lay.rows)
                     .map(|r| {
                         if !detail {
-                            return CHIP_H;
+                            return (CHIP_H * z);
                         }
                         let nodes = (0..of.len())
                             .filter(|i| (!both || of[*i] == li) && lay.row[*i] == r)
                             .map(|i| node_h(&edit, i))
-                            .fold(HEADER_H + NODE_PAD * 2.0, f32::max);
+                            .fold((HEADER_H * z) + (NODE_PAD * z) * 2.0, f32::max);
                         // a lane's context box with a key has a second line
                         let keyed = r == 0 && edit.context.iter().any(|b| b.lane == li.min(1) && b.key.is_some());
-                        if keyed { nodes.max(HEADER_H + ROW_H) } else { nodes }
+                        if keyed { nodes.max((HEADER_H * z) + (ROW_H * z)) } else { nodes }
                     })
                     .collect()
             })
             .collect()
     };
-    let height_of = |rows: &[f32], lay: &LaneLayout| rows.iter().sum::<f32>() + ARM_GAP * (rows.len() as f32 - 1.0) + TRACK_H * lay.tracks as f32;
+    let height_of = |rows: &[f32], lay: &LaneLayout| rows.iter().sum::<f32>() + (ARM_GAP * z) * (rows.len() as f32 - 1.0) + (TRACK_H * z) * lay.tracks as f32;
     let detail_rows = rows_of(true);
-    let detail_h = PAD * 2.0
+    let detail_h = (PAD * z) * 2.0
         + detail_rows.iter().zip(laid).map(|(r, l)| height_of(r, l)).sum::<f32>()
-        + (lanes.len() as f32 - 1.0) * LANE_GAP;
+        + (lanes.len() as f32 - 1.0) * (LANE_GAP * z);
     let room_h = ui.clip_rect().height().max(1.0);
-    let detail = view.detail.unwrap_or(detail_w <= aw && detail_h <= room_h * DETAIL_SHARE);
-    let head_w = if detail { head_full } else { head_chip };
-    let row_h: Vec<Vec<f32>> = if detail { detail_rows } else { rows_of(false) };
-    let per_band = (((aw - PAD * 2.0 - head_w - END_W - GAP * 2.0) / (CHIP_W + CHIP_GAP)).floor() as usize).max(1);
-    let bands = if detail { 1 } else { total.div_ceil(per_band).max(1) };
+    // chips are a level of detail of the one layout (canvas-view-and-pick D2): they stand where the nodes stand, in
+    // the nodes' rows, so passing the scale moves nothing
+    let detail = z >= CHIP_SCALE;
+    let _ = (head_chip, total, detail_h);
+    let head_w = head_full;
+    let row_h: Vec<Vec<f32>> = detail_rows;
+    let per_band = usize::MAX / 2;
+    let bands = 1;
     let band_of = |c: usize| if detail { 0 } else { c / per_band };
     let band_of_node = |x: Node| match x {
         Node::Slot(j) => band_of(col[j]),
@@ -710,45 +805,73 @@ pub fn chain_graph(
                 .enumerate()
                 .map(|(n, r)| {
                     let tracks = laid[n].edges.iter().filter(|e| matches!(e.via, Via::Track(_)) && band_of_node(e.from) == b && band_of(col[e.to]) == b).count().min(laid[n].tracks);
-                    row_h[n][..*r].iter().sum::<f32>() + ARM_GAP * (*r as f32 - 1.0) + TRACK_H * tracks as f32
+                    row_h[n][..*r].iter().sum::<f32>() + (ARM_GAP * z) * (*r as f32 - 1.0) + (TRACK_H * z) * tracks as f32
                 })
                 .collect()
         })
         .collect();
-    let band_h: Vec<f32> = lane_h.iter().map(|h| h.iter().sum::<f32>() + LANE_GAP * (lanes.len() as f32 - 1.0)).collect();
-    let keys_h = if edit.keys.is_empty() { 0.0 } else { KEY_H + LANE_GAP };
-    let height = PAD * 2.0 + band_h.iter().sum::<f32>() + (bands as f32 - 1.0) * LANE_GAP * 1.5 + keys_h;
+    let band_h: Vec<f32> = lane_h.iter().map(|h| h.iter().sum::<f32>() + (LANE_GAP * z) * (lanes.len() as f32 - 1.0)).collect();
+    let keys_h = if edit.keys.is_empty() { 0.0 } else { (KEY_H * z) + (LANE_GAP * z) };
+    let content_h = (PAD * z) * 2.0 + band_h.iter().sum::<f32>() + (bands as f32 - 1.0) * (LANE_GAP * z) * 1.5 + keys_h;
+    // the canvas is a viewport of its own: the layout's height at scale 1, bounded by the share of the window the
+    // form below keeps (live `formula`, `vhs_sound`); zooming does not grow the window
+    let (w1, h1) = (detail_w / z, content_h / z);
+    let height = h1.clamp((CHIP_H) * 4.0, (room_h * DETAIL_SHARE).max((CHIP_H) * 4.0));
     let (canvas, canvas_resp) = ui.allocate_exact_size(egui::vec2(aw, height), egui::Sense::click_and_drag());
+    // Frame all: the whole layout in the canvas, at most its natural size
+    let fit_z = (aw / w1).min(height / h1).clamp(Z_MIN, 1.0);
+    if view.fitting && (view.zt != fit_z || view.pant != egui::Vec2::ZERO) {
+        view.zt = fit_z;
+        view.pant = egui::Vec2::ZERO;
+        if !view.seen {
+            view.going = false;
+            view.z = fit_z;
+        } else {
+            view.going = true;
+        }
+        ui.ctx().request_repaint();
+    }
+    view.seen = true;
     crate::widgets::field_probe::note("fx.graph", canvas);
     // the table's keys act here while the pointer is over the graph (`KtApp::graph_keys`)
     if ui.rect_contains_pointer(canvas) {
         let frame = ui.ctx().cumulative_frame_nr();
         ui.data_mut(|d| d.insert_temp(hover_slot(), (view_id, canvas, frame)));
     }
-    // Ctrl+wheel (or a pinch): detail ↔ chips — the plain wheel stays the window body's scroll, as
-    // everywhere in the program (a graph that ate the wheel stopped the form from scrolling)
+    // the shared canvas reading (canvas-view-and-pick D1): anywhere over the canvas, nodes included (the former
+    // `hovered()` of the background let Ctrl+wheel work only "aimed into emptiness"); the wheel pans an axis the layout
+    // overflows and leaves the other to the window; a middle drag pans
+    let over = egui::vec2(w1 * view.zt, h1 * view.zt);
+    let pannable = [over.x > aw + 0.5, over.y > height + 0.5];
+    let mut mid = view.mid;
+    let inp = crate::canvas_view::read(ui, canvas, &mut mid, pannable);
+    view.mid = mid;
+    if let Some(at) = inp.at
+        && inp.zoom != 1.0
+    {
+        view.zoom_to(view.zt * inp.zoom, at - canvas.min);
+    }
+    if inp.pan != egui::Vec2::ZERO {
+        view.pant += inp.pan;
+        view.pan += inp.pan;
+        view.fitting = false;
+    }
+    // a pan keeps the layout in view: it stops where the layout's far edge meets the canvas's
+    let axis = |p: f32, room: f32, size: f32| if size <= room { 0.0 } else { p.clamp(room - size, 0.0) };
+    let clamped = egui::vec2(axis(view.pant.x, aw, w1 * view.zt), axis(view.pant.y, height, h1 * view.zt));
+    if clamped != view.pant {
+        view.pan += clamped - view.pant;
+        view.pant = clamped;
+    }
     if canvas_resp.hovered() {
-        let z = ui.input(|i| i.zoom_delta());
-        let want = if z > 1.0 { Some(true) } else if z < 1.0 { Some(false) } else { None };
-        if let Some(w) = want
-            && w != detail
-        {
-            view.detail = Some(w);
-        }
         crate::app::hint_into(hover, canvas_resp.clone(), tr(k::fx::graph::FIT_HINT));
     }
-    if canvas_resp.dragged_by(egui::PointerButton::Middle) {
-        view.pan = (view.pan - canvas_resp.drag_delta().x).clamp(0.0, (detail_w - aw).max(0.0));
-    }
     if crate::clicks::double(&canvas_resp) {
-        view = View::default();
+        view.frame_all();
     }
     // Ctrl+Shift+click on empty space: the whole picture again
     if edit.viewer && canvas_resp.clicked() && ctrl_shift(ui) {
         ch.viewer = Some(None);
-    }
-    if !detail {
-        view.pan = 0.0;
     }
     let painter = ui.painter_at(canvas);
     painter.rect_filled(canvas, 4.0, ui.visuals().extreme_bg_color);
@@ -758,58 +881,45 @@ pub fn chain_graph(
     let mut ctx_rects: Vec<Option<egui::Rect>> = vec![None; edit.context.len()];
     let mut ends: Vec<(Lane, egui::Rect, egui::Rect)> = Vec::new(); // (lane, in, out)
     let lane_y = |li: usize, band: usize| -> f32 {
-        let base = canvas.top() + PAD + band_h[..band].iter().map(|h| h + LANE_GAP * 1.5).sum::<f32>();
-        base + lane_h[band][..li].iter().sum::<f32>() + LANE_GAP * li as f32
+        let base = canvas.top() + view.pan.y + (PAD * z) + band_h[..band].iter().map(|h| h + (LANE_GAP * z) * 1.5).sum::<f32>();
+        base + lane_h[band][..li].iter().sum::<f32>() + (LANE_GAP * z) * li as f32
     };
-    let x0 = canvas.left() + PAD - view.pan;
+    let x0 = canvas.left() + (PAD * z) + view.pan.x;
     for (li, &l) in lanes.iter().enumerate() {
         let lslot = lane_slots(l);
-        let row_y = |r: usize| row_h[li][..r].iter().map(|h| h + ARM_GAP).sum::<f32>();
-        let input = egui::Rect::from_min_size(egui::pos2(x0, lane_y(li, 0)), egui::vec2(head_w, if detail { HEADER_H } else { CHIP_H }));
+        let row_y = |r: usize| row_h[li][..r].iter().map(|h| h + (ARM_GAP * z)).sum::<f32>();
+        let input = egui::Rect::from_min_size(egui::pos2(x0, lane_y(li, 0)), egui::vec2(head_w, if detail { (HEADER_H * z) } else { (CHIP_H * z) }));
         for i in (0..of.len()).filter(|i| !both || usize::from(of[*i] == 1) == lslot) {
             let c = col[i];
-            let (band, k) = if detail { (0, c) } else { (c / per_band, c % per_band) };
-            let (w, x) = if detail {
-                (col_w[c], x0 + head_w + GAP + col_x[c])
-            } else {
-                (CHIP_W, x0 + head_w + GAP + k as f32 * (CHIP_W + CHIP_GAP))
-            };
+            // a chip stands where its node stands (canvas-view-and-pick D2)
+            let band = 0;
+            let w = if detail { col_w[c] } else { col_w[c].min(CHIP_W * z) };
+            let x = x0 + head_w + (GAP * z) + col_x[c];
             let r = laid[li].row[i];
-            let nh = if detail { node_h(&edit, i) } else { CHIP_H };
+            let nh = if detail { node_h(&edit, i) } else { (CHIP_H * z) };
             rects[i] = Some(egui::Rect::from_min_size(egui::pos2(x, lane_y(li, band) + row_y(r)), egui::vec2(w, nh.min(row_h[li][r]))));
         }
         let mine: Vec<usize> = edit.context.iter().enumerate().filter(|(_, b)| b.lane as usize == lslot).map(|(n, _)| n).collect();
         {
             for (m, &n) in mine.iter().enumerate() {
                 let c = n_fx + m;
-                let (band, k) = if detail { (0, c) } else { (c / per_band, c % per_band) };
-                let (w, x) = if detail {
-                    (CTX_W, x0 + head_w + GAP + col_x[c])
-                } else {
-                    (CHIP_W, x0 + head_w + GAP + k as f32 * (CHIP_W + CHIP_GAP))
-                };
+                let band = 0;
+                let w = if detail { CTX_W * z } else { (CTX_W * z).min(CHIP_W * z) };
+                let x = x0 + head_w + (GAP * z) + col_x[c];
                 let hh = if !detail {
-                    CHIP_H
+                    (CHIP_H * z)
                 } else if edit.context[n].key.is_some() {
-                    HEADER_H + ROW_H
+                    (HEADER_H * z) + (ROW_H * z)
                 } else {
-                    HEADER_H
+                    (HEADER_H * z)
                 };
                 ctx_rects[n] = Some(egui::Rect::from_min_size(egui::pos2(x, lane_y(li, band)), egui::vec2(w, hh)));
             }
         }
         let cols_here = n_fx + mine.len();
-        let (last_band, last_k) = if detail || cols_here == 0 {
-            (0, cols_here)
-        } else {
-            ((cols_here - 1) / per_band, (cols_here - 1) % per_band + 1)
-        };
-        let out_x = if detail {
-            x0 + head_w + GAP + col_w[..cols_here].iter().map(|w| w + GAP).sum::<f32>()
-        } else {
-            x0 + head_w + GAP + last_k as f32 * (CHIP_W + CHIP_GAP)
-        };
-        let output = egui::Rect::from_min_size(egui::pos2(out_x, lane_y(li, last_band)), egui::vec2(END_W, if detail { HEADER_H } else { CHIP_H }));
+        let last_band = 0;
+        let out_x = x0 + head_w + (GAP * z) + col_w[..cols_here].iter().map(|w| w + (GAP * z)).sum::<f32>();
+        let output = egui::Rect::from_min_size(egui::pos2(out_x, lane_y(li, last_band)), egui::vec2((END_W * z), if detail { (HEADER_H * z) } else { (CHIP_H * z) }));
         ends.push((l, input, output));
     }
 
@@ -828,17 +938,17 @@ pub fn chain_graph(
     let in_pos = |edit: &ChainEdit<'_>, r: egui::Rect, i: usize, socket: Socket| -> egui::Pos2 {
         let many = sockets(edit, i).len();
         let y = match (socket, detail) {
-            (Socket::Main, true) => HEADER_H * 0.5,
-            (Socket::Second, true) => HEADER_H + ROW_H * 0.5,
-            (Socket::Matte, true) => HEADER_H + ROW_H * 1.5,
-            (Socket::Main, false) => if many > 1 { CHIP_H * 0.22 } else { CHIP_H * 0.5 },
-            (Socket::Second, false) => CHIP_H * 0.55,
-            (Socket::Matte, false) => CHIP_H * 0.86,
+            (Socket::Main, true) => (HEADER_H * z) * 0.5,
+            (Socket::Second, true) => (HEADER_H * z) + (ROW_H * z) * 0.5,
+            (Socket::Matte, true) => (HEADER_H * z) + (ROW_H * z) * 1.5,
+            (Socket::Main, false) => if many > 1 { (CHIP_H * z) * 0.22 } else { (CHIP_H * z) * 0.5 },
+            (Socket::Second, false) => (CHIP_H * z) * 0.55,
+            (Socket::Matte, false) => (CHIP_H * z) * 0.86,
         };
         egui::pos2(r.left(), r.top() + y)
     };
-    let out_pos = |r: egui::Rect| egui::pos2(r.right(), r.top() + HEADER_H * 0.5);
-    let gap_x = if detail { GAP } else { CHIP_GAP };
+    let out_pos = |r: egui::Rect| egui::pos2(r.right(), r.top() + (HEADER_H * z) * 0.5);
+    let gap_x = if detail { (GAP * z) } else { (CHIP_GAP * z) };
     // every wire with its points: a node's input (`to`), or the lane's Out (`None`)
     struct Wire {
         lane: u8,
@@ -853,7 +963,7 @@ pub fn chain_graph(
             Node::Slot(j) => rects[j].map(out_pos),
             Node::Source => Some(input.right_center()),
         };
-        let tracks_top = |band: usize| lane_y(n, band) + row_h[n][..lane_rows[band][n]].iter().map(|h| h + ARM_GAP).sum::<f32>() - ARM_GAP;
+        let tracks_top = |band: usize| lane_y(n, band) + row_h[n][..lane_rows[band][n]].iter().map(|h| h + (ARM_GAP * z)).sum::<f32>() - (ARM_GAP * z);
         for e in &laid[n].edges {
             let e: &Edge = e;
             let (Some(a), Some(r)) = (start(e.from), rects[e.to]) else { continue };
@@ -864,11 +974,11 @@ pub fn chain_graph(
                 Socket::Second => 1,
                 Socket::Matte => 2,
             });
-            let row_mid = |k: usize| lane_y(n, from_band) + row_h[n][..k].iter().map(|h| h + ARM_GAP).sum::<f32>() + HEADER_H * 0.5;
+            let row_mid = |k: usize| lane_y(n, from_band) + row_h[n][..k].iter().map(|h| h + (ARM_GAP * z)).sum::<f32>() + (HEADER_H * z) * 0.5;
             let y = match e.via {
                 Via::Direct => None,
                 Via::Row(k) => Some(row_mid(k)),
-                Via::Track(t) => Some(tracks_top(from_band) + TRACK_H * (t as f32 + 0.75)),
+                Via::Track(t) => Some(tracks_top(from_band) + (TRACK_H * z) * (t as f32 + 0.75)),
             };
             wires.push(Wire { lane: lslot as u8, from: e.from, to: Some((e.to, e.socket)), pts: wire_points(a, b, y.filter(|_| wrap.is_none()), gap_x, wrap) });
         }
@@ -876,11 +986,11 @@ pub fn chain_graph(
         let from = strip.out[lslot].map_or(Node::Source, Node::Slot);
         let Some(mut a) = start(from) else { continue };
         for r in edit.context.iter().zip(ctx_rects.iter()).filter(|(b, _)| b.lane as usize == lslot).filter_map(|(_, r)| r.as_ref()) {
-            let y = r.top() + r.height().min(HEADER_H) * 0.5;
+            let y = r.top() + r.height().min((HEADER_H * z)) * 0.5;
             wires.push(Wire { lane: lslot as u8, from, to: None, pts: wire_points(a, egui::pos2(r.left(), y), None, gap_x, None) });
             a = egui::pos2(r.right(), y);
         }
-        let b = egui::pos2(output.left(), output.top() + output.height().min(HEADER_H) * 0.5);
+        let b = egui::pos2(output.left(), output.top() + output.height().min((HEADER_H * z)) * 0.5);
         wires.push(Wire { lane: lslot as u8, from, to: None, pts: wire_points(a, b, None, gap_x, None) });
     }
     // what is dragged over this graph
@@ -977,15 +1087,16 @@ pub fn chain_graph(
     }
     // the head: one node in front of every lane (a morpher's swap acts on both)
     if let Some(h) = edit.head.as_mut() {
-        let top = ends.first().map(|e| e.1.top()).unwrap_or(canvas.top() + PAD);
-        let bottom = ends.last().map(|e| e.1.bottom()).unwrap_or(top + HEADER_H);
+        let top = ends.first().map(|e| e.1.top()).unwrap_or(canvas.top() + (PAD * z));
+        let bottom = ends.last().map(|e| e.1.bottom()).unwrap_or(top + (HEADER_H * z));
         let r = egui::Rect::from_min_max(egui::pos2(x0, top), egui::pos2(x0 + head_w, bottom));
         painter.rect_filled(r, 5.0, ui.visuals().faint_bg_color);
         painter.rect_stroke(r, 5.0, egui::Stroke::new(1.0, h.color), egui::StrokeKind::Inside);
-        let inner = r.shrink2(egui::vec2(NODE_PAD, NODE_PAD));
+        let inner = r.shrink2(egui::vec2((NODE_PAD * z), (NODE_PAD * z)));
         // a child the parent does not grow by: the graph's height is the canvas's, whatever stands in it
         let clip = canvas.intersect(ui.clip_rect());
         let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Min)));
+        scale_ui(ui, z);
         ui.set_clip_rect(clip);
         {
             if let Some(on) = h.on.as_deref_mut()
@@ -1052,13 +1163,13 @@ pub fn chain_graph(
             room,
             egui::TextStyle::Button,
         );
-        let gy = r.top() + (r.height().min(HEADER_H) - galley.size().y) * 0.5;
+        let gy = r.top() + (r.height().min((HEADER_H * z)) - galley.size().y) * 0.5;
         painter.galley(egui::pos2(r.left() + 4.0, gy), galley, ui.visuals().text_color());
         if let Some(key) = &b.key
             && detail
         {
             painter.text(
-                egui::pos2(r.left() + 4.0, r.top() + HEADER_H + ROW_H * 0.5 - 2.0),
+                egui::pos2(r.left() + 4.0, r.top() + (HEADER_H * z) + (ROW_H * z) * 0.5 - 2.0),
                 egui::Align2::LEFT_CENTER,
                 crate::tf!(k::fx::graph::KEY, key),
                 egui::TextStyle::Small.resolve(ui.style()),
@@ -1108,10 +1219,17 @@ pub fn chain_graph(
         } else {
             name
         };
-        let inner = r.shrink2(egui::vec2(NODE_PAD, NODE_PAD * 0.5));
+        let inner = r.shrink2(egui::vec2((NODE_PAD * z), (NODE_PAD * z) * 0.5));
         let clip = canvas.intersect(ui.clip_rect());
         let mut node_ui = ui.new_child(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
         node_ui.set_clip_rect(clip);
+        scale_ui(&mut node_ui, z);
+        // a click anywhere on the node selects it, and its effect opens below (the owner's з5: "клик по ноде графа не
+        // открывает эффект в fx ниже" — only the name did); the controls inside keep their own action
+        let clicked_in = ui.input(|i| i.pointer.primary_clicked() && i.pointer.interact_pos().is_some_and(|p| r.contains(p) && clip.contains(p)));
+        if clicked_in && !(edit.viewer && ctrl_shift(ui)) && *edit.selected != ChainSel::Fx(i) {
+            *edit.selected = ChainSel::Fx(i);
+        }
         {
             let ui = &mut node_ui;
             ui.horizontal(|ui| {
@@ -1148,9 +1266,8 @@ pub fn chain_graph(
                     crate::tele_journal::record(crate::tele_journal::Kind::Act, &format!("effect selected: {name} (slot {i})"));
                 }
                 if crate::clicks::double(&resp) && !detail {
-                    // a chip opens to the detailed nodes, scrolled to it
-                    view.detail = Some(true);
-                    view.pan = ((r.left() - canvas.left()) - aw * 0.5).max(0.0);
+                    // a chip opens to the detailed nodes: the view zooms to their scale around it
+                    view.zoom_to(1.0, r.center() - canvas.min);
                 }
                 if resp.drag_started_by(egui::PointerButton::Primary) {
                     egui::DragAndDrop::set_payload(ui.ctx(), NodeDrag { view: view_id, slot: i, lane: of[i] });
@@ -1211,14 +1328,14 @@ pub fn chain_graph(
             if detail {
                 if let FxInstance::Merge { mode, .. } = &mut edit.fx[i] {
                     ui.horizontal(|ui| {
-                        row_label(ui, tr(k::fx::graph::MODE));
+                        row_label(ui, tr(k::fx::graph::MODE), z);
                         ch.fx |= merge_mode_combo(ui, (&id, "mode", i), mode, 96.0);
                     });
                 }
-                main_rows_of(ui, &id, i, &mut edit, hover, &mut ch);
+                main_rows_of(ui, &id, i, &mut edit, hover, &mut ch, z);
                 if let Some((_, by)) = strip.links[i].matte {
                     let mut pick = by;
-                    egui::ComboBox::from_id_salt((&id, "by", i)).width(NODE_W - 16.0).selected_text(matte_name(by)).show_ui(ui, |ui| {
+                    egui::ComboBox::from_id_salt((&id, "by", i)).width((NODE_W * z) - 16.0).selected_text(matte_name(by)).show_ui(ui, |ui| {
                         for b in MATTES {
                             ui.selectable_value(&mut pick, b, matte_name(b));
                         }
@@ -1385,8 +1502,8 @@ pub fn chain_graph(
     for (slot, name) in &edit.keys {
         let Some(r) = rects.get(*slot).copied().flatten() else { continue };
         let kr = egui::Rect::from_min_size(
-            egui::pos2(r.left(), canvas.bottom() - PAD - KEY_H),
-            egui::vec2(r.width().min(CTX_W), KEY_H),
+            egui::pos2(r.left(), canvas.bottom() - (PAD * z) - (KEY_H * z)),
+            egui::vec2(r.width().min((CTX_W * z)), (KEY_H * z)),
         );
         painter.rect_stroke(kr, 8.0, egui::Stroke::new(1.0, lane_color(Lane::Sound)), egui::StrokeKind::Inside);
         let label = crate::tf!(k::fx::graph::KEY, name);
@@ -1553,6 +1670,7 @@ fn main_rows_of(
     edit: &mut ChainEdit<'_>,
     hover: &mut Option<String>,
     ch: &mut ChainChanged,
+    z: f32,
 ) {
     for spec in main_specs(&edit.fx[i]) {
         // a row under a curve is named, not edited, here: the form below sets its key at the
@@ -1564,7 +1682,7 @@ fn main_rows_of(
         }
         ui.horizontal(|ui| {
             if let kt_model::ParamType::Choice { variants } = &spec.ty {
-                row_label(ui, &node_row_name(&spec.name));
+                row_label(ui, &node_row_name(&spec.name), z);
                 let cur = edit.fx[i].get_param(&spec.name).unwrap_or(0.0).round() as usize;
                 let shown = variants.get(cur).map(|v| choice_caption(&spec.name, v)).unwrap_or_default();
                 let mut pick = cur;
@@ -1582,7 +1700,7 @@ fn main_rows_of(
                 // already holds is no edit (input-without-work)
                 let Some(base) = edit.fx[i].get_param(&spec.name) else { return };
                 let mut v = base;
-                row_label(ui, &node_row_name(&spec.name));
+                row_label(ui, &node_row_name(&spec.name), z);
                 let r = crate::widgets::param_value(ui, &spec, &mut v);
                 ui.spacing_mut().slider_width = (ui.available_width() - 4.0).max(24.0);
                 let sl = ui.add(egui::Slider::new(&mut v, spec.min..=spec.max).show_value(false).clamping(egui::SliderClamping::Edits));
@@ -1619,14 +1737,14 @@ fn node_row_name(name: &str) -> String {
 /// A main row's name in a node: painted, elided to `LABEL_W`. Not a `Label` on purpose — the row's
 /// label with its doors (reset by double click, publication by right click) is the form's below;
 /// a second widget of the same name would be a second door that does less (rule 17).
-fn row_label(ui: &mut egui::Ui, text: &str) {
-    let (r, _) = ui.allocate_exact_size(egui::vec2(LABEL_W, ROW_H - 4.0), egui::Sense::hover());
+fn row_label(ui: &mut egui::Ui, text: &str, z: f32) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2((LABEL_W * z), (ROW_H * z) - 4.0), egui::Sense::hover());
     let font = egui::TextStyle::Body.resolve(ui.style());
     let mut job = egui::text::LayoutJob::single_section(
         text.to_string(),
         egui::TextFormat { font_id: font, color: ui.visuals().text_color(), ..Default::default() },
     );
-    job.wrap = egui::text::TextWrapping { max_width: LABEL_W - 2.0, max_rows: 1, overflow_character: Some('…'), ..Default::default() };
+    job.wrap = egui::text::TextWrapping { max_width: (LABEL_W * z) - 2.0, max_rows: 1, overflow_character: Some('…'), ..Default::default() };
     let galley = ui.fonts_mut(|f| f.layout_job(job));
     ui.painter().galley(egui::pos2(r.left(), r.center().y - galley.size().y * 0.5), galley, ui.visuals().text_color());
 }
@@ -1744,7 +1862,7 @@ fn toolbar(
             crate::widgets::field_probe::note("fx.graph.fit", fit.rect);
         }
         if fit.clicked() {
-            *view = View::default();
+            view.frame_all();
         }
     });
     op
