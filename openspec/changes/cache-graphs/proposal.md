@@ -1,6 +1,6 @@
 # Proposal: cache-graphs
 
-> DESIGN (spec-engine, 2026-12-05, orch `bca9f4ce`). The owner's з3 (kkt-26.12.05 H9, H13). Tests reserved: t4440–t4445.
+> DESIGN (spec-engine, 2026-12-05, orch `bca9f4ce`). The owner's з3 (kkt-26.12.05 H9, H13). Tests reserved: t4520–t4525.
 
 ## Why
 

@@ -14,7 +14,7 @@ with it. program-loudness-levels D6.
 - **WHEN** the person opens the Loudness panel from the readout, matches the music track to Music, plays the project through, uses that play for the program stage, and renders with normalization to the project target
 - **THEN** the track's gain moves in one step and its row shows its mark; the program stage shows the play's measurement over the project; the render report names the normalization's gain
 - **PATH** play the project → the readout under the meters shows "−19.4 LUFS · −0.6 dBTP" in amber → click it → the Loudness panel docks beside the meters with the live meter → in Tracks, the Music row → Match → pick "Music" → Match → the row shows "≈−22" → press Play at 0:00 and let it play to the end → "Use the measurement of this play" lights → click it → Program stage shows "+5.4 dB, measured over the project just now" → Render… → Sound → Normalize: "Project target (−14 LUFS)" → Render → the report reads "render normalization: +0.1 dB to −14.0 LUFS"
-- **TEST** t4428 (`src/apps/kt-app/src/program_tests.rs`); a live scenario with screenshots is written with the panel
+- **TEST** t4508 (`src/apps/kt-app/src/program_tests.rs`); a live scenario with screenshots is written with the panel
 
 ### Requirement: A measuring job says why it waits
 The material-analysis window SHALL show each job's bar, and while the scheduler holds a job it SHALL say why from the
@@ -27,4 +27,4 @@ program-loudness-levels D5.
 - **WHEN** "Match the program" runs, Play is pressed, then a render starts after the play stops
 - **THEN** the window shows its bar, then "Waiting: playback is running" and the play-measures-it line, then "Waiting: a render is running"
 - **PATH** click the readout → Loudness panel → Program stage → "Measure again" → the analysis window shows a bar → press Space → the window reads "Waiting: playback is running — playing it through to the end measures it too" → press Space → the bar moves again
-- **TEST** t4426 (`src/apps/kt-app/src/program_tests.rs`)
+- **TEST** t4506 (`src/apps/kt-app/src/program_tests.rs`)

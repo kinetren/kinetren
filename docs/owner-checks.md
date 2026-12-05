@@ -50,6 +50,7 @@ The ready text of every question, in Russian with computed options, is in [`owne
 
 | # | Since | Question (the options and what each changes are in the proposal) | Change |
 |---|---|---|---|
+| Q92 | 2026-12-06 | no hardware encoder: does the disk prerender get a software encoder at rest, or stay off and say why (default until he answers: off, the control says why) | `docs/owner-questions.md` Q92; `cache-graphs` D4 (kkt-26.12.05 H13); executor after the change is taken |
 
 ## Answered
 

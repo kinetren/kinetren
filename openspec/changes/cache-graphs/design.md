@@ -78,7 +78,8 @@ and concludes it does nothing.** Places walked:
   - **b)** offer a software intra encoder (x264 ultrafast, all-intra) at rest on a lowered leaf thread (deadline-thread-priority).
     It costs processor time at rest, which the owner's rest rule normally forbids, but only while the person asked for the cache
     and is idle.
-- The row goes into `docs/owner-checks.md` with what each option means.
+- **Until he answers: a).** The control says "not available — no hardware encoder". The question is Q92 in `docs/owner-checks.md`
+  and `docs/owner-questions.md`, with what each option means (and a third: b behind a setting, off by default).
 
 ### D5. The folder name
 
@@ -93,17 +94,17 @@ and concludes it does nothing.** Places walked:
   working".
 - **Counting the prerender's compose time as V-enc.** `SegmentBuild.cost` is the device compose time. The owner asked for the encode.
 
-## Tests (reserved t4440–t4445)
+## Tests (reserved t4520–t4525)
 
-- **t4440.** The counters:
+- **t4520.** The counters:
   - a prerender of five heavy moments with a test encoder adds stores, V-enc time and written bytes;
   - a restore adds hits and read bytes;
   - a lookup of an absent moment adds a miss;
   - the mix's restore and miss counters move the same way.
-- **t4441.** The Disk cache graph appears in Diagnostics with its six series and its text; with the panel closed nothing samples
+- **t4521.** The Disk cache graph appears in Diagnostics with its six series and its text; with the panel closed nothing samples
   (layout harness).
-- **t4442.** The Persistent cache control shows each of the four states, from a forced "no encoder" probe, a play, a rest and a kept
+- **t4522.** The Persistent cache control shows each of the four states, from a forced "no encoder" probe, a play, a rest and a kept
   store. A narrow row shows the icon and the hover.
-- **t4443.** The rendered-run bar draws a disk-kept moment in the darker band, and a memory-kept one in the plain band.
-- **t4444.** Spare (the folder rename lands with cache-blob-store t4436).
-- **t4445.** Spare.
+- **t4523.** The rendered-run bar draws a disk-kept moment in the darker band, and a memory-kept one in the plain band.
+- **t4524.** Spare (the folder rename lands with cache-blob-store t4516).
+- **t4525.** Spare.
