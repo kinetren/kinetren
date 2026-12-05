@@ -9653,3 +9653,89 @@ fn t3901c_detached_windows_keep_their_own_places_and_reset() {
     assert_eq!(crate::window_shell::window_place(&h.ctx, a), (None, None), "Reset kept a window's place");
     crate::window_shell::testing_host(false);
 }
+
+/// Test t3755 (UI checklist item 32, the owner's H14 of kkt-26.12.05: "контролс persistance cache при выборе As in the
+/// preview - СЛИШКОМ длинный … почему там так мало пунктов? ну типо 1/16 по какой причине нет?"): the persistent
+/// cache switch beside the preview quality stays short at every choice in every language, and its list has every step
+/// the preview offers (1/2 … 1/16).
+/// - **PATH** the switch beside the preview quality → it reads "Auto" with the disk icon, no wider than the quality combo
+///   → its list: Auto, 1/2, 1/4, 1/8, 1/16, Off → 1/16 → the switch reads 1/16
+#[test]
+fn t3755_the_cache_switch_is_short_and_has_every_step() {
+    let codes = ["preview", "half", "quarter", "eighth", "sixteenth", "off"];
+    for lang in [crate::i18n::Lang::En, crate::i18n::Lang::Ru, crate::i18n::Lang::Es, crate::i18n::Lang::Zh, crate::i18n::Lang::Ar] {
+        crate::i18n::set_lang(lang);
+        let mut h = crate::layout_tests::harness();
+        // egui's combo width (its neighbours, the preview quality among them, stand at it): grown by a long name, the
+        // switch pushed the row
+        let combo = h.ctx.global_style().spacing.combo_width;
+        let mut widest = 0.0f32;
+        for code in codes {
+            h.state_mut().start.store.set_persistent_cache(code);
+            h.step();
+            h.step();
+            let w = crate::widgets::field_probe::rect_of("pcache.switch").expect("the switch is published").width();
+            widest = widest.max(w);
+        }
+        assert!(widest <= combo + 1.0, "{lang:?}: the cache switch grew to {widest} points (a combo is {combo}) at one of its choices");
+    }
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    // the list: every step of the preview's own list
+    let mut h = crate::layout_tests::harness();
+    h.step();
+    let at = crate::widgets::field_probe::rect_of("pcache.switch").expect("the switch").center();
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    h.step();
+    h.step();
+    for p in ["pcache.preview", "pcache.half", "pcache.quarter", "pcache.eighth", "pcache.sixteenth", "pcache.off"] {
+        assert!(crate::widgets::field_probe::rect_of(p).is_some(), "the cache list has no “{p}”");
+    }
+    let at = crate::widgets::field_probe::rect_of("pcache.sixteenth").unwrap().center();
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    h.step();
+    h.step();
+    assert_eq!(h.state().cache_mode(), kt_media::copy::CopyMode::Sixteenth, "1/16 was not taken");
+}
+
+/// Test t3756 (UI checklist item 35, the owner's H27 and з10 of kkt-26.12.05: "в окне анализа материала - нет прогресс
+/// бара никакого… анализ не завершится пока я не остановлю проигрывание... и мне об этом даже не говорится"): an
+/// analysis shows its fraction on a bar, and while the project plays (its lane is paused) the window says so and when
+/// it goes on; stopped, the line goes.
+/// - **PATH** Program loudness › Measure → the analysis window: a bar with its percentage → Space: the window says the
+///   analysis waits while the project plays → Space again: the line goes, the bar moves on
+#[test]
+fn t3756_an_analysis_says_its_progress_and_what_holds_it() {
+    let mut h = crate::layout_tests::harness();
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    h.state_mut().analysis.request_with(crate::analysis::AnalysisKind::Program, 0, true, move |_ctl, send| {
+        send.send(0.4);
+        let _ = rx.recv_timeout(std::time::Duration::from_secs(60));
+        Err("stopped by the test".into())
+    });
+    let deadline = kt_time::test_deadline();
+    while h.state().analysis.progress() < 0.39 && std::time::Instant::now() < deadline {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("analysis.bar").is_some(), "the analysis window has no bar");
+    let texts = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| painted_texts(h).into_iter().map(|t| t.drawn).collect::<Vec<_>>();
+    assert!(texts(&h).iter().any(|t| t.contains("40%")), "the bar does not say its fraction: {:?}", texts(&h));
+    let held = crate::i18n::tr(crate::i18n::k::win::ANALYSIS_PAUSED_PLAY);
+    assert!(!texts(&h).iter().any(|t| t.contains(held)), "the hold is said while nothing holds it");
+    h.state_mut().player.play();
+    h.step();
+    h.step();
+    assert!(texts(&h).iter().any(|t| t.contains(held)), "playing, the analysis window does not say what holds it: {:?}", texts(&h));
+    h.state_mut().player.pause();
+    h.step();
+    h.step();
+    assert!(!texts(&h).iter().any(|t| t.contains(held)), "stopped, the hold is still said");
+    let _ = tx.send(());
+}

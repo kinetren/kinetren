@@ -2766,6 +2766,7 @@ impl KtApp {
         // would mean a palisade of windows with a queue of a dozen files.
         if self.analysis.open {
             let mut cancel = false;
+            let held = self.analysis_held();
             crate::window_shell::Shell::new(
                 egui::Id::new("kt_analysis"),
                 tr(k::win::ANALYSIS_TITLE),
@@ -2778,7 +2779,12 @@ impl KtApp {
                 .show(ctx, |ui| {
                     // the bar spans its window: pulled wider, the progress reads finer
                     crate::widgets::window_body(ui, |ui| {
-                        ui.add(egui::ProgressBar::new(self.analysis.progress()));
+                        // the fraction written on the bar, and what holds it when it stands (UI checklist item 35, the
+                        // owner's з10: "нет прогресс бара никакого… анализ не завершится пока я не остановлю
+                        // проигрывание... и мне об этом даже не говорится")
+                        // the hold on the bar itself: a line under it went into the fitted window's scroll, unseen
+                        let r = ui.add(analysis_bar(self.analysis.progress(), held));
+                        crate::widgets::field_probe::note("analysis.bar", r.rect);
                         if self.analysis.queued() > 0 {
                             ui.weak(crate::tf!(k::win::ANALYSIS_QUEUED, self.analysis.queued()));
                         }
@@ -2800,6 +2806,22 @@ impl KtApp {
         self.draw_guide(ctx);
 
         self.draw_notices(ctx);
+    }
+
+    /// What holds the background analyses now (their lane pauses while the project plays or a render runs): said in
+    /// the window that waits on them (UI checklist item 35).
+    pub(crate) fn analysis_held(&self) -> Option<crate::i18n::Key> {
+        // a job on the lane, waiting or working (a lane paused by the play holds it before it starts)
+        if self.analysis.current().is_none() {
+            return None;
+        }
+        if self.render_job.as_ref().is_some_and(|j| j.is_running()) {
+            Some(k::win::ANALYSIS_PAUSED_RENDER)
+        } else if self.player.transport.is_playing() {
+            Some(k::win::ANALYSIS_PAUSED_PLAY)
+        } else {
+            None
+        }
     }
 
     /// The notices window (item 18).
@@ -9539,6 +9561,16 @@ impl KtApp {
         }
     }
 }
+/// A background analysis's bar: its percentage, and what holds it when it stands (UI checklist item 35).
+pub(crate) fn analysis_bar(progress: f32, held: Option<crate::i18n::Key>) -> egui::ProgressBar {
+    let pct = format!("{}%", (progress * 100.0).round() as u32);
+    let text = match held {
+        Some(why) => format!("{pct} · {}", tr(why)),
+        None => pct,
+    };
+    egui::ProgressBar::new(progress).text(text)
+}
+
 /// The action of the Space transport machine (item 15 of round 6, test 58).
 #[derive(Debug, PartialEq, Eq)]
 pub enum TransportAction {

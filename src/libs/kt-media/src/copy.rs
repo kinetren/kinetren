@@ -24,6 +24,10 @@ pub enum CopyMode {
     AsPreview,
     Half,
     Quarter,
+    /// 1/8 and 1/16 of the file: the preview offers them, so the cache does (the owner's H14: "почему там так мало
+    /// пунктов? ну типо 1/16 по какой причине нет?").
+    Eighth,
+    Sixteenth,
     /// No copy is read or made.
     Off,
 }
@@ -67,13 +71,15 @@ impl CopyFacts {
     }
 
     /// Which part of the native the preview wants (`1/n`): its decode size `decode` at the preview's
-    /// quality, at most 1/2 and at least 1/8; `None` — the original plays (`full`: the preview is 1/1,
+    /// quality, at most 1/2 and at least 1/16 (the preview's smallest); `None` — the original plays (`full`: the preview is 1/1,
     /// or the decode asks more than a half).
     pub fn wanted(&self, mode: CopyMode, full: bool, decode: (u32, u32)) -> Option<u32> {
         match mode {
             CopyMode::Off => None,
             CopyMode::Half => Some(2),
             CopyMode::Quarter => Some(4),
+            CopyMode::Eighth => Some(8),
+            CopyMode::Sixteenth => Some(16),
             CopyMode::AsPreview if full => None,
             CopyMode::AsPreview => {
                 // the largest step down that still holds every pixel the decode asks
@@ -81,7 +87,7 @@ impl CopyFacts {
                     let (w, h) = self.size_at(n);
                     w >= decode.0 && h >= decode.1
                 };
-                [8, 4, 2].into_iter().find(|&n| holds(n))
+                [16, 8, 4, 2].into_iter().find(|&n| holds(n))
             }
         }
     }

@@ -143,13 +143,14 @@ impl KtApp {
         let (mut edit, mut run, mut settings, mut close) = (false, false, false, false);
         let stand = stand(&g, &target, self.heard_now());
         let busy = self.analysis.current() == Some(AnalysisKind::Program) || self.analysis.waits(AnalysisKind::Program);
+        let held = self.analysis_held();
         let win = crate::window_shell::Shell::new(
             egui::Id::new("kt_program"),
             tr(k::loudness::PROGRAM_TITLE),
             crate::window_shell::Kind::Tool,
         )
         .detachable("kt_program")
-        .stamp(self.heard_now().unwrap_or(0) ^ busy as u64)
+        .stamp(self.heard_now().unwrap_or(0) ^ busy as u64 ^ ((self.analysis.progress() * 1000.0) as u64).rotate_left(20) ^ (held.is_some() as u64).rotate_left(40))
         .size([440.0, 250.0], [300.0, 200.0])
         .show(ctx, |ui| {
             crate::widgets::window_body(ui, |ui| {
@@ -198,6 +199,11 @@ impl KtApp {
                         }
                         Stand::Unmeasured => {}
                     }
+                }
+                // measuring: its progress here, beside what it measures, and what holds it (UI checklist item 35)
+                if busy {
+                    let r = ui.add(crate::app::analysis_bar(self.analysis.progress(), held));
+                    crate::widgets::field_probe::note("program.progress", r.rect);
                 }
                 ui.label(egui::RichText::new(tr(k::loudness::PROGRAM_NOTE)).weak().small());
             });
