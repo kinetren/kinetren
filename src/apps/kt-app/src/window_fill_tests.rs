@@ -683,3 +683,46 @@ fn t3902_a_detached_window_fills_its_own_window() {
     assert_eq!(checked, crate::reach_tests::DETACHABLE.len() - without, "a detachable window has no opener: {problems:?}");
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+/// Test t3754 (UI checklist item 30, the owner's H15 of kkt-26.12.05: "rendersettings окно несдвигаемо.. я не могу
+/// смотреть маркеры комплаенса"): EVERY window of the registry moves when its title is dragged — a window the program
+/// placed (an anchor) is placed there first, never pinned.
+/// - **PATH** File › Render… → drag the settings window by its title to the side → it moves, the timeline's compliance
+///   markers show beside it; the same for every other window
+#[test]
+fn t3754_every_window_moves_by_its_title() {
+    let mut problems: Vec<String> = Vec::new();
+    let mut checked = 0;
+    for (id, how, _) in window_openers() {
+        let OpenWin::By(open) = how else { continue };
+        if MODAL.iter().any(|(m, _)| *m == id) {
+            continue;
+        }
+        let mut h = harness_sized(1920.0, 1200.0);
+        let layers = opened_layers(&mut h, open);
+        for _ in 0..3 {
+            h.step();
+        }
+        let Some(&layer) = layers.iter().find(|l| l.order == egui::Order::Middle) else {
+            problems.push(format!("“{id}”: the opener drew no window"));
+            continue;
+        };
+        let r0 = window_rect(&h, layer);
+        // the title row: a little right of the window's left edge, half a line below its top
+        let from = egui::pos2(r0.left() + 40.0, r0.top() + 10.0);
+        // toward the screen's middle: egui keeps a window inside the screen
+        let c = h.ctx.content_rect().center();
+        let way = egui::vec2(160.0_f32.copysign(c.x - r0.center().x), 100.0_f32.copysign(c.y - r0.center().y));
+        let to = from + way;
+        drag_corner(&mut h, from, to);
+        let r1 = window_rect(&h, layer);
+        let moved = r1.min - r0.min;
+        // a pinned window does not move at all; half the way is enough
+        if moved.x * way.x.signum() < 80.0 || moved.y * way.y.signum() < 40.0 {
+            problems.push(format!("“{id}”: dragged by its title by {:?}, the window moved by {moved:?}", to - from));
+        }
+        checked += 1;
+    }
+    assert!(checked >= 20, "the walk checked {checked} windows");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
