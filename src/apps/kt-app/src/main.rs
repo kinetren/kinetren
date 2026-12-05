@@ -122,6 +122,7 @@ mod user_store;
 mod welcome;
 mod util;
 mod viewer;
+mod canvas_view;
 mod widgets;
 mod wake;
 mod window_frame;

@@ -12,8 +12,6 @@ use eframe::egui;
 pub const STEPS: [u16; 6] = [25, 33, 50, 100, 200, 400];
 /// The part of the canvas kept inside the preview by the pan's clamp, per axis.
 const KEEP: f32 = 0.1;
-/// `zoom_delta` accumulated to one step (Ctrl+wheel, a pinch): 10 %.
-const STEP_DELTA: f32 = 1.1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Zoom {
@@ -43,8 +41,14 @@ pub struct Viewer2d {
     pub zoom: Zoom,
     /// The canvas's centre from the preview's centre, screen points; unused at Fit.
     pub pan: egui::Vec2,
-    /// `zoom_delta` gathered toward the next step, as its logarithm.
+    /// The part of a percent Ctrl+wheel gathered below the whole one the zoom holds.
     acc: f32,
+    /// The canvas as shown, gliding to the target (canvas-view-and-pick D3: the steps jumped, "дешевизна").
+    glide: crate::canvas_view::Glide,
+    /// A middle drag that began over the preview.
+    mid: bool,
+    /// The zoom shown last frame: a new one starts a glide.
+    last: Option<Zoom>,
 }
 
 /// What the canvas is measured by: the preview's rectangle, the raster shown (the preview's quality), the
@@ -106,7 +110,8 @@ impl Viewer2d {
     }
 
     pub fn fit(&mut self) {
-        *self = Viewer2d::default();
+        // the glide goes on: Fit is reached as smoothly as a step
+        *self = Viewer2d { glide: self.glide, last: self.last, ..Viewer2d::default() };
     }
 
     /// Go to `zoom`, the canvas point under `at` staying under it.
@@ -140,20 +145,38 @@ impl Viewer2d {
         }
     }
 
-    /// A frame's `zoom_delta` (1 = none): a step per 10 % gathered, around `at`. True when the zoom moved.
+    /// A frame's `zoom_delta` (1 = none): the percent multiplied by it, continuously within the steps' range, around
+    /// `at` (the menu's and the keys' steps stay targets). True when the zoom moved.
     pub fn gather(&mut self, delta: f32, at: egui::Pos2, f: &Frame) -> bool {
         if delta == 1.0 || delta <= 0.0 {
             return false;
         }
-        self.acc += delta.ln();
-        let unit = STEP_DELTA.ln();
+        let now = match self.zoom {
+            Zoom::Pct(z) => z as f32 + self.acc,
+            Zoom::Fit => f.fit_pct(),
+        };
+        let (lo, hi) = (STEPS[0] as f32, STEPS[STEPS.len() - 1] as f32);
+        let want = (now * delta).clamp(lo, hi);
+        let z = want.round();
+        self.acc = want - z;
         let before = self.zoom;
-        while self.acc.abs() >= unit {
-            let dir = self.acc.signum() as i32;
-            self.acc -= unit * dir as f32;
-            self.step(dir, at, f);
+        if before != Zoom::Pct(z as u16) {
+            self.zoom_to(Zoom::Pct(z as u16), at, f);
         }
         self.zoom != before
+    }
+
+    /// The canvas as SHOWN this frame: gliding to [`Viewer2d::canvas_rect`]; a drag moves it at once.
+    pub fn shown_rect(&mut self, ctx: &egui::Context, f: &Frame) -> egui::Rect {
+        // a new zoom glides; a resized preview or a drag shows the canvas where it is at once
+        if self.last != Some(self.zoom) {
+            if self.last.is_some() {
+                self.glide.start();
+            }
+            self.last = Some(self.zoom);
+        }
+        let target = self.canvas_rect(f);
+        self.glide.step(ctx, target)
     }
 
     /// The wheel's or a middle drag's move, screen points; nothing at Fit.
@@ -171,32 +194,17 @@ impl Viewer2d {
 impl crate::app::KtApp {
     /// Ctrl+wheel (a pinch) zooms around the pointer, the wheel and Shift+wheel pan, a middle drag pans: read
     /// while the pointer is over the preview. A click stays play/pause and a double click detach.
-    pub(crate) fn viewer_gestures(&mut self, ui: &egui::Ui, f: &Frame) {
-        use egui::PointerButton::Middle;
-        let over = ui.rect_contains_pointer(f.rect);
-        let (zoom, scroll, mid_down, mid_pressed, delta, at) = ui.input(|i| {
-            (
-                i.zoom_delta(),
-                i.smooth_scroll_delta,
-                i.pointer.button_down(Middle),
-                i.pointer.button_pressed(Middle),
-                i.pointer.delta(),
-                i.pointer.latest_pos(),
-            )
-        });
-        if over && let Some(at) = at {
-            self.viewer2d.gather(zoom, at, f);
-            // egui turns Shift+wheel into a horizontal scroll itself
-            self.viewer2d.pan_by(scroll, f);
+    pub(crate) fn viewer_gestures(&mut self, ui: &mut egui::Ui, f: &Frame) {
+        // the shared canvas reading (canvas-view-and-pick D1): pointer-scoped, the wheel pans when zoomed
+        let zoomed = self.viewer2d.zoom != Zoom::Fit;
+        let mut mid = self.viewer2d.mid;
+        let i = crate::canvas_view::read(ui, f.rect, &mut mid, [zoomed, zoomed]);
+        self.viewer2d.mid = mid;
+        if let Some(at) = i.at {
+            self.viewer2d.gather(i.zoom, at, f);
         }
-        if mid_pressed && over {
-            self.viewer_mid = true;
-        }
-        if !mid_down {
-            self.viewer_mid = false;
-        } else if self.viewer_mid {
-            self.viewer2d.pan_by(delta, f);
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        if self.viewer2d.pan_by(i.pan, f) {
+            self.viewer2d.glide.jump();
         }
     }
 

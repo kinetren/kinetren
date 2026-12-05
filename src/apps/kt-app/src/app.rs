@@ -786,8 +786,6 @@ pub struct KtApp {
     pub preview_img_rect: egui::Rect,
     /// The preview's zoom and pan (preview-canvas-and-gizmos D1): not stored, a new document opens at Fit.
     pub viewer2d: crate::viewer::Viewer2d,
-    /// A middle drag panning the preview is going on.
-    pub(crate) viewer_mid: bool,
     /// The zoom's corner menu was open last frame: its button stays while the pointer is in the menu.
     pub(crate) viewer_menu_open: bool,
     /// The edit check's last list and what it was made of: (revision, checks off, rows) (picture-check D5).
@@ -1213,7 +1211,6 @@ impl KtApp {
             preview_rect: egui::Rect::NOTHING,
             preview_img_rect: egui::Rect::NOTHING,
             viewer2d: Default::default(),
-            viewer_mid: false,
             viewer_menu_open: false,
             compliance_cache: None,
             edit_check_open: false,
@@ -1608,7 +1605,6 @@ impl KtApp {
             preview_rect: egui::Rect::NOTHING,
             preview_img_rect: egui::Rect::NOTHING,
             viewer2d: Default::default(),
-            viewer_mid: false,
             viewer_menu_open: false,
             compliance_cache: None,
             edit_check_open: false,
@@ -8155,7 +8151,7 @@ impl KtApp {
         };
         self.viewer_gestures(ui, &view_frame);
         let zoomed = self.viewer2d.zoom != crate::viewer::Zoom::Fit;
-        let img_rect = self.viewer2d.canvas_rect(&view_frame);
+        let img_rect = self.viewer2d.shown_rect(ui.ctx(), &view_frame);
         // the pasteboard (D2): neutral grey around the canvas, no glow over it
         let bg = if zoomed { egui::Color32::from_gray(38) } else { egui::Color32::from_rgb(10, 10, 12) };
         painter.rect_filled(rect, 4.0, bg);
