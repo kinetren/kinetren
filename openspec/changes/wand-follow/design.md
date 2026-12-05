@@ -1,0 +1,122 @@
+# Design: wand-follow
+
+> DESIGN ONLY, revision 1 (2026-12-05), base orch `bca9f4ce`. The owner's H23; note F-MSK-010.
+
+## Context
+
+- **The wand** (`magic-wand-mask`):
+  - `MaskShape::Wand { seeds, tol, range, space, fill }` and `Seed { id, x, y, sub }`, normalized to the owner's
+    reference frame (`src/libs/kt-model/src/mask.rs`). Seeds are rows `s<id>.x/.y` with keys, formulas and links.
+  - Contours per frame: `kt_fx::wand::contours`, at the analysis size ≤ 960 px wide, through the byte-bounded memo.
+  - The picture: an event's decoded frame (`layer_src`), or a track's or composition's sub-composite read back on a
+    memo miss (`wand_read`).
+- **The matcher** of `point-tracker` D3 (not built): ZNCC of a feature template over a search box on a 3-level integer
+  luma pyramid, sub-pixel by a parabola, confidence = peak × 100, template adaptation above 90.
+- **The persistent cache**: content-keyed entries with a disk tier, at-rest work, bounded by bytes.
+- **The scheduler**: `Background` jobs, cancelled by generation. Background work waits while playing (the stage-25
+  rule), and since kkt-26.12.05 that wait must be said.
+
+## D1. What follows: the seed, carried by its region's box
+
+For a seed s with its position p0 at a reference frame f0 (where it was put, or one of its keys):
+
+1. **The template is the seed's region box.** It is the bounding box of the region this seed alone gives at f0 (the
+   wand's own fill), grown by 8 analysis px so that the outline against the surroundings is inside it. It is clamped
+   to 24..256 px a side, centred on p0 when the region is larger. A flat region has no texture of its own; its edge
+   does (F-MSK-010, trick 3).
+2. **One step f → f±1**: the search box is the template box moved by the last displacement (constant velocity) and
+   grown by `max(16, 0.5 × box side)` px. ZNCC goes coarse to fine on the luma pyramid (D3 of `point-tracker`, shared
+   code), and the template adapts at confidence ≥ 90. The seed moves by the box's displacement.
+3. **Found again by colour.** Inside the moved box, the seed snaps to the nearest pixel (a spiral from the carried
+   point, radius 8 analysis px) whose distance to the REFERENCE colour is within `tol`. The reference colour is the
+   3×3 mean at p0 on f0, in the wand's colour space. With no such pixel, the carried point stands.
+4. **Lost**: confidence < 50, or no pixel within `tol` for 3 frames running. The seed holds its last good position
+   from there to the span's end, and the span is marked lost at that frame (D5).
+
+The region drawn at each frame is still `contours(picture at f, seeds at f)`. Only the seed positions come from the
+path; the colour that grows the region is read at the seed on that frame, as today. So a change of light moves with
+it, as the wand promised.
+
+## D2. Reference frames and spans
+
+- A seed's keys on `s<id>.x/.y` are its reference frames. With no key, the reference frame is the frame where it was
+  put: the event's material tick, stored as one key at creation (the creation gesture writes it, rule 25).
+- The path of a seed is laid per SPAN between neighbouring keys:
+  - forward from each key to the midpoint of the gap to the next key;
+  - backward from each key to the midpoint of the gap to the previous one;
+  - before the first key backward to the event's material start, after the last key forward to its end.
+  At a midpoint, the two sides meet with no blend.
+- A key changed re-lays only its two half-spans. A seed added re-lays only itself.
+- A formula or a link on a seed row: that seed does not follow (its value is the person's rule), and the row shows
+  "follows its formula".
+
+## D3. The path is a cache
+
+- **Key**: the media identity at the analysis decode size (the leaf the wand reads), or the sub-plan key for a track
+  or composition (`plan_key`), plus the seed's reference key (tick, x, y), the tolerance, the space, the half-span's
+  direction and end tick, and `FOLLOW_REV`. It holds nothing that does not determine the result (the owner's cache
+  rule).
+- **Value**: per material frame, (x, y, conf) as two f32 and a u8. A 10-minute event at 30 fps is 162 KB per seed.
+- **Tiers**: the in-memory memo, bounded by bytes on the ledger (`Tenant::Contours`'s neighbour, a tenant `WandPaths`),
+  and a disk tier in the persistent cache. The path survives a restart; that is the point of the cache, and the owner
+  asked why a cache was empty after a restart (`kkt-26.12.05` line 12).
+- **Determinism** (invariant 11, relaxed levels): the same frames and inputs give the same path on one machine and
+  within 0.01 analysis px across machines. The path cache is invisible to that: with or without it, the same numbers.
+
+## D4. The pass
+
+- **The job**: `Background` class, its own offline source of the event's media at the analysis decode size (invariant
+  5: not shared, no tempo promised, finite and cancellable). It reads forward spans forward and backward spans in
+  GOP-sized blocks read backward (`point-tracker` D3's rule).
+  - For a track or composition, each frame's sub-composite is composed and read back once by the offline executor; that
+    costs a readback per frame of the pass, once per edit.
+- **When it runs**: after a seed is put, moved, keyed or its tolerance edited, when the person stops (the at-rest
+  rule). It is cancelled by the next edit of that wand and restarted from it. It is never started by playback, a
+  scrub or a frame request.
+- **While playing**: the pass waits. The row and the status line say "Following the picture: paused while playing (N
+  %)"; it goes on at the pause. This is the H29 class "progress said": the owner sat waiting for an analysis that
+  waited for the playback to stop and never said so (`kkt-26.12.05` line 30).
+- **Order and coverage** (invariant 4): a frame whose seed path is not known is not complete. The coverage bars show
+  it cold, and the preview draws the region from the nearest known position, scrim as for an incomplete frame. The
+  export orders the path before the span's frames (the stream stage's pattern) and writes "Following the wand: N %"
+  in its progress.
+- **At rest**: a known path costs a binary search per seed per frame; nothing runs (invariant 12).
+
+## D5. The interface
+
+- **Nothing new to do by default**: a seed follows (rule 4, rule 27). The mask row gets one switch, "Follow the
+  picture", on, beside "every matching pixel". Off writes `follow: false` on every seed of that wand; the seeds then
+  stand as keyed.
+- **The paused preview** draws each seed's path ±1 s as a thin line. Lost frames are red, and the reference frames are
+  dots; this is one mesh per revision (rule 12 of the root: no allocation in draw paths).
+- **Correcting** is the existing seed drag: at a frame it writes a key there (a reference frame), and the pass
+  re-lays the neighbouring half-spans. Backspace on a seed key removes that key.
+- **Progress and loss** stand in the row: "Following… 40 %", "paused while playing", "lost at 00:12:05" in the error
+  style (rule 16). A click on the time goes there.
+- **Hints** go to the status line (rule 10).
+
+## D6. Format
+
+`Seed.follow: bool`, `#[serde(default = true)]`, written only when false; the file version by content (the next free
+one at the merge). OTIO: in the mask's `metadata["kt"]` with the wand; the "What OTIO export loses" row of the wand
+gains "and whether its seeds follow".
+
+## D7. Class walk — "a per-frame result that depends on the frames before it"
+
+| Place | Today | Here |
+|---|---|---|
+| a stream stage (Datamosh) | history walked by the prefetch, the frame incomplete until walked, export pre-rolls | the same pattern for the path |
+| `point-tracker` (designed) | samples in the MODEL, one undo step per run, manual samples are the person's | different on purpose: here the person's data are the seed keys, and the path is derived from them, so it is a cache |
+| picture-check frozen detection | sequential, inside the render | unchanged |
+| loudness analysis | a background job | the "progress said" class applies to it too, and H29 is its own row |
+| the wand's contour memo | per frame, no history | unchanged; it keys by the seed positions the path gives |
+
+## Rejected
+
+- **Tracking the seed's own patch**: a seed in a flat area has no texture, and ZNCC finds nothing (F-MSK-010 trick 3).
+- **Propagating the previous frame's REGION as the next frame's mask**: it drifts and accumulates error, and the
+  per-frame region from the frame itself is what the wand promised to keep exact.
+- **Samples in the model** (as `point-tracker`): an automatic pass would write undo steps nobody made; the path is
+  derived.
+- **A neural object mask**: not now, by the owner's A20 ("позже сеть").
+- **Following only on a button**: the owner asked for the automatic mode; following is the default.
