@@ -122,7 +122,7 @@ def main(out):
             app.key("ctrl+z")
             app.key("ctrl+z")
             app.expect(app.until(lambda: not app.has_probe(f"fx.srcbox.{n}", tries=1)), "Ctrl+Z took the source back off")
-            # the same pick by two clicks (canvas-view-and-pick D5, the owner's з5): a click on the dot arms it, a
+            # the same pick by two clicks (canvas-view-and-pick D5, the owner's z5): a click on the dot arms it, a
             # click on the clip takes it; armed again, Esc puts it down and the effects window stays
             dx, dy = win["x"] + int(dot["x"] + dot["w"] / 2), win["y"] + int(dot["y"] + dot["h"] / 2)
             app.click(dx, dy)
