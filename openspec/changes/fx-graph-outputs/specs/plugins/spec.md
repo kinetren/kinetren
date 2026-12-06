@@ -29,6 +29,11 @@ Why: the owner, `kkt-26.11.29.txt` line 20 — "filter частот так, чт
 - **THEN** the matte equals the keyed picture's alpha; the joined picture equals the input byte for byte
 - **TEST** t4307 (`src/libs/kt-engine/tests/fx_graph_render.rs`)
 
+#### Scenario: An output wire through the OTIO door
+- **WHEN** a project whose Merge takes its Matte from a greenscreen's matte output is exported to `.otio` and imported
+- **THEN** the wire is in the effect's `kt` envelope as `{"out": [n, k]}`, the envelope is v21, and the graph comes back equal; the same graph without that wire stays v18
+- **TEST** t4309 (`src/libs/kt-otio/tests/fx_graph.rs`)
+
 #### Scenario: A band wired on by mouse
 - **WHEN** the person adds a Band split to a sound chain, drags its Mid output to empty space and picks a compressor
 - **THEN** the compressor stands on the Mid band and Out still gets the sum of all bands

@@ -87,3 +87,23 @@ fn t3211_the_otio_door_keeps_the_wiring() {
     assert_eq!((&back.clips[0].fx, &back.clips[0].fx_in), (&p.clips[0].fx, &p.clips[0].fx_in), "the event's graph");
     assert_eq!((&back.tracks[vt].fx, &back.tracks[vt].fx_in), (&p.tracks[vt].fx, &p.tracks[vt].fx_in), "the track's graph");
 }
+
+/// Test t4309 (fx-graph-outputs D6): a wire from an effect's extra output — a greenscreen's matte into a Merge's
+/// Matte — goes through the OTIO door in the effect's `in` as `{"out": [0, 1]}`, raises the envelope to v21 by
+/// content, and comes back equal; the same graph without that wire stays v18.
+#[test]
+fn t4309_the_otio_door_keeps_an_output_wire() {
+    let mut p = project();
+    p.clips[0].fx = vec![FxInstance::plugin("greenscreen").unwrap(), FxInstance::plugin("glow").unwrap(), merge()];
+    p.clips[0].fx_in = graph();
+    p.validate().unwrap();
+    let text = kt_otio::save_project(&p, &Default::default(), None);
+    assert_eq!(kt_otio::kt_version(&kt_otio::parse_document(&text).unwrap()), Some(18), "a graph with no output wire left v18");
+    p.clips[0].fx_in[2].matte = Some(kt_model::fx_graph::Matte { from: FxIn::Out(0, 1), by: kt_model::MatteFrom::Alpha });
+    p.validate().unwrap();
+    let text = kt_otio::save_project(&p, &Default::default(), None);
+    assert_eq!(kt_otio::kt_version(&kt_otio::parse_document(&text).unwrap()), Some(21));
+    assert!(text.contains("\"out\""), "the output wire is not in the envelope");
+    let back = kt_otio::load_project(&text, None).unwrap().project;
+    assert_eq!(back.clips[0].fx_in, p.clips[0].fx_in, "the output wire did not come back");
+}
