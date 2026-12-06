@@ -31,7 +31,7 @@ fn project(w: u32, h: u32, fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>) -> P
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "checker"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -415,7 +415,7 @@ fn t714_order_equals_read_on_every_conform_rule() {
     let mut p = project(1920, 1080, vec![], vec![]);
     p.clips.clear();
     for (i, r) in rules.iter().enumerate() {
-        let mut c = ClipEvent {
+        let mut c = ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

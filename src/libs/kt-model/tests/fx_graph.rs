@@ -7,7 +7,7 @@ use kt_model::*;
 use kt_time::Tick;
 
 fn clip(id: u64, kind: ClipKind, group: Option<u64>) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -453,9 +453,18 @@ fn t3256_the_models_own_slot_joins_the_trunk() {
     after(&m, "datamosh");
     // a frame hold: the held piece stands, its arm with it
     let mut m = TimelineModel::new(scene());
-    m.apply(Command::FrameHold { id: ClipId(10), at: Tick(450_000), hold: Tick(450_000), hold_id: ClipId(20), hold_group: None, rest: None })
+    m.apply(Command::AddHold { id: ClipId(10), at: Tick(450_000), len: Tick(450_000) })
         .expect("the hold was refused");
-    let held = get(&m, 20);
+    // the engine's piece of the hold (frame-hold-kinds D1): the event cut around it, the held piece standing
+    let held_piece = |m: &TimelineModel| {
+        m.project()
+            .effective_clips()
+            .iter()
+            .find(|c| same_clip(c.id, ClipId(10)) && clip_warp(c).is_some_and(|w| w.used() == 0))
+            .cloned()
+            .expect("no piece of the event stands")
+    };
+    let held = held_piece(&m);
     assert_eq!(clip_warp(&held).map(|w| w.used()), Some(0), "the piece does not stand");
     let mut p = scene();
     p.clips[0].fx[1] = slowed();
@@ -463,9 +472,9 @@ fn t3256_the_models_own_slot_joins_the_trunk() {
     p.clips[0].masks = Default::default();
     p.clips[0].fx_auto.clear();
     let mut m = TimelineModel::new(p);
-    m.apply(Command::FrameHold { id: ClipId(10), at: Tick(450_000), hold: Tick(450_000), hold_id: ClipId(20), hold_group: None, rest: None })
+    m.apply(Command::AddHold { id: ClipId(10), at: Tick(450_000), len: Tick(450_000) })
         .unwrap();
-    let held = get(&m, 20);
+    let held = held_piece(&m);
     assert_eq!(held.fx.iter().filter(|f| f.warps_time()).count(), 1, "one warp slot per chain");
     assert_eq!(clip_warp(&held).map(|w| w.used()), Some(0), "an arm's Slowed took the hold");
 }

@@ -615,7 +615,10 @@ fn fill_scroll<R>(
         // padded up to the window's minimum: a fitted window's minimum is set under its content
         // (`Shell::width`), so fitting and filling agree and the window never moves by itself
         // once shown (t918)
-        let room = (ui.ctx().content_rect().bottom() - top - tail - 48.0).max(avail);
+        // a window placed by its bottom edge grows up: its room reaches the screen's top
+        let screen = ui.ctx().content_rect();
+        let from = if crate::window_shell::grows_up() { screen.top() + 48.0 } else { top };
+        let room = (screen.bottom() - from - tail - 48.0).max(avail);
         // `min_scrolled_height`: egui bounds a scroll by the window's CURRENT room, and a fresh
         // window starts at its minimum — the content could not raise it
         egui::ScrollArea::vertical()
@@ -984,6 +987,16 @@ pub fn pair_row(
 }
 
 /// Unified numeric control of a parameter. Range, step and unit — from the spec.
+/// A passport row's value as `param_value` shows it, as text (a graph node's text level, canvas-view D2.4).
+pub fn param_text(spec: &ParamSpec, v: f64) -> String {
+    if spec.unit == ParamUnit::Percent {
+        let d = if spec.step * 100.0 >= 1.0 { 0 } else { 1 };
+        return format!("{:.*} %", d, v * 100.0);
+    }
+    let d = if spec.step >= 1.0 { 0 } else if spec.step >= 0.1 { 1 } else { 2 };
+    format!("{:.*}{}", d, v, unit_suffix(spec.unit))
+}
+
 pub fn param_value(ui: &mut egui::Ui, spec: &ParamSpec, v: &mut f64) -> egui::Response {
     // Fraction shown as a percentage (R.53, item 415): the conversion lives HERE and
     // only here — in the model, in the file and in the curves the value stays a fraction.
@@ -2312,6 +2325,27 @@ pub const SLOT_NAME_CHARS: usize = 22;
 /// The grab area of the slot label above and below the drawing (rule 1 of the checklist).
 pub const SLOT_GRAB_PAD: f32 = 2.0;
 
+/// A progress bar's text laid out to the bar's width, one row, cut with an ellipsis: egui lays a bar's text out
+/// unwrapped and the bar's clip cut it mid-word (checklist 7, spec-features' advisory on the analysis bar). The
+/// colour is the bar's own (egui fills a placeholder colour with its selection text colour).
+pub fn bar_text(ui: &egui::Ui, text: &str, width: f32) -> egui::WidgetText {
+    let mut job = egui::text::LayoutJob::single_section(
+        text.to_string(),
+        egui::TextFormat {
+            font_id: egui::TextStyle::Button.resolve(ui.style()),
+            color: egui::Color32::PLACEHOLDER,
+            ..Default::default()
+        },
+    );
+    job.wrap = egui::text::TextWrapping {
+        max_width: (width - 2.0 * ui.spacing().item_spacing.x).max(8.0),
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('\u{2026}'),
+    };
+    egui::WidgetText::Galley(ui.ctx().fonts_mut(|f| f.layout_job(job)))
+}
+
 /// A name truncated to one line with an ellipsis, not wrapped.
 ///
 /// ONE function for all places where a user name is shown: the slot label,
@@ -2340,7 +2374,7 @@ pub fn elided_name(ui: &egui::Ui, name: &str, color: egui::Color32, off: bool) -
     };
     // A FINISHED galley, not a job: the widget would lay the job out to the available
     // line width and return a wrap — the very “flying apart”
-    egui::WidgetText::Galley(ui.fonts_mut(|f| f.layout_job(job)))
+    egui::WidgetText::Galley(ui.ctx().fonts_mut(|f| f.layout_job(job)))
 }
 
 /// Who owns the strip and where to report a right click (R.49, item 363).

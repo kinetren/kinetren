@@ -84,7 +84,7 @@ fn fetcher() -> Cached {
 }
 
 fn event(id: u64, lane: u32, start: i64, len: i64, media: u64, fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

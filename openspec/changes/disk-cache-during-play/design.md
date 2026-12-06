@@ -43,15 +43,23 @@ So two tiers change: frames and mix. The others keep their pause, each for a rea
   - the render-ahead producer;
   - the rest-time prerender.
   The offer is the moment's durable key plus a handle to the kept composite on the display's executor. No copy is made at the offer.
-- **Which moments it takes.** Those that pay: the moment's measured cost (its decodes plus its device time) must be at least the
-  store's measured cost of reading one frame back, which is the segment decode per frame, kept as a running median.
-  - Until the read is measured, a moment pays if its device time is at least half a frame period (today's heavy rule).
-  - So a light moment whose sources are 4K decodes is kept, and a light moment of a light source is not.
-  - The owner's "кодировать всегда" is about the encoder, not about keeping moments that cost nothing to compose again. The caches
-    rule (owner, 2026-11-01): "allowed where they pay".
+- **Which moments it takes.** Every moment the preview kept: what the bars draw bright is written (ruling of 2026-12-06 on
+  mosh-sharp's `ad9c07c6`, which replaces the "pays" rule of this decision's first text).
+  - The owner's H11 (kkt-26.12.05): he played a region of a saved project, reopened, and "кэша то и нет". His I2: "кодировать
+    превью всегда … кэширование даже НЕ В ПОКОЕ". A played range of light material is the H11 case itself; a rule that skips
+    it brings H11 back (built, the restart drew 0.1 s of a two-second loop's picture).
+  - Invariant 4 says the same from the other side: what the bars draw bright plays without work, after a restart too.
+  - "Pays" stays only where the tier itself would compose: the rest-time scan of moments nobody played keeps today's heavy
+    rule. A kept moment costs no compose, only its readback and its encode on the lowered writer.
+  - The store's bound (`cap`, LRU) is what limits it, as for every tier; the live `reopen_cache` checks the picture
+    (`after[0] >= before[0] * 0.95`) as well as the sound.
 - **Thread and priority.**
-  - It is a thread of its own, a lowered leaf (deadline-thread-priority: a new thread inherits nice, so a lowered thread must
-    create no other).
+  - The encode runs on a thread of its own, a lowered leaf (deadline-thread-priority: a new thread inherits nice, so a lowered
+    thread must create no other; and an unprivileged thread cannot raise its priority back, so one thread cannot lower itself
+    only around the encode).
+  - So the tier has two threads (ruling of 2026-12-06): `render-cache` at normal priority keeps the prerender's composing and
+    is the one that opens the store's segment readers, which serve the display; `render-cache-write`, lowered, takes the
+    offers, reads each kept composite back and feeds the muxer. Neither waits on the other except through the bounded offers.
   - Its readback and conversion run at the device arbiter's class `background`, so a now-frame always goes first. On a hardware
     path it hands over by surface (t4133).
 - **Back-pressure.** It holds at most two segments' worth of frames.
@@ -67,7 +75,9 @@ So two tiers change: frames and mix. The others keep their pause, each for a rea
 - **The order.**
   1. hardware H.264 (VAAPI, NVENC, QSV, AMF), as today, with its real open check;
   2. the system FFmpeg's processor H.264 (`libx264` when the build has it: ultrafast, all-intra, the same quality class);
-  3. FFmpeg's built-in MJPEG at a high quality. It is always in libavcodec, so a machine that plays video can always write.
+  3. FFmpeg's built-in `mpeg4` (all-intra, a fixed quantiser 2). It is always in libavcodec, so a machine that plays video can
+     always write. (The first text named MJPEG; `mpeg4` is the export cascade's existing tail and equally built in, so the
+     cascade stays one list: ruling of 2026-12-06.)
 - **What does not change.**
   - The manifest names the encoder.
   - The durable key does not change: it names the picture, not the codec.
@@ -140,16 +150,16 @@ So two tiers change: frames and mix. The others keep their pause, each for a rea
   disk after its laps. The writer skipped while full and wrote on a later lap, and the display never waited.
 - **t4527.** A five-minute mix play reaches the disk whole, and the render thread never waited.
 - **t4528.** The cascade:
-  - no hardware encoder → processor H.264, or MJPEG where FFmpeg has no H.264 encoder;
+  - no hardware encoder → processor H.264, or `mpeg4` where FFmpeg has no H.264 encoder;
   - the fake driver → hardware;
   - each reads back within its codec's tolerance;
   - the key is the same across encoders.
 
   This extends t2986.
 - **t4529.** The writers rest when drained: no run and no wake after the last write. A live idle check on the heavy showcase.
-- **t4530.** The "pays" rule:
-  - a light moment over a 4K decode is kept;
-  - a light moment over a light source is not;
-  - before the read cost is measured, the heavy rule applies.
+- **t4530.** What is taken (ruling of 2026-12-06):
+  - a light moment over a light source that the play kept is written;
+  - the rest-time scan composes only moments over the heavy rule;
+  - the encode runs on `render-cache-write`, lowered, and the segment readers are not its children (t4174's walk names it).
 - **t4531.** Spare. t2988 (live `render_cache`) is rewritten: written while playing, closed while playing, restored after the
   restart.

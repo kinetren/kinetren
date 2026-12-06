@@ -12,7 +12,7 @@ use kt_otio::{Retained, import_legacy, load_project, parse_document, save_projec
 use kt_time::Tick;
 
 fn clip(id: u64, kind: ClipKind, lane: u32, start: i64, dur: i64, media: u64) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -358,7 +358,7 @@ fn t165_overlapping_lane_survives_layer_roundtrip() {
     p.media.push(MediaRef::new(MediaId(1), "media/a.mp4"));
     // three clips of one track: two overlap, the third butt-joined
     for (id, start, dur) in [(1u64, 0i64, 90_000i64), (2, 45_000, 90_000), (3, 200_000, 45_000)] {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -3330,4 +3330,51 @@ fn t773_the_otio_read_converts_the_former_rows_everywhere() {
     assert_eq!(wave.gen_source.map(|s| s.of), Some(SourceOf::Place(Place::Number(1))), "the reel's generator track");
     // nothing of the former rows is left: the plain reader opens what it saves
     kt_model::project_file::from_text(&kt_model::project_file::to_text(&back, None)).expect("Open reads the saved project");
+}
+
+/// t4503b (program-loudness-levels D7; capability `project-format`): the loudness-match marks travel in the timeline's
+/// envelope and read back; none, nothing is written.
+#[test]
+fn t4503b_the_match_marks_in_the_exchange_file() {
+    kt_plugins_builtin::install();
+    let mut p = rich_project();
+    let text0 = save_project(&p, &Retained::default(), None);
+    assert!(!text0.contains("\"matched\""));
+    let id = p.clips.iter().find(|c| c.kind == ClipKind::Audio).map(|c| c.id).expect("an audio event");
+    p.matched = vec![kt_model::MatchMark {
+        target: kt_model::MarkTarget::Clip(id),
+        target_lufs: -14.0,
+        measured_lufs: -19.5,
+        gain_before: -3.0,
+        sound: 77,
+    }];
+    p.validate().unwrap();
+    let text = save_project(&p, &Retained::default(), None);
+    let b = load_project(&text, None).expect("readable");
+    assert_eq!(b.project.matched, p.matched, "the marks round trip");
+    assert_eq!(save_project(&b.project, &b.retained, None), text, "write idempotence");
+}
+
+/// t4422 (frame-hold-kinds D5; capability `project-format`): a synced frame hold travels in the clip's envelope and reads
+/// back; an event with none writes nothing.
+#[test]
+fn t4422_a_hold_in_the_exchange_file() {
+    kt_plugins_builtin::install();
+    let mut p = rich_project();
+    let text0 = save_project(&p, &Retained::default(), None);
+    assert!(!text0.contains("\"holds\""));
+    let i = 0;
+    let q = kt_time::Tick(p.clips[i].duration.0 / 4);
+    let at = p.clips[i].start + q;
+    let mut c = kt_model::ClipEvent::clone(&p.clips[i]);
+    kt_model::add_hold(&mut c, at, q);
+    c.duration = c.duration - q;
+    p.clips[i] = c;
+    p.validate().unwrap();
+    let text = save_project(&p, &Retained::default(), None);
+    let b = load_project(&text, None).expect("readable");
+    let id = p.clips[i].id;
+    let back = b.project.clips.iter().find(|c| c.id == id).expect("the event");
+    assert_eq!(back.holds, p.clips[i].holds, "the hold round trips");
+    assert_eq!(save_project(&b.project, &b.retained, None), text, "write idempotence");
 }

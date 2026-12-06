@@ -934,6 +934,7 @@ impl crate::app::KtApp {
                     ui.push_id("welcome_news", |ui| {
                         crate::widgets::window_body(ui, |ui| {
                             let top = ui.allocate_response(egui::vec2(0.0, 0.0), egui::Sense::hover());
+                            crate::widgets::field_probe::note("welcome.news_top", top.rect);
                             if scroll_news {
                                 top.scroll_to_me(Some(egui::Align::TOP));
                             }
@@ -944,7 +945,6 @@ impl crate::app::KtApp {
                                 );
                                 crate::widgets::field_probe::note("welcome.update", r.rect);
                             }
-                            ui.weak(tr(k::guide::ENGLISH));
                             if let Some(link) = crate::guide::render(ui, blocks, None) {
                                 act = Some(Act::GuideAt(link));
                             }

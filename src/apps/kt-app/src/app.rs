@@ -217,6 +217,12 @@ pub struct KtApp {
     pub texture: Option<egui::TextureHandle>,
     pub view_start: f64, // ticks
     pub ticks_per_px: f64,
+    /// The timeline's zoom on its way (canvas-view D5): the shared canvas view over ticks (`Axes::X`), zoom = px per
+    /// tick, pan = `view_start`. Each frame steps it and writes `view_start`/`ticks_per_px`; a view moved from elsewhere
+    /// (a scroll, a reveal, a follow) is taken over (`tl_wrote`).
+    pub tl_cv: crate::canvas_view::CanvasView,
+    /// What the ease last wrote: (view_start, ticks_per_px).
+    pub tl_wrote: Option<(f64, f64)>,
     /// Selected events (R.33 item 7): a set, not one — the frame,
     /// Ctrl+click and double-click on a range marker select in batches.
     pub selected: std::collections::BTreeSet<ClipId>,
@@ -400,6 +406,8 @@ pub struct KtApp {
     pub(crate) bin_list: BinList,
     /// Which card is being dragged inside the bin (free mode).
     pub bin_drag: Option<crate::bin_panel::BinDragState>,
+    /// A group moved by its frame in the bin (the owner's H29): the pointer where it was taken and its members' places.
+    pub(crate) bin_group_drag: Option<(egui::Pos2, Vec<(MediaId, egui::Pos2)>)>,
     /// The file moment under the press that started dragging a card, and the file's length
     /// (bin-drag-moment): the event lands with that moment under the mouse.
     pub bin_press_moment: Option<(MediaId, i64, Tick)>,
@@ -662,6 +670,9 @@ pub struct KtApp {
     pub(crate) pick_arm: Option<(egui::Pos2, bool)>,
     /// Why the pick cannot take what is under the pointer, this frame: an error in the status line (rule 16).
     pub pick_refusal: Option<String>,
+    /// What a drag in flight cannot do as asked, for this frame (rule 16: in the error style): an Alt+Shift landing
+    /// clamped to the edit's start.
+    pub drop_refusal: Option<String>,
     /// Refusal of an action outside the timeline (R.62): shown as an ERROR in the
     /// status line, like the gesture’s stop (`blocked`), with the same TTL as the status.
     pub error_status: Option<(String, std::time::Instant)>,
@@ -701,6 +712,8 @@ pub struct KtApp {
     pub program_lit: Option<std::time::Instant>,
     /// "Match loudness…".
     pub match_win: Option<crate::program_ui::MatchWin>,
+    /// The Loudness panel's state (program-loudness-levels D6).
+    pub loud: crate::program_ui::LoudPanel,
     /// TRACK window (R.62): properties and chain. One per program — like the
     /// settings window; a second window for the same track is not opened.
     pub track_win: Option<crate::track_window::TrackWindow>,
@@ -862,6 +875,9 @@ pub struct KtApp {
     pub(crate) event_paint: Option<crate::timeline::EventPaint>,
     /// How many frames laid the events out (a test's view of `Work::EventPass`).
     pub(crate) event_passes: u64,
+    /// When the last pointer move over a static timeline ran (found-defects 847): egui asks one empty frame after every
+    /// frame with input, and the empty frames that soon after replay the events too.
+    pub(crate) hover_frame: Option<f64>,
     /// How many composites this app asked for (`perf.compose_n` is reset per sample).
     pub(crate) composites: u64,
     /// The complete composites taken since this project opened (no-partial-picture): a picture on
@@ -1082,6 +1098,8 @@ impl KtApp {
             texture: None,
             view_start: 0.0,
             ticks_per_px: 900.0,
+            tl_cv: crate::canvas_view::CanvasView::default(),
+            tl_wrote: None,
             selected: std::collections::BTreeSet::new(),
             sel_made: Default::default(),
             marks_since: (0, 0),
@@ -1153,6 +1171,7 @@ impl KtApp {
             bin_free: true,
             bin_layout: std::collections::HashMap::new(),
             bin_drag: None,
+            bin_group_drag: None,
             bin_press_moment: None,
             handle_drag: None,
             bin_groups: Vec::new(),
@@ -1267,6 +1286,7 @@ impl KtApp {
             source_pick: None,
             pick_arm: None,
             pick_refusal: None,
+            drop_refusal: None,
             error_status: None,
             blocked: None,
             blocked_material: None,
@@ -1279,6 +1299,7 @@ impl KtApp {
             program_win: false,
             program_lit: None,
             match_win: None,
+            loud: Default::default(),
             track_win: None,
             seq_name: None,
             publish_dialog: None,
@@ -1330,6 +1351,7 @@ impl KtApp {
             reel_textures: HashMap::new(),
             event_paint: None,
             event_passes: 0,
+            hover_frame: None,
             composites: 0,
             complete_composites: 0,
             reel_hash_cache: (None, Arc::new(HashMap::new())),
@@ -1484,6 +1506,8 @@ impl KtApp {
             texture: None,
             view_start: 0.0,
             ticks_per_px: 900.0,
+            tl_cv: crate::canvas_view::CanvasView::default(),
+            tl_wrote: None,
             selected: std::collections::BTreeSet::new(),
             sel_made: Default::default(),
             marks_since: (0, 0),
@@ -1555,6 +1579,7 @@ impl KtApp {
             bin_free: true,
             bin_layout: std::collections::HashMap::new(),
             bin_drag: None,
+            bin_group_drag: None,
             bin_press_moment: None,
             handle_drag: None,
             bin_groups: Vec::new(),
@@ -1669,6 +1694,7 @@ impl KtApp {
             source_pick: None,
             pick_arm: None,
             pick_refusal: None,
+            drop_refusal: None,
             error_status: None,
             blocked: None,
             blocked_material: None,
@@ -1681,6 +1707,7 @@ impl KtApp {
             program_win: false,
             program_lit: None,
             match_win: None,
+            loud: Default::default(),
             track_win: None,
             seq_name: None,
             publish_dialog: None,
@@ -1732,6 +1759,7 @@ impl KtApp {
             reel_textures: HashMap::new(),
             event_paint: None,
             event_passes: 0,
+            hover_frame: None,
             composites: 0,
             complete_composites: 0,
             reel_hash_cache: (None, Arc::new(HashMap::new())),
@@ -2139,6 +2167,7 @@ impl KtApp {
         self.post_audio_errors();
         self.handle_drops(&ctx);
         self.hover_hint = None;
+        self.drop_refusal = None;
         self.no_resize_rects.clear();
         let rate = self.player.playback_rate();
         if rate.abs() > 0.01 {
@@ -2795,6 +2824,11 @@ impl KtApp {
         if self.analysis.open {
             let mut cancel = false;
             let held = self.analysis_held();
+            // a line under the bar refits the window: one that kept a smaller size from an earlier opening put the
+            // line into its scroll unseen (spec-features' B2)
+            let lines = self.play_measures_line().is_some() as u8
+                + (self.analysis.queued() > 0) as u8
+                + held.is_some() as u8;
             crate::window_shell::Shell::new(
                 egui::Id::new("kt_analysis"),
                 tr(k::win::ANALYSIS_TITLE),
@@ -2802,17 +2836,23 @@ impl KtApp {
                     why: "the analysis runs over a queue of files for minutes; an Esc meant for the timeline must not cancel it, and the window has its own Cancel",
                 },
             )
-                .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -16.0])
+                // above the toolbar and the status line: at -16 it covered the toolbar's right buttons (spec-features' B2)
+                .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -72.0])
                 .width(260.0, [200.0, 60.0])
+                .refit_on(lines as u64)
                 .show(ctx, |ui| {
                     // the bar spans its window: pulled wider, the progress reads finer
                     crate::widgets::window_body(ui, |ui| {
                         // the fraction written on the bar, and what holds it when it stands (UI checklist item 35, the
                         // owner's з10: "нет прогресс бара никакого… анализ не завершится пока я не остановлю
                         // проигрывание... и мне об этом даже не говорится")
-                        // the hold on the bar itself: a line under it went into the fitted window's scroll, unseen
-                        let r = ui.add(analysis_bar(self.analysis.progress(), held));
-                        crate::widgets::field_probe::note("analysis.bar", r.rect);
+                        // published as SEEN: what the body's scroll clips is not there for the person (B2)
+                        let r = analysis_bar(ui, self.analysis.progress(), held);
+                        crate::widgets::field_probe::note("analysis.bar", r.rect.intersect(ui.clip_rect()));
+                        if let Some(line) = self.play_measures_line() {
+                            let r = ui.label(egui::RichText::new(line).small());
+                            crate::widgets::field_probe::note("analysis.play_measures", r.rect.intersect(ui.clip_rect()));
+                        }
                         if self.analysis.queued() > 0 {
                             ui.weak(crate::tf!(k::win::ANALYSIS_QUEUED, self.analysis.queued()));
                         }
@@ -2838,11 +2878,17 @@ impl KtApp {
 
     /// What holds the background analyses now (their lane pauses while the project plays or a render runs): said in
     /// the window that waits on them (UI checklist item 35).
+    /// While "Match the program" waits for a forward play, that play measures it too (program-loudness-levels D5).
+    pub(crate) fn play_measures_line(&self) -> Option<&'static str> {
+        let program = self.analysis.current() == Some(crate::analysis::AnalysisKind::Program)
+            || self.analysis.waits(crate::analysis::AnalysisKind::Program);
+        let forward = self.player.transport.is_playing() && self.player.playback_rate() > 0.0;
+        (program && forward).then(|| tr(k::loudness::PLAY_MEASURES))
+    }
+
     pub(crate) fn analysis_held(&self) -> Option<crate::i18n::Key> {
         // a job on the lane, waiting or working (a lane paused by the play holds it before it starts)
-        if self.analysis.current().is_none() {
-            return None;
-        }
+        self.analysis.current()?;
         if self.render_job.as_ref().is_some_and(|j| j.is_running()) {
             Some(k::win::ANALYSIS_PAUSED_RENDER)
         } else if self.player.transport.is_playing() {
@@ -3091,6 +3137,7 @@ impl KtApp {
                     .map(|t| crate::tf!(k::tl::hint::TRIM_MATERIAL_END, format!("{:.1}", t as f64 / 90_000.0)))
             })
             .or_else(|| self.pick_refusal.clone())
+            .or_else(|| self.drop_refusal.clone())
             .or_else(|| {
             self.error_status
                 .as_ref()
@@ -3367,16 +3414,31 @@ impl KtApp {
     /// the left edge of the window). The cursor stays at the same screen position; if it is outside
     /// the window — we centre it.
     pub(crate) fn zoom_at_playhead(&mut self, factor: f64) {
-        self.follow_playhead = false; // manual zoom (item 14 round 6)
-        self.last_user_scroll = Some(std::time::Instant::now());
         let ph = self.player.transport.playhead().0 as f64;
-        let old_tpp = self.ticks_per_px;
-        let new_tpp = (old_tpp * factor).clamp(crate::timeline::TPP_MIN, crate::timeline::TPP_MAX);
         let w = (self.timeline_rect.width() as f64 - crate::timeline::GUTTER_W as f64).max(1.0);
-        let px = (ph - self.view_start) / old_tpp; // screen position of the cursor
-        let px = if (0.0..=w).contains(&px) { px } else { w * 0.5 };
-        self.view_start = ph - px * new_tpp;
-        self.ticks_per_px = new_tpp;
+        let px = (ph - self.view_start) / self.ticks_per_px; // screen position of the cursor
+        let on_screen = (0.0..=w).contains(&px);
+        // a manual zoom stops following (item 14 round 6) unless it is anchored at the playhead: then the view keeps it
+        // where it stands, and following has nothing to undo (canvas-view D5)
+        if !on_screen {
+            self.follow_playhead = false;
+            self.last_user_scroll = Some(std::time::Instant::now());
+        }
+        let px = if on_screen { px } else { w * 0.5 };
+        // eased about the playhead (canvas-view D5): the timeline's frame steps it
+        let vp = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, 1.0));
+        self.tl_take_view();
+        self.tl_cv.zoom_by(1.0 / factor, egui::pos2(px as f32, 0.0), vp, &crate::timeline::tl_opts());
+    }
+
+    /// The timeline's canvas view takes over the view as it stands, unless it wrote it itself.
+    pub(crate) fn tl_take_view(&mut self) {
+        let now = (self.view_start, self.ticks_per_px);
+        if self.tl_wrote != Some(now) {
+            let d2 = crate::canvas_view::D2::new;
+            self.tl_cv.jump_to(d2(1.0 / now.1, 1.0), d2(now.0, 0.0));
+            self.tl_wrote = Some(now);
+        }
     }
 
     /// The whole project in the view (the style's "zoom to fit"), the same limits as the wheel.
@@ -3385,8 +3447,12 @@ impl KtApp {
         self.last_user_scroll = Some(std::time::Instant::now());
         let end = self.model.project().clips.iter().map(|c| (c.start + c.duration).0).max().unwrap_or(0);
         let w = (self.timeline_rect.width() as f64 - crate::timeline::GUTTER_W as f64).max(1.0);
-        self.ticks_per_px = (end.max(1) as f64 / w).clamp(crate::timeline::TPP_MIN, crate::timeline::TPP_MAX);
-        self.view_start = 0.0;
+        // Frame all, eased (canvas-view D5)
+        let vp = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, 1.0));
+        let d2 = crate::canvas_view::D2::new;
+        let content = crate::canvas_view::DRect::new(d2(0.0, 0.0), d2(end.max(1) as f64, 1.0));
+        self.tl_take_view();
+        self.tl_cv.frame_all(vp, content, &crate::timeline::tl_opts(), true);
     }
 
     /// J, K, L (control-layouts): `dir` −1 back, 0 stop, +1 forward. A repeat in one direction
@@ -6507,6 +6573,8 @@ impl KtApp {
             }
             (_, O::Program(found)) => self.on_program_matched(found),
             (_, O::Clips { matched, sound }) => self.on_clips_matched(matched, sound),
+            (_, O::Tracks { matched, target, sound }) => self.on_tracks_matched(matched, target, sound),
+            (_, O::Reading { scope, range, lufs, dbtp }) => self.on_reading(scope, range, lufs, dbtp),
             (_, O::Key { owner, found, rev }) => self.on_key_found(owner, found, rev),
         }
     }
@@ -7553,51 +7621,43 @@ impl KtApp {
             + 1
     }
 
-    /// “Insert frame hold (freeze frame)” (S1): the event under the playhead stops on the frame
-    /// at the playhead for 2 s and goes on from it. It keeps its length, nothing else moves (rule
-    /// 20), linked partners do the same in the same step, and one undo takes it all back.
-    pub fn insert_frame_hold(&mut self, id: ClipId) {
+    /// “Hold frame at playhead” (frame-hold-kinds D1, D3 with ripple off; the owner's H30): each of `ids` the playhead crosses,
+    /// and its linked partners it crosses, stands on the frame at the playhead for 2 s with no copy, so every later edit
+    /// of it reaches the held frame. Each keeps its length (the hold takes its next 2 s, less where its end is nearer),
+    /// nothing else moves (rule 20), and one undo takes it all back.
+    pub fn hold_frame(&mut self, ids: &[ClipId]) {
         let at = self.player.video_grid().align_floor(self.player.transport.playhead());
-        let group = self.model.clip(id).and_then(|c| c.link_group);
-        // the event itself, then its partners that the playhead crosses too
         let targets: Vec<(ClipId, Tick)> = {
             let p = self.model.project();
+            let groups: Vec<GroupId> =
+                p.clips.iter().filter(|c| ids.contains(&c.id)).filter_map(|c| c.link_group).collect();
             p.clips
                 .iter()
-                .filter(|c| c.id == id || (group.is_some() && c.link_group == group))
-                .filter(|c| at - c.start >= kt_model::MIN_CLIP_DURATION)
-                .filter(|c| c.start + c.duration - at >= kt_model::MIN_CLIP_DURATION)
+                .filter(|c| ids.contains(&c.id) || c.link_group.is_some_and(|g| groups.contains(&g)))
+                .filter(|c| at >= c.start && at < c.start + c.duration)
                 .map(|c| (c.id, c.start + c.duration))
                 .collect()
         };
-        if !targets.iter().any(|(c, _)| *c == id) {
+        if !targets.iter().any(|(c, _)| ids.contains(c)) {
             self.note(tr(k::msg::CURSOR_OUTSIDE));
             return;
         }
-        let mut next_id = self.next_clip_id();
-        let mut next_group = self.next_group_id();
-        let mut groups = |had: bool| {
-            had.then(|| {
-                next_group += 1;
-                GroupId(next_group - 1)
-            })
-        };
-        // one new group per piece: the holds of a pair stay a pair, the rests too
-        let (hold_group, rest_group) = (groups(group.is_some()), groups(group.is_some()));
-        let mut cmds = Vec::new();
-        #[allow(clippy::explicit_counter_loop)]
-        for (cid, end) in targets {
-            let left = end - at;
-            let hold = if left - FRAME_HOLD < kt_model::MIN_CLIP_DURATION { left } else { FRAME_HOLD };
-            let hold_id = ClipId(next_id);
-            next_id += 1;
-            let rest = (hold < left).then(|| {
-                next_id += 1;
-                (ClipId(next_id - 1), rest_group)
-            });
-            cmds.push(Command::FrameHold { id: cid, at, hold, hold_id, hold_group, rest });
+        let cmds: Vec<Command> = targets
+            .into_iter()
+            .map(|(id, end)| Command::AddHold { id, at, len: FRAME_HOLD.min(end - at) })
+            .collect();
+        self.apply_batch(cmds);
+    }
+
+    /// The hold's key at the playhead (checklist 41): the selected events the playhead crosses, as the split key takes
+    /// them.
+    pub fn hold_frame_action(&mut self) {
+        if self.selected.is_empty() {
+            self.note(tr(k::msg::NOTHING_TO_HOLD));
+            return;
         }
-        self.apply_batch_restoring(cmds);
+        let ids: Vec<ClipId> = self.selected.iter().copied().collect();
+        self.hold_frame(&ids);
     }
 
     pub fn split_selected(&mut self) {
@@ -7875,7 +7935,7 @@ impl KtApp {
             let id = ClipId(next_clip);
             next_clip += 1;
             first.get_or_insert(id);
-            cmds.push(Command::AddClip(kt_model::ClipEvent {
+            cmds.push(Command::AddClip(kt_model::ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -8049,7 +8109,7 @@ impl KtApp {
                 Some((k, l)) if k == kind => l,
                 _ => 0,
             };
-            cmds.push(Command::AddClip(ClipEvent {
+            cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -8218,6 +8278,9 @@ impl KtApp {
         }
         let mut complete = self.preview_key.map(|k| k.2).unwrap_or(true);
         if let Some(done) = self.take_composed() {
+            // the display texture may hold a new picture under the same vertices: the next frame paints (the vendored
+            // eframe skips an unchanged frame a pointer move started, found-defects 847)
+            eframe::still_frame::touch();
             // a NEW picture of the moment asked: complete, and of another moment than the one on
             // screen (found-defects 393: V-fps counted every tick change)
             let new_frame = self.perf.take_composite(self.preview_key.map(|k| k.0) != Some(done.t.0), done.complete);
@@ -8238,7 +8301,7 @@ impl KtApp {
             // has no bytes and drew nothing on the display target
             if on_display && c {
                 self.glow_skip = self.glow_skip.wrapping_add(1);
-                let smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
+                let smooth = self.viewer2d.zoom().smooth(self.smooth_scaling);
                 if let Some(d) = &mut self.preview_display {
                     d.sync(smooth);
                 }
@@ -8280,7 +8343,7 @@ impl KtApp {
                     [cq.width as usize, cq.height as usize],
                     &rgba,
                 );
-                self.preview_tex_smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
+                self.preview_tex_smooth = self.viewer2d.zoom().smooth(self.smooth_scaling);
                 let opts = if self.preview_tex_smooth {
                     egui::TextureOptions::LINEAR
                 } else {
@@ -8385,8 +8448,10 @@ impl KtApp {
             }
         };
         self.viewer_gestures(ui, &view_frame);
-        let zoomed = self.viewer2d.zoom != crate::viewer::Zoom::Fit;
-        let img_rect = self.viewer2d.shown_rect(ui.ctx(), &view_frame);
+        let zoomed = self.viewer2d.zoom() != crate::viewer::Zoom::Fit;
+        let img_rect = self.viewer2d.canvas_rect(&view_frame);
+        // the picture's place on screen: a live scenario judges the preview's zoom by it (canvas-view D3)
+        crate::widgets::field_probe::note("preview.picture", img_rect);
         // the pasteboard (D2): neutral grey around the canvas, no glow over it
         let bg = if zoomed { egui::Color32::from_gray(38) } else { egui::Color32::from_rgb(10, 10, 12) };
         painter.rect_filled(rect, 4.0, bg);
@@ -8649,13 +8714,15 @@ impl KtApp {
                 egui::Stroke::new(1.0, egui::Color32::from_gray(if strong { 70 } else { 48 })),
             );
         }
-        // the strip is selected in the frame of the press and held until the end of the drag
-        if resp.drag_started()
+        // the strip is selected in the frame of the press and held until the end of the drag (the primary button's: a
+        // middle drag changes no speed, canvas-view D7)
+        let primary = egui::PointerButton::Primary;
+        if resp.drag_started_by(primary)
             && let Some(pos) = resp.interact_pointer_pos()
         {
             self.speed_drag_upper = Some(pos.y < mid);
             self.speed_drag_vx = pos.x - rect.left();
-        } else if resp.dragged() {
+        } else if resp.dragged_by(primary) {
             // Shift — FINE adjustment (R.57): we accumulate INCREMENTS into our own
             // virtual cursor. The absolute pointer position must not be divided —
             // Shift pressed in the middle of a gesture would drag the value
@@ -8663,7 +8730,7 @@ impl KtApp {
             let fine = ui.input(|i| i.modifiers.shift);
             self.speed_drag_vx = drag_advance(self.speed_drag_vx, resp.drag_delta().x, fine);
         }
-        if resp.dragged() || resp.drag_started() {
+        if resp.dragged_by(primary) {
             let raw = self.speed_drag_vx / rect.width() * 2.0 - 1.0;
             let t = raw.clamp(-1.0, 1.0);
             // went beyond the widget — a “second wind” (item 4 of round 8)
@@ -8882,7 +8949,7 @@ impl KtApp {
     /// target is registered again only when the filter changed (one comparison a frame), the bytes texture is
     /// set again from the frame held when its filter is not the one wanted.
     fn sync_preview_filter(&mut self, ctx: &egui::Context) {
-        let smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
+        let smooth = self.viewer2d.zoom().smooth(self.smooth_scaling);
         if self.preview_on_display {
             if let Some(d) = &mut self.preview_display {
                 d.sync(smooth);
@@ -9326,16 +9393,36 @@ impl KtApp {
         if !fresh || !over {
             return;
         }
+        add_plus_minus(ctx, k);
         for (cmd, key) in [
             (Cmd::Delete, GraphKey::Remove),
             (Cmd::TrackMute, GraphKey::Mute),
             (Cmd::ZoomFit, GraphKey::Fit),
-            (Cmd::ZoomIn, GraphKey::Detail),
-            (Cmd::ZoomOut, GraphKey::Chips),
+            (Cmd::ZoomIn, GraphKey::ZoomIn),
+            (Cmd::ZoomOut, GraphKey::ZoomOut),
         ] {
             if k.iter().any(|c| c == cmd) {
                 k.remove(cmd);
                 ctx.data_mut(|d| d.insert_temp(crate::node_editor::key_slot(), (vid, key)));
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// The zoom keys over the preview act on it (canvas-view D1.6): `ZoomIn`/`ZoomOut` to the next or previous step about
+    /// the pointer, eased; `ZoomFit` is its Frame all. The '+'/'−' keys, the numpad's included, zoom over a canvas too.
+    fn preview_keys(&mut self, ctx: &egui::Context, k: &mut crate::controls::Pressed) {
+        use crate::controls::Cmd;
+        let Some(p) = ctx.input(|i| i.pointer.latest_pos()).filter(|p| self.preview_rect.contains(*p)) else { return };
+        add_plus_minus(ctx, k);
+        for (cmd, act) in [(Cmd::ZoomIn, 1), (Cmd::ZoomOut, -1), (Cmd::ZoomFit, 0)] {
+            if k.iter().any(|c| c == cmd) {
+                k.remove(cmd);
+                if act == 0 {
+                    self.viewer2d.fit();
+                } else {
+                    self.viewer2d.step_at(act, p);
+                }
                 ctx.request_repaint();
             }
         }
@@ -9423,6 +9510,7 @@ impl KtApp {
         }
         // THE EFFECT GRAPH under the pointer takes the table's Delete, mute and zoom keys first
         self.graph_keys(ctx, &mut k);
+        self.preview_keys(ctx, &mut k);
         // EVERY PRESS, IN ORDER (test-hygiene, found-defects 99/166): a slow frame reads several
         // keys at once, and a set of the frame's commands made → → → ← no step at all. A command
         // that opens a window or writes the file runs once a frame; one that opens a text field
@@ -9489,6 +9577,7 @@ impl KtApp {
                 Cmd::Paste => self.paste_at_cursor(),
                 Cmd::RegionClear => self.clear_region(),
                 Cmd::PunchOut => self.punch_out_action(),
+                Cmd::HoldFrame => self.hold_frame_action(),
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
                 Cmd::ZoomOut => self.zoom_at_playhead(1.25),
                 Cmd::ZoomFit => self.zoom_fit(),
@@ -9631,13 +9720,15 @@ impl KtApp {
     }
 }
 /// A background analysis's bar: its percentage, and what holds it when it stands (UI checklist item 35).
-pub(crate) fn analysis_bar(progress: f32, held: Option<crate::i18n::Key>) -> egui::ProgressBar {
+pub(crate) fn analysis_bar(ui: &mut egui::Ui, progress: f32, held: Option<crate::i18n::Key>) -> egui::Response {
     let pct = format!("{}%", (progress * 100.0).round() as u32);
-    let text = match held {
-        Some(why) => format!("{pct} · {}", tr(why)),
-        None => pct,
-    };
-    egui::ProgressBar::new(progress).text(text)
+    let r = ui.add(egui::ProgressBar::new(progress).text(pct));
+    // what holds it, wrapped under the bar: written on the bar it was cut mid-word in a narrow window (checklist 7,
+    // spec-features' advisory on 1c2a2559)
+    if let Some(why) = held {
+        ui.label(tr(why));
+    }
+    r
 }
 
 /// The action of the Space transport machine (item 15 of round 6, test 58).
@@ -10377,6 +10468,26 @@ impl KtApp {
     /// call it after that in the same frame.
     pub fn overlap_zones(&self) -> Arc<Vec<(ClipKind, u32, i64, i64)>> {
         self.names_cache.overlaps.clone()
+    }
+}
+
+/// The '+' and '−' keys over a canvas (canvas-view D1.6; the numpad's included) are its zoom keys — bare, or '+' with
+/// Shift (it is Shift on most layouts): with Ctrl or Alt they are another command's (Ctrl+'−' is the interface's
+/// scale in the styles that bind it), never a zoom too.
+fn add_plus_minus(ctx: &egui::Context, k: &mut crate::controls::Pressed) {
+    use crate::controls::Cmd;
+    let (plus, minus) = ctx.input(|i| {
+        let bare = |m: &egui::Modifiers| !m.ctrl && !m.alt && !m.command && !m.mac_cmd;
+        let hit = |want: egui::Key| {
+            i.events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: true, modifiers, .. } if *key == want && bare(modifiers)))
+        };
+        (hit(egui::Key::Plus), hit(egui::Key::Minus))
+    });
+    if plus && !k.iter().any(|c| c == Cmd::ZoomIn) {
+        k.add(Cmd::ZoomIn);
+    }
+    if minus && !k.iter().any(|c| c == Cmd::ZoomOut) {
+        k.add(Cmd::ZoomOut);
     }
 }
 
@@ -13077,12 +13188,15 @@ impl KtApp {
                     self.draw_window_buttons(ui);
                 }
                 // the program stage under the meters (loudness-norms)
+                // top to bottom: the peak meters, the loudness readout, the monitor's own row (program-loudness-levels D6)
                 let all = ui.available_rect_before_wrap();
-                let (meters, row) = all.split_top_bottom_at_y(all.bottom() - crate::program_ui::PROGRAM_H);
+                let (rest, monitor) = all.split_top_bottom_at_y(all.bottom() - crate::program_ui::MONITOR_H);
+                ui.scope_builder(egui::UiBuilder::new().max_rect(monitor.shrink(1.0)), |ui| self.draw_monitor_row(ui));
                 if self.model.editing().is_some() {
-                    self.draw_meters(ui);
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rest), |ui| self.draw_meters(ui));
                     return;
                 }
+                let (meters, row) = rest.split_top_bottom_at_y(rest.bottom() - crate::program_ui::PROGRAM_H);
                 ui.scope_builder(egui::UiBuilder::new().max_rect(meters), |ui| self.draw_meters(ui));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(row.shrink(1.0)), |ui| self.draw_program_row(ui));
             });
@@ -13813,7 +13927,7 @@ mod repaint_tests {
             settings_explicit: false,
         });
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        let clip = |id: u64, start: i64, dur: i64| ClipEvent {
+        let clip = |id: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

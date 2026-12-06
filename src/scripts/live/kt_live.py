@@ -1518,6 +1518,14 @@ class Live:
         subprocess.run(["convert", "xwd:-", path], input=xwd, check=True)
         return path
 
+    def ctrl_wheel(self, x, y, ticks=1):
+        """Ctrl+wheel over a point (ticks < 0 — up, a zoom in), the modifier held in its own frames."""
+        self._mods(["ctrl"], True)
+        try:
+            self.wheel(x, y, ticks)
+        finally:
+            self._mods(["ctrl"], False)
+
     def wheel(self, x, y, ticks=3):
         """Mouse wheel over a point (ticks > 0 — down). XTest: buttons 4/5."""
         self.raise_once()

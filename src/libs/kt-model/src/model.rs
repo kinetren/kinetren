@@ -592,17 +592,14 @@ pub enum Command {
         new_id: ClipId,
         new_group: Option<GroupId>,
     },
-    /// “Insert frame hold (freeze frame)” (R.72, S1): the event is cut at `at`, the frame there
-    /// stands for `hold` ticks, and the rest goes on from that same frame. The event keeps its
-    /// length: the material that no longer fits is cut at the end. `rest` is `None` when the
-    /// hold reaches the event's end. New pieces get the ids and link groups named here.
-    FrameHold {
+    /// “Hold this frame ▸ Synced” (frame-hold-kinds D1, D3 with ripple off): the event stands on the frame it shows at
+    /// the timeline moment `at` for `len`, with no copy (`ClipEvent.holds`), and keeps its length: the hold takes the
+    /// next `len` of the event, its last `len` of material no longer plays. A hold at the place of one already there
+    /// lengthens it.
+    AddHold {
         id: ClipId,
         at: Tick,
-        hold: Tick,
-        hold_id: ClipId,
-        hold_group: Option<GroupId>,
-        rest: Option<(ClipId, Option<GroupId>)>,
+        len: Tick,
     },
     /// The option “trim stretches the animation together with the event” (R.40).
     /// Off by default: the key stays on its frame of the material,
@@ -829,6 +826,11 @@ pub enum Command {
     SetProgram {
         stage: Option<ProgramStage>,
     },
+    /// The document's loudness-match marks, the whole list (program-loudness-levels D7): a match sends its gains and
+    /// then this, Clear match the gains from before and this; a hand edit of a marked gain drops its mark by itself.
+    SetMatchMarks {
+        marks: Vec<crate::loudness::MatchMark>,
+    },
     /// Morpher (v1 port). Unlike v1, ALL operations are undo-able (defect D6).
     AddMorpher(MorpherEvent),
     RemoveMorpher {
@@ -978,7 +980,7 @@ impl Command {
             | Command::TrimStart { id, .. }
             | Command::TrimEnd { id, .. }
             | Command::Split { id, .. }
-            | Command::FrameHold { id, .. }
+            | Command::AddHold { id, .. }
             | Command::SetGain { id, .. }
             | Command::SetOpacity { id, .. }
             | Command::SetGeometry { id, .. }
@@ -1034,7 +1036,7 @@ impl Command {
             | Command::TrimStart { id, .. }
             | Command::TrimEnd { id, .. }
             | Command::Split { id, .. }
-            | Command::FrameHold { id, .. }
+            | Command::AddHold { id, .. }
             | Command::SetGain { id, .. }
             | Command::SetOpacity { id, .. }
             | Command::SetGeometry { id, .. }
@@ -1105,6 +1107,7 @@ impl Command {
             | Command::SetSettings { .. }
             | Command::SetLoudness { .. }
             | Command::SetProgram { .. }
+            | Command::SetMatchMarks { .. }
             | Command::SetTrimStretchesAuto { .. }
             | Command::AddMarker { .. }
             | Command::RemoveMarker { .. }
@@ -1156,7 +1159,7 @@ impl Command {
             | Command::TrimStart { .. }
             | Command::TrimEnd { .. }
             | Command::Split { .. }
-            | Command::FrameHold { .. }
+            | Command::AddHold { .. }
             | Command::SetTrimStretchesAuto { .. }
             | Command::SetGain { .. }
             | Command::SetOpacity { .. }
@@ -1195,6 +1198,7 @@ impl Command {
             | Command::SetSettings { .. }
             | Command::SetLoudness { .. }
             | Command::SetProgram { .. }
+            | Command::SetMatchMarks { .. }
             | Command::AddMorpher(_)
             | Command::RemoveMorpher { .. }
             | Command::SetMorpher(_)
@@ -1421,7 +1425,7 @@ impl Band {
                 | Command::TrimStart { .. }
                 | Command::TrimEnd { .. }
                 | Command::Split { .. }
-                | Command::FrameHold { .. }
+                | Command::AddHold { .. }
                 | Command::SetTrimStretchesAuto { .. }
                 | Command::SetGain { .. }
                 | Command::SetOpacity { .. }
@@ -1456,6 +1460,7 @@ impl Band {
                 | Command::SetSettings { .. }
                 | Command::SetLoudness { .. }
                 | Command::SetProgram { .. }
+                | Command::SetMatchMarks { .. }
                 | Command::AddMorpher(_)
                 | Command::RemoveMorpher { .. }
                 | Command::SetMorpher(_)
@@ -1522,12 +1527,6 @@ impl Births {
         for c in cmds {
             match c {
                 Command::Split { id, new_id, .. } => pairs.push((*new_id, *id)),
-                Command::FrameHold { id, hold_id, rest, .. } => {
-                    pairs.push((*hold_id, *id));
-                    if let Some((r, _)) = rest {
-                        pairs.push((*r, *id));
-                    }
-                }
                 Command::NoteBirth { child, parent } => pairs.push((*child, *parent)),
                 _ => {}
             }
@@ -1867,6 +1866,10 @@ impl TimelineModel {
         // and its publications remain in `sequences` — each target would look missing,
         // and expanding would quietly wipe out the entire public set.
         Self::reconcile_published(&mut scratch, self.editing);
+        // a mark whose event or track is gone goes with it; inside a reel the root's marks are not this reel's
+        if self.editing.is_none() {
+            crate::loudness::reconcile_marks(&mut scratch);
+        }
         // Validation — BY DOCUMENT: in the working view the instance of the reel in which we stand
         // lies inside itself and looks like a cycle.
         if let Some(seq) = self.editing {
@@ -2219,25 +2222,14 @@ impl TimelineModel {
                     return Err(CommandError::SplitOutside);
                 }
             }
-            Command::FrameHold { id, at, hold, hold_id, rest, .. } => {
+            Command::AddHold { id, at, len } => {
                 let c = find(*id)?;
-                for new in std::iter::once(*hold_id).chain(rest.iter().map(|r| r.0)) {
-                    if p.clips.iter().any(|x| x.id == new) {
-                        return Err(CommandError::IdInUse(new.0));
-                    }
-                }
                 let r = Self::clip_range(c);
-                let left = *at - r.start;
-                let tail = r.end - *at - *hold;
-                if !r.contains(*at)
-                    || left < MIN_CLIP_DURATION
-                    || *hold < MIN_CLIP_DURATION
-                    || tail.0 < 0
-                    || (rest.is_some() && tail < MIN_CLIP_DURATION)
-                    || (rest.is_none() && tail.0 != 0)
-                {
+                // the hold takes the event's next `len`: the moment stays inside what is left of it
+                if len.0 <= 0 || !r.contains(*at) || *at > r.end - *len {
                     return Err(CommandError::SplitOutside);
                 }
+                // a moment inside a hold already there is that hold's frame: the edit lengthens it
             }
             Command::LinkClips { ids, .. } => {
                 for id in ids {
@@ -2569,6 +2561,11 @@ impl TimelineModel {
                     return Err(CommandError::InvalidClip(ProjectError::BadLoudness));
                 }
             }
+            Command::SetMatchMarks { marks } => {
+                if marks.iter().any(|m| !m.valid()) {
+                    return Err(CommandError::InvalidClip(ProjectError::BadLoudness));
+                }
+            }
             Command::SetSettings { settings } => {
                 if settings.fps == 0 || kt_time::TICK_HZ % settings.fps as i64 != 0 {
                     return Err(CommandError::InvalidClip(ProjectError::BadFps));
@@ -2863,26 +2860,21 @@ impl TimelineModel {
                 p.clips.push(right);
                 Self::after_cut(p, id, &[new_id], new_id);
             }
-            Command::FrameHold { id, at, hold, hold_id, hold_group, rest } => {
+            Command::AddHold { id, at, len } => {
                 let c = Self::clip_mut_on(p, id).clone();
                 let body = TickRange::new(c.start, c.start + c.duration);
-                *Self::clip_mut_on(p, id) = clip_slice(&c, TickRange::new(body.start, at), id);
-                let mut held = crate::frame_hold_piece(&c, TickRange::new(at, at + hold), hold_id);
-                held.link_group = hold_group;
-                p.clips.push(held);
-                let mut born = vec![hold_id];
-                if let Some((rest_id, group)) = rest {
-                    // the same material as if nothing stood in between, the place after the hold
-                    let mut after = clip_slice(&c, TickRange::new(at, body.end - hold), rest_id);
-                    after.start = at + hold;
-                    after.link_group = group;
-                    p.clips.push(after);
-                    born.push(rest_id);
-                }
-                Self::after_cut(p, id, &born, *born.last().unwrap_or(&hold_id));
+                // ripple off: the event's last `len` goes (its holds and material as a trim takes them), then the hold
+                // stands at `at` and the event is as long as before
+                let mut held = clip_slice(&c, TickRange::new(body.start, body.end - len), id);
+                crate::add_hold(&mut held, at, len);
+                *Self::clip_mut_on(p, id) = held;
             }
             Command::SetTrimStretchesAuto { on } => p.trim_stretches_auto = on,
-            Command::SetGain { id, gain_db } => Self::clip_mut_on(p, id).gain_db = gain_db,
+            Command::SetGain { id, gain_db } => {
+                Self::clip_mut_on(p, id).gain_db = gain_db;
+                // the level is no longer the match's (D7)
+                p.matched.retain(|m| m.target != crate::loudness::MarkTarget::Clip(id));
+            }
             Command::SetOpacity { id, opacity } => {
                 Self::clip_mut_on(p, id).opacity = opacity.clamp(0.0, 1.0)
             }
@@ -3048,6 +3040,9 @@ impl TimelineModel {
             }
             Command::RemoveTrack { kind, at } => p.remove_track(kind, at),
             Command::SetTrackProps { id, props } => {
+                if p.track(id).is_some_and(|t| t.gain_db != props.gain_db) {
+                    p.matched.retain(|m| m.target != crate::loudness::MarkTarget::Track(id));
+                }
                 let was = p.track(id).and_then(|t| t.sound);
                 if let Some(t) = p.track_mut(id) {
                     t.set_props(&props);
@@ -3146,6 +3141,7 @@ impl TimelineModel {
             Command::SetSettings { settings } => p.settings = settings,
             Command::SetLoudness { target } => p.loudness = target,
             Command::SetProgram { stage } => p.program = stage,
+            Command::SetMatchMarks { marks } => p.matched = marks,
             Command::AddMorpher(mut m) => {
                 p.ensure_tracks(LaneKind::Morph, m.lane + 1);
                 sync_pairs_in_patch(&mut m.patch, None);

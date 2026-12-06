@@ -193,7 +193,8 @@ pub fn draw(
     }
 
     // --- gestures ---------------------------------------------------------
-    if resp.drag_started()
+    // the primary button's: a middle drag moves no point (canvas-view D7)
+    if resp.drag_started_by(egui::PointerButton::Primary)
         && let Some(pos) = resp.interact_pointer_pos()
         && let Some(i) = (0..3).find(|i| pos.distance(centers[*i]) <= 9.0)
     {

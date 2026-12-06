@@ -23,7 +23,7 @@ fn base_project() -> Project {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
     for (id, start) in [(1u64, 0i64), (2, 48_000), (3, 96_000)] {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -672,7 +672,7 @@ fn t462_overlap_transition_model() {
 
     // 4. a third clip in the window — rejection with the culprit’s name
     let mut p = overlap_project();
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

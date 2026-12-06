@@ -43,10 +43,21 @@ memory.
 ## Loudness
 
 **File → Project settings… › Audio › Loudness** sets the project's target: EBU R128, ATSC, Streaming
-(−14 LUFS), Podcast or your own number, with a true-peak ceiling. **Match loudness…** in the menu of
-sound events and of an audio track sets their levels in one undo step. **Match the program** under the
-meters measures the whole edit and sets its gain, and a limiter holds the peaks under the ceiling, the
-same in the preview and in the render; after an edit it says *Changed since measured*. After a render
+(−14 LUFS), Podcast or your own number, with a true-peak ceiling. While the project plays, the line under
+the meters reads the program's loudness since the play started and its true peak, green near the target,
+amber off it, red over the ceiling; the **M** under it mutes only what you listen to. Click the line for the
+**Loudness** panel: the live meter (momentary, short-term, integrated, range, true peak, Reset), what to
+measure over (the project, the region or the selection), the program stage, the tracks and the selected
+events. **Match the program** measures the whole edit and sets the stage's gain, and a limiter holds the
+peaks under the ceiling, the same in the preview and in the render; a play from the start to the end at
+1×, with nothing late and nothing edited, measures it too: **Use the measurement of this play**, or the
+panel says why not. **Match…** on a track's row (or **Match track loudness…** in its menu) measures that
+track alone and sets its gain; **Match loudness…** does it for events. A matched event shows *≈−14* after its
+level, with a dot when its sound changed since; **Clear match** puts the level from before back. The
+programme's loudness is one number by the standard's own definition: the delivery is judged over the
+whole programme, so corrections that differ along the edit live on its events and tracks. In
+**File → Render… › Audio › Normalize** a render can bring itself to the project's target or one of its own
+without changing the project: it measures the sound first and says what it did. After a render
 the table compares integrated loudness, true peak, range and channels with the target, and names the
 places where a channel is silent or the ceiling is passed: click one to go there.
 

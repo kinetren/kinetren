@@ -257,7 +257,7 @@ fn t9_prefetch_pass_is_idempotent() {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -349,7 +349,7 @@ fn t287_stutter_of_micro_clips_asks_for_one_burst() {
     // 400 events of 90 ticks back to back, all from one point of the material
     let step = kt_time::Tick(90);
     for i in 0..400u64 {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

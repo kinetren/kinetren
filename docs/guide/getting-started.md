@@ -67,7 +67,8 @@ their frame's shape, the five lessons with your progress), **Recent** (your proj
 picture of each) and **What's new**. Each column scrolls on its own, and the window can be made
 as large as you like. **Enter** takes the highlighted tile. Whether the window opens at start
 is set in **File → Preferences…**; **Help → Welcome window…** opens it at any time. **Help → Guide…** searches this guide from inside the program —
-type what you want to do, or open a page. **Help → Start the tour** opens short lessons on a
+type what you want to do, or open a page. The results come best first, each with a line of its text and your words
+marked; the page you open keeps them marked, and "Find on this page" above it counts them (Enter goes to the next). **Help → Start the tour** opens short lessons on a
 demo project. What changed in each version: [What's new](whats-new.md).
 
 ## Preferences and language

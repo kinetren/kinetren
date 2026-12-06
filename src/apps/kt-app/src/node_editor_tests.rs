@@ -11,7 +11,7 @@ use egui_kittest::kittest::Queryable;
 use kt_model::*;
 
 pub(crate) fn clip(id: u64, kind: ClipKind, fx: Vec<FxInstance>) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -67,7 +67,26 @@ fn morpher_harness(patch: MorphPatch) -> Harness<'static, KtApp> {
     app.open_morph_editor(MorphId(1));
     h.step();
     h.step();
+    settle_graph(&mut h);
     h
+}
+
+/// Draw until the graph stands and asks no frame: a window opening grows over frames and the framed graph follows it (canvas-view D1.5);
+/// a press aimed at a node before it stood would miss it, as a person's would.
+pub(crate) fn settle_graph(h: &mut Harness<'static, KtApp>) {
+    let deadline = kt_time::test_deadline();
+    let probe = || (crate::widgets::field_probe::rect_of("fx.graph"), crate::widgets::field_probe::rect_of("fx.node.0"));
+    let mut last = probe();
+    while std::time::Instant::now() < deadline {
+        h.step();
+        let now = probe();
+        // an ease moves the nodes from the frame after the one that started it: it asks that frame
+        if now == last && !crate::layout_tests::asks_frame(h) {
+            return;
+        }
+        last = now;
+    }
+    panic!("the graph never stood still");
 }
 
 /// The name label of a node (the speaker marks a device's sound half).
@@ -177,9 +196,13 @@ fn t2995_reorder_within_a_lane_refuse_across_remove_a_device() {
 }
 
 /// The event's effects window over one video event carrying `fx`.
-fn fx_harness(fx: Vec<FxInstance>) -> Harness<'static, KtApp> {
+pub(crate) fn fx_harness(fx: Vec<FxInstance>) -> Harness<'static, KtApp> {
+    fx_harness_on(harness(), fx)
+}
+
+/// The same window in a given harness (a double click needs a short step).
+pub(crate) fn fx_harness_on(mut h: Harness<'static, KtApp>, fx: Vec<FxInstance>) -> Harness<'static, KtApp> {
     crate::plugins::install();
-    let mut h = harness();
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
@@ -418,6 +441,15 @@ fn t3002_the_table_s_keys_act_on_the_graph_under_the_pointer() {
     let fit = keys(&h, Cmd::ZoomFit);
     press(&mut h, fit);
     assert!(nodes().iter().all(|r| r.height() < 30.0), "zoom to fit over the graph did not return the fit");
+    // the '+' key zooms the graph in every style, the owner's included (canvas-view D1.6); with Ctrl it is not a zoom
+    h.state_mut().start.controls = crate::controls::Controls::new(crate::controls::Choice::of(crate::controls::Style::Own));
+    let plus = crate::controls::Chord { key: egui::Key::Plus, ctrl: false, shift: false, alt: false };
+    press(&mut h, crate::controls::Chord { ctrl: true, ..plus });
+    assert!(nodes().iter().all(|r| r.height() < 30.0), "Ctrl+'+' over the graph zoomed it");
+    for _ in 0..3 {
+        press(&mut h, plus);
+    }
+    assert!(nodes().iter().any(|r| r.height() > 30.0), "the '+' key over the graph did not zoom it in");
 }
 
 /// t3004 (fx-graph D10): an event and its linked audio are ONE graph — VHS Tape put on the picture
@@ -1501,4 +1533,301 @@ fn t4415_a_source_is_picked_by_a_click_and_the_pick_cancels() {
     assert!(!armed(&h), "Esc did not cancel the pick");
     assert!(h.state().fx_editors.iter().any(|e| e.open), "Esc closed the effects window together with the pick");
     assert_eq!(source(&h), Some(SourceRef::new(SourceOf::Event(ClipId(2)))), "a cancelled pick changed the source");
+}
+
+/// A Ctrl+wheel turn of `notches` with the pointer at `at`, then the ease drawn to its end.
+fn ctrl_wheel(h: &mut Harness<'static, KtApp>, at: egui::Pos2, notches: f32) {
+    h.hover_at(at);
+    h.step();
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, notches),
+        modifiers: egui::Modifiers::CTRL,
+        phase: egui::TouchPhase::Move,
+    });
+    settle_graph(h);
+}
+
+/// A drag with the middle button, as explicit events in three steps.
+pub(crate) fn middle_drag_by(h: &mut Harness<'static, KtApp>, from: egui::Pos2, by: egui::Vec2) {
+    middle_drag(h, from, by);
+}
+
+fn middle_drag(h: &mut Harness<'static, KtApp>, from: egui::Pos2, by: egui::Vec2) {
+    h.hover_at(from);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Middle, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for n in 1..=8 {
+        h.hover_at(from + by * (n as f32 / 8.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: from + by, button: egui::PointerButton::Middle, pressed: false, modifiers: egui::Modifiers::NONE });
+    settle_graph(h);
+}
+
+pub(crate) fn graph_node(i: usize) -> egui::Rect {
+    crate::widgets::field_probe::rect_of(&format!("fx.node.{i}")).unwrap_or_else(|| panic!("no node {i}"))
+}
+
+/// A point of the graph's canvas no node stands on.
+pub(crate) fn empty_spot(n: usize) -> egui::Pos2 {
+    let g = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
+    let taken = |p: egui::Pos2| {
+        (0..n).any(|i| crate::widgets::field_probe::rect_of(&format!("fx.node.{i}")).is_some_and(|r| r.expand(16.0).contains(p)))
+    };
+    (0..12)
+        .flat_map(|j| (0..24).map(move |i| egui::pos2(g.right() - 8.0 - i as f32 * (g.width() - 16.0) / 23.0, g.bottom() - 4.0 - j as f32 * (g.height() - 8.0) / 11.0)))
+        .find(|p| !taken(*p))
+        .expect("no empty spot on the graph")
+}
+
+/// The effects window widened by `dx`: six detailed nodes then frame as one row, not as the banded overview.
+pub(crate) fn widen(h: &mut Harness<'static, KtApp>, dx: f32) {
+    let win = fx_window(h);
+    drag(h, win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() + egui::vec2(dx, -3.0));
+    settle_graph(h);
+}
+
+/// The six-effect chain of the canvas tests: blur and vignette in turn after the event's Geometry node.
+pub(crate) fn six() -> Vec<FxInstance> {
+    (0..6).map(|i| if i % 2 == 0 { FxInstance::blur(2) } else { FxInstance::builtin("vignette") }).collect()
+}
+
+/// The height of a node's name: its type at the view's scale.
+fn name_h(h: &Harness<'_, KtApp>, node: egui::Rect) -> f32 {
+    let name = crate::fx_editor::fx_display_name(&FxInstance::blur(2));
+    h.query_all_by_label(name).map(|n| n.rect()).find(|r| node.contains_rect(*r)).map(|r| r.height()).expect("the node's name")
+}
+
+/// t4440 (canvas-view D2): the graph zooms about the pointer over a node and over empty canvas, its type growing with
+/// it; a middle drag moves it both ways; Frame all brings every node into view; a resize re-frames only while framed.
+/// - **PATH** open an event with six effects → double-click it → the graph shows all six → turn Ctrl+wheel up over the
+///   third node → the graph grows smoothly around that node, its sliders larger → turn it down over empty space → it
+///   shrinks around the pointer → hold the wheel and drag → the graph slides → press Frame all → the six nodes ease
+///   into view
+#[test]
+fn t4440_the_graph_zooms_over_a_node_pans_and_frames_all() {
+    crate::plugins::install();
+    let mut h = fx_harness(six());
+    settle_graph(&mut h);
+    widen(&mut h, 700.0);
+    let n = 7;
+    // over the third effect, a third of the way into its node
+    let before = graph_node(3);
+    let at = before.min + before.size() * egui::vec2(0.3, 0.3);
+    let type_before = name_h(&h, before);
+    let z0 = crate::node_editor::seen::LAST.with(|c| c.get().0);
+    ctrl_wheel(&mut h, at, 2.0);
+    let z1 = crate::node_editor::seen::LAST.with(|c| c.get().0);
+    assert!(z1 > z0 * 1.3, "two notches did not zoom in: {z0} → {z1}");
+    let after = graph_node(3);
+    let held = after.min + after.size() * egui::vec2(0.3, 0.3);
+    assert!(held.distance(at) < 1.0, "the node's point left the pointer: {at:?} → {held:?}");
+    assert!(name_h(&h, after) > type_before, "the node's type did not grow with the zoom");
+    // over empty canvas: the scale about the pointer, each node moving away from it by the factor
+    let spot = empty_spot(n);
+    let r = graph_node(3);
+    ctrl_wheel(&mut h, spot, -1.0);
+    let z2 = crate::node_editor::seen::LAST.with(|c| c.get().0);
+    let k = z2 / z1;
+    assert!(k < 0.95, "a notch over empty canvas did not zoom out: {z1} → {z2}");
+    let want = spot + (r.min - spot) * k;
+    assert!(graph_node(3).min.distance(want) < 1.0, "the zoom over empty canvas was not about the pointer: {:?} vs {want:?}", graph_node(3).min);
+    // the middle drag, both ways
+    let x0 = graph_node(3).left();
+    middle_drag(&mut h, spot, egui::vec2(-60.0, 0.0));
+    let x1 = graph_node(3).left();
+    assert!((x1 - (x0 - 60.0)).abs() < 1.0, "the middle drag did not move the graph left: {x0} → {x1}");
+    middle_drag(&mut h, spot, egui::vec2(40.0, 0.0));
+    assert!((graph_node(3).left() - (x1 + 40.0)).abs() < 1.0, "the middle drag did not move the graph right");
+    // Frame all
+    h.get_by_label(tr(k::fx::graph::FIT)).click();
+    settle_graph(&mut h);
+    let g = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
+    for i in 0..n {
+        assert!(g.expand(0.5).contains_rect(graph_node(i)), "Frame all left node {i} out: {:?} in {g:?}", graph_node(i));
+    }
+    // a resize while framed re-frames
+    let win = fx_window(&h);
+    drag(&mut h, win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() - egui::vec2(160.0, 3.0));
+    settle_graph(&mut h);
+    let g = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
+    assert!(fx_window(&h).width() < win.width() - 100.0, "the window did not narrow");
+    for i in 0..n {
+        assert!(g.expand(0.5).contains_rect(graph_node(i)), "the framed graph did not follow the resize: node {i}");
+    }
+    // after a zoom, a resize moves no node
+    ctrl_wheel(&mut h, graph_node(1).center(), 1.0);
+    let stood = graph_node(1);
+    let win = fx_window(&h);
+    drag(&mut h, win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() + egui::vec2(80.0, -3.0));
+    settle_graph(&mut h);
+    assert!(fx_window(&h).width() > win.width() + 40.0, "the window did not widen");
+    assert!(graph_node(1).min.distance(stood.min) < 0.5, "a resize after a zoom moved a node: {stood:?} → {:?}", graph_node(1));
+}
+
+/// t4442 (canvas-view D2.4, risk R1): swept from 2 to 0.3 and back in eased steps, the graph's level of detail changes
+/// once each way at each threshold, held at 0.75 ± 0.02 it does not flicker, and two rounds on different steps fill the
+/// glyph atlas only by the whole pixel sizes passed.
+/// - **PATH** in the effects window turn Ctrl+wheel down slowly → the detailed nodes become text nodes at one point,
+///   then chips at another, each change once → turn it back up → they return once each
+#[test]
+fn t4442_levels_of_detail_without_flicker_and_a_bounded_atlas() {
+    use crate::node_editor::Lod;
+    crate::plugins::install();
+    let mut h = fx_harness(six());
+    settle_graph(&mut h);
+    widen(&mut h, 700.0);
+    let spot = empty_spot(7);
+    let seen = || crate::node_editor::seen::LAST.with(|c| c.get());
+    let pinch = |h: &mut Harness<'static, KtApp>, f: f32| {
+        h.hover_at(spot);
+        h.step();
+        h.event(egui::Event::Zoom(f));
+        settle_graph(h);
+        seen()
+    };
+    // a sweep to `to` by `f`, the levels it passed in order with the scale each began at
+    let sweep = |h: &mut Harness<'static, KtApp>, f: f32, to: f32| -> Vec<(f32, Lod)> {
+        let mut out = vec![seen()];
+        let deadline = kt_time::test_deadline();
+        while (f < 1.0 && seen().0 > to) || (f > 1.0 && seen().0 < to) {
+            assert!(std::time::Instant::now() < deadline, "the sweep never reached {to}");
+            let s = pinch(h, f);
+            if s.1 != out.last().unwrap().1 {
+                out.push(s);
+            }
+        }
+        out
+    };
+    let start = h.ctx.fonts(|f| f.font_atlas_fill_ratio());
+    while seen().0 < 1.9 {
+        pinch(&mut h, 1.2);
+    }
+    // the first round on steps fine enough to pass every whole pixel size of the type on the way
+    let down = sweep(&mut h, 0.97, 0.3);
+    assert_eq!(down.iter().map(|s| s.1).collect::<Vec<_>>(), [Lod::Widgets, Lod::Text, Lod::Chip], "the levels going down: {down:?}");
+    assert!(down[1].0 < 0.75 - 0.02 && down[1].0 > 0.75 - 0.03 - 0.03, "the text level began off its threshold: {down:?}");
+    assert!(down[2].0 < 0.45 - 0.02 && down[2].0 > 0.45 - 0.03 - 0.02, "the chips began off their threshold: {down:?}");
+    let up = sweep(&mut h, 1.0 / 0.97, 1.95);
+    assert_eq!(up.iter().map(|s| s.1).collect::<Vec<_>>(), [Lod::Chip, Lod::Text, Lod::Widgets], "the levels going up: {up:?}");
+    assert!(up[1].0 > 0.45 + 0.02 && up[2].0 > 0.75 + 0.02, "a level came back below its threshold: {up:?}");
+    let atlas = h.ctx.fonts(|f| f.font_atlas_fill_ratio());
+    // a second round on other steps
+    sweep(&mut h, 0.91, 0.3);
+    sweep(&mut h, 1.0 / 0.91, 1.95);
+    let again = h.ctx.fonts(|f| f.font_atlas_fill_ratio());
+    // whole-pixel sizes: about a twentieth of the atlas over both rounds; a fractional size per eased frame filled
+    // half of it (measured: 0.07 against 0.48 from 0.02)
+    assert!(again - start < 0.15, "the sweeps filled the glyph atlas: {start} → {atlas} → {again}");
+    // held about the threshold: no flicker
+    while seen().0 > 0.77 {
+        pinch(&mut h, 0.97);
+    }
+    let held = seen().1;
+    for n in 0..10 {
+        let s = pinch(&mut h, if n % 2 == 0 { 0.98 } else { 1.0 / 0.98 });
+        assert!((s.0 - 0.75).abs() <= 0.03, "the hold left 0.75 ± 0.02: {s:?}");
+        assert_eq!(s.1, held, "the level flickered at {}", s.0);
+    }
+}
+
+/// t4443 (canvas-view D2.5): a long chain opens framed in bands with nothing hidden, a wider window re-bands it while
+/// framed, and after a zoom (which leaves the bands for the one row about the pointer) a narrower window moves no node.
+/// - **PATH** open an event with thirty effects in the effects window → the graph shows them in bands with nothing
+///   hidden → widen the window → the bands re-flow → turn Ctrl+wheel once → narrow the window → no node moves
+#[test]
+fn t4443_a_long_chain_opens_banded_and_a_zoomed_graph_holds_on_a_resize() {
+    crate::plugins::install();
+    let fx: Vec<FxInstance> = (0..30).map(|i| if i % 2 == 0 { FxInstance::blur(2) } else { FxInstance::builtin("vignette") }).collect();
+    let mut h = fx_harness(fx);
+    settle_graph(&mut h);
+    let n = 31;
+    let rows = || {
+        let mut tops: Vec<i32> = (1..n).map(|i| graph_node(i).top().round() as i32).collect();
+        tops.sort();
+        tops.dedup();
+        tops.len()
+    };
+    let all_in = |what: &str| {
+        let g = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
+        for i in 0..n {
+            assert!(g.expand(0.5).contains_rect(graph_node(i)), "{what}: node {i} hidden, {:?} in {g:?}", graph_node(i));
+        }
+    };
+    let opened = rows();
+    assert!(opened >= 2, "thirty effects did not open in bands");
+    all_in("opened");
+    let win = fx_window(&h);
+    drag(&mut h, win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() + egui::vec2(260.0, -3.0));
+    settle_graph(&mut h);
+    assert!(fx_window(&h).width() > win.width() + 200.0, "the window did not widen");
+    assert!(rows() < opened, "the bands did not re-flow to the wider window: {opened} → {}", rows());
+    all_in("widened");
+    ctrl_wheel(&mut h, graph_node(5).center(), 1.0);
+    let stood: Vec<egui::Rect> = (0..n).map(graph_node).collect();
+    let win = fx_window(&h);
+    drag(&mut h, win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() - egui::vec2(200.0, 3.0));
+    settle_graph(&mut h);
+    assert!(fx_window(&h).width() < win.width() - 150.0, "the window did not narrow");
+    for (i, r) in stood.iter().enumerate() {
+        assert!(graph_node(i).min.distance(r.min) < 0.5, "a narrower window moved node {i}: {r:?} → {:?}", graph_node(i));
+    }
+}
+
+/// The test chains of t4441: the six-effect line, a device of both lanes, eight effects.
+fn fixture_chains() -> Vec<Vec<FxInstance>> {
+    vec![
+        six(),
+        vec![FxInstance::plugin("vhs_tape").expect("vhs_tape"), FxInstance::blur(2)],
+        (0..8).map(|i| if i % 3 == 0 { FxInstance::blur(2) } else { FxInstance::builtin("vignette") }).collect(),
+    ]
+}
+
+/// Every node's rect against the graph's top-left at the opening zoom of 1 (the window widened so the fit is 1).
+fn layout_at_1(fx: Vec<FxInstance>) -> Vec<[i32; 4]> {
+    let n = fx.len() + 1;
+    let mut h = fx_harness(fx);
+    h.set_size(egui::vec2(3200.0, 1400.0));
+    settle_graph(&mut h);
+    let win = fx_window(&h);
+    drag(&mut h, win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() + egui::vec2(1800.0, 1000.0));
+    settle_graph(&mut h);
+    let z = crate::node_editor::seen::LAST.with(|c| c.get().0);
+    assert!((z - 1.0).abs() < 1e-6, "the widened window did not open at zoom 1: {z} in {:?}", fx_window(&h));
+    let g = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
+    (0..n)
+        .map(|i| {
+            let r = graph_node(i).translate(-g.min.to_vec2());
+            [r.left(), r.top(), r.width(), r.height()].map(|v| (v * 4.0).round() as i32)
+        })
+        .collect()
+}
+
+/// t4441 (canvas-view D2.1): at zoom 1 every node of the test chains stands where the layout put it before the graph
+/// went on the canvas (quarter points against the graph's top-left; the layout's numbers are canvas units, at zoom 1
+/// screen points).
+/// - **PATH** open the effects window of each test chain → at the opening zoom of 1 every node stands where it stood
+///   before this change
+#[test]
+fn t4441_the_graph_s_layout_is_today_s_at_zoom_1() {
+    crate::plugins::install();
+    let want: [&[[i32; 4]]; 3] = [
+        &[[236, 12, 528, 104], [844, 12, 848, 280], [1772, 12, 848, 368], [2700, 12, 848, 280], [3628, 12, 848, 368], [4556, 12, 848, 280], [5484, 12, 848, 368]],
+        &[[236, 12, 528, 104], [844, 12, 848, 368], [1772, 12, 848, 280]],
+        &[
+            [236, 12, 528, 104],
+            [844, 12, 848, 280],
+            [1772, 12, 848, 368],
+            [2700, 12, 848, 368],
+            [3628, 12, 848, 280],
+            [4556, 12, 848, 368],
+            [5484, 12, 848, 368],
+            [6412, 12, 848, 280],
+            [7340, 12, 848, 368],
+        ],
+    ];
+    let got: Vec<Vec<[i32; 4]>> = fixture_chains().into_iter().map(layout_at_1).collect();
+    assert_eq!(got, want.map(|w| w.to_vec()), "the layout at zoom 1 moved");
 }

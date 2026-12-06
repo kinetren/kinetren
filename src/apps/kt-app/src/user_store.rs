@@ -587,6 +587,20 @@ impl Workspace {
         self.compliance_ignored.iter().find(|(k, _)| *k == key).map(|(_, v)| v.as_slice()).unwrap_or(&[])
     }
 
+    /// One finding of this project shown again (its Resolve undone).
+    pub fn unignore(&mut self, project: Option<&std::path::Path>, finding: &str) {
+        let key = project.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        if let Some((_, v)) = self.compliance_ignored.iter_mut().find(|(k, _)| *k == key) {
+            v.retain(|f| f != finding);
+        }
+    }
+
+    /// Every ignored finding of this project shown again (a click on "Ignored: N").
+    pub fn unignore_all(&mut self, project: Option<&std::path::Path>) {
+        let key = project.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        self.compliance_ignored.retain(|(k, _)| *k != key);
+    }
+
     pub fn ignore(&mut self, project: Option<&std::path::Path>, finding: String) {
         let key = project.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         match self.compliance_ignored.iter_mut().find(|(k, _)| *k == key) {

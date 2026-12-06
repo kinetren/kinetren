@@ -142,6 +142,30 @@ through a surface that does not say what it is, and a stale value gives no sign 
 - **What changes in the menus.** None of today's entries go away. The event and track context menus keep "Match loudness…" and gain
   "Clear match".
 
+- **As built (applied, 2026-12-06; spec-features' review of 41ce1050).**
+  - There is no separate "Measure again": "Match the program" is the measuring pass (it measures, then sets the gain), and
+    "Measure" under the scope reads a scope without moving the stage. Two buttons for the one pass would be rule 24's copy.
+  - "Measured −19.5 LUFS over the project" carries no age ("2 min ago"): an age changes by itself, and a line that ticks
+    asks for frames at rest (rest-costs-nothing, t4507). "Changed since measured" is what the age stood in for, and it is
+    said exactly, by the scope's fingerprint.
+  - A track row shows its gain and, when matched, its mark "≈−14" (amber with a dot when stale); it does not show a last
+    measured loudness of a track never matched: nothing measures a track but a match, and the mark keeps what that
+    match measured (`MatchMark::measured_lufs`).
+  - The panel's first place is beside the meters column, over the preview's right side (placed at its bottom it covered
+    the timeline's tail and the toolbar's right buttons, and the analysis window stood on its corner). A window with no
+    place stood at the screen's top-left over the menu bar and the bin; the class walk (t4509) found 13 more windows of
+    the registry with no first place (fx, track_window, project_settings, kt_match_loudness, kt_diag, kt_ffmpeg,
+    kt_prefs, kt_guide, morph, transition, camera, paste_names, preset_save): the shell now puts a window with no place
+    under the menu bar. Windows with an anchor (kt_analysis, kt_render_settings, the centred questions) were clear.
+  - The analysis window, placed by its bottom edge, fitted its body down to the screen's bottom it already stood on:
+    the body came out zero-high and the bar unseen (the owner's H27 again). A window placed by its bottom edge grows up
+    as it fits (`window_shell::grows_up`), and a window whose lines come and go refits when they change
+    (`Shell::refit_on`): the analysis window kept an earlier opening's size and put the play line into its scroll (t4510).
+  - The play's refusal reasons ("the play stopped at 0:03, before the end") are in the error colour (checklist 16).
+  - What holds an analysis stands under its bar, wrapped, not on it: written on the bar it was cut mid-word in the
+    260-point window (checklist 7). A bar's own text (the FFmpeg download, the render's measuring) is laid out by
+    `widgets::bar_text`: one row within the bar, cut with an ellipsis (t4511).
+
 ### D7. A match leaves a mark on what it moved
 
 - **The type.** `Matched { target_lufs, measured_lufs, sound: u64 }`. It is an `Option` on an event and on a track. `sound` is the
@@ -153,6 +177,24 @@ through a surface that does not say what it is, and a stale value gives no sign 
   `gain_before`.
 - **The file.** Raised by content (the version rule of project-format). An `.otio` export writes the mark into `metadata["kt"]`, a
   row in "What OTIO export loses".
+- **Where the mark lives (applied, 2026-12-06).** Not an `Option` field of the event and the track, as first written, but the
+  document's list `Project::matched` keyed by `MarkTarget::{Clip, Track}`, edited whole by `SetMatchMarks`. An event field
+  would have changed the event's `Debug` text — the content hash of every event of every project, once — and 279 literal
+  constructions across the tests; the list changes neither, and a project without marks writes not a byte more (format 15
+  by content). The rules stay the design's: `SetGain` and a gain-changing `SetTrackProps` drop the target's mark in the
+  model, a removed event or track takes its mark (`reconcile_marks`, at the root only: the root's list is not a reel's), a
+  match sends its gains then the list, Clear match the gains from before then the list. `sound` is the fingerprint of the
+  target alone (`program::clip_sound`, `track_sound`); the interface lays the stale signs out once per model revision.
+- **The live meter (applied).** `kt_fx::audio::loudness::LiveMeter` is the pass meter fed live, its block vectors drained into
+  0.01 LU histograms after each feed: the gate and the percentiles read a bin's centre (within 0.005 LU of the sorted
+  values), a warm feed allocates nothing (t2684's render path stays allocation-free). It measures up to the project's end
+  on a linear play (the pass measures that far), all of a loop region. Measured where the render thread renders, the ring
+  (341 ms) ahead of what is heard: a readout, and the play record compares positions, not times.
+- **The normalization (applied).** The export's audio sources are opened once and consumed, so the measuring passes cannot run
+  inside it: whoever starts the export (the render window's job, kt-cli) runs `program::normalize_step` first — the same
+  gain search as "Match the program" (`gain_toward`) over the range after the stage — and hands the step in
+  `ExportOptions::normalize`; the export applies it as its own stage instance after the program stage
+  (`render_raw_audio_normalized`: the step's look-ahead dropped at the head and flushed at the end, the same frames out).
 - **Why.** The survey's "visible, editable, re-runnable". Resolve and Premiere write clip gain and keep no mark, so a person cannot
   tell matched gain from hand gain. We keep the mark because the owner asked to "re-analyse", and re-analysing needs to know what was
   matched to what.

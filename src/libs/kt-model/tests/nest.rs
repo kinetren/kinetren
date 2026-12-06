@@ -29,7 +29,7 @@ fn settings() -> ProjectSettings {
 }
 
 fn clip(id: u64, media: u64, start: Tick, dur: Tick) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -276,6 +276,9 @@ fn t426_sequence_does_not_lag_behind_the_root() {
         // the program
         loudness: _,
         program: _,
+        // the loudness-match marks are the root's (program-loudness-levels D7): a match inside a reel leaves none,
+        // and the root's list is never reconciled against a reel's events
+        matched: _,
         // --- convenience and markup: live only in the root ---
         markers: _,
         areas: _,

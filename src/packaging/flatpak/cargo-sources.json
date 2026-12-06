@@ -1276,19 +1276,6 @@
     {
         "type": "archive",
         "archive-type": "tar-gzip",
-        "url": "https://static.crates.io/crates/eframe/eframe-0.36.1.crate",
-        "sha256": "2afc0cbcdb6896b7bfb1dbbebaf7b9af9635ff38fd01e89bdd0174c1717b1857",
-        "dest": "cargo/vendor/eframe-0.36.1"
-    },
-    {
-        "type": "inline",
-        "contents": "{\"package\": \"2afc0cbcdb6896b7bfb1dbbebaf7b9af9635ff38fd01e89bdd0174c1717b1857\", \"files\": {}}",
-        "dest": "cargo/vendor/eframe-0.36.1",
-        "dest-filename": ".cargo-checksum.json"
-    },
-    {
-        "type": "archive",
-        "archive-type": "tar-gzip",
         "url": "https://static.crates.io/crates/egui/egui-0.36.1.crate",
         "sha256": "c977ac91dfaa651633fd9722e4ce9ccb32cda4c748b89a5cb57e504036e37c13",
         "dest": "cargo/vendor/egui-0.36.1"

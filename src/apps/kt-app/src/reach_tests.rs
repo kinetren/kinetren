@@ -327,7 +327,7 @@ fn scene(
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -647,7 +647,7 @@ fn t254_click_is_a_click() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -739,7 +739,7 @@ fn t547_gallery_click_reaches_the_model() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1063,7 +1063,7 @@ fn picker_harness(
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1320,7 +1320,7 @@ fn strip_metrics(file: &str) -> (f32, Vec<PaintedText>) {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.media.push(MediaRef::new(MediaId(2), format!("/tmp/{file}")));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1422,6 +1422,20 @@ fn t255_long_name_is_elided_not_wrapped() {
          has a long name — “the whole chain flies apart by length”. The name must be \
          truncated by width, not stretch the strip"
     );
+    // the shared helper itself draws the name: one row of some width, short or long (spec-features' B1 on bb6e4fdf:
+    // `max_rows: 0` laid out an EMPTY galley, and every slot, picker, morpher and track name drew nothing)
+    let ctx = egui::Context::default();
+    ctx.run_ui(egui::RawInput::default(), |ui| {
+        for name in ["clip.mov", long.as_str()] {
+            let egui::WidgetText::Galley(g) = crate::widgets::elided_name(ui, name, egui::Color32::WHITE, false) else {
+                panic!("elided_name gives a laid-out galley")
+            };
+            assert_eq!(g.rows.len(), 1, "“{name}”: {} rows", g.rows.len());
+            assert!(g.size().x > 10.0 && !g.text().is_empty(), "“{name}” is drawn as nothing: {:?}", g.size());
+        }
+    })
+    .textures_delta
+    .clear();
 }
 
 /// Test 254b: `dnd_drag_source` is forbidden throughout the application.
@@ -3047,7 +3061,7 @@ pub(crate) fn window_openers() -> Vec<(&'static str, OpenWin, Closes)> {
         ("project_settings", OpenWin::By(|h| h.state_mut().open_project_settings()), Closes::Action),
         ("kt_program", OpenWin::By(|h| h.state_mut().program_win = true), Closes::Action),
         ("kt_match_loudness", OpenWin::By(|h| {
-            h.state_mut().match_win = Some(crate::program_ui::MatchWin { ids: vec![ClipId(1)], pick: 0, number: -14.0 });
+            h.state_mut().match_win = Some(crate::program_ui::MatchWin { ids: vec![ClipId(1)], tracks: Vec::new(), pick: 0, number: -14.0 });
         }), Closes::Action),
         ("kt_notices", OpenWin::By(|h| h.state_mut().notices_open = true), Closes::Titlebar { title: || crate::i18n::tr(crate::i18n::k::win::NOTICES_TITLE).to_string(), why: "the message log is closed by the title cross: the list has no action of its own" }),
         ("kt_search", OpenWin::By(|h| h.state_mut().search_open = true), Closes::Titlebar { title: || crate::i18n::tr(crate::i18n::k::win::SEARCH_TITLE).to_string(), why: "search is closed by the title cross: the list of finds lives as long as one walks through it" }),
@@ -3354,7 +3368,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4570,7 +4584,7 @@ finally:
 fn r70_project() -> kt_model::Project {
     use kt_model::*;
     use kt_time::Tick;
-    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
+    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -5773,7 +5787,7 @@ fn t917_slowed_event_copies_pastes_and_splits() {
             p.media.push(MediaRef::new(MediaId(1), "synth:1"));
             p.ensure_tracks(LaneKind::Audio, 1);
             for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
-                p.clips.push(ClipEvent {
+                p.clips.push(ClipEvent { holds: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
                     gen_source: None,
@@ -5950,7 +5964,7 @@ fn t912_morpher_picker_offers_audio_effects() {
             p.ensure_tracks(LaneKind::Audio, 1);
             p.ensure_tracks(LaneKind::Morph, 1);
             for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
-                p.clips.push(ClipEvent {
+                p.clips.push(ClipEvent { holds: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
                     gen_source: None,
@@ -6463,7 +6477,7 @@ fn t976_a_test_door_plugin_reaches_the_picker_and_no_reference_list() {
         let app = h.state_mut();
         crate::layout_tests::edit_project(app, |p| {
             p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -8283,8 +8297,12 @@ fn t1219_the_camera_window_is_the_pipeline() {
     assert_eq!(h.state().model.undo_depth(), depth + 1, "the bypass is not one undo step");
 }
 
-/// S1: "a convenient way to 'stop' an event: I want a freeze frame, and then continue it". The
-/// command is pressed where a person presses it: the event's menu, with the playhead on the event.
+/// S1: "a convenient way to 'stop' an event: I want a freeze frame, and then continue it"; since frame-hold-kinds the
+/// owner's H30 ("мы вроде обсуждали два вида холда … почему именно insert?"): the hold is the event's OWN pause, synced,
+/// no copy. The command is pressed where a person presses it: the event's menu, with the playhead on the event.
+/// - **PATH** the playhead at 6 s inside an event with a neighbour after it → right-click the event → "Hold frame at playhead"
+///   (the status line: it keeps its length, nothing after it moves) → the event stands on that frame for 2 s, its end
+///   and the neighbour stay, its linked sound is silent there → Ctrl+Z → as before
 #[test]
 fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
     use crate::i18n::{Lang, k, tr, set_lang};
@@ -8324,33 +8342,40 @@ fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
     let g = h.state().tl_geom.clone().unwrap();
     let pos = egui::pos2(g.tick_to_x(9 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0);
     right_click(&mut h, pos);
-    h.get_by_label(tr(k::tl::menu::FRAME_HOLD)).click();
+    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_FRAME), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
+    h.get_by_label(&label).click();
     h.step();
     h.step();
 
     let p = h.state().model.project();
-    let mut video: Vec<&ClipEvent> = p.clips.iter().filter(|c| c.kind == ClipKind::Video).collect();
+    // the model: ONE event with a hold, its length and its neighbour as they were
+    let ev = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap();
+    assert_eq!((ev.start, ev.duration), (Tick(2 * SEC), Tick(10 * SEC)), "the event keeps its place and length");
+    assert_eq!(ev.holds, vec![Hold { at: Tick(5 * SEC), len: Tick(2 * SEC) }], "the hold stands on the playhead's frame");
+    let next = p.clips.iter().find(|c| c.id == ClipId(3)).unwrap();
+    assert_eq!((next.start, next.duration), (Tick(12 * SEC), Tick(3 * SEC)), "the neighbour moved");
+    assert_eq!(p.clips.len(), 3, "no copy was made");
+    // the engine: the event cut around the hold, the held piece standing on that frame, the rest going on from it
+    let eff = p.effective_clips();
+    let mut video: Vec<ClipEvent> =
+        eff.iter().filter(|c| same_clip(c.id, ClipId(1))).map(ClipEvent::clone).collect();
     video.sort_by_key(|c| c.start);
-    assert_eq!(video.len(), 4, "three pieces and the neighbour: {video:#?}");
-    let (l, hold, rest, next) = (video[0], video[1], video[2], video[3]);
+    assert_eq!(video.len(), 3, "the piece before, the hold, the piece after: {video:#?}");
+    let (l, hold, rest) = (&video[0], &video[1], &video[2]);
     assert_eq!((l.start, l.duration), (Tick(2 * SEC), Tick(4 * SEC)), "the piece before");
     assert_eq!((hold.start, hold.duration), (Tick(6 * SEC), Tick(2 * SEC)), "the 2 s hold");
     assert_eq!((rest.start, rest.duration), (Tick(8 * SEC), Tick(4 * SEC)), "the piece after");
-    assert_eq!((next.start, next.duration), (Tick(12 * SEC), Tick(3 * SEC)), "the neighbour moved");
     assert_eq!(hold.source_in, Tick(5 * SEC), "the hold must stand on the frame at the playhead");
     assert_eq!(hold.fx.iter().find_map(|f| f.warp_rate()), Some(0.0), "the hold is rate 0");
     assert_eq!(rest.source_in, Tick(5 * SEC), "the rest must go on from the frozen frame");
     let w = clip_warp(hold).expect("the hold has a map");
     assert_eq!(w.material_off(hold.duration, false, SEC), 0, "the frame must not move in the hold");
 
-    // the partner did the same in the same step, and pieces stay pairs
-    let audio: Vec<&ClipEvent> = p.clips.iter().filter(|c| c.kind == ClipKind::Audio).collect();
-    assert_eq!(audio.len(), 3, "the linked partner follows");
-    let of = |t: i64| audio.iter().find(|c| c.start == Tick(t * SEC)).unwrap();
-    assert_eq!(of(6).link_group, hold.link_group, "the holds must stay a pair");
-    assert_eq!(of(8).link_group, rest.link_group, "the rests must stay a pair");
-    assert_ne!(hold.link_group, rest.link_group, "a hold and a rest are not one group");
-    assert_eq!(of(6).fx.iter().find_map(|f| f.warp_rate()), Some(0.0), "the sound of the hold");
+    // the partner did the same in the same step: its sound stands silent over the hold
+    let audio = p.clips.iter().find(|c| c.id == ClipId(2)).unwrap();
+    assert_eq!(audio.holds, ev.holds, "the linked partner follows");
+    let sound = eff.iter().find(|c| same_clip(c.id, ClipId(2)) && c.start == Tick(6 * SEC)).expect("the partner's hold");
+    assert_eq!(sound.fx.iter().find_map(|f| f.warp_rate()), Some(0.0), "the sound of the hold");
 
     // one undo returns all of it, byte-equal
     h.state_mut().undo();
@@ -8390,6 +8415,90 @@ fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
     r.reversed = true;
     let held = frame_hold_piece(&r, TickRange::new(at, at + Tick(2 * SEC)), ClipId(5));
     assert_eq!(held.source_in, Tick(6 * SEC), "a reversed event shows material 6 s at 4 s");
+}
+
+/// t4425 (frame-hold-kinds, checklist 41 and the owner's H30 "я не могу захолдить композиции"): the hold is a key at the
+/// playhead too — H holds the selected events the playhead crosses, a composition's instance among them — and the event
+/// menu of a composition offers it; with nothing selected the key says what it needs. The menu item holds the selection as
+/// the key does, the clicked event joining it as Split's item does (rule 17, spec-features' B3 on bb6e4fdf).
+/// - **PATH** click a composition on the timeline, the playhead inside it → press H → the composition stands on that
+///   frame for 2 s (the hold's window shaded on it), its length and what follows stay → right-click it → "Hold frame at
+///   playhead H" is in its menu → Ctrl+click the event on the track below too → right-click the composition → "Hold
+///   frame at playhead" → both stand → right-click an unselected event → only it is selected and stands
+#[test]
+fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
+    use crate::i18n::{Lang, k, tr};
+    use egui_kittest::kittest::Queryable;
+    use kt_model::*;
+    use kt_time::Tick;
+    const SEC: i64 = 90_000;
+    let mut h = crate::layout_tests::harness_lang_dt(Lang::En, None);
+    h.state_mut().insert_lane_at(kt_model::LaneKind::Video, 1);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:1"));
+        let mut inside = crate::node_editor_tests::clip(10, ClipKind::Video, vec![]);
+        (inside.link_group, inside.start, inside.duration, inside.source_in) = (None, Tick(0), Tick(20 * SEC), Tick(0));
+        let mut reel = Sequence::new(MediaId(50), "inner");
+        reel.clips = vec![inside].into();
+        p.sequences.push(reel);
+        let mut inst = crate::node_editor_tests::clip(1, ClipKind::Video, vec![]);
+        (inst.link_group, inst.start, inst.duration, inst.source_in, inst.media) =
+            (None, Tick(2 * SEC), Tick(8 * SEC), Tick(0), MediaId(50));
+        // a second event under the playhead, on the track below
+        let mut other = crate::node_editor_tests::clip(2, ClipKind::Video, vec![]);
+        (other.link_group, other.start, other.duration, other.source_in, other.lane) =
+            (None, Tick(SEC), Tick(8 * SEC), Tick(0), 1);
+        p.clips = vec![inst, other].into();
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.ticks_per_px = 900.0;
+        app.view_start = 0.0;
+        app.player.seek(Tick(5 * SEC));
+    }
+    h.step();
+    // nothing selected: the key says what it needs, and changes nothing
+    h.key_press(egui::Key::H);
+    h.step();
+    assert!(h.state().model.project().clips.iter().all(|c| c.holds.is_empty()), "the key held with nothing selected");
+    h.state_mut().select_only(ClipId(1));
+    h.key_press(egui::Key::H);
+    h.step();
+    let c = h.state().model.project().clips.iter().find(|c| c.id == ClipId(1)).cloned().unwrap();
+    assert!(h.state().model.project().clips.iter().find(|c| c.id == ClipId(2)).unwrap().holds.is_empty(), "H held an event not selected");
+    assert_eq!(c.holds, vec![Hold { at: Tick(3 * SEC), len: Tick(2 * SEC) }], "H did not hold the composition");
+    assert_eq!((c.start, c.duration), (Tick(2 * SEC), Tick(8 * SEC)), "the hold moved the composition");
+    // the composition's own menu offers it
+    let g = h.state().tl_geom.clone().unwrap();
+    right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
+    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_FRAME), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
+    assert!(h.query_by_label(&label).is_some(), "the composition's menu has no “{label}”");
+    // the menu holds the selection, as the key does (rule 17): both selected, the item on one of them holds both
+    h.key_press(egui::Key::Escape);
+    h.step();
+    h.state_mut().undo();
+    h.step();
+    h.state_mut().select_only(ClipId(1));
+    h.state_mut().selected.insert(ClipId(2));
+    let g = h.state().tl_geom.clone().unwrap();
+    right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
+    h.get_by_label(&label).click();
+    h.step();
+    h.step();
+    let held = |h: &egui_kittest::Harness<'_, crate::app::KtApp>, id: u64| {
+        !h.state().model.project().clips.iter().find(|c| c.id == ClipId(id)).unwrap().holds.is_empty()
+    };
+    assert!(held(&h, 1) && held(&h, 2), "the menu item did not hold the whole selection");
+    // an event not in the selection: the item selects it alone, as Split's does, and holds it alone
+    h.state_mut().undo();
+    h.step();
+    h.state_mut().select_only(ClipId(2));
+    right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
+    h.get_by_label(&label).click();
+    h.step();
+    h.step();
+    assert!(held(&h, 1) && !held(&h, 2), "the item on an unselected event held another");
 }
 
 /// T6: "I would like to drag the order of tracks with the mouse at the side". The drag is taken
@@ -9009,7 +9118,7 @@ fn handle_scene(fx: kt_model::FxInstance) -> egui_kittest::Harness<'static, crat
     let app = h.state_mut();
     crate::layout_tests::edit_project(app, |p| {
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -9165,7 +9274,7 @@ fn t3598_twirl_corner_pin_and_a_track_vignette_by_their_handles() {
     // the softness ring runs past the picture: zoomed out, it stands on the grey; the canvas is moved left, out
     // from under the track window, as a person pans it
     h.state_mut().viewer2d = crate::viewer::Viewer2d::at(crate::viewer::Zoom::Pct(25));
-    h.state_mut().viewer2d.pan = egui::vec2(-420.0, 0.0);
+    h.state_mut().viewer2d.set_pan(egui::vec2(-420.0, 0.0));
     for _ in 0..3 {
         h.step();
     }
@@ -9859,10 +9968,22 @@ fn t3757_findings_belong_to_the_render_and_can_be_ignored_and_cleared() {
     h.step();
     assert_eq!(markers(&h), 0, "Resolve left the marker");
     assert_eq!(rows(&mut h), 0, "a resolved finding is listed again");
+    // Ctrl+Z brings the marker back, and with it the finding: one step
+    h.state_mut().undo();
+    h.step();
+    h.step();
+    assert_eq!(markers(&h), 1, "undo did not bring the resolved marker back");
+    assert_eq!(rows(&mut h), 1, "undo brought the marker back but left its finding ignored");
+    act(&mut h, crate::compliance::ListAct::Ignore(0));
     assert!(
         h.state().workspace.ignored_of(None).iter().any(|k| k.starts_with("gaps@")),
         "the resolved finding is not remembered for the project"
     );
+    // and brought back: an ignore is no dead end either
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("render.edit_found.show_ignored").is_some(), "no “Ignored: N” to bring them back");
+    act(&mut h, crate::compliance::ListAct::ShowIgnored);
+    assert_eq!(rows(&mut h), 1, "the ignored finding did not come back");
 }
 
 /// Test t3758 (UI checklist item 36, the owner's H32 of kkt-26.12.05: "вот я открываю fx-окно, выделяю регион, и esc не
@@ -10001,7 +10122,7 @@ fn t3901d_each_window_is_out_or_in_by_itself() {
 ///   on the screen beside the edge, its title still under the pointer where it fits
 #[test]
 fn t3901e_a_window_dragged_out_opens_on_the_screen() {
-    let mon = Some(egui::vec2(1920.0, 1080.0));
+    let mon = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0)));
     let size = egui::vec2(560.0, 500.0);
     // the last pixel of a maximized window, the title grabbed 60 points in
     let p = crate::window_shell::fit_on_monitor(egui::pos2(1919.0, 300.0), egui::vec2(60.0, 10.0), size, mon);
@@ -10013,4 +10134,157 @@ fn t3901e_a_window_dragged_out_opens_on_the_screen() {
     // a pointer on another monitor (right of this one) keeps the place it asks
     let p = crate::window_shell::fit_on_monitor(egui::pos2(2300.0, 300.0), egui::vec2(60.0, 10.0), size, mon);
     assert_eq!(p, egui::pos2(2240.0, 290.0), "a window dragged to the next monitor was pulled back");
+    // a maximized main window on the secondary monitor (it starts at 1920): its last pixel clamps there
+    let second = Some(egui::Rect::from_min_size(egui::pos2(1920.0, 0.0), egui::vec2(2560.0, 1440.0)));
+    let p = crate::window_shell::fit_on_monitor(egui::pos2(4479.0, 300.0), egui::vec2(60.0, 10.0), size, second);
+    assert!(p.x + size.x <= 4480.0 && p.x >= 1920.0, "on the secondary monitor the window opened past its edge: {p:?}");
+}
+
+/// Test t3759 (UI checklist item 33, the owner's H29 of kkt-26.12.05: "текст что гайд на английском — очевидно…
+/// empty — drop media files … сделать нормально… кнопка Program … не понятно что делает пока ты не нажмешь"): no shown
+/// text says what the person sees anyway, the empty bin says what to do inside a place of its own, and the program
+/// stage's button names its quantity before it is pressed.
+/// - **PATH** a new project: the bin shows a dashed place with a video icon and "empty — drop media files on the window"
+///   centred in it → under the meters the button reads "LUFS…" → its window turns the stage on: the button reads
+///   "LUFS +x.x"
+#[test]
+fn t3759_a_text_says_what_is_not_seen_and_a_button_what_it_does() {
+    // the deny-list of self-evident phrases over the English catalog (the source of every translation)
+    let en = include_str!("../i18n/en.toml").to_lowercase();
+    for bad in [
+        "are in english",
+        "coming in a separate round",
+        "in a future round",
+        "not yet implemented",
+        "this is a button",
+        // a plan said as a state (spec-features' B2): what is not supported is said with what is, or what to pick
+        "not supported yet",
+        "as a source yet",
+    ] {
+        assert!(!en.contains(bad), "a catalog text says the self-evident or a plan: {bad:?}");
+    }
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    h.step();
+    h.step();
+    let place = crate::widgets::field_probe::rect_of("bin.empty").expect("the empty bin has its place");
+    let words = crate::i18n::tr(crate::i18n::k::bin::EMPTY);
+    let shown = painted_texts(&h).into_iter().find(|t| t.src.contains(words)).expect("the empty bin says what to do");
+    assert!(place.contains_rect(shown.rect), "the empty bin's words stand outside its place: {:?} in {place:?}", shown.rect);
+    assert!((shown.rect.center().x - place.center().x).abs() < 2.0, "the empty bin's words are not centred in it");
+    let off = crate::i18n::tr(crate::i18n::k::loudness::ROW_OFF);
+    assert!(off.contains("LUFS"), "the program stage's button does not name its quantity: {off:?}");
+    assert!(painted_texts(&h).iter().any(|t| t.src == off), "the program stage's button is not shown with its name");
+    // on, it names its quantity and the stage's gain in that gain's own unit (spec-features' B1: a gain in dB under a
+    // LUFS label read as a loudness), whole at the column's narrowest, in every language
+    for lang in crate::i18n::Lang::ALL {
+        let mut h = crate::layout_tests::harness_lang_dt(lang, None);
+        h.state_mut().meters_w = crate::app::METERS_W_MIN;
+        assert!(h.state_mut().apply(kt_model::Command::SetProgram { stage: Some(kt_model::ProgramStage { gain_db: 3.2, measured: None }) }));
+        h.step();
+        h.step();
+        let want = format!(
+            "{}\n{}",
+            crate::i18n::tr(crate::i18n::k::loudness::ROW_UNIT),
+            crate::tf!(crate::i18n::k::loudness::ROW_ON, "+3.2")
+        );
+        assert!(want.contains("+3.2") && !want.contains("LUFS +3.2"), "{lang:?}: the gain is labelled as a loudness: {want}");
+        let row = crate::widgets::field_probe::rect_of("program.row").expect("the program row");
+        let shown = painted_texts(&h).into_iter().find(|t| t.src == want).unwrap_or_else(|| panic!("{lang:?}: the on-state does not read “{want}”"));
+        assert!(!shown.elided && shown.rect.width() <= row.width() + 0.5, "{lang:?}: “{want}” does not fit its button: {:?} in {row:?}", shown.rect);
+    }
+}
+
+
+/// The words drawn on the Guide's mark (`guide::MARK_BG`), as painted: the list's and the page's.
+fn marked_words(h: &egui_kittest::Harness<'_, crate::app::KtApp>) -> Vec<String> {
+    fn walk(shape: &egui::epaint::Shape, out: &mut Vec<String>) {
+        use egui::epaint::Shape;
+        match shape {
+            Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            Shape::Text(t) => {
+                let job = &t.galley.job;
+                for sec in &job.sections {
+                    if sec.format.background == crate::guide::MARK_BG {
+                        out.push(job.text[sec.byte_range.start.0..sec.byte_range.end.0].to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for cs in &h.output().shapes {
+        walk(&cs.shape, &mut out);
+    }
+    out
+}
+
+/// Test t3760 (the owner's H1 of kkt-26.12.05: "поиск в гайде выдает мусор, нет подсветки слов, нет поиска внутри
+/// документов"): the Guide's search is by words and ranked, one letter lists no section, each result carries a line of
+/// its section with the words marked; the opened page keeps them marked and its own find field counts them, Enter
+/// going to the next; a word found nowhere is said.
+/// - **PATH** Help › Guide → type "loop": "Markers and the region" first, a line of its text under it, "loop" marked →
+///   click it: the Timeline page at that section, "loop" marked on it, the find field above the page reads "loop" and
+///   "n of N" → Enter in it: the next match → type "zzqx" in the search: "Nothing found: try another word"
+#[test]
+fn t3760_the_guide_search_ranks_marks_and_finds_in_the_page() {
+    use crate::guide::{Block, pages, search};
+    let (_, hits) = search("loop");
+    let top = &hits[0];
+    let Block::Heading { text, .. } = &pages()[top.page].blocks[top.head] else { panic!("a hit is a heading") };
+    assert_eq!(text, "Markers and the region", "the curated section is not first for “loop”");
+    assert!(top.snippet.to_lowercase().contains("loop"), "the result's line does not show the word: {}", top.snippet);
+    assert!(hits.len() <= crate::guide::MAX_HITS, "the list is not cut");
+    assert!(search("a").1.is_empty(), "one letter lists sections (the junk of H1)");
+
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    h.state_mut().start.guide.open = true;
+    h.state_mut().start.guide.query = "loop".into();
+    h.step();
+    h.step();
+    assert!(marked_words(&h).iter().any(|w| w.eq_ignore_ascii_case("loop")), "the list does not mark the word");
+    let first = crate::widgets::field_probe::rect_of("guide.hit.0").expect("the first result is drawn");
+    click_at(&mut h, first.center());
+    h.step();
+    h.step();
+    let g = &h.state().start.guide;
+    assert_eq!(pages()[g.page].file, "timeline.md", "the result opened another page");
+    assert_eq!(g.find, "loop", "the page's find field did not take the search's words");
+    let at = g.find_at;
+    let n = g.found.as_ref().map(|f| f.2.len()).unwrap_or(0);
+    assert!(n >= 1, "the page counts no matches");
+    let count = crate::tf!(crate::i18n::k::guide::FIND_COUNT, at + 1, n);
+    assert!(painted_texts(&h).iter().any(|t| t.src == count), "the find field does not say “{count}”");
+    assert!(marked_words(&h).iter().any(|w| w.eq_ignore_ascii_case("loop")), "the page does not mark the word");
+    // the page's own find: a word with several matches here, Enter goes to the next
+    let field = crate::widgets::field_probe::rect_of("guide.find").expect("the find field");
+    click_at(&mut h, field.center());
+    h.step();
+    h.state_mut().start.guide.find = "region".into();
+    h.step();
+    h.step();
+    let n = h.state().start.guide.found.as_ref().map(|f| f.2.len()).unwrap_or(0);
+    assert!(n > 1, "“region” is counted once or not at all on the Timeline page: {n}");
+    assert_eq!(h.state().start.guide.find_at, 0);
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+    assert_eq!(h.state().start.guide.find_at, 1, "Enter did not go to the next match");
+    assert!(painted_texts(&h).iter().any(|t| t.src == crate::tf!(crate::i18n::k::guide::FIND_COUNT, 2, n)), "the count did not follow");
+    h.state_mut().start.guide.query = "zzqx".into();
+    h.step();
+    h.step();
+    let nothing = crate::i18n::tr(crate::i18n::k::guide::NOTHING);
+    assert!(painted_texts(&h).iter().any(|t| t.src == nothing), "a word found nowhere is not said");
+    // the answer is the language's: the entries are ranked on their translated text (spec-features' B3)
+    h.state_mut().start.guide.query = "loop".into();
+    h.step();
+    assert_eq!(h.state().start.guide.searched.as_ref().map(|s| s.1), Some(crate::i18n::Lang::En));
+    crate::i18n::set_lang(crate::i18n::Lang::Ru);
+    h.step();
+    let lang = h.state().start.guide.searched.as_ref().map(|s| s.1);
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    assert_eq!(lang, Some(crate::i18n::Lang::Ru), "another language kept the former language's answer");
+    // one ideograph is a word: it does not list the whole index
+    assert_eq!(crate::guide::query_words("帧"), vec!["帧".to_string()], "one ideograph is not a word");
 }

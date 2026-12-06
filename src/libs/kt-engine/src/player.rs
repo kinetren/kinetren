@@ -216,6 +216,8 @@ pub struct Player {
     pub transport: Arc<Transport>,
     pub shared: Arc<AudioShared>,
     pub meters: Arc<Meters>,
+    /// The live loudness meter of the program output and the play's record (program-loudness-levels D1, D4).
+    pub live: Arc<crate::program::LiveShared>,
     /// Master volume (linear, f32 bits), applied in the render thread.
     master_gain: Arc<AtomicU32>,
     /// Loop region in 48k frames (None = off).
@@ -391,6 +393,7 @@ impl Player {
         let video_gpu = Arc::new(Mutex::new(VideoGpuState::default()));
         let model_dirty = Arc::new(AtomicBool::new(true));
         let asked_on_pause = Arc::new(AtomicBool::new(false));
+        let live = Arc::new(crate::program::LiveShared::default());
         let wake = Arc::new(Wake::default());
         let project_version = Arc::new(AtomicU64::new(0));
         let content_version = Arc::new(AtomicU64::new(0));
@@ -455,6 +458,7 @@ impl Player {
             let builds = builds.clone();
             let dirty = model_dirty.clone();
             let asked_on_pause_r = asked_on_pause.clone();
+            let live_r = live.clone();
             let stop = stop.clone();
             let underruns = underruns.clone();
             let meters = meters.clone();
@@ -488,6 +492,7 @@ impl Player {
                         natives: natives_r,
                         mix_coverage: mix_r,
                         asked_on_pause: asked_on_pause_r,
+                        live: live_r,
                     })
                 })
                 .expect("spawn audio render")
@@ -632,6 +637,7 @@ impl Player {
             workers,
             model_dirty,
             asked_on_pause,
+            live,
             builds,
             build_thread: Some(build_thread),
             media,
@@ -829,6 +835,12 @@ impl Player {
     /// it too, so it opens on Play with no clock of its own (kept-mix-settle D5).
     pub fn wake(&self) -> Arc<Wake> {
         self.wake.clone()
+    }
+
+    /// The live loudness meter's Reset: the render thread starts it anew, playing or paused.
+    pub fn reset_live(&self) {
+        self.live.reset.store(true, Ordering::Release);
+        self.wake.notify();
     }
 
     /// The disk tier of preview composites (render-cache-disk): `Some` — the project's cache folder and
@@ -2412,6 +2424,7 @@ struct RenderCtx {
     /// A version was asked while the player was paused (`Player::set_project`): the next start
     /// waits for it, however late this thread notices it.
     asked_on_pause: Arc<AtomicBool>,
+    live: Arc<crate::program::LiveShared>,
 }
 
 /// Worker map: RwLock, so that add_media/remove_media add decoders
@@ -2893,7 +2906,10 @@ fn audio_render_loop(ctx: RenderCtx) {
         natives,
         mix_coverage,
         asked_on_pause,
+        live,
     } = ctx;
+    let mut live_m = crate::program::LiveMeters::new();
+    live_m.set_end(&builds.latest().project);
     let mut store = FxStateStore::new();
     // the opening's build IS the first model: the flag the player starts with asks for nothing
     dirty.store(false, Ordering::Release);
@@ -2978,6 +2994,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             let old = std::mem::replace(&mut renderer, b.audio.clone());
             have = b.seq;
             program.ask(crate::program::params(&b.project));
+            live_m.set_end(&b.project);
             drop(b);
             // only what changed: the state survives a rebuild (inv. 3), and an event the
             // edit did not touch costs this thread nothing
@@ -3048,6 +3065,8 @@ fn audio_render_loop(ctx: RenderCtx) {
             render_head = transport.playhead_frames();
             mix.fx_reset(render_head);
             program.reset();
+            // whether the seek cut a play is the seeker's mark, not the state when this thread noticed it (found-defects 1013)
+            live_m.restart(transport.sought_while_playing(generation), &live);
             shared.consumed_frames.store(0, Ordering::Release);
             flight.push(crate::flight::Ev::Seek, render_head, 0);
         }
@@ -3074,8 +3093,12 @@ fn audio_render_loop(ctx: RenderCtx) {
             render_head = transport.playhead_frames();
             mix.fx_reset(render_head);
             program.reset();
+            live_m.restart(false, &live);
             shared.consumed_frames.store(0, Ordering::Release);
             shared.flush.store(true, Ordering::Release);
+        }
+        if live.reset.swap(false, Ordering::AcqRel) {
+            live_m.restart(false, &live);
         }
         // recalculation of armedness — only on jumps (seek/direction/
         // region): with an armed loop render_head grows linearly, and membership
@@ -3106,6 +3129,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             render_head = transport.playhead_frames();
             mix.fx_reset(render_head);
             program.reset();
+            live_m.restart(false, &live);
             shared.consumed_frames.store(0, Ordering::Release);
             shared.flush.store(true, Ordering::Release);
             starting = true;
@@ -3361,6 +3385,8 @@ fn audio_render_loop(ctx: RenderCtx) {
                     };
                     reverse_frames(&mut chunk);
                     program.clamp(&mut chunk);
+                    // a reverse play is no measurement: the record says so, nothing is metered
+                    live_m.feed_pre(&[], render_head, effective_region, rate_now, false);
                     render_head = start;
                     live_frames += AUDIO_BURST_FRAMES as u64;
                     st
@@ -3369,6 +3395,7 @@ fn audio_render_loop(ctx: RenderCtx) {
                         let mut ahead = [0f32; kt_fx::audio::program::LOOKAHEAD * AUDIO_CHANNELS];
                         let st = mix.render(&renderer, &mut fetcher, &mut store, effective_region, render_head, &mut ahead);
                         underruns.fetch_add(st.stats.underruns, Ordering::Relaxed);
+                        live_m.feed_pre(&ahead, render_head, effective_region, rate_now, st.stats.underruns > 0);
                         program.prime(&ahead);
                     }
                     // through the final-mix store: a held chunk is handed out with no decode and
@@ -3381,7 +3408,9 @@ fn audio_render_loop(ctx: RenderCtx) {
                         render_head + lead,
                         &mut chunk,
                     );
+                    live_m.feed_pre(&chunk, render_head + lead, effective_region, rate_now, out.stats.underruns > 0);
                     let cut = program.process(&mut chunk);
+                    live_m.feed_post(&chunk, render_head, effective_region);
                     if cut > 0 {
                         shared.program_cut.fetch_max(cut, Ordering::Relaxed);
                     }
@@ -3431,6 +3460,7 @@ fn audio_render_loop(ctx: RenderCtx) {
                     room = producer.slots();
                 }
             }
+            live_m.maybe_publish(&live);
             if !start_pass.is_empty() {
                 // one commit: the callback sees nothing of the pass, then all of it
                 if let Ok(c) = producer.write_chunk_uninit(start_pass.len()) {

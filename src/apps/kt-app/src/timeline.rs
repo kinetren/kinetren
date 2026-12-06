@@ -116,6 +116,21 @@ pub fn lane_label_y(row_top: f32, lane_h: f32, galley_h: f32) -> f32 {
 /// project entirely in a window of ~80 px... across the full width ≈ 1.5 px/s and finer.
 pub const TPP_MIN: f64 = 30.0;
 pub const TPP_MAX: f64 = 2_000_000.0;
+
+/// The timeline's canvas options (canvas-view D5): time across, the zoom between `TPP_MAX` and `TPP_MIN`; the style's
+/// wheel map keeps its own reading of the wheel, so the view takes no input itself.
+pub(crate) fn tl_opts() -> crate::canvas_view::CanvasOpts {
+    crate::canvas_view::CanvasOpts {
+        axes: crate::canvas_view::Axes::X,
+        zoom: (1.0 / TPP_MAX, 1.0 / TPP_MIN),
+        plain_wheel: crate::canvas_view::PlainWheel::Parent,
+        pad: 0.0,
+        middle_pans: true,
+        double_frames: false,
+        fit_max: f64::INFINITY,
+        center: false,
+    }
+}
 /// Ruler step ladder, ticks: 1s/10s/1m/10m/1h.
 /// Ruler step ladder, ticks. Since R.40 it starts at a HUNDREDTH OF A SECOND.
 ///
@@ -2085,6 +2100,23 @@ impl KtApp {
                 self.open_match(self.audio_events_of(lane));
                 ui.close();
             }
+            // the track's own level (program-loudness-levels D3): its stem alone, its gain
+            if self.model.editing().is_none() {
+                let r = ui.button(tr(k::loudness::MENU_MATCH_TRACK));
+                crate::widgets::field_probe::note("track.menu.match_track", r.rect);
+                if r.clicked() {
+                    self.open_match_tracks(vec![id]);
+                    ui.close();
+                }
+                if self.loud.marks.contains_key(&kt_model::MarkTarget::Track(id)) {
+                    let r = ui.button(tr(k::loudness::CLEAR_MATCH));
+                    crate::widgets::field_probe::note("track.menu.clear_match", r.rect);
+                    if r.clicked() {
+                        self.clear_match(&[kt_model::MarkTarget::Track(id)]);
+                        ui.close();
+                    }
+                }
+            }
         }
     }
 
@@ -2435,8 +2467,11 @@ impl KtApp {
             )
         };
         // ---- zoom/pan + edge-autoscroll during a drag --------------------------
+        // the eased zoom (canvas-view D5): a view moved since the ease last wrote it is taken over first
+        self.tl_take_view();
         let mut view_start = self.view_start;
         let mut tpp = self.ticks_per_px;
+        let mut zoom_by: Option<(f64, egui::Pos2)> = None;
         // contains_pointer, NOT hover_pos: during a foreign egui drag, hovered is muted for
         // all other widgets — the wheel stopped working (item 28 round 7); contains_pointer is
         // not suppressed by an active drag
@@ -2523,9 +2558,8 @@ impl KtApp {
                     } else {
                         1.25
                     };
-                    let anchor = view_start + (pos.x - rect.left()) as f64 * tpp;
-                    tpp = (tpp * factor).clamp(TPP_MIN, TPP_MAX);
-                    view_start = anchor - (pos.x - rect.left()) as f64 * tpp;
+                    // eased about the pointer: the tick under it stays under it at every frame
+                    zoom_by = Some((factor, pos));
                 }
             } else if wheel == crate::controls::WheelAct::Tracks {
                 // Shift+wheel = vertical scroll (clamp below, by layout); a bare wheel in the
@@ -2543,6 +2577,32 @@ impl KtApp {
                 view_start -= raw_y as f64 * tpp * 2.5;
             }
         }
+        // a middle drag pans time and tracks (canvas-view D5), wherever the pointer goes until the release
+        if response.dragged_by(egui::PointerButton::Middle) {
+            // egui declares the drag past its threshold: its first frame takes the whole way from the press
+            let d = if response.drag_started_by(egui::PointerButton::Middle) {
+                ui.input(|i| i.pointer.latest_pos().zip(i.pointer.press_origin()).map_or(egui::Vec2::ZERO, |(p, o)| p - o))
+            } else {
+                response.drag_delta()
+            };
+            view_start -= d.x as f64 * tpp;
+            self.tl_scroll = (self.tl_scroll - d.y).max(0.0);
+            self.follow_playhead = false;
+            self.last_user_scroll = Some(std::time::Instant::now());
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+        // a pan of this frame moves the ease with it; then the ease's step is this frame's view
+        if view_start != self.view_start {
+            self.tl_cv.pan_by(egui::vec2(((self.view_start - view_start) / tpp) as f32, 0.0), &tl_opts());
+        }
+        if let Some((factor, pos)) = zoom_by {
+            self.tl_cv.zoom_by(1.0 / factor, pos, rect, &tl_opts());
+        }
+        if self.tl_cv.advance(ui.input(|i| i.stable_dt) as f64, rect) {
+            ui.ctx().request_repaint();
+        }
+        view_start = self.tl_cv.pan.x;
+        tpp = 1.0 / self.tl_cv.zoom.x;
         // “Jump” zones at the edges (port): heat = proximity to the edge [-1..1].
         // The right zone ends at the scrollbar's grab (TIMELINE 2): its hot end used to lie
         // under the bar, so a press beside it jumped the view instead of taking the bar.
@@ -2609,6 +2669,11 @@ impl KtApp {
         view_start = view_start.max(self.view_floor(tpp));
         self.view_start = view_start;
         self.ticks_per_px = tpp;
+        if (view_start, tpp) != (self.tl_cv.pan.x, 1.0 / self.tl_cv.zoom.x) {
+            // a follow, a reveal or the floor moved it after the step: the ease goes on from there
+            self.tl_cv.pan_by(egui::vec2(((self.tl_cv.pan.x - view_start) * self.tl_cv.zoom.x) as f32, 0.0), &tl_opts());
+        }
+        self.tl_wrote = Some((view_start, tpp));
         let x_to_tick =
             move |x: f32| -> i64 { (view_start + (x - rect.left()) as f64 * tpp) as i64 };
         let tick_to_x =
@@ -3677,7 +3742,10 @@ impl KtApp {
         // the pointer had time to slide out of the narrow trim zone — the trim turned
         // into moving the clip (item 28 “I cannot change the length of an event”).
         let press_pos = ui.input(|i| i.pointer.press_origin());
+        // the middle button pans the view (canvas-view D5): its drag starts no gesture of the primary's
+        let middle = ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle) || i.pointer.button_released(egui::PointerButton::Middle));
         if (response.drag_started() || response.clicked())
+            && !middle
             && let Some(pos) = press_pos.or(pointer)
         {
             if let Some((start, left)) = marker_edge_at(self, pos) {
@@ -4661,14 +4729,26 @@ impl KtApp {
             ui.ctx().pixels_per_point().to_bits(),
             ui.ctx().fonts(|f| f.font_image_size()),
         );
-        // a frame with no events is not a hover: it came for a reason the stamp may not name
-        let hover_only = ui.ctx().input(|i| {
-            !i.events.is_empty()
+        // a frame with no events is not a hover: it came for a reason the stamp may not name — except the ONE empty
+        // frame egui asks after every frame with input (`InputState::wants_repaint_after`), which follows a pointer
+        // move here and replays it (found-defects 847: half the frames of a hover laid every event out); a second
+        // empty frame lays out as before
+        let (moved, empty) = ui.ctx().input(|i| {
+            let moved = !i.events.is_empty()
                 && !i.pointer.any_down()
-                && i.events.iter().all(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)))
-        }) && self.drag.is_none()
-            && self.render_job.is_none()
-            && !self.player.transport.is_playing();
+                && i.events.iter().all(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)));
+            (moved, i.events.is_empty() && !i.pointer.any_down())
+        });
+        // the empty frames within the vendored eframe's `AFTER_MOVE` of a move belong to it (egui's follow-up and a
+        // windowing event of the same move: an unpainted frame comes fast enough to stand alone, found-defects 847)
+        let now = ui.ctx().input(|i| i.time);
+        let follows = empty && self.hover_frame.is_some_and(|t| now - t <= eframe::still_frame::AFTER_MOVE.as_secs_f64());
+        let hover_only = (moved || follows) && self.drag.is_none() && self.render_job.is_none() && !self.player.transport.is_playing();
+        if moved && hover_only {
+            self.hover_frame = Some(now);
+        } else if !follows {
+            self.hover_frame = None;
+        }
         if !hover_only {
             self.event_paint = None;
         }
@@ -4801,15 +4881,19 @@ impl KtApp {
             // (`thumbs::material_key_t`, R.54): the picker thumbnails ask it too,
             // and they cannot diverge — otherwise a cell would show
             // a frame that is not on the event.
+            // a synced hold (frame-hold-kinds D1): its columns show the held frame, the material plays over the time
+            // without the holds
+            let unheld = c.duration - c.holds_len();
+            let tl_of = |tl: i64| if c.holds.is_empty() { tl } else { kt_model::unheld_offset(c, tl) };
             let material_off =
-                |tl: i64| -> i64 { crate::thumbs::material_at(warp, c.duration, c.reversed, tl) };
+                |tl: i64| -> i64 { crate::thumbs::material_at(warp, unheld, c.reversed, tl_of(tl)) };
             let key_at = |tl: i64, step: i64| -> i64 {
                 crate::thumbs::material_key_t(
                     c.source_in.0 + src_shift,
                     warp,
-                    c.duration,
+                    unheld,
                     c.reversed,
-                    tl,
+                    tl_of(tl),
                     step,
                 )
             };
@@ -5120,6 +5204,32 @@ impl KtApp {
                 );
             }
 
+            // a synced hold (frame-hold-kinds D1) is seen where it stands: its window shaded, its edges marked, the pause
+            // sign in it when it has the room — over the filmstrip it holds, no strip of its own (rule 13)
+            for (x, len) in kt_model::hold_spans(c) {
+                let hr = egui::Rect::from_x_y_ranges(
+                    tick_to_x(start + x)..=tick_to_x(start + x + len),
+                    clip_rect.y_range(),
+                )
+                .intersect(clip_rect);
+                if hr.width() <= 0.0 {
+                    continue;
+                }
+                painter.rect_filled(hr, 0.0, egui::Color32::from_black_alpha(90));
+                let edge = egui::Stroke::new(1.0, egui::Color32::from_white_alpha(140));
+                painter.vline(hr.left(), hr.y_range(), edge);
+                painter.vline(hr.right(), hr.y_range(), edge);
+                if hr.width() > 16.0 {
+                    painter.text(
+                        hr.center(),
+                        egui::Align2::CENTER_CENTER,
+                        crate::icons::PAUSE,
+                        egui::FontId::proportional(12.0),
+                        egui::Color32::from_white_alpha(200),
+                    );
+                }
+            }
+
             // clip name on the plate
             if clip_rect.width() > 40.0 && !suppress_name.contains(&c.id) {
                 let mut label = media_names.get(&c.id).cloned().unwrap_or_default();
@@ -5165,8 +5275,16 @@ impl KtApp {
                 let amber = egui::Color32::from_rgb(255, 220, 120);
                 let left = clip_rect.left().max(rect.left()) + 4.0;
                 let room = clip_rect.right().min(rect.right()) - left - 2.0;
-                let chip = level_chip(c.kind, gain, opacity)
-                    .map(|t| painter.layout_no_wrap(t, font.clone(), amber))
+                // a matched level says so (program-loudness-levels D7): "≈−14", a dot when its sound moved since
+                let mark = self.clip_mark(c.id);
+                let chip = match (level_chip(c.kind, gain, opacity), mark) {
+                    (t, Some((target, stale))) => {
+                        let m = format!("{}\u{2248}{target:.0}", if stale { "\u{2022}" } else { "" });
+                        Some(t.map_or(m.clone(), |t| format!("{t} {m}")))
+                    }
+                    (t, None) => t,
+                }
+                .map(|t| painter.layout_no_wrap(t, font.clone(), amber))
                     .filter(|g| g.size().x + 16.0 <= room);
                 let mut job = egui::text::LayoutJob::single_section(
                     label,
@@ -5611,9 +5729,24 @@ impl KtApp {
             let (alt, shift) = ui.input(|i| (i.modifiers.alt, i.modifiers.shift));
             let landing = BinLanding::of(alt, shift);
             let under = self.snap(x_to_tick(pos.x), None);
-            let start = landing.start(under, self.player.transport.playhead().0, drag.1, drag.2).max(self.time_floor());
+            let asked = landing.start(under, self.player.transport.playhead().0, drag.1, drag.2);
+            let start = asked.max(self.time_floor());
             self.dnd_bin = Some((start, drag.2));
-            self.hover_hint = Some(tr(landing.hint()).to_string());
+            // said, never silent (rule 16): an end at a playhead earlier than the file is long lands it at the start;
+            // a landing off the screen names its time
+            let fps = self.model.project().settings.fps;
+            let shown_from = self.view_start;
+            let shown_to = shown_from + rect.width() as f64 * self.ticks_per_px;
+            if start != asked {
+                self.drop_refusal = Some(crate::tf!(k::hint::BIN_DROP_CLAMPED, crate::util::format_timecode(Tick(start), fps)));
+            }
+            self.hover_hint = Some(if start != asked {
+                crate::tf!(k::hint::BIN_DROP_CLAMPED, crate::util::format_timecode(Tick(start), fps))
+            } else if (start as f64) < shown_from || (start as f64) > shown_to {
+                format!("{} · {}", tr(landing.hint()), crate::util::format_timecode(Tick(start), fps))
+            } else {
+                tr(landing.hint()).to_string()
+            });
             if ui.input(|i| i.pointer.any_released()) {
                 let _ = egui::DragAndDrop::take_payload::<crate::bin_panel::BinDrag>(ui.ctx());
                 self.bin_press_moment = None;
@@ -6886,12 +7019,19 @@ impl KtApp {
                     self.cut_action();
                     ui.close();
                 }
-                // a composition has no frame of its own to stand on
-                if !self.is_nest(id) {
-                    let r = ui.button(tr(k::tl::menu::FRAME_HOLD));
-                    crate::widgets::field_probe::note("clip.frame_hold", r.rect);
+                // every event holds, a composition too: its own time stands (frame-hold-kinds D1); the hint says it
+                // keeps the event's length before the click (checklist 34)
+                {
+                    let key = self.start.controls.label(crate::controls::Cmd::HoldFrame).to_string();
+                    let r = crate::widgets::menu_button(ui, tr(k::tl::menu::HOLD_FRAME), &key);
+                    crate::widgets::field_probe::note("clip.hold_frame", r.rect);
+                    let r = self.hint(r, tr(k::tl::menu::HOLD_FRAME_HINT));
+                    // the key's action on the selection, as Split's item does (rule 17): the clicked event joins it
                     if r.clicked() {
-                        self.insert_frame_hold(id);
+                        if !self.is_selected(id) {
+                            self.select_only(id);
+                        }
+                        self.hold_frame_action();
                         ui.close();
                     }
                 }
@@ -6961,6 +7101,19 @@ impl KtApp {
                             self.select_only(id);
                         }
                         self.open_match(self.selected.iter().copied().collect());
+                        ui.close();
+                    }
+                }
+                if is_audio && self.clip_mark(id).is_some() {
+                    let r = ui.button(tr(k::loudness::CLEAR_MATCH));
+                    crate::widgets::field_probe::note("clip.menu.clear_match", r.rect);
+                    if r.clicked() {
+                        let targets: Vec<kt_model::MarkTarget> = if self.is_selected(id) {
+                            self.selected.iter().map(|c| kt_model::MarkTarget::Clip(*c)).collect()
+                        } else {
+                            vec![kt_model::MarkTarget::Clip(id)]
+                        };
+                        self.clear_match(&targets);
                         ui.close();
                     }
                 }

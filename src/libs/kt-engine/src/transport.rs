@@ -22,6 +22,11 @@ pub struct Transport {
     /// Where the last seek landed (loop-play-latency-hold, D2): the display holds this
     /// frame until its sound is audible. Written by the seeker, not by the callback.
     last_seek: AtomicI64,
+    /// The generation of the last seek made WHILE PLAYING (found-defects 1013): written by the seeker at the seek, so a
+    /// reader that notices the generation later — the render thread parked at rest, or late under load — still knows
+    /// whether the play was cut. Reading `is_playing` when the change was noticed called a seek at rest followed by Play
+    /// a seek during the play.
+    sought_playing: AtomicU64,
 }
 
 impl Transport {
@@ -110,7 +115,16 @@ impl Transport {
     pub fn seek_frames(&self, frame: i64) {
         self.playhead_frames.store(frame, Ordering::Release);
         self.last_seek.store(frame, Ordering::Release);
+        // the generation this seek makes, named before it is published: a reader of it finds the mark already there
+        if self.is_playing() {
+            self.sought_playing.store(self.generation.load(Ordering::Acquire) + 1, Ordering::Release);
+        }
         self.generation.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// Was the seek that made `generation` made while playing?
+    pub fn sought_while_playing(&self, generation: u64) -> bool {
+        self.sought_playing.load(Ordering::Acquire) == generation
     }
 
     pub fn seek(&self, t: Tick) {
@@ -121,6 +135,22 @@ impl Transport {
 #[cfg(test)]
 mod reverse_wrap_tests {
     use super::*;
+
+    /// Test t4501b (found-defects 1013): whether a seek cut a play is the seeker's to say, whenever the generation is
+    /// read. A seek at rest followed by Play is not a seek during the play; a seek while playing is, read late or soon.
+    #[test]
+    fn t4501b_a_seek_says_whether_it_cut_a_play() {
+        let t = Transport::new();
+        t.seek_frames(48_000);
+        t.set_playing(true);
+        assert!(!t.sought_while_playing(t.generation()), "a seek at rest, then Play, read after the Play");
+        t.seek_frames(96_000);
+        let g = t.generation();
+        t.set_playing(false);
+        assert!(t.sought_while_playing(g), "a seek while playing, read after a pause");
+        t.seek_frames(0);
+        assert!(!t.sought_while_playing(t.generation()), "a later seek at rest");
+    }
 
     /// Test 43 (J4): loop wrap works in both directions; outside the region
     /// a negative advance is clamped to 0.

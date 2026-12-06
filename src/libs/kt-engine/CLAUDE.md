@@ -628,6 +628,12 @@ keeps the set asks nothing (t2127). The export prewarms its devices and waits (`
   of `render_head` in `audio_render_loop` resets it too. `render_raw_audio_range` takes it as an argument:
   only an export gives the document's. A reel has none (`reel_document`, `reel_as_root` clear it).
   `program::sound` is what is heard, not a revision; the builder counts it only where a stage exists.
+- **The live loudness meter is the render thread's** (program-loudness-levels D1, `program::LiveMeters`): fed by a
+  forward play only, the mix before the stage and the output after it, up to the project's end (a loop region: all
+  of it); it allocates nothing warm (`kt_fx::audio::loudness::LiveMeter` drains the pass meter's blocks into fixed
+  histograms) and publishes to `Player::live` under `try_lock` once a step's worth was measured — at rest nothing
+  feeds it and nothing is published (t4500). Every reset of the render head restarts it (`restart`), a seek while
+  playing marks the play's record `sought`; a new reset point does the same. `Player::reset_live` is the panel's Reset.
 - **A device encoder's frames go by its own surfaces** (export-into-surface, `surface.rs`): `surface::open` opens the
   writer and asks the conditions (one Vulkan card that is the encoder's, the trial in a throwaway process, the proof read
   back by the driver); `Run` carries the way through an export, `Way::target` imports a surface once. The export's counting

@@ -24,7 +24,7 @@
 //! stops drops its queue ends, and every neighbour blocked on them returns (t1452).
 
 use crate::export::{
-    ExportBackends, ExportStats, chunk_requests, decode_requests, project_range, render_raw_audio_range,
+    ExportBackends, ExportStats, chunk_requests, decode_requests, project_range,
 };
 use crate::video::VideoRenderer;
 use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
@@ -458,6 +458,8 @@ pub(crate) struct Hooks<'a> {
     pub surfaces: Option<&'a crate::surface::Run>,
     /// Which picture checks run (picture-check D6): none — no frame is reduced.
     pub picture: crate::picture::PictureChecks,
+    /// The render's loudness normalization (program-loudness-levels D8); `None` — off.
+    pub normalize: Option<crate::export::NormalizeStep>,
 }
 
 /// How many frame workers convert on a single device.
@@ -854,11 +856,12 @@ pub(crate) fn run<S: ExportSink>(
             let _class = kt_time::sched::with_class(kt_time::sched::Class::Offline);
             let mark = std::cell::Cell::new(Instant::now());
             let busy = prof.map(|p| &p.audio_ns);
-            render_raw_audio_range(
+            crate::export::render_raw_audio_normalized(
                 project,
                 audio_sources,
                 range,
                 crate::program::params(project),
+                hooks.normalize,
                 &audio_halt,
                 |done| {
                     (hooks.wait_paused)();

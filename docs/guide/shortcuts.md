@@ -30,6 +30,7 @@ With the loop on, it starts from the region start when the playhead is outside t
 | Keys | Action |
 |---|---|
 | <kbd>S</kbd> | split at the playhead: the selected events, or every event under the playhead when nothing is selected |
+| <kbd>H</kbd> | hold the frame at the playhead: each selected event the playhead crosses, and its linked partners, stands on that frame for 2 s and keeps its length; nothing after it moves (in our style; the others leave it unbound) |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | delete the selected morphers and cameras; otherwise every event crossing the region; otherwise the selected events |
 | <kbd>Ctrl</kbd>+<kbd>C</kbd> | copy what was pointed at last: a region set after the selection is copied with its events, cropped to it; an event clicked after the region is copied with its linked partners, whole, or its part under a region that crops it; with no region, the selected events. The status line says which was copied |
 | <kbd>Ctrl</kbd>+<kbd>X</kbd> | cut: copy as <kbd>Ctrl</kbd>+<kbd>C</kbd> does, then remove what it took — the region's interior on every track, the event's part, or the selected events; nothing after it moves. <kbd>Ctrl</kbd>+<kbd>V</kbd> puts it at the playhead |
@@ -77,6 +78,7 @@ in the menu of a track's empty space.
 | Keys | Action |
 |---|---|
 | <kbd>Enter</kbd> in the welcome window | take the highlighted tile (the tour, the last project or a template) |
+| <kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Enter</kbd> in the Guide's "Find on this page" | the next / previous match on the page |
 | <kbd>Esc</kbd> | undo the newest thing first: a region or a selection made after the window on top opened, then that window (the welcome window, Preferences, the Guide, an effects window) |
 | drag a window's corner | make it larger: what is inside takes the room |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> | mark this moment in the telemetry journal (Diagnostics lists it; the same as its "Mark the moment" button), in every key style |
@@ -87,7 +89,8 @@ in the menu of a track's empty space.
 | Keys | Action |
 |---|---|
 | wheel | scroll along time |
-| <kbd>Ctrl</kbd>+wheel / pinch | zoom around the mouse |
+| <kbd>Ctrl</kbd>+wheel / pinch | zoom smoothly around the mouse |
+| middle drag over the tracks | move along time and through the tracks |
 | <kbd>Shift</kbd>+wheel | scroll tracks |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+wheel | change all track heights, keeping the track under the mouse in place |
 | <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>0</kbd> | the whole interface larger / smaller / back to 100% |
@@ -171,14 +174,15 @@ The mask keys work only while nothing else has the keyboard focus.
 | click the M button at the bottom of the meters | mute / unmute the preview |
 | click a card in the media bin | place it at the playhead |
 | click the frame of a bin group | select the whole group |
+| drag the frame of a bin group | move the group with its cards (a card of a group does not move it) |
 | <kbd>Ctrl</kbd>+click / <kbd>Shift</kbd>+click a card | add it to the bin selection or take it out |
 | drag a card | onto the timeline, or to another spot in the bin; on the timeline the whole file lands with the moment you pressed on (the scrubbed one) under the mouse |
 | <kbd>Alt</kbd> / <kbd>Alt</kbd>+<kbd>Shift</kbd> while a card or a file is dragged over a track | its start / its end lands at the playhead, on the track under the mouse; press them once the drag has begun (a window manager takes Alt held with the press); pressed or released before the drop, the ghost follows |
 | drag across the bin background | select cards with a frame; <kbd>Ctrl</kbd> or <kbd>Shift</kbd> adds to the selection |
 | double-click a generator card | its parameters |
 | click / drag / cross on a node of the effect graph | select / reorder / remove |
-| <kbd>Ctrl</kbd>+wheel over the effect graph / middle drag | full nodes or small chips / pan |
-| <kbd>Delete</kbd>, the mute key or the zoom keys with the mouse over the effect graph | remove / switch off the selected effect / zoom the graph |
+| <kbd>Ctrl</kbd>+wheel over the effect graph, a node included / middle drag / double-click empty space or **Frame all** | zoom smoothly around the mouse: zoomed out, the nodes show their values as text, then become small chips / pan / every node in view |
+| <kbd>Delete</kbd>, the mute key, the zoom keys or <kbd>+</kbd> / <kbd>−</kbd> with the mouse over the effect graph | remove / switch off the selected effect / zoom the graph |
 | double-click a layer's or a track's box in the graph | open its window |
 | drag from the dot on a node's right to empty space | start a branch of the effect chain: the picker opens there |
 | drag a wire onto a dot / off a Foreground, Key or Matte dot | connect / disconnect |
@@ -190,7 +194,7 @@ The mask keys work only while nothing else has the keyboard focus.
 | right-click a parameter label inside a reel | publish the parameter of the composition |
 | click empty space in the curve graph | add a key to the active curve |
 | drag / double-click / right-click a key | move it / delete it / its menu |
-| wheel / <kbd>Ctrl</kbd>+wheel over the curve graph | scroll / zoom the graph |
+| wheel / <kbd>Ctrl</kbd>+wheel / middle drag over the curve graph | scroll / zoom smoothly around the mouse / move along time |
 | drag the graph's ruler | move the main playhead |
 | drag a segment's handle; <kbd>Shift</kbd>+drag sideways | the curve's tension or amplitude; the number of periods |
 | right-click a segment of the curve graph | select it and open its shape menu (on a selected segment the menu acts on the whole selection) |
@@ -209,9 +213,10 @@ The mask keys work only while nothing else has the keyboard focus.
 | <kbd>Enter</kbd> / <kbd>Esc</kbd> while renaming a track, marker, area, bin group or published parameter | save / cancel the name |
 | click a head on the VHS Tape drum, then **Clean** / **Dirty** / **Clogged** / **Chipped** | set the condition of that head |
 | drag a title on the preview while its window is open | move the title |
-| <kbd>Ctrl</kbd>+wheel over the preview | zoom the preview in or out around the mouse: 25 % to 400 % of the project's pixels; the grey around the picture holds the frame, masks and handles that fall outside it |
+| the zoom keys or <kbd>+</kbd> / <kbd>−</kbd> with the mouse over the preview | zoom the preview a step in or out around the mouse |
+| <kbd>Ctrl</kbd>+wheel over the preview | zoom the preview smoothly in or out around the mouse: 10 % to 800 % of the project's pixels; the grey around the picture holds the frame, masks and handles that fall outside it |
 | wheel / <kbd>Shift</kbd>+wheel / middle drag over a zoomed preview | move the picture |
-| <kbd>Shift</kbd>+<kbd>0</kbd>, or the button at the preview's lower right | the whole picture again (Fit), in every style |
+| <kbd>Shift</kbd>+<kbd>0</kbd> (the numpad's too), a middle double-click, or the button at the preview's lower right | the whole picture again (Fit), in every style |
 | drag a ring, a dial, a corner or a cross on the preview while an effect's node is selected | change that effect's radius, angle, corner or centre: Twirl, Vignette, Kaleidoscope, Halftone, Corner Pin, Radial Blur |
 | drag / double-click the title bar | move the window / maximize or restore it |
 

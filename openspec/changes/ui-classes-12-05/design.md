@@ -47,3 +47,47 @@ A hovered marker's note stands whole and wrapped under its flag (the status line
 `escape_action` weighs the frame the region or the selection last changed (`marks_since`) against the frame the
 window on top first appeared (`window_shell::first_frame`): the newer goes first. Before, any window went before any
 region.
+
+## D7. A text says what is not seen; a button what it does (H29, item 33)
+
+**The mechanism**: a line written for the author's sake — what the person sees anyway, or what the program plans to do
+some day — standing where the person reads, while what he cannot see (an empty place, what a button does) goes unsaid.
+**The walk** (2026-12-06): every always-shown text of the catalog, section by section — each section is a window or a
+panel's own text (`[bin]`, `[guide]`, `[track]`, `[loudness]`, `[ffmpeg]`, `[fxsrc]`, `[win]`, `[welcome]`, `[prefs]`,
+`[render]`, `[settings]`, `[masks]`, `[mrph]`, `[fx]`, `[trn]`, `[tl]`, `[search]`, `[diag]`, `[pcache]`, `[lessons]`) — read
+for three things: the self-evident, a plan said as a state, an empty place with nothing in it.
+
+| Text | Where | Verdict | Why |
+|---|---|---|---|
+| "The guide pages are in English" | Guide | **removed** | the pages show their language themselves |
+| "Track properties are static: curves over timeline time are coming in a separate round" | track window | **removed** | a plan of the program's, not something the person can act on |
+| "FFmpeg {0} is not supported yet" | FFmpeg window | **reworded**: "is not supported (6, 7, 8 and 9 are)" | "yet" promised work; the useful fact is which versions are |
+| "{0} is a composition: its picture cannot be read as a source yet" | effect source pick | **reworded**: "…cannot be a source; pick an event or a track" | the same plan; the useful fact is what to pick instead |
+| "empty — drop media files on the window" | media bin | **kept, laid out** as the place it names (a dashed frame, an icon, centred words) | the owner: useful, to be laid out properly |
+| "Program" under the meters | meters column | **renamed** to "LUFS…", on: "LUFS" over the stage's gain in dB | it said nothing until pressed (the opposite problem); spec-features' B1: a gain is labelled in its own unit |
+| "Nothing yet" (notices) | notices window | **kept** | an empty window with no line reads as one still loading |
+| "No named areas yet: select a band and save it", "No named ranges yet: mark one with M…" | morpher's targets | **kept** | an empty list that says how to make its first item: the person cannot see that |
+| "No masks yet: pick a tool and draw on the picture" | masks list | **kept** | the same: the way to the first mask |
+| "Nothing is published yet: right-click a parameter label…", "This generator is not on the timeline yet…", "This composition is not placed anywhere yet…" | published parameters, generator form, bin | **kept** | each names the gesture that fills the place |
+| "loudness not measured yet", "nothing recorded yet", "No recent projects yet", "No cache folders yet" | bin card, diagnostics, welcome, preferences | **kept** | a state of the data, not a plan; without it a blank reads as broken |
+| "Put this window back inside the main window" | detached window's button hint | **kept** | a hover hint (rule 10), not an always-shown label |
+
+The guard (t3759): a deny-list over the English catalog (the source of every translation) for the self-evident and plan
+phrases found here; the empty bin's words inside their place, centred; the program button's off and on texts, whole in
+its button at the column's narrowest, in all five languages. Grouped media move by the group's frame only; a card of a
+group dragged in the bin says so in the error style (rule 16, spec-features' B4); the frame stops at the edge as one
+(the delta clamped by the group's top-left).
+
+## D8. The Guide's search (H1)
+
+**The mechanism**: the search was a substring over every block in page order — one letter matched every section, nothing
+was ranked, the words were not marked, and a page could not be searched. **Decided** (F-HLP-023 "Inside the program"):
+words, not a substring (two characters, or one ideograph — a CJK sign is a word); a section holds every word; ranked
+by weight (a word in the heading 8, a match at a word's start 2 and inside one 1, capped per word, the whole phrase 10,
+the section a found "I want to…" entry opens 12; What's new at half: it mentions everything once); cut at a dozen; a
+line of the section around the first word; the words marked in the list and on the opened page (a thread-local mark set
+around the Guide's drawing — the welcome window and the lessons draw the same blocks unmarked); the page's own find field
+(n of N, Enter, Shift+Enter, arrows) scrolls to the block of the current match. The answer is memoized by (query,
+language): the entries are ranked on their translated text (spec-features' B3), so a hover frame lays the list out
+without searching. **Rejected**: stemming and synonyms (a few dozen sections; the curated index carries the person's
+words).

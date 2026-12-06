@@ -201,6 +201,128 @@ fn t1834_a_hover_frame_does_not_lay_out_the_events() {
     assert!(h.state().event_paint.is_none());
 }
 
+/// Test t4390 (found-defects 847; the owner's "the program at rest costs nothing"): egui asks one empty frame after
+/// every frame with input. A pointer moving slower than the frames makes them alternate — a move, the empty frame —
+/// and the empty one laid every event out again: half the frames of a static hover.
+/// The empty frames within `still_frame::AFTER_MOVE` of a move replay the events as the move did; an empty frame past
+/// it still lays them out (it came for a reason the stamp may not name).
+/// - **PATH** rest the mouse over the timeline's empty end → move it a pixel at a time, slowly → nothing is laid out
+///   again after the first frame
+#[test]
+fn t4390_the_empty_frame_after_a_move_replays_the_events() {
+    crate::alone::own_process!();
+    let (mut h, g) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    let y = g.row_top(0) + 8.0;
+    let x = g.rect.right() - 40.0;
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x, y)));
+    h.step();
+    h.step();
+    let before = h.state().event_passes;
+    for i in 1..20 {
+        // one move, then the frame egui asks after it, with no input
+        h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x - i as f32, y)));
+        h.step();
+        assert!(h.input().events.is_empty(), "scene guard: the follow-up frame has input");
+        h.step();
+    }
+    assert_eq!(h.state().event_passes, before, "the empty frame after a move laid the events out again");
+    // an empty frame past the window of a move is not its follow-up (the harness steps 20 ms)
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(h.state().event_passes > before, "an empty frame long after the move reused the events");
+}
+
+/// Test t4391 (found-defects 847, part 2; the owner's "the program at rest costs nothing"): a pointer moving over a
+/// static place repaints the whole window on llvmpipe — one full frame per move plus egui's follow-up, ~400 % of a
+/// core. The vendored eframe does not paint a frame that only a pointer move (or egui's empty frame after one)
+/// started when its output equals the frame painted before. Here: the program's real frames over a static place, fed
+/// to the vendored check as eframe feeds it — after the first, none is painted; a click, a touched native texture, a
+/// changed size or another picture paints.
+/// - **PATH** rest the mouse over the timeline's empty end, then over the status bar → move it slowly → the window is
+///   not painted again while nothing under the pointer changes its look
+#[test]
+fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
+    crate::alone::own_process!();
+    use eframe::still_frame::{AFTER_MOVE, Start, hash_cost, skipped, unchanged};
+    let (mut h, g) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    let vp = egui::ViewportId::ROOT;
+    let size = [1440u32, 900];
+    // the frames' own clock, 20 ms a step as the harness's: a loaded machine's slow step cannot move a frame out of
+    // the window of its move (spec-features' B1), and the window is checked by these instants, not by a sleep
+    let clock = std::cell::Cell::new(std::time::Instant::now());
+    let tick = |d: std::time::Duration| clock.set(clock.get() + d);
+    let paint = |h: &Harness<'static, KtApp>, start: Start| {
+        let out = h.output();
+        let prims = h.ctx.tessellate(out.shapes.clone(), out.pixels_per_point);
+        let quiet = out.textures_delta.is_empty();
+        tick(std::time::Duration::from_millis(20));
+        !unchanged(vp, start, clock.get(), size, out.pixels_per_point, [0.0; 4], &prims, quiet)
+    };
+    // the empty middle of the first row: the jump zones at the edges draw their gradient by the pointer (a look that
+    // follows it, and paints)
+    let y = g.row_top(0) + 8.0;
+    let x = g.rect.center().x;
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x, y)));
+    h.step();
+    assert!(paint(&h, Start::Moves), "the first frame over the place is not painted");
+    h.step();
+    paint(&h, Start::Empty);
+    let before = skipped();
+    for i in 1..20 {
+        h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x - i as f32, y)));
+        h.step();
+        assert!(!paint(&h, Start::Moves), "move {i} over a static place painted the window");
+        h.step();
+        assert!(!paint(&h, Start::Empty), "egui's empty frame after move {i} painted the window");
+    }
+    assert!(skipped() - before >= 38, "the unpainted frames are not counted");
+    // the class walk (found-defects 847): the status bar, the preview, the bin's empty space, an effects window's graph
+    let sweep = |h: &mut Harness<'static, KtApp>, name: &str, at: egui::Pos2| {
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.step();
+        paint(h, Start::Moves);
+        h.step();
+        paint(h, Start::Empty);
+        for i in 1..8 {
+            h.input_mut().events.push(egui::Event::PointerMoved(at + egui::vec2(i as f32, 0.0)));
+            h.step();
+            assert!(!paint(h, Start::Moves), "{name}: move {i} over a static place painted the window");
+            h.step();
+            assert!(!paint(h, Start::Empty), "{name}: egui's empty frame after move {i} painted the window");
+        }
+    };
+    let (status, preview, bin) = (h.state().statusbar_rect, h.state().preview_rect, h.state().bin_rect);
+    sweep(&mut h, "the status bar", status.center() - egui::vec2(status.width() * 0.2, 0.0));
+    sweep(&mut h, "the preview", preview.center());
+    sweep(&mut h, "the bin", egui::pos2(bin.center().x, bin.bottom() - 30.0));
+    let mut fx = crate::node_editor_tests::fx_harness_on(crate::layout_tests::harness_lang_dt(crate::i18n::Lang::Ru, Some(0.02)), crate::node_editor_tests::six());
+    crate::node_editor_tests::settle_graph(&mut fx);
+    sweep(&mut fx, "the effect graph", crate::node_editor_tests::empty_spot(7));
+    // what must paint: another input, a second empty frame, a touched native texture, a new size, another picture
+    h.step();
+    let hashed = hash_cost().0;
+    assert!(paint(&h, Start::Other), "a frame of other input stood unpainted");
+    assert_eq!(hash_cost().0, hashed, "a frame that cannot be skipped was hashed (spec-engine's C1)");
+    assert!(paint(&h, Start::Empty), "an empty frame after other input stood unpainted (it may be an exposure)");
+    // past the window of a move an empty frame paints (the frames' clock, not the wall's)
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x + 1.0, y)));
+    h.step();
+    paint(&h, Start::Moves);
+    tick(AFTER_MOVE);
+    h.step();
+    assert!(paint(&h, Start::Empty), "an empty frame long after a move stood unpainted (it may be an exposure)");
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x, y)));
+    h.step();
+    eframe::still_frame::touch();
+    assert!(paint(&h, Start::Moves), "a frame after a native texture's new picture stood unpainted");
+    let out = h.output();
+    let prims = h.ctx.tessellate(out.shapes.clone(), out.pixels_per_point);
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &prims, true), "a resized window stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &prims[..prims.len() - 1], true), "another picture stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &prims[..prims.len() - 1], false), "a texture change stood unpainted");
+}
+
 /// The process's processor time so far (user + system), from `/proc/self/stat`; `None` elsewhere.
 fn cpu_time() -> Option<Duration> {
     let s = std::fs::read_to_string("/proc/self/stat").ok()?;
@@ -288,7 +410,7 @@ fn t2813_an_open_render_settings_window_costs_nothing_at_rest() {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let fx = vec![FxInstance::plugin("datamosh").expect("datamosh"), FxInstance::plugin("vhs_tape").expect("vhs_tape")];
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -376,7 +498,7 @@ fn t3003_an_open_node_editor_costs_nothing_at_rest() {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let fx = ["datamosh", "vhs_tape", "camera_isp"].iter().map(|id| FxInstance::plugin(id).expect(id)).collect::<Vec<_>>();
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -516,7 +638,7 @@ fn t3221_an_open_branched_graph_costs_nothing_at_rest() {
     let from = |main: FxIn| SlotInputs { main, ..Default::default() };
     let onto = |main: FxIn| SlotInputs { main, second: Some(FxIn::Prev), matte: None, source: None };
     let fx_in = vec![from(FxIn::Prev), from(FxIn::Source), onto(FxIn::Slot(0)), from(FxIn::Source), onto(FxIn::Slot(2)), from(FxIn::Prev)];
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -698,7 +820,7 @@ fn mosh_scene(mut p: kt_model::Project) -> kt_model::Project {
     for (name, v) in [("lines", 0.0), ("before", 0.0), ("mosh", 1.0), ("gop", 12.0)] {
         assert!(mosh.set_param(name, v), "{name}");
     }
-    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
+    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -758,7 +880,7 @@ fn t3822_a_paused_mosh_on_one_device_costs_nothing() {
     for (name, v) in [("lines", 0.0), ("before", 12.0), ("mosh", 1.0), ("gop", 12.0)] {
         assert!(mosh.set_param(name, v), "{name}");
     }
-    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
+    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -993,13 +1115,14 @@ fn t3599_a_look_at_the_preview_composes_nothing() {
     for _ in 0..12 * STEPS.len() {
         crate::layout_tests::ctrl_wheel(&mut h, at, 1.0);
     }
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Pct(400), "Ctrl+wheel up walks to 400 %");
+    // the continuous range's ends (canvas-view D3: 10–800 %)
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Pct(crate::viewer::RANGE.1 as u16), "Ctrl+wheel up walks to the range's top");
     for _ in 0..12 * STEPS.len() {
         crate::layout_tests::ctrl_wheel(&mut h, at, -1.0);
     }
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Pct(25), "and down to 25 %");
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Pct(crate::viewer::RANGE.0 as u16), "and down to its bottom");
     // the wheel and a middle drag pan
-    let pan0 = h.state().viewer2d.pan;
+    let pan0 = h.state().viewer2d.pan();
     h.hover_at(at);
     h.event(egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,
@@ -1022,7 +1145,7 @@ fn t3599_a_look_at_the_preview_composes_nothing() {
         modifiers: egui::Modifiers::NONE,
     });
     h.step();
-    let pan1 = h.state().viewer2d.pan;
+    let pan1 = h.state().viewer2d.pan();
     assert!(pan1.x > pan0.x + 20.0 && pan1.y != pan0.y, "the wheel and the middle drag pan: {pan0:?} → {pan1:?}");
     assert!(!h.state().player.transport.is_playing(), "a middle drag is not a click");
     assert_eq!(seen(&h), before, "(composites, compose asked, decoded) moved for a look");
@@ -1179,6 +1302,105 @@ fn t4124_a_frame_wakes_the_preview_and_the_prefetch() {
         );
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// t4447 (canvas-view D6, the owner's "the program at rest costs nothing"): the four canvases open together on a heavy
+/// chain — the effect graph and an automation lane in the effects window, the preview and the timeline — each zoomed
+/// once and eased to its end, ask for no frame at rest, nor after the pointer moved over each of them.
+/// - **PATH** open the effects window of an event carrying a blur with a curve, Datamosh, VHS Tape and Camera ISP → turn
+///   Ctrl+wheel once over the graph, the lane, the preview and the timeline → leave all four open and move the mouse
+///   over each → nothing redraws
+#[test]
+fn t4447_four_canvases_open_cost_nothing_at_rest() {
+    crate::alone::own_process!();
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = rest_harness();
+    let app = h.state_mut();
+    app.auto_axis_linked = false;
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut fx = vec![FxInstance::blur(8)];
+    fx.extend(["datamosh", "vhs_tape", "camera_isp"].iter().map(|id| FxInstance::plugin(id).expect(id)));
+    p.clips.push(ClipEvent { holds: Vec::new(),
+        r#gen: None,
+        gen_auto: Vec::new(),
+        gen_source: None,
+        overrides: Vec::new(),
+        geometry: Default::default(),
+        geometry_pos: 0,
+        geometry_auto: Vec::new(),
+        masks: Default::default(),
+        id: ClipId(1),
+        link_group: None,
+        kind: ClipKind::Video,
+        lane: 0,
+        start: kt_time::Tick(0),
+        duration: kt_time::Tick(180_000),
+        source_in: kt_time::Tick(0),
+        media: MediaId(1),
+        gain_db: 0.0,
+        reversed: false,
+        fx_bypass: vec![false; 4],
+        fx_auto: vec![vec![ParamCurve {
+            param: "radius".into(),
+            keys: AutoKey::linear(vec![AutoKey::at(kt_time::Tick(30_000), 1.0), AutoKey::at(kt_time::Tick(120_000), 48.0)]),
+            source: Default::default(),
+        }]],
+        fx,
+        opacity: 1.0,
+        fx_off: false,
+        fx_in: Vec::new(),
+    });
+    p.validate().unwrap();
+    app.model = kt_model::TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    for ed in app.fx_editors.iter_mut() {
+        ed.opened_at -= crate::fx_thumbs::DECODE_GUARD * 2;
+        // the blur's node selected: its form and its lane stand under the graph
+        ed.selected.insert(ClipId(1), crate::widgets::ChainSel::Fx(0));
+    }
+    for _ in 0..6 {
+        h.step();
+    }
+    let probe = |n: &str| crate::widgets::field_probe::rect_of(n).unwrap_or_else(|| panic!("{n} is not open"));
+    let spots = |h: &Harness<'static, KtApp>| {
+        let tl = h.state().tl_geom.clone().expect("the timeline").rect;
+        [probe("fx.graph").center(), probe("auto.graph").center(), h.state().preview_img_rect.center(), tl.center()]
+    };
+    // each canvas zoomed once, its ease drawn to the end
+    for at in spots(&h) {
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.step();
+        h.input_mut().events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, 1.0),
+            modifiers: egui::Modifiers::CTRL,
+            phase: egui::TouchPhase::Move,
+        });
+        let deadline = kt_time::test_deadline();
+        loop {
+            h.step();
+            if next_repaint(&h) >= Duration::from_millis(100) {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "the ease over {at:?} never ended");
+        }
+    }
+    for _ in 0..6 {
+        h.step();
+    }
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "four canvases at rest ask for a frame in {:?}", next_repaint(&h));
+    for at in spots(&h) {
+        for i in 0..10 {
+            h.input_mut().events.push(egui::Event::PointerMoved(at + egui::vec2(i as f32 * 6.0, 0.0)));
+            h.step();
+        }
+    }
+    for _ in 0..6 {
+        h.step();
+    }
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "after a hover over each canvas a frame is asked in {:?}", next_repaint(&h));
 }
 
 /// Test t3903 (detached-windows D2): a detached effects window over a still chain is asked to repaint only when

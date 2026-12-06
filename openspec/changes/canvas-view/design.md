@@ -68,8 +68,16 @@ impl CanvasView {
    today. `PreviewFit` stays the preview's Frame all.
    - In every style that binds Shift+Num0 an alias row adds `Shift+Insert`, scoped to the pointer over a canvas and no
      focused text field. A numpad with NumLock on sends Shift+Num0 as Shift+Insert, which is the owner's з6.
-   - `Plus`/`Minus` are the numpad's +/− in egui: they join `ZoomIn`/`ZoomOut` beside each style's own keys, scoped
-     the same way.
+   - `Plus`/`Minus` are the '+'/'−' keys in egui, the numpad's included (`Minus` is the main '−' key too): they join
+     `ZoomIn`/`ZoomOut` beside each style's own keys, scoped the same way, and only bare or with Shift (spec-features'
+     B1: with Ctrl, '−' is the interface's scale in four styles, and it shrank the interface AND zoomed the preview).
+   - *Built (executor, 2026-12-06), instead of the alias row*: `controls::numpad_digit` (canvas-view-and-pick D4) reads
+     the PHYSICAL digit where Shift turned a numpad digit into a navigation key, in `Controls::pressed`. Every
+     numpad digit under Shift is then the digit in every table (no row per style), and a real Insert key stays Insert
+     (an alias row made Shift+Insert, a paste in other programs, a Frame all over a canvas). Guard t4414. The +/− keys
+     join the zoom keys over the preview (`KtApp::preview_keys`) and over the graph (`KtApp::graph_keys`), both through
+     `add_plus_minus`, never with Ctrl or Alt: t4414 (Ctrl+'−' leaves the preview's zoom and scales the interface),
+     t3002 (bare '+' zooms the graph, Ctrl+'+' does not).
 
 ## D2. The effect graph on the canvas, step by step
 
@@ -134,6 +142,23 @@ Risks, named:
 - R5, cost: the layout is a pure function of the chain and the mode. It is cached by the chain's revision and the
   mode (no allocation per frame in the draw path, invariant 12); only the transform runs per frame.
 
+### D2, as built (fx-graph, 2026-12-06)
+
+- **Top-left framing.** Frame all puts the graph at the viewport's top-left (`CanvasOpts::center = false`), no larger
+  than its natural size (`fit_max = 1`): a centred chain moved every node when a window grew, and the form below reads
+  from the left.
+- **The banded overview is left by a zoom or a pan, not frozen.** Its chips stand at their natural size (scale 1), so a
+  zoom of the bands would scale chips that stay chips. A Ctrl+wheel or a middle drag over the overview goes to the one
+  row at scale 1, the node under the pointer in the viewport's middle; Frame all comes back to the bands. After that
+  first zoom no resize moves a node (t4443 holds the scenario's consequence).
+- **Three levels** as D2.4 names them: `Lod::{Widgets, Text, Chip}` at 0.75 and 0.45 with ±0.03. The text level draws a
+  row's label and its value (`widgets::param_text`, the number `param_value` shows) and a Merge's mode and a matte's
+  source by name; the header's switch and cross stay at every level (a chip has them too, R.33).
+- **No re-framing under a pressed button**, and Frame all's fit taken from the last frame's natural size before the
+  layout: a window opening grows over frames and a fit taken after the layout drew a frame behind it.
+- **t4441's fixture** was captured from the layout at zoom 1 of this branch, whose numbers are the old constants times
+  the zoom (an identity at 1); building the pre-change tree a second time to capture it was not worth its 14 GB.
+
 ## D3. The preview on the canvas
 
 - `Viewer2d` keeps its meaning (canvas = the project's pixels; `canvas_rect` the one source for the picture and every
@@ -190,6 +215,20 @@ A new zoomable view joins the list (checklist 31) or the guard cannot be green.
 | the meters, the perf panel graphs | not zoomable | not a canvas: no change |
 | the bin's cards, the effect gallery, the guide | scroll only | not a canvas: no change |
 | the interface scale (Ctrl+Alt+=) | the whole UI | not a canvas: no change |
+
+### D7b, found while building — "a middle drag read as the primary's gesture"
+
+egui's `drag_started()`/`dragged()` answer for any button. Where a canvas pans by the middle button, a widget under it
+that reads them took the same drag for its own gesture.
+
+| Place | Found | Now |
+|---|---|---|
+| curve editor | a middle drag swept segments; their shape row appeared and grew the window under the hand | the lane returns before its gestures while the middle button is down (t4445) |
+| timeline | a middle drag started the primary's press: moved an event, trimmed, drew a rubber band | the press needs no middle button; a middle drag pans time and tracks (t4446) |
+| effect graph, mask editor, handles, picks | `drag_started_by(Primary)` already | — |
+| equalizer graph | a middle drag moved a band's point | the primary's only |
+| transport speed slider | a middle drag changed the speed | the primary's only |
+| status line (window move) | a middle drag moves the window | kept: the window manager's own convention, not a canvas |
 
 ## Rejected
 

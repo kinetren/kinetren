@@ -37,6 +37,10 @@ pub enum AnalysisKind {
     Program,
     /// "Match loudness" of chosen events.
     Clips,
+    /// "Match track loudness" (program-loudness-levels D3).
+    Tracks,
+    /// A scope's loudness reading (D2): it moves nothing.
+    Reading,
     /// "Analyze" of a chroma key (chroma-key-upgrade D7).
     Key(crate::key_analyze::KeyOwner),
 }
@@ -48,7 +52,7 @@ impl AnalysisKind {
         match self {
             AnalysisKind::Loudness(m) => vec![m],
             // their staleness is the sound's own fingerprint, carried by the result
-            AnalysisKind::Program | AnalysisKind::Clips => Vec::new(),
+            AnalysisKind::Program | AnalysisKind::Clips | AnalysisKind::Tracks | AnalysisKind::Reading => Vec::new(),
             // the revision it was asked at, carried by the result
             AnalysisKind::Key(_) => Vec::new(),
         }
@@ -70,6 +74,18 @@ pub enum AnalysisOut {
         matched: kt_engine::program::Matched,
         /// What was heard when it was asked.
         sound: u64,
+    },
+    Tracks {
+        matched: kt_engine::program::TracksMatched,
+        target: f64,
+        /// What was heard when it was asked.
+        sound: u64,
+    },
+    Reading {
+        scope: u8,
+        range: (kt_time::Tick, kt_time::Tick),
+        lufs: Option<f64>,
+        dbtp: f64,
     },
     /// `None` — no screen in the picture.
     Key {
@@ -166,6 +182,17 @@ impl Analysis {
         self.queue.push_back(k);
         self.rev = rev;
         self.open = true;
+    }
+
+    /// Cancel one kind: running or queued (a play measurement landed for its scope, program-loudness-levels D4).
+    pub fn cancel_kind(&mut self, k: AnalysisKind) {
+        if let Some((kind, j)) = &self.running
+            && *kind == k
+        {
+            j.cancel();
+        }
+        self.queue.retain(|q| *q != k);
+        self.bodies.remove(&k);
     }
 
     /// Cancel everything: the current task and the queue.
@@ -370,7 +397,7 @@ mod sidechain_tests {
         let k = AnalysisKind::Loudness(MediaId(1));
         match k {
             AnalysisKind::Loudness(m) => assert_eq!(m, MediaId(1)),
-            AnalysisKind::Program | AnalysisKind::Clips | AnalysisKind::Key(_) => unreachable!(),
+            AnalysisKind::Program | AnalysisKind::Clips | AnalysisKind::Tracks | AnalysisKind::Reading | AnalysisKind::Key(_) => unreachable!(),
         }
         assert_eq!(k.media(), vec![MediaId(1)], "volume still names its own media");
 

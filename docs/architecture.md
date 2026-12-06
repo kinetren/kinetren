@@ -51,6 +51,15 @@ Status: a high-level overview map of the engine. Contracts and the reasons behin
   built from the host's nodes (`Resample`, `Premul`, `Save`) and its own fragment passes. The K×
   rule stays the planner's.
 
+## Vendored dependencies
+
+- **`src/vendor/eframe`: eframe 0.36.1 with one patch** (found-defects 847, `[patch.crates-io]` in `src/Cargo.toml`). A
+  frame that only a pointer move started, or egui's empty frame right after one, is not painted when its tessellated
+  output, textures, size, scale and clear colour equal the frame painted before; everything else paints as upstream.
+  A texture the app draws into itself calls `eframe::still_frame::touch()` when it holds a new picture. The patch is
+  `src/vendor/eframe/KINETREN.patch`, the rules (re-apply or drop on every eframe upgrade, eframe moves only with wgpu)
+  are in `src/vendor/eframe/KINETREN.md`; the other egui crates are the published ones.
+
 ## Flows and ownership
 
 ```

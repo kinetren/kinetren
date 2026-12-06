@@ -1287,7 +1287,7 @@ mod tests {
     // ---- scene cells (chain-everywhere) ------------------------------------------------------
 
     fn clip_at(id: u64, media: u64, lane: u32, start: i64, dur: i64, fx: Vec<FxInstance>) -> kt_model::ClipEvent {
-        kt_model::ClipEvent {
+        kt_model::ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
