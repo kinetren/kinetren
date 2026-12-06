@@ -18,9 +18,9 @@
 
 ## 1. Stage A — the still
 
-- [ ] 1.1 kt-engine `still`: `render_still` over the export pass; no device → the export's error; t4350
-- [ ] 1.2 `encode_still` PNG/JPEG, no clock chunks, deterministic; t4351
-- [ ] 1.3 kt-cli `frame` (sizes, `--format`, `--version`, `--force`); t4355
+- [x] 1.1 kt-engine `still`: `render_still` over the export pass; no device → the export's error; t4350
+- [x] 1.2 `encode_still` PNG/JPEG, no clock chunks, deterministic; t4351
+- [x] 1.3 kt-cli `frame` (sizes, `--format`, `--version`, `--force`); t4355
 
 ## 2. Stage B — the program
 

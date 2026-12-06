@@ -2232,6 +2232,7 @@ dependencies = [
 name = "kt-cli"
 version = "0.1.0"
 dependencies = [
+ "image",
  "kt-cache",
  "kt-crash",
  "kt-dirs",
@@ -2275,6 +2276,7 @@ name = "kt-engine"
 version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
+ "image",
  "kt-cache",
  "kt-fx",
  "kt-gpu",

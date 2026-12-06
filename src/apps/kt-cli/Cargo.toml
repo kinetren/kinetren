@@ -30,3 +30,5 @@ kt-prio = { workspace = true }
 libc = "0.2"
 
 [dev-dependencies]
+# decodes the saved frame in t4355 (save-frame)
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

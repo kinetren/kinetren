@@ -180,6 +180,16 @@ never changes, an OPTIONAL synced still, synced automatically or by hand; and no
 - In the file: `still_of` by content (the next free version only when a card has it); OTIO: a picture media, the origin in
   `metadata["kt"]`.
 
+## Applied (stage A, 2026-12-06, branch `save-frame`)
+
+- `kt_engine::still`: `render_still` keeps the FIRST frame of the export's serial pass over `[at, at + 1)` (the frame at
+  `align_floor(at)`); `encode_still` writes RGB (the alpha dropped: black where nothing covers, G21); `write_atomic` is
+  the tmp + rename of the poster. The `image` crate (png, jpeg) is now a kt-engine dependency, as D11 said.
+- `kt-cli frame`: `--size` within a pixel of the project's proportions, else exit 2 naming `--format`. `--format` and
+  `--version` exit 2 saying this build has no frame formats or edit versions yet (`frame-format-variants`,
+  `edit-versions` are not built): the project's raster is what is saved. A missing source is the render's rule of kt-cli
+  (t389): a refusal naming the file, or its placeholder with `--allow-missing`.
+
 ## What's new (planned line)
 
 "Save the frame under the playhead as a PNG or JPEG picture — at the full size of the video or a
