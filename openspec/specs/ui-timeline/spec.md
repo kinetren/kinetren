@@ -1574,8 +1574,8 @@ processor. Every green test ran an empty or a light project.
 
 #### Scenario: A slow hover replays the events on egui's empty frame too
 - **WHEN** the pointer moves over a static timeline slower than the frames, so each move frame is followed by the empty frame egui asks after any input
-- **THEN** neither the moves nor those empty frames lay the events out again (they replay the meshes the first one kept); a second empty frame in a row still lays them out (found-defects 847: half the frames of a hover laid every event out, ~400 % of a core on llvmpipe)
-- **PATH** rest the mouse over the timeline's empty end → move it a pixel at a time, slowly → nothing is laid out again after the first frame, and the processor stays low
+- **THEN** neither the moves nor those empty frames lay the events out again (they replay the meshes the first one kept); a second empty frame in a row still lays them out (found-defects 847, its first part: half the frames of a hover laid every event out)
+- **PATH** rest the mouse over the timeline's empty end → move it a pixel at a time, slowly → nothing is laid out again after the first frame
 - **TEST** t4390 (`src/apps/kt-app/src/idle_tests.rs`)
 
 #### Scenario: A refusal's line ends and asks for nothing after

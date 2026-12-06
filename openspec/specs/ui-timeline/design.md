@@ -618,10 +618,14 @@ after them slide under, the clipped edges fade over 12 px; the "more" menu holds
 egui asks one immediate frame after every frame with input (`InputState::wants_repaint_after`: any event → zero
 delay). `EventPaint` took only a frame whose events are all pointer moves as a hover, so that empty follow-up frame
 laid every event out: with a pointer slower than the frames (a person's, on llvmpipe) the frames alternate and half of
-them were full layouts — `idle` read 128 frames / 57 event passes, ~400 % of a core over the preview on the heavy
-showcase. The empty frame right after a move frame now counts as the hover it follows (`KtApp::hover_frame`, taken
-once); the stamp still decides reuse, and a second empty frame lays out as before, since it came for a reason the stamp
-may not name. t4390.
+them were full layouts — `idle` read 128 frames / 57 event passes over the preview on the heavy showcase. The empty
+frame right after a move frame now counts as the hover it follows (`KtApp::hover_frame`, taken once); the stamp still
+decides reuse, and a second empty frame lays out as before, since it came for a reason the stamp may not name. t4390.
+
+What it did NOT change: the processor share of a hover. After the fix `idle` reads 125 frames / 2 event passes /
+400 % of a core over the preview: the layouts were not the cost. Over the deck panel the threads read llvmpipe 422 %
+and the UI thread 68 % — the cost is the frames, each a full-window repaint rasterized in software, one per pointer
+move plus egui's follow-up. found-defects 847 stays open for that part.
 
 Walked: the same shortcut (a frame judged by its events being pointer moves) exists only in `timeline.rs`. The effect
 graph keeps its layout by wiring (`graph_layout`, t3221), the preview by the moment's key, the curves and the bin draw

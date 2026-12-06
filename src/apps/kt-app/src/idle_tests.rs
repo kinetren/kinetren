@@ -203,11 +203,11 @@ fn t1834_a_hover_frame_does_not_lay_out_the_events() {
 
 /// Test t4390 (found-defects 847; the owner's "the program at rest costs nothing"): egui asks one empty frame after
 /// every frame with input. A pointer moving slower than the frames makes them alternate — a move, the empty frame —
-/// and the empty one laid every event out again: half the frames of a static hover (~400 % of a core on llvmpipe).
+/// and the empty one laid every event out again: half the frames of a static hover.
 /// The empty frame that follows a move replays the events as the move did; a second empty frame still lays them out
 /// (it came for a reason the stamp may not name).
 /// - **PATH** rest the mouse over the timeline's empty end → move it a pixel at a time, slowly → nothing is laid out
-///   again after the first frame, and the processor stays low
+///   again after the first frame
 #[test]
 fn t4390_the_empty_frame_after_a_move_replays_the_events() {
     crate::alone::own_process!();
