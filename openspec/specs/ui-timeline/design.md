@@ -649,3 +649,26 @@ the preview 400 % / 29 %, the status bar 399 % / 27 %, the composition 328 % / 3
 the deck panel 492 % / 189 %. The last two are NOT explained: over the effects window 240 of 252 frames are not painted
 (the cost left is the window's pass), over the deck panel 53 of 142 frames' output differs; found-defects 847 stays open
 for them. t4391 walks the timeline, the status bar, the preview, the bin and the effect graph.
+
+## What a hover still costs, and why (found-defects 847, hover-rest-2, 2026-12-07)
+
+Measured in the live `idle` with a frame log (each painted frame's first differing shape, the phases of a frame's time):
+
+- **The check itself was the cost of a skipped frame.** Over the effects window a frame spent ~1.8 ms in the pass,
+  ~2.6 ms tessellating and ~1.5 ms hashing the primitives — for a frame then not painted. The vendored eframe now
+  compares the frame's SHAPES before the tessellation (texts and meshes by `Arc` first): ~0.04 ms, and a skipped frame
+  is not tessellated. UI thread over the effects window 58 % → 33 %, the deck panel 67 % → 56 %, the preview 24 % → 8 %.
+- **A look reacted to the pointer through a window.** The timeline's scrollbar asked for the pointer by position, so
+  under the render dialog or Diagnostics it faded in and out with each pass of the pointer (104 of 226 frames over the
+  render dialog; 310 % → 172 % of a core, what is left the dialog's own hover looks). `near` is now `rect_contains_pointer` (by layer); the class walk over every look and key read by raw
+  pointer position found two more: a camera label's hint (now by layer) and the preview's zoom keys (not over a window
+  standing on the preview). The others ask the layer already (the toolbar's title, `CanvasView`) or follow a drag.
+  t4455.
+- **The same picture in two lists.** `EventPaint` drew the events as shapes on the frame that captured them and as the
+  kept meshes on the next: the comparison saw two drawings and both painted, at every start of a hover and at each
+  event the pointer entered. The capture frame now shows the meshes too, padded with `Noop`s to the same count. t4456.
+- **What is left is legitimate change**: a hover tint, a hint in the status line (its plate drawn under the windows
+  without a hint and over them with one), a scrubbed card's picture and timecode, egui's scrollbar fades, the memory
+  readout. Each such frame is a full window painted by llvmpipe, ~100 ms of its threads: over the deck panel 190 %, the
+  effects window 83 %. Diagnostics at rest repaints its graphs about three times a second (42 %). Painting only the
+  changed part of the window is the follow-up (found-defects 847).

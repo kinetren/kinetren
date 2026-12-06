@@ -14,27 +14,32 @@ against the UI thread's 68 %), though nothing on screen changed.
 
 ## The patch (`KINETREN.patch`, against the published 0.36.1)
 
-`src/native/wgpu_integration.rs`, in `run_ui_and_paint`, before `paint_and_update_textures`: `still_frame::unchanged`
-compares the frame with the frame last painted and skips the paint and the present when ALL of these hold:
+`src/native/wgpu_integration.rs`, in `run_ui_and_paint`, before the tessellation: `still_frame::unchanged` compares the
+frame's SHAPES with those of the frame last painted and skips the tessellation, the paint and the present when ALL of
+these hold:
 
 - the frame's input was only pointer moves, or it is an empty frame within `AFTER_MOVE` (50 ms) of such a frame —
   egui's follow-up and the frames a windowing event of the same move starts (once the paint is skipped they come fast
   enough to stand alone, and each would have painted);
 - no texture delta and no screenshot request;
 - the same window size in pixels, scale and clear colour;
-- the same tessellated primitives (their count, each one's clip rectangle, texture id, index and vertex counts,
-  indices and vertices, hashed), none a paint callback;
+- the same shapes (equal clip rectangles and shapes; a text's galley and a mesh compared by `Arc` pointer first, by
+  value when the pointers differ), none a paint callback. Equal shapes tessellate to equal primitives: the tessellator
+  reads only them, the scale and the font atlas, and an atlas change comes as a texture delta;
 - no `still_frame::touch()` since the last paint: an app that draws into a texture it registered itself
   (`register_native_texture`) calls it when that texture holds a new picture (kt-app: when a composite is taken).
 
-Only a frame that could be skipped is hashed: any other forgets the print of the frame last painted, so playback and
-other input pay nothing for the check, and the first move after them paints once and records its print. The frame's
+Only a frame that could be skipped is compared: any other forgets the frame last painted, so playback and other input
+pay nothing for the check, and the first move after them paints once and keeps its shapes (a clone of the list: `Arc`s
+for texts and meshes). The first version hashed the tessellated primitives: ~1.1 ms a frame on the heavy showcase's
+window plus a tessellation of every skipped frame (~2.5 ms over the effects window); comparing shapes costs ~0.04 ms
+and skips the tessellation (hover-rest-2). The frame's
 time is a parameter of `unchanged` (eframe passes `Instant::now()`), so a test judges the window on its own clock.
 
 Any other frame paints as upstream does: other input, an empty frame past the window (it may be an exposure), a resize,
 a scale change, a changed texture, a screenshot. The pass itself (the app's logic) always runs. Also: `native/mod.rs`
 makes `wgpu_integration` `pub(crate)`, and `lib.rs` re-exports `still_frame` (`touch`, `unchanged`, `skipped`,
-`hash_cost`, `paint_reasons`, `Start`, `AFTER_MOVE`) for the app, its tests and its live counters.
+`check_cost`, `paint_reasons`, `Start`, `AFTER_MOVE`) for the app, its tests and its live counters.
 
 What is not patched, and must stay so on an upgrade:
 
@@ -49,10 +54,17 @@ Over a static place before / after: the preview 400 % / 29 % of a core (49 % in 
 507 % / 105 %: 240 of 252 frames unpainted, so what is left there is the UI pass, not the paint. Over the deck panel
 492 % / 189 %: 53 of 142 frames' output differs and they paint (found-defects 847 stays open for both).
 
-The check's own cost: a fingerprint takes ~1.1 ms of the UI thread on the heavy showcase's full window (301 ms for 270
-frames over the preview; the dev profile builds this crate at opt-level 2), paid only on frames that could be skipped.
-The live counters: `frames_unpainted`, `frames_hashed`, `hash_ns`, and `painted_*` — why the frames that painted
-painted (other input, an empty frame past the window, a texture delta, a touch, another output).
+The check's own cost: comparing the shapes takes ~0.04 ms of the UI thread a frame on the heavy showcase (11 ms for 282
+frames over the preview), paid only on frames that could be skipped. The live counters: `frames_unpainted`,
+`frames_compared`, `compare_ns`, and `painted_*` — why the frames that painted painted (other input, an empty frame
+past the window, a texture delta, a touch or a callback, other shapes).
+
+After hover-rest-2 (shapes compared before the tessellation; the timeline's scrollbar and its kept event meshes),
+UI thread / whole process: the preview 8 % / 21 %, the status bar 7 % / 10 %, the composition 9 % / 17 %, the effects
+window 33 % / 83 %, the deck panel 56 % / 190 %, the track window's graph 49 %, the render dialog 45 % / 172 % (310 %
+before), Diagnostics under a hover 220 % (338 % before). What is left over the effects window and the deck is the frames that
+do change — a hover tint, a hint in the status line, the timecode of a scrubbed card — each a full window painted by
+llvmpipe (~100 ms of its threads a frame); painting only the changed part is a follow-up.
 
 ## Known limits
 

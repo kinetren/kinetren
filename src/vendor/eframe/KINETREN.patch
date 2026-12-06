@@ -1,6 +1,6 @@
-diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs	2026-12-06 16:13:47.995126633 +0300
-+++ b/src/lib.rs	2026-12-06 16:13:48.013017170 +0300
+diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs	2026-12-07 02:50:15.834822464 +0300
++++ b/src/lib.rs	2026-12-07 02:50:15.845452488 +0300
 @@ -193,6 +193,11 @@
  #[cfg(target_os = "macos")]
  pub use native::macos::WindowChromeMetrics;
@@ -13,18 +13,18 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
  #[cfg(not(target_arch = "wasm32"))]
  #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
  pub use native::run::EframeWinitApplication;
-diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/mod.rs b/src/native/mod.rs
---- a/src/native/mod.rs	2026-12-06 16:13:48.005561721 +0300
-+++ b/src/native/mod.rs	2026-12-06 16:13:48.013443385 +0300
+diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok a/src/native/mod.rs b/src/native/mod.rs
+--- a/src/native/mod.rs	2026-12-07 02:50:15.836609600 +0300
++++ b/src/native/mod.rs	2026-12-07 02:50:15.845897374 +0300
 @@ -16,4 +16,4 @@
  mod glow_integration;
  
  #[cfg(feature = "wgpu_no_default_features")]
 -mod wgpu_integration;
 +pub(crate) mod wgpu_integration;
-diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
---- a/src/native/wgpu_integration.rs	2026-12-06 16:13:48.006106051 +0300
-+++ b/src/native/wgpu_integration.rs	2026-12-06 16:13:48.013566348 +0300
+diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
+--- a/src/native/wgpu_integration.rs	2026-12-07 02:50:15.836996542 +0300
++++ b/src/native/wgpu_integration.rs	2026-12-07 02:50:15.846019303 +0300
 @@ -694,6 +694,8 @@
  
              (viewport_ui_cb, raw_input, is_visible, show_ui)
@@ -34,14 +34,23 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
  
          if !show_ui {
              // Nothing will be shown, so we run no egui pass at all.
-@@ -807,15 +809,35 @@
+@@ -796,8 +798,6 @@
+         egui_winit.handle_platform_output_with_event_loop(window, event_loop, platform_output);
+ 
+         let vsync_secs = if is_visible {
+-            let clipped_primitives = egui_ctx.tessellate(shapes, pixels_per_point);
+-
+             let mut screenshot_commands = vec![];
+             viewport.actions_requested.retain(|cmd| {
+                 if let ActionRequested::Screenshot(info) = cmd {
+@@ -807,15 +807,36 @@
                      true
                  }
              });
 -            let vsync_secs = painter.paint_and_update_textures(
 +            let clear_color = app.clear_color(&egui_ctx.global_style().visuals);
 +            // kinetren patch: a pointer move (or egui's empty frame after one) that drew exactly what is on screen
-+            // is not painted again
++            // is neither tessellated nor painted again
 +            let unchanged = still_frame::unchanged(
                  viewport_id,
 +                started_by,
@@ -52,16 +61,18 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
 +                },
                  pixels_per_point,
 -                app.clear_color(&egui_ctx.global_style().visuals),
-+                clear_color,
-                 &clipped_primitives,
+-                &clipped_primitives,
 -                pending_deltas,
 -                screenshot_commands,
 -                window,
++                clear_color,
++                &shapes,
 +                pending_deltas.is_empty() && screenshot_commands.is_empty(),
              );
 +            let vsync_secs = if unchanged {
 +                0.0
 +            } else {
++                let clipped_primitives = egui_ctx.tessellate(shapes, pixels_per_point);
 +                painter.paint_and_update_textures(
 +                    viewport_id,
 +                    pixels_per_point,
@@ -75,7 +86,7 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
  
              for action in viewport.actions_requested.drain(..) {
                  match action {
-@@ -1387,3 +1409,185 @@
+@@ -1387,3 +1408,184 @@
          }
      }
  }
@@ -85,7 +96,8 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
 +/// not painted: the window already shows it. Every other frame paints, so an exposure, a resize, a texture change, a
 +/// screenshot or any other input always reaches the surface.
 +pub mod still_frame {
-+    use egui::{ClippedPrimitive, epaint::Primitive};
++    use egui::epaint::{ClippedShape, Shape};
++    use std::sync::Arc;
 +    use std::cell::RefCell;
 +    use std::collections::HashMap;
 +
@@ -119,8 +131,8 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
 +
 +    #[derive(Default)]
 +    struct Last {
-+        /// The fingerprint of the frame last painted.
-+        painted: Option<u64>,
++        /// The frame last painted: its size, scale, clear colour and shapes (`None` — unknown, the next paints).
++        painted: Option<([u32; 2], f32, [f32; 4], Vec<ClippedShape>)>,
 +        /// When the last frame of pointer moves ran: an empty frame soon after belongs to it.
 +        moved_at: Option<std::time::Instant>,
 +    }
@@ -146,14 +158,14 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
 +        SKIPPED.load(std::sync::atomic::Ordering::Relaxed)
 +    }
 +
-+    /// The fingerprints taken and their time, in the process (ns): what the check costs.
-+    static HASHED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-+    static HASH_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++    /// The comparisons made and their time, in the process (ns): what the check costs.
++    static COMPARED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++    static COMPARE_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 +
 +    static WHY: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
 +
 +    /// Why the frames that painted painted: [other input, an empty frame past the window, a texture delta or a
-+    /// screenshot, a touch or a paint callback, another output]. A live check reads them to find what keeps a hover
++    /// screenshot, a touch or a paint callback, other shapes]. A live check reads them to find what keeps a hover
 +    /// painting.
 +    pub fn paint_reasons() -> [u64; 5] {
 +        WHY.each_ref().map(|a| a.load(std::sync::atomic::Ordering::Relaxed))
@@ -163,14 +175,15 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
 +        WHY[k].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 +    }
 +
-+    /// (fingerprints taken, their total ns).
-+    pub fn hash_cost() -> (u64, u64) {
-+        (HASHED.load(std::sync::atomic::Ordering::Relaxed), HASH_NS.load(std::sync::atomic::Ordering::Relaxed))
++    /// (comparisons made, their total ns).
++    pub fn check_cost() -> (u64, u64) {
++        (COMPARED.load(std::sync::atomic::Ordering::Relaxed), COMPARE_NS.load(std::sync::atomic::Ordering::Relaxed))
 +    }
 +
-+    /// Whether this frame may stand unpainted; records the fingerprint of a frame that paints. `now` is the frame's
-+    /// time (eframe passes `Instant::now()`, a test its own instants). Only a frame that could be skipped is hashed:
-+    /// any other forgets the print, so the first move after other input paints once and records it.
++    /// Whether this frame may stand unpainted — then it is not tessellated either; keeps the shapes of a frame that
++    /// paints. `now` is the frame's time (eframe passes `Instant::now()`, a test its own instants). Only a frame that
++    /// could be skipped is compared and kept: any other forgets the last frame, so playback and other input pay
++    /// nothing for the check, and the first move after them paints once and keeps its shapes.
 +    #[allow(clippy::too_many_arguments)]
 +    pub fn unchanged(
 +        viewport: egui::ViewportId,
@@ -179,7 +192,7 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
 +        size: [u32; 2],
 +        pixels_per_point: f32,
 +        clear: [f32; 4],
-+        prims: &[ClippedPrimitive],
++        shapes: &[ClippedShape],
 +        nothing_else: bool,
 +    ) -> bool {
 +        let touched = TOUCHED.swap(false, std::sync::atomic::Ordering::AcqRel);
@@ -202,62 +215,59 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
 +                return false;
 +            }
 +            let t0 = std::time::Instant::now();
-+            let print = fingerprint(size, pixels_per_point, clear, prims).filter(|_| !touched);
-+            HASHED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-+            HASH_NS.fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
-+            let same = nothing_else && print.is_some() && print == last.painted;
-+            if !same {
-+                why(if !nothing_else { 2 } else if print.is_none() { 3 } else { 4 });
-+            }
++            // a paint callback draws what no shape says: such a frame always paints and is not kept
++            let callback = shapes.iter().any(|s| has_callback(&s.shape));
++            let same = nothing_else
++                && !touched
++                && !callback
++                && last.painted.as_ref().is_some_and(|(sz, ppp, cl, prev)| {
++                    *sz == size && *ppp == pixels_per_point && *cl == clear && same_shapes(prev, shapes)
++                });
 +            if same {
 +                SKIPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 +            } else {
-+                last.painted = print;
++                why(if !nothing_else { 2 } else if touched || callback { 3 } else { 4 });
++                last.painted = (!callback).then(|| (size, pixels_per_point, clear, shapes.to_vec()));
 +            }
++            COMPARED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++            COMPARE_NS.fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
 +            same
 +        })
 +    }
 +
-+    /// The frame's output as one number; `None` when it holds a paint callback (its drawing is not in the primitives).
-+    fn fingerprint(size: [u32; 2], ppp: f32, clear: [f32; 4], prims: &[ClippedPrimitive]) -> Option<u64> {
-+        let mut h = Mix(0xcbf2_9ce4_8422_2325);
-+        h.u32s(&[size[0], size[1], ppp.to_bits()]);
-+        h.u32s(&clear.map(f32::to_bits));
-+        // the lengths fix where one part ends and the next begins
-+        h.u64(prims.len() as u64);
-+        for p in prims {
-+            let r = p.clip_rect;
-+            h.u32s(&[r.min.x, r.min.y, r.max.x, r.max.y].map(f32::to_bits));
-+            match &p.primitive {
-+                Primitive::Mesh(mesh) => {
-+                    h.u64(match mesh.texture_id {
-+                        egui::TextureId::Managed(n) => n << 1,
-+                        egui::TextureId::User(n) => (n << 1) | 1,
-+                    });
-+                    h.u64(mesh.indices.len() as u64);
-+                    h.u64(mesh.vertices.len() as u64);
-+                    h.u32s(&mesh.indices);
-+                    for v in &mesh.vertices {
-+                        h.u32s(&[v.pos.x.to_bits(), v.pos.y.to_bits(), v.uv.x.to_bits(), v.uv.y.to_bits(), u32::from_ne_bytes(v.color.to_array())]);
-+                    }
-+                }
-+                Primitive::Callback(_) => return None,
-+            }
++    fn has_callback(s: &Shape) -> bool {
++        match s {
++            Shape::Callback(_) => true,
++            Shape::Vec(v) => v.iter().any(has_callback),
++            _ => false,
 +        }
-+        Some(h.0)
 +    }
 +
-+    /// A small multiply-xor mix: a frame's vertices are hashed every frame, so not SipHash.
-+    struct Mix(u64);
++    /// Two frames' shapes are the same drawing: equal clip rectangles and shapes, a text's galley or a mesh the same
++    /// `Arc` or an equal value (egui's layout cache hands the same `Arc` back for an unchanged text, so a still frame
++    /// compares pointers, not glyphs). Equal shapes tessellate to equal primitives: the tessellator reads only them,
++    /// the scale and the font atlas, and an atlas change comes as a texture delta, which paints.
++    fn same_shapes(a: &[ClippedShape], b: &[ClippedShape]) -> bool {
++        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.clip_rect == y.clip_rect && same_shape(&x.shape, &y.shape))
++    }
 +
-+    impl Mix {
-+        fn u64(&mut self, x: u64) {
-+            self.0 = (self.0 ^ x).wrapping_mul(0x0100_0000_01b3).rotate_left(23);
-+        }
-+        fn u32s(&mut self, xs: &[u32]) {
-+            for x in xs {
-+                self.u64(u64::from(*x));
++    fn same_shape(a: &Shape, b: &Shape) -> bool {
++        match (a, b) {
++            (Shape::Vec(x), Shape::Vec(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same_shape(p, q)),
++            (Shape::Text(x), Shape::Text(y)) => {
++                // every field named: an upgrade that adds one does not compile until it is compared
++                let egui::epaint::TextShape { pos, galley, underline, fallback_color, override_text_color, opacity_factor, angle } = x;
++                (Arc::ptr_eq(galley, &y.galley) || **galley == *y.galley)
++                    && *pos == y.pos
++                    && *underline == y.underline
++                    && *fallback_color == y.fallback_color
++                    && *override_text_color == y.override_text_color
++                    && *opacity_factor == y.opacity_factor
++                    && *angle == y.angle
 +            }
++            (Shape::Mesh(x), Shape::Mesh(y)) => Arc::ptr_eq(x, y) || **x == **y,
++            (Shape::Callback(_), _) | (_, Shape::Callback(_)) => false,
++            _ => a == b,
 +        }
 +    }
 +}

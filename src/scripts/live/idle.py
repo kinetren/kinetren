@@ -128,6 +128,12 @@ class Meter:
         self.threads = {
             k: (v - a["ticks"].get(k, 0)) / dt for k, v in b["ticks"].items() if v > a["ticks"].get(k, 0)
         }
+        # the UI frames' cost by stage over the window (ui-frame-cost), ms a frame: where a hover's pass goes
+        fa, fb = a.get("frame", {}), b.get("frame", {})
+        n = fb.get("frames", 0) - fa.get("frames", 0)
+        self.stages = {
+            k: round((v - fa.get("ns", {}).get(k, 0)) / 1e6 / n, 2) for k, v in fb.get("ns", {}).items()
+        } if n > 0 else {}
         return {k: v for k, v in work.items() if v}, ticks / dt
 
     def engine_busy(self):
@@ -296,7 +302,7 @@ def main(out):
             frames = work.get("ui_frames", 0)
             # printed: the load watch's busy seconds (the UI frames counted) go into the journal and
             # the trace once a second; no frame of the pointer is recorded
-            print(f"   over the {name}: {work}, {cpu:.0f} % of a core, trace +{trace_bytes(out) - t0} bytes")
+            print(f"   over the {name}: {work}, {cpu:.0f} % of a core, trace +{trace_bytes(out) - t0} bytes, threads {meter.threads}, ms a frame {meter.stages}")
             app.expect(frames > 0, f"over the {name}: no frame saw the pointer, so this proves nothing")
             bad = {k: v for k, v in work.items() if k in NOT_ON_HOVER}
             app.expect(not bad, f"over the {name}: a static hover caused {bad}")
@@ -327,7 +333,7 @@ def main(out):
         app.expect(r is not None, "the effects window published its rectangle")
         x0, y0 = win["x"] + int(r["x"]) + 40, win["y"] + int(r["y"]) + 60
         work, cpu = meter.over(3.0, sweep(app, (x0, y0), (x0 + 160, y0 + 100)))
-        print(f"   over the effects window: {work}, {cpu:.0f} % of a core")
+        print(f"   over the effects window: {work}, {cpu:.0f} % of a core, threads {meter.threads}, ms a frame {meter.stages}")
         bad = {k: v for k, v in work.items() if k in NOT_ON_HOVER}
         app.expect(not bad, f"over the effects window: a static hover caused {bad}")
         app.step("fx-hover", "the pointer went over the window, the program is at rest again")
@@ -371,7 +377,7 @@ def main(out):
                 wait_quiet(meter, "after the drag")
                 gx, gy = win["x"] + int(r["x"]) - 150, win["y"] + int(r["y"]) - 120
                 work, cpu = meter.over(4.0, sweep(app, (gx, gy), (gx + 220, gy + 160)))
-                print(f"   over the deck panel at the floor: {work}, {cpu:.0f} % of a core, threads {meter.threads}")
+                print(f"   over the deck panel at the floor: {work}, {cpu:.0f} % of a core, threads {meter.threads}, ms a frame {meter.stages}")
                 bad = {k: v for k, v in work.items() if k in NOT_ON_HOVER}
                 app.expect(work.get("ui_frames", 0) > 0, "over the deck panel: no frame saw the pointer")
                 app.expect(not bad, f"over the deck panel: a static hover caused {bad}")
@@ -480,6 +486,37 @@ def main(out):
             app.step("track-hover", "the pointer went over the track graph, the program is at rest again")
             app.click_probe("track.close", "close the track window")
             app.settle()
+        # the class walk of found-defects 847 (hover-rest-2): the other places that stand open at rest — the media
+        # bin, the render dialog, Diagnostics — on the same heavy project, at rest and under a slow hover
+        def rest_and_hover(name, r, allowed=(), live=False):
+            # `live`: a window that shows the program's activity as it happens (Diagnostics): measured, not judged
+            if not live:
+                wait_quiet(meter, f"with {name}")
+            work, cpu = meter.over(3.0)
+            print(f"   {name}, pause: {work}, {cpu:.0f} % of a core, threads {meter.threads}")
+            if not live:
+                app.expect(not work, f"{name} at rest runs nothing, ran {work}")
+            x0, y0 = win["x"] + int(r["x"] + 20), win["y"] + int(r["y"] + 30)
+            x1, y1 = win["x"] + int(r["x"] + r["w"] - 20), win["y"] + int(r["y"] + r["h"] - 20)
+            work, cpu = meter.over(4.0, sweep(app, (x0, y0), (x1, y1)))
+            print(f"   over {name}: {work}, {cpu:.0f} % of a core, threads {meter.threads}, ms a frame {meter.stages}")
+            bad = {k: v for k, v in work.items() if k in NOT_ON_HOVER and k not in allowed}
+            app.expect(not bad, f"over {name}: a static hover caused {bad}")
+            app.wait_frame(2, what=f"a frame after the sweep over {name}", soft=True)
+
+        # the cards only (the column's rectangle reaches the timeline): a card under the pointer SCRUBS its file — its
+        # picture and timecode follow the pointer and a thumbnail is ordered (bin_panel, F-MED-008), so that hover is
+        # not of a static place and its orders are the feature's
+        b_ = app.geom()["bin"]
+        rest_and_hover("the media bin's cards", {"x": b_["left"], "y": b_["top"], "w": b_["right"] - b_["left"], "h": min(260, b_["bottom"] - b_["top"])},
+                       allowed=("thumb_orders", "sched_jobs"))
+        app.step("bin-hover", "the pointer went over the media bin, the program is at rest again")
+        if app.click_probe("menu.file", "the File menu") and app.click_probe("file.render", "File → Render…"):
+            app.expect(app.has_probe("win.render"), "the render dialog opened")
+            rest_and_hover("the render dialog", app._probe_rect("win.render"))
+            app.step("render-hover", "the pointer went over the render dialog, the program is at rest again")
+            app.key("Escape")
+            app.settle()
         # the one click that hands the proof over: the trace folder (load-report-into-trace), whose
         # run already names the machine; no load-report.txt is written any more
         # a 1440-point window keeps the gauge under the toolbar's "more" button
@@ -487,6 +524,9 @@ def main(out):
             app.click_probe("tb.more", "the toolbar's more button")
         app.click_probe("tb.diag", "the Diagnostics button")
         app.expect(app.has_probe("diag.trace_folder"), "Diagnostics opened with the load section")
+        if app.has_probe("win.diag"):
+            rest_and_hover("Diagnostics", app._probe_rect("win.diag"), live=True)
+            app.step("diag-hover", "the pointer went over Diagnostics, the program is at rest again")
         app.click_probe("diag.trace_folder", "the trace folder button")
         data = os.path.join(out, "xdg", "kinetren")
         trace = os.path.join(data, "trace")

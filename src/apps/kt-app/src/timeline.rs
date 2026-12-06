@@ -1535,6 +1535,10 @@ pub(crate) struct EventPaint {
     rects: Vec<egui::Rect>,
     under: Vec<usize>,
     meshes: Vec<(egui::Rect, std::sync::Arc<egui::Mesh>)>,
+    /// How many entries the events took in their layer: a replay fills the same count (the meshes, then `Noop`s), so
+    /// the frame that captured and the frames that replay hand eframe the same list (hover-rest-2: a capture frame
+    /// drew shapes and the next drew meshes, and the vendored eframe painted both).
+    entries: usize,
 }
 
 impl EventPaint {
@@ -1559,6 +1563,7 @@ impl EventPaint {
         let shapes: Vec<egui::epaint::ClippedShape> = ctx.graphics(|g| {
             g.get(layer).map_or(Vec::new(), |l| l.all_entries().skip(first).cloned().collect())
         });
+        let entries = shapes.len();
         // the atlas's prepared discs are an optimisation for small circles, and only `fonts` of
         // the frame's end reaches them: without them a disc is an ordinary path
         let size = ctx.fonts(|f| f.font_image_size());
@@ -1577,7 +1582,22 @@ impl EventPaint {
             })
             .collect();
         let under = Self::under(&rects, hover);
-        EventPaint { stamp, rects, under, meshes }
+        let paint = EventPaint { stamp, rects, under, meshes, entries };
+        // this frame shows the meshes too, in place of the shapes they were made of
+        if paint.meshes.len() <= entries {
+            ctx.graphics_mut(|g| {
+                let list = g.entry(layer);
+                for k in 0..entries {
+                    let idx = egui::layers::ShapeIdx(first + k);
+                    match paint.meshes.get(k) {
+                        Some((clip, mesh)) => list.set(idx, *clip, egui::Shape::Mesh(mesh.clone())),
+                        // the replay's own Noop, clip and all: the lists compare equal
+                        None => list.set(idx, egui::Rect::NOTHING, egui::Shape::Noop),
+                    }
+                }
+            });
+        }
+        paint
     }
 
     fn replay(&self, ctx: &egui::Context, layer: egui::LayerId) {
@@ -1585,6 +1605,9 @@ impl EventPaint {
             let list = g.entry(layer);
             for (clip, mesh) in &self.meshes {
                 list.add(*clip, egui::Shape::Mesh(mesh.clone()));
+            }
+            for _ in self.meshes.len()..self.entries {
+                list.add(egui::Rect::NOTHING, egui::Shape::Noop);
             }
         });
     }
@@ -5642,7 +5665,8 @@ impl KtApp {
                     font,
                     egui::Color32::WHITE,
                 );
-            } else if ui.ctx().pointer_hover_pos().is_some_and(|p| r.contains(p)) {
+            } else if ui.rect_contains_pointer(r) {
+                // by layer: a window over the camera row hides its label's hint (hover-rest-2)
                 self.hover_hint = Some(label);
             }
         }
@@ -5854,7 +5878,9 @@ impl KtApp {
                 let dir = if p.y < knob_y { -1.0 } else { 1.0 };
                 self.tl_scroll = (self.tl_scroll + dir * page).clamp(0.0, vl.scroll_max);
             }
-            let near = ui.input(|i| i.pointer.latest_pos()).is_some_and(|p| rect.contains(p));
+            // near by LAYER (found-defects 847, hover-rest-2): a window over the timeline (the render dialog,
+            // Diagnostics) hides it, and a pointer moving over that window faded the bar in and out, a paint a frame
+            let near = ui.rect_contains_pointer(rect);
             let knob = crate::widgets::paint_scrollbar(
                 ui,
                 ui.id().with("tl-vscroll-look"),

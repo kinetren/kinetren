@@ -9394,7 +9394,13 @@ impl KtApp {
     /// the pointer, eased; `ZoomFit` is its Frame all. The '+'/'−' keys, the numpad's included, zoom over a canvas too.
     fn preview_keys(&mut self, ctx: &egui::Context, k: &mut crate::controls::Pressed) {
         use crate::controls::Cmd;
-        let Some(p) = ctx.input(|i| i.pointer.latest_pos()).filter(|p| self.preview_rect.contains(*p)) else { return };
+        // over the preview itself: a window standing over it takes the keys (hover-rest-2's walk, as the title's hint)
+        let Some(p) = ctx
+            .input(|i| i.pointer.latest_pos())
+            .filter(|p| self.preview_rect.contains(*p) && ctx.layer_id_at(*p).is_none_or(|l| l.order < egui::Order::Middle))
+        else {
+            return;
+        };
         add_plus_minus(ctx, k);
         for (cmd, act) in [(Cmd::ZoomIn, 1), (Cmd::ZoomOut, -1), (Cmd::ZoomFit, 0)] {
             if k.iter().any(|c| c == cmd) {
