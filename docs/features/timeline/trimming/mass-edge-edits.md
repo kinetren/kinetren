@@ -23,9 +23,9 @@ checked: 2026-12-07
 
 ## Essence
 
-The editor has cut a phrase into words. Now one edit must land on many events at once: all left edges back by a word,
-all right edges in to where each word began, every other word selected. Each event must land at ITS OWN place, because
-words have different lengths. Without that, the job is "one event, one edge at a time", by hand.
+One edit must land on many events at once, whatever the selection: their left edges back, their right edges in. Each
+event must land at ITS OWN place (its own source's cut), because the events differ in length. Without that, the job is
+"one event, one edge at a time", by hand.
 
 ## Who has it and how
 
@@ -66,7 +66,6 @@ an edge until it touches its neighbour (filling a gap without moving anything) e
 - A shared trim of the selection changes the meaning of a drag on a selected event's edge: a person who wanted to trim
   only one must click it alone first (as a move already works).
 - Per-event snapping means the edges no longer move by one delta, so "trim all by exactly 5 frames" needs the magnet off.
-- Selection by pattern ("every other") is a named command a person must find; a gesture for it would guess.
 
 ## What users say
 
@@ -98,7 +97,8 @@ CAPABILITY: openspec/specs/ui-timeline/
 ### What is missing
 
 A shared trim of the selection; a per-event snap to the material's cuts; fill to the neighbour; trim and extend to the
-playhead for a selection; selection helpers (range, all, invert, every other, same source, forward).
+playhead for a selection; Shift+click as a run, as in the bin and the curves. Not in `mass-edge-edits`, each for a
+request of its own: Select All (the timeline has none), forward from the playhead.
 
 ### What hinders
 
@@ -113,15 +113,16 @@ Invariant 12: the material cuts belong to the per-revision index, not to a frame
 | Scope | M — two stages: the shared trim with the material snap; selection and fill |
 | Where the main work is | kt-app (`timeline.rs` drag, `app.rs` selection bodies, the per-state index) |
 | Project format | does not touch |
-| Tests that will have to be written | harness tests of the shared trim, the per-event snap, Shift+click range, Every other, fill on double click; a live scenario of the owner's example |
+| Tests that will have to be written | harness tests of the shared trim, the per-event snap, Shift+click range, fill on double click; a live scenario of the owner's example |
 | Depends on | F-TL-001 (ripple, for the press-modifier reading), F-TL-002 (slip) |
 | Breaks compatibility | no |
 
 ## Verdict
 
 Take it. The trim follows the clip selection: no second selection of edges, unlike Premiere and Resolve. Each edge also
-snaps to its own source's cuts, which none of the five does and which the owner's example needs. Fill to the neighbour is
-the double click of an edge. The selection helpers are named commands beside Shift+click. Change `mass-edge-edits`.
+snaps to its own source's cuts, which none of the five does. Fill to the neighbour is the double click of an edge.
+Shift+click reads as a run, as in the program's other lists. Nothing is taken from HOW the owner's example selected:
+its revision 1 had an "Every other" command, removed on his answer (kkt-26.12.07 J8). Change `mass-edge-edits`.
 
 ## Sources
 

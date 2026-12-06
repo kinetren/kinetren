@@ -1,7 +1,8 @@
 # Design: mass-edge-edits
 
-> DESIGN ONLY (spec-features, 2026-12-07, base orch `03e2d016`). Feature note F-TL-017. Implementation-ready, after
-> `ripple-and-trim-modes` (it reads the press's modifiers the way that change sets up; it does not wait for its ripple).
+> DESIGN ONLY (spec-features, 2026-12-07, base orch `03e2d016`; revision 2 after the owner's J8, base `0eeb74e3`).
+> Feature note F-TL-017. Implementation-ready, after `ripple-and-trim-modes` (it reads the press's modifiers the way that
+> change sets up; it does not wait for its ripple).
 
 ## The owner's example, and the mechanism behind it
 
@@ -23,11 +24,11 @@ The build makes him do it one event and one edge at a time, because:
   Each edge needs ITS OWN place, and that place is the cut in the material. The magnet's targets are timeline ticks
   only: event edges, markers, the region, the playhead (`snap_targets`, `timeline.rs:1982`). After the copy, the place
   where the word was cut is no longer on the timeline next to the copy; it lives only in the material.
-- **(c) selecting "every other" is clicking each.** There is no Select All, Invert or range select (`Cmd` has no
-  selection command; Shift+click on an event does what a click does).
-
-So the class is **one edit, many events, each event relative to its own material and neighbours**. The design gives it
-three pieces, each a gesture first (checklist 41), and a menu line beside each.
+So the class is **one edit, ANY selection of events, each event relative to its own material and neighbours**. How the
+events came to be selected, which of them, how many and what they hold are the example's incidentals, not the request
+(kkt-26.11.22, repeated as J8; D8). The design gives it the shared edge edit (D1), the per-event landing (D2), one
+selection gesture that matches the program's other lists (D3) and two selection-wide edge verbs (D4), each a gesture
+first (checklist 41). Every item names its own use in D9.
 
 ## D1. The edges of a selection move together
 
@@ -56,7 +57,8 @@ to the **cuts of its material**: the places in its source where any event of the
 this event's timeline through its own map.
 
 - `material_cuts(media)`: the set of material ticks `source_in` and `source_in + consumed` of every event of that media
-  in the document (the root, every reel, the clipboard's events when a paste came from them). It is built once per
+  in the document (the root and every reel; a cut that no event holds any more is gone — nothing is kept for the clipboard, which was the
+  example's detail). It is built once per
   revision in the per-state index (`EventIndex`, ui-frame-cost) and holds no per-frame allocation.
 - For event `e` the targets are `clip_timeline_at(e, m)` for each cut `m` inside the material `e` could reach on that
   side. The same one map (`ClipWarp`) is used, so a stretched or reversed event snaps right.
@@ -70,31 +72,22 @@ this event's timeline through its own map.
 - With one event, D2 is the same rule: a trim of one copy catches the place where its word was cut in the original.
 
 The example becomes two drags:
-1. Select the two copies (D3's Shift+click or Ctrl+click), and drag one copy's left edge leftwards. Both left edges
+1. Select the copies (any way: Ctrl+click, the rubber band), and drag one copy's left edge leftwards. Both left edges
    move together, and each catches the start of the word before it.
 2. Drag one right edge leftwards. Each catches the start of its own original word, which is where the previous word
    ended.
 
-## D3. Selecting many without clicking each
+## D3. Shift+click selects a run, as everywhere else in the program
 
 - **Shift+click an event**: select the run from the last clicked event to this one, on the clicked event's track (both
   ends included, link partners with them). With no anchor it is a plain click.
-  - This is Vegas's Shift-click range, and the same reading as Shift+click of curve segments ("select the run up to
-    it", `shortcuts.md:201`).
-  - Today Shift+click does what a click does, so nothing is lost.
-- **Edit › Select** (a submenu, and the same items in the empty-track and event context menus):
-  - **All** — every event of the context (the root, or the entered reel);
-  - **None**;
-  - **Invert** — inside the tracks that hold a selection, or all tracks if nothing is selected;
-  - **Every other** — keeps the first selected event of each track and every second event after it, along the run of
-    the selection (two selected = "this one and every second after it", the example's "even events");
-  - **Same source** — every event of the selected events' media;
-  - **Forward / Backward from the playhead** — on the tracks of the selection, or all tracks (Premiere's Track Select
-    Forward, Resolve's Y, Vegas's Select Events to End).
-  - Each is one body (`select_*` in `app.rs`) for the menu and a key. The commands get `Cmd` rows, unbound in OWN until
-    the owner gives keys: Ctrl+A in OWN is J3's frame step.
-  - The status line says the count: "selected: 12".
-- **The rubber band with Alt** — not used: Alt+drag is the window manager's (the ripple design's D0.2).
+- Its own use: a block of adjacent events selected in two clicks, for a move, a delete or a D1 trim. It is not taken
+  from the example. The program already reads Shift+click this way in its other lists: bin cards
+  (`shortcuts.md:178`) and curve segments ("select the run up to it", `shortcuts.md:201`). Only the timeline answered a
+  Shift+click as a plain click, so this closes a difference between paired places (checklist 17). It is also Vegas's,
+  Premiere's and Resolve's reading.
+- Today Shift+click on an event does what a click does, so nothing is lost.
+- Nothing else is added to selection in this change (D8).
 
 ## D4. Fill and trim to a neighbour or the playhead, for the whole selection
 
@@ -150,9 +143,34 @@ landing?
 
 ## Rejected
 
-- **A "pattern" tool that learns "every other" from two clicks.** It guesses (rule 20) and is invisible. "Every other"
-  is a named command that says what it keeps.
 - **Material cuts as markers in the media.** They are derived from the events, so storing them would let them go
   stale.
 - **A modal "multi-trim mode"** (Resolve's Trim mode, Premiere's Trim tool): a mode to forget and a tool to pick. The
   selection already says which events. Checklist 41.
+
+## D8. Removed in revision 2 (the owner's J8), and why
+
+The owner, kkt-26.12.07 line 13 (J8), on the first revision's "Every other": "зачем блядь? я же привел пример того как я
+выделил... это просто был пример … ты еще каждое третье и пятнадцатое бы добавил если бы я написал". This is the rule of
+kkt-26.11.22 (the example is not the request), broken again. Revision 1 turned how he selected in his example into a
+command. The walk below takes every item of revision 1 and asks where it came from.
+
+| Item of revision 1 | Where it came from | Now |
+|---|---|---|
+| Edit › Select › **Every other** | HOW he selected in the example ("выделяешь ctrl четные события") | **removed**: a copy of an incidental detail; the request is the edge edit of any selection |
+| Edit › Select › **Invert**, **None** | the same paragraph: "selecting every other word is clicking each" — a reason built on the example's selection | **removed**: no use was named outside the example; None is already Esc and a click on empty space |
+| Edit › Select › **Same source** | the example's "one file cut into words" | **removed**: built on the example's material; no request names it |
+| Edit › Select › **Forward / Backward from the playhead**, **All** | other editors' selection lists, pulled in with the submenu above | **removed from this change**: selection tools are their own topic, not this request. That the timeline has no Select All is recorded in F-TL-017's "What is missing" for a request of its own |
+| the proposal's "(c) selecting every other word is clicking each" | the example | **removed** with the items |
+| t4473 "Shift+click, Every other, Invert", t4474 "Same source, Forward, All" | the items above | **rewritten**: t4473 is Shift+click's run, t4474 is free |
+| the example's numbers (four words, two copies) in t4470 | the example | **kept as a FIXTURE only**: the scenario checks the edge edit of a selection; neither the number of words nor which were selected is a rule |
+
+## D9. Each item's own use (the reviewer's check: no item stands on the example alone)
+
+| Item | Its use, without the example |
+|---|---|
+| D1: a selection's edges trim together | any batch of events that share a cut point: tightening every shot of a montage by a few frames, opening the heads of all takes on a track. Premiere's and Resolve's multi-edit-point trims exist for this, and Vegas users group to get it |
+| D2: each edge snaps to its own material cuts | trimming any event, alone or in a batch, back to where its source was cut before: a copy, a re-used take, a piece moved away from its neighbours. The magnet did not know the material, so the old cut was lost once the piece moved |
+| D3: Shift+click selects a run | the same gesture as in the bin and the curves (checklist 17) |
+| D4: double-click an edge fills to the neighbour | closing gaps by growing, not moving: the sync of what follows stays (F-TL-008's "close" moves it). Asked in Premiere's forum ("Extend Edit until next clip") |
+| D4: trims and Extend to the playhead act on the selection | the existing single-event commands answered "choose one event" for a selection (`require_one_selected`); every verb of a selection acts on the whole selection, as Split and Hold already do |
