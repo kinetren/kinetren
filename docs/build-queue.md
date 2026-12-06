@@ -42,7 +42,6 @@ merge. These changes are marked **v+**.
 |---|---|---|---|
 | `deadline-thread-priority`, then `determinism-relaxed` | mosh-sharp | new `kt-prio`, kt-time (`prio` hooks), PLAYER (the spawns), `render_cache.rs`, `copies.rs`, kt-app `audio_out.rs`, `bg.rs`, the performance panel, the release guard | every section (`rest-is-said` is in: its actors are the threads D6 names) |
 | ★ `durable-history-and-mix` | fx-graph | CACHE (`mix/`), AUDIO (`mix.rs`), PLAYER, kt-media (`sound_identity`) | may merge at `39bd6dc0` (the review's three readings, `review-durable-mix.md`); section 1 (the restart line) a follow-up after the merge |
-| `second-source-input` (1.1 done, b61c9c33, format 13) | fx-graph | kt-plugin-api (`SourceDecl`), MODEL (`SourceRef`, the import door), the plan (`video.rs` reads), STREAM (`mosh::FROM`), AUDIO (the key mix), FX-UI | 1.2–3.3; started before `motion-driven-params` (the cost: "The plan's two rewrites", the 2026-11-30 note) |
 
 ## Built: to archive, not to build
 
@@ -64,8 +63,8 @@ Every owner question of the open changes is answered by `kkt-26.11.29` and `kkt-
 
 | Area | Next row | With the three above |
 |---|---|---|
-| the plan | `motion-driven-params` **v+**, sections 1–2 | after `second-source-input` (running on fx-graph, 2026-11-30); its re-base is the 2026-11-30 note under "The plan's two rewrites". `track-stream-stage` 1.2–2.2 after it (below) |
-| the effect's inputs | `second-source-input` **v+** (G1: one source input; the old own/above/below modes leave through the import door) | running (fx-graph), before `motion-driven-params` |
+| the plan | `motion-driven-params` **v+**, sections 1–2 | now (`second-source-input` merged, `bd780010`); its re-base is the 2026-11-30 note under "The plan's two rewrites". `track-stream-stage` 1.2–2.2 after it (below) |
+| the effect's inputs | `second-source-input` **v+** (G1) | **merged** (`bd780010`); its 2.1 remainder (an instance's sound, "raw" sound) is small and in AUDIO |
 | the plan, held parts | `fx-graph-outputs` **v+** | after `second-source-input` (both extend `FxIn`/`SlotInputs`); GPU: not beside `scopes` |
 | STREAM | `track-stream-stage` 1.1 now; 1.2–2.2 after `motion-driven-params` 2; 6.x after `durable-history-and-mix` | — |
 | EXPORT, DIALOG | `cached-final-render` from 2.2 on | now |
@@ -99,7 +98,7 @@ Every owner question of the open changes is answered by `kkt-26.11.29` and `kkt-
 3. `project-extension-ktren`: G10, "the nearest release", small, alone in that release.
 4. `marker-kinds`: taken by features-slow; four changes wait for it (chapters, picture-check, ducking marks, subtitles).
 5. `cached-final-render` 2.2 on.
-6. `second-source-input`: running on fx-graph.
+6. `second-source-input`: merged (`bd780010`); its 2.1 remainder only.
 7. `project-scale` 1 (the measurement) any time; 2–3 after `.ktren`.
 8. `fractional-frame-rate` 1, crate by crate, as the running branches merge.
 9. `deadline-thread-priority`: running on mosh-sharp.
@@ -172,7 +171,7 @@ wait one change longer either way.
 | ★ `export-into-surface` (A13, the dma-buf half of `export-host-copy`) | L | **merged** (archived 2026-11-25) | — | — | t4125–t4136, t3616–t3618 |
 | `determinism-relaxed` (G17) | M | nothing; section 2 after section 1 | kt-engine and kt-gpu testkits, the golden tests, `kt-plugin-api/src/math.rs`, `kt-fx/src/audio/sinc.rs`, kt-cli `frozen_math.rs`; CLAUDE.md files | answered G17 (2026-11-30) | t4180–t4183 |
 | `deadline-thread-priority` (found-defects 933) | M | `rest-is-said` (the same spawns); 3.3 a bare-metal host | new `kt-prio`, kt-time `prio`, the spawns of `player.rs`, `render_cache.rs`, `copies.rs`, kt-app `audio_out.rs`, `bg.rs`, the panel; the PE guard | none (the owner checks the result, D9) | t4174–t4178 |
-| `second-source-input` (G1) **v+** | L | `motion-driven-params` 2 (`layer_src`, `PlanCtx`, `SlotInputs`); `fx-graph-dag` is archived; not beside `fx-graph-outputs` | kt-plugin-api (`SourceDecl`), MODEL (a source address, cycles, the import fixes), the plan (`video.rs`, reads of other events in the order), FX-UI (the pin, the pick gesture), STREAM (`mosh::FROM`); replaces Datamosh's own/above/below (breaking, his word) | answered Q82 (a, 2026-11-30) | t4395–t4399 |
+| `second-source-input` (G1) **v+** | L | **merged** (`bd780010`, 2026-12-01, format 13; fx-graph); left: 2.1's instance sound and "raw" sound, then the archive. The two rows of this change (running, next) merged into this one 2026-12-06 | kt-plugin-api (`SourceDecl`), MODEL (`SourceRef`, the import door), the plan (`video.rs` reads), STREAM (`mosh::FROM`), AUDIO (the key mix), FX-UI (the pin, the pick gesture); replaced Datamosh's own/above/below (breaking, his word) | answered Q82 (a, 2026-11-30) | t4395–t4399 |
 | `fx-graph-outputs` (F10) **v+** | L | `fx-graph-dag` archived; after `second-source-input` (both touch `fx_graph.rs`, `FxIn` and the graph's sockets) | kt-plugin-api (`outputs` in the manifest), MODEL `fx_graph` (an input names `(slot, output)`), kt-fx/kt-engine plans (an output held, audio buffers per output), GPU (a second target per pass), FX-UI (sockets) | none (his example, kkt-26.11.29 line 20, F10) | t4304–t4308 |
 | `fractional-frame-rate` (G11) **v+** | L | step 1 nothing (a crate after its running branch); step 2 after 1's scan; step 4 with `project-scale` 2 (one release, the next free version) | every crate's tick literals (1), kt-time (2), MODEL, EXPORT, kt-app lists and timecode (3), `project_file.rs` and the import door (4) | answered G11 (2026-11-30): the finer tick recommended against 29.97-first (its D1) | t4190–t4197 |
 
