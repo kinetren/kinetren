@@ -54,8 +54,8 @@ fn round_trip(codec: &FfmpegSegments, path: &std::path::Path, tol: f64) -> Optio
 }
 
 /// Test t2986 (render-cache-disk D2, rewritten by disk-cache-during-play D2): on a machine with FFmpeg the default
-/// cascade always writes — a hardware encoder where one opens, else the processor's (the owner's kkt-26.12.06 I2:
-/// "кодировать превью всегда"); a segment of every-frame keyframes is written in-process, names its encoder, and each
+/// cascade always writes — a hardware encoder where one opens, else the processor's (the owner's kkt-26.12.06 I2: the
+/// preview is always encoded); a segment of every-frame keyframes is written in-process, names its encoder, and each
 /// frame read back alone, in any order, is the frame written within the codec's tolerance.
 #[test]
 fn t2986_the_default_cascade_always_writes_a_segment() {

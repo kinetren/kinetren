@@ -80,6 +80,27 @@ So two tiers change: frames and mix. The others keep their pause, each for a rea
 
   The writer must not raise underruns, and V-fps must stay within the run-to-run spread. If a low-core machine shows otherwise,
   the writer's share is limited (one segment held instead of two, and a pause while the ring is low), not removed.
+- **Measured (2026-12-06, release, `kt-cli preview heavy.ktren 20 22 --cold --loop 20`, footage in /dev/shm).** The
+  heavy showcase of the showcase fixtures (605 events, Slowed, VHS Tape, Camera ISP) in a 2 s region loop, 1920×1080. The
+  machine has no GPU: its device is llvmpipe on 32 cores, 377 ms a frame, the process holds 20–25 cores. The writer
+  takes the processor encoder there (libx264), so the measurement is the worst case: the writer's encode and the
+  composite compete for the same cores.
+
+  | run | writer | V-fps | V-skipped | callback underruns | written while playing |
+  |---|---|---|---|---|---|
+  | 1 | off | 2.4 | 29 | 0 | — |
+  | 1 | on | 1.8 | 90 | 0 | 12 of 12 kept |
+  | 2 | off | 2.9 | 38 | 0 | — |
+  | 2 | on | 4.9 | 94 | 0 | 26 |
+
+  - No underrun in any run: the sound is not touched.
+  - V-fps stays within the run-to-run spread (1.8–4.9; the second writer-on run shows the restored moments).
+  - V-skipped is higher with the writer on in both runs (90 and 94 against 29 and 38). The number is a count of grid
+    frames passed over, and both writer-on runs also showed more frames, so this alone does not show a cost. A machine
+    with a GPU, where the composite does not hold the processor, is the case that would show it cleanly.
+  - The device's busy share is not separable here: on llvmpipe the device IS the processor.
+
+  The writer's share is not limited: no underrun and no V-fps loss beyond the spread.
 - **Why the owner's U4 does not stand in the way.** U4 refused a processor codec in place of the hardware one. I2 asks for the
   processor exactly where no hardware one opens.
 

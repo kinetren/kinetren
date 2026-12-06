@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Live scenario t2988 (render-cache-disk, rewritten by disk-cache-during-play; the owner's kkt-26.12.06 I2: "мы делаем
-кэширование даже НЕ В ПОКОЕ! … иначе оно в регион-лупе вообще никогда не построит кеш пока пользователь не
-остановится"): a slow loop fills the disk cache WHILE it plays, and plays from disk after a restart.
+"""Live scenario t2988 (render-cache-disk, rewritten by disk-cache-during-play; the owner's kkt-26.12.06 I2: the cache
+is built even when NOT at rest, else a region loop never builds it until the person stops): a slow loop fills the disk cache WHILE it plays, and plays from disk after a restart.
 
 The project is ours (`kt-cli showcase --heavy`): a one-second loop over the composition under Slowed,
 VHS Tape and Camera ISP, which the software rasterizer cannot compose in real time. The verdict:
@@ -63,6 +62,15 @@ def main(out):
         app.key("space")
         app.until(lambda: app.playing(), timeout=10.0)
         app.expect(app.playing(), "playback started (no audio device?)")
+        # Diagnostics say the cache is being written while the loop plays (disk-cache-during-play D5)
+        if not app.has_probe("tb.diag", tries=2):
+            app.click_probe("tb.more", "the toolbar's more button")
+        app.click_probe("tb.diag", "the gauge button of the toolbar")
+        app.until(lambda: app.has_probe("diag.pcache.writing", tries=1), timeout=120)
+        app.expect(app.has_probe("diag.pcache.writing"), "Diagnostics say the cache is being written while it plays")
+        app.hover_probe("diag.pcache.writing", "the writing line")
+        app.step("writing", "Diagnostics: “Writing to disk (libx264)” while the loop plays")
+        app.key("Escape")
         # most of the loop's moments: the display keeps what it shows, a slow lap skips some, the next laps keep them
         want = fps * 3 // 4
         app.until(lambda: cache_files(out) >= want, timeout=600)

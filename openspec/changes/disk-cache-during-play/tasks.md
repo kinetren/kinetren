@@ -18,7 +18,7 @@
 
 - [x] 2.1 The writer thread, the offers, the skip-when-full rule, the background device class (D1); t4526, t4530
 - [x] 2.2 The prerender only composes and offers (D4); t2984
-- [ ] 2.3 The measurement of D2 (release, heavy showcase, writer on/off) written into the design
+- [x] 2.3 The measurement of D2 (release, heavy showcase, writer on/off) written into the design
 - [x] 2.4 The trace's flag and `trace cache` (D5); the live `render_cache` rewritten (t2988)
 
 ## 3. The mix writer
@@ -51,5 +51,8 @@
   2.0 of 2.0 s after the restart): live `render_cache` presses Play at once (the former scenario rested 106 s first and the rest's prerender wrote
   the whole loop before Play, so nothing was left to write while playing): 25 of the loop's 25 moments on disk while it
   plays, closed while playing, 25 restored after the restart; the trace names libx264 and the moments written while playing.
-- Open: 2.3 (the release measurement on the heavy showcase), 4.1's live `idle`
-  on the heavy showcase, the Persistent cache control's "writing".
+- 2.3: measured on a release build, writer on and off twice each (design D2's table): 0 callback underruns
+  everywhere, V-fps within the spread, all kept moments written while playing.
+- D5's "writing": the Persistent cache control says "Writing to disk (<encoder>)" while the writer has work (probe
+  `diag.pcache.writing`).
+- Open: 4.1's live `idle` on the heavy showcase.

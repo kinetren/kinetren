@@ -156,9 +156,9 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: The editor prerenders a slow loop by itself and plays it from disk after a restart
 <!-- the name is kept for the archive; since disk-cache-during-play:  The editor keeps a slow loop on disk while it plays and plays it from disk after a restart -->
-- **PATH** open the heavy project with a one-second loop → Play: the loop plays slowly, and after a few laps the bars over it turn the disk's band while it still plays → close the program while it plays → open the project again, Play → the loop plays from the disk from its first lap
+- **PATH** open the heavy project with a one-second loop → Play: the loop plays slowly → the toolbar's gauge: Diagnostics say "Writing to disk (libx264)" while it plays → Esc; after a few laps the bars over it turn the disk's band while it still plays → close the program while it plays → open the project again, Play → the loop plays from the disk from its first lap
 - **WHEN** the editor plays a loop under Slowed, VHS Tape and Camera ISP on a software rasterizer for a few laps and is closed while playing, then started again on the same project (the virtual screen has no hardware encoder: the processor's encoder writes)
-- **THEN** segments appear in the render cache while it plays; the first run's trace records the moments written while playing and the processor encoder; the restart's trace counts moments restored from disk in its first lap; after the last write the program rests
+- **THEN** Diagnostics say the cache is being written and name the encoder while it plays; segments appear in the render cache while it plays; the first run's trace records the moments written while playing and the processor encoder; the restart's trace counts moments restored from disk in its first lap; after the last write the program rests
 - **TEST** t2988 (`src/scripts/live/render_cache.py`)
 
 #### Scenario: The store lives in the project's folder
