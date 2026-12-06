@@ -522,9 +522,6 @@ impl KtApp {
                         auto.clear();
                     }
                 }
-                ui.label(
-                    egui::RichText::new(tr(k::track::NO_CURVES_HINT)).weak().small(),
-                );
                 // MASKS of the track's composite (shape-masks): the same list as an event's
                 // and a slot's; static — a track has no curves yet
                 if track.kind == LaneKind::Video {

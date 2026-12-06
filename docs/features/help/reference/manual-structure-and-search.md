@@ -173,3 +173,28 @@ still holds. The site manual (`site/content/manual/`) is not touched by this cha
   https://ltbits.github.io/davinci-resolve-manuals/ (accessed 2026-09-07)
 - Premiere and After Effects: the rows are taken from F-HLP-032; `helpx.adobe.com` from
   this environment still does not open directly; they were not checked again
+
+## Inside the program: the Guide's search (kkt-26.12.05 H1, 2026-12-06)
+
+Since this note was written the guide moved into the program (Help › Guide, `guide.rs`, the pages compiled in from
+`docs/guide/`), and with it the price named above: splitting the guide into pages broke the reader's Ctrl+F. The owner
+(kkt-26.12.05 line 4): the search "dumps junk", no word is highlighted, and nothing searches inside a page. The search
+was a substring over every block: one letter matched every section, in page order.
+
+What the others do, by the same measure: Vegas's Flare viewer ranks topics by a stemmed word index and highlights the
+words in the opened topic; Apple's help viewer lists topics with a line of their text under each and highlights the
+words on the page; the reader Resolve sends its manual to has a find bar with "n of N" and next/previous. The
+non-obvious detail in all three is that the search does not stop at the list: the words stay marked on the page it
+opens, and the find bar takes over there.
+
+Verdict (built in `ui-classes-12-05` 2.x):
+
+- **Words, not a substring.** The query is split into words; a section is found when every word is in its heading or
+  text; one letter is not a word (two at least).
+- **Ranked.** A word in the heading weighs more than one in the text, the whole phrase more than its words apart, the
+  curated "I want to…" entries come before the sections; the list is cut at a dozen.
+- **A line of the section under each result**, cut around the first word found, with the words marked.
+- **The words stay marked on the opened page**, and the page's own find field (above the page) takes the query:
+  "n of N", Enter for the next, Shift+Enter for the previous, the page scrolls to the block of the current match.
+- No stemming and no synonyms yet: the guide is a few dozen sections, and the curated index carries the
+  person's words.

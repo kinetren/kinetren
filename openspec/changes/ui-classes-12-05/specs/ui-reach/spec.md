@@ -63,3 +63,19 @@ Why: the owner, kkt-26.12.05 line 41 (H32): "открываю fx-окно, вы�
   closes first
 - **PATH** double-click an event → the effects window → drag a region on the ruler → Esc: the region goes → Esc: the window closes
 - **TEST** t3758 (`src/apps/kt-app/src/reach_tests.rs`)
+
+### Requirement: A text says what the person cannot see, a button what it does
+No always-shown text SHALL state what the person sees anyway or a plan of the program's; the empty media bin SHALL say
+what to do inside a place of its own; the program stage's button SHALL name its quantity before it is pressed; a bin
+group SHALL move by its frame alone.
+Why: the owner, kkt-26.12.05 line 38 (H29): "текст что гайд на английском… empty - drop media files on the window
+сделать нормально… сгруппированные медиа перемещать только за рамку… кнопка Program… не понятно что делает".
+
+#### Scenario: The empty bin, the LUFS button and the group's frame
+- **WHEN** a new project opens; then a file's card is grouped, the card is dragged, then the frame
+- **THEN** no catalog text carries a self-evident or plan phrase; the bin's words stand centred inside its dashed place;
+  the button under the meters reads "LUFS…"; the card's drag leaves the group, the frame's drag moves it with its card
+- **PATH** a new project, the welcome window closed: the bin is a dashed place with a video icon and "empty — drop media
+  files on the window" centred in it → a file's card › right click › Group, Enter: a frame around the card → drag the
+  card down: nothing moves → drag the frame down: the frame and the card move together
+- **TEST** t3759 (`src/apps/kt-app/src/reach_tests.rs`), t99 (`src/apps/kt-app/src/layout_tests.rs`), live `bin_group_frame`

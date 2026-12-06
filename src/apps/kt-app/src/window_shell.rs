@@ -687,12 +687,6 @@ pub(crate) fn window_out(ctx: &egui::Context, id: egui::Id) -> Option<bool> {
     window_state(ctx, id).0
 }
 
-/// One window's own place outside: its outer top-left and its size.
-pub(crate) fn window_place(ctx: &egui::Context, id: egui::Id) -> (Option<[f32; 2]>, Option<[f32; 2]>) {
-    let (_, pos, size) = window_state(ctx, id);
-    (pos, size)
-}
-
 fn set_window_place(ctx: &egui::Context, id: egui::Id, on: bool, pos: Option<[f32; 2]>, size: Option<[f32; 2]>) {
     let key = window_place_id(ctx, id);
     ctx.data_mut(|d| d.insert_persisted(key, (on, pos, size)));
@@ -920,4 +914,18 @@ pub(crate) fn testing_host(on: bool) {
 #[cfg(test)]
 thread_local! {
     static TESTING_HOST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A child pass runs in the SAME context as the main pass, which marked the window out; a test that runs the child
+/// pass in a context of its own marks it there.
+#[cfg(test)]
+pub(crate) fn testing_mark_out(ctx: &egui::Context, id: egui::Id) {
+    set_window_place(ctx, id, true, None, None);
+}
+
+/// One window's own place outside: its outer top-left and its size.
+#[cfg(test)]
+pub(crate) fn window_place(ctx: &egui::Context, id: egui::Id) -> (Option<[f32; 2]>, Option<[f32; 2]>) {
+    let (_, pos, size) = window_state(ctx, id);
+    (pos, size)
 }

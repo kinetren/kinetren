@@ -109,9 +109,11 @@ impl KtApp {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(LIGHT_MS as u64));
         }
         let changed = stage.is_some_and(|g| stand(&g, &target, self.heard_now()) == Stand::Changed);
+        // it says what it is before it is pressed (the owner's H29: "кнопка Program … не понятно что делает пока ты не
+        // нажмешь"): LUFS, the industry's word for program loudness, with the stage's gain once it is on
         let text = match &stage {
             None => tr(k::loudness::ROW_OFF).to_string(),
-            Some(g) => format!("{:+.1} dB", g.gain_db),
+            Some(g) => crate::tf!(k::loudness::ROW_ON, format!("{:+.1}", g.gain_db)),
         };
         let text = egui::RichText::new(text).small().color(if lit {
             LIT

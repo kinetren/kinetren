@@ -15,3 +15,6 @@
 - [x] 1.7 spec-features' advice: "Ignored: N — show again" in the card; the Alt+Shift clamp and an unseen Alt landing are
       said in the status line; t3118b, t3757, live `compliance`
 - [x] 1.8 Resolve's ignore follows its marker through the history (Ctrl+Z shows the finding again); the Alt+Shift clamp in the error style; t3757, t3118b
+- [x] 1.9 H29: the self-evident lines go (the guide's "pages are in English", the track window's "curves are coming in a
+      separate round"); the empty bin is a dashed place with an icon and its words centred; a grouped card no longer moves
+      its group, the group's frame does; the program stage's button reads "LUFS…" ("LUFS +x.x" once on); t3759, t99

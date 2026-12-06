@@ -858,7 +858,6 @@ impl crate::app::KtApp {
                         }
                         ui.add_space(8.0);
                         ui.label(egui::RichText::new(tr(k::guide::PAGES)).strong());
-                        ui.weak(tr(k::guide::ENGLISH));
                         for (pi, p) in pages().iter().enumerate() {
                             let r = ui.selectable_label(g.page == pi, p.title.as_str());
                             crate::widgets::field_probe::note(&format!("guide.page.{pi}"), r.rect);

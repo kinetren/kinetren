@@ -400,6 +400,8 @@ pub struct KtApp {
     pub(crate) bin_list: BinList,
     /// Which card is being dragged inside the bin (free mode).
     pub bin_drag: Option<crate::bin_panel::BinDragState>,
+    /// A group moved by its frame in the bin (the owner's H29): the pointer where it was taken and its members' places.
+    pub(crate) bin_group_drag: Option<(egui::Pos2, Vec<(MediaId, egui::Pos2)>)>,
     /// The file moment under the press that started dragging a card, and the file's length
     /// (bin-drag-moment): the event lands with that moment under the mouse.
     pub bin_press_moment: Option<(MediaId, i64, Tick)>,
@@ -1156,6 +1158,7 @@ impl KtApp {
             bin_free: true,
             bin_layout: std::collections::HashMap::new(),
             bin_drag: None,
+            bin_group_drag: None,
             bin_press_moment: None,
             handle_drag: None,
             bin_groups: Vec::new(),
@@ -1559,6 +1562,7 @@ impl KtApp {
             bin_free: true,
             bin_layout: std::collections::HashMap::new(),
             bin_drag: None,
+            bin_group_drag: None,
             bin_press_moment: None,
             handle_drag: None,
             bin_groups: Vec::new(),
@@ -2846,9 +2850,7 @@ impl KtApp {
     /// the window that waits on them (UI checklist item 35).
     pub(crate) fn analysis_held(&self) -> Option<crate::i18n::Key> {
         // a job on the lane, waiting or working (a lane paused by the play holds it before it starts)
-        if self.analysis.current().is_none() {
-            return None;
-        }
+        self.analysis.current()?;
         if self.render_job.as_ref().is_some_and(|j| j.is_running()) {
             Some(k::win::ANALYSIS_PAUSED_RENDER)
         } else if self.player.transport.is_playing() {

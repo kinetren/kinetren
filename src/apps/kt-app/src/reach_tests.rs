@@ -9992,3 +9992,30 @@ fn t3901e_a_window_dragged_out_opens_on_the_screen() {
     let p = crate::window_shell::fit_on_monitor(egui::pos2(4479.0, 300.0), egui::vec2(60.0, 10.0), size, second);
     assert!(p.x + size.x <= 4480.0 && p.x >= 1920.0, "on the secondary monitor the window opened past its edge: {p:?}");
 }
+
+/// Test t3759 (UI checklist item 33, the owner's H29 of kkt-26.12.05: "текст что гайд на английском — очевидно…
+/// empty — drop media files … сделать нормально… кнопка Program … не понятно что делает пока ты не нажмешь"): no shown
+/// text says what the person sees anyway, the empty bin says what to do inside a place of its own, and the program
+/// stage's button names its quantity before it is pressed.
+/// - **PATH** a new project: the bin shows a dashed place with a video icon and "empty — drop media files on the window"
+///   centred in it → under the meters the button reads "LUFS…" → its window turns the stage on: the button reads
+///   "LUFS +x.x"
+#[test]
+fn t3759_a_text_says_what_is_not_seen_and_a_button_what_it_does() {
+    // the deny-list of self-evident phrases over the English catalog (the source of every translation)
+    let en = include_str!("../i18n/en.toml").to_lowercase();
+    for bad in ["are in english", "coming in a separate round", "in a future round", "not yet implemented", "this is a button"] {
+        assert!(!en.contains(bad), "a catalog text says the self-evident or a plan: {bad:?}");
+    }
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    h.step();
+    h.step();
+    let place = crate::widgets::field_probe::rect_of("bin.empty").expect("the empty bin has its place");
+    let words = crate::i18n::tr(crate::i18n::k::bin::EMPTY);
+    let shown = painted_texts(&h).into_iter().find(|t| t.src.contains(words)).expect("the empty bin says what to do");
+    assert!(place.contains_rect(shown.rect), "the empty bin's words stand outside its place: {:?} in {place:?}", shown.rect);
+    assert!((shown.rect.center().x - place.center().x).abs() < 2.0, "the empty bin's words are not centred in it");
+    let off = crate::i18n::tr(crate::i18n::k::loudness::ROW_OFF);
+    assert!(off.contains("LUFS"), "the program stage's button does not name its quantity: {off:?}");
+    assert!(painted_texts(&h).iter().any(|t| t.src == off), "the program stage's button is not shown with its name");
+}

@@ -171,6 +171,7 @@ The mask keys work only while nothing else has the keyboard focus.
 | click the M button at the bottom of the meters | mute / unmute the preview |
 | click a card in the media bin | place it at the playhead |
 | click the frame of a bin group | select the whole group |
+| drag the frame of a bin group | move the group with its cards (a card of a group does not move it) |
 | <kbd>Ctrl</kbd>+click / <kbd>Shift</kbd>+click a card | add it to the bin selection or take it out |
 | drag a card | onto the timeline, or to another spot in the bin; on the timeline the whole file lands with the moment you pressed on (the scrubbed one) under the mouse |
 | <kbd>Alt</kbd> / <kbd>Alt</kbd>+<kbd>Shift</kbd> while a card or a file is dragged over a track | its start / its end lands at the playhead, on the track under the mouse; press them once the drag has begun (a window manager takes Alt held with the press); pressed or released before the drop, the ghost follows |

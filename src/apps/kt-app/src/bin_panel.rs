@@ -351,11 +351,17 @@ impl KtApp {
                     && let Some(pos) = resp.interact_pointer_pos()
                     && !self.bin_locked(*id)
                 {
-                    let mates = self
-                        .bin_drag_set(*id)
-                        .into_iter()
-                        .map(|m| (m, self.bin_layout.get(&m).copied().unwrap_or_default()))
-                        .collect();
+                    // a card of a group does not move in the bin: its group moves by its frame (the owner's H29:
+                    // "сгруппированные медиа разрешить перемещать только за саму рамку группы"); carried out, it still
+                    // lands on the timeline
+                    let mates = if self.bin_group_of(*id).is_some() {
+                        Vec::new()
+                    } else {
+                        self.bin_drag_set(*id)
+                            .into_iter()
+                            .map(|m| (m, self.bin_layout.get(&m).copied().unwrap_or_default()))
+                            .collect()
+                    };
                     self.bin_drag = Some(BinDragState {
                         id: *id,
                         grab: pos - rect.min,
@@ -514,7 +520,35 @@ impl KtApp {
             }
         }
         if media.is_empty() {
-            ui.weak(tr(k::bin::EMPTY));
+            // the empty bin is the drop place it names (the owner's H29: "полезная подсказка и ее надо дооформить
+            // нормально.. а то она там брошена некрасиво"): a dashed frame over the bin's free room, the film icon and
+            // the words centred in it
+            let room = ui.available_rect_before_wrap();
+            let area = egui::Rect::from_min_size(room.min, egui::vec2(room.width(), room.height().clamp(96.0, 220.0))).shrink(6.0);
+            let p = ui.painter();
+            let line = egui::Stroke::new(1.0, egui::Color32::from_gray(80));
+            let c = [area.left_top(), area.right_top(), area.right_bottom(), area.left_bottom(), area.left_top()];
+            p.extend(egui::Shape::dashed_line(&c, line, 6.0, 4.0));
+            p.text(
+                area.center() - egui::vec2(0.0, 14.0),
+                egui::Align2::CENTER_CENTER,
+                crate::icons::CAT_VIDEO,
+                egui::FontId::proportional(26.0),
+                egui::Color32::from_gray(110),
+            );
+            // every wrapped line centred, not only the block
+            let mut job = egui::text::LayoutJob::simple(
+                tr(k::bin::EMPTY).to_string(),
+                egui::FontId::proportional(12.5),
+                egui::Color32::from_gray(150),
+                (area.width() - 16.0).max(40.0),
+            );
+            job.halign = egui::Align::Center;
+            let words = p.layout_job(job);
+            let at = egui::pos2(area.center().x, area.center().y + 6.0);
+            p.galley(at, words, egui::Color32::from_gray(150));
+            ui.allocate_rect(area, egui::Sense::hover());
+            crate::widgets::field_probe::note("bin.empty", area);
         }
         // carry-out of a card to the timeline (item 5 of round 8): from then on it is led by the usual
         // ghost silhouette of the timeline, as on a file drop from the system
@@ -716,10 +750,31 @@ impl KtApp {
                 frame.left_top() - egui::vec2(0.0, 5.0),
                 egui::pos2(frame.right(), frame.top() + 2.0),
             );
-            let r = ui.interact(bar, ui.id().with(("bin-group", gi)), egui::Sense::click());
+            let r = ui.interact(bar, ui.id().with(("bin-group", gi)), egui::Sense::click_and_drag());
+            crate::widgets::field_probe::note(&format!("bin.group.{gi}"), bar);
             let r = self.hint(r, tr(k::bin::HINT_GROUP));
             if r.clicked() {
                 self.bin_sel = g.members.iter().copied().collect();
+            }
+            // the frame moves the group, its cards with it (a card itself does not move it)
+            if r.drag_started()
+                && !g.locked
+                && let Some(p) = r.interact_pointer_pos()
+            {
+                let at = g.members.iter().map(|m| (*m, self.bin_layout.get(m).copied().unwrap_or_default())).collect();
+                self.bin_group_drag = Some((p, at));
+            }
+            if r.dragged()
+                && let (Some((from, at)), Some(p)) = (self.bin_group_drag.clone(), r.interact_pointer_pos())
+            {
+                let d = p - from;
+                for (m, was) in at {
+                    let to = was + d;
+                    self.bin_layout.insert(m, egui::pos2(to.x.max(0.0), to.y.max(0.0)));
+                }
+            }
+            if r.drag_stopped() && self.bin_group_drag.take().is_some() {
+                self.dirty_ui = true;
             }
             r.context_menu(|ui| {
                 if ui.button(tr(k::bin::menu::RENAME)).clicked() {
@@ -1145,7 +1200,9 @@ impl KtApp {
                     } else {
                         tr(k::bin::menu::GROUP_ONE).to_string()
                     };
-                    if ui.button(label).clicked() {
+                    let r = ui.button(label);
+                    crate::widgets::field_probe::note("bin.menu.group", r.rect);
+                    if r.clicked() {
                         group_now = true;
                         ui.close();
                     }

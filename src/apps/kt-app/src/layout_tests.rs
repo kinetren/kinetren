@@ -873,7 +873,8 @@ fn t98_timecode_mask() {
 /// Test 99 (item 13 of round 11): groups of cards in the media bin.
 ///
 /// We check LIVE scenarios: the selection outline catches the cards, the group
-/// moves as a whole and does not let cards out past the panel edge, the lock holds,
+/// moves as a whole BY ITS FRAME (a grouped card does not move it, the owner's H29) and does not let cards out past the
+/// panel edge, the lock holds,
 /// deleting media leaves no dangling groups, and an empty one does not get into the file.
 #[test]
 fn t99_bin_groups() {
@@ -971,44 +972,43 @@ fn t99_bin_groups() {
     );
     assert!(!h.state().bin_sel.contains(&MediaId(3)), "the frame captured an extra card");
 
-    // --- group drag: both cards moved by one delta
-    h.state_mut().bin_group_selection("Pair".into()).expect("group");
+    // --- group drag BY ITS FRAME: both cards moved by one delta (the owner's H29 of kkt-26.12.05: "сгруппированные
+    // медиа разрешить перемещать только за саму рамку группы, а не за сами медиа")
+    let gi = h.state_mut().bin_group_selection("Pair".into()).expect("group");
     h.step();
-    let before: Vec<egui::Pos2> =
-        [MediaId(1), MediaId(2)].iter().map(|m| h.state().bin_layout[m]).collect();
+    let drag_by = |h: &mut Harness<'static, KtApp>, from: egui::Pos2, dy: f32| {
+        h.drag_at(from);
+        h.step();
+        h.hover_at(from + egui::vec2(0.0, 8.0));
+        h.step();
+        h.hover_at(from + egui::vec2(0.0, dy));
+        h.step();
+        h.drop_at(from + egui::vec2(0.0, dy));
+        h.step();
+    };
+    let places = |h: &Harness<'static, KtApp>| -> Vec<egui::Pos2> { [MediaId(1), MediaId(2)].iter().map(|m| h.state().bin_layout[m]).collect() };
+    // a card of the group does not move it, nor itself, in the bin
+    let before = places(&h);
     let grab = at(&h, MediaId(1));
-    // press → nudge slightly (here egui recognizes the drag) → keep dragging
-    h.drag_at(grab.center());
-    h.step();
-    h.hover_at(grab.center() + egui::vec2(0.0, 8.0));
-    h.step();
-    h.hover_at(grab.center() + egui::vec2(0.0, 38.0));
-    h.step();
-    h.drop_at(grab.center() + egui::vec2(0.0, 38.0));
-    h.step();
-    let after: Vec<egui::Pos2> =
-        [MediaId(1), MediaId(2)].iter().map(|m| h.state().bin_layout[m]).collect();
+    drag_by(&mut h, grab.center(), 38.0);
+    assert_eq!(places(&h), before, "dragging a grouped card moved the group in the bin");
+    // the frame does
+    let frame = crate::widgets::field_probe::rect_of(&format!("bin.group.{gi}")).expect("the group's frame is published");
+    drag_by(&mut h, frame.center(), 38.0);
+    let after = places(&h);
     let d0 = after[0] - before[0];
     let d1 = after[1] - before[1];
-    assert!(d0.y > 10.0, "the grabbed card did not move: {d0:?}");
+    assert!(d0.y > 10.0, "the group's frame did not move it: {d0:?}");
     assert!((d0 - d1).length() < 0.6, "the group came apart: {d0:?} vs {d1:?}");
     assert!(after.iter().all(|p| p.x >= 0.0 && p.y >= 0.0), "the card was carried past the edge: {after:?}");
 
-    // --- the lock holds: the locked group does not move with the mouse
-    let gi3 = h.state().bin_groups.len() - 1;
-    h.state_mut().bin_groups[gi3].locked = true;
+    // --- the lock holds: the locked group does not move by its frame
+    h.state_mut().bin_groups[gi].locked = true;
     h.step();
     let before = h.state().bin_layout[&MediaId(1)];
-    let grab = at(&h, MediaId(1));
-    h.drag_at(grab.center());
-    h.step();
-    h.hover_at(grab.center() + egui::vec2(0.0, 8.0));
-    h.step();
-    h.hover_at(grab.center() + egui::vec2(0.0, 40.0));
-    h.step();
-    h.drop_at(grab.center() + egui::vec2(0.0, 40.0));
-    h.step();
-    assert_eq!(h.state().bin_layout[&MediaId(1)], before, "the lock did not hold the card");
+    let frame = crate::widgets::field_probe::rect_of(&format!("bin.group.{gi}")).expect("the group's frame");
+    drag_by(&mut h, frame.center(), 40.0);
+    assert_eq!(h.state().bin_layout[&MediaId(1)], before, "the lock did not hold the group");
 
     // --- THE GROUP NAME IS SAVED BY ENTER (round-13 complaint: the field did not disappear
     // and the name was lost — request_focus was called every frame, so
