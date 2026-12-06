@@ -1181,3 +1181,102 @@ fn t4124_a_frame_wakes_the_preview_and_the_prefetch() {
         std::thread::sleep(Duration::from_millis(5));
     }
 }
+
+/// t4447 (canvas-view D6, the owner's "the program at rest costs nothing"): the four canvases open together on a heavy
+/// chain — the effect graph and an automation lane in the effects window, the preview and the timeline — each zoomed
+/// once and eased to its end, ask for no frame at rest, nor after the pointer moved over each of them.
+/// - **PATH** open the effects window of an event carrying a blur with a curve, Datamosh, VHS Tape and Camera ISP → turn
+///   Ctrl+wheel once over the graph, the lane, the preview and the timeline → leave all four open and move the mouse
+///   over each → nothing redraws
+#[test]
+fn t4447_four_canvases_open_cost_nothing_at_rest() {
+    crate::alone::own_process!();
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = rest_harness();
+    let app = h.state_mut();
+    app.auto_axis_linked = false;
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut fx = vec![FxInstance::blur(8)];
+    fx.extend(["datamosh", "vhs_tape", "camera_isp"].iter().map(|id| FxInstance::plugin(id).expect(id)));
+    p.clips.push(ClipEvent {
+        r#gen: None,
+        gen_auto: Vec::new(),
+        gen_source: None,
+        overrides: Vec::new(),
+        geometry: Default::default(),
+        geometry_pos: 0,
+        geometry_auto: Vec::new(),
+        masks: Default::default(),
+        id: ClipId(1),
+        link_group: None,
+        kind: ClipKind::Video,
+        lane: 0,
+        start: kt_time::Tick(0),
+        duration: kt_time::Tick(180_000),
+        source_in: kt_time::Tick(0),
+        media: MediaId(1),
+        gain_db: 0.0,
+        reversed: false,
+        fx_bypass: vec![false; 4],
+        fx_auto: vec![vec![ParamCurve {
+            param: "radius".into(),
+            keys: AutoKey::linear(vec![AutoKey::at(kt_time::Tick(30_000), 1.0), AutoKey::at(kt_time::Tick(120_000), 48.0)]),
+            source: Default::default(),
+        }]],
+        fx,
+        opacity: 1.0,
+        fx_off: false,
+        fx_in: Vec::new(),
+    });
+    p.validate().unwrap();
+    app.model = kt_model::TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    for ed in app.fx_editors.iter_mut() {
+        ed.opened_at -= crate::fx_thumbs::DECODE_GUARD * 2;
+        // the blur's node selected: its form and its lane stand under the graph
+        ed.selected.insert(ClipId(1), crate::widgets::ChainSel::Fx(0));
+    }
+    for _ in 0..6 {
+        h.step();
+    }
+    let probe = |n: &str| crate::widgets::field_probe::rect_of(n).unwrap_or_else(|| panic!("{n} is not open"));
+    let spots = |h: &Harness<'static, KtApp>| {
+        let tl = h.state().tl_geom.clone().expect("the timeline").rect;
+        [probe("fx.graph").center(), probe("auto.graph").center(), h.state().preview_img_rect.center(), tl.center()]
+    };
+    // each canvas zoomed once, its ease drawn to the end
+    for at in spots(&h) {
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.step();
+        h.input_mut().events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, 1.0),
+            modifiers: egui::Modifiers::CTRL,
+            phase: egui::TouchPhase::Move,
+        });
+        let deadline = kt_time::test_deadline();
+        loop {
+            h.step();
+            if next_repaint(&h) >= Duration::from_millis(100) {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "the ease over {at:?} never ended");
+        }
+    }
+    for _ in 0..6 {
+        h.step();
+    }
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "four canvases at rest ask for a frame in {:?}", next_repaint(&h));
+    for at in spots(&h) {
+        for i in 0..10 {
+            h.input_mut().events.push(egui::Event::PointerMoved(at + egui::vec2(i as f32 * 6.0, 0.0)));
+            h.step();
+        }
+    }
+    for _ in 0..6 {
+        h.step();
+    }
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "after a hover over each canvas a frame is asked in {:?}", next_repaint(&h));
+}

@@ -2557,7 +2557,12 @@ impl KtApp {
         }
         // a middle drag pans time and tracks (canvas-view D5), wherever the pointer goes until the release
         if response.dragged_by(egui::PointerButton::Middle) {
-            let d = response.drag_delta();
+            // egui declares the drag past its threshold: its first frame takes the whole way from the press
+            let d = if response.drag_started_by(egui::PointerButton::Middle) {
+                ui.input(|i| i.pointer.latest_pos().zip(i.pointer.press_origin()).map_or(egui::Vec2::ZERO, |(p, o)| p - o))
+            } else {
+                response.drag_delta()
+            };
             view_start -= d.x as f64 * tpp;
             self.tl_scroll = (self.tl_scroll - d.y).max(0.0);
             self.follow_playhead = false;

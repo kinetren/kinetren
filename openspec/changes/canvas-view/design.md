@@ -213,6 +213,20 @@ A new zoomable view joins the list (checklist 31) or the guard cannot be green.
 | the bin's cards, the effect gallery, the guide | scroll only | not a canvas: no change |
 | the interface scale (Ctrl+Alt+=) | the whole UI | not a canvas: no change |
 
+### D7b, found while building — "a middle drag read as the primary's gesture"
+
+egui's `drag_started()`/`dragged()` answer for any button. Where a canvas pans by the middle button, a widget under it
+that reads them took the same drag for its own gesture.
+
+| Place | Found | Now |
+|---|---|---|
+| curve editor | a middle drag swept segments; their shape row appeared and grew the window under the hand | the lane returns before its gestures while the middle button is down (t4445) |
+| timeline | a middle drag started the primary's press: moved an event, trimmed, drew a rubber band | the press needs no middle button; a middle drag pans time and tracks (t4446) |
+| effect graph, mask editor, handles, picks | `drag_started_by(Primary)` already | — |
+| equalizer graph | a middle drag moved a band's point | the primary's only |
+| transport speed slider | a middle drag changed the speed | the primary's only |
+| status line (window move) | a middle drag moves the window | kept: the window manager's own convention, not a canvas |
+
 ## Rejected
 
 - **A layer transform** (`Context::set_transform_layer`): blurred text, accessibility rects untransformed (the reason

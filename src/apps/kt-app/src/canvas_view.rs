@@ -55,10 +55,6 @@ impl DRect {
         DRect { min, max }
     }
 
-    pub fn from_rect(r: egui::Rect) -> DRect {
-        DRect::new(D2::new(r.min.x as f64, r.min.y as f64), D2::new(r.max.x as f64, r.max.y as f64))
-    }
-
     pub fn width(&self) -> f64 {
         self.max.x - self.min.x
     }
@@ -129,12 +125,8 @@ impl Xf {
         egui::Rect::from_min_max(self.pos(r.min), self.pos(r.max))
     }
 
-    /// A length along x on the screen.
-    pub fn len(&self, l: f64) -> f32 {
-        (l * self.scale.x) as f32
-    }
-
-    /// The canvas point under a screen point.
+    /// The canvas point under a screen point (the widget's tests read the anchor by it).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn canvas(&self, p: egui::Pos2) -> D2 {
         D2::new(
             self.origin.x + (p.x - self.viewport.min.x) as f64 / self.scale.x,
@@ -400,11 +392,12 @@ impl CanvasView {
     }
 }
 
-/// A view kept in egui's temporary memory by its canvas's id.
-pub fn load(ctx: &egui::Context, id: egui::Id) -> CanvasView {
-    ctx.data(|d| d.get_temp::<CanvasView>(id)).unwrap_or_default()
-}
-
-pub fn store(ctx: &egui::Context, id: egui::Id, v: CanvasView) {
-    ctx.data_mut(|d| d.insert_temp(id, v));
-}
+/// Every view that zooms and pans (canvas-view D6, UI checklist 31): its name and the files that hold its `CanvasView`.
+/// A new zoomable view joins the list, or t4447 cannot be green; t4447 runs every gesture on every entry.
+#[cfg(test)]
+pub(crate) const CANVASES: &[(&str, &[&str])] = &[
+    ("graph", &["node_editor.rs"]),
+    ("preview", &["viewer.rs"]),
+    ("curves", &["automation.rs"]),
+    ("timeline", &["app.rs", "timeline.rs"]),
+];

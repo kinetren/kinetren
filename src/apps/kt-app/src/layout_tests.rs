@@ -23226,6 +23226,11 @@ pub fn uncover(h: &mut Harness<'_, KtApp>, at: egui::Pos2) {
 
 /// Draw until the preview's canvas stands: it glides to a new zoom (canvas-view-and-pick D3), and a gesture aimed at a
 /// handle mid-glide misses it — as a person's would.
+/// The program asks the next frame at once (an ease, a glide in flight), not a wake on a clock (an autosave due).
+pub(crate) fn asks_frame(h: &Harness<'_, KtApp>) -> bool {
+    h.output().viewport_output.get(&egui::ViewportId::ROOT).is_some_and(|v| v.repaint_delay < std::time::Duration::from_millis(100))
+}
+
 pub fn settle_view(h: &mut Harness<'_, KtApp>) {
     let deadline = kt_time::test_deadline();
     let mut last = h.state().preview_img_rect;
@@ -23687,7 +23692,7 @@ fn harness_chapters(secs: i64, at: &[i64]) -> Harness<'static, KtApp> {
     let deadline = kt_time::test_deadline();
     while {
         h.step();
-        h.ctx.has_requested_repaint()
+        crate::layout_tests::asks_frame(&h)
     } {
         assert!(std::time::Instant::now() < deadline, "zoom to fit never stood");
     }
@@ -23852,7 +23857,7 @@ fn t4445_the_curves_ease_about_the_pointer_pan_and_fit() {
         frames += 1;
         let k = key(&h, 1);
         assert!((k.x - at.x).abs() < 0.5, "the key left the pointer at frame {frames}: {at:?} → {k:?}");
-        if !h.ctx.has_requested_repaint() {
+        if !crate::layout_tests::asks_frame(&h) {
             break;
         }
     }
@@ -23938,7 +23943,7 @@ fn t4446_the_timeline_eases_about_the_pointer_with_no_decode() {
         let g = geom(&h);
         let t = g.x_to_tick(pos.x);
         assert!(((t - under) as f64).abs() <= h.state().ticks_per_px.max(1.0), "frame {frames}: the tick under the pointer moved {under} → {t}");
-        if !h.ctx.has_requested_repaint() {
+        if !crate::layout_tests::asks_frame(&h) {
             break;
         }
     }
@@ -23970,7 +23975,7 @@ fn t4446_the_timeline_eases_about_the_pointer_with_no_decode() {
         assert!(std::time::Instant::now() < deadline, "zoom to fit never ended");
         h.step();
         steps += 1;
-        if !h.ctx.has_requested_repaint() {
+        if !crate::layout_tests::asks_frame(&h) {
             break;
         }
     }

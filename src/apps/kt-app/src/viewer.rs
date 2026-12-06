@@ -155,7 +155,8 @@ impl Viewer2d {
         r
     }
 
-    /// The canvas's centre from the preview's centre, screen points (zero at Fit).
+    /// The canvas's centre from the preview's centre, screen points (zero at Fit). Read by the idle and layout tests.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn pan(&self) -> egui::Vec2 {
         match self.last {
             Some(f) if !self.view.fit => self.view.xf(f.rect).rect(f.content()).center() - f.rect.center(),
@@ -220,6 +221,7 @@ impl Viewer2d {
     }
 
     /// A screen move of the canvas; nothing at Fit (the wheel and a middle drag pan only a zoomed canvas).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn pan_by(&mut self, d: egui::Vec2, f: &Frame) -> bool {
         self.canvas_rect(f);
         if self.zoom() == Zoom::Fit || d == egui::Vec2::ZERO {

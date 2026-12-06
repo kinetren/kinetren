@@ -94,7 +94,7 @@ fn t4439_notches_zoom_over_a_child_and_the_ease_then_rests() {
     let o = opts(Axes::Both);
     let screen = rect(0.0, 0.0, 1000.0, 600.0);
     let mut view = CanvasView::default();
-    let mut frame = |events: Vec<egui::Event>, view: &mut CanvasView| -> (bool, Vec<egui::Event>) {
+    let frame = |events: Vec<egui::Event>, view: &mut CanvasView| -> (bool, Vec<egui::Event>) {
         let raw = egui::RawInput { screen_rect: Some(screen), events, predicted_dt: 1.0 / 60.0, ..Default::default() };
         let mut left = Vec::new();
         let out = ctx.run_ui(raw, |ui| {
@@ -131,4 +131,248 @@ fn t4439_notches_zoom_over_a_child_and_the_ease_then_rests() {
     let _ = asks;
     let (rests, _) = frame(vec![], &mut view);
     assert!(!rests, "a frame is asked after the ease ended");
+}
+
+/// One canvas of `CANVASES` in the harness: how it opens, where its content stands and how a person frames it.
+struct Case {
+    name: &'static str,
+    open: fn() -> egui_kittest::Harness<'static, crate::app::KtApp>,
+    /// The screen rect of the content the gestures are judged by.
+    content: fn(&egui_kittest::Harness<'static, crate::app::KtApp>) -> egui::Rect,
+    /// The canvas's viewport.
+    viewport: fn(&egui_kittest::Harness<'static, crate::app::KtApp>) -> egui::Rect,
+    /// A point over a child of the canvas (a node, the frame over the picture, a key, an event) and one over empty
+    /// canvas.
+    child: fn(&egui_kittest::Harness<'static, crate::app::KtApp>) -> egui::Pos2,
+    empty: fn(&egui_kittest::Harness<'static, crate::app::KtApp>) -> egui::Pos2,
+    /// Frame all as a person does it here.
+    frame_all: fn(&mut egui_kittest::Harness<'static, crate::app::KtApp>),
+}
+
+/// Frames until the canvas stands and asks no frame: an ease asks every frame while it moves, and nothing after.
+fn rest(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, what: &str) {
+    let deadline = kt_time::test_deadline();
+    loop {
+        h.step();
+        if !crate::layout_tests::asks_frame(h) {
+            return;
+        }
+        assert!(std::time::Instant::now() < deadline, "{what}: the canvas never came to rest");
+    }
+}
+
+fn ctrl_wheel(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, at: egui::Pos2, notches: f32) {
+    h.hover_at(at);
+    h.step();
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, notches),
+        modifiers: egui::Modifiers::CTRL,
+        phase: egui::TouchPhase::Move,
+    });
+}
+
+fn middle_drag(h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, from: egui::Pos2, by: egui::Vec2) {
+    h.hover_at(from);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Middle, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for n in 1..=8 {
+        h.hover_at(from + by * (n as f32 / 8.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: from + by, button: egui::PointerButton::Middle, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+}
+
+fn cases() -> Vec<Case> {
+    use crate::node_editor_tests as ne;
+    use egui_kittest::kittest::Queryable;
+    fn graph_nodes() -> egui::Rect {
+        (0..7).filter_map(|i| crate::widgets::field_probe::rect_of(&format!("fx.node.{i}"))).fold(egui::Rect::NOTHING, |a, r| a.union(r))
+    }
+    fn graph() -> egui::Rect {
+        crate::widgets::field_probe::rect_of("fx.graph").expect("the graph")
+    }
+    fn keys(h: &egui_kittest::Harness<'static, crate::app::KtApp>) -> egui::Rect {
+        let v = h.state().fx_editors[0].auto_views.get(&(kt_model::ClipId(1), 0)).expect("the lane's view");
+        let pts: Vec<egui::Pos2> = v.key_marks.iter().filter(|m| m.0 == 0).map(|m| m.2).collect();
+        egui::Rect::from_points(&pts).expand2(egui::vec2(0.0, 4.0))
+    }
+    fn lane() -> egui::Rect {
+        crate::widgets::field_probe::rect_of("auto.graph").expect("the lane's graph")
+    }
+    fn clip2(h: &egui_kittest::Harness<'static, crate::app::KtApp>) -> egui::Rect {
+        let g = h.state().tl_geom.clone().expect("the timeline");
+        let y = g.lane_y(kt_model::ClipKind::Video, 0, 0.5);
+        egui::Rect::from_x_y_ranges(g.tick_to_x(100_000)..=g.tick_to_x(150_000), y - 4.0..=y + 4.0)
+    }
+    vec![
+        Case {
+            name: "graph",
+            open: || {
+                crate::plugins::install();
+                // a short step: egui's double click is two clicks within 0.3 s of the harness's clock
+                let mut h = ne::fx_harness_on(crate::layout_tests::harness_lang_dt(crate::i18n::Lang::Ru, Some(0.02)), ne::six());
+                ne::settle_graph(&mut h);
+                ne::widen(&mut h, 700.0);
+                h
+            },
+            // one node: a node panned out of the canvas publishes no fresh rect
+            content: |_| ne::graph_node(3),
+            viewport: |_| graph(),
+            child: |_| ne::graph_node(3).center(),
+            empty: |_| ne::empty_spot(7),
+            frame_all: |h| {
+                let g = graph();
+                // a double click on empty canvas, then the button: both are Frame all
+                let p = ne::empty_spot(7);
+                h.hover_at(p);
+                h.step();
+                for _ in 0..2 {
+                    for pressed in [true, false] {
+                        h.event(egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+                    }
+                    h.step();
+                }
+                rest(h, "graph: the double click");
+                assert!(g.expand(0.5).contains_rect(graph_nodes()), "graph: a double click on empty canvas did not frame every node");
+                ne::middle_drag_by(h, p, egui::vec2(120.0, 0.0));
+                h.get_by_label(crate::i18n::tr(crate::i18n::k::fx::graph::FIT)).click();
+                rest(h, "graph: Frame all");
+                assert!(g.expand(0.5).contains_rect(graph_nodes()), "graph: Frame all did not frame every node");
+            },
+        },
+        Case {
+            name: "preview",
+            open: || {
+                let (mut h, _) = crate::layout_tests::harness_geom_ctl();
+                rest(&mut h, "preview: open");
+                h
+            },
+            content: |h| h.state().preview_img_rect,
+            viewport: |h| h.state().preview_img_rect.union(crate::widgets::field_probe::rect_of("mask.picture").unwrap_or(egui::Rect::NOTHING)),
+            child: |h| h.state().preview_img_rect.center(),
+            empty: |h| h.state().preview_img_rect.lerp_inside(egui::vec2(0.9, 0.85)),
+            frame_all: |h| {
+                // Shift with the numpad's 0 under NumLock arrives as Insert
+                for pressed in [true, false] {
+                    h.event(egui::Event::Key { key: egui::Key::Insert, physical_key: Some(egui::Key::Num0), pressed, repeat: false, modifiers: egui::Modifiers::SHIFT });
+                }
+            },
+        },
+        Case {
+            name: "curves",
+            open: || {
+                let mut h = crate::layout_tests::harness_with_fx_window();
+                h.state_mut().auto_axis_linked = false;
+                rest(&mut h, "curves: open");
+                h
+            },
+            content: keys,
+            viewport: |_| lane(),
+            child: |h| {
+                let v = h.state().fx_editors[0].auto_views.get(&(kt_model::ClipId(1), 0)).expect("the lane's view");
+                v.key_marks.iter().find(|m| m.0 == 0 && m.1 == 1).map(|m| m.2).expect("a key")
+            },
+            empty: |_| {
+                let l = lane();
+                egui::pos2(l.left() + l.width() * 0.85, l.bottom() - 10.0)
+            },
+            frame_all: |h| {
+                let g = lane();
+                let fit = h
+                    .query_all_by_label(crate::icons::ARROWS_OUT)
+                    .filter(|n| n.rect().bottom() <= g.top() && n.rect().left() >= g.left() - 1.0 && n.rect().right() <= g.right() + 1.0)
+                    .max_by(|a, b| a.rect().bottom().total_cmp(&b.rect().bottom()))
+                    .expect("the lane's fit button")
+                    .rect()
+                    .center();
+                for pressed in [true, false] {
+                    h.event(egui::Event::PointerButton { pos: fit, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+                }
+            },
+        },
+        Case {
+            name: "timeline",
+            open: || crate::layout_tests::harness_three_clips_dt(None).0,
+            content: clip2,
+            viewport: |h| h.state().tl_geom.clone().expect("the timeline").rect,
+            child: |h| clip2(h).center(),
+            empty: |h| {
+                let g = h.state().tl_geom.clone().expect("the timeline");
+                egui::pos2(g.tick_to_x(175_000), g.lane_y(kt_model::ClipKind::Video, 0, 0.5))
+            },
+            frame_all: |h| h.state_mut().zoom_fit(),
+        },
+    ]
+}
+
+/// t4447 (canvas-view D6): every canvas of `CANVASES` answers every gesture by the content's screen rect — Ctrl+wheel
+/// over a child and over empty canvas zooms about the pointer, a middle drag pans, Frame all fits (Shift with the
+/// numpad's 0 on the preview) — and rests after each; a file that holds a `CanvasView` is in the list.
+/// - **PATH** open the effects window, the preview, an automation lane and the timeline in turn → in each, Ctrl+wheel
+///   over a child and over empty space zooms around the pointer, a middle drag pans, Frame all fits, Shift with the
+///   numpad's 0 fits where it is bound
+#[test]
+fn t4447_every_canvas_answers_every_gesture_and_rests() {
+    // the registry holds every holder of the shared view
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let listed: Vec<&str> = crate::canvas_view::CANVASES.iter().flat_map(|c| c.1.iter().copied()).collect();
+    for e in std::fs::read_dir(&dir).expect("the sources") {
+        let p = e.expect("an entry").path();
+        let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+        if !name.ends_with(".rs") || name.ends_with("_tests.rs") || name == "canvas_view.rs" {
+            continue;
+        }
+        let text = std::fs::read_to_string(&p).expect("a source");
+        let text = text.split("\n#[cfg(test)]").next().unwrap_or_default();
+        if text.contains("CanvasView") {
+            assert!(listed.contains(&name.as_str()), "{name} holds a CanvasView and is not in CANVASES");
+        }
+    }
+    let cases = cases();
+    assert_eq!(
+        cases.iter().map(|c| c.name).collect::<Vec<_>>(),
+        crate::canvas_view::CANVASES.iter().map(|c| c.0).collect::<Vec<_>>(),
+        "every entry of CANVASES has its case"
+    );
+    for c in cases {
+        if c.name == "preview" && crate::layout_tests::no_device() {
+            continue;
+        }
+        let mut h = (c.open)();
+        rest(&mut h, c.name);
+        // Ctrl+wheel over a child, then over empty canvas: the point under the pointer stays, the content scales
+        for (spot, notches, grows) in [((c.child)(&h), 2.0, true), ((c.empty)(&h), -1.0, false)] {
+            let r0 = (c.content)(&h);
+            let u = (spot.x - r0.left()) / r0.width();
+            ctrl_wheel(&mut h, spot, notches);
+            rest(&mut h, c.name);
+            let r = (c.content)(&h);
+            let held = r.left() + u * r.width();
+            assert!((held - spot.x).abs() < 1.5, "{}: the content point under the pointer moved: {} → {held}", c.name, spot.x);
+            if grows {
+                assert!(r.width() > r0.width() * 1.2, "{}: Ctrl+wheel over a child did not zoom in: {r0:?} → {r:?}", c.name);
+            } else {
+                assert!(r.width() < r0.width() * 0.95, "{}: Ctrl+wheel over empty canvas did not zoom out: {r0:?} → {r:?}", c.name);
+            }
+        }
+        // a middle drag pans
+        let r0 = (c.content)(&h);
+        let from = (c.empty)(&h);
+        middle_drag(&mut h, from, egui::vec2(-40.0, 0.0));
+        rest(&mut h, c.name);
+        let r = (c.content)(&h);
+        assert!((r.left() - (r0.left() - 40.0)).abs() < 1.5, "{}: the middle drag did not pan: {r0:?} → {r:?}", c.name);
+        // Frame all
+        (c.frame_all)(&mut h);
+        rest(&mut h, c.name);
+        let (r, vp) = ((c.content)(&h), (c.viewport)(&h));
+        assert!(
+            r.left() >= vp.left() - 0.5 && r.right() <= vp.right() + 0.5,
+            "{}: Frame all left the content out: {r:?} in {vp:?}",
+            c.name
+        );
+    }
 }

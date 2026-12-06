@@ -3197,12 +3197,17 @@ impl KtApp {
     /// the left edge of the window). The cursor stays at the same screen position; if it is outside
     /// the window — we centre it.
     pub(crate) fn zoom_at_playhead(&mut self, factor: f64) {
-        self.follow_playhead = false; // manual zoom (item 14 round 6)
-        self.last_user_scroll = Some(std::time::Instant::now());
         let ph = self.player.transport.playhead().0 as f64;
         let w = (self.timeline_rect.width() as f64 - crate::timeline::GUTTER_W as f64).max(1.0);
         let px = (ph - self.view_start) / self.ticks_per_px; // screen position of the cursor
-        let px = if (0.0..=w).contains(&px) { px } else { w * 0.5 };
+        let on_screen = (0.0..=w).contains(&px);
+        // a manual zoom stops following (item 14 round 6) unless it is anchored at the playhead: then the view keeps it
+        // where it stands, and following has nothing to undo (canvas-view D5)
+        if !on_screen {
+            self.follow_playhead = false;
+            self.last_user_scroll = Some(std::time::Instant::now());
+        }
+        let px = if on_screen { px } else { w * 0.5 };
         // eased about the playhead (canvas-view D5): the timeline's frame steps it
         let vp = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, 1.0));
         self.tl_take_view();
@@ -8187,6 +8192,8 @@ impl KtApp {
         self.viewer_gestures(ui, &view_frame);
         let zoomed = self.viewer2d.zoom() != crate::viewer::Zoom::Fit;
         let img_rect = self.viewer2d.canvas_rect(&view_frame);
+        // the picture's place on screen: a live scenario judges the preview's zoom by it (canvas-view D3)
+        crate::widgets::field_probe::note("preview.picture", img_rect);
         // the pasteboard (D2): neutral grey around the canvas, no glow over it
         let bg = if zoomed { egui::Color32::from_gray(38) } else { egui::Color32::from_rgb(10, 10, 12) };
         painter.rect_filled(rect, 4.0, bg);
@@ -8449,13 +8456,15 @@ impl KtApp {
                 egui::Stroke::new(1.0, egui::Color32::from_gray(if strong { 70 } else { 48 })),
             );
         }
-        // the strip is selected in the frame of the press and held until the end of the drag
-        if resp.drag_started()
+        // the strip is selected in the frame of the press and held until the end of the drag (the primary button's: a
+        // middle drag changes no speed, canvas-view D7)
+        let primary = egui::PointerButton::Primary;
+        if resp.drag_started_by(primary)
             && let Some(pos) = resp.interact_pointer_pos()
         {
             self.speed_drag_upper = Some(pos.y < mid);
             self.speed_drag_vx = pos.x - rect.left();
-        } else if resp.dragged() {
+        } else if resp.dragged_by(primary) {
             // Shift — FINE adjustment (R.57): we accumulate INCREMENTS into our own
             // virtual cursor. The absolute pointer position must not be divided —
             // Shift pressed in the middle of a gesture would drag the value
@@ -8463,7 +8472,7 @@ impl KtApp {
             let fine = ui.input(|i| i.modifiers.shift);
             self.speed_drag_vx = drag_advance(self.speed_drag_vx, resp.drag_delta().x, fine);
         }
-        if resp.dragged() || resp.drag_started() {
+        if resp.dragged_by(primary) {
             let raw = self.speed_drag_vx / rect.width() * 2.0 - 1.0;
             let t = raw.clamp(-1.0, 1.0);
             // went beyond the widget — a “second wind” (item 4 of round 8)

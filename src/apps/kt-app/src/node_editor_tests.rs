@@ -73,7 +73,7 @@ fn morpher_harness(patch: MorphPatch) -> Harness<'static, KtApp> {
 
 /// Draw until the graph stands and asks no frame: a window opening grows over frames and the framed graph follows it (canvas-view D1.5);
 /// a press aimed at a node before it stood would miss it, as a person's would.
-fn settle_graph(h: &mut Harness<'static, KtApp>) {
+pub(crate) fn settle_graph(h: &mut Harness<'static, KtApp>) {
     let deadline = kt_time::test_deadline();
     let probe = || (crate::widgets::field_probe::rect_of("fx.graph"), crate::widgets::field_probe::rect_of("fx.node.0"));
     let mut last = probe();
@@ -81,7 +81,7 @@ fn settle_graph(h: &mut Harness<'static, KtApp>) {
         h.step();
         let now = probe();
         // an ease moves the nodes from the frame after the one that started it: it asks that frame
-        if now == last && !h.ctx.has_requested_repaint() {
+        if now == last && !crate::layout_tests::asks_frame(h) {
             return;
         }
         last = now;
@@ -196,9 +196,13 @@ fn t2995_reorder_within_a_lane_refuse_across_remove_a_device() {
 }
 
 /// The event's effects window over one video event carrying `fx`.
-fn fx_harness(fx: Vec<FxInstance>) -> Harness<'static, KtApp> {
+pub(crate) fn fx_harness(fx: Vec<FxInstance>) -> Harness<'static, KtApp> {
+    fx_harness_on(harness(), fx)
+}
+
+/// The same window in a given harness (a double click needs a short step).
+pub(crate) fn fx_harness_on(mut h: Harness<'static, KtApp>, fx: Vec<FxInstance>) -> Harness<'static, KtApp> {
     crate::plugins::install();
-    let mut h = harness();
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
@@ -1536,6 +1540,10 @@ fn ctrl_wheel(h: &mut Harness<'static, KtApp>, at: egui::Pos2, notches: f32) {
 }
 
 /// A drag with the middle button, as explicit events in three steps.
+pub(crate) fn middle_drag_by(h: &mut Harness<'static, KtApp>, from: egui::Pos2, by: egui::Vec2) {
+    middle_drag(h, from, by);
+}
+
 fn middle_drag(h: &mut Harness<'static, KtApp>, from: egui::Pos2, by: egui::Vec2) {
     h.hover_at(from);
     h.step();
@@ -1549,12 +1557,12 @@ fn middle_drag(h: &mut Harness<'static, KtApp>, from: egui::Pos2, by: egui::Vec2
     settle_graph(h);
 }
 
-fn graph_node(i: usize) -> egui::Rect {
+pub(crate) fn graph_node(i: usize) -> egui::Rect {
     crate::widgets::field_probe::rect_of(&format!("fx.node.{i}")).unwrap_or_else(|| panic!("no node {i}"))
 }
 
 /// A point of the graph's canvas no node stands on.
-fn empty_spot(n: usize) -> egui::Pos2 {
+pub(crate) fn empty_spot(n: usize) -> egui::Pos2 {
     let g = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
     let taken = |p: egui::Pos2| {
         (0..n).any(|i| crate::widgets::field_probe::rect_of(&format!("fx.node.{i}")).is_some_and(|r| r.expand(16.0).contains(p)))
@@ -1566,14 +1574,14 @@ fn empty_spot(n: usize) -> egui::Pos2 {
 }
 
 /// The effects window widened by `dx`: six detailed nodes then frame as one row, not as the banded overview.
-fn widen(h: &mut Harness<'static, KtApp>, dx: f32) {
+pub(crate) fn widen(h: &mut Harness<'static, KtApp>, dx: f32) {
     let win = fx_window(h);
     drag(h, win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() + egui::vec2(dx, -3.0));
     settle_graph(h);
 }
 
 /// The six-effect chain of the canvas tests: blur and vignette in turn after the event's Geometry node.
-fn six() -> Vec<FxInstance> {
+pub(crate) fn six() -> Vec<FxInstance> {
     (0..6).map(|i| if i % 2 == 0 { FxInstance::blur(2) } else { FxInstance::builtin("vignette") }).collect()
 }
 

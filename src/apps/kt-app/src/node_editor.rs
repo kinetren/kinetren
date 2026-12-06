@@ -1719,6 +1719,7 @@ fn items_of(block: &kt_model::ops::FxChainBlock, src_in: kt_time::Tick) -> Vec<I
 /// A node's main rows (fx-graph D4a): the common row widget at node width; a row under a curve is
 /// shown, not edited here — the form below sets its key at the cursor, the one rule of a curved
 /// row.
+#[allow(clippy::too_many_arguments)]
 fn main_rows_of(
     ui: &mut egui::Ui,
     id: &(impl std::hash::Hash + std::fmt::Debug),

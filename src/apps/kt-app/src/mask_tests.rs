@@ -700,7 +700,7 @@ fn t4444_a_mask_vertex_stays_through_the_preview_s_ease() {
         let want = pic.min + u * pic.size();
         assert!(v.distance(want) < 0.5, "frame {frames}: the vertex left its picture point: {v:?} vs {want:?}");
         assert!(v.distance(v0) < 1.0, "frame {frames}: the vertex left the pointer: {v:?} vs {v0:?}");
-        if !h.ctx.has_requested_repaint() {
+        if !crate::layout_tests::asks_frame(&h) {
             break;
         }
     }
