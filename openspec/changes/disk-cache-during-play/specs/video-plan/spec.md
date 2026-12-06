@@ -138,8 +138,8 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: The prerender yields to the person
 <!-- the name is kept for the archive; since disk-cache-during-play:  The prerender yields to the person, the writer does not wait for rest -->
-- **WHEN** heavy moments are measured and the player stands paused while input keeps coming; then the input stops; then Play is pressed while it composes; then an export vote is up; separately the player plays from just before heavy moments with input coming the whole time
-- **THEN** nothing is composed by the prerender while input came within 1.5 s; after the quiet it composes; Play abandons the moment it composes; nothing is composed under the export vote; the moments the play kept ahead of its playhead are on disk while it still plays, read back from where they are kept with no prerender job, and the trace counts them as written while playing
+- **WHEN** heavy moments are measured and the player stands paused while input keeps coming; then the input stops; then Play is pressed while it composes; then an export vote is up; separately the player plays a loop over heavy moments from just before them with input coming the whole time, on a machine busy enough that the writer reads some kept composites only after the display dropped them
+- **THEN** nothing is composed by the prerender while input came within 1.5 s; after the quiet it composes; Play abandons the moment it composes; nothing is composed under the export vote; the moments the play kept ahead of its playhead are on disk while it still plays, read back from where they are kept with no prerender job (one dropped before it was read is kept and written on a later lap), and the trace counts them as written while playing; whenever the tier says it is writing it names the encoder
 - **TEST** t4526 (`src/libs/kt-engine/tests/render_cache.rs`)
 - **TEST** t2984 (`src/libs/kt-engine/tests/render_cache.rs`)
 

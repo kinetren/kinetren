@@ -1206,9 +1206,8 @@ impl RenderCache {
     }
 
     /// What the tier does on this machine, for the person (Diagnostics) and the bench: `None` — off
-    /// (no folder set); `Some(Err(why))` — it reads but writes nothing (no encoder of the codec opens,
-    /// the owner's rule: no processor codec); `Some(Ok(encoder))` — the encoder of the last segment,
-    /// empty before the first.
+    /// (no folder set); `Some(Err(why))` — it reads but writes nothing (no encoder of the cascade opens);
+    /// `Some(Ok(encoder))` — the encoder of the segment being written or of the last one, empty before the first.
     pub fn status(&self) -> Option<Result<String, String>> {
         if !self.is_on() {
             return None;
@@ -1850,7 +1849,6 @@ pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::Atom
             }
             continue;
         };
-        rc.writing.store(true, Ordering::Release);
         if seg.as_ref().is_some_and(|s| {
             s.state != o.state || !Arc::ptr_eq(&s.store, &o.store) || s.next != o.t || s.build.len() >= s.store.segment_frames(s.build.size().0, s.build.size().1)
         }) {
@@ -1885,6 +1883,10 @@ pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::Atom
             }
         }
         let s = seg.as_mut().unwrap();
+        // "writing" is said with the encoder of the segment being written, never before it opened (found-defects 1156:
+        // the first segment of a run said "Writing to disk (…)", its encoder named only once it was finished)
+        *rc.encoder.lock().unwrap() = Some(s.build.encoder().to_string());
+        rc.writing.store(true, Ordering::Release);
         if !s.store.room_for(s.build.len() + 1, w, h) {
             commit(&rc, &mut seg);
             trace::ev(Ev::RenderCache).aux(rc::STOPPED).b(rc::why::CAP).emit();

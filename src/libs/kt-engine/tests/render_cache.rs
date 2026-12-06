@@ -647,7 +647,7 @@ fn t2984_the_prerender_yields_to_the_person() {
 /// Test t4526 (disk-cache-during-play D1, the owner's kkt-26.12.06 I2): what the play keeps reaches the disk WHILE it
 /// plays and the person keeps touching: the moments the play keeps ahead of its playhead, input throughout, are on disk
 /// before the play stops; the tier read the kept composites back and composed none of them (no prerender job), and the trace counts
-/// the moments written while playing.
+/// the moments written while playing. While it writes it says so, naming the encoder from the first segment on.
 #[test]
 fn t4526_what_the_play_keeps_is_written_while_it_plays() {
     alone::own_process!();
@@ -659,19 +659,30 @@ fn t4526_what_the_play_keeps_is_written_while_it_plays() {
     }
     // the quiet never comes: the rest's prerender must not be what writes
     rc.set_quiet_for_tests(Some(Duration::from_secs(600)));
-    // the play from just before the moments: the render-ahead producer keeps what is ahead of the playhead
-    p.seek(Tick(moments[0].0 - (moments[1].0 - moments[0].0)));
+    // the play loops over the moments from just before them, as the owner's region loop (I2): the render-ahead producer
+    // keeps what is ahead of the playhead, and a composite the lowered writer could not read before the display dropped
+    // it (a busy machine: found-defects 1156) is kept and offered again on the next lap
+    let step = moments[1].0 - moments[0].0;
+    p.set_loop_region(Some(kt_time::TickRange { start: Tick(moments[0].0 - step), end: Tick(moments[moments.len() - 1].0 + step) }));
+    p.seek(Tick(moments[0].0 - step));
     p.play();
     let since = kt_time::trace::now_ns();
     let deadline = kt_time::test_deadline();
+    let mut said = false;
     let items = kt_time::trace::testing::capture(|| {
         while !moments.iter().all(|t| p.disk_picture(*t).is_some()) {
             assert!(Instant::now() < deadline, "the play's moments were not written while it played: {:?}", rc.counts());
+            // "writing" names its encoder from the first segment on (found-defects 1156)
+            if rc.writing() {
+                said = true;
+                assert!(matches!(rc.status(), Some(Ok(e)) if !e.is_empty()), "writing with no encoder named: {:?}", rc.status());
+            }
             p.note_input();
             std::thread::sleep(Duration::from_millis(20));
         }
     });
     assert!(p.transport.is_playing(), "the play stopped");
+    assert!(said, "the tier never said it was writing while it wrote");
     let recs = kt_time::trace::testing::recs(&items);
     let composed: Vec<u64> = recs
         .iter()
