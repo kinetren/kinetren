@@ -815,6 +815,7 @@ impl WgpuWinitRunning<'_> {
             let unchanged = still_frame::unchanged(
                 viewport_id,
                 started_by,
+                std::time::Instant::now(),
                 {
                     let size = window.inner_size();
                     [size.width, size.height]
@@ -1475,10 +1476,36 @@ pub mod still_frame {
         SKIPPED.load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    /// Whether this frame may stand unpainted; records the fingerprint of a frame that paints.
+    /// The fingerprints taken and their time, in the process (ns): what the check costs.
+    static HASHED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static HASH_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    static WHY: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
+
+    /// Why the frames that painted painted: [other input, an empty frame past the window, a texture delta or a
+    /// screenshot, a touch or a paint callback, another output]. A live check reads them to find what keeps a hover
+    /// painting.
+    pub fn paint_reasons() -> [u64; 5] {
+        WHY.each_ref().map(|a| a.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    fn why(k: usize) {
+        WHY[k].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// (fingerprints taken, their total ns).
+    pub fn hash_cost() -> (u64, u64) {
+        (HASHED.load(std::sync::atomic::Ordering::Relaxed), HASH_NS.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// Whether this frame may stand unpainted; records the fingerprint of a frame that paints. `now` is the frame's
+    /// time (eframe passes `Instant::now()`, a test its own instants). Only a frame that could be skipped is hashed:
+    /// any other forgets the print, so the first move after other input paints once and records it.
+    #[allow(clippy::too_many_arguments)]
     pub fn unchanged(
         viewport: egui::ViewportId,
         start: Start,
+        now: std::time::Instant,
         size: [u32; 2],
         pixels_per_point: f32,
         clear: [f32; 4],
@@ -1486,11 +1513,9 @@ pub mod still_frame {
         nothing_else: bool,
     ) -> bool {
         let touched = TOUCHED.swap(false, std::sync::atomic::Ordering::AcqRel);
-        let print = fingerprint(size, pixels_per_point, clear, prims).filter(|_| !touched);
         LAST.with(|m| {
             let mut m = m.borrow_mut();
             let last = m.entry(viewport).or_default();
-            let now = std::time::Instant::now();
             let eligible = match start {
                 Start::Moves => true,
                 Start::Empty => last.moved_at.is_some_and(|t| now.duration_since(t) <= AFTER_MOVE),
@@ -1501,7 +1526,19 @@ pub mod still_frame {
                 Start::Other => last.moved_at = None,
                 Start::Empty => {}
             }
-            let same = eligible && nothing_else && print.is_some() && print == last.painted;
+            if !eligible {
+                why(if start == Start::Other { 0 } else { 1 });
+                last.painted = None;
+                return false;
+            }
+            let t0 = std::time::Instant::now();
+            let print = fingerprint(size, pixels_per_point, clear, prims).filter(|_| !touched);
+            HASHED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            HASH_NS.fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
+            let same = nothing_else && print.is_some() && print == last.painted;
+            if !same {
+                why(if !nothing_else { 2 } else if print.is_none() { 3 } else { 4 });
+            }
             if same {
                 SKIPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             } else {
@@ -1516,6 +1553,8 @@ pub mod still_frame {
         let mut h = Mix(0xcbf2_9ce4_8422_2325);
         h.u32s(&[size[0], size[1], ppp.to_bits()]);
         h.u32s(&clear.map(f32::to_bits));
+        // the lengths fix where one part ends and the next begins
+        h.u64(prims.len() as u64);
         for p in prims {
             let r = p.clip_rect;
             h.u32s(&[r.min.x, r.min.y, r.max.x, r.max.y].map(f32::to_bits));
@@ -1525,6 +1564,8 @@ pub mod still_frame {
                         egui::TextureId::Managed(n) => n << 1,
                         egui::TextureId::User(n) => (n << 1) | 1,
                     });
+                    h.u64(mesh.indices.len() as u64);
+                    h.u64(mesh.vertices.len() as u64);
                     h.u32s(&mesh.indices);
                     for v in &mesh.vertices {
                         h.u32s(&[v.pos.x.to_bits(), v.pos.y.to_bits(), v.uv.x.to_bits(), v.uv.y.to_bits(), u32::from_ne_bytes(v.color.to_array())]);

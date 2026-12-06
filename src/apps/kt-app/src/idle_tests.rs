@@ -244,15 +244,20 @@ fn t4390_the_empty_frame_after_a_move_replays_the_events() {
 #[test]
 fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
     crate::alone::own_process!();
-    use eframe::still_frame::{Start, skipped, unchanged};
+    use eframe::still_frame::{AFTER_MOVE, Start, hash_cost, skipped, unchanged};
     let (mut h, g) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
     let vp = egui::ViewportId::ROOT;
     let size = [1440u32, 900];
+    // the frames' own clock, 20 ms a step as the harness's: a loaded machine's slow step cannot move a frame out of
+    // the window of its move (spec-features' B1), and the window is checked by these instants, not by a sleep
+    let clock = std::cell::Cell::new(std::time::Instant::now());
+    let tick = |d: std::time::Duration| clock.set(clock.get() + d);
     let paint = |h: &Harness<'static, KtApp>, start: Start| {
         let out = h.output();
         let prims = h.ctx.tessellate(out.shapes.clone(), out.pixels_per_point);
         let quiet = out.textures_delta.is_empty();
-        !unchanged(vp, start, size, out.pixels_per_point, [0.0; 4], &prims, quiet)
+        tick(std::time::Duration::from_millis(20));
+        !unchanged(vp, start, clock.get(), size, out.pixels_per_point, [0.0; 4], &prims, quiet)
     };
     // the empty middle of the first row: the jump zones at the edges draw their gradient by the pointer (a look that
     // follows it, and paints)
@@ -296,13 +301,15 @@ fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
     sweep(&mut fx, "the effect graph", crate::node_editor_tests::empty_spot(7));
     // what must paint: another input, a second empty frame, a touched native texture, a new size, another picture
     h.step();
+    let hashed = hash_cost().0;
     assert!(paint(&h, Start::Other), "a frame of other input stood unpainted");
+    assert_eq!(hash_cost().0, hashed, "a frame that cannot be skipped was hashed (spec-engine's C1)");
     assert!(paint(&h, Start::Empty), "an empty frame after other input stood unpainted (it may be an exposure)");
-    // past the window of a move an empty frame paints: the window IS what is checked here (t1671's exception)
+    // past the window of a move an empty frame paints (the frames' clock, not the wall's)
     h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x + 1.0, y)));
     h.step();
     paint(&h, Start::Moves);
-    std::thread::sleep(eframe::still_frame::AFTER_MOVE + std::time::Duration::from_millis(20));
+    tick(AFTER_MOVE);
     h.step();
     assert!(paint(&h, Start::Empty), "an empty frame long after a move stood unpainted (it may be an exposure)");
     h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x, y)));
@@ -311,9 +318,9 @@ fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
     assert!(paint(&h, Start::Moves), "a frame after a native texture's new picture stood unpainted");
     let out = h.output();
     let prims = h.ctx.tessellate(out.shapes.clone(), out.pixels_per_point);
-    assert!(!unchanged(vp, Start::Moves, [1280, 900], out.pixels_per_point, [0.0; 4], &prims, true), "a resized window stood unpainted");
-    assert!(!unchanged(vp, Start::Moves, [1280, 900], out.pixels_per_point, [0.0; 4], &prims[..prims.len() - 1], true), "another picture stood unpainted");
-    assert!(!unchanged(vp, Start::Moves, [1280, 900], out.pixels_per_point, [0.0; 4], &prims[..prims.len() - 1], false), "a texture change stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &prims, true), "a resized window stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &prims[..prims.len() - 1], true), "another picture stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &prims[..prims.len() - 1], false), "a texture change stood unpainted");
 }
 
 /// The process's processor time so far (user + system), from `/proc/self/stat`; `None` elsewhere.
@@ -1509,4 +1516,3 @@ fn t3903b_a_detached_window_showing_the_playhead_follows_it() {
     h.state_mut().player.pause();
     crate::window_shell::testing_host(false);
 }
-

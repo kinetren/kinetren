@@ -22,25 +22,56 @@ compares the frame with the frame last painted and skips the paint and the prese
   enough to stand alone, and each would have painted);
 - no texture delta and no screenshot request;
 - the same window size in pixels, scale and clear colour;
-- the same tessellated primitives (clip rectangles, texture ids, indices and vertices, hashed), none a paint callback;
+- the same tessellated primitives (their count, each one's clip rectangle, texture id, index and vertex counts,
+  indices and vertices, hashed), none a paint callback;
 - no `still_frame::touch()` since the last paint: an app that draws into a texture it registered itself
   (`register_native_texture`) calls it when that texture holds a new picture (kt-app: when a composite is taken).
 
+Only a frame that could be skipped is hashed: any other forgets the print of the frame last painted, so playback and
+other input pay nothing for the check, and the first move after them paints once and records its print. The frame's
+time is a parameter of `unchanged` (eframe passes `Instant::now()`), so a test judges the window on its own clock.
+
 Any other frame paints as upstream does: other input, an empty frame past the window (it may be an exposure), a resize,
 a scale change, a changed texture, a screenshot. The pass itself (the app's logic) always runs. Also: `native/mod.rs`
-makes `wgpu_integration` `pub(crate)`, and `lib.rs` re-exports `still_frame` (`touch`, `unchanged`, `skipped`, `Start`)
-for the app and its tests. The glow renderer is not patched (kt-app runs the wgpu one).
+makes `wgpu_integration` `pub(crate)`, and `lib.rs` re-exports `still_frame` (`touch`, `unchanged`, `skipped`,
+`hash_cost`, `paint_reasons`, `Start`, `AFTER_MOVE`) for the app, its tests and its live counters.
+
+What is not patched, and must stay so on an upgrade:
+
+- the glow renderer (kt-app runs the wgpu one);
+- the IMMEDIATE viewports (`render_immediate_viewport`): kt-app's detached preview is one, so it always paints — a
+  hover over it gains nothing, and nothing there can stand stale.
 
 ## Measured (live `idle`, heavy showcase, llvmpipe)
 
-Over a static place before / after: the preview 400 % / 29 % of a core, the status bar 399 % / 27 %, the composition
-328 % / 31 %; over the effects window 507 % / 105 % and the deck panel 492 % / 189 %, where the widgets under the pointer
-change their look (those frames paint). `frames_unpainted` in the live check's counters counts the skipped frames.
+Over a static place before / after: the preview 400 % / 29 % of a core (49 % in a later run on a busier machine:
+268 of 271 frames unpainted), the status bar 399 % / 27 %, the composition 328 % / 31 %. Over the effects window
+507 % / 105 %: 240 of 252 frames unpainted, so what is left there is the UI pass, not the paint. Over the deck panel
+492 % / 189 %: 53 of 142 frames' output differs and they paint (found-defects 847 stays open for both).
+
+The check's own cost: a fingerprint takes ~1.1 ms of the UI thread on the heavy showcase's full window (301 ms for 270
+frames over the preview; the dev profile builds this crate at opt-level 2), paid only on frames that could be skipped.
+The live counters: `frames_unpainted`, `frames_hashed`, `hash_ns`, and `painted_*` — why the frames that painted
+painted (other input, an empty frame past the window, a texture delta, a touch, another output).
+
+## Known limits
+
+- **`TOUCHED` is one flag for the process**: the first viewport whose check runs after a `touch()` consumes it. Today
+  that is safe — kt-app touches in the root viewport's own pass (a composite taken, the display texture registered
+  again), the detached preview is immediate (unpatched), and the deferred viewports show no native texture. A native
+  texture shown in a DEFERRED viewport needs a touch of its own viewport before it may be added.
+- **An exposure on X11 with no compositor**: an expose comes as an empty frame; within 50 ms of a pointer move, with
+  unchanged primitives, it is skipped, and the uncovered part stays stale until the next painted frame (a popup of
+  another program closing while the mouse moves over the window). A composited desktop (Wayland, Windows, most X11
+  desktops) keeps the presented image, so it does not apply there. A possible cure: a winit `RedrawRequested` eframe did
+  not ask for itself counts as other input.
 
 ## Rules
 
 - **Re-apply or drop on every eframe upgrade.** Copy the new published crate here, apply `KINETREN.patch` (regenerate it
-  with `diff -ru <registry copy> src/vendor/eframe -x KINETREN.md -x KINETREN.patch`), build, run kt-app's t4391 and the
+  with `diff -ru <registry copy> src/vendor/eframe -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE`), build, run kt-app's t4391 and the
   live `idle`. If upstream gained an equivalent, drop the vendored copy and the `[patch]` line.
-- Keep the diff as small as it is: no other change goes into this copy.
+- Keep the diff as small as it is: no other change goes into this copy. The one addition besides the patch is the
+  licence: `LICENSE-MIT` and `LICENSE-APACHE` from egui's tag 0.36.1 (eframe is MIT OR Apache-2.0, and the published
+  crate carries no licence file; the repository now redistributes its source).
 - Nothing goes upstream without the owner's word (a PR of the same skip may be made later from this patch).

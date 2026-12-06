@@ -20,8 +20,11 @@ UI invariants earned through the rounds 4–5 (details and test numbers — item
   `eframe::still_frame::AFTER_MOVE` of a move belongs to it — the timeline's `EventPaint` uses the same window. A look that follows the pointer (a hover tint, a jump
   zone's gradient, a hint) still paints, since its frame differs. **A texture this program draws into itself**
   (`register_native_texture`: the preview's display and glow) calls `eframe::still_frame::touch()` whenever it holds a
-  new picture, or a pointer move over the preview during playback would leave the old frame on screen; a new such
-  texture does the same. t4391 walks the timeline, the status bar, the preview, the bin and the effect graph.
+  new picture or is registered again (`PreviewDisplay::sync`), or a pointer move over the preview during playback would
+  leave the old frame on screen; a new such texture does the same, and only in the ROOT viewport (one flag for the
+  process; a deferred viewport needs its own). t4391 walks the timeline, the status bar, the preview, the bin and the
+  effect graph on the frames' own clock. The effects window and the deck panel still cost ~105 % and ~189 % under a
+  hover (found-defects 847, open).
 - **A focused text field's caret stands still** (`theme.rs`, found-defects 821): egui blinks it with a repaint every half second while the window has the focus, and a window that focuses a field on opening (the track window's name) kept the program out of rest for ever. Do not turn the blink back on; the harness paints no caret, live `idle` measures it.
 - **`animating` = "something is MOVING", not "something is lit".** Any new animated state must decay/converge and release the repaint. Lesson: `MeterState::is_active()` based on the condition "the bar is above the minimum" got stuck forever after the first sound → endless 60 fps while idle, the WHOLE system was heating up (t38, t20-repaint).
 - **The key of the preview frame is the tick, ALIGNED to the fps grid** (`preview_key_tick`), never a raw one. A raw tick changed every UI frame → a full recomposite + re-upload of the texture to the GPU 60 times per second (up to ~500 MB/s at 1080p) — "visually no 30 fps" with "FPS=60" (t39).

@@ -1,6 +1,6 @@
-diff -ru -x Cargo.lock -x .cargo-ok -x KINETREN.md -x KINETREN.patch a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/lib.rs	2026-12-06 13:55:59.051857688 +0300
+diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs	2026-12-06 16:13:47.995126633 +0300
++++ b/src/lib.rs	2026-12-06 16:13:48.013017170 +0300
 @@ -193,6 +193,11 @@
  #[cfg(target_os = "macos")]
  pub use native::macos::WindowChromeMetrics;
@@ -13,18 +13,18 @@ diff -ru -x Cargo.lock -x .cargo-ok -x KINETREN.md -x KINETREN.patch a/src/lib.r
  #[cfg(not(target_arch = "wasm32"))]
  #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
  pub use native::run::EframeWinitApplication;
-diff -ru -x Cargo.lock -x .cargo-ok -x KINETREN.md -x KINETREN.patch a/src/native/mod.rs b/src/native/mod.rs
---- a/src/native/mod.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/native/mod.rs	2026-12-06 13:55:59.051765436 +0300
+diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/mod.rs b/src/native/mod.rs
+--- a/src/native/mod.rs	2026-12-06 16:13:48.005561721 +0300
++++ b/src/native/mod.rs	2026-12-06 16:13:48.013443385 +0300
 @@ -16,4 +16,4 @@
  mod glow_integration;
  
  #[cfg(feature = "wgpu_no_default_features")]
 -mod wgpu_integration;
 +pub(crate) mod wgpu_integration;
-diff -ru -x Cargo.lock -x .cargo-ok -x KINETREN.md -x KINETREN.patch a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
---- a/src/native/wgpu_integration.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/native/wgpu_integration.rs	2026-12-06 14:30:07.445270490 +0300
+diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
+--- a/src/native/wgpu_integration.rs	2026-12-06 16:13:48.006106051 +0300
++++ b/src/native/wgpu_integration.rs	2026-12-06 16:13:48.013566348 +0300
 @@ -694,6 +694,8 @@
  
              (viewport_ui_cb, raw_input, is_visible, show_ui)
@@ -34,7 +34,7 @@ diff -ru -x Cargo.lock -x .cargo-ok -x KINETREN.md -x KINETREN.patch a/src/nativ
  
          if !show_ui {
              // Nothing will be shown, so we run no egui pass at all.
-@@ -807,15 +809,34 @@
+@@ -807,15 +809,35 @@
                      true
                  }
              });
@@ -45,6 +45,7 @@ diff -ru -x Cargo.lock -x .cargo-ok -x KINETREN.md -x KINETREN.patch a/src/nativ
 +            let unchanged = still_frame::unchanged(
                  viewport_id,
 +                started_by,
++                std::time::Instant::now(),
 +                {
 +                    let size = window.inner_size();
 +                    [size.width, size.height]
@@ -74,7 +75,7 @@ diff -ru -x Cargo.lock -x .cargo-ok -x KINETREN.md -x KINETREN.patch a/src/nativ
  
              for action in viewport.actions_requested.drain(..) {
                  match action {
-@@ -1387,3 +1408,145 @@
+@@ -1387,3 +1409,185 @@
          }
      }
  }
@@ -145,10 +146,36 @@ diff -ru -x Cargo.lock -x .cargo-ok -x KINETREN.md -x KINETREN.patch a/src/nativ
 +        SKIPPED.load(std::sync::atomic::Ordering::Relaxed)
 +    }
 +
-+    /// Whether this frame may stand unpainted; records the fingerprint of a frame that paints.
++    /// The fingerprints taken and their time, in the process (ns): what the check costs.
++    static HASHED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++    static HASH_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
++    static WHY: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
++
++    /// Why the frames that painted painted: [other input, an empty frame past the window, a texture delta or a
++    /// screenshot, a touch or a paint callback, another output]. A live check reads them to find what keeps a hover
++    /// painting.
++    pub fn paint_reasons() -> [u64; 5] {
++        WHY.each_ref().map(|a| a.load(std::sync::atomic::Ordering::Relaxed))
++    }
++
++    fn why(k: usize) {
++        WHY[k].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++    }
++
++    /// (fingerprints taken, their total ns).
++    pub fn hash_cost() -> (u64, u64) {
++        (HASHED.load(std::sync::atomic::Ordering::Relaxed), HASH_NS.load(std::sync::atomic::Ordering::Relaxed))
++    }
++
++    /// Whether this frame may stand unpainted; records the fingerprint of a frame that paints. `now` is the frame's
++    /// time (eframe passes `Instant::now()`, a test its own instants). Only a frame that could be skipped is hashed:
++    /// any other forgets the print, so the first move after other input paints once and records it.
++    #[allow(clippy::too_many_arguments)]
 +    pub fn unchanged(
 +        viewport: egui::ViewportId,
 +        start: Start,
++        now: std::time::Instant,
 +        size: [u32; 2],
 +        pixels_per_point: f32,
 +        clear: [f32; 4],
@@ -156,11 +183,9 @@ diff -ru -x Cargo.lock -x .cargo-ok -x KINETREN.md -x KINETREN.patch a/src/nativ
 +        nothing_else: bool,
 +    ) -> bool {
 +        let touched = TOUCHED.swap(false, std::sync::atomic::Ordering::AcqRel);
-+        let print = fingerprint(size, pixels_per_point, clear, prims).filter(|_| !touched);
 +        LAST.with(|m| {
 +            let mut m = m.borrow_mut();
 +            let last = m.entry(viewport).or_default();
-+            let now = std::time::Instant::now();
 +            let eligible = match start {
 +                Start::Moves => true,
 +                Start::Empty => last.moved_at.is_some_and(|t| now.duration_since(t) <= AFTER_MOVE),
@@ -171,7 +196,19 @@ diff -ru -x Cargo.lock -x .cargo-ok -x KINETREN.md -x KINETREN.patch a/src/nativ
 +                Start::Other => last.moved_at = None,
 +                Start::Empty => {}
 +            }
-+            let same = eligible && nothing_else && print.is_some() && print == last.painted;
++            if !eligible {
++                why(if start == Start::Other { 0 } else { 1 });
++                last.painted = None;
++                return false;
++            }
++            let t0 = std::time::Instant::now();
++            let print = fingerprint(size, pixels_per_point, clear, prims).filter(|_| !touched);
++            HASHED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++            HASH_NS.fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
++            let same = nothing_else && print.is_some() && print == last.painted;
++            if !same {
++                why(if !nothing_else { 2 } else if print.is_none() { 3 } else { 4 });
++            }
 +            if same {
 +                SKIPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 +            } else {
@@ -186,6 +223,8 @@ diff -ru -x Cargo.lock -x .cargo-ok -x KINETREN.md -x KINETREN.patch a/src/nativ
 +        let mut h = Mix(0xcbf2_9ce4_8422_2325);
 +        h.u32s(&[size[0], size[1], ppp.to_bits()]);
 +        h.u32s(&clear.map(f32::to_bits));
++        // the lengths fix where one part ends and the next begins
++        h.u64(prims.len() as u64);
 +        for p in prims {
 +            let r = p.clip_rect;
 +            h.u32s(&[r.min.x, r.min.y, r.max.x, r.max.y].map(f32::to_bits));
@@ -195,6 +234,8 @@ diff -ru -x Cargo.lock -x .cargo-ok -x KINETREN.md -x KINETREN.patch a/src/nativ
 +                        egui::TextureId::Managed(n) => n << 1,
 +                        egui::TextureId::User(n) => (n << 1) | 1,
 +                    });
++                    h.u64(mesh.indices.len() as u64);
++                    h.u64(mesh.vertices.len() as u64);
 +                    h.u32s(&mesh.indices);
 +                    for v in &mesh.vertices {
 +                        h.u32s(&[v.pos.x.to_bits(), v.pos.y.to_bits(), v.uv.x.to_bits(), v.uv.y.to_bits(), u32::from_ne_bytes(v.color.to_array())]);
