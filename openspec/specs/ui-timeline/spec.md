@@ -1578,6 +1578,12 @@ processor. Every green test ran an empty or a light project.
 - **PATH** rest the mouse over the timeline's empty end → move it a pixel at a time, slowly → nothing is laid out again after the first frame
 - **TEST** t4390 (`src/apps/kt-app/src/idle_tests.rs`)
 
+#### Scenario: A pointer move over a static place paints nothing
+- **WHEN** the pointer moves slowly over the timeline's empty middle, the status bar, the preview, the bin's empty space and an effects window's graph
+- **THEN** after the first frame the frames those moves start (and the empty frames within 50 ms of them) are not painted — their output equals what is on screen; another input, a texture's new picture, a resize, a changed picture or an empty frame long after a move paints (found-defects 847: llvmpipe painted the whole window per move, ~400 % of a core; the vendored eframe, `src/vendor/eframe/KINETREN.md`)
+- **PATH** rest the mouse over the timeline's empty end, then over the status bar → move it slowly → the window is not painted again while nothing under the pointer changes its look
+- **TEST** t4391 (`src/apps/kt-app/src/idle_tests.rs`), live scenario `idle`
+
 #### Scenario: A refusal's line ends and asks for nothing after
 - **WHEN** an action is refused (a locked track, an impossible paste) and its red line and the track's mark outlive their six seconds
 - **THEN** both are cleared by the frame that sees them expired, and from then on no frame is asked; a live refusal asks for the one frame of its end (found-defects 932: kept, they gave their expiry, 5 ms, on every frame for good)

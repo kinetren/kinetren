@@ -4736,9 +4736,16 @@ impl KtApp {
                 && i.events.iter().all(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)));
             (moved, i.events.is_empty() && !i.pointer.any_down())
         });
-        let follows = empty && std::mem::take(&mut self.hover_frame);
+        // the empty frames within the vendored eframe's `AFTER_MOVE` of a move belong to it (egui's follow-up and a
+        // windowing event of the same move: an unpainted frame comes fast enough to stand alone, found-defects 847)
+        let now = ui.ctx().input(|i| i.time);
+        let follows = empty && self.hover_frame.is_some_and(|t| now - t <= eframe::still_frame::AFTER_MOVE.as_secs_f64());
         let hover_only = (moved || follows) && self.drag.is_none() && self.render_job.is_none() && !self.player.transport.is_playing();
-        self.hover_frame = moved && hover_only;
+        if moved && hover_only {
+            self.hover_frame = Some(now);
+        } else if !follows {
+            self.hover_frame = None;
+        }
         if !hover_only {
             self.event_paint = None;
         }
