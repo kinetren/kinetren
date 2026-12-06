@@ -123,7 +123,9 @@ def main(out):
         app.click_probe("loud.use_play", "Use the measurement of this play")
         app.expect(app.until(lambda: app.has_probe("program.gain", tries=1)), "the play landed the program stage")
         app.step("use_play", "the program stage holds the play's measurement and its gain")
-        app.key("Escape")
+        # the readout closes the panel it opened (a second Esc may be a newer region's or selection's, item 36)
+        app.click_probe("program.row", "the readout closes the panel")
+        app.expect(app.wait_gone("program.on"), "the panel closed")
         # 7) a render normalized to the project's target
         app.click_probe("menu.file", "the File menu")
         app.click_probe("file.render", "File → Render…")

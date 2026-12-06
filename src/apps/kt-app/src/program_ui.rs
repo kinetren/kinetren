@@ -34,13 +34,16 @@ enum PanelAct {
     Close,
 }
 
+/// A scope's reading: (scope, range, integrated, true peak).
+pub type Reading = (u8, (kt_time::Tick, kt_time::Tick), Option<f64>, f64);
+
 /// The Loudness panel's state (program-loudness-levels D6).
 #[derive(Default)]
 pub struct LoudPanel {
     /// The scope of a measurement: 0 — the project, 1 — the region, 2 — the selection (D2).
     pub scope: u8,
-    /// The last scope reading: (scope, range, integrated, true peak).
-    pub reading: Option<(u8, (kt_time::Tick, kt_time::Tick), Option<f64>, f64)>,
+    /// The last scope reading.
+    pub reading: Option<Reading>,
     /// The Play press seen and what was heard when it began (D4: an edit during the play changes it).
     pub play_sound: Option<(u64, u64)>,
     /// The marks with their stale sign (their sound moved since measured), laid out once per model revision: the
@@ -678,10 +681,10 @@ impl KtApp {
             // the fingerprint of each event's own sound AFTER its new gain: what the stale sign compares with
             let after = self.model.preview(&cmds).ok();
             for k in &mut marks {
-                if let (kt_model::MarkTarget::Clip(id), Some(p)) = (k.target, after.as_ref()) {
-                    if k.sound == 0 {
-                        k.sound = kt_engine::program::clip_sound(p, id);
-                    }
+                if let (kt_model::MarkTarget::Clip(id), Some(p)) = (k.target, after.as_ref())
+                    && k.sound == 0
+                {
+                    k.sound = kt_engine::program::clip_sound(p, id);
                 }
             }
             cmds.push(Command::SetMatchMarks { marks });
@@ -888,7 +891,7 @@ impl KtApp {
                 sound: 0,
             });
         }
-        if let Some(after) = self.model.preview(&cmds).ok() {
+        if let Ok(after) = self.model.preview(&cmds) {
             for k in &mut marks {
                 if let kt_model::MarkTarget::Track(id) = k.target
                     && k.sound == 0
