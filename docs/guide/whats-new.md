@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.12
 
+- **Media bin names no longer run into each other.** A card added to the bin takes a free place instead of landing on another card, a long name ends with "…" inside its own card, and pictures no longer show a length of a thousand hours.
 - **Moving the mouse over a still window costs almost nothing.** The program no longer redraws the whole window for every mouse movement when nothing under the pointer changes; on a machine without a graphics card a hover over the preview went from four processor cores' worth of work to under a third of one.
 - **The effect graph, the preview, the curves and the timeline zoom the same smooth way.** Ctrl+wheel (or a pinch) zooms each of them smoothly around the mouse, over a node, a key or an event too, never in a jump; a middle drag moves the view; Frame all, the fit button or a double click on empty space brings everything back. Zoomed out, the graph's nodes show their values as text and then become small chips, with no flicker. The preview zooms from 10 % to 800 %, and Shift with the numpad's 0 fits it like Shift+0. A middle drag no longer selects curve segments or moves events on the timeline.
 - **Loudness you can see and steer.** The line under the meters reads the program's LUFS and true peak while it plays and opens the Loudness panel: measure the project, the region or the selection, match a whole track, let a clean play stand in for the analysis, see which levels a match set and clear them, and normalize a render to another target without touching the project.

@@ -24097,3 +24097,53 @@ fn t3118b_a_clamped_or_unseen_landing_is_said() {
     let time = crate::util::format_timecode(kt_time::Tick(far), fps);
     assert!(hint.as_deref().is_some_and(|h| h.contains(&time)), "an unseen landing does not name its time: {hint:?}");
 }
+
+/// Test t3761 (found-defects 848, spec-features' A3): in the media bin no card's text runs into another's — each name is
+/// one row cut with an ellipsis inside its card, a picture or a missing file shows no "1000:00:00" length, and a card
+/// added after another was placed goes to a FREE place, never onto that card.
+/// - **PATH** add six files with long names to the bin, one of them moved into the second place → every card's name
+///   ends with "…" inside its own card, no two cards lie on each other, no length of a thousand hours is shown
+#[test]
+fn t3761_bin_card_texts_never_meet() {
+    let mut h = harness_sized(1500.0, 900.0);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        for i in 1..=6u64 {
+            p.media.push(kt_model::MediaRef::new(kt_model::MediaId(i), format!("/nowhere/a-very-long-file-name-of-card-{i}-that-does-not-fit.mov")));
+        }
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        // the person moved card 1 into the second place before the others came; card 2's place was kept for a
+        // wider column (clamped to this one, it would lie on card 1)
+        app.bin_free = true;
+        app.bin_layout.insert(kt_model::MediaId(1), egui::pos2(134.0, 0.0));
+        app.bin_layout.insert(kt_model::MediaId(2), egui::pos2(600.0, 0.0));
+    }
+    for _ in 0..6 {
+        h.step();
+    }
+    let bin = h.state().bin_rect;
+    let texts: Vec<crate::reach_tests::PaintedText> =
+        crate::reach_tests::painted_texts(&h).into_iter().filter(|t| bin.contains_rect(t.rect) && t.drawn.contains("long")).collect();
+    assert_eq!(texts.len(), 6, "every card's name is drawn: {:?}", texts.iter().map(|t| &t.drawn).collect::<Vec<_>>());
+    for t in &texts {
+        assert_eq!(t.rows, 1, "a name wrapped: {:?}", t.drawn);
+        assert!(t.drawn.ends_with('…'), "a long name is not cut with an ellipsis: {:?}", t.drawn);
+    }
+    for (i, a) in texts.iter().enumerate() {
+        for b in &texts[i + 1..] {
+            assert!(!a.rect.shrink(0.5).intersects(b.rect.shrink(0.5)), "{:?} meets {:?}", a.drawn, b.drawn);
+        }
+    }
+    let all: Vec<String> = crate::reach_tests::painted_texts(&h).into_iter().map(|t| t.drawn).collect();
+    assert!(!all.iter().any(|t| t.contains("1000:00:00")), "a length of a thousand hours is shown");
+    // no two cards lie on each other, where they are drawn
+    let cards = h.state().bin_card_rects.clone();
+    assert_eq!(cards.len(), 6);
+    for (i, (ia, a)) in cards.iter().enumerate() {
+        for (ib, b) in &cards[i + 1..] {
+            assert!(!a.shrink(1.0).intersects(b.shrink(1.0)), "cards {ia:?} and {ib:?} lie on each other: {a:?} {b:?}");
+        }
+    }
+}

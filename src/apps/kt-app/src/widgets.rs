@@ -2346,6 +2346,14 @@ pub fn bar_text(ui: &egui::Ui, text: &str, width: f32) -> egui::WidgetText {
     egui::WidgetText::Galley(ui.ctx().fonts_mut(|f| f.layout_job(job)))
 }
 
+/// A text laid out in ONE row of at most `width`, cut with an ellipsis (found-defects 848): a card's or a tile's caption in
+/// a grid never runs into its neighbour's, and never breaks mid-word at the card's clip.
+pub fn elide_galley(p: &egui::Painter, text: String, font: egui::FontId, color: egui::Color32, width: f32) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::single_section(text, egui::TextFormat { font_id: font, color, ..Default::default() });
+    job.wrap = egui::text::TextWrapping { max_width: width.max(8.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') };
+    p.layout_job(job)
+}
+
 /// A name truncated to one line with an ellipsis, not wrapped.
 ///
 /// ONE function for all places where a user name is shown: the slot label,
