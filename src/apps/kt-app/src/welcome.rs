@@ -396,11 +396,22 @@ fn poster_pump(ctx: &kt_time::sched::Ctx) -> kt_time::sched::Pump {
             _span.aux(kt_time::trace::job::POSTER);
             let ctl = crate::bg::BgCtl::from_flags(token, Default::default())
                 .in_class(kt_time::sched::Class::Background);
-            let rgba = job
-                .kept
-                .and_then(|read| read())
-                .map(|p| fit_poster(&p))
-                .or_else(|| crate::reel_preview::render_poster(&ctl, &job.project, job.base.as_deref(), job.at));
+            // a kept composite of the moment first: no device work. Otherwise, while the offline device still compiles
+            // pipelines, no poster: the previous one stays and the next close or save renders it — a close never waits
+            // on a compile (found-defects 1151: the poster ran past its budget on a pass still compiling)
+            let rgba = job.kept.and_then(|read| read()).map(|p| fit_poster(&p)).or_else(|| {
+                // the poster's device is asked to warm what the project uses (at once: a worker does it); anything
+                // cold makes it warming, and this poster waits for none of it — the next one finds them warm
+                if let Some(e) = kt_gpu::side_engine() {
+                    let ids: Vec<String> = kt_engine::prewarm::effect_ids(&job.project).into_iter().map(String::from).collect();
+                    e.prewarm_effects(&ids);
+                }
+                if kt_gpu::offline_warming() {
+                    crate::journal::log("POSTER", "poster skipped: pipelines warming");
+                    return None;
+                }
+                crate::reel_preview::render_poster(&ctl, &job.project, job.base.as_deref(), job.at)
+            });
             if let Some(rgba) = rgba {
                 write_poster(&job.out, rgba);
             }
@@ -1054,7 +1065,7 @@ impl crate::app::KtApp {
         let project = self.model.project().clone();
         let at = crate::reel_preview::poster_moment(&project, self.player.transport.playhead());
         // the reader waits for the device: it runs on the posters' lane, never here
-        let kept = Some(self.player.kept_picture_reader(at));
+        let kept = Some(self.player.poster_picture_reader(at));
         request_poster(PosterJob { out, project, base: path.parent().map(|p| p.to_path_buf()), at, kept });
     }
 }

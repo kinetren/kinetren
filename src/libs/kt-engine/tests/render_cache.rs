@@ -1,5 +1,5 @@
 //! render-cache-disk (kkt-26.11.17 S5, review R3): slow moments prerendered to disk at rest and played
-//! from it. t2981, t2982, t2984, t2985 (t2980 and t2983 are unit tests of `render_cache.rs`). The
+//! from it. t2981, t2982, t2984, t2985, t4526 (t2980 and t2983 are unit tests of `render_cache.rs`). The
 //! player tests skip without a wgpu adapter.
 
 // the trace and the counters are the process's, and `cargo test` runs this file's tests in one
@@ -642,6 +642,61 @@ fn t2984_the_prerender_yields_to_the_person() {
         assert!(Instant::now() < deadline, "the prerender did not finish after the export");
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// Test t4526 (disk-cache-during-play D1, the owner's kkt-26.12.06 I2): what the play keeps reaches the disk WHILE it
+/// plays and the person keeps touching: the moments the play keeps ahead of its playhead, input throughout, are on disk
+/// before the play stops; the tier read the kept composites back and composed none of them (no prerender job), and the trace counts
+/// the moments written while playing. While it writes it says so, naming the encoder from the first segment on.
+#[test]
+fn t4526_what_the_play_keeps_is_written_while_it_plays() {
+    alone::own_process!();
+    let root = tempfile::tempdir().unwrap();
+    let Some((p, moments)) = player(root.path(), 0.71) else { return };
+    let rc = p.render_cache();
+    for t in &moments {
+        p.note_preview_cost(*t, 1_000_000_000, (160, 90));
+    }
+    // the quiet never comes: the rest's prerender must not be what writes
+    rc.set_quiet_for_tests(Some(Duration::from_secs(600)));
+    // the play loops over the moments from just before them, as the owner's region loop (I2): the render-ahead producer
+    // keeps what is ahead of the playhead, and a composite the lowered writer could not read before the display dropped
+    // it (a busy machine: found-defects 1156) is kept and offered again on the next lap
+    let step = moments[1].0 - moments[0].0;
+    p.set_loop_region(Some(kt_time::TickRange { start: Tick(moments[0].0 - step), end: Tick(moments[moments.len() - 1].0 + step) }));
+    p.seek(Tick(moments[0].0 - step));
+    p.play();
+    let since = kt_time::trace::now_ns();
+    let deadline = kt_time::test_deadline();
+    let mut said = false;
+    let items = kt_time::trace::testing::capture(|| {
+        while !moments.iter().all(|t| p.disk_picture(*t).is_some()) {
+            assert!(Instant::now() < deadline, "the play's moments were not written while it played: {:?}", rc.counts());
+            // "writing" names its encoder from the first segment on (found-defects 1156)
+            if rc.writing() {
+                said = true;
+                assert!(matches!(rc.status(), Some(Ok(e)) if !e.is_empty()), "writing with no encoder named: {:?}", rc.status());
+            }
+            p.note_input();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    assert!(p.transport.is_playing(), "the play stopped");
+    assert!(said, "the tier never said it was writing while it wrote");
+    let recs = kt_time::trace::testing::recs(&items);
+    let composed: Vec<u64> = recs
+        .iter()
+        .filter(|r| r.ev == kt_time::trace::Ev::Job as u16 && r.aux == kt_time::trace::job::PRERENDER && r.t > since)
+        .map(|r| r.a)
+        .collect();
+    assert!(composed.is_empty(), "the tier composed moments while playing: {composed:?}");
+    let during: u64 = recs
+        .iter()
+        .filter(|r| r.ev == kt_time::trace::Ev::RenderCache as u16 && r.aux == kt_time::trace::render_cache::DURING_PLAY)
+        .map(|r| r.a)
+        .sum();
+    assert!(during >= moments.len() as u64, "the trace counts {during} moments written while playing of {}", moments.len());
+    p.pause();
 }
 
 /// Test t2989 (found-defects 813): on a machine whose codec opens no encoder, the prerender says so and
@@ -1481,5 +1536,77 @@ fn player_gone() {
     };
     if let Err(left) = kt_time::rest::gone(kt_time::test_deadline(), ours) {
         panic!("the dropped player's threads are still there: {left:?}");
+    }
+}
+
+/// A raw codec whose writers count their finishes and fail them when told.
+struct Finishes {
+    raw: kt_engine::render_cache::RawSegments,
+    finished: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    fail: bool,
+}
+
+struct FinishWriter {
+    inner: Box<dyn kt_engine::render_cache::SegmentWriter>,
+    finished: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    fail: bool,
+}
+
+impl kt_engine::render_cache::SegmentWriter for FinishWriter {
+    fn push(&mut self, rgba: &[u8]) -> Result<(), String> {
+        self.inner.push(rgba)
+    }
+    fn finish(self: Box<Self>) -> Result<u64, String> {
+        self.finished.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let r = self.inner.finish();
+        if self.fail { Err("the encoder failed".into()) } else { r }
+    }
+    fn encoder(&self) -> &str {
+        "counted"
+    }
+}
+
+impl kt_engine::render_cache::SegmentCodec for Finishes {
+    fn codec(&self) -> &str {
+        self.raw.codec()
+    }
+    fn writer(&self, path: &std::path::Path, w: u32, h: u32, fps: u32) -> Result<Box<dyn kt_engine::render_cache::SegmentWriter>, String> {
+        let inner = self.raw.writer(path, w, h, fps)?;
+        Ok(Box::new(FinishWriter { inner, finished: self.finished.clone(), fail: self.fail }))
+    }
+    fn reader(&self, path: &std::path::Path, fps: u32) -> Result<Box<dyn kt_engine::render_cache::SegmentReader>, String> {
+        self.raw.reader(path, fps)
+    }
+    fn extension(&self) -> &str {
+        self.raw.extension()
+    }
+}
+
+/// Test t3646 (found-defects 1152): a segment with no frame (the prerender's encoder probe among them) is committed
+/// without finishing its writer — a device encoder's flush is never driven for nothing — and leaves no file; a segment
+/// whose finish fails leaves no file either.
+#[test]
+fn t3646_an_empty_segment_is_never_finished() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = Folder::open(&root.path().join("kinetren-cache")).unwrap();
+    let files = |d: &std::path::Path| std::fs::read_dir(d).map(|r| r.count()).unwrap_or(0);
+    for fail in [false, true] {
+        let finished = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let codec = std::sync::Arc::new(Finishes { raw: kt_engine::render_cache::RawSegments, finished: finished.clone(), fail });
+        let store = DiskStore::open(folder.clone(), &format!("card|Test|{fail}"), None, codec).unwrap();
+        let empty = store.begin(4, 4, 30).unwrap();
+        assert_eq!(store.commit(empty, false), Ok(0), "an empty segment commits to nothing");
+        assert_eq!(finished.load(std::sync::atomic::Ordering::SeqCst), 0, "an empty segment's writer was finished");
+        assert_eq!(files(store.dir()), 0, "an empty segment left a file");
+        let k = DiskKey { key: 2, salt: 1 };
+        let mut seg = store.begin(4, 4, 30).unwrap();
+        seg.push(k, &[9; 64]).unwrap();
+        let r = store.commit(seg, false);
+        assert_eq!(finished.load(std::sync::atomic::Ordering::SeqCst), 1);
+        if fail {
+            assert!(r.is_err() && !store.contains(k) && files(store.dir()) == 0, "a failed segment left a file: {r:?}");
+        } else {
+            assert!(r.is_ok() && store.contains(k), "{r:?}");
+        }
     }
 }

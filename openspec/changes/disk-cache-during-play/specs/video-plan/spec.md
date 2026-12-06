@@ -22,7 +22,7 @@ codec, the encoder or the container: it names the picture, and a later reader (t
 F-EXP-003) can match it. The pictures SHALL be stored as video segments — runs of consecutive moments, every
 frame a keyframe — written in-process by the machine's hardware video encoder (the export's encoder cascade
 with its real open check; H.264 at a high quality) and, where none opens, by a processor encoder of the
-system FFmpeg (H.264 all-intra where it has one, else its own MJPEG at a high quality), and read back by our libav decoder; each segment's
+system FFmpeg (H.264 all-intra at its fastest step where it has one, else its built-in MPEG-4 Part 2 at its finest quantiser, which every libavcodec has), and read back by our libav decoder; each segment's
 manifest SHALL name the codec, the encoder, the frame size and rate and the durable key of every frame. The
 host MAY force an encoder by name (`KT_RENDER_CACHE_ENCODER`: tests); the encoder that writes is named in the
 manifest, the Diagnostics window and the trace. The store SHALL be the `frames/` kind of the persistent cache in the project's cache folder (`results/`; capability `media-index`, "The project's
@@ -35,14 +35,17 @@ whether the moment is decoded, the compose thread before it composes — the pre
 on disk and, found, hand it to the display's executor and show or note it, asking no decode and running no
 stage or chain. The coverage bars SHALL draw the moments the store holds for the current state.
 
-Every complete composite the preview keeps — composed for the display while playing, by the render-ahead producer,
-or by the prerender — SHALL be offered to ONE disk writer, which SHALL write the moments that pay: those whose measured
-cost (their decodes and their device time) is at least the store's measured cost of reading a frame back, and until
-that is measured those whose device time is at least half a frame period. The writer SHALL run while playing, while
+Every complete composite the display keeps — composed for the display while playing or by the render-ahead
+producer — SHALL be offered to ONE disk writer, which SHALL write every one of them (what the bars draw bright survives
+a restart; the store's cap bounds what is kept, not a moment's cost). The prerender's own composites at rest are written
+by the prerender into its segment (drawn into the hardware encoder's surfaces where one opens, export-into-surface D8).
+The writer SHALL run while playing, while
 paused and while editing: a region loop SHALL be on disk after its first laps, before the person stops. It SHALL run
 on a thread of its own at a lowered priority (a leaf, capability `transport`'s thread priorities), its read-back and
-conversion at the device arbiter's class `background`; it SHALL hold at most two segments of frames, and a moment
-offered while it is full SHALL be skipped, never waited for (the next lap or the prerender offers it again); the
+conversion at the device arbiter's class `background`, fed by offers (the composite's key and executor, no copy) from
+the thread that composes; it SHALL hold at most two segments' worth of offers, the offering thread waits for room and
+offers nothing meanwhile, and a composite gone before it is read SHALL be skipped, never waited for (the next lap keeps
+and offers it again); the
 display, the render thread and the device callback SHALL never wait on it. With nothing left to write it SHALL end
 its work and wake for nothing.
 
@@ -73,9 +76,29 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: A segment is written by the hardware encoder or refused
 <!-- the name is kept for the archive; since disk-cache-during-play:  A segment is written by the hardware encoder, else by the processor -->
-- **WHEN** a segment is opened with the default codec on a machine with no hardware encoder, again on the fake VA driver, again forced to the built-in MJPEG, then six frames are written and read back out of order
-- **THEN** the default on this machine opens the processor's H.264 (or MJPEG where the system FFmpeg has no H.264 encoder) and names it; on the fake driver it opens the hardware one; every frame of each reads back alone within its codec's tolerance
-- **TEST** t2986 (`src/libs/kt-media/tests/segment.rs`)
+- **WHEN** a segment is opened with the default codec on a machine with FFmpeg, then six frames are written and read back out of order; separately forced to libx264 and to the built-in MPEG-4
+- **THEN** the default always opens an encoder (the hardware one where it opens, else the processor's H.264, else MPEG-4) and names it; every frame of each reads back alone within its codec's tolerance
+- **TEST** t2986, t4528 (`src/libs/kt-media/tests/segment.rs`)
+
+#### Scenario: Every kept moment is written, composing is the rest's
+- **WHEN** a light moment the play kept and a heavy one it did not are asked of the candidates at rest and while playing
+- **THEN** at rest both are candidates; while playing only the kept one is; nothing about a kept moment's cost keeps it off the disk
+- **TEST** t4530, t3647 (`src/libs/kt-engine/src/render_cache.rs`), t4526 (`src/libs/kt-engine/tests/render_cache.rs`)
+
+#### Scenario: An encoder is flushed only after frames and never after a failure
+- **WHEN** a muxer took no frame, took three, had a send refused (the seam's), or is dropped
+- **THEN** the empty one finishes with no flush, the one with frames is flushed once, the failed one refuses every later frame and its finish without calling the encoder, the dropped one is not flushed (found-defects 1152: the owner's SIGSEGV in the `render-cache` thread's flush)
+- **TEST** t3644 (`src/libs/kt-ffmpeg/tests/encoder_end.rs`)
+
+#### Scenario: An abandoned segment is not flushed
+- **WHEN** a segment writer with no frame, or with three, is dropped unfinished
+- **THEN** its file is gone and its encoder was freed with no flush (found-defects 1152)
+- **TEST** t3645 (`src/libs/kt-media/tests/segment.rs`)
+
+#### Scenario: An empty segment is never finished
+- **WHEN** the store commits a segment with no frame (the prerender's encoder probe among them), and a segment whose finish fails
+- **THEN** the empty one commits to nothing with its writer never finished and no file left; the failed one leaves no file and no frame (found-defects 1152)
+- **TEST** t3646 (`src/libs/kt-engine/tests/render_cache.rs`)
 
 #### Scenario: A segment reads back its own frames at every rate
 - **WHEN** two hundred flat pictures, each far from its neighbours, are written as a segment at 24, 25, 30, 48, 50 and 60 frames a second, and the first, the hundredth and the last of them are read out of order
@@ -115,8 +138,8 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: The prerender yields to the person
 <!-- the name is kept for the archive; since disk-cache-during-play:  The prerender yields to the person, the writer does not wait for rest -->
-- **WHEN** heavy moments are measured and the player stands paused while input keeps coming; then the input stops; then Play is pressed while it composes; then an export vote is up; separately a heavy loop plays for three laps with input coming the whole time
-- **THEN** nothing is composed by the prerender while input came within 1.5 s; after the quiet it composes; Play abandons the moment it composes; nothing is composed under the export vote; the loop's heavy moments are on disk after its laps with no rest, the writer skipped moments while full and wrote them on a later lap, and the display never waited on it
+- **WHEN** heavy moments are measured and the player stands paused while input keeps coming; then the input stops; then Play is pressed while it composes; then an export vote is up; separately the player plays a loop over heavy moments from just before them with input coming the whole time, on a machine busy enough that the writer reads some kept composites only after the display dropped them
+- **THEN** nothing is composed by the prerender while input came within 1.5 s; after the quiet it composes; Play abandons the moment it composes; nothing is composed under the export vote; the moments the play kept ahead of its playhead are on disk while it still plays, read back from where they are kept with no prerender job (one dropped before it was read is kept and written on a later lap), and the trace counts them as written while playing; whenever the tier says it is writing it names the encoder
 - **TEST** t4526 (`src/libs/kt-engine/tests/render_cache.rs`)
 - **TEST** t2984 (`src/libs/kt-engine/tests/render_cache.rs`)
 
@@ -133,10 +156,15 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: The editor prerenders a slow loop by itself and plays it from disk after a restart
 <!-- the name is kept for the archive; since disk-cache-during-play:  The editor keeps a slow loop on disk while it plays and plays it from disk after a restart -->
-- **PATH** open the heavy project with a one-second loop → Play: the loop plays slowly, and after a few laps the bars over it turn the disk's band while it still plays → close the program while it plays → open the project again, Play → the loop plays from the disk from its first lap
+- **PATH** open the heavy project with a one-second loop → Play: the loop plays slowly → the toolbar's gauge: the Diagnostics frames row ends with "· writing (libx264)" while it plays → Esc; after a few laps the bars over it turn the disk's band while it still plays → close the program while it plays → open the project again, Play → the loop plays from the disk from its first lap
 - **WHEN** the editor plays a loop under Slowed, VHS Tape and Camera ISP on a software rasterizer for a few laps and is closed while playing, then started again on the same project (the virtual screen has no hardware encoder: the processor's encoder writes)
-- **THEN** segments appear in the render cache while it plays; the first run's trace records the moments written while playing and the processor encoder; the restart's trace counts moments restored from disk in its first lap; after the last write the program rests
+- **THEN** Diagnostics say the cache is being written and name the encoder while it plays; segments appear in the render cache while it plays; the first run's trace records the moments written while playing and the processor encoder; the restart's trace counts moments restored from disk in its first lap; after the last write the program rests
 - **TEST** t2988 (`src/scripts/live/render_cache.py`)
+
+#### Scenario: A moment is read from disk once at a time
+- **WHEN** the displayed frame and the render-ahead producer ask the same moment of the disk at once, as on the first lap after a restart
+- **THEN** one of them reads it and the other waits for that read and takes what it kept; another moment is read alongside; a later ask reads it again
+- **TEST** t3653 (`src/libs/kt-engine/src/render_cache.rs`)
 
 #### Scenario: The store lives in the project's folder
 - **WHEN** two projects in two folders prerender a loop each, the second folder's cap smaller than its loop, and the first start of the build finds a former `<data>/render-cache`

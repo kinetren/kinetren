@@ -26,7 +26,7 @@ What the program does:
   - It holds at most two segments; when it is full, a moment is skipped, never waited for, and the next lap brings it again.
   - The display, the render thread and the device callback never wait on it.
 - **The encoder cascade** gains the processor: hardware H.264, then the system FFmpeg's processor H.264 (all-intra), then its
-  built-in MJPEG. The manifest names which encoder wrote; the key does not change.
+  built-in MPEG-4 Part 2 (the export cascade's existing tail, in every libavcodec). The manifest names which encoder wrote; the key does not change.
 - **The rest-time prerender stays** for moments never composed, with its input and Play gates. Those gates no longer stop the
   writer.
 - **The mix tier's writer** writes kept bursts while playing too, on its own lowered thread. A long play reaches the disk whole.
