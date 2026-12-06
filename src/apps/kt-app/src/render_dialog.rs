@@ -2093,7 +2093,9 @@ impl KtApp {
                 crate::widgets::window_actions(ui, |ui| {
                     // before the export, the normalization measures the sound: said with its own bar (UI checklist 35)
                     if let Some(f) = job.measuring {
-                        let r = ui.add(egui::ProgressBar::new(f).text(crate::tf!(k::render::MEASURING, (f * 100.0).round() as u32)));
+                        let text = crate::tf!(k::render::MEASURING, (f * 100.0).round() as u32);
+                        let w = ui.available_width();
+                        let r = ui.add(egui::ProgressBar::new(f).text(crate::widgets::bar_text(ui, &text, w)).desired_width(w));
                         crate::widgets::field_probe::note("render.measuring", r.rect);
                     }
                     ui.add(egui::ProgressBar::new(frac as f32).show_percentage());

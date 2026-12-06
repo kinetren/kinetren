@@ -357,7 +357,7 @@ fn t2102_a_sampled_profile_costs_its_points_not_points_times_names() {
 // ---- t2104 / t2105: the profile memo is the function's own value -------------------------------
 
 fn warped(keys: Vec<AutoKey>, source: CurveSource) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         id: ClipId(1),
         link_group: None,
         kind: ClipKind::Audio,

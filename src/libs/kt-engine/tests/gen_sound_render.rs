@@ -19,7 +19,7 @@ fn sound_kind(tag: &str, values: &[(&str, f64)]) -> GeneratorKind {
 }
 
 fn event(id: u64, lane: u32, start: i64, dur: i64, media: u64, kind: GeneratorKind) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: Some(kind),
         gen_auto: Vec::new(),
         gen_source: None,

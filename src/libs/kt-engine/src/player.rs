@@ -2983,7 +2983,8 @@ fn audio_render_loop(ctx: RenderCtx) {
             render_head = transport.playhead_frames();
             mix.fx_reset(render_head);
             program.reset();
-            live_m.restart(transport.is_playing(), &live);
+            // whether the seek cut a play is the seeker's mark, not the state when this thread noticed it (found-defects 1013)
+            live_m.restart(transport.sought_while_playing(generation), &live);
             shared.consumed_frames.store(0, Ordering::Release);
             flight.push(crate::flight::Ev::Seek, render_head, 0);
         }

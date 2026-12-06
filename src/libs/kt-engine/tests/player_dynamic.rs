@@ -22,7 +22,7 @@ fn base_project() -> Project {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -92,7 +92,7 @@ fn t18_add_media_preserves_cache_coverage_and_transport() {
     player.add_media(MediaId(2), synth());
     let mut p2 = project.clone();
     p2.media.push(MediaRef::new(MediaId(2), "synth:2"));
-    p2.clips.push(ClipEvent {
+    p2.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -378,7 +378,7 @@ fn t316_replace_media_updates_the_decode_stage() {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "checker"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -444,7 +444,7 @@ fn t500_retune_keeps_worker_and_renderer() {
     let mut project = base_project();
     // a generator clip over an audio clip of the base project
     project.media.push(MediaRef::new(MediaId(2), "gen:solid"));
-    project.clips.push(ClipEvent {
+    project.clips.push(ClipEvent { holds: Vec::new(),
         // R.59, stage 2: values are on the EVENT, the source sits at its address
         r#gen: Some(GeneratorKind::solid(0, 0, 0)),
         gen_auto: Vec::new(),
@@ -588,7 +588,7 @@ fn t661_a_value_edit_does_not_rebuild_the_renderer() {
     // and the same goes for the player: the thread is alive, the project version holds
     let mut project = base_project();
     project.media.push(MediaRef::new(MediaId(2), "gen:solid"));
-    project.clips.push(ClipEvent {
+    project.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: Some(GeneratorKind::solid(0, 0, 0)),
         gen_auto: Vec::new(),
         gen_source: None,

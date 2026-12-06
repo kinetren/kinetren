@@ -592,17 +592,14 @@ pub enum Command {
         new_id: ClipId,
         new_group: Option<GroupId>,
     },
-    /// “Insert frame hold (freeze frame)” (R.72, S1): the event is cut at `at`, the frame there
-    /// stands for `hold` ticks, and the rest goes on from that same frame. The event keeps its
-    /// length: the material that no longer fits is cut at the end. `rest` is `None` when the
-    /// hold reaches the event's end. New pieces get the ids and link groups named here.
-    FrameHold {
+    /// “Hold this frame ▸ Synced” (frame-hold-kinds D1, D3 with ripple off): the event stands on the frame it shows at
+    /// the timeline moment `at` for `len`, with no copy (`ClipEvent.holds`), and keeps its length: the hold takes the
+    /// next `len` of the event, its last `len` of material no longer plays. A hold at the place of one already there
+    /// lengthens it.
+    AddHold {
         id: ClipId,
         at: Tick,
-        hold: Tick,
-        hold_id: ClipId,
-        hold_group: Option<GroupId>,
-        rest: Option<(ClipId, Option<GroupId>)>,
+        len: Tick,
     },
     /// The option “trim stretches the animation together with the event” (R.40).
     /// Off by default: the key stays on its frame of the material,
@@ -983,7 +980,7 @@ impl Command {
             | Command::TrimStart { id, .. }
             | Command::TrimEnd { id, .. }
             | Command::Split { id, .. }
-            | Command::FrameHold { id, .. }
+            | Command::AddHold { id, .. }
             | Command::SetGain { id, .. }
             | Command::SetOpacity { id, .. }
             | Command::SetGeometry { id, .. }
@@ -1039,7 +1036,7 @@ impl Command {
             | Command::TrimStart { id, .. }
             | Command::TrimEnd { id, .. }
             | Command::Split { id, .. }
-            | Command::FrameHold { id, .. }
+            | Command::AddHold { id, .. }
             | Command::SetGain { id, .. }
             | Command::SetOpacity { id, .. }
             | Command::SetGeometry { id, .. }
@@ -1162,7 +1159,7 @@ impl Command {
             | Command::TrimStart { .. }
             | Command::TrimEnd { .. }
             | Command::Split { .. }
-            | Command::FrameHold { .. }
+            | Command::AddHold { .. }
             | Command::SetTrimStretchesAuto { .. }
             | Command::SetGain { .. }
             | Command::SetOpacity { .. }
@@ -1428,7 +1425,7 @@ impl Band {
                 | Command::TrimStart { .. }
                 | Command::TrimEnd { .. }
                 | Command::Split { .. }
-                | Command::FrameHold { .. }
+                | Command::AddHold { .. }
                 | Command::SetTrimStretchesAuto { .. }
                 | Command::SetGain { .. }
                 | Command::SetOpacity { .. }
@@ -1530,12 +1527,6 @@ impl Births {
         for c in cmds {
             match c {
                 Command::Split { id, new_id, .. } => pairs.push((*new_id, *id)),
-                Command::FrameHold { id, hold_id, rest, .. } => {
-                    pairs.push((*hold_id, *id));
-                    if let Some((r, _)) = rest {
-                        pairs.push((*r, *id));
-                    }
-                }
                 Command::NoteBirth { child, parent } => pairs.push((*child, *parent)),
                 _ => {}
             }
@@ -2231,25 +2222,14 @@ impl TimelineModel {
                     return Err(CommandError::SplitOutside);
                 }
             }
-            Command::FrameHold { id, at, hold, hold_id, rest, .. } => {
+            Command::AddHold { id, at, len } => {
                 let c = find(*id)?;
-                for new in std::iter::once(*hold_id).chain(rest.iter().map(|r| r.0)) {
-                    if p.clips.iter().any(|x| x.id == new) {
-                        return Err(CommandError::IdInUse(new.0));
-                    }
-                }
                 let r = Self::clip_range(c);
-                let left = *at - r.start;
-                let tail = r.end - *at - *hold;
-                if !r.contains(*at)
-                    || left < MIN_CLIP_DURATION
-                    || *hold < MIN_CLIP_DURATION
-                    || tail.0 < 0
-                    || (rest.is_some() && tail < MIN_CLIP_DURATION)
-                    || (rest.is_none() && tail.0 != 0)
-                {
+                // the hold takes the event's next `len`: the moment stays inside what is left of it
+                if len.0 <= 0 || !r.contains(*at) || *at > r.end - *len {
                     return Err(CommandError::SplitOutside);
                 }
+                // a moment inside a hold already there is that hold's frame: the edit lengthens it
             }
             Command::LinkClips { ids, .. } => {
                 for id in ids {
@@ -2880,23 +2860,14 @@ impl TimelineModel {
                 p.clips.push(right);
                 Self::after_cut(p, id, &[new_id], new_id);
             }
-            Command::FrameHold { id, at, hold, hold_id, hold_group, rest } => {
+            Command::AddHold { id, at, len } => {
                 let c = Self::clip_mut_on(p, id).clone();
                 let body = TickRange::new(c.start, c.start + c.duration);
-                *Self::clip_mut_on(p, id) = clip_slice(&c, TickRange::new(body.start, at), id);
-                let mut held = crate::frame_hold_piece(&c, TickRange::new(at, at + hold), hold_id);
-                held.link_group = hold_group;
-                p.clips.push(held);
-                let mut born = vec![hold_id];
-                if let Some((rest_id, group)) = rest {
-                    // the same material as if nothing stood in between, the place after the hold
-                    let mut after = clip_slice(&c, TickRange::new(at, body.end - hold), rest_id);
-                    after.start = at + hold;
-                    after.link_group = group;
-                    p.clips.push(after);
-                    born.push(rest_id);
-                }
-                Self::after_cut(p, id, &born, *born.last().unwrap_or(&hold_id));
+                // ripple off: the event's last `len` goes (its holds and material as a trim takes them), then the hold
+                // stands at `at` and the event is as long as before
+                let mut held = clip_slice(&c, TickRange::new(body.start, body.end - len), id);
+                crate::add_hold(&mut held, at, len);
+                *Self::clip_mut_on(p, id) = held;
             }
             Command::SetTrimStretchesAuto { on } => p.trim_stretches_auto = on,
             Command::SetGain { id, gain_db } => {

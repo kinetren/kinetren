@@ -16,7 +16,7 @@ use kt_time::Tick;
 const OFF_VIEW: i64 = 20_000_000;
 
 fn event(id: u64, kind: ClipKind, lane: u32, start: i64, media: u64) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

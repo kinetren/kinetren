@@ -47,3 +47,9 @@ bin hidden (UI checklist 15 and 30); the walk found 13 more windows standing the
 - **THEN** its first rectangle does not meet the rectangle of File/Edit/View/Help
 - **PATH** click the readout under the meters → the Loudness panel opens beside the meters column → File in the menu bar above still opens its menu; the same for every other window
 - **TEST** t4509 (`src/apps/kt-app/src/window_fill_tests.rs`)
+
+#### Scenario: A bar's text fits its bar
+- **WHEN** an analysis waits in the 260-point analysis window, or the FFmpeg download or the render's measuring shows its bar, in each of the five languages
+- **THEN** what holds the analysis stands under its bar, wrapped and whole; a bar's own text is one row within the bar, cut with an ellipsis, never mid-word by the bar's edge
+- **PATH** Space → click the readout → "Match the program" → the analysis window: "0%" on the bar, "Paused while the project plays: it goes on when you stop" wrapped under it, whole
+- **TEST** t4511 (`src/apps/kt-app/src/program_tests.rs`)

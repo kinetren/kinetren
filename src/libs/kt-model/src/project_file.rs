@@ -124,12 +124,17 @@ pub const PROJECT_FILE_VERSION_WAND: u32 = 14;
 
 /// Loudness-match marks on events and tracks (program-loudness-levels D7).
 pub const PROJECT_FILE_VERSION_MATCH_MARKS: u32 = 15;
+/// Synced frame holds on events (frame-hold-kinds D5). 16 is fx-graph-outputs' (the orchestrator, 2026-12-06): the
+/// number is renumbered at the merge if that change lands after this one.
+pub const PROJECT_FILE_VERSION_HOLDS: u32 = 17;
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_MATCH_MARKS;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_HOLDS;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_match_marks() {
+    if project.has_holds() {
+        PROJECT_FILE_VERSION_HOLDS
+    } else if project.has_match_marks() {
         PROJECT_FILE_VERSION_MATCH_MARKS
     } else if project.has_wand_masks() {
         PROJECT_FILE_VERSION_WAND

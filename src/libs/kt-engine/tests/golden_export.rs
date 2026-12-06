@@ -45,7 +45,7 @@ fn golden_project() -> Project {
     let sec = 90_000i64;
     p.clips = vec![
         // concatenation end-to-end (the ramp continues the source)
-        ClipEvent {
+        ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -74,7 +74,7 @@ fn golden_project() -> Project {
         // R.24: the former overlap [1.5 s, 2 s) is converted to an end-to-end join C = 1.75 s +
         // a transition (the window is the same) — the render bytes must match the old
         // GOLDEN (the cornerstone check of the conversion, t136)
-        ClipEvent {
+        ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -101,7 +101,7 @@ fn golden_project() -> Project {
             fx_in: Vec::new(),
         },
         // crossfade: DC through the transition with the second ramp clip
-        ClipEvent {
+        ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -128,7 +128,7 @@ fn golden_project() -> Project {
             fx_in: Vec::new(),
         },
         // slowed with automation + reverb on a separate track
-        ClipEvent {
+        ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -178,7 +178,7 @@ fn golden_project() -> Project {
             fx_in: Vec::new(),
         },
         // video: two layers with overlap (z-composite)
-        ClipEvent {
+        ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -204,7 +204,7 @@ fn golden_project() -> Project {
             fx_off: false,
             fx_in: Vec::new(),
         },
-        ClipEvent {
+        ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -506,7 +506,7 @@ fn generator_project() -> (Project, Sources) {
     p.media.push(MediaRef::new(MediaId(1), "synth:dc:0.25"));
     // R.59, stage 2: the media path holds the KIND, the values are on the event
     p.media.push(MediaRef::new(MediaId(2), "gen:solid"));
-    let clip = |id: u64, lane: u32, start: i64, dur: i64, media: u64| ClipEvent {
+    let clip = |id: u64, lane: u32, start: i64, dur: i64, media: u64| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

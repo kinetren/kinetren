@@ -69,6 +69,8 @@ pub enum Cmd {
     ScaleReset = 41,
     /// preview-canvas-and-gizmos D1: the preview back to Fit.
     PreviewFit = 42,
+    /// frame-hold-kinds (checklist 41): hold the frame at the playhead on the selected events.
+    HoldFrame = 43,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -110,6 +112,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::ShuttleForward, Group::Transport, k::controls::cmd::SHUTTLE_FORWARD),
     (Cmd::GotoTimecode, Group::Transport, k::controls::cmd::GOTO_TIMECODE),
     (Cmd::Split, Group::Edit, k::controls::cmd::SPLIT),
+    (Cmd::HoldFrame, Group::Edit, k::controls::cmd::HOLD_FRAME),
     (Cmd::Delete, Group::Edit, k::controls::cmd::DELETE),
     (Cmd::Cut, Group::Edit, k::controls::cmd::CUT),
     (Cmd::Copy, Group::Edit, k::controls::cmd::COPY),
@@ -144,7 +147,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 43;
+pub(crate) const CMD_COUNT: usize = 44;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)
@@ -470,6 +473,9 @@ const OWN: &[(Cmd, &[Chord])] = &[
     // the owner's key (`v26.10` line 35: "cut(ножницы) региона … кнопка "C" свободна?"); the other
     // styles bind C to a razor/blade tool we do not have, so it stays unbound there
     (Cmd::PunchOut, &[p(Key::C)]),
+    // H for Hold, free in our style (frame-hold-kinds, checklist 41: a simple action is a key at the playhead); the
+    // other styles bind no hold by default, so it stays unbound there
+    (Cmd::HoldFrame, &[p(Key::H)]),
     (Cmd::RegionPrev, &[s(Key::A)]),
     (Cmd::RegionNext, &[s(Key::D)]),
     (Cmd::Loop, &[p(Key::L)]),

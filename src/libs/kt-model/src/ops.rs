@@ -1470,7 +1470,7 @@ pub fn collapse_into_sequence(
             // the instance’s envelope — from the first folded event of its kind
             cmds.push(Command::NoteBirth { child: id, parent });
         }
-        cmds.push(Command::AddClip(ClipEvent {
+        cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -1932,7 +1932,7 @@ pub fn import_as_sequences(
     for k in kinds {
         let id = ClipId(*n.clip);
         *n.clip += 1;
-        cmds.push(Command::AddClip(ClipEvent {
+        cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
