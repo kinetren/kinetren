@@ -44,7 +44,7 @@ pub fn columns(s: &Strip, pairs: &[(usize, usize)]) -> Vec<usize> {
         // the strip is in processing order: an input is always earlier
         for i in 0..n {
             let after = s.links[i].each().map(|(x, _)| match x {
-                Node::Slot(j) => col[j] + 1,
+                Node::Slot(j, _) => col[j] + 1,
                 Node::Source => 0,
             });
             col[i] = after.max().unwrap_or(0).max(floor[i]);
@@ -85,7 +85,7 @@ pub fn lane(s: &Strip, lane: u8, col: &[usize]) -> LaneLayout {
     while let Some(i) = at {
         placed[i] = true;
         at = match s.links[i].main {
-            Node::Slot(j) => Some(j),
+            Node::Slot(j, _) => Some(j),
             Node::Source => None,
         };
     }
@@ -101,7 +101,7 @@ pub fn lane(s: &Strip, lane: u8, col: &[usize]) -> LaneLayout {
         r + 1
     };
     let before = |x: Node| match x {
-        Node::Slot(j) => col[j] + 1,
+        Node::Slot(j, _) => col[j] + 1,
         Node::Source => 0,
     };
     let mut tail = vec![false; n];
@@ -110,12 +110,12 @@ pub fn lane(s: &Strip, lane: u8, col: &[usize]) -> LaneLayout {
             continue;
         }
         let mut arm = vec![i];
-        while let Some(k) = mine.iter().copied().find(|k| !placed[*k] && s.links[*k].main == Node::Slot(arm[arm.len() - 1]) && !arm.contains(k)) {
+        while let Some(k) = mine.iter().copied().find(|k| !placed[*k] && s.links[*k].main == Node::Slot(arm[arm.len() - 1], 0) && !arm.contains(k)) {
             arm.push(k);
         }
         let last = arm[arm.len() - 1];
         tail[last] = true;
-        let end = s.readers(lane, Node::Slot(last)).iter().map(|(r, _)| col[*r]).max().map_or(col[last], |c| c.saturating_sub(1).max(col[last]));
+        let end = s.readers(lane, Node::Slot(last, 0)).iter().map(|(r, _)| col[*r]).max().map_or(col[last], |c| c.saturating_sub(1).max(col[last]));
         let r = free_row(before(s.links[i].main).min(col[i]), end);
         for k in arm {
             placed[k] = true;
@@ -128,13 +128,13 @@ pub fn lane(s: &Strip, lane: u8, col: &[usize]) -> LaneLayout {
     let mut edges = Vec::new();
     for &i in &mine {
         for (from, socket) in s.links[i].each() {
-            let (c0, r0) = (before(from), if let Node::Slot(j) = from { row[j] } else { 0 });
+            let (c0, r0) = (before(from), if let Node::Slot(j, _) = from { row[j] } else { 0 });
             let gap = col[i] > c0;
             // nothing stands between them on their common row
             let clear = r0 == row[i] && !mine.iter().any(|k| row[*k] == r0 && (c0..col[i]).contains(&col[*k]));
             let via = if !gap || clear {
                 Via::Direct
-            } else if let Node::Slot(j) = from
+            } else if let Node::Slot(j, _) = from
                 && tail[j]
             {
                 Via::Row(r0)
@@ -173,9 +173,9 @@ mod tests {
         assert!(l.edges.iter().all(|e| e.via == Via::Direct));
         // lead, blur, glow; an arm of one from the lead, merged; the dry lead into the matte
         let mut s = s;
-        let arm = s.branch(0, Node::Slot(0));
-        let m = s.merge(0, Node::Slot(arm));
-        s.connect(m, Socket::Matte, Node::Slot(0));
+        let arm = s.branch(0, Node::Slot(0, 0));
+        let m = s.merge(0, Node::Slot(arm, 0));
+        s.connect(m, Socket::Matte, Node::Slot(0, 0));
         s.settle().unwrap();
         // lead 0, arm 1, blur 2, glow 3, merge 4
         let order: Vec<usize> = s.from.clone();

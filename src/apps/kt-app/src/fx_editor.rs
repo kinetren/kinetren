@@ -2586,7 +2586,7 @@ fn lead_of(c: &kt_model::ClipEvent) -> Option<usize> {
 /// The event's chain cut to a node of its strip (the Viewer's cut), or to its Source.
 pub(crate) fn cut_to(c: &mut kt_model::ClipEvent, from: kt_model::fx_graph::Node) {
     let v = match from {
-        kt_model::fx_graph::Node::Slot(i) => viewer_of(c, i, lead_of(c)),
+        kt_model::fx_graph::Node::Slot(i, _) => viewer_of(c, i, lead_of(c)),
         kt_model::fx_graph::Node::Source => crate::node_editor::Viewer { clip: c.id, keep: Vec::new(), lead_on: true, name: String::new(), view: Default::default(), views: &[] },
     };
     v.cut_event(c);

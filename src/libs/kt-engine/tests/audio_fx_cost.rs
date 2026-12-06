@@ -81,6 +81,7 @@ const BOUNDS: &[(&str, f64, f64)] = &[
     ("distortion", 1.0, 0.0),
     ("bitcrusher", 1.0, 0.0),
     ("stereo_width", 1.0, 0.0),
+    ("band_split", 4.0, 7.0),
     ("tremolo", 2.0, 0.0),
     ("auto_pan", 2.0, 0.0),
     ("vibrato", 6.0, 0.0),

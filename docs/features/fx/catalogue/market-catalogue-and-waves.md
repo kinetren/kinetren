@@ -54,8 +54,8 @@ that short-form editing expects; none of the five core editors organises its pan
 The guard t978 compares the five lists with them; a plugin registered through another door is not
 listed.
 
-- **Audio effects (21):** `gain`, `slowed_reverb`, `filter`, `eq`, `distortion`, `bitcrusher`,
-  `stereo_width`, `tremolo`, `auto_pan`, `vibrato`, `chorus`, `flanger`, `phaser`, `delay`,
+- **Audio effects (22):** `gain`, `slowed_reverb`, `filter`, `eq`, `distortion`, `bitcrusher`,
+  `stereo_width`, `band_split`, `tremolo`, `auto_pan`, `vibrato`, `chorus`, `flanger`, `phaser`, `delay`,
   `compressor`, `gate`, `limiter`, `pitch_shift`, `vhs_tape_sound`, `datamosh_sound`,
   `camera_isp_sound`.
 - **Routing (2):** `layer_mix`, `merge`.

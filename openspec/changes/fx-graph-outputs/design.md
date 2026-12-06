@@ -63,3 +63,22 @@ The crossover's form has a band view with the frequencies dragged on the spectru
 - **A "multiband compressor" kind** — the owner's line is about the BUILD of effects: a crossover with outputs makes any
   effect multiband.
 - **Duplicating a node to get a part** (After Effects' way) — two computations drift apart.
+
+## D7. What the first stage decided (2026-12-01)
+
+- **The address**: in the file `FxIn::Slot(n)` stays output 0 (every file keeps its text) and `FxIn::Out(n, k)`, written
+  `{"out": [n, k]}`, is an extra output; in memory `Node::Slot(slot, out)` carries the output everywhere, so every
+  site that reads a slot address had to decide: renumbering keeps the output (remove, insert, splice, derive, the
+  strip's settle), liveness and ancestry take any output, a new line wire is output 0. Removing a slot re-routes the
+  readers of its extra outputs to its main input, as those of its line output; moving it keeps them.
+- **The checks**: the registry refuses a picture or matte output on a sound kind, a sound output on a picture kind,
+  more than `MAX_OUTPUTS` (8); the model refuses a wire from an output the kind does not declare (`NoSuchOutput`).
+  A file with such a wire is version 14 by content.
+- **Sound** (D3): a value of the plan is `(slot, output)`; a step whose extra outputs a later step (or the Output) reads
+  gets a register per output and writes them in its own call (`AudioState::process_split`, default: `process` and
+  silence), with the step's latency. A step read only through an extra output still runs.
+- **`band_split`**: Linkwitz–Riley 4th order; a lower band passes the higher crossovers' all-pass, so the bands sum to
+  `AP1·AP2·AP3` — flat in magnitude. The low band is the line output, so the node alone is a low-pass; the linear-phase
+  choice is not in yet.
+- **Not yet**: the picture planner's extra outputs (1.2, 3.1: a second target), Merge of N (two Sums merge three bands
+  today), the dots in the graph (4.1).

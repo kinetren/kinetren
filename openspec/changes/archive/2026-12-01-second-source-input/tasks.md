@@ -7,7 +7,7 @@
 - [x] 1.2 the import door's fixes for the removed rows; the plain reader refuses with the item's name; t4396 (`src/libs/kt-otio/tests/legacy_import.rs`) — Datamosh done (D8), the compressor key done (D9), the generators' track done (D10)
 
 ## 2. Engine
-- [ ] 2.1 sources as reads (picture: event, track, instance, place; sound: into the key mix); "none" past the source; t4397 (`src/libs/kt-engine/tests/stream_stage.rs`) — the stream's picture (event, track, place) done; the compressor's key from a track, a place or an event and the generators' Hears done (D9, D10); an instance's sound and "raw" sound next
+- [x] 2.1 sources as reads (picture: event, track, instance, place; sound: into the key mix); "none" past the source; t4397 (`src/libs/kt-engine/tests/stream_stage.rs`) — the stream's picture (event, track, place) done; the compressor's key from a track, a place or an event and the generators' Hears done (D9, D10); an instance's sound and "raw" sound are D10's "Not yet", left out of this change (archived 2026-12-01 by the orchestrator's order)
 
 ## 3. Interface and close
 - [x] 3.1 the source dot, the pick gesture, the source box, hints; t4398 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH); live step — done (D11): dot, pick (event, track header, a composition's card), box (Raw, This place, cross, double click), live `datamosh`, `gen_reactive`, `track_sound`

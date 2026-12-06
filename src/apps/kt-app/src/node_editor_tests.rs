@@ -678,7 +678,7 @@ fn wired(h: &Harness<'_, KtApp>) -> Vec<String> {
     let c = event(h);
     let name = |n: Node| match n {
         Node::Source => "source".to_string(),
-        Node::Slot(j) => c.fx[j].tag().to_string(),
+        Node::Slot(j, _) => c.fx[j].tag().to_string(),
     };
     (0..c.fx.len())
         .map(|i| {
@@ -1087,7 +1087,7 @@ fn t3299_a_read_has_its_row_and_a_cell_its_place() {
     let (tags, w) = chain(Place::After(ClipId(1), 1));
     assert_eq!(tags, ["slowed_reverb", "blur", "glow", "merge"]);
     assert_eq!((w[2].main, w[3].main, w[3].second), (FxIn::Slot(0), FxIn::Slot(1), Some(FxIn::Prev)), "the candidate is not on the arm into the Merge");
-    assert_eq!(chain(Place::Arm(ClipId(1), Node::Slot(2))), (vec!["blur".into(), "glow".into()], vec![]));
+    assert_eq!(chain(Place::Arm(ClipId(1), Node::Slot(2, 0))), (vec!["blur".into(), "glow".into()], vec![]));
     assert_eq!(chain(Place::Clip(ClipId(1))).0, ["slowed_reverb", "blur", "merge", "glow"], "the tail is not the tail");
 }
 
@@ -1821,4 +1821,58 @@ fn t4441_the_graph_s_layout_is_today_s_at_zoom_1() {
     ];
     let got: Vec<Vec<[i32; 4]>> = fixture_chains().into_iter().map(layout_at_1).collect();
     assert_eq!(got, want.map(|w| w.to_vec()), "the layout at zoom 1 moved");
+}
+
+// ---- fx-graph-outputs 4.1: a node's parts as outputs ---------------------------------------------------------
+
+/// Test t4308 (fx-graph-outputs D5): a Band split picked for a sound chain comes with its bands joined back by Sum
+/// nodes before the Output (the sound is the input's until a band is processed); its node shows a dot per band past
+/// the low one; a wire dragged out of the mid band's dot onto empty space opens the picker there, and the picked
+/// compressor stands ON the mid band's wire — it reads the band, and the Sum that joined the band reads it.
+/// - **PATH** effects window of an audio event → "+ effect…" → type "band" → click "Band split" → a Band split node
+///   with two hollow dots on its right under the main one, named "Mid" and "High" on hover, and two Sum nodes before
+///   Out → drag from the Mid dot to the empty space under the graph → the picker opens there → type "compressor" →
+///   click "Compressor" → a compressor node on the Mid wire, the Sum after it reads the compressor
+#[test]
+fn t4308_a_band_is_wired_on_by_mouse() {
+    use kt_model::fx_graph::{FxIn, Node, reads_of};
+    crate::plugins::install();
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+        let mut c = clip(1, ClipKind::Audio, vec![]);
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    h.step();
+    h.step();
+    click_at(&mut h, at("fxreg.add"));
+    h.event(egui::Event::Text("band".into()));
+    h.step();
+    h.step();
+    click_at(&mut h, at("fxreg.tpl.band_split"));
+    for _ in 0..3 {
+        h.step();
+    }
+    let c = event(&h);
+    assert_eq!(tags(&c.fx), ["band_split", "merge", "merge"], "the bands were not joined back");
+    let seconds: Vec<Option<FxIn>> = (0..c.fx.len()).map(|i| kt_model::fx_graph::inputs(&c.fx_in, i).second).collect();
+    assert_eq!(seconds, [None, Some(FxIn::Out(0, 1)), Some(FxIn::Out(0, 2))], "the Sums do not read the bands");
+    assert!(crate::widgets::field_probe::rect_of("fx.out.0.1").is_some() && crate::widgets::field_probe::rect_of("fx.out.0.2").is_some(), "the band dots are missing");
+    assert!(crate::widgets::field_probe::rect_of("fx.out.0.3").is_none(), "a dot for a band three bands do not have");
+    branch(&mut h, "fx.out.0.1", "compressor", "fxreg.tpl.compressor");
+    for _ in 0..3 {
+        h.step();
+    }
+    let c = event(&h);
+    let comp = c.fx.iter().position(|f| f.tag() == "compressor").expect("the compressor was not added");
+    let reads: Vec<Node> = reads_of(&c.fx_in, comp).map(|(n, _)| n).collect();
+    assert_eq!(reads, [Node::Slot(0, 1)], "the compressor does not read the mid band");
+    let joined = (0..c.fx.len()).any(|i| reads_of(&c.fx_in, i).any(|(n, _)| n == Node::Slot(comp, 0)) && c.fx[i].tag() == "merge");
+    assert!(joined, "the Sum does not read the compressor: the band is not processed where it is joined");
 }

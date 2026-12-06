@@ -561,10 +561,21 @@ impl Freeverb {
     }
 
     pub fn process(&mut self, samples: &mut [f32]) {
+        self.run::<false>(samples, &mut []);
+    }
+
+    /// `process`, and the dry part of what it gives into `dry` (the same length as `samples`): the rest is the wet
+    /// part (fx-graph-outputs D4). The same bytes in `samples` as `process`.
+    pub fn process_parts(&mut self, samples: &mut [f32], dry: &mut [f32]) {
+        self.run::<true>(samples, dry);
+    }
+
+    #[inline(always)]
+    fn run<const PARTS: bool>(&mut self, samples: &mut [f32], dry_out: &mut [f32]) {
         // the previous path (without pre-delay, full width) remains
         // VERBATIM: GOLDEN_AUDIO relies on it
         let plain = self.predelay[0].is_empty() && self.width >= 1.0;
-        for frame in samples.chunks_exact_mut(CH) {
+        for (f, frame) in samples.chunks_exact_mut(CH).enumerate() {
             let wet_gain = self.wet.tick();
             if plain {
                 for (ch, s) in frame.iter_mut().enumerate() {
@@ -577,7 +588,11 @@ impl Freeverb {
                     for ap in &mut self.allpasses[ch] {
                         wet = ap.process(wet);
                     }
-                    *s = dry * (1.0 - wet_gain) + wet * self.wet_gain * wet_gain;
+                    let d = dry * (1.0 - wet_gain);
+                    if PARTS {
+                        dry_out[f * CH + ch] = d;
+                    }
+                    *s = d + wet * self.wet_gain * wet_gain;
                 }
                 continue;
             }
@@ -604,8 +619,11 @@ impl Freeverb {
             for ch in 0..CH {
                 let other = wets[(ch + 1) % CH];
                 let wet = wets[ch] * a + other * b;
-                let dry = frame[ch];
-                frame[ch] = dry * (1.0 - wet_gain) + wet * self.wet_gain * wet_gain;
+                let d = frame[ch] * (1.0 - wet_gain);
+                if PARTS {
+                    dry_out[f * CH + ch] = d;
+                }
+                frame[ch] = d + wet * self.wet_gain * wet_gain;
             }
         }
     }

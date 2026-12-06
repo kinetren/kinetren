@@ -136,7 +136,7 @@ pub fn lower_with(fx: &[FxInstance], fx_in: &[kt_model::SlotInputs], reads: &[us
             continue;
         }
         for (node, _) in fx_graph::reads_of(fx_in, i) {
-            if let fx_graph::Node::Slot(j) = node {
+            if let fx_graph::Node::Slot(j, _) = node {
                 live[j] = true;
             }
         }
@@ -148,9 +148,10 @@ pub fn lower_with(fx: &[FxInstance], fx_in: &[kt_model::SlotInputs], reads: &[us
     let mut prev: isize = -1;
     for i in (0..n).filter(|&i| live[i]) {
         for (node, socket) in fx_graph::reads_of(fx_in, i).filter(|_| !reads.contains(&i)) {
+            // an extra output's value is its slot's position (fx-graph-outputs 1.2 makes it a value of its own)
             let v = match node {
                 fx_graph::Node::Source => -1,
-                fx_graph::Node::Slot(j) => j as isize,
+                fx_graph::Node::Slot(j, _) => j as isize,
             };
             let trivial = socket == Socket::Main && v == prev;
             last[(v + 1) as usize] = last[(v + 1) as usize].max(i as isize);
@@ -188,7 +189,7 @@ pub fn lower_with(fx: &[FxInstance], fx_in: &[kt_model::SlotInputs], reads: &[us
         let s = fx_graph::inputs(fx_in, i);
         let pos = |x: kt_model::FxIn| match fx_graph::resolve(i, x) {
             fx_graph::Node::Source => -1,
-            fx_graph::Node::Slot(j) => j as isize,
+            fx_graph::Node::Slot(j, _) => j as isize,
         };
         if let Some(k) = reads.iter().position(|&r| r == i) {
             // the read's frame stands here; it loads nothing
