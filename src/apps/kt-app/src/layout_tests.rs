@@ -23812,3 +23812,79 @@ fn t4414_shift_and_the_numpad_zero_fit_the_preview() {
     assert_eq!(crate::controls::numpad_digit(egui::Key::End, Some(egui::Key::Num1)), egui::Key::Num1, "every numpad digit");
     assert_eq!(crate::controls::numpad_digit(egui::Key::Insert, Some(egui::Key::Insert)), egui::Key::Insert, "the Insert key stays");
 }
+
+/// t4445 (canvas-view D4): the unlinked automation lane is the shared canvas — Ctrl+wheel over a key eases the time axis
+/// about it (the key under the pointer at every frame), a middle drag slides time, and fit eases the whole carrier in.
+/// - **PATH** open an automation lane → turn Ctrl+wheel over a key → the lane grows smoothly around the key → hold the
+///   wheel and drag → time slides → click fit → the whole curve shows
+#[test]
+fn t4445_the_curves_ease_about_the_pointer_pan_and_fit() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = harness_with_fx_window();
+    h.state_mut().auto_axis_linked = false;
+    for _ in 0..3 {
+        h.step();
+    }
+    let key = |h: &Harness<'_, KtApp>, ki: usize| fx_auto_view(h).key_marks.iter().find(|m| m.0 == 0 && m.1 == ki).map(|m| m.2).expect("a drawn key");
+    let window = |h: &Harness<'_, KtApp>| fx_auto_view(h).win.expect("the unlinked window");
+    let full = window(&h);
+    let at = key(&h, 1);
+    h.hover_at(at);
+    h.step();
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, 3.0),
+        modifiers: egui::Modifiers::CTRL,
+        phase: egui::TouchPhase::Move,
+    });
+    let deadline = kt_time::test_deadline();
+    let mut frames = 0;
+    loop {
+        assert!(std::time::Instant::now() < deadline, "the ease never ended");
+        h.step();
+        frames += 1;
+        let k = key(&h, 1);
+        assert!((k.x - at.x).abs() < 0.5, "the key left the pointer at frame {frames}: {at:?} → {k:?}");
+        if !h.ctx.requested_repaint_last_pass() {
+            break;
+        }
+    }
+    let zoomed = window(&h);
+    let ratio = (full.1 - full.0) as f64 / (zoomed.1 - zoomed.0) as f64;
+    assert!((ratio - 1.2f64.powi(3)).abs() < 0.02, "three notches did not zoom 1.2³: {full:?} → {zoomed:?}");
+    assert!(frames > 1, "the zoom jumped in one frame");
+    // the middle drag slides time
+    let x0 = key(&h, 1).x;
+    let from = at + egui::vec2(0.0, 6.0);
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Middle, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for n in 1..=8 {
+        h.hover_at(from + egui::vec2(-50.0 * n as f32 / 8.0, 0.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: from + egui::vec2(-50.0, 0.0), button: egui::PointerButton::Middle, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.step();
+    assert!((key(&h, 1).x - (x0 - 50.0)).abs() < 1.0, "the middle drag did not slide time: {x0} → {}", key(&h, 1).x);
+    // fit: the whole carrier, eased
+    // the lane's own fit button: the one in the row above its graph (the preview has one too)
+    let g = crate::widgets::field_probe::rect_of("auto.graph").expect("the graph");
+    let fit = h
+        .query_all_by_label(crate::icons::ARROWS_OUT)
+        .filter(|n| n.rect().bottom() <= g.top() && n.rect().left() >= g.left() - 1.0 && n.rect().right() <= g.right() + 1.0)
+        .max_by(|a, b| a.rect().bottom().total_cmp(&b.rect().bottom()))
+        .expect("the lane's fit button")
+        .rect()
+        .center();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: fit, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    let deadline = kt_time::test_deadline();
+    let mut steps = 0;
+    while window(&h) != full {
+        assert!(std::time::Instant::now() < deadline, "fit never showed the carrier: {:?} vs {full:?}", window(&h));
+        h.step();
+        steps += 1;
+    }
+    assert!(steps > 1, "fit jumped in one frame");
+}

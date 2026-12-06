@@ -18,11 +18,11 @@
   rule; remove `View.detail` and `GraphKey::Detail/Chips`; t4440, t4442, t4443 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH) — done; what was built differently: design "D2, as built"
 
 ## 3. The preview
-- [ ] 3.1 `Viewer2d` on `CanvasView`: continuous 10–800 %, steps for the menu and keys, overlays following; t4444
-  (`src/apps/kt-app/src/layout_tests.rs`, PATH)
+- [x] 3.1 `Viewer2d` on `CanvasView`: continuous 10–800 %, steps for the menu and keys, overlays following; t4444
+  (`src/apps/kt-app/src/mask_tests.rs`, PATH) — done
 
 ## 4. The curves
-- [ ] 4.1 `AutoView.win` on `CanvasView` (`Axes::X`); t4445
+- [x] 4.1 `AutoView.win` on `CanvasView` (`Axes::X`); t4445 — done; the middle button is the lane's pan, no sweep or key drag (it selected segments under the hand and their row grew the window)
 
 ## 5. The timeline
 - [ ] 5.1 the zoom path through `CanvasView`, the follow rule, zero decode over an ease; t4446

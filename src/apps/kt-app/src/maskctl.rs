@@ -768,7 +768,8 @@ impl KtApp {
                         painter.rect_filled(egui::Rect::from_center_size(*p, egui::vec2(DOT * 2.0, DOT * 2.0)), 1.0, accent);
                     }
                 }
-                if crate::widgets::field_probe::on()
+                // the harness reads the drawn handle too (a format per handle only where something reads it)
+                if (cfg!(test) || crate::widgets::field_probe::on())
                     && let Some(tag) = handle_tag(*g)
                 {
                     crate::widgets::field_probe::note(&tag, egui::Rect::from_center_size(*p, egui::vec2(GRAB, GRAB)));

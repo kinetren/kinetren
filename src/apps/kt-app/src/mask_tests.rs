@@ -659,3 +659,59 @@ fn t4417_a_wand_pressed_and_moved_still_seeds() {
     assert!((seeds[0].x - 0.4).abs() < 0.02 && (seeds[0].y - 0.5).abs() < 0.02, "the seed is not at the press: {seeds:?}");
     assert_eq!(h.state().model.undo_depth(), depth + 1, "the seed is one step");
 }
+
+/// t4444 (canvas-view D3): a mask's vertex, as its handle is drawn, stays on its picture point at every frame of the preview's eased zoom about
+/// it, the corner button reads the rounded percent, and Shift with the numpad's 0 (NumLock on: Insert) or the top row's
+/// 0 brings the preview back to Fit.
+/// - **PATH** draw a mask on the preview → turn Ctrl+wheel over its corner → the picture grows smoothly around
+///   the corner, the corner handle stays on the same spot of the picture, the corner button reads the rounded percent →
+///   press Shift and the numpad's 0 (NumLock on) → the picture eases back to Fit
+#[test]
+fn t4444_a_mask_vertex_stays_through_the_preview_s_ease() {
+    use crate::viewer::Zoom;
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, clip) = crate::layout_tests::harness_geom_ctl();
+    with_path(&mut h, clip);
+    h.step();
+    let probe = |tag: &str| crate::widgets::field_probe::rect_of(tag);
+    // the path's first point as its handle is DRAWN (an overlay a frame behind the picture would miss its point)
+    let vertex = |_: &Harness<'_, KtApp>| probe("mask.v.0").expect("a drawn vertex").center();
+    let v0 = vertex(&h);
+    let pic = probe("mask.picture").expect("the picture");
+    let u = (v0 - pic.min) / pic.size();
+    h.hover_at(v0);
+    h.step();
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, 2.0),
+        modifiers: egui::Modifiers::CTRL,
+        phase: egui::TouchPhase::Move,
+    });
+    let deadline = kt_time::test_deadline();
+    let mut frames = 0;
+    loop {
+        assert!(std::time::Instant::now() < deadline, "the preview's ease never ended");
+        h.step();
+        frames += 1;
+        let pic = probe("mask.picture").expect("the picture");
+        let v = vertex(&h);
+        let want = pic.min + u * pic.size();
+        assert!(v.distance(want) < 0.5, "frame {frames}: the vertex left its picture point: {v:?} vs {want:?}");
+        assert!(v.distance(v0) < 1.0, "frame {frames}: the vertex left the pointer: {v:?} vs {v0:?}");
+        if !h.ctx.requested_repaint_last_pass() {
+            break;
+        }
+    }
+    assert!(frames > 1, "the zoom jumped in one frame");
+    let Zoom::Pct(pct) = h.state().viewer2d.zoom() else { panic!("Ctrl+wheel did not zoom the preview") };
+    let label = format!("{pct} %");
+    assert!(h.query_by_label_contains(&label).is_some(), "the corner button does not read {label}");
+    // Shift and the top row's 0 fit it too
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Num0, physical_key: Some(egui::Key::Num0), pressed, repeat: false, modifiers: egui::Modifiers::SHIFT });
+    }
+    crate::layout_tests::settle_view(&mut h);
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Fit, "Shift+0 did not fit the preview");
+}
