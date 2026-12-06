@@ -122,12 +122,16 @@ pub const PROJECT_FILE_VERSION_SOURCES: u32 = 13;
 /// the shape and would refuse the whole file at its first mask list, so it refuses it by the version, naming it.
 pub const PROJECT_FILE_VERSION_WAND: u32 = 14;
 
+/// Loudness-match marks on events and tracks (program-loudness-levels D7).
+pub const PROJECT_FILE_VERSION_MATCH_MARKS: u32 = 15;
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_WAND;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_MATCH_MARKS;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_wand_masks() {
+    if project.has_match_marks() {
+        PROJECT_FILE_VERSION_MATCH_MARKS
+    } else if project.has_wand_masks() {
         PROJECT_FILE_VERSION_WAND
     } else if project.has_sources() {
         PROJECT_FILE_VERSION_SOURCES

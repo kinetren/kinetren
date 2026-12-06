@@ -3331,3 +3331,26 @@ fn t773_the_otio_read_converts_the_former_rows_everywhere() {
     // nothing of the former rows is left: the plain reader opens what it saves
     kt_model::project_file::from_text(&kt_model::project_file::to_text(&back, None)).expect("Open reads the saved project");
 }
+
+/// t4503b (program-loudness-levels D7; capability `project-format`): the loudness-match marks travel in the timeline's
+/// envelope and read back; none, nothing is written.
+#[test]
+fn t4503b_the_match_marks_in_the_exchange_file() {
+    kt_plugins_builtin::install();
+    let mut p = rich_project();
+    let text0 = save_project(&p, &Retained::default(), None);
+    assert!(!text0.contains("\"matched\""));
+    let id = p.clips.iter().find(|c| c.kind == ClipKind::Audio).map(|c| c.id).expect("an audio event");
+    p.matched = vec![kt_model::MatchMark {
+        target: kt_model::MarkTarget::Clip(id),
+        target_lufs: -14.0,
+        measured_lufs: -19.5,
+        gain_before: -3.0,
+        sound: 77,
+    }];
+    p.validate().unwrap();
+    let text = save_project(&p, &Retained::default(), None);
+    let b = load_project(&text, None).expect("readable");
+    assert_eq!(b.project.matched, p.matched, "the marks round trip");
+    assert_eq!(save_project(&b.project, &b.retained, None), text, "write idempotence");
+}

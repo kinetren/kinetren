@@ -104,6 +104,7 @@ pub(crate) struct Shell {
     anchor: Option<(egui::Align2, egui::Vec2)>,
     default_pos: Option<egui::Pos2>,
     probe: Option<&'static str>,
+    refit: Option<u64>,
     family: Option<&'static str>,
     detach: Option<&'static str>,
     stamp: u64,
@@ -124,6 +125,7 @@ impl Shell {
             anchor: None,
             default_pos: None,
             probe: None,
+            refit: None,
             family: None,
             detach: None,
             stamp: 0,
@@ -184,6 +186,14 @@ impl Shell {
         self
     }
 
+    /// The window fits its content again when `key` changes: a window whose lines come and go (a progress that gains a
+    /// line saying what holds it) kept the size of an earlier opening, and a new line went into its scroll unseen
+    /// (spec-features' B2 of program-loudness-levels). It only grows: a fitted window keeps its size after.
+    pub fn refit_on(mut self, key: u64) -> Self {
+        self.refit = Some(key);
+        self
+    }
+
     /// The name under which the window's frame is published to live scenarios (R.27).
     pub fn probe(mut self, name: &'static str) -> Self {
         self.probe = Some(name);
@@ -222,6 +232,13 @@ impl Shell {
         let frame = ctx.cumulative_frame_nr();
         if fresh && self.default_size.is_none() {
             ctx.data_mut(|d| d.insert_temp(fit_id, frame));
+        }
+        if let Some(key) = self.refit {
+            let was = ctx.data_mut(|d| d.get_temp::<u64>(id.with("kt_refit")));
+            ctx.data_mut(|d| d.insert_temp(id.with("kt_refit"), key));
+            if was.is_some_and(|w| w != key) {
+                ctx.data_mut(|d| d.insert_temp(fit_id, frame));
+            }
         }
         let fitting = ctx
             .data(|d| d.get_temp::<u64>(fit_id))
@@ -263,17 +280,31 @@ impl Shell {
         // an anchor is where the window FIRST appears, never a pin: egui's `anchor` fixes a window in place, and the
         // render settings window could not be moved off the compliance markers it lists (the owner's H15; checklist
         // item 30, t3904)
+        // a window placed by its bottom edge grows UP as it fits (egui keeps its pivot): its body may fit up to the
+        // screen's top, not only down to the bottom edge it already stands on (spec-features' B2: the analysis
+        // window's body fitted to nothing, its bar unseen)
+        let grows_up = self.anchor.is_some_and(|(a, _)| a.y() == egui::Align::Max);
         if let Some((a, o)) = self.anchor {
             let screen = ctx.content_rect();
             w = w.pivot(a).default_pos(a.pos_in_rect(&screen) + o);
         }
         if let Some(p) = self.default_pos {
             w = w.default_pos(p);
+        } else if self.anchor.is_none() && egui::AreaState::load(ctx, id).is_none() {
+            // a window the site gives no place stood at the screen's top-left, over File/Edit/View/Help: egui places it
+            // (beside the windows already open) in a screen that starts under the menu bar, for its first frame only —
+            // after it the window goes anywhere (spec-features' B1 of program-loudness-levels, checklist 15 and 30, t4509)
+            let mut screen = ctx.content_rect();
+            let below = ctx.data(|d| d.get_temp::<f32>(menu_bottom_id())).unwrap_or(screen.top() + 24.0);
+            screen.min.y = screen.min.y.max(below - 8.0);
+            w = w.constrain_to(screen);
         }
         let r = w.show(ctx, |ui| {
             FITTING.set(fitting);
+            GROWS_UP.set(grows_up);
             let r = body(ui);
             FITTING.set(false);
+            GROWS_UP.set(false);
             crate::widgets::fill_probe::measure_tail(ui);
             r
         });
@@ -814,6 +845,7 @@ thread_local! {
     static SHOWS_TIME: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static IN_MODAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FITTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static GROWS_UP: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Is the body being drawn inside a modal (which cannot be resized)?
@@ -824,6 +856,20 @@ pub(crate) fn in_modal() -> bool {
 /// Is a fresh window still fitting its content (its body content-sized, not filling)?
 pub(crate) fn fitting() -> bool {
     FITTING.get()
+}
+
+fn menu_bottom_id() -> egui::Id {
+    egui::Id::new("kt_menu_bottom")
+}
+
+/// The menu bar's bottom edge this frame: the first place of a window with none of its own is under it.
+pub(crate) fn note_menu_bottom(ctx: &egui::Context, y: f32) {
+    ctx.data_mut(|d| d.insert_temp(menu_bottom_id(), y));
+}
+
+/// Does the window being drawn grow up as it fits (placed by its bottom edge)?
+pub(crate) fn grows_up() -> bool {
+    GROWS_UP.get()
 }
 
 /// Windows drawn during one frame, in the order they were shown.

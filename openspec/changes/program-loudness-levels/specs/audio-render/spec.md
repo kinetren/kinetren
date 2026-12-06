@@ -74,4 +74,4 @@ be told from hand gain. program-loudness-levels D7.
 #### Scenario: The mark follows the gain
 - **WHEN** an event is matched, its sound changed by an effect, its gain then edited by hand; another event matched and cleared; the project saved, reopened and exported to OTIO
 - **THEN** the first shows "changed since measured" after the effect and no mark after the hand edit; the second's gain is the one from before its match; the marks survive the file and appear in the OTIO metadata
-- **TEST** t4503 (`src/libs/kt-model/tests/program_loudness.rs`)
+- **TEST** t4503 (`src/libs/kt-model/tests/program_loudness.rs`), t4503b (`src/libs/kt-otio/tests/convert.rs`), t4503c (`src/libs/kt-engine/tests/program_loudness.rs`)

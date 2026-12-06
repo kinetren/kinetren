@@ -691,6 +691,8 @@ impl KtApp {
             }
         });
         crate::widgets::field_probe::note("menu.help", last.response.rect);
+        // a window with no place of its own first stands under the menu bar (t4509)
+        crate::window_shell::note_menu_bottom(ui.ctx(), last.response.rect.bottom());
         last.response.rect.right()
     }
 

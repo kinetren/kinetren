@@ -712,6 +712,8 @@ pub struct KtApp {
     pub program_lit: Option<std::time::Instant>,
     /// "Match loudness…".
     pub match_win: Option<crate::program_ui::MatchWin>,
+    /// The Loudness panel's state (program-loudness-levels D6).
+    pub loud: crate::program_ui::LoudPanel,
     /// TRACK window (R.62): properties and chain. One per program — like the
     /// settings window; a second window for the same track is not opened.
     pub track_win: Option<crate::track_window::TrackWindow>,
@@ -1294,6 +1296,7 @@ impl KtApp {
             program_win: false,
             program_lit: None,
             match_win: None,
+            loud: Default::default(),
             track_win: None,
             seq_name: None,
             publish_dialog: None,
@@ -1700,6 +1703,7 @@ impl KtApp {
             program_win: false,
             program_lit: None,
             match_win: None,
+            loud: Default::default(),
             track_win: None,
             seq_name: None,
             publish_dialog: None,
@@ -2815,6 +2819,9 @@ impl KtApp {
         if self.analysis.open {
             let mut cancel = false;
             let held = self.analysis_held();
+            // a line under the bar refits the window: one that kept a smaller size from an earlier opening put the
+            // line into its scroll unseen (spec-features' B2)
+            let lines = self.play_measures_line().is_some() as u8 + (self.analysis.queued() > 0) as u8;
             crate::window_shell::Shell::new(
                 egui::Id::new("kt_analysis"),
                 tr(k::win::ANALYSIS_TITLE),
@@ -2822,8 +2829,10 @@ impl KtApp {
                     why: "the analysis runs over a queue of files for minutes; an Esc meant for the timeline must not cancel it, and the window has its own Cancel",
                 },
             )
-                .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -16.0])
+                // above the toolbar and the status line: at -16 it covered the toolbar's right buttons (spec-features' B2)
+                .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -72.0])
                 .width(260.0, [200.0, 60.0])
+                .refit_on(lines as u64)
                 .show(ctx, |ui| {
                     // the bar spans its window: pulled wider, the progress reads finer
                     crate::widgets::window_body(ui, |ui| {
@@ -2831,8 +2840,13 @@ impl KtApp {
                         // owner's з10: "нет прогресс бара никакого… анализ не завершится пока я не остановлю
                         // проигрывание... и мне об этом даже не говорится")
                         // the hold on the bar itself: a line under it went into the fitted window's scroll, unseen
+                        // published as SEEN: what the body's scroll clips is not there for the person (B2)
                         let r = ui.add(analysis_bar(self.analysis.progress(), held));
-                        crate::widgets::field_probe::note("analysis.bar", r.rect);
+                        crate::widgets::field_probe::note("analysis.bar", r.rect.intersect(ui.clip_rect()));
+                        if let Some(line) = self.play_measures_line() {
+                            let r = ui.label(egui::RichText::new(line).small());
+                            crate::widgets::field_probe::note("analysis.play_measures", r.rect.intersect(ui.clip_rect()));
+                        }
                         if self.analysis.queued() > 0 {
                             ui.weak(crate::tf!(k::win::ANALYSIS_QUEUED, self.analysis.queued()));
                         }
@@ -2858,6 +2872,14 @@ impl KtApp {
 
     /// What holds the background analyses now (their lane pauses while the project plays or a render runs): said in
     /// the window that waits on them (UI checklist item 35).
+    /// While "Match the program" waits for a forward play, that play measures it too (program-loudness-levels D5).
+    pub(crate) fn play_measures_line(&self) -> Option<&'static str> {
+        let program = self.analysis.current() == Some(crate::analysis::AnalysisKind::Program)
+            || self.analysis.waits(crate::analysis::AnalysisKind::Program);
+        let forward = self.player.transport.is_playing() && self.player.playback_rate() > 0.0;
+        (program && forward).then(|| tr(k::loudness::PLAY_MEASURES))
+    }
+
     pub(crate) fn analysis_held(&self) -> Option<crate::i18n::Key> {
         // a job on the lane, waiting or working (a lane paused by the play holds it before it starts)
         self.analysis.current()?;
@@ -6526,6 +6548,8 @@ impl KtApp {
             }
             (_, O::Program(found)) => self.on_program_matched(found),
             (_, O::Clips { matched, sound }) => self.on_clips_matched(matched, sound),
+            (_, O::Tracks { matched, target, sound }) => self.on_tracks_matched(matched, target, sound),
+            (_, O::Reading { scope, range, lufs, dbtp }) => self.on_reading(scope, range, lufs, dbtp),
             (_, O::Key { owner, found, rev }) => self.on_key_found(owner, found, rev),
         }
     }
@@ -13131,12 +13155,15 @@ impl KtApp {
                     self.draw_window_buttons(ui);
                 }
                 // the program stage under the meters (loudness-norms)
+                // top to bottom: the peak meters, the loudness readout, the monitor's own row (program-loudness-levels D6)
                 let all = ui.available_rect_before_wrap();
-                let (meters, row) = all.split_top_bottom_at_y(all.bottom() - crate::program_ui::PROGRAM_H);
+                let (rest, monitor) = all.split_top_bottom_at_y(all.bottom() - crate::program_ui::MONITOR_H);
+                ui.scope_builder(egui::UiBuilder::new().max_rect(monitor.shrink(1.0)), |ui| self.draw_monitor_row(ui));
                 if self.model.editing().is_some() {
-                    self.draw_meters(ui);
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rest), |ui| self.draw_meters(ui));
                     return;
                 }
+                let (meters, row) = rest.split_top_bottom_at_y(rest.bottom() - crate::program_ui::PROGRAM_H);
                 ui.scope_builder(egui::UiBuilder::new().max_rect(meters), |ui| self.draw_meters(ui));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(row.shrink(1.0)), |ui| self.draw_program_row(ui));
             });

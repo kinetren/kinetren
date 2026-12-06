@@ -4,7 +4,7 @@
 The meters column SHALL show, under the peak meters, the integrated loudness and true peak of the program output
 coloured against the project's target, then the monitor's own row (mute, the listening fader) drawn apart from it. A click
 on the readout SHALL open the Loudness panel (a dockable panel) holding the live meter with Reset and its span, the
-target, the scope, the program stage (on/off, gain, what it measured over what and when, "Measure again", "Use this
+target, the scope, the program stage (on/off, gain, what it measured over what, "Match the program", "Use this
 play"), the tracks with their match, and the selected events with "Match loudness…" and "Clear match". The event and
 track menus SHALL keep "Match loudness…" and gain "Clear match".
 Why: the owner, з10 (H26) and H29: the "Program" row said nothing until pressed, and the mute above it read as one control
@@ -26,5 +26,24 @@ program-loudness-levels D5.
 #### Scenario: Play during "Match the program"
 - **WHEN** "Match the program" runs, Play is pressed, then a render starts after the play stops
 - **THEN** the window shows its bar, then "Waiting: playback is running" and the play-measures-it line, then "Waiting: a render is running"
-- **PATH** click the readout → Loudness panel → Program stage → "Measure again" → the analysis window shows a bar → press Space → the window reads "Waiting: playback is running — playing it through to the end measures it too" → press Space → the bar moves again
+- **PATH** click the readout → Loudness panel → Program stage → "Match the program" → the analysis window shows a bar → press Space → the window reads "Waiting: playback is running — playing it through to the end measures it too" → press Space → the bar moves again
 - **TEST** t4506 (`src/apps/kt-app/src/program_tests.rs`)
+
+#### Scenario: The waiting analysis window shows its bar and line
+- **WHEN** "Match the program" waits for a play, the analysis window having stood shorter in an earlier opening
+- **THEN** the window's bar and the line saying the play measures it too are both in view, not a title and Cancel over a body fitted to nothing
+- **PATH** press Space → click the readout → "Match the program" → the analysis window at the bottom right shows the bar "Paused while the project plays" and under it "Playing it through to the end measures it too", then Cancel
+- **TEST** t4510 (`src/apps/kt-app/src/program_tests.rs`); live `loudness_meter` reads the bar's seen height
+
+### Requirement: A window first stands clear of the menu bar
+Every window of the registry SHALL first appear clear of the menu bar: a site's anchor is its first place, and a window
+with no place of its own first stands under the menu bar. The Loudness panel first stands left of the meters column it opens
+from, over the preview's right side, leaving the timeline free.
+Why: spec-features' B1 of program-loudness-levels: the panel opened with its title over File/Edit/View/Help and the whole
+bin hidden (UI checklist 15 and 30); the walk found 13 more windows standing there.
+
+#### Scenario: Every window clears the menu bar
+- **WHEN** each window of the registry is opened in a fresh program
+- **THEN** its first rectangle does not meet the rectangle of File/Edit/View/Help
+- **PATH** click the readout under the meters → the Loudness panel opens beside the meters column → File in the menu bar above still opens its menu; the same for every other window
+- **TEST** t4509 (`src/apps/kt-app/src/window_fill_tests.rs`)

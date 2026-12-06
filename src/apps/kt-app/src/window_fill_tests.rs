@@ -730,3 +730,39 @@ fn t3754_every_window_moves_by_its_title() {
     assert!(checked >= 20, "the walk checked {checked} windows");
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+/// Test t4509 (UI checklist items 15 and 30; spec-features' B1 of program-loudness-levels: the Loudness panel opened
+/// with its title over File/Edit/View/Help and the whole bin hidden): EVERY window of the registry first appears clear
+/// of the menu bar — a window the site gives no place stood at the screen's top-left, where the menu is.
+/// - **PATH** click the readout under the meters → the Loudness panel opens beside the meters column → the menu bar
+///   above stays clickable; the same for every other window
+#[test]
+fn t4509_no_window_first_covers_the_menu_bar() {
+    let mut problems: Vec<String> = Vec::new();
+    let mut checked = 0;
+    for (id, how, _) in window_openers() {
+        let OpenWin::By(open) = how else { continue };
+        let mut h = harness_sized(1920.0, 1200.0);
+        h.step();
+        let menu = ["menu.file", "menu.edit", "menu.view", "menu.help"]
+            .iter()
+            .map(|p| crate::widgets::field_probe::rect_of(p).unwrap_or_else(|| panic!("the menu has no “{p}”")))
+            .reduce(|a, b| a.union(b))
+            .unwrap();
+        let layers = opened_layers(&mut h, open);
+        for _ in 0..3 {
+            h.step();
+        }
+        let Some(&layer) = layers.iter().find(|l| matches!(l.order, egui::Order::Middle | egui::Order::Foreground)) else {
+            problems.push(format!("“{id}”: the opener drew no window"));
+            continue;
+        };
+        let r = window_rect(&h, layer);
+        if r.intersects(menu) {
+            problems.push(format!("“{id}”: first stands at {r:?}, over the menu bar {menu:?}"));
+        }
+        checked += 1;
+    }
+    assert!(checked >= 20, "the walk checked {checked} windows");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}

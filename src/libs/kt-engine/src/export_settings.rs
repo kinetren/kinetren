@@ -7,9 +7,9 @@ use crate::export::ExportOptions;
 use kt_media::muxer::format::{AudioCodec, BitDepth, Container, Matrix, Range, RateMode, Speed, VideoCodec};
 
 /// Every key, in the order `pairs` writes them.
-pub const KEYS: [&str; 20] = [
+pub const KEYS: [&str; 21] = [
     "container", "video", "encoder", "rate", "quality", "bitrate", "maxrate", "keyint", "bframes", "speed", "depth",
-    "matrix", "range", "audio", "abitrate", "size", "fps", "title", "comment", "chapters",
+    "matrix", "range", "audio", "abitrate", "size", "fps", "title", "comment", "chapters", "normalize",
 ];
 
 /// The bitrate a rate mode starts from when none was given.
@@ -127,6 +127,12 @@ pub fn pairs(o: &ExportOptions) -> Vec<(String, String)> {
     if !o.chapters {
         out.push(("chapters", "off".into()));
     }
+    // written only when on (program-loudness-levels D8): "project" or "<target>/<ceiling>"
+    match o.normalize_to {
+        None => {}
+        Some(crate::export::NormalizeTo::Project) => out.push(("normalize", "project".into())),
+        Some(crate::export::NormalizeTo::Custom { target, ceiling }) => out.push(("normalize", format!("{target}/{ceiling}"))),
+    }
     out.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
@@ -226,6 +232,21 @@ pub fn apply(o: &mut ExportOptions, key: &str, v: &str) -> Result<(), String> {
                 _ => return Err(bad("on or off")),
             }
         }
+        "normalize" => {
+            o.normalize_to = match v {
+                "off" => None,
+                "project" => Some(crate::export::NormalizeTo::Project),
+                _ => {
+                    let (t, c) = v.split_once('/').ok_or_else(|| bad("off, project or <LUFS>/<dBTP>"))?;
+                    let target: f64 = t.trim().parse().map_err(|_| bad("off, project or <LUFS>/<dBTP>"))?;
+                    let ceiling: f64 = c.trim().parse().map_err(|_| bad("off, project or <LUFS>/<dBTP>"))?;
+                    if !kt_model::TARGET_LUFS.contains(&target) || !kt_model::CEILING_DBTP.contains(&ceiling) {
+                        return Err(bad("a target and a ceiling within the project's ranges"));
+                    }
+                    Some(crate::export::NormalizeTo::Custom { target, ceiling })
+                }
+            }
+        }
         _ => return Err(format!("{key}: not a render setting (known: {})", KEYS.join(", "))),
     }
     Ok(())
@@ -284,6 +305,7 @@ mod tests {
                 chapters: Vec::new(),
             },
             chapters: false,
+            normalize_to: Some(crate::export::NormalizeTo::Custom { target: -16.0, ceiling: -1.5 }),
             ..Default::default()
         };
         let p = pairs(&o);
@@ -291,6 +313,7 @@ mod tests {
         assert_eq!(pairs(&back), p);
         assert_eq!(back.format, o.format);
         assert!(!back.chapters, "chapters=off did not round-trip");
+        assert_eq!(back.normalize_to, o.normalize_to, "normalize did not round-trip");
         assert_eq!((back.quality, back.video_bitrate, back.audio_bitrate), (30, Some(6_500_000), 256_000));
         assert_eq!((back.force_encoder.as_deref(), back.resolution, back.fps), (Some("libx265"), Some((1280, 720)), Some(25)));
         for (k, _) in &p {
