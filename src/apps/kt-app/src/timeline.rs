@@ -2082,6 +2082,23 @@ impl KtApp {
                 self.open_match(self.audio_events_of(lane));
                 ui.close();
             }
+            // the track's own level (program-loudness-levels D3): its stem alone, its gain
+            if self.model.editing().is_none() {
+                let r = ui.button(tr(k::loudness::MENU_MATCH_TRACK));
+                crate::widgets::field_probe::note("track.menu.match_track", r.rect);
+                if r.clicked() {
+                    self.open_match_tracks(vec![id]);
+                    ui.close();
+                }
+                if self.loud.marks.contains_key(&kt_model::MarkTarget::Track(id)) {
+                    let r = ui.button(tr(k::loudness::CLEAR_MATCH));
+                    crate::widgets::field_probe::note("track.menu.clear_match", r.rect);
+                    if r.clicked() {
+                        self.clear_match(&[kt_model::MarkTarget::Track(id)]);
+                        ui.close();
+                    }
+                }
+            }
         }
     }
 
@@ -5162,8 +5179,16 @@ impl KtApp {
                 let amber = egui::Color32::from_rgb(255, 220, 120);
                 let left = clip_rect.left().max(rect.left()) + 4.0;
                 let room = clip_rect.right().min(rect.right()) - left - 2.0;
-                let chip = level_chip(c.kind, gain, opacity)
-                    .map(|t| painter.layout_no_wrap(t, font.clone(), amber))
+                // a matched level says so (program-loudness-levels D7): "≈−14", a dot when its sound moved since
+                let mark = self.clip_mark(c.id);
+                let chip = match (level_chip(c.kind, gain, opacity), mark) {
+                    (t, Some((target, stale))) => {
+                        let m = format!("{}\u{2248}{target:.0}", if stale { "\u{2022}" } else { "" });
+                        Some(t.map_or(m.clone(), |t| format!("{t} {m}")))
+                    }
+                    (t, None) => t,
+                }
+                .map(|t| painter.layout_no_wrap(t, font.clone(), amber))
                     .filter(|g| g.size().x + 16.0 <= room);
                 let mut job = egui::text::LayoutJob::single_section(
                     label,
@@ -6973,6 +6998,19 @@ impl KtApp {
                             self.select_only(id);
                         }
                         self.open_match(self.selected.iter().copied().collect());
+                        ui.close();
+                    }
+                }
+                if is_audio && self.clip_mark(id).is_some() {
+                    let r = ui.button(tr(k::loudness::CLEAR_MATCH));
+                    crate::widgets::field_probe::note("clip.menu.clear_match", r.rect);
+                    if r.clicked() {
+                        let targets: Vec<kt_model::MarkTarget> = if self.is_selected(id) {
+                            self.selected.iter().map(|c| kt_model::MarkTarget::Clip(*c)).collect()
+                        } else {
+                            vec![kt_model::MarkTarget::Clip(id)]
+                        };
+                        self.clear_match(&targets);
                         ui.close();
                     }
                 }

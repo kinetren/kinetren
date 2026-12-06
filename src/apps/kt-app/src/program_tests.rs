@@ -299,3 +299,78 @@ fn t4507_the_readout_costs_nothing_at_rest() {
     assert_eq!(h.state().player.live.read().seq, seq, "the meter published at rest");
     assert_eq!(h.state().player.live.read().post, held, "the readout's value moved at rest");
 }
+
+/// t4508 (program-loudness-levels D3, D4, D6, D7, D8): the readout opens the Loudness panel; the track is matched to
+/// Music from its row, its gain moves in one step and the row shows its mark; a clean play of the project lands the
+/// program stage with what it measured; the render's settings take "the project's target" and the finished render
+/// says what its normalization did.
+/// - **PATH** click the readout → the Loudness panel → Tracks, the first row → Match… → Music → Match → the row shows
+///   "≈−31" → play the project through → "Use the measurement of this play" → Program stage: the gain and "Measured" →
+///   File › Render… → Sound → Normalize: "The project's target" → the render's result reads "Normalized: …"
+#[test]
+fn t4508_measure_match_a_track_use_a_play_render_normalized() {
+    crate::alone::own_process!();
+    let mut h = scene();
+    press(&mut h, "program.row");
+    assert!(shown("loud.live") && shown("loud.track.0.match"), "the readout does not open the Loudness panel");
+    // the track's own level: Match… → Music
+    let track = h.state().model.doc().track_at(LaneKind::Audio, 0).unwrap().id;
+    press(&mut h, "loud.track.0.match");
+    assert!(h.state().match_win.as_ref().is_some_and(|w| w.tracks == [track]), "Match… did not ask for the track");
+    press(&mut h, "match.music");
+    press(&mut h, "match.go");
+    until(&mut h, "the track match never answered", idle);
+    let gain = h.state().model.doc().track(track).unwrap().gain_db;
+    assert!(gain.abs() > 1.0, "the track's gain did not move: {gain}");
+    assert!(h.state().model.doc().matched.iter().any(|m| m.target == MarkTarget::Track(track)), "no mark on the track");
+    fresh(&mut h);
+    assert!(shown("loud.track.0.mark"), "the track's row does not show its mark");
+    h.state_mut().undo();
+    h.step();
+    assert_eq!(h.state().model.doc().track(track).unwrap().gain_db, 0.0, "one Undo restores the gain");
+    assert!(h.state().model.doc().matched.is_empty(), "one Undo takes the mark away");
+    h.state_mut().redo();
+    h.step();
+    // a clean play of the whole project (the harness has no sound device: the record the render thread publishes)
+    let end = kt_engine::export::project_range(h.state().model.doc()).to_audio_frames();
+    let r = kt_fx::audio::loudness::LiveReading { integrated: Some(-20.0), dbtp: -12.0, frames: end as u64, ..Default::default() };
+    let record = kt_engine::program::PlayRecord { fed: true, start: 0, frames: end, end, ..Default::default() };
+    h.state().player.live.publish_for_tests(kt_engine::program::LiveState { post: r, pre: r, record, seq: 0 });
+    let plays = h.state().player.shared.plays.load(std::sync::atomic::Ordering::Acquire);
+    let heard = kt_engine::program::sound(h.state().model.doc());
+    h.state_mut().loud.play_sound = Some((plays, heard));
+    fresh(&mut h);
+    press(&mut h, "loud.use_play");
+    let g = h.state().model.doc().program.expect("the play landed the stage");
+    let m = g.measured.expect("with what it measured");
+    assert!((m.lufs + 20.0).abs() < 1e-9 && (g.gain_db + 3.0).abs() < 0.01, "{g:?}");
+    // the render's settings: Normalize → the project's target
+    h.state_mut().program_win = false;
+    crate::layout_tests::render_settings_scene(&mut h);
+    // the window fits its content for its first frames: the combo stands still after them
+    for _ in 0..4 {
+        h.step();
+    }
+    let item = crate::tf!(k::render::NORMALIZE_PROJECT, "-23.0", "-1.0");
+    crate::layout_tests::pick_combo(&mut h, tr(k::render::NORMALIZE_OFF), &item);
+    assert_eq!(h.state().render_setup.normalize_to, Some(kt_engine::export::NormalizeTo::Project));
+    assert_eq!(h.state().render_setup.options().normalize_to, Some(kt_engine::export::NormalizeTo::Project), "the setting does not reach the export");
+    h.state_mut().render_setup.open = false;
+    crate::layout_tests::scripted_render(h.state_mut());
+    h.step();
+    let stats = kt_engine::export::ExportStats {
+        normalized: Some(kt_engine::export::NormalizeReport {
+            step: kt_engine::export::NormalizeStep { gain_db: 2.4, target: -23.0, ceiling_dbtp: -1.0 },
+            took_lu: 0.3,
+        }),
+        ..Default::default()
+    };
+    h.state_mut().render_job.as_mut().unwrap().result = Some(Ok(stats));
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(shown("render.normalized"), "the render's result does not say its normalization");
+    if let Some(j) = h.state_mut().render_job.as_mut() {
+        j.job.cancel();
+    }
+}

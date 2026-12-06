@@ -23,13 +23,16 @@
 
 ## 3. Scopes, the play measurement, the track match
 
-- [ ] 3.1 `match_program` with a scope; region reading (D2); t4504
-- [ ] 3.2 The play record and its refusals; "Use this play" lands and cancels the queued job (D4); t4501
-- [ ] 3.3 `match_tracks` (D3); t4502
-- [ ] 3.4 `Matched` marks, Clear match, the file and OTIO (D7); "What OTIO export loses" row; t4503
+- [x] 3.1 `measure_range` over a scope (the project, the region, the selection's span) through the stage, a reading that moves
+      nothing; `match_program` and the render's normalization share one gain search (`gain_toward`) (D2); t4504
+- [x] 3.2 The play record and its refusals (`play_measurement`, `stage_from`); "Use this play" lands and cancels the queued job (D4); t4501
+- [x] 3.3 `match_tracks` (the stem alone: the others muted, no stage), the track menu's "Match track loudness…" (D3); t4502
+- [x] 3.4 Matched marks (`Project::matched`, `SetMatchMarks`; a hand edit drops one, a removed target takes its mark, format
+      15), Clear match, the file and OTIO, the event chip's "≈−14" and the stale dot; "What OTIO export loses" row; t4503, t4503b, t4503c
 
 ## 4. The panel and the render step
 
-- [ ] 4.1 The Loudness panel (D6); t4508, a live scenario with screenshots
-- [ ] 4.2 The render preset's normalization and its report line (D8); t4505
-- [ ] 4.3 Guide (`docs/guide/export.md` Loudness) and What's new
+- [x] 4.1 The Loudness panel (D6) in the program window's place (`kt_program`, detachable); t4508, live `loudness_meter`
+- [x] 4.2 The render preset's normalization (`normalize=off|project|<LUFS>/<dBTP>`, the window's Normalize row, kt-cli), measured
+      before the export with its own bar, its report line (D8); t4505, t4508
+- [x] 4.3 Guide (`docs/guide/export.md` Loudness) and What's new

@@ -21572,7 +21572,7 @@ pub(crate) fn render_settings_scene(h: &mut Harness<'static, KtApp>) {
 }
 
 /// Open the combo showing `value` and choose `item` in it, as a person does.
-fn pick_combo(h: &mut Harness<'static, KtApp>, value: &str, item: &str) {
+pub(crate) fn pick_combo(h: &mut Harness<'static, KtApp>, value: &str, item: &str) {
     // the item may also be the text of a disabled sibling's reason: the exact label is clicked
     use egui::accesskit::Role;
     use egui_kittest::kittest::{Queryable, by};

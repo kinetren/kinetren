@@ -199,6 +199,9 @@ pub struct KtTimelineMeta {
     pub loudness: kt_model::LoudnessTarget,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<kt_model::ProgramStage>,
+    /// The loudness-match marks (program-loudness-levels D7): carried, not understood by an OTIO reader.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matched: Vec<kt_model::MatchMark>,
     /// Forward mercy toward future versions (R.29): unknown kt fields
     /// of v3+ are carried through passthrough — the next additions will not require
     /// a hard refusal, if the old reader loses none of them.

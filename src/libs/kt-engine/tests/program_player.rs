@@ -263,3 +263,55 @@ fn t4500_the_live_meter_equals_the_pass() {
     player.reset_live();
     wait("Reset cleared the meter", || player.live.read().post.frames == 0);
 }
+
+/// t4501 (program-loudness-levels D4): a clean 1× play of the project from its start to its end lands the gain "Match
+/// the program" lands, within 0.05 dB, and the same measured value; a play sought while playing, one at 2×, one that
+/// started late, one whose sound changed and one that starved are each refused with their reason.
+#[test]
+fn t4501_a_clean_play_is_a_measurement() {
+    use kt_engine::program::{PlayRefusal, play_measurement, stage_from};
+    let p = project(None);
+    let end = kt_engine::export::project_range(&p).to_audio_frames();
+    let (player, ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
+    let _ = hear_to(&player, ring, 0, end as usize, end);
+    wait("the meter published the whole play", || player.live.read().record.frames >= end);
+    let live = player.live.read();
+    let (lufs, dbtp) = play_measurement(&live.record, &live.pre, (0, end), false, true).expect("a clean play measures");
+    let by_play = stage_from(&p, lufs, dbtp).expect("under the ceiling: no second pass");
+    let off = Arc::new(AtomicBool::new(false));
+    let by_pass = program::match_program(&p, &mut |_| vec![(MediaId(1), source())], &off, &mut |_, _| {}).unwrap().unwrap();
+    assert!((by_play.gain_db - by_pass.gain_db).abs() < 0.05, "the play's gain {} vs the pass's {}", by_play.gain_db, by_pass.gain_db);
+    let (a, b) = (by_play.measured.unwrap().lufs, by_pass.measured.unwrap().lufs);
+    assert!((a - b).abs() < 0.05, "measured {a} vs {b}");
+    // the sound changed during the play (the interface compares the fingerprints): refused
+    assert_eq!(play_measurement(&live.record, &live.pre, (0, end), false, false), Err(PlayRefusal::SoundChanged));
+    // a late start
+    let (player, ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
+    let _ = hear_to(&player, ring, SEC, (end - SEC) as usize, end);
+    wait("the late play was measured", || player.live.read().record.frames > 0);
+    let late = player.live.read();
+    assert!(matches!(play_measurement(&late.record, &late.pre, (0, end), false, true), Err(PlayRefusal::Started(s)) if s >= SEC), "{:?}", late.record);
+    // 2×
+    let (player, ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
+    player.set_playback_rate(2.0);
+    let _ = hear_to(&player, ring, 0, SEC as usize, end);
+    let fast = player.live.read();
+    assert_eq!(play_measurement(&fast.record, &fast.pre, (0, end), false, true), Err(PlayRefusal::Rate), "{:?}", fast.record);
+    // sought while playing
+    let (player, ring) = Player::new(p.clone(), vec![(MediaId(1), source())]);
+    let (listen, stop) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let dev = device(&player, ring, listen, stop.clone(), Some((0, end)));
+    player.play();
+    wait("it plays", || player.transport.playhead_frames() > SEC / 2);
+    player.seek(Tick::from_audio_frames(2 * SEC));
+    wait("the play after the seek was measured", || player.live.read().record.sought && player.live.read().record.frames > 0);
+    player.pause();
+    stop.store(true, Ordering::Release);
+    let _ = dev.join();
+    let sought = player.live.read();
+    assert_eq!(play_measurement(&sought.record, &sought.pre, (0, end), false, true), Err(PlayRefusal::Sought));
+    // a starve: silence went into the stream (invariant 6), the record names where
+    let mut starved = live.record;
+    starved.starved_at = Some(3 * SEC);
+    assert_eq!(play_measurement(&starved, &live.pre, (0, end), false, true), Err(PlayRefusal::Starved(3 * SEC)));
+}

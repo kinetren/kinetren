@@ -276,6 +276,9 @@ fn t426_sequence_does_not_lag_behind_the_root() {
         // the program
         loudness: _,
         program: _,
+        // the loudness-match marks are the root's (program-loudness-levels D7): a match inside a reel leaves none,
+        // and the root's list is never reconciled against a reel's events
+        matched: _,
         // --- convenience and markup: live only in the root ---
         markers: _,
         areas: _,

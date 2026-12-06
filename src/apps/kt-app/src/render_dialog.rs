@@ -20,6 +20,8 @@ pub enum RenderMsg {
     Size(u64),
     /// The sources the render opened as placeholders.
     Missing(Vec<String>),
+    /// The render's normalization measures the sound first (program-loudness-levels D8): its fraction.
+    Measuring(f32),
 }
 
 /// The video backend of the run: the GPU with the adapter's name, or why there is none.
@@ -299,6 +301,9 @@ pub struct RenderJob {
     pub cancel_rect: Option<egui::Rect>,
     /// What the render was predicted to cost when it started (render-honest D4).
     pub cost: Option<RenderCost>,
+    /// The normalization's measuring pass before the export (program-loudness-levels D8): its fraction, until the
+    /// export's first progress.
+    pub measuring: Option<f32>,
     /// The range's chapter list as a description takes it, made when the render started (chapters-from-markers D5).
     pub chapters_text: String,
 }
@@ -347,6 +352,7 @@ impl RenderJob {
             final_size: None,
             cancel_rect: None,
             cost: None,
+            measuring: None,
             chapters_text: String::new(),
         }
     }
@@ -380,7 +386,9 @@ impl RenderJob {
                 self.push_log(LogLine::Opened(r.encoder.clone()));
                 self.report = Some(r);
             }
+            RenderMsg::Measuring(f) => self.measuring = Some(f),
             RenderMsg::Engine(ExportEvent::Progress(p)) => {
+                self.measuring = None;
                 self.progress = p;
                 self.sample_speed();
             }
@@ -434,6 +442,9 @@ impl RenderJob {
                     for line in kt_engine::export::loudness_lines(l, &self.loudness, stats.program.as_ref()) {
                         crate::tele_journal::record(crate::tele_journal::Kind::Export, &line);
                     }
+                }
+                if let Some(n) = &stats.normalized {
+                    crate::tele_journal::record(crate::tele_journal::Kind::Export, &kt_engine::export::normalize_line(n));
                 }
                 // where the render's time went, into the journal the load report carries (render-speed D2)
                 if !stats.stages.is_empty() {
@@ -524,6 +535,8 @@ pub struct RenderSetup {
     /// The Chapters line's list, by (the model's revision, the range): a frame of the open window builds nothing
     /// (invariant 12); an edit or another range builds it once.
     pub chapters_memo: Option<(u64, (Tick, Tick), std::sync::Arc<kt_model::chapters::ChapterList>)>,
+    /// The render's own loudness normalization (program-loudness-levels D8); `None` — off.
+    pub normalize_to: Option<kt_engine::export::NormalizeTo>,
 }
 
 impl Default for RenderSetup {
@@ -555,6 +568,7 @@ impl Default for RenderSetup {
             restored: false,
             chapters: true,
             chapters_memo: None,
+            normalize_to: None,
         }
     }
 }
@@ -581,6 +595,7 @@ impl RenderSetup {
             format: self.format.clone(),
             placeholders: self.missing.clone(),
             chapters: self.chapters,
+            normalize_to: self.normalize_to,
             ..Default::default()
         }
     }
@@ -601,6 +616,7 @@ impl RenderSetup {
         self.fps = o.fps;
         self.format = o.format.clone();
         self.chapters = o.chapters;
+        self.normalize_to = o.normalize_to;
     }
 
     /// Name the preset these settings are (the first whose settings they equal), or none.
@@ -993,6 +1009,23 @@ impl KtApp {
             };
             let video_gpu = (!engines.is_empty()).then(|| engines.remove(0));
             let backends = kt_engine::ExportBackends { video_gpu, video_gpu_more: engines, ..Default::default() };
+            // the render's own normalization (D8): measured over the range after the program stage, before the
+            // export; the window says "measuring the sound" with its bar
+            if let Some(to) = opts_thread.normalize_to {
+                let (target, ceiling) = to.numbers(&project);
+                let measuring = send.clone();
+                let step = kt_engine::program::normalize_step(
+                    &project,
+                    range,
+                    target,
+                    ceiling,
+                    &mut |q| open_all(q, base.as_deref(), None, crate::util::Purpose::Facts).0,
+                    ctl.cancel_flag(),
+                    &mut |done, all| measuring.send(RenderMsg::Measuring(done as f32 / all.max(1) as f32)),
+                )
+                .map_err(|e| e.to_string())?;
+                opts_thread.normalize = step;
+            }
             let sizes = send.clone();
             kt_engine::export::export_mp4_with_backends(
                 &project,
@@ -1494,6 +1527,7 @@ impl KtApp {
 
     fn render_audio_group(&mut self, ui: &mut egui::Ui) {
         use kt_media::muxer::format::AudioCodec;
+        let loud = self.model.doc().loudness;
         crate::widgets::group(ui, "render.audio", tr(k::grp::AUDIO), |ui| {
             let s = &mut self.render_setup;
             egui::Grid::new("render_audio").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
@@ -1525,6 +1559,43 @@ impl KtApp {
                 if s.format.audio != AudioCodec::None {
                     ui.label("");
                     ui.weak(tr(k::render::AUDIO_FIXED));
+                    ui.end_row();
+                    // the render's own loudness step (program-loudness-levels D8): one project, two deliveries, no edit
+                    use kt_engine::export::NormalizeTo;
+                    ui.label(tr(k::render::NORMALIZE));
+                    let project = crate::tf!(k::render::NORMALIZE_PROJECT, format!("{:.1}", loud.target_lufs), format!("{:.1}", loud.ceiling_dbtp));
+                    let shown = match s.normalize_to {
+                        None => tr(k::render::NORMALIZE_OFF).to_string(),
+                        Some(NormalizeTo::Project) => project.clone(),
+                        Some(NormalizeTo::Custom { .. }) => tr(k::render::NORMALIZE_CUSTOM).to_string(),
+                    };
+                    ui.horizontal(|ui| {
+                        let combo = egui::ComboBox::from_id_salt("rnorm").selected_text(shown).show_ui(ui, |ui| {
+                            let r = ui.selectable_label(s.normalize_to.is_none(), tr(k::render::NORMALIZE_OFF));
+                            crate::widgets::field_probe::note("render.normalize.off", r.rect);
+                            if r.clicked() {
+                                s.normalize_to = None;
+                            }
+                            let r = ui.selectable_label(s.normalize_to == Some(NormalizeTo::Project), project.as_str());
+                            crate::widgets::field_probe::note("render.normalize.project", r.rect);
+                            if r.clicked() {
+                                s.normalize_to = Some(NormalizeTo::Project);
+                            }
+                            let custom = matches!(s.normalize_to, Some(NormalizeTo::Custom { .. }));
+                            let r = ui.selectable_label(custom, tr(k::render::NORMALIZE_CUSTOM));
+                            crate::widgets::field_probe::note("render.normalize.custom", r.rect);
+                            if r.clicked() && !custom {
+                                s.normalize_to = Some(NormalizeTo::Custom { target: loud.target_lufs, ceiling: loud.ceiling_dbtp });
+                            }
+                        });
+                        crate::widgets::field_probe::note("render.normalize", combo.response.rect);
+                        if let Some(NormalizeTo::Custom { target, ceiling }) = &mut s.normalize_to {
+                            let r = ui.add(egui::DragValue::new(target).range(kt_model::TARGET_LUFS).speed(0.1).suffix(" LUFS"));
+                            crate::widgets::field_probe::note("render.normalize.target", r.rect);
+                            let r = ui.add(egui::DragValue::new(ceiling).range(kt_model::CEILING_DBTP).speed(0.1).suffix(" dBTP"));
+                            crate::widgets::field_probe::note("render.normalize.ceiling", r.rect);
+                        }
+                    });
                     ui.end_row();
                 }
             });
@@ -1934,6 +2005,16 @@ impl KtApp {
                                 );
                                 found = found_act.is_some().then(|| rows.clone());
                             }
+                            // what the render's own normalization did (program-loudness-levels D8)
+                            if let Some(n) = &stats.normalized {
+                                let r = ui.label(crate::tf!(
+                                    k::render::NORMALIZED,
+                                    format!("{:+.1}", n.step.gain_db),
+                                    format!("{:.1}", n.step.target),
+                                    format!("{:.1}", n.took_lu)
+                                ));
+                                crate::widgets::field_probe::note("render.normalized", r.rect);
+                            }
                             // the chapters the file got and the same Copy (chapters-from-markers D5)
                             if stats.chapters > 0 {
                                 ui.horizontal(|ui| {
@@ -1991,6 +2072,11 @@ impl KtApp {
                     crate::widgets::field_probe::note("render.log", r.header_response.rect);
                 });
                 crate::widgets::window_actions(ui, |ui| {
+                    // before the export, the normalization measures the sound: said with its own bar (UI checklist 35)
+                    if let Some(f) = job.measuring {
+                        let r = ui.add(egui::ProgressBar::new(f).text(crate::tf!(k::render::MEASURING, (f * 100.0).round() as u32)));
+                        crate::widgets::field_probe::note("render.measuring", r.rect);
+                    }
                     ui.add(egui::ProgressBar::new(frac as f32).show_percentage());
                     ui.horizontal(|ui| {
                         if running {

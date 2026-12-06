@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.12
 
+- **Loudness you can see and steer.** The line under the meters reads the program's LUFS and true peak while it plays and opens the Loudness panel: measure the project, the region or the selection, match a whole track, let a clean play stand in for the analysis, see which levels a match set and clear them, and normalize a render to another target without touching the project.
 - **The Guide finds what you mean.** Its search lists the best answers first, each with a line of its text and your words marked, and no longer floods the list on one letter; the page it opens keeps the words marked, and "Find on this page" counts them and goes from one to the next with Enter.
 - **A bin group moves by its frame.** Dragging one of its cards no longer carries the whole group off; drag the frame. The empty bin says where to drop files in a place of its own, and the program loudness button under the meters reads LUFS before you press it.
 - **Alt puts a dragged clip at the playhead.** Drag a card from the media bin, or a file from your file manager, over a track and hold Alt: the clip starts at the playhead, on the track under the mouse; Alt+Shift puts its end there. The green outline shows where it lands before you let go.

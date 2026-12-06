@@ -507,6 +507,7 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
         },
         loudness: p.loudness,
         program: p.program,
+        matched: p.matched.clone(),
         settings: Some(KtSettings {
             fps: p.settings.fps,
             width: p.settings.width,
@@ -1795,6 +1796,7 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
             p.loudness = kt.loudness;
         }
         p.program = kt.program.filter(|g| g.valid());
+        p.matched = kt.matched.iter().copied().filter(|m| m.valid()).collect();
         if let Some(end) = kt.end {
             p.timeline_end = Some(Tick(end));
         }

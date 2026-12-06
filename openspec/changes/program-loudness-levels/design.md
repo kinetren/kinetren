@@ -153,6 +153,24 @@ through a surface that does not say what it is, and a stale value gives no sign 
   `gain_before`.
 - **The file.** Raised by content (the version rule of project-format). An `.otio` export writes the mark into `metadata["kt"]`, a
   row in "What OTIO export loses".
+- **Where the mark lives (applied, 2026-12-06).** Not an `Option` field of the event and the track, as first written, but the
+  document's list `Project::matched` keyed by `MarkTarget::{Clip, Track}`, edited whole by `SetMatchMarks`. An event field
+  would have changed the event's `Debug` text — the content hash of every event of every project, once — and 279 literal
+  constructions across the tests; the list changes neither, and a project without marks writes not a byte more (format 15
+  by content). The rules stay the design's: `SetGain` and a gain-changing `SetTrackProps` drop the target's mark in the
+  model, a removed event or track takes its mark (`reconcile_marks`, at the root only: the root's list is not a reel's), a
+  match sends its gains then the list, Clear match the gains from before then the list. `sound` is the fingerprint of the
+  target alone (`program::clip_sound`, `track_sound`); the interface lays the stale signs out once per model revision.
+- **The live meter (applied).** `kt_fx::audio::loudness::LiveMeter` is the pass meter fed live, its block vectors drained into
+  0.01 LU histograms after each feed: the gate and the percentiles read a bin's centre (within 0.005 LU of the sorted
+  values), a warm feed allocates nothing (t2684's render path stays allocation-free). It measures up to the project's end
+  on a linear play (the pass measures that far), all of a loop region. Measured where the render thread renders, the ring
+  (341 ms) ahead of what is heard: a readout, and the play record compares positions, not times.
+- **The normalization (applied).** The export's audio sources are opened once and consumed, so the measuring passes cannot run
+  inside it: whoever starts the export (the render window's job, kt-cli) runs `program::normalize_step` first — the same
+  gain search as "Match the program" (`gain_toward`) over the range after the stage — and hands the step in
+  `ExportOptions::normalize`; the export applies it as its own stage instance after the program stage
+  (`render_raw_audio_normalized`: the step's look-ahead dropped at the head and flushed at the end, the same frames out).
 - **Why.** The survey's "visible, editable, re-runnable". Resolve and Premiere write clip gain and keep no mark, so a person cannot
   tell matched gain from hand gain. We keep the mark because the owner asked to "re-analyse", and re-analysing needs to know what was
   matched to what.

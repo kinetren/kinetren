@@ -10,7 +10,10 @@ PATH (ui-reach "The loudness readout says what it is and opens the Loudness pane
 2. the monitor row under it: M mutes the preview, again unmutes;
 3. click the readout: the Loudness panel opens;
 4. Home, Space, Match the program: the bar waits for the play and says playing it through measures it too; Space:
-   the line goes.
+   the line goes;
+5. in Tracks, the first row's Match… → Music → Match: the row shows "≈-31";
+6. Home, Space, the project played to its end, Space → "Use the measurement of this play": the stage lands;
+7. File › Render… → Normalize: the project's target → Render…: the result reads "Normalized: …".
 """
 import json
 import os
@@ -19,6 +22,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from kt_live import Live, _clip, project_with_clips, require_tools  # noqa: E402
+
+# the render's file seam is read at start-up
+OWN_PROCESS = True
 
 
 def tone(out_dir):
@@ -46,7 +52,11 @@ def main(out):
     })
     with open(proj, "w") as f:
         json.dump(doc, f, indent=4)
-    with Live("loudness_meter", out, project=proj) as app:
+    target = os.path.join(out, "normalized.mp4")
+    if os.path.exists(target):
+        os.remove(target)
+    os.environ["KT_FILE_PICK"] = target
+    with Live("loudness_meter", out, project=proj, own_process=True) as app:
         app.expect(app.has_probe("program.row"), "the readout stands under the meters")
         app.step("before", "before any play the readout reads LUFS…; the monitor row with M under it")
         app.key("space")
@@ -69,7 +79,69 @@ def main(out):
         app.step("waiting", "playing: the bar says it waits for the play, and that playing it through measures it too")
         app.key("space")
         app.expect(app.wait_gone("program.play_measures"), "stopped, the line goes and the job goes on")
+        app.until(lambda: not app.has_probe("program.progress", tries=1), timeout=120)
+        # 5) the track's own level
+        app.click_probe("loud.track.0.match", "Match… on the first track's row")
+        app.click_probe("match.music", "Music")
+        app.click_probe("match.go", "Match")
+        app.expect(app.until(lambda: app.has_probe("loud.track.0.mark", tries=1), timeout=120), "the track's row shows its mark")
+        app.step("track", "the track matched to Music: its gain moved, its row shows the mark")
+        # the track's own menu: Match track loudness… and Clear match (an empty spot of the row: the event ends at 8 s)
+        app.right_click(app.x_at(app.seconds(10)), app.lane_y("audio", 0, 0.6))
+        app.expect(app.has_probe("track.menu.match_track"), "the track's menu offers Match track loudness…")
+        app.click_probe("track.menu.clear_match", "Clear match in the track's menu")
+        app.expect(app.until(lambda: not app.has_probe("loud.track.0.mark", tries=1)), "Clear match took the track's mark away")
+        app.click_probe("loud.track.0.match", "Match… on the row again")
+        app.click_probe("match.music", "Music")
+        app.click_probe("match.go", "Match")
+        app.expect(app.until(lambda: app.has_probe("loud.track.0.mark", tries=1), timeout=120), "matched again")
+        app.click_probe("loud.track.0.clear", "Clear match on the row")
+        app.expect(app.until(lambda: not app.has_probe("loud.track.0.mark", tries=1)), "the row's Clear match took the mark away")
+        # the selection: its reading, its match, its Clear match from the event's menu
+        app.click(app.x_at(app.seconds(2)), app.lane_y("audio", 0))
+        app.click_probe("loud.scope.region", "Measure over: Region")
+        app.click_probe("loud.scope.selection", "Measure over: Selection")
+        app.click_probe("loud.measure", "Measure")
+        app.expect(app.until(lambda: app.has_probe("loud.reading", tries=1), timeout=120), "the selection's reading is said")
+        app.step("reading", "the selection measured alone: its LUFS and dBTP, the stage not moved")
+        app.click_probe("loud.scope.project", "Measure over: Project")
+        app.click_probe("loud.sel.match", "Match loudness… for the selected event")
+        app.click_probe("match.dialogue", "Dialogue")
+        app.click_probe("match.go", "Match")
+        app.expect(app.until(lambda: app.has_probe("loud.sel.clear", tries=1), timeout=120), "the matched event can be cleared")
+        app.right_click(app.x_at(app.seconds(2)), app.lane_y("audio", 0))
+        app.click_probe("clip.menu.clear_match", "Clear match in the event's menu")
+        app.expect(app.until(lambda: not app.has_probe("loud.sel.clear", tries=1)), "the event's Clear match took its mark away")
+        app.expect(app.has_probe("loud.live"), "the live meter heads the panel")
+        app.click_probe("loud.reset", "Reset of the live meter")
+        # 6) a clean play of the whole project stands in for the pass
+        app.key("Home")
+        app.key("space")
+        app.wait_playhead(lambda t: t > app.seconds(8.4), "the project played to its end", timeout=40.0)
+        app.key("space")
+        app.expect(app.until(lambda: not app.has_probe("loud.play_why", tries=1), timeout=10), "the play may stand in for the pass")
+        app.click_probe("loud.use_play", "Use the measurement of this play")
+        app.expect(app.until(lambda: app.has_probe("program.gain", tries=1)), "the play landed the program stage")
+        app.step("use_play", "the program stage holds the play's measurement and its gain")
         app.key("Escape")
+        # 7) a render normalized to the project's target
+        app.click_probe("menu.file", "the File menu")
+        app.click_probe("file.render", "File → Render…")
+        app.click_probe("render.normalize", "Normalize")
+        app.click_probe("render.normalize.custom", "its own target")
+        app.expect(app.has_probe("render.normalize.target") and app.has_probe("render.normalize.ceiling"), "its own target has its numbers")
+        app.click_probe("render.normalize", "Normalize")
+        app.click_probe("render.normalize.off", "Off")
+        app.click_probe("render.normalize", "Normalize")
+        app.click_probe("render.normalize.project", "the project's target")
+        app.step("normalize", "the render's settings: Normalize — the project's target")
+        app.click_probe("render.start", "Render…")
+        # the measuring pass before the export is short: seen when it is seen
+        app.has_probe("render.measuring", tries=2)
+        app.expect(app.until(lambda: app.has_probe("render.close", tries=1), timeout=900), "the render finished")
+        app.expect(app.has_probe("render.normalized"), "the result says what its normalization did")
+        app.step("rendered", "the render's result: Normalized — its gain to the target, what the limiter took")
+        app.click_probe("render.close", "Close")
         return app.done()
 
 

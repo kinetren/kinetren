@@ -829,6 +829,11 @@ pub enum Command {
     SetProgram {
         stage: Option<ProgramStage>,
     },
+    /// The document's loudness-match marks, the whole list (program-loudness-levels D7): a match sends its gains and
+    /// then this, Clear match the gains from before and this; a hand edit of a marked gain drops its mark by itself.
+    SetMatchMarks {
+        marks: Vec<crate::loudness::MatchMark>,
+    },
     /// Morpher (v1 port). Unlike v1, ALL operations are undo-able (defect D6).
     AddMorpher(MorpherEvent),
     RemoveMorpher {
@@ -1105,6 +1110,7 @@ impl Command {
             | Command::SetSettings { .. }
             | Command::SetLoudness { .. }
             | Command::SetProgram { .. }
+            | Command::SetMatchMarks { .. }
             | Command::SetTrimStretchesAuto { .. }
             | Command::AddMarker { .. }
             | Command::RemoveMarker { .. }
@@ -1195,6 +1201,7 @@ impl Command {
             | Command::SetSettings { .. }
             | Command::SetLoudness { .. }
             | Command::SetProgram { .. }
+            | Command::SetMatchMarks { .. }
             | Command::AddMorpher(_)
             | Command::RemoveMorpher { .. }
             | Command::SetMorpher(_)
@@ -1456,6 +1463,7 @@ impl Band {
                 | Command::SetSettings { .. }
                 | Command::SetLoudness { .. }
                 | Command::SetProgram { .. }
+                | Command::SetMatchMarks { .. }
                 | Command::AddMorpher(_)
                 | Command::RemoveMorpher { .. }
                 | Command::SetMorpher(_)
@@ -1867,6 +1875,10 @@ impl TimelineModel {
         // and its publications remain in `sequences` — each target would look missing,
         // and expanding would quietly wipe out the entire public set.
         Self::reconcile_published(&mut scratch, self.editing);
+        // a mark whose event or track is gone goes with it; inside a reel the root's marks are not this reel's
+        if self.editing.is_none() {
+            crate::loudness::reconcile_marks(&mut scratch);
+        }
         // Validation — BY DOCUMENT: in the working view the instance of the reel in which we stand
         // lies inside itself and looks like a cycle.
         if let Some(seq) = self.editing {
@@ -2569,6 +2581,11 @@ impl TimelineModel {
                     return Err(CommandError::InvalidClip(ProjectError::BadLoudness));
                 }
             }
+            Command::SetMatchMarks { marks } => {
+                if marks.iter().any(|m| !m.valid()) {
+                    return Err(CommandError::InvalidClip(ProjectError::BadLoudness));
+                }
+            }
             Command::SetSettings { settings } => {
                 if settings.fps == 0 || kt_time::TICK_HZ % settings.fps as i64 != 0 {
                     return Err(CommandError::InvalidClip(ProjectError::BadFps));
@@ -2882,7 +2899,11 @@ impl TimelineModel {
                 Self::after_cut(p, id, &born, *born.last().unwrap_or(&hold_id));
             }
             Command::SetTrimStretchesAuto { on } => p.trim_stretches_auto = on,
-            Command::SetGain { id, gain_db } => Self::clip_mut_on(p, id).gain_db = gain_db,
+            Command::SetGain { id, gain_db } => {
+                Self::clip_mut_on(p, id).gain_db = gain_db;
+                // the level is no longer the match's (D7)
+                p.matched.retain(|m| m.target != crate::loudness::MarkTarget::Clip(id));
+            }
             Command::SetOpacity { id, opacity } => {
                 Self::clip_mut_on(p, id).opacity = opacity.clamp(0.0, 1.0)
             }
@@ -3048,6 +3069,9 @@ impl TimelineModel {
             }
             Command::RemoveTrack { kind, at } => p.remove_track(kind, at),
             Command::SetTrackProps { id, props } => {
+                if p.track(id).is_some_and(|t| t.gain_db != props.gain_db) {
+                    p.matched.retain(|m| m.target != crate::loudness::MarkTarget::Track(id));
+                }
                 let was = p.track(id).and_then(|t| t.sound);
                 if let Some(t) = p.track_mut(id) {
                     t.set_props(&props);
@@ -3146,6 +3170,7 @@ impl TimelineModel {
             Command::SetSettings { settings } => p.settings = settings,
             Command::SetLoudness { target } => p.loudness = target,
             Command::SetProgram { stage } => p.program = stage,
+            Command::SetMatchMarks { marks } => p.matched = marks,
             Command::AddMorpher(mut m) => {
                 p.ensure_tracks(LaneKind::Morph, m.lane + 1);
                 sync_pairs_in_patch(&mut m.patch, None);

@@ -1474,6 +1474,9 @@ pub struct Project {
     /// The stage on the master; `None` — none, and the sound is byte for byte what it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<ProgramStage>,
+    /// The loudness-match marks of the root's events and tracks (program-loudness-levels D7).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matched: Vec<crate::loudness::MatchMark>,
 }
 
 fn default_true() -> bool {
@@ -6892,6 +6895,11 @@ impl Project {
     }
 
     /// A magic wand in any mask list (magic-wand-mask D6): the file needs the version that reads one.
+    /// Loudness-match marks (program-loudness-levels D7): format 15 by content.
+    pub fn has_match_marks(&self) -> bool {
+        !self.matched.is_empty()
+    }
+
     pub fn has_wand_masks(&self) -> bool {
         let wand = |l: &[crate::mask::Mask]| l.iter().any(|m| m.shape.is_wand());
         let event = |c: &ClipEvent| c.masks.iter().any(|(_, m)| m.shape.is_wand());
@@ -6931,6 +6939,7 @@ impl Project {
             areas: Vec::new(),
             loudness: LoudnessTarget::default(),
             program: None,
+            matched: Vec::new(),
         }
     }
 
