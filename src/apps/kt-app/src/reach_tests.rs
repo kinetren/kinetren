@@ -327,7 +327,7 @@ fn scene(
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -647,7 +647,7 @@ fn t254_click_is_a_click() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -739,7 +739,7 @@ fn t547_gallery_click_reaches_the_model() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1063,7 +1063,7 @@ fn picker_harness(
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1320,7 +1320,7 @@ fn strip_metrics(file: &str) -> (f32, Vec<PaintedText>) {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.media.push(MediaRef::new(MediaId(2), format!("/tmp/{file}")));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3354,7 +3354,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4570,7 +4570,7 @@ finally:
 fn r70_project() -> kt_model::Project {
     use kt_model::*;
     use kt_time::Tick;
-    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
+    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -5773,7 +5773,7 @@ fn t917_slowed_event_copies_pastes_and_splits() {
             p.media.push(MediaRef::new(MediaId(1), "synth:1"));
             p.ensure_tracks(LaneKind::Audio, 1);
             for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
-                p.clips.push(ClipEvent {
+                p.clips.push(ClipEvent { holds: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
                     gen_source: None,
@@ -5950,7 +5950,7 @@ fn t912_morpher_picker_offers_audio_effects() {
             p.ensure_tracks(LaneKind::Audio, 1);
             p.ensure_tracks(LaneKind::Morph, 1);
             for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
-                p.clips.push(ClipEvent {
+                p.clips.push(ClipEvent { holds: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
                     gen_source: None,
@@ -6463,7 +6463,7 @@ fn t976_a_test_door_plugin_reaches_the_picker_and_no_reference_list() {
         let app = h.state_mut();
         crate::layout_tests::edit_project(app, |p| {
             p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -8245,8 +8245,12 @@ fn t1219_the_camera_window_is_the_pipeline() {
     assert_eq!(h.state().model.undo_depth(), depth + 1, "the bypass is not one undo step");
 }
 
-/// S1: "a convenient way to 'stop' an event: I want a freeze frame, and then continue it". The
-/// command is pressed where a person presses it: the event's menu, with the playhead on the event.
+/// S1: "a convenient way to 'stop' an event: I want a freeze frame, and then continue it"; since frame-hold-kinds the
+/// owner's H30 ("мы вроде обсуждали два вида холда … почему именно insert?"): the hold is the event's OWN pause, synced,
+/// no copy. The command is pressed where a person presses it: the event's menu, with the playhead on the event.
+/// - **PATH** the playhead at 6 s inside an event with a neighbour after it → right-click the event → "Hold this frame"
+///   (the status line: it keeps its length, nothing after it moves) → the event stands on that frame for 2 s, its end
+///   and the neighbour stay, its linked sound is silent there → Ctrl+Z → as before
 #[test]
 fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
     use crate::i18n::{Lang, k, tr, set_lang};
@@ -8286,33 +8290,40 @@ fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
     let g = h.state().tl_geom.clone().unwrap();
     let pos = egui::pos2(g.tick_to_x(9 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0);
     right_click(&mut h, pos);
-    h.get_by_label(tr(k::tl::menu::FRAME_HOLD)).click();
+    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_FRAME), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
+    h.get_by_label(&label).click();
     h.step();
     h.step();
 
     let p = h.state().model.project();
-    let mut video: Vec<&ClipEvent> = p.clips.iter().filter(|c| c.kind == ClipKind::Video).collect();
+    // the model: ONE event with a hold, its length and its neighbour as they were
+    let ev = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap();
+    assert_eq!((ev.start, ev.duration), (Tick(2 * SEC), Tick(10 * SEC)), "the event keeps its place and length");
+    assert_eq!(ev.holds, vec![Hold { at: Tick(5 * SEC), len: Tick(2 * SEC) }], "the hold stands on the playhead's frame");
+    let next = p.clips.iter().find(|c| c.id == ClipId(3)).unwrap();
+    assert_eq!((next.start, next.duration), (Tick(12 * SEC), Tick(3 * SEC)), "the neighbour moved");
+    assert_eq!(p.clips.len(), 3, "no copy was made");
+    // the engine: the event cut around the hold, the held piece standing on that frame, the rest going on from it
+    let eff = p.effective_clips();
+    let mut video: Vec<ClipEvent> =
+        eff.iter().filter(|c| same_clip(c.id, ClipId(1))).map(ClipEvent::clone).collect();
     video.sort_by_key(|c| c.start);
-    assert_eq!(video.len(), 4, "three pieces and the neighbour: {video:#?}");
-    let (l, hold, rest, next) = (video[0], video[1], video[2], video[3]);
+    assert_eq!(video.len(), 3, "the piece before, the hold, the piece after: {video:#?}");
+    let (l, hold, rest) = (&video[0], &video[1], &video[2]);
     assert_eq!((l.start, l.duration), (Tick(2 * SEC), Tick(4 * SEC)), "the piece before");
     assert_eq!((hold.start, hold.duration), (Tick(6 * SEC), Tick(2 * SEC)), "the 2 s hold");
     assert_eq!((rest.start, rest.duration), (Tick(8 * SEC), Tick(4 * SEC)), "the piece after");
-    assert_eq!((next.start, next.duration), (Tick(12 * SEC), Tick(3 * SEC)), "the neighbour moved");
     assert_eq!(hold.source_in, Tick(5 * SEC), "the hold must stand on the frame at the playhead");
     assert_eq!(hold.fx.iter().find_map(|f| f.warp_rate()), Some(0.0), "the hold is rate 0");
     assert_eq!(rest.source_in, Tick(5 * SEC), "the rest must go on from the frozen frame");
     let w = clip_warp(hold).expect("the hold has a map");
     assert_eq!(w.material_off(hold.duration, false, SEC), 0, "the frame must not move in the hold");
 
-    // the partner did the same in the same step, and pieces stay pairs
-    let audio: Vec<&ClipEvent> = p.clips.iter().filter(|c| c.kind == ClipKind::Audio).collect();
-    assert_eq!(audio.len(), 3, "the linked partner follows");
-    let of = |t: i64| audio.iter().find(|c| c.start == Tick(t * SEC)).unwrap();
-    assert_eq!(of(6).link_group, hold.link_group, "the holds must stay a pair");
-    assert_eq!(of(8).link_group, rest.link_group, "the rests must stay a pair");
-    assert_ne!(hold.link_group, rest.link_group, "a hold and a rest are not one group");
-    assert_eq!(of(6).fx.iter().find_map(|f| f.warp_rate()), Some(0.0), "the sound of the hold");
+    // the partner did the same in the same step: its sound stands silent over the hold
+    let audio = p.clips.iter().find(|c| c.id == ClipId(2)).unwrap();
+    assert_eq!(audio.holds, ev.holds, "the linked partner follows");
+    let sound = eff.iter().find(|c| same_clip(c.id, ClipId(2)) && c.start == Tick(6 * SEC)).expect("the partner's hold");
+    assert_eq!(sound.fx.iter().find_map(|f| f.warp_rate()), Some(0.0), "the sound of the hold");
 
     // one undo returns all of it, byte-equal
     h.state_mut().undo();
@@ -8352,6 +8363,57 @@ fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
     r.reversed = true;
     let held = frame_hold_piece(&r, TickRange::new(at, at + Tick(2 * SEC)), ClipId(5));
     assert_eq!(held.source_in, Tick(6 * SEC), "a reversed event shows material 6 s at 4 s");
+}
+
+/// t4425 (frame-hold-kinds, checklist 41 and the owner's H30 "я не могу захолдить композиции"): the hold is a key at the
+/// playhead too — H holds the selected events the playhead crosses, a composition's instance among them — and the event
+/// menu of a composition offers it; with nothing selected the key says what it needs.
+/// - **PATH** click a composition on the timeline, the playhead inside it → press H → the composition stands on that
+///   frame for 2 s (the hold's window shaded on it), its length and what follows stay → right-click it → "Hold this
+///   frame H" is in its menu
+#[test]
+fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
+    use crate::i18n::{Lang, k, tr};
+    use egui_kittest::kittest::Queryable;
+    use kt_model::*;
+    use kt_time::Tick;
+    const SEC: i64 = 90_000;
+    let mut h = crate::layout_tests::harness_lang_dt(Lang::En, None);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:1"));
+        let mut inside = crate::node_editor_tests::clip(10, ClipKind::Video, vec![]);
+        (inside.link_group, inside.start, inside.duration, inside.source_in) = (None, Tick(0), Tick(20 * SEC), Tick(0));
+        let mut reel = Sequence::new(MediaId(50), "inner");
+        reel.clips = vec![inside].into();
+        p.sequences.push(reel);
+        let mut inst = crate::node_editor_tests::clip(1, ClipKind::Video, vec![]);
+        (inst.link_group, inst.start, inst.duration, inst.source_in, inst.media) =
+            (None, Tick(2 * SEC), Tick(8 * SEC), Tick(0), MediaId(50));
+        p.clips = vec![inst].into();
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.ticks_per_px = 900.0;
+        app.view_start = 0.0;
+        app.player.seek(Tick(5 * SEC));
+    }
+    h.step();
+    // nothing selected: the key says what it needs, and changes nothing
+    h.key_press(egui::Key::H);
+    h.step();
+    assert!(h.state().model.project().clips[0].holds.is_empty(), "the key held with nothing selected");
+    h.state_mut().select_only(ClipId(1));
+    h.key_press(egui::Key::H);
+    h.step();
+    let c = ClipEvent::clone(&h.state().model.project().clips[0]);
+    assert_eq!(c.holds, vec![Hold { at: Tick(3 * SEC), len: Tick(2 * SEC) }], "H did not hold the composition");
+    assert_eq!((c.start, c.duration), (Tick(2 * SEC), Tick(8 * SEC)), "the hold moved the composition");
+    // the composition's own menu offers it
+    let g = h.state().tl_geom.clone().unwrap();
+    right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
+    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_FRAME), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
+    assert!(h.query_by_label(&label).is_some(), "the composition's menu has no “{label}”");
 }
 
 /// T6: "I would like to drag the order of tracks with the mouse at the side". The drag is taken
@@ -8971,7 +9033,7 @@ fn handle_scene(fx: kt_model::FxInstance) -> egui_kittest::Harness<'static, crat
     let app = h.state_mut();
     crate::layout_tests::edit_project(app, |p| {
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

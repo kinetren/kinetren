@@ -15,7 +15,7 @@ fn harness_with_tape() -> Harness<'static, KtApp> {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -116,7 +116,7 @@ fn t1468_the_deck_s_sound_is_on_the_linked_audio() {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     for (id, kind) in [(1, ClipKind::Video), (2, ClipKind::Audio)] {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -181,7 +181,7 @@ fn t1486_the_stream_and_the_camera_sound_on_the_linked_audio() {
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
         for (id, clip_kind) in [(1, ClipKind::Video), (2, ClipKind::Audio)] {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -238,7 +238,7 @@ fn t2993_a_layer_s_device_sound_switches_off_in_the_morpher_window() {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     for (id, kind) in [(1, ClipKind::Video), (2, ClipKind::Audio)] {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

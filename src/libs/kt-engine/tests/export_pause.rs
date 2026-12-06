@@ -26,7 +26,7 @@ fn tiny_project() -> Project {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     for (id, kind, lane) in [(1u64, ClipKind::Video, 0u32), (2, ClipKind::Audio, 0)] {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

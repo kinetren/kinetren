@@ -38,7 +38,7 @@ fn title_project() -> (Project, Sources) {
     // `GOLDEN_TITLE_VIDEO` must stay the same to the bit.
     p.media.push(MediaRef::new(MediaId(1), gen_kind_path(&solid)));
     p.media.push(MediaRef::new(MediaId(2), gen_kind_path(&title)));
-    let clip = |id: u64, lane: u32, media: u64| ClipEvent {
+    let clip = |id: u64, lane: u32, media: u64| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

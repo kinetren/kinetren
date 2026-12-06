@@ -459,6 +459,10 @@ pub struct KtClipMeta {
     /// Masks of the picture and of the effect slots (shape-masks, v14).
     #[serde(default, skip_serializing_if = "kt_model::EventMasks::is_empty")]
     pub masks: kt_model::EventMasks,
+    /// Synced frame holds (frame-hold-kinds D5): only ours to read — another reader plays the event without its pauses
+    /// ("What OTIO export loses"); an older build of ours keeps them as an unknown field.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holds: Vec<kt_model::Hold>,
     /// Forward mercy (R.29): unknown kt fields of future versions.
     #[serde(default, flatten)]
     pub extra: Map<String, Value>,

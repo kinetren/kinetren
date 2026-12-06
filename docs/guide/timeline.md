@@ -34,7 +34,7 @@ instead (**Alt+Shift**: its end).
 | **Ctrl+drag** on empty space | rubber-band selection |
 | double-click | the effects window |
 | triple-click | region over this event and its linked partners (also **Shift+double-click**) |
-| right-click | the event menu: split, reverse, fades, **Insert frame hold (freeze frame)**, transitions, sync, **Match loudness…**, link/unlink… |
+| right-click | the event menu: split, reverse, fades, **Hold this frame**, transitions, sync, **Match loudness…**, link/unlink… |
 | drag a top corner | fade in or out at that edge |
 | drag the level line | video opacity or audio gain down to mute (double-click resets it); a level other than the default is written after the event's name |
 

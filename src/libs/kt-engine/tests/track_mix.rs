@@ -27,7 +27,7 @@ fn settings() -> ProjectSettings {
 }
 
 fn audio_clip(id: u64, lane: u32, dur_f: i64, media: u64) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

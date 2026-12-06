@@ -29,7 +29,7 @@ fn settings() -> ProjectSettings {
 }
 
 fn gen_clip(kind: GeneratorKind) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: Some(kind),
         gen_auto: Vec::new(),
         gen_source: None,

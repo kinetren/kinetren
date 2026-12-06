@@ -45,7 +45,7 @@ fn project_with_clip(media: MediaId, source_in: Tick, fx: Vec<FxInstance>) -> Pr
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine:440"));
     p.media.push(MediaRef::new(MediaId(2), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

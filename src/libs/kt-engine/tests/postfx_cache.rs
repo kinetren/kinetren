@@ -23,7 +23,7 @@ fn project_with_fx(fx: Vec<FxInstance>, start_frames: i64) -> Project {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

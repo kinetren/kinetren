@@ -4,18 +4,19 @@
 > the synced kind may start before. Tests t4420–t4427.
 
 ## 1. The synced hold
-- [ ] 1.1 kt-model: `ClipEvent.holds`, the map with pauses (`clip_material_at`, P, A), `clip_slice`/trim/split/reverse
+- [x] 1.1 kt-model: `ClipEvent.holds`, the map with pauses (`clip_material_at`, P, A), `clip_slice`/trim/split/reverse
   carrying holds, `AddHold` replacing `FrameHold`; t4420 (`src/libs/kt-model/tests/holds.rs`); t273's scan learns holds
-- [ ] 1.2 kt-engine: the video frame map and the audio (silence) over a hold; an instance's reel time stands; t4421
+- [x] 1.2 kt-engine: the video frame map and the audio (silence) over a hold; an instance's reel time stands; t4421
   (`src/libs/kt-engine/tests/holds.rs`); t1638 re-expressed; picture-check's `moving_at` over a hold (t3908 case)
-- [ ] 1.3 format by content; the OTIO time warp or the lost-list row; t4422
+- [x] 1.3 format by content; the OTIO time warp or the lost-list row; t4422
 
-## 2. The picture kind and Copy frame
+## 2. The picture kind and Copy frame — WAITING on `save-frame` (D1, D8, D13), not built on orch (2026-12-06)
 - [ ] 2.1 the picture hold through `save-frame`'s still, one undo step when it lands, its progress said; t4423
 - [ ] 2.2 Copy frame: the card, the clipboard block, paste; t4424
 
 ## 3. Interface and close
-- [ ] 3.1 "Hold this frame ▸ Synced / As a picture" on every event kind including compositions; the hint names the ripple
-  mode; i18n ×5; t4425 (`src/apps/kt-app/src/reach_tests.rs`, PATH); t4426 ripple on/off
+- [x] 3.1a "Hold this frame" (synced) on every event kind including compositions, the key H at the playhead (checklist
+  41), the hint says it keeps the length; i18n ×5; t1627 rewritten, t4425 (PATH)
+- [ ] 3.1b the submenu "▸ Synced / As a picture" (with 2.1); t4426 ripple on — WAITING on `ripple-and-trim-modes`
 - [ ] 3.2 Copy frame in the preview's and the event's menu, the key; t4427 (PATH); live step
-- [ ] 3.3 What's new; kkt-26.12.05 H30 row
+- [x] 3.3 What's new; kkt-26.12.05 H30 row (partial)

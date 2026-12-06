@@ -4866,15 +4866,19 @@ impl KtApp {
             // (`thumbs::material_key_t`, R.54): the picker thumbnails ask it too,
             // and they cannot diverge — otherwise a cell would show
             // a frame that is not on the event.
+            // a synced hold (frame-hold-kinds D1): its columns show the held frame, the material plays over the time
+            // without the holds
+            let unheld = c.duration - c.holds_len();
+            let tl_of = |tl: i64| if c.holds.is_empty() { tl } else { kt_model::unheld_offset(c, tl) };
             let material_off =
-                |tl: i64| -> i64 { crate::thumbs::material_at(warp, c.duration, c.reversed, tl) };
+                |tl: i64| -> i64 { crate::thumbs::material_at(warp, unheld, c.reversed, tl_of(tl)) };
             let key_at = |tl: i64, step: i64| -> i64 {
                 crate::thumbs::material_key_t(
                     c.source_in.0 + src_shift,
                     warp,
-                    c.duration,
+                    unheld,
                     c.reversed,
-                    tl,
+                    tl_of(tl),
                     step,
                 )
             };
@@ -5183,6 +5187,32 @@ impl KtApp {
                         ),
                     ),
                 );
+            }
+
+            // a synced hold (frame-hold-kinds D1) is seen where it stands: its window shaded, its edges marked, the pause
+            // sign in it when it has the room — over the filmstrip it holds, no strip of its own (rule 13)
+            for (x, len) in kt_model::hold_spans(c) {
+                let hr = egui::Rect::from_x_y_ranges(
+                    tick_to_x(start + x)..=tick_to_x(start + x + len),
+                    clip_rect.y_range(),
+                )
+                .intersect(clip_rect);
+                if hr.width() <= 0.0 {
+                    continue;
+                }
+                painter.rect_filled(hr, 0.0, egui::Color32::from_black_alpha(90));
+                let edge = egui::Stroke::new(1.0, egui::Color32::from_white_alpha(140));
+                painter.vline(hr.left(), hr.y_range(), edge);
+                painter.vline(hr.right(), hr.y_range(), edge);
+                if hr.width() > 16.0 {
+                    painter.text(
+                        hr.center(),
+                        egui::Align2::CENTER_CENTER,
+                        crate::icons::PAUSE,
+                        egui::FontId::proportional(12.0),
+                        egui::Color32::from_white_alpha(200),
+                    );
+                }
             }
 
             // clip name on the plate
@@ -6974,12 +7004,15 @@ impl KtApp {
                     self.cut_action();
                     ui.close();
                 }
-                // a composition has no frame of its own to stand on
-                if !self.is_nest(id) {
-                    let r = ui.button(tr(k::tl::menu::FRAME_HOLD));
-                    crate::widgets::field_probe::note("clip.frame_hold", r.rect);
+                // every event holds, a composition too: its own time stands (frame-hold-kinds D1); the hint says it
+                // keeps the event's length before the click (checklist 34)
+                {
+                    let key = self.start.controls.label(crate::controls::Cmd::HoldFrame).to_string();
+                    let r = crate::widgets::menu_button(ui, tr(k::tl::menu::HOLD_FRAME), &key);
+                    crate::widgets::field_probe::note("clip.hold_frame", r.rect);
+                    let r = self.hint(r, tr(k::tl::menu::HOLD_FRAME_HINT));
                     if r.clicked() {
-                        self.insert_frame_hold(id);
+                        self.hold_frame(&[id]);
                         ui.close();
                     }
                 }

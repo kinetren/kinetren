@@ -37,7 +37,7 @@ fn t3638_the_bench_clock_asks_for_the_device_priority() {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

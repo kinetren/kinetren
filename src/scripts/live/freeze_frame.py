@@ -1,8 +1,17 @@
 #!/usr/bin/env python3
 """Live scenario R.72, S1: “a convenient way to 'stop' an event: I want a freeze frame, and then
-continue it”. The menu item is pressed for real; the pieces are read from the live model, the
-played picture from the screen: it stands for 2 s and goes on from the same frame.
+continue it”; since frame-hold-kinds the owner's H30: the hold is the event's OWN pause (synced, no copy), it keeps the
+event's length, and the key H holds at the playhead too (checklist 41). The menu item is pressed for real; the holds are
+read from the project file Ctrl+S wrote, the played picture from the screen: it stands for 2 s and goes on from the same
+frame.
+
+PATH (ui-timeline "The hold keeps the event's length", "The hold is a key at the playhead"):
+1. click the ruler at 4 s → right-click the event → "Hold this frame" (the status line: it keeps its length) → click:
+   one event of 10 s with a hold 4–6 s shaded on it; the picture stands in it and goes on after;
+2. click the event, click the ruler at 8 s → H: a second hold, the event still 10 s long;
+3. Ctrl+Z: the second hold goes; Ctrl+Z: no hold, one event as before.
 """
+import json
 import os
 import sys
 
@@ -10,6 +19,25 @@ sys.path.insert(0, os.path.dirname(__file__))
 from kt_live import Live, project_with_clips, require_tools  # noqa: E402
 
 SEC = 90000
+
+
+def events(app):
+    """The events of the project file Ctrl+S wrote: (start, duration, number of holds), by start."""
+    doc = json.loads(app.saved_text())
+    found = []
+
+    def walk(v):
+        if isinstance(v, dict):
+            if "source_in" in v and "duration" in v and "start" in v:
+                found.append((v["start"], v["duration"], len(v.get("holds", []))))
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+
+    walk(doc)
+    return sorted(found)
 
 
 def main(out):
@@ -22,14 +50,15 @@ def main(out):
 
         y = app.lane_y("video", 0, frac=0.6)
         app.right_click(app.x_at(7 * SEC), y)
-        app.step("menu", "the event's menu with “Insert frame hold (freeze frame)”")
-        app.click_probe("clip.frame_hold", "the frame hold item")
+        app.hover_probe("clip.hold_frame", "Hold this frame")
+        app.step("menu", "the event's menu with “Hold this frame H”; the status line says it keeps its length")
+        app.click_probe("clip.hold_frame", "Hold this frame")
         app.settle()
         clips = app.live_clips()
-        app.expect(len(clips) == 3, f"three pieces: {clips}")
-        app.expect(clips[1] == (4 * SEC, 2 * SEC), f"a hold of 2 s at 4 s: {clips}")
-        app.expect(sum(d for _, d in clips) == 10 * SEC, f"the event keeps its length: {clips}")
-        app.step("pieces", "three pieces: before, the 2 s hold, the rest")
+        app.expect(clips == [(0, 10 * SEC)], f"one event, its length kept, no copy: {clips}")
+        ev = events(app)
+        app.expect(ev == [(0, 10 * SEC, 1)], f"one hold on the event: {ev}")
+        app.step("held", "one event; the hold's window 4–6 s shaded on it with the pause sign")
 
         # the picture stands inside the hold and moves after it
         centre = app.preview_center()
@@ -44,11 +73,19 @@ def main(out):
         app.settle()
         app.step("after", "after the hold the picture goes on")
 
+        # the key at the playhead: the selected event, the playhead at 8 s
+        app.click(app.x_at(2 * SEC), y)
+        app.click(app.x_at(8 * SEC), app.ruler_y())
+        app.wait_playhead(lambda t: abs(t - 8 * SEC) < 3000, "the cursor stands at 8 s")
+        app.key("h")
+        app.expect(app.until(lambda: events(app) == [(0, 10 * SEC, 2)]), f"H held at the playhead: {events(app)}")
+        app.step("key", "H at 8 s: a second hold; the event still 10 s long")
+
         app.key("ctrl+z")
-        app.settle()
-        clips = app.live_clips()
-        app.expect(len(clips) == 1, f"one undo returns one event: {clips}")
-        app.step("undone", "one undo: one event again")
+        app.expect(app.until(lambda: events(app) == [(0, 10 * SEC, 1)]), "Ctrl+Z took the second hold back")
+        app.key("ctrl+z")
+        app.expect(app.until(lambda: events(app) == [(0, 10 * SEC, 0)]), "Ctrl+Z took the first hold back")
+        app.step("undone", "two undos: the event as before, no hold")
         return app.done()
 
 

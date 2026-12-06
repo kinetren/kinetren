@@ -20,7 +20,7 @@ fn project(rules: &[Conform], project_rule: ConformRule) -> Project {
     });
     p.media.push(MediaRef::new(MediaId(1), "vertical"));
     for (i, r) in rules.iter().enumerate() {
-        let mut c = ClipEvent {
+        let mut c = ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -158,7 +158,7 @@ fn t936_a_still_has_a_view_generators_and_the_placeholder_do_not() {
             problems.push(format!("{name}: view {:?}, expected {view:?}", facts.view_of(m)));
         }
         // the renderer's lead and the probe read the same value through `lead_view`
-        let mut c = ClipEvent {
+        let mut c = ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

@@ -20,6 +20,23 @@ Why: the owner, kkt-26.12.05 H30; Q90 (G20); checklist rules 18 and 34.
 - **THEN** the synced hold shows the reel's frame at 2 s with the edited title; the picture hold shows the frame as rendered when held and stays so after the edit
 - **TEST** t4421 (`src/libs/kt-engine/tests/holds.rs`), t4423
 
+#### Scenario: The hold keeps the event's length (ripple off), its partner with it
+- **WHEN** the playhead stands at 6 s inside a linked video and audio pair with a neighbour after it, and "Hold this frame" is chosen in the video event's menu
+- **THEN** the event keeps its place and length with one hold at the playhead's frame, no copy is made, the neighbour stays; the engine plays the frame standing for 2 s and goes on from it; the audio partner holds too and is silent there; one undo returns it all
+- **PATH** the playhead at 6 s inside an event with a neighbour after it → right-click the event → "Hold this frame" (the status line: it keeps its length, nothing after it moves) → the event stands on that frame for 2 s, its end and the neighbour stay, its linked sound is silent there → Ctrl+Z → as before
+- **TEST** t1627 (`src/apps/kt-app/src/reach_tests.rs`); live `freeze_frame` (the picture stands on the preview, the key H, two undos)
+
+#### Scenario: The hold is a key at the playhead and holds a composition
+- **WHEN** nothing is selected and H is pressed; then a composition instance under the playhead is selected and H is pressed; then its menu is opened
+- **THEN** the first press changes nothing; the second holds the composition at the playhead's reel time for 2 s, its length kept; its menu offers "Hold this frame" with the key
+- **PATH** click a composition on the timeline, the playhead inside it → press H → the composition stands on that frame for 2 s (the hold's window shaded on it), its length and what follows stay → right-click it → "Hold this frame H" is in its menu
+- **TEST** t4425 (`src/apps/kt-app/src/reach_tests.rs`)
+
+#### Scenario: A hold in the project file and the exchange file
+- **WHEN** a project with a hold is written and read back, as a project file and as an `.otio` export
+- **THEN** the hold round trips byte stable; the project file is format 17 by content, a project without holds keeps its version; a hold outside the event's material is refused naming the event
+- **TEST** t4422 (`src/libs/kt-model/tests/holds.rs`, `src/libs/kt-otio/tests/convert.rs`)
+
 #### Scenario: Ripple decides insert or overwrite
 - **WHEN** an event followed by another on its track is held with ripple off, then with ripple on
 - **THEN** off: the event's end and the next event stay; on: the event ends 2 s later and the next event moved 2 s; each is one undo step

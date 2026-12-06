@@ -7597,51 +7597,43 @@ impl KtApp {
             + 1
     }
 
-    /// “Insert frame hold (freeze frame)” (S1): the event under the playhead stops on the frame
-    /// at the playhead for 2 s and goes on from it. It keeps its length, nothing else moves (rule
-    /// 20), linked partners do the same in the same step, and one undo takes it all back.
-    pub fn insert_frame_hold(&mut self, id: ClipId) {
+    /// “Hold this frame” (frame-hold-kinds D1, D3 with ripple off; the owner's H30): each of `ids` the playhead crosses,
+    /// and its linked partners it crosses, stands on the frame at the playhead for 2 s with no copy, so every later edit
+    /// of it reaches the held frame. Each keeps its length (the hold takes its next 2 s, less where its end is nearer),
+    /// nothing else moves (rule 20), and one undo takes it all back.
+    pub fn hold_frame(&mut self, ids: &[ClipId]) {
         let at = self.player.video_grid().align_floor(self.player.transport.playhead());
-        let group = self.model.clip(id).and_then(|c| c.link_group);
-        // the event itself, then its partners that the playhead crosses too
         let targets: Vec<(ClipId, Tick)> = {
             let p = self.model.project();
+            let groups: Vec<GroupId> =
+                p.clips.iter().filter(|c| ids.contains(&c.id)).filter_map(|c| c.link_group).collect();
             p.clips
                 .iter()
-                .filter(|c| c.id == id || (group.is_some() && c.link_group == group))
-                .filter(|c| at - c.start >= kt_model::MIN_CLIP_DURATION)
-                .filter(|c| c.start + c.duration - at >= kt_model::MIN_CLIP_DURATION)
+                .filter(|c| ids.contains(&c.id) || c.link_group.is_some_and(|g| groups.contains(&g)))
+                .filter(|c| at >= c.start && at < c.start + c.duration)
                 .map(|c| (c.id, c.start + c.duration))
                 .collect()
         };
-        if !targets.iter().any(|(c, _)| *c == id) {
+        if !targets.iter().any(|(c, _)| ids.contains(c)) {
             self.note(tr(k::msg::CURSOR_OUTSIDE));
             return;
         }
-        let mut next_id = self.next_clip_id();
-        let mut next_group = self.next_group_id();
-        let mut groups = |had: bool| {
-            had.then(|| {
-                next_group += 1;
-                GroupId(next_group - 1)
-            })
-        };
-        // one new group per piece: the holds of a pair stay a pair, the rests too
-        let (hold_group, rest_group) = (groups(group.is_some()), groups(group.is_some()));
-        let mut cmds = Vec::new();
-        #[allow(clippy::explicit_counter_loop)]
-        for (cid, end) in targets {
-            let left = end - at;
-            let hold = if left - FRAME_HOLD < kt_model::MIN_CLIP_DURATION { left } else { FRAME_HOLD };
-            let hold_id = ClipId(next_id);
-            next_id += 1;
-            let rest = (hold < left).then(|| {
-                next_id += 1;
-                (ClipId(next_id - 1), rest_group)
-            });
-            cmds.push(Command::FrameHold { id: cid, at, hold, hold_id, hold_group, rest });
+        let cmds: Vec<Command> = targets
+            .into_iter()
+            .map(|(id, end)| Command::AddHold { id, at, len: FRAME_HOLD.min(end - at) })
+            .collect();
+        self.apply_batch(cmds);
+    }
+
+    /// The hold's key at the playhead (checklist 41): the selected events the playhead crosses, as the split key takes
+    /// them.
+    pub fn hold_frame_action(&mut self) {
+        if self.selected.is_empty() {
+            self.note(tr(k::msg::NOTHING_TO_HOLD));
+            return;
         }
-        self.apply_batch_restoring(cmds);
+        let ids: Vec<ClipId> = self.selected.iter().copied().collect();
+        self.hold_frame(&ids);
     }
 
     pub fn split_selected(&mut self) {
@@ -7919,7 +7911,7 @@ impl KtApp {
             let id = ClipId(next_clip);
             next_clip += 1;
             first.get_or_insert(id);
-            cmds.push(Command::AddClip(kt_model::ClipEvent {
+            cmds.push(Command::AddClip(kt_model::ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -8093,7 +8085,7 @@ impl KtApp {
                 Some((k, l)) if k == kind => l,
                 _ => 0,
             };
-            cmds.push(Command::AddClip(ClipEvent {
+            cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -9558,6 +9550,7 @@ impl KtApp {
                 Cmd::Paste => self.paste_at_cursor(),
                 Cmd::RegionClear => self.clear_region(),
                 Cmd::PunchOut => self.punch_out_action(),
+                Cmd::HoldFrame => self.hold_frame_action(),
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
                 Cmd::ZoomOut => self.zoom_at_playhead(1.25),
                 Cmd::ZoomFit => self.zoom_fit(),
@@ -13897,7 +13890,7 @@ mod repaint_tests {
             settings_explicit: false,
         });
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        let clip = |id: u64, start: i64, dur: i64| ClipEvent {
+        let clip = |id: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

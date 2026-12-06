@@ -30,7 +30,7 @@ fn settings(engine: PitchEngine) -> ProjectSettings {
 }
 
 fn event(id: u64, start: i64, len: i64, source_in: i64, fx: Vec<FxInstance>) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
