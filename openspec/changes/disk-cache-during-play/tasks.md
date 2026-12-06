@@ -38,7 +38,9 @@
   29), run 2's display already played restored moments.
 - [x] 5.2 The live `render_cache` red whose output the next run overwrote: a found-defects row with that run's trace
   (`trace cache`, `trace loading`) and its cause named. Ten runs with their outputs kept: one red (found-defects
-  1160, two reads of one moment at once, fixed with t3653); 1159 lists the whole run's other reds
+  1160, two reads of one moment at once, fixed with t3653); 1159 lists the whole run's other reds. Ten more after the
+  fix: 1161 (two reds from a disk under the folder's reserve) and 1162 (the opening's frame read again under another
+  present key, durable-moment-key's class)
 - [ ] 5.3 found-defects 1155 (reopen_cache's first try: part of the sound after a late facts clear): the cause found; a
   green retry is not a fix
 
