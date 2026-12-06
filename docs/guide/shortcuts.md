@@ -181,7 +181,7 @@ The mask keys work only while nothing else has the keyboard focus.
 | double-click a generator card | its parameters |
 | click / drag / cross on a node of the effect graph | select / reorder / remove |
 | <kbd>Ctrl</kbd>+wheel over the effect graph, a node included / middle drag / double-click empty space or **Frame all** | zoom smoothly around the mouse: zoomed out, the nodes show their values as text, then become small chips / pan / every node in view |
-| <kbd>Delete</kbd>, the mute key or the zoom keys with the mouse over the effect graph | remove / switch off the selected effect / zoom the graph |
+| <kbd>Delete</kbd>, the mute key, the zoom keys or <kbd>+</kbd> / <kbd>−</kbd> with the mouse over the effect graph | remove / switch off the selected effect / zoom the graph |
 | double-click a layer's or a track's box in the graph | open its window |
 | drag from the dot on a node's right to empty space | start a branch of the effect chain: the picker opens there |
 | drag a wire onto a dot / off a Foreground, Key or Matte dot | connect / disconnect |
@@ -212,6 +212,7 @@ The mask keys work only while nothing else has the keyboard focus.
 | <kbd>Enter</kbd> / <kbd>Esc</kbd> while renaming a track, marker, area, bin group or published parameter | save / cancel the name |
 | click a head on the VHS Tape drum, then **Clean** / **Dirty** / **Clogged** / **Chipped** | set the condition of that head |
 | drag a title on the preview while its window is open | move the title |
+| the zoom keys or <kbd>+</kbd> / <kbd>−</kbd> with the mouse over the preview | zoom the preview a step in or out around the mouse |
 | <kbd>Ctrl</kbd>+wheel over the preview | zoom the preview smoothly in or out around the mouse: 10 % to 800 % of the project's pixels; the grey around the picture holds the frame, masks and handles that fall outside it |
 | wheel / <kbd>Shift</kbd>+wheel / middle drag over a zoomed preview | move the picture |
 | <kbd>Shift</kbd>+<kbd>0</kbd> (the numpad's too), a middle double-click, or the button at the preview's lower right | the whole picture again (Fit), in every style |

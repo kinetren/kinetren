@@ -441,6 +441,15 @@ fn t3002_the_table_s_keys_act_on_the_graph_under_the_pointer() {
     let fit = keys(&h, Cmd::ZoomFit);
     press(&mut h, fit);
     assert!(nodes().iter().all(|r| r.height() < 30.0), "zoom to fit over the graph did not return the fit");
+    // the '+' key zooms the graph in every style, the owner's included (canvas-view D1.6); with Ctrl it is not a zoom
+    h.state_mut().start.controls = crate::controls::Controls::new(crate::controls::Choice::of(crate::controls::Style::Own));
+    let plus = crate::controls::Chord { key: egui::Key::Plus, ctrl: false, shift: false, alt: false };
+    press(&mut h, crate::controls::Chord { ctrl: true, ..plus });
+    assert!(nodes().iter().all(|r| r.height() < 30.0), "Ctrl+'+' over the graph zoomed it");
+    for _ in 0..3 {
+        press(&mut h, plus);
+    }
+    assert!(nodes().iter().any(|r| r.height() > 30.0), "the '+' key over the graph did not zoom it in");
 }
 
 /// t3004 (fx-graph D10): an event and its linked audio are ONE graph — VHS Tape put on the picture

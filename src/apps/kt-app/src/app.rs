@@ -9349,6 +9349,7 @@ impl KtApp {
         if !fresh || !over {
             return;
         }
+        add_plus_minus(ctx, k);
         for (cmd, key) in [
             (Cmd::Delete, GraphKey::Remove),
             (Cmd::TrackMute, GraphKey::Mute),
@@ -9365,17 +9366,11 @@ impl KtApp {
     }
 
     /// The zoom keys over the preview act on it (canvas-view D1.6): `ZoomIn`/`ZoomOut` to the next or previous step about
-    /// the pointer, eased; `ZoomFit` is its Frame all. The numpad's +/− zoom over a canvas too.
+    /// the pointer, eased; `ZoomFit` is its Frame all. The '+'/'−' keys, the numpad's included, zoom over a canvas too.
     fn preview_keys(&mut self, ctx: &egui::Context, k: &mut crate::controls::Pressed) {
         use crate::controls::Cmd;
         let Some(p) = ctx.input(|i| i.pointer.latest_pos()).filter(|p| self.preview_rect.contains(*p)) else { return };
-        let (plus, minus) = ctx.input(|i| (i.key_pressed(egui::Key::Plus), i.key_pressed(egui::Key::Minus)));
-        if plus && !k.iter().any(|c| c == Cmd::ZoomIn) {
-            k.add(Cmd::ZoomIn);
-        }
-        if minus && !k.iter().any(|c| c == Cmd::ZoomOut) {
-            k.add(Cmd::ZoomOut);
-        }
+        add_plus_minus(ctx, k);
         for (cmd, act) in [(Cmd::ZoomIn, 1), (Cmd::ZoomOut, -1), (Cmd::ZoomFit, 0)] {
             if k.iter().any(|c| c == cmd) {
                 k.remove(cmd);
@@ -10426,6 +10421,26 @@ impl KtApp {
     /// call it after that in the same frame.
     pub fn overlap_zones(&self) -> Arc<Vec<(ClipKind, u32, i64, i64)>> {
         self.names_cache.overlaps.clone()
+    }
+}
+
+/// The '+' and '−' keys over a canvas (canvas-view D1.6; the numpad's included) are its zoom keys — bare, or '+' with
+/// Shift (it is Shift on most layouts): with Ctrl or Alt they are another command's (Ctrl+'−' is the interface's
+/// scale in the styles that bind it), never a zoom too.
+fn add_plus_minus(ctx: &egui::Context, k: &mut crate::controls::Pressed) {
+    use crate::controls::Cmd;
+    let (plus, minus) = ctx.input(|i| {
+        let bare = |m: &egui::Modifiers| !m.ctrl && !m.alt && !m.command && !m.mac_cmd;
+        let hit = |want: egui::Key| {
+            i.events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: true, modifiers, .. } if *key == want && bare(modifiers)))
+        };
+        (hit(egui::Key::Plus), hit(egui::Key::Minus))
+    });
+    if plus && !k.iter().any(|c| c == Cmd::ZoomIn) {
+        k.add(Cmd::ZoomIn);
+    }
+    if minus && !k.iter().any(|c| c == Cmd::ZoomOut) {
+        k.add(Cmd::ZoomOut);
     }
 }
 
