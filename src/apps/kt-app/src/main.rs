@@ -11,6 +11,7 @@
 mod alone;
 mod analysis;
 mod app;
+mod save_frame;
 mod source_ui;
 mod audio_out;
 mod listen;
@@ -84,6 +85,8 @@ mod key_analyze;
 mod program_ui;
 #[cfg(test)]
 mod program_tests;
+#[cfg(test)]
+mod save_frame_tests;
 mod project_lock;
 mod plugins;
 mod pubparam;

@@ -43,6 +43,8 @@ pub enum Ask {
     /// truncate it at once, and a cancelled or failed render would then delete it. Nothing is
     /// written before Replace.
     OverwriteRender { path: std::path::PathBuf },
+    /// A saved frame's file already exists (save-frame D7): the render's question, nothing written before Replace.
+    OverwriteFrame { path: std::path::PathBuf },
 }
 
 /// What the program was going to do when it asked about unsaved changes.
@@ -651,6 +653,8 @@ pub struct KtApp {
     pub morph_editors: Vec<crate::morpher_editor::MorphEditor>,
     pub gesture_counter: u64,
     pub render_job: Option<crate::render_dialog::RenderJob>,
+    /// Save frame as image: its last size and folder, the pressed frame, its job (save-frame).
+    pub frame_save: crate::save_frame::FrameSave,
     pub render_setup: crate::render_dialog::RenderSetup,
     pub last_autosave: std::time::Instant,
     /// Hint of the hovered toolbar button — duplicated in the status bar (port).
@@ -1277,6 +1281,7 @@ impl KtApp {
             morph_editors: Vec::new(),
             gesture_counter: 0,
             render_job: None,
+            frame_save: Default::default(),
             render_setup: Default::default(),
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
@@ -1685,6 +1690,7 @@ impl KtApp {
             morph_editors: Vec::new(),
             gesture_counter: 0,
             render_job: None,
+            frame_save: Default::default(),
             render_setup: Default::default(),
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
@@ -2586,11 +2592,13 @@ impl KtApp {
                             }
                         });
                     }
-                    Ask::OverwriteRender { path } => {
+                    Ask::OverwriteRender { path } | Ask::OverwriteFrame { path } => {
+                        let frame = matches!(ask, Ask::OverwriteFrame { .. });
                         ui.heading(tr(k::render::OVERWRITE_TITLE));
                         ui.add_space(6.0);
                         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                        let (size, date) = self.render_setup.replaces.clone().unwrap_or_default();
+                        let replaces = if frame { &self.frame_save.replaces } else { &self.render_setup.replaces };
+                        let (size, date) = replaces.clone().unwrap_or_default();
                         ui.label(crate::tf!(
                             k::render::OVERWRITE_BODY,
                             name,
@@ -2600,7 +2608,7 @@ impl KtApp {
                         ui.add_space(4.0);
                         ui.weak(path.display().to_string());
                         // rule 19: where the name is chosen again
-                        ui.weak(tr(k::render::OVERWRITE_WHERE));
+                        ui.weak(tr(if frame { k::frame::OVERWRITE_WHERE } else { k::render::OVERWRITE_WHERE }));
                         ui.add_space(10.0);
                         ui.horizontal(|ui| {
                             let r = ui.button(tr(k::render::REPLACE));
@@ -2819,6 +2827,8 @@ impl KtApp {
 
     /// The window sites drawn after the questions: the analysis, FFmpeg, welcome, Guide and notices windows.
     fn draw_late_windows(&mut self, ctx: &egui::Context) {
+        // a saved frame's answer, said once (save-frame D8)
+        self.take_saved_frame();
         // analysis progress window (item 372). ONE for all tasks: a window for each
         // would mean a palisade of windows with a queue of a dozen files.
         if self.analysis.open {
@@ -4819,6 +4829,10 @@ impl KtApp {
             (Ask::OverwriteRender { path }, Answer::Yes) => self.start_render_to(path),
             (Ask::OverwriteRender { .. }, Answer::No) => self.launch_render(),
             (Ask::OverwriteRender { .. }, Answer::Cancel) => self.render_setup.open = true,
+            // the same for a saved frame: Replace writes the pressed frame, another name opens the save step again
+            (Ask::OverwriteFrame { path }, Answer::Yes) => self.write_frame(path),
+            (Ask::OverwriteFrame { .. }, Answer::No) => self.pick_frame_file(),
+            (Ask::OverwriteFrame { .. }, Answer::Cancel) => {}
             (Ask::Unsaved(p), Answer::No) => {
                 // the work is declared unneeded: we clear the flags BEFORE the transition, otherwise
                 // `Drop` would revive it from the recovery file
@@ -8379,7 +8393,7 @@ impl KtApp {
         {
             // ONE menu body for the picture and for the frame over it (`preview_menu_ui`):
             // with the R.64 frame on, a right click over the picture lands on the frame
-            let mut pick = PreviewMenuPick::default();
+            let mut pick = PreviewMenuPick::for_raster(self.shown_raster());
             let (detached, mode_now) = (self.preview_detached, self.geom_ctl);
             resp.clone().context_menu(|ui| Self::preview_menu_ui(ui, detached, mode_now, &mut pick));
             self.apply_preview_pick(pick);
@@ -9555,6 +9569,7 @@ impl KtApp {
                 Cmd::Paste => self.paste_at_cursor(),
                 Cmd::RegionClear => self.clear_region(),
                 Cmd::PunchOut => self.punch_out_action(),
+                Cmd::SaveFrame => self.save_frame(self.last_frame_size()),
                 Cmd::HoldFrame => self.hold_frame_action(),
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
                 Cmd::ZoomOut => self.zoom_at_playhead(1.25),
@@ -13365,6 +13380,16 @@ pub(crate) struct PreviewMenuPick {
     cycle: bool,
     toggle: bool,
     mask_tool: Option<crate::maskctl::MaskTool>,
+    /// The shown raster, for the sizes of "Save frame as image" (save-frame D3).
+    raster: (u32, u32),
+    save_frame: Option<crate::save_frame::FrameSize>,
+}
+
+impl PreviewMenuPick {
+    /// A pick for a preview showing `raster`: the sizes "Save frame as image" offers.
+    pub(crate) fn for_raster(raster: (u32, u32)) -> PreviewMenuPick {
+        PreviewMenuPick { raster, ..Default::default() }
+    }
 }
 
 impl KtApp {
@@ -13410,6 +13435,15 @@ impl KtApp {
         });
         crate::widgets::field_probe::note("mask.menu", mr.response.rect);
         crate::widgets::hint(&mr.response, tr(k::masks::MENU_HINT));
+        // the frame shown, rendered as the export renders it (save-frame D5): where a person looks at the frame
+        let raster = pick.raster;
+        let fr = ui.menu_button(tr(k::frame::MENU), |ui| {
+            if let Some(size) = KtApp::frame_sizes_menu(ui, raster) {
+                pick.save_frame = Some(size);
+            }
+        });
+        crate::widgets::field_probe::note("preview.save_frame", fr.response.rect);
+        crate::widgets::hint(&fr.response, tr(k::frame::HINT));
         ui.separator();
         let label = if detached {
             tr(k::menu::view::ATTACH_PREVIEW)
@@ -13435,6 +13469,9 @@ impl KtApp {
         }
         if pick.picked {
             self.set_panel_target(crate::ctx_menu::PanelTarget::Preview);
+        }
+        if let Some(size) = pick.save_frame {
+            self.save_frame(size);
         }
         if pick.toggle {
             self.preview_detached = !self.preview_detached;

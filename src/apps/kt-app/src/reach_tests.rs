@@ -516,7 +516,7 @@ fn scene(
 }
 
 /// A right-click WITHOUT pointer movement: the menu target and its items.
-fn right_click(h: &mut egui_kittest::Harness<'_, crate::app::KtApp>, pos: egui::Pos2) {
+pub(crate) fn right_click(h: &mut egui_kittest::Harness<'_, crate::app::KtApp>, pos: egui::Pos2) {
     h.hover_at(pos);
     h.step();
     for pressed in [true, false] {

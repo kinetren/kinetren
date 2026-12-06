@@ -398,7 +398,7 @@ impl KtApp {
         // preview shows them
         let resp = ui.interact(body.expand(GRAB).intersect(self.preview_rect), id, egui::Sense::click_and_drag());
         // the frame covers the picture: its right click is the PREVIEW's menu (one body)
-        let mut pick = crate::app::PreviewMenuPick::default();
+        let mut pick = crate::app::PreviewMenuPick::for_raster(self.shown_raster());
         let (detached, mode_now) = (self.preview_detached, self.geom_ctl);
         resp.clone().context_menu(|ui| KtApp::preview_menu_ui(ui, detached, mode_now, &mut pick));
         self.apply_preview_pick(pick);

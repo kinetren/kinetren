@@ -44,7 +44,7 @@ Why: the render's name and overwrite rules (t201, t958) — a cover is a deliver
 - **WHEN** project `demo`, version Short, range marker `hook` 2–5 s, the frame at 3 s 12 frames is saved; then saved again onto the same path, answered Choose another name, then Replace; then saved with the device removed
 - **THEN** the name is `kt-demo-Short-hook-00h00m03s12f.png`; the second save asks and the file is unchanged until Replace; the device-less save leaves no file and the hint says why in the error style
 - **PATH** right click the preview → Save frame as image ▸ Full size → the save dialog offers `kt-demo-Short-hook-00h00m03s12f.png` → Save → the hint "Saved … 1080×1920" → again → the same name → the question "already exists (…) Replace it?" → Choose another name → the dialog again → Replace → the hint "Saved"
-- **TEST** t4352 (`src/apps/kt-app/src/layout_tests.rs`), t4354 (`src/apps/kt-app/src/reach_tests.rs`), t4359 (`src/apps/kt-app/src/layout_tests.rs`)
+- **TEST** t4352, t4354, t4359 (`src/apps/kt-app/src/save_frame_tests.rs`), live `save_frame`
 
 ### Requirement: The saved frame is the one shown, and nothing runs before the press
 The frame saved SHALL be of what the preview shows — the current version, the frame format chosen, or the
@@ -56,7 +56,7 @@ Why: what you see is what you save; the owner's rule that the program at rest co
 - **WHEN** a 1080×1080 composition is entered and the frame saved; playback runs and the frame is saved mid-play; then the program rests
 - **THEN** the first picture is 1080×1080 of the composition's own moment; the second is the frame displayed at the press; at rest after both saves no source is open and no work counter moves
 - **PATH** double click the composition → the preview shows it → right click the preview → Save frame as image ▸ Full size (1080×1080) → Save → Space → Ctrl+Shift+E while it plays → Save → Space → rest
-- **TEST** t4356 (`src/apps/kt-app/src/layout_tests.rs`), t4357 (`src/apps/kt-app/src/idle_tests.rs`)
+- **TEST** t4356, t4357 (`src/apps/kt-app/src/save_frame_tests.rs`)
 
 ### Requirement: A frame saved into the bin may follow the edit
 "Save frame as image" SHALL offer to put the frame into the bin as a still card that remembers the moment and the target it

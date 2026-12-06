@@ -560,6 +560,9 @@ pub struct Workspace {
     /// The findings the person ignored or resolved, per project (the owner's H17: "их нельзя резолвить или ставить в
     /// игнор чтобы больше не маячили"): a finding's key is its check and start (`compliance::finding_key`).
     compliance_ignored: Vec<(String, Vec<String>)>,
+    /// Save frame as image's last size (`full`, `half`, `hd`) and folder (save-frame D4, rule 23).
+    pub frame_size: Option<String>,
+    pub frame_dir: Option<String>,
     /// The file was read from a future version — read-only.
     readonly: bool,
 }
@@ -642,6 +645,8 @@ pub fn load_workspace_at(path: &std::path::Path) -> Workspace {
         .and_then(|x| x.as_array())
         .map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect())
         .unwrap_or_default();
+    w.frame_size = v.get("frame_size").and_then(|x| x.as_str()).map(str::to_string);
+    w.frame_dir = v.get("frame_dir").and_then(|x| x.as_str()).map(str::to_string);
     if let Some(arr) = v.get("compliance_ignored").and_then(|x| x.as_array()) {
         for e in arr.iter().take(WORKSPACE_KEEP) {
             if let (Some(path), Some(keys)) = (e.get("project").and_then(|x| x.as_str()), e.get("findings").and_then(|x| x.as_array())) {
@@ -696,6 +701,12 @@ pub fn save_workspace_at(path: &std::path::Path, w: &Workspace) {
     // “default”, and it stays on
     if let Some(on) = w.geom_controls {
         doc["geom_controls"] = serde_json::json!(on);
+    }
+    if let Some(size) = &w.frame_size {
+        doc["frame_size"] = serde_json::json!(size);
+    }
+    if let Some(dir) = &w.frame_dir {
+        doc["frame_dir"] = serde_json::json!(dir);
     }
     if let Some(hidden) = &w.markers_hidden {
         doc["markers_hidden"] = serde_json::json!(hidden);

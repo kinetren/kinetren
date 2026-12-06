@@ -1,0 +1,257 @@
+//! save-frame stage B (F-EXP-011): the frame the preview shows, saved as a picture from three entries by one body.
+
+use crate::app::KtApp;
+use crate::i18n::Lang;
+use crate::save_frame::{FrameSize, frame_file_name, marker_at};
+use eframe::egui;
+use egui_kittest::Harness;
+use kt_model::*;
+use kt_time::Tick;
+
+const S: i64 = 90_000;
+
+fn video(id: u64, start: i64, dur: i64) -> ClipEvent {
+    let mut c = crate::node_editor_tests::clip(id, ClipKind::Video, vec![]);
+    (c.link_group, c.start, c.duration, c.source_in) = (None, Tick(start), Tick(dur), Tick(0));
+    c
+}
+
+/// A 640×360 edit of a ramp 0–8 s, the playhead at 3 s 12 frames, a range marker "hook" 2–5 s.
+fn scene() -> Harness<'static, KtApp> {
+    let mut h = crate::layout_tests::harness_lang_dt(Lang::En, Some(0.02));
+    crate::layout_tests::edit_project(h.state_mut(), |p| {
+        p.settings.width = 640;
+        p.settings.height = 360;
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        p.clips.push(video(1, 0, 8 * S));
+        p.markers.push(mark(2 * S, 3 * S, "hook"));
+    });
+    h.state_mut().player.seek(Tick(3 * S + 12 * 3000));
+    for _ in 0..3 {
+        h.step();
+    }
+    h
+}
+
+fn mark(t: i64, dur: i64, name: &str) -> Marker {
+    let mut m = Marker::named(Tick(t), name);
+    m.duration = Tick(dur);
+    m
+}
+
+fn temp(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("kt-save-frame-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn wait_done(h: &mut Harness<'static, KtApp>) {
+    crate::layout_tests::step_until(h, "the frame's job never ended", |a| a.frame_save.job.is_none());
+    h.step();
+}
+
+/// t4352 (save-frame D6): the default name is the project's, the marker's, the frame's time; a point marker on the frame
+/// names it before a range around it; the program's own marks name nothing.
+#[test]
+fn t4352_a_frame_is_named_like_a_render() {
+    let at = Tick(3 * S + 12 * 3000);
+    let mut p = crate::layout_tests::harness_lang_dt(Lang::En, None).state().model.project().clone();
+    p.settings.fps = 30;
+    p.markers.push(mark(2 * S, 3 * S, "hook"));
+    p.markers.push(mark(0, 10 * S, "whole"));
+    assert_eq!(marker_at(&p, at, 30).as_deref(), Some("hook"), "the innermost range");
+    assert_eq!(frame_file_name(Some("demo"), Some("hook"), at, 30, "png"), "kt-demo-hook-00h00m03s12f.png");
+    p.markers.push(mark(3 * S + 12 * 3000 + 100, 0, "beat"));
+    assert_eq!(marker_at(&p, at, 30).as_deref(), Some("beat"), "a point marker on the frame first");
+    let mut gap = mark(at.0, 0, "gap");
+    gap.kind = MarkerKind::Check { check: "gaps".into() };
+    p.markers.push(gap);
+    assert_eq!(marker_at(&p, at, 30).as_deref(), Some("beat"), "a check's finding named the frame");
+    assert_eq!(frame_file_name(None, None, Tick(3725 * S), 25, "jpg"), "kt-untitled-01h02m05s00f.jpg");
+    assert_eq!(frame_file_name(Some("my clip/2"), None, Tick(0), 30, "png"), "kt-my-clip_2-00h00m00s00f.png");
+}
+
+/// t4353 (save-frame D5, rules 17 and 22): the preview's menu, File › Export and the key reach one body: each takes the
+/// frame shown at the size picked; the sizes say their pixels, 1280×720 only for a 16:9 frame larger than it.
+/// - **PATH** right click the preview → Save frame as image ▸ shows "Full size (640×360)" and "Half size (320×180)" →
+///   click Half size → the save dialog; File › Export ▸ Frame as image ▸ the same sizes; Ctrl+Shift+E saves at the last
+///   size picked
+#[test]
+fn t4353_three_entries_one_body() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = scene();
+    let dir = temp("t4353");
+    h.state_mut().frame_save.test_pick = Some(dir.join("missing-dir").join("f.png"));
+    let pressed = |h: &Harness<'static, KtApp>| h.state().frame_save.pressed.as_ref().map(|f| (f.size, f.at));
+    let at = Tick(3 * S + 12 * 3000);
+    // the preview's menu
+    let centre = h.state().preview_rect.center();
+    crate::reach_tests::right_click(&mut h, centre);
+    let sub = crate::widgets::field_probe::rect_of("preview.save_frame").expect("the preview's menu has no Save frame");
+    h.hover_at(sub.center());
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(h.query_by_label("Full size (640×360)").is_some(), "the full size does not say its pixels");
+    assert!(h.query_by_label("1280×720").is_none(), "1280×720 is offered for a frame smaller than it");
+    h.get_by_label("Half size (320×180)").click();
+    h.step();
+    assert_eq!(pressed(&h), Some(((320, 180), at)), "the preview's entry did not take the shown frame at half size");
+    wait_done(&mut h);
+    // File › Export ▸ Frame as image ▸
+    h.state_mut().frame_save.pressed = None;
+    let file = crate::widgets::field_probe::rect_of("menu.file").unwrap();
+    crate::reach_tests::click_at(&mut h, file.center());
+    h.step();
+    let export = crate::widgets::field_probe::rect_of("file.export").expect("File › Export");
+    h.hover_at(export.center());
+    for _ in 0..3 {
+        h.step();
+    }
+    let frame = crate::widgets::field_probe::rect_of("file.export_frame").expect("File › Export ▸ Frame as image");
+    h.hover_at(frame.center());
+    for _ in 0..3 {
+        h.step();
+    }
+    h.get_by_label("Full size (640×360)").click();
+    h.step();
+    assert_eq!(pressed(&h), Some(((640, 360), at)), "File › Export did not take the shown frame");
+    wait_done(&mut h);
+    // the key: the last size picked
+    h.state_mut().frame_save.pressed = None;
+    assert_eq!(h.state().last_frame_size(), FrameSize::Full, "File › Export's size is not the last");
+    h.state_mut().save_frame(FrameSize::Half);
+    wait_done(&mut h);
+    h.state_mut().frame_save.pressed = None;
+    h.key_press_modifiers(egui::Modifiers::CTRL | egui::Modifiers::SHIFT, egui::Key::E);
+    h.step();
+    assert_eq!(pressed(&h), Some(((320, 180), at)), "Ctrl+Shift+E did not save at the last size");
+    wait_done(&mut h);
+    // the last size and folder outlive the session (rule 23): the workspace file carries them
+    let ws = temp("t4353-ws").join("workspace.json");
+    crate::user_store::save_workspace_at(&ws, &h.state().workspace);
+    let back = crate::user_store::load_workspace_at(&ws);
+    assert_eq!(back.frame_size.as_deref(), Some("half"));
+    assert_eq!(back.frame_dir, h.state().workspace.frame_dir);
+    assert!(back.frame_dir.is_some(), "the folder is not remembered");
+    // a 16:9 frame larger than 1280×720 offers it
+    assert_eq!(FrameSize::Hd.dims((1920, 1080)), Some((1280, 720)));
+    assert_eq!(FrameSize::Hd.dims((1080, 1920)), None, "a vertical frame is offered 1280×720");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// t4354 (save-frame D7): an existing file is asked about with the render's question; another name opens the save step
+/// again and nothing is written; Replace writes the pressed frame, whole, with no temporary left.
+/// - **PATH** right click the preview → Save frame as image ▸ Full size → the same name as before → the question
+///   "already exists … Replace it?" → Choose another name → the save step again → Replace → the status line "saved …
+///   640×360"
+#[test]
+fn t4354_an_existing_frame_is_asked_about() {
+    let mut h = scene();
+    let dir = temp("t4354");
+    let path = dir.join("cover.png");
+    std::fs::write(&path, b"the person's picture").unwrap();
+    h.state_mut().frame_save.test_pick = Some(path.clone());
+    h.state_mut().save_frame(FrameSize::Full);
+    crate::layout_tests::step_until(&mut h, "no question about the existing file", |a| a.ask.is_some());
+    assert_eq!(h.state().ask, Some(crate::app::Ask::OverwriteFrame { path: path.clone() }));
+    assert_eq!(std::fs::read(&path).unwrap(), b"the person's picture", "written before the answer");
+    // another name: the save step again (the tests' dialog names the same file: asked again)
+    h.state_mut().answer_ask(crate::app::Answer::No);
+    crate::layout_tests::step_until(&mut h, "the save step did not come back", |a| a.ask.is_some());
+    assert_eq!(std::fs::read(&path).unwrap(), b"the person's picture", "another name wrote the file");
+    h.state_mut().answer_ask(crate::app::Answer::Yes);
+    wait_done(&mut h);
+    let bytes = std::fs::read(&path).unwrap();
+    let said = h.state().status.as_ref().map(|s| s.0.clone()).unwrap_or_default();
+    if said.contains("no video device") || h.state().error_status.is_some() {
+        // a machine with no adapter: refused, the file untouched
+        assert_eq!(bytes, b"the person's picture");
+    } else {
+        let img = image::load_from_memory(&bytes).expect("Replace wrote a picture");
+        assert_eq!((img.width(), img.height()), (640, 360));
+        assert!(said.contains("640×360"), "the status line does not say what was saved: {said}");
+    }
+    let tmp: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).collect();
+    assert!(tmp.is_empty(), "a temporary file was left");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// t4356 (save-frame D2): inside a composition the frame is the composition's own, at its raster and its time; while
+/// playing it is the frame displayed at the press.
+/// - **PATH** double click the composition → the preview shows it → right click the preview → Save frame as image ▸
+///   Full size (360×360) → Save → Space → Ctrl+Shift+E while it plays → Save
+#[test]
+fn t4356_the_frame_saved_is_the_one_shown() {
+    let mut h = scene();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        let mut reel = Sequence::new(MediaId(50), "square");
+        reel.raster = Some((360, 360));
+        reel.clips = vec![video(10, 0, 6 * S)].into();
+        p.sequences.push(reel);
+        let mut inst = video(2, 8 * S, 6 * S);
+        inst.media = MediaId(50);
+        p.clips.push(inst);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+    }
+    h.step();
+    h.state_mut().enter_nest(ClipId(2));
+    h.step();
+    h.state_mut().player.seek(Tick(2 * S));
+    h.step();
+    h.state_mut().frame_save.test_pick = Some(temp("t4356").join("missing").join("f.png"));
+    h.state_mut().save_frame(FrameSize::Full);
+    let f = h.state().frame_save.pressed.clone().expect("pressed");
+    assert_eq!(f.size, (360, 360), "not the composition's raster");
+    assert_eq!(f.at, Tick(2 * S), "not the composition's own time");
+    assert!(f.project.clips.iter().any(|c| c.id == ClipId(10)), "not the composition's own events");
+    wait_done(&mut h);
+    // while playing: the frame displayed at the press
+    h.state_mut().player.play();
+    for _ in 0..5 {
+        h.step();
+    }
+    let shown = kt_time::FpsGrid::new(30).align_floor(h.state().player.video_playhead());
+    h.state_mut().save_frame(FrameSize::Full);
+    let at = h.state().frame_save.pressed.as_ref().unwrap().at;
+    h.state_mut().player.pause();
+    assert!((at.0 - shown.0).abs() <= 3 * 3000, "while playing the frame is not the one displayed: {at:?} vs {shown:?}");
+    wait_done(&mut h);
+}
+
+/// t4357 (save-frame D12): after a frame is saved the program rests: no job, no frame asked for.
+#[test]
+fn t4357_after_a_save_the_program_rests() {
+    crate::alone::own_process!();
+    let mut h = scene();
+    h.state_mut().frame_save.test_pick = Some(temp("t4357").join("f.png"));
+    h.state_mut().save_frame(FrameSize::Half);
+    wait_done(&mut h);
+    let next = |h: &Harness<'static, KtApp>| h.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+    let deadline = kt_time::test_deadline();
+    while next(&h) < std::time::Duration::from_secs(3600) {
+        assert!(std::time::Instant::now() < deadline, "after the save the program never came to rest");
+        h.step();
+    }
+    assert!(h.state().frame_save.job.is_none());
+}
+
+/// t4359 (save-frame D7): a frame that cannot be written leaves no file and no temporary, and the status line says why in
+/// the error style.
+#[test]
+fn t4359_a_failed_save_leaves_nothing() {
+    let mut h = scene();
+    let dir = temp("t4359");
+    let path = dir.join("no-such-folder").join("f.png");
+    h.state_mut().frame_save.test_pick = Some(path.clone());
+    h.state_mut().save_frame(FrameSize::Full);
+    wait_done(&mut h);
+    assert!(!path.exists(), "a failed save left a file");
+    assert!(!dir.join("no-such-folder").exists());
+    assert!(h.state().error_status.is_some(), "the failure is not said as an error");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -190,6 +190,21 @@ never changes, an OPTIONAL synced still, synced automatically or by hand; and no
   `edit-versions` are not built): the project's raster is what is saved. A missing source is the render's rule of kt-cli
   (t389): a refusal naming the file, or its placeholder with `--allow-missing`.
 
+## Applied (stage B, 2026-12-06)
+
+- One body `KtApp::save_frame(size)` (`save_frame.rs`); the sizes' submenu `frame_sizes_menu` is shared by the preview's
+  menu and File › Export; `Cmd::SaveFrame = 44`, Ctrl+Shift+E in our style and Premiere's (no other style binds it).
+- What the press took — the shown project (`player_project`), the displayed frame on its grid, the size — is kept
+  (`PressedFrame`) across the save dialog and the question, so another name or Replace saves that frame, not the one the
+  playhead moved to since.
+- The question is the render's `Ask` surface (`Ask::OverwriteFrame`), its own "where the name is chosen again" line.
+- The job is a thread of its own (`BgJob::spawn`), not a `Visible` lane job as D8 said: a lane of that class pauses
+  while the project plays, and D2 saves the frame pressed during a play beside the play (rule 2). It opens the project's
+  sources (`open_all`, placeholders for missing files, named after the save), its own export device, and closes them.
+- The last size and folder live in the workspace file (`frame_size`, `frame_dir`): the next press's and the next
+  session's. The type follows the name's extension; the dialog offers both.
+- The name has no version or format part yet: those come with `edit-versions` and `frame-format-variants`.
+
 ## What's new (planned line)
 
 "Save the frame under the playhead as a PNG or JPEG picture — at the full size of the video or a

@@ -488,6 +488,15 @@ impl KtApp {
                     self.export_otio_dialog();
                     ui.close();
                 }
+                // the frame shown as a picture (save-frame D5): the preview menu's submenu, one body
+                let raster = self.shown_raster();
+                let fr = ui.menu_button(tr(k::frame::FILE_MENU), |ui| {
+                    if let Some(size) = KtApp::frame_sizes_menu(ui, raster) {
+                        self.save_frame(size);
+                    }
+                });
+                crate::widgets::field_probe::note("file.export_frame", fr.response.rect);
+                self.hint(fr.response, tr(k::frame::HINT));
             });
             crate::widgets::field_probe::note("file.export", export.response.rect);
             ui.separator();

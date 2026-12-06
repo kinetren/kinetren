@@ -24,11 +24,11 @@
 
 ## 2. Stage B — the program
 
-- [ ] 2.1 `Cmd::SaveFrame`, keys per style, the preview menu, File → Export, one body; t4353
-- [ ] 2.2 `frame_file_name`; t4352
-- [ ] 2.3 the job, the hint, the overwrite question, failure leaves no file; t4354, t4359
-- [ ] 2.4 the shown target (version, format, composition entered, the frame displayed while playing); t4356
-- [ ] 2.5 live scenario `save_frame`; idle after a save; t4357, t4358
+- [x] 2.1 `Cmd::SaveFrame`, keys per style, the preview menu, File → Export, one body; t4353
+- [x] 2.2 `frame_file_name`; t4352
+- [x] 2.3 the job, the hint, the overwrite question, failure leaves no file; t4354, t4359
+- [x] 2.4 (the project or the composition entered, the frame displayed; the version and the frame format wait on `edit-versions`, `frame-format-variants`) the shown target (version, format, composition entered, the frame displayed while playing); t4356
+- [x] 2.5 live scenario `save_frame`; idle after a save; t4357, t4358
 
 ## 3. Close
 

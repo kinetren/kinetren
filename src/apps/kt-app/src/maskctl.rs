@@ -798,7 +798,7 @@ impl KtApp {
         };
         let id = ui.id().with("maskctl");
         let resp = ui.interact(zone, id, egui::Sense::click_and_drag());
-        let mut pick = crate::app::PreviewMenuPick::default();
+        let mut pick = crate::app::PreviewMenuPick::for_raster(self.shown_raster());
         let (detached, mode_now) = (self.preview_detached, self.geom_ctl);
         resp.clone().context_menu(|ui| KtApp::preview_menu_ui(ui, detached, mode_now, &mut pick));
         self.apply_preview_pick(pick);

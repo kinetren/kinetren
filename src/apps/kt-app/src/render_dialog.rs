@@ -744,7 +744,7 @@ pub(crate) fn missing_sources(project: &Project, base: Option<&std::path::Path>)
 
 /// A piece of a file name from user text: spaces become hyphens,
 /// characters forbidden by the file system become underscores (R.33 item 9).
-fn sanitize_name_part(s: &str) -> String {
+pub(crate) fn sanitize_name_part(s: &str) -> String {
     s.trim()
         .chars()
         .map(|c| match c {
