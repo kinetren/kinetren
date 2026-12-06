@@ -785,7 +785,7 @@ impl BandSplit {
                     keywords_key: "fxreg.kw.filter",
                     ..UiDecl::default()
                 },
-                Decl { state: true, outputs: BAND_OUTPUTS, outputs_used: Some(bands_used), ..Decl::default() },
+                Decl { state: true, outputs: BAND_OUTPUTS, outputs_used: Some(bands_used), joins_back: true, ..Decl::default() },
             ),
         }
     }

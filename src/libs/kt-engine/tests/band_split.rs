@@ -101,7 +101,7 @@ fn sum() -> FxInstance {
 }
 
 fn merged(main: FxIn, second: FxIn) -> SlotInputs {
-    SlotInputs { main, second: Some(second), matte: None, source: None }
+    SlotInputs { main, second: Some(second), matte: None, ..Default::default() }
 }
 
 #[test]
@@ -200,5 +200,45 @@ fn t4306c_dynamics_give_their_gain() {
         } else {
             assert!(mean < 0.9 && mean > 0.0, "{id}: a loud sine's gain is not reduced ({mean})");
         }
+    }
+}
+
+/// t4306d (fx-graph-outputs D9): one Sum takes the four bands of a crossover — its Background, its Foreground and two
+/// further inputs — and gives what a cascade of three Sums gives, sample for sample, with a look-ahead node (the
+/// limiter) on a further input: every input is aligned to the latest, as a second input is.
+#[test]
+fn t4306d_one_sum_of_four_bands_is_the_cascade() {
+    kt_plugins_builtin::install();
+    let split = || FxInstance::plugin_with("band_split", &[4.0, 150.0, 1_500.0, 6_000.0]).expect("band_split is a built-in");
+    let limit = || FxInstance::plugin_with("limiter", &[-20.0, -12.0, 5.0, 80.0]).expect("the limiter");
+    for hz in [80.0, 700.0, 3_000.0, 12_000.0] {
+        // the cascade: ((low + b1) + b2) + limited b3
+        let cascade = render(
+            hz,
+            vec![split(), limit(), sum(), sum(), sum()],
+            vec![
+                SlotInputs::default(),
+                SlotInputs { main: FxIn::Out(0, 3), ..Default::default() },
+                merged(FxIn::Slot(0), FxIn::Out(0, 1)),
+                merged(FxIn::Prev, FxIn::Out(0, 2)),
+                merged(FxIn::Prev, FxIn::Slot(1)),
+            ],
+        );
+        let one = render(
+            hz,
+            vec![split(), limit(), sum()],
+            vec![
+                SlotInputs::default(),
+                SlotInputs { main: FxIn::Out(0, 3), ..Default::default() },
+                SlotInputs {
+                    main: FxIn::Slot(0),
+                    second: Some(FxIn::Out(0, 1)),
+                    more: More::of(&[FxIn::Out(0, 2), FxIn::Prev]),
+                    ..Default::default()
+                },
+            ],
+        );
+        assert!(max_diff(&one, &cascade) < 1e-6, "{hz} Hz: one Sum of four is not the cascade ({})", max_diff(&one, &cascade));
+        assert!(level_db(&one) > level_db(&render(hz, vec![], vec![])) - 20.0, "{hz} Hz: silent");
     }
 }

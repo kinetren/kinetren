@@ -3,7 +3,7 @@
 //! processing order is found after it (`settle`, the stable topological order of design D1). A lane
 //! without branches settles to the order it already had.
 
-use crate::fx_graph::{canonical, encode, reads_of, resolve, topo_order, trunk_len, GraphWhy, Matte, MatteFrom, Node, SlotInputs, Socket};
+use crate::fx_graph::{canonical, encode, reads_of, resolve, topo_order, trunk_len, GraphWhy, Matte, MatteFrom, More, Node, SlotInputs, Socket, MAX_MORE};
 
 /// A slot's inputs by address: the lane's Source or a slot of the strip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,24 +13,34 @@ pub struct Links {
     pub matte: Option<(Node, MatteFrom)>,
     /// The slot's source input (second-source-input): it travels with its slot through every move.
     pub source: Option<crate::sources::SourceRef>,
+    /// Further inputs (fx-graph-outputs D9), packed from the first.
+    pub more: [Option<Node>; MAX_MORE],
 }
 
 impl Links {
     pub fn line(main: Node) -> Links {
-        Links { main, second: None, matte: None, source: None }
+        Links { main, second: None, matte: None, source: None, more: [None; MAX_MORE] }
+    }
+
+    /// How many further inputs are wired.
+    pub fn more_len(&self) -> usize {
+        self.more.iter().take_while(|x| x.is_some()).count()
     }
 
     /// Every input with its socket.
     pub fn each(&self) -> impl Iterator<Item = (Node, Socket)> + use<> {
+        let more = self.more;
         std::iter::once((self.main, Socket::Main))
             .chain(self.second.map(|n| (n, Socket::Second)))
             .chain(self.matte.map(|(n, _)| (n, Socket::Matte)))
+            .chain(more.into_iter().map_while(|x| x).enumerate().map(|(k, n)| (n, Socket::More(k as u8))))
     }
 
     fn map(&mut self, f: impl Fn(Node) -> Node) {
         self.main = f(self.main);
         self.second = self.second.map(&f);
         self.matte = self.matte.map(|(n, by)| (f(n), by));
+        self.more = self.more.map(|x| x.map(&f));
     }
 
     pub fn get(&self, s: Socket) -> Option<Node> {
@@ -38,14 +48,34 @@ impl Links {
             Socket::Main => Some(self.main),
             Socket::Second => self.second,
             Socket::Matte => self.matte.map(|m| m.0),
+            Socket::More(k) => self.more.get(usize::from(k)).copied().flatten(),
         }
     }
 
+    /// Wire a socket; a further input past the wired ones is the next one.
     fn set(&mut self, s: Socket, n: Node) {
         match s {
             Socket::Main => self.main = n,
             Socket::Second => self.second = Some(n),
             Socket::Matte => self.matte = Some((n, self.matte.map_or(MatteFrom::Luma, |m| m.1))),
+            Socket::More(k) => {
+                let at = usize::from(k).min(self.more_len());
+                if at < MAX_MORE {
+                    self.more[at] = Some(n);
+                }
+            }
+        }
+    }
+
+    /// Take a further input off; the later ones move up.
+    fn unset_more(&mut self, k: usize) {
+        let mut v: Vec<Node> = self.more.into_iter().map_while(|x| x).collect();
+        if k < v.len() {
+            v.remove(k);
+        }
+        self.more = [None; MAX_MORE];
+        for (d, n) in self.more.iter_mut().zip(v) {
+            *d = Some(n);
         }
     }
 }
@@ -349,6 +379,7 @@ impl Strip {
             Socket::Main => {}
             Socket::Second => self.links[i].second = None,
             Socket::Matte => self.links[i].matte = None,
+            Socket::More(k) => self.links[i].unset_more(usize::from(k)),
         }
     }
 
@@ -433,6 +464,7 @@ pub fn wiring_of(links: &[Links], lanes: &[u8], lane: u8) -> Vec<SlotInputs> {
                 second: l.second.map(|n| encode(k, at(n))),
                 matte: l.matte.map(|(n, by)| Matte { from: encode(k, at(n)), by }),
                 source: l.source,
+                more: More::of(&l.more.iter().map_while(|x| *x).map(|n| encode(k, at(n))).collect::<Vec<_>>()),
             }
         })
         .collect();

@@ -514,7 +514,7 @@ fn t3221_an_open_branched_graph_costs_nothing_at_rest() {
     let merge = || FxInstance::Merge { mode: MergeMode::Blend(BlendMode::Screen), mix: 0.5 };
     let fx = vec![fx("datamosh"), fx("vhs_tape"), merge(), FxInstance::slowed_reverb(0.5, 0.35, 100.0), merge(), fx("camera_isp")];
     let from = |main: FxIn| SlotInputs { main, ..Default::default() };
-    let onto = |main: FxIn| SlotInputs { main, second: Some(FxIn::Prev), matte: None, source: None };
+    let onto = |main: FxIn| SlotInputs { main, second: Some(FxIn::Prev), matte: None, ..Default::default() };
     let fx_in = vec![from(FxIn::Prev), from(FxIn::Source), onto(FxIn::Slot(0)), from(FxIn::Source), onto(FxIn::Slot(2)), from(FxIn::Prev)];
     p.clips.push(ClipEvent {
         r#gen: None,

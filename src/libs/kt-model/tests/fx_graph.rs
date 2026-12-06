@@ -65,7 +65,7 @@ fn main(main: FxIn) -> SlotInputs {
 }
 
 fn merged(main: FxIn, second: FxIn) -> SlotInputs {
-    SlotInputs { main, second: Some(second), matte: None, source: None }
+    SlotInputs { main, second: Some(second), matte: None, ..Default::default() }
 }
 
 fn get(m: &TimelineModel, id: u64) -> ClipEvent {
@@ -526,4 +526,45 @@ fn t4304_a_wire_starts_from_a_declared_output() {
     assert_eq!(why(wire(&mut m, FxIn::Out(0, 1))), Some((1, GraphWhy::NoSuchOutput)), "a kind with no outputs");
     wire(&mut m, FxIn::Slot(0)).expect("output 0 as before");
     assert!(project_file::version_for(m.project()) < project_file::PROJECT_FILE_VERSION_OUTPUTS, "no extra wire, no new version");
+}
+
+/// Test t4304b (fx-graph-outputs D9; capability `project-format`): a sound Sum takes further inputs past its
+/// Foreground — up to `MAX_MORE`, written as a list `"more"` — and no other kind does: a crossfade or a plain effect
+/// with one is refused (`SocketOnPlain`), and a list longer than `MAX_MORE` does not read. A file with one is
+/// the outputs' version by content; a wire into one is renumbered with its slot as every other wire.
+#[test]
+fn t4304b_a_sum_takes_further_inputs() {
+    install_two_out();
+    let mut m = TimelineModel::new(project());
+    let sum = FxInstance::Merge { mode: MergeMode::Sum, mix: 1.0 };
+    m.apply(Command::SetFx { id: ClipId(11), fx: vec![fx("two_out"), fx("gain"), sum.clone()] }).expect("the chain");
+    let wire = |m: &mut TimelineModel, more: &[FxIn]| {
+        let s = SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Out(0, 1)), more: More::of(more), ..Default::default() };
+        m.apply(Command::SetFxIn { id: ClipId(11), fx_in: vec![SlotInputs::default(), SlotInputs::default(), s] })
+    };
+    wire(&mut m, &[FxIn::Out(0, 2), FxIn::Slot(1)]).expect("a Sum of four");
+    let text = serde_json::to_string(&get(&m, 11).fx_in).unwrap();
+    assert!(text.contains("\"more\":[{\"out\":[0,2]},\"prev\"]"), "the list's file form: {text}");
+    assert_eq!(project_file::version_for(m.project()), project_file::PROJECT_FILE_VERSION_OUTPUTS);
+    let back = project_file::from_text(&project_file::to_text(m.project(), None)).expect("reads back").project;
+    assert_eq!(back.clips.iter().find(|c| c.id == ClipId(11)).unwrap().fx_in[2].more, More::of(&[FxIn::Out(0, 2), FxIn::Prev]));
+    let four = serde_json::from_str::<SlotInputs>(r#"{"more":["source","source","source","source"]}"#);
+    assert!(four.is_err(), "a list past MAX_MORE was read");
+    // a slot inserted before the Sum moves the further wires with it
+    let mut w = get(&m, 11).fx_in.clone();
+    fx_graph::insert_slot(&mut w, 3, 0);
+    assert_eq!(w[3].more, More::of(&[FxIn::Out(1, 2), FxIn::Prev]), "the further wires were not renumbered");
+    // removing the read slot re-routes its reader to its input, as on the other sockets
+    let mut w = get(&m, 11).fx_in.clone();
+    fx_graph::remove_slot(&mut w, 3, 1);
+    assert_eq!(w[1].more, More::of(&[FxIn::Out(0, 2), FxIn::Prev]), "a removed slot's reader");
+    // the other kinds take none (a picture blend cannot stand on this sound chain at all: `ModeOnLane`)
+    for other in [FxInstance::Merge { mode: MergeMode::Crossfade, mix: 0.5 }, fx("gain")] {
+        m.apply(Command::SetFxIn { id: ClipId(11), fx_in: vec![] }).expect("the line again");
+        m.apply(Command::SetFx { id: ClipId(11), fx: vec![fx("two_out"), fx("gain"), other.clone()] }).expect("the chain");
+        let s = SlotInputs { main: FxIn::Slot(0), more: More::of(&[FxIn::Slot(1)]), ..Default::default() };
+        let r = m.apply(Command::SetFxIn { id: ClipId(11), fx_in: vec![SlotInputs::default(), SlotInputs::default(), s] });
+        let why = why(r);
+        assert_eq!(why, Some((2, GraphWhy::SocketOnPlain)), "{other:?} took a further input");
+    }
 }

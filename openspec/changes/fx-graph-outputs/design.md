@@ -102,3 +102,24 @@ The crossover's form has a band view with the frequencies dragged on the spectru
 - **Not yet**: the spill amount (a second key output), `channels`/`channels_merge` — a join of R, G and B needs three
   picture inputs, and a node has a main input, a second and a matte; the join waits for an input list (a node with N
   inputs, which Merge of N for the sound also wants).
+
+## D9. A node's further inputs (2026-12-06)
+
+- **The list**: `SlotInputs.more` — up to `MAX_MORE` (3) inputs past the second, packed from the first, written as a
+  list `"more"` and absent when empty (every file without one keeps its text; a file with one is format 16 by
+  content, the OTIO envelope v21). A fixed array, not a `Vec`: `SlotInputs` stays `Copy`, and five inputs (four bands
+  and a dry, or R, G, B, A) are the most a node of the D4 walk needs. Every rule that maps wires goes through
+  `SlotInputs::map`, so a renumbering, a removal, a splice, a derivation and the lead's insertion carry them as they
+  carry the other sockets (`Socket::More(k)`).
+- **Who takes them**: `FxInstance::more_inputs` — a sound Sum takes `MAX_MORE`; a crossfade and a picture blend have
+  two sides and take none (`SocketOnPlain`). The channel join (3.1) is the next kind to declare them.
+- **Sound**: a Sum adds Background, Foreground × gain, then each further input × gain in its order (invariant 11);
+  every input is aligned to the latest path's look-ahead, as a second input is (t4306d: one Sum of four bands, a
+  limiter on one, is the cascade of three Sums sample for sample).
+- **Interface**: a Sum shows its wired further inputs and, once its Foreground is wired, one free socket ("Input
+  N"); a wire let go on the node goes to the first free socket; one dragged off takes it off and the later ones move
+  up. A crossover picked fresh is joined back by ONE Sum (t4308).
+- **Found on the way** (the class walk of D5's join): the fresh pick joined EVERY sound kind with outputs back to its
+  line — a filter's reject undid the filter, an echo's and a reverb's dry and wet doubled the sound, a compressor's
+  gain curve was summed as sound. Only a kind whose line and outputs are parts of its input joins back
+  (`Decl.joins_back`, the crossover); t4308b picks the others and finds no Sum.

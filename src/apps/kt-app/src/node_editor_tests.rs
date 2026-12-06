@@ -696,6 +696,7 @@ fn wired(h: &Harness<'_, KtApp>) -> Vec<String> {
                     Socket::Main => name(n),
                     Socket::Second => format!("fg:{}", name(n)),
                     Socket::Matte => format!("matte:{}", name(n)),
+                    Socket::More(k) => format!("more{k}:{}", name(n)),
                 })
                 .collect();
             format!("{}<{}", c.fx[i].tag(), ins.join(","))
@@ -801,7 +802,7 @@ fn t3219_disconnect_insert_on_a_wire_and_remove() {
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
         SlotInputs::default(),
-        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, source: None },
+        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, ..Default::default() },
     ];
     let fx = vec![FxInstance::builtin("vignette"), FxInstance::builtin("glow"), FxInstance::blur(3), merge];
     assert!(h.state_mut().apply_batch(vec![
@@ -862,7 +863,7 @@ fn t3220_refusals_name_their_reason_and_change_nothing() {
     let mosh = FxInstance::plugin("datamosh").unwrap();
     let merge = || FxInstance::Merge { mode: MergeMode::default(), mix: 1.0 };
     let src = || SlotInputs { main: FxIn::Source, ..Default::default() };
-    let onto = |main: u32| SlotInputs { main: FxIn::Slot(main), second: Some(FxIn::Prev), matte: None, source: None };
+    let onto = |main: u32| SlotInputs { main: FxIn::Slot(main), second: Some(FxIn::Prev), matte: None, ..Default::default() };
     // three Datamosh arms merged one by one over a blur: four reads
     let fx = vec![FxInstance::blur(3), mosh.clone(), merge(), mosh.clone(), merge(), mosh, merge()];
     let w = vec![SlotInputs::default(), src(), onto(0), src(), onto(2), src(), onto(4)];
@@ -928,7 +929,7 @@ fn t3207_the_viewer_shows_a_node_of_an_arm_by_its_ancestors() {
     let w = vec![
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
-        SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, source: None },
+        SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, ..Default::default() },
     ];
     assert!(h.state_mut().apply_batch(vec![Command::SetFx { id: ClipId(1), fx }, Command::SetFxIn { id: ClipId(1), fx_in: w }]));
     h.step();
@@ -1064,7 +1065,7 @@ fn t3299_a_read_has_its_row_and_a_cell_its_place() {
     let w = vec![
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
-        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, source: None },
+        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, ..Default::default() },
     ];
     assert!(h.state_mut().apply_batch(vec![Command::SetFx { id: ClipId(1), fx }, Command::SetFxIn { id: ClipId(1), fx_in: w }]));
     let wait = kt_time::test_deadline();
@@ -1834,12 +1835,12 @@ fn t4441_the_graph_s_layout_is_today_s_at_zoom_1() {
 
 // ---- fx-graph-outputs 4.1: a node's parts as outputs ---------------------------------------------------------
 
-/// Test t4308 (fx-graph-outputs D5): a Band split picked for a sound chain comes with its bands joined back by Sum
-/// nodes before the Output (the sound is the input's until a band is processed); its node shows a dot per band past
+/// Test t4308 (fx-graph-outputs D5, D9): a Band split picked for a sound chain comes with its bands joined back by one
+/// Sum before the Output (the sound is the input's until a band is processed); its node shows a dot per band past
 /// the low one; a wire dragged out of the mid band's dot onto empty space opens the picker there, and the picked
 /// compressor stands ON the mid band's wire — it reads the band, and the Sum that joined the band reads it.
 /// - **PATH** effects window of an audio event → "+ effect…" → type "band" → click "Band split" → a Band split node
-///   with two hollow dots on its right under the main one, named "Mid" and "High" on hover, and two Sum nodes before
+///   with two hollow dots on its right under the main one, named "Mid" and "High" on hover, and one Sum node before
 ///   Out → drag from the Mid dot to the empty space under the graph → the picker opens there → type "compressor" →
 ///   click "Compressor" → a compressor node on the Mid wire, the Sum after it reads the compressor
 #[test]
@@ -1869,9 +1870,9 @@ fn t4308_a_band_is_wired_on_by_mouse() {
         h.step();
     }
     let c = event(&h);
-    assert_eq!(tags(&c.fx), ["band_split", "merge", "merge"], "the bands were not joined back");
-    let seconds: Vec<Option<FxIn>> = (0..c.fx.len()).map(|i| kt_model::fx_graph::inputs(&c.fx_in, i).second).collect();
-    assert_eq!(seconds, [None, Some(FxIn::Out(0, 1)), Some(FxIn::Out(0, 2))], "the Sums do not read the bands");
+    assert_eq!(tags(&c.fx), ["band_split", "merge"], "the bands were not joined back by one Sum");
+    let sum = kt_model::fx_graph::inputs(&c.fx_in, 1);
+    assert_eq!((sum.second, sum.more), (Some(FxIn::Out(0, 1)), kt_model::More::of(&[FxIn::Out(0, 2)])), "the Sum does not read the bands");
     assert!(crate::widgets::field_probe::rect_of("fx.out.0.1").is_some() && crate::widgets::field_probe::rect_of("fx.out.0.2").is_some(), "the band dots are missing");
     assert!(crate::widgets::field_probe::rect_of("fx.out.0.3").is_none(), "a dot for a band three bands do not have");
     branch(&mut h, "fx.out.0.1", "compressor", "fxreg.tpl.compressor");
@@ -1884,4 +1885,73 @@ fn t4308_a_band_is_wired_on_by_mouse() {
     assert_eq!(reads, [Node::Slot(0, 1)], "the compressor does not read the mid band");
     let joined = (0..c.fx.len()).any(|i| reads_of(&c.fx_in, i).any(|(n, _)| n == Node::Slot(comp, 0)) && c.fx[i].tag() == "merge");
     assert!(joined, "the Sum does not read the compressor: the band is not processed where it is joined");
+}
+
+/// Test t4308b (fx-graph-outputs D5, D9): a Sum takes further inputs by mouse — with its Foreground wired it shows one
+/// free socket under the wired ones, a wire let go on it becomes its next input and the next free socket appears; a
+/// wire dragged off a further input takes it off and the later ones move up. A kind whose outputs are not parts of
+/// its input (a filter, an echo, a compressor) picked fresh comes with no Sum: joined to its line it would undo or
+/// double its own sound.
+/// - **PATH** effects window of an audio event → "+ effect…" → type "filter" → click "Filter" → a Filter node and
+///   Out, no Sum → a chain of a four-band Band split, a Compressor on its top band and a Sum of the low, mid and
+///   high-mid bands → the Sum shows "Input 4", a free socket under "Input 3" → drag from the Compressor's output onto
+///   "Input 4" → the Sum reads the compressed top band, "Input 5" appears free → drag the wire off "Input 3" to the
+///   empty space under the graph → the Sum reads the low, the mid and the compressed top band
+#[test]
+fn t4308b_a_sum_grows_its_inputs_by_mouse() {
+    use kt_model::fx_graph::{FxIn, SlotInputs};
+    crate::plugins::install();
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+        let mut c = clip(1, ClipKind::Audio, vec![]);
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    h.step();
+    h.step();
+    for (search, probe) in [("filter", "fxreg.tpl.filter"), ("echo", "fxreg.tpl.delay"), ("compressor", "fxreg.tpl.compressor")] {
+        h.state_mut().apply_batch(vec![Command::SetFxIn { id: ClipId(1), fx_in: vec![] }, Command::SetFx { id: ClipId(1), fx: vec![] }]);
+        h.step();
+        h.step();
+        click_at(&mut h, at("fxreg.add"));
+        h.event(egui::Event::Text(search.into()));
+        h.step();
+        h.step();
+        click_at(&mut h, at(probe));
+        for _ in 0..3 {
+            h.step();
+        }
+        assert!(!event(&h).fx.iter().any(FxInstance::is_merge), "{search}: a Sum joined a kind whose outputs are not parts");
+        assert!(!event(&h).fx.is_empty(), "{search}: nothing was picked");
+    }
+    let split = FxInstance::plugin_with("band_split", &[4.0, 150.0, 1_500.0, 6_000.0]).unwrap();
+    let comp = FxInstance::plugin("compressor").unwrap();
+    let sum = FxInstance::Merge { mode: MergeMode::Sum, mix: 1.0 };
+    let w = vec![
+        SlotInputs::default(),
+        SlotInputs { main: FxIn::Out(0, 3), ..Default::default() },
+        SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Out(0, 1)), more: kt_model::More::of(&[FxIn::Out(0, 2)]), ..Default::default() },
+    ];
+    assert!(h.state_mut().apply_batch(vec![
+        Command::SetFxIn { id: ClipId(1), fx_in: vec![] },
+        Command::SetFx { id: ClipId(1), fx: vec![split, comp, sum] },
+        Command::SetFxIn { id: ClipId(1), fx_in: w },
+    ]));
+    h.step();
+    h.step();
+    assert_eq!(wired(&h)[2], "merge<band_split,fg:band_split,more0:band_split");
+    assert!(crate::widgets::field_probe::rect_of("fx.more1.2").is_some(), "no free socket under the wired one");
+    assert!(crate::widgets::field_probe::rect_of("fx.more2.2").is_none(), "two free sockets");
+    drag(&mut h, at("fx.out.1"), at("fx.more1.2"));
+    assert_eq!(wired(&h)[2], "merge<band_split,fg:band_split,more0:band_split,more1:compressor", "the wire did not become the next input");
+    assert!(crate::widgets::field_probe::rect_of("fx.more2.2").is_some(), "the next free socket did not appear");
+    let g = crate::widgets::field_probe::rect_of("fx.graph").unwrap();
+    drag(&mut h, at("fx.more0.2"), egui::pos2(g.center().x, g.bottom() + 12.0));
+    assert_eq!(wired(&h)[2], "merge<band_split,fg:band_split,more0:compressor", "the later input did not move up");
 }

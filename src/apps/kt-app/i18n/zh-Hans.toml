@@ -2437,6 +2437,7 @@ merge_hint = "将一个分支叠在另一个上：背景来自主连线，前景
 take_off = "取下连线：{0}"
 background = "背景"
 foreground = "前景"
+more_input = "输入 {0}"
 matte = "遮罩"
 key_socket = "键"
 sum = "相加"

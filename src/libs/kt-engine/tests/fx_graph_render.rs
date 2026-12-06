@@ -109,7 +109,7 @@ fn merge(mode: BlendMode, mix: f64) -> FxInstance {
 }
 
 fn merged(main: FxIn, second: FxIn) -> SlotInputs {
-    SlotInputs { main, second: Some(second), matte: None, source: None }
+    SlotInputs { main, second: Some(second), matte: None, ..Default::default() }
 }
 
 /// Test t3204 (fx-graph-dag D5; capability `video-plan`): for each of the nine modes, ONE event
@@ -154,7 +154,7 @@ fn t3201_highlights_blurred_and_laid_back() {
     let fx = vec![FxInstance::blur(8), merge(BlendMode::Screen, 1.0)];
     let fx_in = vec![
         SlotInputs::default(),
-        SlotInputs { main: FxIn::Source, second: Some(FxIn::Prev), matte: Some(Matte { from: FxIn::Source, by: MatteFrom::Luma }), source: None },
+        SlotInputs { main: FxIn::Source, second: Some(FxIn::Prev), matte: Some(Matte { from: FxIn::Source, by: MatteFrom::Luma }), ..Default::default() },
     ];
     let p = project(vec![clip(1, 0, fx.clone(), fx_in.clone(), BlendMode::Normal)]);
     let t = Tick(SPAN / 2);
@@ -238,7 +238,7 @@ fn t3202_a_matte_made_from_the_picture() {
         let fx = vec![FxInstance::blur(8), merge(BlendMode::Normal, mix)];
         let fx_in = vec![
             SlotInputs::default(),
-            SlotInputs { main: FxIn::Source, second: Some(FxIn::Prev), matte: Some(Matte { from: FxIn::Source, by }), source: None },
+            SlotInputs { main: FxIn::Source, second: Some(FxIn::Prev), matte: Some(Matte { from: FxIn::Source, by }), ..Default::default() },
         ];
         let out = compose(&project(vec![clip(1, 0, fx, fx_in, BlendMode::Normal)]), t);
         let k = (mix * 4096.0f64).round() as u32;
@@ -642,7 +642,7 @@ fn t4307_a_key_s_matte_is_an_output() {
         vec![
             SlotInputs::default(),
             SlotInputs { main: FxIn::Source, ..Default::default() },
-            SlotInputs { main: FxIn::Prev, second: Some(FxIn::Source), matte: matte.map(|(from, by)| Matte { from, by }), source: None },
+            SlotInputs { main: FxIn::Prev, second: Some(FxIn::Source), matte: matte.map(|(from, by)| Matte { from, by }), ..Default::default() },
         ]
     };
     let frame = |matte| compose(&project(vec![clip(1, 0, fx(), graph(matte), BlendMode::Normal)]), t);

@@ -2442,6 +2442,7 @@ merge_hint = "Puts one branch over another: Background from the main wire, Foreg
 take_off = "Take off the wire: {0}"
 background = "Background"
 foreground = "Foreground"
+more_input = "Input {0}"
 matte = "Matte"
 key_socket = "Key"
 sum = "Sum"

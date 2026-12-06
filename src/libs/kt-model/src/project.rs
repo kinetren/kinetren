@@ -5505,6 +5505,15 @@ impl FxInstance {
         matches!(self, FxInstance::Merge { .. })
     }
 
+    /// How many further inputs the kind takes past its second (fx-graph-outputs D9): a sound Sum layers up
+    /// to `MAX_MORE` more; a blend or a crossfade has two sides.
+    pub fn more_inputs(&self) -> usize {
+        match self {
+            FxInstance::Merge { mode: crate::fx_graph::MergeMode::Sum, .. } => crate::fx_graph::MAX_MORE,
+            _ => 0,
+        }
+    }
+
     /// A TIME kind (fx-graph-dag D2): it decides how the layer READS its source — the warp, a stream
     /// stage, a reading across the event's edges. In an arm it opens a second read of the layer.
     pub fn is_time_kind(&self) -> bool {
@@ -6253,6 +6262,11 @@ impl FxInstance {
         }
     }
 
+    /// The kind's line output and outputs in use sum back to its input (`Decl.joins_back`, a crossover).
+    pub fn joins_back(&self) -> bool {
+        matches!(self, FxInstance::Plugin(p) if p.plugin().is_some_and(|pl| pl.manifest().decl.joins_back))
+    }
+
     pub fn has_key_socket(&self) -> bool {
         match self {
             FxInstance::Plugin(p) => {
@@ -6891,12 +6905,15 @@ impl Project {
         reel(&self.clips) || self.sequences.iter().any(|s| reel(&s.clips))
     }
 
-    /// A wire from an effect's extra output (fx-graph-outputs D6), on any chain of the project and its reels.
+    /// A wire from an effect's extra output, or a node's further input (fx-graph-outputs D6, D9), on any chain of the
+    /// project and its reels.
     pub fn has_outputs(&self) -> bool {
         use crate::fx_graph::FxIn;
         let wired = |w: &[crate::fx_graph::SlotInputs]| {
             w.iter().any(|s| {
-                [Some(s.main), s.second, s.matte.map(|m| m.from)].into_iter().flatten().any(|x| matches!(x, FxIn::Out(..)))
+                // a further input (a Sum of N, D9) is the same format's content
+                !s.more.is_empty()
+                    || [Some(s.main), s.second, s.matte.map(|m| m.from)].into_iter().flatten().any(|x| matches!(x, FxIn::Out(..)))
             })
         };
         let reel = |clips: &Events<ClipEvent>, tracks: &[Track], morphers: &Events<MorpherEvent>| {

@@ -2437,6 +2437,7 @@ merge_hint = "Pone una rama sobre otra: el fondo del cable principal, el primer 
 take_off = "Quitar el cable: {0}"
 background = "Fondo"
 foreground = "Primer plano"
+more_input = "Entrada {0}"
 matte = "Máscara"
 key_socket = "Clave"
 sum = "Suma"

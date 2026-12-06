@@ -2437,6 +2437,7 @@ merge_hint = "Кладёт одну ветку на другую: фон с гл
 take_off = "Снять провод: {0}"
 background = "Фон"
 foreground = "Передний план"
+more_input = "Вход {0}"
 matte = "Маска"
 key_socket = "Ключ"
 sum = "Сумма"

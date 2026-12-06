@@ -37,5 +37,28 @@ Why: the owner, `kkt-26.11.29.txt` line 20 — "filter частот так, чт
 #### Scenario: A band wired on by mouse
 - **WHEN** the person adds a Band split to a sound chain, drags its Mid output to empty space and picks a compressor
 - **THEN** the compressor stands on the Mid band and Out still gets the sum of all bands
-- **PATH** effects window of an audio event → "+ effect…" → "Band split" → the node's main dot is the Low band, two hollow dots under it are named Mid and High on hover, two Sum nodes join the bands before Out → drag from Mid to empty space → the picker opens there → click "Compressor" → a compressor node on the Mid wire, the Sum after it reading it → play → only the mids are compressed
+- **PATH** effects window of an audio event → "+ effect…" → "Band split" → the node's main dot is the Low band, two hollow dots under it are named Mid and High on hover, one Sum node joins the bands before Out → drag from Mid to empty space → the picker opens there → click "Compressor" → a compressor node on the Mid wire, the Sum after it reading it → play → only the mids are compressed
 - **TEST** t4308 (`src/apps/kt-app/src/node_editor_tests.rs`), live scenario `node_graph_outputs`
+
+### Requirement: A Sum takes more than two inputs
+A sound Sum SHALL take up to three inputs past its Foreground, summed in their order and aligned to the latest path's
+look-ahead; no other kind SHALL take them. A file without one SHALL keep its text. A kind SHALL be joined back by a Sum
+when picked only if its line and its outputs are parts of its input (a crossover).
+Why: the owner's line on chained parts (`kkt-26.11.29.txt` line 20) — four bands joined by a cascade of three Sums made
+every band a node of its own to join; and a join of a reverb's or a filter's parts undid or doubled the effect.
+
+#### Scenario: Further inputs are checked and written
+- **WHEN** a Sum is wired from four values, and a crossfade and a plain effect are given a further input
+- **THEN** the Sum is accepted and written with a `"more"` list at the outputs' version, read back equal, renumbered with its slots; the others are refused with `SocketOnPlain`
+- **TEST** t4304b (`src/libs/kt-model/tests/fx_graph.rs`)
+
+#### Scenario: One Sum of four bands
+- **WHEN** a four-band crossover with a limiter on its top band is joined by one Sum, and by a cascade of three
+- **THEN** the two renders are equal sample for sample at every tested frequency
+- **TEST** t4306d (`src/libs/kt-engine/tests/band_split.rs`)
+
+#### Scenario: A Sum grows its inputs by mouse
+- **WHEN** the person picks a filter, an echo and a compressor, then wires a value onto a Sum's free socket and drags a further input off
+- **THEN** no Sum joins the picked kinds; the wire becomes the next input and the next free socket appears; the later inputs move up
+- **PATH** effects window of an audio event → "+ effect…" → "Filter" → a Filter node, no Sum → a Sum of three bands of a four-band split → the Sum shows a free "Input 4" socket → drag the Compressor's output onto it → "Input 5" appears → drag the wire off "Input 3" → the Sum reads the low, the mid and the compressed top band
+- **TEST** t4308b (`src/apps/kt-app/src/node_editor_tests.rs`)

@@ -41,7 +41,7 @@ fn t4305_an_output_nobody_reads_costs_nothing() {
     let plain = vec![
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
-        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, source: None },
+        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, ..Default::default() },
     ];
     let before = ops(&fx, &plain);
     assert!(!before.iter().any(|o| o.contains(':') && o.starts_with("hold")), "an unread output was held: {before:?}");

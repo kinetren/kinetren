@@ -30,7 +30,7 @@ pub mod slot_addr;
 pub mod warp;
 
 pub use autoplan::*;
-pub use fx_graph::{FxIn, Matte, MatteFrom, MergeMode, SlotInputs};
+pub use fx_graph::{FxIn, Matte, MatteFrom, MergeMode, More, SlotInputs};
 pub use formula::{Formula, FormulaError, FormulaErrorKind};
 pub use genmedia::*;
 pub use loudness::*;

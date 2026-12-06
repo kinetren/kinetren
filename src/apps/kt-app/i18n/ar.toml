@@ -2437,6 +2437,7 @@ merge_hint = "يضع فرعًا فوق آخر: الخلفية من السلك ا
 take_off = "نزع السلك: {0}"
 background = "الخلفية"
 foreground = "المقدمة"
+more_input = "المدخل {0}"
 matte = "القناع"
 key_socket = "المفتاح"
 sum = "جمع"

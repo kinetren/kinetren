@@ -32,7 +32,7 @@ use crate::widgets::{ChainChanged, ChainCtx, ChainEdit, ChainSel, SLOT_GRAB_PAD}
 use eframe::egui;
 use kt_model::FxInstance;
 use kt_model::fx_graph::{GraphWhy, MatteFrom, MergeMode, Node, Socket};
-use kt_model::fx_strip::{Strip, To};
+use kt_model::fx_strip::{Links, Strip, To};
 use crate::graph_layout::{Edge, LaneLayout, Via};
 
 /// Width of a detailed node: a main row is a label, a number and a short slider.
@@ -457,17 +457,22 @@ fn perform(op: Op, edit: &mut ChainEdit<'_>, lanes: &[u8], sound: impl Fn(u8) ->
                 let w = kt_model::fx_strip::wiring_of(&wired, &of, lane);
                 let after = add_after(&old, lane, edit.selected.fx());
                 let slots = s.block(lane, after, &w, mine.len());
-                // a sound kind with outputs, picked fresh, comes with its parts joined back (fx-graph-outputs D5):
-                // a Sum per extra output before the Output, so the sound is the input's until a part is processed
+                // a crossover (`joins_back`), picked fresh, comes with its parts joined back (fx-graph-outputs D5):
+                // ONE Sum before the Output takes every part — its Foreground the first, its further inputs the
+                // rest (D9) — so the sound is the input's until a part is processed
                 let joins: Vec<(usize, u8)> = slots
                     .iter()
                     .zip(&mine)
-                    .filter(|_| fresh && sound(lane))
-                    .flat_map(|(&slot, (f, _, _))| (1..=f.outputs_in_use().len() as u8).map(move |k| (slot, k)))
+                    .filter(|(_, (f, _, _))| fresh && sound(lane) && f.joins_back())
+                    .map(|(&slot, (f, _, _))| (slot, f.outputs_in_use().len() as u8))
+                    .filter(|(_, parts)| *parts > 0)
                     .collect();
                 added.extend(mine);
-                for (slot, k) in joins {
-                    s.merge(lane, Node::Slot(slot, k));
+                for (slot, parts) in joins {
+                    let sum = s.merge(lane, Node::Slot(slot, 1));
+                    for k in 2..=parts {
+                        s.connect(sum, Socket::More(k - 2), Node::Slot(slot, k));
+                    }
                     added.push((FxInstance::Merge { mode: MergeMode::Sum, mix: 1.0 }, false, Vec::new()));
                 }
             }
@@ -774,7 +779,7 @@ pub fn chain_graph(
     let n_fx = col.iter().map(|c| c + 1).max().unwrap_or(0);
     // rows a node has beyond its parameters: a Merge's mode and matte, a second read's word
     let extra_rows = |edit: &ChainEdit<'_>, i: usize| -> usize {
-        let merge = if edit.fx[i].is_merge() { 1 + usize::from(strip.links[i].matte.is_some()) } else { 0 };
+        let merge = if edit.fx[i].is_merge() { 1 + usize::from(strip.links[i].matte.is_some()) + more_shown(&edit.fx[i], &strip.links[i]) } else { 0 };
         merge + usize::from(reads.contains(&i))
     };
 
@@ -988,7 +993,8 @@ pub fn chain_graph(
         ends.push((l, input, output));
     }
 
-    // the sockets of a slot: its main input; a Merge's Foreground and Matte; a keyed effect's key
+    // the sockets of a slot: its main input; a Merge's Foreground and Matte; a Sum's further inputs, the wired
+    // ones and one free (fx-graph-outputs D9); a keyed effect's key
     let sockets = |edit: &ChainEdit<'_>, i: usize| -> Vec<Socket> {
         let snd = sound(of[i]);
         let mut v = vec![Socket::Main];
@@ -998,6 +1004,7 @@ pub fn chain_graph(
         if edit.fx[i].is_merge() && !snd {
             v.push(Socket::Matte);
         }
+        v.extend((0..more_shown(&edit.fx[i], &strip.links[i])).map(|k| Socket::More(k as u8)));
         v
     };
     let in_pos = |edit: &ChainEdit<'_>, r: egui::Rect, i: usize, socket: Socket| -> egui::Pos2 {
@@ -1006,9 +1013,16 @@ pub fn chain_graph(
             (Socket::Main, true) => (HEADER_H * z) * 0.5,
             (Socket::Second, true) => (HEADER_H * z) + (ROW_H * z) * 0.5,
             (Socket::Matte, true) => (HEADER_H * z) + (ROW_H * z) * 1.5,
+            // a Sum has no Matte: its further inputs take the rows after its Foreground's
+            (Socket::More(k), true) => (HEADER_H * z) + (ROW_H * z) * (1.5 + f32::from(k)),
+            // a chip with more than three sockets spreads them down its edge
+            (_, false) if many > 3 => {
+                let at = sockets(edit, i).iter().position(|x| *x == socket).unwrap_or(0);
+                (CHIP_H * z) * (0.14 + 0.72 * at as f32 / (many - 1) as f32)
+            }
             (Socket::Main, false) => if many > 1 { (CHIP_H * z) * 0.22 } else { (CHIP_H * z) * 0.5 },
             (Socket::Second, false) => (CHIP_H * z) * 0.55,
-            (Socket::Matte, false) => (CHIP_H * z) * 0.86,
+            (Socket::Matte | Socket::More(_), false) => (CHIP_H * z) * 0.86,
         };
         egui::pos2(r.left(), r.top() + y)
     };
@@ -1051,6 +1065,7 @@ pub fn chain_graph(
                 Socket::Main => 0,
                 Socket::Second => 1,
                 Socket::Matte => 2,
+                Socket::More(k) => 3 + usize::from(k),
             });
             let row_mid = |k: usize| lane_y(n, from_band) + row_h[n][..k].iter().map(|h| h + (ARM_GAP * z)).sum::<f32>() + (HEADER_H * z) * 0.5;
             let y = match e.via {
@@ -1109,6 +1124,7 @@ pub fn chain_graph(
                 Some((i, Socket::Main)) => format!("fx.wire.{i}"),
                 Some((i, Socket::Second)) => format!("fx.wire.{i}.fg"),
                 Some((i, Socket::Matte)) => format!("fx.wire.{i}.matte"),
+                Some((i, Socket::More(k))) => format!("fx.wire.{i}.more{k}"),
                 None => format!("fx.wire.out.{}", w.lane),
             };
             crate::widgets::field_probe::note(&name, egui::Rect::from_center_size(w.pts[w.pts.len() / 2], egui::vec2(4.0, 4.0)));
@@ -1389,6 +1405,12 @@ pub fn chain_graph(
                         op = Some(Op::Disconnect(i, Socket::Matte));
                         ui.close();
                     }
+                    for k in 0..strip.links[i].more_len() as u8 {
+                        if ui.button(crate::tf!(k::fx::graph::TAKE_OFF, socket_name(&edit.fx[i], Socket::More(k)))).clicked() {
+                            op = Some(Op::Disconnect(i, Socket::More(k)));
+                            ui.close();
+                        }
+                    }
                     if let Some((_, by)) = strip.links[i].matte {
                         for b in MATTES {
                             if ui.selectable_label(by == b, matte_name(b)).clicked() {
@@ -1493,12 +1515,13 @@ pub fn chain_graph(
             let at = in_pos(&edit, r, i, sk);
             let sr = socket_rect(at, false, if detail { 8.0 } else if mine.len() > 1 { 3.5 } else { 8.0 });
             let tail = match sk {
-                Socket::Main => "in",
-                Socket::Second => "fg",
-                Socket::Matte => "matte",
+                Socket::Main => "in".to_string(),
+                Socket::Second => "fg".to_string(),
+                Socket::Matte => "matte".to_string(),
+                Socket::More(k) => format!("more{k}"),
             };
             crate::widgets::field_probe::note(&format!("fx.{tail}.{i}"), sr);
-            let resp = ui.interact(sr.intersect(canvas), egui::Id::new((&id, tail, i)), egui::Sense::drag());
+            let resp = ui.interact(sr.intersect(canvas), egui::Id::new((&id, &tail, i)), egui::Sense::drag());
             let wired = strip.links[i].get(sk);
             let lit = resp.contains_pointer() && (wire_drag.is_some() || resp.hovered());
             let radius = if lit { 5.0 } else { 3.5 };
@@ -1557,7 +1580,18 @@ pub fn chain_graph(
                 .min_by(|a, b| a.2.total_cmp(&b.2))
                 .map(|x| (x.0, x.1));
             let target = near.or_else(|| {
-                over_node.map(|i| (i, if edit.fx[i].is_merge() && strip.links[i].second.is_none() { Socket::Second } else { Socket::Main }))
+                over_node.map(|i| {
+                    let l = &strip.links[i];
+                    let sk = if edit.fx[i].is_merge() && l.second.is_none() {
+                        Socket::Second
+                    } else if l.more_len() < edit.fx[i].more_inputs() {
+                        // a Sum with its Foreground wired takes the wire into its next further input (D9)
+                        Socket::More(l.more_len() as u8)
+                    } else {
+                        Socket::Main
+                    };
+                    (i, sk)
+                })
             });
             let to_out = ends.iter().find(|e| e.2.expand(6.0).contains(p)).map(|e| lane_slots(e.0) as u8);
             let refuse = |ch: &mut ChainChanged, t: &str| ch.refused = Some(t.to_string());
@@ -1739,14 +1773,26 @@ fn matte_name(b: MatteFrom) -> &'static str {
 }
 
 /// An input's name for its hint.
-fn socket_name(f: &FxInstance, s: Socket) -> &'static str {
+fn socket_name(f: &FxInstance, s: Socket) -> String {
     match s {
-        Socket::Main if f.is_merge() => tr(k::fx::graph::BACKGROUND),
-        Socket::Main => tr(k::fx::graph::INPUT),
-        Socket::Second if f.is_merge() => tr(k::fx::graph::FOREGROUND),
-        Socket::Second => tr(k::fx::graph::KEY_SOCKET),
-        Socket::Matte => tr(k::fx::graph::MATTE),
+        Socket::Main if f.is_merge() => tr(k::fx::graph::BACKGROUND).to_string(),
+        Socket::Main => tr(k::fx::graph::INPUT).to_string(),
+        Socket::Second if f.is_merge() => tr(k::fx::graph::FOREGROUND).to_string(),
+        Socket::Second => tr(k::fx::graph::KEY_SOCKET).to_string(),
+        Socket::Matte => tr(k::fx::graph::MATTE).to_string(),
+        // a Sum's third input is "Input 3": the Background and the Foreground are its first two
+        Socket::More(k) => crate::tf!(k::fx::graph::MORE_INPUT, usize::from(k) + 3),
     }
+}
+
+/// How many further-input sockets a node shows (fx-graph-outputs D9): the wired ones and one free, once its
+/// Foreground is wired — a Sum grows one input at a time.
+fn more_shown(f: &FxInstance, l: &Links) -> usize {
+    let cap = f.more_inputs();
+    if cap == 0 || l.second.is_none() {
+        return l.more_len().min(cap);
+    }
+    (l.more_len() + 1).min(cap)
 }
 
 fn merge_mode_name(m: MergeMode) -> &'static str {

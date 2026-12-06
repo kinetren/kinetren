@@ -461,7 +461,10 @@ impl TrackProcessor {
             let len = buf.len();
             let second = self.gstate.second(plan, k, delayed, len);
             match node {
-                AudioNode::Merge { crossfade, mix } => graph::merge(buf, second, *crossfade, mix.clamp(0.0, 1.0) as f32),
+                AudioNode::Merge { crossfade, mix } => {
+                    let more = self.gstate.more(plan, k, len);
+                    graph::merge(buf, second, more, *crossfade, mix.clamp(0.0, 1.0) as f32)
+                }
                 // the key socket wired in the chain wins over the track key
                 _ => node.process(buf, pos, second.or_else(|| key(*slot))),
             }
@@ -1592,7 +1595,8 @@ impl Pass<'_> {
             let second = g.as_ref().and_then(|(p, st)| st.second(p, i, delayed, len));
             match node {
                 AudioNode::Merge { crossfade, mix } => {
-                    graph::merge(sub, second, *crossfade, (self.merge_k)(i, *slot, *mix));
+                    let more = g.as_ref().map_or([None; fx_graph::MAX_MORE], |(p, st)| st.more(p, i, len));
+                    graph::merge(sub, second, more, *crossfade, (self.merge_k)(i, *slot, *mix));
                 }
                 AudioNode::Input(k) => feed.input(*k, (self.pos)(i), sub),
                 // an event has no key from a TRACK: that sidechain lives only in the track chain

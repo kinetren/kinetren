@@ -986,6 +986,11 @@ pub struct Decl {
     /// How many of `outputs` the slot's values use (a three-band crossover gives two of its three): the graph
     /// offers only those. `None` — all of them.
     pub outputs_used: Option<fn(&ParamValues) -> usize>,
+    /// The line output and the outputs in use are PARTS of the input: summed, they give it back (a crossover's
+    /// bands). A fresh pick in the graph comes with them joined by a Sum (fx-graph-outputs D5). A reverb's dry and
+    /// wet sum to its line output, a filter's reject to the input without the pass, a dynamics' gain is no sound
+    /// at all: joined to the line, each would double or undo the effect, so they are not parts in this sense.
+    pub joins_back: bool,
 }
 
 /// What a source input takes (second-source-input D1).
@@ -1059,6 +1064,7 @@ impl Default for Decl {
             sources: &[],
             outputs: &[],
             outputs_used: None,
+            joins_back: false,
             gone_rows: &[],
         }
     }

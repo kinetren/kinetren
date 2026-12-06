@@ -312,7 +312,7 @@ fn commands(n: u64) -> Vec<(&'static str, Vec<Command>)> {
                     fx_in: vec![
                         Default::default(),
                         fx_graph::SlotInputs { main: fx_graph::FxIn::Source, ..Default::default() },
-                        fx_graph::SlotInputs { main: fx_graph::FxIn::Prev, second: Some(fx_graph::FxIn::Slot(0)), matte: None, source: None },
+                        fx_graph::SlotInputs { main: fx_graph::FxIn::Prev, second: Some(fx_graph::FxIn::Slot(0)), matte: None, ..Default::default() },
                     ],
                 },
             ],
