@@ -191,6 +191,7 @@ impl crate::app::KtApp {
             tr(k::controls::TITLE),
             crate::window_shell::Kind::Tool,
         )
+        .detachable("kt_controls")
         .size([960.0, 560.0], [560.0, 300.0])
         // centred once, as the welcome window: it is the first thing a person sees
         .default_pos(ctx.content_rect().center() - egui::vec2(480.0, 280.0))
@@ -483,6 +484,7 @@ impl crate::app::KtApp {
             tr(k::prefs::TITLE),
             crate::window_shell::Kind::Tool,
         )
+        .detachable("kt_prefs")
         .width(560.0, [420.0, 200.0])
         .probe("prefs.window")
         .show(ctx, |ui| {
@@ -526,6 +528,13 @@ impl crate::app::KtApp {
                 });
                 if let Some(c) = picked {
                     self.write_lang(ui.ctx(), c);
+                }
+                // the detached windows' places (H6), beside the other things of how the program looks
+                let r = ui.button(tr(k::menu::view::RESET_WINDOWS));
+                crate::widgets::field_probe::note("prefs.reset_windows", r.rect);
+                let r = self.hint(r, tr(k::menu::view::RESET_WINDOWS_HINT));
+                if r.clicked() {
+                    crate::window_shell::reset_places(ui.ctx());
                 }
                 let mut eco = self.start.store.start.economy_ui;
                 let r = ui.checkbox(&mut eco, tr(k::prefs::ECONOMY));

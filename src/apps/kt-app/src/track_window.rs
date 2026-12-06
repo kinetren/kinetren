@@ -197,6 +197,7 @@ impl KtApp {
             title,
             crate::window_shell::Kind::Tool,
         )
+            .detachable("track_window")
             .width(520.0, [380.0, 220.0])
             .remember("track_window")
             .show(ctx, |ui| {

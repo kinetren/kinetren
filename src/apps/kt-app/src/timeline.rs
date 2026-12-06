@@ -1347,7 +1347,7 @@ impl KtApp {
             "{{\"frame\":{},\"meter_db\":[{:.1},{:.1}],\"input\":{},\"bench_done\":{},\"windows\":{},\"project\":\"{}\",\
              \"playhead\":{},\"playing\":{},\"base_rate\":{:.3},\"fields\":[{}],\"clips\":[{}],\"markers\":[{}],\
              \"nest\":{},\"clipboard\":{},\"status\":\"{}\",\
-             \"underruns\":{},\"callback_underruns\":{},\"dirty\":{},\"keys_gated\":{},\"double_click_s\":{:.3},\"rest_wakes\":\"{}\",\"rest\":[{}],\"sound_paused\":{},\"sound_callbacks\":{},\"posters_busy\":{},\"small_files\":{},\"rc_settled\":{},\"rest_clock_ms\":{},\"analysis\":{},\"morphers\":{},\
+             \"underruns\":{},\"callback_underruns\":{},\"dirty\":{},\"keys_gated\":{},\"double_click_s\":{:.3},\"rest_wakes\":\"{}\",\"rest\":[{}],\"sound_paused\":{},\"sound_callbacks\":{},\"posters_busy\":{},\"small_files\":{},\"rc_settled\":{},\"rest_clock_ms\":{},\"analysis\":{},\"morphers\":{},\"detached_passes\":{},\
              \"compose\":{{\"ms\":{:.2},\"avg\":{:.2},\"gpu\":{},\"subsamples\":{},\
              \"on_display\":{},\"ui_only\":{},\"picture\":{},\"current\":{},\"complete_taken\":{},\"shown\":{},\"skipped\":{},\"last_ms\":[{:.2},{:.2},{:.2},{:.2},{:.2}]}},\
              \"notices\":[{}],\
@@ -1413,6 +1413,8 @@ impl KtApp {
             // screen difference a hover's own hint makes (found-defects 815)
             self.analysis.queued() + usize::from(self.analysis.current().is_some()),
             self.model.project().morphers.len(),
+            // the passes the detached windows painted (detached-windows D2): a playing main window adds none
+            crate::window_shell::child_passes(),
             // the preview compose cost (morpher-event-grid-cost): what the panel shows, as numbers
             self.perf.compose_ms_last,
             self.perf.compose_ms_avg,
@@ -3472,6 +3474,7 @@ impl KtApp {
         // cursor icon + CONTEXT HINT of the zone (item 1 round 9: the timeline had
         // not a single hint — and this is the largest area of the window)
         let mut hover_clip: Option<ClipId> = None;
+        let mut note_read: Option<(i64, String)> = None;
         if self.drag.is_none()
             && let Some(pos) = hover
         {
@@ -3486,7 +3489,12 @@ impl KtApp {
                 // a marker with a note: the status line reads the note (the one place of hints,
                 // rule 10); its lines are joined, the line is one
                 match self.model.project().markers.iter().find(|k| k.t.0 == mt).filter(|k| !k.note.is_empty()) {
-                    Some(k) => hint_owned = Some(k.note.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join(" · ")),
+                    Some(k) => {
+                        hint_owned = Some(k.note.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join(" · "));
+                        // and the note itself, whole and wrapped, beside the flag (the owner's H18: "комментарии в маркерах
+                        // очень неудобно читать" — one status line cut a long note)
+                        note_read = Some((mt, k.note.clone()));
+                    }
                     None => zone_hint = Some(tr(k::tl::hint::MARKER)),
                 }
             } else if region_edge_at(self, pos).is_some() {
@@ -5651,7 +5659,7 @@ impl KtApp {
             let (alt, shift) = ui.input(|i| (i.modifiers.alt, i.modifiers.shift));
             let landing = BinLanding::of(alt, shift);
             let under = self.snap(x_to_tick(pos.x), None);
-            let start = (under - landing.offset(drag.1, drag.2)).max(self.time_floor());
+            let start = landing.start(under, self.player.transport.playhead().0, drag.1, drag.2).max(self.time_floor());
             self.dnd_bin = Some((start, drag.2));
             self.hover_hint = Some(tr(landing.hint()).to_string());
             if ui.input(|i| i.pointer.any_released()) {
@@ -5684,7 +5692,13 @@ impl KtApp {
             // the system is opened only on the drop, so its ghost stays a ~3 s mark at the mouse
             let (at, len) = match self.dnd_bin {
                 Some((start, len)) => (start, len.map_or(90_000 * 3, |l| l.0)),
-                None => (self.snap(g.x_to_tick(pos.x).max(self.time_floor()), None), 90_000 * 3),
+                // a file from the system: its length is known on the drop; Alt puts the mark's start at the playhead,
+                // Alt+Shift its end (I1)
+                None => {
+                    let under = self.snap(g.x_to_tick(pos.x).max(self.time_floor()), None);
+                    let landing = BinLanding::of(self.dnd_mods.0, self.dnd_mods.1);
+                    (landing.start(under, self.player.transport.playhead().0, 0, Some(Tick(90_000 * 3))).max(self.time_floor()), 90_000 * 3)
+                }
             };
             let x0 = g.tick_to_x(at);
             let ghost_w = ((len as f64 / self.ticks_per_px) as f32).max(3.0); // min 3 px
@@ -5704,11 +5718,14 @@ impl KtApp {
                 egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(160, 240, 180, 180)),
             );
             if self.dnd_bin.is_some() {
-                // the point of the file that is under the mouse — a tick through the ghost
-                painter.line_segment(
-                    [egui::pos2(pos.x, top + 1.0), egui::pos2(pos.x, top + lane_h - 3.0)],
-                    egui::Stroke::new(1.5, egui::Color32::WHITE),
-                );
+                // the point of the file that is under the mouse — a tick through the ghost; with Alt the file lands
+                // at the playhead, and nothing of it is under the mouse
+                if !ui.input(|i| i.modifiers.alt) {
+                    painter.line_segment(
+                        [egui::pos2(pos.x, top + 1.0), egui::pos2(pos.x, top + lane_h - 3.0)],
+                        egui::Stroke::new(1.5, egui::Color32::WHITE),
+                    );
+                }
                 crate::widgets::field_probe::note("tl.drop_ghost", ghost);
             }
         }
@@ -6141,9 +6158,26 @@ impl KtApp {
             }
         }
 
+        // ---- a hovered marker's note, whole and wrapped, under its flag (H18): the status line keeps its one line --
+        if let Some((mt, note)) = note_read.filter(|(mt, _)| self.marker_note.as_ref().is_none_or(|e| e.at != *mt)) {
+            let x = tick_to_x(mt);
+            let r = egui::Area::new(egui::Id::new("marker-note-read"))
+                .order(egui::Order::Foreground)
+                .interactable(false)
+                .fixed_pos(egui::pos2(x + 6.0, rect.top() + RULER_H + 2.0))
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.set_max_width(360.0);
+                        ui.add(egui::Label::new(egui::RichText::new(note).size(13.0)).wrap());
+                    });
+                });
+            crate::widgets::field_probe::note("tl.marker_note.read", r.response.rect);
+        }
+
         // ---- inline marker NOTE entry (marker-notes, `v26.10` U8) ----------------
-        // Multi-line: Enter is a new line; Ctrl+Enter or a click elsewhere keeps the text (a note
-        // typed is not thrown away by a stray click), Esc cancels. One undo step when it closes.
+        // Multi-line: Enter applies, Ctrl+Enter is a new line (UI checklist item 37, the owner's line 42 of
+        // kkt-26.12.05); a click elsewhere keeps the text (a note typed is not thrown away by a stray click), Esc
+        // cancels. One undo step when it closes.
         if let Some(ed) = self.marker_note.clone() {
             let x = tick_to_x(ed.at);
             let mut buf = ed.buf.clone();
@@ -6154,22 +6188,21 @@ impl KtApp {
                 .fixed_pos(egui::pos2(x + 6.0, rect.top() + TIME_TOP))
                 .show(ui.ctx(), |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        let r = ui.add(
+                        let r = ui.add(crate::widgets::one_purpose(
                             egui::TextEdit::multiline(&mut buf)
                                 .id(egui::Id::new("marker-note-field"))
                                 .hint_text(tr(k::tl::field::MARKER_NOTE))
                                 .desired_rows(4)
-                                .desired_width(260.0),
-                        );
+                                .desired_width(320.0),
+                        ));
                         crate::widgets::field_probe::note("tl.marker_note.field", r.rect);
                         if focus {
                             r.request_focus();
                             focus = false;
                         }
-                        let ctrl_enter = ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
                         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                             done = Some(false);
-                        } else if ctrl_enter || (r.lost_focus() && !r.has_focus()) {
+                        } else if crate::widgets::enter_applies(ui, &r) || (r.lost_focus() && !r.has_focus()) {
                             done = Some(true);
                         }
                     });
@@ -6177,7 +6210,7 @@ impl KtApp {
             match done {
                 Some(true) => {
                     self.marker_note = None;
-                    // a trailing newline from Ctrl+Enter or the end of typing is not part of the note
+                    // a trailing newline from the end of typing is not part of the note
                     let note = buf.trim_end().to_string();
                     let same = self.model.project().markers.iter().any(|m| m.t.0 == ed.at && m.note == note);
                     if !same {
@@ -7416,6 +7449,27 @@ impl KtApp {
                     self.apply(Command::RemoveMarker { at: Tick(m) });
                     ui.close();
                 }
+                // a check's finding is resolved here, or every check's marker taken off at once (the owner's H17)
+                let check = self.model.project().markers.iter().find(|k| k.t.0 == m).and_then(|k| match &k.kind {
+                    kt_model::MarkerKind::Check { check } => Some(check.clone()),
+                    _ => None,
+                });
+                if let Some(check) = check {
+                    let b = ui.button(tr(k::compliance::RESOLVE));
+                    crate::widgets::field_probe::note("tl.marker_resolve", b.rect);
+                    let b = self.hint(b, tr(k::compliance::RESOLVE_HINT));
+                    if b.clicked() {
+                        self.ignore_finding(&check, Tick(m));
+                        ui.close();
+                    }
+                    let b = ui.button(tr(k::compliance::CLEAR_MARKS));
+                    crate::widgets::field_probe::note("tl.marker_clear_checks", b.rect);
+                    let b = self.hint(b, tr(k::compliance::CLEAR_MARKS_HINT));
+                    if b.clicked() {
+                        self.clear_check_markers();
+                        ui.close();
+                    }
+                }
                 self.markers_show_menu(ui);
             }
             Some(CtxTarget::Lane { .. }) => {
@@ -7437,8 +7491,10 @@ impl KtApp {
 }
 
 
-/// Which point of a bin card's file lands under the mouse (bin-drag-moment, the owner's U9 of
-/// kkt-26.11.18b): the scrubbed moment by default, its start with Alt, its end with Alt+Shift.
+/// Where a dragged file lands (bin-drag-moment, the owner's U9 of kkt-26.11.18b, and his I1 of kkt-26.12.06): the
+/// scrubbed moment under the mouse by default; with Alt its START at the playhead, with Alt+Shift its END at the
+/// playhead — "курсор" in his words is the timeline's cursor, the playhead (U9 was built as "under the mouse", and he
+/// called it "говно"). The track follows the mouse in all three.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BinLanding {
     Moment,
@@ -7455,12 +7511,12 @@ impl BinLanding {
         }
     }
 
-    /// From the event's start to the point under the mouse.
-    pub(crate) fn offset(self, moment: i64, len: Option<Tick>) -> i64 {
+    /// The event's start: the scrubbed `moment` under the mouse at `under`, or its start / its end at the `playhead`.
+    pub(crate) fn start(self, under: i64, playhead: i64, moment: i64, len: Option<Tick>) -> i64 {
         match self {
-            Self::Moment => moment,
-            Self::Start => 0,
-            Self::End => len.map_or(0, |l| l.0),
+            Self::Moment => under - moment,
+            Self::Start => playhead,
+            Self::End => playhead - len.map_or(0, |l| l.0),
         }
     }
 

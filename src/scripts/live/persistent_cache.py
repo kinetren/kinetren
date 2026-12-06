@@ -87,7 +87,9 @@ def main(out):
 
         app.click_probe("pcache.switch", "the switch beside the quality")
         app.until(lambda: app.has_probe("pcache.quarter"), timeout=30)
-        app.step("switch", "the switch: as in the preview, 1/2, 1/4, off")
+        # every step the preview offers is in the list (the owner's H14: why no 1/16)
+        app.expect(app.has_probe("pcache.eighth") and app.has_probe("pcache.sixteenth"), "the list has 1/8 and 1/16")
+        app.step("switch", "the switch: Auto, 1/2, 1/4, 1/8, 1/16, off")
         app.click_probe("pcache.quarter", "1/4")
         app.until(lambda: app.has_probe("bin.copy"), timeout=60)
         app.expect(copies(root)[0] == done, "a quarter is what the preview plays at: the same copy")

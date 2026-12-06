@@ -457,6 +457,7 @@ impl KtApp {
             title,
             crate::window_shell::Kind::Tool,
         )
+            .detachable("fx")
             // 520 high, as before the node graph (fx-graph v1b-live, found-defects 810): 600 put the
             // window's buttons over the timeline's first rows, and a click on a track closed it
             .size([580.0, 520.0], [460.0, 320.0])

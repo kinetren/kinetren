@@ -767,15 +767,16 @@ impl crate::app::KtApp {
     }
 
     pub(crate) fn draw_ffmpeg_window(&mut self, ctx: &egui::Context) {
+        // a detached window's pass sends its news to the main window, which repaints the bar by its stamp
         if self.ffmpeg_ui.poll() {
-            ctx.request_repaint();
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
         }
         if std::mem::take(&mut self.ffmpeg_ui.rescan_wanted) {
             self.ffmpeg_rescan();
         }
         if self.ffmpeg_ui.job.is_some() {
             // the bar moves while bytes arrive; at rest nothing repaints (invariant 12)
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            ctx.request_repaint_after_for(std::time::Duration::from_millis(100), egui::ViewportId::ROOT);
         }
         if !self.ffmpeg_ui.open {
             return;
@@ -799,6 +800,8 @@ impl crate::app::KtApp {
             tr(k::ffmpeg::TITLE),
             crate::window_shell::Kind::Tool,
         )
+            .detachable("kt_ffmpeg")
+            .stamp(self.ffmpeg_ui.last.as_ref().map_or(0, |p| p.done ^ (p.mirror as u64).rotate_left(48)) ^ self.ffmpeg_ui.job.is_some() as u64)
             .width(560.0, [400.0, 120.0])
             .show(ctx, |ui| {
                 crate::widgets::window_body(ui, |ui| {

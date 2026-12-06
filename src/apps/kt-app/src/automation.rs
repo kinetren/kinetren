@@ -1012,7 +1012,9 @@ fn graph(
         }
     }
 
-    // the main timeline cursor in material coordinates
+    // the main timeline cursor in material coordinates; a detached window that shows it follows the playhead
+    // (detached-windows D2)
+    crate::window_shell::shows_time();
     let ph_mat = (ctx.to_curve)(playhead);
     if ph_mat.0 >= m0 && ph_mat.0 <= m1 {
         let x = x_of(ph_mat.0);

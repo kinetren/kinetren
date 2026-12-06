@@ -399,6 +399,7 @@ impl KtApp {
             title,
             crate::window_shell::Kind::Tool,
         )
+            .detachable("published_win")
             .width(460.0, [320.0, 100.0])
             .remember("published_win")
             .show(ctx, |ui| {
