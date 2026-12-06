@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.12
 
+- **An older project whose Datamosh read the track above or below imports again.** Two events far apart that each read the other's track were refused as "a source reads its own event back"; a track is now read only around the event's own time, and nothing in such a project is changed or dropped.
 - **The cache is written while you play.** What a region loop keeps is written beside the project during its laps, picture and sound, not only after you stop; a machine without a hardware video encoder now writes it too, with the processor's encoder. A five-minute play reaches the disk whole.
 - **Each project keeps its cache in a folder of its own.** Projects saved side by side, in Documents for example, no longer share one `kinetren-cache`: each has `<its name>.kinetren-cache` beside it, and the shared folder an earlier version made is taken over by them as they open. If you want one cache folder for every project, tick it in Preferences › Persistent cache and pick the folder.
 - **A played range comes back after a restart, picture and sound.** What the bars drew bright before you closed the program is written beside the project at rest, light moments too, and after the program is opened again the bars draw it bright at once and it plays without work; before, only slow moments were kept and the restored sound showed only once playback started.
