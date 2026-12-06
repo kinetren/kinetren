@@ -592,7 +592,7 @@ pub enum Command {
         new_id: ClipId,
         new_group: Option<GroupId>,
     },
-    /// “Hold this frame ▸ Synced” (frame-hold-kinds D1, D3 with ripple off): the event stands on the frame it shows at
+    /// “Hold frame at playhead ▸ Synced” (frame-hold-kinds D1, D3 with ripple off): the event stands on the frame it shows at
     /// the timeline moment `at` for `len`, with no copy (`ClipEvent.holds`), and keeps its length: the hold takes the
     /// next `len` of the event, its last `len` of material no longer plays. A hold at the place of one already there
     /// lengthens it.
