@@ -175,7 +175,8 @@ impl KtApp {
             None => (
                 match &stage {
                     None => tr(k::loudness::ROW_OFF).to_string(),
-                    Some(g) => crate::tf!(k::loudness::ROW_ON, format!("{:+.1}", g.gain_db)),
+                    // two lines (the column is 64 points at its narrowest): the quantity, then the stage's gain in its unit
+                    Some(g) => format!("{}\n{}", tr(k::loudness::ROW_UNIT), crate::tf!(k::loudness::ROW_ON, format!("{:+.1}", g.gain_db))),
                 },
                 if changed {
                     AMBER

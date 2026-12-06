@@ -1590,10 +1590,29 @@ impl KtApp {
                         });
                         crate::widgets::field_probe::note("render.normalize", combo.response.rect);
                         if let Some(NormalizeTo::Custom { target, ceiling }) = &mut s.normalize_to {
-                            let r = ui.add(egui::DragValue::new(target).range(kt_model::TARGET_LUFS).speed(0.1).suffix(" LUFS"));
-                            crate::widgets::field_probe::note("render.normalize.target", r.rect);
-                            let r = ui.add(egui::DragValue::new(ceiling).range(kt_model::CEILING_DBTP).speed(0.1).suffix(" dBTP"));
-                            crate::widgets::field_probe::note("render.normalize.ceiling", r.rect);
+                            // the project settings' own rows: the same limits as the project's target
+                            let row = crate::widgets::NumRow {
+                                label: "",
+                                probe: "render.normalize.target",
+                                unit: kt_model::ParamUnit::None,
+                                min: *kt_model::TARGET_LUFS.start(),
+                                max: *kt_model::TARGET_LUFS.end(),
+                                step: 0.5,
+                                slider: None,
+                            };
+                            crate::widgets::plain_row(ui, &row, target);
+                            ui.label("LUFS");
+                            let row = crate::widgets::NumRow {
+                                label: "",
+                                probe: "render.normalize.ceiling",
+                                unit: kt_model::ParamUnit::None,
+                                min: *kt_model::CEILING_DBTP.start(),
+                                max: *kt_model::CEILING_DBTP.end(),
+                                step: 0.1,
+                                slider: None,
+                            };
+                            crate::widgets::plain_row(ui, &row, ceiling);
+                            ui.label("dBTP");
                         }
                     });
                     ui.end_row();

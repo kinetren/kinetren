@@ -450,8 +450,14 @@ pub fn query_words(query: &str) -> Vec<String> {
     query
         .split(|c: char| !c.is_alphanumeric())
         .map(|w| w.to_lowercase())
-        .filter(|w| w.chars().count() >= 2)
+        // two characters at least — one ideograph is a word of its own ("帧" is a frame): spec-features' advice
+        .filter(|w| w.chars().count() >= 2 || w.chars().any(is_ideograph))
         .collect()
+}
+
+/// A character of a script that writes a word in one sign (CJK ideographs, kana, hangul).
+fn is_ideograph(c: char) -> bool {
+    matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF)
 }
 
 /// A section the search found: its page, its heading block, its weight and a line of its text.
@@ -682,16 +688,18 @@ pub struct GuideUi {
     pub find_at: usize,
     pub found: Option<(usize, String, Vec<usize>)>,
     /// The search's answer for its query: a hover frame lays the list out again, it does not search again.
-    pub searched: Option<(String, Searched)>,
+    /// Keyed by the language too: the entries are ranked on their translated text (spec-features' B3).
+    pub searched: Option<(String, crate::i18n::Lang, Searched)>,
 }
 
 impl GuideUi {
-    /// The search's answer for the query, searched once per query.
+    /// The search's answer for the query in the language shown, searched once per pair.
     fn searched(&mut self) -> Searched {
-        if !self.searched.as_ref().is_some_and(|(q, _)| *q == self.query) {
-            self.searched = Some((self.query.clone(), std::sync::Arc::new(search(&self.query))));
+        let lang = crate::i18n::current();
+        if !self.searched.as_ref().is_some_and(|(q, l, _)| *q == self.query && *l == lang) {
+            self.searched = Some((self.query.clone(), lang, std::sync::Arc::new(search(&self.query))));
         }
-        self.searched.as_ref().map(|(_, r)| r.clone()).expect("just searched")
+        self.searched.as_ref().map(|(_, _, r)| r.clone()).expect("just searched")
     }
 
     /// The matches of the find field on the shown page.
