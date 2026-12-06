@@ -77,6 +77,8 @@ pub(crate) enum ListAct {
     Ignore(usize),
     /// Take every compliance marker off the ruler (H17: they could be put, not removed).
     ClearMarks,
+    /// Show this project's ignored findings again (an ignore is never a dead end either, item 28).
+    ShowIgnored,
 }
 
 /// A finding's key in the ignored list: its check and its start (a finding that moves is another finding).
@@ -194,6 +196,22 @@ impl KtApp {
             })
             .collect();
         let rows: std::sync::Arc<[Row]> = rows.into();
+        // Resolve's ignore follows its marker through the history: a marker of the finding that came back (Ctrl+Z after
+        // Resolve) shows the finding again — one step, as the person sees it (spec-features' review)
+        let back: Vec<String> = self
+            .model
+            .project()
+            .markers
+            .iter()
+            .filter_map(|m| match &m.kind {
+                MarkerKind::Check { check } => Some(finding_key(check, m.t)),
+                _ => None,
+            })
+            .filter(|k| self.workspace.ignored_of(self.project_path.as_deref()).contains(k))
+            .collect();
+        for k in back {
+            self.workspace.unignore(self.project_path.as_deref(), &k);
+        }
         let ignored = self.workspace.ignored_of(self.project_path.as_deref());
         let rows: std::sync::Arc<[Row]> = rows.iter().filter(|r| !ignored.contains(&finding_key(r.check, r.start))).cloned().collect();
         self.compliance_cache = Some(CheckCache {
@@ -321,6 +339,10 @@ impl KtApp {
                 }
             }
             Some(ListAct::ClearMarks) => self.clear_check_markers(),
+            Some(ListAct::ShowIgnored) => {
+                self.workspace.unignore_all(self.project_path.as_deref());
+                self.dirty_ui = true;
+            }
             None => {}
         }
     }
@@ -355,6 +377,15 @@ impl KtApp {
             // what the list is: the edit as it stands, before a render (the owner read it as a render's result, H16)
             ui.label(egui::RichText::new(tr(k::compliance::SCOPE)).weak().small());
             act = findings_list(ui, &rows, ListAt::RenderEdit, &[Group::Edit]);
+            // what was ignored or resolved can be brought back (item 28: nothing created is a dead end)
+            let ignored = self.workspace.ignored_of(self.project_path.as_deref()).len();
+            if ignored > 0 {
+                let r = ui.link(crate::tf!(k::compliance::IGNORED_SHOW, ignored));
+                crate::widgets::field_probe::note("render.edit_found.show_ignored", r.rect);
+                if r.clicked() {
+                    act = Some(ListAct::ShowIgnored);
+                }
+            }
         });
         if let Some((id, on)) = flip {
             self.set_check_on(id, on);

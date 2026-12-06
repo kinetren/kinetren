@@ -118,6 +118,8 @@ pub fn install_fonts(ctx: &egui::Context) {
 }
 #[allow(dead_code)] // slot reordering now by mouse (R.33)
 pub const CARET_LEFT: &str = "\u{E138}";
+pub const CARET_UP: &str = "\u{E13C}"; // caret-up: the previous match
+pub const CARET_DOWN: &str = "\u{E136}"; // caret-down: the next match
 pub const CARET_RIGHT: &str = "\u{E13A}";
 #[allow(dead_code)] // slots are switched off by a check mark (R.33)
 pub const POWER: &str = "\u{E3DA}";

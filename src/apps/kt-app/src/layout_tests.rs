@@ -873,7 +873,8 @@ fn t98_timecode_mask() {
 /// Test 99 (item 13 of round 11): groups of cards in the media bin.
 ///
 /// We check LIVE scenarios: the selection outline catches the cards, the group
-/// moves as a whole and does not let cards out past the panel edge, the lock holds,
+/// moves as a whole BY ITS FRAME (a grouped card does not move it, the owner's H29) and does not let cards out past the
+/// panel edge, the lock holds,
 /// deleting media leaves no dangling groups, and an empty one does not get into the file.
 #[test]
 fn t99_bin_groups() {
@@ -971,44 +972,72 @@ fn t99_bin_groups() {
     );
     assert!(!h.state().bin_sel.contains(&MediaId(3)), "the frame captured an extra card");
 
-    // --- group drag: both cards moved by one delta
-    h.state_mut().bin_group_selection("Pair".into()).expect("group");
+    // --- group drag BY ITS FRAME: both cards moved by one delta (the owner's H29 of kkt-26.12.05: "сгруппированные
+    // медиа разрешить перемещать только за саму рамку группы, а не за сами медиа")
+    let gi = h.state_mut().bin_group_selection("Pair".into()).expect("group");
     h.step();
-    let before: Vec<egui::Pos2> =
-        [MediaId(1), MediaId(2)].iter().map(|m| h.state().bin_layout[m]).collect();
+    let drag_by = |h: &mut Harness<'static, KtApp>, from: egui::Pos2, dy: f32| {
+        h.drag_at(from);
+        h.step();
+        h.hover_at(from + egui::vec2(0.0, 8.0));
+        h.step();
+        h.hover_at(from + egui::vec2(0.0, dy));
+        h.step();
+        h.drop_at(from + egui::vec2(0.0, dy));
+        h.step();
+    };
+    let places = |h: &Harness<'static, KtApp>| -> Vec<egui::Pos2> { [MediaId(1), MediaId(2)].iter().map(|m| h.state().bin_layout[m]).collect() };
+    // a card of the group does not move it, nor itself, in the bin — and says so while it is dragged (rule 16)
+    let before = places(&h);
     let grab = at(&h, MediaId(1));
-    // press → nudge slightly (here egui recognizes the drag) → keep dragging
     h.drag_at(grab.center());
     h.step();
     h.hover_at(grab.center() + egui::vec2(0.0, 8.0));
     h.step();
     h.hover_at(grab.center() + egui::vec2(0.0, 38.0));
     h.step();
+    let said = crate::i18n::tr(crate::i18n::k::bin::GROUP_BY_FRAME);
+    assert!(
+        crate::reach_tests::painted_texts(&h).iter().any(|t| t.src.contains(said)),
+        "a grouped card dragged in the bin says nothing about its frame"
+    );
     h.drop_at(grab.center() + egui::vec2(0.0, 38.0));
     h.step();
-    let after: Vec<egui::Pos2> =
-        [MediaId(1), MediaId(2)].iter().map(|m| h.state().bin_layout[m]).collect();
+    assert_eq!(places(&h), before, "dragging a grouped card moved the group in the bin");
+    // the frame does
+    let frame = crate::widgets::field_probe::rect_of(&format!("bin.group.{gi}")).expect("the group's frame is published");
+    drag_by(&mut h, frame.center(), 38.0);
+    let after = places(&h);
     let d0 = after[0] - before[0];
     let d1 = after[1] - before[1];
-    assert!(d0.y > 10.0, "the grabbed card did not move: {d0:?}");
+    assert!(d0.y > 10.0, "the group's frame did not move it: {d0:?}");
     assert!((d0 - d1).length() < 0.6, "the group came apart: {d0:?} vs {d1:?}");
     assert!(after.iter().all(|p| p.x >= 0.0 && p.y >= 0.0), "the card was carried past the edge: {after:?}");
+    // past the top edge the group stops as one: its shape is kept, its top at zero (each card at zero squashed it)
+    let shape = after[1] - after[0];
+    let frame = crate::widgets::field_probe::rect_of(&format!("bin.group.{gi}")).expect("the group's frame");
+    let c = frame.center();
+    h.drag_at(c);
+    h.step();
+    h.hover_at(c + egui::vec2(-8.0, -8.0));
+    h.step();
+    h.hover_at(c + egui::vec2(-400.0, -400.0));
+    h.step();
+    h.drop_at(c + egui::vec2(-400.0, -400.0));
+    h.step();
+    let edge = places(&h);
+    assert!(shape.x.abs() > 10.0 || shape.y.abs() > 10.0, "scene guard: the two cards stand apart");
+    assert!((edge[1] - edge[0] - shape).length() < 0.6, "the group was squashed at the edge: {shape:?} became {:?}", edge[1] - edge[0]);
+    assert!(edge.iter().map(|p| p.y).fold(f32::INFINITY, f32::min).abs() < 0.6, "the group did not reach the top: {edge:?}");
+    assert!(edge.iter().map(|p| p.x).fold(f32::INFINITY, f32::min).abs() < 0.6, "the group did not reach the left: {edge:?}");
 
-    // --- the lock holds: the locked group does not move with the mouse
-    let gi3 = h.state().bin_groups.len() - 1;
-    h.state_mut().bin_groups[gi3].locked = true;
+    // --- the lock holds: the locked group does not move by its frame
+    h.state_mut().bin_groups[gi].locked = true;
     h.step();
     let before = h.state().bin_layout[&MediaId(1)];
-    let grab = at(&h, MediaId(1));
-    h.drag_at(grab.center());
-    h.step();
-    h.hover_at(grab.center() + egui::vec2(0.0, 8.0));
-    h.step();
-    h.hover_at(grab.center() + egui::vec2(0.0, 40.0));
-    h.step();
-    h.drop_at(grab.center() + egui::vec2(0.0, 40.0));
-    h.step();
-    assert_eq!(h.state().bin_layout[&MediaId(1)], before, "the lock did not hold the card");
+    let frame = crate::widgets::field_probe::rect_of(&format!("bin.group.{gi}")).expect("the group's frame");
+    drag_by(&mut h, frame.center(), 40.0);
+    assert_eq!(h.state().bin_layout[&MediaId(1)], before, "the lock did not hold the group");
 
     // --- THE GROUP NAME IS SAVED BY ENTER (round-13 complaint: the field did not disappear
     // and the name was lost — request_focus was called every frame, so
@@ -22151,6 +22180,11 @@ fn t3113_a_marker_note_is_typed_at_the_flag_and_read_on_hover() {
 /// the carried card's timecode texts.
 type BinDropSeen = (i64, i64, Option<egui::Rect>, Option<String>, f64, Vec<String>);
 
+thread_local! {
+    /// Whether the last `bin_drop` saw the status line in the error style before the release (rule 16).
+    static DROP_SAID_AS_ERROR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn bin_drop(frac: f32, mods: egui::Modifiers, at: i64) -> BinDropSeen {
     bin_drop_with_playhead(frac, mods, at, 0)
 }
@@ -22197,6 +22231,7 @@ fn bin_drop_with_playhead(frac: f32, mods: egui::Modifiers, at: i64, playhead: i
     h.step();
     let ghost = crate::widgets::field_probe::rect_of("tl.drop_ghost");
     let hint = h.state().hover_hint.clone();
+    DROP_SAID_AS_ERROR.with(|e| e.set(h.state().status_line_shown.1 == crate::app::HintKind::Error));
     // what the carried card's strip says: the moment it was pressed on, not the pointer's
     let card_tc: Vec<String> = crate::reach_tests::painted_texts(&h)
         .into_iter()
@@ -23830,4 +23865,26 @@ fn t4414_shift_and_the_numpad_zero_fit_the_preview() {
     assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "Shift + the numpad's 0 did not fit the preview");
     assert_eq!(crate::controls::numpad_digit(egui::Key::End, Some(egui::Key::Num1)), egui::Key::Num1, "every numpad digit");
     assert_eq!(crate::controls::numpad_digit(egui::Key::Insert, Some(egui::Key::Insert)), egui::Key::Insert, "the Insert key stays");
+}
+
+/// t3118b (spec-features' review of the owner's I1, rule 16): Alt+Shift with the playhead earlier than the file is long
+/// says the clip lands at the edit's start, never silently; an Alt landing beyond the screen names its time.
+/// - **PATH** the playhead at 0:05, a 12 s card dragged over V1 with Alt+Shift → the status line says it lands at the
+///   edit's start → release → it starts at 0:00; the playhead far past the view, Alt → the status line names the time
+#[test]
+fn t3118b_a_clamped_or_unseen_landing_is_said() {
+    let at = 20 * 90_000;
+    let fps = harness().state().model.project().settings.fps;
+    let mods = egui::Modifiers { alt: true, shift: true, ..Default::default() };
+    let (start, _, _, hint, _, _) = bin_drop_with_playhead(0.5, mods, at, 5 * 90_000);
+    assert_eq!(start, 0, "the clamped clip did not land at the edit's start");
+    let want = crate::tf!(k::hint::BIN_DROP_CLAMPED, crate::util::format_timecode(kt_time::Tick(0), fps));
+    assert_eq!(hint.as_deref(), Some(want.as_str()), "the clamp was not said");
+    assert!(DROP_SAID_AS_ERROR.with(|e| e.get()), "the clamp was said as a plain hint, not in the error style (rule 16)");
+    // the view ends near 0:58 at 3000 ticks a point: a playhead at 3:20 is off the screen
+    let far = 200 * 90_000;
+    let (start, _, _, hint, _, _) = bin_drop_with_playhead(0.5, egui::Modifiers::ALT, at, far);
+    assert_eq!(start, far);
+    let time = crate::util::format_timecode(kt_time::Tick(far), fps);
+    assert!(hint.as_deref().is_some_and(|h| h.contains(&time)), "an unseen landing does not name its time: {hint:?}");
 }

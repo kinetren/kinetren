@@ -63,3 +63,39 @@ Why: the owner, kkt-26.12.05 line 41 (H32): "открываю fx-окно, вы�
   closes first
 - **PATH** double-click an event → the effects window → drag a region on the ruler → Esc: the region goes → Esc: the window closes
 - **TEST** t3758 (`src/apps/kt-app/src/reach_tests.rs`)
+
+### Requirement: A text says what the person cannot see, a button what it does
+No always-shown text SHALL state what the person sees anyway or a plan of the program's; the empty media bin SHALL say
+what to do inside a place of its own; the program stage's button SHALL name its quantity before it is pressed; a bin
+group SHALL move by its frame alone.
+Why: the owner, kkt-26.12.05 line 38 (H29): "текст что гайд на английском… empty - drop media files on the window
+сделать нормально… сгруппированные медиа перемещать только за рамку… кнопка Program… не понятно что делает".
+
+#### Scenario: The empty bin, the LUFS button and the group's frame
+- **WHEN** a new project opens; then a file's card is grouped, the card is dragged, then the frame
+- **THEN** no catalog text carries a self-evident or plan phrase; the bin's words stand centred inside its dashed place;
+  the button under the meters reads "LUFS…"; the card's drag leaves the group, the frame's drag moves it with its card
+- **PATH** a new project, the welcome window closed: the bin is a dashed place with a video icon and "empty — drop media
+  files on the window" centred in it → a file's card › right click › Group, Enter: a frame around the card → drag the
+  card down: it stays, and the status line says in red that a group moves by its frame → drag the frame down: the frame
+  and the card move together; dragged past the top-left, the group stops there whole
+  → under the meters "LUFS…" → its window turns the stage on: the button reads "LUFS" over "+x.x dB"
+- **TEST** t3759 (`src/apps/kt-app/src/reach_tests.rs`), t99 (`src/apps/kt-app/src/layout_tests.rs`), live `bin_group_frame`
+
+### Requirement: The Guide's search ranks by words, marks them, and finds inside a page
+The Guide's search SHALL find sections holding every word of the query (two characters at least), ranked by weight (a
+word in the heading, the whole phrase, the section a found index entry opens; the version history at half), each with
+a line of its text; the words SHALL be marked in the list and on the page a result opens, and the page's own find
+field SHALL count them and go to the next and previous match.
+Why: the owner, kkt-26.12.05 line 4 (H1): "поиск в гайде выдает мусор, нет подсветки слов, нет поиска внутри документов".
+
+#### Scenario: "loop" in the Guide
+- **WHEN** "loop" is typed in the Guide's search, its first result clicked, "region" typed in the page's find field and
+  Enter pressed; then "zzqx" searched
+- **THEN** "Markers and the region" comes first with a line of its text, "loop" marked; the Timeline page opens with it
+  marked and the find field counting it; Enter goes to the second match of "region" and the count follows; "zzqx" says
+  nothing was found; one letter lists no section
+- **PATH** Help › Guide → type "loop": "Markers and the region" first, a line of its text under it, "loop" marked → click
+  it: the Timeline page at that section, "loop" marked, the find field above the page reads "loop" and "1 of 1" → type
+  "region" there, Enter: "2 of 5", the page at the second match → search "zzqx": "Nothing found: try another word"
+- **TEST** t3760 (`src/apps/kt-app/src/reach_tests.rs`), live `welcome`
