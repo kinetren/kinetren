@@ -10019,3 +10019,87 @@ fn t3759_a_text_says_what_is_not_seen_and_a_button_what_it_does() {
     assert!(off.contains("LUFS"), "the program stage's button does not name its quantity: {off:?}");
     assert!(painted_texts(&h).iter().any(|t| t.src == off), "the program stage's button is not shown with its name");
 }
+
+
+/// The words drawn on the Guide's mark (`guide::MARK_BG`), as painted: the list's and the page's.
+fn marked_words(h: &egui_kittest::Harness<'_, crate::app::KtApp>) -> Vec<String> {
+    fn walk(shape: &egui::epaint::Shape, out: &mut Vec<String>) {
+        use egui::epaint::Shape;
+        match shape {
+            Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            Shape::Text(t) => {
+                let job = &t.galley.job;
+                for sec in &job.sections {
+                    if sec.format.background == crate::guide::MARK_BG {
+                        out.push(job.text[sec.byte_range.start.0..sec.byte_range.end.0].to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for cs in &h.output().shapes {
+        walk(&cs.shape, &mut out);
+    }
+    out
+}
+
+/// Test t3760 (the owner's H1 of kkt-26.12.05: "поиск в гайде выдает мусор, нет подсветки слов, нет поиска внутри
+/// документов"): the Guide's search is by words and ranked, one letter lists no section, each result carries a line of
+/// its section with the words marked; the opened page keeps them marked and its own find field counts them, Enter
+/// going to the next; a word found nowhere is said.
+/// - **PATH** Help › Guide → type "loop": "Markers and the region" first, a line of its text under it, "loop" marked →
+///   click it: the Timeline page at that section, "loop" marked on it, the find field above the page reads "loop" and
+///   "n of N" → Enter in it: the next match → type "zzqx" in the search: "Nothing found: try another word"
+#[test]
+fn t3760_the_guide_search_ranks_marks_and_finds_in_the_page() {
+    use crate::guide::{Block, pages, search};
+    let (_, hits) = search("loop");
+    let top = &hits[0];
+    let Block::Heading { text, .. } = &pages()[top.page].blocks[top.head] else { panic!("a hit is a heading") };
+    assert_eq!(text, "Markers and the region", "the curated section is not first for “loop”");
+    assert!(top.snippet.to_lowercase().contains("loop"), "the result's line does not show the word: {}", top.snippet);
+    assert!(hits.len() <= crate::guide::MAX_HITS, "the list is not cut");
+    assert!(search("a").1.is_empty(), "one letter lists sections (the junk of H1)");
+
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    h.state_mut().start.guide.open = true;
+    h.state_mut().start.guide.query = "loop".into();
+    h.step();
+    h.step();
+    assert!(marked_words(&h).iter().any(|w| w.eq_ignore_ascii_case("loop")), "the list does not mark the word");
+    let first = crate::widgets::field_probe::rect_of("guide.hit.0").expect("the first result is drawn");
+    click_at(&mut h, first.center());
+    h.step();
+    h.step();
+    let g = &h.state().start.guide;
+    assert_eq!(pages()[g.page].file, "timeline.md", "the result opened another page");
+    assert_eq!(g.find, "loop", "the page's find field did not take the search's words");
+    let at = g.find_at;
+    let n = g.found.as_ref().map(|f| f.2.len()).unwrap_or(0);
+    assert!(n >= 1, "the page counts no matches");
+    let count = crate::tf!(crate::i18n::k::guide::FIND_COUNT, at + 1, n);
+    assert!(painted_texts(&h).iter().any(|t| t.src == count), "the find field does not say “{count}”");
+    assert!(marked_words(&h).iter().any(|w| w.eq_ignore_ascii_case("loop")), "the page does not mark the word");
+    // the page's own find: a word with several matches here, Enter goes to the next
+    let field = crate::widgets::field_probe::rect_of("guide.find").expect("the find field");
+    click_at(&mut h, field.center());
+    h.step();
+    h.state_mut().start.guide.find = "region".into();
+    h.step();
+    h.step();
+    let n = h.state().start.guide.found.as_ref().map(|f| f.2.len()).unwrap_or(0);
+    assert!(n > 1, "“region” is counted once or not at all on the Timeline page: {n}");
+    assert_eq!(h.state().start.guide.find_at, 0);
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+    assert_eq!(h.state().start.guide.find_at, 1, "Enter did not go to the next match");
+    assert!(painted_texts(&h).iter().any(|t| t.src == crate::tf!(crate::i18n::k::guide::FIND_COUNT, 2, n)), "the count did not follow");
+    h.state_mut().start.guide.query = "zzqx".into();
+    h.step();
+    h.step();
+    let nothing = crate::i18n::tr(crate::i18n::k::guide::NOTHING);
+    assert!(painted_texts(&h).iter().any(|t| t.src == nothing), "a word found nowhere is not said");
+}

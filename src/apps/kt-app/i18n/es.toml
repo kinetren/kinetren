@@ -1833,6 +1833,12 @@ title = "Guía"
 search = "Quiero…"
 want = "Quiero…"
 pages = "Páginas"
+find = "Buscar en esta página"
+find_count = "{0} de {1}"
+find_none = "no está en esta página"
+find_prev = "Coincidencia anterior (Shift+Enter)"
+find_next = "Coincidencia siguiente (Enter)"
+nothing = "Nada encontrado: pruebe otra palabra"
 
 [guide.index]
 loop = "Reproducir una parte en bucle"

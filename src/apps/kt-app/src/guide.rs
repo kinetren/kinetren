@@ -16,6 +16,11 @@
 //! each entry points to `<file>#<heading-slug>` by the GitHub slug rule, so the same anchor
 //! works on the repository page. Search is a case-insensitive substring over the translated
 //! entries and the English headings — no stemming (F-HLP-023: a few dozen topics).
+//!
+//! The search is by WORDS, ranked, with a line of each section under it, and the words stay marked
+//! on the page it opens, where the page's own find field takes over (kkt-26.12.05 H1: "поиск в
+//! гайде выдает мусор, нет подсветки слов, нет поиска внутри документов"; F-HLP-023 "Inside the
+//! program").
 
 use crate::i18n::{k, tr};
 use eframe::egui;
@@ -439,40 +444,155 @@ pub fn index() -> Vec<Entry> {
     ]
 }
 
-/// What the search shows: index entries and page headings whose text holds the query.
-pub fn search(query: &str) -> (Vec<usize>, Vec<(usize, usize)>) {
-    let q = query.trim().to_lowercase();
+/// The words of a query: lower case, two characters at least (one letter is in every section, and
+/// the search once listed them all).
+pub fn query_words(query: &str) -> Vec<String> {
+    query
+        .split(|c: char| !c.is_alphanumeric())
+        .map(|w| w.to_lowercase())
+        .filter(|w| w.chars().count() >= 2)
+        .collect()
+}
+
+/// A section the search found: its page, its heading block, its weight and a line of its text.
+pub struct Hit {
+    pub page: usize,
+    pub head: usize,
+    pub score: u32,
+    pub snippet: String,
+}
+
+/// The most sections the search lists: past a dozen a person reads the page instead.
+pub const MAX_HITS: usize = 12;
+
+/// How much of a section's text stands around the first word found.
+const SNIPPET_BEFORE: usize = 40;
+const SNIPPET_AFTER: usize = 90;
+
+/// What the search shows: the index entries holding every word, then the sections holding every
+/// word in their heading or text, by weight: a word in the heading counts more than one in the
+/// text, the whole phrase more than its words apart.
+pub fn search(query: &str) -> (Vec<usize>, Vec<Hit>) {
+    let words = query_words(query);
     let idx = index();
-    let entries = (0..idx.len())
-        .filter(|i| {
-            q.is_empty()
-                || idx[*i].want.to_lowercase().contains(&q)
-                || idx[*i].how.to_lowercase().contains(&q)
+    if words.is_empty() {
+        return ((0..idx.len()).collect(), Vec::new());
+    }
+    let phrase = query.trim().to_lowercase();
+    let mut entries: Vec<(u32, usize)> = (0..idx.len())
+        .filter_map(|i| {
+            let want = idx[i].want.to_lowercase();
+            let how = idx[i].how.to_lowercase();
+            if !words.iter().all(|w| want.contains(w.as_str()) || how.contains(w.as_str())) {
+                return None;
+            }
+            let mut score = words.iter().map(|w| if want.contains(w.as_str()) { 4 } else { 1 }).sum::<u32>();
+            if words.len() > 1 && (want.contains(&phrase) || how.contains(&phrase)) {
+                score += 6;
+            }
+            Some((score, i))
         })
         .collect();
-    // a heading is found by its own text or by the text of its section (the guide says "L loops
-    // it" under "Markers and the region"; nobody types the heading's words)
-    let mut heads = Vec::new();
-    if !q.is_empty() {
-        for (pi, p) in pages().iter().enumerate() {
-            let mut cur: Option<usize> = None;
-            for (bi, b) in p.blocks.iter().enumerate() {
-                match b {
-                    Block::Heading { level, .. } if *level >= 2 => cur = Some(bi),
-                    Block::Heading { .. } => cur = None,
-                    _ => {}
-                }
-                let Some(h) = cur else { continue };
-                if heads.last() == Some(&(pi, h)) {
-                    continue;
-                }
-                if block_text(b).to_lowercase().contains(&q) {
-                    heads.push((pi, h));
-                }
+    entries.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    let mut hits = Vec::new();
+    for (pi, p) in pages().iter().enumerate() {
+        let mut bi = 0;
+        while bi < p.blocks.len() {
+            let Block::Heading { level, text, .. } = &p.blocks[bi] else {
+                bi += 1;
+                continue;
+            };
+            let head = bi;
+            let end = (bi + 1..p.blocks.len()).find(|j| matches!(p.blocks[*j], Block::Heading { .. })).unwrap_or(p.blocks.len());
+            bi = end;
+            if *level < 2 {
+                continue;
             }
+            let title = text.to_lowercase();
+            let body: Vec<String> = p.blocks[head + 1..end].iter().map(|b| block_text(b).to_lowercase()).collect();
+            if !words.iter().all(|w| title.contains(w.as_str()) || body.iter().any(|t| t.contains(w.as_str()))) {
+                continue;
+            }
+            let mut score = 0u32;
+            for w in &words {
+                if title.contains(w.as_str()) {
+                    score += 8;
+                }
+                score += body.iter().map(|t| word_weight(t, w)).sum::<u32>().min(6);
+            }
+            if words.len() > 1 && (title.contains(&phrase) || body.iter().any(|t| t.contains(&phrase))) {
+                score += 10;
+            }
+            // the section a found "I want to…" entry opens is the answer the index already curated
+            if let Block::Heading { slug, .. } = &p.blocks[head]
+                && entries.iter().any(|(_, i)| idx[*i].file == p.file && idx[*i].anchor == slug)
+            {
+                score += 12;
+            }
+            // the history of versions mentions everything once: below the manual's own page on the same words
+            if p.file == "whats-new.md" {
+                score = score.div_ceil(2);
+            }
+            // the line under the result: the first block with the most of the words
+            let best = body
+                .iter()
+                .enumerate()
+                .max_by_key(|(j, t)| (words.iter().filter(|w| t.contains(w.as_str())).count(), std::cmp::Reverse(*j)))
+                .map(|(j, _)| head + 1 + j);
+            let snippet = best.map(|j| snippet_of(&block_text(&p.blocks[j]), &words)).unwrap_or_default();
+            hits.push(Hit { page: pi, head, score, snippet });
         }
     }
-    (entries, heads)
+    hits.sort_by(|a, b| b.score.cmp(&a.score).then(a.page.cmp(&b.page)).then(a.head.cmp(&b.head)));
+    hits.truncate(MAX_HITS);
+    (entries.into_iter().map(|(_, i)| i).collect(), hits)
+}
+
+/// How much `w` weighs in `t`: 2 at a word's start ("loop" in "loops"), 1 inside one ("loop" in "playloop").
+fn word_weight(t: &str, w: &str) -> u32 {
+    t.match_indices(w)
+        .map(|(b, _)| if t[..b].chars().next_back().is_none_or(|c| !c.is_alphanumeric()) { 2 } else { 1 })
+        .sum()
+}
+
+/// A line of `text` around the first of `words`, cut at characters with an ellipsis where it is cut.
+fn snippet_of(text: &str, words: &[String]) -> String {
+    let lower = text.to_lowercase();
+    // a lower case of another byte length cannot be mapped back by position: then the start
+    let at = if lower.len() == text.len() {
+        words.iter().filter_map(|w| lower.find(w.as_str())).min().unwrap_or(0)
+    } else {
+        0
+    };
+    let chars: Vec<(usize, char)> = text.char_indices().collect();
+    let ci = chars.iter().position(|(b, _)| *b >= at).unwrap_or(0);
+    let from = ci.saturating_sub(SNIPPET_BEFORE);
+    let to = (ci + SNIPPET_AFTER).min(chars.len());
+    let byte = |i: usize| chars.get(i).map(|(b, _)| *b).unwrap_or(text.len());
+    let mut out = String::new();
+    if from > 0 {
+        out.push('\u{2026}');
+    }
+    out.push_str(text[byte(from)..byte(to)].trim());
+    if to < chars.len() {
+        out.push('\u{2026}');
+    }
+    out
+}
+
+/// Where the words of `find` stand on a page: a block index per match, in reading order.
+pub fn page_matches(page: &Page, find: &str) -> Vec<usize> {
+    let words = query_words(find);
+    let mut out = Vec::new();
+    if words.is_empty() {
+        return out;
+    }
+    for (bi, b) in page.blocks.iter().enumerate() {
+        let t = block_text(b).to_lowercase();
+        let n: usize = words.iter().map(|w| t.matches(w.as_str()).count()).sum();
+        out.extend(std::iter::repeat_n(bi, n));
+    }
+    out
 }
 
 /// The plain text of a block (search).
@@ -484,6 +604,69 @@ fn block_text(b: &Block) -> String {
     }
 }
 
+/// The background of a found word, in the list and on the page.
+pub const MARK_BG: egui::Color32 = egui::Color32::from_rgb(96, 78, 22);
+
+thread_local! {
+    /// The words drawn marked: set around one drawing of the Guide (`with_marks`), empty elsewhere
+    /// (the welcome window and the lessons draw the same blocks unmarked).
+    static MARKS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Draw with `words` marked.
+pub fn with_marks<R>(words: Vec<String>, f: impl FnOnce() -> R) -> R {
+    let before = MARKS.with(|m| std::mem::replace(&mut *m.borrow_mut(), words));
+    let r = f();
+    MARKS.with(|m| *m.borrow_mut() = before);
+    r
+}
+
+/// Append `text` to a job, the marked words on `MARK_BG`.
+fn append_marked(job: &mut egui::text::LayoutJob, text: &str, fmt: egui::TextFormat) {
+    MARKS.with(|m| {
+        let marks = m.borrow();
+        if marks.is_empty() {
+            job.append(text, 0.0, fmt);
+            return;
+        }
+        let lower = text.to_lowercase();
+        if lower.len() != text.len() {
+            job.append(text, 0.0, fmt);
+            return;
+        }
+        let mut found: Vec<(usize, usize)> = marks
+            .iter()
+            .flat_map(|w| lower.match_indices(w.as_str()).map(|(b, w)| (b, b + w.len())))
+            .filter(|(a, b)| text.is_char_boundary(*a) && text.is_char_boundary(*b))
+            .collect();
+        found.sort_unstable();
+        let mut at = 0;
+        for (a, b) in found {
+            if a < at {
+                continue;
+            }
+            if a > at {
+                job.append(&text[at..a], 0.0, fmt.clone());
+            }
+            job.append(&text[a..b], 0.0, egui::TextFormat { background: MARK_BG, ..fmt.clone() });
+            at = b;
+        }
+        if at < text.len() {
+            job.append(&text[at..], 0.0, fmt);
+        }
+    });
+}
+
+/// One line of text as a job with the marks.
+fn marked_job(text: &str, font: egui::FontId, color: egui::Color32) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    append_marked(&mut job, text, egui::TextFormat::simple(font, color));
+    job
+}
+
+/// What `search` answered: the entries and the sections.
+pub type Searched = std::sync::Arc<(Vec<usize>, Vec<Hit>)>;
+
 /// The Guide window's state (lives in `KtApp::start`, survives a project open).
 #[derive(Default)]
 pub struct GuideUi {
@@ -493,6 +676,33 @@ pub struct GuideUi {
     pub page: usize,
     pub scroll_to: Option<usize>,
     pub focus: bool,
+    /// The page's own find field, the current match and the matches it found (page, text, blocks):
+    /// recounted when the page or the text changes, never per frame.
+    pub find: String,
+    pub find_at: usize,
+    pub found: Option<(usize, String, Vec<usize>)>,
+    /// The search's answer for its query: a hover frame lays the list out again, it does not search again.
+    pub searched: Option<(String, Searched)>,
+}
+
+impl GuideUi {
+    /// The search's answer for the query, searched once per query.
+    fn searched(&mut self) -> Searched {
+        if !self.searched.as_ref().is_some_and(|(q, _)| *q == self.query) {
+            self.searched = Some((self.query.clone(), std::sync::Arc::new(search(&self.query))));
+        }
+        self.searched.as_ref().map(|(_, r)| r.clone()).expect("just searched")
+    }
+
+    /// The matches of the find field on the shown page.
+    fn matches(&mut self) -> &[usize] {
+        let page = self.page.min(pages().len() - 1);
+        if !self.found.as_ref().is_some_and(|(p, t, _)| *p == page && *t == self.find) {
+            self.found = Some((page, self.find.clone(), page_matches(&pages()[page], &self.find)));
+            self.find_at = 0;
+        }
+        self.found.as_ref().map(|(_, _, m)| m.as_slice()).unwrap_or(&[])
+    }
 }
 
 impl GuideUi {
@@ -544,7 +754,7 @@ fn runs_job(ui: &egui::Ui, runs: &[Inline], size: f32) -> egui::text::LayoutJob 
                 },
             ),
         };
-        job.append(text, 0.0, fmt);
+        append_marked(&mut job, text, fmt);
     }
     job.wrap.max_width = ui.available_width();
     job
@@ -724,7 +934,8 @@ pub fn render(ui: &mut egui::Ui, blocks: &[Block], scroll_to: Option<usize>) -> 
                     2 => 16.0,
                     _ => 14.0,
                 };
-                ui.label(egui::RichText::new(text).size(size).strong())
+                let strong = ui.visuals().strong_text_color();
+                ui.add(egui::Label::new(marked_job(text, egui::FontId::proportional(size), strong)).wrap())
             }
             Block::Para(runs) => {
                 let r = ui.add(egui::Label::new(runs_job(ui, runs, 13.0)).wrap().sense(egui::Sense::click()));
@@ -788,18 +999,66 @@ fn card(ui: &mut egui::Ui, id: impl std::hash::Hash + std::fmt::Debug, what: &st
         .inner_margin(egui::Margin::symmetric(8, 5))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.add(egui::Label::new(egui::RichText::new(what).strong()).wrap());
+            let body = egui::FontId::proportional(13.0);
+            ui.add(egui::Label::new(marked_job(what, body.clone(), ui.visuals().strong_text_color())).wrap());
             if let Some(how) = how {
-                ui.add(
-                    egui::Label::new(egui::RichText::new(format!("{} {how}", crate::icons::ARROW_RIGHT)).weak())
-                        .wrap(),
-                );
+                let weak = ui.visuals().weak_text_color();
+                ui.add(egui::Label::new(marked_job(&format!("{} {how}", crate::icons::ARROW_RIGHT), body, weak)).wrap());
             }
         });
     ui.add_space(2.0);
     let r = ui.interact(inner.response.rect, id, egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
     r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, what));
     r
+}
+
+/// The page's own find field (kkt-26.12.05 H1): its words marked on the page, "n of N", Enter the next match,
+/// Shift+Enter the one before, the page scrolled to the block of the current one.
+fn find_row(ui: &mut egui::Ui, g: &mut GuideUi, scroll: &mut Option<usize>) {
+    ui.horizontal(|ui| {
+        let r = ui.add(
+            egui::TextEdit::singleline(&mut g.find)
+                .hint_text(tr(k::guide::FIND))
+                .desired_width((ui.available_width() - 150.0).max(120.0)),
+        );
+        crate::widgets::field_probe::note("guide.find", r.rect);
+        let changed = r.changed();
+        let n = g.matches().len();
+        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let back = ui.input(|i| i.modifiers.shift);
+        let prev = ui.add_enabled(n > 0, egui::Button::new(crate::icons::CARET_UP).frame_when_inactive(false));
+        crate::widgets::field_probe::note("guide.find.prev", prev.rect);
+        crate::widgets::hint(&prev, tr(k::guide::FIND_PREV));
+        let next = ui.add_enabled(n > 0, egui::Button::new(crate::icons::CARET_DOWN).frame_when_inactive(false));
+        crate::widgets::field_probe::note("guide.find.next", next.rect);
+        crate::widgets::hint(&next, tr(k::guide::FIND_NEXT));
+        let step: isize = if prev.clicked() || (enter && back) {
+            -1
+        } else if next.clicked() || enter {
+            1
+        } else {
+            0
+        };
+        if n > 0 && step != 0 {
+            g.find_at = (g.find_at as isize + step).rem_euclid(n as isize) as usize;
+        }
+        if enter {
+            r.request_focus();
+        }
+        if n > 0 && (step != 0 || changed) {
+            let at = g.find_at;
+            *scroll = g.matches().get(at).copied();
+        }
+        if !query_words(&g.find).is_empty() {
+            let shown = if n == 0 {
+                egui::RichText::new(tr(k::guide::FIND_NONE)).color(crate::app::HINT_ERROR)
+            } else {
+                egui::RichText::new(crate::tf!(k::guide::FIND_COUNT, g.find_at + 1, n)).weak()
+            };
+            let c = ui.label(shown);
+            crate::widgets::field_probe::note("guide.find.count", c.rect);
+        }
+    });
 }
 
 impl crate::app::KtApp {
@@ -830,8 +1089,10 @@ impl crate::app::KtApp {
                 r.request_focus();
             }
             ui.add_space(4.0);
-            let (entries, heads) = search(&g.query);
+            let found = g.searched();
+            let (entries, hits) = (&found.0, &found.1);
             let idx = index();
+            let words = query_words(&g.query);
             // the two sides SHARE the window (kkt-26.11.01 item 12): the index a proportion with a
             // floor and a ceiling, the page the rest; both lists reach the window's bottom
             let gap = ui.spacing().item_spacing.x;
@@ -840,21 +1101,28 @@ impl crate::app::KtApp {
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(left_w);
-                    crate::widgets::window_fill(ui, |ui| {
+                    crate::widgets::window_fill(ui, |ui| with_marks(words.clone(), || {
                         ui.label(egui::RichText::new(tr(k::guide::WANT)).strong());
-                        for i in &entries {
+                        for i in entries {
                             let e = &idx[*i];
                             if card(ui, ("guide_want", *i), e.want, Some(e.how)).clicked() {
                                 go = Some((e.file.to_string(), e.anchor.to_string()));
                             }
                         }
-                        for (pi, bi) in &heads {
-                            let p = &pages()[*pi];
-                            if let Block::Heading { text, slug, .. } = &p.blocks[*bi]
-                                && card(ui, ("guide_head", *pi, *bi), text, None).clicked()
-                            {
-                                go = Some((p.file.to_string(), slug.clone()));
+                        // the sections by weight, each with a line of its text under its heading
+                        for (n, hit) in hits.iter().enumerate() {
+                            let p = &pages()[hit.page];
+                            if let Block::Heading { text, slug, .. } = &p.blocks[hit.head] {
+                                let line = format!("{}: {}", p.title, hit.snippet);
+                                let r = card(ui, ("guide_head", hit.page, hit.head), text, Some(&line));
+                                crate::widgets::field_probe::note(&format!("guide.hit.{n}"), r.rect);
+                                if r.clicked() {
+                                    go = Some((p.file.to_string(), slug.clone()));
+                                }
                             }
+                        }
+                        if !words.is_empty() && entries.is_empty() && hits.is_empty() {
+                            ui.label(egui::RichText::new(tr(k::guide::NOTHING)).color(crate::app::HINT_ERROR));
                         }
                         ui.add_space(8.0);
                         ui.label(egui::RichText::new(tr(k::guide::PAGES)).strong());
@@ -866,16 +1134,18 @@ impl crate::app::KtApp {
                                 g.scroll_to = Some(0);
                             }
                         }
-                    });
+                    }));
                 });
                 ui.separator();
                 ui.vertical(|ui| {
                     ui.set_width(page_w);
+                    let mut scroll = g.scroll_to.take();
+                    find_row(ui, g, &mut scroll);
                     let page = &pages()[g.page.min(pages().len() - 1)];
-                    let scroll = g.scroll_to.take();
+                    let marks = query_words(&g.find);
                     ui.push_id(("guide_page", g.page), |ui| {
                         crate::widgets::window_fill(ui, |ui| {
-                            if let Some(l) = render(ui, &page.blocks, scroll) {
+                            if let Some(l) = with_marks(marks, || render(ui, &page.blocks, scroll)) {
                                 go = Some(l);
                             }
                         });
@@ -887,8 +1157,16 @@ impl crate::app::KtApp {
             self.start.guide.open = false;
         }
         if let Some((file, anchor)) = go {
-            let file = if file.is_empty() { pages()[self.start.guide.page].file.to_string() } else { file };
-            self.start.guide.open_at(&file, &anchor);
+            let g = &mut self.start.guide;
+            let file = if file.is_empty() { pages()[g.page].file.to_string() } else { file };
+            g.open_at(&file, &anchor);
+            // the search's words go on with the page: marked there, the find field counting them from the section
+            if !query_words(&g.query).is_empty() {
+                g.find = g.query.clone();
+                let from = g.scroll_to.unwrap_or(0);
+                let at = g.matches().iter().position(|b| *b >= from).unwrap_or(0);
+                g.find_at = at;
+            }
         }
     }
 }

@@ -1833,6 +1833,12 @@ title = "指南"
 search = "我想要…"
 want = "我想要…"
 pages = "页面"
+find = "在本页查找"
+find_count = "第 {0} 个，共 {1} 个"
+find_none = "本页没有"
+find_prev = "上一个匹配 (Shift+Enter)"
+find_next = "下一个匹配 (Enter)"
+nothing = "未找到：请换一个词"
 
 [guide.index]
 loop = "循环播放一段"

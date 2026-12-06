@@ -1833,6 +1833,12 @@ title = "الدليل"
 search = "أريد أن…"
 want = "أريد أن…"
 pages = "الصفحات"
+find = "ابحث في هذه الصفحة"
+find_count = "{0} من {1}"
+find_none = "غير موجود في هذه الصفحة"
+find_prev = "التطابق السابق (Shift+Enter)"
+find_next = "التطابق التالي (Enter)"
+nothing = "لم يُعثر على شيء: جرّب كلمة أخرى"
 
 [guide.index]
 loop = "تشغيل جزء في حلقة"

@@ -12,7 +12,7 @@ invariants: []
 ui_rules: [18, 20]
 round: null
 point: null
-tests: []
+tests: [t3760]
 depends_on: [F-HLP-032, F-HLP-033, F-HLP-019]
 checked: 2026-10-28
 ---

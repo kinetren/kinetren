@@ -18,3 +18,6 @@
 - [x] 1.9 H29: the self-evident lines go (the guide's "pages are in English", the track window's "curves are coming in a
       separate round"); the empty bin is a dashed place with an icon and its words centred; a grouped card no longer moves
       its group, the group's frame does; the program stage's button reads "LUFS…" ("LUFS +x.x" once on); t3759, t99
+- [x] 2.1 H1: the Guide's search by words, ranked (heading, phrase, the curated entry's section; What's new at half), a
+      line of each section with the words marked, the opened page marked and its own find field ("n of N", Enter,
+      Shift+Enter); one letter lists nothing; t3760, live `welcome`

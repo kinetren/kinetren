@@ -1837,6 +1837,12 @@ title = "Guide"
 search = "I want to…"
 want = "I want to…"
 pages = "Pages"
+find = "Find on this page"
+find_count = "{0} of {1}"
+find_none = "not on this page"
+find_prev = "Previous match (Shift+Enter)"
+find_next = "Next match (Enter)"
+nothing = "Nothing found: try another word"
 
 [guide.index]
 loop = "Play a part in a loop"
