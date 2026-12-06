@@ -352,6 +352,8 @@ enum FxOp {
         nodes: Vec<kt_plugin_api::barrier::Node>,
         /// The extra outputs its `Out` nodes give and the registers that keep them (fx-graph-outputs D2).
         keep: Vec<(u8, usize)>,
+        /// The registers its further picture inputs are held in, by `Slot::In(k)` (fx-graph-outputs D11).
+        ins: kt_fx::plan::PicIns,
     },
     /// A point-wise PLUGIN at the barrier position (plugin-api-stage1, D5): its own generated pass,
     /// `idx` — into `Inner::plugin_pipes`; `f` — `P.f0`/`P.f1` = (unused, a.yzw, b.xyzw).
@@ -639,6 +641,8 @@ fn chain_ops(
     }
     // the plugin barrier op of the slot just made, which a `Hold { out }` attaches its register to
     let mut last_barrier: Option<usize> = None;
+    // each slot's further picture inputs (D11)
+    let pins = plan.ins.clone();
     for op in plan.ops {
         if !matches!(op, kt_fx::plan::PlanOp::Hold { .. } | kt_fx::plan::PlanOp::Load { .. } | kt_fx::plan::PlanOp::Snapshot) {
             last_barrier = None;
@@ -816,6 +820,7 @@ fn chain_ops(
                     // a barrier plugin (plugin-api-barriers): its graph against the frame here; an empty
                     // graph is a passthrough (drop_shadow on an opaque frame)
                     let (b, values) = kt_fx::video::plugin_barrier(f).expect("checked");
+                    let ins = pins.get(idx).copied().unwrap_or_default();
                     let g = kt_plugin_api::barrier::GpuCtx {
                         w,
                         h,
@@ -824,6 +829,7 @@ fn chain_ops(
                         src_has_alpha,
                         burst_index: t.0,
                         outputs: wanted.get(&idx).copied().unwrap_or(0),
+                        inputs: ins.iter().enumerate().filter(|(_, r)| r.is_some()).fold(0u8, |m, (k, _)| m | 1 << k),
                     };
                     let mut nodes = Vec::new();
                     b.gpu_values(values, &g, &mut nodes);
@@ -845,7 +851,7 @@ fn chain_ops(
                         let id = &slot.manifest().id;
                         let owner = plugin_barriers().iter().position(|(p, ..)| *p == &**id).expect("assembled at engine creation");
                         last_barrier = Some(ops.len());
-                        ops.push(FxOp::PluginBarrier { base: barrier_pipe_base(id), owner, nodes, keep: Vec::new() });
+                        ops.push(FxOp::PluginBarrier { base: barrier_pipe_base(id), owner, nodes, keep: Vec::new(), ins });
                     }
                     // the alpha rule (R.53, item 417): declared by the step, not matched by kind
                     match slot.manifest().decl.alpha {
@@ -4435,9 +4441,28 @@ impl Inner {
                     view = dst.view.clone();
                     owned = Some(dst);
                 }
-                FxOp::PluginBarrier { base, owner, nodes, keep } => {
+                FxOp::PluginBarrier { base, owner, nodes, keep, ins } => {
                     use kt_plugin_api::barrier::{Node, Slot};
                     self.host_owner = Some(*owner);
+                    // its further picture inputs (D11), fitted to the frame here as a Merge's Foreground is
+                    let mut in_views: [Option<wgpu::TextureView>; 4] = Default::default();
+                    for (k, r) in ins.iter().enumerate() {
+                        let Some(Some((v, iw, ih))) = r.and_then(|r| held.get(r).cloned()) else { continue };
+                        in_views[k] = Some(if (iw, ih) == (w, h) {
+                            v
+                        } else {
+                            let t = self.pool.acquire(&self.device, w, h);
+                            let u = UniformData {
+                                u: [w, h, iw, ih, 0, 0, 0, 0],
+                                f: [0.0, 0.0, iw as f32, ih as f32, 0.0, 0.0, 0.0, 0.0],
+                                ..Default::default()
+                            };
+                            self.pass(enc, Pipe::Resample, &t.view, &v, &dummy, &dummy, u);
+                            let out = t.view.clone();
+                            retired.push(t);
+                            out
+                        });
+                    }
                     // `src` — the barrier's input, `prev` — the last node's output, `saved` — kept ones;
                     // textures the graph made are released when nothing reads them any more
                     let src = view.clone();
@@ -4453,6 +4478,7 @@ impl Inner {
                                 Slot::Src => src.clone(),
                                 Slot::Prev => prev.clone(),
                                 Slot::Saved(i) => saved.iter().find(|(k, ..)| k == i).expect("checked graph").1.clone(),
+                                Slot::In(k) => in_views.get(*k as usize).cloned().flatten().unwrap_or_else(|| dummy.clone()),
                                 Slot::None => dummy.clone(),
                             }
                         };

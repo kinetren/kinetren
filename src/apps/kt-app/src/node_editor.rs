@@ -781,7 +781,15 @@ pub fn chain_graph(
     let n_fx = col.iter().map(|c| c + 1).max().unwrap_or(0);
     // rows a node has beyond its parameters: a Merge's mode and matte, a second read's word
     let extra_rows = |edit: &ChainEdit<'_>, i: usize| -> usize {
-        let merge = if edit.fx[i].is_merge() { 1 + usize::from(strip.links[i].matte.is_some()) + more_shown(&edit.fx[i], &strip.links[i]) } else { 0 };
+        let f = &edit.fx[i];
+        let merge = if f.is_merge() {
+            1 + usize::from(strip.links[i].matte.is_some()) + more_shown(f, &strip.links[i])
+        } else if !f.picture_inputs().is_empty() {
+            // a kind's named inputs (a channel join, D11): a row per socket past the main one
+            1 + more_shown(f, &strip.links[i])
+        } else {
+            0
+        };
         merge + usize::from(reads.contains(&i))
     };
 
@@ -1000,7 +1008,7 @@ pub fn chain_graph(
     let sockets = |edit: &ChainEdit<'_>, i: usize| -> Vec<Socket> {
         let snd = sound(of[i]);
         let mut v = vec![Socket::Main];
-        if edit.fx[i].is_merge() || (snd && edit.fx[i].has_key_socket()) {
+        if edit.fx[i].is_merge() || (snd && edit.fx[i].has_key_socket()) || !edit.fx[i].picture_inputs().is_empty() {
             v.push(Socket::Second);
         }
         if edit.fx[i].is_merge() && !snd {
@@ -1584,7 +1592,7 @@ pub fn chain_graph(
             let target = near.or_else(|| {
                 over_node.map(|i| {
                     let l = &strip.links[i];
-                    let sk = if edit.fx[i].is_merge() && l.second.is_none() {
+                    let sk = if (edit.fx[i].is_merge() || !edit.fx[i].picture_inputs().is_empty()) && l.second.is_none() {
                         Socket::Second
                     } else if l.more_len() < edit.fx[i].more_inputs() {
                         // a Sum with its Foreground wired takes the wire into its next further input (D9)
@@ -1776,6 +1784,22 @@ fn matte_name(b: MatteFrom) -> &'static str {
 
 /// An input's name for its hint.
 fn socket_name(f: &FxInstance, s: Socket) -> String {
+    // a kind that names its inputs (a channel join, D11): its catalogue's names
+    let named = f.picture_inputs();
+    let main = match f {
+        FxInstance::Plugin(p) => p.plugin().and_then(|pl| pl.manifest().decl.main_input),
+        _ => None,
+    };
+    let name = |key: &str| crate::i18n::key_by_name(key).map(tr);
+    let own = match s {
+        Socket::Main => main.and_then(name),
+        Socket::Second => named.first().and_then(|k| name(k)),
+        Socket::More(k) => named.get(usize::from(k) + 1).and_then(|k| name(k)),
+        Socket::Matte => None,
+    };
+    if let Some(n) = own {
+        return n.to_string();
+    }
     match s {
         Socket::Main if f.is_merge() => tr(k::fx::graph::BACKGROUND).to_string(),
         Socket::Main => tr(k::fx::graph::INPUT).to_string(),
@@ -1788,7 +1812,8 @@ fn socket_name(f: &FxInstance, s: Socket) -> String {
 }
 
 /// How many further-input sockets a node shows (fx-graph-outputs D9): the wired ones and one free, once its
-/// Foreground is wired — a Sum grows one input at a time.
+/// Foreground is wired — a Sum grows one input at a time. A kind that names its inputs (a channel join, D11) grows the
+/// same way: the further inputs are a packed list, so a later one (the alpha) is offered only after the earlier (blue).
 fn more_shown(f: &FxInstance, l: &Links) -> usize {
     let cap = f.more_inputs();
     if cap == 0 || l.second.is_none() {

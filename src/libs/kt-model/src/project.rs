@@ -5510,8 +5510,22 @@ impl FxInstance {
     pub fn more_inputs(&self) -> usize {
         match self {
             FxInstance::Merge { mode: crate::fx_graph::MergeMode::Sum, .. } => crate::fx_graph::MAX_MORE,
-            _ => 0,
+            _ => self.picture_inputs().len().saturating_sub(1),
         }
+    }
+
+    /// The named picture inputs a plugin takes past its main one (`Decl.inputs`, fx-graph-outputs D11): the first is
+    /// its second socket, the rest its further ones.
+    pub fn picture_inputs(&self) -> &'static [&'static str] {
+        match self {
+            FxInstance::Plugin(p) => p.plugin().map(|pl| pl.manifest().decl.inputs).unwrap_or(&[]),
+            _ => &[],
+        }
+    }
+
+    /// The slot takes a second input: a Merge's Foreground, a key, a plugin's first named input.
+    pub fn takes_second(&self) -> bool {
+        self.is_merge() || self.has_key_socket() || !self.picture_inputs().is_empty()
     }
 
     /// A TIME kind (fx-graph-dag D2): it decides how the layer READS its source — the warp, a stream
@@ -5577,6 +5591,8 @@ impl FxInstance {
                 FxInstance::builtin("duotone"),
                 FxInstance::builtin("posterize"),
                 FxInstance::builtin("vignette"),
+                FxInstance::builtin("channels"),
+                FxInstance::builtin("channels_merge"),
                 FxInstance::builtin("corner_pin"),
                 FxInstance::builtin("sharpen"),
                 FxInstance::builtin("pixelate"),

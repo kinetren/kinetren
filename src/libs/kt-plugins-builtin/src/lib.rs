@@ -9,7 +9,7 @@ use kt_plugin_api::Registry;
 /// The built-in plugin ids, in a fixed order. It grows by one stage at a time (the pilot first).
 pub const BUILTIN_IDS: &[&str] =
     &[
-    "color_grade", "duotone", "posterize", "vignette", "greenscreen", "matte_view", "filter", "eq", "distortion", "bitcrusher", "stereo_width", "band_split", "gain", "gate", "limiter", "compressor",
+    "color_grade", "duotone", "posterize", "vignette", "greenscreen", "matte_view", "channels", "channels_merge", "filter", "eq", "distortion", "bitcrusher", "stereo_width", "band_split", "gain", "gate", "limiter", "compressor",
     "tremolo", "auto_pan", "vibrato", "chorus", "flanger", "phaser", "pitch_shift", "delay", "slowed_reverb",
     "lens_distort", "twirl", "ripple", "kaleidoscope", "cylinder3d", "corner_pin", "mirror", "event_grid", "pan3d",
     "pixelate", "edges", "halftone", "chromatic_aberration", "vhs", "noise",

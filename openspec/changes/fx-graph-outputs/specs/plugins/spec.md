@@ -79,3 +79,19 @@ Why: D4's row "linear phase sums exact with latency" — a band processed apart 
 - **THEN** the slot's phase row is linear and the chain reports the crossover's delay
 - **PATH** effects window of an audio event with a Band split → click the Band split node → "Phase:" shows "Minimum (no delay)", its hint names the trade in the status line → click it → click "Linear (85 ms delay)" → the row shows it
 - **TEST** t4308c (`src/apps/kt-app/src/node_editor_tests.rs`), live scenario `node_graph_outputs` step `phase`
+
+### Requirement: A picture node takes named inputs
+A barrier kind SHALL be able to declare named picture inputs past its main one; its graph SHALL read only the wired ones;
+a channel split SHALL give red, green, blue and alpha as outputs and a channel join SHALL put them back.
+Why: D4's row "a channel join puts them back" — processing one channel apart needs a node with more than two inputs.
+
+#### Scenario: A split joined back
+- **WHEN** a picture is split into its channels and joined back with and without its alpha wire, and without its blue
+- **THEN** the joined picture equals the picture byte for byte (an opaque one also without the alpha wire); without blue it differs
+- **TEST** t4307b (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
+#### Scenario: A channel join wired by mouse
+- **WHEN** the person wires a split's green and blue dots onto a join whose red is wired
+- **THEN** the sockets are named Green and Blue, Blue appears once Green is wired, and the join reads the three
+- **PATH** an event with a Channel split and a Channel join → hover the join's second socket → "Green" in the status line → drag the split's green dot onto it → a "Blue" socket appears → drag the split's blue dot onto it → the join reads red, green and blue
+- **TEST** t4308d (`src/apps/kt-app/src/node_editor_tests.rs`)

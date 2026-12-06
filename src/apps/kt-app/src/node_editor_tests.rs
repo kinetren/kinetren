@@ -2016,3 +2016,37 @@ fn t4308c_the_crossover_phase_is_picked() {
     let c = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap();
     assert_eq!(kt_fx::audio::chain_lookahead_in(&c.fx, &Default::default(), &Default::default()), fx_audio_tone::LIN_LATENCY, "the chain's delay is not the linear crossover's");
 }
+
+/// Test t4308d (fx-graph-outputs D11): a Channel join's inputs are named and wired by mouse — its main input is
+/// "Red", its second "Green", the next appears as "Blue" once green is wired; a channel split's dots feed them.
+/// - **PATH** an event with a Channel split and a Channel join, red wired → hover the join's second socket → the
+///   status line names it "Green" → drag from the split's green dot onto it → a "Blue" socket appears under it →
+///   drag from the split's blue dot onto it → the join reads red, green and blue
+#[test]
+fn t4308d_a_channel_join_is_wired_by_mouse() {
+    use kt_model::fx_graph::{FxIn, SlotInputs};
+    crate::plugins::install();
+    let split = FxInstance::plugin("channels").unwrap();
+    let join = FxInstance::plugin("channels_merge").unwrap();
+    let mut h = fx_harness(vec![split, join]);
+    assert!(h.state_mut().apply_batch(vec![Command::SetFxIn {
+        id: ClipId(1),
+        fx_in: vec![SlotInputs::default(), SlotInputs { main: FxIn::Out(0, 1), ..Default::default() }],
+    }]));
+    settle_graph(&mut h);
+    // the graph's first node is the event's leading Geometry node: the split is node 1, the join node 2
+    assert!(crate::widgets::field_probe::rect_of("fx.more0.2").is_none(), "a further socket before green is wired");
+    h.hover_at(at("fx.fg.2"));
+    h.step();
+    h.step();
+    let green = crate::i18n::tr(crate::i18n::k::fxout::GREEN);
+    assert!(h.state().status_line_shown.0.contains(green), "the second socket is not named Green: {:?}", h.state().status_line_shown.0);
+    drag(&mut h, at("fx.out.1.2"), at("fx.fg.2"));
+    settle_graph(&mut h);
+    assert_eq!(wired(&h)[1], "channels_merge<channels,fg:channels", "green did not wire");
+    assert!(crate::widgets::field_probe::rect_of("fx.more0.2").is_some(), "the Blue socket did not appear");
+    drag(&mut h, at("fx.out.1.3"), at("fx.more0.2"));
+    settle_graph(&mut h);
+    let s = kt_model::fx_graph::inputs(&event(&h).fx_in, 1);
+    assert_eq!((s.main, s.second, s.more), (FxIn::Out(0, 1), Some(FxIn::Out(0, 2)), kt_model::More::of(&[FxIn::Out(0, 3)])), "the join does not read red, green and blue");
+}

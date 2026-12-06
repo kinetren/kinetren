@@ -72,6 +72,9 @@ pub enum GraphStep {
     Load { reg: usize },
 }
 
+/// A plugin slot's further picture inputs: `[k]` the register of `Slot::In(k)`, `None` unwired.
+pub type PicIns = [Option<usize>; 1 + kt_model::fx_graph::MAX_MORE];
+
 /// A Merge's registers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MergeIn {
@@ -90,6 +93,9 @@ pub struct Lowered {
     pub merges: Vec<Option<MergeIn>>,
     /// A slot whose output is a read's frame (design D2): `Some(k)`, read `k`.
     pub inputs: Vec<Option<usize>>,
+    /// A plugin slot's picture inputs past its main one (fx-graph-outputs D11), by `Slot::In(k)`: the register each
+    /// wired one is held in.
+    pub ins: Vec<PicIns>,
     /// The registers the program uses (at most `fx_graph::MAX_HELD`).
     pub regs: usize,
 }
@@ -99,7 +105,13 @@ impl Lowered {
     /// graph steps, a skipped slot, a Merge.
     fn cuts(&self) -> Vec<usize> {
         (0..self.dead.len())
-            .filter(|&i| !self.before[i].is_empty() || self.dead[i] || self.merges[i].is_some() || self.inputs[i].is_some())
+            .filter(|&i| {
+                !self.before[i].is_empty()
+                    || self.dead[i]
+                    || self.merges[i].is_some()
+                    || self.inputs[i].is_some()
+                    || self.ins[i].iter().any(Option::is_some)
+            })
             .collect()
     }
 }
@@ -167,6 +179,7 @@ pub fn lower_with(fx: &[FxInstance], fx_in: &[kt_model::SlotInputs], reads: &[us
     let mut before: Vec<Vec<GraphStep>> = vec![Vec::new(); n];
     let mut merges: Vec<Option<MergeIn>> = vec![None; n];
     let mut inputs: Vec<Option<usize>> = vec![None; n];
+    let mut ins: Vec<PicIns> = vec![[None; 1 + kt_model::fx_graph::MAX_MORE]; n];
     let mut regs: Vec<Option<usize>> = Vec::new();
     let mut reg_of = vec![usize::MAX; values];
     let mut pending: Vec<usize> = if held[0] { vec![0] } else { Vec::new() };
@@ -210,6 +223,12 @@ pub fn lower_with(fx: &[FxInstance], fx_in: &[kt_model::SlotInputs], reads: &[us
                 fg: reg_of[pos(fg)],
                 matte: s.matte.map(|m| (reg_of[pos(m.from)], m.by)),
             });
+        } else if !fx[i].picture_inputs().is_empty() {
+            // a plugin's named picture inputs (D11): its second socket is In(0), its further ones In(1..)
+            ins[i][0] = s.second.map(|x| reg_of[pos(x)]);
+            for (k, x) in s.more.iter().enumerate() {
+                ins[i][k + 1] = Some(reg_of[pos(x)]);
+            }
         }
         cur = line(i);
         // the registers whose last reader this slot was are free again
@@ -226,11 +245,14 @@ pub fn lower_with(fx: &[FxInstance], fx_in: &[kt_model::SlotInputs], reads: &[us
         }
     }
     let dead = live.iter().map(|l| !l).collect();
-    Some(Lowered { before, dead, merges, inputs, regs: peak })
+    Some(Lowered { before, dead, merges, inputs, ins, regs: peak })
 }
 
 pub struct ChainPlan {
     pub ops: Vec<PlanOp>,
+    /// Each slot's further picture inputs (`Lowered::ins`, D11): the executor binds them as `Slot::In(k)` of the
+    /// slot's barrier. Empty for a line.
+    pub ins: Vec<PicIns>,
 }
 
 /// The END of the WINDOW of a geo run started at geo effect `i`: geo steps (no more than
@@ -734,7 +756,7 @@ pub fn plan_graph_in(
                 RawKind::Input { k, at } => ops.push(PlanOp::Input { k, at }),
             }
         }
-        return ChainPlan { ops };
+        return ChainPlan { ops, ins: graph.map(|g| g.ins.clone()).unwrap_or_default() };
     }
     let mut ops = Vec::with_capacity(raw.len());
     let (mut w, mut h) = (in_w, in_h);
@@ -822,7 +844,7 @@ pub fn plan_graph_in(
             }
         }
     }
-    ChainPlan { ops }
+    ChainPlan { ops, ins: graph.map(|g| g.ins.clone()).unwrap_or_default() }
 }
 
 fn graph_op(st: &GraphStep, at: usize) -> PlanOp {

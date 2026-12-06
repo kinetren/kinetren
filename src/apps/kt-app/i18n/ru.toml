@@ -502,6 +502,8 @@ simulate = "Симуляция"
 # Search keywords. NOT reordered for Arabic
 # (compared with the user’s input), written in lowercase.
 [fxreg.kw]
+channels = "каналы разделить rgb красный зелёный синий альфа channels split"
+channels_merge = "каналы собрать соединить rgb красный зелёный синий альфа channels join"
 pan3d = "пан 3d перспектива камера слой"
 geometry = "геометрия кроп положение зум поворот кадр geometry crop"
 mirror = "зеркало отражение flip mirror"
@@ -2658,6 +2660,10 @@ not_picture = "У {0} нет картинки для чтения"
 not_sound = "У {0} нет звука для чтения"
 
 [fxout]
+red = "Красный"
+green = "Зелёный"
+blue = "Синий"
+alpha = "Альфа"
 mid = "Середина"
 high = "Верх"
 top = "Самый верх"

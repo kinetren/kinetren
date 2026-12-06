@@ -21,6 +21,8 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
         Arc::new(Vignette::new()),
         Arc::new(Greenscreen::new()),
         Arc::new(MatteView::new()),
+        Arc::new(Channels::new()),
+        Arc::new(ChannelsMerge::new()),
     ]
 }
 
@@ -612,3 +614,137 @@ const VIGNETTE_HANDLES: &[kt_plugin_api::HandleDecl] = &[
         from: Some("radius"),
     },
 ];
+
+/// A channel split's outputs (fx-graph-outputs D4): red, green and blue as grey pictures, the alpha as a matte.
+pub const CHANNEL_OUTPUTS: &[kt_plugin_api::OutputDecl] = &[
+    kt_plugin_api::OutputDecl { name_key: "fxout.red", kind: kt_plugin_api::OutputKind::Picture },
+    kt_plugin_api::OutputDecl { name_key: "fxout.green", kind: kt_plugin_api::OutputKind::Picture },
+    kt_plugin_api::OutputDecl { name_key: "fxout.blue", kind: kt_plugin_api::OutputKind::Picture },
+    kt_plugin_api::OutputDecl { name_key: "fxout.alpha", kind: kt_plugin_api::OutputKind::Matte },
+];
+
+/// A channel split (fx-graph-outputs D4, D11): the picture passes on its line output; each channel is an output of
+/// its own, computed only when a wire reads it. With a channel join they make "process one channel apart".
+pub struct Channels {
+    m: Manifest,
+}
+
+impl Channels {
+    pub fn new() -> Channels {
+        Channels {
+            m: Manifest {
+                id: "channels".into(),
+                media: Media::VideoFx,
+                passport: Vec::new(),
+                rows: Vec::new(),
+                decl: Decl {
+                    video_class: Some(VideoClass::Barrier),
+                    gpu: Gpu::Barrier,
+                    outputs: CHANNEL_OUTPUTS,
+                    ..Decl::default()
+                },
+                ui: UiDecl { name: "Channel split", category_key: "fxreg.cat.color", keywords_key: "fxreg.kw.channels", ..UiDecl::default() },
+            },
+        }
+    }
+}
+
+impl Default for Channels {
+    fn default() -> Channels {
+        Channels::new()
+    }
+}
+
+impl Plugin for Channels {
+    fn manifest(&self) -> &Manifest {
+        &self.m
+    }
+    fn barrier(&self) -> Option<&dyn BarrierKernel> {
+        Some(self)
+    }
+}
+
+impl BarrierKernel for Channels {
+    fn shaders(&self) -> &'static [&'static str] {
+        &[include_str!("channels_out.wgsl")]
+    }
+
+    fn pass_names(&self) -> &'static [&'static str] {
+        &["channel"]
+    }
+
+    /// One pass per channel a wire reads; the line output is the picture as it came (no pass).
+    fn gpu(&self, _k: &Cooked, g: &GpuCtx, out: &mut Vec<Node>) {
+        for k in 1..=CHANNEL_OUTPUTS.len() as u8 {
+            if g.outputs & (1 << (k - 1)) != 0 {
+                let u = [u32::from(k - 1), 0, 0, 0, 0, 0, 0, 0];
+                out.push(Node::Out { out: k, shader: 0, inputs: [Slot::Prev, Slot::None, Slot::None], u, f: [0.0; 8] });
+            }
+        }
+    }
+}
+
+/// A channel join (fx-graph-outputs D11): the main input gives the red channel, its further inputs the green, the
+/// blue and the alpha — each read from its red, as a split's grey picture holds it; an unwired colour is 0, an
+/// unwired alpha opaque. A split joined back is the picture byte for byte (t4307b).
+pub struct ChannelsMerge {
+    m: Manifest,
+}
+
+impl ChannelsMerge {
+    pub fn new() -> ChannelsMerge {
+        ChannelsMerge {
+            m: Manifest {
+                id: "channels_merge".into(),
+                media: Media::VideoFx,
+                passport: Vec::new(),
+                rows: Vec::new(),
+                decl: Decl {
+                    video_class: Some(VideoClass::Barrier),
+                    gpu: Gpu::Barrier,
+                    alpha: AlphaRel::Produces,
+                    inputs: &["fxout.green", "fxout.blue", "fxout.alpha"],
+                    main_input: Some("fxout.red"),
+                    ..Decl::default()
+                },
+                ui: UiDecl { name: "Channel join", category_key: "fxreg.cat.color", keywords_key: "fxreg.kw.channels_merge", ..UiDecl::default() },
+            },
+        }
+    }
+}
+
+impl Default for ChannelsMerge {
+    fn default() -> ChannelsMerge {
+        ChannelsMerge::new()
+    }
+}
+
+impl Plugin for ChannelsMerge {
+    fn manifest(&self) -> &Manifest {
+        &self.m
+    }
+    fn barrier(&self) -> Option<&dyn BarrierKernel> {
+        Some(self)
+    }
+}
+
+impl BarrierKernel for ChannelsMerge {
+    fn shaders(&self) -> &'static [&'static str] {
+        &[include_str!("channels_join.wgsl"), include_str!("channels_alpha.wgsl")]
+    }
+
+    fn pass_names(&self) -> &'static [&'static str] {
+        &["join", "alpha"]
+    }
+
+    /// The colours in one pass, the alpha in a second when it is wired.
+    fn gpu(&self, _k: &Cooked, g: &GpuCtx, out: &mut Vec<Node>) {
+        let wired = |k: u8| g.inputs & (1 << k) != 0;
+        let pick = |k: u8| if wired(k) { Slot::In(k) } else { Slot::None };
+        let u = [u32::from(wired(0)), u32::from(wired(1)), 0, 0, 0, 0, 0, 0];
+        out.push(Node::Pass { shader: 0, inputs: [Slot::Prev, pick(0), pick(1)], u, f: [0.0; 8] });
+        if wired(2) {
+            out.push(Node::Pass { shader: 1, inputs: [Slot::Prev, Slot::In(2), Slot::None], u: [0; 8], f: [0.0; 8] });
+        }
+    }
+}

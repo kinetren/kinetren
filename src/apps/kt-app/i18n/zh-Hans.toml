@@ -502,6 +502,8 @@ simulate = "模拟"
 # Search keywords. NOT reordered for Arabic
 # (compared with the user’s input), written in lowercase.
 [fxreg.kw]
+channels = "通道 拆分 rgb 红 绿 蓝 alpha channels split"
+channels_merge = "通道 合并 rgb 红 绿 蓝 alpha channels join"
 pan3d = "pan 3d 透视 摄像机 图层"
 geometry = "几何 裁切 位置 缩放 旋转 geometry crop"
 mirror = "mirror flip 镜像 翻转 反射"
@@ -2658,6 +2660,10 @@ not_picture = "{0} 没有可读取的画面"
 not_sound = "{0} 没有可读取的声音"
 
 [fxout]
+red = "红"
+green = "绿"
+blue = "蓝"
+alpha = "Alpha"
 mid = "中"
 high = "高"
 top = "超高"

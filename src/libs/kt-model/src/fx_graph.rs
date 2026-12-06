@@ -338,9 +338,9 @@ pub fn check(fx: &[FxInstance], fx_in: &[SlotInputs], lead: usize) -> Result<(),
                 return Err(GraphError { slot: i, why: GraphWhy::NoSuchOutput });
             }
         }
-        // a second input on a Merge (its Foreground) or on a keyed effect (its key, design D4)
+        // a second input on a Merge (its Foreground), a keyed effect (its key, design D4) or a kind's named input
         // further inputs on a node that takes them (a Sum, design D9)
-        if (s.second.is_some() && !f.is_merge() && !f.has_key_socket())
+        if (s.second.is_some() && !f.takes_second())
             || (s.matte.is_some() && !f.is_merge())
             || s.more.len() > f.more_inputs()
         {

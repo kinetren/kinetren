@@ -502,6 +502,8 @@ simulate = "محاكاة"
 # Search keywords. NOT reordered for Arabic
 # (compared with the user’s input), written in lowercase.
 [fxreg.kw]
+channels = "قنوات فصل rgb أحمر أخضر أزرق ألفا channels split"
+channels_merge = "قنوات دمج rgb أحمر أخضر أزرق ألفا channels join"
 pan3d = "pan 3d منظور كاميرا طبقة"
 geometry = "هندسة قص موضع تكبير دوران geometry crop"
 mirror = "mirror flip مرآة انعكاس قلب"
@@ -2658,6 +2660,10 @@ not_picture = "لا توجد صورة في {0} لقراءتها"
 not_sound = "لا يوجد صوت في {0} لقراءته"
 
 [fxout]
+red = "أحمر"
+green = "أخضر"
+blue = "أزرق"
+alpha = "ألفا"
 mid = "متوسط"
 high = "مرتفع"
 top = "الأعلى"

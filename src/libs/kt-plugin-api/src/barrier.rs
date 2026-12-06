@@ -64,6 +64,9 @@ pub struct GpuCtx {
     /// The extra outputs a wire reads, a bit per output (bit `k − 1` for output `k`, fx-graph-outputs D2): the graph
     /// gives each by a [`Node::Out`] and nothing for one nobody reads.
     pub outputs: u8,
+    /// The node's further picture inputs that are wired, a bit per input (bit `k` for [`Slot::In`]`(k)`; fx-graph-outputs
+    /// D11): a graph reads only those.
+    pub inputs: u8,
 }
 
 impl GpuCtx {
@@ -82,6 +85,9 @@ pub enum Slot {
     Prev,
     /// The output a `Save(n)` kept.
     Saved(u8),
+    /// The node's picture input `k` past its main one (fx-graph-outputs D11): 0 its second input, 1.. its further
+    /// ones, as the slot's wiring names them. Read only when [`GpuCtx::inputs`] says it is wired.
+    In(u8),
     /// Nothing (a 1×1 stub).
     None,
 }
@@ -147,6 +153,18 @@ pub trait BarrierKernel: Send + Sync {
 /// kernel has, no resample side of zero or above `max_dim`, no `Save` last, and the output at the frame size (a
 /// graph of host nodes alone is legal — blur is a mip down and up). The registry runs it on the
 /// defaults and the top of the passport; the host in debug on every frame.
+/// A pass's input slots: a `Saved` after its `Save`, an `In` only when wired.
+fn check_slots(inputs: &[Slot; 3], saved: &[bool; 256], g: &GpuCtx) -> Result<(), String> {
+    for s in inputs {
+        match s {
+            Slot::Saved(i) if !saved[*i as usize] => return Err(format!("a pass reads Saved({i}) before it is saved")),
+            Slot::In(k) if *k >= 8 || g.inputs & (1 << k) == 0 => return Err(format!("a pass reads input {k}, which is not wired")),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 pub fn check_graph(nodes: &[Node], shaders: usize, g: &GpuCtx, max_dim: u32) -> Result<(), String> {
     let mut saved = [false; 256];
     let mut size = (g.w, g.h);
@@ -170,25 +188,13 @@ pub fn check_graph(nodes: &[Node], shaders: usize, g: &GpuCtx, max_dim: u32) -> 
                 if *shader as usize >= shaders {
                     return Err(format!("a pass names shader {shader} of {shaders}"));
                 }
-                for s in inputs {
-                    if let Slot::Saved(i) = s
-                        && !saved[*i as usize]
-                    {
-                        return Err(format!("a pass reads Saved({i}) before it is saved"));
-                    }
-                }
+                check_slots(inputs, &saved, g)?;
             }
             Node::Pass { shader, inputs, .. } | Node::PassAt { shader, inputs, .. } => {
                 if *shader as usize >= shaders {
                     return Err(format!("a pass names shader {shader} of {shaders}"));
                 }
-                for s in inputs {
-                    if let Slot::Saved(i) = s
-                        && !saved[*i as usize]
-                    {
-                        return Err(format!("a pass reads Saved({i}) before it is saved"));
-                    }
-                }
+                check_slots(inputs, &saved, g)?;
                 size = match n {
                     Node::PassAt { w, h, .. } => {
                         if *w == 0 || *h == 0 || *w > max_dim || *h > max_dim {

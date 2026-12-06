@@ -143,3 +143,26 @@ The crossover's form has a band view with the frequencies dragged on the spectru
   the blocks already convolved keep their kernels, so the sum stays exact through a change, the bands' edges step.
 - **At rest it costs nothing**: the node runs only when the sound is rendered. Its cost in the debug build: the
   fourteen 0.85 s renders of t4306e take 0.11 s together.
+
+## D11. A picture node's named inputs; the channel split and join (2026-12-06)
+
+- **The contract**: `Decl.inputs` names the picture inputs a barrier kind takes past its main one (`main_input` names
+  the main one); the first is the slot's second socket, the rest its further ones (`SlotInputs.more`, D9). The graph
+  reads them as `barrier::Slot::In(k)`, and only those `GpuCtx.inputs` says are wired (`check_graph` refuses another).
+  The registry refuses inputs on a kind with no picture barrier graph, and more than the model's `MAX_MORE` + 1.
+- **The plan**: the lowering holds every value a named input reads and gives the slot its registers
+  (`Lowered::ins`, by `Slot::In(k)`); `ChainPlan.ins` carries them to the executor, which binds each register's
+  texture (fitted to the frame as a Merge's Foreground is) to the barrier's graph. No new plan op: the barrier op is
+  the slot's, its inputs a side table by slot.
+- **`channels`**: the line output is the picture as it came (no pass); red, green and blue are outputs as opaque grey
+  pictures, the alpha a matte (its value in every channel). A pass per output a wire reads (D2). The registry's
+  "an empty graph" refusal spares a splitter with nothing read (its line is its input) and checks it with its outputs
+  read.
+- **`channels_merge`**: red from the main input, green, blue and alpha from the named ones, each read from its red (a
+  split's grey picture holds it there); an unwired colour is 0, an unwired alpha opaque; the alpha is a second pass
+  when wired. A split joined back is the picture byte for byte (t4307b).
+- **Order**: the further inputs are a packed list, so the join's alpha is offered only after its blue is wired — the
+  editor grows a named kind's sockets as it grows a Sum's (t4308d). A join of red, green and alpha without blue is not
+  expressible; a black blue (a generator) stands in.
+- **Not yet**: the Y, Cb, Cr split (a choice row of the split and the join), the spill amount (3.1), the rest of D4's
+  picture rows (3.2).

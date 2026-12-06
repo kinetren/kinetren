@@ -653,3 +653,33 @@ fn t4307_a_key_s_matte_is_an_output() {
     assert!(frame(Some((FxIn::Slot(0), MatteFrom::Luma))) != by_picture, "scene guard: the keyed picture's luma is its alpha");
     assert!(by_output == by_picture, "the matte output is not the keyed picture's alpha");
 }
+
+/// t4307b (fx-graph-outputs D4, D11): a channel split's outputs joined back by a channel join — red into its main
+/// input, green, blue and alpha into its further ones — compose the same frame as the chain without them, byte for
+/// byte; an opaque picture joins back without its alpha wire; a channel left out of the join changes the frame.
+#[test]
+fn t4307b_split_channels_join_back() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    let split = || FxInstance::plugin("channels").expect("channels");
+    let join = || FxInstance::plugin("channels_merge").expect("channels_merge");
+    // a picture with every channel its own: the duotone over the source
+    let base = || vec![duotone()];
+    let plain = compose(&project(vec![clip(1, 0, base(), vec![], BlendMode::Normal)]), t);
+    let joined = |more: &[FxIn]| {
+        let fx = [base(), vec![split(), join()]].concat();
+        let w = vec![
+            SlotInputs::default(),
+            SlotInputs::default(),
+            SlotInputs { main: FxIn::Out(1, 1), second: Some(FxIn::Out(1, 2)), more: More::of(more), ..Default::default() },
+        ];
+        compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t)
+    };
+    let back = joined(&[FxIn::Out(1, 3), FxIn::Out(1, 4)]);
+    assert!(back == plain, "a split joined back is not the picture");
+    assert!(joined(&[FxIn::Out(1, 3)]) == plain, "scene guard: an opaque picture's alpha is opaque without its wire");
+    let no_blue = joined(&[]);
+    assert!(no_blue != plain, "the join without blue is the picture");
+}

@@ -502,6 +502,8 @@ simulate = "Simulación"
 # Search keywords. NOT reordered for Arabic
 # (compared with the user’s input), written in lowercase.
 [fxreg.kw]
+channels = "canales separar rgb rojo verde azul alfa channels split"
+channels_merge = "canales unir combinar rgb rojo verde azul alfa channels join"
 pan3d = "pan 3d perspectiva cámara capa"
 geometry = "geometría recorte posición zoom rotar geometry crop"
 mirror = "espejo reflejo volteo mirror flip"
@@ -2658,6 +2660,10 @@ not_picture = "{0} no tiene imagen que leer"
 not_sound = "{0} no tiene sonido que leer"
 
 [fxout]
+red = "Rojo"
+green = "Verde"
+blue = "Azul"
+alpha = "Alfa"
 mid = "Medios"
 high = "Agudos"
 top = "Superagudos"

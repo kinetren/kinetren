@@ -991,7 +991,16 @@ pub struct Decl {
     /// wet sum to its line output, a filter's reject to the input without the pass, a dynamics' gain is no sound
     /// at all: joined to the line, each would double or undo the effect, so they are not parts in this sense.
     pub joins_back: bool,
+    /// The picture inputs the kind takes past its main one (fx-graph-outputs D11), each named: the first is the
+    /// slot's second socket, the rest its further ones; a barrier graph reads them as `Slot::In(k)`. A channel
+    /// join takes three (green, blue, alpha). At most `1 + MAX_MORE_INPUTS`.
+    pub inputs: &'static [&'static str],
+    /// The main input's name when the kind names its inputs (a channel join's "red"); `None` — the host's "Input".
+    pub main_input: Option<&'static str>,
 }
+
+/// The most further inputs a node takes past its second (the model's `fx_graph::MAX_MORE`).
+pub const MAX_MORE_INPUTS: usize = 3;
 
 /// What a source input takes (second-source-input D1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1065,6 +1074,8 @@ impl Default for Decl {
             outputs: &[],
             outputs_used: None,
             joins_back: false,
+            inputs: &[],
+            main_input: None,
             gone_rows: &[],
         }
     }
@@ -1752,6 +1763,13 @@ impl Registry {
                 _ => {}
             }
         }
+        // the further inputs (fx-graph-outputs D11): a picture barrier's, read by its graph as `Slot::In`
+        if m.decl.inputs.len() > 1 + MAX_MORE_INPUTS {
+            return refuse("more inputs than a node takes");
+        }
+        if !m.decl.inputs.is_empty() && (sound || p.barrier().is_none() || m.decl.gpu == Gpu::None) {
+            return refuse("further inputs on a kind with no picture barrier graph");
+        }
         // a picture's extra output is a pass of the node's barrier graph (fx-graph-outputs D2)
         if !sound && !m.decl.outputs.is_empty() && (p.barrier().is_none() || m.decl.gpu == Gpu::None) {
             return refuse("a picture output on a kind with no barrier graph");
@@ -1826,8 +1844,15 @@ impl Registry {
                     // and the largest K, with alpha in the frame (drop_shadow draws only then)
                     // and with none of its extra outputs read, then all of them (fx-graph-outputs D2)
                     let all = ((1u32 << m.decl.outputs.len()) - 1) as u8;
+                    // and with none of its further inputs wired, then all of them (D11)
+                    let wired = ((1u32 << m.decl.inputs.len()) - 1) as u8;
                     for vals in [ParamValues::defaults(&m.passport), ParamValues::top(&m.passport)] {
-                        for (rs, outputs) in [(1, 0), (barrier::MAX_RES_SCALE, 0), (1, all), (barrier::MAX_RES_SCALE, all)] {
+                        for (rs, outputs, inputs) in [
+                            (1, 0, 0),
+                            (barrier::MAX_RES_SCALE, 0, 0),
+                            (1, all, wired),
+                            (barrier::MAX_RES_SCALE, all, wired),
+                        ] {
                             let g = barrier::GpuCtx {
                                 w: 64 * rs,
                                 h: 36 * rs,
@@ -1836,10 +1861,14 @@ impl Registry {
                                 src_has_alpha: true,
                                 burst_index: 0,
                                 outputs,
+                                inputs,
                             };
                             let mut nodes = Vec::new();
                             b.gpu_values(&vals.0, &g, &mut nodes);
-                            if nodes.is_empty() {
+                            // a splitter whose line output is its input (a channel split, D11) has nothing to do while no
+                            // wire reads its parts; with them read its graph is checked as any
+                            let splitter = outputs == 0 && !m.decl.outputs.is_empty() && m.decl.alpha == barrier::AlphaRel::Preserves;
+                            if nodes.is_empty() && !splitter {
                                 return refuse("a barrier's GPU graph is empty on a frame with alpha");
                             }
                             if let Err(e) = barrier::check_graph(&nodes, b.shaders().len(), &g, barrier::MAX_INTER_DIM) {
