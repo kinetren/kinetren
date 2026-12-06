@@ -29,6 +29,18 @@
 
 - [ ] 4.1 The writers end when drained; t4529, live `idle` on the heavy showcase; What's new; the guide's cache paragraph
 
+## 5. Before archive (spec-engine's review of 112b0a93)
+
+- [ ] 5.1 2.3 again with the cost apart from the gain: the first lap only, the cache emptied before each run, at least
+  three runs writer off and on, V-skipped and V-fps each on its own; the run on a machine with a GPU as a row in
+  `docs/owner-checks.md` (none here). If the cost holds, the design's next step: the writer waits while the display falls
+  behind (V-skipped grows). The first measurement mixed them: run 1 cost (V-fps 1.8 against 2.4, V-skipped 90 against
+  29), run 2's display already played restored moments.
+- [ ] 5.2 The live `render_cache` red whose output the next run overwrote: a found-defects row with that run's trace
+  (`trace cache`, `trace loading`) and its cause named
+- [ ] 5.3 found-defects 1155 (reopen_cache's first try: part of the sound after a late facts clear): the cause found; a
+  green retry is not a fix
+
 ## Built (mosh-sharp, stage26-first-tries, 2026-12-06)
 
 - 1.1: the segment codec takes the export cascade's whole length: hardware H.264, libx264 at `Speed::Fastest`
