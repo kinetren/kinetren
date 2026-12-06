@@ -36,8 +36,9 @@
   `docs/owner-checks.md` (none here). If the cost holds, the design's next step: the writer waits while the display falls
   behind (V-skipped grows). The first measurement mixed them: run 1 cost (V-fps 1.8 against 2.4, V-skipped 90 against
   29), run 2's display already played restored moments.
-- [ ] 5.2 The live `render_cache` red whose output the next run overwrote: a found-defects row with that run's trace
-  (`trace cache`, `trace loading`) and its cause named
+- [x] 5.2 The live `render_cache` red whose output the next run overwrote: a found-defects row with that run's trace
+  (`trace cache`, `trace loading`) and its cause named. Ten runs with their outputs kept: one red (found-defects
+  1160, two reads of one moment at once, fixed with t3653); 1159 lists the whole run's other reds
 - [ ] 5.3 found-defects 1155 (reopen_cache's first try: part of the sound after a late facts clear): the cause found; a
   green retry is not a fix
 

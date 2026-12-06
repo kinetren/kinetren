@@ -2141,6 +2141,7 @@ hint_ffmpeg = "Dónde se encontró FFmpeg y cómo obtenerlo"
 close = "Cerrar"
 section_cache = "Caché persistente"
 cache_about = "Cada proyecto guarda lo recalculable en su propia carpeta «<nombre>.kinetren-cache» a su lado. Borrarla cuesta tiempo, nunca trabajo."
+cache_about_shared = "Todos los proyectos guardan lo recalculable en la única carpeta elegida abajo. Borrarla cuesta tiempo, nunca trabajo."
 cache_total = "Ocupado ahora: {0}"
 cache_none = "Aún no hay carpetas de caché"
 cache_no_project = "aquí no hay proyecto"
@@ -2159,7 +2160,7 @@ cache_open = "Caché persistente…"
 
 # The persistent cache of the preview (persistent-cache).
 [pcache]
-writing = "Escribiendo en disco ({0})"
+writing = "· escribiendo ({0})"
 title = "Caché persistente"
 as_preview = "Como en la vista previa"
 as_preview_short = "Auto"

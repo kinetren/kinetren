@@ -2047,6 +2047,21 @@ impl PreviewParts {
         if !store.contains(r.disk) {
             return None;
         }
+        // one read of a moment at a time: the displayed frame and the render-ahead producer may ask it at once, and the
+        // second takes what the first kept (found-defects 1160)
+        let Some(_claim) = self.rc.claim_restore(r.disk.id()) else {
+            if !display.holds(r.key) {
+                return None;
+            }
+            if self.kept_state(r.q) == r.state {
+                self.note_kept(r.t, r.key, r.q);
+            }
+            return Some(r.key);
+        };
+        if display.holds(r.key) {
+            self.note_kept(r.t, r.key, r.q);
+            return Some(r.key);
+        }
         let mut span = trace::span(Ev::RenderCache);
         let pic = store.get(r.disk);
         let Some(pic) = pic.filter(|p| (p.w, p.h) == r.size) else {

@@ -200,7 +200,9 @@ impl crate::app::KtApp {
             self.start.caches.reading = None;
             self.start.caches.rows = Some(rows);
         }
-        ui.add(egui::Label::new(tr(k::prefs::CACHE_ABOUT)).wrap());
+        // the text follows the choice of where the caches go (found-defects 1154)
+        let about = if self.start.store.start.shared_cache.is_some() { k::prefs::CACHE_ABOUT_SHARED } else { k::prefs::CACHE_ABOUT };
+        ui.add(egui::Label::new(tr(about)).wrap());
         self.draw_cache_place(ui);
         let Some(rows) = self.start.caches.rows.clone() else { return };
         if rows.is_empty() {

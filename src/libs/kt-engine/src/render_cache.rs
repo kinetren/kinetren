@@ -1018,6 +1018,23 @@ pub struct RenderCache {
     read_left: AtomicU64,
     /// A store that goes joins its reader, which may stand on the disk: never on the UI thread.
     closes: OnceLock<LaneRef>,
+    /// The moments being read from disk now, by their disk key: a second asker of one waits for that read and takes
+    /// its result (found-defects 1160: the displayed frame and the render-ahead producer each read the same moment).
+    restoring: Mutex<std::collections::HashSet<u64>>,
+    restored_one: std::sync::Condvar,
+}
+
+/// A read of one moment from disk claimed by [`RenderCache::claim_restore`]; dropped, it lets the waiters look.
+pub(crate) struct RestoreClaim<'a> {
+    rc: &'a RenderCache,
+    disk: u64,
+}
+
+impl Drop for RestoreClaim<'_> {
+    fn drop(&mut self) {
+        self.rc.restoring.lock().unwrap().remove(&self.disk);
+        self.rc.restored_one.notify_all();
+    }
 }
 
 /// The device class a store is of.
@@ -1032,6 +1049,19 @@ const READ_WAIT_PLAYING: Duration = Duration::from_millis(250);
 const READ_WAIT_AT_REST: Duration = Duration::from_secs(2);
 
 impl RenderCache {
+    /// Claim the read of the moment `disk` from disk: `Some` — this caller reads it; `None` — another read of it stood,
+    /// and it has ended now (the caller looks at what it left in the display's memo).
+    pub(crate) fn claim_restore(&self, disk: u64) -> Option<RestoreClaim<'_>> {
+        let mut r = self.restoring.lock().unwrap();
+        if r.insert(disk) {
+            return Some(RestoreClaim { rc: self, disk });
+        }
+        while r.contains(&disk) {
+            r = self.restored_one.wait(r).unwrap();
+        }
+        None
+    }
+
     pub(crate) fn read_wait(&self, playing: bool) -> Duration {
         match self.read_wait_for_tests.load(Ordering::Acquire) {
             0 if playing => READ_WAIT_PLAYING,
@@ -2184,6 +2214,30 @@ mod tests {
         let v = candidates(&run, step, heavy, (&none, false), |_| false, |_| true, None, 1060);
         assert_eq!(v, (92..=119).map(|i| i * step).collect::<Vec<_>>(), "one run, its start first");
         assert!(candidates(&costs, step, 1_000_000, (&none, false), done, has, None, 0).is_empty(), "nothing heavy: nothing");
+    }
+
+    /// Test t3653 (found-defects 1160): one read of a moment from disk at a time — a second asker waits for the first
+    /// read and does not read it again; another moment is read alongside.
+    #[test]
+    fn t3653_one_read_of_a_moment_at_a_time() {
+        // found-defects 1160: the displayed frame and the render-ahead producer read the same moment from disk at once
+        let rc = std::sync::Arc::new(RenderCache::default());
+        let first = rc.claim_restore(7).expect("the first asker reads");
+        assert!(rc.claim_restore(8).is_some(), "another moment is read alongside");
+        let (tx, rx) = std::sync::mpsc::channel();
+        let second = {
+            let rc = rc.clone();
+            std::thread::spawn(move || {
+                let got = rc.claim_restore(7).is_some();
+                tx.send(()).unwrap();
+                got
+            })
+        };
+        assert!(rx.recv_timeout(Duration::from_millis(200)).is_err(), "the second asker did not wait for the read");
+        drop(first);
+        rx.recv_timeout(kt_time::TEST_WAIT).expect("the second asker never saw the read end");
+        assert!(!second.join().unwrap(), "the second asker read the moment again");
+        assert!(rc.claim_restore(7).is_some(), "a later lap may read it again");
     }
 
     /// Test t3647 (found-defects 1153, the owner's H11): the moments the display keeps are candidates whatever they

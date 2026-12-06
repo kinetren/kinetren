@@ -68,8 +68,9 @@ def main(out):
         app.click_probe("tb.diag", "the gauge button of the toolbar")
         app.until(lambda: app.has_probe("diag.pcache.writing", tries=1), timeout=120)
         app.expect(app.has_probe("diag.pcache.writing"), "Diagnostics say the cache is being written while it plays")
-        app.hover_probe("diag.pcache.writing", "the writing line")
-        app.step("writing", "Diagnostics said “Writing to disk (libx264)” while the loop played (the line leaves once the writer is done)")
+        # the shot first: the row's ending leaves once the writer has caught up
+        app.step("writing", "Diagnostics: the frames row ends with “· writing (libx264)” while the loop plays")
+        app.hover_probe("diag.pcache.writing", "the frames row while it writes")
         app.key("Escape")
         # most of the loop's moments: the display keeps what it shows, a slow lap skips some, the next laps keep them
         want = fps * 3 // 4

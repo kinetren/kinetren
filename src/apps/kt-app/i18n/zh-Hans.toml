@@ -2141,6 +2141,7 @@ hint_ffmpeg = "FFmpeg 的位置以及获取方法"
 close = "关闭"
 section_cache = "持久缓存"
 cache_about = "每个项目把可重新计算的内容保存在它旁边自己的“<名称>.kinetren-cache”文件夹中。删除它只花时间，不会丢失工作。"
+cache_about_shared = "所有项目把可重新计算的内容保存在下面选择的同一个文件夹中。删除它只花时间，不会丢失工作。"
 cache_total = "当前占用：{0}"
 cache_none = "还没有缓存文件夹"
 cache_no_project = "此处没有项目"
@@ -2159,7 +2160,7 @@ cache_open = "持久缓存…"
 
 # The persistent cache of the preview (persistent-cache).
 [pcache]
-writing = "正在写入磁盘（{0}）"
+writing = "· 正在写入（{0}）"
 title = "持久缓存"
 as_preview = "与预览相同"
 as_preview_short = "自动"

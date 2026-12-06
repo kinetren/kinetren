@@ -2141,6 +2141,7 @@ hint_ffmpeg = "أين عُثر على FFmpeg وكيف تحصل عليه"
 close = "إغلاق"
 section_cache = "ذاكرة التخزين الدائمة"
 cache_about = "يحفظ كل مشروع ما يمكن حسابه من جديد في مجلده الخاص «<الاسم>.kinetren-cache» بجانبه. حذفه يكلف وقتًا لا عملًا."
+cache_about_shared = "تحفظ كل المشاريع ما يمكن حسابه من جديد في المجلد الواحد المختار أدناه. حذفه يكلف وقتًا لا عملًا."
 cache_total = "المشغول الآن: {0}"
 cache_none = "لا توجد مجلدات ذاكرة بعد"
 cache_no_project = "لا يوجد مشروع هنا"
@@ -2159,7 +2160,7 @@ cache_open = "ذاكرة التخزين الدائمة…"
 
 # The persistent cache of the preview (persistent-cache).
 [pcache]
-writing = "الكتابة على القرص ({0})"
+writing = "· الكتابة ({0})"
 title = "ذاكرة دائمة"
 as_preview = "كما في المعاينة"
 as_preview_short = "تلقائي"

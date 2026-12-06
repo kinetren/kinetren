@@ -271,12 +271,26 @@ impl KtApp {
         if status.is_none() && self.copies_ui.figures == [Figures::default(); 2] {
             return;
         }
+        // the writer has a segment open: the frames row says so at its end, so no row comes and goes while a play
+        // writes (disk-cache-during-play D5)
+        let writing = match &status {
+            Some(Ok(enc)) if self.player.render_cache().writing() => Some(enc.clone()),
+            _ => None,
+        };
         let mut shown = Vec::with_capacity(2);
         ui.columns(2, |cols| {
             for (c, (key, f, probe)) in [(k::pcache::FRAMES, frames, "diag.pcache.frames"), (k::pcache::COPIES, copies, "diag.pcache.copies")].into_iter().enumerate() {
                 cols[c].style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                let r = cols[c].weak(crate::tf!(key, size_text(f.bytes), f.reads, f.writes));
+                let mut text = crate::tf!(key, size_text(f.bytes), f.reads, f.writes);
+                if let (0, Some(enc)) = (c, &writing) {
+                    text.push(' ');
+                    text.push_str(&crate::tf!(k::pcache::WRITING, enc));
+                }
+                let r = cols[c].weak(text);
                 crate::widgets::field_probe::note(probe, r.rect);
+                if c == 0 && writing.is_some() {
+                    crate::widgets::field_probe::note("diag.pcache.writing", r.rect);
+                }
                 shown.push(r);
             }
         });
@@ -287,16 +301,8 @@ impl KtApp {
         for r in shown {
             self.hint(r, &format!("{}: {}.{on}", tr(k::pcache::TITLE), mode_name(self.cache_mode())));
         }
-        match status {
-            Some(Err(why)) => {
-                ui.weak(crate::tf!(k::perf::RENDER_CACHE_OFF, why));
-            }
-            // the writer has a segment open: it writes while the play runs (disk-cache-during-play D5)
-            Some(Ok(enc)) if self.player.render_cache().writing() => {
-                let r = ui.weak(crate::tf!(k::pcache::WRITING, if enc.is_empty() { "…".to_string() } else { enc }));
-                crate::widgets::field_probe::note("diag.pcache.writing", r.rect);
-            }
-            _ => {}
+        if let Some(Err(why)) = status {
+            ui.weak(crate::tf!(k::perf::RENDER_CACHE_OFF, why));
         }
     }
 }

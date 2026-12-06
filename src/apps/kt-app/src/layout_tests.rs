@@ -22712,12 +22712,20 @@ fn t3651_one_cache_folder_for_every_project_is_a_choice() {
         let want = d.join(cache_folder::DIR_NAME).display().to_string();
         crate::reach_tests::painted_texts(h).iter().any(|t| t.drawn.contains(&want))
     };
+    // the paragraph above the box follows the choice (spec-features' review, checklist 33)
+    let says = |h: &Harness<'static, KtApp>, key| {
+        let text = crate::i18n::tr(key);
+        let head: String = text.chars().take(24).collect();
+        crate::reach_tests::painted_texts(h).iter().any(|t| t.drawn.contains(&head))
+    };
+    assert!(says(&h, k::prefs::CACHE_ABOUT) && !says(&h, k::prefs::CACHE_ABOUT_SHARED), "the paragraph does not say each project caches beside it");
 
     h.state_mut().start.caches.test_pick = Some(all.clone());
     crate::reach_tests::click_at(&mut h, probe("prefs.cache.shared").unwrap().center());
     wait(&mut h, "the chosen folder is not said", &|h| drawn(h, &all));
     assert_eq!(h.state().start.store.start.shared_cache, Some(all.clone()), "the choice is not kept");
     assert_eq!(h.state().cache_folder(), Some(all.join(cache_folder::DIR_NAME)), "the project's caches did not go there");
+    assert!(says(&h, k::prefs::CACHE_ABOUT_SHARED) && !says(&h, k::prefs::CACHE_ABOUT), "the paragraph still says each project caches beside it");
 
     h.state_mut().start.caches.test_pick = Some(other.clone());
     wait(&mut h, "Change… is not drawn", &|_| probe("prefs.cache.shared.change").is_some());
@@ -22729,6 +22737,7 @@ fn t3651_one_cache_folder_for_every_project_is_a_choice() {
     wait(&mut h, "the chosen folder is still said", &|h| !drawn(h, &other));
     assert_eq!(h.state().start.store.start.shared_cache, None);
     assert_eq!(h.state().cache_folder(), Some(cache_folder::beside(&film)), "the caches are not beside the project again");
+    assert!(says(&h, k::prefs::CACHE_ABOUT), "the paragraph does not say beside the project again");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

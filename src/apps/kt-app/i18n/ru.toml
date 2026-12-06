@@ -2141,6 +2141,7 @@ hint_ffmpeg = "Где найден FFmpeg и как его получить"
 close = "Закрыть"
 section_cache = "Постоянный кэш"
 cache_about = "Каждый проект хранит пересчитываемое в своей папке «<имя>.kinetren-cache» рядом с ним. Удаление стоит времени, но не работы."
+cache_about_shared = "Все проекты хранят пересчитываемое в одной папке, выбранной ниже. Удаление стоит времени, но не работы."
 cache_total = "Занято сейчас: {0}"
 cache_none = "Папок кэша пока нет"
 cache_no_project = "проекта здесь нет"
@@ -2159,7 +2160,7 @@ cache_open = "Постоянный кэш…"
 
 # The persistent cache of the preview (persistent-cache).
 [pcache]
-writing = "Запись на диск ({0})"
+writing = "· запись ({0})"
 title = "Постоянный кэш"
 as_preview = "Как в превью"
 as_preview_short = "Авто"
