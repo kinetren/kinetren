@@ -2809,6 +2809,9 @@ impl KtApp {
         if self.analysis.open {
             let mut cancel = false;
             let held = self.analysis_held();
+            // a line under the bar refits the window: one that kept a smaller size from an earlier opening put the
+            // line into its scroll unseen (spec-features' B2)
+            let lines = self.play_measures_line().is_some() as u8 + (self.analysis.queued() > 0) as u8;
             crate::window_shell::Shell::new(
                 egui::Id::new("kt_analysis"),
                 tr(k::win::ANALYSIS_TITLE),
@@ -2816,8 +2819,10 @@ impl KtApp {
                     why: "the analysis runs over a queue of files for minutes; an Esc meant for the timeline must not cancel it, and the window has its own Cancel",
                 },
             )
-                .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -16.0])
+                // above the toolbar and the status line: at -16 it covered the toolbar's right buttons (spec-features' B2)
+                .anchor(egui::Align2::RIGHT_BOTTOM, [-16.0, -72.0])
                 .width(260.0, [200.0, 60.0])
+                .refit_on(lines as u64)
                 .show(ctx, |ui| {
                     // the bar spans its window: pulled wider, the progress reads finer
                     crate::widgets::window_body(ui, |ui| {
@@ -2825,11 +2830,12 @@ impl KtApp {
                         // owner's з10: "нет прогресс бара никакого… анализ не завершится пока я не остановлю
                         // проигрывание... и мне об этом даже не говорится")
                         // the hold on the bar itself: a line under it went into the fitted window's scroll, unseen
+                        // published as SEEN: what the body's scroll clips is not there for the person (B2)
                         let r = ui.add(analysis_bar(self.analysis.progress(), held));
-                        crate::widgets::field_probe::note("analysis.bar", r.rect);
+                        crate::widgets::field_probe::note("analysis.bar", r.rect.intersect(ui.clip_rect()));
                         if let Some(line) = self.play_measures_line() {
                             let r = ui.label(egui::RichText::new(line).small());
-                            crate::widgets::field_probe::note("analysis.play_measures", r.rect);
+                            crate::widgets::field_probe::note("analysis.play_measures", r.rect.intersect(ui.clip_rect()));
                         }
                         if self.analysis.queued() > 0 {
                             ui.weak(crate::tf!(k::win::ANALYSIS_QUEUED, self.analysis.queued()));

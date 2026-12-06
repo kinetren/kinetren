@@ -6894,12 +6894,12 @@ impl Project {
             })
     }
 
-    /// A magic wand in any mask list (magic-wand-mask D6): the file needs the version that reads one.
     /// Loudness-match marks (program-loudness-levels D7): format 15 by content.
     pub fn has_match_marks(&self) -> bool {
         !self.matched.is_empty()
     }
 
+    /// A magic wand in any mask list (magic-wand-mask D6): the file needs the version that reads one.
     pub fn has_wand_masks(&self) -> bool {
         let wand = |l: &[crate::mask::Mask]| l.iter().any(|m| m.shape.is_wand());
         let event = |c: &ClipEvent| c.masks.iter().any(|(_, m)| m.shape.is_wand());

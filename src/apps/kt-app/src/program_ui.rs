@@ -251,7 +251,12 @@ impl KtApp {
         )
         .detachable("kt_program")
         .stamp(stamp)
-        .size([480.0, 520.0], [320.0, 260.0])
+        .size([480.0, 480.0], [320.0, 260.0])
+        // its first place is beside the meters column it opens from, over the preview's right side: the timeline below
+        // and the analysis window's corner stay free. With no place egui put it at the screen's top-left, over the menu
+        // bar and the bin (spec-features' B1, checklist 15, 30)
+        .anchor(egui::Align2::RIGHT_TOP, [-(self.meters_w + 12.0), 40.0])
+        .probe("program.win")
         .show(ctx, |ui| {
             crate::widgets::window_body(ui, |ui| {
                 // 1. the live meter of the program output (D1)
@@ -373,8 +378,9 @@ impl KtApp {
                         act = PanelAct::UsePlay;
                     }
                 });
+                // why this play cannot stand in is a refusal, said in the error style, not a faded hint (checklist 16)
                 if let Err(why) = &play {
-                    let r = ui.weak(why.as_str());
+                    let r = ui.colored_label(RED, why.as_str());
                     crate::widgets::field_probe::note("loud.play_why", r.rect);
                 }
                 // measuring: its progress here, beside what it measures, and what holds it (UI checklist item 35)

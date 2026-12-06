@@ -249,6 +249,53 @@ fn t4506_the_measuring_job_says_why_it_waits() {
     }
 }
 
+/// t4510 (spec-features' B2 of program-loudness-levels, the owner's H27 "нет прогресс бара никакого", checklist 35):
+/// while "Match the program" waits for the play, the analysis window SHOWS its bar and the line saying the play
+/// measures it too — not a title and Cancel over a body fitted to nothing; the same when the window comes back from an
+/// earlier, shorter opening.
+/// - **PATH** Space → click the readout → "Match the program" → the analysis window at the bottom right: the bar
+///   "Paused while the project plays" and under it "Playing it through to the end measures it too", then Cancel
+#[test]
+fn t4510_the_waiting_analysis_shows_its_bar_and_line() {
+    crate::alone::own_process!();
+    let mut h = scene();
+    let seen = |probe: &str| crate::widgets::field_probe::rect_of(probe).map_or(0.0, |r| r.height().max(0.0));
+    // an earlier opening with the bar alone: the window keeps its size, and does not refit when the line comes
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    h.state_mut().analysis.request_with(crate::analysis::AnalysisKind::Program, 0, true, move |_ctl, send| {
+        send.send(0.2);
+        let _ = rx.recv_timeout(std::time::Duration::from_secs(60));
+        Err("stopped by the test".into())
+    });
+    for _ in 0..4 {
+        h.step();
+    }
+    fresh(&mut h);
+    assert!(seen("analysis.bar") > 10.0, "the analysis window's bar is not seen");
+    let _ = tx.send(());
+    until(&mut h, "the first job never ended", idle);
+    h.state_mut().analysis.open = false;
+    h.step();
+    press(&mut h, "program.row");
+    h.state_mut().player.play();
+    h.step();
+    press(&mut h, "program.match");
+    for _ in 0..4 {
+        h.step();
+    }
+    fresh(&mut h);
+    assert!(h.state().analysis.open, "the analysis window did not open");
+    assert!(seen("analysis.bar") > 10.0, "waiting for the play, the analysis window's bar is not seen");
+    assert!(
+        seen("analysis.play_measures") > 6.0,
+        "waiting for the play, the line under the bar is not seen: {:?}, bar {:?}",
+        crate::widgets::field_probe::rect_of("analysis.play_measures"),
+        crate::widgets::field_probe::rect_of("analysis.bar")
+    );
+    h.state_mut().player.pause();
+    until(&mut h, "the job never went on after the play", idle);
+}
+
 /// t4507 (program-loudness-levels D1, rest-costs-nothing): after a play the readout under the meters holds what the
 /// program output measured; paused, with the pointer moving over the meters, the meter publishes nothing, the readout
 /// asks for no frame, and its value stays.
