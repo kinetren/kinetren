@@ -1951,6 +1951,8 @@ fn t4308b_a_sum_grows_its_inputs_by_mouse() {
     drag(&mut h, at("fx.out.1"), at("fx.more1.2"));
     assert_eq!(wired(&h)[2], "merge<band_split,fg:band_split,more0:band_split,more1:compressor", "the wire did not become the next input");
     assert!(crate::widgets::field_probe::rect_of("fx.more2.2").is_some(), "the next free socket did not appear");
+    // the new wire lays the graph out again (the Sum's column moves): the sockets are read where they now stand
+    settle_graph(&mut h);
     let g = crate::widgets::field_probe::rect_of("fx.graph").unwrap();
     drag(&mut h, at("fx.more0.2"), egui::pos2(g.center().x, g.bottom() + 12.0));
     assert_eq!(wired(&h)[2], "merge<band_split,fg:band_split,more0:compressor", "the later input did not move up");

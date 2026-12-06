@@ -5,10 +5,13 @@ on"): a node's parts as outputs, wired by the mouse in the real program. The sce
 PATH (plugins spec, "A band wired on by mouse"):
 1. double click the audio event → its node editor: In → Out on the sound lane;
 2. "+ effect…" → type "band" → Band split → a Band split node with two hollow dots under its main one, the bands
-   joined back by two Sum nodes before Out;
+   joined back by ONE Sum node before Out (its Foreground the Mid band, its "Input 3" the High one);
 3. hover the first hollow dot → the status line names it "Mid";
 4. drag from it to the empty space under the graph → the picker opens there → Compressor → a compressor node on the
-   Mid wire, the Sum after it reading the compressor; the file has the wire from output 1 of the split.
+   Mid wire, the Sum after it reading the compressor; the file has the wire from output 1 of the split;
+5. drag the wire off the Sum's "Input 3" to the empty space under the graph → the High band leaves the Sum;
+6. drag from the High band's dot onto the Sum's free "Input 3" socket → the Sum reads it again ("more" in the file);
+7. hover the wire into Input 3 → its middle is published as the other wires' are.
 """
 import json
 import os
@@ -96,10 +99,10 @@ def main(out):
 
         app.click_probe("fxreg.add", "+ effect…")
         pick(app, "band", "fxreg.tpl.band_split")
-        app.expect(app.until(lambda: kinds(app) == ["band_split", "merge", "merge"]), "the split came with its bands joined back")
+        app.expect(app.until(lambda: kinds(app) == ["band_split", "merge"]), "the split came with its bands joined back by one Sum")
         app.expect(app.until(lambda: field(app, "fx.out.0.1") is not None and field(app, "fx.out.0.2") is not None), "the band dots are drawn")
         app.expect(field(app, "fx.out.0.3") is None, "no dot for a band two crossovers do not make")
-        app.step("split", "Band split → two hollow dots under its main one, two Sum nodes before Out")
+        app.step("split", "Band split → two hollow dots under its main one, one Sum node before Out")
 
         app.hover_probe("fx.out.0.1", "the Mid band's dot")
         app.step("mid", "hover the first hollow dot → the status line names the Mid band")
@@ -116,9 +119,27 @@ def main(out):
         def reads_comp(i, w):
             # a socket names the compressor by its slot, or by "prev" on the slot right after it
             w = w or {}
-            return any(v == {"slot": comp} or (v == "prev" and i == comp + 1) for v in (w.get("main", "prev"), w.get("second")))
+            ins = [w.get("main", "prev"), w.get("second")] + list(w.get("more") or [])
+            return any(v == {"slot": comp} or (v == "prev" and i == comp + 1) for v in ins)
         app.expect(any(k == "merge" and reads_comp(i, w) for i, (k, w) in enumerate(c)), f"a Sum reads the compressor: {c}")
         app.step("on-band", "a wire from the Mid dot let go under the graph → Compressor on the Mid band, its Sum reads it")
+
+        # the Sum's further input (fx-graph-outputs D9): off, then back on by the mouse
+        c = chain(app.saved_text())
+        m = [k for k, _ in c].index("merge")
+        app.expect((c[m][1] or {}).get("more") == [{"out": [0, 2]}], f"the Sum's Input 3 reads the High band: {c[m]}")
+        a, b = center(app, f"fx.more0.{m}"), under(app)
+        if a and b:
+            app.drag(a[0], a[1], b[0], b[1])
+        app.expect(app.until(lambda: not (chain(app.saved_text())[m][1] or {}).get("more")), "the wire came off Input 3")
+        app.step("more-off", "the wire dragged off the Sum's Input 3 → the High band leaves the Sum")
+        a, b = center(app, "fx.out.0.2"), center(app, f"fx.more0.{m}")
+        if a and b:
+            app.drag(a[0], a[1], b[0], b[1])
+        app.expect(app.until(lambda: (chain(app.saved_text())[m][1] or {}).get("more") == [{"out": [0, 2]}]), "the High band is wired onto Input 3 again")
+        app.step("more-on", "a wire from the High dot let go on the Sum's free Input 3 → the Sum reads it again")
+        app.hover_probe(f"fx.wire.{m}.more0", "the wire into the Sum's Input 3")
+        app.step("more-wire", "hover the wire into Input 3 → it is a wire a node can be dropped on, as the others")
     return app.done()
 
 
