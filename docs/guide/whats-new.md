@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.12
 
+- **A selection with fades collapses into a composition.** Events with their own fade-ins or fade-outs were refused with "two transitions on joint"; each fade now goes inside with its event and sounds as before.
 - **An older project whose Datamosh read the track above or below imports again.** Two events far apart that each read the other's track were refused as "a source reads its own event back"; a track is now read only around the event's own time, and nothing in such a project is changed or dropped.
 - **The cache is written while you play.** What a region loop keeps is written beside the project during its laps, picture and sound, not only after you stop; a machine without a hardware video encoder now writes it too, with the processor's encoder. A five-minute play reaches the disk whole.
 - **Each project keeps its cache in a folder of its own.** Projects saved side by side, in Documents for example, no longer share one `kinetren-cache`: each has `<its name>.kinetren-cache` beside it, and the shared folder an earlier version made is taken over by them as they open. If you want one cache folder for every project, tick it in Preferences › Persistent cache and pick the folder.
