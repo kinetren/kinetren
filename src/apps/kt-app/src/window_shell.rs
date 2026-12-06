@@ -309,7 +309,7 @@ impl Shell {
                 let rect = r.response.rect;
                 // the window under the pointer, held where its title was taken
                 let grab = ctx.input(|i| i.pointer.press_origin()).map(|p| p - rect.min).unwrap_or(egui::vec2(rect.width() / 2.0, title_h / 2.0));
-                let monitor = ctx.input(|i| i.viewport().monitor_size);
+                let monitor = main_monitor(ctx);
                 let pos: [f32; 2] = fit_on_monitor(at + origin, grab, rect.size(), monitor).into();
                 set_placement(ctx, key, |p| {
                     p.on = true;
@@ -687,12 +687,6 @@ pub(crate) fn window_out(ctx: &egui::Context, id: egui::Id) -> Option<bool> {
     window_state(ctx, id).0
 }
 
-/// One window's own place outside: its outer top-left and its size.
-pub(crate) fn window_place(ctx: &egui::Context, id: egui::Id) -> (Option<[f32; 2]>, Option<[f32; 2]>) {
-    let (_, pos, size) = window_state(ctx, id);
-    (pos, size)
-}
-
 fn set_window_place(ctx: &egui::Context, id: egui::Id, on: bool, pos: Option<[f32; 2]>, size: Option<[f32; 2]>) {
     let key = window_place_id(ctx, id);
     ctx.data_mut(|d| d.insert_persisted(key, (on, pos, size)));
@@ -705,14 +699,28 @@ fn question_id() -> egui::Id {
 /// Where a window dragged out opens (spec-features' B2): under the pointer, held where its title was taken — but wholly
 /// on the main window's monitor when the pointer is still on it (a maximized main window's only "outside" is its last
 /// pixel, and the window opened mostly off the screen). A pointer on another monitor keeps its place there.
-pub(crate) fn fit_on_monitor(at: egui::Pos2, grab: egui::Vec2, size: egui::Vec2, monitor: Option<egui::Vec2>) -> egui::Pos2 {
+pub(crate) fn fit_on_monitor(at: egui::Pos2, grab: egui::Vec2, size: egui::Vec2, monitor: Option<egui::Rect>) -> egui::Pos2 {
     let want = at - grab;
     let Some(mon) = monitor else { return want };
-    let on_it = at.x >= 0.0 && at.y >= 0.0 && at.x <= mon.x && at.y <= mon.y;
-    if !on_it {
+    if !mon.contains(at) {
         return want;
     }
-    egui::pos2(want.x.clamp(0.0, (mon.x - size.x).max(0.0)), want.y.clamp(0.0, (mon.y - size.y).max(0.0)))
+    egui::pos2(
+        want.x.clamp(mon.left(), (mon.right() - size.x).max(mon.left())),
+        want.y.clamp(mon.top(), (mon.bottom() - size.y).max(mon.top())),
+    )
+}
+
+/// The main window's monitor in screen points. egui gives its size, not where it starts: a main window that fills the
+/// monitor (maximized, the case where "outside" is its last pixel) starts it; otherwise the monitor is taken at the
+/// origin (spec-features' review: on a secondary monitor a window not maximized is not clamped — design D3 says so).
+fn main_monitor(ctx: &egui::Context) -> Option<egui::Rect> {
+    let (mon, outer) = ctx.input(|i| (i.viewport().monitor_size, i.viewport().outer_rect));
+    let mon = mon?;
+    Some(match outer {
+        Some(o) if (o.width() - mon.x).abs() <= 64.0 && (o.height() - mon.y).abs() <= 96.0 => egui::Rect::from_min_size(o.min, mon),
+        _ => egui::Rect::from_min_size(egui::Pos2::ZERO, mon),
+    })
 }
 
 /// Every window back inside the main window, every remembered place forgotten (H6: a window lost on a screen that is
@@ -906,4 +914,18 @@ pub(crate) fn testing_host(on: bool) {
 #[cfg(test)]
 thread_local! {
     static TESTING_HOST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A child pass runs in the SAME context as the main pass, which marked the window out; a test that runs the child
+/// pass in a context of its own marks it there.
+#[cfg(test)]
+pub(crate) fn testing_mark_out(ctx: &egui::Context, id: egui::Id) {
+    set_window_place(ctx, id, true, None, None);
+}
+
+/// One window's own place outside: its outer top-left and its size.
+#[cfg(test)]
+pub(crate) fn window_place(ctx: &egui::Context, id: egui::Id) -> (Option<[f32; 2]>, Option<[f32; 2]>) {
+    let (_, pos, size) = window_state(ctx, id);
+    (pos, size)
 }

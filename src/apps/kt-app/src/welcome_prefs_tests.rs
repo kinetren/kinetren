@@ -91,11 +91,11 @@ fn t1290_welcome_panes_scroll_apart_fit_and_grow() {
     let win = crate::window_fill_tests::window_rect(&h, welcome_layer());
     assert!(h.ctx.content_rect().contains_rect(win), "the welcome window sticks out of the screen: {win:?}");
 
-    // the panes, left to right: the tour row (Start), the first card (Recent), the English line
-    // (What's new) — each inside its own scroll
+    // the panes, left to right: the tour row (Start), the first card (Recent), the top of What's new — each inside its
+    // own scroll (the "guide pages are in English" line it once stood on went as self-evident, the owner's H29)
     let tour = || tr(k::welcome::TOUR).to_string();
-    let english = tr(k::guide::ENGLISH);
-    let (s0, r0, n0) = (rect_of(&h, &tour()), rect_of(&h, "p0"), rect_of(&h, english));
+    let news_top = || crate::widgets::field_probe::rect_of("welcome.news_top").expect("What's new's top is published");
+    let (s0, r0, n0) = (rect_of(&h, &tour()), rect_of(&h, "p0"), news_top());
     assert!(s0.right() < r0.left() && r0.right() < n0.left(), "the panes are not Start | Recent | What's new: {s0:?} {r0:?} {n0:?}");
     for (name, title) in [("Start", tr(k::welcome::START)), ("Recent", tr(k::welcome::RECENT))] {
         assert!(h.query_by_label(title).is_some(), "the {name} pane has no title");
@@ -106,8 +106,8 @@ fn t1290_welcome_panes_scroll_apart_fit_and_grow() {
     // the wheel over What's new moves only What's new
     wheel(&mut h, n0.center() + egui::vec2(0.0, 120.0), -240.0);
     let (s1, r1) = (rect_of(&h, &tour()), rect_of(&h, "p0"));
-    let n1 = h.query_by_label(english).map(|n| n.rect());
-    assert!(n1.is_none_or(|n| n.top() < n0.top() - 50.0), "What's new did not scroll: {n0:?} → {n1:?}");
+    let n1 = news_top();
+    assert!(n1.top() < n0.top() - 50.0, "What's new did not scroll: {n0:?} → {n1:?}");
     assert_eq!((s1.top(), r1.top()), (s0.top(), r0.top()), "scrolling What's new moved another pane");
 
     // the wheel over Recent moves only Recent
@@ -127,7 +127,7 @@ fn t1290_welcome_panes_scroll_apart_fit_and_grow() {
     }
     let before = cards_in_first_row(&h2);
     // the What's new pane spans from its first line's left edge to the window's right edge
-    let news_before = r_right(&h2) - rect_of(&h2, english).left();
+    let news_before = r_right(&h2) - news_top().left();
     let r = crate::window_fill_tests::window_rect(&h2, welcome_layer());
     let big = crate::window_fill_tests::enlarge(&mut h2, welcome_layer(), 1900.0, 1150.0);
     for _ in 0..3 {
@@ -143,7 +143,7 @@ fn t1290_welcome_panes_scroll_apart_fit_and_grow() {
     let body = crate::widgets::fill_probe::get(&h2.ctx, welcome_layer()).unwrap();
     assert!(body.bottom() > big.bottom() - 70.0, "the panes did not take the height: {body:?} in {big:?}");
     assert!(cards_in_first_row(&h2) > before, "Recent holds no more cards per row: {before}");
-    let news = r_right(&h2) - h2.query_by_label(english).unwrap().rect().left();
+    let news = r_right(&h2) - news_top().left();
     assert!(news >= 300.0 && news > news_before + 40.0, "What's new is {news:.0} wide (was {news_before:.0})");
     let _ = std::fs::remove_dir_all(&dir);
 }

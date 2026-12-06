@@ -95,7 +95,9 @@ The other way: a child pass that changed the model, the transport or a hint asks
   window opens. t3901d.
 - **It opens on the screen** (B2): a maximized main window's only "outside" is its last pixel; `fit_on_monitor` keeps
   the window wholly on the main window's monitor while the pointer is on it, and leaves a window dragged to another
-  monitor where it was asked. t3901e.
+  monitor where it was asked. The limit: egui gives the monitor's size, not where it starts; a main window that fills its
+  monitor (maximized: the case B2 is about) gives the start, otherwise the monitor is taken at the origin — a window not
+  maximized on a secondary monitor opens where the pointer is. t3901e.
 - **The corner gives way to the buttons** (B3): the title row's cross and dock stand in the top-right resize corner; a
   press there is theirs. t3901d.
 - **A question is never covered** (advised): while a modal question shows over the main window, a detached window is

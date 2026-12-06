@@ -77,6 +77,7 @@ in the menu of a track's empty space.
 | Keys | Action |
 |---|---|
 | <kbd>Enter</kbd> in the welcome window | take the highlighted tile (the tour, the last project or a template) |
+| <kbd>Enter</kbd> / <kbd>Shift</kbd>+<kbd>Enter</kbd> in the Guide's "Find on this page" | the next / previous match on the page |
 | <kbd>Esc</kbd> | undo the newest thing first: a region or a selection made after the window on top opened, then that window (the welcome window, Preferences, the Guide, an effects window) |
 | drag a window's corner | make it larger: what is inside takes the room |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> | mark this moment in the telemetry journal (Diagnostics lists it; the same as its "Mark the moment" button), in every key style |
@@ -172,6 +173,7 @@ The mask keys work only while nothing else has the keyboard focus.
 | click the M button at the bottom of the meters | mute / unmute the preview |
 | click a card in the media bin | place it at the playhead |
 | click the frame of a bin group | select the whole group |
+| drag the frame of a bin group | move the group with its cards (a card of a group does not move it) |
 | <kbd>Ctrl</kbd>+click / <kbd>Shift</kbd>+click a card | add it to the bin selection or take it out |
 | drag a card | onto the timeline, or to another spot in the bin; on the timeline the whole file lands with the moment you pressed on (the scrubbed one) under the mouse |
 | <kbd>Alt</kbd> / <kbd>Alt</kbd>+<kbd>Shift</kbd> while a card or a file is dragged over a track | its start / its end lands at the playhead, on the track under the mouse; press them once the drag has begun (a window manager takes Alt held with the press); pressed or released before the drop, the ghost follows |

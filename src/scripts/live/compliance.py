@@ -118,6 +118,13 @@ def main(out):
             app.click_probe("tl.marker_resolve", "Resolve")
             app.expect(app.until(lambda: len(marks()) == before - 1), "Resolve took that marker off")
             app.step("resolved", "Resolve on a compliance marker: it goes, the finding is no longer listed")
+            # and brought back from the render window's card
+            app.click_probe("menu.file", "the File menu")
+            app.click_probe("file.render", "File → Render…")
+            app.scroll_probe_into_view("render.edit_found.show_ignored", "render.audio", "“Ignored: N” in view", below="render.start")
+            app.click_probe("render.edit_found.show_ignored", "Ignored: N — show again")
+            app.expect(app.wait_gone("render.edit_found.show_ignored"), "the ignored finding is shown again")
+            app.step("unignored", "Ignored: 1 — show again: the resolved finding is listed again")
             return app.done()
     finally:
         if was is None:

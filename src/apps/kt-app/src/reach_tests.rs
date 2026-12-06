@@ -9821,10 +9821,22 @@ fn t3757_findings_belong_to_the_render_and_can_be_ignored_and_cleared() {
     h.step();
     assert_eq!(markers(&h), 0, "Resolve left the marker");
     assert_eq!(rows(&mut h), 0, "a resolved finding is listed again");
+    // Ctrl+Z brings the marker back, and with it the finding: one step
+    h.state_mut().undo();
+    h.step();
+    h.step();
+    assert_eq!(markers(&h), 1, "undo did not bring the resolved marker back");
+    assert_eq!(rows(&mut h), 1, "undo brought the marker back but left its finding ignored");
+    act(&mut h, crate::compliance::ListAct::Ignore(0));
     assert!(
         h.state().workspace.ignored_of(None).iter().any(|k| k.starts_with("gaps@")),
         "the resolved finding is not remembered for the project"
     );
+    // and brought back: an ignore is no dead end either
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("render.edit_found.show_ignored").is_some(), "no “Ignored: N” to bring them back");
+    act(&mut h, crate::compliance::ListAct::ShowIgnored);
+    assert_eq!(rows(&mut h), 1, "the ignored finding did not come back");
 }
 
 /// Test t3758 (UI checklist item 36, the owner's H32 of kkt-26.12.05: "вот я открываю fx-окно, выделяю регион, и esc не
@@ -9963,7 +9975,7 @@ fn t3901d_each_window_is_out_or_in_by_itself() {
 ///   on the screen beside the edge, its title still under the pointer where it fits
 #[test]
 fn t3901e_a_window_dragged_out_opens_on_the_screen() {
-    let mon = Some(egui::vec2(1920.0, 1080.0));
+    let mon = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0)));
     let size = egui::vec2(560.0, 500.0);
     // the last pixel of a maximized window, the title grabbed 60 points in
     let p = crate::window_shell::fit_on_monitor(egui::pos2(1919.0, 300.0), egui::vec2(60.0, 10.0), size, mon);
@@ -9975,4 +9987,157 @@ fn t3901e_a_window_dragged_out_opens_on_the_screen() {
     // a pointer on another monitor (right of this one) keeps the place it asks
     let p = crate::window_shell::fit_on_monitor(egui::pos2(2300.0, 300.0), egui::vec2(60.0, 10.0), size, mon);
     assert_eq!(p, egui::pos2(2240.0, 290.0), "a window dragged to the next monitor was pulled back");
+    // a maximized main window on the secondary monitor (it starts at 1920): its last pixel clamps there
+    let second = Some(egui::Rect::from_min_size(egui::pos2(1920.0, 0.0), egui::vec2(2560.0, 1440.0)));
+    let p = crate::window_shell::fit_on_monitor(egui::pos2(4479.0, 300.0), egui::vec2(60.0, 10.0), size, second);
+    assert!(p.x + size.x <= 4480.0 && p.x >= 1920.0, "on the secondary monitor the window opened past its edge: {p:?}");
+}
+
+/// Test t3759 (UI checklist item 33, the owner's H29 of kkt-26.12.05: "текст что гайд на английском — очевидно…
+/// empty — drop media files … сделать нормально… кнопка Program … не понятно что делает пока ты не нажмешь"): no shown
+/// text says what the person sees anyway, the empty bin says what to do inside a place of its own, and the program
+/// stage's button names its quantity before it is pressed.
+/// - **PATH** a new project: the bin shows a dashed place with a video icon and "empty — drop media files on the window"
+///   centred in it → under the meters the button reads "LUFS…" → its window turns the stage on: the button reads
+///   "LUFS +x.x"
+#[test]
+fn t3759_a_text_says_what_is_not_seen_and_a_button_what_it_does() {
+    // the deny-list of self-evident phrases over the English catalog (the source of every translation)
+    let en = include_str!("../i18n/en.toml").to_lowercase();
+    for bad in [
+        "are in english",
+        "coming in a separate round",
+        "in a future round",
+        "not yet implemented",
+        "this is a button",
+        // a plan said as a state (spec-features' B2): what is not supported is said with what is, or what to pick
+        "not supported yet",
+        "as a source yet",
+    ] {
+        assert!(!en.contains(bad), "a catalog text says the self-evident or a plan: {bad:?}");
+    }
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    h.step();
+    h.step();
+    let place = crate::widgets::field_probe::rect_of("bin.empty").expect("the empty bin has its place");
+    let words = crate::i18n::tr(crate::i18n::k::bin::EMPTY);
+    let shown = painted_texts(&h).into_iter().find(|t| t.src.contains(words)).expect("the empty bin says what to do");
+    assert!(place.contains_rect(shown.rect), "the empty bin's words stand outside its place: {:?} in {place:?}", shown.rect);
+    assert!((shown.rect.center().x - place.center().x).abs() < 2.0, "the empty bin's words are not centred in it");
+    let off = crate::i18n::tr(crate::i18n::k::loudness::ROW_OFF);
+    assert!(off.contains("LUFS"), "the program stage's button does not name its quantity: {off:?}");
+    assert!(painted_texts(&h).iter().any(|t| t.src == off), "the program stage's button is not shown with its name");
+    // on, it names its quantity and the stage's gain in that gain's own unit (spec-features' B1: a gain in dB under a
+    // LUFS label read as a loudness), whole at the column's narrowest, in every language
+    for lang in crate::i18n::Lang::ALL {
+        let mut h = crate::layout_tests::harness_lang_dt(lang, None);
+        h.state_mut().meters_w = crate::app::METERS_W_MIN;
+        assert!(h.state_mut().apply(kt_model::Command::SetProgram { stage: Some(kt_model::ProgramStage { gain_db: 3.2, measured: None }) }));
+        h.step();
+        h.step();
+        let want = format!(
+            "{}\n{}",
+            crate::i18n::tr(crate::i18n::k::loudness::ROW_UNIT),
+            crate::tf!(crate::i18n::k::loudness::ROW_ON, "+3.2")
+        );
+        assert!(want.contains("+3.2") && !want.contains("LUFS +3.2"), "{lang:?}: the gain is labelled as a loudness: {want}");
+        let row = crate::widgets::field_probe::rect_of("program.row").expect("the program row");
+        let shown = painted_texts(&h).into_iter().find(|t| t.src == want).unwrap_or_else(|| panic!("{lang:?}: the on-state does not read “{want}”"));
+        assert!(!shown.elided && shown.rect.width() <= row.width() + 0.5, "{lang:?}: “{want}” does not fit its button: {:?} in {row:?}", shown.rect);
+    }
+}
+
+
+/// The words drawn on the Guide's mark (`guide::MARK_BG`), as painted: the list's and the page's.
+fn marked_words(h: &egui_kittest::Harness<'_, crate::app::KtApp>) -> Vec<String> {
+    fn walk(shape: &egui::epaint::Shape, out: &mut Vec<String>) {
+        use egui::epaint::Shape;
+        match shape {
+            Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            Shape::Text(t) => {
+                let job = &t.galley.job;
+                for sec in &job.sections {
+                    if sec.format.background == crate::guide::MARK_BG {
+                        out.push(job.text[sec.byte_range.start.0..sec.byte_range.end.0].to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for cs in &h.output().shapes {
+        walk(&cs.shape, &mut out);
+    }
+    out
+}
+
+/// Test t3760 (the owner's H1 of kkt-26.12.05: "поиск в гайде выдает мусор, нет подсветки слов, нет поиска внутри
+/// документов"): the Guide's search is by words and ranked, one letter lists no section, each result carries a line of
+/// its section with the words marked; the opened page keeps them marked and its own find field counts them, Enter
+/// going to the next; a word found nowhere is said.
+/// - **PATH** Help › Guide → type "loop": "Markers and the region" first, a line of its text under it, "loop" marked →
+///   click it: the Timeline page at that section, "loop" marked on it, the find field above the page reads "loop" and
+///   "n of N" → Enter in it: the next match → type "zzqx" in the search: "Nothing found: try another word"
+#[test]
+fn t3760_the_guide_search_ranks_marks_and_finds_in_the_page() {
+    use crate::guide::{Block, pages, search};
+    let (_, hits) = search("loop");
+    let top = &hits[0];
+    let Block::Heading { text, .. } = &pages()[top.page].blocks[top.head] else { panic!("a hit is a heading") };
+    assert_eq!(text, "Markers and the region", "the curated section is not first for “loop”");
+    assert!(top.snippet.to_lowercase().contains("loop"), "the result's line does not show the word: {}", top.snippet);
+    assert!(hits.len() <= crate::guide::MAX_HITS, "the list is not cut");
+    assert!(search("a").1.is_empty(), "one letter lists sections (the junk of H1)");
+
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    h.state_mut().start.guide.open = true;
+    h.state_mut().start.guide.query = "loop".into();
+    h.step();
+    h.step();
+    assert!(marked_words(&h).iter().any(|w| w.eq_ignore_ascii_case("loop")), "the list does not mark the word");
+    let first = crate::widgets::field_probe::rect_of("guide.hit.0").expect("the first result is drawn");
+    click_at(&mut h, first.center());
+    h.step();
+    h.step();
+    let g = &h.state().start.guide;
+    assert_eq!(pages()[g.page].file, "timeline.md", "the result opened another page");
+    assert_eq!(g.find, "loop", "the page's find field did not take the search's words");
+    let at = g.find_at;
+    let n = g.found.as_ref().map(|f| f.2.len()).unwrap_or(0);
+    assert!(n >= 1, "the page counts no matches");
+    let count = crate::tf!(crate::i18n::k::guide::FIND_COUNT, at + 1, n);
+    assert!(painted_texts(&h).iter().any(|t| t.src == count), "the find field does not say “{count}”");
+    assert!(marked_words(&h).iter().any(|w| w.eq_ignore_ascii_case("loop")), "the page does not mark the word");
+    // the page's own find: a word with several matches here, Enter goes to the next
+    let field = crate::widgets::field_probe::rect_of("guide.find").expect("the find field");
+    click_at(&mut h, field.center());
+    h.step();
+    h.state_mut().start.guide.find = "region".into();
+    h.step();
+    h.step();
+    let n = h.state().start.guide.found.as_ref().map(|f| f.2.len()).unwrap_or(0);
+    assert!(n > 1, "“region” is counted once or not at all on the Timeline page: {n}");
+    assert_eq!(h.state().start.guide.find_at, 0);
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+    assert_eq!(h.state().start.guide.find_at, 1, "Enter did not go to the next match");
+    assert!(painted_texts(&h).iter().any(|t| t.src == crate::tf!(crate::i18n::k::guide::FIND_COUNT, 2, n)), "the count did not follow");
+    h.state_mut().start.guide.query = "zzqx".into();
+    h.step();
+    h.step();
+    let nothing = crate::i18n::tr(crate::i18n::k::guide::NOTHING);
+    assert!(painted_texts(&h).iter().any(|t| t.src == nothing), "a word found nowhere is not said");
+    // the answer is the language's: the entries are ranked on their translated text (spec-features' B3)
+    h.state_mut().start.guide.query = "loop".into();
+    h.step();
+    assert_eq!(h.state().start.guide.searched.as_ref().map(|s| s.1), Some(crate::i18n::Lang::En));
+    crate::i18n::set_lang(crate::i18n::Lang::Ru);
+    h.step();
+    let lang = h.state().start.guide.searched.as_ref().map(|s| s.1);
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    assert_eq!(lang, Some(crate::i18n::Lang::Ru), "another language kept the former language's answer");
+    // one ideograph is a word: it does not list the whole index
+    assert_eq!(crate::guide::query_words("帧"), vec!["帧".to_string()], "one ideograph is not a word");
 }

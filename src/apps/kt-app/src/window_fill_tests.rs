@@ -649,6 +649,9 @@ fn t3902_a_detached_window_fills_its_own_window() {
         };
         let target = layer.id;
         let child = egui::Context::default();
+        // the main pass marked it out (one context in the program): the child pass keeps a place only for a window
+        // that is out, or a late pass after a dock would put it back out
+        crate::window_shell::testing_mark_out(&child, target);
         let out = egui::LayerId::new(egui::Order::Background, target.with("kt_out"));
         for (w, hgt) in [(1200.0f32, 800.0f32), (640.0, 420.0)] {
             let inner = egui::Rect::from_min_size(egui::pos2(300.0, 200.0), egui::vec2(w, hgt));
