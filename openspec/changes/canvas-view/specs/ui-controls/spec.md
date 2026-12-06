@@ -44,8 +44,8 @@ Why: the owner, kkt-26.12.05 з5, з6; UI checklist 31; invariant 12.
 #### Scenario: The preview zooms smoothly, its overlays follow, and the numpad frames it
 - **WHEN** a mask is drawn on the preview, Ctrl+wheel is turned over its vertex, Shift+Insert is pressed over the preview, then Shift+Num0
 - **THEN** the picture zooms smoothly about the pointer and the vertex stays on its picture point at every frame; Shift+Insert and Shift+Num0 each bring the preview back to Fit
-- **PATH** draw a rectangle mask on the preview → turn Ctrl+wheel over its corner → the picture grows smoothly around the corner, the corner handle stays on the same spot of the picture, the corner button reads the rounded percent → press Shift and the numpad's 0 (NumLock on) → the picture eases back to Fit
-- **TEST** t4444 (`src/apps/kt-app/src/layout_tests.rs`)
+- **PATH** draw a mask on the preview → turn Ctrl+wheel over its corner → the picture grows smoothly around the corner, the corner handle stays on the same spot of the picture, the corner button reads the rounded percent → press Shift and the numpad's 0 (NumLock on) → the picture eases back to Fit
+- **TEST** t4444 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: The curves and the timeline ease about the pointer
 - **WHEN** an automation lane and the timeline are each zoomed by Ctrl+wheel at a key and at an event, panned by a middle drag, and fitted

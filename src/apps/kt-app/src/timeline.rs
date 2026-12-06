@@ -116,6 +116,21 @@ pub fn lane_label_y(row_top: f32, lane_h: f32, galley_h: f32) -> f32 {
 /// project entirely in a window of ~80 px... across the full width ≈ 1.5 px/s and finer.
 pub const TPP_MIN: f64 = 30.0;
 pub const TPP_MAX: f64 = 2_000_000.0;
+
+/// The timeline's canvas options (canvas-view D5): time across, the zoom between `TPP_MAX` and `TPP_MIN`; the style's
+/// wheel map keeps its own reading of the wheel, so the view takes no input itself.
+pub(crate) fn tl_opts() -> crate::canvas_view::CanvasOpts {
+    crate::canvas_view::CanvasOpts {
+        axes: crate::canvas_view::Axes::X,
+        zoom: (1.0 / TPP_MAX, 1.0 / TPP_MIN),
+        plain_wheel: crate::canvas_view::PlainWheel::Parent,
+        pad: 0.0,
+        middle_pans: true,
+        double_frames: false,
+        fit_max: f64::INFINITY,
+        center: false,
+    }
+}
 /// Ruler step ladder, ticks: 1s/10s/1m/10m/1h.
 /// Ruler step ladder, ticks. Since R.40 it starts at a HUNDREDTH OF A SECOND.
 ///
@@ -2432,8 +2447,11 @@ impl KtApp {
             )
         };
         // ---- zoom/pan + edge-autoscroll during a drag --------------------------
+        // the eased zoom (canvas-view D5): a view moved since the ease last wrote it is taken over first
+        self.tl_take_view();
         let mut view_start = self.view_start;
         let mut tpp = self.ticks_per_px;
+        let mut zoom_by: Option<(f64, egui::Pos2)> = None;
         // contains_pointer, NOT hover_pos: during a foreign egui drag, hovered is muted for
         // all other widgets — the wheel stopped working (item 28 round 7); contains_pointer is
         // not suppressed by an active drag
@@ -2520,9 +2538,8 @@ impl KtApp {
                     } else {
                         1.25
                     };
-                    let anchor = view_start + (pos.x - rect.left()) as f64 * tpp;
-                    tpp = (tpp * factor).clamp(TPP_MIN, TPP_MAX);
-                    view_start = anchor - (pos.x - rect.left()) as f64 * tpp;
+                    // eased about the pointer: the tick under it stays under it at every frame
+                    zoom_by = Some((factor, pos));
                 }
             } else if wheel == crate::controls::WheelAct::Tracks {
                 // Shift+wheel = vertical scroll (clamp below, by layout); a bare wheel in the
@@ -2540,6 +2557,32 @@ impl KtApp {
                 view_start -= raw_y as f64 * tpp * 2.5;
             }
         }
+        // a middle drag pans time and tracks (canvas-view D5), wherever the pointer goes until the release
+        if response.dragged_by(egui::PointerButton::Middle) {
+            // egui declares the drag past its threshold: its first frame takes the whole way from the press
+            let d = if response.drag_started_by(egui::PointerButton::Middle) {
+                ui.input(|i| i.pointer.latest_pos().zip(i.pointer.press_origin()).map_or(egui::Vec2::ZERO, |(p, o)| p - o))
+            } else {
+                response.drag_delta()
+            };
+            view_start -= d.x as f64 * tpp;
+            self.tl_scroll = (self.tl_scroll - d.y).max(0.0);
+            self.follow_playhead = false;
+            self.last_user_scroll = Some(std::time::Instant::now());
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+        // a pan of this frame moves the ease with it; then the ease's step is this frame's view
+        if view_start != self.view_start {
+            self.tl_cv.pan_by(egui::vec2(((self.view_start - view_start) / tpp) as f32, 0.0), &tl_opts());
+        }
+        if let Some((factor, pos)) = zoom_by {
+            self.tl_cv.zoom_by(1.0 / factor, pos, rect, &tl_opts());
+        }
+        if self.tl_cv.advance(ui.input(|i| i.stable_dt) as f64, rect) {
+            ui.ctx().request_repaint();
+        }
+        view_start = self.tl_cv.pan.x;
+        tpp = 1.0 / self.tl_cv.zoom.x;
         // “Jump” zones at the edges (port): heat = proximity to the edge [-1..1].
         // The right zone ends at the scrollbar's grab (TIMELINE 2): its hot end used to lie
         // under the bar, so a press beside it jumped the view instead of taking the bar.
@@ -2606,6 +2649,11 @@ impl KtApp {
         view_start = view_start.max(self.view_floor(tpp));
         self.view_start = view_start;
         self.ticks_per_px = tpp;
+        if (view_start, tpp) != (self.tl_cv.pan.x, 1.0 / self.tl_cv.zoom.x) {
+            // a follow, a reveal or the floor moved it after the step: the ease goes on from there
+            self.tl_cv.pan_by(egui::vec2(((self.tl_cv.pan.x - view_start) * self.tl_cv.zoom.x) as f32, 0.0), &tl_opts());
+        }
+        self.tl_wrote = Some((view_start, tpp));
         let x_to_tick =
             move |x: f32| -> i64 { (view_start + (x - rect.left()) as f64 * tpp) as i64 };
         let tick_to_x =
@@ -3674,7 +3722,10 @@ impl KtApp {
         // the pointer had time to slide out of the narrow trim zone — the trim turned
         // into moving the clip (item 28 “I cannot change the length of an event”).
         let press_pos = ui.input(|i| i.pointer.press_origin());
+        // the middle button pans the view (canvas-view D5): its drag starts no gesture of the primary's
+        let middle = ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle) || i.pointer.button_released(egui::PointerButton::Middle));
         if (response.drag_started() || response.clicked())
+            && !middle
             && let Some(pos) = press_pos.or(pointer)
         {
             if let Some((start, left)) = marker_edge_at(self, pos) {

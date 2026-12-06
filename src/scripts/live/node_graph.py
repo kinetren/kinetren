@@ -116,9 +116,33 @@ def main(out):
         app.step("reordered", "Blur dragged onto VHS Tape → it stands after the tape; the sound lane is untouched")
         p = patch(app.saved_text())
         app.expect(kinds(p.get("audio_fx")) == ["gain", "vhs_tape_sound"], f"the sound lane kept its order: {kinds(p.get('audio_fx'))}")
+        # the graph is a canvas (canvas-view D2): Ctrl+wheel over a node eases it larger about the pointer
+        node = field(app, "fx.node.1")
+        if node:
+            win = geometry()
+            cx, cy = win["x"] + int(node["x"] + node["w"] / 2), win["y"] + int(node["y"] + node["h"] / 2)
+            app.ctrl_wheel(cx, cy, -2)
+            app.expect(app.until(lambda: (field(app, "fx.node.1") or {}).get("w", 0) > node["w"] * 1.3),
+                       "Ctrl+wheel over a node zoomed the graph about it")
+            app.step("zoomed", "Ctrl+wheel up over VHS Tape → the graph grows smoothly around it, its sliders larger")
         app.click_probe("fx.graph.fit", "Frame all")
         app.step("framed", "Frame all → the whole graph in view again")
         app.key("Escape")
+
+        # the preview is the same canvas (canvas-view D3): Ctrl+wheel zooms it, Shift and the numpad's 0 fit it
+        pic = field(app, "preview.picture")
+        app.expect(pic is not None, "the preview publishes its picture")
+        if pic:
+            app.hover_probe("preview.picture", "the preview's picture")
+            win = geometry()
+            app.ctrl_wheel(win["x"] + int(pic["x"] + pic["w"] * 0.7), win["y"] + int(pic["y"] + pic["h"] * 0.6), -2)
+            app.expect(app.until(lambda: (field(app, "preview.picture") or {}).get("w", 0) > pic["w"] * 1.3),
+                       "Ctrl+wheel zoomed the preview")
+            app.step("preview-zoomed", "Ctrl+wheel up over the preview → the picture grows smoothly around the pointer")
+            app.key("shift+KP_Insert")
+            app.expect(app.until(lambda: abs((field(app, "preview.picture") or {}).get("w", 0) - pic["w"]) < 1.0),
+                       "Shift with the numpad's 0 fitted the preview")
+            app.step("preview-fit", "Shift + the numpad's 0 → the whole picture again")
 
         # what applies after the event: the layer's box and the track's box with its key
         # above the volume rail (a double click on it resets the level)

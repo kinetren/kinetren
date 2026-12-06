@@ -23280,6 +23280,11 @@ pub fn uncover(h: &mut Harness<'_, KtApp>, at: egui::Pos2) {
 
 /// Draw until the preview's canvas stands: it glides to a new zoom (canvas-view-and-pick D3), and a gesture aimed at a
 /// handle mid-glide misses it — as a person's would.
+/// The program asks the next frame at once (an ease, a glide in flight), not a wake on a clock (an autosave due).
+pub(crate) fn asks_frame(h: &Harness<'_, KtApp>) -> bool {
+    h.output().viewport_output.get(&egui::ViewportId::ROOT).is_some_and(|v| v.repaint_delay < std::time::Duration::from_millis(100))
+}
+
 pub fn settle_view(h: &mut Harness<'_, KtApp>) {
     let deadline = kt_time::test_deadline();
     let mut last = h.state().preview_img_rect;
@@ -23329,7 +23334,7 @@ fn t3597_a_3x_zoom_is_edited_on_the_pasteboard() {
         // the canvas glides to its zoom (canvas-view-and-pick D3): the handles are read where it stands
         settle_view(&mut h);
     }
-    let zoom = h.state().viewer2d.zoom;
+    let zoom = h.state().viewer2d.zoom();
     assert!(matches!(zoom, Zoom::Pct(z) if z <= 50), "Ctrl+wheel down did not zoom the preview out: {zoom:?}");
     let (img, from) = (h.state().preview_img_rect, handle_pos(&h, clip, Handle::BottomRight));
     assert!(rect.contains(from) && !img.contains(from), "the corner stands on the pasteboard: {from:?}, canvas {img:?}");
@@ -23352,7 +23357,7 @@ fn t3597_a_3x_zoom_is_edited_on_the_pasteboard() {
 
     h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Num0);
     h.step();
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "Shift+0 did not fit the preview");
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Fit, "Shift+0 did not fit the preview");
     settle_view(&mut h);
     let fit = h.state().preview_img_rect;
     assert!(rect.contains_rect(fit), "after Fit the picture is whole in the preview: {fit:?} in {rect:?}");
@@ -23378,14 +23383,14 @@ fn t4229_the_point_under_the_pointer_stays_and_the_canvas_is_not_lost() {
     let at = r0.min + r0.size() * egui::vec2(0.9, 0.85);
     let u = (at - r0.min) / r0.size();
     let mut seen = Vec::new();
-    while v.zoom != Zoom::Pct(400) {
+    while v.zoom() != Zoom::Pct(400) {
         assert!(seen.len() < STEPS.len(), "the steps never reach 400 %: {seen:?}");
         v.step(1, at, &f);
         let r = v.canvas_rect(&f);
         let p = r.min + u * r.size();
         // the clamp may move the canvas only when a tenth would leave the preview: at this corner it does not
-        assert!((p - at).length() <= 1.0, "{:?}: the pixel under the pointer moved to {p:?} from {at:?}", v.zoom);
-        seen.push(v.zoom);
+        assert!((p - at).length() <= 1.0, "{:?}: the pixel under the pointer moved to {p:?} from {at:?}", v.zoom());
+        seen.push(v.zoom());
     }
     assert_eq!(seen.last(), Some(&Zoom::Pct(400)), "the steps end at 400 %: {seen:?}");
     assert!(seen.windows(2).all(|w| match (w[0], w[1]) {
@@ -23430,7 +23435,7 @@ fn t4229_the_point_under_the_pointer_stays_and_the_canvas_is_not_lost() {
     let at = img.min + img.size() * egui::vec2(0.8, 0.75);
     let u = (at - img.min) / img.size();
     ctrl_wheel(&mut h, at, 1.0);
-    let zoom = h.state().viewer2d.zoom;
+    let zoom = h.state().viewer2d.zoom();
     assert!(matches!(zoom, Zoom::Pct(_)), "Ctrl+wheel up did not zoom the preview: {zoom:?}");
     let r = h.state().preview_img_rect;
     let p = r.min + u * r.size();
@@ -23441,11 +23446,11 @@ fn t4229_the_point_under_the_pointer_stays_and_the_canvas_is_not_lost() {
     // egui spreads a wheel's notch over frames, and the zoom is continuous (canvas-view-and-pick D3): its tail ends
     // before the next document opens
     settle_view(&mut h);
-    assert!(h.state().viewer2d.zoom != Zoom::Fit);
+    assert!(h.state().viewer2d.zoom() != Zoom::Fit);
     let next = crate::app::KtApp::new_empty(None);
     h.state_mut().replace_with(next);
     h.step();
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "a new document opens at Fit (A26: the zoom is not stored)");
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Fit, "a new document opens at Fit (A26: the zoom is not stored)");
 }
 
 /// The timeline scene of the marker kinds: three events (0–50 000, 100 000–150 000, 200 000–250 000 ticks), the
@@ -23737,7 +23742,14 @@ fn harness_chapters(secs: i64, at: &[i64]) -> Harness<'static, KtApp> {
     }
     h.step();
     h.state_mut().zoom_fit();
-    h.step();
+    // zoom to fit eases (canvas-view D5): the scene starts once it stands
+    let deadline = kt_time::test_deadline();
+    while {
+        h.step();
+        crate::layout_tests::asks_frame(&h)
+    } {
+        assert!(std::time::Instant::now() < deadline, "zoom to fit never stood");
+    }
     h.step();
     h
 }
@@ -23852,7 +23864,7 @@ fn t4414_shift_and_the_numpad_zero_fit_the_preview() {
     for _ in 0..3 {
         ctrl_wheel(&mut h, rect.center(), 1.0);
     }
-    assert!(h.state().viewer2d.zoom != Zoom::Fit, "scene guard: Ctrl+wheel zoomed the preview in");
+    assert!(h.state().viewer2d.zoom() != Zoom::Fit, "scene guard: Ctrl+wheel zoomed the preview in");
     h.hover_at(rect.center());
     h.event(egui::Event::Key {
         key: egui::Key::Insert,
@@ -23862,9 +23874,206 @@ fn t4414_shift_and_the_numpad_zero_fit_the_preview() {
         modifiers: egui::Modifiers::SHIFT,
     });
     h.step();
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "Shift + the numpad's 0 did not fit the preview");
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Fit, "Shift + the numpad's 0 did not fit the preview");
     assert_eq!(crate::controls::numpad_digit(egui::Key::End, Some(egui::Key::Num1)), egui::Key::Num1, "every numpad digit");
     assert_eq!(crate::controls::numpad_digit(egui::Key::Insert, Some(egui::Key::Insert)), egui::Key::Insert, "the Insert key stays");
+    // the '−' key (spec-features' B1): bare over the preview it zooms out; with Ctrl it is the interface's scale and
+    // the preview keeps its zoom
+    for _ in 0..3 {
+        ctrl_wheel(&mut h, rect.center(), 1.0);
+    }
+    let zoomed = h.state().viewer2d.zoom();
+    assert!(zoomed != Zoom::Fit, "scene guard: zoomed in again");
+    let scale = h.ctx.zoom_factor();
+    h.hover_at(rect.center());
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Minus, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::CTRL });
+    }
+    h.step();
+    h.step();
+    assert_eq!(h.state().viewer2d.zoom(), zoomed, "Ctrl+'−' over the preview zoomed the preview");
+    // egui scales by Ctrl+'−' itself in the program (eframe), not in the harness: the style that binds the scale to
+    // keys of its own, Resolve's Ctrl+Alt+'−', is the program's command, and it scales the interface, not the preview
+    h.state_mut().start.controls = crate::controls::Controls::new(crate::controls::Choice::of(crate::controls::Style::Resolve));
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Minus, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::CTRL | egui::Modifiers::ALT });
+    }
+    h.step();
+    h.step();
+    assert!(h.ctx.zoom_factor() < scale, "Ctrl+Alt+'−' over the preview did not scale the interface down (Resolve)");
+    // the percent is of the project's pixels on the screen: a smaller interface shows the same canvas zoom at a
+    // smaller percent
+    let (Zoom::Pct(was), Zoom::Pct(now)) = (zoomed, h.state().viewer2d.zoom()) else { panic!("the preview fitted") };
+    let want = was as f32 * h.ctx.zoom_factor() / scale;
+    assert!((now as f32 - want).abs() <= 1.0, "Ctrl+Alt+'−' over the preview zoomed the preview: {was} % → {now} %, the scale alone gives {want}");
+    h.ctx.set_zoom_factor(scale);
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Minus, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE });
+    }
+    h.step();
+    h.step();
+    assert!(h.state().viewer2d.zoom() != zoomed, "the bare '−' over the preview did not zoom it out");
+    assert_eq!(h.ctx.zoom_factor(), scale, "the bare '−' scaled the interface");
+}
+
+/// t4445 (canvas-view D4): the unlinked automation lane is the shared canvas — Ctrl+wheel over a key eases the time axis
+/// about it (the key under the pointer at every frame), a middle drag slides time, and fit eases the whole carrier in.
+/// - **PATH** open an automation lane → turn Ctrl+wheel over a key → the lane grows smoothly around the key → hold the
+///   wheel and drag → time slides → click fit → the whole curve shows
+#[test]
+fn t4445_the_curves_ease_about_the_pointer_pan_and_fit() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = harness_with_fx_window();
+    h.state_mut().auto_axis_linked = false;
+    for _ in 0..3 {
+        h.step();
+    }
+    let key = |h: &Harness<'_, KtApp>, ki: usize| fx_auto_view(h).key_marks.iter().find(|m| m.0 == 0 && m.1 == ki).map(|m| m.2).expect("a drawn key");
+    let window = |h: &Harness<'_, KtApp>| fx_auto_view(h).win.expect("the unlinked window");
+    let full = window(&h);
+    let at = key(&h, 1);
+    h.hover_at(at);
+    h.step();
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, 3.0),
+        modifiers: egui::Modifiers::CTRL,
+        phase: egui::TouchPhase::Move,
+    });
+    let deadline = kt_time::test_deadline();
+    let mut frames = 0;
+    loop {
+        assert!(std::time::Instant::now() < deadline, "the ease never ended");
+        h.step();
+        frames += 1;
+        let k = key(&h, 1);
+        assert!((k.x - at.x).abs() < 0.5, "the key left the pointer at frame {frames}: {at:?} → {k:?}");
+        if !crate::layout_tests::asks_frame(&h) {
+            break;
+        }
+    }
+    let zoomed = window(&h);
+    let ratio = (full.1 - full.0) as f64 / (zoomed.1 - zoomed.0) as f64;
+    assert!((ratio - 1.2f64.powi(3)).abs() < 0.02, "three notches did not zoom 1.2³: {full:?} → {zoomed:?}");
+    assert!(frames > 1, "the zoom jumped in one frame");
+    // the middle drag slides time
+    let x0 = key(&h, 1).x;
+    let from = at + egui::vec2(0.0, 6.0);
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Middle, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for n in 1..=8 {
+        h.hover_at(from + egui::vec2(-50.0 * n as f32 / 8.0, 0.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: from + egui::vec2(-50.0, 0.0), button: egui::PointerButton::Middle, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.step();
+    assert!((key(&h, 1).x - (x0 - 50.0)).abs() < 1.0, "the middle drag did not slide time: {x0} → {}", key(&h, 1).x);
+    // fit: the whole carrier, eased
+    // the lane's own fit button: the one in the row above its graph (the preview has one too)
+    let g = crate::widgets::field_probe::rect_of("auto.graph").expect("the graph");
+    let fit = h
+        .query_all_by_label(crate::icons::ARROWS_OUT)
+        .filter(|n| n.rect().bottom() <= g.top() && n.rect().left() >= g.left() - 1.0 && n.rect().right() <= g.right() + 1.0)
+        .max_by(|a, b| a.rect().bottom().total_cmp(&b.rect().bottom()))
+        .expect("the lane's fit button")
+        .rect()
+        .center();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: fit, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    let deadline = kt_time::test_deadline();
+    let mut steps = 0;
+    while window(&h) != full {
+        assert!(std::time::Instant::now() < deadline, "fit never showed the carrier: {:?} vs {full:?}", window(&h));
+        h.step();
+        steps += 1;
+    }
+    assert!(steps > 1, "fit jumped in one frame");
+}
+
+/// t4446 (canvas-view D5): Ctrl+wheel over an event eases the timeline's zoom about the pointer — the tick under it
+/// stays under it at every frame — over more than one frame, with no thumbnail decode asked during the ease; a middle
+/// drag pans time and tracks and moves no event; zoom to fit eases the whole project in.
+/// - **PATH** on the timeline turn Ctrl+wheel over an event → it grows around the event → middle-drag → time and tracks
+///   slide
+#[test]
+fn t4446_the_timeline_eases_about_the_pointer_with_no_decode() {
+    let (mut h, g) = harness_three_clips_dt(None);
+    h.step();
+    // every moment the filmstrip may ask at any zoom is in the textures: the ease must ask none of them again
+    let img = egui::ColorImage::filled([100, 180], egui::Color32::from_rgb(200, 40, 40));
+    let tex = h.ctx.load_texture("t4446", img, egui::TextureOptions::LINEAR);
+    let media: std::collections::BTreeSet<kt_model::MediaId> = h.state().thumbs.requested_keys().iter().map(|k| k.media).collect();
+    for m in &media {
+        for t in (0..=300_000).step_by(1_000) {
+            h.state_mut().thumb_textures.insert(crate::thumbs::ThumbKey { media: *m, t }, tex.clone());
+        }
+    }
+    h.step();
+    h.step();
+    let before = h.state().thumbs.requested_total();
+    let pos = egui::pos2(g.tick_to_x(125_000), g.lane_y(kt_model::ClipKind::Video, 0, 0.5));
+    let geom = |h: &Harness<'_, KtApp>| h.state().tl_geom.clone().expect("the timeline's geometry");
+    let under = geom(&h).x_to_tick(pos.x);
+    let tpp0 = h.state().ticks_per_px;
+    h.hover_at(pos);
+    h.step();
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, 2.0),
+        modifiers: egui::Modifiers::CTRL,
+        phase: egui::TouchPhase::Move,
+    });
+    let deadline = kt_time::test_deadline();
+    let mut frames = 0;
+    loop {
+        assert!(std::time::Instant::now() < deadline, "the timeline's ease never ended");
+        h.step();
+        frames += 1;
+        let g = geom(&h);
+        let t = g.x_to_tick(pos.x);
+        assert!(((t - under) as f64).abs() <= h.state().ticks_per_px.max(1.0), "frame {frames}: the tick under the pointer moved {under} → {t}");
+        if !crate::layout_tests::asks_frame(&h) {
+            break;
+        }
+    }
+    assert!(frames > 1, "the timeline's zoom jumped in one frame");
+    assert!(h.state().ticks_per_px < tpp0 * 0.8, "Ctrl+wheel did not zoom the timeline in: {tpp0} → {}", h.state().ticks_per_px);
+    assert_eq!(h.state().thumbs.requested_total(), before, "the eased zoom asked a thumbnail decode (invariant 8)");
+    // the middle drag pans time and moves no event
+    let starts: Vec<i64> = h.state().model.project().clips.iter().map(|c| c.start.0).collect();
+    let vs = h.state().view_start;
+    let tpp = h.state().ticks_per_px;
+    h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Middle, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for n in 1..=8 {
+        h.hover_at(pos + egui::vec2(-80.0 * n as f32 / 8.0, 0.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: pos + egui::vec2(-80.0, 0.0), button: egui::PointerButton::Middle, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.step();
+    let moved = h.state().view_start - vs;
+    assert!((moved - 80.0 * tpp).abs() <= tpp * 2.0, "the middle drag did not pan time by 80 px: {moved} ticks at {tpp}");
+    let after: Vec<i64> = h.state().model.project().clips.iter().map(|c| c.start.0).collect();
+    assert_eq!(after, starts, "the middle drag moved an event");
+    // zoom to fit, eased: the whole project in view
+    h.state_mut().zoom_fit();
+    let mut steps = 0;
+    let deadline = kt_time::test_deadline();
+    loop {
+        assert!(std::time::Instant::now() < deadline, "zoom to fit never ended");
+        h.step();
+        steps += 1;
+        if !crate::layout_tests::asks_frame(&h) {
+            break;
+        }
+    }
+    assert!(steps > 1, "zoom to fit jumped in one frame");
+    let g = geom(&h);
+    assert!(g.x_to_tick(g.tick_to_x(0)) <= 0 && g.tick_to_x(250_000) <= h.state().timeline_rect.right() + 1.0, "fit did not show the whole project");
 }
 
 /// t3118b (spec-features' review of the owner's I1, rule 16): Alt+Shift with the playhead earlier than the file is long

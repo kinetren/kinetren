@@ -217,6 +217,12 @@ pub struct KtApp {
     pub texture: Option<egui::TextureHandle>,
     pub view_start: f64, // ticks
     pub ticks_per_px: f64,
+    /// The timeline's zoom on its way (canvas-view D5): the shared canvas view over ticks (`Axes::X`), zoom = px per
+    /// tick, pan = `view_start`. Each frame steps it and writes `view_start`/`ticks_per_px`; a view moved from elsewhere
+    /// (a scroll, a reveal, a follow) is taken over (`tl_wrote`).
+    pub tl_cv: crate::canvas_view::CanvasView,
+    /// What the ease last wrote: (view_start, ticks_per_px).
+    pub tl_wrote: Option<(f64, f64)>,
     /// Selected events (R.33 item 7): a set, not one — the frame,
     /// Ctrl+click and double-click on a range marker select in batches.
     pub selected: std::collections::BTreeSet<ClipId>,
@@ -1087,6 +1093,8 @@ impl KtApp {
             texture: None,
             view_start: 0.0,
             ticks_per_px: 900.0,
+            tl_cv: crate::canvas_view::CanvasView::default(),
+            tl_wrote: None,
             selected: std::collections::BTreeSet::new(),
             sel_made: Default::default(),
             marks_since: (0, 0),
@@ -1491,6 +1499,8 @@ impl KtApp {
             texture: None,
             view_start: 0.0,
             ticks_per_px: 900.0,
+            tl_cv: crate::canvas_view::CanvasView::default(),
+            tl_wrote: None,
             selected: std::collections::BTreeSet::new(),
             sel_made: Default::default(),
             marks_since: (0, 0),
@@ -3376,16 +3386,31 @@ impl KtApp {
     /// the left edge of the window). The cursor stays at the same screen position; if it is outside
     /// the window — we centre it.
     pub(crate) fn zoom_at_playhead(&mut self, factor: f64) {
-        self.follow_playhead = false; // manual zoom (item 14 round 6)
-        self.last_user_scroll = Some(std::time::Instant::now());
         let ph = self.player.transport.playhead().0 as f64;
-        let old_tpp = self.ticks_per_px;
-        let new_tpp = (old_tpp * factor).clamp(crate::timeline::TPP_MIN, crate::timeline::TPP_MAX);
         let w = (self.timeline_rect.width() as f64 - crate::timeline::GUTTER_W as f64).max(1.0);
-        let px = (ph - self.view_start) / old_tpp; // screen position of the cursor
-        let px = if (0.0..=w).contains(&px) { px } else { w * 0.5 };
-        self.view_start = ph - px * new_tpp;
-        self.ticks_per_px = new_tpp;
+        let px = (ph - self.view_start) / self.ticks_per_px; // screen position of the cursor
+        let on_screen = (0.0..=w).contains(&px);
+        // a manual zoom stops following (item 14 round 6) unless it is anchored at the playhead: then the view keeps it
+        // where it stands, and following has nothing to undo (canvas-view D5)
+        if !on_screen {
+            self.follow_playhead = false;
+            self.last_user_scroll = Some(std::time::Instant::now());
+        }
+        let px = if on_screen { px } else { w * 0.5 };
+        // eased about the playhead (canvas-view D5): the timeline's frame steps it
+        let vp = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, 1.0));
+        self.tl_take_view();
+        self.tl_cv.zoom_by(1.0 / factor, egui::pos2(px as f32, 0.0), vp, &crate::timeline::tl_opts());
+    }
+
+    /// The timeline's canvas view takes over the view as it stands, unless it wrote it itself.
+    pub(crate) fn tl_take_view(&mut self) {
+        let now = (self.view_start, self.ticks_per_px);
+        if self.tl_wrote != Some(now) {
+            let d2 = crate::canvas_view::D2::new;
+            self.tl_cv.jump_to(d2(1.0 / now.1, 1.0), d2(now.0, 0.0));
+            self.tl_wrote = Some(now);
+        }
     }
 
     /// The whole project in the view (the style's "zoom to fit"), the same limits as the wheel.
@@ -3394,8 +3419,12 @@ impl KtApp {
         self.last_user_scroll = Some(std::time::Instant::now());
         let end = self.model.project().clips.iter().map(|c| (c.start + c.duration).0).max().unwrap_or(0);
         let w = (self.timeline_rect.width() as f64 - crate::timeline::GUTTER_W as f64).max(1.0);
-        self.ticks_per_px = (end.max(1) as f64 / w).clamp(crate::timeline::TPP_MIN, crate::timeline::TPP_MAX);
-        self.view_start = 0.0;
+        // Frame all, eased (canvas-view D5)
+        let vp = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, 1.0));
+        let d2 = crate::canvas_view::D2::new;
+        let content = crate::canvas_view::DRect::new(d2(0.0, 0.0), d2(end.max(1) as f64, 1.0));
+        self.tl_take_view();
+        self.tl_cv.frame_all(vp, content, &crate::timeline::tl_opts(), true);
     }
 
     /// J, K, L (control-layouts): `dir` −1 back, 0 stop, +1 forward. A repeat in one direction
@@ -8228,7 +8257,7 @@ impl KtApp {
             // has no bytes and drew nothing on the display target
             if on_display && c {
                 self.glow_skip = self.glow_skip.wrapping_add(1);
-                let smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
+                let smooth = self.viewer2d.zoom().smooth(self.smooth_scaling);
                 if let Some(d) = &mut self.preview_display {
                     d.sync(smooth);
                 }
@@ -8270,7 +8299,7 @@ impl KtApp {
                     [cq.width as usize, cq.height as usize],
                     &rgba,
                 );
-                self.preview_tex_smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
+                self.preview_tex_smooth = self.viewer2d.zoom().smooth(self.smooth_scaling);
                 let opts = if self.preview_tex_smooth {
                     egui::TextureOptions::LINEAR
                 } else {
@@ -8375,8 +8404,10 @@ impl KtApp {
             }
         };
         self.viewer_gestures(ui, &view_frame);
-        let zoomed = self.viewer2d.zoom != crate::viewer::Zoom::Fit;
-        let img_rect = self.viewer2d.shown_rect(ui.ctx(), &view_frame);
+        let zoomed = self.viewer2d.zoom() != crate::viewer::Zoom::Fit;
+        let img_rect = self.viewer2d.canvas_rect(&view_frame);
+        // the picture's place on screen: a live scenario judges the preview's zoom by it (canvas-view D3)
+        crate::widgets::field_probe::note("preview.picture", img_rect);
         // the pasteboard (D2): neutral grey around the canvas, no glow over it
         let bg = if zoomed { egui::Color32::from_gray(38) } else { egui::Color32::from_rgb(10, 10, 12) };
         painter.rect_filled(rect, 4.0, bg);
@@ -8639,13 +8670,15 @@ impl KtApp {
                 egui::Stroke::new(1.0, egui::Color32::from_gray(if strong { 70 } else { 48 })),
             );
         }
-        // the strip is selected in the frame of the press and held until the end of the drag
-        if resp.drag_started()
+        // the strip is selected in the frame of the press and held until the end of the drag (the primary button's: a
+        // middle drag changes no speed, canvas-view D7)
+        let primary = egui::PointerButton::Primary;
+        if resp.drag_started_by(primary)
             && let Some(pos) = resp.interact_pointer_pos()
         {
             self.speed_drag_upper = Some(pos.y < mid);
             self.speed_drag_vx = pos.x - rect.left();
-        } else if resp.dragged() {
+        } else if resp.dragged_by(primary) {
             // Shift — FINE adjustment (R.57): we accumulate INCREMENTS into our own
             // virtual cursor. The absolute pointer position must not be divided —
             // Shift pressed in the middle of a gesture would drag the value
@@ -8653,7 +8686,7 @@ impl KtApp {
             let fine = ui.input(|i| i.modifiers.shift);
             self.speed_drag_vx = drag_advance(self.speed_drag_vx, resp.drag_delta().x, fine);
         }
-        if resp.dragged() || resp.drag_started() {
+        if resp.dragged_by(primary) {
             let raw = self.speed_drag_vx / rect.width() * 2.0 - 1.0;
             let t = raw.clamp(-1.0, 1.0);
             // went beyond the widget — a “second wind” (item 4 of round 8)
@@ -8872,7 +8905,7 @@ impl KtApp {
     /// target is registered again only when the filter changed (one comparison a frame), the bytes texture is
     /// set again from the frame held when its filter is not the one wanted.
     fn sync_preview_filter(&mut self, ctx: &egui::Context) {
-        let smooth = self.viewer2d.zoom.smooth(self.smooth_scaling);
+        let smooth = self.viewer2d.zoom().smooth(self.smooth_scaling);
         if self.preview_on_display {
             if let Some(d) = &mut self.preview_display {
                 d.sync(smooth);
@@ -9316,16 +9349,36 @@ impl KtApp {
         if !fresh || !over {
             return;
         }
+        add_plus_minus(ctx, k);
         for (cmd, key) in [
             (Cmd::Delete, GraphKey::Remove),
             (Cmd::TrackMute, GraphKey::Mute),
             (Cmd::ZoomFit, GraphKey::Fit),
-            (Cmd::ZoomIn, GraphKey::Detail),
-            (Cmd::ZoomOut, GraphKey::Chips),
+            (Cmd::ZoomIn, GraphKey::ZoomIn),
+            (Cmd::ZoomOut, GraphKey::ZoomOut),
         ] {
             if k.iter().any(|c| c == cmd) {
                 k.remove(cmd);
                 ctx.data_mut(|d| d.insert_temp(crate::node_editor::key_slot(), (vid, key)));
+                ctx.request_repaint();
+            }
+        }
+    }
+
+    /// The zoom keys over the preview act on it (canvas-view D1.6): `ZoomIn`/`ZoomOut` to the next or previous step about
+    /// the pointer, eased; `ZoomFit` is its Frame all. The '+'/'−' keys, the numpad's included, zoom over a canvas too.
+    fn preview_keys(&mut self, ctx: &egui::Context, k: &mut crate::controls::Pressed) {
+        use crate::controls::Cmd;
+        let Some(p) = ctx.input(|i| i.pointer.latest_pos()).filter(|p| self.preview_rect.contains(*p)) else { return };
+        add_plus_minus(ctx, k);
+        for (cmd, act) in [(Cmd::ZoomIn, 1), (Cmd::ZoomOut, -1), (Cmd::ZoomFit, 0)] {
+            if k.iter().any(|c| c == cmd) {
+                k.remove(cmd);
+                if act == 0 {
+                    self.viewer2d.fit();
+                } else {
+                    self.viewer2d.step_at(act, p);
+                }
                 ctx.request_repaint();
             }
         }
@@ -9413,6 +9466,7 @@ impl KtApp {
         }
         // THE EFFECT GRAPH under the pointer takes the table's Delete, mute and zoom keys first
         self.graph_keys(ctx, &mut k);
+        self.preview_keys(ctx, &mut k);
         // EVERY PRESS, IN ORDER (test-hygiene, found-defects 99/166): a slow frame reads several
         // keys at once, and a set of the frame's commands made → → → ← no step at all. A command
         // that opens a window or writes the file runs once a frame; one that opens a text field
@@ -10367,6 +10421,26 @@ impl KtApp {
     /// call it after that in the same frame.
     pub fn overlap_zones(&self) -> Arc<Vec<(ClipKind, u32, i64, i64)>> {
         self.names_cache.overlaps.clone()
+    }
+}
+
+/// The '+' and '−' keys over a canvas (canvas-view D1.6; the numpad's included) are its zoom keys — bare, or '+' with
+/// Shift (it is Shift on most layouts): with Ctrl or Alt they are another command's (Ctrl+'−' is the interface's
+/// scale in the styles that bind it), never a zoom too.
+fn add_plus_minus(ctx: &egui::Context, k: &mut crate::controls::Pressed) {
+    use crate::controls::Cmd;
+    let (plus, minus) = ctx.input(|i| {
+        let bare = |m: &egui::Modifiers| !m.ctrl && !m.alt && !m.command && !m.mac_cmd;
+        let hit = |want: egui::Key| {
+            i.events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: true, modifiers, .. } if *key == want && bare(modifiers)))
+        };
+        (hit(egui::Key::Plus), hit(egui::Key::Minus))
+    });
+    if plus && !k.iter().any(|c| c == Cmd::ZoomIn) {
+        k.add(Cmd::ZoomIn);
+    }
+    if minus && !k.iter().any(|c| c == Cmd::ZoomOut) {
+        k.add(Cmd::ZoomOut);
     }
 }
 
