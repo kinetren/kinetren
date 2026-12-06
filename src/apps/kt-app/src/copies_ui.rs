@@ -298,8 +298,11 @@ impl KtApp {
             Some(Ok(enc)) if !enc.is_empty() => format!(" {}", crate::tf!(k::perf::RENDER_CACHE_ON, enc)),
             _ => String::new(),
         };
-        for r in shown {
-            self.hint(r, &format!("{}: {}.{on}", tr(k::pcache::TITLE), mode_name(self.cache_mode())));
+        // the half column cuts the row's ending short: its hint says it whole
+        let writes = writing.as_ref().map_or(String::new(), |enc| format!(" {}", crate::tf!(k::pcache::WRITING, enc)));
+        for (c, r) in shown.into_iter().enumerate() {
+            let tail = if c == 0 { writes.as_str() } else { "" };
+            self.hint(r, &format!("{}: {}.{on}{tail}", tr(k::pcache::TITLE), mode_name(self.cache_mode())));
         }
         if let Some(Err(why)) = status {
             ui.weak(crate::tf!(k::perf::RENDER_CACHE_OFF, why));
