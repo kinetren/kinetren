@@ -19,7 +19,7 @@
 - [x] 2.1 The writer thread, the offers, the skip-when-full rule, the background device class (D1); t4526, t4530
 - [x] 2.2 The prerender only composes and offers (D4); t2984
 - [ ] 2.3 The measurement of D2 (release, heavy showcase, writer on/off) written into the design
-- [ ] 2.4 The trace's flag and `trace cache` (D5); the live `render_cache` rewritten (t2988)
+- [x] 2.4 The trace's flag and `trace cache` (D5); the live `render_cache` rewritten (t2988)
 
 ## 3. The mix writer
 
@@ -48,5 +48,8 @@
   bursts are handed, a part-filled one 3 s after its first burst or at once when the play stops. t4527, t4529.
 - D5: the trace's `render_cache` kind 13 (`DURING_PLAY`) per segment, `MIX_WRITE` with `a` = playing; `trace cache`
   says "written while playing" and the mix bursts written while playing.
-- Open: 2.3 (the release measurement on the heavy showcase), 2.4 (live `render_cache` rewrite), 4.1's live `idle`
+- 2.4: live `render_cache` presses Play at once (the former scenario rested 106 s first and the rest's prerender wrote
+  the whole loop before Play, so nothing was left to write while playing): 25 of the loop's 25 moments on disk while it
+  plays, closed while playing, 25 restored after the restart; the trace names libx264 and the moments written while playing.
+- Open: 2.3 (the release measurement on the heavy showcase), 4.1's live `idle`
   on the heavy showcase, the Persistent cache control's "writing".
