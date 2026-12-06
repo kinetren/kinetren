@@ -28,6 +28,7 @@ the magnet did not know where a word had been cut.
 #### Scenario: An unselected event's edge trims alone; Ctrl drops every snap
 - **WHEN** two events are selected and a third, unselected, has its edge dragged; separately the selection's edge is dragged with Ctrl pressed after the drag began
 - **THEN** the third is selected alone and only it is trimmed; the Ctrl drag moves every selected edge by exactly the pointer's delta with no snap
+- **PATH** Ctrl+click two events → drag a third, unselected event's edge: only it trims and it alone is selected → Ctrl+click the two again → drag one's edge, then press Ctrl: the edges follow the pointer exactly, no snap line
 - **TEST** t4472 (`src/apps/kt-app/src/layout_tests.rs`)
 
 ### Requirement: Selecting many events by range and by pattern
