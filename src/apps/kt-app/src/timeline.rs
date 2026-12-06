@@ -4726,14 +4726,19 @@ impl KtApp {
             ui.ctx().pixels_per_point().to_bits(),
             ui.ctx().fonts(|f| f.font_image_size()),
         );
-        // a frame with no events is not a hover: it came for a reason the stamp may not name
-        let hover_only = ui.ctx().input(|i| {
-            !i.events.is_empty()
+        // a frame with no events is not a hover: it came for a reason the stamp may not name — except the ONE empty
+        // frame egui asks after every frame with input (`InputState::wants_repaint_after`), which follows a pointer
+        // move here and replays it (found-defects 847: half the frames of a hover laid every event out); a second
+        // empty frame lays out as before
+        let (moved, empty) = ui.ctx().input(|i| {
+            let moved = !i.events.is_empty()
                 && !i.pointer.any_down()
-                && i.events.iter().all(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)))
-        }) && self.drag.is_none()
-            && self.render_job.is_none()
-            && !self.player.transport.is_playing();
+                && i.events.iter().all(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)));
+            (moved, i.events.is_empty() && !i.pointer.any_down())
+        });
+        let follows = empty && std::mem::take(&mut self.hover_frame);
+        let hover_only = (moved || follows) && self.drag.is_none() && self.render_job.is_none() && !self.player.transport.is_playing();
+        self.hover_frame = moved && hover_only;
         if !hover_only {
             self.event_paint = None;
         }

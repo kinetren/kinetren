@@ -875,6 +875,9 @@ pub struct KtApp {
     pub(crate) event_paint: Option<crate::timeline::EventPaint>,
     /// How many frames laid the events out (a test's view of `Work::EventPass`).
     pub(crate) event_passes: u64,
+    /// The last frame was a pointer move over a static timeline (found-defects 847): egui asks one empty frame after
+    /// every frame with input, and that frame replays the events too.
+    pub(crate) hover_frame: bool,
     /// How many composites this app asked for (`perf.compose_n` is reset per sample).
     pub(crate) composites: u64,
     /// The complete composites taken since this project opened (no-partial-picture): a picture on
@@ -1348,6 +1351,7 @@ impl KtApp {
             reel_textures: HashMap::new(),
             event_paint: None,
             event_passes: 0,
+            hover_frame: false,
             composites: 0,
             complete_composites: 0,
             reel_hash_cache: (None, Arc::new(HashMap::new())),
@@ -1755,6 +1759,7 @@ impl KtApp {
             reel_textures: HashMap::new(),
             event_paint: None,
             event_passes: 0,
+            hover_frame: false,
             composites: 0,
             complete_composites: 0,
             reel_hash_cache: (None, Arc::new(HashMap::new())),
