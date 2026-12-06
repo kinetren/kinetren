@@ -304,6 +304,7 @@ fn t4392_a_still_in_the_bin_follows_the_edit_if_asked() {
     h.step();
     assert!(!state(&h, ids[1]).changed, "nothing changed yet");
     // the edit at that moment
+    let before_edit = h.state().model.undo_depth();
     assert!(h.state_mut().apply(Command::SetOpacity { id: ClipId(1), opacity: 0.4 }));
     crate::layout_tests::step_until(&mut h, "the hand card is never marked changed", |a| {
         a.frame_save.states.get(&ids[1]).is_some_and(|s| s.changed)
@@ -313,6 +314,10 @@ fn t4392_a_still_in_the_bin_follows_the_edit_if_asked() {
         a.frame_save.update.is_none() && a.frame_save.states.get(&ids[2]).is_some_and(|s| !s.changed)
     });
     assert!(state(&h, ids[1]).changed, "the hand card followed by itself");
+    // the automatic update is not the person's step (C1): only their edit is in the history, and its picture is a
+    // new file named by its key
+    assert_eq!(h.state().model.undo_depth(), before_edit + 1, "the automatic update stands in the undo history");
+    assert!(path_of(&h, ids[2]).to_string_lossy().contains('@'), "the automatic update rewrote the old file");
     assert!(!state(&h, ids[0]).changed, "the Off card is marked");
     assert_eq!(std::fs::read(path_of(&h, ids[0])).unwrap(), off_bytes, "the Off card's picture changed");
     // Update the frame: one undo step, the mark goes
@@ -322,6 +327,19 @@ fn t4392_a_still_in_the_bin_follows_the_edit_if_asked() {
     h.step();
     assert!(!state(&h, ids[1]).changed, "Update the frame left the mark");
     assert_eq!(h.state().model.undo_depth(), depth + 1, "the update is not one undo step");
+    // its undo names the old file again, which still lies there (C1): card and picture never part
+    let (old_path, new_path) = (path_of(&h, ids[1]), path_of(&h, ids[1]));
+    assert!(new_path.to_string_lossy().contains('@'), "the update rewrote the old file in place");
+    h.state_mut().undo();
+    crate::layout_tests::step_until(&mut h, "the undo did not take the card back", |a| {
+        a.model.doc().media.iter().any(|m| m.id == ids[1] && !m.path.contains('@'))
+    });
+    let back = path_of(&h, ids[1]);
+    assert!(back.exists(), "the undo names a file that is gone");
+    assert_ne!(back, old_path, "scene guard: the update changed the path");
+    crate::layout_tests::step_until(&mut h, "after the undo the card is not marked changed", |a| {
+        a.frame_save.states.get(&ids[1]).is_some_and(|s| s.changed)
+    });
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -365,4 +383,78 @@ fn t4359b_a_running_save_is_seen_and_can_be_stopped() {
     h.step();
     assert!(crate::widgets::field_probe::rect_of("frame.saving").is_none(), "the strip stays after the cancel");
     let _ = tx.send(());
+}
+
+/// t4392b (save-frame D13, spec-features' C2 on 3ca60b6f): an automatic update that fails is tried once for its moment:
+/// the card says why, and the rest does not render it again and again until the moment changes or the person asks.
+#[test]
+fn t4392b_a_failed_automatic_update_is_not_retried_at_rest() {
+    let mut h = scene();
+    let dir = temp("t4392b");
+    h.state_mut().project_path = Some(dir.join("demo.ktren"));
+    h.state_mut().save_frame_into_bin();
+    wait_done(&mut h);
+    let Some(id) = h.state().model.doc().media.iter().find(|m| m.still_of.is_some()).map(|m| m.id) else {
+        assert!(h.state().error_status.is_some(), "no card and nothing said");
+        return;
+    };
+    h.state_mut().set_still_sync(id, StillSync::Auto);
+    // the frames folder cannot be written: the update fails
+    let frames = dir.join("demo frames");
+    let mut perm = std::fs::metadata(&frames).unwrap().permissions();
+    use std::os::unix::fs::PermissionsExt;
+    perm.set_mode(0o500);
+    std::fs::set_permissions(&frames, perm.clone()).unwrap();
+    assert!(h.state_mut().apply(Command::SetOpacity { id: ClipId(1), opacity: 0.4 }));
+    crate::layout_tests::step_until(&mut h, "the failed update is never remembered", |a| {
+        a.frame_save.states.get(&id).is_some_and(|s| s.failed)
+    });
+    // at rest for a while: no new job
+    for _ in 0..40 {
+        h.step();
+        assert!(h.state().frame_save.update.is_none(), "the failed update runs again at rest");
+    }
+    assert!(h.state().still_hint(id).is_some_and(|t| t.contains("failed")), "the card does not say it failed");
+    perm.set_mode(0o700);
+    std::fs::set_permissions(&frames, perm).unwrap();
+    // the person asks: it runs again
+    h.state_mut().update_still(id, false);
+    assert!(h.state().frame_save.update.is_some(), "the person's Update the frame did not run");
+    crate::layout_tests::step_until(&mut h, "the asked update never landed", |a| a.frame_save.update.is_none());
+    h.step();
+    assert!(!h.state().frame_save.states.get(&id).is_some_and(|s| s.failed || s.changed), "the asked update did not take");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// t4394c (save-frame D13, spec-features' C4 on 3ca60b6f): a synced card placed over its own moment does not follow it —
+/// no update runs, the card says why, By hand and Automatic are offered disabled — and follows again once moved away.
+#[test]
+fn t4394c_a_still_inside_its_own_moment_does_not_follow() {
+    let mut h = scene();
+    let dir = temp("t4394c");
+    h.state_mut().project_path = Some(dir.join("demo.ktren"));
+    h.state_mut().save_frame_into_bin();
+    wait_done(&mut h);
+    let Some(id) = h.state().model.doc().media.iter().find(|m| m.still_of.is_some()).map(|m| m.id) else {
+        assert!(h.state().error_status.is_some(), "no card and nothing said");
+        return;
+    };
+    h.state_mut().set_still_sync(id, StillSync::Auto);
+    // placed over the moment it captures (3 s 12 frames), on a track above
+    let mut c = video(9, 3 * S, 2 * S);
+    c.media = id;
+    c.lane = 1;
+    let mut p = h.state().model.project().clone();
+    p.ensure_tracks(LaneKind::Video, 2);
+    p.clips.push(c);
+    p.validate().unwrap();
+    h.state_mut().model = TimelineModel::new(p);
+    h.state_mut().model_rev += 1;
+    for _ in 0..30 {
+        h.step();
+        assert!(h.state().frame_save.update.is_none(), "a card over its own moment renders itself");
+    }
+    assert!(h.state().frame_save.states.get(&id).is_some_and(|s| s.own), "the card over its own moment is not seen so");
+    assert!(h.state().still_hint(id).is_some_and(|t| t.contains("own moment")), "the card does not say why");
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -5760,6 +5760,15 @@ impl KtApp {
             }
             // the file's open and the decoder's swap on the media lane (one-scheduler, row 148)
             opens.push((*id, resolved.clone(), crate::util::media_label(path), known.is_some()));
+            if known.is_some() {
+                // the SAME media with another file (a still's update, a relink): its ready thumbnails, poster and the
+                // bin's textures are of the old picture — the key `ThumbKey{media, t}` does not see the path
+                // (save-frame C3; the same as a generator's retune)
+                self.thumbs.retune_media(*id, resolved);
+                self.thumb_textures.retain(|k, _| k.media != *id);
+                self.bin_last_good.remove(id);
+                continue;
+            }
             self.thumbs.add_media(*id, resolved);
             self.thumbs.invalidate_media(*id);
         }

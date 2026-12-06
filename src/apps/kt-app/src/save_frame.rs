@@ -104,6 +104,8 @@ pub enum FramePick {
 pub struct StillState {
     pub changed: bool,
     pub own: bool,
+    /// The update for this moment's key failed (C2): the card says so, and the rest does not try it again.
+    pub failed: bool,
 }
 
 /// How long the person is left alone before an automatic still renders again (D13: at rest, never during play).
@@ -114,7 +116,22 @@ pub struct StillUpdate {
     pub media: kt_model::MediaId,
     pub auto: bool,
     pub key: u64,
+    /// The media's new path as the document writes it (the old one with the key in its name).
+    pub doc_path: String,
     pub job: crate::bg::BgJob<(), Saved>,
+}
+
+/// A still's file for the moment's `key`: the same folder and name, the key after `@` (an earlier key's replaced).
+pub fn keyed_path(path: &str, key: u64) -> String {
+    let p = std::path::Path::new(path);
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png");
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("frame");
+    let stem = stem.split_once('@').map_or(stem, |(s, _)| s);
+    let name = format!("{stem}@{key:016x}.{ext}");
+    match p.parent().filter(|d| !d.as_os_str().is_empty()) {
+        Some(d) => d.join(name).to_string_lossy().into_owned(),
+        None => name,
+    }
 }
 
 /// What a press took (D2): the shown project and frame, kept across the save dialog and the overwrite question, so
@@ -150,6 +167,8 @@ pub struct FrameSave {
     pub touched: Option<std::time::Instant>,
     /// The moment a running save renders: said over the preview while it runs (checklist 35).
     pub running_at: Option<Tick>,
+    /// A still's update that failed, by media: the key it was for and why (C2: no retry at rest for that key).
+    pub failed: std::collections::HashMap<kt_model::MediaId, (u64, String)>,
 }
 
 impl KtApp {
@@ -333,13 +352,15 @@ impl KtApp {
             return;
         }
         let base = self.project_path.as_deref().and_then(|p| p.parent()).map(|b| b.to_path_buf());
-        let path = std::path::PathBuf::from(crate::util::resolve_media_path(base.as_deref(), &m.path));
         let key = self.player.moment_key_at(origin.at, kt_media::Quality { width: origin.size.0, height: origin.size.1 });
+        // a NEW file named by its key (spec-features' C1): the old picture stays where the undo finds it
+        let doc_path = keyed_path(&m.path, key);
+        let path = std::path::PathBuf::from(crate::util::resolve_media_path(base.as_deref(), &doc_path));
         let project = crate::render_dialog::resolved(self.player_project(), base.as_deref());
         let Some(kind) = kt_engine::still::StillKind::of_path(&path) else { return };
         let job = spawn_frame_job(project, self.cache_folder(), origin.at, origin.size, path, kind, false);
         self.frame_save.running_at = Some(origin.at);
-        self.frame_save.update = Some(StillUpdate { media, auto, key, job });
+        self.frame_save.update = Some(StillUpdate { media, auto, key, doc_path, job });
     }
 
     /// The still cards' states (D13), laid out once per revision, build and context: no frame is composed to know a
@@ -356,11 +377,11 @@ impl KtApp {
         for m in doc.media.iter() {
             let Some(o) = m.still_of else { continue };
             let own = kt_engine::still::still_in_own_moment(&doc, m.id, &o);
-            let changed = o.sync != kt_model::StillSync::Off
-                && !own
-                && o.reel == editing
-                && self.player.moment_key_at(o.at, kt_media::Quality { width: o.size.0, height: o.size.1 }) != o.key;
-            self.frame_save.states.insert(m.id, StillState { changed, own });
+            let now = (o.sync != kt_model::StillSync::Off && !own && o.reel == editing)
+                .then(|| self.player.moment_key_at(o.at, kt_media::Quality { width: o.size.0, height: o.size.1 }));
+            let changed = now.is_some_and(|k| k != o.key);
+            let failed = now.is_some_and(|k| self.frame_save.failed.get(&m.id).is_some_and(|(f, _)| *f == k));
+            self.frame_save.states.insert(m.id, StillState { changed, own, failed });
         }
     }
 
@@ -383,14 +404,19 @@ impl KtApp {
             || self.render_job.is_some()
             || self.frame_save.update.is_some()
             || self.frame_save.job.as_ref().is_some_and(|j| j.is_running());
-        let rested = self.frame_save.touched.is_none_or(|t| t.elapsed() >= AUTO_REST);
+        // the first frame (a project just opened) is no rest yet (spec-features' A3)
+        let Some(touched) = self.frame_save.touched else {
+            self.frame_save.touched = Some(std::time::Instant::now());
+            return;
+        };
+        let rested = touched.elapsed() >= AUTO_REST;
         if busy || !rested {
             return;
         }
         let doc = self.model.doc_arc();
         let auto = doc.media.iter().find(|m| {
             m.still_of.is_some_and(|o| o.sync == kt_model::StillSync::Auto)
-                && self.frame_save.states.get(&m.id).is_some_and(|s| s.changed)
+                && self.frame_save.states.get(&m.id).is_some_and(|s| s.changed && !s.failed)
         });
         if let Some(m) = auto {
             self.update_still(m.id, true);
@@ -401,6 +427,7 @@ impl KtApp {
     pub(crate) fn still_wake(&self) -> Option<std::time::Duration> {
         let waiting = self.frame_save.states.iter().any(|(id, s)| {
             s.changed
+                && !s.failed
                 && self.model.doc().media.iter().any(|m| m.id == *id && m.still_of.is_some_and(|o| o.sync == kt_model::StillSync::Auto))
         });
         (waiting && self.frame_save.update.is_none())
@@ -412,17 +439,36 @@ impl KtApp {
         let Some(u) = self.frame_save.update.as_mut() else { return };
         u.job.poll();
         let Some(done) = u.job.done.take() else { return };
-        let (media, key) = (u.media, u.key);
+        let (media, key, auto, doc_path) = (u.media, u.key, u.auto, u.doc_path.clone());
         self.frame_save.update = None;
+        // the cards' states are laid out again: a failure changes them with no new revision
+        self.frame_save.states_stamp = None;
         match done {
             Ok(_) => {
-                if let Some(origin) = self.model.doc().media.iter().find(|m| m.id == media).and_then(|m| m.still_of) {
-                    self.apply(kt_model::Command::SetStillOrigin { id: media, origin: Some(kt_model::StillOrigin { key, ..origin }) });
+                self.frame_save.failed.remove(&media);
+                if auto {
+                    // by itself: outside the person's undo (C1), the path and the key together
+                    if self.model.note_still_rendered(media, doc_path, key) {
+                        self.model_rev += 1;
+                        self.push_project_to_player();
+                        self.sync_media_sources();
+                        self.dirty_content = true;
+                    }
+                } else if let Some(origin) = self.model.doc().media.iter().find(|m| m.id == media).and_then(|m| m.still_of) {
+                    // by hand: ONE undo step, the path and the key together — an undo names the old file again
+                    self.apply_batch(vec![
+                        kt_model::Command::SetMediaPath { id: media, path: doc_path },
+                        kt_model::Command::SetStillOrigin { id: media, origin: Some(kt_model::StillOrigin { key, ..origin }) },
+                    ]);
                 }
-                self.reopen_media(media);
                 self.note(tr(k::frame::UPDATED));
             }
-            Err(why) => self.refuse(crate::tf!(k::frame::FAILED, why)),
+            // a failed update is remembered for its key (C2): not tried again at rest until the moment changes or the
+            // person asks; the card says it
+            Err(why) => {
+                self.frame_save.failed.insert(media, (key, why.clone()));
+                self.refuse(crate::tf!(k::frame::FAILED, why));
+            }
         }
     }
 
@@ -499,23 +545,6 @@ impl KtApp {
 }
 
 impl KtApp {
-    /// A picture rewritten in place is opened anew (D13): its decoder and frames drop, its thumbnails too; on the media
-    /// lane, as every source's opening.
-    pub(crate) fn reopen_media(&mut self, id: kt_model::MediaId) {
-        let Some(m) = self.model.doc().media.iter().find(|m| m.id == id).cloned() else { return };
-        let base = self.project_path.as_deref().and_then(|p| p.parent()).map(|b| b.to_path_buf());
-        let resolved = crate::util::resolve_media_path(base.as_deref(), &m.path);
-        self.thumbs.invalidate_media(id);
-        let (sources, db, label) = (self.player.sources(), self.cache_folder(), crate::util::media_label(&m.path));
-        crate::app::media_lane().post(move |_| {
-            let (src, _) = crate::util::open_source_or_placeholder(&resolved, db.as_deref(), &label, crate::util::Purpose::Preview);
-            sources.replace_media(id, src);
-            crate::wake::now();
-        });
-    }
-}
-
-impl KtApp {
     /// A still card's mark (D13), in its top-left corner: the sync sign when it follows the edit, an amber dot when its
     /// moment changed, a warning when it stands inside its own moment. A classic still (Off) wears none.
     pub(crate) fn draw_still_mark(&self, p: &egui::Painter, thumb: egui::Rect, id: kt_model::MediaId) {
@@ -527,33 +556,43 @@ impl KtApp {
         // the still's card, where a person right-clicks it (a live scenario aims here)
         crate::widgets::field_probe::note("bin.still.card", thumb);
         let st = self.frame_save.states.get(&id).copied().unwrap_or_default();
-        let (text, colour) = if st.own && o.sync != kt_model::StillSync::Off {
-            (crate::icons::WARN, egui::Color32::from_rgb(255, 105, 97))
+        // a changed card wears a dot beside its sign, not only another colour (spec-features' A1); a failed update and
+        // a card inside its own moment wear the warning
+        let (text, colour) = if (st.own || st.failed) && o.sync != kt_model::StillSync::Off {
+            (crate::icons::WARN.to_string(), egui::Color32::from_rgb(255, 105, 97))
         } else if st.changed {
-            (crate::icons::LOOP, egui::Color32::from_rgb(255, 200, 80))
+            (format!("{}\u{2022}", crate::icons::LOOP), egui::Color32::from_rgb(255, 200, 80))
         } else if o.sync != kt_model::StillSync::Off {
-            (crate::icons::LOOP, egui::Color32::from_gray(230))
+            (crate::icons::LOOP.to_string(), egui::Color32::from_gray(230))
         } else {
             return;
         };
         let at = thumb.left_top() + egui::vec2(4.0, 2.0);
-        let r = egui::Rect::from_min_size(at, egui::vec2(14.0, 14.0));
+        let r = egui::Rect::from_min_size(at, egui::vec2(if st.changed { 22.0 } else { 14.0 }, 14.0));
         p.rect_filled(r.expand(1.0), 2.0, egui::Color32::from_black_alpha(170));
         p.text(r.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(11.0), colour);
         crate::widgets::field_probe::note(if st.changed { "bin.still.changed" } else { "bin.still" }, r);
     }
 
     /// What the card's hint says of its still (D13): changed, or inside its own moment.
-    pub(crate) fn still_hint(&self, id: kt_model::MediaId) -> Option<&'static str> {
+    pub(crate) fn still_hint(&self, id: kt_model::MediaId) -> Option<String> {
         if !self.frame_save.states.contains_key(&id) {
             return None;
         }
         let o = self.model.doc().media.iter().find(|m| m.id == id).and_then(|m| m.still_of)?;
         let st = self.frame_save.states.get(&id).copied().unwrap_or_default();
-        if st.own && o.sync != kt_model::StillSync::Off {
-            Some(tr(k::frame::OWN))
+        if o.sync == kt_model::StillSync::Off {
+            None
+        } else if st.own {
+            Some(tr(k::frame::OWN).to_string())
+        } else if st.failed {
+            let why = self.frame_save.failed.get(&id).map(|(_, w)| w.clone()).unwrap_or_default();
+            Some(crate::tf!(k::frame::UPDATE_FAILED, why))
         } else if st.changed {
-            Some(tr(k::frame::CHANGED))
+            Some(tr(k::frame::CHANGED).to_string())
+        } else if o.reel != self.model.editing() {
+            // taken inside another composition: from here its moment is not judged (spec-features' A2)
+            Some(tr(k::frame::OTHER_CONTEXT).to_string())
         } else {
             None
         }
@@ -571,7 +610,9 @@ impl KtApp {
                 (kt_model::StillSync::Hand, k::frame::SYNC_HAND, "bin.still.hand"),
                 (kt_model::StillSync::Auto, k::frame::SYNC_AUTO, "bin.still.auto"),
             ] {
-                let r = ui.radio(o.sync == sync, tr(key));
+                // inside its own moment it cannot follow: By hand and Automatic are offered disabled, the reason under
+                // them (C4)
+                let r = ui.add_enabled(!own || sync == kt_model::StillSync::Off, egui::RadioButton::new(o.sync == sync, tr(key)));
                 crate::widgets::field_probe::note(probe, r.rect);
                 if r.clicked() {
                     set = Some(sync);

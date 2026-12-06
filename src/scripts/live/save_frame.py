@@ -156,9 +156,13 @@ def main(out):
         app.click_probe("tl.reverse", "Reverse")
         app.expect(app.until(lambda: app.has_probe("bin.still.changed", tries=1), timeout=60), "the card is marked changed")
         app.step("changed", "the moment changed: the card's mark turns amber")
+        centre = (win["x"] + int(card["x"] + card["w"] / 2), win["y"] + int(card["y"] + card["h"] * 0.6))
+        old_px = app.pixel(*centre)
         app.right_click(win["x"] + int(card["x"] + card["w"] / 2), win["y"] + int(card["y"] + card["h"] / 2))
         app.click_probe("bin.still.update", "Update the frame")
         app.expect(app.wait_gone("bin.still.changed", timeout=120), "Update the frame took the mark away")
+        # the card shows the NEW picture (spec-features' C3): its thumbnail follows the new file
+        app.expect(app.until(lambda: app.pixel(*centre) != old_px, timeout=60), f"the card's picture changed from {old_px}")
         app.step("updated", "Update the frame: the card shows the new frame, the mark is plain again")
         return app.done()
 

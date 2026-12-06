@@ -240,6 +240,21 @@ never changes, an OPTIONAL synced still, synced automatically or by hand; and no
   frame; it opens ONE (`kt_gpu::export_engine`), kt-cli `frame` too. Live `save_frame`: eight saves 911 → 912 MB
   (689 → 1480 MB over three before).
 
+## Review fixes, stage C (spec-features on 3ca60b6f)
+
+- C1: an update writes a NEW file named by the moment's key (`<name>@<key>.png`, `keyed_path`) and never the old one.
+  By hand, `SetMediaPath` + `SetStillOrigin` in one undo step: its undo names the old file again, which still lies there.
+  Automatic: `TimelineModel::note_still_rendered` — outside undo (a fact found at rest, like a measured length), path and
+  key together, the revision moved so the file remembers it; an undo of the person's edit brings back the snapshot that
+  names the older file, so the card and its picture never part.
+- C2: a failed update is remembered with its key (`FrameSave.failed`); the rest does not run it again for that key, the
+  card wears the warning and its hint says why; a new moment or Update the frame tries again.
+- C3: the new path reopens the source and the card's thumbnail through the media sync (the rewrite in place did not).
+- C4: inside its own moment a card does not follow: its sync is kept, By hand and Automatic are offered disabled with the
+  reason under them (the spec said "turns Off", which would switch a person's choice off by itself — rule 20).
+- A1 the changed sign wears a dot; A2 a card of another composition says so in its hint; A3 the first frame after an
+  opening is no rest; A5 is found-defects 848's (branch `bin-card-names`).
+
 ## What's new (planned line)
 
 "Save the frame under the playhead as a PNG or JPEG picture — at the full size of the video or a
