@@ -15,5 +15,5 @@
 - [ ] 3.2 the rest of D4's picture rows
 
 ## 4. Interface and close
-- [ ] 4.1 the dots, their names, the kind colours, the crossover's band view; t4308 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH); live step
+- [ ] 4.1 the dots, their names, the kind colours, the crossover's band view; t4308 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH); live step — the dots, their names, a matte output's colour (dot and wire) and the live scenario `node_graph_outputs` done; the crossover's band view (frequencies dragged on a spectrum) not yet
 - [ ] 4.2 format by content, OTIO row; What's new; F-CMP-007 verdict; registry F10

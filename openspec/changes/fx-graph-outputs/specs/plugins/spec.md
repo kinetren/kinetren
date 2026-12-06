@@ -30,7 +30,7 @@ Why: the owner, `kkt-26.11.29.txt` line 20 — "filter частот так, чт
 - **TEST** t4307 (`src/libs/kt-engine/tests/fx_graph_render.rs`)
 
 #### Scenario: A band wired on by mouse
-- **WHEN** the person adds a Band split to a sound chain, drags its low output to empty space and picks a compressor
-- **THEN** the compressor stands on the low band and Out still gets the sum of all bands
-- **PATH** effects window of an audio event → "+ effect…" → "Band split" → the node shows three dots on its right, named Low, Mid, High → drag from Low to empty space → the picker opens there → click "Compressor" → a compressor node on the Low wire, the bands joined in a Sum node before Out → play → only the lows are compressed
-- **TEST** t4308 (`src/apps/kt-app/src/node_editor_tests.rs`)
+- **WHEN** the person adds a Band split to a sound chain, drags its Mid output to empty space and picks a compressor
+- **THEN** the compressor stands on the Mid band and Out still gets the sum of all bands
+- **PATH** effects window of an audio event → "+ effect…" → "Band split" → the node's main dot is the Low band, two hollow dots under it are named Mid and High on hover, two Sum nodes join the bands before Out → drag from Mid to empty space → the picker opens there → click "Compressor" → a compressor node on the Mid wire, the Sum after it reading it → play → only the mids are compressed
+- **TEST** t4308 (`src/apps/kt-app/src/node_editor_tests.rs`), live scenario `node_graph_outputs`

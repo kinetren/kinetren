@@ -226,6 +226,17 @@ fn lane_of(f: &FxInstance) -> Lane {
     if f.class() == kt_model::FxClass::Audio { Lane::Sound } else { Lane::Picture }
 }
 
+/// A matte output's colour (fx-graph-outputs D5): a coverage, not a picture or a sound — its dot and its wires.
+const MATTE_COLOR: egui::Color32 = egui::Color32::from_rgb(200, 200, 206);
+
+/// The colour of what an extra output carries: a matte its own, a picture or a sound its lane's.
+fn output_color(f: &FxInstance, out: u8, lane: Lane) -> egui::Color32 {
+    match f.outputs_in_use().get((out as usize).wrapping_sub(1)) {
+        Some(o) if o.kind == kt_plugin_api::OutputKind::Matte => MATTE_COLOR,
+        _ => lane_color(lane),
+    }
+}
+
 fn lane_color(l: Lane) -> egui::Color32 {
     match l {
         Lane::Picture => egui::Color32::from_rgb(214, 178, 64),
@@ -1081,7 +1092,11 @@ pub fn chain_graph(
     for (n, w) in wires.iter().enumerate() {
         let dead = |x: usize| !live[x] || edit.bypass[x];
         let dim = matches!(w.from, Node::Slot(j, _) if dead(j)) || w.to.is_some_and(|(i, _)| !live[i]);
-        let color = lane_color(if both && w.lane == 1 { Lane::Sound } else if both { Lane::Picture } else { single });
+        let lane = if both && w.lane == 1 { Lane::Sound } else if both { Lane::Picture } else { single };
+        let color = match w.from {
+            Node::Slot(j, k) if k > 0 => output_color(&edit.fx[j], k, lane),
+            _ => lane_color(lane),
+        };
         // the wire in the hand is drawn to the pointer, not where it stood
         if wire_drag.is_some_and(|d| d.was.is_some() && d.was == w.to) {
             continue;
@@ -1466,7 +1481,7 @@ pub fn chain_graph(
             };
             crate::widgets::field_probe::note(&format!("fx.out.{i}.{k}"), sr);
             let resp = ui.interact(sr.intersect(canvas), egui::Id::new((&id, "out", i, k)), egui::Sense::drag());
-            painter.circle_stroke(at, if resp.hovered() { 4.5 } else { 3.0 }, egui::Stroke::new(1.5, lane_color(lane)));
+            painter.circle_stroke(at, if resp.hovered() { 4.5 } else { 3.0 }, egui::Stroke::new(1.5, output_color(&edit.fx[i], k, lane)));
             let name = crate::i18n::key_by_name(o.name_key).map_or("", tr);
             let resp = crate::app::hint_into(hover, resp, &crate::tf!(k::fx::graph::OUT_EXTRA_HINT, name));
             if resp.drag_started_by(egui::PointerButton::Primary) {
