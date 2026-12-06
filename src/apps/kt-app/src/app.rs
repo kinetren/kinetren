@@ -2821,7 +2821,9 @@ impl KtApp {
             let held = self.analysis_held();
             // a line under the bar refits the window: one that kept a smaller size from an earlier opening put the
             // line into its scroll unseen (spec-features' B2)
-            let lines = self.play_measures_line().is_some() as u8 + (self.analysis.queued() > 0) as u8;
+            let lines = self.play_measures_line().is_some() as u8
+                + (self.analysis.queued() > 0) as u8
+                + held.is_some() as u8;
             crate::window_shell::Shell::new(
                 egui::Id::new("kt_analysis"),
                 tr(k::win::ANALYSIS_TITLE),
@@ -2839,9 +2841,8 @@ impl KtApp {
                         // the fraction written on the bar, and what holds it when it stands (UI checklist item 35, the
                         // owner's з10: "нет прогресс бара никакого… анализ не завершится пока я не остановлю
                         // проигрывание... и мне об этом даже не говорится")
-                        // the hold on the bar itself: a line under it went into the fitted window's scroll, unseen
                         // published as SEEN: what the body's scroll clips is not there for the person (B2)
-                        let r = ui.add(analysis_bar(self.analysis.progress(), held));
+                        let r = analysis_bar(ui, self.analysis.progress(), held);
                         crate::widgets::field_probe::note("analysis.bar", r.rect.intersect(ui.clip_rect()));
                         if let Some(line) = self.play_measures_line() {
                             let r = ui.label(egui::RichText::new(line).small());
@@ -9699,13 +9700,15 @@ impl KtApp {
     }
 }
 /// A background analysis's bar: its percentage, and what holds it when it stands (UI checklist item 35).
-pub(crate) fn analysis_bar(progress: f32, held: Option<crate::i18n::Key>) -> egui::ProgressBar {
+pub(crate) fn analysis_bar(ui: &mut egui::Ui, progress: f32, held: Option<crate::i18n::Key>) -> egui::Response {
     let pct = format!("{}%", (progress * 100.0).round() as u32);
-    let text = match held {
-        Some(why) => format!("{pct} · {}", tr(why)),
-        None => pct,
-    };
-    egui::ProgressBar::new(progress).text(text)
+    let r = ui.add(egui::ProgressBar::new(progress).text(pct));
+    // what holds it, wrapped under the bar: written on the bar it was cut mid-word in a narrow window (checklist 7,
+    // spec-features' advisory on 1c2a2559)
+    if let Some(why) = held {
+        ui.label(tr(why));
+    }
+    r
 }
 
 /// The action of the Space transport machine (item 15 of round 6, test 58).

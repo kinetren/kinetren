@@ -385,7 +385,7 @@ impl KtApp {
                 }
                 // measuring: its progress here, beside what it measures, and what holds it (UI checklist item 35)
                 if busy {
-                    let r = ui.add(crate::app::analysis_bar(self.analysis.progress(), held));
+                    let r = crate::app::analysis_bar(ui, self.analysis.progress(), held);
                     crate::widgets::field_probe::note("program.progress", r.rect);
                     if let Some(line) = self.play_measures_line() {
                         let r = ui.label(egui::RichText::new(line).small());

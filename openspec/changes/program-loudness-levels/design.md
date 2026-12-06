@@ -162,6 +162,9 @@ through a surface that does not say what it is, and a stale value gives no sign 
     as it fits (`window_shell::grows_up`), and a window whose lines come and go refits when they change
     (`Shell::refit_on`): the analysis window kept an earlier opening's size and put the play line into its scroll (t4510).
   - The play's refusal reasons ("the play stopped at 0:03, before the end") are in the error colour (checklist 16).
+  - What holds an analysis stands under its bar, wrapped, not on it: written on the bar it was cut mid-word in the
+    260-point window (checklist 7). A bar's own text (the FFmpeg download, the render's measuring) is laid out by
+    `widgets::bar_text`: one row within the bar, cut with an ellipsis (t4511).
 
 ### D7. A match leaves a mark on what it moved
 
