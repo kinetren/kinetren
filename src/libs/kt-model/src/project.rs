@@ -4261,9 +4261,42 @@ pub struct MediaRef {
     /// were counted as underruns (R.63 item 2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration: Option<Tick>,
+    /// A saved frame's origin (save-frame D13): this picture is the frame of a moment of the edit, and may follow it.
+    /// A picture dropped in from a file has none. Format 18 by content.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still_of: Option<StillOrigin>,
+}
+
+/// Where a saved frame came from (save-frame D13): the moment, the composition it was taken inside (`None` — the root),
+/// its size, the moment's content key when it was rendered, and whether it follows the edit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StillOrigin {
+    pub at: Tick,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reel: Option<MediaId>,
+    pub size: (u32, u32),
+    pub key: u64,
+    #[serde(default)]
+    pub sync: StillSync,
+}
+
+/// A saved frame's sync (the owner's G20): the classic still that never changes (the default), one updated by hand, one
+/// updated by itself at rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StillSync {
+    #[default]
+    Off,
+    Hand,
+    Auto,
 }
 
 impl Project {
+    /// A saved frame's origin on any media (save-frame D13): format 18 by content.
+    pub fn has_still_origins(&self) -> bool {
+        self.media.iter().any(|m| m.still_of.is_some())
+    }
+
     /// Length of the material of this media, if someone has measured it (R.63).
     /// The only door: a reel has no duration of its own (its content
     /// ends by itself); a generator never has one at all.
@@ -4275,12 +4308,12 @@ impl Project {
 impl MediaRef {
     /// Media without a known duration — the usual case on creation.
     pub fn new(id: MediaId, path: impl Into<String>) -> MediaRef {
-        MediaRef { id, path: path.into(), duration: None }
+        MediaRef { id, path: path.into(), duration: None, still_of: None }
     }
 
     /// The same, but the duration has already been measured by the one who opened the source.
     pub fn with_duration(id: MediaId, path: impl Into<String>, duration: Tick) -> MediaRef {
-        MediaRef { id, path: path.into(), duration: Some(duration) }
+        MediaRef { id, path: path.into(), duration: Some(duration), still_of: None }
     }
 }
 

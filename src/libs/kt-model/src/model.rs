@@ -552,6 +552,12 @@ pub enum Command {
         id: MediaId,
         path: String,
     },
+    /// A still's origin and its sync (save-frame D13): the moment and target it was rendered from, the moment's key it
+    /// had, Off / By hand / Automatic. `None` takes it away (a picture like any other).
+    SetStillOrigin {
+        id: MediaId,
+        origin: Option<crate::StillOrigin>,
+    },
     AddClip(ClipEvent),
     RemoveClip {
         id: ClipId,
@@ -1103,6 +1109,7 @@ impl Command {
             Command::NoteBirth { .. }
             | Command::AddMedia { .. }
             | Command::SetMediaPath { .. }
+            | Command::SetStillOrigin { .. }
             | Command::RemoveMedia { .. }
             | Command::SetSettings { .. }
             | Command::SetLoudness { .. }
@@ -1148,6 +1155,7 @@ impl Command {
             // law P as the media path). Their addressee is the worker of this event,
             // `Player::update_gen`.
             Command::SetMediaPath { .. }
+            | Command::SetStillOrigin { .. }
             | Command::SetClipGen { .. }
             | Command::SetClipGenAuto { .. } => false,
             Command::NoteBirth { .. }
@@ -1419,6 +1427,7 @@ impl Band {
                 Command::NoteBirth { .. }
                 | Command::AddMedia { .. }
                 | Command::SetMediaPath { .. }
+                | Command::SetStillOrigin { .. }
                 | Command::AddClip(_)
                 | Command::RemoveClip { .. }
                 | Command::MoveClip { .. }
@@ -2092,7 +2101,7 @@ impl TimelineModel {
                     return Err(CommandError::IdInUse(id.0));
                 }
             }
-            Command::SetMediaPath { id, .. } => {
+            Command::SetMediaPath { id, .. } | Command::SetStillOrigin { id, .. } => {
                 if !p.media.iter().any(|m| m.id == *id) {
                     return Err(CommandError::MediaNotFound(*id));
                 }
@@ -2733,6 +2742,11 @@ impl TimelineModel {
                     None => path,
                 };
                 p.media.push(MediaRef::new(id, path));
+            }
+            Command::SetStillOrigin { id, origin } => {
+                if let Some(m) = p.media.iter_mut().find(|m| m.id == id) {
+                    m.still_of = origin;
+                }
             }
             Command::SetMediaPath { id, path } => {
                 // The generator path carries ONLY the KIND (R.59, stage 2), and this place brings it

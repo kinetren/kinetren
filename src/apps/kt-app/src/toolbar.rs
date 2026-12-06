@@ -491,8 +491,8 @@ impl KtApp {
                 // the frame shown as a picture (save-frame D5): the preview menu's submenu, one body
                 let raster = self.shown_raster();
                 let fr = ui.menu_button(tr(k::frame::FILE_MENU), |ui| {
-                    if let Some(size) = KtApp::frame_sizes_menu(ui, raster) {
-                        self.save_frame(size);
+                    if let Some(p) = KtApp::frame_sizes_menu(ui, raster) {
+                        self.frame_pick(p);
                     }
                 });
                 crate::widgets::field_probe::note("file.export_frame", fr.response.rect);

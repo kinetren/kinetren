@@ -3378,3 +3378,25 @@ fn t4422_a_hold_in_the_exchange_file() {
     assert_eq!(back.holds, p.clips[i].holds, "the hold round trips");
     assert_eq!(save_project(&b.project, &b.retained, None), text, "write idempotence");
 }
+
+/// t4394b (save-frame D13; capability `project-format`): a saved frame's origin and sync travel in the timeline's
+/// envelope and read back; none, nothing is written.
+#[test]
+fn t4394b_a_stills_origin_in_the_exchange_file() {
+    kt_plugins_builtin::install();
+    let mut p = rich_project();
+    assert!(!save_project(&p, &Retained::default(), None).contains("\"stills\""));
+    let origin = kt_model::StillOrigin {
+        at: kt_time::Tick(90_000),
+        reel: None,
+        size: (640, 360),
+        key: 77,
+        sync: kt_model::StillSync::Hand,
+    };
+    p.media[0].still_of = Some(origin);
+    let text = save_project(&p, &Retained::default(), None);
+    let b = load_project(&text, None).expect("readable");
+    let back = b.project.media.iter().find(|m| m.id == p.media[0].id).expect("the media");
+    assert_eq!(back.still_of, Some(origin), "the origin round trips");
+    assert_eq!(save_project(&b.project, &b.retained, None), text, "write idempotence");
+}

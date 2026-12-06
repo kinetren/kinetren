@@ -10,14 +10,16 @@ PATH (export "Name and overwrite", ui-reach "the preview menu item, File › Exp
    the status line "saved … 1920×1080"; the file is a 1920×1080 PNG;
 2. again → "already exists … Replace it?" → Choose another name → asked again → Replace → saved;
 3. File › Export ▸ Frame as image ▸ Half size → Replace → a 960×540 PNG;
-4. Ctrl+Shift+E → the last size (half) → Replace → saved.
+4. Ctrl+Shift+E → the last size (half) → Replace → saved;
+5. Save frame as image ▸ Into the bin → a still card → its menu › Sync › By hand → the event reversed → the card's
+   mark turns amber → Update the frame → the mark is plain again.
 """
 import os
 import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from kt_live import Live, project_with_clips, require_tools  # noqa: E402
+from kt_live import Live, geometry as app_window, project_with_clips, require_tools  # noqa: E402
 
 SEC = 90000
 # the save dialog's file seam is read by the program it starts
@@ -83,6 +85,33 @@ def main(out):
         app.click_probe("ask.replace", "Replace")
         app.expect(app.until(lambda: os.path.getmtime(cover) != before and png_size(cover) == (960, 540), timeout=120), "the key saved at the last size")
         app.step("key", "Ctrl+Shift+E: the frame saved again at half size")
+        # into the bin: a still card that remembers its moment (D13)
+        frames = os.path.join(os.path.dirname(app.project), os.path.splitext(os.path.basename(app.project))[0] + " frames")
+        app.right_click(cx, cy)
+        app.hover_probe("preview.save_frame")
+        app.click_probe("frame.bin", "Into the bin")
+        app.expect(app.until(lambda: app.has_probe("bin.still.card", tries=1), timeout=120), "a still card appears in the bin")
+        app.expect(os.path.isdir(frames) and any(n.endswith(".png") for n in os.listdir(frames)), f"the picture lies in {frames}")
+        app.step("card", "the still card in the bin; its picture in the project's frames folder")
+        card = app._probe_rect("bin.still.card")
+        win = app_window()
+        def card_menu():
+            app.right_click(win["x"] + int(card["x"] + card["w"] / 2), win["y"] + int(card["y"] + card["h"] / 2))
+            app.hover_probe("bin.still.sync", "Sync in the card's menu")
+        card_menu()
+        app.expect(app.has_probe("bin.still.off") and app.has_probe("bin.still.auto"), "Off, By hand, Automatic")
+        app.step("sync", "the card's menu: Sync › Off — the frame never changes · By hand · Automatic, at rest")
+        app.click_probe("bin.still.hand", "By hand")
+        app.expect(app.until(lambda: app.has_probe("bin.still", tries=1)), "the card wears the sync sign")
+        # an edit at that moment: the event reversed
+        app.right_click(app.x_at(2 * SEC), app.lane_y("video", 0, frac=0.6))
+        app.click_probe("tl.reverse", "Reverse")
+        app.expect(app.until(lambda: app.has_probe("bin.still.changed", tries=1), timeout=60), "the card is marked changed")
+        app.step("changed", "the moment changed: the card's mark turns amber")
+        app.right_click(win["x"] + int(card["x"] + card["w"] / 2), win["y"] + int(card["y"] + card["h"] / 2))
+        app.click_probe("bin.still.update", "Update the frame")
+        app.expect(app.wait_gone("bin.still.changed", timeout=120), "Update the frame took the mark away")
+        app.step("updated", "Update the frame: the card shows the new frame, the mark is plain again")
         return app.done()
 
 

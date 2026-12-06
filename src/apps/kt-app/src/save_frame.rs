@@ -91,6 +91,32 @@ pub fn marker_at(project: &Project, at: Tick, fps: u32) -> Option<String> {
     point.or_else(range).map(|m| m.name.clone())
 }
 
+/// What the sizes' submenu picks: a file at a size, or a still card in the bin (D13).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FramePick {
+    Size(FrameSize),
+    Bin,
+}
+
+/// A still card's state (D13), laid out once per revision and build: its moment changed since it was rendered, or it
+/// stands inside its own moment and cannot follow it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StillState {
+    pub changed: bool,
+    pub own: bool,
+}
+
+/// How long the person is left alone before an automatic still renders again (D13: at rest, never during play).
+pub const AUTO_REST: std::time::Duration = std::time::Duration::from_millis(1500);
+
+/// A still's update job: the media, whether it runs by itself (a touch cancels it), the key it renders.
+pub struct StillUpdate {
+    pub media: kt_model::MediaId,
+    pub auto: bool,
+    pub key: u64,
+    pub job: crate::bg::BgJob<(), Saved>,
+}
+
 /// What a press took (D2): the shown project and frame, kept across the save dialog and the overwrite question, so
 /// another name or Replace saves the frame that was pressed, not the one the playhead has moved to since.
 #[derive(Clone)]
@@ -113,22 +139,47 @@ pub struct FrameSave {
     pub job: Option<crate::bg::BgJob<(), Saved>>,
     /// The tests' answer of the save dialog (`KT_FILE_PICK` is the process's).
     pub test_pick: Option<std::path::PathBuf>,
+    /// The origin a frame saved into the bin will carry when its job lands (D13).
+    pub into_bin: Option<kt_model::StillOrigin>,
+    /// The still cards' states and the stamp they were laid out for (revision, build, context).
+    pub states: std::collections::HashMap<kt_model::MediaId, StillState>,
+    pub states_stamp: Option<(u64, u64, Option<kt_model::MediaId>)>,
+    /// A still's update running (by hand or automatic).
+    pub update: Option<StillUpdate>,
+    /// The last input the program saw: an automatic still waits `AUTO_REST` after it.
+    pub touched: Option<std::time::Instant>,
 }
 
 impl KtApp {
-    /// The submenu of sizes, one body for the preview's menu and File › Export (D5): `Some(size)` when one was chosen.
-    pub(crate) fn frame_sizes_menu(ui: &mut egui::Ui, raster: (u32, u32)) -> Option<FrameSize> {
+    /// The submenu of sizes, one body for the preview's menu and File › Export (D5): a size to save a file at, or the
+    /// bin (D13: a still card that remembers its moment).
+    pub(crate) fn frame_sizes_menu(ui: &mut egui::Ui, raster: (u32, u32)) -> Option<FramePick> {
         let mut picked = None;
         for size in FrameSize::ALL {
             let Some(label) = size.label(raster) else { continue };
             let r = ui.button(label);
             crate::widgets::field_probe::note(size.probe(), r.rect);
             if r.clicked() {
-                picked = Some(size);
+                picked = Some(FramePick::Size(size));
                 ui.close();
             }
         }
+        ui.separator();
+        let r = ui.button(tr(k::frame::INTO_BIN));
+        crate::widgets::field_probe::note("frame.bin", r.rect);
+        if r.clicked() {
+            picked = Some(FramePick::Bin);
+            ui.close();
+        }
         picked
+    }
+
+    /// What the sizes' submenu picked.
+    pub(crate) fn frame_pick(&mut self, pick: FramePick) {
+        match pick {
+            FramePick::Size(size) => self.save_frame(size),
+            FramePick::Bin => self.save_frame_into_bin(),
+        }
     }
 
     /// The raster of what the preview shows: the composition entered, else the project.
@@ -206,19 +257,146 @@ impl KtApp {
         let db_path = self.cache_folder();
         self.note(tr(k::frame::SAVING));
         crate::tele_journal::project_act("frame saved", Some(&path));
-        self.frame_save.job = Some(crate::bg::BgJob::spawn("export-frame", move |ctl, _send| -> Saved {
-            let mut db = db_path.as_ref().and_then(|p| kt_media::index::MediaStore::open(p).ok());
-            let (sources, missing) = crate::render_dialog::open_all(&project, None, db.as_mut(), crate::util::Purpose::Export);
-            let (w, h) = pressed.size;
-            let mut engines = crate::app::export_video_gpu(w, h)?;
-            let backends = kt_engine::ExportBackends { video_gpu: Some(engines.remove(0)), ..Default::default() };
-            let target = kt_media::Quality { width: w, height: h };
-            let still = kt_engine::still::render_still(&project, sources, target, pressed.at, &backends, ctl.cancel_flag())
-                .map_err(|e| e.to_string())?;
-            let bytes = kt_engine::still::encode_still(&still, kind).map_err(|e| e.to_string())?;
-            kt_engine::still::write_atomic(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-            Ok((path, still.w, still.h, bytes.len(), missing))
-        }));
+        self.frame_save.job = Some(spawn_frame_job(project, db_path, pressed.at, pressed.size, path, kind, false));
+    }
+
+    /// Save frame as image ▸ Into the bin (D13): the frame shown, at full size, into `<project> frames/` beside the
+    /// project file, and a still card that remembers the moment, its target and its key, sync Off (the classic still).
+    pub fn save_frame_into_bin(&mut self) {
+        if self.frame_save.job.as_ref().is_some_and(|j| j.is_running()) {
+            self.note(tr(k::frame::BUSY));
+            return;
+        }
+        let Some(file) = self.project_path.clone() else {
+            self.refuse(tr(k::frame::BIN_NEEDS_FILE));
+            return;
+        };
+        let project = self.player_project();
+        let size = self.shown_raster();
+        let grid = kt_time::FpsGrid::new(project.settings.fps);
+        let at = grid.align_floor(self.player.video_playhead());
+        let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+        let dir = file.parent().map(|d| d.join(format!("{stem} frames"))).unwrap_or_default();
+        let name = frame_file_name(Some(&stem), marker_at(&project, at, project.settings.fps).as_deref(), at, project.settings.fps, "png");
+        let key = self.player.moment_key_at(at, kt_media::Quality { width: size.0, height: size.1 });
+        let base = file.parent().map(|b| b.to_path_buf());
+        let project = crate::render_dialog::resolved(project, base.as_deref());
+        self.frame_save.into_bin =
+            Some(kt_model::StillOrigin { at, reel: self.model.editing(), size, key, sync: kt_model::StillSync::Off });
+        self.note(tr(k::frame::SAVING));
+        // the folder and a free name are the job's to find: the disk is not asked on this thread
+        self.frame_save.job = Some(spawn_frame_job(project, self.cache_folder(), at, size, dir.join(name), kt_engine::still::StillKind::Png, true));
+    }
+
+    /// A still card's sync (D13): Off, By hand, Automatic — one undo step.
+    pub(crate) fn set_still_sync(&mut self, media: kt_model::MediaId, sync: kt_model::StillSync) {
+        let Some(origin) = self.model.doc().media.iter().find(|m| m.id == media).and_then(|m| m.still_of) else { return };
+        self.apply(kt_model::Command::SetStillOrigin { id: media, origin: Some(kt_model::StillOrigin { sync, ..origin }) });
+    }
+
+    /// Update the frame (D13): the still's moment rendered again into its file; the card's key follows in one undo step
+    /// when it lands. `auto` — started at rest by itself, a touch cancels it.
+    pub(crate) fn update_still(&mut self, media: kt_model::MediaId, auto: bool) {
+        if self.frame_save.update.is_some() {
+            return;
+        }
+        let Some(m) = self.model.doc().media.iter().find(|m| m.id == media).cloned() else { return };
+        let Some(origin) = m.still_of else { return };
+        if origin.reel != self.model.editing() {
+            self.refuse(tr(k::frame::OTHER_CONTEXT));
+            return;
+        }
+        let base = self.project_path.as_deref().and_then(|p| p.parent()).map(|b| b.to_path_buf());
+        let path = std::path::PathBuf::from(crate::util::resolve_media_path(base.as_deref(), &m.path));
+        let key = self.player.moment_key_at(origin.at, kt_media::Quality { width: origin.size.0, height: origin.size.1 });
+        let project = crate::render_dialog::resolved(self.player_project(), base.as_deref());
+        let Some(kind) = kt_engine::still::StillKind::of_path(&path) else { return };
+        let job = spawn_frame_job(project, self.cache_folder(), origin.at, origin.size, path, kind, false);
+        self.frame_save.update = Some(StillUpdate { media, auto, key, job });
+    }
+
+    /// The still cards' states (D13), laid out once per revision, build and context: no frame is composed to know a
+    /// moment changed, its key is asked of the build the player plays.
+    pub(crate) fn still_states(&mut self) {
+        let stamp = (self.model_rev, self.player.built_seq(), self.model.editing());
+        if self.frame_save.states_stamp == Some(stamp) {
+            return;
+        }
+        self.frame_save.states_stamp = Some(stamp);
+        let doc = self.model.doc_arc();
+        let editing = self.model.editing();
+        self.frame_save.states.clear();
+        for m in doc.media.iter() {
+            let Some(o) = m.still_of else { continue };
+            let own = kt_engine::still::still_in_own_moment(&doc, m.id, &o);
+            let changed = o.sync != kt_model::StillSync::Off
+                && !own
+                && o.reel == editing
+                && self.player.moment_key_at(o.at, kt_media::Quality { width: o.size.0, height: o.size.1 }) != o.key;
+            self.frame_save.states.insert(m.id, StillState { changed, own });
+        }
+    }
+
+    /// Once a frame (from `draw_late_windows`): the jobs' answers, the cards' states, and an automatic still's update at
+    /// rest (D13: after the person stops, never during a play or a render; a touch cancels it).
+    pub(crate) fn still_frame(&mut self, ctx: &egui::Context) {
+        if ctx.input(|i| !i.events.is_empty() || i.pointer.any_down()) {
+            self.frame_save.touched = Some(std::time::Instant::now());
+            if self.frame_save.update.as_ref().is_some_and(|u| u.auto) {
+                // a touch cancels the automatic render: it runs again at the next rest
+                self.frame_save.update = None;
+            }
+        }
+        self.take_still_update();
+        self.still_states();
+        if self.frame_save.states.is_empty() {
+            return;
+        }
+        let busy = self.player.transport.is_playing()
+            || self.render_job.is_some()
+            || self.frame_save.update.is_some()
+            || self.frame_save.job.as_ref().is_some_and(|j| j.is_running());
+        let rested = self.frame_save.touched.is_none_or(|t| t.elapsed() >= AUTO_REST);
+        if busy || !rested {
+            return;
+        }
+        let doc = self.model.doc_arc();
+        let auto = doc.media.iter().find(|m| {
+            m.still_of.is_some_and(|o| o.sync == kt_model::StillSync::Auto)
+                && self.frame_save.states.get(&m.id).is_some_and(|s| s.changed)
+        });
+        if let Some(m) = auto {
+            self.update_still(m.id, true);
+        }
+    }
+
+    /// When an automatic still waits for the rest to begin (`rest_wake`).
+    pub(crate) fn still_wake(&self) -> Option<std::time::Duration> {
+        let waiting = self.frame_save.states.iter().any(|(id, s)| {
+            s.changed
+                && self.model.doc().media.iter().any(|m| m.id == *id && m.still_of.is_some_and(|o| o.sync == kt_model::StillSync::Auto))
+        });
+        (waiting && self.frame_save.update.is_none())
+            .then(|| AUTO_REST.saturating_sub(self.frame_save.touched.map_or(AUTO_REST, |t| t.elapsed())) + std::time::Duration::from_millis(5))
+    }
+
+    /// An update's answer: the card's key follows (one undo step), the picture is opened anew where it is used.
+    fn take_still_update(&mut self) {
+        let Some(u) = self.frame_save.update.as_mut() else { return };
+        u.job.poll();
+        let Some(done) = u.job.done.take() else { return };
+        let (media, key) = (u.media, u.key);
+        self.frame_save.update = None;
+        match done {
+            Ok(_) => {
+                if let Some(origin) = self.model.doc().media.iter().find(|m| m.id == media).and_then(|m| m.still_of) {
+                    self.apply(kt_model::Command::SetStillOrigin { id: media, origin: Some(kt_model::StillOrigin { key, ..origin }) });
+                }
+                self.reopen_media(media);
+                self.note(tr(k::frame::UPDATED));
+            }
+            Err(why) => self.refuse(crate::tf!(k::frame::FAILED, why)),
+        }
     }
 
     /// The job's answer, said once (D8): the file, its size and bytes; a failure in the error style (rule 16).
@@ -230,12 +408,165 @@ impl KtApp {
         match done {
             Ok((path, w, h, bytes, missing)) => {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                // into the bin: the card and its origin, one undo step (D13)
+                if let Some(origin) = self.frame_save.into_bin.take() {
+                    let id = kt_model::MediaId(self.next_media_id());
+                    self.apply_batch(vec![
+                        kt_model::Command::AddMedia { id, path: path.to_string_lossy().into_owned() },
+                        kt_model::Command::SetStillOrigin { id, origin: Some(origin) },
+                    ]);
+                }
                 self.note(crate::tf!(k::frame::SAVED, name, w, h, crate::render_dialog::size_text(bytes as u64)));
                 if !missing.is_empty() {
                     self.warn(crate::tf!(k::frame::PLACEHOLDERS, missing.join(", ")));
                 }
             }
-            Err(why) => self.refuse(crate::tf!(k::frame::FAILED, why)),
+            Err(why) => {
+                self.frame_save.into_bin = None;
+                self.refuse(crate::tf!(k::frame::FAILED, why))
+            }
         }
     }
+}
+
+impl KtApp {
+    /// A picture rewritten in place is opened anew (D13): its decoder and frames drop, its thumbnails too; on the media
+    /// lane, as every source's opening.
+    pub(crate) fn reopen_media(&mut self, id: kt_model::MediaId) {
+        let Some(m) = self.model.doc().media.iter().find(|m| m.id == id).cloned() else { return };
+        let base = self.project_path.as_deref().and_then(|p| p.parent()).map(|b| b.to_path_buf());
+        let resolved = crate::util::resolve_media_path(base.as_deref(), &m.path);
+        self.thumbs.invalidate_media(id);
+        let (sources, db, label) = (self.player.sources(), self.cache_folder(), crate::util::media_label(&m.path));
+        crate::app::media_lane().post(move |_| {
+            let (src, _) = crate::util::open_source_or_placeholder(&resolved, db.as_deref(), &label, crate::util::Purpose::Preview);
+            sources.replace_media(id, src);
+            crate::wake::now();
+        });
+    }
+}
+
+impl KtApp {
+    /// A still card's mark (D13), in its top-left corner: the sync sign when it follows the edit, an amber dot when its
+    /// moment changed, a warning when it stands inside its own moment. A classic still (Off) wears none.
+    pub(crate) fn draw_still_mark(&self, p: &egui::Painter, thumb: egui::Rect, id: kt_model::MediaId) {
+        // only a still has a state: every other card returns here, with no walk of the media (ui-frame-cost)
+        if !self.frame_save.states.contains_key(&id) {
+            return;
+        }
+        let Some(o) = self.model.doc().media.iter().find(|m| m.id == id).and_then(|m| m.still_of) else { return };
+        // the still's card, where a person right-clicks it (a live scenario aims here)
+        crate::widgets::field_probe::note("bin.still.card", thumb);
+        let st = self.frame_save.states.get(&id).copied().unwrap_or_default();
+        let (text, colour) = if st.own && o.sync != kt_model::StillSync::Off {
+            (crate::icons::WARN, egui::Color32::from_rgb(255, 105, 97))
+        } else if st.changed {
+            (crate::icons::LOOP, egui::Color32::from_rgb(255, 200, 80))
+        } else if o.sync != kt_model::StillSync::Off {
+            (crate::icons::LOOP, egui::Color32::from_gray(230))
+        } else {
+            return;
+        };
+        let at = thumb.left_top() + egui::vec2(4.0, 2.0);
+        let r = egui::Rect::from_min_size(at, egui::vec2(14.0, 14.0));
+        p.rect_filled(r.expand(1.0), 2.0, egui::Color32::from_black_alpha(170));
+        p.text(r.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(11.0), colour);
+        crate::widgets::field_probe::note(if st.changed { "bin.still.changed" } else { "bin.still" }, r);
+    }
+
+    /// What the card's hint says of its still (D13): changed, or inside its own moment.
+    pub(crate) fn still_hint(&self, id: kt_model::MediaId) -> Option<&'static str> {
+        if !self.frame_save.states.contains_key(&id) {
+            return None;
+        }
+        let o = self.model.doc().media.iter().find(|m| m.id == id).and_then(|m| m.still_of)?;
+        let st = self.frame_save.states.get(&id).copied().unwrap_or_default();
+        if st.own && o.sync != kt_model::StillSync::Off {
+            Some(tr(k::frame::OWN))
+        } else if st.changed {
+            Some(tr(k::frame::CHANGED))
+        } else {
+            None
+        }
+    }
+
+    /// The card's still items (D13): Sync ▸ Off / By hand / Automatic, and Update the frame — nothing else is added to
+    /// any window (the owner's "без нагромождений").
+    pub(crate) fn still_menu(&mut self, ui: &mut egui::Ui, id: kt_model::MediaId) {
+        let Some(o) = self.model.doc().media.iter().find(|m| m.id == id).and_then(|m| m.still_of) else { return };
+        let own = self.frame_save.states.get(&id).is_some_and(|s| s.own);
+        let mut set = None;
+        let r = ui.menu_button(tr(k::frame::SYNC), |ui| {
+            for (sync, key, probe) in [
+                (kt_model::StillSync::Off, k::frame::SYNC_OFF, "bin.still.off"),
+                (kt_model::StillSync::Hand, k::frame::SYNC_HAND, "bin.still.hand"),
+                (kt_model::StillSync::Auto, k::frame::SYNC_AUTO, "bin.still.auto"),
+            ] {
+                let r = ui.radio(o.sync == sync, tr(key));
+                crate::widgets::field_probe::note(probe, r.rect);
+                if r.clicked() {
+                    set = Some(sync);
+                    ui.close();
+                }
+            }
+        });
+        crate::widgets::field_probe::note("bin.still.sync", r.response.rect);
+        if own {
+            ui.label(egui::RichText::new(tr(k::frame::OWN)).color(egui::Color32::from_rgb(255, 105, 97)).small());
+        }
+        if o.sync != kt_model::StillSync::Off && !own {
+            let r = ui.button(tr(k::frame::UPDATE));
+            crate::widgets::field_probe::note("bin.still.update", r.rect);
+            if r.clicked() {
+                ui.close();
+                self.update_still(id, false);
+            }
+        }
+        if let Some(sync) = set {
+            self.set_still_sync(id, sync);
+        }
+    }
+}
+
+/// `dir/name`, or `name-2`, `-3`… when taken: a card's file never replaces another's.
+fn free_name(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = name.rsplit_once('.').unwrap_or((name, "png"));
+    (2..).map(|n| dir.join(format!("{stem}-{n}.{ext}"))).find(|p| !p.exists()).unwrap_or(first)
+}
+
+/// Render the frame at `at` of `project` at `size` into `path` (D8): a job of its own thread, beside a play; its own
+/// sources and device, closed when it ends; the file whole or not at all. `bin`: the frames folder of the bin is made
+/// and a free name beside `path`'s is taken (never another card's file).
+fn spawn_frame_job(
+    project: Project,
+    db_path: Option<std::path::PathBuf>,
+    at: Tick,
+    size: (u32, u32),
+    path: std::path::PathBuf,
+    kind: kt_engine::still::StillKind,
+    bin: bool,
+) -> crate::bg::BgJob<(), Saved> {
+    crate::bg::BgJob::spawn("export-frame", move |ctl, _send| -> Saved {
+        let mut path = path;
+        if bin && let Some(dir) = path.parent().map(|d| d.to_path_buf()) {
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            path = free_name(&dir, &name);
+        }
+        let mut db = db_path.as_ref().and_then(|p| kt_media::index::MediaStore::open(p).ok());
+        let (sources, missing) = crate::render_dialog::open_all(&project, None, db.as_mut(), crate::util::Purpose::Export);
+        let (w, h) = size;
+        let mut engines = crate::app::export_video_gpu(w, h)?;
+        let backends = kt_engine::ExportBackends { video_gpu: Some(engines.remove(0)), ..Default::default() };
+        let target = kt_media::Quality { width: w, height: h };
+        let still =
+            kt_engine::still::render_still(&project, sources, target, at, &backends, ctl.cancel_flag()).map_err(|e| e.to_string())?;
+        let bytes = kt_engine::still::encode_still(&still, kind).map_err(|e| e.to_string())?;
+        kt_engine::still::write_atomic(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok((path, still.w, still.h, bytes.len(), missing))
+    })
 }

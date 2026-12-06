@@ -2827,8 +2827,9 @@ impl KtApp {
 
     /// The window sites drawn after the questions: the analysis, FFmpeg, welcome, Guide and notices windows.
     fn draw_late_windows(&mut self, ctx: &egui::Context) {
-        // a saved frame's answer, said once (save-frame D8)
+        // a saved frame's answer, said once (save-frame D8); the still cards' states and an automatic one's update (D13)
         self.take_saved_frame();
+        self.still_frame(ctx);
         // analysis progress window (item 372). ONE for all tasks: a window for each
         // would mean a palisade of windows with a queue of a dozen files.
         if self.analysis.open {
@@ -3100,6 +3101,8 @@ impl KtApp {
             let left = crate::fx_thumbs::DECODE_GUARD.saturating_sub(ed.opened_at.elapsed());
             (!left.is_zero()).then(|| plus(left))
         }));
+        // an automatic still waits for the rest to begin (save-frame D13)
+        wake.extend(self.still_wake());
         wake.into_iter().min()
     }
 
@@ -13382,7 +13385,7 @@ pub(crate) struct PreviewMenuPick {
     mask_tool: Option<crate::maskctl::MaskTool>,
     /// The shown raster, for the sizes of "Save frame as image" (save-frame D3).
     raster: (u32, u32),
-    save_frame: Option<crate::save_frame::FrameSize>,
+    save_frame: Option<crate::save_frame::FramePick>,
 }
 
 impl PreviewMenuPick {
@@ -13438,8 +13441,8 @@ impl KtApp {
         // the frame shown, rendered as the export renders it (save-frame D5): where a person looks at the frame
         let raster = pick.raster;
         let fr = ui.menu_button(tr(k::frame::MENU), |ui| {
-            if let Some(size) = KtApp::frame_sizes_menu(ui, raster) {
-                pick.save_frame = Some(size);
+            if let Some(p) = KtApp::frame_sizes_menu(ui, raster) {
+                pick.save_frame = Some(p);
             }
         });
         crate::widgets::field_probe::note("preview.save_frame", fr.response.rect);
@@ -13470,8 +13473,8 @@ impl KtApp {
         if pick.picked {
             self.set_panel_target(crate::ctx_menu::PanelTarget::Preview);
         }
-        if let Some(size) = pick.save_frame {
-            self.save_frame(size);
+        if let Some(p) = pick.save_frame {
+            self.frame_pick(p);
         }
         if pick.toggle {
             self.preview_detached = !self.preview_detached;

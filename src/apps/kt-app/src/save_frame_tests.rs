@@ -255,3 +255,61 @@ fn t4359_a_failed_save_leaves_nothing() {
     assert!(h.state().error_status.is_some(), "the failure is not said as an error");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// t4392 (save-frame D13, the owner's G20 "дополнительную возможность синхронизации … без нагромождений в ui"): three
+/// cards saved into the bin from one moment — Off, By hand, Automatic; the edit changes at that moment; the Off card keeps
+/// its picture, the hand card is marked changed until Update the frame renders it in one undo step, the automatic one
+/// renders by itself at rest.
+/// - **PATH** right click the preview → Save frame as image ▸ Into the bin → a still card appears → right click the card
+///   → Sync › By hand → change the level of the event at that moment → the card shows the "changed" mark → right click →
+///   Update the frame → the mark goes, the card shows the new frame
+#[test]
+fn t4392_a_still_in_the_bin_follows_the_edit_if_asked() {
+    let mut h = scene();
+    let dir = temp("t4392");
+    h.state_mut().project_path = Some(dir.join("demo.ktren"));
+    let mut ids = Vec::new();
+    for _ in 0..3 {
+        h.state_mut().save_frame_into_bin();
+        wait_done(&mut h);
+        let doc = h.state().model.doc_arc();
+        let m = doc.media.iter().filter(|m| m.still_of.is_some()).map(|m| m.id).find(|id| !ids.contains(id));
+        let Some(id) = m else {
+            // a machine with no adapter: refused, and said
+            assert!(h.state().error_status.is_some(), "no card and nothing said");
+            return;
+        };
+        ids.push(id);
+    }
+    let path_of = |h: &Harness<'static, KtApp>, id: MediaId| {
+        std::path::PathBuf::from(&h.state().model.doc().media.iter().find(|m| m.id == id).unwrap().path)
+    };
+    assert!(path_of(&h, ids[0]).starts_with(dir.join("demo frames")), "not in the frames folder");
+    assert_ne!(path_of(&h, ids[0]), path_of(&h, ids[1]), "two cards share a file");
+    h.state_mut().set_still_sync(ids[1], StillSync::Hand);
+    h.state_mut().set_still_sync(ids[2], StillSync::Auto);
+    let off_bytes = std::fs::read(path_of(&h, ids[0])).unwrap();
+    let state = |h: &Harness<'static, KtApp>, id: MediaId| h.state().frame_save.states.get(&id).copied().unwrap_or_default();
+    h.step();
+    assert!(!state(&h, ids[1]).changed, "nothing changed yet");
+    // the edit at that moment
+    assert!(h.state_mut().apply(Command::SetOpacity { id: ClipId(1), opacity: 0.4 }));
+    crate::layout_tests::step_until(&mut h, "the hand card is never marked changed", |a| {
+        a.frame_save.states.get(&ids[1]).is_some_and(|s| s.changed)
+    });
+    // the automatic one renders by itself at rest, and stops being changed
+    crate::layout_tests::step_until(&mut h, "the automatic card never followed", |a| {
+        a.frame_save.update.is_none() && a.frame_save.states.get(&ids[2]).is_some_and(|s| !s.changed)
+    });
+    assert!(state(&h, ids[1]).changed, "the hand card followed by itself");
+    assert!(!state(&h, ids[0]).changed, "the Off card is marked");
+    assert_eq!(std::fs::read(path_of(&h, ids[0])).unwrap(), off_bytes, "the Off card's picture changed");
+    // Update the frame: one undo step, the mark goes
+    let depth = h.state().model.undo_depth();
+    h.state_mut().update_still(ids[1], false);
+    crate::layout_tests::step_until(&mut h, "the hand update never landed", |a| a.frame_save.update.is_none());
+    h.step();
+    assert!(!state(&h, ids[1]).changed, "Update the frame left the mark");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the update is not one undo step");
+    let _ = std::fs::remove_dir_all(&dir);
+}

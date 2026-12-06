@@ -12,9 +12,9 @@
 
 ## 2b. Stage C — the still in the bin and its sync (D13)
 
-- [ ] 2b.1 "Into the bin", `MediaRef.still_of`, the frames folder; format by content; OTIO in `metadata["kt"]`
-- [ ] 2b.2 the moment's key compared on a revision; the changed mark, Update the frame; automatic at rest; t4392, t4393
-- [ ] 2b.3 a still inside its own moment; t4394
+- [x] 2b.1 "Into the bin", `MediaRef.still_of`, the frames folder; format by content; OTIO in `metadata["kt"]`
+- [x] 2b.2 the moment's key compared on a revision; the changed mark, Update the frame; automatic at rest; t4392, t4393
+- [x] 2b.3 a still inside its own moment; t4394
 
 ## 1. Stage A — the still
 
@@ -32,6 +32,6 @@
 
 ## 3. Close
 
-- [ ] 3.1 What's new (design's planned line); F-EXP-011 → `CAPABILITY: openspec/specs/export/` (frozen form)
+- [x] 3.1 What's new (design's planned line); F-EXP-011 → `CAPABILITY: openspec/specs/export/` (frozen form)
 - [ ] 3.2 idle measurement on a project with heavy effects
 - [ ] 3.3 `scripts/finish.sh` (orchestrator), version in the report

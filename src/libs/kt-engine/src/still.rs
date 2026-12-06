@@ -103,3 +103,17 @@ pub fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()>
     }
     res
 }
+
+/// The content key of the moment `at` at `q` of a renderer (save-frame D13): a probe plan's key — nothing composed,
+/// nothing decoded. `Player::moment_key_at` asks it of the build it plays.
+pub fn still_key(video: &crate::VideoRenderer, cache: &kt_cache::BurstCache, at: Tick, q: Quality) -> u64 {
+    crate::moment_key::moment_key(&video.probe_plan(cache, video.grid.align_floor(at), q))
+}
+
+/// A still placed inside the very moment it captures (save-frame D13): synced, it would render itself into itself
+/// again on every update. Asked of the effective events of the still's own reel (the root, or the composition it was
+/// taken inside).
+pub fn still_in_own_moment(project: &Project, media: MediaId, origin: &kt_model::StillOrigin) -> bool {
+    let clips = project.effective_reel(origin.reel);
+    clips.iter().any(|c| c.media == media && c.start <= origin.at && origin.at < c.start + c.duration)
+}

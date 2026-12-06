@@ -205,6 +205,27 @@ never changes, an OPTIONAL synced still, synced automatically or by hand; and no
   session's. The type follows the name's extension; the dialog offers both.
 - The name has no version or format part yet: those come with `edit-versions` and `frame-format-variants`.
 
+## Applied (stage C, 2026-12-06)
+
+- `MediaRef.still_of: Option<StillOrigin { at, reel, size, key, sync }>`, `StillSync::{Off, Hand, Auto}`;
+  `Command::SetStillOrigin` (the sync, and the key after an update — one undo step each); format 18 by content
+  (`PROJECT_FILE_VERSION_STILLS`); the OTIO export carries `stills` in the timeline's `metadata["kt"]` ("What OTIO export
+  loses"). The target is the composition the frame was taken inside (`reel`); the version and frame format parts wait
+  on their changes.
+- "Into the bin" ends the sizes' submenu: the frame at full size into `<project> frames/` (a free name, never another
+  card's file), the card added with its origin in one step. An untitled project is refused in the error style: its
+  frames folder lies beside the project file.
+- The key is `Player::moment_key_at(at, size)` = `moment_key` of the build's probe plan (`still::still_key`): no frame
+  composed, nothing decoded. A generator's VALUES are its source's (law P), so the bare renderer's key does not see them;
+  the player's adopted sources name them. The cards' states are laid out once per (revision, build, context), and a
+  card of another composition is not judged (its moment is not what the player builds).
+- A card that stands inside its own moment (`still::still_in_own_moment`, over its reel's effective events) does not
+  update and says why (the card's mark and hint, the menu's line).
+- Automatic runs at rest only: after `AUTO_REST` (1.5 s) with no input, never during a play, a render or another
+  frame's job; a touch cancels a running automatic update, the next rest runs it again; `rest_wake` asks the frame that
+  starts it. An updated picture is opened anew on the media lane (`reopen_media`) and its thumbnails dropped.
+- The card's sign is drawn only for a still (the states' map answers before any walk of the media, ui-frame-cost).
+
 ## What's new (planned line)
 
 "Save the frame under the playhead as a PNG or JPEG picture — at the full size of the video or a

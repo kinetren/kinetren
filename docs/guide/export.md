@@ -49,6 +49,11 @@ rendered exactly as the render renders it — not taken from the preview — at 
 project's, the marker's at that frame and the frame's time, like `kt-demo-hook-00h00m03s12f.png`. Inside a
 composition it is the composition's own frame. An existing file is asked about before anything is written.
 
+**Into the bin** (the last line of the same submenu) saves the frame into a `<project> frames` folder beside the
+project file and adds it to the media bin as a still card. Right-click the card › **Sync**: *Off* keeps the picture as
+it was taken; *By hand* marks the card when its moment changes and offers **Update the frame**; *Automatic* renders it
+again by itself once you stop working. A card placed on the timeline over its own moment cannot follow it, and says so.
+
 ## Loudness
 
 **File → Project settings… › Audio › Loudness** sets the project's target: EBU R128, ATSC, Streaming
