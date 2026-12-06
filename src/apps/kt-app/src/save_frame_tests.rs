@@ -93,8 +93,10 @@ fn t4353_three_entries_one_body() {
     for _ in 0..3 {
         h.step();
     }
-    assert!(h.query_by_label("Full size (640×360)").is_some(), "the full size does not say its pixels");
+    assert!(h.query_by_label("Half size (320×180)").is_some(), "the half size does not say its pixels");
     assert!(h.query_by_label("1280×720").is_none(), "1280×720 is offered for a frame smaller than it");
+    // the key on the last size's row (Full by default), none on the others
+    assert!(h.query_by_label("Full size (640×360)\tCtrl+Shift+E").is_some(), "the key is not on the last size's row");
     h.get_by_label("Half size (320×180)").click();
     h.step();
     assert_eq!(pressed(&h), Some(((320, 180), at)), "the preview's entry did not take the shown frame at half size");
@@ -114,13 +116,14 @@ fn t4353_three_entries_one_body() {
     for _ in 0..3 {
         h.step();
     }
-    h.get_by_label("Full size (640×360)").click();
+    // the last size was Half: the key stands on its row now
+    h.get_by_label("Half size (320×180)\tCtrl+Shift+E").click();
     h.step();
-    assert_eq!(pressed(&h), Some(((640, 360), at)), "File › Export did not take the shown frame");
+    assert_eq!(pressed(&h), Some(((320, 180), at)), "File › Export did not take the shown frame");
     wait_done(&mut h);
     // the key: the last size picked
     h.state_mut().frame_save.pressed = None;
-    assert_eq!(h.state().last_frame_size(), FrameSize::Full, "File › Export's size is not the last");
+    assert_eq!(h.state().last_frame_size(), FrameSize::Half, "File › Export's size is not the last");
     h.state_mut().save_frame(FrameSize::Half);
     wait_done(&mut h);
     h.state_mut().frame_save.pressed = None;
@@ -135,6 +138,14 @@ fn t4353_three_entries_one_body() {
     assert_eq!(back.frame_size.as_deref(), Some("half"));
     assert_eq!(back.frame_dir, h.state().workspace.frame_dir);
     assert!(back.frame_dir.is_some(), "the folder is not remembered");
+    // the key's last size not offered for this frame: the full size, said (spec-features' B1)
+    h.state_mut().workspace.frame_size = Some("hd".into());
+    h.state_mut().frame_save.pressed = None;
+    h.key_press_modifiers(egui::Modifiers::CTRL | egui::Modifiers::SHIFT, egui::Key::E);
+    h.step();
+    assert_eq!(pressed(&h), Some(((640, 360), at)), "1280×720 for a 640×360 frame did not fall back to the full size");
+    assert!(h.state().notices.iter().any(|n| n.text.contains("1280×720") && n.text.contains("640×360")), "the fallback is not said");
+    wait_done(&mut h);
     // a 16:9 frame larger than 1280×720 offers it
     assert_eq!(FrameSize::Hd.dims((1920, 1080)), Some((1280, 720)));
     assert_eq!(FrameSize::Hd.dims((1080, 1920)), None, "a vertical frame is offered 1280×720");
@@ -312,4 +323,46 @@ fn t4392_a_still_in_the_bin_follows_the_edit_if_asked() {
     assert!(!state(&h, ids[1]).changed, "Update the frame left the mark");
     assert_eq!(h.state().model.undo_depth(), depth + 1, "the update is not one undo step");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// t4359b (spec-features' B3 on c3cbae8c, checklist 35): a running save is said over the preview — the moment it saves
+/// and a cancel — where no hover hint covers it; the cancel stops it, nothing is written, and that is said.
+/// - **PATH** Ctrl+Shift+E → Save → "saving the frame 00:00:03:12…" with ✕ at the preview's bottom left, while the
+///   pointer rests on a toolbar button → click ✕ → "the frame was not saved: stopped"
+#[test]
+fn t4359b_a_running_save_is_seen_and_can_be_stopped() {
+    let mut h = scene();
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag = done.clone();
+    // a save that waits: the drawing and the cancel, not the device's speed
+    h.state_mut().frame_save.running_at = Some(Tick(3 * S + 12 * 3000));
+    h.state_mut().frame_save.job = Some(crate::bg::BgJob::spawn("export-frame", move |ctl, _send| -> crate::save_frame::Saved {
+        while !ctl.should_stop() && rx.recv_timeout(std::time::Duration::from_millis(20)).is_err() {}
+        flag.store(true, std::sync::atomic::Ordering::Release);
+        Err("stopped".into())
+    }));
+    // a hover hint stands in the status line: the save is still seen over the picture
+    let play = crate::widgets::field_probe::rect_of("menu.file").unwrap();
+    h.hover_at(play.center());
+    crate::widgets::field_probe::clear_seen();
+    h.step();
+    h.step();
+    let strip = crate::widgets::field_probe::rect_of("frame.saving").expect("the running save is not said over the preview");
+    assert!(h.state().preview_rect.contains_rect(strip), "the strip is not on the picture");
+    let texts: Vec<String> = crate::reach_tests::painted_texts(&h).into_iter().map(|t| t.drawn).collect();
+    assert!(texts.iter().any(|t| t.contains("00:00:03")), "the moment it saves is not said: {texts:?}");
+    let cancel = crate::widgets::field_probe::rect_of("frame.cancel").expect("no cancel");
+    crate::reach_tests::click_at(&mut h, cancel.center());
+    h.step();
+    assert!(h.state().frame_save.job.is_none(), "the cancel left the job");
+    let deadline = kt_time::test_deadline();
+    while !done.load(std::sync::atomic::Ordering::Acquire) {
+        assert!(std::time::Instant::now() < deadline, "the job never stopped");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    crate::widgets::field_probe::clear_seen();
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("frame.saving").is_none(), "the strip stays after the cancel");
+    let _ = tx.send(());
 }

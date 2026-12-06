@@ -8396,7 +8396,7 @@ impl KtApp {
         {
             // ONE menu body for the picture and for the frame over it (`preview_menu_ui`):
             // with the R.64 frame on, a right click over the picture lands on the frame
-            let mut pick = PreviewMenuPick::for_raster(self.shown_raster());
+            let mut pick = self.preview_pick();
             let (detached, mode_now) = (self.preview_detached, self.geom_ctl);
             resp.clone().context_menu(|ui| Self::preview_menu_ui(ui, detached, mode_now, &mut pick));
             self.apply_preview_pick(pick);
@@ -8630,6 +8630,8 @@ impl KtApp {
                 v.view = view;
                 self.set_viewer(Some(v));
             }
+            // a running "Save frame as image", over the picture it saves (save-frame, checklist 35)
+            self.draw_frame_saving(ui, &painter, shown);
             if show_overlay {
                 // the README's hero waits for a frame without it (a picture mid-load is not one)
                 crate::widgets::field_probe::note("preview.loading", shown);
@@ -13383,15 +13385,19 @@ pub(crate) struct PreviewMenuPick {
     cycle: bool,
     toggle: bool,
     mask_tool: Option<crate::maskctl::MaskTool>,
-    /// The shown raster, for the sizes of "Save frame as image" (save-frame D3).
+    /// The shown raster, the last size and the key that saves again, for "Save frame as image" (save-frame D3, D5).
     raster: (u32, u32),
+    last: crate::save_frame::FrameSize,
+    key: String,
+    hint: String,
     save_frame: Option<crate::save_frame::FramePick>,
 }
 
-impl PreviewMenuPick {
-    /// A pick for a preview showing `raster`: the sizes "Save frame as image" offers.
-    pub(crate) fn for_raster(raster: (u32, u32)) -> PreviewMenuPick {
-        PreviewMenuPick { raster, ..Default::default() }
+impl KtApp {
+    /// A pick for the preview's menu: the shown raster, the last size and its key for "Save frame as image".
+    pub(crate) fn preview_pick(&self) -> PreviewMenuPick {
+        let key = self.start.controls.label(crate::controls::Cmd::SaveFrame).to_string();
+        PreviewMenuPick { raster: self.shown_raster(), last: self.last_frame_size(), hint: self.frame_hint(&key), key, ..Default::default() }
     }
 }
 
@@ -13439,14 +13445,14 @@ impl KtApp {
         crate::widgets::field_probe::note("mask.menu", mr.response.rect);
         crate::widgets::hint(&mr.response, tr(k::masks::MENU_HINT));
         // the frame shown, rendered as the export renders it (save-frame D5): where a person looks at the frame
-        let raster = pick.raster;
+        let (raster, last, key) = (pick.raster, pick.last, pick.key.clone());
         let fr = ui.menu_button(tr(k::frame::MENU), |ui| {
-            if let Some(p) = KtApp::frame_sizes_menu(ui, raster) {
+            if let Some(p) = KtApp::frame_sizes_menu(ui, raster, last, &key) {
                 pick.save_frame = Some(p);
             }
         });
         crate::widgets::field_probe::note("preview.save_frame", fr.response.rect);
-        crate::widgets::hint(&fr.response, tr(k::frame::HINT));
+        crate::widgets::hint(&fr.response, &pick.hint);
         ui.separator();
         let label = if detached {
             tr(k::menu::view::ATTACH_PREVIEW)

@@ -44,7 +44,7 @@ Why: the render's name and overwrite rules (t201, t958) — a cover is a deliver
 - **WHEN** project `demo`, version Short, range marker `hook` 2–5 s, the frame at 3 s 12 frames is saved; then saved again onto the same path, answered Choose another name, then Replace; then saved with the device removed
 - **THEN** the name is `kt-demo-Short-hook-00h00m03s12f.png`; the second save asks and the file is unchanged until Replace; the device-less save leaves no file and the hint says why in the error style
 - **PATH** right click the preview → Save frame as image ▸ Full size → the save dialog offers `kt-demo-Short-hook-00h00m03s12f.png` → Save → the hint "Saved … 1080×1920" → again → the same name → the question "already exists (…) Replace it?" → Choose another name → the dialog again → Replace → the hint "Saved"
-- **TEST** t4352, t4354, t4359 (`src/apps/kt-app/src/save_frame_tests.rs`), live `save_frame`
+- **TEST** t4352, t4354, t4359, t4359b (`src/apps/kt-app/src/save_frame_tests.rs`), live `save_frame`
 
 ### Requirement: The saved frame is the one shown, and nothing runs before the press
 The frame saved SHALL be of what the preview shows — the current version, the frame format chosen, or the

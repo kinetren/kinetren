@@ -2226,14 +2226,14 @@ fn run(args: &[String]) -> i32 {
                     }
                 }
             }
-            let mut engines = match kt_gpu::export_engines(size.0, size.1) {
-                Ok(e) => e,
+            // one device: a still is one frame (the export's set opens one per core on a software adapter)
+            let video_gpu = match kt_gpu::export_engine() {
+                Ok(e) => Some(e as std::sync::Arc<dyn kt_engine::VideoGpuExec>),
                 Err(err) => {
                     eprintln!("no video device: {err}");
                     return 1;
                 }
             };
-            let video_gpu = (!engines.is_empty()).then(|| engines.remove(0) as std::sync::Arc<dyn kt_engine::VideoGpuExec>);
             let backends = kt_engine::ExportBackends { video_gpu, ..Default::default() };
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let target = kt_media::Quality { width: size.0, height: size.1 };

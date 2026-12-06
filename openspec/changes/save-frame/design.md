@@ -226,6 +226,20 @@ never changes, an OPTIONAL synced still, synced automatically or by hand; and no
   starts it. An updated picture is opened anew on the media lane (`reopen_media`) and its thumbnails dropped.
 - The card's sign is drawn only for a still (the states' map answers before any walk of the media, ui-frame-cost).
 
+## Review fixes (spec-features on c3cbae8c)
+
+- B1: the key's last size not offered for this frame (1280×720 in a vertical or square one) saves at the full size and
+  says so in a warning; never a silent return.
+- B2: the key's chord stands on the row of the size it saves at (`frame_sizes_menu(…, last, key)`), in both submenus;
+  the hint adds "<key> saves again at the size marked with it"; a style with no binding shows none.
+- B3 (checklist 35): a running save is a strip at the preview's bottom left — "saving the frame <tc>…" and ✕ — drawn
+  over the picture, where no hover hint covers it (the status line puts a hover above a notice); ✕ cancels the job, the
+  file is written whole or not at all, and the stop is said. t4359b holds a waiting job to test the strip and the
+  cancel; the live scenario shows the strip. A second press while a save runs is refused in the error style (A2).
+- A1: a still opened the export's whole device set (`export_engines`: one per core on a software adapter) for one
+  frame; it opens ONE (`kt_gpu::export_engine`), kt-cli `frame` too. Live `save_frame`: eight saves 911 → 912 MB
+  (689 → 1480 MB over three before).
+
 ## What's new (planned line)
 
 "Save the frame under the playhead as a PNG or JPEG picture — at the full size of the video or a

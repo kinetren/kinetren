@@ -148,16 +148,22 @@ pub struct FrameSave {
     pub update: Option<StillUpdate>,
     /// The last input the program saw: an automatic still waits `AUTO_REST` after it.
     pub touched: Option<std::time::Instant>,
+    /// The moment a running save renders: said over the preview while it runs (checklist 35).
+    pub running_at: Option<Tick>,
 }
 
 impl KtApp {
     /// The submenu of sizes, one body for the preview's menu and File › Export (D5): a size to save a file at, or the
     /// bin (D13: a still card that remembers its moment).
-    pub(crate) fn frame_sizes_menu(ui: &mut egui::Ui, raster: (u32, u32)) -> Option<FramePick> {
+    /// The key that saves again (`key`, empty where the style binds none) stands on the row of the size it saves at,
+    /// the last one picked (`last`).
+    pub(crate) fn frame_sizes_menu(ui: &mut egui::Ui, raster: (u32, u32), last: FrameSize, key: &str) -> Option<FramePick> {
         let mut picked = None;
+        // the key's row: the last size where it is offered here, else the full size it falls back to
+        let keyed = if last.dims(raster).is_some() { last } else { FrameSize::Full };
         for size in FrameSize::ALL {
             let Some(label) = size.label(raster) else { continue };
-            let r = ui.button(label);
+            let r = crate::widgets::menu_button(ui, &label, if size == keyed { key } else { "" });
             crate::widgets::field_probe::note(size.probe(), r.rect);
             if r.clicked() {
                 picked = Some(FramePick::Size(size));
@@ -192,6 +198,15 @@ impl KtApp {
         }
     }
 
+    /// The submenu's hint: what it saves, and the key that saves again at the last size where the style binds one.
+    pub(crate) fn frame_hint(&self, key: &str) -> String {
+        if key.is_empty() {
+            tr(k::frame::HINT).to_string()
+        } else {
+            format!("{}; {}", tr(k::frame::HINT), crate::tf!(k::frame::HINT_KEY, key))
+        }
+    }
+
     /// The size the key saves at: the last one picked, kept in the workspace.
     pub fn last_frame_size(&self) -> FrameSize {
         self.workspace.frame_size.as_deref().and_then(FrameSize::from_code).unwrap_or_default()
@@ -200,11 +215,20 @@ impl KtApp {
     /// Save frame as image (D2–D7): the frame the preview shows, at `size`, into a file the person names.
     pub fn save_frame(&mut self, size: FrameSize) {
         if self.frame_save.job.as_ref().is_some_and(|j| j.is_running()) {
-            self.note(tr(k::frame::BUSY));
+            self.refuse(tr(k::frame::BUSY));
             return;
         }
         let project = self.player_project();
-        let Some(dims) = size.dims(self.shown_raster()) else { return };
+        let raster = self.shown_raster();
+        // the key's last size may not be offered for this frame (1280×720 in a vertical or square one): the full size,
+        // said (checklist 34)
+        let dims = match size.dims(raster) {
+            Some(d) => d,
+            None => {
+                self.warn(crate::tf!(k::frame::HD_FALLBACK, raster.0, raster.1));
+                raster
+            }
+        };
         // the frame shown, also while playing (rule 2): the display's position, on the frame grid
         let grid = kt_time::FpsGrid::new(project.settings.fps);
         let at = grid.align_floor(self.player.video_playhead());
@@ -257,6 +281,7 @@ impl KtApp {
         let db_path = self.cache_folder();
         self.note(tr(k::frame::SAVING));
         crate::tele_journal::project_act("frame saved", Some(&path));
+        self.frame_save.running_at = Some(pressed.at);
         self.frame_save.job = Some(spawn_frame_job(project, db_path, pressed.at, pressed.size, path, kind, false));
     }
 
@@ -264,7 +289,7 @@ impl KtApp {
     /// project file, and a still card that remembers the moment, its target and its key, sync Off (the classic still).
     pub fn save_frame_into_bin(&mut self) {
         if self.frame_save.job.as_ref().is_some_and(|j| j.is_running()) {
-            self.note(tr(k::frame::BUSY));
+            self.refuse(tr(k::frame::BUSY));
             return;
         }
         let Some(file) = self.project_path.clone() else {
@@ -284,6 +309,7 @@ impl KtApp {
         self.frame_save.into_bin =
             Some(kt_model::StillOrigin { at, reel: self.model.editing(), size, key, sync: kt_model::StillSync::Off });
         self.note(tr(k::frame::SAVING));
+        self.frame_save.running_at = Some(at);
         // the folder and a free name are the job's to find: the disk is not asked on this thread
         self.frame_save.job = Some(spawn_frame_job(project, self.cache_folder(), at, size, dir.join(name), kt_engine::still::StillKind::Png, true));
     }
@@ -312,6 +338,7 @@ impl KtApp {
         let project = crate::render_dialog::resolved(self.player_project(), base.as_deref());
         let Some(kind) = kt_engine::still::StillKind::of_path(&path) else { return };
         let job = spawn_frame_job(project, self.cache_folder(), origin.at, origin.size, path, kind, false);
+        self.frame_save.running_at = Some(origin.at);
         self.frame_save.update = Some(StillUpdate { media, auto, key, job });
     }
 
@@ -397,6 +424,48 @@ impl KtApp {
             }
             Err(why) => self.refuse(crate::tf!(k::frame::FAILED, why)),
         }
+    }
+
+    /// A running save over the preview (checklist 35): "saving the frame 00:00:03:00…" and its cancel, at the picture's
+    /// bottom left — not in the status line, where a hover hint covers a notice.
+    pub(crate) fn draw_frame_saving(&mut self, ui: &mut egui::Ui, painter: &egui::Painter, shown: egui::Rect) {
+        let running = self.frame_save.job.as_ref().is_some_and(|j| j.is_running()) || self.frame_save.update.is_some();
+        let Some(at) = self.frame_save.running_at.filter(|_| running) else { return };
+        let fps = self.model.doc().settings.fps;
+        let text = crate::tf!(k::frame::SAVING_AT, crate::util::format_timecode(at, fps));
+        let font = egui::FontId::proportional(13.0);
+        let g = painter.layout_no_wrap(text, font.clone(), egui::Color32::from_gray(240));
+        let x = painter.layout_no_wrap(crate::icons::CLEAR.to_string(), font, egui::Color32::from_gray(240));
+        let at_pt = shown.left_bottom() + egui::vec2(10.0, -14.0 - g.size().y);
+        let text_rect = egui::Rect::from_min_size(at_pt, g.size());
+        let cancel = egui::Rect::from_min_size(text_rect.right_top() + egui::vec2(10.0, 0.0), x.size()).expand(3.0);
+        let back = text_rect.union(cancel).expand(5.0);
+        painter.rect_filled(back, 3.0, egui::Color32::from_black_alpha(190));
+        painter.galley(at_pt, g, egui::Color32::from_gray(240));
+        let r = ui.interact(cancel, egui::Id::new("frame-saving-cancel"), egui::Sense::click());
+        if r.hovered() {
+            painter.rect_filled(cancel, 2.0, egui::Color32::from_white_alpha(40));
+        }
+        painter.galley(cancel.center() - x.size() / 2.0, x, egui::Color32::from_gray(240));
+        crate::widgets::field_probe::note("frame.saving", back);
+        crate::widgets::field_probe::note("frame.cancel", cancel);
+        let r = self.hint(r, tr(k::frame::CANCEL));
+        if r.clicked() {
+            self.cancel_frame_save();
+        }
+    }
+
+    /// Stop a running save: nothing is written (the file is written whole or not at all), nothing is added.
+    pub(crate) fn cancel_frame_save(&mut self) {
+        if let Some(j) = self.frame_save.job.take() {
+            j.cancel();
+        }
+        if let Some(u) = self.frame_save.update.take() {
+            u.job.cancel();
+        }
+        self.frame_save.into_bin = None;
+        self.frame_save.running_at = None;
+        self.note(tr(k::frame::CANCELLED));
     }
 
     /// The job's answer, said once (D8): the file, its size and bytes; a failure in the error style (rule 16).
@@ -560,8 +629,10 @@ fn spawn_frame_job(
         let mut db = db_path.as_ref().and_then(|p| kt_media::index::MediaStore::open(p).ok());
         let (sources, missing) = crate::render_dialog::open_all(&project, None, db.as_mut(), crate::util::Purpose::Export);
         let (w, h) = size;
-        let mut engines = crate::app::export_video_gpu(w, h)?;
-        let backends = kt_engine::ExportBackends { video_gpu: Some(engines.remove(0)), ..Default::default() };
+        // ONE device: a still is one frame, and the export's set on a software adapter opens one per core — each a
+        // device of its own that a single frame never uses (spec-features' A1: memory rose by hundreds of MB a save)
+        let engine = kt_gpu::export_engine()? as std::sync::Arc<dyn kt_engine::VideoGpuExec>;
+        let backends = kt_engine::ExportBackends { video_gpu: Some(engine), ..Default::default() };
         let target = kt_media::Quality { width: w, height: h };
         let still =
             kt_engine::still::render_still(&project, sources, target, at, &backends, ctl.cancel_flag()).map_err(|e| e.to_string())?;

@@ -38,6 +38,22 @@ def png_size(path):
     return struct.unpack(">II", head[16:24])
 
 
+def rss_mb(app):
+    """The editor's resident memory in MB (the supervisor's child, or the process itself)."""
+    pid = app.proc.pid
+    try:
+        with open(f"/proc/{pid}/task/{pid}/children") as f:
+            kids = f.read().split()
+        pid = int(kids[0]) if kids else pid
+        with open(f"/proc/{pid}/status") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    return int(line.split()[1]) // 1024
+    except (OSError, ValueError):
+        return None
+    return None
+
+
 def main(out):
     require_tools()
     os.makedirs(out, exist_ok=True)
@@ -85,6 +101,38 @@ def main(out):
         app.click_probe("ask.replace", "Replace")
         app.expect(app.until(lambda: os.path.getmtime(cover) != before and png_size(cover) == (960, 540), timeout=120), "the key saved at the last size")
         app.step("key", "Ctrl+Shift+E: the frame saved again at half size")
+        # a running save is said over the preview with its cancel (spec-features' B3); a full-size frame takes long
+        # enough on the software device to be stopped — when it is quicker, the step says so and moves on
+        app.right_click(cx, cy)
+        app.hover_probe("preview.save_frame")
+        app.click_probe("frame.full", "Full size")
+        app.expect(app.until(lambda: app.has_probe("ask.replace", tries=1)), "asked")
+        before = os.path.getmtime(cover)
+        app.click_probe("ask.replace", "Replace")
+        if app.has_probe("frame.saving", tries=1):
+            app.step("saving", "the running save over the preview: saving the frame 00:00:03:00… ✕")
+            # the save races the click: the cancel's outcome is t4359b's (a held job); here the strip is seen and goes
+            cancel = app._probe_rect("frame.cancel")
+            if cancel and app.has_probe("frame.saving", tries=1):
+                win = app_window()
+                app.click(win["x"] + int(cancel["x"] + cancel["w"] / 2), win["y"] + int(cancel["y"] + cancel["h"] / 2))
+            app.expect(app.wait_gone("frame.saving"), "the strip goes when the save ends or is stopped")
+        else:
+            print("   the full-size save ended before the strip was read: t4359b holds the strip and its cancel")
+            app.until(lambda: os.path.getmtime(cover) != before, timeout=120)
+        app.has_probe("frame.cancel", tries=1)
+        # eight more saves: each one's device is freed when it ends (spec-features' A1)
+        start = rss_mb(app)
+        for _ in range(8):
+            before = os.path.getmtime(cover)
+            app.key("ctrl+shift+e")
+            app.expect(app.until(lambda: app.has_probe("ask.replace", tries=1)), "asked")
+            app.click_probe("ask.replace", "Replace")
+            app.expect(app.until(lambda: os.path.getmtime(cover) != before, timeout=120), "saved")
+        end = rss_mb(app)
+        if start is not None and end is not None:
+            print(f"   memory over eight saves: {start} MB → {end} MB")
+            app.expect(end - start < 250, f"eight saves keep their memory: {start} MB → {end} MB")
         # into the bin: a still card that remembers its moment (D13)
         frames = os.path.join(os.path.dirname(app.project), os.path.splitext(os.path.basename(app.project))[0] + " frames")
         app.right_click(cx, cy)
