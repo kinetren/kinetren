@@ -10004,7 +10004,16 @@ fn t3901e_a_window_dragged_out_opens_on_the_screen() {
 fn t3759_a_text_says_what_is_not_seen_and_a_button_what_it_does() {
     // the deny-list of self-evident phrases over the English catalog (the source of every translation)
     let en = include_str!("../i18n/en.toml").to_lowercase();
-    for bad in ["are in english", "coming in a separate round", "in a future round", "not yet implemented", "this is a button"] {
+    for bad in [
+        "are in english",
+        "coming in a separate round",
+        "in a future round",
+        "not yet implemented",
+        "this is a button",
+        // a plan said as a state (spec-features' B2): what is not supported is said with what is, or what to pick
+        "not supported yet",
+        "as a source yet",
+    ] {
         assert!(!en.contains(bad), "a catalog text says the self-evident or a plan: {bad:?}");
     }
     let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
@@ -10018,6 +10027,24 @@ fn t3759_a_text_says_what_is_not_seen_and_a_button_what_it_does() {
     let off = crate::i18n::tr(crate::i18n::k::loudness::ROW_OFF);
     assert!(off.contains("LUFS"), "the program stage's button does not name its quantity: {off:?}");
     assert!(painted_texts(&h).iter().any(|t| t.src == off), "the program stage's button is not shown with its name");
+    // on, it names its quantity and the stage's gain in that gain's own unit (spec-features' B1: a gain in dB under a
+    // LUFS label read as a loudness), whole at the column's narrowest, in every language
+    for lang in crate::i18n::Lang::ALL {
+        let mut h = crate::layout_tests::harness_lang_dt(lang, None);
+        h.state_mut().meters_w = crate::app::METERS_W_MIN;
+        assert!(h.state_mut().apply(kt_model::Command::SetProgram { stage: Some(kt_model::ProgramStage { gain_db: 3.2, measured: None }) }));
+        h.step();
+        h.step();
+        let want = format!(
+            "{}\n{}",
+            crate::i18n::tr(crate::i18n::k::loudness::ROW_UNIT),
+            crate::tf!(crate::i18n::k::loudness::ROW_ON, "+3.2")
+        );
+        assert!(want.contains("+3.2") && !want.contains("LUFS +3.2"), "{lang:?}: the gain is labelled as a loudness: {want}");
+        let row = crate::widgets::field_probe::rect_of("program.row").expect("the program row");
+        let shown = painted_texts(&h).into_iter().find(|t| t.src == want).unwrap_or_else(|| panic!("{lang:?}: the on-state does not read “{want}”"));
+        assert!(!shown.elided && shown.rect.width() <= row.width() + 0.5, "{lang:?}: “{want}” does not fit its button: {:?} in {row:?}", shown.rect);
+    }
 }
 
 
@@ -10102,4 +10129,15 @@ fn t3760_the_guide_search_ranks_marks_and_finds_in_the_page() {
     h.step();
     let nothing = crate::i18n::tr(crate::i18n::k::guide::NOTHING);
     assert!(painted_texts(&h).iter().any(|t| t.src == nothing), "a word found nowhere is not said");
+    // the answer is the language's: the entries are ranked on their translated text (spec-features' B3)
+    h.state_mut().start.guide.query = "loop".into();
+    h.step();
+    assert_eq!(h.state().start.guide.searched.as_ref().map(|s| s.1), Some(crate::i18n::Lang::En));
+    crate::i18n::set_lang(crate::i18n::Lang::Ru);
+    h.step();
+    let lang = h.state().start.guide.searched.as_ref().map(|s| s.1);
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    assert_eq!(lang, Some(crate::i18n::Lang::Ru), "another language kept the former language's answer");
+    // one ideograph is a word: it does not list the whole index
+    assert_eq!(crate::guide::query_words("帧"), vec!["帧".to_string()], "one ideograph is not a word");
 }

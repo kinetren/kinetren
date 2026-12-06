@@ -402,6 +402,11 @@ impl KtApp {
                             egui::style::ScrollAnimation::none(),
                         );
                     }
+                    // a card of a group stays where it is in the bin: said in the error style while it is dragged
+                    // there (rule 16, spec-features' B4), with where to take it instead; carried out, it lands as ever
+                    if !st.escaped && self.bin_group_of(*id).is_some() && view.contains(pos) {
+                        self.drop_refusal = Some(tr(k::bin::GROUP_BY_FRAME).to_string());
+                    }
                     if !st.escaped {
                         // at the edges — we scroll the list rather than carry out the card;
                         // scroll_with_delta goes around egui's wheel gate
@@ -767,10 +772,13 @@ impl KtApp {
             if r.dragged()
                 && let (Some((from, at)), Some(p)) = (self.bin_group_drag.clone(), r.interact_pointer_pos())
             {
-                let d = p - from;
+                // the group stops at the edge as one: the delta is clamped by its top-left, not each card at zero (which
+                // squashed it against the edge; spec-features' advice)
+                let left = at.iter().map(|(_, w)| w.x).fold(f32::INFINITY, f32::min);
+                let top = at.iter().map(|(_, w)| w.y).fold(f32::INFINITY, f32::min);
+                let d = egui::vec2((p - from).x.max(-left), (p - from).y.max(-top));
                 for (m, was) in at {
-                    let to = was + d;
-                    self.bin_layout.insert(m, egui::pos2(to.x.max(0.0), to.y.max(0.0)));
+                    self.bin_layout.insert(m, was + d);
                 }
             }
             if r.drag_stopped() && self.bin_group_drag.take().is_some() {

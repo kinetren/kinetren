@@ -6,7 +6,7 @@ PATH (ui-reach "A text says what the person cannot see, a button what it does"):
 
 1. a new project, the welcome window closed: the bin is a dashed place with a video icon and "empty — drop media files on the window" centred in it;
 2. a project with one file: right click its card › Group, Enter: a frame with its name stands around the card;
-3. the card is dragged down inside the bin: it stays where it was;
+3. the card is dragged down inside the bin: it stays where it was, and the status line says to drag the group by its frame;
 4. the frame is dragged down: the frame and the card move together.
 """
 import os
@@ -50,7 +50,8 @@ def main(out):
         win = geometry()
         card = field(app, "bin.file")
         cx, cy = win["x"] + int(card["x"] + card["w"] / 2), win["y"] + int(card["y"] + card["h"] / 2)
-        app.drag(cx, cy, cx, cy + 40, steps=6)
+        app.drag(cx, cy, cx, cy + 40, steps=6,
+                 before_release=lambda: app.step("card-held", "a grouped card dragged in the bin: the status line says in red to drag the group by its frame"))
         app.settle()
         after = field(app, "bin.file")
         app.expect(after is not None and abs(after["y"] - card["y"]) < 2, f"a card of the group stays: {card['y']} -> {after and after['y']}")

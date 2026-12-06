@@ -987,10 +987,22 @@ fn t99_bin_groups() {
         h.step();
     };
     let places = |h: &Harness<'static, KtApp>| -> Vec<egui::Pos2> { [MediaId(1), MediaId(2)].iter().map(|m| h.state().bin_layout[m]).collect() };
-    // a card of the group does not move it, nor itself, in the bin
+    // a card of the group does not move it, nor itself, in the bin — and says so while it is dragged (rule 16)
     let before = places(&h);
     let grab = at(&h, MediaId(1));
-    drag_by(&mut h, grab.center(), 38.0);
+    h.drag_at(grab.center());
+    h.step();
+    h.hover_at(grab.center() + egui::vec2(0.0, 8.0));
+    h.step();
+    h.hover_at(grab.center() + egui::vec2(0.0, 38.0));
+    h.step();
+    let said = crate::i18n::tr(crate::i18n::k::bin::GROUP_BY_FRAME);
+    assert!(
+        crate::reach_tests::painted_texts(&h).iter().any(|t| t.src.contains(said)),
+        "a grouped card dragged in the bin says nothing about its frame"
+    );
+    h.drop_at(grab.center() + egui::vec2(0.0, 38.0));
+    h.step();
     assert_eq!(places(&h), before, "dragging a grouped card moved the group in the bin");
     // the frame does
     let frame = crate::widgets::field_probe::rect_of(&format!("bin.group.{gi}")).expect("the group's frame is published");
@@ -1001,6 +1013,23 @@ fn t99_bin_groups() {
     assert!(d0.y > 10.0, "the group's frame did not move it: {d0:?}");
     assert!((d0 - d1).length() < 0.6, "the group came apart: {d0:?} vs {d1:?}");
     assert!(after.iter().all(|p| p.x >= 0.0 && p.y >= 0.0), "the card was carried past the edge: {after:?}");
+    // past the top edge the group stops as one: its shape is kept, its top at zero (each card at zero squashed it)
+    let shape = after[1] - after[0];
+    let frame = crate::widgets::field_probe::rect_of(&format!("bin.group.{gi}")).expect("the group's frame");
+    let c = frame.center();
+    h.drag_at(c);
+    h.step();
+    h.hover_at(c + egui::vec2(-8.0, -8.0));
+    h.step();
+    h.hover_at(c + egui::vec2(-400.0, -400.0));
+    h.step();
+    h.drop_at(c + egui::vec2(-400.0, -400.0));
+    h.step();
+    let edge = places(&h);
+    assert!(shape.x.abs() > 10.0 || shape.y.abs() > 10.0, "scene guard: the two cards stand apart");
+    assert!((edge[1] - edge[0] - shape).length() < 0.6, "the group was squashed at the edge: {shape:?} became {:?}", edge[1] - edge[0]);
+    assert!(edge.iter().map(|p| p.y).fold(f32::INFINITY, f32::min).abs() < 0.6, "the group did not reach the top: {edge:?}");
+    assert!(edge.iter().map(|p| p.x).fold(f32::INFINITY, f32::min).abs() < 0.6, "the group did not reach the left: {edge:?}");
 
     // --- the lock holds: the locked group does not move by its frame
     h.state_mut().bin_groups[gi].locked = true;

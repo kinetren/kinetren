@@ -77,7 +77,9 @@ Why: the owner, kkt-26.12.05 line 38 (H29): "текст что гайд на а�
   the button under the meters reads "LUFS…"; the card's drag leaves the group, the frame's drag moves it with its card
 - **PATH** a new project, the welcome window closed: the bin is a dashed place with a video icon and "empty — drop media
   files on the window" centred in it → a file's card › right click › Group, Enter: a frame around the card → drag the
-  card down: nothing moves → drag the frame down: the frame and the card move together
+  card down: it stays, and the status line says in red that a group moves by its frame → drag the frame down: the frame
+  and the card move together; dragged past the top-left, the group stops there whole
+  → under the meters "LUFS…" → its window turns the stage on: the button reads "LUFS" over "+x.x dB"
 - **TEST** t3759 (`src/apps/kt-app/src/reach_tests.rs`), t99 (`src/apps/kt-app/src/layout_tests.rs`), live `bin_group_frame`
 
 ### Requirement: The Guide's search ranks by words, marks them, and finds inside a page

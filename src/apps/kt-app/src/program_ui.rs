@@ -10,8 +10,8 @@ use std::path::Path;
 
 const AMBER: egui::Color32 = egui::Color32::from_rgb(255, 190, 120);
 const LIT: egui::Color32 = egui::Color32::from_rgb(255, 120, 60);
-/// The row under the meters.
-pub(crate) const PROGRAM_H: f32 = 22.0;
+/// The row under the meters: two lines when the stage is on (LUFS over its gain in dB).
+pub(crate) const PROGRAM_H: f32 = 32.0;
 /// The stage's light stays lit this long after the limiter acted.
 const LIGHT_MS: u128 = 400;
 
@@ -113,7 +113,8 @@ impl KtApp {
         // нажмешь"): LUFS, the industry's word for program loudness, with the stage's gain once it is on
         let text = match &stage {
             None => tr(k::loudness::ROW_OFF).to_string(),
-            Some(g) => crate::tf!(k::loudness::ROW_ON, format!("{:+.1}", g.gain_db)),
+            // two lines (the column is 64 points at its narrowest): the quantity, then the stage's gain in its own unit
+            Some(g) => format!("{}\n{}", tr(k::loudness::ROW_UNIT), crate::tf!(k::loudness::ROW_ON, format!("{:+.1}", g.gain_db))),
         };
         let text = egui::RichText::new(text).small().color(if lit {
             LIT
