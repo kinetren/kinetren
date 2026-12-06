@@ -201,6 +201,36 @@ fn t1834_a_hover_frame_does_not_lay_out_the_events() {
     assert!(h.state().event_paint.is_none());
 }
 
+/// Test t4390 (found-defects 847; the owner's "the program at rest costs nothing"): egui asks one empty frame after
+/// every frame with input. A pointer moving slower than the frames makes them alternate — a move, the empty frame —
+/// and the empty one laid every event out again: half the frames of a static hover (~400 % of a core on llvmpipe).
+/// The empty frame that follows a move replays the events as the move did; a second empty frame still lays them out
+/// (it came for a reason the stamp may not name).
+/// - **PATH** rest the mouse over the timeline's empty end → move it a pixel at a time, slowly → nothing is laid out
+///   again after the first frame, and the processor stays low
+#[test]
+fn t4390_the_empty_frame_after_a_move_replays_the_events() {
+    crate::alone::own_process!();
+    let (mut h, g) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    let y = g.row_top(0) + 8.0;
+    let x = g.rect.right() - 40.0;
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x, y)));
+    h.step();
+    h.step();
+    let before = h.state().event_passes;
+    for i in 1..20 {
+        // one move, then the frame egui asks after it, with no input
+        h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x - i as f32, y)));
+        h.step();
+        assert!(h.input().events.is_empty(), "scene guard: the follow-up frame has input");
+        h.step();
+    }
+    assert_eq!(h.state().event_passes, before, "the empty frame after a move laid the events out again");
+    // a second empty frame in a row is not that follow-up
+    h.step();
+    assert!(h.state().event_passes > before, "an empty frame after an empty frame reused the events");
+}
+
 /// The process's processor time so far (user + system), from `/proc/self/stat`; `None` elsewhere.
 fn cpu_time() -> Option<Duration> {
     let s = std::fs::read_to_string("/proc/self/stat").ok()?;

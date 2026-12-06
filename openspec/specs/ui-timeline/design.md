@@ -612,3 +612,18 @@ after them slide under, the clipped edges fade over 12 px; the "more" menu holds
 | morpher window title | `TITLE` with an id | — | D6: the row and the start |
 | track window, camera window | the track's label, the camera's name | fine | — |
 | drag of a maximized window | header strip, top strip, window buttons, bottom toolbar | the toolbar's own drag did not restore | D2 |
+
+## The empty frame after a hover (found-defects 847, 2026-12-06)
+
+egui asks one immediate frame after every frame with input (`InputState::wants_repaint_after`: any event → zero
+delay). `EventPaint` took only a frame whose events are all pointer moves as a hover, so that empty follow-up frame
+laid every event out: with a pointer slower than the frames (a person's, on llvmpipe) the frames alternate and half of
+them were full layouts — `idle` read 128 frames / 57 event passes, ~400 % of a core over the preview on the heavy
+showcase. The empty frame right after a move frame now counts as the hover it follows (`KtApp::hover_frame`, taken
+once); the stamp still decides reuse, and a second empty frame lays out as before, since it came for a reason the stamp
+may not name. t4390.
+
+Walked: the same shortcut (a frame judged by its events being pointer moves) exists only in `timeline.rs`. The effect
+graph keeps its layout by wiring (`graph_layout`, t3221), the preview by the moment's key, the curves and the bin draw
+what is visible with no such shortcut, and `app.rs`'s `gesture` (a frame with non-move input asks one more) does not
+count an empty frame as input — none of them is fooled by the empty frame. Every entry of `CANVASES` was checked.
