@@ -934,8 +934,10 @@ fn t4399_a_composition_card_gives_its_one_instance() {
         h.step();
     }
     let heard = |h: &Harness<'_, KtApp>| h.state().model.clip(id).and_then(|c| c.gen_source);
-    let card = || h.state().bin_card_rect(MediaId(900)).expect("Speech's bin card").center();
-    let to = card();
+    let card = |h: &Harness<'_, KtApp>| h.state().bin_card_rect(MediaId(900)).expect("Speech's bin card").center();
+    let c = card(&h);
+    crate::layout_tests::uncover(&mut h, c);
+    let to = card(&h);
     let dot = crate::widgets::field_probe::rect_of("genw.hears.dot").expect("the Hears dot").center();
     drag_to(&mut h, dot, to);
     assert_eq!(heard(&h), Some(SourceRef::new(SourceOf::Instance(ClipId(950)))), "the card did not give its one instance");

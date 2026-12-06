@@ -557,6 +557,9 @@ pub struct Workspace {
     pub markers_hidden: Option<Vec<String>>,
     /// The compliance checks the person turned off (picture-check D6), by id; every other runs.
     pub compliance_off: Vec<String>,
+    /// The findings the person ignored or resolved, per project (the owner's H17: "их нельзя резолвить или ставить в
+    /// игнор чтобы больше не маячили"): a finding's key is its check and start (`compliance::finding_key`).
+    compliance_ignored: Vec<(String, Vec<String>)>,
     /// The file was read from a future version — read-only.
     readonly: bool,
 }
@@ -576,6 +579,24 @@ impl Workspace {
 
     pub fn is_readonly(&self) -> bool {
         self.readonly
+    }
+
+    /// The findings ignored in this project (an unnamed one keeps them for the session).
+    pub fn ignored_of(&self, project: Option<&std::path::Path>) -> &[String] {
+        let key = project.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        self.compliance_ignored.iter().find(|(k, _)| *k == key).map(|(_, v)| v.as_slice()).unwrap_or(&[])
+    }
+
+    pub fn ignore(&mut self, project: Option<&std::path::Path>, finding: String) {
+        let key = project.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        match self.compliance_ignored.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, v)) if !v.contains(&finding) => v.push(finding),
+            Some(_) => {}
+            None => {
+                self.compliance_ignored.insert(0, (key, vec![finding]));
+                self.compliance_ignored.truncate(WORKSPACE_KEEP);
+            }
+        }
     }
 }
 
@@ -607,6 +628,13 @@ pub fn load_workspace_at(path: &std::path::Path) -> Workspace {
         .and_then(|x| x.as_array())
         .map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect())
         .unwrap_or_default();
+    if let Some(arr) = v.get("compliance_ignored").and_then(|x| x.as_array()) {
+        for e in arr.iter().take(WORKSPACE_KEEP) {
+            if let (Some(path), Some(keys)) = (e.get("project").and_then(|x| x.as_str()), e.get("findings").and_then(|x| x.as_array())) {
+                w.compliance_ignored.push((path.to_string(), keys.iter().filter_map(|k| k.as_str().map(str::to_string)).collect()));
+            }
+        }
+    }
     if let Some(arr) = v.get("views").and_then(|x| x.as_array()) {
         for e in arr.iter().take(WORKSPACE_KEEP) {
             let (Some(path), Some(vs), Some(tp)) = (
@@ -660,6 +688,15 @@ pub fn save_workspace_at(path: &std::path::Path, w: &Workspace) {
     }
     if !w.compliance_off.is_empty() {
         doc["compliance_off"] = serde_json::json!(w.compliance_off);
+    }
+    let ignored: Vec<serde_json::Value> = w
+        .compliance_ignored
+        .iter()
+        .filter(|(k, v)| !k.is_empty() && !v.is_empty())
+        .map(|(k, v)| serde_json::json!({ "project": k, "findings": v }))
+        .collect();
+    if !ignored.is_empty() {
+        doc["compliance_ignored"] = serde_json::json!(ignored);
     }
     // no fsync: two of them held a close for 21 s on a busy disk (found-defects 831)
     crate::later::write(path, format!("{doc:#}\n"));

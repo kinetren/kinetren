@@ -17,6 +17,8 @@ use std::cell::Cell;
 thread_local! {
     static ARMED: Cell<Option<egui::Id>> = const { Cell::new(None) };
     static PICKED: Cell<Option<(egui::Id, [u8; 3])>> = const { Cell::new(None) };
+    /// Armed by a drag out of the button: the colour is taken where it is released (canvas-view-and-pick D5).
+    static DRAGGED: Cell<bool> = const { Cell::new(false) };
 }
 
 /// Whether a row is waiting for a pick.
@@ -24,8 +26,9 @@ pub fn armed() -> bool {
     ARMED.with(|a| a.get().is_some())
 }
 
-/// Esc, or the same button again.
+/// Esc, a right click, or the same button again.
 pub fn cancel() -> bool {
+    DRAGGED.with(|d| d.set(false));
     ARMED.with(|a| a.take().is_some())
 }
 
@@ -33,7 +36,8 @@ pub fn cancel() -> bool {
 /// picked for this row since the last frame.
 pub fn button(ui: &mut egui::Ui, id: egui::Id, probe: Option<&str>) -> Option<[u8; 3]> {
     let on = ARMED.with(|a| a.get() == Some(id));
-    let r = ui.add(egui::Button::selectable(on, crate::icons::EYEDROPPER).frame_when_inactive(true));
+    // a click arms and waits for a click; a drag out of it takes the colour where it is released (D5)
+    let r = ui.add(egui::Button::selectable(on, crate::icons::EYEDROPPER).frame_when_inactive(true)).interact(egui::Sense::click_and_drag());
     // the hint goes to the status bar, the one place of hints (rule 10)
     if r.hovered() {
         crate::widgets::hint_sink::put(crate::i18n::tr(crate::i18n::k::fx::EYEDROP_HINT));
@@ -42,7 +46,12 @@ pub fn button(ui: &mut egui::Ui, id: egui::Id, probe: Option<&str>) -> Option<[u
         crate::widgets::field_probe::note(name, r.rect);
     }
     if r.clicked() {
+        DRAGGED.with(|d| d.set(false));
         ARMED.with(|a| a.set(if on { None } else { Some(id) }));
+    }
+    if r.drag_started_by(egui::PointerButton::Primary) {
+        DRAGGED.with(|d| d.set(true));
+        ARMED.with(|a| a.set(Some(id)));
     }
     PICKED.with(|p| match p.get() {
         Some((pid, rgb)) if pid == id => {
@@ -66,9 +75,26 @@ pub fn overlay(ctx: &egui::Context) -> Option<Result<(), ()>> {
             let r = ui.allocate_rect(egui::Rect::from_min_size(rect.min, rect.size()), egui::Sense::click());
             crate::widgets::field_probe::note("eyedrop.layer", r.rect);
             ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
-            if r.clicked()
-                && let Some(pos) = r.interact_pointer_pos()
-            {
+            // the pick shows where it will take the colour: a ring at the pointer, seen over any picture
+            if let Some(at) = ctx.input(|i| i.pointer.latest_pos()) {
+                ui.painter().circle_stroke(at, 9.0, egui::Stroke::new(3.0, egui::Color32::BLACK));
+                ui.painter().circle_stroke(at, 9.0, egui::Stroke::new(1.5, egui::Color32::WHITE));
+            }
+            if r.secondary_clicked() {
+                cancel();
+                return;
+            }
+            // a drag out of the button holds the pointer: its release, wherever it is, is the pick
+            let dragged = DRAGGED.with(|d| d.get());
+            let at = if dragged {
+                ctx.input(|i| i.pointer.primary_released().then(|| i.pointer.latest_pos()).flatten())
+            } else if r.clicked() {
+                r.interact_pointer_pos()
+            } else {
+                None
+            };
+            if let Some(pos) = at {
+                DRAGGED.with(|d| d.set(false));
                 ARMED.with(|a| a.set(None));
                 out = Some(match screen_pixel(ctx, pos) {
                     Some(rgb) => {

@@ -956,6 +956,14 @@ impl KtApp {
             }
         }
         if resp.drag_stopped_by(egui::PointerButton::Primary) {
+            // the wand pressed on the picture, off its seeds and ring, and moved before the release: a seed at the
+            // press, as a click there gives (canvas-view-and-pick D5: a drag works as a click does)
+            let wand_seed = edit.tool == MaskTool::Wand && self.mask_ctl.as_ref().is_some_and(|e| e.drag.is_none());
+            if wand_seed && let Some(o) = origin {
+                let ctrl = ui.input(|i| i.modifiers.command || i.modifiers.ctrl);
+                let q = v.norm(v.screen_to_ref(o));
+                self.wand_click(edit.owner, q, ctrl);
+            }
             if let Some(e) = self.mask_ctl.as_mut() {
                 if e.drag.as_ref().is_some_and(|d| d.grab == Grab::Draw) {
                     e.tool = MaskTool::Edit;

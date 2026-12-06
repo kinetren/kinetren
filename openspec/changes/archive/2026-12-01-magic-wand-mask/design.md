@@ -80,7 +80,7 @@ picture of whatever owns its list:
 ## D4. Memos and cost
 
 - `wand::contours` behind a memo keyed by (`id`, the resolved shape's bits, the frame size): `Arc<Contours>`, bounded by
-  64 MB of polylines on the memory ledger (`Tenant::Readback`), the oldest evicted first. A paused frame, a static seed
+  64 MB of polylines on the memory ledger (`Tenant::Contours`, a kind of its own), the oldest evicted first. A paused frame, a static seed
   and the overlay share one entry.
 - `rasterize_cached`'s key gains `id` when the list holds a wand.
 - Cost at 960 wide: box mean of a 1080p frame ≈ 1 ms, fill and field ≈ 2–4 ms on one core, the rasterizer as before by

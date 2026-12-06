@@ -2,7 +2,7 @@
 
 ### Requirement: The kept final mix survives a restart, loaded off the render thread
 The kept final mix SHALL have a durable tier, the `mix/` tenant of the project's cache folder (capability
-`media-index`): kept bursts SHALL be written at rest in grid-aligned blocks of 64 bursts of raw f32 per
+`media-index`): kept bursts SHALL be written as they are kept, while playing too (change disk-cache-during-play), in grid-aligned blocks of 64 bursts of raw f32 per
 context (linear play, a loop region's laps), a manifest per block written last, keyed by `(context, burst, mix(scene_hash, salt))` with the salt
 naming the decoder's major, what makes the sound (the audio path's code and the external crates that make samples, the audio plugins of the chains, a sounding generator's plugin — not the whole build) and the identities of the SOUNDS heard in the burst's
 widened range (a source whose picture plays from a copy keeps its original's). After a restart a lane of its own SHALL read the blocks matching the current scenes 8 s ahead of
@@ -14,7 +14,7 @@ Why: found-defects 771 — the kept mix was the render thread's memory, and ever
 live again after a restart; durable-history-and-mix D5.
 
 #### Scenario: A covered range plays from disk after a restart
-- **WHEN** a range with Slowed and a reverb is played until kept, the mix is written at rest, the player is dropped and a new one opens the same project and plays the range
+- **WHEN** a range with Slowed and a reverb is played until kept, the mix is written, the player is dropped and a new one opens the same project and plays the range
 - **THEN** the render thread hands the range out with no decode and no effect run once the runs are loaded, the samples equal the first run's kept samples, and the render thread opened no file
 - **TEST** t3346 (`src/libs/kt-engine/tests/mix_durable.rs`)
 

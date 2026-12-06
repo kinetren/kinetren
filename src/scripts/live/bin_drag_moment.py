@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Live scenario bin-drag-moment (F-MED-009, `v26.10` MW1, the owner's answer U9 of kkt-26.11.18b):
 a bin card dragged to the timeline lands whole with the scrubbed moment under the mouse; Alt pressed
-mid-drag puts its start there, Alt+Shift its end; the ghost shows the event before the drop.
+mid-drag puts its start AT THE PLAYHEAD, Alt+Shift its end there, on the track under the mouse (the owner's I1 of
+kkt-26.12.06: his word for the cursor means the playhead); the ghost shows the event before the drop.
 
 PATH (ui-timeline "A bin card lands with the scrubbed moment under the mouse"):
 
 1. a 12 s file in the bin, half a second of it on V1 from 0; its card is pressed at its middle (6 s)
    and carried to V1 at 12.5 s: before the release the ghost is 12 s long and starts at 6.5 s, a white
    tick at the mouse; released, the new event starts at 6.5 s;
-2. the same drag with Alt pressed over the lane: the ghost jumps to start at the mouse; released, the
-   event starts at 12.5 s;
-3. with Alt+Shift: the ghost ends at the mouse; released, the event ends at 12.5 s (starts at 0.5 s).
+2. the playhead at 13.5 s, the same drag with Alt pressed over the lane: the ghost jumps to start at the playhead on
+   V1; released, the event starts at 13.5 s;
+3. with Alt+Shift: the ghost ends at the playhead; released, the event ends at 13.5 s (starts at 1.5 s).
 """
 import os
 import sys
@@ -19,7 +20,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 from kt_live import Live, color_media, geometry, project_with_clips, require_tools  # noqa: E402
 
 SEC = 90000
-DROP = 25 * SEC // 2  # 12.5 s: inside the view, and the end-landing starts at 0.5 s, after V1's event
+DROP = 25 * SEC // 2  # 12.5 s: inside the view
+PLAY = 27 * SEC // 2  # 13.5 s: the playhead, away from the mouse; the end-landing starts at 1.5 s, after V1's event
 
 
 def field(app, name):
@@ -76,11 +78,13 @@ def main(out):
         # --- 1. the scrubbed moment under the mouse -----------------------------------------------
         carry((), "moment", "the ghost: the whole 12 s, its middle at the mouse", DROP - 6 * SEC)
         app.key("ctrl+z")
-        # --- 2. Alt: the start under the mouse ------------------------------------------------------
-        carry(("alt",), "alt", "Alt pressed mid-drag: the ghost starts at the mouse", DROP)
+        # --- 2. Alt: the start at the playhead, the track under the mouse ----------------------------
+        app.click(app.x_at(PLAY), app.ruler_y())
+        app.wait_playhead(lambda t: abs(t - PLAY) <= SEC // 10, "the playhead stands at 13.5 s")
+        carry(("alt",), "alt", "the playhead at 13.5 s, Alt pressed mid-drag over V1 at 12.5 s: the ghost starts at the playhead", PLAY)
         app.key("ctrl+z")
-        # --- 3. Alt+Shift: the end under the mouse -------------------------------------------------
-        carry(("alt", "shift"), "alt-shift", "Alt+Shift: the ghost ends at the mouse", DROP - 12 * SEC)
+        # --- 3. Alt+Shift: the end at the playhead -------------------------------------------------
+        carry(("alt", "shift"), "alt-shift", "Alt+Shift: the ghost ends at the playhead", PLAY - 12 * SEC)
         return app.done()
 
 

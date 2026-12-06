@@ -431,7 +431,7 @@ impl Memo {
                 self.bytes -= b;
             }
         }
-        self.account.get_or_insert_with(|| kt_time::mem::open(kt_time::mem::Tenant::Readback, 0)).set(self.bytes);
+        self.account.get_or_insert_with(|| kt_time::mem::open(kt_time::mem::Tenant::Contours, 0)).set(self.bytes);
     }
 }
 

@@ -122,6 +122,19 @@ def main(out):
             app.key("ctrl+z")
             app.key("ctrl+z")
             app.expect(app.until(lambda: not app.has_probe(f"fx.srcbox.{n}", tries=1)), "Ctrl+Z took the source back off")
+            # the same pick by two clicks (canvas-view-and-pick D5, the owner's z5): a click on the dot arms it, a
+            # click on the clip takes it; armed again, Esc puts it down and the effects window stays
+            dx, dy = win["x"] + int(dot["x"] + dot["w"] / 2), win["y"] + int(dot["y"] + dot["h"] / 2)
+            app.click(dx, dy)
+            app.step("source_armed", "the dot clicked: the pointer is a crosshair, the status line says what to click")
+            app.click(app.x_at(int(1.0 * SEC)), y)
+            app.expect(app.until(lambda: app.has_probe(f"fx.srcbox.{n}", tries=1)), "a click on the dot, then on the clip, set the source")
+            app.step("source_click", "picked by two clicks: the box names the clip")
+            app.key("ctrl+z")
+            app.expect(app.until(lambda: not app.has_probe(f"fx.srcbox.{n}", tries=1)), "Ctrl+Z took the clicked source back off")
+            app.click(dx, dy)
+            app.key("Escape")
+            app.expect(app.until(lambda: app.has_probe(f"fx.srcdot.{n}", tries=1)), "Esc put the pick down and left the effects window open")
         app.key("Escape")
         # the double click moved the playhead into the clip: back to the judged frame
         app.click(app.x_at(int(2.5 * SEC)), app.ruler_y())

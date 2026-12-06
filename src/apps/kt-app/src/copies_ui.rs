@@ -13,7 +13,9 @@ use kt_model::MediaId;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const MODES: [CopyMode; 4] = [CopyMode::AsPreview, CopyMode::Half, CopyMode::Quarter, CopyMode::Off];
+/// Every step the preview offers (1/2 … 1/16), as the preview's own list (H14: no gap a person would look for).
+const MODES: [CopyMode; 6] =
+    [CopyMode::AsPreview, CopyMode::Half, CopyMode::Quarter, CopyMode::Eighth, CopyMode::Sixteenth, CopyMode::Off];
 
 /// The mode as the start record keeps it.
 fn code(m: CopyMode) -> &'static str {
@@ -21,6 +23,8 @@ fn code(m: CopyMode) -> &'static str {
         CopyMode::AsPreview => "preview",
         CopyMode::Half => "half",
         CopyMode::Quarter => "quarter",
+        CopyMode::Eighth => "eighth",
+        CopyMode::Sixteenth => "sixteenth",
         CopyMode::Off => "off",
     }
 }
@@ -30,7 +34,18 @@ fn mode_name(m: CopyMode) -> &'static str {
         CopyMode::AsPreview => tr(k::pcache::AS_PREVIEW),
         CopyMode::Half => "1/2",
         CopyMode::Quarter => "1/4",
+        CopyMode::Eighth => "1/8",
+        CopyMode::Sixteenth => "1/16",
         CopyMode::Off => tr(k::pcache::OFF),
+    }
+}
+
+/// The name the switch itself shows: as short as the preview quality's beside it (H14: "As in the preview" made the
+/// switch far too long; the list and the hint keep the full name).
+fn mode_short(m: CopyMode) -> &'static str {
+    match m {
+        CopyMode::AsPreview => tr(k::pcache::AS_PREVIEW_SHORT),
+        m => mode_name(m),
     }
 }
 
@@ -98,7 +113,7 @@ impl KtApp {
         let was = self.cache_mode();
         let mut mode = was;
         // the disk and the value, at every width of the window (t790); the hint and the list say the name
-        let text = format!("{} {}", crate::icons::DISK, mode_name(mode));
+        let text = format!("{} {}", crate::icons::DISK, mode_short(mode));
         let shown = egui::ComboBox::from_id_salt("persistent_cache").selected_text(text).show_ui(ui, |ui| {
             ui.weak(tr(k::pcache::TITLE));
             for m in MODES {
@@ -108,6 +123,8 @@ impl KtApp {
                         CopyMode::AsPreview => "pcache.preview",
                         CopyMode::Half => "pcache.half",
                         CopyMode::Quarter => "pcache.quarter",
+                        CopyMode::Eighth => "pcache.eighth",
+                        CopyMode::Sixteenth => "pcache.sixteenth",
                         CopyMode::Off => "pcache.off",
                     },
                     r.rect,

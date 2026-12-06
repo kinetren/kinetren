@@ -26,8 +26,10 @@ This page takes you from an empty window to an exported MP4. For installation se
 
 1. **Add media.** Drop video or audio files on the window: a file dropped on the
    timeline lands where you drop it, a file dropped on the bin becomes a card you can
-   drag in later. A video with sound arrives as a linked pair — a video event and an
-   audio event that move together.
+   drag in later. Hold **Alt** while you drag a card or a file over a track and its start
+   lands at the playhead (**Alt+Shift** — its end), on the track under the mouse. A video
+   with sound arrives as a linked pair — a video event and an audio event that move
+   together.
 2. **Play.** Tap **Space** to play and pause; hold Space to speed up towards 4×. Click
    the ruler to move the playhead; **A**/**D** (or **Home**/**End**) jump to the
    previous/next marker, region or event edge.
@@ -93,8 +95,8 @@ The **persistent cache** switch beside the preview quality sets the size (as in 
 1/4 of the file) or turns both off.
 
 In the media bin, move the mouse over a video's card to scrub it; the card writes the moment. Press
-and drag from there: the file lands with that moment under the mouse (**Alt** — its start,
-**Alt+Shift** — its end).
+and drag from there: the file lands with that moment under the mouse (**Alt** — its start at
+the playhead, **Alt+Shift** — its end at the playhead, on the track under the mouse).
 
 ## Diagnostics
 

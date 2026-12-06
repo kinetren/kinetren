@@ -1120,7 +1120,9 @@ impl Controls {
                 // what was held when THIS key went down: `i.modifiers` is the state at the end of
                 // the frame's input, and on a stalled frame that read Ctrl down, S down and Ctrl
                 // up together it made Ctrl+S a bare S, a split (test-stability, t1672)
-                egui::Event::Key { key, pressed: true, modifiers, .. } => Chord::of(*key, *modifiers),
+                egui::Event::Key { key, physical_key, pressed: true, modifiers, .. } => {
+                    Chord::of(numpad_digit(*key, *physical_key), *modifiers)
+                }
                 egui::Event::Copy => c(Key::C),
                 egui::Event::Cut => c(Key::X),
                 egui::Event::Paste(_) => c(Key::V),
@@ -1131,6 +1133,24 @@ impl Controls {
             }
         }
         set
+    }
+}
+
+/// The key a person pressed when Shift turned a numpad digit into a navigation key (canvas-view-and-pick D4; the
+/// owner's з6: "shift+0 на нумпаде не работает"). With NumLock on, Shift inverts it: Shift+KP0 arrives as KP_Insert, so
+/// the logical key is Insert and the table's Shift+0 never matched; the physical key is still the digit.
+pub fn numpad_digit(key: Key, physical: Option<Key>) -> Key {
+    let nav = matches!(
+        key,
+        Key::Insert | Key::End | Key::ArrowDown | Key::PageDown | Key::ArrowLeft | Key::ArrowRight | Key::Home | Key::ArrowUp | Key::PageUp | Key::Delete
+    );
+    match physical {
+        Some(d @ (Key::Num0 | Key::Num1 | Key::Num2 | Key::Num3 | Key::Num4 | Key::Num5 | Key::Num6 | Key::Num7 | Key::Num8 | Key::Num9))
+            if nav =>
+        {
+            d
+        }
+        _ => key,
     }
 }
 

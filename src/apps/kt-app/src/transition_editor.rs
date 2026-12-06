@@ -148,6 +148,7 @@ impl KtApp {
             title,
             crate::window_shell::Kind::Tool,
         )
+            .detachable("transition")
             .width(440.0, [340.0, 120.0])
             .remember("transition")
             .show(ctx, |ui| {
