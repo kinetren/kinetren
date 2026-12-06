@@ -49,6 +49,7 @@ Premiere and Resolve select forward from the playhead.
 #### Scenario: Same source, Forward from the playhead, All inside a composition
 - **WHEN** events of two files lie on two tracks; one event of file A is selected and Same source is chosen; then with the playhead at 5 s, Forward from the playhead; then inside an entered composition, All
 - **THEN** every event of file A is selected; then every event on the selection's tracks starting at or after 5 s; then every event of the composition and none of the root
+- **PATH** click an event of file A → Edit › Select › Same source: every A event lights → playhead to 0:05 → Edit › Select › Forward from the playhead → enter a composition → Edit › Select › All: its events only, the status line says the count
 - **TEST** t4474 (`src/apps/kt-app/src/layout_tests.rs`)
 
 ### Requirement: Fill to the neighbour and trims to the playhead act on the whole selection
@@ -70,4 +71,5 @@ took one event (`require_one_selected`).
 #### Scenario: Trims to the playhead on a selection
 - **WHEN** four selected events, three crossing the playhead at 5 s; Trim end to the playhead; then Ctrl+Z and Extend to the playhead
 - **THEN** the three crossing it end at 5 s and the status line says one does not reach it; after Extend, each event's nearest edge stands at 5 s, the one before the playhead grown to it
+- **PATH** Ctrl+click four events → playhead to 0:05 → right-click one › Trim end to playhead: three end there, the status line says one does not reach → Ctrl+Z → Extend to playhead: each nearest edge stands at 0:05
 - **TEST** t4476 (`src/apps/kt-app/src/layout_tests.rs`)
