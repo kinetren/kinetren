@@ -620,7 +620,10 @@ fn fill_scroll<R>(
         // padded up to the window's minimum: a fitted window's minimum is set under its content
         // (`Shell::width`), so fitting and filling agree and the window never moves by itself
         // once shown (t918)
-        let room = (ui.ctx().content_rect().bottom() - top - tail - 48.0).max(avail);
+        // a window placed by its bottom edge grows up: its room reaches the screen's top
+        let screen = ui.ctx().content_rect();
+        let from = if crate::window_shell::grows_up() { screen.top() + 48.0 } else { top };
+        let room = (screen.bottom() - from - tail - 48.0).max(avail);
         // `min_scrolled_height`: egui bounds a scroll by the window's CURRENT room, and a fresh
         // window starts at its minimum — the content could not raise it
         egui::ScrollArea::vertical()

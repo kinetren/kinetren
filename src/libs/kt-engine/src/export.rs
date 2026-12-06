@@ -118,6 +118,8 @@ pub struct ExportStats {
     pub loudness: Option<kt_fx::audio::loudness::Loudness>,
     /// What the program stage did; `None` — the document has none.
     pub program: Option<ProgramReport>,
+    /// What the render's own normalization did (program-loudness-levels D8); `None` — off.
+    pub normalized: Option<NormalizeReport>,
     /// What the sound says at its times: over the ceiling, a silent channel, an imbalance.
     pub spans: Vec<kt_fx::audio::findings::SoundSpan>,
     /// What the picture says at its times (picture-check D2): black, frozen footage, levels, flashing.
@@ -136,6 +138,66 @@ pub struct ProgramReport {
     /// Loudness the limiter took, LU, and its deepest reduction, dB.
     pub took_lu: f64,
     pub deepest_db: f64,
+}
+
+/// A render's normalization step (program-loudness-levels D8): a gain and the true-peak limiter after the program
+/// stage, measured over the rendered range by `program::normalize_step`. The project is not changed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NormalizeStep {
+    pub gain_db: f64,
+    pub target: f64,
+    pub ceiling_dbtp: f64,
+}
+
+/// What the normalization did: its gain, its target and what its limiter took, LU.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NormalizeReport {
+    pub step: NormalizeStep,
+    pub took_lu: f64,
+}
+
+/// The normalization stage over a stream that is fed as it comes: its look-ahead dropped at the head, flushed at the
+/// end, so it hands out exactly the frames it was fed.
+struct NormTail {
+    stage: kt_fx::audio::program::Stage,
+    skip: usize,
+    buf: Vec<f32>,
+    /// The stream before the step, for what the limiter took.
+    before: kt_fx::audio::loudness::LoudnessMeter,
+    step: NormalizeStep,
+}
+
+impl NormTail {
+    fn new(step: NormalizeStep) -> NormTail {
+        let p = kt_fx::audio::program::Params { gain_db: step.gain_db, ceiling_dbtp: step.ceiling_dbtp };
+        NormTail {
+            stage: kt_fx::audio::program::Stage::new(p),
+            skip: kt_fx::audio::program::LOOKAHEAD * AUDIO_CHANNELS,
+            buf: Vec::new(),
+            before: kt_fx::audio::loudness::LoudnessMeter::new(),
+            step,
+        }
+    }
+
+    fn feed(&mut self, x: &[f32]) -> &[f32] {
+        self.before.feed(x);
+        self.buf.clear();
+        self.buf.extend_from_slice(x);
+        self.stage.process(&mut self.buf);
+        let d = self.skip.min(self.buf.len());
+        self.skip -= d;
+        &self.buf[d..]
+    }
+
+    /// The look-ahead's frames, out of zeros.
+    fn finish(&mut self) -> Vec<f32> {
+        self.buf.clear();
+        self.buf.resize(kt_fx::audio::program::LOOKAHEAD * AUDIO_CHANNELS, 0.0);
+        self.stage.process(&mut self.buf);
+        let d = self.skip.min(self.buf.len());
+        self.skip -= d;
+        self.buf[d..].to_vec()
+    }
 }
 
 /// The report's values that stand outside the project's norm, in English (the render log, kt-cli): one
@@ -172,6 +234,11 @@ pub fn loudness_lines(
         ));
     }
     out
+}
+
+/// The normalization's report line (D8), in English.
+pub fn normalize_line(n: &NormalizeReport) -> String {
+    format!("render normalization: {:+.1} dB to {:.1} LUFS, the limiter took {:.1} LU", n.step.gain_db, n.step.target, n.took_lu)
 }
 
 impl ExportStats {
@@ -235,6 +302,22 @@ pub fn render_raw_audio_range(
     range: Option<(Tick, Tick)>,
     program: Option<kt_fx::audio::program::Params>,
     cancel: &Arc<AtomicBool>,
+    progress: impl FnMut(u64),
+    emit: impl FnMut(&[f32]) -> std::io::Result<()>,
+) -> std::io::Result<ExportStats> {
+    render_raw_audio_normalized(project, sources, range, program, None, cancel, progress, emit)
+}
+
+/// The same with a render's normalization step after the program stage (program-loudness-levels D8): what is measured,
+/// checked and emitted is its output. `None` is `render_raw_audio_range` byte for byte.
+#[allow(clippy::too_many_arguments)]
+pub fn render_raw_audio_normalized(
+    project: &Project,
+    sources: Vec<(MediaId, Box<dyn MediaSource>)>,
+    range: Option<(Tick, Tick)>,
+    program: Option<kt_fx::audio::program::Params>,
+    normalize: Option<NormalizeStep>,
+    cancel: &Arc<AtomicBool>,
     mut progress: impl FnMut(u64),
     mut emit: impl FnMut(&[f32]) -> std::io::Result<()>,
 ) -> std::io::Result<ExportStats> {
@@ -272,6 +355,7 @@ pub fn render_raw_audio_range(
         st.prime(ahead);
     }
     let mut deepest = 0f64;
+    let mut norm = normalize.map(NormTail::new);
     while head < end_frame {
         if cancel.load(Ordering::Acquire) {
             return Err(std::io::Error::other("cancelled"));
@@ -286,17 +370,37 @@ pub fn render_raw_audio_range(
             st.process(sub);
             deepest = deepest.max(st.take_deepest_db());
         }
-        meter.feed(sub);
-        finder.feed(sub);
-        emit(sub)?;
+        let out: &[f32] = match &mut norm {
+            Some(t) => t.feed(sub),
+            None => sub,
+        };
+        meter.feed(out);
+        finder.feed(out);
+        emit(out)?;
         stats.audio_frames += n as u64;
         head += n as i64;
     }
+    if let Some(t) = &mut norm {
+        let tail = t.finish();
+        meter.feed(&tail);
+        finder.feed(&tail);
+        emit(&tail)?;
+    }
     let after = meter.finish();
+    // the program stage's output: the step's input where there is one
+    let mid = norm.as_mut().map(|t| std::mem::take(&mut t.before).finish().lufs);
+    stats.normalized = norm.map(|t| {
+        let took_lu = match (mid.flatten(), after.lufs) {
+            (Some(b), Some(a)) => (b + t.step.gain_db - a).max(0.0),
+            _ => 0.0,
+        };
+        NormalizeReport { step: t.step, took_lu }
+    });
+    let stage_out = mid.unwrap_or(after.lufs);
     stats.program = stage.map(|(_, before, p)| ProgramReport {
         gain_db: p.gain_db,
         // what the limiter took: the mix raised by the gain against what came out
-        took_lu: match (before.finish().lufs, after.lufs) {
+        took_lu: match (before.finish().lufs, stage_out) {
             (Some(b), Some(a)) => (b + p.gain_db - a).max(0.0),
             _ => 0.0,
         },
@@ -804,6 +908,29 @@ pub struct ExportOptions {
     pub chapters: bool,
     /// Which picture checks run in the export pass (picture-check D6): one that is off is not computed.
     pub picture: crate::picture::PictureChecks,
+    /// The render's own loudness normalization, measured before the export by `program::normalize_step`
+    /// (program-loudness-levels D8); `None` — off, the sound byte for byte as before.
+    pub normalize: Option<NormalizeStep>,
+    /// What the render preset asks of it: `None` — off; whoever starts the export measures `normalize` from it.
+    pub normalize_to: Option<NormalizeTo>,
+}
+
+/// A render preset's normalization (program-loudness-levels D8).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum NormalizeTo {
+    /// The project's target and ceiling.
+    Project,
+    Custom { target: f64, ceiling: f64 },
+}
+
+impl NormalizeTo {
+    /// The target and ceiling it asks of `p`.
+    pub fn numbers(self, p: &Project) -> (f64, f64) {
+        match self {
+            NormalizeTo::Project => (p.loudness.target_lufs, p.loudness.ceiling_dbtp),
+            NormalizeTo::Custom { target, ceiling } => (target, ceiling),
+        }
+    }
 }
 
 impl Default for ExportOptions {
@@ -823,6 +950,8 @@ impl Default for ExportOptions {
             fps: None,
             chapters: true,
             picture: Default::default(),
+            normalize: None,
+            normalize_to: None,
         }
     }
 }
@@ -1062,11 +1191,12 @@ pub fn export_mp4_with_backends(
         let astats = {
             let a_done = a_done.clone();
             let report = report.clone();
-            render_raw_audio_range(
+            crate::export::render_raw_audio_normalized(
                 project,
                 audio_sources,
                 range,
                 crate::program::params(project),
+                opts.normalize,
                 cancel,
                 |done| {
                     wait_paused();
@@ -1128,6 +1258,7 @@ pub fn export_mp4_with_backends(
             incomplete: &incomplete,
             surfaces: surfaces.as_ref(),
             picture: opts.picture,
+            normalize: opts.normalize,
         };
         crate::export_pipeline::run(
             project,
@@ -1184,6 +1315,7 @@ pub fn export_mp4_with_backends(
         // the loudness is computed on the audio pass — with the same meter, the same
         // buffer and without the master gain (item 371)
         loudness: astats.loudness,
+        normalized: astats.normalized,
         program: astats.program,
         spans: astats.spans,
         picture: vstats.picture,
@@ -1289,6 +1421,7 @@ pub fn render_pipelined_checked<S: ExportSink>(
         incomplete: &|_, _| {},
         surfaces: None,
         picture,
+        normalize: None,
     };
     let (v, a) = crate::export_pipeline::run(
         project,
@@ -1309,6 +1442,7 @@ pub fn render_pipelined_checked<S: ExportSink>(
         announced_audio: a.announced_audio,
         underruns: a.underruns,
         loudness: a.loudness,
+        normalized: a.normalized,
         program: a.program,
         spans: a.spans,
         picture: v.picture,

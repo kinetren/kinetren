@@ -2254,6 +2254,20 @@ fn run(args: &[String]) -> i32 {
                     return 2;
                 }
             };
+            // the render's own normalization (program-loudness-levels D8): measured over the range first
+            let mut opts = opts;
+            if let Some(to) = opts.normalize_to {
+                let (target, ceiling) = to.numbers(&project);
+                let off = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let mut open = |_: &kt_model::Project| open_all(kt_media::factory::Purpose::Facts).unwrap_or_default();
+                match kt_engine::program::normalize_step(&project, range, target, ceiling, &mut open, &off, &mut |_, _| {}) {
+                    Ok(step) => opts.normalize = step,
+                    Err(e) => {
+                        eprintln!("normalization: {e}");
+                        return 1;
+                    }
+                }
+            }
             // on a card the stream's pictures stay on the compute device and the export composes there
             // (stream-picture-stays D4); a software adapter keeps its several devices
             kt_gpu::compute::hold_pictures_for_export();
@@ -2313,6 +2327,9 @@ fn run(args: &[String]) -> i32 {
                         for line in kt_engine::export::loudness_lines(l, &project.loudness, stats.program.as_ref()) {
                             eprintln!("  {line}");
                         }
+                    }
+                    if let Some(n) = &stats.normalized {
+                        eprintln!("  {}", kt_engine::export::normalize_line(n));
                     }
                     eprintln!("{}", stats.stages);
                     if let Some(p) = &profile {
