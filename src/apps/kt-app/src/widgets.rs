@@ -2368,7 +2368,7 @@ pub fn elided_name(ui: &egui::Ui, name: &str, color: egui::Color32, off: bool) -
             let fid = egui::TextStyle::Button.resolve(ui.style());
             f.glyph_width(&fid, 'M') * SLOT_NAME_CHARS as f32
         }),
-        max_rows: 0,
+        max_rows: 1,
         overflow_character: Some('…'),
         ..Default::default()
     };

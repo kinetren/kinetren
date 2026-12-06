@@ -7011,8 +7011,12 @@ impl KtApp {
                     let r = crate::widgets::menu_button(ui, tr(k::tl::menu::HOLD_FRAME), &key);
                     crate::widgets::field_probe::note("clip.hold_frame", r.rect);
                     let r = self.hint(r, tr(k::tl::menu::HOLD_FRAME_HINT));
+                    // the key's action on the selection, as Split's item does (rule 17): the clicked event joins it
                     if r.clicked() {
-                        self.hold_frame(&[id]);
+                        if !self.is_selected(id) {
+                            self.select_only(id);
+                        }
+                        self.hold_frame_action();
                         ui.close();
                     }
                 }

@@ -1422,6 +1422,20 @@ fn t255_long_name_is_elided_not_wrapped() {
          has a long name — “the whole chain flies apart by length”. The name must be \
          truncated by width, not stretch the strip"
     );
+    // the shared helper itself draws the name: one row of some width, short or long (spec-features' B1 on bb6e4fdf:
+    // `max_rows: 0` laid out an EMPTY galley, and every slot, picker, morpher and track name drew nothing)
+    let ctx = egui::Context::default();
+    ctx.run_ui(egui::RawInput::default(), |ui| {
+        for name in ["clip.mov", long.as_str()] {
+            let egui::WidgetText::Galley(g) = crate::widgets::elided_name(ui, name, egui::Color32::WHITE, false) else {
+                panic!("elided_name gives a laid-out galley")
+            };
+            assert_eq!(g.rows.len(), 1, "“{name}”: {} rows", g.rows.len());
+            assert!(g.size().x > 10.0 && !g.text().is_empty(), "“{name}” is drawn as nothing: {:?}", g.size());
+        }
+    })
+    .textures_delta
+    .clear();
 }
 
 /// Test 254b: `dnd_drag_source` is forbidden throughout the application.
@@ -8248,7 +8262,7 @@ fn t1219_the_camera_window_is_the_pipeline() {
 /// S1: "a convenient way to 'stop' an event: I want a freeze frame, and then continue it"; since frame-hold-kinds the
 /// owner's H30 ("мы вроде обсуждали два вида холда … почему именно insert?"): the hold is the event's OWN pause, synced,
 /// no copy. The command is pressed where a person presses it: the event's menu, with the playhead on the event.
-/// - **PATH** the playhead at 6 s inside an event with a neighbour after it → right-click the event → "Hold this frame"
+/// - **PATH** the playhead at 6 s inside an event with a neighbour after it → right-click the event → "Hold frame at playhead"
 ///   (the status line: it keeps its length, nothing after it moves) → the event stands on that frame for 2 s, its end
 ///   and the neighbour stay, its linked sound is silent there → Ctrl+Z → as before
 #[test]
@@ -8367,10 +8381,12 @@ fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
 
 /// t4425 (frame-hold-kinds, checklist 41 and the owner's H30 "я не могу захолдить композиции"): the hold is a key at the
 /// playhead too — H holds the selected events the playhead crosses, a composition's instance among them — and the event
-/// menu of a composition offers it; with nothing selected the key says what it needs.
+/// menu of a composition offers it; with nothing selected the key says what it needs. The menu item holds the selection as
+/// the key does, the clicked event joining it as Split's item does (rule 17, spec-features' B3 on bb6e4fdf).
 /// - **PATH** click a composition on the timeline, the playhead inside it → press H → the composition stands on that
-///   frame for 2 s (the hold's window shaded on it), its length and what follows stay → right-click it → "Hold this
-///   frame H" is in its menu
+///   frame for 2 s (the hold's window shaded on it), its length and what follows stay → right-click it → "Hold frame at
+///   playhead H" is in its menu → Ctrl+click the event on the track below too → right-click the composition → "Hold
+///   frame at playhead" → both stand → right-click an unselected event → only it is selected and stands
 #[test]
 fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
     use crate::i18n::{Lang, k, tr};
@@ -8379,6 +8395,7 @@ fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
     use kt_time::Tick;
     const SEC: i64 = 90_000;
     let mut h = crate::layout_tests::harness_lang_dt(Lang::En, None);
+    h.state_mut().insert_lane_at(kt_model::LaneKind::Video, 1);
     {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
@@ -8391,7 +8408,11 @@ fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
         let mut inst = crate::node_editor_tests::clip(1, ClipKind::Video, vec![]);
         (inst.link_group, inst.start, inst.duration, inst.source_in, inst.media) =
             (None, Tick(2 * SEC), Tick(8 * SEC), Tick(0), MediaId(50));
-        p.clips = vec![inst].into();
+        // a second event under the playhead, on the track below
+        let mut other = crate::node_editor_tests::clip(2, ClipKind::Video, vec![]);
+        (other.link_group, other.start, other.duration, other.source_in, other.lane) =
+            (None, Tick(SEC), Tick(8 * SEC), Tick(0), 1);
+        p.clips = vec![inst, other].into();
         p.validate().unwrap();
         app.model = TimelineModel::new(p);
         app.ticks_per_px = 900.0;
@@ -8402,11 +8423,12 @@ fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
     // nothing selected: the key says what it needs, and changes nothing
     h.key_press(egui::Key::H);
     h.step();
-    assert!(h.state().model.project().clips[0].holds.is_empty(), "the key held with nothing selected");
+    assert!(h.state().model.project().clips.iter().all(|c| c.holds.is_empty()), "the key held with nothing selected");
     h.state_mut().select_only(ClipId(1));
     h.key_press(egui::Key::H);
     h.step();
-    let c = ClipEvent::clone(&h.state().model.project().clips[0]);
+    let c = h.state().model.project().clips.iter().find(|c| c.id == ClipId(1)).cloned().unwrap();
+    assert!(h.state().model.project().clips.iter().find(|c| c.id == ClipId(2)).unwrap().holds.is_empty(), "H held an event not selected");
     assert_eq!(c.holds, vec![Hold { at: Tick(3 * SEC), len: Tick(2 * SEC) }], "H did not hold the composition");
     assert_eq!((c.start, c.duration), (Tick(2 * SEC), Tick(8 * SEC)), "the hold moved the composition");
     // the composition's own menu offers it
@@ -8414,6 +8436,31 @@ fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
     right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
     let label = format!("{}\t{}", tr(k::tl::menu::HOLD_FRAME), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
     assert!(h.query_by_label(&label).is_some(), "the composition's menu has no “{label}”");
+    // the menu holds the selection, as the key does (rule 17): both selected, the item on one of them holds both
+    h.key_press(egui::Key::Escape);
+    h.step();
+    h.state_mut().undo();
+    h.step();
+    h.state_mut().select_only(ClipId(1));
+    h.state_mut().selected.insert(ClipId(2));
+    let g = h.state().tl_geom.clone().unwrap();
+    right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
+    h.get_by_label(&label).click();
+    h.step();
+    h.step();
+    let held = |h: &egui_kittest::Harness<'_, crate::app::KtApp>, id: u64| {
+        !h.state().model.project().clips.iter().find(|c| c.id == ClipId(id)).unwrap().holds.is_empty()
+    };
+    assert!(held(&h, 1) && held(&h, 2), "the menu item did not hold the whole selection");
+    // an event not in the selection: the item selects it alone, as Split's does, and holds it alone
+    h.state_mut().undo();
+    h.step();
+    h.state_mut().select_only(ClipId(2));
+    right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
+    h.get_by_label(&label).click();
+    h.step();
+    h.step();
+    assert!(held(&h, 1) && !held(&h, 2), "the item on an unselected event held another");
 }
 
 /// T6: "I would like to drag the order of tracks with the mouse at the side". The drag is taken

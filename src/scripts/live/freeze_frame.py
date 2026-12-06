@@ -6,7 +6,7 @@ read from the project file Ctrl+S wrote, the played picture from the screen: it 
 frame.
 
 PATH (ui-timeline "The hold keeps the event's length", "The hold is a key at the playhead"):
-1. click the ruler at 4 s → right-click the event → "Hold this frame" (the status line: it keeps its length) → click:
+1. click the ruler at 4 s → right-click the event → "Hold frame at playhead" (the status line: it keeps its length) → click:
    one event of 10 s with a hold 4–6 s shaded on it; the picture stands in it and goes on after;
 2. click the event, click the ruler at 8 s → H: a second hold, the event still 10 s long;
 3. Ctrl+Z: the second hold goes; Ctrl+Z: no hold, one event as before.
@@ -50,9 +50,9 @@ def main(out):
 
         y = app.lane_y("video", 0, frac=0.6)
         app.right_click(app.x_at(7 * SEC), y)
-        app.hover_probe("clip.hold_frame", "Hold this frame")
-        app.step("menu", "the event's menu with “Hold this frame H”; the status line says it keeps its length")
-        app.click_probe("clip.hold_frame", "Hold this frame")
+        app.hover_probe("clip.hold_frame", "Hold frame at playhead")
+        app.step("menu", "the event's menu with “Hold frame at playhead H”; the status line says it keeps its length")
+        app.click_probe("clip.hold_frame", "Hold frame at playhead")
         app.settle()
         clips = app.live_clips()
         app.expect(clips == [(0, 10 * SEC)], f"one event, its length kept, no copy: {clips}")

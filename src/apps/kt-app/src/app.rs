@@ -7597,7 +7597,7 @@ impl KtApp {
             + 1
     }
 
-    /// “Hold this frame” (frame-hold-kinds D1, D3 with ripple off; the owner's H30): each of `ids` the playhead crosses,
+    /// “Hold frame at playhead” (frame-hold-kinds D1, D3 with ripple off; the owner's H30): each of `ids` the playhead crosses,
     /// and its linked partners it crosses, stands on the frame at the playhead for 2 s with no copy, so every later edit
     /// of it reaches the held frame. Each keeps its length (the hold takes its next 2 s, less where its end is nearer),
     /// nothing else moves (rule 20), and one undo takes it all back.

@@ -15,7 +15,7 @@
 - [ ] 2.2 Copy frame: the card, the clipboard block, paste; t4424
 
 ## 3. Interface and close
-- [x] 3.1a "Hold this frame" (synced) on every event kind including compositions, the key H at the playhead (checklist
+- [x] 3.1a "Hold frame at playhead" (synced) on every event kind including compositions, the key H at the playhead (checklist
   41), the hint says it keeps the length; i18n ×5; t1627 rewritten, t4425 (PATH)
 - [ ] 3.1b the submenu "▸ Synced / As a picture" (with 2.1); t4426 ripple on — WAITING on `ripple-and-trim-modes`
 - [ ] 3.2 Copy frame in the preview's and the event's menu, the key; t4427 (PATH); live step
