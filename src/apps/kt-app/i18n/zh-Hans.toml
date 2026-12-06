@@ -2159,6 +2159,7 @@ cache_open = "持久缓存…"
 
 # The persistent cache of the preview (persistent-cache).
 [pcache]
+writing = "正在写入磁盘（{0}）"
 title = "持久缓存"
 as_preview = "与预览相同"
 as_preview_short = "自动"

@@ -35,14 +35,17 @@ whether the moment is decoded, the compose thread before it composes — the pre
 on disk and, found, hand it to the display's executor and show or note it, asking no decode and running no
 stage or chain. The coverage bars SHALL draw the moments the store holds for the current state.
 
-Every complete composite the preview keeps — composed for the display while playing, by the render-ahead producer,
-or by the prerender — SHALL be offered to ONE disk writer, which SHALL write the moments that pay: those whose measured
-cost (their decodes and their device time) is at least the store's measured cost of reading a frame back, and until
-that is measured those whose device time is at least half a frame period. The writer SHALL run while playing, while
+Every complete composite the display keeps — composed for the display while playing or by the render-ahead
+producer — SHALL be offered to ONE disk writer, which SHALL write every one of them (what the bars draw bright survives
+a restart; the store's cap bounds what is kept, not a moment's cost). The prerender's own composites at rest are written
+by the prerender into its segment (drawn into the hardware encoder's surfaces where one opens, export-into-surface D8).
+The writer SHALL run while playing, while
 paused and while editing: a region loop SHALL be on disk after its first laps, before the person stops. It SHALL run
 on a thread of its own at a lowered priority (a leaf, capability `transport`'s thread priorities), its read-back and
-conversion at the device arbiter's class `background`; it SHALL hold at most two segments of frames, and a moment
-offered while it is full SHALL be skipped, never waited for (the next lap or the prerender offers it again); the
+conversion at the device arbiter's class `background`, fed by offers (the composite's key and executor, no copy) from
+the thread that composes; it SHALL hold at most two segments' worth of offers, the offering thread waits for room and
+offers nothing meanwhile, and a composite gone before it is read SHALL be skipped, never waited for (the next lap keeps
+and offers it again); the
 display, the render thread and the device callback SHALL never wait on it. With nothing left to write it SHALL end
 its work and wake for nothing.
 
@@ -77,10 +80,10 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 - **THEN** the default always opens an encoder (the hardware one where it opens, else the processor's H.264, else MPEG-4) and names it; every frame of each reads back alone within its codec's tolerance
 - **TEST** t2986, t4528 (`src/libs/kt-media/tests/segment.rs`)
 
-#### Scenario: A kept moment is written when it pays
-- **WHEN** kept moments of several measured costs meet a store whose read of a frame is measured, then one whose reads are not yet measured, and a kept moment nobody measured; the candidates are asked at rest and while playing
-- **THEN** a moment costing at least the measured read is written and a cheaper one is not; with no read measured the heavy rule decides; the unmeasured one is written; while playing only kept moments are candidates
-- **TEST** t4530, t3647 (`src/libs/kt-engine/src/render_cache.rs`)
+#### Scenario: Every kept moment is written, composing is the rest's
+- **WHEN** a light moment the play kept and a heavy one it did not are asked of the candidates at rest and while playing
+- **THEN** at rest both are candidates; while playing only the kept one is; nothing about a kept moment's cost keeps it off the disk
+- **TEST** t4530, t3647 (`src/libs/kt-engine/src/render_cache.rs`), t4526 (`src/libs/kt-engine/tests/render_cache.rs`)
 
 #### Scenario: An encoder is flushed only after frames and never after a failure
 - **WHEN** a muxer took no frame, took three, had a send refused (the seam's), or is dropped

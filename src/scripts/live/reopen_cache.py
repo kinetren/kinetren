@@ -5,11 +5,9 @@ program, and there is no cache — what does it save then, besides thumbnails an
 The project is ours and ordinary: one file of colour bars with a tone, saved, a two-second loop. It is played
 for several laps, paused and left at rest; the bars it then draws as playing without work are read from the
 program's own dump (`final_ticks`, picture and sound), and the cache folder's files are listed. The program is
-closed and opened again: what it draws then, before anything plays, is what survived the restart — the whole sound,
-and the picture of the moments that paid their place on disk (disk-cache-during-play D1).
+closed and opened again: what it draws then, before anything plays, is what survived the restart.
 """
 import os
-import re
 import subprocess
 import sys
 
@@ -68,17 +66,13 @@ def main(out):
         return verdict
     first = trace_answer(out, "cache")
     print(first)
-    # what the first run put on disk: the moments that pay (disk-cache-during-play D1) — a light moment of a light
-    # file costs less to compose again than to read back, and is not written
-    m = re.search(r"written (\d+) moments", first)
-    written = int(m.group(1)) if m else 0
 
     with Live("reopen_cache_again", out, project=proj, own_process=True) as app:
         meter = Meter(app)
         wait_quiet(meter, "after opening again")
         app.until(lambda: app.geom().get("rc_settled"), timeout=120)
-        # the restore is asynchronous: the sound comes back as the reader puts it in, read as a consequence
-        app.until(lambda: final(app)[1] >= before[1] * 0.95, timeout=60)
+        # the restore is asynchronous: the bars come back as the readers put it in, read as a consequence
+        app.until(lambda: final(app)[0] >= before[0] * 0.95 and final(app)[1] >= before[1] * 0.95, timeout=60)
         after = final(app)
         files_after = folder_files(out)
         app.step("reopened", f"after a restart the bars draw {after[0]:.2f} s of picture and {after[1]:.2f} s of "
@@ -90,11 +84,9 @@ def main(out):
     print(f"reopen cache: before {before}, after {after}; files {files_before} -> {files_after}")
     if before[0] < 1.9 or before[1] < 1.9:
         raise SystemExit(f"scene guard: the played two-second loop is not drawn as kept before the close: {before}")
-    if after[1] < before[1] * 0.95:
-        raise SystemExit(f"after the restart the bars draw {after[1]} s of sound, before the close {before[1]}: the kept "
-                         f"mix did not survive the restart")
-    if written > 0 and after[0] <= 0:
-        raise SystemExit(f"{written} moments were written, and after the restart the bars draw no picture: {after}")
+    if after[0] < before[0] * 0.95 or after[1] < before[1] * 0.95:
+        raise SystemExit(f"after the restart the bars draw {after}, before the close {before}: the kept range did not "
+                         f"survive the restart")
     return 0
 
 

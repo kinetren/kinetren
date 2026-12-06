@@ -284,6 +284,7 @@ pub struct Player {
     render_cache: Arc<crate::render_cache::RenderCache>,
     render_cache_thread: Option<std::thread::JoinHandle<()>>,
     mix_writer_thread: Option<std::thread::JoinHandle<()>>,
+    render_cache_writer: Option<std::thread::JoinHandle<()>>,
     /// The copies of heavy sources (persistent-cache).
     copies: Arc<crate::copies::Copies>,
     copies_thread: Option<std::thread::JoinHandle<()>>,
@@ -532,6 +533,17 @@ impl Player {
                 .spawn(move || crate::render_cache::run_prerender(parts, stop, me))
                 .expect("spawn render-cache")
         };
+        // what the display keeps is encoded on a lowered thread of its own, fed by the render-cache thread's offers
+        // (disk-cache-during-play D1)
+        let render_cache_writer = {
+            let (rc, stop) = (render_cache.clone(), stop.clone());
+            let me = kt_time::rest::Actor::new("render-cache-write");
+            rc.write_wake.heard_by(&me);
+            std::thread::Builder::new()
+                .name("render-cache-write".into())
+                .spawn(move || crate::render_cache::run_writer(rc, stop, me))
+                .expect("spawn render-cache-write")
+        };
         // the kept mix reaches the disk while it plays (disk-cache-during-play D3)
         let mix_writer_thread = {
             let (disk, builds, transport, stop) = (mix_coverage.disk.clone(), builds.clone(), transport.clone(), stop.clone());
@@ -648,6 +660,7 @@ impl Player {
             render_cache,
             render_cache_thread: Some(render_cache_thread),
             mix_writer_thread: Some(mix_writer_thread),
+            render_cache_writer: Some(render_cache_writer),
             copies,
             copies_thread: Some(copies_thread),
         };
@@ -2314,6 +2327,7 @@ impl Drop for Player {
         self.wake.notify();
         self.render_cache.wake.notify();
         self.mix_coverage.disk.wake.notify();
+        self.render_cache.write_wake.notify();
         self.copies.wake.notify();
         // Every join is BOUNDED (close-while-busy, kkt-26.11.18 T1): a prefetch pass walking a
         // Datamosh history ran 37 s on the owner's iGPU, and the close waited for it until he
@@ -2340,6 +2354,9 @@ impl Drop for Player {
         }
         if let Some(t) = self.mix_writer_thread.take() {
             kt_time::shutdown::join("mix-disk", t, until);
+        }
+        if let Some(t) = self.render_cache_writer.take() {
+            kt_time::shutdown::join("render-cache-write", t, until);
         }
         // a copy job stops before its next frame
         if let Some(t) = self.copies_thread.take() {

@@ -40,7 +40,9 @@ pub const QUIET: Duration = Duration::from_millis(1500);
 pub const SEGMENT_FRAMES: usize = 250;
 /// Readers kept open by the reader thread.
 const READERS: usize = 4;
-/// How long an open segment waits, while the play runs, for the play to keep its next moment.
+/// Offers the writer holds at most: two segments' worth (disk-cache-during-play D1).
+const OFFERS_MAX: usize = 2 * SEGMENT_FRAMES;
+/// How long the writer's open segment waits for the next offer before it closes.
 const SEGMENT_IDLE: Duration = Duration::from_secs(1);
 /// Reads of one frame back the store's read cost is the median of.
 const READ_COSTS: usize = 32;
@@ -359,7 +361,7 @@ impl DiskStore {
         &self.dir
     }
 
-    /// The median of the last reads of one frame back, in ns; `None` — none measured yet.
+    /// The median of the last reads of one frame back, in ns; `None` — none measured yet (cache-graphs' figure).
     pub fn read_median(&self) -> Option<u64> {
         let mut v: Vec<u64> = self.read_ns.lock().unwrap().iter().copied().collect();
         if v.is_empty() {
@@ -369,10 +371,6 @@ impl DiskStore {
         Some(v[v.len() / 2])
     }
 
-    /// A read measured (tests: a store whose reads are not made by its own reader).
-    pub fn note_read_for_tests(&self, ns: u64) {
-        self.read_ns.lock().unwrap().push_back(ns);
-    }
 
     pub fn codec(&self) -> &str {
         self.codec.codec()
@@ -887,30 +885,22 @@ pub fn disk_key(plan: &FramePlan<'_>, made: &Made) -> Option<DiskKey> {
 /// 826): a light one is composed once and ends the run, a heavy one goes into the run's segment.
 pub const RUN_REACH: i64 = 8;
 
-/// Whether a moment of measured cost `ns` pays its place on disk (disk-cache-during-play D1, the caches rule "allowed
-/// where they pay"): it costs at least what reading one frame back costs (the store's measured median `read`), or,
-/// before a read is measured, `heavy` (half a frame period). A moment nobody measured pays: it was composed, at a cost
-/// nobody saw.
-pub fn pays(ns: Option<u64>, read: Option<u64>, heavy: u64) -> bool {
-    ns.is_none_or(|ns| ns >= read.unwrap_or(heavy))
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn candidates(
     costs: &BTreeMap<i64, u64>,
     step: i64,
     heavy_ns: u64,
-    (read, kept, only_kept): (Option<u64>, &BTreeSet<i64>, bool),
+    (kept, only_kept): (&BTreeSet<i64>, bool),
     done: impl Fn(i64) -> bool,
     has_layer: impl Fn(i64) -> bool,
     region: Option<(i64, i64)>,
     head: i64,
 ) -> Vec<i64> {
     let step = step.max(1);
-    // what the display keeps is written when it pays, read from where it is kept (found-defects 1153, the owner's
-    // H11; disk-cache-during-play D1): the bars draw it bright, and a restart finds it so. While playing or touched
-    // (`only_kept`) nothing else: composing is the rest's
-    let mut out: BTreeSet<i64> = kept.iter().copied().filter(|&t| !done(t) && pays(costs.get(&t).copied(), read, heavy_ns)).collect();
+    // what the display keeps is written whatever it cost, read back from where it is kept (found-defects 1153, the
+    // owner's H11; disk-cache-during-play D1): the bars draw it bright, and a restart finds it so. While playing or
+    // touched (`only_kept`) nothing else: composing is the rest's
+    let mut out: BTreeSet<i64> = kept.iter().copied().filter(|&t| !done(t)).collect();
     for (&t, &ns) in costs.iter().filter(|_| !only_kept) {
         if ns < heavy_ns {
             continue;
@@ -998,6 +988,12 @@ pub struct RenderCache {
     pub(crate) restores: AtomicU64,
     /// The prerender is working on a moment now (tests).
     pub(crate) busy: AtomicBool,
+    /// The writer has work (the Persistent cache's "writing", disk-cache-during-play D5).
+    writing: AtomicBool,
+    /// The kept moments offered to the writer, in order.
+    offers: Mutex<VecDeque<Offer>>,
+    /// The writer parks on it; an offer wakes it.
+    pub(crate) write_wake: crate::player::Wake,
     /// A test's threshold of "heavy" in ns over the rule's half period (0 — the rule).
     /// The quiet a test sets (ns, 0 — `QUIET`): a stimulus of input a test thread paces with its own
     /// sleeps, which a loaded machine stretches past 1.5 s (found-defects 828).
@@ -1223,6 +1219,11 @@ impl RenderCache {
         Some(Ok(self.encoder.lock().unwrap().clone().unwrap_or_default()))
     }
 
+    /// Whether the writer has a segment open now (the Diagnostics window says "writing").
+    pub fn writing(&self) -> bool {
+        self.writing.load(Ordering::Acquire)
+    }
+
     /// Whether the prerender is working on a moment now.
     pub fn busy(&self) -> bool {
         self.busy.load(Ordering::Acquire)
@@ -1289,15 +1290,12 @@ enum Outcome {
     NoExec,
     /// The picture has no name outside this process.
     Unnamed,
-    /// The moment is no longer where the display kept it.
-    NoKept,
 }
 
-/// A moment's picture on its way to the encoder: RGBA or planes as the segment takes them, RGBA read back from where
-/// the display keeps it, or its own surface with the moment in it.
+/// A moment's picture on its way to the encoder: RGBA or planes as the segment takes them, or its own surface with the
+/// moment in it.
 enum Content {
     Bytes(Vec<u8>),
-    Rgba(Vec<u8>),
     Surface(crate::surface::Held),
 }
 
@@ -1533,7 +1531,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             &costs,
             step,
             rc.heavy(step),
-            (store.read_median(), &kept, busy),
+            (&kept, busy),
             |t| done.contains(&t) || rc.knows(t, versions),
             |t| !video.layers_at(kt_time::Tick(t), q).is_empty(),
             region,
@@ -1542,14 +1540,6 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
         // the moment that continues the open segment first: a run stays one file
         let next = seg.as_ref().map(|s| s.next).filter(|n| list.contains(n));
         let Some(t) = next.or_else(|| list.first().copied()) else {
-            // playing, the open segment waits a moment for the play's next ones (a moment the play keeps wakes the
-            // tier): the writer keeps pace with the play, and closing at every empty list made a segment per moment.
-            // A play that keeps nothing new (a loop's second lap) closes it
-            if playing && let Some(idle) = seg.as_ref().map(|s| s.last.elapsed()).filter(|e| *e < SEGMENT_IDLE) {
-                rc.wake.due_for(&me, SEGMENT_IDLE - idle);
-                me.working("its time");
-                continue;
-            }
             // touched and not playing: what only the rest composes is looked for when the quiet comes
             if !playing && let Some(left) = rc.quiet_left() {
                 commit(&rc, &mut seg);
@@ -1573,8 +1563,22 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             continue;
         };
         rc.settled.store(false, Ordering::Release);
-        let from_kept = kept.contains(&t);
-        if !from_kept && let Some(left) = rc.quiet_left() {
+        if kept.contains(&t) {
+            // what the display keeps goes to the writer: it reads the composite back and encodes it on its own
+            // lowered thread (disk-cache-during-play D1); this thread composes and opens the segment readers
+            match offer(&parts, &rc, &store, &display, &video, t, q, versions, sk, playing) {
+                Offered::Yes | Offered::Gone => {
+                    done.insert(t);
+                }
+                // the writer holds two segments' worth: it wakes this thread when it has room
+                Offered::Full => {
+                    rc.wake.park_since(&me, seen);
+                    me.working("a notify");
+                }
+            }
+            continue;
+        }
+        if let Some(left) = rc.quiet_left() {
             commit(&rc, &mut seg);
             {
             let d = left;
@@ -1615,15 +1619,10 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             }
         }
         worked = true;
-        // busy is composing: a kept moment read back is not the person's device time
-        rc.busy.store(!from_kept, Ordering::Release);
+        rc.busy.store(true, Ordering::Release);
         // the surface is its segment's encoder's: that is open before the moment composes
         let exec = parts.ahead.exec_for(&display);
-        // a kept moment is read back as bytes: a segment drawn into its encoder's surfaces takes only composed ones
-        if from_kept && seg.as_ref().is_some_and(|s| s.way.is_some()) {
-            commit(&rc, &mut seg);
-        }
-        if surfaces && !from_kept && let Some(exec) = &exec {
+        if surfaces && let Some(exec) = &exec {
             if seg.as_ref().is_some_and(|s| s.way.as_ref().is_some_and(|(_, e)| !Arc::ptr_eq(e, exec))) {
                 commit(&rc, &mut seg);
             }
@@ -1634,16 +1633,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             }
         }
         let way = seg.as_ref().and_then(|s| s.way.as_ref()).map(|(w, _)| w);
-        let mut out = if from_kept { keep_one(&parts, &rc, &store, &display, &video, t, q, versions, playing) } else { Outcome::NoKept };
-        if matches!(out, Outcome::NoKept) {
-            if busy {
-                // gone from where the play kept it before it was read: the next lap keeps it again
-                rc.busy.store(false, Ordering::Release);
-                done.insert(t);
-                continue;
-            }
-            out = one(&parts, &rc, &store, &display, &video, (t, from_kept), q, versions, layout, way, &stop);
-        }
+        let out = one(&parts, &rc, &store, &display, &video, (t, false), q, versions, layout, way, &stop);
         rc.busy.store(false, Ordering::Release);
         match out {
             Outcome::Heavy(dk, w, h, content, ns) => {
@@ -1652,7 +1642,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                     commit(&rc, &mut seg);
                 }
                 if seg.is_none() {
-                    match open_seg(&store, (w, h), (t, step), sk, exec.as_ref().filter(|_| surfaces && !from_kept)) {
+                    match open_seg(&store, (w, h), (t, step), sk, exec.as_ref().filter(|_| surfaces)) {
                         Ok(open) => seg = Some(open),
                         Err(PutError::NoEncoder(why)) => {
                             // not even the cascade's processor steps open: the tier writes nothing here, and says why
@@ -1674,15 +1664,12 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                 }
                 let pushed = match (content, layout) {
                     (Content::Surface(held), _) => s.build.push_surface(dk, held),
-                    (Content::Rgba(rgba), _) => s.build.push(dk, &rgba),
                     (Content::Bytes(planes), Some(_)) => s.build.push_planes(dk, &planes),
                     (Content::Bytes(rgba), None) => s.build.push(dk, &rgba),
                 };
                 if pushed.is_ok() {
                     s.build.cost(ns);
                     s.moments.push((t, dk));
-                    s.playing += u64::from(playing);
-                    s.last = std::time::Instant::now();
                     s.next = t + step;
                 } else {
                     // a frame the encoder refused: the segment ends there, and with it the frames before (a failed
@@ -1691,7 +1678,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                     commit(&rc, &mut seg);
                 }
             }
-            Outcome::Light | Outcome::OnDisk | Outcome::NoExec | Outcome::Unnamed | Outcome::NoKept => {
+            Outcome::Light | Outcome::OnDisk | Outcome::NoExec | Outcome::Unnamed => {
                 done.insert(t);
             }
             Outcome::Full => {
@@ -1766,40 +1753,154 @@ fn scan(
     whole
 }
 
-/// Write the moment `t` the display keeps (disk-cache-during-play D1): its composite read back from the display's
-/// executor at class `background`, no compose and no decode, whatever the play or the person does. `NoKept` — it is no
-/// longer kept there.
+/// A moment the display keeps, offered to the writer (disk-cache-during-play D1): what it needs to read the composite
+/// back from the display's executor and to place it in a segment. No picture is copied at the offer.
+pub(crate) struct Offer {
+    t: i64,
+    dk: DiskKey,
+    /// The display executor's key of the kept composite.
+    key: u64,
+    step: i64,
+    state: StateKey,
+    store: Arc<DiskStore>,
+    display: Arc<dyn crate::video_plan::VideoGpuExec>,
+    playing: bool,
+}
+
+/// What became of an offer.
+enum Offered {
+    Yes,
+    /// Nothing to write: on disk already, no name outside the process, or not presentable.
+    Gone,
+    /// The writer holds two segments' worth: offered again when it has room.
+    Full,
+}
+
+/// Offer the kept moment `t` to the writer: every moment the display keeps is written (the owner's kkt-26.12.06 I2,
+/// "кодировать превью всегда"; H11: what the bars draw bright survives a restart), the store's cap bounds it.
 #[allow(clippy::too_many_arguments)]
-fn keep_one(
+fn offer(
     parts: &crate::player::PreviewParts,
     rc: &Arc<RenderCache>,
-    store: &DiskStore,
+    store: &Arc<DiskStore>,
     display: &Arc<dyn crate::video_plan::VideoGpuExec>,
     video: &Arc<crate::video::VideoRenderer>,
     t: i64,
     q: kt_media::Quality,
     versions: (u64, u64),
+    state: StateKey,
     playing: bool,
-) -> Outcome {
-    use kt_time::Tick;
-    let plan = video.probe_plan(&parts.cache, Tick(t), q);
-    let Some(dk) = rc.key(&plan) else { return Outcome::Unnamed };
+) -> Offered {
+    let plan = video.probe_plan(&parts.cache, kt_time::Tick(t), q);
+    let Some(dk) = rc.key(&plan) else { return Offered::Gone };
     if store.contains(dk) {
         rc.note_on_disk(t, dk, versions);
-        return Outcome::OnDisk;
+        return Offered::Gone;
     }
-    if !store.has_room(store.frame_bytes(plan.out_w, plan.out_h)) {
-        return Outcome::Full;
+    let Some(key) = display.present_key(&plan) else { return Offered::Gone };
+    let step = video.grid.frame_step().max(1);
+    let mut q = rc.offers.lock().unwrap();
+    if q.len() >= OFFERS_MAX {
+        return Offered::Full;
     }
-    let Some(key) = display.present_key(&plan) else { return Outcome::NoKept };
-    // its read back goes behind every present and every preview piece (the rings admit by class)
-    let _class = kt_time::sched::with_class(kt_time::sched::Class::Background);
-    let at = std::time::Instant::now();
-    let mut rgba = Vec::new();
-    let Some((w, h)) = display.read_kept(key, &mut rgba) else { return Outcome::NoKept };
-    let ns = parts.preview_costs.lock().unwrap().at_size((q.width, q.height)).get(&t).copied().unwrap_or(0);
-    trace::ev(Ev::RenderCache).aux(rc::KEPT).a(t as u64).b(ns).c(dk.id()).id(u64::from(playing)).lasted(at.elapsed().as_nanos() as u64).emit();
-    Outcome::Heavy(dk, w, h, Content::Rgba(rgba), ns)
+    q.push_back(Offer { t, dk, key, step, state, store: store.clone(), display: display.clone(), playing });
+    drop(q);
+    rc.write_wake.notify();
+    Offered::Yes
+}
+
+/// The player's `render-cache-write` thread (disk-cache-during-play D1): a lowered leaf (it starts no thread). It takes
+/// the offers in order, reads each kept composite back from the display's executor at class `background`, and feeds the
+/// segment's muxer; consecutive moments of one state form a segment, which closes at a gap, at its length, at a new
+/// state, or after [`SEGMENT_IDLE`] with no offer. A composite gone before it is read is handed back as lost (the next
+/// lap keeps it again). With nothing offered it parks with no clock; the display, the render thread and the device
+/// callback never wait on it. The process's end leaves its open segment (found-defects 972).
+pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::AtomicBool>, me: kt_time::rest::Actor) {
+    let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
+    let mut seg: Option<OpenSeg> = None;
+    let mut buf = Vec::new();
+    loop {
+        let seen = rc.write_wake.seen();
+        if stop.load(Ordering::Acquire) || kt_time::shutdown::ending() {
+            leave(seg.take());
+            rc.writing.store(false, Ordering::Release);
+            return;
+        }
+        let (o, left) = {
+            let mut q = rc.offers.lock().unwrap();
+            let o = q.pop_front();
+            (o, q.len())
+        };
+        // room again: the composer may offer more
+        if left + 1 == OFFERS_MAX / 2 {
+            rc.wake.notify();
+        }
+        let Some(o) = o else {
+            match seg.as_ref().map(|s| s.last.elapsed()) {
+                Some(idle) if idle < SEGMENT_IDLE => {
+                    rc.write_wake.due_for(&me, SEGMENT_IDLE - idle);
+                    me.working("its time");
+                }
+                _ => {
+                    commit(&rc, &mut seg);
+                    rc.writing.store(false, Ordering::Release);
+                    rc.write_wake.park_since(&me, seen);
+                    me.working("a notify");
+                }
+            }
+            continue;
+        };
+        rc.writing.store(true, Ordering::Release);
+        if seg.as_ref().is_some_and(|s| {
+            s.state != o.state || !Arc::ptr_eq(&s.store, &o.store) || s.next != o.t || s.build.len() >= s.store.segment_frames(s.build.size().0, s.build.size().1)
+        }) {
+            commit(&rc, &mut seg);
+        }
+        if o.store.contains(o.dk) {
+            continue;
+        }
+        let at = std::time::Instant::now();
+        let got = {
+            // its read back goes behind every present and every preview piece (the rings admit by class)
+            let _class = kt_time::sched::with_class(kt_time::sched::Class::Background);
+            o.display.read_kept(o.key, &mut buf)
+        };
+        let Some((w, h)) = got else {
+            rc.lost.lock().unwrap().push(o.t);
+            rc.wake.notify();
+            continue;
+        };
+        if seg.as_ref().is_some_and(|s| s.build.size() != (w, h)) {
+            commit(&rc, &mut seg);
+        }
+        if seg.is_none() {
+            match open_seg(&o.store, (w, h), (o.t, o.step), o.state, None) {
+                Ok(s) => seg = Some(s),
+                Err(PutError::NoEncoder(why)) => {
+                    trace::ev(Ev::RenderCache).aux(rc::STOPPED).id(trace::name(&why) as u64).b(rc::why::NO_ENCODER).emit();
+                    *rc.unavailable.lock().unwrap() = Some(why);
+                    continue;
+                }
+                Err(_) => continue,
+            }
+        }
+        let s = seg.as_mut().unwrap();
+        if !s.store.room_for(s.build.len() + 1, w, h) {
+            commit(&rc, &mut seg);
+            trace::ev(Ev::RenderCache).aux(rc::STOPPED).b(rc::why::CAP).emit();
+            continue;
+        }
+        if s.build.push(o.dk, &buf).is_err() {
+            // a frame the encoder refused: the segment ends there (found-defects 1152)
+            commit(&rc, &mut seg);
+            continue;
+        }
+        s.moments.push((o.t, o.dk));
+        s.playing += u64::from(o.playing);
+        s.last = std::time::Instant::now();
+        s.next = o.t + o.step;
+        trace::ev(Ev::RenderCache).aux(rc::KEPT).a(o.t as u64).c(o.dk.id()).id(u64::from(o.playing)).lasted(at.elapsed().as_nanos() as u64).emit();
+    }
 }
 
 /// Prerender the moment `t` (D4): decode its layers at the lowest priority, advance its stream stages,
@@ -2067,53 +2168,47 @@ mod tests {
         let done = |t: i64| t == 300;
         let has = |t: i64| t != 510;
         let none = BTreeSet::new();
-        let v = candidates(&costs, step, heavy, (None, &none, false), done, has, None, 480);
+        let v = candidates(&costs, step, heavy, (&none, false), done, has, None, 480);
         // 300 is on disk, its unmeasured neighbours are still measured; 120 is light, 130 lies past it,
         // 510 has no picture
         let range = |a: i64, b: i64| (a / step..=b / step).map(|i| i * step).collect::<Vec<_>>();
         let want = [range(420, 500), range(310, 380), range(220, 290), range(20, 110)].concat();
         assert_eq!(v, want, "runs nearest the head, each from its start, reaching RUN_REACH unmeasured moments");
-        let v = candidates(&costs, step, heavy, (None, &none, false), done, has, Some((90, 115)), 480);
+        let v = candidates(&costs, step, heavy, (&none, false), done, has, Some((90, 115)), 480);
         assert_eq!(&v[..3], &[20, 30, 40], "the loop region's run first, from its start");
         // the head inside a run (found-defects 776): the whole run from its start, not outward from
         // the head, so it goes into one segment
         let run: BTreeMap<i64, u64> = (0..12).map(|i| (1000 + i * step, 5000)).collect();
-        let v = candidates(&run, step, heavy, (None, &none, false), |_| false, |_| true, None, 1060);
+        let v = candidates(&run, step, heavy, (&none, false), |_| false, |_| true, None, 1060);
         assert_eq!(v, (92..=119).map(|i| i * step).collect::<Vec<_>>(), "one run, its start first");
-        assert!(candidates(&costs, step, 1_000_000, (None, &none, false), done, has, None, 0).is_empty(), "nothing heavy: nothing");
+        assert!(candidates(&costs, step, 1_000_000, (&none, false), done, has, None, 0).is_empty(), "nothing heavy: nothing");
     }
 
-    /// Test t3647 (found-defects 1153, the owner's H11; disk-cache-during-play D1): the moments the display keeps are
-    /// candidates when they pay — a light played loop whose moments cost more than a read back is written and survives
-    /// a restart; one already on disk is not.
+    /// Test t3647 (found-defects 1153, the owner's H11): the moments the display keeps are candidates whatever they
+    /// cost — a light played loop is written and survives a restart; one already on disk is not.
     #[test]
-    fn t3647_the_kept_moments_that_pay_are_written() {
+    fn t3647_the_kept_moments_are_written_whatever_they_cost() {
         let step = 10;
         let light: BTreeMap<i64, u64> = (0..5).map(|i| (100 + i * step, 10)).collect();
         let kept: BTreeSet<i64> = light.keys().copied().collect();
-        let v = candidates(&light, step, 1000, (Some(5), &kept, false), |t| t == 120, |_| true, Some((100, 150)), 0);
-        assert_eq!(v, vec![100, 110, 130, 140], "the kept moments that pay, those on disk left out");
+        let v = candidates(&light, step, 1000, (&kept, false), |t| t == 120, |_| true, Some((100, 150)), 0);
+        assert_eq!(v, vec![100, 110, 130, 140], "the kept light moments, those on disk left out");
         let none = BTreeSet::new();
-        assert!(candidates(&light, step, 1000, (Some(5), &none, false), |_| false, |_| true, None, 0).is_empty(), "light, not kept: nothing");
+        assert!(candidates(&light, step, 1000, (&none, false), |_| false, |_| true, None, 0).is_empty(), "light, not kept: nothing");
     }
 
-    /// Test t4530 (disk-cache-during-play D1): a kept moment pays when it costs at least the store's measured read of a
-    /// frame (a light moment over a costly source is written, one over a cheap source is not); before any read is
-    /// measured the heavy rule (half a frame period) decides; a kept moment nobody measured pays. While playing or
-    /// touched only kept moments are candidates: composing an unkept heavy one is the rest's.
+    /// Test t4530 (disk-cache-during-play D1, spec-engine's ruling of 2026-12-06): a light moment the play kept is a
+    /// candidate, as a heavy one is — the store's cap bounds what is written, not its cost; while playing or touched only
+    /// kept moments are candidates (composing an unkept heavy one is the rest's), at rest the heavy rule adds the
+    /// measured slow ones.
     #[test]
-    fn t4530_a_kept_moment_is_written_when_it_pays() {
-        assert!(pays(Some(4_000_000), Some(1_000_000), 20_000_000), "a light moment over a 4K decode, a cheap read: kept");
-        assert!(!pays(Some(300_000), Some(1_000_000), 20_000_000), "a light moment of a light source: not kept");
-        assert!(!pays(Some(4_000_000), None, 20_000_000), "no read measured: the heavy rule");
-        assert!(pays(Some(25_000_000), None, 20_000_000));
-        assert!(pays(None, Some(1_000_000), 20_000_000), "a kept moment nobody measured");
+    fn t4530_every_kept_moment_is_written_and_composing_is_the_rests() {
         let step = 10;
         let costs: BTreeMap<i64, u64> = [(100, 50), (200, 5_000)].into_iter().collect();
         let kept: BTreeSet<i64> = [100].into_iter().collect();
-        let all = candidates(&costs, step, 1000, (Some(10), &kept, false), |_| false, |_| false, None, 0);
-        assert!(all.contains(&100) && all.contains(&200), "at rest, kept and heavy: {all:?}");
-        let playing = candidates(&costs, step, 1000, (Some(10), &kept, true), |_| false, |_| false, None, 0);
+        let all = candidates(&costs, step, 1000, (&kept, false), |_| false, |_| false, None, 0);
+        assert!(all.contains(&100) && all.contains(&200), "at rest, the kept light one and the heavy one: {all:?}");
+        let playing = candidates(&costs, step, 1000, (&kept, true), |_| false, |_| false, None, 0);
         assert_eq!(playing, vec![100], "while playing, only what the play kept");
     }
 }

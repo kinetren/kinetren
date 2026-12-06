@@ -2159,6 +2159,7 @@ cache_open = "Постоянный кэш…"
 
 # The persistent cache of the preview (persistent-cache).
 [pcache]
+writing = "Запись на диск ({0})"
 title = "Постоянный кэш"
 as_preview = "Как в превью"
 as_preview_short = "Авто"

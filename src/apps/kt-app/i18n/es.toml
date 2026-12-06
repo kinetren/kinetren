@@ -2159,6 +2159,7 @@ cache_open = "Caché persistente…"
 
 # The persistent cache of the preview (persistent-cache).
 [pcache]
+writing = "Escribiendo en disco ({0})"
 title = "Caché persistente"
 as_preview = "Como en la vista previa"
 as_preview_short = "Auto"

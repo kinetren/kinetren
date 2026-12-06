@@ -2159,6 +2159,7 @@ cache_open = "ذاكرة التخزين الدائمة…"
 
 # The persistent cache of the preview (persistent-cache).
 [pcache]
+writing = "الكتابة على القرص ({0})"
 title = "ذاكرة دائمة"
 as_preview = "كما في المعاينة"
 as_preview_short = "تلقائي"

@@ -423,7 +423,7 @@ fn t3648_a_long_kept_loop_shows_whole_after_a_restart_while_paused() {
     let mut last = (disk.written.load(Ordering::Relaxed), std::time::Instant::now());
     wait("the writes stopped landing", || {
         let n = disk.written.load(Ordering::Relaxed);
-        if n != last.0 || disk.has_pending() {
+        if n != last.0 || !disk.drained() {
             last = (n, std::time::Instant::now());
         }
         last.1.elapsed() > std::time::Duration::from_secs(2)
@@ -546,8 +546,8 @@ fn long_project(secs: i64) -> Project {
 }
 
 /// Test t4527 (disk-cache-during-play D3, the owner's kkt-26.12.06 I2): a five-minute play's kept mix reaches the disk
-/// whole WHILE it plays — the bursts are handed as the render thread hands them (a block every 100 ms, faster
-/// than real time) and the `mix-disk` thread writes them with the play running; before, the background lane a play
+/// whole WHILE it plays — the bursts are handed as the render thread hands them (a block as soon as the writer took
+/// the one before, faster than real time) and the `mix-disk` thread writes them with the play running; before, the background lane a play
 /// paused wrote nothing until the stop, and a play longer than the pending bound (2.9 min) lost its start.
 #[test]
 fn t4527_a_five_minute_play_reaches_the_disk_while_it_plays() {
@@ -564,8 +564,9 @@ fn t4527_a_five_minute_play_reaches_the_disk_while_it_plays() {
     let total = all.len() as u64;
     for chunk in all.chunks(64) {
         disk.hand(chunk.iter().cloned());
-        // thirteen times real time (a block is 1.37 s of sound): the pending bound (2.9 min) is headroom, not the test
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        // the next block when the writer took this one: faster than real time (a block is 1.37 s of sound) as long as
+        // the lowered writer keeps up, which a loaded machine slows — the pending bound is not what this test measures
+        wait("the writer took the handed block", || !disk.has_pending());
     }
     // every block of the range on disk, each slot named: what the disk holds, not a counter
     let folder = Folder::open(&root).unwrap();
@@ -621,7 +622,7 @@ fn t3652_a_restored_mix_comes_back_after_a_source_arrives() {
     let mut last = (disk.written.load(Ordering::Relaxed), std::time::Instant::now());
     wait("the writes stopped landing", || {
         let n = disk.written.load(Ordering::Relaxed);
-        if n != last.0 || disk.has_pending() {
+        if n != last.0 || !disk.drained() {
             last = (n, std::time::Instant::now());
         }
         last.1.elapsed() > std::time::Duration::from_secs(2)

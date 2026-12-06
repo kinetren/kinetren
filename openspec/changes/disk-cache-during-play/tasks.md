@@ -34,21 +34,21 @@
 - 1.1: the segment codec takes the export cascade's whole length: hardware H.264, libx264 at `Speed::Fastest`
   (`ultrafast`), then `mpeg4` with a fixed quantiser (`flags +qscale`, `global_quality` 2×118). MJPEG of D2 is replaced
   by mpeg4: it is the cascade's existing tail and, like MJPEG, built into every libavcodec. t2986 rewritten, t4528.
-- 2.1: one writer, the disk tier's own `render-cache` thread, with two modes: while playing or touched it takes only
-  the moments the display keeps that pay (`pays`: the measured device cost ≥ the store's median read of a frame, the
-  heavy rule until a read is measured; decodes are not measured per moment yet) and reads each back from the display's
-  executor (`read_kept`, class `background`), composing nothing; at rest it is the prerender as before. A kept moment
-  gone before it is read is skipped; the next lap keeps it again (the skip-when-full of D1 falls out of the reading
-  pace: nothing is queued, nothing waits). A new kept moment wakes it; an open segment closes after 1 s with no new
-  moment while playing. NOT lowered: this thread opens the store's segment readers, which serve the display, and a
-  lowered creator would lower them (deadline-thread-priority D6) — the encoder runs one thread at its fastest step.
-  t4526, t4530, t3647 rewritten.
-- 2.2: composing stays gated by the quiet, Play, an export, the close; reading kept moments is gated only by an export.
+- 2.1 (after spec-engine's ruling, bbfae5dc): two threads. `render-cache` (normal priority) composes the rest's
+  prerender and opens the segment readers; for every moment the display keeps it OFFERS (key, executor handle, state,
+  store; no copy) into a bounded queue (two segments' worth; full — it parks until the writer drains half).
+  `render-cache-write` is a lowered leaf: it reads each kept composite back at class `background` (`read_kept`) and feeds
+  the segment's muxer; a gap, a new state, the segment's length or 1 s with no offer closes a segment; a composite gone
+  before it is read goes back as lost. EVERY kept moment is written (the ruling's 4: the cap bounds it, not its cost;
+  `pays` removed, `read_median` kept as a figure for cache-graphs). t4526, t4530 rewritten, t3647 back to "whatever it
+  costs"; thread_priority and dist_guard list the thread as lowered.
+- 2.2: composing stays gated by the quiet, Play, an export, the close; offering kept moments only by an export.
 - 3.1: `mix-disk` is a lowered leaf thread of its own (no lane, no pause vote): a block goes to disk as soon as its 64
   bursts are handed, a part-filled one 3 s after its first burst or at once when the play stops. t4527, t4529.
 - D5: the trace's `render_cache` kind 13 (`DURING_PLAY`) per segment, `MIX_WRITE` with `a` = playing; `trace cache`
   says "written while playing" and the mix bursts written while playing.
-- 2.4: live `render_cache` presses Play at once (the former scenario rested 106 s first and the rest's prerender wrote
+- 2.4 (re-verified on the two-thread writer: 24 written while playing, 25 restored; reopen_cache's picture check restored,
+  2.0 of 2.0 s after the restart): live `render_cache` presses Play at once (the former scenario rested 106 s first and the rest's prerender wrote
   the whole loop before Play, so nothing was left to write while playing): 25 of the loop's 25 moments on disk while it
   plays, closed while playing, 25 restored after the restart; the trace names libx264 and the moments written while playing.
 - Open: 2.3 (the release measurement on the heavy showcase), 4.1's live `idle`

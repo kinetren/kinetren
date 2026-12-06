@@ -287,8 +287,16 @@ impl KtApp {
         for r in shown {
             self.hint(r, &format!("{}: {}.{on}", tr(k::pcache::TITLE), mode_name(self.cache_mode())));
         }
-        if let Some(Err(why)) = status {
-            ui.weak(crate::tf!(k::perf::RENDER_CACHE_OFF, why));
+        match status {
+            Some(Err(why)) => {
+                ui.weak(crate::tf!(k::perf::RENDER_CACHE_OFF, why));
+            }
+            // the writer has a segment open: it writes while the play runs (disk-cache-during-play D5)
+            Some(Ok(enc)) if self.player.render_cache().writing() => {
+                let r = ui.weak(crate::tf!(k::pcache::WRITING, if enc.is_empty() { "…".to_string() } else { enc }));
+                crate::widgets::field_probe::note("diag.pcache.writing", r.rect);
+            }
+            _ => {}
         }
     }
 }

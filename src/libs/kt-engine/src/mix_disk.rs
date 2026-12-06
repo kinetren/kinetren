@@ -161,6 +161,7 @@ pub(crate) fn run_writer(
         };
         let audio = builds.latest().audio.clone();
         let n = disk.gather(&audio, &mut open);
+        disk.open_blocks.store(open.len(), std::sync::atomic::Ordering::Release);
         let playing = transport.is_playing();
         let now = std::time::Instant::now();
         let ready: Vec<(MixCtx, i64)> = open
@@ -176,6 +177,7 @@ pub(crate) fn run_writer(
             let (units, _) = open.remove(&k).unwrap();
             wrote += units.len();
             disk.write_now(&folder, k, units);
+            disk.open_blocks.store(open.len(), std::sync::atomic::Ordering::Release);
         }
         if n + wrote > 0 {
             kt_time::trace::ev(kt_time::trace::Ev::RenderCache).aux(kt_time::trace::render_cache::MIX_WRITE).a(u64::from(playing)).b(wrote as u64).emit();
@@ -236,6 +238,8 @@ pub struct MixDisk {
     pub reads_done: std::sync::atomic::AtomicU64,
     /// Told when bursts are handed and when the folder is set: the writer thread parks on it.
     pub wake: crate::player::Wake,
+    /// Blocks the writer gathered and has not written yet.
+    open_blocks: std::sync::atomic::AtomicUsize,
 }
 
 impl Default for MixDisk {
@@ -255,6 +259,7 @@ impl Default for MixDisk {
             reads_posted: Default::default(),
             reads_done: Default::default(),
             wake: Default::default(),
+            open_blocks: Default::default(),
         }
     }
 }
@@ -290,6 +295,11 @@ impl MixDisk {
 
     pub fn has_pending(&self) -> bool {
         !self.pending.lock().unwrap().is_empty()
+    }
+
+    /// Nothing handed is left unwritten: none pending and none gathered by the writer (tests; a close leaves both).
+    pub fn drained(&self) -> bool {
+        !self.has_pending() && self.open_blocks.load(std::sync::atomic::Ordering::Acquire) == 0
     }
 
     /// The render thread's drain: restored bursts, at most `max`.

@@ -2164,6 +2164,7 @@ cache_open = "Persistent cache…"
 
 # The persistent cache of the preview (persistent-cache).
 [pcache]
+writing = "Writing to disk ({0})"
 title = "Persistent cache"
 as_preview = "As in the preview"
 as_preview_short = "Auto"
