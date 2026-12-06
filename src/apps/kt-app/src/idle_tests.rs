@@ -204,8 +204,8 @@ fn t1834_a_hover_frame_does_not_lay_out_the_events() {
 /// Test t4390 (found-defects 847; the owner's "the program at rest costs nothing"): egui asks one empty frame after
 /// every frame with input. A pointer moving slower than the frames makes them alternate — a move, the empty frame —
 /// and the empty one laid every event out again: half the frames of a static hover.
-/// The empty frame that follows a move replays the events as the move did; a second empty frame still lays them out
-/// (it came for a reason the stamp may not name).
+/// The empty frames within `still_frame::AFTER_MOVE` of a move replay the events as the move did; an empty frame past
+/// it still lays them out (it came for a reason the stamp may not name).
 /// - **PATH** rest the mouse over the timeline's empty end → move it a pixel at a time, slowly → nothing is laid out
 ///   again after the first frame
 #[test]
@@ -226,9 +226,101 @@ fn t4390_the_empty_frame_after_a_move_replays_the_events() {
         h.step();
     }
     assert_eq!(h.state().event_passes, before, "the empty frame after a move laid the events out again");
-    // a second empty frame in a row is not that follow-up
+    // an empty frame past the window of a move is not its follow-up (the harness steps 20 ms)
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(h.state().event_passes > before, "an empty frame long after the move reused the events");
+}
+
+/// Test t4391 (found-defects 847, part 2; the owner's "the program at rest costs nothing"): a pointer moving over a
+/// static place repaints the whole window on llvmpipe — one full frame per move plus egui's follow-up, ~400 % of a
+/// core. The vendored eframe does not paint a frame that only a pointer move (or egui's empty frame after one)
+/// started when its output equals the frame painted before. Here: the program's real frames over a static place, fed
+/// to the vendored check as eframe feeds it — after the first, none is painted; a click, a touched native texture, a
+/// changed size or another picture paints.
+/// - **PATH** rest the mouse over the timeline's empty end, then over the status bar → move it slowly → the window is
+///   not painted again while nothing under the pointer changes its look
+#[test]
+fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
+    crate::alone::own_process!();
+    use eframe::still_frame::{AFTER_MOVE, Start, hash_cost, skipped, unchanged};
+    let (mut h, g) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    let vp = egui::ViewportId::ROOT;
+    let size = [1440u32, 900];
+    // the frames' own clock, 20 ms a step as the harness's: a loaded machine's slow step cannot move a frame out of
+    // the window of its move (spec-features' B1), and the window is checked by these instants, not by a sleep
+    let clock = std::cell::Cell::new(std::time::Instant::now());
+    let tick = |d: std::time::Duration| clock.set(clock.get() + d);
+    let paint = |h: &Harness<'static, KtApp>, start: Start| {
+        let out = h.output();
+        let prims = h.ctx.tessellate(out.shapes.clone(), out.pixels_per_point);
+        let quiet = out.textures_delta.is_empty();
+        tick(std::time::Duration::from_millis(20));
+        !unchanged(vp, start, clock.get(), size, out.pixels_per_point, [0.0; 4], &prims, quiet)
+    };
+    // the empty middle of the first row: the jump zones at the edges draw their gradient by the pointer (a look that
+    // follows it, and paints)
+    let y = g.row_top(0) + 8.0;
+    let x = g.rect.center().x;
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x, y)));
     h.step();
-    assert!(h.state().event_passes > before, "an empty frame after an empty frame reused the events");
+    assert!(paint(&h, Start::Moves), "the first frame over the place is not painted");
+    h.step();
+    paint(&h, Start::Empty);
+    let before = skipped();
+    for i in 1..20 {
+        h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x - i as f32, y)));
+        h.step();
+        assert!(!paint(&h, Start::Moves), "move {i} over a static place painted the window");
+        h.step();
+        assert!(!paint(&h, Start::Empty), "egui's empty frame after move {i} painted the window");
+    }
+    assert!(skipped() - before >= 38, "the unpainted frames are not counted");
+    // the class walk (found-defects 847): the status bar, the preview, the bin's empty space, an effects window's graph
+    let sweep = |h: &mut Harness<'static, KtApp>, name: &str, at: egui::Pos2| {
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.step();
+        paint(h, Start::Moves);
+        h.step();
+        paint(h, Start::Empty);
+        for i in 1..8 {
+            h.input_mut().events.push(egui::Event::PointerMoved(at + egui::vec2(i as f32, 0.0)));
+            h.step();
+            assert!(!paint(h, Start::Moves), "{name}: move {i} over a static place painted the window");
+            h.step();
+            assert!(!paint(h, Start::Empty), "{name}: egui's empty frame after move {i} painted the window");
+        }
+    };
+    let (status, preview, bin) = (h.state().statusbar_rect, h.state().preview_rect, h.state().bin_rect);
+    sweep(&mut h, "the status bar", status.center() - egui::vec2(status.width() * 0.2, 0.0));
+    sweep(&mut h, "the preview", preview.center());
+    sweep(&mut h, "the bin", egui::pos2(bin.center().x, bin.bottom() - 30.0));
+    let mut fx = crate::node_editor_tests::fx_harness_on(crate::layout_tests::harness_lang_dt(crate::i18n::Lang::Ru, Some(0.02)), crate::node_editor_tests::six());
+    crate::node_editor_tests::settle_graph(&mut fx);
+    sweep(&mut fx, "the effect graph", crate::node_editor_tests::empty_spot(7));
+    // what must paint: another input, a second empty frame, a touched native texture, a new size, another picture
+    h.step();
+    let hashed = hash_cost().0;
+    assert!(paint(&h, Start::Other), "a frame of other input stood unpainted");
+    assert_eq!(hash_cost().0, hashed, "a frame that cannot be skipped was hashed (spec-engine's C1)");
+    assert!(paint(&h, Start::Empty), "an empty frame after other input stood unpainted (it may be an exposure)");
+    // past the window of a move an empty frame paints (the frames' clock, not the wall's)
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x + 1.0, y)));
+    h.step();
+    paint(&h, Start::Moves);
+    tick(AFTER_MOVE);
+    h.step();
+    assert!(paint(&h, Start::Empty), "an empty frame long after a move stood unpainted (it may be an exposure)");
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x, y)));
+    h.step();
+    eframe::still_frame::touch();
+    assert!(paint(&h, Start::Moves), "a frame after a native texture's new picture stood unpainted");
+    let out = h.output();
+    let prims = h.ctx.tessellate(out.shapes.clone(), out.pixels_per_point);
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &prims, true), "a resized window stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &prims[..prims.len() - 1], true), "another picture stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &prims[..prims.len() - 1], false), "a texture change stood unpainted");
 }
 
 /// The process's processor time so far (user + system), from `/proc/self/stat`; `None` elsewhere.

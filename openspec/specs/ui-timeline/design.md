@@ -631,3 +631,21 @@ Walked: the same shortcut (a frame judged by its events being pointer moves) exi
 graph keeps its layout by wiring (`graph_layout`, t3221), the preview by the moment's key, the curves and the bin draw
 what is visible with no such shortcut, and `app.rs`'s `gesture` (a frame with non-move input asks one more) does not
 count an empty frame as input — none of them is fooled by the empty frame. Every entry of `CANVASES` was checked.
+
+## A hover paints nothing (found-defects 847, part 2, 2026-12-06)
+
+The ~400 % of a hover was llvmpipe painting the whole window (422 % against the UI thread's 68 %): egui-winit marks
+every `CursorMoved` as a repaint, eframe paints every pass, and egui asks an empty frame after any input. The fix is a
+vendored eframe (`src/vendor/eframe`, one patch, `KINETREN.md`): a frame that only pointer moves started, or an empty
+frame within `AFTER_MOVE` (50 ms) of one, whose tessellated output, textures, size, scale and clear colour equal the
+frame painted before is not painted. The window of 50 ms, not "the one follow-up frame": with the paint skipped, a
+windowing event of the same move arrived 3 ms after egui's follow-up and stood as a third frame that painted (measured
+by a frame log in the live `idle`: 98 painted of 294). The timeline's `EventPaint` takes the same window, by the input's
+time. A texture the program draws into itself (the preview's display and glow) calls `still_frame::touch()` when a
+composite is taken, and when the display texture is registered again (a filter change, spec-engine's review C2). Only
+a frame that could be skipped is hashed (C1; ~1.1 ms a frame on the heavy showcase), and the check takes the frame's
+time as a parameter, so t4391 judges the 50 ms window on its own clock (spec-features' B1). Live `idle`, before / after:
+the preview 400 % / 29 %, the status bar 399 % / 27 %, the composition 328 % / 31 %, the effects window 507 % / 105 %,
+the deck panel 492 % / 189 %. The last two are NOT explained: over the effects window 240 of 252 frames are not painted
+(the cost left is the window's pass), over the deck panel 53 of 142 frames' output differs; found-defects 847 stays open
+for them. t4391 walks the timeline, the status bar, the preview, the bin and the effect graph.

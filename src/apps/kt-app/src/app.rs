@@ -875,9 +875,9 @@ pub struct KtApp {
     pub(crate) event_paint: Option<crate::timeline::EventPaint>,
     /// How many frames laid the events out (a test's view of `Work::EventPass`).
     pub(crate) event_passes: u64,
-    /// The last frame was a pointer move over a static timeline (found-defects 847): egui asks one empty frame after
-    /// every frame with input, and that frame replays the events too.
-    pub(crate) hover_frame: bool,
+    /// When the last pointer move over a static timeline ran (found-defects 847): egui asks one empty frame after every
+    /// frame with input, and the empty frames that soon after replay the events too.
+    pub(crate) hover_frame: Option<f64>,
     /// How many composites this app asked for (`perf.compose_n` is reset per sample).
     pub(crate) composites: u64,
     /// The complete composites taken since this project opened (no-partial-picture): a picture on
@@ -1351,7 +1351,7 @@ impl KtApp {
             reel_textures: HashMap::new(),
             event_paint: None,
             event_passes: 0,
-            hover_frame: false,
+            hover_frame: None,
             composites: 0,
             complete_composites: 0,
             reel_hash_cache: (None, Arc::new(HashMap::new())),
@@ -1759,7 +1759,7 @@ impl KtApp {
             reel_textures: HashMap::new(),
             event_paint: None,
             event_passes: 0,
-            hover_frame: false,
+            hover_frame: None,
             composites: 0,
             complete_composites: 0,
             reel_hash_cache: (None, Arc::new(HashMap::new())),
@@ -8259,6 +8259,9 @@ impl KtApp {
         }
         let mut complete = self.preview_key.map(|k| k.2).unwrap_or(true);
         if let Some(done) = self.take_composed() {
+            // the display texture may hold a new picture under the same vertices: the next frame paints (the vendored
+            // eframe skips an unchanged frame a pointer move started, found-defects 847)
+            eframe::still_frame::touch();
             // a NEW picture of the moment asked: complete, and of another moment than the one on
             // screen (found-defects 393: V-fps counted every tick change)
             let new_frame = self.perf.take_composite(self.preview_key.map(|k| k.0) != Some(done.t.0), done.complete);
