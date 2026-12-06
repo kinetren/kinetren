@@ -25,7 +25,7 @@
 - [x] 4.1 `AutoView.win` on `CanvasView` (`Axes::X`); t4445 — done; the middle button is the lane's pan, no sweep or key drag (it selected segments under the hand and their row grew the window)
 
 ## 5. The timeline
-- [ ] 5.1 the zoom path through `CanvasView`, the follow rule, zero decode over an ease; t4446
+- [x] 5.1 the zoom path through `CanvasView`, the follow rule, zero decode over an ease; t4446 — done: the wheel, the zoom keys and zoom to fit ease; a middle drag pans time and tracks and starts no primary gesture (it moved events before)
 
 ## 6. Close
 - [ ] 6.1 `CANVASES` and the guard over every gesture; idle with all four open on the heavy showcase; t4447

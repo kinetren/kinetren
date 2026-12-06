@@ -217,6 +217,12 @@ pub struct KtApp {
     pub texture: Option<egui::TextureHandle>,
     pub view_start: f64, // ticks
     pub ticks_per_px: f64,
+    /// The timeline's zoom on its way (canvas-view D5): the shared canvas view over ticks (`Axes::X`), zoom = px per
+    /// tick, pan = `view_start`. Each frame steps it and writes `view_start`/`ticks_per_px`; a view moved from elsewhere
+    /// (a scroll, a reveal, a follow) is taken over (`tl_wrote`).
+    pub tl_cv: crate::canvas_view::CanvasView,
+    /// What the ease last wrote: (view_start, ticks_per_px).
+    pub tl_wrote: Option<(f64, f64)>,
     /// Selected events (R.33 item 7): a set, not one — the frame,
     /// Ctrl+click and double-click on a range marker select in batches.
     pub selected: std::collections::BTreeSet<ClipId>,
@@ -1063,6 +1069,8 @@ impl KtApp {
             texture: None,
             view_start: 0.0,
             ticks_per_px: 900.0,
+            tl_cv: crate::canvas_view::CanvasView::default(),
+            tl_wrote: None,
             selected: std::collections::BTreeSet::new(),
             sel_made: Default::default(),
             sel_tool: false,
@@ -1458,6 +1466,8 @@ impl KtApp {
             texture: None,
             view_start: 0.0,
             ticks_per_px: 900.0,
+            tl_cv: crate::canvas_view::CanvasView::default(),
+            tl_wrote: None,
             selected: std::collections::BTreeSet::new(),
             sel_made: Default::default(),
             sel_tool: false,
@@ -3190,13 +3200,23 @@ impl KtApp {
         self.follow_playhead = false; // manual zoom (item 14 round 6)
         self.last_user_scroll = Some(std::time::Instant::now());
         let ph = self.player.transport.playhead().0 as f64;
-        let old_tpp = self.ticks_per_px;
-        let new_tpp = (old_tpp * factor).clamp(crate::timeline::TPP_MIN, crate::timeline::TPP_MAX);
         let w = (self.timeline_rect.width() as f64 - crate::timeline::GUTTER_W as f64).max(1.0);
-        let px = (ph - self.view_start) / old_tpp; // screen position of the cursor
+        let px = (ph - self.view_start) / self.ticks_per_px; // screen position of the cursor
         let px = if (0.0..=w).contains(&px) { px } else { w * 0.5 };
-        self.view_start = ph - px * new_tpp;
-        self.ticks_per_px = new_tpp;
+        // eased about the playhead (canvas-view D5): the timeline's frame steps it
+        let vp = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, 1.0));
+        self.tl_take_view();
+        self.tl_cv.zoom_by(1.0 / factor, egui::pos2(px as f32, 0.0), vp, &crate::timeline::tl_opts());
+    }
+
+    /// The timeline's canvas view takes over the view as it stands, unless it wrote it itself.
+    pub(crate) fn tl_take_view(&mut self) {
+        let now = (self.view_start, self.ticks_per_px);
+        if self.tl_wrote != Some(now) {
+            let d2 = crate::canvas_view::D2::new;
+            self.tl_cv.jump_to(d2(1.0 / now.1, 1.0), d2(now.0, 0.0));
+            self.tl_wrote = Some(now);
+        }
     }
 
     /// The whole project in the view (the style's "zoom to fit"), the same limits as the wheel.
@@ -3205,8 +3225,12 @@ impl KtApp {
         self.last_user_scroll = Some(std::time::Instant::now());
         let end = self.model.project().clips.iter().map(|c| (c.start + c.duration).0).max().unwrap_or(0);
         let w = (self.timeline_rect.width() as f64 - crate::timeline::GUTTER_W as f64).max(1.0);
-        self.ticks_per_px = (end.max(1) as f64 / w).clamp(crate::timeline::TPP_MIN, crate::timeline::TPP_MAX);
-        self.view_start = 0.0;
+        // Frame all, eased (canvas-view D5)
+        let vp = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w as f32, 1.0));
+        let d2 = crate::canvas_view::D2::new;
+        let content = crate::canvas_view::DRect::new(d2(0.0, 0.0), d2(end.max(1) as f64, 1.0));
+        self.tl_take_view();
+        self.tl_cv.frame_all(vp, content, &crate::timeline::tl_opts(), true);
     }
 
     /// J, K, L (control-layouts): `dir` −1 back, 0 stop, +1 forward. A repeat in one direction

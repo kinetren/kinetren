@@ -23683,7 +23683,14 @@ fn harness_chapters(secs: i64, at: &[i64]) -> Harness<'static, KtApp> {
     }
     h.step();
     h.state_mut().zoom_fit();
-    h.step();
+    // zoom to fit eases (canvas-view D5): the scene starts once it stands
+    let deadline = kt_time::test_deadline();
+    while {
+        h.step();
+        h.ctx.has_requested_repaint()
+    } {
+        assert!(std::time::Instant::now() < deadline, "zoom to fit never stood");
+    }
     h.step();
     h
 }
@@ -23845,7 +23852,7 @@ fn t4445_the_curves_ease_about_the_pointer_pan_and_fit() {
         frames += 1;
         let k = key(&h, 1);
         assert!((k.x - at.x).abs() < 0.5, "the key left the pointer at frame {frames}: {at:?} → {k:?}");
-        if !h.ctx.requested_repaint_last_pass() {
+        if !h.ctx.has_requested_repaint() {
             break;
         }
     }
@@ -23887,4 +23894,87 @@ fn t4445_the_curves_ease_about_the_pointer_pan_and_fit() {
         steps += 1;
     }
     assert!(steps > 1, "fit jumped in one frame");
+}
+
+/// t4446 (canvas-view D5): Ctrl+wheel over an event eases the timeline's zoom about the pointer — the tick under it
+/// stays under it at every frame — over more than one frame, with no thumbnail decode asked during the ease; a middle
+/// drag pans time and tracks and moves no event; zoom to fit eases the whole project in.
+/// - **PATH** on the timeline turn Ctrl+wheel over an event → it grows around the event → middle-drag → time and tracks
+///   slide
+#[test]
+fn t4446_the_timeline_eases_about_the_pointer_with_no_decode() {
+    let (mut h, g) = harness_three_clips_dt(None);
+    h.step();
+    // every moment the filmstrip may ask at any zoom is in the textures: the ease must ask none of them again
+    let img = egui::ColorImage::filled([100, 180], egui::Color32::from_rgb(200, 40, 40));
+    let tex = h.ctx.load_texture("t4446", img, egui::TextureOptions::LINEAR);
+    let media: std::collections::BTreeSet<kt_model::MediaId> = h.state().thumbs.requested_keys().iter().map(|k| k.media).collect();
+    for m in &media {
+        for t in (0..=300_000).step_by(1_000) {
+            h.state_mut().thumb_textures.insert(crate::thumbs::ThumbKey { media: *m, t }, tex.clone());
+        }
+    }
+    h.step();
+    h.step();
+    let before = h.state().thumbs.requested_total();
+    let pos = egui::pos2(g.tick_to_x(125_000), g.lane_y(kt_model::ClipKind::Video, 0, 0.5));
+    let geom = |h: &Harness<'_, KtApp>| h.state().tl_geom.clone().expect("the timeline's geometry");
+    let under = geom(&h).x_to_tick(pos.x);
+    let tpp0 = h.state().ticks_per_px;
+    h.hover_at(pos);
+    h.step();
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, 2.0),
+        modifiers: egui::Modifiers::CTRL,
+        phase: egui::TouchPhase::Move,
+    });
+    let deadline = kt_time::test_deadline();
+    let mut frames = 0;
+    loop {
+        assert!(std::time::Instant::now() < deadline, "the timeline's ease never ended");
+        h.step();
+        frames += 1;
+        let g = geom(&h);
+        let t = g.x_to_tick(pos.x);
+        assert!(((t - under) as f64).abs() <= h.state().ticks_per_px.max(1.0), "frame {frames}: the tick under the pointer moved {under} → {t}");
+        if !h.ctx.has_requested_repaint() {
+            break;
+        }
+    }
+    assert!(frames > 1, "the timeline's zoom jumped in one frame");
+    assert!(h.state().ticks_per_px < tpp0 * 0.8, "Ctrl+wheel did not zoom the timeline in: {tpp0} → {}", h.state().ticks_per_px);
+    assert_eq!(h.state().thumbs.requested_total(), before, "the eased zoom asked a thumbnail decode (invariant 8)");
+    // the middle drag pans time and moves no event
+    let starts: Vec<i64> = h.state().model.project().clips.iter().map(|c| c.start.0).collect();
+    let vs = h.state().view_start;
+    let tpp = h.state().ticks_per_px;
+    h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Middle, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for n in 1..=8 {
+        h.hover_at(pos + egui::vec2(-80.0 * n as f32 / 8.0, 0.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: pos + egui::vec2(-80.0, 0.0), button: egui::PointerButton::Middle, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.step();
+    let moved = h.state().view_start - vs;
+    assert!((moved - 80.0 * tpp).abs() <= tpp * 2.0, "the middle drag did not pan time by 80 px: {moved} ticks at {tpp}");
+    let after: Vec<i64> = h.state().model.project().clips.iter().map(|c| c.start.0).collect();
+    assert_eq!(after, starts, "the middle drag moved an event");
+    // zoom to fit, eased: the whole project in view
+    h.state_mut().zoom_fit();
+    let mut steps = 0;
+    let deadline = kt_time::test_deadline();
+    loop {
+        assert!(std::time::Instant::now() < deadline, "zoom to fit never ended");
+        h.step();
+        steps += 1;
+        if !h.ctx.has_requested_repaint() {
+            break;
+        }
+    }
+    assert!(steps > 1, "zoom to fit jumped in one frame");
+    let g = geom(&h);
+    assert!(g.x_to_tick(g.tick_to_x(0)) <= 0 && g.tick_to_x(250_000) <= h.state().timeline_rect.right() + 1.0, "fit did not show the whole project");
 }

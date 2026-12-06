@@ -81,7 +81,7 @@ fn settle_graph(h: &mut Harness<'static, KtApp>) {
         h.step();
         let now = probe();
         // an ease moves the nodes from the frame after the one that started it: it asks that frame
-        if now == last && !h.ctx.requested_repaint_last_pass() {
+        if now == last && !h.ctx.has_requested_repaint() {
             return;
         }
         last = now;
