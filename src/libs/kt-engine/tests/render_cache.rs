@@ -1,5 +1,5 @@
 //! render-cache-disk (kkt-26.11.17 S5, review R3): slow moments prerendered to disk at rest and played
-//! from it. t2981, t2982, t2984, t2985 (t2980 and t2983 are unit tests of `render_cache.rs`). The
+//! from it. t2981, t2982, t2984, t2985, t4526 (t2980 and t2983 are unit tests of `render_cache.rs`). The
 //! player tests skip without a wgpu adapter.
 
 // the trace and the counters are the process's, and `cargo test` runs this file's tests in one
@@ -642,6 +642,50 @@ fn t2984_the_prerender_yields_to_the_person() {
         assert!(Instant::now() < deadline, "the prerender did not finish after the export");
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// Test t4526 (disk-cache-during-play D1, the owner's kkt-26.12.06 I2): what the play keeps reaches the disk WHILE it
+/// plays and the person keeps touching: the moments the play keeps ahead of its playhead, input throughout, are on disk
+/// before the play stops; the tier read the kept composites back and composed none of them (no prerender job), and the trace counts
+/// the moments written while playing.
+#[test]
+fn t4526_what_the_play_keeps_is_written_while_it_plays() {
+    alone::own_process!();
+    let root = tempfile::tempdir().unwrap();
+    let Some((p, moments)) = player(root.path(), 0.71) else { return };
+    let rc = p.render_cache();
+    for t in &moments {
+        p.note_preview_cost(*t, 1_000_000_000, (160, 90));
+    }
+    // the quiet never comes: the rest's prerender must not be what writes
+    rc.set_quiet_for_tests(Some(Duration::from_secs(600)));
+    // the play from just before the moments: the render-ahead producer keeps what is ahead of the playhead
+    p.seek(Tick(moments[0].0 - (moments[1].0 - moments[0].0)));
+    p.play();
+    let since = kt_time::trace::now_ns();
+    let deadline = kt_time::test_deadline();
+    let items = kt_time::trace::testing::capture(|| {
+        while !moments.iter().all(|t| p.disk_picture(*t).is_some()) {
+            assert!(Instant::now() < deadline, "the play's moments were not written while it played: {:?}", rc.counts());
+            p.note_input();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    assert!(p.transport.is_playing(), "the play stopped");
+    let recs = kt_time::trace::testing::recs(&items);
+    let composed: Vec<u64> = recs
+        .iter()
+        .filter(|r| r.ev == kt_time::trace::Ev::Job as u16 && r.aux == kt_time::trace::job::PRERENDER && r.t > since)
+        .map(|r| r.a)
+        .collect();
+    assert!(composed.is_empty(), "the tier composed moments while playing: {composed:?}");
+    let during: u64 = recs
+        .iter()
+        .filter(|r| r.ev == kt_time::trace::Ev::RenderCache as u16 && r.aux == kt_time::trace::render_cache::DURING_PLAY)
+        .map(|r| r.a)
+        .sum();
+    assert!(during >= moments.len() as u64, "the trace counts {during} moments written while playing of {}", moments.len());
+    p.pause();
 }
 
 /// Test t2989 (found-defects 813): on a machine whose codec opens no encoder, the prerender says so and

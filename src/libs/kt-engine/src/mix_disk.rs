@@ -8,8 +8,9 @@
 //! - **The form**: blocks of [`BLOCK`] bursts per context, grid-aligned. `<block>.blk` holds the samples
 //!   (raw interleaved f32, a whole burst per slot), `<block>.man` the durable scene of each slot (0 —
 //!   none) and is written LAST: a block without its manifest is a miss. Both are one entry of the folder.
-//! - **No thread of a picture or of the sound calls the disk**: the writes go on the `mix-disk` lane
-//!   (class background), the reads on `mix-restore` (class near: the look-ahead, while playing). A read's
+//! - **No thread of a picture or of the sound calls the disk**: the writes go on the `mix-disk` thread of their own,
+//!   lowered, WHILE the play runs (disk-cache-during-play D3: on the background lane a play paused them, and a long play
+//!   kept only its tail), the reads on the `mix-restore` lane (class near: the look-ahead, while playing). A read's
 //!   bursts reach the render thread over a bounded ring it drains at the top of a pass, into its store as
 //!   first recordings (invariant 2: it opens no file).
 //! - **The bars** show what is restored: the window ahead of the playhead and the loop region are read as
@@ -19,7 +20,7 @@
 use crate::mix::MixCtx;
 use kt_media::cache_folder::Folder;
 use kt_time::{AUDIO_BURST_FRAMES, AUDIO_CHANNELS};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
 /// The layout's version: a change of the files or of the key's fields moves it.
@@ -127,6 +128,71 @@ pub fn write_block(folder: &Folder, ctx: MixCtx, block: i64, units: &[(usize, u6
 /// A block's slots to write: (slot, durable scene, samples).
 pub type Slots = Vec<(usize, u64, Arc<[f32]>)>;
 
+/// The writer thread's blocks not yet written: by (context, block), the slots handed and when one last was.
+type Open = HashMap<(MixCtx, i64), (BTreeMap<usize, (u64, Arc<[f32]>)>, std::time::Instant)>;
+
+/// How long a block left part-filled while the play runs waits for more of its bursts before it is written anyway: a
+/// play moving on fills each block once, a loop shorter than a block refills the same slots.
+const SETTLE: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// The player's `mix-disk` thread (disk-cache-during-play D3): lowered, a leaf (it starts no thread), it writes the
+/// kept mix WHILE the play runs — a whole block as soon as its 64 bursts are handed, a part-filled one after
+/// [`SETTLE`] without more or at once when the play stops. With nothing handed it parks with no clock. The render
+/// thread only hands bursts over and never waits on it (invariant 2); the process's end leaves what is pending
+/// (found-defects 972: no disk call at a close).
+pub(crate) fn run_writer(
+    disk: Arc<MixDisk>,
+    builds: Arc<crate::builds::Builds>,
+    transport: Arc<crate::transport::Transport>,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    me: kt_time::rest::Actor,
+) {
+    let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
+    let mut open = Open::new();
+    loop {
+        let seen = disk.wake.seen();
+        if stop.load(std::sync::atomic::Ordering::Acquire) || kt_time::shutdown::ending() {
+            return;
+        }
+        let Some(folder) = disk.folder.lock().unwrap().as_ref().map(|f| f.0.clone()) else {
+            disk.wake.park_since(&me, seen);
+            me.working("a notify");
+            continue;
+        };
+        let audio = builds.latest().audio.clone();
+        let n = disk.gather(&audio, &mut open);
+        let playing = transport.is_playing();
+        let now = std::time::Instant::now();
+        let ready: Vec<(MixCtx, i64)> = open
+            .iter()
+            .filter(|(_, (units, at))| units.len() >= BLOCK as usize || !playing || now.duration_since(*at) >= SETTLE)
+            .map(|(k, _)| *k)
+            .collect();
+        let mut wrote = 0;
+        for k in ready {
+            if stop.load(std::sync::atomic::Ordering::Acquire) || kt_time::shutdown::ending() {
+                return;
+            }
+            let (units, _) = open.remove(&k).unwrap();
+            wrote += units.len();
+            disk.write_now(&folder, k, units);
+        }
+        if n + wrote > 0 {
+            kt_time::trace::ev(kt_time::trace::Ev::RenderCache).aux(kt_time::trace::render_cache::MIX_WRITE).a(u64::from(playing)).b(wrote as u64).emit();
+        }
+        match open.values().map(|(_, at)| *at).min() {
+            Some(oldest) => {
+                disk.wake.due_for(&me, SETTLE.saturating_sub(now.duration_since(oldest)));
+                me.working("its time");
+            }
+            None => {
+                disk.wake.park_since(&me, seen);
+                me.working("a notify");
+            }
+        }
+    }
+}
+
 /// A slot a restore wants: (slot, scene, durable scene).
 pub type Want = (usize, u64, u64);
 
@@ -155,7 +221,6 @@ pub struct MixDisk {
     ring_out: Mutex<rtrb::Consumer<Whole>>,
     /// Blocks asked of the disk under a durable scene set already (a miss is not asked again).
     asked: Mutex<HashSet<(MixCtx, i64, u64)>>,
-    writes: Mutex<Option<kt_time::sched::LaneRef>>,
     /// The project's cache folder and the salt of this build and decoder, once the writer opened it.
     folder: Mutex<Option<(Arc<Folder>, u64)>>,
     /// A medium's durable sound identity (the player's `MediaParts`).
@@ -169,6 +234,8 @@ pub struct MixDisk {
     /// Read jobs posted and ended (tests wait for the lane by them).
     pub reads_posted: std::sync::atomic::AtomicU64,
     pub reads_done: std::sync::atomic::AtomicU64,
+    /// Told when bursts are handed and when the folder is set: the writer thread parks on it.
+    pub wake: crate::player::Wake,
 }
 
 impl Default for MixDisk {
@@ -179,7 +246,6 @@ impl Default for MixDisk {
             ring_in: Mutex::new(p),
             ring_out: Mutex::new(c),
             asked: Mutex::default(),
-            writes: Mutex::default(),
             folder: Mutex::default(),
             ident: Mutex::default(),
             planned: Mutex::default(),
@@ -188,6 +254,7 @@ impl Default for MixDisk {
             restored: Default::default(),
             reads_posted: Default::default(),
             reads_done: Default::default(),
+            wake: Default::default(),
         }
     }
 }
@@ -202,11 +269,17 @@ impl MixDisk {
     /// The render thread hands over whole bursts it has not handed before (at its publish, ≤ 4 a second).
     pub fn hand(&self, units: impl Iterator<Item = Whole>) {
         let mut p = self.pending.lock().unwrap();
+        let was = p.len();
         for u in units {
             if p.len() >= PENDING_MAX {
                 p.pop_front();
             }
             p.push_back(u);
+        }
+        let more = p.len() != was;
+        drop(p);
+        if more {
+            self.wake.notify();
         }
     }
 
@@ -231,28 +304,6 @@ impl MixDisk {
             }
         }
         !c.is_empty()
-    }
-
-    /// Post the writes of `blocks` (context, block, its slots) on the `mix-disk` lane.
-    pub fn post_writes(self: &Arc<Self>, folder: Arc<Folder>, blocks: HashMap<(MixCtx, i64), Slots>, cost_us: u64) {
-        if blocks.is_empty() {
-            return;
-        }
-        let me = self.clone();
-        let mut lane = self.writes.lock().unwrap();
-        let lane = lane.get_or_insert_with(|| kt_time::sched::Lane::open("mix-disk", kt_time::sched::Class::Background));
-        lane.post(move |ctx| {
-            for ((c, b), units) in blocks {
-                if ctx.cancelled() || kt_time::shutdown::ending() {
-                    return;
-                }
-                if write_block(&folder, c, b, &units, cost_us) {
-                    me.written.fetch_add(units.len() as u64, std::sync::atomic::Ordering::Relaxed);
-                    let mut asked = me.asked.lock().unwrap();
-                    asked.retain(|(ac, ab, _)| !(*ac == c && *ab == b));
-                }
-            }
-        });
     }
 
     /// Post the reads of `asks` on the `mix-restore` lane, each block once per durable set; the matching
@@ -326,6 +377,12 @@ impl MixDisk {
 }
 
 impl MixDisk {
+    /// The store forgot what it held: every block may be asked again, and the planner plans anew.
+    pub fn forget_asked(&self) {
+        self.asked.lock().unwrap().clear();
+        *self.planned.lock().unwrap() = None;
+    }
+
     pub fn set_ident(&self, f: Ident) {
         *self.ident.lock().unwrap() = Some(f);
     }
@@ -336,6 +393,7 @@ impl MixDisk {
         h.update(&decoder.to_le_bytes());
         h.update(&crate::mix::AUDIO_PATH_VERSION.to_le_bytes());
         *self.folder.lock().unwrap() = Some((folder, h.digest()));
+        self.wake.notify();
     }
 
     pub fn has_folder(&self) -> bool {
@@ -350,24 +408,46 @@ impl MixDisk {
         Some(durable(scene, base ^ salt.rotate_left(17)))
     }
 
-    /// The writer's step (the render-cache thread, at rest): the handed bursts still heard at the scene
-    /// they were kept at go to their blocks, under their durable scene.
-    pub fn write_pending(self: &Arc<Self>, r: &crate::audio::AudioRenderer) -> usize {
-        let Some(folder) = self.folder.lock().unwrap().as_ref().map(|f| f.0.clone()) else { return 0 };
+    /// The handed bursts still heard at the scene they were kept at, into `open` by block, under their durable
+    /// scene; a slot handed again replaces its former. How many were taken.
+    fn gather(&self, r: &crate::audio::AudioRenderer, open: &mut Open) -> usize {
         let u = AUDIO_BURST_FRAMES as i64;
-        let mut blocks: HashMap<(MixCtx, i64), Slots> = HashMap::new();
         let mut n = 0;
         let mut reels = HashMap::new();
+        let now = std::time::Instant::now();
         for w in self.take_pending() {
             if r.scene_hash(w.k * u..(w.k + 1) * u) != w.scene {
                 continue;
             }
             let Some(d) = self.salted(r, w.k, w.scene, &mut reels) else { continue };
             let (b, slot) = block_of(w.k);
-            blocks.entry((w.ctx, b)).or_default().push((slot, d, w.data));
+            let e = open.entry((w.ctx, b)).or_insert_with(|| (BTreeMap::new(), now));
+            // the block's clock runs from its first burst: a loop refilling the same slots still reaches the disk
+            e.0.insert(slot, (d, w.data));
             n += 1;
         }
-        self.post_writes(folder, blocks, 0);
+        n
+    }
+
+    /// Write one gathered block now, on the calling thread. `false` — the folder had no room, or the disk refused.
+    fn write_now(&self, folder: &Folder, (c, b): (MixCtx, i64), units: BTreeMap<usize, (u64, Arc<[f32]>)>) -> bool {
+        let units: Slots = units.into_iter().map(|(slot, (d, data))| (slot, d, data)).collect();
+        let ok = write_block(folder, c, b, &units, 0);
+        if ok {
+            self.written.fetch_add(units.len() as u64, std::sync::atomic::Ordering::Relaxed);
+            self.asked.lock().unwrap().retain(|(ac, ab, _)| !(*ac == c && *ab == b));
+        }
+        ok
+    }
+
+    /// Every handed burst written now, on the calling thread (tests; the writer thread writes block by block).
+    pub fn write_pending(self: &Arc<Self>, r: &crate::audio::AudioRenderer) -> usize {
+        let Some(folder) = self.folder.lock().unwrap().as_ref().map(|f| f.0.clone()) else { return 0 };
+        let mut open = Open::new();
+        let n = self.gather(r, &mut open);
+        for (k, (units, _)) in open {
+            self.write_now(&folder, k, units);
+        }
         n
     }
 

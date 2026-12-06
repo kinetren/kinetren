@@ -1166,5 +1166,5 @@ fn t3337_trace_cache_names_the_kept_mix() {
         rec(Ev::RenderCache, 2 * MS, |r| (r.aux, r.b) = (rc::MIX_RESTORE, 64)),
     ]);
     let out = cache(&run);
-    assert!(out.contains("kept mix: 128 bursts written (1.0 MB), 64 restored (0.5 MB)"), "{out}");
+    assert!(out.contains("kept mix: 128 bursts written (1.0 MB, 0 of them while playing), 64 restored (0.5 MB)"), "{out}");
 }

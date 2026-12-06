@@ -56,7 +56,8 @@ fitting sources of another size (fit with transparent borders, fill, stretch, or
 [loudness target](export.md#loudness).
 
 A project keeps its waveforms, filmstrips and prepared moments in a folder of its own beside it,
-`<its name>.kinetren-cache`. Delete it whenever you like: it costs time, never work. One folder
+`<its name>.kinetren-cache`, written while you play, so a loop is kept after its first laps. Delete it
+whenever you like: it costs time, never work. One folder
 for every project is a choice in **File → Preferences… → Persistent cache**.
 
 ## Help and the tour

@@ -15,7 +15,8 @@ use kt_time::Tick;
 use std::time::{Duration, Instant};
 
 /// The leaves a host lowers (`Want::Background`), by thread name.
-const LOWERED: &[&str] = &["trace-writer", "audio-drop", "fonts", "kt-poster-load"];
+/// `mix-disk` writes the kept mix while playing, a leaf lowered by design (disk-cache-during-play D3).
+const LOWERED: &[&str] = &["trace-writer", "audio-drop", "fonts", "kt-poster-load", "mix-disk"];
 /// A library's own threads that lower themselves: Mesa's shader disk cache queue runs at the lowest priority by its
 /// design (`disk$N`).
 const FOREIGN_LOW: &[&str] = &["disk$"];

@@ -22,7 +22,7 @@ codec, the encoder or the container: it names the picture, and a later reader (t
 F-EXP-003) can match it. The pictures SHALL be stored as video segments — runs of consecutive moments, every
 frame a keyframe — written in-process by the machine's hardware video encoder (the export's encoder cascade
 with its real open check; H.264 at a high quality) and, where none opens, by a processor encoder of the
-system FFmpeg (H.264 all-intra where it has one, else its own MJPEG at a high quality), and read back by our libav decoder; each segment's
+system FFmpeg (H.264 all-intra at its fastest step where it has one, else its built-in MPEG-4 Part 2 at its finest quantiser, which every libavcodec has), and read back by our libav decoder; each segment's
 manifest SHALL name the codec, the encoder, the frame size and rate and the durable key of every frame. The
 host MAY force an encoder by name (`KT_RENDER_CACHE_ENCODER`: tests); the encoder that writes is named in the
 manifest, the Diagnostics window and the trace. The store SHALL be the `frames/` kind of the persistent cache in the project's cache folder (`results/`; capability `media-index`, "The project's
@@ -73,9 +73,29 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: A segment is written by the hardware encoder or refused
 <!-- the name is kept for the archive; since disk-cache-during-play:  A segment is written by the hardware encoder, else by the processor -->
-- **WHEN** a segment is opened with the default codec on a machine with no hardware encoder, again on the fake VA driver, again forced to the built-in MJPEG, then six frames are written and read back out of order
-- **THEN** the default on this machine opens the processor's H.264 (or MJPEG where the system FFmpeg has no H.264 encoder) and names it; on the fake driver it opens the hardware one; every frame of each reads back alone within its codec's tolerance
-- **TEST** t2986 (`src/libs/kt-media/tests/segment.rs`)
+- **WHEN** a segment is opened with the default codec on a machine with FFmpeg, then six frames are written and read back out of order; separately forced to libx264 and to the built-in MPEG-4
+- **THEN** the default always opens an encoder (the hardware one where it opens, else the processor's H.264, else MPEG-4) and names it; every frame of each reads back alone within its codec's tolerance
+- **TEST** t2986, t4528 (`src/libs/kt-media/tests/segment.rs`)
+
+#### Scenario: A kept moment is written when it pays
+- **WHEN** kept moments of several measured costs meet a store whose read of a frame is measured, then one whose reads are not yet measured, and a kept moment nobody measured; the candidates are asked at rest and while playing
+- **THEN** a moment costing at least the measured read is written and a cheaper one is not; with no read measured the heavy rule decides; the unmeasured one is written; while playing only kept moments are candidates
+- **TEST** t4530, t3647 (`src/libs/kt-engine/src/render_cache.rs`)
+
+#### Scenario: An encoder is flushed only after frames and never after a failure
+- **WHEN** a muxer took no frame, took three, had a send refused (the seam's), or is dropped
+- **THEN** the empty one finishes with no flush, the one with frames is flushed once, the failed one refuses every later frame and its finish without calling the encoder, the dropped one is not flushed (found-defects 1152: the owner's SIGSEGV in the `render-cache` thread's flush)
+- **TEST** t3644 (`src/libs/kt-ffmpeg/tests/encoder_end.rs`)
+
+#### Scenario: An abandoned segment is not flushed
+- **WHEN** a segment writer with no frame, or with three, is dropped unfinished
+- **THEN** its file is gone and its encoder was freed with no flush (found-defects 1152)
+- **TEST** t3645 (`src/libs/kt-media/tests/segment.rs`)
+
+#### Scenario: An empty segment is never finished
+- **WHEN** the store commits a segment with no frame (the prerender's encoder probe among them), and a segment whose finish fails
+- **THEN** the empty one commits to nothing with its writer never finished and no file left; the failed one leaves no file and no frame (found-defects 1152)
+- **TEST** t3646 (`src/libs/kt-engine/tests/render_cache.rs`)
 
 #### Scenario: A segment reads back its own frames at every rate
 - **WHEN** two hundred flat pictures, each far from its neighbours, are written as a segment at 24, 25, 30, 48, 50 and 60 frames a second, and the first, the hundredth and the last of them are read out of order
@@ -115,8 +135,8 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: The prerender yields to the person
 <!-- the name is kept for the archive; since disk-cache-during-play:  The prerender yields to the person, the writer does not wait for rest -->
-- **WHEN** heavy moments are measured and the player stands paused while input keeps coming; then the input stops; then Play is pressed while it composes; then an export vote is up; separately a heavy loop plays for three laps with input coming the whole time
-- **THEN** nothing is composed by the prerender while input came within 1.5 s; after the quiet it composes; Play abandons the moment it composes; nothing is composed under the export vote; the loop's heavy moments are on disk after its laps with no rest, the writer skipped moments while full and wrote them on a later lap, and the display never waited on it
+- **WHEN** heavy moments are measured and the player stands paused while input keeps coming; then the input stops; then Play is pressed while it composes; then an export vote is up; separately the player plays from just before heavy moments with input coming the whole time
+- **THEN** nothing is composed by the prerender while input came within 1.5 s; after the quiet it composes; Play abandons the moment it composes; nothing is composed under the export vote; the moments the play kept ahead of its playhead are on disk while it still plays, read back from where they are kept with no prerender job, and the trace counts them as written while playing
 - **TEST** t4526 (`src/libs/kt-engine/tests/render_cache.rs`)
 - **TEST** t2984 (`src/libs/kt-engine/tests/render_cache.rs`)
 

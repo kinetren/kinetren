@@ -197,7 +197,13 @@ impl EncoderSpec {
             }
             ("h264_mf" | "hevc_mf", RateMode::Vbr) => o.push(("rate_control", "u_vbr".into())),
             ("h264_mf" | "hevc_mf", RateMode::Cbr) => o.push(("rate_control", "cbr".into())),
-            // mpeg4: the codec's own defaults (the last resort)
+            // mpeg4, the last resort every libavcodec has: a fixed quantiser for a quality, its default rate otherwise
+            // (the disk prerender's tail where no H.264 encoder opens, disk-cache-during-play D2)
+            ("mpeg4", RateMode::Quality) => {
+                // 118 is FFmpeg's FF_QP2LAMBDA: a quantiser of 2..31, 16 (the prerender's) asks the finest
+                o.push(("flags", "+qscale".into()));
+                o.push(("global_quality", ((quality / 6).clamp(2, 31) * 118).to_string()));
+            }
             _ => {}
         }
         o

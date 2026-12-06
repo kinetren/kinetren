@@ -1931,9 +1931,9 @@ stream stage's history (disk-bytes-once D1–D3).
 - **THEN** the restores its trace counts are at most the moments written, not eight times them
 - **TEST** t3358 (live `render_cache`, `src/scripts/live/render_cache.py`)
 
-#### Scenario: What the display keeps is written whatever it cost
-- **WHEN** the prerender picks its moments at rest, and the display keeps composites of light moments (a played loop) beside measured ones
-- **THEN** every kept moment not on disk is a candidate, written as a heavy one is; a light moment the display does not keep is not (found-defects 1153, the owner's H11)
+#### Scenario: What the display keeps is written when it pays
+- **WHEN** the prerender picks its moments, and the display keeps composites of light moments (a played loop) beside measured ones
+- **THEN** every kept moment not on disk that pays (disk-cache-during-play D1: it costs at least a read of a frame back) is a candidate, read back from where it is kept; a light moment the display does not keep is not (found-defects 1153, the owner's H11)
 - **TEST** t3647 (`src/libs/kt-engine/src/render_cache.rs`)
 
 #### Scenario: A played range of a saved project survives a restart

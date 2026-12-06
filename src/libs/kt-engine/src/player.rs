@@ -283,6 +283,7 @@ pub struct Player {
     /// The disk tier of preview composites and its prerender at rest (render-cache-disk).
     render_cache: Arc<crate::render_cache::RenderCache>,
     render_cache_thread: Option<std::thread::JoinHandle<()>>,
+    mix_writer_thread: Option<std::thread::JoinHandle<()>>,
     /// The copies of heavy sources (persistent-cache).
     copies: Arc<crate::copies::Copies>,
     copies_thread: Option<std::thread::JoinHandle<()>>,
@@ -531,6 +532,16 @@ impl Player {
                 .spawn(move || crate::render_cache::run_prerender(parts, stop, me))
                 .expect("spawn render-cache")
         };
+        // the kept mix reaches the disk while it plays (disk-cache-during-play D3)
+        let mix_writer_thread = {
+            let (disk, builds, transport, stop) = (mix_coverage.disk.clone(), builds.clone(), transport.clone(), stop.clone());
+            let me = kt_time::rest::Actor::new("mix-disk");
+            disk.wake.heard_by(&me);
+            std::thread::Builder::new()
+                .name("mix-disk".into())
+                .spawn(move || crate::mix_disk::run_writer(disk, builds, transport, stop, me))
+                .expect("spawn mix-disk")
+        };
         let copies_thread = {
             let (c, parts, media, stop) = (copies.clone(), parts.clone(), media.clone(), stop.clone());
             let me = kt_time::rest::Actor::new("source-copies");
@@ -636,6 +647,7 @@ impl Player {
             ahead,
             render_cache,
             render_cache_thread: Some(render_cache_thread),
+            mix_writer_thread: Some(mix_writer_thread),
             copies,
             copies_thread: Some(copies_thread),
         };
@@ -2089,6 +2101,8 @@ impl PreviewParts {
         let entry = (key, state.0, state.1);
         if self.shown.lock().unwrap().insert(t.0, entry) != Some(entry) {
             self.shown_gen.fetch_add(1, Ordering::Relaxed);
+            // the disk tier writes what the play keeps, while it plays (disk-cache-during-play D1)
+            self.rc.wake.notify();
         }
     }
 
@@ -2299,6 +2313,7 @@ impl Drop for Player {
         self.builds.shutdown();
         self.wake.notify();
         self.render_cache.wake.notify();
+        self.mix_coverage.disk.wake.notify();
         self.copies.wake.notify();
         // Every join is BOUNDED (close-while-busy, kkt-26.11.18 T1): a prefetch pass walking a
         // Datamosh history ran 37 s on the owner's iGPU, and the close waited for it until he
@@ -2322,6 +2337,9 @@ impl Drop for Player {
         // a prerender moment stops at its next step (its stop check reads `stop`)
         if let Some(t) = self.render_cache_thread.take() {
             kt_time::shutdown::join("render-cache", t, until);
+        }
+        if let Some(t) = self.mix_writer_thread.take() {
+            kt_time::shutdown::join("mix-disk", t, until);
         }
         // a copy job stops before its next frame
         if let Some(t) = self.copies_thread.take() {
@@ -2979,8 +2997,13 @@ fn audio_render_loop(ctx: RenderCtx) {
             if facts.epoch != fetcher_facts {
                 fetcher_facts = facts.epoch;
                 fetcher = CacheFetcher::with_lengths(cache.clone(), &facts.lengths);
-                // a source came or went: what was rendered without it is not its sound
+                // a source came or went: what was rendered without it is not its sound. What the disk restored is
+                // asked again (found-defects 1155: a restart's restore landed before the opening sources' facts, the
+                // clear took it, and each block was remembered as asked — the bars came back empty)
                 mix.store.clear();
+                mix.store.publish(&mix_coverage);
+                mix_coverage.disk.forget_asked();
+                wake.notify();
             }
         }
         let generation = transport.generation();
