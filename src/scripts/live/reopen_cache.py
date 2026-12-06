@@ -24,7 +24,7 @@ SEC = 90000
 
 def folder_files(out):
     """The cache folder's files by their top folder: {"results": n, "mix": n, …}."""
-    root = os.path.join(out, "kinetren-cache")
+    root = os.path.join(out, "film.kinetren-cache")
     kinds = {}
     for top, _, files in os.walk(root):
         rel = os.path.relpath(top, root).split(os.sep)[0]

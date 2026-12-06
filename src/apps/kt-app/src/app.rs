@@ -3541,6 +3541,25 @@ impl KtApp {
         cache_folder_of(self.project_path.as_deref())
     }
 
+    /// The project's caches have a new place (a change of the shared folder in Preferences): the lanes and the
+    /// preview go there now, what lay in `from` is carried on the index lane, as at Save As.
+    pub(crate) fn rehome_caches(&mut self, from: Option<std::path::PathBuf>) {
+        let (Some(p), Some(to)) = (self.project_path.clone(), self.cache_folder()) else { return };
+        if from.as_ref() == Some(&to) {
+            return;
+        }
+        if let Some(from) = from {
+            self.index.carry_cache(from, to.clone(), Some(p.clone()), p.clone());
+        }
+        self.thumbs.set_cache(Some(to.clone()));
+        if !cfg!(test) {
+            self.set_persistent_cache();
+        }
+        let base = p.parent();
+        let media = self.model.project().media.iter().map(|m| (m.id, resolve_media_path(base, &m.path))).collect();
+        self.index.enqueue(Some(to), media);
+    }
+
     /// Per-component maximum resolution over the project’s video sources
     /// (port of computeMaxSourceVideoResolution; short-lived probes).
     /// Cached variant (R.31 item 3): recomputed only on a model change.
@@ -6802,7 +6821,7 @@ impl KtApp {
                 // the caches follow the project (project-cache-folder D4, D6): the lanes and the preview
                 // go to the new folder now, what lies in the old one is carried on the index lane
                 let was = self.save_from.take();
-                let to = kt_media::cache_folder::beside(&p);
+                let to = kt_media::cache_folder::of_project(&p);
                 if let Some(from) = cache_folder_of(was.as_deref()) {
                     self.index.carry_cache(from, to.clone(), was, p.clone());
                 }
@@ -11441,6 +11460,14 @@ pub(crate) fn pick_file(title: &str, filter: &str, exts: &[&str]) -> Option<std:
     rfd::FileDialog::new().set_title(title).add_filter(filter, exts).pick_file()
 }
 
+/// The FOLDER dialog — the same `KT_FILE_PICK` seam as `pick_file`.
+pub(crate) fn pick_folder(title: &str) -> Option<std::path::PathBuf> {
+    if let Some(p) = std::env::var_os("KT_FILE_PICK") {
+        return Some(std::path::PathBuf::from(p));
+    }
+    rfd::FileDialog::new().set_title(title).pick_folder()
+}
+
 /// The SAVE dialog — the same `KT_FILE_PICK` seam as `pick_file`:
 /// the virtual screen of live scenarios has no dialog, while the menu item
 /// is clicked for real. `hint` — where and under what name to suggest it
@@ -12486,6 +12513,8 @@ pub fn run() -> eframe::Result {
             // the program's preferences (the language among them) are in the user store, read
             // before anything is drawn (welcome-window-and-settings D8)
             let mut store = crate::user_store::StartStore::default();
+            // where the projects' caches go, before any project names its folder (found-defects 1154)
+            kt_media::cache_folder::set_shared(store.start.shared_cache.as_deref());
             let former = cc.storage.and_then(|s| s.get_string("lang"));
             let lang_choice = match std::env::var("KT_LANG") {
                 Ok(v) => crate::i18n::choice_from_code(&v),
@@ -13023,7 +13052,7 @@ impl KtApp {
 pub(crate) fn cache_folder_of(project: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
     match project {
         // an unnamed recovery lies in the user's data folder: its project is untitled
-        Some(p) if !p.starts_with(crate::journal::data_dir()) => Some(kt_media::cache_folder::beside(p)),
+        Some(p) if !p.starts_with(crate::journal::data_dir()) => Some(kt_media::cache_folder::of_project(p)),
         _ => kt_media::cache_folder::untitled(),
     }
 }

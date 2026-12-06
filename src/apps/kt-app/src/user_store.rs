@@ -743,6 +743,9 @@ pub struct StartChoice {
     pub decode_on_card: bool,
     /// Which copies the preview plays from (persistent-cache); `None` — as in the preview.
     pub persistent_cache: Option<String>,
+    /// One cache folder for every project, in this folder (found-defects 1154: the person's choice in
+    /// Preferences); `None` — each project's beside it, the default.
+    pub shared_cache: Option<PathBuf>,
     /// The language choice code (`auto`, `ru`, …); `None` — never chosen through this record (the
     /// start then takes the former eframe value once, D8).
     pub lang: Option<String>,
@@ -768,6 +771,7 @@ impl Default for StartChoice {
             economy_ui: false,
             decode_on_card: true,
             persistent_cache: None,
+            shared_cache: None,
             lang: None,
             controls: None,
             controls_by_style: Vec::new(),
@@ -916,6 +920,7 @@ impl StartStore {
                 economy_ui: v.get("economy_ui").and_then(|x| x.as_bool()).unwrap_or(false),
                 decode_on_card: v.get("decode_on_card").and_then(|x| x.as_bool()).unwrap_or(true),
                 persistent_cache: v.get("persistent_cache").and_then(|x| x.as_str()).map(str::to_string),
+                shared_cache: v.get("shared_cache").and_then(|x| x.as_str()).map(PathBuf::from),
                 lang: v.get("lang").and_then(|x| x.as_str()).map(str::to_string),
                 controls: v.get("controls").and_then(|x| x.as_str()).map(str::to_string),
                 controls_by_style: v
@@ -1026,6 +1031,9 @@ impl StartStore {
         });
         if let Some(m) = &self.start.persistent_cache {
             v["persistent_cache"] = serde_json::json!(m);
+        }
+        if let Some(d) = &self.start.shared_cache {
+            v["shared_cache"] = serde_json::json!(d.to_string_lossy());
         }
         if let Some(l) = &self.start.lang {
             v["lang"] = serde_json::json!(l);
@@ -1156,6 +1164,12 @@ impl StartStore {
     /// The card ended a run (device-decode-sources D2): not the switch, which is the person's.
     pub fn refuse_card(&mut self) {
         self.start.decode_on_card = false;
+        self.save_start();
+    }
+
+    /// One cache folder for every project in `dir`, or each project's beside it (`None`).
+    pub fn set_shared_cache(&mut self, dir: Option<PathBuf>) {
+        self.start.shared_cache = dir;
         self.save_start();
     }
 
@@ -1381,7 +1395,7 @@ mod records_tests {
         names.sort();
         assert!(
             // the project's own cache folder is the project's, not the poster's
-            names.iter().all(|n| (n.starts_with("edit") && n.ends_with(kt_model::project_file::EXTENSION)) || n == kt_media::cache_folder::DIR_NAME),
+            names.iter().all(|n| (n.starts_with("edit") && n.ends_with(kt_model::project_file::EXTENSION)) || n == &format!("edit.{}", kt_media::cache_folder::DIR_NAME)),
             "a poster file appeared next to the project: {names:?}"
         );
         assert!(!names.iter().any(|n| n.ends_with(".png")), "a PNG in the project folder: {names:?}");

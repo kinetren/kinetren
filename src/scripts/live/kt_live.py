@@ -1934,6 +1934,11 @@ def project_kt_path(otio_path):
     return os.path.splitext(otio_path)[0] + PROJECT_EXT
 
 
+def cache_dir(project):
+    """The project's own cache folder beside it (found-defects 1154): `x.ktren` (or `x.otio`) → `x.kinetren-cache`."""
+    return os.path.splitext(project)[0] + ".kinetren-cache"
+
+
 def import_project(src, dest=None):
     """Scenario exchange file → PROJECT file through the same door as
     `File → Import` (R.70). Idempotent: a `.kt` that is NEWER than the source

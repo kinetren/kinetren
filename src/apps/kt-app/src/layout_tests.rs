@@ -22655,6 +22655,64 @@ fn t3842_preferences_list_the_cache_folders() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Test t3651 (found-defects 1154, the owner's kkt-26.12.05 H8; media-index, ui-reach): a project's caches lie in a
+/// folder of its own beside it, and one folder for every project is a choice in Preferences. Ticked, the folder the
+/// person picks is said under it and the open project's caches go there; Change… picks another; unticked, they are
+/// back beside the project. The choice is kept in the start record.
+/// - **PATH** Edit → Preferences → section “Persistent cache”: “One cache folder for every project” unticked → tick
+///   it, pick a folder in the dialog: its `kinetren-cache` is said under the box → Change…, pick another: that one is
+///   said → untick: the line goes, the project's caches are beside it again
+#[test]
+fn t3651_one_cache_folder_for_every_project_is_a_choice() {
+    crate::alone::own_process!();
+    use kt_media::cache_folder;
+    let mut h = harness_lang(crate::i18n::Lang::En);
+    let dir = std::env::temp_dir().join(format!("kt-t3651-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (all, other) = (dir.join("all"), dir.join("other"));
+    std::fs::create_dir_all(&all).unwrap();
+    std::fs::create_dir_all(&other).unwrap();
+    let film = dir.join("film.ktren");
+    std::fs::write(&film, b"x").unwrap();
+    h.state_mut().project_path = Some(film.clone());
+    assert_eq!(h.state().cache_folder(), Some(cache_folder::beside(&film)), "by default the project's own folder");
+    assert!(h.state().cache_folder().unwrap().ends_with("film.kinetren-cache"));
+    crate::reach_tests::open_preferences(&mut h);
+    let wait = |h: &mut Harness<'static, KtApp>, what: &str, until: &dyn Fn(&Harness<'static, KtApp>) -> bool| {
+        let deadline = kt_time::test_deadline();
+        while !until(h) {
+            assert!(std::time::Instant::now() < deadline, "{what}");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            h.step();
+        }
+    };
+    let probe = |n: &str| crate::widgets::field_probe::rect_of(n);
+    wait(&mut h, "the box is not drawn", &|_| probe("prefs.cache.shared").is_some());
+    assert!(probe("prefs.cache.shared.change").is_none(), "Change… stands while each project caches beside it");
+    let drawn = |h: &Harness<'static, KtApp>, d: &std::path::Path| {
+        let want = d.join(cache_folder::DIR_NAME).display().to_string();
+        crate::reach_tests::painted_texts(h).iter().any(|t| t.drawn.contains(&want))
+    };
+
+    h.state_mut().start.caches.test_pick = Some(all.clone());
+    crate::reach_tests::click_at(&mut h, probe("prefs.cache.shared").unwrap().center());
+    wait(&mut h, "the chosen folder is not said", &|h| drawn(h, &all));
+    assert_eq!(h.state().start.store.start.shared_cache, Some(all.clone()), "the choice is not kept");
+    assert_eq!(h.state().cache_folder(), Some(all.join(cache_folder::DIR_NAME)), "the project's caches did not go there");
+
+    h.state_mut().start.caches.test_pick = Some(other.clone());
+    wait(&mut h, "Change… is not drawn", &|_| probe("prefs.cache.shared.change").is_some());
+    crate::reach_tests::click_at(&mut h, probe("prefs.cache.shared.change").unwrap().center());
+    wait(&mut h, "the other folder is not said", &|h| drawn(h, &other));
+    assert_eq!(h.state().cache_folder(), Some(other.join(cache_folder::DIR_NAME)));
+
+    crate::reach_tests::click_at(&mut h, probe("prefs.cache.shared").unwrap().center());
+    wait(&mut h, "the chosen folder is still said", &|h| !drawn(h, &other));
+    assert_eq!(h.state().start.store.start.shared_cache, None);
+    assert_eq!(h.state().cache_folder(), Some(cache_folder::beside(&film)), "the caches are not beside the project again");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// t3107 (render-loudness-norms, F-EXP-010, `v26.10` T14): the render's loudness stands against its
 /// norms. A mix at −23 LUFS / −3 dBTP / balanced is all plain; a peak over −1 dBTP, a silent channel
 /// and channels 10 LU apart are drawn in the error colour, 4 LU apart in amber; each row prints its

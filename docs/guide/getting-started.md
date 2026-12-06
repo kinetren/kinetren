@@ -53,9 +53,9 @@ original untouched. **File → Project settings…** sets frame rate, size, the 
 fitting sources of another size (fit with transparent borders, fill, stretch, or as is) and the
 [loudness target](export.md#loudness).
 
-A project keeps its waveforms, filmstrips and prepared moments in one `kinetren-cache` folder
-beside it, shared by the projects of that folder. Delete it whenever you like: it costs time,
-never work.
+A project keeps its waveforms, filmstrips and prepared moments in a folder of its own beside it,
+`<its name>.kinetren-cache`. Delete it whenever you like: it costs time, never work. One folder
+for every project is a choice in **File → Preferences… → Persistent cache**.
 
 ## Help and the tour
 
@@ -74,7 +74,8 @@ the welcome window opens at start, the **Language** (English, Spanish, Simplifie
 Russian and Arabic; *Auto* follows the system), **Economy UI** (30 frames a second while
 playing), the anonymous usage statistics, the daily check for a new version, where FFmpeg was
 found, the [keys and panels style](shortcuts.md#other-styles) and the **Persistent cache**: every
-cache folder with its project, its size, a limit and **Delete**.
+cache folder with its project, its size, a limit and **Delete**, and the box **One cache folder
+for every project** with **Change…** for its place.
 Each switch lives there and nowhere else. The **View** menu keeps what changes the view: the
 detached preview, Diagnostics and the notices.
 

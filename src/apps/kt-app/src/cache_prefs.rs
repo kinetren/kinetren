@@ -39,6 +39,8 @@ pub struct CachesUi {
     reading: Option<kt_time::sched::Answer<Vec<CacheRow>>>,
     /// The section is to be brought on screen (a notice's button).
     pub show: bool,
+    /// The folder a test picks in place of the system's folder dialog.
+    pub test_pick: Option<PathBuf>,
     /// How often the list was read (t3842: once, then after each change).
     #[cfg(test)]
     pub reads: usize,
@@ -143,6 +145,47 @@ impl crate::app::KtApp {
         self.start.caches.reading = None;
     }
 
+    /// Where the projects' caches go: each beside its project (the default), or one folder the person
+    /// chose for all (found-defects 1154, the owner's kkt-26.12.05 H8).
+    fn draw_cache_place(&mut self, ui: &mut egui::Ui) {
+        let mut on = self.start.store.start.shared_cache.is_some();
+        let r = ui.checkbox(&mut on, tr(k::prefs::CACHE_SHARED));
+        crate::widgets::field_probe::note("prefs.cache.shared", r.rect);
+        let r = self.hint(r, tr(k::prefs::HINT_CACHE_SHARED));
+        let mut pick = r.changed() && on;
+        if r.changed() && !on {
+            self.set_cache_place(None);
+        }
+        if let Some(dir) = self.start.store.start.shared_cache.clone() {
+            ui.horizontal_wrapped(|ui| {
+                ui.add(egui::Label::new(egui::RichText::new(dir.join(cache_folder::DIR_NAME).display().to_string()).small()).wrap());
+                let r = ui.button(tr(k::prefs::CACHE_SHARED_CHANGE));
+                crate::widgets::field_probe::note("prefs.cache.shared.change", r.rect);
+                pick |= r.clicked();
+            });
+        }
+        if pick {
+            let picked = match self.start.caches.test_pick.take() {
+                Some(p) => Some(p),
+                None if cfg!(test) => None,
+                None => crate::app::pick_folder(tr(k::prefs::CACHE_SHARED)),
+            };
+            if let Some(dir) = picked {
+                self.set_cache_place(Some(dir));
+            }
+        }
+    }
+
+    /// One cache folder for all projects in `dir`, or each beside its project (`None`): said to the folder
+    /// module, kept in the start record, and the open project's caches go there now.
+    pub(crate) fn set_cache_place(&mut self, dir: Option<PathBuf>) {
+        let from = self.cache_folder();
+        self.start.store.set_shared_cache(dir.clone());
+        cache_folder::set_shared(dir.as_deref());
+        self.rehome_caches(from);
+        self.cache_job(|| {});
+    }
+
     /// The section “Persistent cache”.
     pub(crate) fn draw_cache_section(&mut self, ui: &mut egui::Ui) {
         let first = self.start.caches.rows.is_none() && self.start.caches.reading.is_none();
@@ -158,6 +201,7 @@ impl crate::app::KtApp {
             self.start.caches.rows = Some(rows);
         }
         ui.add(egui::Label::new(tr(k::prefs::CACHE_ABOUT)).wrap());
+        self.draw_cache_place(ui);
         let Some(rows) = self.start.caches.rows.clone() else { return };
         if rows.is_empty() {
             ui.weak(tr(k::prefs::CACHE_NONE));

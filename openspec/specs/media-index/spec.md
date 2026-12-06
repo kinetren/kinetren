@@ -1189,8 +1189,14 @@ phones) showed shifted colours in the preview and the export (source-colour-matr
 - **TEST** t2894 (`src/libs/kt-media/tests/index_db.rs`)
 
 ### Requirement: The project's caches live in a folder beside it, one place per cache
-A named project's caches SHALL live in `kinetren-cache/` in the project's folder, one folder shared by the
-projects in it.
+A named project's caches SHALL live in a folder of its own beside it, `<project name>.kinetren-cache/`; two
+projects of one folder SHALL NOT share it. One folder for every project (`<chosen>/kinetren-cache/`) SHALL be
+only the person's choice in Preferences → "Persistent cache", kept in the start record; ticked or unticked, the
+open project's caches SHALL go to the new place at once, its media index and reel previews carried as at Save As.
+An earlier build's `kinetren-cache/` shared by a project folder SHALL be taken over when a project's own folder is
+first made: renamed into it whole when no other living project lists it, otherwise left to the projects still
+listed, and removed once every living project it lists has a folder of its own. Only a folder carrying the cache
+tag SHALL be touched, and none the process holds open.
 - **What it holds:** the media index, the reel previews, the persistent cache, the heard mix and the list
   of earlier renders. Each SHALL have a place of its own.
 - **The persistent cache SHALL be one store** under `results/v<FORMAT>/<device class>/`: the FINAL frames
@@ -1230,7 +1236,9 @@ projects in it.
 - **Threads:** no cache SHALL be written by the UI thread.
 
 Why: kkt-26.11.20 line 19 ("у нас не будет все в одной базе sqlite хранится а будет подпапка в папке
-проекта с разными кешами, вот с тем же превью кэшем"). One unbounded SQLite file made a lock or a broken
+проекта с разными кешами, вот с тем же превью кэшем"). kkt-26.12.05 H8 (found-defects 1154): one folder per
+project FOLDER became a `Documents/kinetren-cache` every loose project shared — "Я против чтобы это было по
+умолчанию, но не против впринципе такого общего кэша если юзер захочет в настройках". One unbounded SQLite file made a lock or a broken
 write cost every cache of a project (t872), and the prerender of every project shared one cap in the
 user's folder (project-cache-folder D1–D5). kkt-26.11.20b line 2 ("СУТЬ … В КЭШИРОВАНИИ ЧТОБЫ ЭФФЕКТЫ ТЯЖЕЛЫЕ НЕ
 СЧИТАТЬ": the effects' results are the store's point, D1b); line 4: "непринимающая папка - это цикличесская
@@ -1238,7 +1246,7 @@ user's folder (project-cache-folder D1–D5). kkt-26.11.20b line 2 ("СУТЬ �
 
 #### Scenario: The folder, its marks and its fallback
 - **WHEN** a project in a writable folder, one in a read-only folder and an untitled one each open and cache a clip's peaks
-- **THEN** the first has `kinetren-cache/` with `CACHEDIR.TAG` and `README.txt` beside it; the second and third cache under the user's `project-caches/`, and their facts and trace name why
+- **THEN** the first has its own `film.kinetren-cache/` with `CACHEDIR.TAG` and `README.txt` beside it; the second and third cache under the user's `project-caches/`, and their facts and trace name why
 - **TEST** t3824 (`src/libs/kt-media/tests/cache_folder.rs`), t3825 (`src/libs/kt-media/tests/cache_folder.rs`)
 
 #### Scenario: A broken entry costs only itself
@@ -1262,9 +1270,20 @@ user's folder (project-cache-folder D1–D5). kkt-26.11.20b line 2 ("СУТЬ �
 - **TEST** t3835, t3836, t3837 (`src/libs/kt-media/tests/cache_folder.rs`)
 
 #### Scenario: A moved, saved or copied project keeps what it can
-- **WHEN** an untitled project with peaks is saved; a project folder is renamed; a project is saved as into another folder
-- **THEN** the untitled cache is in the new folder after the save; the renamed folder's media hit with no file hashed again; the copy's folder holds the media and reel entries and no prerender
+- **WHEN** an untitled project with peaks is saved; a project folder with two projects is renamed; a project is saved as into another folder, and as beside the first
+- **THEN** the untitled cache is in the new folder after the save; each of the two projects has its own folder, and after the rename both hit with no file hashed again; each copy's folder is its own and holds the media and reel entries and no prerender
 - **TEST** t3838, t3839, t3840 (`src/libs/kt-media/tests/cache_folder.rs`)
+
+#### Scenario: An earlier build's shared folder is taken over, and sharing is a choice
+- **WHEN** a project alone in an earlier build's `kinetren-cache` opens; two living projects listed in another open one after the other; a third such folder is listed only by a project that has its own; the person chooses one folder for every project, then takes the choice back
+- **THEN** the first gets the old folder whole by a rename, its media hitting with no hash; the second folder stays after the first project leaves its list and is renamed into the second project's; the third is removed; with the choice both projects name `<chosen>/kinetren-cache`, without it each its own
+- **TEST** t3650 (`src/libs/kt-media/tests/cache_folder.rs`)
+
+#### Scenario: One cache folder for every project is ticked in Preferences
+- **WHEN** a saved project is open, Preferences → "Persistent cache" shows "One cache folder for every project" unticked; it is ticked and a folder picked, Change… picks another, then it is unticked
+- **THEN** unticked, the project's caches are in its own `<name>.kinetren-cache`; ticked, the picked folder's `kinetren-cache` is said under the box, kept in the start record, and the project's caches go there; Change… moves them to the other; unticked again, the line goes and they are beside the project
+- **PATH** Edit → Preferences → section “Persistent cache”: the box unticked → tick it, pick a folder in the dialog: its `kinetren-cache` is said under the box → Change…, pick another: that one is said → untick: the line goes
+- **TEST** t3651 (`src/apps/kt-app/src/layout_tests.rs`)
 
 ### Requirement: The media index is kept by content, one file per entry
 The media index SHALL be kept under `media/` of the cache folder, in a folder per content id (the xxh3-128

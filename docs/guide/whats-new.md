@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.12
 
+- **Each project keeps its cache in a folder of its own.** Projects saved side by side, in Documents for example, no longer share one `kinetren-cache`: each has `<its name>.kinetren-cache` beside it, and the shared folder an earlier version made is taken over by them as they open. If you want one cache folder for every project, tick it in Preferences › Persistent cache and pick the folder.
 - **A played range comes back after a restart, picture and sound.** What the bars drew bright before you closed the program is written beside the project at rest, light moments too, and after the program is opened again the bars draw it bright at once and it plays without work; before, only slow moments were kept and the restored sound showed only once playback started.
 - **The program no longer crashes while it rests after playing.** The background writer of the project's cache could end the program with a crash report naming the render cache; it no longer drives the video encoder for segments that hold nothing or that it is throwing away.
 - **The magic wand selects a region by its colour.** Right-click the picture › Mask › Magic wand and click: the region of that colour around the point becomes a mask, its outline found anew on every frame; Ctrl+click takes a region away, the ring around the point widens the tolerance, and the mask's row turns on every matching pixel, compares brightness or hue alone and fills holes. It works on an event, on a track and on a composition.

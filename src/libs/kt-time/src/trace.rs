@@ -736,6 +736,9 @@ pub mod cache_folder {
     pub const DROP: u32 = 5;
     /// A write skipped, no room could be made: `b` its bytes.
     pub const SKIPPED: u32 = 6;
+    /// An earlier build's folder shared by a project folder was met as a project's own was made: `b` 1 —
+    /// renamed into it whole, 2 — other projects use it, the project starts its own (found-defects 1154).
+    pub const ADOPT: u32 = 7;
 
     /// Why an entry was dropped.
     pub mod why {
