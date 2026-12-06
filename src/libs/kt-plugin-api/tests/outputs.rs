@@ -1,6 +1,8 @@
 //! t4304 (fx-graph-outputs D1; capability `plugins`): a kind's extra outputs are declared, and a declaration that
 //! cannot be honoured is refused at registration, by name — a picture or a matte output on a sound kind, a sound
-//! output on a picture kind, more than `MAX_OUTPUTS`.
+//! output on a picture kind, more than `MAX_OUTPUTS`, a picture kind's output with no barrier graph to give it (D2:
+//! a picture output is a pass of that graph; the built-in greenscreen's matte registers with its graph checked
+//! giving it).
 
 use std::sync::Arc;
 
@@ -57,6 +59,7 @@ fn t4304_outputs_are_declared_and_checked() {
         (plugin("s_matte", Media::AudioFx, sound(&MATTE)), "a matte output on a sound kind"),
         (plugin("s_nine", Media::AudioFx, sound(&NINE)), "more outputs than a node gives"),
         (plugin("p_sound", Media::VideoFx, picture("p_sound", &SOUND)), "a sound output on a picture kind"),
+        (plugin("p_matte", Media::VideoFx, picture("p_matte", &MATTE)), "a picture output on a kind with no barrier graph"),
     ];
     assert_eq!(NINE.len(), MAX_OUTPUTS + 1);
     for (p, why) in refused {
@@ -67,6 +70,5 @@ fn t4304_outputs_are_declared_and_checked() {
         }
     }
     reg.register(plugin("s_bands", Media::AudioFx, sound(&SOUND_TWO))).expect("a sound kind with two sound outputs");
-    reg.register(plugin("p_matte", Media::VideoFx, picture("p_matte", &MATTE))).expect("a picture kind with a matte output");
     reg.register(plugin("p_none", Media::VideoFx, picture("p_none", &[]))).expect("a kind with no extra output");
 }

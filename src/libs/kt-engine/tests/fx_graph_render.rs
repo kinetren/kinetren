@@ -625,3 +625,31 @@ fn t3257_a_layers_speed_over_a_branched_event() {
     let want = compose(&with(ClipEvent { fx, fx_in: wires, ..alone }), t);
     assert_eq!(compose(&with(c), t), want, "the event's graph became a line (the source is one still frame)");
 }
+
+/// Test t4307 (fx-graph-outputs D4; capability `video-plan`): a greenscreen's matte OUTPUT is the keyed picture's
+/// alpha in every channel — a Merge taking its Matte from that output by LUMA composes the same frame byte for byte as
+/// the Merge taking it from the keyed picture by alpha (the picture's own luma is another matte), and differs from the
+/// Merge with no matte.
+#[test]
+fn t4307_a_key_s_matte_is_an_output() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    // 0 key ; 1 duotone of the Source ; 2 merge(bg 1, fg the Source) through a matte
+    let fx = || vec![FxInstance::plugin("greenscreen").expect("greenscreen"), duotone(), merge(BlendMode::Normal, 1.0)];
+    let graph = |matte: Option<(FxIn, MatteFrom)>| {
+        vec![
+            SlotInputs::default(),
+            SlotInputs { main: FxIn::Source, ..Default::default() },
+            SlotInputs { main: FxIn::Prev, second: Some(FxIn::Source), matte: matte.map(|(from, by)| Matte { from, by }), source: None },
+        ]
+    };
+    let frame = |matte| compose(&project(vec![clip(1, 0, fx(), graph(matte), BlendMode::Normal)]), t);
+    let by_picture = frame(Some((FxIn::Slot(0), MatteFrom::Alpha)));
+    let by_output = frame(Some((FxIn::Out(0, 1), MatteFrom::Luma)));
+    let unmatted = frame(None);
+    assert!(by_picture != unmatted, "scene guard: the key's matte changes nothing");
+    assert!(frame(Some((FxIn::Slot(0), MatteFrom::Luma))) != by_picture, "scene guard: the keyed picture's luma is its alpha");
+    assert!(by_output == by_picture, "the matte output is not the keyed picture's alpha");
+}

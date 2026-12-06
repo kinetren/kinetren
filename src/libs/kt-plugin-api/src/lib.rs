@@ -1746,6 +1746,10 @@ impl Registry {
                 _ => {}
             }
         }
+        // a picture's extra output is a pass of the node's barrier graph (fx-graph-outputs D2)
+        if !sound && !m.decl.outputs.is_empty() && (p.barrier().is_none() || m.decl.gpu == Gpu::None) {
+            return refuse("a picture output on a kind with no barrier graph");
+        }
         if self.get(m.media.family(), &m.id).is_some() {
             return refuse("an id registered twice in its family");
         }
@@ -1814,8 +1818,10 @@ impl Registry {
                 {
                     // the graph's shape is checked on the passport's defaults and its top, at K=1
                     // and the largest K, with alpha in the frame (drop_shadow draws only then)
+                    // and with none of its extra outputs read, then all of them (fx-graph-outputs D2)
+                    let all = ((1u32 << m.decl.outputs.len()) - 1) as u8;
                     for vals in [ParamValues::defaults(&m.passport), ParamValues::top(&m.passport)] {
-                        for rs in [1, barrier::MAX_RES_SCALE] {
+                        for (rs, outputs) in [(1, 0), (barrier::MAX_RES_SCALE, 0), (1, all), (barrier::MAX_RES_SCALE, all)] {
                             let g = barrier::GpuCtx {
                                 w: 64 * rs,
                                 h: 36 * rs,
@@ -1823,6 +1829,7 @@ impl Registry {
                                 alpha: Some(true),
                                 src_has_alpha: true,
                                 burst_index: 0,
+                                outputs,
                             };
                             let mut nodes = Vec::new();
                             b.gpu_values(&vals.0, &g, &mut nodes);

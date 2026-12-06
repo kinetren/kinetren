@@ -82,3 +82,23 @@ The crossover's form has a band view with the frequencies dragged on the spectru
   choice is not in yet.
 - **Not yet**: the picture planner's extra outputs (1.2, 3.1: a second target), Merge of N (two Sums merge three bands
   today), the dots in the graph (4.1).
+
+## D8. The picture's outputs (2026-12-06)
+
+- **The planner** (`kt_fx::plan::lower_with`): a value is `(slot, output)`; an extra output is never the current
+  frame, so a wire from it always holds it, right after its slot (`GraphStep::Hold { out }` →
+  `PlanOp::Hold { reg, at, out }`, among the holds before the next live slot). With no such wire every value is a
+  line output and the program is today's op for op (t4305). Every graph position is already a stop, so the producing
+  slot runs as its own barrier op.
+- **The second target**: a barrier's graph gives an extra output by `Node::Out { out, shader, inputs, … }`, a pass at
+  the frame size whose target is the output, `Prev` untouched. `GpuCtx.outputs` names the outputs a wire reads (bit
+  `k − 1`): the graph emits `Out` for those only, and `check_graph` refuses an `Out` nobody reads and a read output
+  the graph does not give. kt-gpu's `chain_ops` learns the bits from the `Hold { out }` ops after the slot's barrier
+  op and attaches each register to that op (`FxOp::PluginBarrier.keep`); the executor puts the output's texture in
+  the register as a `Hold` keeps the current frame. A picture kind's output on a kind with no barrier graph is
+  refused at registration (t4304).
+- **The greenscreen's matte**: output 1, `Matte`, the keyed picture's alpha in every channel (`matte_out.wgsl`), so a
+  Merge's Matte reads it by luma or by alpha alike (t4307: by luma equals the key's own alpha).
+- **Not yet**: the spill amount (a second key output), `channels`/`channels_merge` — a join of R, G and B needs three
+  picture inputs, and a node has a main input, a second and a matte; the join waits for an input list (a node with N
+  inputs, which Merge of N for the sound also wants).

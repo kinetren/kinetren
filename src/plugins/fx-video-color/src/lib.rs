@@ -383,6 +383,8 @@ impl Greenscreen {
                     video_class: Some(VideoClass::PointWise),
                     gpu: Gpu::Wgsl(concat!(include_str!("key_px.wgsl"), include_str!("tap_greenscreen.wgsl"))),
                     alpha: AlphaRel::Produces,
+                    // the key's matte as a wire of its own (fx-graph-outputs D4)
+                    outputs: &[kt_plugin_api::OutputDecl { name_key: "fxout.matte", kind: kt_plugin_api::OutputKind::Matte }],
                     ..Decl::default()
                 },
                 ui: UiDecl {
@@ -496,11 +498,12 @@ impl BarrierKernel for Greenscreen {
         &[
             concat!(include_str!("key_px.wgsl"), include_str!("greenscreen.wgsl")),
             include_str!("key_matte.wgsl"),
+            include_str!("matte_out.wgsl"),
         ]
     }
 
     fn pass_names(&self) -> &'static [&'static str] {
-        &["key", "matte"]
+        &["key", "matte", "matte_out"]
     }
 
     /// The key, then the matte's choke and soften (D4); a graph at the defaults is one pass.
@@ -540,6 +543,10 @@ impl BarrierKernel for Greenscreen {
                     out.push(pass(1, prev, [dx, dy, 2, w, 0, 0, 0, 0], [0.0; 8]));
                 }
             }
+        }
+        // the matte as its own output, only when a wire reads it (fx-graph-outputs D2)
+        if g.outputs & 1 != 0 {
+            out.push(Node::Out { out: 1, shader: 2, inputs: prev, u: [0; 8], f: [0.0; 8] });
         }
     }
 }

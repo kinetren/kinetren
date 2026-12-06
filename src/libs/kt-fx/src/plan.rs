@@ -53,8 +53,9 @@ pub enum PlanOp {
     /// current state.
     Mix { idx: usize },
     /// Keep the current frame in register `reg` (fx-graph-dag D3): a value an arm reads later.
-    /// `at` — the chain position it stands at (before slot `at`).
-    Hold { reg: usize, at: usize },
+    /// `at` — the chain position it stands at (before slot `at`). `out` > 0: keep instead the extra output `out` of
+    /// the slot op just before it (fx-graph-outputs D2), which that op then gives.
+    Hold { reg: usize, at: usize, out: u8 },
     /// Make register `reg`'s frame current: slot `at` reads that value.
     Load { reg: usize, at: usize },
     /// The Merge slot `fx[idx]`: the current frame is the Background, register `fg` the
@@ -67,7 +68,7 @@ pub enum PlanOp {
 /// A graph step the lowering puts before a slot (fx-graph-dag D3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GraphStep {
-    Hold { reg: usize },
+    Hold { reg: usize, out: u8 },
     Load { reg: usize },
 }
 
@@ -141,32 +142,36 @@ pub fn lower_with(fx: &[FxInstance], fx_in: &[kt_model::SlotInputs], reads: &[us
             }
         }
     }
-    // value v: -1 the Source, j a slot; index v + 1
-    let mut held = vec![false; n + 1];
-    let mut last = vec![-1isize; n + 1];
+    // a value: 0 the Source, 1 + j·K + out slot j's output `out` (fx-graph-outputs D2: an extra output is a value of
+    // its own, held right after its slot made it)
+    const K: usize = kt_plugin_api::MAX_OUTPUTS + 1;
+    let val = |node: fx_graph::Node| match node {
+        fx_graph::Node::Source => 0usize,
+        fx_graph::Node::Slot(j, out) => 1 + j * K + out as usize,
+    };
+    let line = |j: usize| 1 + j * K;
+    let values = 1 + n * K;
+    let mut held = vec![false; values];
+    let mut last = vec![-1isize; values];
     // the frame current before a live slot is the previous LIVE slot's (a dangling one runs nothing)
-    let mut prev: isize = -1;
+    let mut prev = 0usize;
     for i in (0..n).filter(|&i| live[i]) {
         for (node, socket) in fx_graph::reads_of(fx_in, i).filter(|_| !reads.contains(&i)) {
-            // an extra output's value is its slot's position (fx-graph-outputs 1.2 makes it a value of its own)
-            let v = match node {
-                fx_graph::Node::Source => -1,
-                fx_graph::Node::Slot(j, _) => j as isize,
-            };
+            let v = val(node);
             let trivial = socket == Socket::Main && v == prev;
-            last[(v + 1) as usize] = last[(v + 1) as usize].max(i as isize);
-            held[(v + 1) as usize] |= !trivial;
+            last[v] = last[v].max(i as isize);
+            held[v] |= !trivial;
         }
-        prev = i as isize;
+        prev = line(i);
     }
     let mut before: Vec<Vec<GraphStep>> = vec![Vec::new(); n];
     let mut merges: Vec<Option<MergeIn>> = vec![None; n];
     let mut inputs: Vec<Option<usize>> = vec![None; n];
-    let mut regs: Vec<Option<isize>> = Vec::new();
-    let mut reg_of = vec![usize::MAX; n + 1];
-    let mut pending: Option<isize> = held[0].then_some(-1);
-    let mut cur: isize = -1;
-    let alloc = |regs: &mut Vec<Option<isize>>, v: isize| -> usize {
+    let mut regs: Vec<Option<usize>> = Vec::new();
+    let mut reg_of = vec![usize::MAX; values];
+    let mut pending: Vec<usize> = if held[0] { vec![0] } else { Vec::new() };
+    let mut cur = 0usize;
+    let alloc = |regs: &mut Vec<Option<usize>>, v: usize| -> usize {
         match regs.iter().position(Option::is_none) {
             Some(r) => {
                 regs[r] = Some(v);
@@ -180,43 +185,44 @@ pub fn lower_with(fx: &[FxInstance], fx_in: &[kt_model::SlotInputs], reads: &[us
     };
     let mut peak = 0;
     for i in (0..n).filter(|&i| live[i]) {
-        if let Some(v) = pending.take() {
+        for v in std::mem::take(&mut pending) {
             let r = alloc(&mut regs, v);
-            reg_of[(v + 1) as usize] = r;
-            before[i].push(GraphStep::Hold { reg: r });
+            reg_of[v] = r;
+            let out = if v == 0 { 0 } else { ((v - 1) % K) as u8 };
+            before[i].push(GraphStep::Hold { reg: r, out });
         }
         peak = peak.max(regs.len());
         let s = fx_graph::inputs(fx_in, i);
-        let pos = |x: kt_model::FxIn| match fx_graph::resolve(i, x) {
-            fx_graph::Node::Source => -1,
-            fx_graph::Node::Slot(j, _) => j as isize,
-        };
+        let pos = |x: kt_model::FxIn| val(fx_graph::resolve(i, x));
         if let Some(k) = reads.iter().position(|&r| r == i) {
             // the read's frame stands here; it loads nothing
             inputs[i] = Some(k);
         } else {
             let bg = pos(s.main);
             if bg != cur {
-                before[i].push(GraphStep::Load { reg: reg_of[(bg + 1) as usize] });
+                before[i].push(GraphStep::Load { reg: reg_of[bg] });
             }
         }
         if fx[i].is_merge()
             && let Some(fg) = s.second
         {
             merges[i] = Some(MergeIn {
-                fg: reg_of[(pos(fg) + 1) as usize],
-                matte: s.matte.map(|m| (reg_of[(pos(m.from) + 1) as usize], m.by)),
+                fg: reg_of[pos(fg)],
+                matte: s.matte.map(|m| (reg_of[pos(m.from)], m.by)),
             });
         }
-        cur = i as isize;
+        cur = line(i);
         // the registers whose last reader this slot was are free again
         for v in regs.iter_mut() {
-            if v.is_some_and(|val| last[(val + 1) as usize] <= i as isize) {
+            if v.is_some_and(|val| last[val] <= i as isize) {
                 *v = None;
             }
         }
-        if held[i + 1] {
-            pending = Some(i as isize);
+        // the line output first (it is the current frame), then the extra outputs the op gives
+        for out in 0..K {
+            if held[line(i) + out] {
+                pending.push(line(i) + out);
+            }
         }
     }
     let dead = live.iter().map(|l| !l).collect();
@@ -429,7 +435,7 @@ fn segment(
             if !g.before[idx].is_empty() {
                 for st in &g.before[idx] {
                     match *st {
-                        GraphStep::Hold { reg } => reg_wh[reg] = (w, h),
+                        GraphStep::Hold { reg, .. } => reg_wh[reg] = (w, h),
                         GraphStep::Load { reg } => (w, h) = reg_wh[reg],
                     }
                 }
@@ -799,7 +805,7 @@ pub fn plan_graph_in(
                 debug_assert_eq!(cur_k, 1, "a graph step must be 1x");
                 for st in steps {
                     match *st {
-                        GraphStep::Hold { reg } => reg_wh[reg] = (w, h),
+                        GraphStep::Hold { reg, .. } => reg_wh[reg] = (w, h),
                         GraphStep::Load { reg } => (w, h) = reg_wh[reg],
                     }
                 }
@@ -821,7 +827,7 @@ pub fn plan_graph_in(
 
 fn graph_op(st: &GraphStep, at: usize) -> PlanOp {
     match *st {
-        GraphStep::Hold { reg } => PlanOp::Hold { reg, at },
+        GraphStep::Hold { reg, out } => PlanOp::Hold { reg, at, out },
         GraphStep::Load { reg } => PlanOp::Load { reg, at },
     }
 }

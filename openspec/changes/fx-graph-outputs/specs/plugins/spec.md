@@ -27,7 +27,7 @@ Why: the owner, `kkt-26.11.29.txt` line 20 — "filter частот так, чт
 #### Scenario: A key's matte and a picture's channels as outputs
 - **WHEN** a greenscreen's matte output is drawn by `matte_view`, and a picture is split into R, G, B and joined back
 - **THEN** the matte equals the keyed picture's alpha; the joined picture equals the input byte for byte
-- **TEST** t4307 (`src/libs/kt-gpu/tests/outputs.rs`)
+- **TEST** t4307 (`src/libs/kt-engine/tests/fx_graph_render.rs`)
 
 #### Scenario: A band wired on by mouse
 - **WHEN** the person adds a Band split to a sound chain, drags its low output to empty space and picks a compressor
