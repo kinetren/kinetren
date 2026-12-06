@@ -4,6 +4,7 @@ use crate::app::KtApp;
 use crate::i18n::{Lang, k, tr};
 use crate::layout_tests::harness_lang_dt;
 use crate::reach_tests::click_at;
+use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use kt_model::*;
@@ -200,4 +201,101 @@ fn t4203_the_job_yields_to_playback_and_to_edits() {
     h.state_mut().match_program();
     until(&mut h, "the second job never ended", idle);
     assert!(h.state().model.doc().program.is_some(), "asked again it lands");
+}
+
+/// t4506 (program-loudness-levels D5, the owner's H27 and H28): "Match the program" shows its bar in the program
+/// window; a play holds it and the window says so and that playing it through measures it too; stopped, the bar
+/// moves on; a render holds it with its own reason.
+/// - **PATH** click the readout → the Loudness panel → "Match the program" → a bar → Space: "Paused while the project
+///   plays" on the bar and "Playing it through to the end measures it too" under it → Space: the line goes, the bar
+///   moves on → a render runs: "Paused while the render runs"
+#[test]
+fn t4506_the_measuring_job_says_why_it_waits() {
+    crate::alone::own_process!();
+    let mut h = scene();
+    press(&mut h, "program.row");
+    assert!(h.state().program_win, "the readout opens the Loudness panel");
+    h.state_mut().player.play();
+    h.step();
+    press(&mut h, "program.match");
+    for _ in 0..3 {
+        h.step();
+    }
+    let texts = |h: &Harness<'static, KtApp>| crate::reach_tests::painted_texts(h).into_iter().map(|t| t.src).collect::<Vec<_>>();
+    let play = tr(k::win::ANALYSIS_PAUSED_PLAY);
+    assert!(shown("program.progress"), "the job has no bar");
+    assert!(texts(&h).iter().any(|t| t.contains(play)), "the bar does not say the play holds it: {:?}", texts(&h));
+    assert!(shown("program.play_measures"), "nothing says the play measures it too");
+    h.state_mut().player.pause();
+    until(&mut h, "the job never went on after the play", idle);
+    fresh(&mut h);
+    assert!(!shown("program.play_measures"), "the play line stays after the play");
+    // a render holds a job with its own reason
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    h.state_mut().analysis.request_with(crate::analysis::AnalysisKind::Program, 0, true, move |_ctl, send| {
+        send.send(0.3);
+        let _ = rx.recv_timeout(std::time::Duration::from_secs(60));
+        Err("stopped by the test".into())
+    });
+    crate::layout_tests::scripted_render(h.state_mut());
+    for _ in 0..4 {
+        h.step();
+    }
+    let render = tr(k::win::ANALYSIS_PAUSED_RENDER);
+    assert!(texts(&h).iter().any(|t| t.contains(render)), "the bar does not say the render holds it: {:?}", texts(&h));
+    let _ = tx.send(());
+    if let Some(j) = h.state_mut().render_job.as_mut() {
+        j.job.cancel();
+    }
+}
+
+/// t4507 (program-loudness-levels D1, rest-costs-nothing): after a play the readout under the meters holds what the
+/// program output measured; paused, with the pointer moving over the meters, the meter publishes nothing, the readout
+/// asks for no frame, and its value stays.
+/// - **PATH** Space, a few seconds → Space: the readout under the meters keeps "−x LUFS · −y dBTP" → move the mouse over
+///   the meters: nothing else moves
+#[test]
+fn t4507_the_readout_costs_nothing_at_rest() {
+    crate::alone::own_process!();
+    let mut h = scene();
+    let deadline = kt_time::test_deadline();
+    h.state_mut().player.play();
+    for _ in 0..10 {
+        h.step();
+    }
+    // what a play of the program measured (the harness has no sound device: t4500 holds the engine's path)
+    let r = kt_fx::audio::loudness::LiveReading {
+        momentary: Some(-15.0),
+        short_term: Some(-15.5),
+        integrated: Some(-16.2),
+        lra: 3.0,
+        dbtp: -1.3,
+        frames: 5 * 48_000,
+    };
+    h.state().player.live.publish_for_tests(kt_engine::program::LiveState { post: r, pre: r, ..Default::default() });
+    h.state_mut().player.pause();
+    let next = |h: &Harness<'static, KtApp>| h.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+    while next(&h) < std::time::Duration::from_secs(3600) {
+        assert!(std::time::Instant::now() < deadline, "the paused program never came to rest");
+        h.step();
+    }
+    fresh(&mut h);
+    assert!(shown("program.readout"), "the readout does not hold the play's measure");
+    let said = format!("{}\n{}", crate::tf!(k::loudness::READOUT, "-16.2"), crate::tf!(k::loudness::READOUT_TP, "-1.3"));
+    assert!(crate::reach_tests::painted_texts(&h).iter().any(|t| t.src == said), "the readout does not read “{said}”");
+    let (held, seq) = (h.state().player.live.read().post, h.state().player.live.read().seq);
+    let meters = crate::widgets::field_probe::rect_of("program.row").expect("the readout");
+    let composites = h.state().composites;
+    for i in 0..30 {
+        h.input_mut().events.push(egui::Event::PointerMoved(meters.center() - egui::vec2(0.0, 40.0 + i as f32)));
+        h.step();
+    }
+    // the moves were input: the frame after the last one settles its hint (egui), then nothing asks for another
+    h.step();
+    h.step();
+    assert!(next(&h) > std::time::Duration::from_secs(3600), "after a hover over the meters the program asks for a frame in {:?}", next(&h));
+    assert_eq!(h.state().composites, composites, "a hover over the meters recomposed the preview");
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(h.state().player.live.read().seq, seq, "the meter published at rest");
+    assert_eq!(h.state().player.live.read().post, held, "the readout's value moved at rest");
 }

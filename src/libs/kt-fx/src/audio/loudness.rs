@@ -410,3 +410,162 @@ pub fn measure(data: &[f32]) -> Loudness {
     m.feed(data);
     m.finish()
 }
+
+// ---- the live meter (program-loudness-levels D1) ----------------------------------------------
+
+/// A live reading: what a meter on the program output shows while it plays.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct LiveReading {
+    /// The last 400 ms block, LUFS (`None` before the first block or under the absolute gate).
+    pub momentary: Option<f64>,
+    /// The last 3 s block, LUFS.
+    pub short_term: Option<f64>,
+    /// Integrated since the start, gated as the pass gates.
+    pub integrated: Option<f64>,
+    pub lra: f64,
+    /// The maximum true peak since the start, dBTP (−∞ before any sound).
+    pub dbtp: f64,
+    /// Frames fed since the start.
+    pub frames: u64,
+}
+
+/// Loudness bins of the live meter: 0.01 LU from the absolute gate up; a louder block falls into the last bin with
+/// its exact power. The gate and the percentiles read a bin's centre: within 0.005 LU of the pass's sorted values.
+const LIVE_BIN: f64 = 0.01;
+const LIVE_BINS: usize = 8000;
+
+/// The pass meter fed live, for ever: its blocks are DRAINED into fixed histograms after each feed, so a warm feed
+/// allocates nothing (the vectors keep their capacity) and an hour costs what a second does. The per-sample code is
+/// the pass meter's own (`LoudnessMeter::feed`): the readings equal the pass's (t4500).
+pub struct LiveMeter {
+    m: LoudnessMeter,
+    /// Per bin: the sum of the 400 ms blocks' powers and their count.
+    blocks: Box<[(f64, u32)]>,
+    /// The same for the 3 s blocks (LRA).
+    short: Box<[(f64, u32)]>,
+    momentary: Option<f64>,
+    short_term: Option<f64>,
+    frames: u64,
+}
+
+impl Default for LiveMeter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+fn live_bin(lufs: f64) -> usize {
+    (((lufs - ABS_GATE_LUFS) / LIVE_BIN) as usize).min(LIVE_BINS - 1)
+}
+
+fn bin_centre(i: usize) -> f64 {
+    ABS_GATE_LUFS + (i as f64 + 0.5) * LIVE_BIN
+}
+
+impl LiveMeter {
+    pub fn new() -> LiveMeter {
+        let mut m = LoudnessMeter::new();
+        // the vectors are drained after each feed: a feed of one ring adds a handful of blocks
+        m.blocks.reserve(64);
+        m.blocks_ch.reserve(64);
+        m.short_blocks.reserve(64);
+        LiveMeter {
+            m,
+            blocks: vec![(0.0, 0); LIVE_BINS].into_boxed_slice(),
+            short: vec![(0.0, 0); LIVE_BINS].into_boxed_slice(),
+            momentary: None,
+            short_term: None,
+            frames: 0,
+        }
+    }
+
+    /// Start again (Reset, a seek out of the span).
+    pub fn reset(&mut self) {
+        self.m = LoudnessMeter::new();
+        self.m.blocks.reserve(64);
+        self.m.blocks_ch.reserve(64);
+        self.m.short_blocks.reserve(64);
+        self.blocks.fill((0.0, 0));
+        self.short.fill((0.0, 0));
+        self.momentary = None;
+        self.short_term = None;
+        self.frames = 0;
+    }
+
+    pub fn feed(&mut self, data: &[f32]) {
+        self.m.feed(data);
+        self.frames += (data.len() / AUDIO_CHANNELS) as u64;
+        for p in self.m.blocks.drain(..) {
+            let l = power_to_lufs(p);
+            self.momentary = (l > ABS_GATE_LUFS).then_some(l);
+            if l > ABS_GATE_LUFS {
+                let b = &mut self.blocks[live_bin(l)];
+                b.0 += p;
+                b.1 += 1;
+            }
+        }
+        self.m.blocks_ch.clear();
+        for p in self.m.short_blocks.drain(..) {
+            let l = power_to_lufs(p);
+            self.short_term = (l > ABS_GATE_LUFS).then_some(l);
+            if l > ABS_GATE_LUFS {
+                let b = &mut self.short[live_bin(l)];
+                b.0 += p;
+                b.1 += 1;
+            }
+        }
+    }
+
+    pub fn frames(&self) -> u64 {
+        self.frames
+    }
+
+    /// What it reads now. Walks the bins: called a few times a second, not per sample.
+    pub fn reading(&self) -> LiveReading {
+        let to_db = |p: f64| if p > 0.0 { 20.0 * p.flog10() } else { -f64::INFINITY };
+        LiveReading {
+            momentary: self.momentary,
+            short_term: self.short_term,
+            integrated: live_integrated(&self.blocks),
+            lra: live_range(&self.short),
+            dbtp: to_db(self.m.peak.iter().copied().fold(0.0, f64::max)),
+            frames: self.frames,
+        }
+    }
+}
+
+fn live_integrated(bins: &[(f64, u32)]) -> Option<f64> {
+    let (sum, n) = bins.iter().fold((0.0, 0u64), |(s, n), b| (s + b.0, n + b.1 as u64));
+    if n == 0 {
+        return None;
+    }
+    let gate = power_to_lufs(sum / n as f64) + REL_GATE_LU;
+    let (sum, n) =
+        bins.iter().enumerate().filter(|(i, _)| bin_centre(*i) > gate).fold((0.0, 0u64), |(s, n), (_, b)| (s + b.0, n + b.1 as u64));
+    (n > 0).then(|| power_to_lufs(sum / n as f64))
+}
+
+fn live_range(bins: &[(f64, u32)]) -> f64 {
+    let (sum, n) = bins.iter().fold((0.0, 0u64), |(s, n), b| (s + b.0, n + b.1 as u64));
+    if n < 2 {
+        return 0.0;
+    }
+    let gate = power_to_lufs(sum / n as f64) - 20.0;
+    let kept: u64 = bins.iter().enumerate().filter(|(i, _)| bin_centre(*i) > gate).map(|(_, b)| b.1 as u64).sum();
+    if kept < 2 {
+        return 0.0;
+    }
+    // the value at a sorted index, as the pass's `round((n − 1)·q)`
+    let at = |q: f64| -> f64 {
+        let want = ((kept - 1) as f64 * q).round() as u64;
+        let mut seen = 0u64;
+        for (i, b) in bins.iter().enumerate().filter(|(i, _)| bin_centre(*i) > gate) {
+            seen += b.1 as u64;
+            if seen > want {
+                return bin_centre(i);
+            }
+        }
+        bin_centre(LIVE_BINS - 1)
+    };
+    (at(0.95) - at(0.10)).max(0.0)
+}

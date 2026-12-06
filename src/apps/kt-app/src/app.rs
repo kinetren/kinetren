@@ -2823,6 +2823,10 @@ impl KtApp {
                         // the hold on the bar itself: a line under it went into the fitted window's scroll, unseen
                         let r = ui.add(analysis_bar(self.analysis.progress(), held));
                         crate::widgets::field_probe::note("analysis.bar", r.rect);
+                        if let Some(line) = self.play_measures_line() {
+                            let r = ui.label(egui::RichText::new(line).small());
+                            crate::widgets::field_probe::note("analysis.play_measures", r.rect);
+                        }
                         if self.analysis.queued() > 0 {
                             ui.weak(crate::tf!(k::win::ANALYSIS_QUEUED, self.analysis.queued()));
                         }
@@ -2848,6 +2852,14 @@ impl KtApp {
 
     /// What holds the background analyses now (their lane pauses while the project plays or a render runs): said in
     /// the window that waits on them (UI checklist item 35).
+    /// While "Match the program" waits for a forward play, that play measures it too (program-loudness-levels D5).
+    pub(crate) fn play_measures_line(&self) -> Option<&'static str> {
+        let program = self.analysis.current() == Some(crate::analysis::AnalysisKind::Program)
+            || self.analysis.waits(crate::analysis::AnalysisKind::Program);
+        let forward = self.player.transport.is_playing() && self.player.playback_rate() > 0.0;
+        (program && forward).then(|| tr(k::loudness::PLAY_MEASURES))
+    }
+
     pub(crate) fn analysis_held(&self) -> Option<crate::i18n::Key> {
         // a job on the lane, waiting or working (a lane paused by the play holds it before it starts)
         self.analysis.current()?;
@@ -13057,12 +13069,15 @@ impl KtApp {
                     self.draw_window_buttons(ui);
                 }
                 // the program stage under the meters (loudness-norms)
+                // top to bottom: the peak meters, the loudness readout, the monitor's own row (program-loudness-levels D6)
                 let all = ui.available_rect_before_wrap();
-                let (meters, row) = all.split_top_bottom_at_y(all.bottom() - crate::program_ui::PROGRAM_H);
+                let (rest, monitor) = all.split_top_bottom_at_y(all.bottom() - crate::program_ui::MONITOR_H);
+                ui.scope_builder(egui::UiBuilder::new().max_rect(monitor.shrink(1.0)), |ui| self.draw_monitor_row(ui));
                 if self.model.editing().is_some() {
-                    self.draw_meters(ui);
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(rest), |ui| self.draw_meters(ui));
                     return;
                 }
+                let (meters, row) = rest.split_top_bottom_at_y(rest.bottom() - crate::program_ui::PROGRAM_H);
                 ui.scope_builder(egui::UiBuilder::new().max_rect(meters), |ui| self.draw_meters(ui));
                 ui.scope_builder(egui::UiBuilder::new().max_rect(row.shrink(1.0)), |ui| self.draw_program_row(ui));
             });

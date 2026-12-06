@@ -10,8 +10,12 @@ use std::path::Path;
 
 const AMBER: egui::Color32 = egui::Color32::from_rgb(255, 190, 120);
 const LIT: egui::Color32 = egui::Color32::from_rgb(255, 120, 60);
-/// The row under the meters.
-pub(crate) const PROGRAM_H: f32 = 22.0;
+/// The loudness readout under the meters: two lines, LUFS over dBTP (one line was cut in the column's width).
+pub(crate) const PROGRAM_H: f32 = 32.0;
+/// The monitor's row under it.
+pub(crate) const MONITOR_H: f32 = 24.0;
+const GREEN: egui::Color32 = egui::Color32::from_rgb(120, 220, 140);
+const RED: egui::Color32 = egui::Color32::from_rgb(255, 105, 97);
 /// The stage's light stays lit this long after the limiter acted.
 const LIGHT_MS: u128 = 400;
 
@@ -110,20 +114,43 @@ impl KtApp {
         }
         let changed = stage.is_some_and(|g| stand(&g, &target, self.heard_now()) == Stand::Changed);
         // it says what it is before it is pressed (the owner's H29: "кнопка Program … не понятно что делает пока ты не
-        // нажмешь"): LUFS, the industry's word for program loudness, with the stage's gain once it is on
-        let text = match &stage {
-            None => tr(k::loudness::ROW_OFF).to_string(),
-            Some(g) => crate::tf!(k::loudness::ROW_ON, format!("{:+.1}", g.gain_db)),
+        // нажмешь"): what the program output measures since the play started (program-loudness-levels D1), coloured
+        // against the target; before any play LUFS, the industry's word, with the stage's gain once it is on
+        let live = self.player.live.read();
+        let reading = live.post.integrated.filter(|_| live.post.frames > 0);
+        let (text, colour) = match reading {
+            Some(lufs) => {
+                let tp = if live.post.dbtp.is_finite() { format!("{:.1}", live.post.dbtp) } else { "−∞".into() };
+                let off = (lufs - target.target_lufs).abs();
+                let colour = if live.post.dbtp > target.ceiling_dbtp {
+                    RED
+                } else if off <= 1.0 {
+                    GREEN
+                } else {
+                    AMBER
+                };
+                let mark = if changed { "\u{2022} " } else { "" };
+                let lines = format!("{}\n{}", crate::tf!(k::loudness::READOUT, format!("{lufs:.1}")), crate::tf!(k::loudness::READOUT_TP, tp));
+                (format!("{mark}{lines}"), colour)
+            }
+            None => (
+                match &stage {
+                    None => tr(k::loudness::ROW_OFF).to_string(),
+                    Some(g) => crate::tf!(k::loudness::ROW_ON, format!("{:+.1}", g.gain_db)),
+                },
+                if changed {
+                    AMBER
+                } else {
+                    egui::Color32::from_gray(if stage.is_some() { 210 } else { 130 })
+                },
+            ),
         };
-        let text = egui::RichText::new(text).small().color(if lit {
-            LIT
-        } else if changed {
-            AMBER
-        } else {
-            egui::Color32::from_gray(if stage.is_some() { 210 } else { 130 })
-        });
+        let text = egui::RichText::new(text).small().color(if lit { LIT } else { colour });
         let r = ui.add_sized(ui.available_size(), egui::Button::new(text));
         crate::widgets::field_probe::note("program.row", r.rect);
+        if reading.is_some() {
+            crate::widgets::field_probe::note("program.readout", r.rect);
+        }
         if changed {
             crate::widgets::field_probe::note("program.changed", r.rect);
         }
@@ -206,6 +233,10 @@ impl KtApp {
                 if busy {
                     let r = ui.add(crate::app::analysis_bar(self.analysis.progress(), held));
                     crate::widgets::field_probe::note("program.progress", r.rect);
+                    if let Some(line) = self.play_measures_line() {
+                        let r = ui.label(egui::RichText::new(line).small());
+                        crate::widgets::field_probe::note("program.play_measures", r.rect);
+                    }
                 }
                 ui.label(egui::RichText::new(tr(k::loudness::PROGRAM_NOTE)).weak().small());
             });

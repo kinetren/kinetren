@@ -417,7 +417,7 @@ impl KtApp {
 
         let bars = egui::Rect::from_min_max(
             egui::pos2(rect.left() + 5.0, rect.top() + 22.0),
-            egui::pos2(rect.right() - 16.0, rect.bottom() - 30.0),
+            egui::pos2(rect.right() - 16.0, rect.bottom() - 8.0),
         );
         let db_to_y = |db: f32| -> f32 {
             let t = (db - METER_MIN_DB) / (METER_MAX_DB - METER_MIN_DB);
@@ -747,28 +747,6 @@ impl KtApp {
             egui::Stroke::new(2.0, egui::Color32::from_rgba_unmultiplied(0, 0, 0, 45)),
         );
 
-        // button M (mute) at the bottom
-        let mute_rect = egui::Rect::from_min_max(
-            egui::pos2(rect.left() + 6.0, rect.bottom() - 26.0),
-            egui::pos2(rect.right() - 6.0, rect.bottom() - 4.0),
-        );
-        painter.rect_filled(
-            mute_rect,
-            3.0,
-            if self.meter.muted {
-                egui::Color32::from_rgb(160, 40, 40)
-            } else {
-                egui::Color32::from_gray(45)
-            },
-        );
-        painter.text(
-            mute_rect.center(),
-            egui::Align2::CENTER_CENTER,
-            "M",
-            egui::FontId::proportional(12.0),
-            egui::Color32::WHITE,
-        );
-
         // Fader interactions (item 2, round 8). The hit zone is WIDER than the widget (the drawing
         // does not change): previously one had to aim at a narrow strip, and
         // any miss teleported the volume to the cursor.
@@ -781,11 +759,7 @@ impl KtApp {
             let t = ((bars.bottom() - y) / bars.height()).clamp(0.0, 1.0);
             (FADER_MIN_DB + t * (FADER_MAX_DB - FADER_MIN_DB)).clamp(FADER_MIN_DB, FADER_MAX_DB)
         };
-        if response.clicked()
-            && response.interact_pointer_pos().is_some_and(|p| mute_rect.contains(p))
-        {
-            self.meter.muted = !self.meter.muted;
-        } else if crate::clicks::double(&fader) {
+        if crate::clicks::double(&fader) {
             self.meter.fader_target = 0.0;
         } else if let Some(pos) = fader.interact_pointer_pos() {
             if fader.drag_started() {
@@ -800,7 +774,7 @@ impl KtApp {
                 let y = pos.y + self.fader_grab.unwrap_or(0.0);
                 self.meter.fader_target = db_at(y);
             }
-            if fader.clicked() && !mute_rect.contains(pos) {
+            if fader.clicked() {
                 self.meter.fader_target = db_at(pos.y);
             }
         }
@@ -867,11 +841,42 @@ impl KtApp {
             10f32.powf(self.meter.fader_db / 20.0)
         };
         self.player.set_master_gain(gain);
-        // the hint depends on the zone under the cursor (item 1, round 9)
-        let over_mute = fader.hover_pos().is_some_and(|p| mute_rect.contains(p));
-        let text = if over_mute { tr(k::meter::MUTE) } else { tr(k::meter::FADER) };
-        self.hint(fader, text);
+        self.hint(fader, tr(k::meter::FADER));
         self.hint(response, tr(k::meter::PEAK));
+    }
+
+    /// The monitor's own row under the loudness readout (program-loudness-levels D6): what the person LISTENS at —
+    /// the mute and the listening level — drawn as one band of its own, apart from the readout of what the program
+    /// measures (the owner's з10: "кнопка мута над ней… как будто бы потеря места или несуразность").
+    pub fn draw_monitor_row(&mut self, ui: &mut egui::Ui) {
+        let rect = ui.max_rect();
+        ui.painter().rect_filled(rect, 3.0, egui::Color32::from_gray(24));
+        let (m, rest) = rect.shrink(2.0).split_left_right_at_x(rect.left() + 2.0 + (rect.height() - 4.0) * 1.4);
+        let r = ui.interact(m, ui.id().with("monitor-mute"), egui::Sense::click());
+        crate::widgets::field_probe::note("meters.mute", m);
+        ui.painter().rect_filled(
+            m,
+            3.0,
+            if self.meter.muted {
+                egui::Color32::from_rgb(160, 40, 40)
+            } else if r.hovered() {
+                egui::Color32::from_gray(60)
+            } else {
+                egui::Color32::from_gray(45)
+            },
+        );
+        ui.painter().text(m.center(), egui::Align2::CENTER_CENTER, "M", egui::FontId::proportional(12.0), egui::Color32::WHITE);
+        ui.painter().text(
+            egui::pos2(rest.left() + 4.0, rest.center().y),
+            egui::Align2::LEFT_CENTER,
+            tr(k::meter::LISTEN),
+            egui::FontId::proportional(10.5),
+            egui::Color32::from_gray(140),
+        );
+        if r.clicked() {
+            self.meter.muted = !self.meter.muted;
+        }
+        self.hint(r, tr(k::meter::MUTE));
     }
 }
 

@@ -12,12 +12,14 @@
 
 ## 1. The waiting job (H27, H28)
 
-- [ ] 1.1 The analysis window's bar and its waiting reason from the pause mask (D5); t4506
+- [x] 1.1 The analysis window's bar and its waiting reason from the pause mask (D5); t4506
 
 ## 2. The live meter
 
-- [ ] 2.1 kt-fx `Loudness`: momentary and short-term readouts; the probe-side pre- and post-stage instances (D1); t4500
-- [ ] 2.2 The readout and the monitor row in the meters column; t4507, the live idle check on the heavy showcase
+- [x] 2.1 kt-fx `LiveMeter` (the pass meter drained into 0.01 LU histograms: momentary, short-term, integrated, LRA, true
+      peak); the render thread's pre- and post-stage instances and the play's record (D1, D4); t4500
+- [x] 2.2 The readout (two lines, LUFS over dBTP, coloured against the target) and the monitor row in the meters column;
+      t4507, live `loudness_meter`
 
 ## 3. Scopes, the play measurement, the track match
 
