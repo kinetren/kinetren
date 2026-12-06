@@ -139,6 +139,23 @@ Risks, named:
 - R5, cost: the layout is a pure function of the chain and the mode. It is cached by the chain's revision and the
   mode (no allocation per frame in the draw path, invariant 12); only the transform runs per frame.
 
+### D2, as built (fx-graph, 2026-12-06)
+
+- **Top-left framing.** Frame all puts the graph at the viewport's top-left (`CanvasOpts::center = false`), no larger
+  than its natural size (`fit_max = 1`): a centred chain moved every node when a window grew, and the form below reads
+  from the left.
+- **The banded overview is left by a zoom or a pan, not frozen.** Its chips stand at their natural size (scale 1), so a
+  zoom of the bands would scale chips that stay chips. A Ctrl+wheel or a middle drag over the overview goes to the one
+  row at scale 1, the node under the pointer in the viewport's middle; Frame all comes back to the bands. After that
+  first zoom no resize moves a node (t4443 holds the scenario's consequence).
+- **Three levels** as D2.4 names them: `Lod::{Widgets, Text, Chip}` at 0.75 and 0.45 with ±0.03. The text level draws a
+  row's label and its value (`widgets::param_text`, the number `param_value` shows) and a Merge's mode and a matte's
+  source by name; the header's switch and cross stay at every level (a chip has them too, R.33).
+- **No re-framing under a pressed button**, and Frame all's fit taken from the last frame's natural size before the
+  layout: a window opening grows over frames and a fit taken after the layout drew a frame behind it.
+- **t4441's fixture** was captured from the layout at zoom 1 of this branch, whose numbers are the old constants times
+  the zoom (an identity at 1); building the pre-change tree a second time to capture it was not worth its 14 GB.
+
 ## D3. The preview on the canvas
 
 - `Viewer2d` keeps its meaning (canvas = the project's pixels; `canvas_rect` the one source for the picture and every

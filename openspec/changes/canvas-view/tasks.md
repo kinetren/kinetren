@@ -11,11 +11,11 @@
   scoped aliases
 
 ## 2. The effect graph
-- [ ] 2.1 capture the fixture of today's rects for the test chains; split `graph_layout` (canvas units, origin 0) from
+- [x] 2.1 capture the fixture of today's rects for the test chains; split `graph_layout` (canvas units, origin 0) from
   the paint; t4441
-- [ ] 2.2 classify the numbers (D2.2); paint through `Xf`; quantized text; widgets in a scaled `ui.scope`
-- [ ] 2.3 LOD by zoom with hysteresis; the banded layout as a fit only, frozen after a zoom or pan; the viewport height
-  rule; remove `View.detail` and `GraphKey::Detail/Chips`; t4440, t4442, t4443 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH)
+- [x] 2.2 classify the numbers (D2.2); paint through `Xf`; quantized text; widgets in a scaled `ui.scope`
+- [x] 2.3 LOD by zoom with hysteresis; the banded layout as a fit only, frozen after a zoom or pan; the viewport height
+  rule; remove `View.detail` and `GraphKey::Detail/Chips`; t4440, t4442, t4443 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH) — done; what was built differently: design "D2, as built"
 
 ## 3. The preview
 - [ ] 3.1 `Viewer2d` on `CanvasView`: continuous 10–800 %, steps for the menu and keys, overlays following; t4444

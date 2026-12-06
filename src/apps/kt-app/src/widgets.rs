@@ -984,6 +984,16 @@ pub fn pair_row(
 }
 
 /// Unified numeric control of a parameter. Range, step and unit — from the spec.
+/// A passport row's value as `param_value` shows it, as text (a graph node's text level, canvas-view D2.4).
+pub fn param_text(spec: &ParamSpec, v: f64) -> String {
+    if spec.unit == ParamUnit::Percent {
+        let d = if spec.step * 100.0 >= 1.0 { 0 } else { 1 };
+        return format!("{:.*} %", d, v * 100.0);
+    }
+    let d = if spec.step >= 1.0 { 0 } else if spec.step >= 0.1 { 1 } else { 2 };
+    format!("{:.*}{}", d, v, unit_suffix(spec.unit))
+}
+
 pub fn param_value(ui: &mut egui::Ui, spec: &ParamSpec, v: &mut f64) -> egui::Response {
     // Fraction shown as a percentage (R.53, item 415): the conversion lives HERE and
     // only here — in the model, in the file and in the curves the value stays a fraction.

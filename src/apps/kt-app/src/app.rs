@@ -9106,8 +9106,8 @@ impl KtApp {
             (Cmd::Delete, GraphKey::Remove),
             (Cmd::TrackMute, GraphKey::Mute),
             (Cmd::ZoomFit, GraphKey::Fit),
-            (Cmd::ZoomIn, GraphKey::Detail),
-            (Cmd::ZoomOut, GraphKey::Chips),
+            (Cmd::ZoomIn, GraphKey::ZoomIn),
+            (Cmd::ZoomOut, GraphKey::ZoomOut),
         ] {
             if k.iter().any(|c| c == cmd) {
                 k.remove(cmd);
