@@ -3,7 +3,7 @@
 > DESIGN ONLY until the orchestrator's go. After `fx-graph-dag` is archived. Tests t4304–t4308.
 
 ## 1. Contract and model
-- [x] 1.1 `OutputDecl`, the registry's refusals; `FxIn::Slot(n, out)` with `out` omitted at 0; t4304 (`src/libs/kt-plugin-api/tests/outputs.rs`) — written (D7: `FxIn::Out`, `Node::Slot(slot, out)`, `NoSuchOutput`, version 14; t4304 in kt-plugin-api and kt-model), runs after stage 26's finish
+- [x] 1.1 `OutputDecl`, the registry's refusals; `FxIn::Slot(n, out)` with `out` omitted at 0; t4304 (`src/libs/kt-plugin-api/tests/outputs.rs`) — written (D7: `FxIn::Out`, `Node::Slot(slot, out)`, `NoSuchOutput`, project format 16 by content; t4304 in kt-plugin-api and kt-model), runs after stage 26's finish
 - [x] 1.2 the planner computes an output only when read (D2); t4305 (`src/libs/kt-fx/tests/graph_outputs.rs`): no extra wire, the same plan — done: a value is (slot, output), an extra output is held right after its slot (`PlanOp::Hold { out }`), see D8
 
 ## 2. Sound

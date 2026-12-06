@@ -73,7 +73,7 @@ The crossover's form has a band view with the frequencies dragged on the spectru
   readers of its extra outputs to its main input, as those of its line output; moving it keeps them.
 - **The checks**: the registry refuses a picture or matte output on a sound kind, a sound output on a picture kind,
   more than `MAX_OUTPUTS` (8); the model refuses a wire from an output the kind does not declare (`NoSuchOutput`).
-  A file with such a wire is version 14 by content.
+  A file with such a wire is project format 16 by content (15 went to program-loudness-levels, merged first), the OTIO envelope v21.
 - **Sound** (D3): a value of the plan is `(slot, output)`; a step whose extra outputs a later step (or the Output) reads
   gets a register per output and writes them in its own call (`AudioState::process_split`, default: `process` and
   silence), with the step's latency. A step read only through an extra output still runs.
