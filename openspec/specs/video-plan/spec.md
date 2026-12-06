@@ -1931,6 +1931,17 @@ stream stage's history (disk-bytes-once D1–D3).
 - **THEN** the restores its trace counts are at most the moments written, not eight times them
 - **TEST** t3358 (live `render_cache`, `src/scripts/live/render_cache.py`)
 
+#### Scenario: What the display keeps is written whatever it cost
+- **WHEN** the prerender picks its moments at rest, and the display keeps composites of light moments (a played loop) beside measured ones
+- **THEN** every kept moment not on disk is a candidate, written as a heavy one is; a light moment the display does not keep is not (found-defects 1153, the owner's H11)
+- **TEST** t3647 (`src/libs/kt-engine/src/render_cache.rs`)
+
+#### Scenario: A played range of a saved project survives a restart
+- **WHEN** a saved project of one ordinary file plays a two-second loop for four laps, is paused and left at rest, closed and opened again
+- **THEN** after the restart, before anything plays, the bars draw the same picture and sound as playing without work as they drew before the close (found-defects 1153)
+- **PATH** open the saved project → Space, four laps → Space, the bars bright over the loop → close the window → open the project again: the bars bright over the loop at once
+- **TEST** t3649 (live `reopen_cache`, `src/scripts/live/reopen_cache.py`)
+
 ### Requirement: The disk prerender's writer converts on the device
 The disk prerender SHALL hand its segment writer the encoder's planes made by the export's conversion pass
 on the composing device (the CPU reference where there is no pass), not RGBA converted by the processor.

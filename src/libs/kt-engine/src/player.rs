@@ -1293,6 +1293,9 @@ impl Player {
         self.prewarm_now();
         // and has not been told the loop to keep (the prefetch thread tells it)
         self.wake.notify();
+        // the disk tier parks while there is no display: a restart's bars find what is on disk only once it passes
+        // with one (found-defects 1153)
+        self.render_cache.wake.notify();
     }
 
     /// The prefetch thread's address, for a test that asks whether it rests (rest-is-said D1).
@@ -1633,6 +1636,13 @@ impl PreviewParts {
     /// The state a moment kept now at the quality `q` belongs to.
     pub(crate) fn kept_state(&self, q: Quality) -> KeptState {
         kept_state(self.versions(), q)
+    }
+
+    /// The moments whose composite the display keeps for the state at `q`: what the bars draw as playing without
+    /// work. The prerender writes them whatever they cost, so a played range outlives the process (found-defects 1153).
+    pub(crate) fn kept_moments(&self, q: Quality) -> std::collections::BTreeSet<i64> {
+        let now = self.kept_state(q);
+        self.shown.lock().unwrap().iter().filter(|(_, (_, p, c))| (*p, *c) == now).map(|(t, _)| *t).collect()
     }
 
     pub(crate) fn shown_gen(&self) -> u64 {
@@ -2942,11 +2952,15 @@ fn audio_render_loop(ctx: RenderCtx) {
         {
             let mut restored = 0u64;
             let u = AUDIO_BURST_FRAMES as i64;
-            mix_coverage.disk.drain(64, |w| {
+            let more = mix_coverage.disk.drain(64, |w| {
                 if renderer.scene_hash(w.k * u..(w.k + 1) * u) == w.scene && mix.store.restore(w) {
                     restored += 1;
                 }
             });
+            // what is left is drained by the next pass, paused too: the reader woke this thread once
+            if more {
+                wake.notify();
+            }
             if restored > 0 {
                 mix.store.publish(&mix_coverage);
                 kt_time::trace::ev(kt_time::trace::Ev::RenderCache)

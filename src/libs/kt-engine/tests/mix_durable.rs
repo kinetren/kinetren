@@ -3,7 +3,7 @@
 
 use kt_media::MediaSource;
 use kt_media::synthetic::{AudioPattern, CheckerSource, SyntheticSource};
-use kt_time::Tick;
+use kt_time::{Tick, TickRange};
 
 /// Test t4145 (D5's salt): `AUDIO_PATH_VERSION` is the hash of the files `audio-path.txt` names, the list
 /// names what makes the final mix, and a source whose picture is read from a copy keeps its original's
@@ -387,6 +387,48 @@ fn t3351_a_restart_shows_and_plays_the_kept_range_from_disk() {
     let kept = kt_time::work::count(kt_time::work::Work::MixReplay) - kept0;
     assert!(kept > 0, "nothing came from the kept mix ({live} live)");
     assert_eq!(live, 0, "the restored range rendered live: {live} live, {kept} kept");
+}
+
+/// Test t3648 (found-defects 1153, the owner's H11): a kept loop longer than one drain of the restore ring (64 bursts)
+/// shows whole after a restart while the player stays paused: the render thread drained one pass and parked, and the
+/// rest of the restored bursts waited for Play.
+#[test]
+fn t3648_a_long_kept_loop_shows_whole_after_a_restart_while_paused() {
+    use kt_engine::preview_bench::{BenchOptions, play_range};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("cache");
+    let p = project(vec![reverb()]);
+    let (from, to) = (Tick(90_000), Tick(90_000 * 4));
+    let region = Some(TickRange::new(from, to));
+    let (a, ring) = rc_player(&p, &root);
+    a.set_loop_region(region);
+    play_range(&a, ring, BenchOptions {
+        from,
+        to,
+        loop_for: Some(std::time::Duration::from_secs(8)),
+        settle: std::time::Duration::from_millis(300),
+        ..Default::default()
+    });
+    let covered = |pl: &kt_engine::Player| pl.final_audio_runs().iter().map(|r| r.end.min(to.0) - r.start.max(from.0)).filter(|n| *n > 0).sum::<i64>();
+    let whole = to.0 - from.0 - 9000;
+    wait("the first run kept the loop", || covered(&a) >= whole);
+    // more than one drain's worth on disk, and every block landed: the writes go block by block on their lane, and a
+    // drop cancels the rest
+    let disk = &a.mix_coverage.disk;
+    wait("the kept loop was written at rest", || disk.written.load(Ordering::Relaxed) > 100);
+    let mut last = (disk.written.load(Ordering::Relaxed), std::time::Instant::now());
+    wait("the writes stopped landing", || {
+        let n = disk.written.load(Ordering::Relaxed);
+        if n != last.0 || disk.has_pending() {
+            last = (n, std::time::Instant::now());
+        }
+        last.1.elapsed() > std::time::Duration::from_secs(2)
+    });
+    drop(a);
+    let (b, _ring) = rc_player(&p, &root);
+    b.set_loop_region(region);
+    b.seek(from);
+    wait("the restart's bars show the whole loop, paused", || covered(&b) >= whole);
 }
 
 /// Test t3349 (D5, kept-mix-settle): a restored burst is a kept one — play from inside a restored range out

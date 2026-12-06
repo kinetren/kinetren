@@ -850,17 +850,21 @@ pub fn disk_key(plan: &FramePlan<'_>, made: &Made) -> Option<DiskKey> {
 /// 826): a light one is composed once and ends the run, a heavy one goes into the run's segment.
 pub const RUN_REACH: i64 = 8;
 
+#[allow(clippy::too_many_arguments)]
 pub fn candidates(
     costs: &BTreeMap<i64, u64>,
     step: i64,
     heavy_ns: u64,
+    kept: &BTreeSet<i64>,
     done: impl Fn(i64) -> bool,
     has_layer: impl Fn(i64) -> bool,
     region: Option<(i64, i64)>,
     head: i64,
 ) -> Vec<i64> {
     let step = step.max(1);
-    let mut out = BTreeSet::new();
+    // what the display keeps is written whatever it cost: the bars draw it bright, and a restart must find it so
+    // (found-defects 1153, the owner's H11)
+    let mut out: BTreeSet<i64> = kept.iter().copied().filter(|&t| !done(t)).collect();
     for (&t, &ns) in costs {
         if ns < heavy_ns {
             continue;
@@ -1474,10 +1478,12 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
             continue;
         }
         let costs = parts.preview_costs.lock().unwrap().at_size((q.width, q.height));
+        let kept = parts.kept_moments(q);
         let list = candidates(
             &costs,
             step,
             rc.heavy(step),
+            &kept,
             |t| done.contains(&t) || rc.knows(t, versions),
             |t| !video.layers_at(kt_time::Tick(t), q).is_empty(),
             region,
@@ -1550,13 +1556,13 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                 commit(&rc, &mut seg);
             }
             // not for a moment nobody measured heavy: it may be light, and an encoder is not opened for it
-            let heavy = costs.get(&t).is_some_and(|ns| *ns >= rc.heavy(step));
+            let heavy = kept.contains(&t) || costs.get(&t).is_some_and(|ns| *ns >= rc.heavy(step));
             if seg.is_none() && heavy {
                 seg = open_seg(&store, (q.width, q.height), (t, step), sk, Some(exec)).ok();
             }
         }
         let way = seg.as_ref().and_then(|s| s.way.as_ref()).map(|(w, _)| w);
-        let out = one(&parts, &rc, &store, &display, &video, t, q, versions, layout, way, &stop);
+        let out = one(&parts, &rc, &store, &display, &video, (t, kept.contains(&t)), q, versions, layout, way, &stop);
         rc.busy.store(false, Ordering::Release);
         match out {
             Outcome::Heavy(dk, w, h, content, ns) => {
@@ -1686,7 +1692,7 @@ fn one(
     store: &DiskStore,
     display: &Arc<dyn crate::video_plan::VideoGpuExec>,
     video: &Arc<crate::video::VideoRenderer>,
-    t: i64,
+    (t, kept): (i64, bool),
     q: kt_media::Quality,
     versions: (u64, u64),
     layout: Option<crate::yuv::YuvLayout>,
@@ -1815,12 +1821,13 @@ fn one(
     parts.preview_costs.lock().unwrap().note(Tick(t), ns, (w, h));
     span.b(ns);
     let step = video.grid.frame_step();
-    if ns < rc.heavy(step) {
+    let light = ns < rc.heavy(step);
+    if light && !kept {
         span.c(0);
         trace::ev(Ev::RenderCache).aux(rc::LIGHT).a(t as u64).b(ns).c(dk.id()).emit();
         return Outcome::Light;
     }
-    trace::ev(Ev::RenderCache).aux(rc::HEAVY).a(t as u64).b(ns).c(dk.id()).emit();
+    trace::ev(Ev::RenderCache).aux(if light { rc::KEPT } else { rc::HEAVY }).a(t as u64).b(ns).c(dk.id()).emit();
     span.c(1);
     Outcome::Heavy(dk, w, h, held.map_or_else(|| Content::Bytes(buf), Content::Surface), ns)
 }
@@ -1939,19 +1946,32 @@ mod tests {
         let costs: BTreeMap<i64, u64> = [(100, 2000), (110, 1500), (120, 10), (300, 5000), (500, 1000)].into();
         let done = |t: i64| t == 300;
         let has = |t: i64| t != 510;
-        let v = candidates(&costs, step, heavy, done, has, None, 480);
+        let none = BTreeSet::new();
+        let v = candidates(&costs, step, heavy, &none, done, has, None, 480);
         // 300 is on disk, its unmeasured neighbours are still measured; 120 is light, 130 lies past it,
         // 510 has no picture
         let range = |a: i64, b: i64| (a / step..=b / step).map(|i| i * step).collect::<Vec<_>>();
         let want = [range(420, 500), range(310, 380), range(220, 290), range(20, 110)].concat();
         assert_eq!(v, want, "runs nearest the head, each from its start, reaching RUN_REACH unmeasured moments");
-        let v = candidates(&costs, step, heavy, done, has, Some((90, 115)), 480);
+        let v = candidates(&costs, step, heavy, &none, done, has, Some((90, 115)), 480);
         assert_eq!(&v[..3], &[20, 30, 40], "the loop region's run first, from its start");
         // the head inside a run (found-defects 776): the whole run from its start, not outward from
         // the head, so it goes into one segment
         let run: BTreeMap<i64, u64> = (0..12).map(|i| (1000 + i * step, 5000)).collect();
-        let v = candidates(&run, step, heavy, |_| false, |_| true, None, 1060);
+        let v = candidates(&run, step, heavy, &none, |_| false, |_| true, None, 1060);
         assert_eq!(v, (92..=119).map(|i| i * step).collect::<Vec<_>>(), "one run, its start first");
-        assert!(candidates(&costs, step, 1_000_000, done, has, None, 0).is_empty(), "nothing heavy: nothing");
+        assert!(candidates(&costs, step, 1_000_000, &none, done, has, None, 0).is_empty(), "nothing heavy: nothing");
+    }
+
+    /// Test t3647 (found-defects 1153, the owner's H11): the moments the display keeps are candidates whatever they
+    /// cost — a light played loop is written at rest and survives a restart; one already on disk is not.
+    #[test]
+    fn t3647_the_kept_moments_are_written_whatever_they_cost() {
+        let step = 10;
+        let light: BTreeMap<i64, u64> = (0..5).map(|i| (100 + i * step, 10)).collect();
+        let kept: BTreeSet<i64> = light.keys().copied().collect();
+        let v = candidates(&light, step, 1000, &kept, |t| t == 120, |_| true, Some((100, 150)), 0);
+        assert_eq!(v, vec![100, 110, 130, 140], "the kept light moments, those on disk left out");
+        assert!(candidates(&light, step, 1000, &BTreeSet::new(), |_| false, |_| true, None, 0).is_empty(), "light, not kept: nothing");
     }
 }

@@ -1332,7 +1332,7 @@ impl KtApp {
             "{{\"frame\":{},\"meter_db\":[{:.1},{:.1}],\"input\":{},\"bench_done\":{},\"windows\":{},\"project\":\"{}\",\
              \"playhead\":{},\"playing\":{},\"base_rate\":{:.3},\"fields\":[{}],\"clips\":[{}],\"markers\":[{}],\
              \"nest\":{},\"clipboard\":{},\"status\":\"{}\",\
-             \"underruns\":{},\"callback_underruns\":{},\"dirty\":{},\"keys_gated\":{},\"double_click_s\":{:.3},\"rest_wakes\":\"{}\",\"rest\":[{}],\"sound_paused\":{},\"sound_callbacks\":{},\"posters_busy\":{},\"small_files\":{},\"rc_settled\":{},\"rest_clock_ms\":{},\"analysis\":{},\"morphers\":{},\
+             \"underruns\":{},\"callback_underruns\":{},\"dirty\":{},\"keys_gated\":{},\"double_click_s\":{:.3},\"rest_wakes\":\"{}\",\"rest\":[{}],\"sound_paused\":{},\"sound_callbacks\":{},\"posters_busy\":{},\"small_files\":{},\"rc_settled\":{},\"final_ticks\":[{},{}],\"rest_clock_ms\":{},\"analysis\":{},\"morphers\":{},\
              \"compose\":{{\"ms\":{:.2},\"avg\":{:.2},\"gpu\":{},\"subsamples\":{},\
              \"on_display\":{},\"ui_only\":{},\"picture\":{},\"current\":{},\"complete_taken\":{},\"shown\":{},\"skipped\":{},\"last_ms\":[{:.2},{:.2},{:.2},{:.2},{:.2}]}},\
              \"notices\":[{}],\
@@ -1390,6 +1390,9 @@ impl KtApp {
             // the disk prerender has nothing left to do (found-defects 950): a live check waits for the
             // program's own word, not for its processor share — starved, it read as quiet mid-work
             self.player.render_cache().settled(),
+            // what the bars draw as playing without work, in ticks (H11, found-defects 1153): a restart's check reads it
+            self.coverage_cache.final_runs.video.iter().map(|r| r.end - r.start).sum::<i64>(),
+            self.coverage_cache.final_runs.audio.iter().map(|r| r.end - r.start).sum::<i64>(),
             // the earliest state on a clock that will ask a frame with no input (a status line's
             // expiry, the misclick guard, the autosave): -1 — none. A rest check waits out the short
             // ones before it counts frames (found-defects 768)

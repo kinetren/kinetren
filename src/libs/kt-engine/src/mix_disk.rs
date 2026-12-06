@@ -220,14 +220,17 @@ impl MixDisk {
     }
 
     /// The render thread's drain: restored bursts, at most `max`.
-    pub fn drain(&self, max: usize, mut f: impl FnMut(Whole)) {
-        let Ok(mut c) = self.ring_out.try_lock() else { return };
+    /// `true` — bursts are left in the ring: the caller passes again before it parks (found-defects 1153: a paused
+    /// render thread drained one pass of a restart's restore and the rest waited for Play).
+    pub fn drain(&self, max: usize, mut f: impl FnMut(Whole)) -> bool {
+        let Ok(mut c) = self.ring_out.try_lock() else { return false };
         for _ in 0..max {
             match c.pop() {
                 Ok(w) => f(w),
-                Err(_) => break,
+                Err(_) => return false,
             }
         }
+        !c.is_empty()
     }
 
     /// Post the writes of `blocks` (context, block, its slots) on the `mix-disk` lane.

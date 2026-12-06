@@ -794,6 +794,8 @@ pub mod render_cache {
     pub const MIX_WRITE: u32 = 10;
     /// The kept mix's bursts restored from disk into the store: `b` how many.
     pub const MIX_RESTORE: u32 = 11;
+    /// The prerender wrote a light moment the display kept (found-defects 1153): what the bars draw survives a restart.
+    pub const KEPT: u32 = 12;
     /// Why the prerender stopped (`ABANDON`/`STOPPED` `b`).
     pub mod why {
         pub const INPUT: u64 = 1;

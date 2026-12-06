@@ -162,7 +162,7 @@ pub fn cache(run: &Run) -> String {
     for r in recs.iter().filter(|r| r.aux == k::STOPPED && r.b == k::why::NO_ENCODER) {
         let _ = writeln!(o, "the cache writes nothing here: {}", run.name_of(r.id as u32));
     }
-    for (kind, name) in [(k::HEAVY, "heavy"), (k::LIGHT, "light")] {
+    for (kind, name) in [(k::HEAVY, "heavy"), (k::KEPT, "kept"), (k::LIGHT, "light")] {
         let ns: Vec<u64> = recs.iter().filter(|r| r.aux == kind).map(|r| r.b).collect();
         if ns.is_empty() {
             let _ = writeln!(o, "prerendered {name}: 0");
