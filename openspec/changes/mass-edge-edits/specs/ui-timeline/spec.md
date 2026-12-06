@@ -17,7 +17,7 @@ the magnet did not know where a word had been cut.
 - **WHEN** a file with four words of 0.6, 0.9, 0.5 and 1.1 s is cut into four events; the 2nd and 4th are copied and pasted 10 s later; both copies are selected; one copy's left edge is dragged left about 0.7 s and released; then one copy's right edge is dragged left about 0.8 s and released
 - **THEN** after the first drag each copy starts at its previous word's start in the file (0.0 s and 1.5 s of material); after the second each copy ends where its own word began (0.6 s and 2.0 s); each drag was one undo step; the copies now show words 1 and 3
 - **PATH** cut the phrase into words (S) → Ctrl+click the 2nd and 4th → Ctrl+C → playhead to 0:10 → Ctrl+V → Ctrl+click both copies → drag one copy's left edge left: both left edges move, each catches the start of the word before it, the status line reads "2 of 2 edges on a cut" → release → drag one right edge left: each catches the start of its own word → release → both copies are the odd words
-- **TEST** t4470 (`src/apps/kt-app/src/layout_tests.rs`), live scenario `src/scripts/live/mass_trim.py`
+- **TEST** t4470 (`src/apps/kt-app/src/layout_tests.rs`), live scenario `mass_trim` (to be written, tasks 5.4)
 
 #### Scenario: A shared trim stops at the event that cannot go further
 - **WHEN** three selected events, one of which has 0.2 s of material left past its end, get an end edge dragged right by 1 s
