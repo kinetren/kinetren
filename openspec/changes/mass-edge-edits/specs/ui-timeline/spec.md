@@ -9,7 +9,7 @@ to the cuts of its material — where any event of the same media starts or ends
 event's own time map — within the magnet's threshold, so edges of events of different lengths each land on their own
 cut. Ctrl held during the drag SHALL turn all snapping off, as before. The status line SHALL say how many edges move and
 how many sit on a cut.
-Why: the owner, kkt-26.12.07 line 4 (J2): a phrase cut into words, every other word copied, "хочешь их продлить до
+Why: the owner, kkt-26.12.07 line 4 (J2), an edit of many events at once; his example (incidental: a phrase cut into words, some copied): "хочешь их продлить до
 исходной длинны с левого края а с правого - укоротить … вот приходится руками возиться"; the trim took one event, and
 the magnet did not know where a word had been cut.
 
@@ -31,27 +31,19 @@ the magnet did not know where a word had been cut.
 - **PATH** Ctrl+click two events → drag a third, unselected event's edge: only it trims and it alone is selected → Ctrl+click the two again → drag one's edge, then press Ctrl: the edges follow the pointer exactly, no snap line
 - **TEST** t4472 (`src/apps/kt-app/src/layout_tests.rs`)
 
-### Requirement: Selecting many events by range and by pattern
+### Requirement: Shift+click on an event selects the run up to it
 Shift+click on an event SHALL select the run of events from the last clicked event to it on its track, both ends and
-their link partners included; with no last clicked event it SHALL act as a click. Edit › Select, and the same items in
-the timeline's context menus, SHALL offer All, None, Invert, Every other, Same source, and Forward and Backward from the
-playhead; each SHALL be one body for its menu item and its key row, act within the current context (the root or the
-entered composition), say the resulting count in the status line, and be a convenience (no undo step, no asterisk).
-Every other SHALL keep, per track, the first selected event and every second event after it along the selection's run.
-Why: J2 — "выделяешь ctrl четные события": each one by hand; Vegas has Shift-click ranges and Select Events to End,
-Premiere and Resolve select forward from the playhead.
+their link partners included, as Shift+click selects a run of bin cards and of curve segments; with no last clicked
+event it SHALL act as a click. It SHALL be a convenience (no undo step, no asterisk) and the status line SHALL say the
+count.
+Why: paired places behave the same (checklist 17): the bin and the curves read Shift+click as a run, the timeline read
+it as a plain click; a block of adjacent events for a move, a delete or a shared trim took a click each.
 
-#### Scenario: Shift+click, Every other, Invert
-- **WHEN** a track holds eight events; the 2nd is clicked, the 7th Shift+clicked; then Every other; then Invert
-- **THEN** the 2nd–7th are selected; then the 2nd, 4th and 6th; then the 1st, 3rd, 5th, 7th and 8th; the status line said each count; the undo depth did not change
-- **PATH** click the 2nd event → Shift+click the 7th: six selected → Edit › Select › Every other: three remain → Edit › Select › Invert: the other five
+#### Scenario: Shift+click selects the run on the track
+- **WHEN** a track holds eight events and another track two; the 2nd event is clicked, then the 7th Shift+clicked; then the other track's 1st event is clicked and its 2nd Shift+clicked
+- **THEN** the 2nd–7th are selected and the status line says six; then only the other track's two; the undo depth did not change
+- **PATH** click the 2nd event → Shift+click the 7th: the six between light up, the status line reads "selected: 6" → click an event on another track → Shift+click its neighbour: those two only
 - **TEST** t4473 (`src/apps/kt-app/src/layout_tests.rs`)
-
-#### Scenario: Same source, Forward from the playhead, All inside a composition
-- **WHEN** events of two files lie on two tracks; one event of file A is selected and Same source is chosen; then with the playhead at 5 s, Forward from the playhead; then inside an entered composition, All
-- **THEN** every event of file A is selected; then every event on the selection's tracks starting at or after 5 s; then every event of the composition and none of the root
-- **PATH** click an event of file A → Edit › Select › Same source: every A event lights → playhead to 0:05 → Edit › Select › Forward from the playhead → enter a composition → Edit › Select › All: its events only, the status line says the count
-- **TEST** t4474 (`src/apps/kt-app/src/layout_tests.rs`)
 
 ### Requirement: Fill to the neighbour and trims to the playhead act on the whole selection
 A double click on an event's edge zone SHALL grow that edge until it touches the neighbouring event on its track, or to

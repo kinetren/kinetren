@@ -7,9 +7,9 @@
 
 ## 2. Selection
 
-- [ ] 2.1 Shift+click range (D3); the last-clicked anchor kept with the selection
-- [ ] 2.2 `select_all/none/invert/every_other/same_source/forward/backward` bodies; Edit › Select submenu and the context menus; `Cmd` rows appended, unbound (t1702's frozen list grows at its end)
-- [ ] 2.3 t4473, t4474
+- [ ] 2.1 Shift+click range (D3); the last-clicked anchor kept with the selection; the count in the status line
+- [ ] 2.2 t4473
+- [x] 2.3 Revision 2 (J8): Every other, Invert, None, Same source, Forward/Backward and All removed with their scenarios (D8); each kept item's own use in D9
 
 ## 3. Fill and trims to the playhead
 
