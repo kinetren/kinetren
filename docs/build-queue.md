@@ -102,6 +102,7 @@ Every owner question of the open changes is answered by `kkt-26.11.29` and `kkt-
 7. `project-scale` 1 (the measurement) any time; 2–3 after `.ktren`.
 8. `fractional-frame-rate` 1, crate by crate, as the running branches merge.
 9. `deadline-thread-priority`: running on mosh-sharp.
+10. The cache changes in the order of "The cache changes as one order" below: `disk-cache-during-play` first, on mosh-sharp after the H25 crash.
 
 The slots' next rows: mosh-sharp (engine) → `deadline-thread-priority` (running), then `determinism-relaxed`;
 fx-graph → `durable-history-and-mix`'s R1, `second-source-input` (running), then `motion-driven-params` (re-based as below), then `fx-graph-outputs`;
@@ -150,6 +151,39 @@ the re-base falls on `motion-driven-params`, whose sections then read:
 
 The other order would cost the same lines in `second-source-input` 2.1 instead, plus a stop of a running branch. `track-stream-stage` 1.2–5 and `simulated-elements`
 wait one change longer either way.
+
+### The cache changes as one order (spec-engine, 2026-12-06, against orch `63a6dc64`)
+
+Four open changes write the caches: `disk-cache-during-play` (I2), `cache-graphs` (H9), `cache-blob-store` (H10) and `cached-final-render`
+(H13 is the empty folder they explain). None is built; `cached-final-render` 1.1 is in. They meet in five files:
+
+| File | Written by |
+|---|---|
+| `kt-engine/src/render_cache.rs` | `disk-cache-during-play` 2.1–2.2 (the writer thread, the offers, the prerender only composes); `cache-graphs` 1.1 (the encode timer, disk misses, bytes); `cached-final-render` (`plugins_of`/`put_rows` gain a layer input, a line) |
+| `kt-engine/src/mix_disk.rs` | `disk-cache-during-play` 3.1 (its own lowered thread); `cache-graphs` 1.1 (`written`/`restored` bytes); `cache-blob-store` 2.2 (writes into `ring`) |
+| `kt-media/src/segment.rs` (the frames cascade over `kt_ffmpeg::Muxer`) | `disk-cache-during-play` 1.1 (libx264, MJPEG); `cache-blob-store` 3.1 (segments on a blob span, stage 2 only) |
+| `kt-ffmpeg/src/muxer_impl.rs`, `encoders.rs` | `disk-cache-during-play` 1.1 (the processor encoders' options, if the cascade needs any); `cached-final-render` 2.1 (`open_encoder` taken out of `Muxer::open`, forced IDR per encoder) |
+| `kt-media/src/cache_folder.rs` | `cache-blob-store` 2.2–2.4 (the stores into `keep`, the migration); `cached-final-render` 2.3 (`Tenant::Render`, `renders/`) |
+
+**The order for mosh-sharp after the H25 crash**:
+1. `disk-cache-during-play` 1.1, then 2.1–2.4 and 3.1, then 4.1. The owner's I2 is the reason the other three changed, and its
+   2.3 (the release measurement, writer on/off on the heavy showcase) decides whether the writer stays as designed. Nothing of the
+   other three goes into `render_cache.rs` or `mix_disk.rs` before it merges.
+2. `cache-graphs` 1.1–1.2 after it: the counters sit in the writer's code and count its writes, and 2.1's "writing" state and
+   encoder name are the writer's status. 2.1–2.3 are kt-app only (the panel, the control, the band): a UI slot may take them once 1.1 is in.
+3. `cache-blob-store` 2.x after `disk-cache-during-play` 3.1 (the mix writer's thread is what writes into `ring`). Its 3.1 (frame
+   segments in blobs) only on the bench's verdict, and then after `disk-cache-during-play` 2.
+
+**Beside it, now, in another slot**:
+- `cache-blob-store` 1.1–1.2 (the new `blobs.rs` with no tenant, `kt-cli cache-bench`): a new file and a kt-cli command, nothing shared.
+  The bench's numbers (0.2, an owner check) decide its stage 2, so the earlier it runs the better.
+- `cached-final-render` 1.2 and 2.2 (`kt-plugin-api` facts, `gop_plan` in a new `cached_render.rs`): nothing shared.
+  Its 2.1 waits for `disk-cache-during-play` 1.1 (both reshape what `Muxer::open` does: a text merge, but a cascade under test on
+  both sides). Its 2.3 goes after `cache-blob-store` 2.2–2.4 so that `renders/` is born a `keep` family and its migration row is never
+  written; the other order adds `renders/` to the blob store's D8 list. Its 3–5 (EXPORT, DIALOG) share nothing with the other three.
+
+**Not together**: `disk-cache-during-play` 2–3 with `cache-graphs` 1 or `cache-blob-store` 2 (the same two files, and the counters
+and the `ring` tenant are written against the writer's shape). `cache-blob-store` 2.2–2.4 with `cached-final-render` 2.3 (`cache_folder.rs`).
 
 ## Order after that
 
