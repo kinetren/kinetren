@@ -11,7 +11,8 @@ PATH (plugins spec, "A band wired on by mouse"):
    Mid wire, the Sum after it reading the compressor; the file has the wire from output 1 of the split;
 5. drag the wire off the Sum's "Input 3" to the empty space under the graph → the High band leaves the Sum;
 6. drag from the High band's dot onto the Sum's free "Input 3" socket → the Sum reads it again ("more" in the file);
-7. hover the wire into Input 3 → its middle is published as the other wires' are.
+7. hover the wire into Input 3 → its middle is published as the other wires' are;
+8. click the Band split node → its Phase row → "Linear (85 ms delay)" → the file holds the linear phase.
 """
 import json
 import os
@@ -140,6 +141,29 @@ def main(out):
         app.step("more-on", "a wire from the High dot let go on the Sum's free Input 3 → the Sum reads it again")
         app.hover_probe(f"fx.wire.{m}.more0", "the wire into the Sum's Input 3")
         app.step("more-wire", "hover the wire into Input 3 → it is a wire a node can be dropped on, as the others")
+
+        # the crossover's phase (fx-graph-outputs D10)
+        app.click_probe("fx.node.0", "the Band split node")
+        app.expect(app.until(lambda: field(app, "fx.phase") is not None), "the Band split's Phase row")
+        app.click_probe("fx.phase", "the Phase choice")
+        app.expect(app.until(lambda: field(app, "fx.phase.1") is not None), "the Phase list opened")
+        app.click_probe("fx.phase.1", "Linear (85 ms delay)")
+        def phase():
+            c = json.loads(app.saved_text())
+            found = []
+            def walk(n):
+                if isinstance(n, dict):
+                    if n.get("kind") == "band_split":
+                        found.append(n.get("phase"))
+                    for v in n.values():
+                        walk(v)
+                elif isinstance(n, list):
+                    for v in n:
+                        walk(v)
+            walk(c)
+            return found[0] if found else None
+        app.expect(app.until(lambda: phase() == "linear"), f"the file holds the linear phase: {phase()}")
+        app.step("phase", "the Band split's Phase → Linear (85 ms delay): its bands sum to the input exactly, 85 ms late")
     return app.done()
 
 

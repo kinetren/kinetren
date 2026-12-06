@@ -7,7 +7,7 @@
 - [x] 1.2 the planner computes an output only when read (D2); t4305 (`src/libs/kt-fx/tests/graph_outputs.rs`): no extra wire, the same plan — done: a value is (slot, output), an extra output is held right after its slot (`PlanOp::Hold { out }`), see D8
 
 ## 2. Sound
-- [ ] 2.1 `process_split`, `band_split` (LR4 and linear phase), Merge Sum of N; t4306 (`src/libs/kt-engine/tests/band_split.rs`) — `process_split`, the sound plan's extra outputs and `band_split` LR4 written (D7); Merge Sum of N done (D9: `SlotInputs.more`, t4304b, t4306d; the editor's further sockets, t4308b); linear phase next
+- [x] 2.1 `process_split`, `band_split` (LR4 and linear phase), Merge Sum of N; t4306 (`src/libs/kt-engine/tests/band_split.rs`) — done: `process_split`, the sound plan's extra outputs and `band_split` LR4 (D7); Merge Sum of N (D9: `SlotInputs.more`, t4304b, t4306d; the editor's further sockets, t4308b); the linear phase (D10: complementary FIRs by FFT, 85 ms reported, t4306e; the window's Phase row, t4308c)
 - [ ] 2.2 the outputs of `filter`, `slowed_reverb`, `delay`, `stereo_width`, the dynamics' gain (D4) — written: filter "reject", width mid/side as (M,M)/(S,−S), echo and reverb dry/wet parts weighed by the mix, gate/limiter/compressor "gain" (makeup out); plain `process` keeps its bytes (a const-generic `run`); t4306b/t4306c, run after stage 26's finish
 
 ## 3. Picture

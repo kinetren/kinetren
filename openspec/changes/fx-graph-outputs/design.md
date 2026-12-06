@@ -123,3 +123,23 @@ The crossover's form has a band view with the frequencies dragged on the spectru
   line — a filter's reject undid the filter, an echo's and a reverb's dry and wet doubled the sound, a compressor's
   gain curve was summed as sound. Only a kind whose line and outputs are parts of its input joins back
   (`Decl.joins_back`, the crossover); t4308b picks the others and finds no Sum.
+
+## D10. The linear-phase crossover (2026-12-06)
+
+- **A choice row `phase`** (`minimum` / `linear`), structural, omitted at its default: a file of a minimum-phase
+  crossover keeps its text. The window draws it as the pitch's echo row (a combo, the trade in the status line hint);
+  the node shows its caption.
+- **The bands are complementary FIRs**: Kaiser-windowed sinc lowpasses (β 6.5, 4095 taps, DC gain exactly 1)
+  `h1 < h2 < h3`; the bands are `h1`, `h2 − h1`, `h3 − h2` and `δ − h_last`, designed in f64. They sum to `δ` shifted by
+  the half length by construction, so a Sum of them is the input up to rounding (t4306e: < 1e-4 at every tested
+  frequency, three and four bands) and no band shifts another's phase. The low crossover's transition is about 50 Hz
+  wide at 40 Hz — the price of a delay under the pre-roll; the sum stays exact whatever the slopes.
+- **Convolution by FFT, overlap-add**: blocks of 2048 frames, an FFT of 8192, all buffers made at build (a chunk
+  allocates nothing; invariant 6 is the callback's, this is the render thread's, but the same discipline). The delay
+  is the half length plus one block, `LIN_LATENCY` = 4095 frames (85 ms), under `MIN_PREROLL_FRAMES` (100 ms) — the
+  registry refuses a look-ahead that reaches it. The node reports it as its look-ahead (`Decl.lookahead`, the state's
+  `lookahead()` the same number), so the host aligns the other paths as for the limiter (PDC, R.48).
+- **A moving frequency** re-designs the kernels at the next chunk when a bit moved (as the minimum phase re-tunes);
+  the blocks already convolved keep their kernels, so the sum stays exact through a change, the bands' edges step.
+- **At rest it costs nothing**: the node runs only when the sound is rendered. Its cost in the debug build: the
+  fourteen 0.85 s renders of t4306e take 0.11 s together.

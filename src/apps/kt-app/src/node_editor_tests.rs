@@ -1957,3 +1957,62 @@ fn t4308b_a_sum_grows_its_inputs_by_mouse() {
     drag(&mut h, at("fx.more0.2"), egui::pos2(g.center().x, g.bottom() + 12.0));
     assert_eq!(wired(&h)[2], "merge<band_split,fg:band_split,more0:compressor", "the later input did not move up");
 }
+
+/// Test t4308c (fx-graph-outputs D10): the crossover's phase is a choice in its effects window — Minimum (no delay)
+/// or Linear (85 ms delay), its hint naming the trade; picking Linear writes the slot's phase row, and the chain's
+/// reported delay becomes the linear crossover's.
+/// - **PATH** effects window of an audio event with a Band split → click the Band split node → the "Phase:" row
+///   shows "Minimum (no delay)" → click it → the list opens → click "Linear (85 ms delay)" → the row shows it
+#[test]
+fn t4308c_the_crossover_phase_is_picked() {
+    crate::plugins::install();
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+        let mut c = clip(1, ClipKind::Audio, vec![FxInstance::plugin("band_split").unwrap()]);
+        c.link_group = None;
+        c.fx_bypass = vec![false];
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+        for ed in &mut app.fx_editors {
+            ed.selected.insert(ClipId(1), crate::widgets::ChainSel::Fx(0));
+        }
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    let (min, lin) = (crate::i18n::tr(crate::i18n::k::fx::PHASE_MIN), crate::i18n::tr(crate::i18n::k::fx::PHASE_LIN));
+    let phase = |h: &Harness<'_, KtApp>| match &event(h).fx[0] {
+        FxInstance::Plugin(p) => p.get("phase"),
+        _ => None,
+    };
+    assert_eq!(phase(&h), Some(0.0), "a fresh crossover is not minimum phase");
+    // the hint names the trade, in the status line
+    h.hover_at(at("fx.phase"));
+    h.step();
+    h.step();
+    assert!(h.state().status_line_shown.0.starts_with(crate::i18n::tr(crate::i18n::k::fx::PHASE_HINT)), "no hint for the phase row");
+    {
+        use egui_kittest::kittest::{Queryable, by};
+        assert!(h.query(by().role(egui::accesskit::Role::ComboBox).value(min)).is_some(), "the default Minimum is not shown");
+        h.get(by().role(egui::accesskit::Role::ComboBox).value(min)).click();
+    }
+    h.step();
+    h.step();
+    h.get_by_label(lin).click();
+    for _ in 0..3 {
+        h.step();
+    }
+    assert_eq!(phase(&h), Some(1.0), "picking Linear did not write the phase row");
+    {
+        use egui_kittest::kittest::{Queryable, by};
+        assert!(h.query(by().role(egui::accesskit::Role::ComboBox).value(lin)).is_some(), "the row does not show Linear");
+    }
+    let p = h.state().model.project().clone();
+    let c = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap();
+    assert_eq!(kt_fx::audio::chain_lookahead_in(&c.fx, &Default::default(), &Default::default()), fx_audio_tone::LIN_LATENCY, "the chain's delay is not the linear crossover's");
+}

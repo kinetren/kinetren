@@ -325,6 +325,8 @@ fn choice_caption(row: &str, key: &str) -> String {
         ("audio_out", "hifi") => Some(tr(k::deck::HIFI)),
         ("audio_out", "normal") => Some(tr(k::deck::NORMAL)),
         ("audio_out", "mix") => Some(tr(k::deck::MIX)),
+        ("phase", "minimum") => Some(tr(k::fx::PHASE_MIN)),
+        ("phase", "linear") => Some(tr(k::fx::PHASE_LIN)),
         _ => None,
     };
     deck.or_else(|| crate::isp_panel::choice_label(row, key)).map(str::to_string).unwrap_or_else(|| key.to_string())

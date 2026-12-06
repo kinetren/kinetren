@@ -62,3 +62,20 @@ every band a node of its own to join; and a join of a reverb's or a filter's par
 - **THEN** no Sum joins the picked kinds; the wire becomes the next input and the next free socket appears; the later inputs move up
 - **PATH** effects window of an audio event → "+ effect…" → "Filter" → a Filter node, no Sum → a Sum of three bands of a four-band split → the Sum shows a free "Input 4" socket → drag the Compressor's output onto it → "Input 5" appears → drag the wire off "Input 3" → the Sum reads the low, the mid and the compressed top band
 - **TEST** t4308b (`src/apps/kt-app/src/node_editor_tests.rs`)
+
+### Requirement: The crossover's phase is a choice
+The crossover SHALL offer a minimum phase (no delay) and a linear phase; the linear phase's bands SHALL sum to the input
+within the audio tolerance class, its delay SHALL be reported as the node's look-ahead and stay under the pre-roll, and
+a file of a minimum-phase crossover SHALL keep its text.
+Why: D4's row "linear phase sums exact with latency" — a band processed apart must not shift the others' phase.
+
+#### Scenario: Linear-phase bands sum to the input
+- **WHEN** a sound is split into three and four linear-phase bands and joined by one Sum, and its top band is lowered by 60 dB
+- **THEN** the sum is the input within 1e-4 at every tested frequency; the line output alone is the low band; the lows keep their level
+- **TEST** t4306e (`src/libs/kt-engine/tests/band_split.rs`)
+
+#### Scenario: The phase is picked in the window
+- **WHEN** the person opens a Band split's parameters and picks the linear phase
+- **THEN** the slot's phase row is linear and the chain reports the crossover's delay
+- **PATH** effects window of an audio event with a Band split → click the Band split node → "Phase:" shows "Minimum (no delay)", its hint names the trade in the status line → click it → click "Linear (85 ms delay)" → the row shows it
+- **TEST** t4308c (`src/apps/kt-app/src/node_editor_tests.rs`), live scenario `node_graph_outputs` step `phase`

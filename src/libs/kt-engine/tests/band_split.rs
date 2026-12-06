@@ -242,3 +242,48 @@ fn t4306d_one_sum_of_four_bands_is_the_cascade() {
         assert!(level_db(&one) > level_db(&render(hz, vec![], vec![])) - 20.0, "{hz} Hz: silent");
     }
 }
+
+/// t4306e (fx-graph-outputs D10): the linear-phase crossover — its bands joined by one Sum are the input, sample for
+/// sample within the audio tolerance (the host aligns the reported delay, `LIN_LATENCY`, as any look-ahead); its line
+/// output alone is the low band; a band processed apart changes only its band. At every tested frequency, three and
+/// four bands.
+#[test]
+fn t4306e_linear_phase_bands_sum_to_the_input() {
+    kt_plugins_builtin::install();
+    let split = |bands: f64| FxInstance::plugin_with("band_split", &[bands, 150.0, 1_500.0, 6_000.0, 1.0]).expect("band_split");
+    let joined = |bands: usize| SlotInputs {
+        main: FxIn::Slot(0),
+        second: Some(FxIn::Out(0, 1)),
+        more: More::of(&[FxIn::Out(0, 2), FxIn::Out(0, 3)][..bands - 2]),
+        ..Default::default()
+    };
+    for hz in [60.0, 150.0, 700.0, 1_500.0, 3_000.0, 12_000.0] {
+        let dry = render(hz, vec![], vec![]);
+        for bands in [3usize, 4] {
+            let back = render(hz, vec![split(bands as f64), sum()], vec![SlotInputs::default(), joined(bands)]);
+            // the first block: the host's pre-roll covers the delay, so the whole render is compared
+            let d = max_diff(&back, &dry);
+            assert!(d < 1e-4, "{hz} Hz, {bands} bands: the linear-phase bands do not sum to the input ({d})");
+        }
+    }
+    // the line output alone is the low band: a high sine is gone, a low one stays
+    let low = |hz| level_db(&render(hz, vec![split(3.0)], vec![]));
+    assert!(low(12_000.0) < level_db(&render(12_000.0, vec![], vec![])) - 50.0, "the line output is not the low band");
+    assert!((low(60.0) - level_db(&render(60.0, vec![], vec![]))).abs() < 0.05, "the low band lost a low sine");
+    // a gain of −60 dB on the top band before the merge: the highs drop, the lows stay
+    let quiet_top = |hz| {
+        render(
+            hz,
+            vec![split(3.0), FxInstance::plugin_with("gain", &[-60.0]).unwrap(), sum()],
+            vec![
+                SlotInputs::default(),
+                SlotInputs { main: FxIn::Out(0, 2), ..Default::default() },
+                SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Out(0, 1)), more: More::of(&[FxIn::Slot(1)]), ..Default::default() },
+            ],
+        )
+    };
+    assert!(level_db(&quiet_top(12_000.0)) < level_db(&render(12_000.0, vec![], vec![])) - 40.0, "the top band did not drop");
+    // the top band's leak at 60 Hz is the lowpass's passband ripple (Kaiser β 6.5, about −65 dB): the lows keep their level
+    let (kept, dry) = (level_db_at(&quiet_top(60.0), 60.0), level_db_at(&render(60.0, vec![], vec![]), 60.0));
+    assert!((kept - dry).abs() < 0.01, "the lows moved under the top band's gain ({kept:.4} dB against {dry:.4} dB)");
+}
