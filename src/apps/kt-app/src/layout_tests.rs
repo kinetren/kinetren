@@ -23877,6 +23877,44 @@ fn t4414_shift_and_the_numpad_zero_fit_the_preview() {
     assert_eq!(h.state().viewer2d.zoom(), Zoom::Fit, "Shift + the numpad's 0 did not fit the preview");
     assert_eq!(crate::controls::numpad_digit(egui::Key::End, Some(egui::Key::Num1)), egui::Key::Num1, "every numpad digit");
     assert_eq!(crate::controls::numpad_digit(egui::Key::Insert, Some(egui::Key::Insert)), egui::Key::Insert, "the Insert key stays");
+    // the '−' key (spec-features' B1): bare over the preview it zooms out; with Ctrl it is the interface's scale and
+    // the preview keeps its zoom
+    for _ in 0..3 {
+        ctrl_wheel(&mut h, rect.center(), 1.0);
+    }
+    let zoomed = h.state().viewer2d.zoom();
+    assert!(zoomed != Zoom::Fit, "scene guard: zoomed in again");
+    let scale = h.ctx.zoom_factor();
+    h.hover_at(rect.center());
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Minus, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::CTRL });
+    }
+    h.step();
+    h.step();
+    assert_eq!(h.state().viewer2d.zoom(), zoomed, "Ctrl+'−' over the preview zoomed the preview");
+    // egui scales by Ctrl+'−' itself in the program (eframe), not in the harness: the style that binds the scale to
+    // keys of its own, Resolve's Ctrl+Alt+'−', is the program's command, and it scales the interface, not the preview
+    h.state_mut().start.controls = crate::controls::Controls::new(crate::controls::Choice::of(crate::controls::Style::Resolve));
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Minus, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::CTRL | egui::Modifiers::ALT });
+    }
+    h.step();
+    h.step();
+    assert!(h.ctx.zoom_factor() < scale, "Ctrl+Alt+'−' over the preview did not scale the interface down (Resolve)");
+    // the percent is of the project's pixels on the screen: a smaller interface shows the same canvas zoom at a
+    // smaller percent
+    let (Zoom::Pct(was), Zoom::Pct(now)) = (zoomed, h.state().viewer2d.zoom()) else { panic!("the preview fitted") };
+    let want = was as f32 * h.ctx.zoom_factor() / scale;
+    assert!((now as f32 - want).abs() <= 1.0, "Ctrl+Alt+'−' over the preview zoomed the preview: {was} % → {now} %, the scale alone gives {want}");
+    h.ctx.set_zoom_factor(scale);
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Minus, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE });
+    }
+    h.step();
+    h.step();
+    assert!(h.state().viewer2d.zoom() != zoomed, "the bare '−' over the preview did not zoom it out");
+    assert_eq!(h.ctx.zoom_factor(), scale, "the bare '−' scaled the interface");
 }
 
 /// t4445 (canvas-view D4): the unlinked automation lane is the shared canvas — Ctrl+wheel over a key eases the time axis
