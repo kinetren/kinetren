@@ -663,12 +663,16 @@ Measured in the live `idle` with a frame log (each painted frame's first differi
   render dialog; 310 % → 172 % of a core, what is left the dialog's own hover looks). `near` is now `rect_contains_pointer` (by layer); the class walk over every look and key read by raw
   pointer position found two more: a camera label's hint (now by layer) and the preview's zoom keys (not over a window
   standing on the preview). The others ask the layer already (the toolbar's title, `CanvasView`) or follow a drag.
-  t4455.
+  t4600.
 - **The same picture in two lists.** `EventPaint` drew the events as shapes on the frame that captured them and as the
   kept meshes on the next: the comparison saw two drawings and both painted, at every start of a hover and at each
-  event the pointer entered. The capture frame now shows the meshes too, padded with `Noop`s to the same count. t4456.
+  event the pointer entered. The capture frame now shows the meshes too, padded with `Noop`s to the same count. t4601.
 - **What is left is legitimate change**: a hover tint, a hint in the status line (its plate drawn under the windows
   without a hint and over them with one), a scrubbed card's picture and timecode, egui's scrollbar fades, the memory
   readout. Each such frame is a full window painted by llvmpipe, ~100 ms of its threads: over the deck panel 190 %, the
-  effects window 83 %. Diagnostics at rest repaints its graphs about three times a second (42 %). Painting only the
-  changed part of the window is the follow-up (found-defects 847).
+  effects window 83 %. Painting only the changed part of the window is the follow-up (found-defects 847).
+- **A live instrument moves only with what it shows** (the orchestrator's decision, 2026-12-07): open Diagnostics asked a
+  frame every 500 ms and counted it into its own graphs (52 % at rest). The load watch now asks a frame when work the
+  graphs count moved, excluding a UI frame's own counting (`UiFrame`, `EventPass`), and once after for the drop to zero;
+  a sample equal to the last adds no column. The walk over the other live monitors found none asking frames at rest:
+  the meters fall and release, the loudness light is one-shot, thumbnails ask while work is alive. t4602.

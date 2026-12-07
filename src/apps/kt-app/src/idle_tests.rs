@@ -1530,7 +1530,7 @@ fn t3903b_a_detached_window_showing_the_playhead_follows_it() {
     crate::window_shell::testing_host(false);
 }
 
-/// Test t4455 (found-defects 847, hover-rest-2; the owner's "the program at rest costs nothing"): what stands under a
+/// Test t4600 (found-defects 847, hover-rest-2; the owner's "the program at rest costs nothing"): what stands under a
 /// window does not react to a pointer moving over that window. The timeline's scrollbar asked for the pointer by
 /// position, not by layer: under the render dialog it faded in and out with every pass of the pointer, a full paint a
 /// frame (live `idle`: 104 of 226 frames over the render dialog, 310 % of a core). Here the drawing outside the dialog
@@ -1538,7 +1538,7 @@ fn t3903b_a_detached_window_showing_the_playhead_follows_it() {
 /// - **PATH** File → Render… → the settings window stands over the timeline → move the mouse slowly over the window
 ///   where the timeline lies under it → the timeline's scrollbar does not show
 #[test]
-fn t4455_a_window_over_the_timeline_hides_it_from_the_pointer() {
+fn t4600_a_window_over_the_timeline_hides_it_from_the_pointer() {
     crate::alone::own_process!();
     let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
     // more video tracks than the timeline shows: its vertical scrollbar stands
@@ -1596,14 +1596,14 @@ fn t4455_a_window_over_the_timeline_hides_it_from_the_pointer() {
     assert_eq!(changed, 0, "the drawing under the dialog changed in {changed} frames while the pointer moved over the dialog");
 }
 
-/// Test t4456 (found-defects 847, hover-rest-2): a look the pointer changes paints once, not twice. The timeline keeps
+/// Test t4601 (found-defects 847, hover-rest-2): a look the pointer changes paints once, not twice. The timeline keeps
 /// its events as meshes across the frames of a hover; the frame that made them drew the events as shapes and the next
 /// replayed the meshes — the same picture in two lists, so the vendored eframe painted the move AND its follow-up at
 /// every start of a hover and at every event edge the pointer crossed. The capture frame now shows the meshes too.
 /// - **PATH** rest the mouse in the gap between two events → move it slowly onto the second event and along it → the
 ///   event's trim edge and outline light as the mouse crosses them, each change painted once
 #[test]
-fn t4456_entering_an_event_paints_once() {
+fn t4601_entering_an_event_paints_once() {
     crate::alone::own_process!();
     use eframe::still_frame::{Start, unchanged};
     let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
@@ -1613,7 +1613,7 @@ fn t4456_entering_an_event_paints_once() {
     h.step();
     h.step();
     let g = h.state().tl_geom.clone().expect("the timeline");
-    let vp = egui::ViewportId::from_hash_of("t4456");
+    let vp = egui::ViewportId::from_hash_of("t4601");
     let clock = std::cell::Cell::new(std::time::Instant::now());
     let paint = |h: &Harness<'static, KtApp>, start: Start| {
         let out = h.output();
@@ -1646,4 +1646,43 @@ fn t4456_entering_an_event_paints_once() {
     let mut twice = painted.clone();
     twice.dedup();
     assert_eq!(twice, painted, "a move and its follow-up both painted at {painted:?}: one picture in two lists");
+}
+
+/// Test t4602 (found-defects 847, hover-rest-2; the orchestrator's decision on Diagnostics): a live instrument moves only
+/// with what it shows. Open Diagnostics asked a frame every 500 ms for ever (live `idle`: 52 % of a core at rest, a
+/// whole window painted each time, and each frame counted itself into the graphs). Now the window asks no frame of its
+/// own; the load watch asks one when work the graphs count moved (not the frame's own counting: a UI frame and its
+/// timeline layout), and a sample that repeats the last adds no column.
+/// - **PATH** the toolbar's gauge → Diagnostics opens with its three graphs → leave the mouse still → the graphs stand
+///   still and the processor stays idle; play a moment → they move; pause → they record the drop and stand still again
+#[test]
+fn t4602_an_open_diagnostics_window_stands_still_at_rest() {
+    crate::alone::own_process!();
+    use kt_time::work::Work;
+    let mut h = rest_harness();
+    h.state_mut().perf.diag_open = true;
+    let deadline = kt_time::test_deadline();
+    let mut quiet = 0;
+    while quiet < 10 {
+        h.step();
+        quiet = if next_repaint(&h) > Duration::from_secs(3600) { quiet + 1 } else { 0 };
+        assert!(std::time::Instant::now() < deadline, "an open Diagnostics never came to rest: it asks frames of its own");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // a sample that repeats the last adds no column
+    let g = &mut h.state_mut().perf.decode;
+    g.push(&[0.0; 5]);
+    let n = g.series[0].data.len();
+    assert!(g.is_last(&[0.0; 5]), "the sample just pushed is not the last");
+    assert!(!g.is_last(&[1.0, 0.0, 0.0, 0.0, 0.0]), "another sample reads as the last");
+    assert_eq!(g.series[0].data.len(), n);
+    // the watch's test of movement: a frame's own counting is not the graphs' news, any other work is
+    let at = |w: Work| Work::ALL.iter().position(|x| *x == w).unwrap();
+    let was = [0u64; Work::ALL.len()];
+    let mut now = was;
+    now[at(Work::UiFrame)] = 3;
+    now[at(Work::EventPass)] = 3;
+    assert!(!crate::load_watch::graphs_moved(&now, &was), "a UI frame's own counting moved the graphs");
+    now[at(Work::Decoded)] = 1;
+    assert!(crate::load_watch::graphs_moved(&now, &was), "decoding did not move the graphs");
 }

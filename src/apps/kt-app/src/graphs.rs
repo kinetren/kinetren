@@ -84,6 +84,12 @@ impl RollingGraph {
         }
     }
 
+    /// The sample `values` is the last one pushed (hover-rest-2: a sample that repeats the last adds no column, so a
+    /// still program's graphs stand still and are drawn once).
+    pub fn is_last(&self, values: &[f32]) -> bool {
+        self.series.iter().zip(values).all(|(s, &v)| s.data.back() == Some(&v.max(0.0)))
+    }
+
     pub fn push(&mut self, values: &[f32]) {
         for (s, &v) in self.series.iter_mut().zip(values) {
             if s.data.len() >= SAMPLES {

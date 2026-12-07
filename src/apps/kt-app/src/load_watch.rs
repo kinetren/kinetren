@@ -92,6 +92,27 @@ pub(crate) struct NoteState {
 }
 
 static LAST: Mutex<Option<Sample>> = Mutex::new(None);
+
+/// Diagnostics stands open, and the context its frames are asked of (hover-rest-2, the orchestrator's decision: a
+/// live instrument moves only with what it shows). The watch asks a frame when work the graphs count moved in its
+/// period, and once more after, so the graphs record the drop to zero; a still program asks none.
+static DIAG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static DIAG_CTX: std::sync::OnceLock<eframe::egui::Context> = std::sync::OnceLock::new();
+
+/// Diagnostics opened or closed (each frame it is drawn says it; a cheap store).
+pub fn diag_open(ctx: &eframe::egui::Context, open: bool) {
+    let _ = DIAG_CTX.set(ctx.clone());
+    DIAG.store(open, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Work moved that a UI frame does not do itself: a frame Diagnostics asks lays the timeline out and counts itself,
+/// and counting those would keep it asking for ever.
+pub(crate) fn graphs_moved(totals: &[u64], was: &[u64]) -> bool {
+    work::Work::ALL
+        .iter()
+        .zip(totals.iter().zip(was))
+        .any(|(w, (a, b))| !matches!(w, work::Work::UiFrame | work::Work::EventPass) && a != b)
+}
 static PROBE: Mutex<Option<PlayerProbe>> = Mutex::new(None);
 
 /// The player the notes watch from now on (a new project builds a new one).
@@ -308,6 +329,8 @@ pub fn start() {
         let mut t0 = Instant::now();
         let (mut busy, mut notes) = (false, NoteState::default());
         let mut quiet = 0u32;
+        // a frame for Diagnostics is due one period after the work stopped: the graphs' drop to zero
+        let mut diag_tail = false;
         loop {
             if bench.is_none() && quiet >= PARK_AFTER {
                 work::park_until_work();
@@ -333,6 +356,14 @@ pub fn start() {
             // the device's passes of the same second: a lock and a swap, nothing when nothing composed
             s.gpu = kt_gpu::pass_time::take();
             cost_was = cost;
+            let moved = graphs_moved(&totals, &was);
+            if DIAG.load(std::sync::atomic::Ordering::Relaxed)
+                && (moved || diag_tail)
+                && let Some(ctx) = DIAG_CTX.get()
+            {
+                ctx.request_repaint();
+            }
+            diag_tail = moved;
             before = ticks;
             was = totals;
             if let (Some(j), Some(at)) = (&journal, at) {

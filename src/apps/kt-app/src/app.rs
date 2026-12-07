@@ -3081,10 +3081,8 @@ impl KtApp {
         if let Some((at, _)) = &self.autosave_job {
             wake.push(plus(left(*at, Duration::from_secs(self.autosave_secs))));
         }
-        // the Diagnostics window is a live instrument: its graphs sample twice a second
-        if self.perf.diag_open {
-            wake.push(Duration::from_millis(500));
-        }
+        // Diagnostics asks no frame of its own: the load watch asks one when what its graphs count moved
+        // (hover-rest-2, `load_watch::diag_open`); a still program draws them once
         // the misclick guard of the FX windows ends with no input of its own
         wake.extend(self.fx_editors.iter().filter_map(|ed| {
             let left = crate::fx_thumbs::DECODE_GUARD.saturating_sub(ed.opened_at.elapsed());
@@ -12030,14 +12028,21 @@ impl KtApp {
             self.perf.frame_ms = Some(ms);
         }
         self.perf.frame_cost_was = cost;
-        self.perf.quality.push(&[fps.min(120.0), v_fps.min(120.0), a_hit, v_hit]);
+        let quality = [fps.min(120.0), v_fps.min(120.0), a_hit, v_hit];
         let (r_open, r_read) =
             (opens.saturating_sub(lo) as f32 / dt, reads.saturating_sub(lr) as f32 / dt);
         let (r_vdec, r_adec) =
             (v_dec.saturating_sub(lv) as f32 / dt, a_dec.saturating_sub(la) as f32 / dt);
-        self.perf.decode.push(&[r_open + r_read + r_vdec + r_adec, r_open, r_read, r_vdec, r_adec]);
+        let decode = [r_open + r_read + r_vdec + r_adec, r_open, r_read, r_vdec, r_adec];
         let d_unused = cache.unused_evictions.saturating_sub(lc.unused_evictions);
-        self.perf.churn.push(&[d_ev as f32 / dt, (d_am + d_vm) as f32 / dt, d_unused as f32 / dt]);
+        let churn = [d_ev as f32 / dt, (d_am + d_vm) as f32 / dt, d_unused as f32 / dt];
+        // a sample that repeats the last adds no column to any graph (hover-rest-2): the three keep one time axis, and a
+        // still program's graphs stand still
+        if !(self.perf.quality.is_last(&quality) && self.perf.decode.is_last(&decode) && self.perf.churn.is_last(&churn)) {
+            self.perf.quality.push(&quality);
+            self.perf.decode.push(&decode);
+            self.perf.churn.push(&churn);
+        }
 
         // the problem notes are the load watch's now: raised at the second they happen, into the
         // telemetry journal (telemetry-journal D4); underruns come from the playback black box
@@ -12217,6 +12222,7 @@ impl KtApp {
     }
 
     fn draw_diagnostics(&mut self, ctx: &egui::Context) {
+        crate::load_watch::diag_open(ctx, self.perf.diag_open);
         if !self.perf.diag_open {
             return;
         }

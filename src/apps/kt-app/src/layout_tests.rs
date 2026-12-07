@@ -22544,6 +22544,8 @@ fn t3937_a_window_started_maximized_drags_at_a_normal_size() {
 ///   bin and open it again: they draw at once, with no Loading
 #[test]
 fn t3830_an_untitled_project_caches_its_media() {
+    // an untitled project's cache is the process's data folder: alone, no test beside it adds entries (found-defects 936)
+    crate::alone::own_process!();
     use kt_media::cache_folder::{Folder, Tenant};
     use kt_model::*;
     let mut h = harness();
@@ -23641,7 +23643,10 @@ fn t4262_a_recovery_file_of_the_former_build_is_offered() {
     std::fs::copy(&path, &now).unwrap();
     set(&former, std::time::SystemTime::now() - std::time::Duration::from_secs(60));
     set(&now, std::time::SystemTime::now() - std::time::Duration::from_secs(120));
-    let found: Vec<std::path::PathBuf> = crate::app::recovery_candidates(Some(&project)).into_iter().map(|c| c.path).collect();
+    // the unnamed work's file of this test's own folder: the process's data folder is shared, and a test beside this one
+    // autosaving its untitled project there stood first (found-defects 936)
+    let found: Vec<std::path::PathBuf> =
+        crate::app::recovery_candidates_at(Some(&project), &dir.join("autosave-project.ktren")).into_iter().map(|c| c.path).collect();
     assert!(found.contains(&former) && found.contains(&now), "both recovery files are offered: {found:?}");
     assert_eq!(found.first(), Some(&former), "newest first");
     assert!(crate::app::recovery_path_for(Some(&project)).to_string_lossy().ends_with(".recovery.ktren"));

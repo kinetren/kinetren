@@ -28,8 +28,8 @@ UI invariants earned through the rounds 4–5 (details and test numbers — item
 - **A look (or a key) that answers the pointer asks by LAYER** (`ui.rect_contains_pointer`, `ctx.layer_id_at`), never by
   `latest_pos()`/`hover_pos()` in a rectangle (hover-rest-2): a window standing over the place hides it, and the
   timeline's scrollbar faded in and out under the render dialog with every pass of the pointer, a full paint a frame
-  (t4455). **One picture, one list**: a drawing kept across frames (`EventPaint`'s meshes) is shown in the same form on
-  the frame that makes it as on the frames that replay it — two lists of one picture both paint (t4456).
+  (t4600). **One picture, one list**: a drawing kept across frames (`EventPaint`'s meshes) is shown in the same form on
+  the frame that makes it as on the frames that replay it — two lists of one picture both paint (t4601).
 - **A focused text field's caret stands still** (`theme.rs`, found-defects 821): egui blinks it with a repaint every half second while the window has the focus, and a window that focuses a field on opening (the track window's name) kept the program out of rest for ever. Do not turn the blink back on; the harness paints no caret, live `idle` measures it.
 - **`animating` = "something is MOVING", not "something is lit".** Any new animated state must decay/converge and release the repaint. Lesson: `MeterState::is_active()` based on the condition "the bar is above the minimum" got stuck forever after the first sound → endless 60 fps while idle, the WHOLE system was heating up (t38, t20-repaint).
 - **The key of the preview frame is the tick, ALIGNED to the fps grid** (`preview_key_tick`), never a raw one. A raw tick changed every UI frame → a full recomposite + re-upload of the texture to the GPU 60 times per second (up to ~500 MB/s at 1080p) — "visually no 30 fps" with "FPS=60" (t39).

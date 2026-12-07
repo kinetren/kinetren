@@ -488,14 +488,11 @@ def main(out):
             app.settle()
         # the class walk of found-defects 847 (hover-rest-2): the other places that stand open at rest — the media
         # bin, the render dialog, Diagnostics — on the same heavy project, at rest and under a slow hover
-        def rest_and_hover(name, r, allowed=(), live=False):
-            # `live`: a window that shows the program's activity as it happens (Diagnostics): measured, not judged
-            if not live:
-                wait_quiet(meter, f"with {name}")
+        def rest_and_hover(name, r, allowed=()):
+            wait_quiet(meter, f"with {name}")
             work, cpu = meter.over(3.0)
             print(f"   {name}, pause: {work}, {cpu:.0f} % of a core, threads {meter.threads}")
-            if not live:
-                app.expect(not work, f"{name} at rest runs nothing, ran {work}")
+            app.expect(not work, f"{name} at rest runs nothing, ran {work}")
             x0, y0 = win["x"] + int(r["x"] + 20), win["y"] + int(r["y"] + 30)
             x1, y1 = win["x"] + int(r["x"] + r["w"] - 20), win["y"] + int(r["y"] + r["h"] - 20)
             work, cpu = meter.over(4.0, sweep(app, (x0, y0), (x1, y1)))
@@ -525,7 +522,8 @@ def main(out):
         app.click_probe("tb.diag", "the Diagnostics button")
         app.expect(app.has_probe("diag.trace_folder"), "Diagnostics opened with the load section")
         if app.has_probe("win.diag"):
-            rest_and_hover("Diagnostics", app._probe_rect("win.diag"), live=True)
+            # a live instrument moves only with what it shows (hover-rest-2): open on a still program it stands still
+            rest_and_hover("Diagnostics", app._probe_rect("win.diag"))
             app.step("diag-hover", "the pointer went over Diagnostics, the program is at rest again")
         app.click_probe("diag.trace_folder", "the trace folder button")
         data = os.path.join(out, "xdg", "kinetren")
