@@ -552,6 +552,12 @@ pub enum Command {
         id: MediaId,
         path: String,
     },
+    /// A still's origin and its sync (save-frame D13): the moment and target it was rendered from, the moment's key it
+    /// had, Off / By hand / Automatic. `None` takes it away (a picture like any other).
+    SetStillOrigin {
+        id: MediaId,
+        origin: Option<crate::StillOrigin>,
+    },
     AddClip(ClipEvent),
     RemoveClip {
         id: ClipId,
@@ -592,7 +598,7 @@ pub enum Command {
         new_id: ClipId,
         new_group: Option<GroupId>,
     },
-    /// “Hold this frame ▸ Synced” (frame-hold-kinds D1, D3 with ripple off): the event stands on the frame it shows at
+    /// “Hold frame at playhead ▸ Synced” (frame-hold-kinds D1, D3 with ripple off): the event stands on the frame it shows at
     /// the timeline moment `at` for `len`, with no copy (`ClipEvent.holds`), and keeps its length: the hold takes the
     /// next `len` of the event, its last `len` of material no longer plays. A hold at the place of one already there
     /// lengthens it.
@@ -1103,6 +1109,7 @@ impl Command {
             Command::NoteBirth { .. }
             | Command::AddMedia { .. }
             | Command::SetMediaPath { .. }
+            | Command::SetStillOrigin { .. }
             | Command::RemoveMedia { .. }
             | Command::SetSettings { .. }
             | Command::SetLoudness { .. }
@@ -1148,6 +1155,7 @@ impl Command {
             // law P as the media path). Their addressee is the worker of this event,
             // `Player::update_gen`.
             Command::SetMediaPath { .. }
+            | Command::SetStillOrigin { .. }
             | Command::SetClipGen { .. }
             | Command::SetClipGenAuto { .. } => false,
             Command::NoteBirth { .. }
@@ -1419,6 +1427,7 @@ impl Band {
                 Command::NoteBirth { .. }
                 | Command::AddMedia { .. }
                 | Command::SetMediaPath { .. }
+                | Command::SetStillOrigin { .. }
                 | Command::AddClip(_)
                 | Command::RemoveClip { .. }
                 | Command::MoveClip { .. }
@@ -1979,6 +1988,33 @@ impl TimelineModel {
         a || b
     }
 
+    /// A still rendered again BY ITSELF (save-frame D13, Automatic) — outside undo: a fact the program found out at rest,
+    /// not the person's edit, so it never stands in front of their own step (spec-features' C1 on 3ca60b6f). The picture
+    /// is a NEW file named by its key, the media takes its path and the key together; an undo of the person's edit brings
+    /// back the snapshot that names the old file, which still lies there, so the card and its picture never part. The
+    /// revision moves: the file must remember the new path.
+    pub fn note_still_rendered(&mut self, id: crate::MediaId, path: String, key: u64) -> bool {
+        let set = |p: &mut crate::Project| -> bool {
+            match p.media.iter_mut().find(|m| m.id == id) {
+                Some(m) if m.still_of.is_some_and(|o| o.key != key) || m.path != path => {
+                    m.path = path.clone();
+                    if let Some(o) = m.still_of.as_mut() {
+                        o.key = key;
+                    }
+                    true
+                }
+                _ => false,
+            }
+        };
+        let a = set(&mut self.project);
+        let b = set(&mut self.bench);
+        self.doc = std::sync::OnceLock::new();
+        if a || b {
+            self.revision += 1;
+        }
+        a || b
+    }
+
     /// The viewport (outside undo, like the region) — saved to the project file.
     pub fn set_ui_state(&mut self, ui: Option<crate::UiState>) {
         self.project.ui = ui.clone();
@@ -2092,7 +2128,7 @@ impl TimelineModel {
                     return Err(CommandError::IdInUse(id.0));
                 }
             }
-            Command::SetMediaPath { id, .. } => {
+            Command::SetMediaPath { id, .. } | Command::SetStillOrigin { id, .. } => {
                 if !p.media.iter().any(|m| m.id == *id) {
                     return Err(CommandError::MediaNotFound(*id));
                 }
@@ -2733,6 +2769,11 @@ impl TimelineModel {
                     None => path,
                 };
                 p.media.push(MediaRef::new(id, path));
+            }
+            Command::SetStillOrigin { id, origin } => {
+                if let Some(m) = p.media.iter_mut().find(|m| m.id == id) {
+                    m.still_of = origin;
+                }
             }
             Command::SetMediaPath { id, path } => {
                 // The generator path carries ONLY the KIND (R.59, stage 2), and this place brings it

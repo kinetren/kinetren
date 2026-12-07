@@ -1092,6 +1092,10 @@ impl KtApp {
         if visible && !is_reel && gen_kind.is_none() && !is_synth {
             self.draw_copy_mark(&p, thumb_rect, id);
         }
+        // a saved frame's card: its sync and whether its moment changed (save-frame D13)
+        if visible {
+            self.draw_still_mark(&p, thumb_rect, id);
+        }
         // Ctrl/Shift+click — builds the selection set, a plain click — as before
         // (place at the cursor), while also making the card the only selected one:
         // otherwise “selected with a frame, clicked elsewhere — and the selection
@@ -1190,6 +1194,8 @@ impl KtApp {
             if gen_kind.is_none() && !is_synth && !is_off {
                 self.copy_menu(ui, id);
             }
+            // a saved frame's sync and its update (save-frame D13)
+            self.still_menu(ui, id);
             ui.separator();
             match group_of {
                 Some(gi) => {
@@ -1291,6 +1297,7 @@ impl KtApp {
                 None => tr(k::bin::LOUDNESS_PENDING).to_string(),
             };
             let copy = self.copy_hint(id).map_or(String::new(), |c| format!("\n{c}"));
+            let copy = format!("{copy}{}", self.still_hint(id).map_or(String::new(), |c| format!("\n{c}")));
             let colour = self.thumbs.colour(id).map_or(String::new(), |c| format!("\n{}", colour_line(c)));
             self.hint(resp.clone(), &format!("{path}\n{loud}{colour}{copy}"));
         }

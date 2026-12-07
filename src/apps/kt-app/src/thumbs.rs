@@ -1146,6 +1146,55 @@ mod key_tests {
         let _ = std::fs::remove_dir_all(kt_media::cache_folder::beside(&db_project));
     }
 
+    /// t4392d (save-frame C3, spec-features' re-check): a still whose file is replaced by another path — an update of
+    /// the frame writes `<name>@<key>.png` — shows the NEW picture once it is asked again, the poster too, with the
+    /// sidecar DB and without. The live run showed the card dark after the update.
+    #[test]
+    fn t4392d_a_still_retuned_to_another_file_shows_its_picture() {
+        let dir = std::env::temp_dir().join(format!("kt-t4392d-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let png = |name: &str, rgb: [u8; 3]| {
+            let path = dir.join(name);
+            image::RgbImage::from_pixel(64, 36, image::Rgb(rgb)).save(&path).unwrap();
+            path.to_string_lossy().into_owned()
+        };
+        let (red, green) = (png("frame.png", [220, 20, 20]), png("frame@00ff.png", [20, 220, 20]));
+        let id = MediaId(1);
+        let mut project = kt_model::Project::new(kt_model::ProjectSettings {
+            fps: 30,
+            width: 640,
+            height: 360,
+            sample_rate: 48000,
+            pitch_engine: Default::default(),
+            default_shape: Default::default(),
+            conform: Default::default(),
+            settings_explicit: false,
+        });
+        project.media.push(kt_model::MediaRef::new(id, &red));
+        for project_path in [None, Some(dir.join("demo.ktren"))] {
+            let with_db = project_path.is_some();
+            let svc = ThumbService::start(&project, project_path);
+            let deadline = kt_time::test_deadline();
+            let colour_at = |svc: &ThumbService, what: &str| loop {
+                let t = svc.poster_t_or_request(id).unwrap_or(0);
+                let key = ThumbKey { media: id, t };
+                match svc.state(&key) {
+                    ThumbState::Ready(img) => break img.pixels[img.pixels.len() / 2],
+                    ThumbState::Failed => panic!("{what}: the thumbnail failed (db={with_db})"),
+                    _ => svc.request(key),
+                }
+                assert!(std::time::Instant::now() < deadline, "{what}: no thumbnail (db={with_db})");
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            };
+            let c = colour_at(&svc, "the first file");
+            assert!(c.r() > 150 && c.g() < 80, "the first file is not red: {c:?} (db={with_db})");
+            svc.retune_media(id, green.clone());
+            let c = colour_at(&svc, "the new file");
+            assert!(c.g() > 150 && c.r() < 80, "after the retune the card shows {c:?}, not the new green file (db={with_db})");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Test 71 (item 1 round 7): LRU of sources — eviction of the oldest, without a
     /// full reset (the previous clear() at >2 reopened every file).
     #[test]

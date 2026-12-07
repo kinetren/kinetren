@@ -882,6 +882,14 @@ impl Player {
         store.get(self.render_cache.key(&built.video.probe_plan(&self.cache, t, parts.quality()))?)
     }
 
+    /// The content key of the moment `t` of the current build at `q` (save-frame D13): what a still remembers to know
+    /// whether its moment changed. A probe plan, its key (`moment_key`): no frame is composed, nothing decoded.
+    pub fn moment_key_at(&self, t: Tick, q: Quality) -> u64 {
+        let built = self.builds.latest();
+        let t = built.video.grid.align_floor(t);
+        crate::moment_key::moment_key(&built.video.probe_plan(&self.cache, t, q))
+    }
+
     /// No decoder has anything queued or in its hands (a test that must know whose request a decode is).
     #[doc(hidden)]
     pub fn decoders_idle(&self) -> bool {

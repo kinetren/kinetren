@@ -71,6 +71,8 @@ pub enum Cmd {
     PreviewFit = 42,
     /// frame-hold-kinds (checklist 41): hold the frame at the playhead on the selected events.
     HoldFrame = 43,
+    /// save-frame D5: the frame shown as a picture, at the last size used.
+    SaveFrame = 44,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -141,13 +143,14 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::PreviewFit, Group::View, k::controls::cmd::PREVIEW_FIT),
     (Cmd::Save, Group::File, k::controls::cmd::SAVE),
     (Cmd::SaveAs, Group::File, k::controls::cmd::SAVE_AS),
+    (Cmd::SaveFrame, Group::File, k::controls::cmd::SAVE_FRAME),
     (Cmd::NewProject, Group::File, k::controls::cmd::NEW_PROJECT),
     (Cmd::OpenProject, Group::File, k::controls::cmd::OPEN_PROJECT),
     (Cmd::Render, Group::File, k::controls::cmd::RENDER),
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 44;
+pub(crate) const CMD_COUNT: usize = 45;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)
@@ -476,6 +479,8 @@ const OWN: &[(Cmd, &[Chord])] = &[
     // H for Hold, free in our style (frame-hold-kinds, checklist 41: a simple action is a key at the playhead); the
     // other styles bind no hold by default, so it stays unbound there
     (Cmd::HoldFrame, &[p(Key::H)]),
+    // Premiere's Export Frame chord, free in ours (save-frame D5)
+    (Cmd::SaveFrame, &[cs(Key::E)]),
     (Cmd::RegionPrev, &[s(Key::A)]),
     (Cmd::RegionNext, &[s(Key::D)]),
     (Cmd::Loop, &[p(Key::L)]),
@@ -568,6 +573,8 @@ const PREMIERE: &[(Cmd, &[Chord])] = &[
     (Cmd::ScaleDown, &[c(Key::Minus)]),
     (Cmd::ScaleReset, &[c(Key::Num0)]),
     (Cmd::PreviewFit, &[s(Key::Num0)]),
+    // Export Frame (save-frame D5)
+    (Cmd::SaveFrame, &[cs(Key::E)]),
 ];
 
 const RESOLVE: &[(Cmd, &[Chord])] = &[

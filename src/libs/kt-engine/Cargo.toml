@@ -19,6 +19,9 @@ thiserror = { workspace = true }
 kt-plugin-api = { workspace = true }
 # the third-octave spectrum of `testkit`'s SIGNAL class (determinism-relaxed D2): pure Rust, no device
 realfft = { workspace = true }
+# a saved frame's PNG and JPEG (save-frame D4): pure Rust, pinned by the lock file, so a still has the same bytes on
+# every machine; no FFmpeg in the core
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [dev-dependencies]
 # the thread priorities a player's threads end with (deadline-thread-priority, t3636; dev only)
