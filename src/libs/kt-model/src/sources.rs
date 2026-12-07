@@ -179,6 +179,20 @@ pub fn check_reel(
 ) -> Result<(), SourceError> {
     let clips = reel.clips();
     let by_id = |id: ClipId| clips.iter().find(|c| c.id == id);
+    // the time an event plays: its extent, widened by a crossfade's handles (the outgoing one plays on past its end, the
+    // incoming one from before its start, and their chains run there: spec-engine's C1); a solo fade widens nothing
+    let played = |c: &ClipEvent| {
+        let (mut from, mut until) = (c.start, c.start + c.duration);
+        for t in reel.transitions().iter().filter(|t| t.a.is_some() && t.b.is_some()) {
+            if t.b == Some(c.id) {
+                from = from.min(c.start - t.in_offset);
+            }
+            if t.a == Some(c.id) {
+                until = until.max(c.start + c.duration + t.out_offset);
+            }
+        }
+        (from, until)
+    };
     // what each (event, slot) depends on (the edges of the cycle check, found-defects 1163 and spec-engine's R1–R3): slot
     // `-1` is the event's own material or its generator, every slot depends on the one before it, a slot's source on
     // what that read takes of the source event
@@ -236,12 +250,18 @@ pub fn check_reel(
                     }
                     // a slot reads what stands at its row at the moment it plays: only the events the reader meets in time
                     // (found-defects 1163; a stream's warm-up reads earlier, but the read that closes a cycle must find the
-                    // reader itself on its row, which it stands on only within its own extent)
-                    let (from, until) = (c.start, c.start + c.duration);
+                    // reader itself on its row, which it stands on only while it plays). A row's sound includes its events'
+                    // crossfade handles; a row's picture is picked by the events' extents (`second_index`)
+                    let (from, until) = played(c);
+                    let reach = |o: &ClipEvent| if takes_sound { played(o) } else { (o.start, o.start + o.duration) };
                     to.extend(
                         clips
                             .iter()
-                            .filter(|o| lane_key_of(o.kind) == kind && o.lane == lane && o.start < until && o.start + o.duration > from)
+                            .filter(|o| lane_key_of(o.kind) == kind && o.lane == lane)
+                            .filter(|o| {
+                                let (s, e) = reach(o);
+                                s < until && e > from
+                            })
                             .map(|o| o.id),
                     );
                 }

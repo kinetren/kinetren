@@ -16,8 +16,8 @@ line 4 ("старые можешь удалить, я за breaking changes").
 - **TEST** t4395 (`src/libs/kt-model/tests/sources.rs`)
 
 #### Scenario: A cycle is only what plays as one
-- **WHEN** two Datamosh events read each other's rows a minute apart (the owner's project of kkt-26.12.07 J7, its "track above" and "track below"), 5 s apart, and together; two compressors key from each other's rows together, touching end to start, and together with one key read raw
-- **THEN** every Datamosh case is valid and the command that sets the second source is applied; the two keys together are refused as a cycle with both in its path, touching or with a raw key they are valid. The check works on (event, slot): a slot depends on the slots before it; a read of a row takes the events the reader meets within its own extent; a stream kind reads its source as made only up to the source's first stream slot, any other slot takes the source whole; a raw read is no edge
+- **WHEN** two Datamosh events read each other's rows a minute apart (the owner's project of kkt-26.12.07 J7, its "track above" and "track below"), 5 s apart, and together; two compressors key from each other's rows together, touching end to start, touching with a crossfade into the second at the touching point, and together with one key read raw
+- **THEN** every Datamosh case is valid and the command that sets the second source is applied; the two keys together, and touching with the crossfade (its handle plays the second where the first still sounds), are refused as a cycle with both in its path; touching or with a raw key they are valid. The check works on (event, slot): a slot depends on the slots before it; a read of a row takes the events the reader meets while it plays (its extent widened by a crossfade's handles; a sound row's events by their played extents too, a picture row's by their extents); a stream kind reads its source as made only up to the source's first stream slot, any other slot takes the source whole; a raw read is no edge
 - **TEST** t3654 (`src/libs/kt-model/tests/sources.rs`)
 
 #### Scenario: An old file comes in through the door
