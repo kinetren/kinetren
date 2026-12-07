@@ -35,3 +35,10 @@
 - [x] 3.1 What's new (design's planned line); F-EXP-011 → `CAPABILITY: openspec/specs/export/` (frozen form)
 - [ ] 3.2 idle measurement on a project with heavy effects
 - [ ] 3.3 `scripts/finish.sh` (orchestrator), version in the report
+
+## 4. Follow-up (registered, not this change)
+
+- [ ] 4.1 spec-features' A6 (2026-12-07): every update leaves its `<stem>@<key>.png`, and none is removed; automatic
+  updates after each edit and rest add megabytes per 1080p PNG over a session. At save or close, collect the keyed files
+  of the frames folder that neither the document nor any undo snapshot names. A found-defects row of its own at merge
+  (the number is taken on the merged tree).

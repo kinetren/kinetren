@@ -161,8 +161,12 @@ def main(out):
         app.right_click(win["x"] + int(card["x"] + card["w"] / 2), win["y"] + int(card["y"] + card["h"] / 2))
         app.click_probe("bin.still.update", "Update the frame")
         app.expect(app.wait_gone("bin.still.changed", timeout=120), "Update the frame took the mark away")
-        # the card shows the NEW picture (spec-features' C3): its thumbnail follows the new file
-        app.expect(app.until(lambda: app.pixel(*centre) != old_px, timeout=60), f"the card's picture changed from {old_px}")
+        # the card shows the NEW picture (spec-features' C3): its thumbnail follows the new file, so its centre is the
+        # preview's colour at the same moment — merely "another pixel" also passed an empty, dark card
+        want = app.pixel(cx, cy)
+        near = lambda a, b: all(abs(int(x) - int(y)) <= 40 for x, y in zip(a[:3], b[:3]))
+        app.expect(app.until(lambda: near(app.pixel(*centre), want), timeout=60),
+                   f"the card's centre is {app.pixel(*centre)}, not the preview's {want} (it was {old_px})")
         app.step("updated", "Update the frame: the card shows the new frame, the mark is plain again")
         return app.done()
 
