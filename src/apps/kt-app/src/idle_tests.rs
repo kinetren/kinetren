@@ -1712,6 +1712,16 @@ fn t4602_an_open_diagnostics_window_stands_still_at_rest() {
     g.push(&[2.0; 5]);
     let tail: Vec<f32> = g.series[0].data.iter().rev().take(3).copied().collect();
     assert!(tail[0] == 2.0 && tail[1].is_nan() && tail[2] == 1.0, "the break column is not one gap between the runs: {tail:?}");
+    // past the quiet that parks the watch, it keeps reading while Diagnostics is open (spec-features' B1b): a value that
+    // moves after five still seconds is seen
+    use crate::load_watch::may_park;
+    assert!(may_park(5, false) && !may_park(4, false), "scene guard: the watch parks after five quiet periods");
+    assert!(!may_park(5, true) && !may_park(500, true), "the watch parks with Diagnostics open");
+    let (mut last, mut tail) = (None, false);
+    for _ in 0..10 {
+        assert!(!diag_step(false, 9, &mut last, &mut tail), "a still program asked a frame");
+    }
+    assert!(diag_step(false, 10, &mut last, &mut tail), "a value moved after ten still periods asked no frame");
     // the shown values without a counter are in the signature: the caches' ledger (as the process's memory) moves it
     let before = crate::load_watch::diag_signature(None);
     let account = kt_time::mem::open(kt_time::mem::Tenant::Transient, 0);

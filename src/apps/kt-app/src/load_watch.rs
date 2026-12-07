@@ -4,7 +4,8 @@
 //! the telemetry journal and the structured trace. The machine's facts the load report's header
 //! carried go into the trace at the start (`app::run`, `kt_gpu::trace_machine`).
 //!
-//! At rest it parks after [`PARK_AFTER`] quiet seconds until a work counter moves: no read, no write
+//! At rest it parks after [`PARK_AFTER`] quiet seconds until a work counter moves (never while Diagnostics is open:
+//! it reads what that window shows without a counter, `may_park`): no read, no write
 //! (t1839). It never
 //! touches the UI thread, and the UI only reads the last sample.
 //!
@@ -130,7 +131,8 @@ pub(crate) fn diag_signature(p: Option<&PlayerProbe>) -> u64 {
     if let Some(p) = p {
         mb(p.cache.video_bytes() as u64).hash(&mut h);
         (p.cache.max_video_bytes() as u64).hash(&mut h);
-        format!("{:?}", p.cache.stats()).hash(&mut h);
+        let st = p.cache.stats();
+        (st.audio_hits, st.audio_misses, st.video_hits, st.video_misses, st.evictions, st.unused_evictions).hash(&mut h);
         p.underruns.load(Relaxed).hash(&mut h);
         if let Some(a) = &p.audio {
             a.callback_underruns.load(Relaxed).hash(&mut h);
@@ -150,6 +152,14 @@ pub(crate) fn diag_signature(p: Option<&PlayerProbe>) -> u64 {
     kt_media::ffmpeg::decoding_now().hash(&mut h);
     crate::tele_journal::current().map(|j| j.generation().saturating_sub(OWN_RECORDS.load(Relaxed))).hash(&mut h);
     h.finish()
+}
+
+/// Whether the watch may park until work moves: after `PARK_AFTER` quiet periods, and never while Diagnostics is open
+/// (spec-features' B1b): what it shows without a counter (memory freed at rest, a device lost, the latency) is read
+/// only by the watch's period, and a parked watch reads nothing. Open, it reads once a period — microseconds — and
+/// asks a frame only when something moved.
+pub(crate) fn may_park(quiet: u32, diag_open: bool) -> bool {
+    quiet >= PARK_AFTER && !diag_open
 }
 
 /// One period of the watch for Diagnostics: whether to ask a frame. It asks when counted work moved or a shown value
@@ -390,7 +400,7 @@ pub fn start() {
         let mut diag_tail = false;
         let mut diag_last: Option<u64> = None;
         loop {
-            if bench.is_none() && quiet >= PARK_AFTER {
+            if bench.is_none() && may_park(quiet, DIAG.load(std::sync::atomic::Ordering::Relaxed)) {
                 work::park_until_work();
                 quiet = 0;
                 // the parked stretch is not a sample: the next second is measured from now
