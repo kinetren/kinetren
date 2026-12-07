@@ -7250,6 +7250,8 @@ impl KtApp {
                 if self.model_rev == rev {
                     self.drop_own_recovery();
                 }
+                // the updated stills' old pictures nothing names any more (save-frame A6)
+                self.collect_stills_after_save();
                 // what waited for this write goes on now. Through the guard again: an edit
                 // made while the file was written is unsaved, and that is asked about
                 if let Some(p) = self.after_save.take()
@@ -12892,6 +12894,15 @@ impl eframe::App for KtApp {
             close_write("recovery-removed", CLOSE_WAIT, move || {
                 let _ = std::fs::remove_file(p);
             });
+        }
+        // a clean exit: the file holds what the document holds and the history goes with the app, so the keyed
+        // pictures it does not name go too (save-frame A6). With unsaved work the recovery names the newer ones and
+        // the saved file the older: nothing is collected, the next save does it
+        if !(self.dirty_content || self.dirty_ui) {
+            let gone = self.stills_unnamed(false);
+            if !gone.is_empty() {
+                close_write("stills", CLOSE_WAIT, move || crate::save_frame::remove_stills(gone));
+            }
         }
         // what the person saved beside the project (a preset, the render settings): as a Ctrl+S, and what
         // still did not land is in the journal (found-defects 1002)

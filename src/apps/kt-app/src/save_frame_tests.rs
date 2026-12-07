@@ -458,3 +458,73 @@ fn t4394c_a_still_inside_its_own_moment_does_not_follow() {
     assert!(h.state().still_hint(id).is_some_and(|t| t.contains("own moment")), "the card does not say why");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// t4392e (spec-features' A6 on save-frame, and its re-check B1/B2): every update writes `<stem>@<key>.png` and keeps the
+/// old one for its undo; after a save the pictures THIS session's landed updates wrote that neither the document nor any
+/// undo or redo state names go. Nothing else is touched: the card's first picture, a person's own file, a keyed file the
+/// history names, a keyed file of another project or an earlier session in the same folder (frames folders are shared
+/// after Save as), and the file of an update still running when the save comes (a held job).
+#[test]
+fn t4392e_a_save_collects_only_this_sessions_unnamed_pictures() {
+    assert!(crate::save_frame::is_keyed_name("demo@00000000000000ff.png"));
+    for name in ["demo.png", "demo@ff.png", "demo@00000000000000FF.png", "@00000000000000ff.png", "demo@00000000000000ff.txt"] {
+        assert!(!crate::save_frame::is_keyed_name(name), "{name} read as an update's picture");
+    }
+    let mut h = scene();
+    let dir = temp("t4392e");
+    let project = dir.join("demo.ktren");
+    h.state_mut().project_path = Some(project.clone());
+    let frames = dir.join("demo frames");
+    std::fs::create_dir_all(&frames).unwrap();
+    let file = |name: &str| {
+        let p = frames.join(name);
+        std::fs::write(&p, b"png").unwrap();
+        p
+    };
+    let path = |p: &std::path::Path| p.to_string_lossy().into_owned();
+    let first = file("demo 00_00_03_12.png");
+    let mine = file("my own@notes.png");
+    let older = file("demo 00_00_03_12@0000000000000001.png");
+    let now = file("demo 00_00_03_12@0000000000000002.png");
+    let orphan = file("demo 00_00_03_12@0000000000000003.png");
+    // another project after Save as, or an earlier session, wrote this one into the same folder: named by nothing here
+    let foreign = file("demo 00_00_03_12@00000000000000aa.png");
+    // the card's picture went first → older (an undo step) → now; this session's updates wrote older, now and orphan
+    assert!(h.state_mut().apply(Command::AddMedia { id: MediaId(9), path: path(&first) }));
+    assert!(h.state_mut().apply(Command::SetMediaPath { id: MediaId(9), path: path(&older) }));
+    assert!(h.state_mut().apply(Command::SetMediaPath { id: MediaId(9), path: path(&now) }));
+    for f in [&older, &now, &orphan] {
+        h.state_mut().frame_save.written.insert(f.clone());
+    }
+    // an automatic update running when Ctrl+S comes: its picture is written, its card does not name it yet
+    let running = frames.join("demo 00_00_03_12@0000000000000004.png");
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let target = running.clone();
+    h.state_mut().frame_save.update = Some(crate::save_frame::StillUpdate {
+        media: MediaId(9),
+        auto: true,
+        key: 4,
+        doc_path: path(&running),
+        job: crate::bg::BgJob::spawn("still-update", move |_ctl, _send| -> crate::save_frame::Saved {
+            std::fs::write(&target, b"png").unwrap();
+            let _ = wait.recv();
+            Ok((target, 1, 1, 3, Vec::new()))
+        }),
+    });
+    crate::layout_tests::step_until(&mut h, "the held update never wrote its picture", |_| running.exists());
+    h.state_mut().save();
+    crate::layout_tests::step_until(&mut h, "the save never landed", |a| a.saving.is_none());
+    crate::layout_tests::step_until(&mut h, "this session's unnamed picture was not collected", |_| !orphan.exists());
+    for kept in [&first, &mine, &older, &now, &foreign, &running] {
+        assert!(kept.exists(), "{} went, though it is named, not this session's, or its update still runs", kept.display());
+    }
+    // the update lands: the card names its picture, and the next save keeps it
+    go.send(()).unwrap();
+    crate::layout_tests::step_until(&mut h, "the held update never landed", |a| a.frame_save.update.is_none());
+    h.state_mut().save();
+    crate::layout_tests::step_until(&mut h, "the second save never landed", |a| a.saving.is_none());
+    h.step();
+    assert!(running.exists(), "the landed update's picture went at the next save");
+    assert!(foreign.exists(), "another project's picture went");
+    let _ = std::fs::remove_dir_all(&dir);
+}
