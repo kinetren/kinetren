@@ -95,3 +95,15 @@ I went through every reader of `journal::data_dir()` in kt-app's tests and in wh
 | the telemetry journal (`tele_journal::path()`) | `layout_tests.rs:20124` compares only the path | harmless |
 
 **H2 fix:** give t2573 `own_process!()`, or point the button at a test folder. Then 936 covers the whole class.
+
+## H3 (added 2026-12-07 with the partial-repaint review, a follow-up, not blocking)
+
+A frame whose present failed is remembered as painted.
+- When the surface texture cannot be acquired (Timeout, Occluded, Outdated, Lost), egui-wgpu's
+  `paint_and_update_textures` returns early without presenting (`winit.rs:604–626`). It returns only `vsync_sec`, so
+  eframe cannot tell that the present failed.
+- `still_frame` has already recorded the frame as `Last`. An identical pointer-only frame right after it is then
+  skipped, and the window keeps the older picture until something changes.
+- The fix: wrap `WgpuConfiguration::on_surface_status` so that it sets a per-viewport "present owed" flag, and never
+  skip a frame while one is owed.
+- It is the same hook that partial-repaint's P6 needs (`docs/reviews/partial-repaint-engine.md`).
