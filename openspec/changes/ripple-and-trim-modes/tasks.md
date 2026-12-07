@@ -11,14 +11,14 @@
 
 ## 1. The model (kt-model)
 
-- [ ] 1.1 `RippleScope`, `ops::ripple_plan` over `Indexed`: the vertical line, link groups once, one reel, locked tracks, the
+- [x] 1.1 `RippleScope`, `ops::ripple_plan` over `Indexed`: the vertical line, link groups once, one reel, locked tracks, the
       spanning refusal, markers ordered, ranges and areas stretched, morphers, cameras; t3415–t3418, t4239, t4240
-- [ ] 1.2 `MoveForeign`, `SetTimelineEnd`, `Slip` (with `target_rows`, `touches_render_plan`, telemetry's label); t3415, t3426
-- [ ] 1.3 rippled delete with `restore_handles` first; the rippled region cut by `Split` + `TrimEnd`; t3419, t3420, t3421
+- [x] 1.2 `MoveForeign`, `SetTimelineEnd`, `Slip` (with `target_rows`, `touches_render_plan`, telemetry's label); t3415, t3426
+- [x] 1.3 rippled delete with `restore_handles` first; the rippled region cut by `Split` + `TrimEnd`; t3419, t3420, t3421
       (`kt-engine/tests/ripple_render.rs`)
-- [ ] 1.4 slide and roll batches with their clamps; `ops::close_gaps`; t3428, t3429, t3430
-- [ ] 1.5 the reference-layer guard; t3432
-- [ ] 1.6 `TimelineModel::amend_batch`; t4241
+- [x] 1.4 slide and roll batches with their clamps; `ops::close_gaps`; t3428, t3429, t3430
+- [x] 1.5 the reference-layer guard; t3432
+- [x] 1.6 `TimelineModel::amend_batch`; t4241
 
 ## 2. The interface (kt-app)
 

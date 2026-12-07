@@ -144,7 +144,7 @@ fn t3415_a_rippled_delete_moves_the_tail_and_keeps_the_transitions() {
     assert_eq!(p.foreign[0].start, Tick(7 * S), "the foreign placeholder did not move");
     assert_eq!(p.timeline_end, Some(Tick(10 * S)), "the editing end did not move");
     assert_eq!(m.undo_depth(), depth + 1, "the delete and its ripple are not one undo step");
-    m.undo();
+    m.undo().expect("undo");
     assert_eq!(m.document(), before, "one Undo does not give back the project byte for byte");
 }
 
@@ -255,7 +255,7 @@ fn t4240_a_ripple_acts_in_the_reel_it_was_made_in() {
     assert_eq!((start_of(&m, 20), start_of(&m, 2)), (2 * S, 5 * S), "the root's later events did not move");
     assert_eq!(inner(&m), inside, "the ripple at the root moved events inside the composition");
     // inside the band: its second event is the point, the root's events stand
-    let band = m.bands()[0].clone();
+    let band = m.bands()[0];
     let at = m.project().clips.iter().find(|c| band.owns(V, c.lane) && c.start == Tick(3 * S)).map(|c| c.start).expect("the band's second event");
     let plan = ripple_plan(m.project(), at, Tick(S / 2), &all(false), Some(&band), m.bands()).expect("refused inside the band");
     m.apply_batch(plan.cmds).expect("the band's ripple is legal");
@@ -308,7 +308,7 @@ fn t4241_a_ripple_after_the_fact_joins_the_edit() {
     m.amend_batch(plan.cmds, rev).unwrap();
     assert_eq!(start_of(&m, 3), S, "the tail did not close the gap");
     assert_eq!(m.undo_depth(), depth + 1, "the ripple after the fact is a step of its own");
-    m.undo();
+    m.undo().expect("undo");
     assert_eq!(m.document(), before, "one Undo does not give back both the delete and the ripple");
     // a stale revision: an ordinary step
     m.apply_batch(vec![Command::RemoveClip { id: ClipId(2) }]).unwrap();
@@ -459,7 +459,7 @@ fn t3430_gaps_of_a_selection_close() {
     let before = m.document();
     m.apply_batch(close_gaps(m.project(), &[ClipId(1), ClipId(2), ClipId(3)])).unwrap();
     assert_eq!((start_of(&m, 1), start_of(&m, 2), start_of(&m, 3), start_of(&m, 4)), (S, 2 * S, 3 * S, 9 * S));
-    m.undo();
+    m.undo().expect("undo");
     assert_eq!(m.document(), before);
 }
 
