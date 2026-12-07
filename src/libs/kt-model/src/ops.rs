@@ -1566,6 +1566,10 @@ pub struct ExpandReport {
     pub fade_dropped: bool,
     /// The instance's fades and crossfades carried onto the one piece at their edge.
     pub fades_carried: usize,
+    /// Carried crossfades with an outer neighbour whose handle now reads the piece's own material before its in-point
+    /// (the instance's handle read the composition's content before its window): the crossfade stays, its first half
+    /// sounds and looks otherwise (spec-engine's F3; a dropped crossfade would be a cut).
+    pub crossfades_changed: usize,
     /// How many tracks had to be inserted under the content.
     pub lanes_inserted: usize,
     /// How many overrides were BAKED into the unfolded content (R.59,
@@ -1599,6 +1603,7 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
             .count(),
         fade_dropped: false,
         fades_carried: 0,
+        crossfades_changed: 0,
     };
     // OVERRIDES ARE BAKED IN (R.59, stage 3): the expanded band
     // shows the TEMPLATE (it is a reference, not a copy), and unfolding is
@@ -1714,21 +1719,28 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
             report.fade_dropped = true;
             continue;
         };
-        if !part.fx.is_empty() {
+        let piece = &block.clips[i];
+        // the part of the window inside the instance: the sum's fade there multiplies everything of its kind in it, so it
+        // is the piece's own only when the window lies inside that piece and no other piece of the kind meets it
+        // (spec-engine's F2); nothing is clamped
+        let w = if at_start { t.out_offset } else { t.in_offset };
+        let (lo, hi) = if at_start { (Tick::ZERO, w) } else { (inst.duration - w, inst.duration) };
+        let others = block.clips.iter().enumerate().any(|(j, c)| j != i && c.kind == part.kind && c.start < hi && c.start + c.duration > lo);
+        if !part.fx.is_empty() || w > piece.duration || others {
             report.fade_dropped = true;
             continue;
         }
-        let piece = &block.clips[i];
         let mut copy = t.clone();
         copy.id = TransitionId(*n.transition);
         *n.transition += 1;
         let id = Some(ClipId(first + i as u64));
         if at_start {
             copy.b = id;
-            copy.out_offset = copy.out_offset.min(piece.duration);
         } else {
             copy.a = id;
-            copy.in_offset = copy.in_offset.min(piece.duration);
+        }
+        if t.a.is_some() && t.b.is_some() {
+            report.crossfades_changed += 1;
         }
         cmds.push(Command::AddTransition(copy));
         report.fades_carried += 1;

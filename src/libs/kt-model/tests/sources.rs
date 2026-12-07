@@ -281,6 +281,34 @@ fn t3654_a_source_cycle_is_only_what_plays_as_one() {
         other => panic!("two keys reading each other's rows together were not refused: {other:?}"),
     }
     keyed_rows(ten, false).validate().expect("two keys that only touch, never meeting: refused");
+    // spec-engine's C1: a crossfade into 21 at the touching point plays 21 from before its start, where 20 still sounds:
+    // the two keys read each other at a moment they share, and that is a cycle
+    let mut x = keyed_rows(ten, false);
+    let i = x.clips.iter().position(|c| c.id == ClipId(21)).unwrap();
+    let mut c = x.clips[i].clone();
+    c.source_in = Tick(90_000);
+    x.clips[i] = c;
+    let mut before = x.clips[x.clips.iter().position(|c| c.id == ClipId(21)).unwrap()].clone();
+    before.id = ClipId(23);
+    before.fx = Vec::new();
+    before.fx_in = Vec::new();
+    before.start = Tick(0);
+    x.clips.push(before);
+    x.transitions.push(TransitionEvent {
+        id: TransitionId(1),
+        a: Some(ClipId(23)),
+        b: Some(ClipId(21)),
+        in_offset: Tick(9_000),
+        out_offset: Tick(9_000),
+        kind: Default::default(),
+        audio: Default::default(),
+        auto: Vec::new(),
+        invert: false,
+    });
+    match x.validate() {
+        Err(ProjectError::SourceCycle(path)) => assert!(path.contains(&ClipId(20)) && path.contains(&ClipId(21)), "{path:?}"),
+        other => panic!("a crossfade's handle that meets the other key was not refused: {other:?}"),
+    }
     keyed_rows(0, true).validate().expect("a raw read closed a cycle");
     // the command that sets the second source on a project that holds the first
     let mut m = TimelineModel::new(with_source(moshed(ten + 60 * 90_000), 11, 0, SourceOf::Place(Place::Above(1))));

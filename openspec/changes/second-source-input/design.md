@@ -189,3 +189,43 @@ slot's source and `gen_source`.
   composition keeping the event's id) is not refused for it, and a stored one reads nothing, as a gone source does
   (D10; spec-features' advisory). The pick outlines it red before the release with a named line
   (`fxsrc.no_instance_picture`), on the timeline and on the bin card. A sound source keeps taking an instance.
+
+## D13. The cycle rule is what plays as one (2026-12-07, found-defects 1163, spec-engine's reviews of J7 and source-cycle-exact)
+
+**The rule.** `check_reel` works on (event, slot) nodes; slot `-1` is the event's own material or its generator's
+"Hears".
+- Each slot depends on the slot before it.
+- A slot's source adds an edge to (B, `upto` − 1). For a stream kind `upto` is B's first stream slot: a stream reads B
+  "as made" only in front of B's own stream (the engine's `input_slots`). For any other kind `upto` is B's chain
+  length: it takes B whole.
+- A `Raw` read adds no edge: it takes the decoded material, never the event's picture or sound.
+- A row read (Place, Track) reaches the row's events that the reader meets while it PLAYS: the reader's extent widened
+  by a crossfade's handles (the outgoing event plays on past its end by the window's out side, the incoming one from
+  before its start by its in side; a solo fade widens nothing). For a sound row read the row's events count by their
+  played extents too (the row's mix holds their handles); a picture row read picks them by extent, as `second_index`
+  does.
+- An Event or Instance source is an edge whatever its time.
+- A cycle is a path from a node back to itself; each slot depending on the one before, a path back to a later slot of
+  the same event is one.
+
+**Why the reader's played extent is enough.** Follow the dependencies back from A at time `t`. Each read happens no
+later than the one before it (`t ≥ t₁ ≥ t₂ ≥ …`): a stream's warm-up only reads earlier. If any step is strictly
+earlier, A at `t` depends on A at an earlier time: that is causality, not a loop, and the engine computes it in time
+order. A loop that never ends needs every step at the same `t`, so every event on the path plays at `t`, and every read
+in it meets its reader while it plays, which is exactly what the check looks at.
+
+**Track stages (C2).** A track stage's key (`TrackStage.keys`) is not in this graph, and needs not be. No event reads a
+track stage's output: audio keys are built for track stages only (`audio.rs`, the stage list), the key branch sums the
+key row's events as made (`sum_lane_of`), and a picture source on a track or a place picks the row's events by extent,
+never the track's output (`video_stream.rs` `link_stages`). A track stage therefore depends on events, and no event
+depends on a track stage: a cycle through one is made of track stages only, which `sidechain_cycle` refuses when a
+track's chain is set (t772).
+
+**The engine's guards, the second line.** A cycle the model missed would still not loop: the stage sort leaves
+unresolved stages in row order, a key branch runs no keys (the recursion stops at the first level), and a stream reads
+its source only up to the source's stream slot. The result of such a miss is a wrong picture or sound, not a hang;
+the model's rule exists so that the person is told, not so that the engine survives.
+
+**Rejected: a fixed reach.** J7's first version reached 15 s around the reader, on the reason that a stream's warm-up
+reads up to 300 frames before its event. The warm-up never closes a cycle (above), the 300 frames are 25–30 s at
+10–12 fps, and the reach still refused two events 1–15 s apart that never meet.

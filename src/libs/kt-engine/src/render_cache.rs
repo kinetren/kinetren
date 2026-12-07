@@ -1910,9 +1910,10 @@ pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::Atom
         if o.store.contains(o.dk) {
             continue;
         }
-        // a device that still compiles pipelines: a read now holds the device's gate while its copy waits behind a frame
-        // whose pipeline the warming thread cannot compile without that gate (found-defects 1165, the class of 1151's
-        // poster); the offer waits at the queue's head and nothing is held
+        // a device that still compiles pipelines: a read now would wait behind a frame whose pipeline is still being
+        // compiled (the class of 1151's poster); the offer waits at the queue's head. This only saves a worker's wait:
+        // the fix of found-defects 1165 is that the read runs on a worker of normal priority (`read_kept_aside`), never
+        // on this lowered thread. `read_kept` opens no decoder (invariant 5 holds)
         if o.display.warming() {
             rc.offers.lock().unwrap().push_front(o);
             rc.write_wake.due_for(&me, WARMING_LOOK);
@@ -2286,6 +2287,61 @@ mod tests {
         assert_eq!(seen.len(), 1);
         assert_ne!(seen[0].0, "render-cache-write", "the lowered writer held the device itself");
         assert_eq!(seen[0].1, kt_time::sched::Class::Background, "the read did not go behind the presents");
+    }
+
+    /// Test t3659 (found-defects 1165, spec-engine's T2): while the device still compiles pipelines the writer reads
+    /// nothing: the offer waits at the queue's head, and once the device has warmed the moment is read once and written.
+    #[test]
+    fn t3659_the_writer_waits_out_a_warming_device() {
+        use crate::video_plan::{FramePlan, GpuBackendInfo, GpuExecError, VideoGpuExec};
+        use std::sync::atomic::AtomicUsize;
+        const LOOKS: usize = 4;
+        let (w, h) = (32u32, 16u32);
+        struct Warm(GpuBackendInfo, AtomicUsize, Mutex<Vec<bool>>, (u32, u32));
+        impl VideoGpuExec for Warm {
+            fn execute_into(&self, _: &FramePlan<'_>, _: &mut Vec<u8>) -> Result<bool, GpuExecError> {
+                Ok(false)
+            }
+            fn info(&self) -> &GpuBackendInfo {
+                &self.0
+            }
+            fn warming(&self) -> bool {
+                // warming for the first LOOKS looks
+                self.1.fetch_add(1, Ordering::AcqRel) < LOOKS
+            }
+            fn read_kept(&self, _: u64, out: &mut Vec<u8>) -> Option<(u32, u32)> {
+                self.2.lock().unwrap().push(self.1.load(Ordering::Acquire) <= LOOKS);
+                *out = pic(9, self.3.0, self.3.1);
+                Some(self.3)
+            }
+        }
+        let info = GpuBackendInfo { name: "warm".into(), backend: "test".into(), software: true, driver: "0".into() };
+        let warm = Arc::new(Warm(info, AtomicUsize::new(0), Mutex::new(Vec::new()), (w, h)));
+        let display: Arc<dyn VideoGpuExec> = warm.clone();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = Folder::open(&dir.path().join("kinetren-cache")).unwrap();
+        let store = Arc::new(DiskStore::open(folder, "warm|test", None, Arc::new(RawSegments)).unwrap());
+        let rc = Arc::new(RenderCache::default());
+        let dk = DiskKey { key: 5, salt: 7 };
+        let state: StateKey = (1, (1, 1), kt_media::Quality { width: w, height: h }, None);
+        rc.offers.lock().unwrap().push_back(Offer { t: 0, dk, key: 5, step: 3600, state, store: store.clone(), display, playing: true });
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let writer = {
+            let (rc, stop) = (rc.clone(), stop.clone());
+            std::thread::spawn(move || run_writer(rc, stop, kt_time::rest::Actor::new("t3659-writer")))
+        };
+        rc.write_wake.notify();
+        let deadline = kt_time::test_deadline();
+        while !store.contains(dk) {
+            assert!(std::time::Instant::now() < deadline, "the moment never reached the disk after the device warmed");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        stop.store(true, Ordering::Release);
+        rc.write_wake.notify();
+        writer.join().unwrap();
+        let reads = warm.2.lock().unwrap().clone();
+        assert_eq!(reads, vec![false], "read while the device warmed, or more than once: {reads:?}");
+        assert!(warm.1.load(Ordering::Acquire) > LOOKS, "the writer did not look at the device until it warmed");
     }
 
     /// Test t3653 (found-defects 1160): one read of a moment from disk at a time — a second asker waits for the first

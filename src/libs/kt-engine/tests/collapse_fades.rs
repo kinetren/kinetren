@@ -101,3 +101,76 @@ fn t3655b_a_video_edge_fade_looks_the_same_after_the_collapse() {
     let after = frame(m.project(), mid);
     kt_gpu::assert_frames_close(&before, &after, W, H, kt_gpu::FrameTol::BILINEAR, "t3655b the fade's middle after the collapse");
 }
+
+/// The sound of `[0, frames)` rendered continuously from the start.
+fn sound(p: &Project, frames: usize) -> Vec<f32> {
+    use kt_engine::{AudioRenderer, DirectFetcher};
+    let r = AudioRenderer::new(p);
+    let mut f = DirectFetcher::new(None);
+    f.add_source(MediaId(1), Box::new(SyntheticSource::new(Tick(SEC * 120), AudioPattern::Sine { hz: 330.0 })));
+    let mut out = vec![0f32; frames * kt_time::AUDIO_CHANNELS];
+    r.render_frames(&mut f, 0, &mut out);
+    out
+}
+
+/// Test t3657b (spec-engine's review of source-cycle-exact, F1's engine case): a composition instance's fade-out over its
+/// one piece looks and sounds the same after the unfolding, the picture within `FrameTol`, the sound within `AudioTol`.
+#[test]
+fn t3657b_an_unfolded_fade_looks_and_sounds_the_same() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let mut p = Project::new(ProjectSettings {
+        fps: 30,
+        width: W,
+        height: H,
+        sample_rate: 48000,
+        pitch_engine: Default::default(),
+        default_shape: Default::default(),
+        conform: Default::default(),
+        settings_explicit: false,
+    });
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    // a video and an audio event in one link group at 1..3 s over an outer track
+    let mut v = event(1, 0, SEC, 2 * SEC, 40 * SEC);
+    v.link_group = Some(GroupId(1));
+    let mut a = event(3, 0, SEC, 2 * SEC, 40 * SEC);
+    a.kind = ClipKind::Audio;
+    a.link_group = Some(GroupId(1));
+    p.clips.push(v);
+    p.clips.push(a);
+    p.clips.push(event(2, 1, 0, 4 * SEC, 0));
+    p.ensure_tracks(LaneKind::Video, 2);
+    p.ensure_tracks(LaneKind::Audio, 1);
+    let mut m = TimelineModel::new(p);
+    let mut n = ops::NestCounters::of(m.project());
+    let (cmds, rep) = ops::collapse_into_sequence(m.project(), &[ClipId(1)], "Piece", n.ids());
+    m.apply_batch(cmds).expect("the collapse is applied");
+    let fade = SEC;
+    let insts: Vec<ClipId> = m.project().clips.iter().filter(|c| Some(c.media) == rep.seq).map(|c| c.id).collect();
+    for (k, id) in insts.iter().enumerate() {
+        m.apply(Command::AddTransition(TransitionEvent {
+            id: TransitionId(10 + k as u64),
+            a: Some(*id),
+            b: None,
+            in_offset: Tick(fade),
+            out_offset: Tick::ZERO,
+            kind: Default::default(),
+            audio: Default::default(),
+            auto: Vec::new(),
+            invert: false,
+        }))
+        .expect("a fade-out of the instance");
+    }
+    let mid = Tick(3 * SEC - fade / 2);
+    let frames = (4 * SEC * 48_000 / 90_000) as usize;
+    let (pic, snd) = (frame(m.project(), mid), sound(m.project(), frames));
+    assert_ne!(pic, frame(m.project(), Tick(SEC + SEC / 2)), "the scene shows no fade: the test would prove nothing");
+    let video = insts.iter().copied().find(|id| m.project().clips.iter().any(|c| c.id == *id && c.kind == ClipKind::Video)).unwrap();
+    let mut n = ops::NestCounters::of(m.project());
+    let (cmds, rep) = ops::expand_instance(m.project(), video, n.ids());
+    m.apply_batch(cmds).expect("the unfolding is applied");
+    kt_gpu::assert_frames_close(&pic, &frame(m.project(), mid), W, H, kt_gpu::FrameTol::BILINEAR, "t3657b the fade's middle after the unfolding");
+    kt_engine::testkit::assert_audio_close(&sound(m.project(), frames), &snd, kt_engine::testkit::AudioTol::CLOSE, "t3657b the sound after the unfolding");
+    assert_eq!((rep.fades_carried, rep.fade_dropped), (insts.len(), false), "{rep:?}");
+}
