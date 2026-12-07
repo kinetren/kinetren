@@ -58,6 +58,12 @@ const CHIP_GAP: f32 = 12.0;
 const PAD: f32 = 3.0;
 /// The most of the window's visible height the detailed graph opens with; past it, chips.
 const DETAIL_SHARE: f32 = 0.4;
+/// The graph's viewport height: its content's, bounded by `DETAIL_SHARE` of the window's visible height. No floor
+/// above the content: four chip rows for a chain of one row pushed the form and its curve graph under the window's
+/// fold (found-defects 937, as fx-form-width's rows did in 904); the zoom never grows the window either way.
+fn viewport_h(content: f32, room_h: f32) -> f32 {
+    content.min((room_h * DETAIL_SHARE).max(CHIP_H * 2.0)).max(CHIP_H)
+}
 /// A context box (a layer over the event, its track).
 const CTX_W: f32 = 150.0;
 /// A sidechain key's box under the lane.
@@ -643,7 +649,7 @@ pub fn chain_graph(
     {
         // the viewport's size this frame, by the rule below (only its size decides the fit)
         let room_h = ui.clip_rect().height().max(1.0);
-        let height = h1.clamp(CHIP_H * 4.0, (room_h * DETAIL_SHARE).max(CHIP_H * 4.0));
+        let height = viewport_h(h1, room_h);
         let vp = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(ui.available_width().max(200.0), height));
         let content = crate::canvas_view::DRect::new(crate::canvas_view::D2::new(0.0, 0.0), crate::canvas_view::D2::new(w1 as f64, h1 as f64));
         view.cv.frame_all(vp, content, &graph_opts(), false);
@@ -862,7 +868,7 @@ pub fn chain_graph(
     // form below keeps (live `formula`, `vhs_sound`); zooming does not grow the window
     let (w1, h1) = (detail_w / z, content_h / z);
     // the overview shows every band, as the banded fit always did (no scroll for a long chain)
-    let height = if view.banded { h1.max(CHIP_H * 2.0) } else { h1.clamp((CHIP_H) * 4.0, (room_h * DETAIL_SHARE).max((CHIP_H) * 4.0)) };
+    let height = if view.banded { h1.max(CHIP_H * 2.0) } else { viewport_h(h1, room_h) };
     let (canvas, _) = ui.allocate_exact_size(egui::vec2(aw, height), egui::Sense::hover());
     // the shared canvas (canvas-view D1, D2.7): Ctrl+wheel and a pinch anywhere over the canvas, nodes included (the
     // former `hovered()` of the background made it work only "aimed into emptiness"), eased about the pointer; a middle

@@ -120,8 +120,9 @@ are: they become CANVAS UNITS. What changes is the origin, the paint, and the fe
      window width" is gone).
    This keeps the owner's "чтобы не скролить" for long chains (kkt-26.11.18b U7) at the opening.
 6. **The viewport's height.**
-   - At the window's first frame the graph's viewport takes the framed content's height, clamped to
-     [72, DETAIL_SHARE × the window's visible height].
+   - At the window's first frame the graph's viewport takes the framed content's height, bounded by
+     DETAIL_SHARE × the window's visible height, with no floor above the content (found-defects 937: the floor of
+     four chip rows for a chain of one row pushed the form and its curve graph under the window's fold; t4603).
    - After that the height stays until Frame all or a change of the chain's row count (no per-frame growth: checklist
      3).
    - The graph pans vertically when zoomed in.
