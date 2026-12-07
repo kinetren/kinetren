@@ -1,8 +1,11 @@
-//! The cache folder of a project (project-cache-folder): `<project folder>/kinetren-cache/`, one per
-//! project folder, shared by the projects in it. It holds only what can be computed again.
+//! The cache folder of a project (project-cache-folder): `<project folder>/<project name>.kinetren-cache/`,
+//! one per project (found-defects 1154: one folder per project FOLDER made a `Documents/kinetren-cache` that
+//! every loose project shared, which the owner refused as a default, kkt-26.12.05 H8). One folder for every
+//! project is the person's choice in Preferences ([`set_shared`]). It holds only what can be computed again.
 //!
-//! - **The place** (D1, D4): [`beside`] names it; [`Folder::open`] makes it and tests that it takes
+//! - **The place** (D1, D4): [`of_project`] names it; [`Folder::open`] makes it and tests that it takes
 //!   files. A folder that takes none, and an untitled project, cache under `<data>/project-caches`.
+//!   A folder of an earlier build shared by the project's folder is adopted at the open ([`adopt_former`]).
 //! - **An entry file** (D1) starts with a 32-byte header naming its kind, the kind's version, the
 //!   length and a checksum, and appears by a rename: a torn or foreign one is a miss and is removed.
 //! - **The cycle** (D3): a writer asks the folder for room; past it the folder drops what is worth
@@ -19,7 +22,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use kt_time::trace::{self, Ev, cache_folder as cf};
 
-/// The folder's name beside the project.
+/// The folder's name: a project's is `<its name>.kinetren-cache` beside it, the shared one's is this name in
+/// the folder the person chose, and an earlier build's folder shared by a project folder was this name too.
 pub const DIR_NAME: &str = "kinetren-cache";
 /// The cap of a folder the person set none for.
 pub const DEFAULT_CAP: u64 = 20_000_000_000;
@@ -42,10 +46,98 @@ const README: &str = "README.txt";
 const README_TEXT: &str = "Kinetren keeps recomputable data here: waveforms, thumbnails, previews.\n\
 You can delete this folder at any time; nothing of your work is in it.\n";
 
-/// `<project folder>/kinetren-cache` of a project file.
+/// `<project folder>/<project name>.kinetren-cache` of a project file: its own, never another project's.
 pub fn beside(project: &Path) -> PathBuf {
     let abs = std::path::absolute(project).unwrap_or_else(|_| project.to_path_buf());
+    let name = abs.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    abs.parent().map(Path::to_path_buf).unwrap_or_default().join(format!("{name}.{DIR_NAME}"))
+}
+
+/// `<project folder>/kinetren-cache`: the folder an earlier build shared between the projects of a folder.
+pub fn former_beside(project: &Path) -> PathBuf {
+    let abs = std::path::absolute(project).unwrap_or_else(|_| project.to_path_buf());
     abs.parent().map(Path::to_path_buf).unwrap_or_default().join(DIR_NAME)
+}
+
+fn shared_cell() -> &'static Mutex<Option<PathBuf>> {
+    static S: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+    S.get_or_init(Default::default)
+}
+
+/// The person's choice in Preferences: one cache folder for every project, `<chosen>/kinetren-cache`;
+/// `None` — each project's beside it (the default).
+pub fn set_shared(chosen: Option<&Path>) {
+    *lock(shared_cell()) = chosen.map(|c| c.join(DIR_NAME));
+}
+
+/// The shared cache folder the person chose, if any.
+pub fn shared() -> Option<PathBuf> {
+    lock(shared_cell()).clone()
+}
+
+/// The cache folder of a named project: the shared one the person chose, else its own beside it.
+pub fn of_project(project: &Path) -> PathBuf {
+    shared().unwrap_or_else(|| beside(project))
+}
+
+fn tagged(folder: &Path) -> bool {
+    std::fs::read_to_string(folder.join(TAG)).is_ok_and(|t| t.starts_with("Signature: 8a477f597d28d172789f06886806bc55"))
+}
+
+/// What became of an earlier build's folder when a project's own was first made ([`Folder::open`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Adopted {
+    /// None was there, or the project's folder was there already.
+    Nothing,
+    /// No other living project used it: it is the project's folder now, renamed whole.
+    Renamed,
+    /// Other projects use it: the project starts its own and leaves the old folder's list.
+    Left,
+}
+
+/// `preferred`, a project's own folder (`<name>.kinetren-cache`), is about to be made: an earlier build's
+/// `kinetren-cache` beside it, shared by the project folder, is taken over (found-defects 1154). A folder no
+/// other living project lists is renamed into `preferred` whole, and nothing is computed again; otherwise the
+/// project starts its own (a cache is only recomputation), leaves the old folder's list, and the folder goes
+/// once no living project is left in it. Only a folder carrying the cache tag is touched, and none this
+/// process holds open. Called under the open's lock, on the lane that opens.
+fn adopt_former(preferred: &Path) -> Adopted {
+    let Some(name) = preferred.file_name().map(|n| n.to_string_lossy().into_owned()) else { return Adopted::Nothing };
+    let Some(parent) = preferred.parent() else { return Adopted::Nothing };
+    let from = parent.join(DIR_NAME);
+    if !name.ends_with(&format!(".{DIR_NAME}")) || preferred.exists() || !from.is_dir() || !tagged(&from) || Folder::peek(&from).is_some() {
+        return Adopted::Nothing;
+    }
+    // a listed project of the old folder whose own folder is not this one
+    let row = registry::list().into_iter().find(|r| r.folder == from);
+    let (mine, others): (Vec<PathBuf>, Vec<PathBuf>) =
+        row.map(|r| r.projects).unwrap_or_default().into_iter().filter(|p| p.exists()).partition(|p| beside(p) == preferred);
+    if others.is_empty() {
+        if std::fs::rename(&from, preferred).is_ok() {
+            registry::moved(&from, preferred, &mine);
+            return Adopted::Renamed;
+        }
+        return Adopted::Nothing;
+    }
+    for p in &mine {
+        registry::left(&from, p);
+    }
+    Adopted::Left
+}
+
+/// Remove an earlier build's shared folder that no living project lists any more (its projects all
+/// have folders of their own now). `true` — removed.
+pub fn drop_former_if_unused(former: &Path) -> bool {
+    if !tagged(former) || Folder::peek(former).is_some() {
+        return false;
+    }
+    let row = registry::list().into_iter().find(|r| r.folder == former);
+    if row.is_some_and(|r| r.projects.iter().any(|p| p.exists() && !beside(p).exists())) {
+        return false;
+    }
+    let _ = std::fs::remove_dir_all(former);
+    registry::remove(former);
+    true
 }
 
 // ---- the data root -------------------------------------------------------------------------------
@@ -289,6 +381,10 @@ impl Folder {
         let _one = lock(&MAKE);
         if let Some(f) = lock(open_folders()).get(&key) {
             return Ok(f.clone());
+        }
+        let adopted = adopt_former(&key);
+        if adopted != Adopted::Nothing {
+            trace::ev(Ev::CacheFolder).aux(cf::ADOPT).b(adopted as u64).emit();
         }
         let f = Arc::new(Folder::make(&key, data_root().as_deref())?);
         lock(open_folders()).insert(key, f.clone());
@@ -1301,6 +1397,26 @@ pub mod registry {
 
     pub fn cap(folder: &Path) -> Option<u64> {
         list().into_iter().find(|r| r.folder == folder)?.cap
+    }
+
+    /// `project` no longer caches in `folder`.
+    pub fn left(folder: &Path, project: &Path) {
+        if list().iter().any(|r| r.folder == folder) {
+            edit(|rows| row(rows, folder).projects.retain(|p| p != project));
+        }
+    }
+
+    /// `from` was renamed into `to`, which is `projects`' now.
+    pub fn moved(from: &Path, to: &Path, projects: &[PathBuf]) {
+        edit(|rows| {
+            let was = rows.iter().position(|r| r.folder == from).map(|i| rows.remove(i));
+            let r = row(rows, to);
+            if let Some(w) = was {
+                (r.bytes, r.cap) = (w.bytes, w.cap);
+            }
+            r.last_ms = now_ms();
+            r.projects = projects.to_vec();
+        });
     }
 
     /// The folder is no more.

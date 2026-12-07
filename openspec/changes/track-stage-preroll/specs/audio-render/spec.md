@@ -34,11 +34,6 @@ kkt-26.11.20 A15: "Всегда полный хвост".
 - **THEN** the ducking at the seek point equals continuous play's within a tenth of the dip (the compressor's envelope declares no tail)
 - **TEST** t3364 (`src/libs/kt-engine/tests/sidechain.rs`)
 
-#### Scenario: The kept mix keeps the start after a full pre-roll
-- **WHEN** a seek into a track reverb's tail is played through the mix store, and then a seek far past every sound
-- **THEN** both keep from the head (t2373's cold start is gone), and the kept tail is the continuous play's within the reverb's tolerance (its decay never reaches exact zero)
-- **TEST** t3365 (`src/libs/kt-engine/tests/mix_settle.rs`)
-
 #### Scenario: A sign flip pre-rolls, a wrap stays a seam
 - **WHEN** a loop over a track delay's echo plays three laps from a seek, then the rate flips back to forward (a reset) inside it
 - **THEN** only the seek's render pre-rolls the stage, the flip's next render pre-rolls once (`RenderStats::stage_prerolls`)
@@ -106,6 +101,13 @@ loop-keeps-its-lap (row 550): a fixed 64 MB LRU kept nothing of a loop longer th
 - **WHEN** an edit drops the kept mix around one event of a 3 s loop and the next play goes live in the second lap after a long replayed run
 - **THEN** the chunk is warmed by a reset and the settle length before it on the chunk grid, through the loop; the live chunks equal that play byte for byte and are kept under the lap
 - **TEST** t2372 (`src/libs/kt-engine/tests/mix_settle.rs`)
+
+#### Scenario: A track stage after a seek is kept once it settled
+<!-- The name is the main spec's (t2373). Its meaning changed with this change: a track stage pre-rolls on a seek (D4), so it has
+settled at the seek point and the kept mix keeps from the head; t2373's cold start is gone and t3365 replaces it. -->
+- **WHEN** a seek into a track reverb's tail is played through the mix store, and then a seek far past every sound
+- **THEN** both keep from the head (the stage pre-rolled, so it has settled at the seek), and the kept tail is the continuous play's within the reverb's tolerance (its decay never reaches exact zero)
+- **TEST** t3365 (`src/libs/kt-engine/tests/mix_settle.rs`)
 
 #### Scenario: The short loop's start as the device hears it
 - **WHEN** the player loops 230 ms over a reverb whose first part is kept from an earlier play, and an output device with no clock of its own takes whole quanta

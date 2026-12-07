@@ -18,7 +18,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from idle import Meter, wait_quiet  # noqa: E402
-from kt_live import Live, pattern_media, project_with_clips, require_tools  # noqa: E402
+from kt_live import Live, cache_dir, pattern_media, project_with_clips, require_tools  # noqa: E402
 
 OWN_PROCESS = True
 
@@ -55,7 +55,7 @@ def main(out):
     heavy = heavy_media(home)
     light = pattern_media(home, "light", 2)
     proj = project_with_clips(os.path.join(home, "film.otio"), [(0, 4, heavy), (4, 2, light)], width=1920, height=1080)
-    root = os.path.join(home, "kinetren-cache")
+    root = cache_dir(proj)
     # what a person would pick as the camera's copy: the dialog's answer, a file of another length
     os.environ["KT_FILE_PICK"] = light
     with Live("persistent_cache", out, project=proj, own_process=True) as app:

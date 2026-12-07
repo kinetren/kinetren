@@ -669,6 +669,12 @@ impl Compiled {
         }
     }
 
+    /// Whether the warm worker still has work: a frame now may wait on a compile (found-defects 1151).
+    pub(crate) fn warming(&self) -> bool {
+        let w = self.work.lock().unwrap_or_else(|e| e.into_inner());
+        w.running || !w.queue.is_empty()
+    }
+
     /// Wait until the worker has nothing left.
     pub(crate) fn settle(&self) {
         let mut w = self.work.lock().unwrap_or_else(|e| e.into_inner());

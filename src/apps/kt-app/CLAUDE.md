@@ -413,7 +413,7 @@ The rules above were written down — and did not work: the R.38 mechanism turne
 
 ### Classes the owner repeated, numbered (kkt-26.12.05 H34)
 
-"я по прежнему напоминаю чтобы агенты записывали проблемы с которыми мы сталкиваемся и не допускали их более" (the owner, `docs/ktprompts/kkt-26.12.05.txt` line 43). The walk of every round of `docs/user-feedback.md` and every claims file (2026-12-05) found these classes repeated with no numbered rule. Each names its rounds, its guard, or the test it still needs. A missing guard is a request for a test, as above. **Every UI review is against the WHOLE list, 1–42**: the reviewer names the items the change touches and how each holds (`docs/orchestrator.md`).
+"я по прежнему напоминаю чтобы агенты записывали проблемы с которыми мы сталкиваемся и не допускали их более" (the owner, `docs/ktprompts/kkt-26.12.05.txt` line 43). The walk of every round of `docs/user-feedback.md` and every claims file (2026-12-05) found these classes repeated with no numbered rule. Each names its rounds, its guard, or the test it still needs. A missing guard is a request for a test, as above. **Every UI review is against the WHOLE list, 1–43**: the reviewer names the items the change touches and how each holds (`docs/orchestrator.md`).
 
 28. **Nothing created is a dead end.** What a person or the program can make, the person can select, change, clear all of and, for a finding, resolve or ignore so it stops showing. R.33–R.40, kkt-26.11.07 E6 (a preset could not be changed without deleting the effect), kkt-26.12.05 line 21: compliance markers "можно пометить все.. но их нельзя все убрать.. нельзя резолвить или ставить в игнор". Guards: t252, t253, t3757 (compliance findings: Ignore, Clear markers, Resolve). Needed: every marker kind has Clear all and, for a program's kind, Resolve and Ignore.
 29. **A window's body fills it, the window resizes, and its buttons are reachable at every size.** R.66, kkt-26.10.27 item 2 (the morpher window grew by itself), kkt-26.11.01 items 1 and 12 "опять в игольное ушко", kkt-26.11.07b G7 (buttons only in a taller window), kkt-26.11.29 F11. Guards: t779, t1125, t1127, live `forms`.
@@ -434,6 +434,16 @@ The rules above were written down — and did not work: the R.38 mechanism turne
 40. **A form uses its width; a pair of numbers stands on one row.** X/Y, W/H and the like share a row; a form's columns follow the window's width (R.64, R.66, kkt-26.11.07 ISP "Я СТОЛЬКО РАЗ ПРОСИЛ НАВСЕГДА"). Guards: t3591, t3593, t3593b, t3594.
 41. **A simple action is a gesture with a modifier, not a menu item; "курсор" in the owner's words is the PLAYHEAD.** Placing a clip, aligning, snapping to the playhead: a key held during the drag does it, with the ghost showing the landing before the release; a menu item may stay as a second way, never as the only one. kkt-26.11.18b U9 "а если прожали alt то начало события будет под курсор" was built as "under the mouse"; kkt-26.12.06 I1: "вот эти все пункты меню в таких простых вещах не применимы … можно зажать какую-нибудь кнопку и поставить по началу к курсору … КНОПКА ДЛЯ НАЧАЛА И КНОПКА ПО КОНЦУ!!!!". Guards: t3118 (Alt — the start at the playhead, Alt+Shift — the end, on the track under the mouse), live `bin_drag_moment`.
 42. **A key is the key pressed, not what the system turned it into.** Shift with NumLock on turns a numpad digit into a navigation key (Shift+KP0 arrives as KP_Insert): the table reads the physical digit then (`controls::numpad_digit`), so Shift+Numpad0 is Frame all wherever Shift+0 is (kkt-26.12.05 line 26: "shift+0 на нумпаде не работает"). A new key reader goes through `Controls::pressed`. Guard t4414.
+43. **An option copied from an incidental detail of the owner's example is a defect.** His example shows a CLASS; how he
+    did it in the example (which keys he pressed, how he selected, the numbers, the words, the file) is incidental and is
+    never turned into a command, an option or a mode. kkt-26.11.22 ("the example is not the request"), repeated on the
+    `mass-edge-edits` design, kkt-26.12.07 J8: the example "выделяешь ctrl четные события" became an "Every other"
+    selection item — "это просто был пример … ты еще каждое третье и пятнадцатое бы добавил если бы я написал".
+    **How a reviewer spots it:** for every new command, menu item, option, gesture or default, ask where its use is
+    stated. If its only justification quotes the example's particulars, or it would change if his example had used
+    other numbers or another way to select, it is a copy. A design lists each item with a use of its own, outside the
+    example (`mass-edge-edits` D9 is the form), and a test fixture may reproduce the example without making its
+    particulars a rule. Guard: the review (no machine check).
 
 ### How to read user remarks
 
@@ -1176,7 +1186,9 @@ Where to look in the code: `track_window.rs` (the ducking section), `pubparam.rs
   lane of the scheduler, coalesced by file, paused while playing by the votes): a poster is queued exactly when a project CLOSES,
   i.e. when its app is replaced. The frame comes from `reel_preview::render_poster` (the offline
   path's one body with the reel strip, t602) into `<store>/posters/<xxh3>.png`, never next to
-  the project. `on_exit` waits for it within 3 s.
+  the project. `on_exit` waits for it within 3 s. **A poster never waits on a compile** (found-defects 1151, t3642, t3643): a kept
+  composite of its moment first, read by `poster_picture_reader` (nothing while the display device warms); else, while `kt_gpu::offline_warming()`, it is skipped (the previous one stays, the next
+  close or save renders it). A test that wants a poster right after an opening settles the offline engine first.
 - **The start window is three panes, each its own `window_body`** (welcome-window-and-settings
   D1): Start, Recent, What's new side by side, widths from `welcome::pane_widths`, the window
   SIZED (`.size`), never fitted. Between the panes there is no `ui.separator()`: in a horizontal

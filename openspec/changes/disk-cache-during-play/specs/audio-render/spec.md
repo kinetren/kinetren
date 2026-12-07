@@ -9,11 +9,16 @@ Why: the owner, kkt-26.12.06 I2 — "мы делаем кэширование д
 long play kept only its last 2.9 min on disk (durable-history-and-mix D11, B3). disk-cache-during-play D3.
 
 #### Scenario: A five-minute play reaches the disk whole, with no rest
-- **WHEN** a five-minute range with Slowed and a reverb plays through at 1× with no pause, input arriving throughout, and the player is then dropped without a rest and a new one opens the project
-- **THEN** every block of the range was written during the play, the render thread never waited on the writer, and the new player hands the whole range out with no effect run
+- **WHEN** a playing player is handed a five-minute range's kept bursts block by block, faster than real time, with no pause
+- **THEN** every block of the range is on disk, each slot named, while the play still runs; handing over takes only the pending lock (the render thread never waits on the writer)
 - **TEST** t4527 (`src/libs/kt-engine/tests/mix_durable.rs`)
 
 #### Scenario: The writers rest when they have drained
 - **WHEN** a heavy loop plays until its frames and mix are on disk, then the player is paused and the mouse moves over a static place for a minute
 - **THEN** after the last write neither writer runs nor wakes, and the processor load matches the program with the persistent cache off
-- **TEST** t4529 (`src/libs/kt-engine/tests/render_cache.rs`), live `idle` on the heavy showcase
+- **TEST** t4529 (`src/libs/kt-engine/tests/mix_durable.rs`), live `idle` on the heavy showcase
+
+#### Scenario: A restored mix survives the source's arrival
+- **WHEN** a restart's player opens with its source opened after it (the editor's deferred opening), restores a kept loop, and the render thread then clears its kept mix for the source's facts
+- **THEN** the cleared blocks are asked of the disk again and the bars show the whole loop (found-defects 1155)
+- **TEST** t3652 (`src/libs/kt-engine/tests/mix_durable.rs`), live `reopen_cache`

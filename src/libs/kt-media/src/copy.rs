@@ -376,7 +376,8 @@ pub mod ffmpeg {
                     std::mem::forget(mux);
                     return Err(e);
                 }
-                let _ = mux.finish();
+                // the file goes: its encoder is freed with no flush (found-defects 1152)
+                drop(mux);
                 let _ = std::fs::remove_file(dest);
                 Err(e)
             };

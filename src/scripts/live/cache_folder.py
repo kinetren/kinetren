@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Live scenario t3842 (project-cache-folder; the owner's kkt-26.11.20 A14: a subfolder of the project's folder with the caches):
-the project's caches lie in `kinetren-cache` beside it, Preferences list the folder, Delete empties it.
+the project's caches lie in its own `film.kinetren-cache` beside it, Preferences list the folder, Delete empties it.
 
 The project is ours (`kt-cli showcase`). The verdict reads the disk: the folder's marks, the media's
 entries after the opening, no former sidecar, nothing of the project's work touched by Delete, and the
@@ -33,7 +33,12 @@ def main(out):
     os.makedirs(home, exist_ok=True)
     proj = os.path.join(home, "film.ktren")
     subprocess.run([kt_live.KT_CLI, "showcase", proj, "--sources", sources, "--force"], check=True, capture_output=True)
-    root = os.path.join(home, "kinetren-cache")
+    root = kt_live.cache_dir(proj)
+    shared = os.path.join(out, "shared")
+    os.makedirs(shared, exist_ok=True)
+    shared_root = os.path.join(shared, "kinetren-cache")
+    # the folder dialog's answer (a virtual screen has no dialog; the box is clicked for real)
+    os.environ["KT_FILE_PICK"] = shared
     text = open(proj).read()
     before = sorted(os.listdir(home))
     with Live("cache_folder", out, project=proj, own_process=True) as app:
@@ -44,8 +49,8 @@ def main(out):
                    "the folder says what it is")
         # the stand's own export beside the project is not the cache's
         new = [f for f in sorted(os.listdir(home)) if f not in before and not f.endswith(".export.otio")]
-        app.expect(new == ["kinetren-cache"], f"one folder appeared beside the project: {new}")
-        app.step("open", "the project is open: its waveforms and filmstrips are kept in kinetren-cache beside it")
+        app.expect(new == ["film.kinetren-cache"], f"the project's own folder appeared beside it: {new}")
+        app.step("open", "the project is open: its waveforms and filmstrips are kept in film.kinetren-cache beside it")
 
         app.click_probe("menu.file", "the File menu")
         app.click_probe("file.preferences", "File → Preferences…")
@@ -60,6 +65,17 @@ def main(out):
         app.expect(open(proj).read() == text, "the project was not touched")
         app.wait_frame(2, what="the frame after Delete", soft=True)
         app.step("deleted", "the folder is empty; the timeline still draws its waveforms and filmstrips")
+        # one folder for every project is a choice (found-defects 1154): ticked, the project's caches go there
+        app.click_probe("prefs.cache.shared", "One cache folder for every project")
+        tag = os.path.join(shared_root, "CACHEDIR.TAG")
+        app.until(lambda: os.path.exists(tag), timeout=60)
+        app.expect(os.path.exists(tag), "ticked, the project's caches went to the chosen folder")
+        app.expect(app.has_probe("prefs.cache.shared.change"), "the chosen folder is said with Change… under the box")
+        app.step("shared", "ticked: the chosen folder's kinetren-cache is said under the box and holds the project's caches")
+        app.click_probe("prefs.cache.shared.change", "Change… (the shared folder)")
+        app.click_probe("prefs.cache.shared", "One cache folder for every project (untick)")
+        app.expect(app.wait_gone("prefs.cache.shared.change"), "unticked, the chosen folder's line went")
+        app.step("own", "unticked: each project caches beside it again")
         app.click_probe("prefs.close", "Close (Preferences)")
         app.expect(app.wait_gone("prefs.window"), "Close closed Preferences")
         verdict = app.done()

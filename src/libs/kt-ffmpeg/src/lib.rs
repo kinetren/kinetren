@@ -676,10 +676,23 @@ pub mod hw_seam {
         pub surface_fails: Option<usize>,
         /// How many of the frames last sent the encoder keeps, until the next one comes.
         pub encoder_keeps: usize,
+        /// The send of a stream's frame that fails, counted from 1 (found-defects 1152).
+        pub send_fails: Option<usize>,
     }
 
     thread_local! {
         static SEAM: RefCell<Seam> = RefCell::new(Seam::default());
+        static FLUSHES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
+    /// An encoder of this thread was flushed.
+    pub(crate) fn flushed() {
+        FLUSHES.with(|f| f.set(f.get() + 1));
+    }
+
+    /// How many encoders this thread has flushed (found-defects 1152).
+    pub fn flushes() -> u64 {
+        FLUSHES.with(|f| f.get())
     }
 
     pub fn set(seam: Seam) {

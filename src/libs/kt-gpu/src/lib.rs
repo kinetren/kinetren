@@ -206,6 +206,22 @@ pub fn side_engine() -> Option<std::sync::Arc<GpuFxEngine>> {
 
 static SIDE: std::sync::OnceLock<Option<std::sync::Arc<GpuFxEngine>>> = std::sync::OnceLock::new();
 
+/// Whether the offline engine's device (the side engine's too: one `Compiled`) still compiles pipelines: a poster, a
+/// reel strip or an effect cell composed now may wait on a compile (found-defects 1151). An offline engine not opened
+/// yet is not warming (nothing is opened to ask).
+pub fn offline_warming() -> bool {
+    HOLD_WARMING.load(std::sync::atomic::Ordering::Acquire)
+        || OFFLINE.get().and_then(|o| o.as_ref()).is_some_and(|e| e.warming())
+}
+
+static HOLD_WARMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A test holds the offline device's pipelines cold: [`offline_warming`] answers true until released.
+#[doc(hidden)]
+pub fn hold_warming_for_tests(on: bool) {
+    HOLD_WARMING.store(on, std::sync::atomic::Ordering::Release);
+}
+
 /// The engine of the slots in front of a stream stage (stream-input-order): on the compute host's
 /// device, so their output stays there for the codec's job (`execute_held`, stream-front-on-device,
 /// found-defects 543); without a compute host of this crate, the offline engine's sibling (bytes).

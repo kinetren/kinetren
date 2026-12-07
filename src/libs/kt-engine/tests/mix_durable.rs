@@ -1,9 +1,13 @@
 //! durable-history-and-mix, the mix tier: the kept final mix of an earlier run comes back from the project's
-//! cache folder, under a key nothing stale can meet. t4145, t3346–t3352.
+//! cache folder, under a key nothing stale can meet. t4145, t3346–t3352, t3648, t4527, t4529.
+
+// t4529 asks the process's rest of the `mix-disk` actor: under `cargo test` it runs in a process of its own
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
 
 use kt_media::MediaSource;
 use kt_media::synthetic::{AudioPattern, CheckerSource, SyntheticSource};
-use kt_time::Tick;
+use kt_time::{Tick, TickRange};
 
 /// Test t4145 (D5's salt): `AUDIO_PATH_VERSION` is the hash of the files `audio-path.txt` names, the list
 /// names what makes the final mix, and a source whose picture is read from a copy keeps its original's
@@ -389,6 +393,48 @@ fn t3351_a_restart_shows_and_plays_the_kept_range_from_disk() {
     assert_eq!(live, 0, "the restored range rendered live: {live} live, {kept} kept");
 }
 
+/// Test t3648 (found-defects 1153, the owner's H11): a kept loop longer than one drain of the restore ring (64 bursts)
+/// shows whole after a restart while the player stays paused: the render thread drained one pass and parked, and the
+/// rest of the restored bursts waited for Play.
+#[test]
+fn t3648_a_long_kept_loop_shows_whole_after_a_restart_while_paused() {
+    use kt_engine::preview_bench::{BenchOptions, play_range};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("cache");
+    let p = project(vec![reverb()]);
+    let (from, to) = (Tick(90_000), Tick(90_000 * 4));
+    let region = Some(TickRange::new(from, to));
+    let (a, ring) = rc_player(&p, &root);
+    a.set_loop_region(region);
+    play_range(&a, ring, BenchOptions {
+        from,
+        to,
+        loop_for: Some(std::time::Duration::from_secs(8)),
+        settle: std::time::Duration::from_millis(300),
+        ..Default::default()
+    });
+    let covered = |pl: &kt_engine::Player| pl.final_audio_runs().iter().map(|r| r.end.min(to.0) - r.start.max(from.0)).filter(|n| *n > 0).sum::<i64>();
+    let whole = to.0 - from.0 - 9000;
+    wait("the first run kept the loop", || covered(&a) >= whole);
+    // more than one drain's worth on disk, and every block landed: the writes go block by block on their lane, and a
+    // drop cancels the rest
+    let disk = &a.mix_coverage.disk;
+    wait("the kept loop was written at rest", || disk.written.load(Ordering::Relaxed) > 100);
+    let mut last = (disk.written.load(Ordering::Relaxed), std::time::Instant::now());
+    wait("the writes stopped landing", || {
+        let n = disk.written.load(Ordering::Relaxed);
+        if n != last.0 || !disk.drained() {
+            last = (n, std::time::Instant::now());
+        }
+        last.1.elapsed() > std::time::Duration::from_secs(2)
+    });
+    drop(a);
+    let (b, _ring) = rc_player(&p, &root);
+    b.set_loop_region(region);
+    b.seek(from);
+    wait("the restart's bars show the whole loop, paused", || covered(&b) >= whole);
+}
+
 /// Test t3349 (D5, kept-mix-settle): a restored burst is a kept one — play from inside a restored range out
 /// into an unkept one brings the effects back before the edge, and the samples after it are a continuous
 /// play's (within the reverb's tolerance: its decay never reaches exact zero).
@@ -489,4 +535,113 @@ fn walkdir(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
         }
     }
     out
+}
+
+/// A project of one audio event `secs` long, no effect.
+fn long_project(secs: i64) -> Project {
+    let mut p = project(vec![]);
+    p.clips.edit_all().next().unwrap().duration = Tick(90_000 * secs);
+    p.validate().unwrap();
+    p
+}
+
+/// Test t4527 (disk-cache-during-play D3, the owner's kkt-26.12.06 I2): a five-minute play's kept mix reaches the disk
+/// whole WHILE it plays — the bursts are handed as the render thread hands them (a block as soon as the writer took
+/// the one before, faster than real time) and the `mix-disk` thread writes them with the play running; before, the background lane a play
+/// paused wrote nothing until the stop, and a play longer than the pending bound (2.9 min) lost its start.
+#[test]
+fn t4527_a_five_minute_play_reaches_the_disk_while_it_plays() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("cache");
+    let secs = 300;
+    let p = long_project(secs);
+    let (a, _ring) = rc_player(&p, &root);
+    let disk = a.mix_coverage.disk.clone();
+    wait("the tier's folder is set", || disk.has_folder());
+    a.play();
+    let r = AudioRenderer::new(&p);
+    let all = kept(&r, MixCtx::Linear, 0..secs * 48_000 / U);
+    let total = all.len() as u64;
+    for chunk in all.chunks(64) {
+        disk.hand(chunk.iter().cloned());
+        // the next block when the writer took this one: faster than real time (a block is 1.37 s of sound) as long as
+        // the lowered writer keeps up, which a loaded machine slows — the pending bound is not what this test measures
+        wait("the writer took the handed block", || !disk.has_pending());
+    }
+    // every block of the range on disk, each slot named: what the disk holds, not a counter
+    let folder = Folder::open(&root).unwrap();
+    let whole = |b: i64| {
+        let want = (total as i64 - b * 64).min(64) as usize;
+        kt_engine::mix_disk::read_manifest(&folder, MixCtx::Linear, b).is_some_and(|m| m.iter().filter(|d| **d != 0).count() >= want)
+    };
+    wait("the five minutes were not written while playing", || (0..=(total as i64 - 1) / 64).all(whole));
+    assert!(a.transport.is_playing(), "scene guard: the play ran all along");
+    a.pause();
+}
+
+/// Test t4529 (disk-cache-during-play D3, rest-costs-nothing): the `mix-disk` writer rests when drained — after the
+/// last write it parks, and nothing wakes it while nothing is handed.
+#[test]
+fn t4529_the_mix_writer_rests_when_drained() {
+    alone::own_process!();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("cache");
+    let p = long_project(10);
+    let (a, _ring) = rc_player(&p, &root);
+    let disk = a.mix_coverage.disk.clone();
+    wait("the tier's folder is set", || disk.has_folder());
+    let r = AudioRenderer::new(&p);
+    let units = kept(&r, MixCtx::Linear, 0..200);
+    disk.hand(units.into_iter());
+    wait("the handed bursts were written", || disk.written.load(Ordering::Relaxed) >= 200);
+    let rest = kt_time::rest::reached_by(kt_time::test_deadline(), |n| n == "mix-disk").expect("the writer did not rest");
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    rest.still().expect("the writer woke with nothing handed");
+    drop(a);
+}
+
+/// Test t3652 (found-defects 1155): a restart's restored mix survives a source arriving after it — the render thread
+/// clears its store when a source comes (what was rendered without it is not its sound), and the restore is asked of
+/// the disk again; before, each block was remembered as asked and the bars stayed empty.
+#[test]
+fn t3652_a_restored_mix_comes_back_after_a_source_arrives() {
+    use kt_engine::preview_bench::{BenchOptions, play_range};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("cache");
+    let p = project(vec![reverb()]);
+    let (from, to) = (Tick(90_000), Tick(90_000 * 2));
+    let region = Some(TickRange::new(from, to));
+    let (a, ring) = rc_player(&p, &root);
+    a.set_loop_region(region);
+    play_range(&a, ring, BenchOptions { from, to, loop_for: Some(std::time::Duration::from_secs(3)), settle: std::time::Duration::from_millis(300), ..Default::default() });
+    let covered = |pl: &kt_engine::Player| pl.final_audio_runs().iter().map(|r| r.end.min(to.0) - r.start.max(from.0)).filter(|n| *n > 0).sum::<i64>();
+    let whole = to.0 - from.0 - 9000;
+    wait("the first run kept the loop", || covered(&a) >= whole);
+    let disk = &a.mix_coverage.disk;
+    wait("the kept loop was written", || disk.written.load(Ordering::Relaxed) > 40);
+    let mut last = (disk.written.load(Ordering::Relaxed), std::time::Instant::now());
+    wait("the writes stopped landing", || {
+        let n = disk.written.load(Ordering::Relaxed);
+        if n != last.0 || !disk.drained() {
+            last = (n, std::time::Instant::now());
+        }
+        last.1.elapsed() > std::time::Duration::from_secs(2)
+    });
+    drop(a);
+    // the restart as the editor opens a project: the player first, its source opened after (the deferred opening). The
+    // restore reads as soon as the source names its sound, and the render thread clears its store when it sees the
+    // source's facts — in that order when it was parked until the restore woke it
+    let (b, _ring) = kt_engine::Player::new(p.clone(), vec![]);
+    b.render_cache().set_quiet_for_tests(Some(std::time::Duration::from_millis(50)));
+    b.set_render_cache(Some(kt_engine::render_cache::Config {
+        codec: Arc::new(kt_engine::render_cache::RawSegments),
+        root: root.to_path_buf(),
+        made: kt_engine::render_cache::Made::of(60),
+        cap: None,
+    }));
+    b.set_loop_region(region);
+    b.seek(from);
+    wait("the tier's folder is set", || b.mix_coverage.disk.has_folder());
+    b.replace_media(MediaId(1), Box::new(SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Sine { hz: 220.0 })));
+    wait("the restart's bars do not show the restored loop", || covered(&b) >= whole);
 }
