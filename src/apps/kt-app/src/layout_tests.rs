@@ -24587,3 +24587,41 @@ fn t4457_the_transport_owns_shift_space_in_every_style() {
     assert!(h.state().player.transport.is_playing(), "a Shift+Space tap did not play");
     assert!(h.state().space_boost.is_none(), "a Shift+Space tap became a hold");
 }
+
+/// t4603 (found-defects 937): at the window size of the live stand an event's Geometry effect with one curve opens its
+/// effects window with the automation graph's working band (30–70 % of its height, where keys and segments are
+/// pressed) in the window's visible body, above Done; the graph's 150 pt never all fit there, before canvas-view
+/// either. The graph's viewport took
+/// four chip rows for a chain of one row (canvas-view D2.6), the form below it moved 44 pt down, and the graph went
+/// under the fold: live `curves`, `formula`, `segfields` clicked below the window and no shape menu opened.
+/// - **PATH** double click an event with a Geometry effect and a curve → the effects window opens → the chain, the
+///   Geometry form and the curve's graph with its keys and segments show without scrolling, Done under them
+#[test]
+fn t4603_one_row_chain_leaves_the_curve_graph_in_view() {
+    use kt_model::*;
+    let mut h = harness_sized(W, H);
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = sample_clip(ClipId(1));
+    c.duration = kt_time::Tick(900_000);
+    c.fx = vec![FxInstance::geometry_at(0.0, 0.0, 1.18)];
+    c.fx_bypass = vec![false];
+    c.fx_auto = vec![vec![ParamCurve {
+        param: "crop_l".into(),
+        keys: AutoKey::linear(vec![AutoKey::at(kt_time::Tick(180_000), 0.0), AutoKey::at(kt_time::Tick(720_000), 0.2)]),
+        source: Default::default(),
+    }]];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    for _ in 0..4 {
+        h.step();
+    }
+    let graph = crate::widgets::field_probe::rect_of("auto.graph").expect("the curve's graph");
+    let done = crate::widgets::field_probe::rect_of("fx.done").expect("the Done button");
+    assert!(graph.height() >= 40.0, "the graph is a sliver: {graph:?}");
+    let band = graph.top() + graph.height() * 0.7;
+    assert!(band <= done.top(), "the curve graph's working band runs under the window's fold: graph {graph:?}, Done {done:?}");
+}

@@ -1770,6 +1770,12 @@ Why: the owner, 2026-11-07: "половина ширины этой портян
 - **PATH** double-click an event → its effects window at its default size → the Geometry fields stand two a row → "+ curve" → a parameter → its graph stands inside the window → clicks on it place keys → a right click on a segment opens the shape menu
 - **TEST** t3290 (`src/apps/kt-app/src/form_width_tests.rs`), live scenarios `curves`, `formula`, `segfields`
 
+#### Scenario: A chain of one row keeps its graph's height
+- **WHEN** an event with a Geometry effect and one curve opens its effects window at the live stand's size (1440×860)
+- **THEN** the chain graph's viewport is as tall as its content (bounded by its share of the window), not four chip rows, so the automation graph's working band (30–70 % of its height) stands above Done; on the code before (a four-row floor) the band runs under the window's fold
+- **PATH** double-click an event with a Geometry effect and a curve → its effects window → In → Geometry → Out on one short row, the Geometry fields under it → the curve's graph with its keys inside the window → a right click on a segment opens the shape menu
+- **TEST** t4603 (`src/apps/kt-app/src/layout_tests.rs`), live scenarios `curves`, `formula`, `segfields`, `nestparam`, `masks`
+
 ### Requirement: An event window says which event it edits
 The effects window SHALL be titled by the event's name (a title's first words, a generator's kind, a reel's name, a
 file's base name) and the window's kind, the transition window by the events it joins, the morpher window by its row and
