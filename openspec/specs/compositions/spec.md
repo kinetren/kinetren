@@ -89,6 +89,11 @@ inside a reel died (morph rows last — the "everything below" mode covers nothi
 - **THEN** they are not scattered over the pieces but are removed, and the report names each
 - **TEST** t428 (`src/libs/kt-model/tests/nest.rs`)
 
+#### Scenario: Unfolding keeps the instance's fades
+- **WHEN** a composition instance with a crossfade from an outer event, then one with a fade-out, then one with a fade-in where two pieces start at its edge, is unfolded
+- **THEN** the crossfade and the fade-out go over to the one piece of their kind at that edge; with two pieces there the fade is not put on one of them, the report names it dropped and the editor says so. A fade of the assembled sum is a fade of a piece only when that piece stands at the edge alone, and only when the instance carries no chain
+- **TEST** t3657 (`src/libs/kt-model/tests/nest.rs`)
+
 #### Scenario: An occupied reel does not go away, a transition is re-hung, media is held by the tree
 - **WHEN** a reel with instances is deleted; a piece with a transition at its edge is collapsed; a file that stands only inside the reel is deleted
 - **THEN** deleting the reel is rejected; the transition is re-hung onto the instance; the file is held by the whole tree
@@ -97,7 +102,7 @@ inside a reel died (morph rows last — the "everything below" mode covers nothi
 #### Scenario: Edge fades go inside with their events
 - **WHEN** three audio events in a row, the middle squeezed between the others, each with a fade-in (the first at the region's edge), are collapsed into a composition (the owner's kkt-26.12.07 J6)
 - **THEN** the collapse is applied; each fade stands inside on its own event, none is hung on the instance, and the root keeps none of them. Only a transition joining an event inside to one outside is hung on the instance
-- **TEST** t3655 (`src/libs/kt-model/tests/nest.rs`)
+- **TEST** t3655 (`src/libs/kt-model/tests/nest.rs`), t3655b (`src/libs/kt-engine/tests/collapse_fades.rs`: the frame in a video fade's middle equals the uncollapsed one within `FrameTol::BILINEAR`)
 
 #### Scenario: A layer, a camera and the row order move inward
 - **WHEN** an area under a morpher layer and a camera is collapsed
