@@ -165,8 +165,10 @@ def main(out):
         # preview's colour at the same moment — merely "another pixel" also passed an empty, dark card
         want = app.pixel(cx, cy)
         near = lambda a, b: all(abs(int(x) - int(y)) <= 40 for x, y in zip(a[:3], b[:3]))
-        app.expect(app.until(lambda: near(app.pixel(*centre), want), timeout=60),
-                   f"the card's centre is {app.pixel(*centre)}, not the preview's {want} (it was {old_px})")
+        matched = app.until(lambda: near(app.pixel(*centre), want), timeout=60)
+        got = app.pixel(*centre)
+        app.expect(matched, f"the card's centre {got} matches the preview's {want} (it was {old_px})" if matched
+                   else f"the card's centre is {got}, not the preview's {want} (it was {old_px})")
         app.step("updated", "Update the frame: the card shows the new frame, the mark is plain again")
         return app.done()
 

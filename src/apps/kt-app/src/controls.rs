@@ -1094,9 +1094,12 @@ impl Controls {
             && !self.map.contains_key(&c(Key::Plus))
     }
 
-    /// Who owns exactly this chord. The transport machine owns Ctrl+its key too (reverse hold).
+    /// Who owns exactly this chord. The transport machine owns Ctrl+its key (the reverse hold) and Shift+its key (the
+    /// steady hold) too.
     pub fn holder(&self, chord: Chord) -> Option<Cmd> {
-        if self.play_key == Some(chord.key) && !chord.shift && !chord.alt {
+        // the transport machine owns the play key with Ctrl (the reverse hold) and with Shift (the steady hold,
+        // space-hold-steady D3) in every style: the key dialog shows them as taken
+        if self.play_key == Some(chord.key) && !chord.alt {
             return Some(Cmd::PlayPause);
         }
         self.map.get(&chord).copied()

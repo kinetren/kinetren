@@ -16,7 +16,7 @@ hold" ran past the spot.
 - **WHEN** paused at 10 s with the base speed 1×, Shift+Space is held 3 s and released; separately Ctrl+Shift+Space the same
 - **THEN** while held the player's rate stays 1× (−1× with Ctrl) at every frame; the playhead stands about 3 s later (earlier with Ctrl) and the transport is paused; the speed strip showed 1× (−1×) while held
 - **PATH** paused at 00:00:10 → hold Shift+Space → after a moment the picture plays at normal speed and does not speed up → release → it stops where it was
-- **TEST** t4455 (`src/apps/kt-app/src/layout_tests.rs`)
+- **TEST** t4455 (`src/apps/kt-app/src/layout_tests.rs`); live `space_hold`
 
 #### Scenario: Shift during a ramping hold keeps the reached speed
 - **WHEN** playing at 1×, Space is held; after 2 s Shift is pressed and held 2 s more; then Space is released

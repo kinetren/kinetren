@@ -69,7 +69,7 @@ reset_windows_hint = "Every window back inside the main window; the places detac
 
 # Toolbar: button hints. The accelerator in parentheses is part of the hint.
 [tb]
-play_pause = "Play/Pause ({0})"
+play_pause = "Play/Pause ({0}; hold — faster, with Ctrl — backward, with Shift — at the set speed)"
 back = "Back: marker / region / clip edge ({0}; Shift — drag the left region edge; Ctrl — one frame)"
 forward = "Forward: marker / region / clip edge ({0}; Shift — drag the right region edge; Ctrl — one frame)"
 timecode_edit = "Digits go in right to left, Enter — jump, Esc — cancel"
@@ -2329,7 +2329,7 @@ hint_add = "One more key for this command"
 hint_unbind = "This command gives this key up"
 hint_reset_key = "Back to the style's keys for this command"
 refused_key = "This key cannot be given: Esc and Enter answer in every window. Press another, or Esc to stop."
-refused_play = "Play takes one bare key: it holds, doubles and reverses with Ctrl. Press a key with no modifier."
+refused_play = "Play takes one bare key: it holds, doubles, reverses with Ctrl and holds steady with Shift. Press a key with no modifier."
 taken = "{0} is already on: {1}"
 take_it = "Take it from there"
 keep_it = "Leave it there"
