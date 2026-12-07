@@ -15,6 +15,11 @@ line 4 ("старые можешь удалить, я за breaking changes").
 - **THEN** each is refused with its name (`WrongKind`, `OutsideReel`, `SourceCycle` with the path); the project is unchanged
 - **TEST** t4395 (`src/libs/kt-model/tests/sources.rs`)
 
+#### Scenario: A read of a row is no cycle with an event far away
+- **WHEN** two events on two rows each read the other's row, a minute apart (the owner's project of kkt-26.12.07 J7, its Datamosh "track above" and "track below"), then the two stand together, then 15 s apart less a tick
+- **THEN** a minute apart the project is valid and the command that sets the second source is applied; together and within 15 s it is refused as a cycle with both in its path. A slot reads what stands at its row at the moment it plays, and a stream kind's warm-up reaches at most 300 frames before its event
+- **TEST** t3654 (`src/libs/kt-model/tests/sources.rs`)
+
 #### Scenario: An old file comes in through the door
 - **WHEN** a project with Datamosh "track_above", a compressor keyed by track 2 and a waveform generator hearing track 3 is opened by Open, then by the import item
 - **THEN** Open refuses naming the import item; the import gives `Place::Above(1)`, `Track(2)` and `Place::Number(3)`, and renders as before

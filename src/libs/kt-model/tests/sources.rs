@@ -233,3 +233,31 @@ fn t4395_a_patch_keeps_its_wiring_in_the_file() {
     let m = back.morphers.iter().next().unwrap();
     assert_eq!(m.patch.video_in.first().and_then(|i| i.source).map(|s| s.of), Some(SourceOf::Place(Place::Below(1))), "the patch's wiring was lost");
 }
+
+/// Test t3654 (found-defects 1163, the owner's kkt-26.12.07 J7: his project failed to import, "a source reads its own
+/// event back"): a read of a row reaches what stands there around the reader's own time. Two events far apart, each
+/// reading the other's row (the older Datamosh's "track above" / "track below"), are no cycle, and the command that
+/// sets such a source is not refused; two that stand together are still refused.
+#[test]
+fn t3654_a_row_read_reaches_only_what_stands_there_at_its_time() {
+    let rows = |apart: i64| {
+        let mut p = with_source(with_source(project(), 10, 0, SourceOf::Place(Place::Below(1))), 11, 0, SourceOf::Place(Place::Above(1)));
+        let i = p.clips.iter().position(|c| c.id == ClipId(11)).unwrap();
+        let mut c = p.clips[i].clone();
+        c.start = Tick(900_000 + apart);
+        p.clips[i] = c;
+        p
+    };
+    let far = sources::ROW_READ_REACH.0 + 1;
+    rows(far).validate().expect("two events a minute apart, each reading the other's row, were refused as a cycle");
+    match rows(0).validate() {
+        Err(ProjectError::SourceCycle(path)) => assert!(path.contains(&ClipId(10)) && path.contains(&ClipId(11)), "{path:?}"),
+        other => panic!("two events that stand together and read each other's rows were not refused: {other:?}"),
+    }
+    // the reach counts a stream's warm-up before its event: just inside it is still the same moment
+    assert!(matches!(rows(sources::ROW_READ_REACH.0 - 1).validate(), Err(ProjectError::SourceCycle(_))));
+    // the command that sets the second source on a project that holds the first
+    let mut m = TimelineModel::new(with_source(rows(far), 11, 0, SourceOf::Place(Place::Above(1))));
+    let fx_in = vec![SlotInputs { source: Some(SourceRef::new(SourceOf::Place(Place::Below(1)))), ..Default::default() }];
+    m.apply(Command::SetFxIn { id: ClipId(10), fx_in }).expect("setting the source was refused");
+}

@@ -24166,7 +24166,7 @@ fn t3118b_a_clamped_or_unseen_landing_is_said() {
     assert!(hint.as_deref().is_some_and(|h| h.contains(&time)), "an unseen landing does not name its time: {hint:?}");
 }
 
-/// Test t3762 (kkt-26.12.07 J3, F-TL-017): in our layout Ctrl+A / Ctrl+D step a frame, as the Back/Forward buttons'
+/// Test t3762 (kkt-26.12.07 J3, F-TL-018): in our layout Ctrl+A / Ctrl+D step a frame, as the Back/Forward buttons'
 /// Ctrl+click does; the same steps with Shift (Ctrl+Shift+A/D, Shift+←/→) draw the region from where the first step
 /// started and then drag the edge the playhead stands on, as a text caret's selection.
 /// - **PATH** the playhead at 1 s → Ctrl+D three times, Ctrl+A once → two frames on → Ctrl+Shift+D twice → a region
@@ -24231,6 +24231,15 @@ fn t3762_frame_steps_from_the_keys_and_the_region_they_draw() {
     assert_eq!(region(&h), Some((90_000 + 2 * f, 90_000 + 3 * f)), "Shift+← does not shorten the region from its end");
     press(&mut h, egui::Modifiers::SHIFT, egui::Key::ArrowLeft);
     assert_eq!(region(&h), None, "stepping back onto the region's start leaves a region of no length");
+    // from a playhead between frames (a click on the ruler puts it anywhere): the step lands on the next frame and the
+    // region runs from where the playhead stood (spec-features' advisory)
+    h.state().player.seek(Tick(90_000 + 7 * f + 1000));
+    h.step();
+    let stood = at(&h);
+    assert!(stood % f != 0, "scene: the playhead is on a frame");
+    press(&mut h, cs, egui::Key::D);
+    assert_eq!(at(&h), 90_000 + 8 * f, "a step from between frames does not land on the next frame");
+    assert_eq!(region(&h), Some((stood, 90_000 + 8 * f)), "the region does not start where the playhead stood");
 }
 
 /// A frame from an empty spot of the video row to the morph row, over event 2 and the morph and camera blocks at 1.1 s.
@@ -24380,4 +24389,96 @@ fn t3764_a_selection_frame_keeps_its_corner_in_time_under_the_wheel() {
         band.0.0,
         g.x_to_tick(from.x)
     );
+}
+
+/// Test t3761 (found-defects 848, spec-features' A3): in the media bin no card's text runs into another's — each name is
+/// one row cut with an ellipsis inside its card, a picture or a missing file shows no "1000:00:00" length, and a card
+/// added after another was placed goes to a FREE place, never onto that card.
+/// - **PATH** add six files with long names to the bin, one of them moved into the second place → every card's name
+///   ends with "…" inside its own card, no two cards lie on each other, no length of a thousand hours is shown
+#[test]
+fn t3761_bin_card_texts_never_meet() {
+    let mut h = harness_sized(1500.0, 900.0);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        for i in 1..=6u64 {
+            p.media.push(kt_model::MediaRef::new(kt_model::MediaId(i), format!("/nowhere/a-very-long-file-name-of-card-{i}-that-does-not-fit.mov")));
+        }
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        // the person moved card 1 into the second place before the others came; card 2's place was kept for a
+        // wider column (clamped to this one, it would lie on card 1)
+        app.bin_free = true;
+        app.bin_layout.insert(kt_model::MediaId(1), egui::pos2(134.0, 0.0));
+        app.bin_layout.insert(kt_model::MediaId(2), egui::pos2(600.0, 0.0));
+    }
+    for _ in 0..6 {
+        h.step();
+    }
+    let bin = h.state().bin_rect;
+    let texts: Vec<crate::reach_tests::PaintedText> =
+        crate::reach_tests::painted_texts(&h).into_iter().filter(|t| bin.contains_rect(t.rect) && t.drawn.contains("long")).collect();
+    assert_eq!(texts.len(), 6, "every card's name is drawn: {:?}", texts.iter().map(|t| &t.drawn).collect::<Vec<_>>());
+    for t in &texts {
+        assert_eq!(t.rows, 1, "a name wrapped: {:?}", t.drawn);
+        assert!(t.drawn.ends_with('…'), "a long name is not cut with an ellipsis: {:?}", t.drawn);
+    }
+    for (i, a) in texts.iter().enumerate() {
+        for b in &texts[i + 1..] {
+            assert!(!a.rect.shrink(0.5).intersects(b.rect.shrink(0.5)), "{:?} meets {:?}", a.drawn, b.drawn);
+        }
+    }
+    let all: Vec<String> = crate::reach_tests::painted_texts(&h).into_iter().map(|t| t.drawn).collect();
+    assert!(!all.iter().any(|t| t.contains("1000:00:00")), "a length of a thousand hours is shown");
+    // no two cards lie on each other, where they are drawn
+    let cards = h.state().bin_card_rects.clone();
+    assert_eq!(cards.len(), 6);
+    for (i, (ia, a)) in cards.iter().enumerate() {
+        for (ib, b) in &cards[i + 1..] {
+            assert!(!a.shrink(1.0).intersects(b.shrink(1.0)), "cards {ia:?} and {ib:?} lie on each other: {a:?} {b:?}");
+        }
+    }
+}
+
+/// Test t3761b (bin-card-names, spec-features' B1): where the free bin's cards are DRAWN is laid out once per layout,
+/// list and column, not per frame. A few hundred cards whose kept places a narrower column clamps onto each other cost a
+/// quadratic search per layout; frames with only the pointer moving over the bin do none, and a moved card lays them
+/// out again.
+/// - **PATH** a bin of 300 cards kept for a far wider column, all clamped → move the mouse over the bin → the cards stay where they are drawn and the bin answers at once → drag one card → the cards are laid out again around it
+#[test]
+fn t3761b_a_clamped_bin_is_laid_out_once_not_per_frame() {
+    let mut h = harness_sized(1500.0, 900.0);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        for i in 1..=300u64 {
+            p.media.push(kt_model::MediaRef::new(kt_model::MediaId(i), format!("/nowhere/card-{i}.mov")));
+        }
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.bin_free = true;
+        // kept for a column three thousand points wide: in this one every card is clamped onto the right edge
+        for i in 1..=300u64 {
+            app.bin_layout.insert(kt_model::MediaId(i), egui::pos2(3000.0 + (i % 10) as f32 * 140.0, (i / 10) as f32 * 120.0));
+        }
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    let laid = h.state().bin_list.drawn_layouts;
+    assert!(laid >= 1, "the bin was never laid out");
+    let bin = h.state().bin_rect;
+    for i in 0..20 {
+        h.hover_at(bin.left_top() + egui::vec2(20.0 + i as f32 * 3.0, 60.0 + i as f32 * 5.0));
+        h.step();
+    }
+    assert_eq!(h.state().bin_list.drawn_layouts, laid, "a frame with only the pointer moving laid the bin out again");
+    // the drawn places are still apart
+    let d = h.state().bin_list.drawn.clone();
+    assert_eq!(d.len(), 300);
+    // a moved card lays it out again
+    h.state_mut().bin_layout.insert(kt_model::MediaId(1), egui::pos2(0.0, 0.0));
+    h.step();
+    assert_eq!(h.state().bin_list.drawn_layouts, laid + 1, "a moved card did not lay the bin out again");
 }

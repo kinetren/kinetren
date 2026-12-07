@@ -488,6 +488,17 @@ impl KtApp {
                     self.export_otio_dialog();
                     ui.close();
                 }
+                // the frame shown as a picture (save-frame D5): the preview menu's submenu, one body
+                let (raster, last) = (self.shown_raster(), self.last_frame_size());
+                let key = self.start.controls.label(Cmd::SaveFrame).to_string();
+                let hint = self.frame_hint(&key);
+                let fr = ui.menu_button(tr(k::frame::FILE_MENU), |ui| {
+                    if let Some(p) = KtApp::frame_sizes_menu(ui, raster, last, &key) {
+                        self.frame_pick(p);
+                    }
+                });
+                crate::widgets::field_probe::note("file.export_frame", fr.response.rect);
+                self.hint(fr.response, &hint);
             });
             crate::widgets::field_probe::note("file.export", export.response.rect);
             ui.separator();
@@ -870,7 +881,7 @@ impl KtApp {
                         let (ctrl, shift) =
                             ui.input(|i| (i.modifiers.command || i.modifiers.ctrl, i.modifiers.shift));
                         if ctrl && shift {
-                            // a frame, dragging the region: the keys' Shift+Ctrl+A/D (F-TL-017, rule 17)
+                            // a frame, dragging the region: the keys' Shift+Ctrl+A/D (F-TL-018, rule 17)
                             self.frame_step_region(forward);
                         } else if ctrl {
                             self.frame_step(forward);

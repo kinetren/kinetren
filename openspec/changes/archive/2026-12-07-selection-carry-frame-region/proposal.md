@@ -17,7 +17,7 @@ The owner, kkt-26.12.07 (verbatim in `docs/ktprompts/kkt-26.12.07.txt`):
 - The timeline's selection frame keeps its anchor as a tick and a row; the curves' segment sweep as a tick; the
   bin's frame in the bin's own coordinates. A wheel scroll or zoom mid-gesture no longer moves the corner.
 - Ctrl+A / Ctrl+D step a frame in our layout. Shift+←/→, Ctrl+Shift+A/D and Ctrl+Shift+click on Back/Forward step a
-  frame and draw the region (F-TL-017): the edge under the playhead goes with it, as a text caret's selection.
+  frame and draw the region (F-TL-018): the edge under the playhead goes with it, as a text caret's selection.
 - Two new key-table commands, `FrameRegionPrev` / `FrameRegionNext` (44, 45), in five catalogs.
 
 ## Capabilities

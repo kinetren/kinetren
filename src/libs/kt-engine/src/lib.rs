@@ -35,6 +35,7 @@ pub mod video;
 pub mod video_plan;
 
 pub mod worker;
+pub mod still;
 pub mod surface;
 pub mod testkit;
 pub mod yuv;

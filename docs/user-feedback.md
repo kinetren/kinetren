@@ -3195,3 +3195,12 @@ His closing line: "все что я перечислил по юзабилити
 6. Defects: a region with a squeezed event and audio fades refuses to collapse into a composition (з5); his older project
    `haski.kt` does not import because a source reads its own event back (з6) — "можно что-то сделать не ломая код?": the
    fix goes into the import door (R.67), the reader stays strict.
+
+## 2026-12-07 — answer on the J2 design (verbatim: `docs/ktprompts/kkt-26.12.07.txt` line 13, row J8)
+
+⚠ repeat of 2026-11-22 ("the example is not the request"). The mass-edge-edits design added an "Every other" selection
+item because his example selected every other event: "зачем блядь? я же привел пример того как я выделил... это просто был
+пример. агенты нихуя не думали нахуй... ты еще каждое третье и пятнадцатое бы добавил если бы я написал... ужас". Rule: **no
+item, mode or option is derived from an incidental detail of his example** (how he selected, which numbers he used, which
+word he cut); the design answers the general need (here: editing the edges of ANY selection together), and every control it
+adds must stand on a use of its own. The orchestrator checks a design for such copies before relaying it.

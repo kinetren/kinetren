@@ -71,10 +71,11 @@ pub enum Cmd {
     PreviewFit = 42,
     /// frame-hold-kinds (checklist 41): hold the frame at the playhead on the selected events.
     HoldFrame = 43,
-    /// kkt-26.12.07 J3 (F-TL-017): one frame back or forward, dragging the region's edge at the playhead.
-    // save-frame's `SaveFrame` (on its own branch) took 44 too: the one that lands second renumbers
-    FrameRegionPrev = 44,
-    FrameRegionNext = 45,
+    /// save-frame D5: the frame shown as a picture, at the last size used.
+    SaveFrame = 44,
+    /// kkt-26.12.07 J3 (F-TL-018): one frame back or forward, dragging the region's edge at the playhead.
+    FrameRegionPrev = 45,
+    FrameRegionNext = 46,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -147,13 +148,14 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::PreviewFit, Group::View, k::controls::cmd::PREVIEW_FIT),
     (Cmd::Save, Group::File, k::controls::cmd::SAVE),
     (Cmd::SaveAs, Group::File, k::controls::cmd::SAVE_AS),
+    (Cmd::SaveFrame, Group::File, k::controls::cmd::SAVE_FRAME),
     (Cmd::NewProject, Group::File, k::controls::cmd::NEW_PROJECT),
     (Cmd::OpenProject, Group::File, k::controls::cmd::OPEN_PROJECT),
     (Cmd::Render, Group::File, k::controls::cmd::RENDER),
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 46;
+pub(crate) const CMD_COUNT: usize = 47;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)
@@ -464,7 +466,7 @@ const OWN: &[(Cmd, &[Chord])] = &[
     // когда хочешь покадрово пройтись - работает только ctrl+мышкой_по_кнопке")
     (Cmd::FramePrev, &[p(Key::ArrowLeft), c(Key::A)]),
     (Cmd::FrameNext, &[p(Key::ArrowRight), c(Key::D)]),
-    // the same steps with Shift drag the region (F-TL-017), as Shift+A / Shift+D do by stop points
+    // the same steps with Shift drag the region (F-TL-018), as Shift+A / Shift+D do by stop points
     (Cmd::FrameRegionPrev, &[s(Key::ArrowLeft), cs(Key::A)]),
     (Cmd::FrameRegionNext, &[s(Key::ArrowRight), cs(Key::D)]),
     (Cmd::GotoTimecode, &[c(Key::L)]),
@@ -487,6 +489,8 @@ const OWN: &[(Cmd, &[Chord])] = &[
     // H for Hold, free in our style (frame-hold-kinds, checklist 41: a simple action is a key at the playhead); the
     // other styles bind no hold by default, so it stays unbound there
     (Cmd::HoldFrame, &[p(Key::H)]),
+    // Premiere's Export Frame chord, free in ours (save-frame D5)
+    (Cmd::SaveFrame, &[cs(Key::E)]),
     (Cmd::RegionPrev, &[s(Key::A)]),
     (Cmd::RegionNext, &[s(Key::D)]),
     (Cmd::Loop, &[p(Key::L)]),
@@ -579,6 +583,8 @@ const PREMIERE: &[(Cmd, &[Chord])] = &[
     (Cmd::ScaleDown, &[c(Key::Minus)]),
     (Cmd::ScaleReset, &[c(Key::Num0)]),
     (Cmd::PreviewFit, &[s(Key::Num0)]),
+    // Export Frame (save-frame D5)
+    (Cmd::SaveFrame, &[cs(Key::E)]),
 ];
 
 const RESOLVE: &[(Cmd, &[Chord])] = &[

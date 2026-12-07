@@ -386,7 +386,7 @@ Shift? Or just arrows, if that is how other editors do it?"). The program had no
 
 #### Scenario: Ctrl+A / Ctrl+D step a frame, Shift with the step draws the region
 - **WHEN** at a 30 fps project at 1 s, Ctrl+D three times and Ctrl+A once; then Ctrl+Shift+D twice, Ctrl+Shift+A, Shift+→, Ctrl+Shift+click on Forward, Shift+← three times
-- **THEN** the playhead is two frames on and no region is drawn; then the region is frames 2–4 from 1 s, 2–3, 2–4, 2–5, and after the three steps back none (kkt-26.12.07 J3: "не работает ctrl+a ctrl+d … работает только ctrl+мышкой_по_кнопке"; F-TL-017)
+- **THEN** the playhead is two frames on and no region is drawn; then the region is frames 2–4 from 1 s, 2–3, 2–4, 2–5, and after the three steps back none (kkt-26.12.07 J3: "не работает ctrl+a ctrl+d … работает только ctrl+мышкой_по_кнопке"; F-TL-018)
 - **PATH** the playhead at 1 s → Ctrl+D three times, Ctrl+A once → two frames on → Ctrl+Shift+D twice → a region of two frames → Ctrl+Shift+A → one frame shorter → Shift+→ → one longer → Ctrl+Shift+click Forward → one longer again → Shift+← three times → the region shrinks back to nothing
 - **TEST** t3762 (`src/apps/kt-app/src/layout_tests.rs`); live `selection_carry`
 

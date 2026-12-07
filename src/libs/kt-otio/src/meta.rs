@@ -202,6 +202,9 @@ pub struct KtTimelineMeta {
     /// The loudness-match marks (program-loudness-levels D7): carried, not understood by an OTIO reader.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub matched: Vec<kt_model::MatchMark>,
+    /// Saved frames' origins and sync, by media (save-frame D13): carried, not understood by an OTIO reader.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stills: Vec<(u64, kt_model::StillOrigin)>,
     /// Forward mercy toward future versions (R.29): unknown kt fields
     /// of v3+ are carried through passthrough — the next additions will not require
     /// a hard refusal, if the old reader loses none of them.

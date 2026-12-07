@@ -12,7 +12,7 @@
 
 ## 3. J3 — frame steps from the keys, the region by frame steps
 
-- [x] 3.1 F-TL-017 note; `Cmd::FrameRegionPrev/Next`; Ctrl+A/D; `frame_step_region` (caret rule)
+- [x] 3.1 F-TL-018 note; `Cmd::FrameRegionPrev/Next`; Ctrl+A/D; `frame_step_region` (caret rule)
 - [x] 3.2 Buttons' Ctrl+Shift+click; catalogs ×5; shortcuts guide; t1700 rows
 - [x] 3.3 t3762
 

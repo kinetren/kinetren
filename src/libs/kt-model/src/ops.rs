@@ -1502,6 +1502,12 @@ pub fn collapse_into_sequence(
     // the instance: a crossfade with a folded piece must remain a crossfade,
     // rather than die from `reconcile_transitions` together with the vanished end.
     for t in &p.transitions {
+        // an edge fade (one end empty) is its event's own and went inside with it (`surviving_transitions`); hung on the
+        // instance, two folded events' fades made two fades on its one edge and the collapse was refused (found-defects
+        // 1164, the owner's kkt-26.12.07 J6)
+        if t.a.is_none() || t.b.is_none() {
+            continue;
+        }
         let inside = |id: Option<ClipId>| id.is_some_and(|i| members.contains(&i));
         let (ia, ib) = (inside(t.a), inside(t.b));
         if ia == ib {
