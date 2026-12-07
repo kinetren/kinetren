@@ -401,7 +401,7 @@ pub struct KtApp {
     /// Media bin: free layout (item 7 round 8) instead of the grid.
     pub bin_free: bool,
     /// Positions of cards in the free layout (live in the project, UiState).
-    pub bin_layout: std::collections::HashMap<kt_model::MediaId, egui::Pos2>,
+    pub bin_layout: BinLayout,
     /// The bin's cards of this state (ui-frame-cost): the list, the reels among it, and the
     /// state the free layout was last given its new cards in. Built per frame, the list copied
     /// every path and the layout hashed every card.
@@ -1173,7 +1173,7 @@ impl KtApp {
             bin_scrub_tc: None,
             bin_last_offline: std::collections::HashSet::new(),
             bin_free: true,
-            bin_layout: std::collections::HashMap::new(),
+            bin_layout: BinLayout::default(),
             bin_drag: None,
             bin_group_drag: None,
             bin_press_moment: None,
@@ -1582,7 +1582,7 @@ impl KtApp {
             bin_scrub_tc: None,
             bin_last_offline: std::collections::HashSet::new(),
             bin_free: true,
-            bin_layout: std::collections::HashMap::new(),
+            bin_layout: BinLayout::default(),
             bin_drag: None,
             bin_group_drag: None,
             bin_press_moment: None,
@@ -9966,6 +9966,67 @@ pub struct TlFacts {
     pub events: Arc<EventIndex>,
 }
 
+/// The free bin's kept card places with a revision every change moves (bin-card-names B1): where the cards are DRAWN
+/// is laid out once per revision and column, not per frame.
+#[derive(Default, Clone, Debug)]
+pub struct BinLayout {
+    map: std::collections::HashMap<MediaId, egui::Pos2>,
+    rev: u64,
+}
+
+impl BinLayout {
+    pub fn insert(&mut self, id: MediaId, at: egui::Pos2) -> Option<egui::Pos2> {
+        self.rev += 1;
+        self.map.insert(id, at)
+    }
+
+    pub fn remove(&mut self, id: &MediaId) -> Option<egui::Pos2> {
+        self.rev += 1;
+        self.map.remove(id)
+    }
+
+    pub fn get(&self, id: &MediaId) -> Option<&egui::Pos2> {
+        self.map.get(id)
+    }
+
+    pub fn contains_key(&self, id: &MediaId) -> bool {
+        self.map.contains_key(id)
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &egui::Pos2> {
+        self.map.values()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&MediaId, &egui::Pos2)> {
+        self.map.iter()
+    }
+
+    pub fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
+
+    pub fn rev(&self) -> u64 {
+        self.rev
+    }
+}
+
+impl std::ops::Index<&MediaId> for BinLayout {
+    type Output = egui::Pos2;
+    fn index(&self, id: &MediaId) -> &egui::Pos2 {
+        &self.map[id]
+    }
+}
+
+impl FromIterator<(MediaId, egui::Pos2)> for BinLayout {
+    fn from_iter<I: IntoIterator<Item = (MediaId, egui::Pos2)>>(it: I) -> Self {
+        BinLayout { map: it.into_iter().collect(), rev: 0 }
+    }
+}
+
 /// The media bin's cards of one state (`KtApp::bin_list`).
 #[derive(Default)]
 pub struct BinList {
@@ -9974,6 +10035,14 @@ pub struct BinList {
     pub reels: Arc<std::collections::HashSet<MediaId>>,
     /// (state, number of cards, number of placed cards) the free layout last placed new cards in
     pub(crate) placed: Option<(u64, usize, usize)>,
+    /// Where each card of the free layout is DRAWN, and the height they need, for (layout revision, the list's
+    /// state, number of cards, column width, card width): a frame that changes none of them reads it (bin-card-names
+    /// B1 — it was laid out anew every frame, a quadratic search for a clamped bin)
+    pub(crate) drawn: Arc<Vec<(MediaId, egui::Pos2)>>,
+    pub(crate) drawn_h: f32,
+    pub(crate) drawn_key: Option<(u64, u64, usize, u32, u32)>,
+    /// How many times the drawn places were laid out (a test counts them)
+    pub(crate) drawn_layouts: u64,
 }
 
 /// The events of one state by time (`TlFacts`).
