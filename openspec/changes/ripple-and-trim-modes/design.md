@@ -56,8 +56,10 @@ RippleScope = { tracks: Affected | All, refs: bool }      // refs = markers + na
 
 - **Who moves**: every event of a track in scope whose `start >= at`; each link group is moved once
   (by its member with the smallest id — `MoveClip` moves the partners), and a group with a member on a
-  track OUT of scope moves anyway and is reported in the refusal list if that member would collide
-  (the pair never splits: link groups are sync by construction).
+  track OUT of scope moves anyway; if that member would land over an event standing on its row (one it did not already
+  overlap) the ripple is REFUSED naming both, `PartnerCollision { clip, with }` (spec-engine's review R2: overlaps are
+  legal, so a report would let the pair land over a neighbour unnoticed; the pair never splits: link groups are sync by
+  construction).
 - **The boundary is vertical**: `at` is one tick for every track — Vegas's per-track "edge of the edited
   event" desyncs a pair that was a frame off (F-TL-001 trick 2).
 - **Spanning events** (`start < at < end` on a scope track, not the edited one): with `delta < 0` the
@@ -74,11 +76,20 @@ RippleScope = { tracks: Affected | All, refs: bool }      // refs = markers + na
   same material.
 - **Morpher blocks and camera events** on scope tracks follow the clip rule (start `>= at` moves;
   spanning stretches by `delta` via `SetMorpher`/`SetCamera`); a camera track is in scope when `All`.
+- **What lies in the removed time** (`delta < 0` removes `[at + delta, at)`, review R3): a morph block or camera event
+  that starts or ends inside it refuses (`BlockInSpan`), a marker strictly inside it or a range marker with an end
+  inside it refuses (`MarkerInSpan`), an area likewise (`AreaInSpan`) — the obstacle named, as a clip's (Q1 a); one
+  spanning the whole removed time shrinks by it. A point marker at `at + delta` stays: the tail comes up to it. Nothing
+  is clamped or removed silently: a marker pointing at other material is the drift F-TL-001 names.
 - **Reference-mode layers** (`MorphTargets::Marks`/`Areas`): if `refs` is false and a layer's targets
   move while its referenced window does not, refuse with `LayerDetached { morpher }`. The modes (G7): `Tracks` → `refs` false; `TracksAndRefs` and `All` → `refs` true.
 - **Order with handles**: a rippled delete computes `restore_handles` first (on the `preview` of the
   delete), and `delta` = the length actually freed after the handles came back — otherwise the tail
-  lands short by the handle's length (F-TL-001 "What gets in the way").
+  lands short by the handle's length (F-TL-001 "What gets in the way"). Both neighbours take their handles back: the
+  ripple's point is the earliest start of an event standing inside the freed span afterwards (the right neighbour's
+  restored start), else the span's end, and the tail lands at the left neighbour's restored end (review R1).
+- **Cost**: the plan lays the link groups out in one pass and keeps the moving set as a hash set (builder-cost-guard);
+  it is not built over `Indexed`, which answers per-clip lookups a ripple does not make.
 
 The plan is pure (a function of the project) and is validated as a whole by `apply_batch`; one
 refusal leaves the project untouched.
@@ -87,7 +98,8 @@ refusal leaves the project untouched.
 
 The app remembers `last_edit: Option<EditFootprint { at, delta, tracks, revision }>`, set by its own edit bodies (delete,
 delete by region, `C`, cut, paste, edge trims) from what they computed; it is valid while `model.revision() == revision`,
-so any other command, undo or redo makes it stale without a hook. `Cmd::RippleTracks`, `Cmd::RippleAll` (the next free
+so any other command, undo or redo makes it stale without a hook. The app records a footprint only when its edit
+MOVED the revision (an equal batch moves none, and a footprint taken after it would amend the step before; review R8). `Cmd::RippleTracks`, `Cmd::RippleAll` (the next free
 numbers, 39 and 40 after `PreviewFit`) run `ripple_plan` by it and `TimelineModel::amend_batch(cmds)`: `apply_batch` that
 replaces `project` without `push_undo` when the top of the undo stack was made by the batch of `revision` (else an ordinary
 step). One Undo gives back the edit and the ripple. Stale or absent: the item is disabled and its hint says why ("nothing

@@ -367,19 +367,14 @@ impl KtApp {
                 (d, stop)
             }
             DragMode::Slide => {
-                // the left neighbour's end takes its material: the model's batch clamps the rest
-                let left = p.clips.iter().find(|x| x.id != orig.id && x.kind == orig.kind && x.lane == orig.lane && x.start + x.duration == orig.start);
-                let cap = left.and_then(|l| room_after(p, l)).unwrap_or(i64::MAX);
-                let asked = want.min(cap);
-                let (cmds, took) = kt_model::slide_batch(p, orig.id, Tick(asked)).unwrap_or_default();
+                // the model's batch clamps by both neighbours' materials and every member of their groups
+                let (cmds, took) = kt_model::slide_batch(p, orig.id, Tick(want)).unwrap_or_default();
                 g.cmds = cmds;
                 (took.0, (took.0 != want).then(|| orig.start.0 + took.0))
             }
             _ => {
                 let Some((a, _)) = roll_pair(p, orig.id, !end_side) else { return g };
-                let cap = p.clips.iter().find(|c| c.id == a).and_then(|c| room_after(p, c)).unwrap_or(i64::MAX);
-                let asked = want.min(cap);
-                let (cmds, took) = kt_model::roll_batch(p, a, Tick(asked)).unwrap_or_default();
+                let (cmds, took) = kt_model::roll_batch(p, a, Tick(want)).unwrap_or_default();
                 g.cmds = cmds;
                 let joint = p.clips.iter().find(|c| c.id == a).map_or(0, |c| (c.start + c.duration).0);
                 (took.0, (took.0 != want).then_some(joint + took.0))
@@ -488,6 +483,28 @@ impl KtApp {
             }
             RippleRefusal::ForeignOverlap { .. } => tr(k::ripple::FOREIGN).to_string(),
             RippleRefusal::LayerDetached { reference, .. } => crate::tf!(k::ripple::LAYER, reference),
+            RippleRefusal::PartnerCollision { clip, with } => {
+                let at = self.model.clip(*with).map(|c| {
+                    obstacle = Some(crate::timeline::Blocked {
+                        span: (c.start.0, (c.start + c.duration).0),
+                        kind: c.kind,
+                        lane: c.lane,
+                    });
+                    c.start
+                });
+                crate::tf!(
+                    k::ripple::PARTNER,
+                    self.event_name(*clip),
+                    self.event_name(*with),
+                    crate::util::format_timecode(at.unwrap_or(Tick::ZERO), fps)
+                )
+            }
+            RippleRefusal::BlockInSpan { start, .. } => {
+                crate::tf!(k::ripple::BLOCK_IN_SPAN, crate::util::format_timecode(*start, fps))
+            }
+            RippleRefusal::MarkerInSpan { at } => crate::tf!(k::ripple::MARKER_IN_SPAN, crate::util::format_timecode(*at, fps)),
+            RippleRefusal::AreaInSpan { name } => crate::tf!(k::ripple::AREA_IN_SPAN, name),
+            RippleRefusal::Invalid(why) => why.clone(),
         };
         if let Some(b) = obstacle {
             self.refused_obstacle = Some((b, std::time::Instant::now()));

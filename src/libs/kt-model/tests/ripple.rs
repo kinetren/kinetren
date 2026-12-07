@@ -196,8 +196,11 @@ fn t3418_markers_move_in_a_safe_order_and_never_merge() {
     rippled(&mut m, vec![], 3 * S, -S / 20, &all(true)).expect("refused");
     assert!(m.project().markers.iter().any(|mk| mk.t == Tick(4 * S - S / 20)), "the markers did not move");
     assert_eq!(m.project().markers.len(), 11, "a marker merged");
-    let got = ripple_plan(m.project(), Tick(2 * S), Tick(-(4 * S - S / 20 - S)), &all(true), None, m.bands());
-    assert_eq!(got, Err(RippleRefusal::MarkerCollision { moving: Tick(4 * S - S / 20), standing: Tick(S) }));
+    // the first moved marker brought onto "before" exactly (one strictly inside the removed time refuses as
+    // `MarkerInSpan` first, t3418b)
+    let first = 4 * S - S / 20;
+    let got = ripple_plan(m.project(), Tick(first), Tick(-(first - S)), &all(true), None, m.bands());
+    assert_eq!(got, Err(RippleRefusal::MarkerCollision { moving: Tick(first), standing: Tick(S) }));
 }
 
 /// t4239: at the root with a locked music track — every unlocked row moves, the locked one stays and is named; a pair
@@ -288,6 +291,12 @@ fn t3426_slip_keeps_place_and_length() {
     let keys = &m.project().clips.iter().find(|c| c.id == ClipId(1)).unwrap().fx_auto[0][0].keys;
     assert_eq!(keys[0].t, Tick(11 * S), "the key left its material frame");
     assert!(m.apply(Command::Slip { id: ClipId(1), delta: Tick(-12 * S) }).is_err(), "a slip before the material's start passed");
+    // past the material's known end (review R5): the media is 20 s, the event reads 11..14 s
+    let mut p = m.document();
+    p.media[0].duration = Some(Tick(20 * S));
+    let mut m = TimelineModel::new(p);
+    assert!(m.apply(Command::Slip { id: ClipId(1), delta: Tick(6 * S) }).is_ok(), "a slip up to the end was refused");
+    assert!(m.apply(Command::Slip { id: ClipId(1), delta: Tick(S / 3) }).is_err(), "a slip past the material's end passed");
 }
 
 /// t4241 (D2): a ripple given after the edit joins the edit's undo step; after any other command it is a step of its
@@ -443,6 +452,28 @@ fn t3429_roll_at_a_plain_cut() {
     assert_eq!(took, Tick(-(S / 3 + ten.0)), "the roll was not clamped at the material's start");
     m.apply_batch(cmds).unwrap();
     assert_eq!(m.project().clips.iter().find(|c| c.id == ClipId(2)).unwrap().source_in, Tick::ZERO);
+
+    // the left event's material end (review R6): 13 s of media, the left event reads 10..12 s — one second more
+    let mut p = base();
+    p.media[0].duration = Some(Tick(13 * S));
+    p.clips.push(clip(1, ClipKind::Video, 0, 0, 2 * S, None));
+    p.clips.push(clip(2, ClipKind::Video, 0, 2 * S, 2 * S, None));
+    p.validate().unwrap();
+    let (_, took) = roll_batch(&p, ClipId(1), Tick(3 * S)).unwrap();
+    assert_eq!(took, Tick(S), "the roll was not stopped at the left event's material end");
+    // ... and every member of its link group: the audio partner of the left event has less material
+    let mut p = base();
+    p.media.push(MediaRef { id: MediaId(2), path: "b.wav".into(), duration: Some(Tick(12 * S + S / 2)), still_of: None });
+    p.clips.push(clip(1, ClipKind::Video, 0, 0, 2 * S, Some(1)));
+    let mut a = clip(3, ClipKind::Audio, 0, 0, 2 * S, Some(1));
+    a.media = MediaId(2);
+    p.clips.push(a);
+    p.clips.push(clip(2, ClipKind::Video, 0, 2 * S, 2 * S, None));
+    p.validate().unwrap();
+    let mut m = TimelineModel::new(p);
+    let (cmds, took) = roll_batch(m.project(), ClipId(1), Tick(S)).unwrap();
+    assert_eq!(took, Tick(S / 2), "the roll was not stopped at the partner's material end");
+    m.apply_batch(cmds).expect("the clamped roll is legal");
 }
 
 /// t3430 (D6): the gaps between three selected events close from the first one's start; another track does not move;
@@ -461,12 +492,27 @@ fn t3430_gaps_of_a_selection_close() {
     assert_eq!((start_of(&m, 1), start_of(&m, 2), start_of(&m, 3), start_of(&m, 4)), (S, 2 * S, 3 * S, 9 * S));
     m.undo().expect("undo");
     assert_eq!(m.document(), before);
+
+    // a selected V/A pair whose gaps differ on its two rows (review R7): one offset, the smallest, so no member lands
+    // over anything; the selected event after the partner closes up to the partner's NEW end
+    let mut p = base();
+    p.clips.push(clip(1, ClipKind::Video, 0, 0, S, None));
+    p.clips.push(clip(2, ClipKind::Audio, 0, 0, 2 * S, None));
+    p.clips.push(clip(3, ClipKind::Video, 0, 4 * S, S, Some(1)));
+    p.clips.push(clip(4, ClipKind::Audio, 0, 4 * S, S, Some(1)));
+    p.clips.push(clip(5, ClipKind::Audio, 0, 7 * S, S, None));
+    p.validate().unwrap();
+    let mut m = TimelineModel::new(p);
+    m.apply_batch(close_gaps(m.project(), &[ClipId(3), ClipId(4), ClipId(5)])).unwrap();
+    assert_eq!((start_of(&m, 3), start_of(&m, 4)), (2 * S, 2 * S), "the pair did not move by the smaller gap");
+    assert_eq!(start_of(&m, 5), 3 * S, "the next event did not close up to the partner's new end");
 }
 
 /// t3432 (the morpher delta): a layer in `Marks` mode over two events after the point — with markers in scope the marker
 /// moves and the layer keeps its two pieces; without markers the ripple is refused naming the layer and the marker.
 #[test]
 fn t3432_a_ripple_never_detaches_a_reference_mode_layer() {
+    kt_plugins_builtin::install();
     let mut p = base();
     p.ensure_tracks(LaneKind::Morph, 1);
     p.clips.push(clip(1, ClipKind::Video, 0, 0, S, None));
@@ -481,7 +527,7 @@ fn t3432_a_ripple_never_detaches_a_reference_mode_layer() {
         start: Tick::ZERO,
         duration: Tick(S),
         targets: MorphTargets::Marks { names: vec!["chorus".into()] },
-        patch: Default::default(),
+        patch: MorphPatch { video_fx: vec![FxInstance::plugin("blur").expect("blur is registered")], ..Default::default() },
         timed: true,
         strength: 1.0,
         fade_in: Tick::ZERO,
@@ -495,7 +541,160 @@ fn t3432_a_ripple_never_detaches_a_reference_mode_layer() {
         ripple_plan(m.project(), Tick(2 * S), Tick(-S), &without, None, m.bands()),
         Err(RippleRefusal::LayerDetached { morpher: MorphId(4), reference: "chorus".into() })
     );
+    // the events the layer patches (their chain grew by its effect): `effective_clips`, what plays
+    let patched = |m: &TimelineModel| {
+        let p = m.project();
+        let mut ids: Vec<u64> = p
+            .effective_clips()
+            .iter()
+            .filter(|e| p.clips.iter().find(|c| same_clip(c.id, e.id)).is_some_and(|c| e.fx.len() > c.fx.len()))
+            .map(|e| slice_origin(e.id).unwrap_or(e.id).0)
+            .collect();
+        ids.sort();
+        ids.dedup();
+        ids
+    };
+    assert_eq!(patched(&m), vec![2, 3], "scene: the layer patches the two events under the marker");
     let with = RippleScope { tracks: RippleTracks::Affected(vec![(V, 0)]), refs: true };
     rippled(&mut m, vec![], 2 * S, -S, &with).expect("refused with markers in scope");
     assert_eq!(m.project().markers[0].t, Tick(2 * S), "the marker did not follow its events");
+    assert_eq!(patched(&m), vec![2, 3], "the layer lost or gained pieces");
+    // without markers, an event coming INTO the reference from after it is refused too (R9): the marker over 3-6 s holds
+    // one event, a fifth at 8 s is rippled onto 5 s
+    let layer = m.project().morphers[0].clone();
+    let mut p = base();
+    p.ensure_tracks(LaneKind::Morph, 1);
+    p.clips.push(clip(1, ClipKind::Video, 0, 0, S, None));
+    p.clips.push(clip(2, ClipKind::Video, 0, 3 * S, S, None));
+    p.clips.push(clip(5, ClipKind::Video, 0, 8 * S, S, None));
+    let mut range = Marker::named(Tick(3 * S), "chorus");
+    range.duration = Tick(3 * S);
+    p.markers.push(range);
+    p.morphers.push(layer);
+    p.validate().unwrap();
+    let m = TimelineModel::new(p);
+    assert!(
+        matches!(ripple_plan(m.project(), Tick(7 * S), Tick(-3 * S), &without, None, m.bands()), Err(RippleRefusal::LayerDetached { .. })),
+        "an event entering the reference was not refused"
+    );
 }
+
+/// The crossfade between `a` and `b` (a quarter second into each).
+fn crossfade(id: u64, a: u64, b: u64) -> TransitionEvent {
+    TransitionEvent {
+        id: TransitionId(id),
+        a: Some(ClipId(a)),
+        b: Some(ClipId(b)),
+        in_offset: Tick(S / 4),
+        out_offset: Tick(S / 4),
+        kind: TransitionKind::Crossfade,
+        audio: Default::default(),
+        auto: vec![],
+        invert: false,
+    }
+}
+
+/// The app's rippled delete of `ids`: the removals, the handles back, the ripple.
+fn delete_rippled(m: &mut TimelineModel, ids: &[u64]) -> Result<(), RippleRefusal> {
+    let del: Vec<Command> = ids.iter().map(|id| Command::RemoveClip { id: ClipId(*id) }).collect();
+    let after = m.preview(&del).unwrap();
+    let mut delete = del;
+    delete.extend(ops::restore_handles(m.project(), &after));
+    let ids: Vec<ClipId> = ids.iter().map(|i| ClipId(*i)).collect();
+    let plan = rippled_delete(m, delete, &ids, &all(false), None)?;
+    m.apply_batch(plan.cmds).expect("the rippled delete is legal");
+    Ok(())
+}
+
+/// t3419b (review R1): the deleted event's RIGHT neighbour takes its handle back and follows — the left event of a
+/// crossfaded pair, and the middle of three crossfaded events.
+#[test]
+fn t3419b_a_right_neighbour_with_its_handle_back_follows() {
+    // the left of a pair: the right one comes to the freed start with its handle
+    let mut p = base();
+    p.clips.push(clip(1, ClipKind::Video, 0, 0, 2 * S, None));
+    p.clips.push(clip(2, ClipKind::Video, 0, 2 * S, 2 * S, None));
+    p.transitions.push(crossfade(1, 1, 2));
+    p.validate().unwrap();
+    let mut m = TimelineModel::new(p);
+    delete_rippled(&mut m, &[1]).expect("the left of a crossfaded pair cannot be deleted with ripple");
+    let two = m.project().clips.iter().find(|c| c.id == ClipId(2)).unwrap().clone();
+    assert_eq!(two.start.0, 0, "the right neighbour did not come to the freed start");
+    assert_eq!(two.duration.0, 2 * S + S / 4, "the right neighbour has no handle back");
+    // the middle of three: the third starts at the first's restored end
+    let mut p = base();
+    p.clips.push(clip(1, ClipKind::Video, 0, 0, 2 * S, None));
+    p.clips.push(clip(2, ClipKind::Video, 0, 2 * S, 2 * S, None));
+    p.clips.push(clip(3, ClipKind::Video, 0, 4 * S, 2 * S, None));
+    p.transitions.push(crossfade(1, 1, 2));
+    p.transitions.push(crossfade(2, 2, 3));
+    p.validate().unwrap();
+    let mut m = TimelineModel::new(p);
+    delete_rippled(&mut m, &[2]).expect("the middle of three crossfaded events cannot be deleted with ripple");
+    let one = m.project().clips.iter().find(|c| c.id == ClipId(1)).unwrap().clone();
+    let three = m.project().clips.iter().find(|c| c.id == ClipId(3)).unwrap().clone();
+    assert_eq!(three.start, one.start + one.duration, "the third does not start at the first's restored end");
+    assert_eq!(three.duration.0, 2 * S + S / 4, "the third has no handle back");
+}
+
+/// t3416b (review R2): a partner on a track the ripple does not move, landing over an event standing there, refuses the
+/// ripple naming both.
+#[test]
+fn t3416b_a_partner_out_of_scope_does_not_land_over_a_neighbour() {
+    let mut p = base();
+    p.clips.push(clip(1, ClipKind::Video, 0, 4 * S, S, Some(1)));
+    p.clips.push(clip(2, ClipKind::Audio, 0, 4 * S, S, Some(1)));
+    p.clips.push(clip(3, ClipKind::Audio, 0, 2 * S, S, None));
+    p.validate().unwrap();
+    let m = TimelineModel::new(p);
+    let video = RippleScope { tracks: RippleTracks::Affected(vec![(V, 0)]), refs: false };
+    assert_eq!(
+        ripple_plan(m.project(), Tick(3 * S), Tick(-2 * S), &video, None, m.bands()),
+        Err(RippleRefusal::PartnerCollision { clip: ClipId(2), with: ClipId(3) })
+    );
+    // a shorter ripple leaves the partner clear of it
+    assert!(ripple_plan(m.project(), Tick(3 * S), Tick(-S), &video, None, m.bands()).is_ok());
+}
+
+/// t3418b (review R3): what lies inside the time a ripple to the left removes — a camera event, a marker, an area —
+/// refuses it naming the obstacle; one spanning the whole removed time shrinks.
+#[test]
+fn t3418b_what_lies_in_the_removed_time_refuses_the_ripple() {
+    let mut p = base();
+    p.ensure_tracks(LaneKind::Camera, 1);
+    p.clips.push(clip(1, ClipKind::Video, 0, 4 * S, S, None));
+    p.validate().unwrap();
+    let scene = p.clone();
+    let plan = |p: &Project| ripple_plan(p, Tick(4 * S), Tick(-2 * S), &all(true), None, &[]);
+    let mut cam = CameraEvent {
+        ease: true,
+        id: CameraId(1),
+        lane: 0,
+        start: Tick(3 * S),
+        duration: Tick(S / 2),
+        name: String::new(),
+        cam: CameraParams::default(),
+        keyframes: vec![],
+        auto: vec![],
+    };
+    p.cameras.push(cam.clone());
+    assert_eq!(plan(&p), Err(RippleRefusal::BlockInSpan { kind: LaneKind::Camera, start: Tick(3 * S) }));
+    // spanning the whole removed time: it shrinks by it
+    let mut p = scene.clone();
+    cam.start = Tick(S);
+    cam.duration = Tick(4 * S);
+    p.cameras.push(cam);
+    let ok = plan(&p).expect("a camera event over the whole removed time refused the ripple");
+    assert!(ok.cmds.iter().any(|c| matches!(c, Command::SetCamera(n) if n.duration == Tick(2 * S))), "it did not shrink");
+    let mut p = scene.clone();
+    p.markers.push(Marker::at(Tick(3 * S)));
+    assert_eq!(plan(&p), Err(RippleRefusal::MarkerInSpan { at: Tick(3 * S) }));
+    // a point marker where the tail lands stays
+    let mut p = scene.clone();
+    p.markers.push(Marker::at(Tick(2 * S)));
+    assert!(plan(&p).is_ok(), "a marker where the tail lands refused the ripple");
+    let mut p = scene.clone();
+    p.areas.push(MarkedArea { name: "intro".into(), start: Tick(3 * S), duration: Tick(2 * S), lanes: vec![], color: None });
+    assert_eq!(plan(&p), Err(RippleRefusal::AreaInSpan { name: "intro".into() }));
+}
+

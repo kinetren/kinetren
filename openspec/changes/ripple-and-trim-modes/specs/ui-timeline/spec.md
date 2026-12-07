@@ -9,9 +9,10 @@ markers in scope, the markers and named areas — moved whole when they start af
 stretched at their end when they span it. The boundary SHALL be the same tick on every track. A
 ripple SHALL act within the reel the edit was made in; a locked track SHALL stay and be named, and a link group
 with a member on a locked track SHALL refuse it. A
-ripple that would overlap an event spanning the point on a track in scope, put a marker on the tick of
-an unmoved marker, or overlap a foreign placeholder SHALL be refused as a whole, naming the obstacle;
-the project SHALL then be unchanged. Events SHALL keep their identities: no event is removed and
+ripple that would overlap an event spanning the point on a track in scope, land a link partner on a track out of
+scope over an event standing there, put a marker on the tick of an unmoved marker, overlap a foreign placeholder, or
+remove time in which a morph block, a camera event, a marker or an area starts or ends SHALL be refused as a whole,
+naming the obstacle; the project SHALL then be unchanged. Events SHALL keep their identities: no event is removed and
 re-created by a ripple.
 Why: F-TL-001 — Vegas's per-track boundary desyncs a pair that is a frame off; invariant 3 — the
 effects' state is diffed by event id.
@@ -45,6 +46,16 @@ effects' state is diffed by event id.
 - **WHEN** an event joined to its left neighbour by a crossfade is deleted with ripple
 - **THEN** the left neighbour gets its handle back and the tail lands exactly at the left neighbour's restored end, with no gap and no overlap
 - **TEST** t3419 (`src/libs/kt-model/tests/ripple.rs`)
+
+#### Scenario: A right neighbour with its handle back follows
+- **WHEN** the left event of a crossfaded pair is deleted with ripple, then the middle of three crossfaded events
+- **THEN** the right neighbour comes to the freed start with its handle back; the third starts at the first's restored end
+- **TEST** t3419b (`src/libs/kt-model/tests/ripple.rs`)
+
+#### Scenario: A partner out of scope and what lies in the removed time refuse
+- **WHEN** a video-only ripple would land a linked audio partner over an audio event, and a ripple to the left would remove time holding a camera event, a marker or an area
+- **THEN** each is refused naming the obstacle; a camera event over the whole removed time shrinks; a marker where the tail lands stays
+- **TEST** t3416b, t3418b (`src/libs/kt-model/tests/ripple.rs`)
 
 ### Requirement: A rippled region cut keeps the remainders' identities
 The region cut with ripple SHALL cut a spanning event by splitting it at the region's end and trimming

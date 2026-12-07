@@ -1834,6 +1834,9 @@ impl TimelineModel {
     /// A batch that joins the undo step of the batch made at `revision` (ripple-and-trim-modes D2: a ripple after the
     /// fact belongs to the edit it follows — one Undo gives both back). When anything else happened since (another
     /// command, an undo, a redo: `revision` moved), it is an ordinary step.
+    ///
+    /// The join is by revision equality, so the caller records an edit's revision only when that edit MOVED the
+    /// revision: a batch equal to the canon moves none, and a footprint taken after it would amend the step before.
     pub fn amend_batch(&mut self, cmds: Vec<Command>, revision: u64) -> Result<Births, CommandError> {
         if self.revision != revision || self.undo.is_empty() {
             return self.apply_batch(cmds);
@@ -2307,8 +2310,17 @@ impl TimelineModel {
             Command::Slip { id, delta } => {
                 let c = find(*id)?;
                 let group = c.link_group;
-                if p.clips.iter().any(|m| (m.id == *id || (group.is_some() && m.link_group == group)) && (m.source_in + *delta).0 < 0) {
-                    return Err(CommandError::TooShort);
+                // ... nor past its known end (D5, R5): the trim's own limit, `trim_max_end_in`, at the new entry
+                let member = |m: &&ClipEvent| m.id == *id || (group.is_some() && m.link_group == group);
+                for m in p.clips.iter().filter(member) {
+                    if (m.source_in + *delta).0 < 0 {
+                        return Err(CommandError::TooShort);
+                    }
+                    let mut moved = m.clone();
+                    crate::slip_entry(&mut moved, *delta);
+                    if crate::trim_max_end_in(&moved, p.media_duration(m.media)) < m.start + m.duration {
+                        return Err(CommandError::TooShort);
+                    }
                 }
             }
             Command::MoveForeign { key, .. } => {

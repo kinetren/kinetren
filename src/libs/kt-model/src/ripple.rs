@@ -37,6 +37,16 @@ pub enum RippleRefusal {
     ForeignOverlap { key: u64 },
     /// A layer in reference mode would lose its pieces: its targets move, its reference does not.
     LayerDetached { morpher: MorphId, reference: String },
+    /// A link partner on a row the ripple does not move lands over an event standing there (D1).
+    PartnerCollision { clip: ClipId, with: ClipId },
+    /// A morph block or camera event starts or ends inside the span a ripple to the left removes (D1, R3).
+    BlockInSpan { kind: LaneKind, start: Tick },
+    /// A marker (or a range marker's start or end) lies inside the span a ripple to the left removes.
+    MarkerInSpan { at: Tick },
+    /// A named area starts or ends inside the span a ripple to the left removes.
+    AreaInSpan { name: String },
+    /// The batch before the ripple is refused by the model: its own reason.
+    Invalid(String),
 }
 
 /// A ripple's commands and what it says about itself.
@@ -85,20 +95,31 @@ pub fn ripple_plan(
     }
     let end_of = |s: Tick, d: Tick| s + d;
     let far = |t: Tick, plan: &mut RipplePlan| plan.farthest = plan.farthest.max(t);
+    let lands = at + delta;
+    // a ripple to the left removes `[lands, at)`: what starts or ends inside it is an obstacle; what spans the whole of
+    // it shrinks (R3)
+    let in_freed = |s: Tick, e: Tick| delta.0 < 0 && s < at && e > lands && !(s <= lands && e > at);
+
+    // one pass lays the link groups out (a per-group scan of the project is a cost per event, builder-cost-guard)
+    let mut groups: std::collections::HashMap<GroupId, Vec<&ClipEvent>> = std::collections::HashMap::new();
+    for c in p.clips.iter() {
+        if let Some(g) = c.link_group {
+            groups.entry(g).or_default().push(c);
+        }
+    }
 
     // ---- events: every event at or after the point on a moving row, each link group once -------------------------
-    let mut groups_done: Vec<GroupId> = Vec::new();
-    let mut moving: Vec<ClipId> = Vec::new();
+    let mut groups_done: std::collections::HashSet<GroupId> = std::collections::HashSet::new();
+    let mut moving: std::collections::HashSet<ClipId> = std::collections::HashSet::new();
     let mut ids: Vec<&ClipEvent> = p.clips.iter().filter(|c| c.start >= at && moves(lane_key_of(c.kind), c.lane)).collect();
     ids.sort_by_key(|c| c.id);
     for c in ids {
         let members: Vec<&ClipEvent> = match c.link_group {
             Some(g) => {
-                if groups_done.contains(&g) {
+                if !groups_done.insert(g) {
                     continue;
                 }
-                groups_done.push(g);
-                p.clips.iter().filter(|m| m.link_group == Some(g)).collect()
+                groups.get(&g).cloned().unwrap_or_else(|| vec![c])
             }
             None => vec![c],
         };
@@ -110,18 +131,32 @@ pub fn ripple_plan(
         let anchor = members.iter().min_by_key(|m| m.id).copied().unwrap_or(c);
         plan.cmds.push(Command::MoveClip { id: anchor.id, new_start: anchor.start + delta, new_lane: anchor.lane });
         for m in &members {
-            moving.push(m.id);
+            moving.insert(m.id);
             far(end_of(m.start, m.duration) + delta, &mut plan);
         }
         plan.moved += members.len();
     }
     // the tail coming left meets what stands on a moving row and reaches past where the tail lands (Q1 a)
-    if delta.0 < 0 {
-        let lands = at + delta;
-        if let Some(c) = p.clips.iter().find(|c| {
+    if delta.0 < 0
+        && let Some(c) = p.clips.iter().find(|c| {
             !moving.contains(&c.id) && moves(lane_key_of(c.kind), c.lane) && c.start < at && end_of(c.start, c.duration) > lands
+        })
+    {
+        return Err(RippleRefusal::Spanning { clip: c.id });
+    }
+    // a partner on a row the ripple does not move lands over what stands there (D1: refused, named)
+    for m in p.clips.iter().filter(|m| moving.contains(&m.id) && !moves(lane_key_of(m.kind), m.lane)) {
+        let (s0, e0) = (m.start, end_of(m.start, m.duration));
+        let (s1, e1) = (s0 + delta, e0 + delta);
+        if let Some(c) = p.clips.iter().find(|c| {
+            !moving.contains(&c.id)
+                && c.kind == m.kind
+                && c.lane == m.lane
+                && c.start < e1
+                && end_of(c.start, c.duration) > s1
+                && !(c.start < e0 && end_of(c.start, c.duration) > s0)
         }) {
-            return Err(RippleRefusal::Spanning { clip: c.id });
+            return Err(RippleRefusal::PartnerCollision { clip: m.id, with: c.id });
         }
     }
 
@@ -131,6 +166,8 @@ pub fn ripple_plan(
         let mut n = m.clone();
         if m.start >= at {
             n.start = m.start + delta;
+        } else if in_freed(m.start, end) {
+            return Err(RippleRefusal::BlockInSpan { kind: LaneKind::Morph, start: m.start });
         } else if end > at {
             n.duration = Tick((m.duration.0 + delta.0).max(MIN_CLIP_DURATION.0));
         } else {
@@ -144,6 +181,8 @@ pub fn ripple_plan(
         let mut n = c.clone();
         if c.start >= at {
             n.start = c.start + delta;
+        } else if in_freed(c.start, end) {
+            return Err(RippleRefusal::BlockInSpan { kind: LaneKind::Camera, start: c.start });
         } else if end > at {
             n.duration = Tick((c.duration.0 + delta.0).max(MIN_CLIP_DURATION.0));
         } else {
@@ -170,6 +209,13 @@ pub fn ripple_plan(
     }
     if root && scope.refs {
         // ordered so that none runs into a neighbour that has not moved yet: ascending going left, descending going right
+        // a point marker strictly inside (one at `lands` stays: the tail comes up to it); a range by its two ends
+        let inside = |m: &&Marker| {
+            if m.duration.0 == 0 { delta.0 < 0 && m.t > lands && m.t < at } else { m.t < at && in_freed(m.t, end_of(m.t, m.duration)) }
+        };
+        if let Some(m) = p.markers.iter().find(inside) {
+            return Err(RippleRefusal::MarkerInSpan { at: m.t });
+        }
         let mut after: Vec<&Marker> = p.markers.iter().filter(|m| m.t >= at).collect();
         after.sort_by_key(|m| m.t);
         if delta.0 > 0 {
@@ -191,6 +237,8 @@ pub fn ripple_plan(
             let end = end_of(a.start, a.duration);
             let (start, duration) = if a.start >= at {
                 (a.start + delta, a.duration)
+            } else if in_freed(a.start, end) {
+                return Err(RippleRefusal::AreaInSpan { name: a.name.clone() });
             } else if end > at {
                 (a.start, Tick((a.duration.0 + delta.0).max(MIN_CLIP_DURATION.0)))
             } else {
@@ -212,8 +260,12 @@ pub fn ripple_plan(
                 _ => continue,
             };
             for (name, r) in refs {
+                // a moving event under the reference leaves it, one coming in from after it enters it: both change
+                // the layer's pieces
+                let over = |s: Tick, e: Tick| s < r.end && e > r.start;
                 let under = p.clips.iter().any(|c| {
-                    moving.contains(&c.id) && c.start < r.end && end_of(c.start, c.duration) > r.start
+                    let e = end_of(c.start, c.duration);
+                    moving.contains(&c.id) && (over(c.start, e) || over(c.start + delta, e + delta))
                 });
                 if under {
                     return Err(RippleRefusal::LayerDetached { morpher: m.id, reference: name });
@@ -286,7 +338,11 @@ pub fn rippled_spans(
     }
     let mut plan = RipplePlan { cmds: base, ..Default::default() };
     for (s, e) in merged.into_iter().rev() {
-        let Ok(after) = m.preview(&plan.cmds) else { return Ok(plan) };
+        let after = m.preview(&plan.cmds).map_err(|e| RippleRefusal::Invalid(e.to_string()))?;
+        let moving = |c: &&ClipEvent| moves_row(&after, scope, band, m.bands(), lane_key_of(c.kind), c.lane);
+        // the point: where the first event standing in the span after the batch starts — a right neighbour that took
+        // its handle back (R1) — or the span's end
+        let point = after.clips.iter().filter(moving).map(|c| c.start).filter(|t| *t >= s && *t < e).min().unwrap_or(e);
         let reaches = after
             .clips
             .iter()
@@ -295,10 +351,10 @@ pub fn rippled_spans(
             .filter(|end| *end > s && *end <= e)
             .max()
             .unwrap_or(s);
-        if reaches >= e {
+        if reaches >= point {
             continue;
         }
-        plan = joined(plan, ripple_plan(&after, e, reaches - e, scope, band, m.bands())?);
+        plan = joined(plan, ripple_plan(&after, point, reaches - point, scope, band, m.bands())?);
     }
     Ok(plan)
 }
@@ -351,7 +407,7 @@ pub fn rippled_region_cut(
         }
     }
     cmds.extend(trims);
-    let Ok(after) = m.preview(&cmds) else { return Ok(RipplePlan { cmds, ..Default::default() }) };
+    let after = m.preview(&cmds).map_err(|e| RippleRefusal::Invalid(e.to_string()))?;
     let tail = ripple_plan(&after, b, a - b, scope, band, m.bands())?;
     Ok(joined(RipplePlan { cmds, ..Default::default() }, tail))
 }
@@ -388,6 +444,33 @@ fn start_room(c: &ClipEvent, d: i64) -> i64 {
     hi
 }
 
+/// The members of `c`'s link group (`c` alone without one): a trim acts on all of them.
+fn group_of<'a>(p: &'a Project, c: &'a ClipEvent) -> Vec<&'a ClipEvent> {
+    match c.link_group {
+        Some(g) => p.clips.iter().filter(|m| m.link_group == Some(g)).collect(),
+        None => vec![c],
+    }
+}
+
+/// How far the start of `c`'s whole link group may move by `d` (`start_room` over every member).
+fn group_start_room(p: &Project, c: &ClipEvent, d: i64) -> i64 {
+    group_of(p, c).into_iter().fold(d, |d, m| start_room(m, d))
+}
+
+/// How far the end of `c`'s whole link group may move right by `d`: every member's material end (`trim_max_end_in`, the
+/// trim's own limit; a member with no known length has no stop) and minimum length going left.
+fn group_end_room(p: &Project, c: &ClipEvent, d: i64) -> i64 {
+    group_of(p, c).into_iter().fold(d, |d, m| {
+        let end = (m.start + m.duration).0;
+        if d >= 0 {
+            let max = trim_max_end_in(m, p.media_duration(m.media)).0.max(end);
+            d.min(max - end)
+        } else {
+            d.max(MIN_CLIP_DURATION.0 - m.duration.0)
+        }
+    })
+}
+
 /// A roll at the plain cut after `a` (D5): `a`'s end and the next event's start move together by `d`, clamped by both
 /// events' minimum length and the right event's material start (the left event's material end is the caller's, it
 /// knows the source). `None`: no butt-joined neighbour, or a transition lives at the joint. Returns the batch and the
@@ -400,9 +483,9 @@ pub fn roll_batch(p: &Project, a: ClipId, d: Tick) -> Option<(Vec<Command>, Tick
         return None;
     }
     let joint = cb.start;
-    // the left event keeps its minimum; the right keeps its minimum and its material's start
-    let d = d.0.max(MIN_CLIP_DURATION.0 - ca.duration.0);
-    let d = start_room(cb, d);
+    // both materials and both minimums, for every member of both link groups (D5)
+    let d = group_end_room(p, ca, d.0);
+    let d = group_start_room(p, cb, d);
     if d == 0 {
         return Some((Vec::new(), Tick::ZERO));
     }
@@ -424,10 +507,10 @@ pub fn slide_batch(p: &Project, id: ClipId, d: Tick) -> Option<(Vec<Command>, Ti
     let (left, right) = butt_neighbours(p, c);
     let mut d = d.0;
     if let Some(l) = left {
-        d = d.max(MIN_CLIP_DURATION.0 - l.duration.0);
+        d = group_end_room(p, l, d);
     }
     if let Some(r) = right {
-        d = start_room(r, d);
+        d = group_start_room(p, r, d);
     }
     if d == 0 {
         return Some((Vec::new(), Tick::ZERO));
@@ -444,39 +527,44 @@ pub fn slide_batch(p: &Project, id: ClipId, d: Tick) -> Option<(Vec<Command>, Ti
 /// Close the gaps of the selected events (F-TL-008, D6): per row, the selected events by start, each moved left to the
 /// end of the event before it on that row, selected or not. One batch; the first with nothing before it stays.
 pub fn close_gaps(p: &Project, selected: &[ClipId]) -> Vec<Command> {
+    // the places as they will stand, the moved ones at their new starts
+    let mut start: std::collections::HashMap<ClipId, Tick> = p.clips.iter().map(|c| (c.id, c.start)).collect();
+    // the units that move: a selected event with its whole link group, once, earliest first
+    let mut units: Vec<Vec<&ClipEvent>> = Vec::new();
+    let mut seen: std::collections::HashSet<ClipId> = std::collections::HashSet::new();
+    let mut sel: Vec<&ClipEvent> = p.clips.iter().filter(|c| selected.contains(&c.id)).collect();
+    sel.sort_by_key(|c| (c.start, c.id));
+    for c in sel {
+        if seen.contains(&c.id) {
+            continue;
+        }
+        let members = group_of(p, c);
+        seen.extend(members.iter().map(|m| m.id));
+        units.push(members);
+    }
     let mut cmds = Vec::new();
-    let mut rows: Vec<(ClipKind, u32)> = p.clips.iter().filter(|c| selected.contains(&c.id)).map(|c| (c.kind, c.lane)).collect();
-    rows.sort_by_key(|r| (r.0 as u8, r.1));
-    rows.dedup();
-    let mut moved: Vec<GroupId> = Vec::new();
-    for (kind, lane) in rows {
-        // the row as it stands, with the moved events at their new places
-        let mut row: Vec<(ClipId, Tick, Tick, bool)> = p
-            .clips
+    for members in units {
+        // one offset for the group (R7): the smallest gap any member has before it on its own row, so none lands over
+        // anything; a member with nothing before it does not limit the group
+        let ids: Vec<ClipId> = members.iter().map(|m| m.id).collect();
+        let gap = members
             .iter()
-            .filter(|c| c.kind == kind && c.lane == lane)
-            .map(|c| (c.id, c.start, c.duration, selected.contains(&c.id)))
-            .collect();
-        row.sort_by_key(|r| r.1);
-        let mut prev_end: Option<Tick> = None;
-        for r in row.iter_mut() {
-            if r.3
-                && let Some(e) = prev_end
-                && e < r.1
-            {
-                let c = p.clips.iter().find(|c| c.id == r.0).unwrap();
-                // a link group moves once
-                if let Some(g) = c.link_group {
-                    if moved.contains(&g) {
-                        prev_end = Some(prev_end.unwrap_or(r.1).max(r.1 + r.2));
-                        continue;
-                    }
-                    moved.push(g);
-                }
-                cmds.push(Command::MoveClip { id: r.0, new_start: e, new_lane: lane });
-                r.1 = e;
-            }
-            prev_end = Some(prev_end.map_or(r.1 + r.2, |e| e.max(r.1 + r.2)));
+            .filter_map(|m| {
+                let s = start[&m.id];
+                p.clips
+                    .iter()
+                    .filter(|c| !ids.contains(&c.id) && c.kind == m.kind && c.lane == m.lane && start[&c.id] < s)
+                    .map(|c| start[&c.id] + c.duration)
+                    .max()
+                    .map(|end| (s - end).0.max(0))
+            })
+            .min();
+        let Some(gap) = gap.filter(|g| *g > 0) else { continue };
+        let anchor = members.iter().min_by_key(|m| m.id).copied().expect("a unit has a member");
+        cmds.push(Command::MoveClip { id: anchor.id, new_start: start[&anchor.id] - Tick(gap), new_lane: anchor.lane });
+        for m in &members {
+            let s = start.get_mut(&m.id).expect("every event is laid out");
+            *s = *s - Tick(gap);
         }
     }
     cmds
