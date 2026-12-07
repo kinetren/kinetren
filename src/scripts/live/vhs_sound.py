@@ -12,6 +12,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
+import kt_live  # noqa: E402
 from kt_live import Live, poll_step, require_tools  # noqa: E402
 from kt_live import project_with_clips  # noqa: E402
 
@@ -95,9 +96,25 @@ def main(out):
         names = set()
         for _ in range(40):
             names = {f["param"] for f in app.geom().get("fields", [])}
+            if any(n.startswith("deck.") for n in names):
+                break
+            app.wait_frame(1, what="the deck face", soft=True)
+        # the Sound section stands below the heads, under the fold of the window's scrolling body since the effect
+        # graph took its top; a deck switch publishes its place only while it is on screen, so the body is scrolled
+        # over the face (found-defects 1016) until it shows
+        win = kt_live.geometry()
+        for _ in range(12):
+            fields = {f["param"]: f for f in app.geom().get("fields", [])}
+            names = set(fields)
             if "deck.audio_out.1" in names:
                 break
-            app.wait_frame(1, what="the deck face with its sound section", soft=True)
+            seen = [f for n, f in fields.items() if n.startswith("deck.")]
+            if not seen:
+                app.wait_frame(1, what="the deck face", soft=True)
+                continue
+            a = seen[0]
+            app.wheel(win["x"] + int(a["x"] + a["w"] / 2), win["y"] + int(a["y"] + a["h"] / 2), 3)
+            app.wait_frame(2, what="the scrolled face", soft=True)
         app.step("deck-sound", "picked → the deck face; below the heads its Sound section: Hi-Fi / Normal / Mix, the audio head")
         for p in ("deck.audio_out.0", "deck.audio_out.1", "deck.linear_tracks.1"):
             app.expect(p in names, f"the face shows “{p}”")
