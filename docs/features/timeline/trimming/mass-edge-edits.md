@@ -1,6 +1,6 @@
 ---
 id: F-TL-017
-title: Editing many events at once — shared edges, per-event landing, selecting by pattern
+title: Editing many events at once — shared edges, each landing on its own source cut
 status: candidate
 priority: B
 cost: M
@@ -19,7 +19,7 @@ services: []
 checked: 2026-12-07
 ---
 
-# F-TL-017 — Editing many events at once — shared edges, per-event landing, selecting by pattern
+# F-TL-017 — Editing many events at once — shared edges, each landing on its own source cut
 
 ## Essence
 

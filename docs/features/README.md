@@ -64,7 +64,7 @@ The YAML frontmatter is the only place in `docs/` with a machine-readable format
 | `color/` | CLR | color correction, scopes, LUT, color management | 9 / 9 |
 | `masks/` | MSK | masks, keying, tracking, stabilization | 10 / 6 |
 | `audio/` | AUD | audio processing, mixing and generators | 15 / 10 |
-| `timeline/` | TL | operations on events, edit structure | 17 / 5 |
+| `timeline/` | TL | operations on events, edit structure | 18 / 5 |
 | `titles/` | TXT | titles, generators, subtitles | 12 / 4 |
 | `time/` | SPD | speed, retiming, synchronization, frame rate conform | 6 / 5 |
 | `automation/` | AUT | keyframes, curves, presets | 14 / 8 |

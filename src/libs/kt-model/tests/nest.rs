@@ -1604,3 +1604,77 @@ fn t3655_edge_fades_go_inside_with_their_events() {
     assert_eq!(inside, vec![(None, Some(ClipId(20))), (None, Some(ClipId(21))), (None, Some(ClipId(22)))], "the fades did not go inside");
     assert!(p.transitions.is_empty(), "a fade stayed at the root: {:?}", p.transitions);
 }
+
+/// Test t3657 (spec-engine's F1 of the J6 review): unfolding a composition keeps the instance's own fades. Its fade-in
+/// goes over to the one piece standing at its start, its crossfade with an outer neighbour to the piece at that edge;
+/// with two pieces at the edge the fade is named as dropped, never lost silently.
+#[test]
+fn t3657_unfolding_keeps_the_instances_fades() {
+    kt_plugins_builtin::install();
+    let s = Tick(90_000);
+    let audio = |id: u64, lane: u32, start: i64| {
+        let mut c = clip(id, 1, Tick(s.0 * start), s);
+        c.kind = ClipKind::Audio;
+        c.lane = lane;
+        c
+    };
+    let fade = |tid: u64, a: Option<u64>, b: Option<u64>| TransitionEvent {
+        id: TransitionId(tid),
+        a: a.map(ClipId),
+        b: b.map(ClipId),
+        in_offset: if a.is_some() { Tick(9_000) } else { Tick::ZERO },
+        out_offset: if b.is_some() { Tick(9_000) } else { Tick::ZERO },
+        kind: Default::default(),
+        audio: Default::default(),
+        auto: Vec::new(),
+        invert: false,
+    };
+    // an outer event 10 at 0..1 s, then 20 and 21 at 1..3 s collapsed into a composition (`extra` adds a second piece at its start)
+    let folded = |extra: bool| {
+        let mut p = base();
+        p.clips.push(audio(10, 0, 0));
+        p.clips.push(audio(20, 0, 1));
+        p.clips.push(audio(21, 0, 2));
+        if extra {
+            p.clips.push(audio(22, 1, 1));
+        }
+        p.ensure_tracks(LaneKind::Audio, 2);
+        let mut m = TimelineModel::new(p);
+        let ids: Vec<ClipId> = if extra { vec![ClipId(20), ClipId(21), ClipId(22)] } else { vec![ClipId(20), ClipId(21)] };
+        let mut n = ops::NestCounters::of(m.project());
+        let (cmds, rep) = ops::collapse_into_sequence(m.project(), &ids, "Piece", n.ids());
+        m.apply_batch(cmds).unwrap();
+        let inst = m.project().clips.iter().find(|c| c.media == rep.seq.unwrap() && c.kind == ClipKind::Audio).unwrap().id;
+        (m, inst)
+    };
+    let unfold = |m: &mut TimelineModel, inst: ClipId| {
+        let mut n = ops::NestCounters::of(m.project());
+        let (cmds, rep) = ops::expand_instance(m.project(), inst, n.ids());
+        m.apply_batch(cmds).expect("the unfolding was refused");
+        rep
+    };
+    let at = |m: &TimelineModel, id: Option<ClipId>| id.and_then(|i| m.project().clips.iter().find(|c| c.id == i)).map(|c| (c.start, c.lane));
+
+    // a crossfade from the outer event into the instance
+    let (mut m, inst) = folded(false);
+    m.apply(Command::AddTransition(fade(50, Some(10), Some(inst.0)))).expect("a crossfade into the instance");
+    let rep = unfold(&mut m, inst);
+    assert_eq!((rep.fades_carried, rep.fade_dropped), (1, false), "{rep:?}");
+    let t = m.project().transitions.iter().find(|t| t.a == Some(ClipId(10))).expect("the crossfade was lost");
+    assert_eq!(at(&m, t.b), Some((s, 0)), "the crossfade did not go to the piece at the instance's start");
+
+    // a fade-out at the instance's end
+    let (mut m, inst) = folded(false);
+    m.apply(Command::AddTransition(fade(51, Some(inst.0), None))).expect("a fade-out of the instance");
+    let rep = unfold(&mut m, inst);
+    assert_eq!((rep.fades_carried, rep.fade_dropped), (1, false), "{rep:?}");
+    let t = m.project().transitions.iter().find(|t| t.b.is_none()).expect("the fade-out was lost");
+    assert_eq!(at(&m, t.a), Some((Tick(3 * s.0 - s.0), 0)), "the fade-out did not go to the last piece");
+
+    // two pieces at the instance's start: the fade-in is named as dropped
+    let (mut m, inst) = folded(true);
+    m.apply(Command::AddTransition(fade(52, None, Some(inst.0)))).expect("a fade-in of the instance");
+    let rep = unfold(&mut m, inst);
+    assert_eq!((rep.fades_carried, rep.fade_dropped), (0, true), "{rep:?}");
+    assert!(m.project().transitions.is_empty(), "a fade of the sum was put on one piece: {:?}", m.project().transitions);
+}

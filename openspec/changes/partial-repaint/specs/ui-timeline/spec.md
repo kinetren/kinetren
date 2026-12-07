@@ -6,12 +6,15 @@ rectangles of the shapes that differ from the last painted frame (both old and n
 suffix), plus the shapes whose texture changed. It SHALL be drawn into a target kept between frames, and the whole
 kept target SHALL be presented. The damage SHALL be the whole window on:
 - a resize, a scale change, or a change of the clear colour or of the tessellation options;
-- the first frame, or a lost surface;
+- the first frame, or a lost device;
 - a whole font-atlas upload;
 - a paint callback, a screenshot, or a plain `touch()`.
 
-The presented picture SHALL equal, byte for byte, the same frame painted in full. Immediate viewports SHALL paint in
-full as upstream. `KT_FULL_PAINT=1` SHALL force the full paint for diagnosis.
+The presented picture SHALL equal, byte for byte, the same frame painted in full. A frame that is not skippable but has
+no damage, or that follows a present that did not happen (a failed acquire), SHALL present the kept target alone. The
+partial path SHALL run only on a gamma (non-sRGB) surface with an opaque clear colour, one sample and no depth buffer;
+else every frame SHALL paint as upstream. Immediate viewports SHALL paint in full as upstream. `KT_FULL_PAINT=1` SHALL
+force the full paint for diagnosis.
 Why: found-defects 847, part 7: after `hover-rest-2` a frame that really changed still painted the whole window. On
 llvmpipe that is about 100 ms of its threads, and live `idle` measured the deck panel at 190 %, Diagnostics under a
 hover at 220 %, the render dialog at 172 % and the effects window at 83 % for hover tints and hints. The owner's rule:
@@ -25,7 +28,7 @@ the program at rest costs nothing, and it is tested.
 
 #### Scenario: A partial paint is the same picture as a full one
 - **WHEN** frame A is painted in full into the kept target, then frame B partially over it with its damage, and presented
-- **THEN** the presented bytes equal frame B painted in full, on llvmpipe and on a real device
+- **THEN** the presented bytes equal frame B painted in full, at scale 1.0, 1.25 and 1.5, with a tint changed in place, a feather crossing a damage edge, a sharp polyline, touching damage rectangles and a translucent shape over a damage edge, on llvmpipe and on a real device; after a present the status hook skipped, the next identical pointer-only frame presents the new frame
 - **PATH** hover the effects window's nodes one after another → the window looks exactly as before, pixel for pixel, while only the hovered parts are painted
 - **TEST** t4482 (`src/apps/kt-app/src/idle_tests.rs`)
 

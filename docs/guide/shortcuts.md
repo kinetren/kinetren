@@ -16,10 +16,13 @@ keys of the style you chose.
 | hold <kbd>Space</kbd> during playback | play faster, ramping up to 4× over five seconds; release to come back to the normal speed |
 | hold <kbd>Space</kbd> while paused | play only while held, ramping up the same way; release to stop where the picture got to |
 | hold <kbd>Ctrl</kbd>+<kbd>Space</kbd> | play backward while held; release to go on forward at the normal speed, or to stop if it was paused |
+| hold <kbd>Shift</kbd>+<kbd>Space</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Space</kbd> | play forward / backward at the set speed while held, with no speed-up |
+| <kbd>Shift</kbd> during a held <kbd>Space</kbd> | the speed stays where it got to until you let go |
 | <kbd>A</kbd> / <kbd>Home</kbd> | back to the previous marker, region edge or event edge |
 | <kbd>D</kbd> / <kbd>End</kbd> | forward to the next marker, region edge or event edge; after the last one, the end of the project |
 | <kbd>Shift</kbd>+<kbd>Home</kbd> / <kbd>Shift</kbd>+<kbd>End</kbd> | the very start / end of the project |
-| <kbd>←</kbd> / <kbd>→</kbd> | one frame back / forward; during playback the first press pauses; hold to repeat |
+| <kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>D</kbd> | one frame back / forward; during playback the first press pauses; hold to repeat |
+| <kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>Shift</kbd>+<kbd>→</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> | one frame back / forward, dragging the region: with no region the frame stepped becomes one, else the edge the playhead stands on goes with it, so a step back shortens it and a step back to its start clears it |
 | <kbd>Ctrl</kbd>+<kbd>L</kbd> | type a timecode to jump to |
 
 When the region has been played to its end, <kbd>Space</kbd> plays it again from its start.
@@ -166,6 +169,7 @@ The mask keys work only while nothing else has the keyboard focus.
 | digits, <kbd>Backspace</kbd>, <kbd>Enter</kbd>, <kbd>Esc</kbd> in the timecode | digits fill from the right, a pasted timecode is laid in whole; <kbd>Enter</kbd> jumps, <kbd>Esc</kbd> cancels |
 | <kbd>Shift</kbd>+click the Back / Forward buttons | jump and drag the region edge along |
 | <kbd>Ctrl</kbd>+click the Back / Forward buttons | one frame back / forward, like the arrows |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+click the Back / Forward buttons | one frame back / forward, dragging the region, like <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> / <kbd>D</kbd> |
 | drag the top / bottom half of the speed strip | constant speed / shuttle (release to return) |
 | <kbd>Shift</kbd> while dragging the speed strip | fine adjustment |
 | double-click the speed strip | back to 1× |

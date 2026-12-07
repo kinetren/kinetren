@@ -9,6 +9,7 @@ key really repeats while held, which is what the first Space handler broke on.
 """
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(__file__))
 from Xlib import X, XK  # noqa: E402
@@ -83,6 +84,24 @@ def main(out):
         back = app.playhead()
         app.expect(back < reached, f"Ctrl+Space must run BACKWARD: {reached} → {back}")
         app.step("ctrl-released", "released: stopped earlier in the picture")
+
+        # space-hold-steady (kkt-26.12.07 J5): Shift with Space holds at the set speed, no ramp to 4x. A ramp
+        # runs ~2x past its second second; the steady hold covers 3 s of picture in about 3 s of the clock
+        app.raise_once()
+        app._mods(["shift"], True)
+        start = app.playhead()
+        space(True)
+        app.wait_playhead(lambda t: t > start + SEC // 2, "Shift+Space held: the head must run")
+        t0, h0 = time.monotonic(), app.playhead()
+        app.wait_playhead(lambda t: t > h0 + 3 * SEC, "Shift+Space held: the head must keep running", timeout=20.0)
+        speed = (app.playhead() - h0) / SEC / (time.monotonic() - t0)
+        app.step("shift-held", "Shift+Space held: the picture plays at the set speed, the speed strip at 1x")
+        space(False)
+        app._mods(["shift"], False)
+        app.settle()
+        app.expect(speed < 1.4, f"Shift+Space held must not speed up: {speed:.2f}x of the clock")
+        app.expect(not app.playing(), "releasing Shift+Space from pause must stop playback")
+        app.step("shift-released", "released: the picture stands where it got to")
 
         # the short press keeps playing; two quick presses stop at the start
         app.key("space")

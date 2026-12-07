@@ -420,7 +420,7 @@ pub struct KtApp {
     pub bin_groups: Vec<kt_model::BinGroup>,
     /// Card selection (by frame or Ctrl+click) — in this session only.
     pub bin_sel: std::collections::BTreeSet<kt_model::MediaId>,
-    /// Start of the selection frame (bin area coordinates).
+    /// Start of the selection frame, in the bin area's coordinates (its top-left is 0,0).
     pub bin_rubber: Option<egui::Pos2>,
     /// Group rename: index + buffer.
     pub bin_group_edit: Option<(usize, String)>,
@@ -3092,10 +3092,8 @@ impl KtApp {
         if let Some((at, _)) = &self.autosave_job {
             wake.push(plus(left(*at, Duration::from_secs(self.autosave_secs))));
         }
-        // the Diagnostics window is a live instrument: its graphs sample twice a second
-        if self.perf.diag_open {
-            wake.push(Duration::from_millis(500));
-        }
+        // Diagnostics asks no frame of its own: the load watch asks one when what its graphs count moved
+        // (hover-rest-2, `load_watch::diag_open`); a still program draws them once
         // the misclick guard of the FX windows ends with no input of its own
         wake.extend(self.fx_editors.iter().filter_map(|ed| {
             let left = crate::fx_thumbs::DECODE_GUARD.saturating_sub(ed.opened_at.elapsed());
@@ -3411,9 +3409,31 @@ impl KtApp {
     pub(crate) fn nav_jump(&mut self, forward: bool, far: bool, drag_region: bool) {
         let before = self.player.transport.playhead();
         self.jump_stop(forward, far);
-        if !drag_region {
-            return;
+        if drag_region {
+            self.drag_region_after_step(before, forward);
         }
+    }
+
+    /// One frame back or forward, dragging the region (kkt-26.12.07 J3, F-TL-018). The first step with no region
+    /// draws it from where it started; after that the edge the cursor stands on goes with it, as a text caret's
+    /// selection does: a step back from the end shortens the region, a step back onto its start clears it. The
+    /// jumps (Shift+A/D) keep their own rule, the edge on the step's side (t119): a jump lands far from both edges,
+    /// a frame step walks one of them.
+    pub(crate) fn frame_step_region(&mut self, forward: bool) {
+        let before = self.player.transport.playhead();
+        self.frame_step(forward);
+        let at = self.player.transport.playhead();
+        match self.model.project().region {
+            Some(r) if r.end == before => self.model.set_region(Region::normalized(r.start, at)),
+            Some(r) if r.start == before => self.model.set_region(Region::normalized(at, r.end)),
+            _ => return self.drag_region_after_step(before, forward),
+        }
+        self.on_region_changed();
+    }
+
+    /// The region after a jump from `before`: with none, the stretch jumped over; else the edge on the step's side
+    /// goes to the new position.
+    fn drag_region_after_step(&mut self, before: Tick, forward: bool) {
         if self.model.project().region.is_none() {
             let at = self.player.transport.playhead();
             self.model.set_region(Region::normalized(before, at));
@@ -3619,7 +3639,7 @@ impl KtApp {
         // and that tap was a "hold" which then did nothing at all.
         let past = self.space_press.is_some_and(|p| self.key_clock.frame_at.duration_since(p.at).as_millis() >= SPACE_HOLD_MS);
         if let Some(press) = self.space_press.as_mut().filter(|_| past) {
-            let reverse = press.reverse;
+            let (reverse, steady) = (press.reverse, press.steady);
             if !press.held {
                 press.held = true;
                 self.space_held_s = 0.0;
@@ -3633,7 +3653,17 @@ impl KtApp {
                 }
             }
             self.space_held_s += dt;
-            let b = Self::space_boost_eased(self.space_boost.unwrap_or(1.0), dt, self.space_held_s);
+            // Shift at the press holds at the set speed (D1); Shift during a ramping hold keeps the speed it reached,
+            // and its release ramps on from there with no new ease, the ease being the press's (D2). Shift here is the
+            // frame's state: a state held over frames, not a chord
+            let was = self.space_boost.unwrap_or(1.0);
+            let b = if steady {
+                1.0
+            } else if ctx.input(|i| i.modifiers.shift) {
+                was
+            } else {
+                Self::space_boost_eased(was, dt, self.space_held_s)
+            };
             self.space_boost = Some(b);
             self.space_push_rate(self.space_rate(b, reverse));
             ctx.request_repaint();
@@ -4380,7 +4410,12 @@ impl KtApp {
         // rule 16: what was removed must be NAMED, not discovered later
         if rep.chain_dropped || rep.level_dropped {
             self.warn(tr(k::msg::NEST_EXPAND_DROPPED));
-        } else {
+        }
+        // a fade of the sum with more than one piece at its edge (spec-engine's F1 of the J6 review)
+        if rep.fade_dropped {
+            self.warn(tr(k::msg::NEST_EXPAND_FADE_DROPPED));
+        }
+        if !(rep.chain_dropped || rep.level_dropped || rep.fade_dropped) {
             self.note(tr(k::msg::NEST_EXPANDED));
         }
     }
@@ -9443,7 +9478,13 @@ impl KtApp {
     /// the pointer, eased; `ZoomFit` is its Frame all. The '+'/'−' keys, the numpad's included, zoom over a canvas too.
     fn preview_keys(&mut self, ctx: &egui::Context, k: &mut crate::controls::Pressed) {
         use crate::controls::Cmd;
-        let Some(p) = ctx.input(|i| i.pointer.latest_pos()).filter(|p| self.preview_rect.contains(*p)) else { return };
+        // over the preview itself: a window standing over it takes the keys (hover-rest-2's walk, as the title's hint)
+        let Some(p) = ctx
+            .input(|i| i.pointer.latest_pos())
+            .filter(|p| self.preview_rect.contains(*p) && ctx.layer_id_at(*p).is_none_or(|l| l.order < egui::Order::Middle))
+        else {
+            return;
+        };
         add_plus_minus(ctx, k);
         for (cmd, act) in [(Cmd::ZoomIn, 1), (Cmd::ZoomOut, -1), (Cmd::ZoomFit, 0)] {
             if k.iter().any(|c| c == cmd) {
@@ -9500,7 +9541,7 @@ impl KtApp {
                     && n < space.len()
                 {
                     space[n] = Some(if *pressed {
-                        SpaceEdge::Down { ctrl: modifiers.ctrl || modifiers.command }
+                        SpaceEdge::Down { ctrl: modifiers.ctrl || modifiers.command, shift: modifiers.shift }
                     } else {
                         SpaceEdge::Up
                     });
@@ -9510,12 +9551,13 @@ impl KtApp {
         });
         for edge in space.into_iter().flatten() {
             match edge {
-                SpaceEdge::Down { ctrl } if self.space_press.is_none() => {
+                SpaceEdge::Down { ctrl, shift } if self.space_press.is_none() => {
                     self.space_press = Some(SpacePress {
                         at: self.key_clock.frame_at,
                         from_pause: !self.player.transport.is_playing(),
                         reverse: ctrl,
                         held: false,
+                        steady: shift,
                     });
                 }
                 SpaceEdge::Down { .. } => {}
@@ -9569,6 +9611,8 @@ impl KtApp {
                 }
                 Cmd::FramePrev => self.frame_step(false),
                 Cmd::FrameNext => self.frame_step(true),
+                Cmd::FrameRegionPrev => self.frame_step_region(false),
+                Cmd::FrameRegionNext => self.frame_step_region(true),
                 // item 16 of round 8: to the stop points; item 2 of round 16: the jump that DRAGS the
                 // region edge. Three commands of one function: `nav_jump` is one body for the buttons too.
                 Cmd::NavPrev => self.nav_jump(false, false, false),
@@ -9799,7 +9843,7 @@ pub const SPACE_DECAY_DONE: f32 = 0.005;
 /// One edge of the play key in a frame's input, in order.
 #[derive(Clone, Copy)]
 enum SpaceEdge {
-    Down { ctrl: bool },
+    Down { ctrl: bool, shift: bool },
     Up,
 }
 
@@ -9906,6 +9950,9 @@ pub struct SpacePress {
     pub reverse: bool,
     /// Past the threshold: no more a tap.
     pub held: bool,
+    /// Shift was down at the press (space-hold-steady D1, kkt-26.12.07 J5): the hold plays at the set speed,
+    /// with no speed-up.
+    pub steady: bool,
 }
 
 /// State of the perf panel: rolling graphs, counter deltas, the problem log.
@@ -9978,12 +10025,12 @@ pub struct BinLayout {
 
 impl BinLayout {
     pub fn insert(&mut self, id: MediaId, at: egui::Pos2) -> Option<egui::Pos2> {
-        self.rev += 1;
+        self.rev = next_layout_rev();
         self.map.insert(id, at)
     }
 
     pub fn remove(&mut self, id: &MediaId) -> Option<egui::Pos2> {
-        self.rev += 1;
+        self.rev = next_layout_rev();
         self.map.remove(id)
     }
 
@@ -10025,8 +10072,16 @@ impl std::ops::Index<&MediaId> for BinLayout {
 
 impl FromIterator<(MediaId, egui::Pos2)> for BinLayout {
     fn from_iter<I: IntoIterator<Item = (MediaId, egui::Pos2)>>(it: I) -> Self {
-        BinLayout { map: it.into_iter().collect(), rev: 0 }
+        BinLayout { map: it.into_iter().collect(), rev: next_layout_rev() }
     }
+}
+
+/// A layout revision no other layout of this process holds: a layout read from a file or built anew never shares one
+/// with the layout it replaces, so the drawn places laid out for that one are not read for it (spec-features' edge on
+/// bin-card-names: a collected layout began at 0 again).
+fn next_layout_rev() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// The media bin's cards of one state (`KtApp::bin_list`).
@@ -11416,6 +11471,8 @@ pub struct PerfState {
     pub frame_ms: Option<[f32; crate::frame_cost::Stage::ALL.len()]>,
     frame_cost_was: (u64, [u64; crate::frame_cost::Stage::ALL.len()]),
     pub diag_open: bool,
+    /// When the graphs last took a sample: one resuming after a longer still stretch marks a break column first.
+    pub last_push: Option<std::time::Instant>,
     /// The load watch has this app's player for its notes (telemetry-journal D4).
     probe_set: bool,
     /// The telemetry journal's tail as the Diagnostics pane shows it, refreshed when the journal's
@@ -11504,6 +11561,7 @@ impl PerfState {
             video_cells_skipped: 0,
             video_rollbacks: 0,
             diag_open: false,
+            last_push: None,
             resident: (None, None),
             probe_set: false,
             journal_view: Vec::new(),
@@ -12095,6 +12153,9 @@ impl KtApp {
                 cache: self.player.cache.clone(),
                 transport: self.player.transport.clone(),
                 offline: self.offline.clone(),
+                underruns: self.player.underruns.clone(),
+                audio: Some(self.player.shared.clone()),
+                backend: Box::new(self.player.backend_probe()),
             });
         }
         self.perf.frames += 1;
@@ -12151,14 +12212,28 @@ impl KtApp {
             self.perf.frame_ms = Some(ms);
         }
         self.perf.frame_cost_was = cost;
-        self.perf.quality.push(&[fps.min(120.0), v_fps.min(120.0), a_hit, v_hit]);
+        let quality = [fps.min(120.0), v_fps.min(120.0), a_hit, v_hit];
         let (r_open, r_read) =
             (opens.saturating_sub(lo) as f32 / dt, reads.saturating_sub(lr) as f32 / dt);
         let (r_vdec, r_adec) =
             (v_dec.saturating_sub(lv) as f32 / dt, a_dec.saturating_sub(la) as f32 / dt);
-        self.perf.decode.push(&[r_open + r_read + r_vdec + r_adec, r_open, r_read, r_vdec, r_adec]);
+        let decode = [r_open + r_read + r_vdec + r_adec, r_open, r_read, r_vdec, r_adec];
         let d_unused = cache.unused_evictions.saturating_sub(lc.unused_evictions);
-        self.perf.churn.push(&[d_ev as f32 / dt, (d_am + d_vm) as f32 / dt, d_unused as f32 / dt]);
+        let churn = [d_ev as f32 / dt, (d_am + d_vm) as f32 / dt, d_unused as f32 / dt];
+        // a sample that repeats the last adds no column to any graph (hover-rest-2): the three keep one time axis, and a
+        // still program's graphs stand still
+        if !(self.perf.quality.is_last(&quality) && self.perf.decode.is_last(&decode) && self.perf.churn.is_last(&churn)) {
+            // three sample periods with no column: the rest shows as a break, the runs are not joined (spec-features' A2)
+            if self.perf.last_push.is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(1500)) {
+                self.perf.quality.push_gap();
+                self.perf.decode.push_gap();
+                self.perf.churn.push_gap();
+            }
+            self.perf.last_push = Some(std::time::Instant::now());
+            self.perf.quality.push(&quality);
+            self.perf.decode.push(&decode);
+            self.perf.churn.push(&churn);
+        }
 
         // the problem notes are the load watch's now: raised at the second they happen, into the
         // telemetry journal (telemetry-journal D4); underruns come from the playback black box
@@ -12338,6 +12413,7 @@ impl KtApp {
     }
 
     fn draw_diagnostics(&mut self, ctx: &egui::Context) {
+        crate::load_watch::diag_open(ctx, self.perf.diag_open);
         if !self.perf.diag_open {
             return;
         }
