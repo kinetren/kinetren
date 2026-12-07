@@ -166,6 +166,16 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 - **THEN** one of them reads it and the other waits for that read and takes what it kept; another moment is read alongside; a later ask reads it again
 - **TEST** t3653 (`src/libs/kt-engine/src/render_cache.rs`)
 
+#### Scenario: The writer never holds the device
+- **WHEN** the lowered writer reads a kept composite back, and while the device still compiles pipelines
+- **THEN** the read runs on a worker of normal priority at the device class `background` and its answer comes back to the writer; while the device warms the writer holds nothing and the offer waits at the queue's head
+- **TEST** t3656, t3659 (`src/libs/kt-engine/src/render_cache.rs`: t3659 drives `run_writer` with a device warming for four looks)
+
+#### Scenario: A paused prefetch passes again when a store dropped content
+- **WHEN** the player stands paused and parked, then is notified with nothing moved, then the kept mix forgets what it held and the player is notified
+- **THEN** the empty notify runs no pass; after the forget one pass runs (it asks the restore again) and the prefetch parks again. Every store that drops content at rest moves the prefetch's pass state: the kept mix's forget count and the decoded-frame cache's drops of a source; a capacity eviction does not
+- **TEST** t3658 (`src/libs/kt-engine/tests/player_dynamic.rs`)
+
 #### Scenario: The store lives in the project's folder
 - **WHEN** two projects in two folders prerender a loop each, the second folder's cap smaller than its loop, and the first start of the build finds a former `<data>/render-cache`
 - **THEN** each project's segments lie in its own `kinetren-cache/`, the second folder's oldest segments are replaced as its loop is written (a segment holds at most an eighth of the room; one that finds none is taken again in shorter ones) while the first folder is untouched and the bars draw no dropped moment, and the former folder is gone

@@ -2331,11 +2331,11 @@ pub const SLOT_NAME_CHARS: usize = 22;
 pub const SLOT_GRAB_PAD: f32 = 2.0;
 
 /// THE one-row rule of every cut text (checklist 7, spec-features' A1 on bin-card-names): at most `width`, one row,
-/// the cut marked with "…". `break_anywhere` is on deliberately: the texts cut here are mostly file names and ids, which
-/// often have no spaces, and a word-boundary cut would leave a long name as "…" alone or keep a whole word past the
-/// card's edge (spec-features' A2). Do not turn it off for prose: a cut prose line is still read by its start.
-pub fn one_row(width: f32) -> egui::text::TextWrapping {
-    egui::text::TextWrapping { max_width: width.max(8.0), max_rows: 1, break_anywhere: true, overflow_character: Some('…') }
+/// the cut marked with "…". `anywhere` cuts mid-word: right for file names and ids, which often have no spaces, where a
+/// word-boundary cut would leave a long name as "…" alone or keep a whole word past the card's edge (A2); wrong for
+/// words a person reads, an effect slot's "Slowed+Reverb" among them, which are cut at a word.
+pub fn one_row(width: f32, anywhere: bool) -> egui::text::TextWrapping {
+    egui::text::TextWrapping { max_width: width.max(8.0), max_rows: 1, break_anywhere: anywhere, overflow_character: Some('…') }
 }
 
 /// A progress bar's text laid out to the bar's width, one row, cut with an ellipsis: egui lays a bar's text out
@@ -2350,7 +2350,7 @@ pub fn bar_text(ui: &egui::Ui, text: &str, width: f32) -> egui::WidgetText {
             ..Default::default()
         },
     );
-    job.wrap = one_row(width - 2.0 * ui.spacing().item_spacing.x);
+    job.wrap = one_row(width - 2.0 * ui.spacing().item_spacing.x, true);
     egui::WidgetText::Galley(ui.ctx().fonts_mut(|f| f.layout_job(job)))
 }
 
@@ -2358,7 +2358,7 @@ pub fn bar_text(ui: &egui::Ui, text: &str, width: f32) -> egui::WidgetText {
 /// a grid never runs into its neighbour's, and never breaks mid-word at the card's clip.
 pub fn elide_galley(p: &egui::Painter, text: String, font: egui::FontId, color: egui::Color32, width: f32) -> std::sync::Arc<egui::Galley> {
     let mut job = egui::text::LayoutJob::single_section(text, egui::TextFormat { font_id: font, color, ..Default::default() });
-    job.wrap = one_row(width);
+    job.wrap = one_row(width, true);
     p.layout_job(job)
 }
 
@@ -2379,10 +2379,13 @@ pub fn elided_name(ui: &egui::Ui, name: &str, color: egui::Color32, off: bool) -
     );
     // the limit is by WIDTH, not “however much fits in the rest of the line”: otherwise
     // the last crumb is again shrunk to the edge instead of moving whole to the next line
-    job.wrap = one_row(ui.fonts_mut(|f| {
-        let fid = egui::TextStyle::Button.resolve(ui.style());
-        f.glyph_width(&fid, 'M') * SLOT_NAME_CHARS as f32
-    }));
+    job.wrap = one_row(
+        ui.fonts_mut(|f| {
+            let fid = egui::TextStyle::Button.resolve(ui.style());
+            f.glyph_width(&fid, 'M') * SLOT_NAME_CHARS as f32
+        }),
+        false,
+    );
     // A FINISHED galley, not a job: the widget would lay the job out to the available
     // line width and return a wrap — the very “flying apart”
     egui::WidgetText::Galley(ui.ctx().fonts_mut(|f| f.layout_job(job)))

@@ -649,3 +649,90 @@ the preview 400 % / 29 %, the status bar 399 % / 27 %, the composition 328 % / 3
 the deck panel 492 % / 189 %. The last two are NOT explained: over the effects window 240 of 252 frames are not painted
 (the cost left is the window's pass), over the deck panel 53 of 142 frames' output differs; found-defects 847 stays open
 for them. t4391 walks the timeline, the status bar, the preview, the bin and the effect graph.
+
+## A selection moves all it caught; a gesture in progress lives in time (kkt-26.12.07 J1, 2026-12-07)
+
+The owner: "при выделении selection (который ctrl + мышь) - морфер выделяется но при попытке перенести -
+переносятся только основные события. а еще если начать выделение на одном зуме и покрутить колесико - то
+это выделение останется относительно позиции экрана, а должно пересчитываться по зуму таймлайна".
+
+### D1. The press keeps the selection, the batch carries the service blocks
+
+Two mechanisms, both needed. The press on an event cleared `selected_morph` and `selected_camera`
+unconditionally, before the batch was built, so even a batch that knew about morphers would have found
+none. And the batch (`DragState::extra`) held events only. Now the press clears the service blocks only
+where the events' selection is replaced (a plain click, a press on an unselected event); a drag of a
+selected event takes `DragState::riders` — the selected morph and camera blocks with their original
+starts. They follow the block's time shift live and commit in the same `apply_batch_restoring` step
+(`SetMorpher`, `SetCamera` from the original starts). They keep their rows: the block's row shift walks
+the anchor kind's event tracks, and a service row is not one. The floor stops them as it stops the events.
+
+Grabbed by a selected morph or camera block, the same selection moves as `Drag::Selection`: time only,
+the events stopped by a foreign event in the way through `plan_move_block_to` (said by `blocked` as for
+any block), one undo step. Before, the press made the block the only selection.
+
+### D2. A gesture's anchor is a tick and a row, not a pixel
+
+`Drag::Rubber` kept the press as a screen point; the frame was drawn and taken from it, so a wheel
+scroll or zoom between press and release moved its corner to another moment. The anchor is now
+`(tick, height below the first row)` and is put on screen through the frame's own `TlGeom`
+(`rubber_corner`), which already carries this frame's zoom and vertical scroll.
+
+### D3. Class walk — "a gesture in progress keeps a screen coordinate"
+
+Checked, each gesture's state between frames:
+
+- timeline: the rubber band — FIXED (D2); a region from empty space and its edges, a clip move
+  (`grab_dt`), trims, fades, the level line, transition edges and rolls, markers and their edges, the
+  nest window, morph and camera moves and edges — all hold ticks and re-read the pointer every frame,
+  sound; the row height drag holds a height, not a place, sound; the middle-button pan works by
+  deltas, sound;
+- the bin card dragged onto the timeline: its moment offset is in ticks (`BinDrag`), sound;
+- the automation graph: the segment sweep held the press x — FIXED, it holds the tick
+  (`AutoView::sweep`); the key drag holds ticks and the value window frozen at the press, sound;
+- the media bin: the selection frame held a screen point — FIXED, it holds the bin area's own
+  coordinates. Today egui mutes the bin's scroll while its background is dragged, so the drift did not
+  show; the anchor no longer depends on that. A card drag holds layout positions, sound;
+- the preview's mask and geometry handles hold the press in reference/canvas coordinates, sound; the
+  node editor's node and wire drags re-read the pointer, sound.
+
+Class of the first mechanism — "a press clears a selection the drag needs": the press on a morph or
+camera block (D1), the right-click on a member keeps the batch (t205), sound.
+
+## What a hover still costs, and why (found-defects 847, hover-rest-2, 2026-12-07)
+
+Measured in the live `idle` with a frame log (each painted frame's first differing shape, the phases of a frame's time):
+
+- **The check itself was the cost of a skipped frame.** Over the effects window a frame spent ~1.8 ms in the pass,
+  ~2.6 ms tessellating and ~1.5 ms hashing the primitives — for a frame then not painted. The vendored eframe now
+  compares the frame's SHAPES before the tessellation (texts and meshes by `Arc` first): ~0.04 ms, and a skipped frame
+  is not tessellated. UI thread over the effects window 58 % → 33 %, the deck panel 67 % → 56 %, the preview 24 % → 8 %.
+- **A look reacted to the pointer through a window.** The timeline's scrollbar asked for the pointer by position, so
+  under the render dialog or Diagnostics it faded in and out with each pass of the pointer (104 of 226 frames over the
+  render dialog; 310 % → 172 % of a core, what is left the dialog's own hover looks). `near` is now `rect_contains_pointer` (by layer); the class walk over every look and key read by raw
+  pointer position found two more: a camera label's hint (now by layer) and the preview's zoom keys (not over a window
+  standing on the preview). The others ask the layer already (the toolbar's title, `CanvasView`) or follow a drag.
+  t4600.
+- **The same picture in two lists.** `EventPaint` drew the events as shapes on the frame that captured them and as the
+  kept meshes on the next: the comparison saw two drawings and both painted, at every start of a hover and at each
+  event the pointer entered. The capture frame now shows the meshes too, padded with `Noop`s to the same count. t4601.
+- **What is left is legitimate change**: a hover tint, a hint in the status line (its plate drawn under the windows
+  without a hint and over them with one), a scrubbed card's picture and timecode, egui's scrollbar fades, the memory
+  readout. Each such frame is a full window painted by llvmpipe, ~100 ms of its threads: over the deck panel 190 %, the
+  effects window 83 %. Painting only the changed part of the window is the follow-up (found-defects 847).
+- **A live instrument moves only with what it shows** (the orchestrator's decision, 2026-12-07): open Diagnostics asked a
+  frame every 500 ms and counted it into its own graphs (52 % at rest). The load watch now asks a frame when work the
+  graphs count moved, excluding a UI frame's own counting (`UiFrame`, `EventPass`), and once after for the drop to zero;
+  a sample equal to the last adds no column. **What Diagnostics shows and what refreshes it** (spec-features' B1): the
+  three graphs' decode, cache-hit and frame rows and the load section move with counted `Work`; what no counter counts
+  the watch compares itself, as one signature at the granularity shown (`load_watch::diag_signature`): the cache's
+  bytes, bound and counters (the occupancy bar, the Caches line, the churn graph, no-read drops), the process's memory
+  and the caches' ledger (MB, the status bar's memory too), the flight ring's and the device's underruns, the latency
+  (ms) and the callback's frames, the video backend's state (`Player::backend_probe`: a device lost at rest), what
+  decodes the open files, and the telemetry journal's generation (its tail). Two of them moved with Diagnostics' own frames and kept it asking (found by a live log of the signature's parts): the journal's generation rose by the watch's own record of a busy second (its records are taken off), and the process's memory sat on a megabyte's edge (1799 ↔ 1800 MB; it moves the signature by 2 MB or more). The watch parks after five quiet seconds until work moves; while Diagnostics is open it does not (`may_park`, spec-features' B1b), or the signature would be read only when work moved — it reads once a second, microseconds, and asks a frame only when something moved. The project's counts (events, media) and
+  the preview's size change only with input, which runs a frame. `load_watch::diag_step` is the request's rule, tested
+  period by period. A detached Diagnostics follows the root by its stamp (`Shell::stamp`, the samples). A break column
+  where samples resume after a still stretch (spec-features' A2) is not drawn: the rest is not shown on the time axis.
+  The walk over the other live monitors found none asking frames at rest: the meters fall and release, the loudness
+  light is one-shot, thumbnails ask while work is alive, the FFmpeg download's bar asks while bytes arrive, the
+  notices and the bell ask nothing of their own (rest_wake holds every timed wake; none of theirs). t4602.

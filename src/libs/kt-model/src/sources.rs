@@ -5,6 +5,10 @@
 
 use crate::project::{ClipEvent, ClipId, ClipKind, LaneKind, Reel, TrackId, lane_key_of};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+/// A node of the cycle check: an event and its slot (`-1` — its own material or its generator).
+type Node = (ClipId, i64);
 
 /// Where a source is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -161,10 +165,6 @@ pub fn instance_picture(
 /// The slot number a refusal names for an event generator's own source ("Hears").
 pub const GEN_SLOT: usize = usize::MAX;
 
-/// How far from its own time a read of a row reaches (found-defects 1163): a slot reads what stands at its row at the
-/// moment it plays, and a stream kind starts its stream at most 300 frames before its event (fx-video-codec's
-/// `before`), 12.5 s at 23.976 fps. Two events of the two rows further apart never read each other.
-pub const ROW_READ_REACH: kt_time::Tick = kt_time::Tick(15 * kt_time::TICK_HZ);
 
 /// Check every source of a reel: the kind declares one, the kinds match, it is on this reel, an instance is
 /// one, a place exists, and no event reads itself back. `is_reel` — whether a media is a composition.
@@ -179,10 +179,28 @@ pub fn check_reel(
 ) -> Result<(), SourceError> {
     let clips = reel.clips();
     let by_id = |id: ClipId| clips.iter().find(|c| c.id == id);
-    // the events each event reads (the edges of the cycle check)
-    let mut reads: Vec<(ClipId, Vec<ClipId>)> = Vec::new();
+    // the time an event plays: its extent, widened by a crossfade's handles (the outgoing one plays on past its end, the
+    // incoming one from before its start, and their chains run there: spec-engine's C1); a solo fade widens nothing
+    let played = |c: &ClipEvent| {
+        let (mut from, mut until) = (c.start, c.start + c.duration);
+        for t in reel.transitions().iter().filter(|t| t.a.is_some() && t.b.is_some()) {
+            if t.b == Some(c.id) {
+                from = from.min(c.start - t.in_offset);
+            }
+            if t.a == Some(c.id) {
+                until = until.max(c.start + c.duration + t.out_offset);
+            }
+        }
+        (from, until)
+    };
+    // what each (event, slot) depends on (the edges of the cycle check, found-defects 1163 and spec-engine's R1–R3): slot
+    // `-1` is the event's own material or its generator, every slot depends on the one before it, a slot's source on
+    // what that read takes of the source event
+    let mut deps: HashMap<Node, Vec<Node>> = HashMap::new();
     for c in clips.iter() {
-        let mut to: Vec<ClipId> = Vec::new();
+        for s in 0..c.fx.len() as i64 {
+            deps.entry((c.id, s)).or_default().push((c.id, s - 1));
+        }
         // (the slot — `usize::MAX` for the generator's "Hears" — the source, what the kind declares)
         let mut inputs: Vec<(usize, SourceRef, Option<kt_plugin_api::SourceKind>)> = c
             .fx_in
@@ -194,6 +212,7 @@ pub fn check_reel(
             inputs.push((GEN_SLOT, s, gen_declared(c)));
         }
         for (slot, src, want) in inputs {
+            let mut to: Vec<ClipId> = Vec::new();
             let bad = |why| SourceError::Bad { clip: c.id, slot, why };
             let want = want.ok_or_else(|| bad(SourceWhy::NotDeclared))?;
             let takes_sound = want == kt_plugin_api::SourceKind::Sound;
@@ -229,39 +248,72 @@ pub fn check_reel(
                     if (kind == LaneKind::Audio) != takes_sound {
                         return Err(bad(SourceWhy::WrongKind));
                     }
-                    // what stands at the row around the event's own time, not every event the row ever holds (found-defects
-                    // 1163: two events far apart, each reading the other's row, were refused as a cycle)
-                    let (from, to_t) = (c.start - ROW_READ_REACH, c.start + c.duration + ROW_READ_REACH);
+                    // a slot reads what stands at its row at the moment it plays: only the events the reader meets in time
+                    // (found-defects 1163; a stream's warm-up reads earlier, but the read that closes a cycle must find the
+                    // reader itself on its row, which it stands on only while it plays). A row's sound includes its events'
+                    // crossfade handles; a row's picture is picked by the events' extents (`second_index`)
+                    let (from, until) = played(c);
+                    let reach = |o: &ClipEvent| if takes_sound { played(o) } else { (o.start, o.start + o.duration) };
                     to.extend(
                         clips
                             .iter()
-                            .filter(|o| lane_key_of(o.kind) == kind && o.lane == lane && o.start < to_t && o.start + o.duration > from)
+                            .filter(|o| lane_key_of(o.kind) == kind && o.lane == lane)
+                            .filter(|o| {
+                                let (s, e) = reach(o);
+                                s < until && e > from
+                            })
                             .map(|o| o.id),
                     );
                 }
             }
-        }
-        if !to.is_empty() {
-            reads.push((c.id, to));
+            // a raw read takes the decoded material, never the event's picture or sound: no edge
+            if src.as_ == SourceAs::Raw {
+                continue;
+            }
+            let (at, stream) = if slot == GEN_SLOT { (-1, false) } else { (slot as i64, c.fx[slot].is_stream()) };
+            let node = deps.entry((c.id, at)).or_default();
+            for id in to {
+                let Some(b) = by_id(id) else { continue };
+                // a stream reads its source as made only up to the source's own stream slot (the engine's
+                // `input_slots`); any other read takes the source whole
+                let upto = if stream { b.fx.iter().position(|f| f.is_stream()).unwrap_or(b.fx.len()) } else { b.fx.len() };
+                node.push((id, upto as i64 - 1));
+            }
         }
     }
-    // a cycle: a path from an event back to itself through what the events read
-    let next = |id: ClipId| reads.iter().find(|(c, _)| *c == id).map(|(_, v)| v.as_slice()).unwrap_or(&[]);
-    for (start, _) in &reads {
-        let mut stack: Vec<(ClipId, Vec<ClipId>)> = vec![(*start, vec![*start])];
-        let mut seen = std::collections::HashSet::new();
-        while let Some((at, path)) = stack.pop() {
-            for &n in next(at) {
-                if n == *start {
-                    let mut p = path.clone();
-                    p.push(n);
-                    return Err(SourceError::Cycle { path: p });
+    // a cycle: a path from a node back to itself (each slot depends on the one before it, so a path back to a later
+    // slot of the same event is one too); the path is said by its events
+    let mut state: HashMap<Node, bool> = HashMap::new(); // false — on the path now, true — done
+    let mut starts: Vec<Node> = deps.keys().copied().collect();
+    starts.sort();
+    for start in starts {
+        if state.contains_key(&start) {
+            continue;
+        }
+        let mut path: Vec<(Node, usize)> = vec![(start, 0)];
+        state.insert(start, false);
+        while let Some((at, i)) = path.last_mut() {
+            let next = deps.get(at).and_then(|v| v.get(*i)).copied();
+            *i += 1;
+            match next {
+                None => {
+                    state.insert(*at, true);
+                    path.pop();
                 }
-                if seen.insert(n) {
-                    let mut p = path.clone();
-                    p.push(n);
-                    stack.push((n, p));
-                }
+                Some(n) => match state.get(&n) {
+                    Some(false) => {
+                        let from = path.iter().position(|(m, _)| *m == n).unwrap_or(0);
+                        let mut ids: Vec<ClipId> = path[from..].iter().map(|(m, _)| m.0).collect();
+                        ids.dedup();
+                        ids.push(n.0);
+                        return Err(SourceError::Cycle { path: ids });
+                    }
+                    Some(true) => {}
+                    None => {
+                        state.insert(n, false);
+                        path.push((n, 0));
+                    }
+                },
             }
         }
     }

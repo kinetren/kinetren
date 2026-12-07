@@ -244,7 +244,7 @@ fn t4390_the_empty_frame_after_a_move_replays_the_events() {
 #[test]
 fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
     crate::alone::own_process!();
-    use eframe::still_frame::{AFTER_MOVE, Start, hash_cost, skipped, unchanged};
+    use eframe::still_frame::{AFTER_MOVE, Start, check_cost, skipped, unchanged};
     let (mut h, g) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
     let vp = egui::ViewportId::ROOT;
     let size = [1440u32, 900];
@@ -254,10 +254,9 @@ fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
     let tick = |d: std::time::Duration| clock.set(clock.get() + d);
     let paint = |h: &Harness<'static, KtApp>, start: Start| {
         let out = h.output();
-        let prims = h.ctx.tessellate(out.shapes.clone(), out.pixels_per_point);
         let quiet = out.textures_delta.is_empty();
         tick(std::time::Duration::from_millis(20));
-        !unchanged(vp, start, clock.get(), size, out.pixels_per_point, [0.0; 4], &prims, quiet)
+        !unchanged(vp, start, clock.get(), size, out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &out.shapes, quiet)
     };
     // the empty middle of the first row: the jump zones at the edges draw their gradient by the pointer (a look that
     // follows it, and paints)
@@ -301,9 +300,9 @@ fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
     sweep(&mut fx, "the effect graph", crate::node_editor_tests::empty_spot(7));
     // what must paint: another input, a second empty frame, a touched native texture, a new size, another picture
     h.step();
-    let hashed = hash_cost().0;
+    let compared = check_cost().0;
     assert!(paint(&h, Start::Other), "a frame of other input stood unpainted");
-    assert_eq!(hash_cost().0, hashed, "a frame that cannot be skipped was hashed (spec-engine's C1)");
+    assert_eq!(check_cost().0, compared, "a frame that cannot be skipped was compared (spec-engine's C1)");
     assert!(paint(&h, Start::Empty), "an empty frame after other input stood unpainted (it may be an exposure)");
     // past the window of a move an empty frame paints (the frames' clock, not the wall's)
     h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x + 1.0, y)));
@@ -317,10 +316,31 @@ fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
     eframe::still_frame::touch();
     assert!(paint(&h, Start::Moves), "a frame after a native texture's new picture stood unpainted");
     let out = h.output();
-    let prims = h.ctx.tessellate(out.shapes.clone(), out.pixels_per_point);
-    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &prims, true), "a resized window stood unpainted");
-    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &prims[..prims.len() - 1], true), "another picture stood unpainted");
-    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &prims[..prims.len() - 1], false), "a texture change stood unpainted");
+    let shapes = &out.shapes;
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), shapes, true), "a resized window stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &shapes[..shapes.len() - 1], true), "another picture stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &shapes[..shapes.len() - 1], false), "a texture change stood unpainted");
+    // a text whose galley is another value at the same place paints: the comparison is by value, not by pointer only
+    let mut other = shapes[..shapes.len() - 1].to_vec();
+    let at = other.iter().position(|c| matches!(c.shape, egui::Shape::Text(_))).expect("a text on screen");
+    if let egui::Shape::Text(t) = &mut other[at].shape {
+        let mut g = (*t.galley).clone();
+        g.rect = g.rect.translate(egui::vec2(1.0, 0.0));
+        t.galley = std::sync::Arc::new(g);
+    }
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &other, true), "another galley stood unpainted");
+    // a paint callback draws what no shape says: it always paints
+    let cb = egui::Shape::Callback(egui::epaint::PaintCallback { rect: egui::Rect::ZERO, callback: std::sync::Arc::new(()) });
+    let with_cb: Vec<_> = other.iter().cloned().chain([egui::epaint::ClippedShape { clip_rect: egui::Rect::EVERYTHING, shape: cb }]).collect();
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &with_cb, true), "a frame with a paint callback stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &with_cb, true), "a frame with a paint callback was kept and stood unpainted");
+    // the tessellator reads its options as it reads the shapes: other options paint (spec-engine's H1)
+    let opts = h.ctx.tessellation_options(|o| *o);
+    unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], opts, &other, true);
+    assert!(unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], opts, &other, true), "scene guard: the same frame painted again");
+    let mut other_opts = opts;
+    other_opts.feathering = !other_opts.feathering;
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], other_opts, &other, true), "other tessellation options stood unpainted");
 }
 
 /// The process's processor time so far (user + system), from `/proc/self/stat`; `None` elsewhere.
@@ -1515,4 +1535,196 @@ fn t3903b_a_detached_window_showing_the_playhead_follows_it() {
     assert!(asks() >= playing + 3, "a window showing the playhead did not follow it while playing ({} asks)", asks() - playing);
     h.state_mut().player.pause();
     crate::window_shell::testing_host(false);
+}
+
+/// Test t4600 (found-defects 847, hover-rest-2; the owner's "the program at rest costs nothing"): what stands under a
+/// window does not react to a pointer moving over that window. The timeline's scrollbar asked for the pointer by
+/// position, not by layer: under the render dialog it faded in and out with every pass of the pointer, a full paint a
+/// frame (live `idle`: 104 of 226 frames over the render dialog, 310 % of a core). Here the drawing outside the dialog
+/// (the timeline under it, the panels) stays the same while the pointer crosses the dialog over the timeline.
+/// - **PATH** File → Render… → the settings window stands over the timeline → move the mouse slowly over the window
+///   where the timeline lies under it → the timeline's scrollbar does not show
+#[test]
+fn t4600_a_window_over_the_timeline_hides_it_from_the_pointer() {
+    crate::alone::own_process!();
+    let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    // more video tracks than the timeline shows: its vertical scrollbar stands
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        for lane in 1..16u32 {
+            let mut c = p.clips[0].clone();
+            c.id = kt_model::ClipId(100 + u64::from(lane));
+            c.lane = lane;
+            p.clips.push(c);
+        }
+        p.ensure_tracks(kt_model::LaneKind::Video, 16);
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(crate::widgets::field_probe::rect_of("tl.vscroll.handle").is_some(), "scene guard: the timeline has no scrollbar");
+    let g = h.state().tl_geom.clone().expect("the timeline");
+    crate::layout_tests::render_settings_scene(&mut h);
+    for _ in 0..4 {
+        h.step();
+    }
+    let win = crate::widgets::field_probe::rect_of("win.render").expect("the render dialog");
+    let over = win.intersect(g.rect);
+    assert!(over.width() > 40.0 && over.height() > 20.0, "scene guard: the dialog does not stand over the timeline ({win:?}, {:?})", g.rect);
+    // the drawing that is not the dialog's: shapes clipped outside it (the window's own frame and shadow are clipped to the
+    // screen and do not change while the pointer is inside it, away from its edges)
+    let outside = |h: &Harness<'static, KtApp>| -> Vec<egui::epaint::ClippedShape> {
+        h.output().shapes.iter().filter(|c| !win.expand(1.0).contains_rect(c.clip_rect)).cloned().collect()
+    };
+    // to and fro across the timeline's top edge, inside the dialog: the pointer enters and leaves the place the
+    // timeline has under the dialog, as the live sweep did
+    let (above, below) = (egui::pos2(over.center().x, over.top() - 30.0), egui::pos2(over.center().x, over.top() + 30.0));
+    assert!(win.contains(above) && win.contains(below), "scene guard: the dialog does not reach above the timeline");
+    h.input_mut().events.push(egui::Event::PointerMoved(above));
+    for _ in 0..10 {
+        h.step();
+    }
+    // each frame against the one before, as the vendored eframe compares; the first move is the hover's start (the
+    // timeline's events go from shapes to their kept meshes, found-defects 847) and paints once
+    let mut prev = outside(&h);
+    let mut changed = 0;
+    for i in 0..60 {
+        let k = (i % 20) as f32 / 19.0;
+        let k = if (i / 20) % 2 == 0 { k } else { 1.0 - k };
+        h.input_mut().events.push(egui::Event::PointerMoved(above + (below - above) * k));
+        h.step();
+        let now = outside(&h);
+        changed += usize::from(i > 0 && now != prev);
+        prev = now;
+    }
+    assert_eq!(changed, 0, "the drawing under the dialog changed in {changed} frames while the pointer moved over the dialog");
+}
+
+/// Test t4601 (found-defects 847, hover-rest-2): a look the pointer changes paints once, not twice. The timeline keeps
+/// its events as meshes across the frames of a hover; the frame that made them drew the events as shapes and the next
+/// replayed the meshes — the same picture in two lists, so the vendored eframe painted the move AND its follow-up at
+/// every start of a hover and at every event edge the pointer crossed. The capture frame now shows the meshes too.
+/// - **PATH** rest the mouse in the gap between two events → move it slowly onto the second event and along it → the
+///   event's trim edge and outline light as the mouse crosses them, each change painted once
+#[test]
+fn t4601_entering_an_event_paints_once() {
+    crate::alone::own_process!();
+    use eframe::still_frame::{Start, unchanged};
+    let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    // 100 ticks a point: the events stand at 0–500, 1000–1500 and 2000–2500 px, the gap and the second event's start
+    // in the timeline's middle, away from the jump zones at its edges (they draw a gradient by the pointer)
+    h.state_mut().ticks_per_px = 100.0;
+    h.step();
+    h.step();
+    let g = h.state().tl_geom.clone().expect("the timeline");
+    let vp = egui::ViewportId::from_hash_of("t4601");
+    let clock = std::cell::Cell::new(std::time::Instant::now());
+    let paint = |h: &Harness<'static, KtApp>, start: Start| {
+        let out = h.output();
+        clock.set(clock.get() + std::time::Duration::from_millis(20));
+        !unchanged(vp, start, clock.get(), [1440, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &out.shapes, out.textures_delta.is_empty())
+    };
+    // the row's top part: its middle holds the level line, which follows the pointer with its value
+    let y = g.row_top(0) + 8.0;
+    let x = |px: f32| g.rect.left() + px;
+    assert!(g.rect.width() > 1100.0, "scene guard: the timeline is narrower than the scene");
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x(950.0), y)));
+    h.step();
+    paint(&h, Start::Moves);
+    h.step();
+    paint(&h, Start::Empty);
+    let mut painted = Vec::new();
+    for px in (952..=1060).step_by(2) {
+        h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x(px as f32), y)));
+        h.step();
+        if paint(&h, Start::Moves) {
+            painted.push(px);
+        }
+        h.step();
+        if paint(&h, Start::Empty) {
+            painted.push(px);
+        }
+    }
+    assert!(!painted.is_empty(), "scene guard: entering the event changed nothing (no outline?)");
+    // the edge zone, the body, the edge zone left: a few changes, each the move's own frame and not its follow-up
+    let mut twice = painted.clone();
+    twice.dedup();
+    assert_eq!(twice, painted, "a move and its follow-up both painted at {painted:?}: one picture in two lists");
+}
+
+/// Test t4602 (found-defects 847, hover-rest-2; the orchestrator's decision on Diagnostics): a live instrument moves only
+/// with what it shows. Open Diagnostics asked a frame every 500 ms for ever (live `idle`: 52 % of a core at rest, a
+/// whole window painted each time, and each frame counted itself into the graphs). Now the window asks no frame of its
+/// own; the load watch asks one when work the graphs count moved (not the frame's own counting: a UI frame and its
+/// timeline layout), and a sample that repeats the last adds no column.
+/// - **PATH** the toolbar's gauge → Diagnostics opens with its three graphs → leave the mouse still → the graphs stand
+///   still and the processor stays idle; play a moment → they move; pause → they record the drop and stand still again
+#[test]
+fn t4602_an_open_diagnostics_window_stands_still_at_rest() {
+    crate::alone::own_process!();
+    use kt_time::work::Work;
+    let mut h = rest_harness();
+    h.state_mut().perf.diag_open = true;
+    let deadline = kt_time::test_deadline();
+    let mut quiet = 0;
+    while quiet < 10 {
+        h.step();
+        quiet = if next_repaint(&h) > Duration::from_secs(3600) { quiet + 1 } else { 0 };
+        assert!(std::time::Instant::now() < deadline, "an open Diagnostics never came to rest: it asks frames of its own");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // a sample that repeats the last adds no column
+    let g = &mut h.state_mut().perf.decode;
+    g.push(&[0.0; 5]);
+    let n = g.series[0].data.len();
+    assert!(g.is_last(&[0.0; 5]), "the sample just pushed is not the last");
+    assert!(!g.is_last(&[1.0, 0.0, 0.0, 0.0, 0.0]), "another sample reads as the last");
+    assert_eq!(g.series[0].data.len(), n);
+    // the watch's test of movement: a frame's own counting is not the graphs' news, any other work is
+    let at = |w: Work| Work::ALL.iter().position(|x| *x == w).unwrap();
+    let was = [0u64; Work::ALL.len()];
+    let mut now = was;
+    now[at(Work::UiFrame)] = 3;
+    now[at(Work::EventPass)] = 3;
+    assert!(!crate::load_watch::graphs_moved(&now, &was), "a UI frame's own counting moved the graphs");
+    now[at(Work::Decoded)] = 1;
+    assert!(crate::load_watch::graphs_moved(&now, &was), "decoding did not move the graphs");
+    // the watch's request path, period by period (spec-features' B1): a moved counter asks, the period after asks once
+    // more, a still one asks nothing, and a shown value that no counter counts asks when it changes
+    use crate::load_watch::diag_step;
+    let (mut last, mut tail) = (None, false);
+    assert!(!diag_step(false, 7, &mut last, &mut tail), "the first look at a still program asked a frame");
+    assert!(!diag_step(false, 7, &mut last, &mut tail), "a still program asked a frame");
+    assert!(diag_step(true, 7, &mut last, &mut tail), "moved work asked no frame");
+    assert!(diag_step(false, 7, &mut last, &mut tail), "the period after the work asked no frame (the drop to zero)");
+    assert!(!diag_step(false, 7, &mut last, &mut tail), "the tail asked twice");
+    assert!(diag_step(false, 8, &mut last, &mut tail), "a shown value changing with no counted work asked no frame");
+    assert!(diag_step(false, 8, &mut last, &mut tail), "the period after the value's change asked no frame");
+    assert!(!diag_step(false, 8, &mut last, &mut tail), "a still value asked a frame");
+    // a sample resuming after a still stretch marks one break column, never two in a row (spec-features' A2)
+    let g = &mut h.state_mut().perf.decode;
+    g.push(&[1.0; 5]);
+    g.push_gap();
+    g.push_gap();
+    g.push(&[2.0; 5]);
+    let tail: Vec<f32> = g.series[0].data.iter().rev().take(3).copied().collect();
+    assert!(tail[0] == 2.0 && tail[1].is_nan() && tail[2] == 1.0, "the break column is not one gap between the runs: {tail:?}");
+    // past the quiet that parks the watch, it keeps reading while Diagnostics is open (spec-features' B1b): a value that
+    // moves after five still seconds is seen
+    use crate::load_watch::may_park;
+    assert!(may_park(5, false) && !may_park(4, false), "scene guard: the watch parks after five quiet periods");
+    assert!(!may_park(5, true) && !may_park(500, true), "the watch parks with Diagnostics open");
+    let (mut last, mut tail) = (None, false);
+    for _ in 0..10 {
+        assert!(!diag_step(false, 9, &mut last, &mut tail), "a still program asked a frame");
+    }
+    assert!(diag_step(false, 10, &mut last, &mut tail), "a value moved after ten still periods asked no frame");
+    // the shown values without a counter are in the signature: the caches' ledger (as the process's memory) moves it
+    let before = crate::load_watch::diag_signature(None);
+    let account = kt_time::mem::open(kt_time::mem::Tenant::Transient, 0);
+    account.set(account.held() + (8 << 20));
+    assert_ne!(crate::load_watch::diag_signature(None), before, "the caches' memory moved and the signature did not");
 }

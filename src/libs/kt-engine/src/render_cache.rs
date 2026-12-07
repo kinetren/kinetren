@@ -42,6 +42,8 @@ pub const SEGMENT_FRAMES: usize = 250;
 const READERS: usize = 4;
 /// Offers the writer holds at most: two segments' worth (disk-cache-during-play D1).
 const OFFERS_MAX: usize = 2 * SEGMENT_FRAMES;
+/// How soon the writer looks again at a device that still compiles pipelines.
+const WARMING_LOOK: Duration = Duration::from_millis(50);
 /// How long the writer's open segment waits for the next offer before it closes.
 const SEGMENT_IDLE: Duration = Duration::from_secs(1);
 /// Reads of one frame back the store's read cost is the median of.
@@ -1012,6 +1014,9 @@ pub struct RenderCache {
     encoder: Mutex<Option<String>>,
     /// The displayed frame's reads (gpu-waits-named): its thread waits for an answer, never for the disk.
     reads: OnceLock<LaneRef>,
+    /// The writer's reads of kept composites: on a scheduler worker, never on the lowered writer itself (found-defects
+    /// 1165: a lowered thread holding the device's gate and lock under load held up every frame for 28 s).
+    write_reads: OnceLock<LaneRef>,
     /// Reads asked, ended, and the newest one its frame went on without.
     read_asked: AtomicU64,
     read_done: Arc<AtomicU64>,
@@ -1838,6 +1843,24 @@ fn offer(
     Offered::Yes
 }
 
+/// Read the composite kept under `key` back, on a worker of normal priority while the caller waits: the device's gate
+/// and lock are never held by the lowered writer, whom a loaded machine starves while every frame waits for them
+/// (found-defects 1165). The lane is not one a play pauses (the writer writes while playing); the read back itself goes
+/// behind every present and every preview piece (the rings admit by class).
+fn read_kept_aside(rc: &RenderCache, display: &Arc<dyn crate::video_plan::VideoGpuExec>, key: u64, buf: &mut Vec<u8>) -> Option<(u32, u32)> {
+    let lane = rc.write_reads.get_or_init(|| Lane::open("render-cache-write-read", Class::Near));
+    let (tx, rx) = std::sync::mpsc::channel();
+    let (display, mut out) = (display.clone(), std::mem::take(buf));
+    lane.post(move |_| {
+        let _class = kt_time::sched::with_class(Class::Background);
+        let got = display.read_kept(key, &mut out);
+        let _ = tx.send((got, out));
+    });
+    let (got, out) = rx.recv().ok()?;
+    *buf = out;
+    got
+}
+
 /// The player's `render-cache-write` thread (disk-cache-during-play D1): a lowered leaf (it starts no thread). It takes
 /// the offers in order, reads each kept composite back from the display's executor at class `background`, and feeds the
 /// segment's muxer; consecutive moments of one state form a segment, which closes at a gap, at its length, at a new
@@ -1887,12 +1910,18 @@ pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::Atom
         if o.store.contains(o.dk) {
             continue;
         }
+        // a device that still compiles pipelines: a read now would wait behind a frame whose pipeline is still being
+        // compiled (the class of 1151's poster); the offer waits at the queue's head. This only saves a worker's wait:
+        // the fix of found-defects 1165 is that the read runs on a worker of normal priority (`read_kept_aside`), never
+        // on this lowered thread. `read_kept` opens no decoder (invariant 5 holds)
+        if o.display.warming() {
+            rc.offers.lock().unwrap().push_front(o);
+            rc.write_wake.due_for(&me, WARMING_LOOK);
+            me.working("the device warms");
+            continue;
+        }
         let at = std::time::Instant::now();
-        let got = {
-            // its read back goes behind every present and every preview piece (the rings admit by class)
-            let _class = kt_time::sched::with_class(kt_time::sched::Class::Background);
-            o.display.read_kept(o.key, &mut buf)
-        };
+        let got = read_kept_aside(&rc, &o.display, o.key, &mut buf);
         let Some((w, h)) = got else {
             rc.lost.lock().unwrap().push(o.t);
             rc.wake.notify();
@@ -2214,6 +2243,105 @@ mod tests {
         let v = candidates(&run, step, heavy, (&none, false), |_| false, |_| true, None, 1060);
         assert_eq!(v, (92..=119).map(|i| i * step).collect::<Vec<_>>(), "one run, its start first");
         assert!(candidates(&costs, step, 1_000_000, (&none, false), done, has, None, 0).is_empty(), "nothing heavy: nothing");
+    }
+
+    /// Test t3656 (found-defects 1165): the writer's read of a kept composite runs on a worker of normal priority, at the
+    /// device class `background`, never on the lowered writer itself; its answer comes back.
+    #[test]
+    fn t3656_the_writer_never_holds_the_device() {
+        use crate::video_plan::{FramePlan, GpuBackendInfo, GpuExecError, VideoGpuExec};
+        struct Reads(GpuBackendInfo, Mutex<Vec<(String, kt_time::sched::Class)>>);
+        impl VideoGpuExec for Reads {
+            fn execute_into(&self, _: &FramePlan<'_>, _: &mut Vec<u8>) -> Result<bool, GpuExecError> {
+                Ok(false)
+            }
+            fn info(&self) -> &GpuBackendInfo {
+                &self.0
+            }
+            fn read_kept(&self, key: u64, out: &mut Vec<u8>) -> Option<(u32, u32)> {
+                let me = std::thread::current().name().unwrap_or("").to_string();
+                self.1.lock().unwrap().push((me, kt_time::sched::current_class()));
+                out.clear();
+                out.extend_from_slice(&[key as u8; 4]);
+                Some((1, 1))
+            }
+        }
+        let info = GpuBackendInfo { name: "reads".into(), backend: "test".into(), software: true, driver: "0".into() };
+        let reads = Arc::new(Reads(info, Mutex::new(Vec::new())));
+        let display: Arc<dyn VideoGpuExec> = reads.clone();
+        let rc = Arc::new(RenderCache::default());
+        let got = {
+            let (rc, display) = (rc.clone(), display.clone());
+            std::thread::Builder::new()
+                .name("render-cache-write".into())
+                .spawn(move || {
+                    let mut buf = Vec::new();
+                    (read_kept_aside(&rc, &display, 7, &mut buf), buf)
+                })
+                .unwrap()
+                .join()
+                .unwrap()
+        };
+        assert_eq!(got, (Some((1, 1)), vec![7u8; 4]), "the read's answer did not come back");
+        let seen = reads.1.lock().unwrap().clone();
+        assert_eq!(seen.len(), 1);
+        assert_ne!(seen[0].0, "render-cache-write", "the lowered writer held the device itself");
+        assert_eq!(seen[0].1, kt_time::sched::Class::Background, "the read did not go behind the presents");
+    }
+
+    /// Test t3659 (found-defects 1165, spec-engine's T2): while the device still compiles pipelines the writer reads
+    /// nothing: the offer waits at the queue's head, and once the device has warmed the moment is read once and written.
+    #[test]
+    fn t3659_the_writer_waits_out_a_warming_device() {
+        use crate::video_plan::{FramePlan, GpuBackendInfo, GpuExecError, VideoGpuExec};
+        use std::sync::atomic::AtomicUsize;
+        const LOOKS: usize = 4;
+        let (w, h) = (32u32, 16u32);
+        struct Warm(GpuBackendInfo, AtomicUsize, Mutex<Vec<bool>>, (u32, u32));
+        impl VideoGpuExec for Warm {
+            fn execute_into(&self, _: &FramePlan<'_>, _: &mut Vec<u8>) -> Result<bool, GpuExecError> {
+                Ok(false)
+            }
+            fn info(&self) -> &GpuBackendInfo {
+                &self.0
+            }
+            fn warming(&self) -> bool {
+                // warming for the first LOOKS looks
+                self.1.fetch_add(1, Ordering::AcqRel) < LOOKS
+            }
+            fn read_kept(&self, _: u64, out: &mut Vec<u8>) -> Option<(u32, u32)> {
+                self.2.lock().unwrap().push(self.1.load(Ordering::Acquire) <= LOOKS);
+                *out = pic(9, self.3.0, self.3.1);
+                Some(self.3)
+            }
+        }
+        let info = GpuBackendInfo { name: "warm".into(), backend: "test".into(), software: true, driver: "0".into() };
+        let warm = Arc::new(Warm(info, AtomicUsize::new(0), Mutex::new(Vec::new()), (w, h)));
+        let display: Arc<dyn VideoGpuExec> = warm.clone();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = Folder::open(&dir.path().join("kinetren-cache")).unwrap();
+        let store = Arc::new(DiskStore::open(folder, "warm|test", None, Arc::new(RawSegments)).unwrap());
+        let rc = Arc::new(RenderCache::default());
+        let dk = DiskKey { key: 5, salt: 7 };
+        let state: StateKey = (1, (1, 1), kt_media::Quality { width: w, height: h }, None);
+        rc.offers.lock().unwrap().push_back(Offer { t: 0, dk, key: 5, step: 3600, state, store: store.clone(), display, playing: true });
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let writer = {
+            let (rc, stop) = (rc.clone(), stop.clone());
+            std::thread::spawn(move || run_writer(rc, stop, kt_time::rest::Actor::new("t3659-writer")))
+        };
+        rc.write_wake.notify();
+        let deadline = kt_time::test_deadline();
+        while !store.contains(dk) {
+            assert!(std::time::Instant::now() < deadline, "the moment never reached the disk after the device warmed");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        stop.store(true, Ordering::Release);
+        rc.write_wake.notify();
+        writer.join().unwrap();
+        let reads = warm.2.lock().unwrap().clone();
+        assert_eq!(reads, vec![false], "read while the device warmed, or more than once: {reads:?}");
+        assert!(warm.1.load(Ordering::Acquire) > LOOKS, "the writer did not look at the device until it warmed");
     }
 
     /// Test t3653 (found-defects 1160): one read of a moment from disk at a time — a second asker waits for the first

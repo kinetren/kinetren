@@ -72,6 +72,15 @@ fn with_source(mut p: Project, id: u64, slot: usize, of: SourceOf) -> Project {
     p
 }
 
+/// The project with a compressor on the second audio event too: both audio events can take a key.
+fn keyed(mut p: Project) -> Project {
+    let i = p.clips.iter().position(|c| c.id == ClipId(21)).unwrap();
+    let mut c = p.clips[i].clone();
+    c.fx = vec![fx("compressor")];
+    p.clips[i] = c;
+    p
+}
+
 fn why(p: &Project) -> Option<SourceWhy> {
     match p.validate() {
         Err(ProjectError::BadSource(_, _, w)) => Some(w),
@@ -145,11 +154,12 @@ fn t4395_a_slot_reads_a_source_of_its_kind() {
     assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Place(Place::Above(1)))), None);
     assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Place(Place::Number(7)))), None);
     assert_eq!(why(&with_source(project(), 10, 0, SourceOf::Event(ClipId(999)))), None);
-    // a cycle: 10 reads 11, 11 reads the row that holds 10
-    let cyc = with_source(with_source(project(), 10, 0, SourceOf::Event(ClipId(11))), 11, 0, SourceOf::Place(Place::Above(1)));
+    // a cycle: 20's key reads 21, 21's key reads the row that holds 20 (two Datamosh reading each other are none: a
+    // stream reads its source only up to the source's own stream slot, t3654)
+    let cyc = with_source(with_source(keyed(project()), 20, 0, SourceOf::Event(ClipId(21))), 21, 0, SourceOf::Place(Place::Above(1)));
     match cyc.validate() {
         Err(ProjectError::SourceCycle(path)) => {
-            assert!(path.contains(&ClipId(10)) && path.contains(&ClipId(11)), "the path names both: {path:?}")
+            assert!(path.contains(&ClipId(20)) && path.contains(&ClipId(21)), "the path names both: {path:?}")
         }
         other => panic!("a cycle was not refused: {other:?}"),
     }
@@ -235,29 +245,73 @@ fn t4395_a_patch_keeps_its_wiring_in_the_file() {
 }
 
 /// Test t3654 (found-defects 1163, the owner's kkt-26.12.07 J7: his project failed to import, "a source reads its own
-/// event back"): a read of a row reaches what stands there around the reader's own time. Two events far apart, each
-/// reading the other's row (the older Datamosh's "track above" / "track below"), are no cycle, and the command that
-/// sets such a source is not refused; two that stand together are still refused.
+/// event back"; spec-engine's R1–R3): the cycle check follows what plays. A read of a row reaches only the events the
+/// reader meets in time; a stream kind reads its source only up to the source's own stream slot; a raw read takes the
+/// decoded material. Two events reading each other's rows are refused only when each reads the other's whole result
+/// at a moment they share.
 #[test]
-fn t3654_a_row_read_reaches_only_what_stands_there_at_its_time() {
-    let rows = |apart: i64| {
+fn t3654_a_source_cycle_is_only_what_plays_as_one() {
+    // 10 and 11 carry a Datamosh each (a stream) and read each other's rows; 11 starts `at`
+    let moshed = |at: i64| {
         let mut p = with_source(with_source(project(), 10, 0, SourceOf::Place(Place::Below(1))), 11, 0, SourceOf::Place(Place::Above(1)));
         let i = p.clips.iter().position(|c| c.id == ClipId(11)).unwrap();
         let mut c = p.clips[i].clone();
-        c.start = Tick(900_000 + apart);
+        c.start = Tick(at);
         p.clips[i] = c;
         p
     };
-    let far = sources::ROW_READ_REACH.0 + 1;
-    rows(far).validate().expect("two events a minute apart, each reading the other's row, were refused as a cycle");
-    match rows(0).validate() {
-        Err(ProjectError::SourceCycle(path)) => assert!(path.contains(&ClipId(10)) && path.contains(&ClipId(11)), "{path:?}"),
-        other => panic!("two events that stand together and read each other's rows were not refused: {other:?}"),
+    let ten = 900_000; // the events' length: 10 s
+    moshed(ten + 60 * 90_000).validate().expect("a minute apart (the owner's project): refused");
+    moshed(ten + 5 * 90_000).validate().expect("5 s apart, never meeting: refused");
+    moshed(0).validate().expect("two Datamosh together reading each other's rows: refused, though each reads the other only before its stream");
+    // the same through the compressor's key, which takes its source whole: together it is a cycle, apart it is none
+    let keyed_rows = |at: i64, raw: bool| {
+        let mut p = with_source(with_source(keyed(project()), 20, 0, SourceOf::Place(Place::Below(1))), 21, 0, SourceOf::Place(Place::Above(1)));
+        let i = p.clips.iter().position(|c| c.id == ClipId(21)).unwrap();
+        let mut c = p.clips[i].clone();
+        c.start = Tick(at);
+        if raw {
+            c.fx_in[0].source = Some(SourceRef { of: SourceOf::Place(Place::Above(1)), as_: SourceAs::Raw });
+        }
+        p.clips[i] = c;
+        p
+    };
+    match keyed_rows(0, false).validate() {
+        Err(ProjectError::SourceCycle(path)) => assert!(path.contains(&ClipId(20)) && path.contains(&ClipId(21)), "{path:?}"),
+        other => panic!("two keys reading each other's rows together were not refused: {other:?}"),
     }
-    // the reach counts a stream's warm-up before its event: just inside it is still the same moment
-    assert!(matches!(rows(sources::ROW_READ_REACH.0 - 1).validate(), Err(ProjectError::SourceCycle(_))));
+    keyed_rows(ten, false).validate().expect("two keys that only touch, never meeting: refused");
+    // spec-engine's C1: a crossfade into 21 at the touching point plays 21 from before its start, where 20 still sounds:
+    // the two keys read each other at a moment they share, and that is a cycle
+    let mut x = keyed_rows(ten, false);
+    let i = x.clips.iter().position(|c| c.id == ClipId(21)).unwrap();
+    let mut c = x.clips[i].clone();
+    c.source_in = Tick(90_000);
+    x.clips[i] = c;
+    let mut before = x.clips[x.clips.iter().position(|c| c.id == ClipId(21)).unwrap()].clone();
+    before.id = ClipId(23);
+    before.fx = Vec::new();
+    before.fx_in = Vec::new();
+    before.start = Tick(0);
+    x.clips.push(before);
+    x.transitions.push(TransitionEvent {
+        id: TransitionId(1),
+        a: Some(ClipId(23)),
+        b: Some(ClipId(21)),
+        in_offset: Tick(9_000),
+        out_offset: Tick(9_000),
+        kind: Default::default(),
+        audio: Default::default(),
+        auto: Vec::new(),
+        invert: false,
+    });
+    match x.validate() {
+        Err(ProjectError::SourceCycle(path)) => assert!(path.contains(&ClipId(20)) && path.contains(&ClipId(21)), "{path:?}"),
+        other => panic!("a crossfade's handle that meets the other key was not refused: {other:?}"),
+    }
+    keyed_rows(0, true).validate().expect("a raw read closed a cycle");
     // the command that sets the second source on a project that holds the first
-    let mut m = TimelineModel::new(with_source(rows(far), 11, 0, SourceOf::Place(Place::Above(1))));
+    let mut m = TimelineModel::new(with_source(moshed(ten + 60 * 90_000), 11, 0, SourceOf::Place(Place::Above(1))));
     let fx_in = vec![SlotInputs { source: Some(SourceRef::new(SourceOf::Place(Place::Below(1)))), ..Default::default() }];
     m.apply(Command::SetFxIn { id: ClipId(10), fx_in }).expect("setting the source was refused");
 }

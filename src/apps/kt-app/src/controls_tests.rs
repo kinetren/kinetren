@@ -119,7 +119,14 @@ fn t1700_our_style_keeps_every_key_of_the_old_handler() {
         (chord(Key::D, false, true, false), Some(Cmd::RegionNext)),
         (chord(Key::ArrowLeft, false, false, false), Some(Cmd::FramePrev)),
         (chord(Key::ArrowRight, false, false, false), Some(Cmd::FrameNext)),
-        (chord(Key::ArrowLeft, false, true, false), None), // the arrows wanted no modifier
+        // the old handler's arrows wanted no modifier; kkt-26.12.07 J3 gave Shift the frame step
+        // that drags the region's edge, and Ctrl+A/D the plain frame step the buttons had
+        (chord(Key::ArrowLeft, false, true, false), Some(Cmd::FrameRegionPrev)),
+        (chord(Key::ArrowRight, false, true, false), Some(Cmd::FrameRegionNext)),
+        (chord(Key::A, true, false, false), Some(Cmd::FramePrev)),
+        (chord(Key::D, true, false, false), Some(Cmd::FrameNext)),
+        (chord(Key::A, true, true, false), Some(Cmd::FrameRegionPrev)),
+        (chord(Key::D, true, true, false), Some(Cmd::FrameRegionNext)),
         (chord(Key::Delete, false, false, false), Some(Cmd::Delete)),
         (chord(Key::Delete, true, false, false), Some(Cmd::Delete)),
         (chord(Key::Backspace, false, false, false), Some(Cmd::Delete)),

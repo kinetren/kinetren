@@ -2072,6 +2072,12 @@ impl TimelineModel {
         Ok(())
     }
 
+    /// The media paths every undo and redo state names (save-frame A6): a file one of them names is still one a
+    /// person can step back to, so it is not collected.
+    pub fn history_media_paths(&self) -> impl Iterator<Item = &str> {
+        self.undo.iter().chain(&self.redo).flat_map(|s| s.project.media.iter().map(|m| m.path.as_str()))
+    }
+
     pub fn undo_depth(&self) -> usize {
         self.undo.len()
     }

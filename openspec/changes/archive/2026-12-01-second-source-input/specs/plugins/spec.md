@@ -11,13 +11,13 @@ Why: the owner, `kkt-26.11.29.txt` line 19 ("own/track above/belowe - ну пр�
 line 4 ("старые можешь удалить, я за breaking changes").
 
 #### Scenario: The refusals
-- **WHEN** a sound source is set on Datamosh's Vectors, a source in another composition, and an event whose Vectors read a track that holds the event
+- **WHEN** a sound source is set on Datamosh's Vectors, a source in another composition, and a compressor whose key reads an event whose key reads the row that holds the first
 - **THEN** each is refused with its name (`WrongKind`, `OutsideReel`, `SourceCycle` with the path); the project is unchanged
 - **TEST** t4395 (`src/libs/kt-model/tests/sources.rs`)
 
-#### Scenario: A read of a row is no cycle with an event far away
-- **WHEN** two events on two rows each read the other's row, a minute apart (the owner's project of kkt-26.12.07 J7, its Datamosh "track above" and "track below"), then the two stand together, then 15 s apart less a tick
-- **THEN** a minute apart the project is valid and the command that sets the second source is applied; together and within 15 s it is refused as a cycle with both in its path. A slot reads what stands at its row at the moment it plays, and a stream kind's warm-up reaches at most 300 frames before its event
+#### Scenario: A cycle is only what plays as one
+- **WHEN** two Datamosh events read each other's rows a minute apart (the owner's project of kkt-26.12.07 J7, its "track above" and "track below"), 5 s apart, and together; two compressors key from each other's rows together, touching end to start, touching with a crossfade into the second at the touching point, and together with one key read raw
+- **THEN** every Datamosh case is valid and the command that sets the second source is applied; the two keys together, and touching with the crossfade (its handle plays the second where the first still sounds), are refused as a cycle with both in its path; touching or with a raw key they are valid. The check works on (event, slot): a slot depends on the slots before it; a read of a row takes the events the reader meets while it plays (its extent widened by a crossfade's handles; a sound row's events by their played extents too, a picture row's by their extents); a stream kind reads its source as made only up to the source's first stream slot, any other slot takes the source whole; a raw read is no edge
 - **TEST** t3654 (`src/libs/kt-model/tests/sources.rs`)
 
 #### Scenario: An old file comes in through the door

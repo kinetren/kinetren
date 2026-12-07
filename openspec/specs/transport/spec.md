@@ -368,8 +368,12 @@ release, so "look at this spot while I hold" was impossible.
 ← and → SHALL move the playhead exactly one frame of the project fps grid back and forward. The step
 SHALL land on an aligned tick, so a repeated step never sticks. Holding the arrow SHALL repeat the step.
 During playback the first step SHALL pause, then step. Ctrl+click on the toolbar's Back and Forward
-buttons SHALL run the same body (rule 17). Shift on Back/Forward and Shift+A/D keep the region-edge
-drag (R.16). The arrows SHALL not act while a text field has focus.
+buttons SHALL run the same body (rule 17), and so SHALL Ctrl+A / Ctrl+D in our layout. Shift on
+Back/Forward and Shift+A/D keep the region-edge drag (R.16). The frame step with Shift (Shift+←/→,
+Ctrl+Shift+A/D, Ctrl+Shift+click on Back/Forward) SHALL draw the region: with none, over the frame
+stepped; with one, the edge the playhead stood on goes with it, as a text caret's selection, so a step
+back from the end shortens it and a step back onto its start clears it. The arrows SHALL not act while a
+text field has focus.
 Why: the owner, `ktprompts_v26.10` TIMELINE 11, and his answer to question 8 of R.71 ("Ctrl instead of
 Shift? Or just arrows, if that is how other editors do it?"). The program had no frame step at all
 (F-TL-003).
@@ -379,6 +383,12 @@ Shift? Or just arrows, if that is how other editors do it?"). The program had no
 - **THEN** the playhead is at frame 102 (aligned), after Ctrl+click at frame 103; during playback the first → pauses and steps one frame from the paused position
 - **PATH** paused → press → → the picture advances by one frame, the timecode +1 frame → press ← → back one frame → Ctrl+click the Forward button → one frame forward
 - **TEST** t1624 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: Ctrl+A / Ctrl+D step a frame, Shift with the step draws the region
+- **WHEN** at a 30 fps project at 1 s, Ctrl+D three times and Ctrl+A once; then Ctrl+Shift+D twice, Ctrl+Shift+A, Shift+→, Ctrl+Shift+click on Forward, Shift+← three times
+- **THEN** the playhead is two frames on and no region is drawn; then the region is frames 2–4 from 1 s, 2–3, 2–4, 2–5, and after the three steps back none (kkt-26.12.07 J3: "не работает ctrl+a ctrl+d … работает только ctrl+мышкой_по_кнопке"; F-TL-018)
+- **PATH** the playhead at 1 s → Ctrl+D three times, Ctrl+A once → two frames on → Ctrl+Shift+D twice → a region of two frames → Ctrl+Shift+A → one frame shorter → Shift+→ → one longer → Ctrl+Shift+click Forward → one longer again → Shift+← three times → the region shrinks back to nothing
+- **TEST** t3762 (`src/apps/kt-app/src/layout_tests.rs`); live `selection_carry`
 
 ### Requirement: A playback stall is one episode and reaches the bell
 The engine SHALL record ONE stall per episode: a record when the playhead has stood still for 1 s while
