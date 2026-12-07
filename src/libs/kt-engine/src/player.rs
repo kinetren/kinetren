@@ -1355,6 +1355,20 @@ impl Player {
     }
 
     /// Status of the video backend for the notice/performance panel.
+    /// What `video_backend` answers, as a number a watch thread can read without the player (0 missing, 1 a device,
+    /// 2 a device lost): Diagnostics' GPU line moves with it (kt-app hover-rest-2).
+    pub fn backend_probe(&self) -> impl Fn() -> u8 + Send + Sync + 'static {
+        let g = self.video_gpu.clone();
+        move || {
+            let g = g.lock().unwrap_or_else(|e| e.into_inner());
+            match (&g.exec, &g.poisoned) {
+                (Some(_), None) => 1,
+                (Some(_), Some(_)) => 2,
+                (None, _) => 0,
+            }
+        }
+    }
+
     pub fn video_backend(&self) -> VideoBackendStatus {
         let g = self.video_gpu.lock().unwrap();
         match (&g.exec, &g.poisoned) {

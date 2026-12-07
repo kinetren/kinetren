@@ -716,6 +716,12 @@ squeezed the bin all the time, and diagnosing a slow spot meant looking in two p
   tick as at 60 fps
 - **TEST** t1149 (`src/apps/kt-app/src/graphs.rs`)
 
+#### Scenario: An open Diagnostics window stands still at rest
+- **WHEN** Diagnostics stands open over a still program
+- **THEN** it asks no frame of its own: the load watch asks one only when work its graphs count moved (not a UI frame's own counting), and once after, for the drop to zero; a sample that repeats the last adds no column, so the graphs stand still and are drawn once (found-defects 847, hover-rest-2: it asked a frame every 500 ms, 52 % of a core at rest; the decision: a live instrument moves only with what it shows)
+- **PATH** the toolbar's gauge → Diagnostics opens with its three graphs → leave the mouse still → the graphs stand still and the processor stays idle → play a moment → they move → pause → they record the drop and stand still again
+- **TEST** t4602 (`src/apps/kt-app/src/idle_tests.rs`), live scenario `idle` (Diagnostics' step)
+
 ### Requirement: Localization — five catalogues, not one label missed
 The source language of literals SHALL be English; UI text SHALL live only in the
 catalogs `i18n/{en,ru,es,zh-Hans,ar}.toml` and be taken via `tr`/`tf!` with
@@ -1611,6 +1617,18 @@ processor. Every green test ran an empty or a light project.
 - **THEN** after the first frame the frames those moves start (and the empty frames within 50 ms of them) are not painted — their output equals what is on screen; another input, a texture's new picture, a resize, a changed picture or an empty frame long after a move paints (found-defects 847: llvmpipe painted the whole window per move, ~400 % of a core; the vendored eframe, `src/vendor/eframe/KINETREN.md`)
 - **PATH** rest the mouse over the timeline's empty end, then over the status bar → move it slowly → the window is not painted again while nothing under the pointer changes its look
 - **TEST** t4391 (`src/apps/kt-app/src/idle_tests.rs`), live scenario `idle`
+
+#### Scenario: A window over the timeline hides it from the pointer
+- **WHEN** the render dialog stands over the timeline and the pointer moves to and fro over the dialog across the timeline's top edge
+- **THEN** the drawing outside the dialog does not change frame to frame: the timeline's scrollbar does not fade in and out under the dialog (found-defects 847, hover-rest-2: it asked for the pointer by position, 104 of 226 frames painted over the render dialog); a look or a key that answers the pointer asks by layer
+- **PATH** File → Render… → the settings window stands over the timeline → move the mouse slowly over the window where the timeline lies under it → the timeline's scrollbar does not show
+- **TEST** t4600 (`src/apps/kt-app/src/idle_tests.rs`), live scenario `idle` (the render dialog's step)
+
+#### Scenario: A look the pointer changes paints once
+- **WHEN** the pointer moves from the gap between two events onto the second event and along it
+- **THEN** each change of look (the trim edge, the outline) is painted by the move's own frame, not also by its follow-up: the frame that keeps the events as meshes shows the meshes too (found-defects 847, hover-rest-2: one picture in two lists painted twice)
+- **PATH** rest the mouse in the gap between two events → move it slowly onto the second event and along it → the trim edge and outline light as the mouse crosses them, each change painted once
+- **TEST** t4601 (`src/apps/kt-app/src/idle_tests.rs`)
 
 #### Scenario: A refusal's line ends and asks for nothing after
 - **WHEN** an action is refused (a locked track, an impossible paste) and its red line and the track's mark outlive their six seconds

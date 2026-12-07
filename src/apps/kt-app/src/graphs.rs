@@ -84,6 +84,27 @@ impl RollingGraph {
         }
     }
 
+    /// The sample `values` is the last one pushed (hover-rest-2: a sample that repeats the last adds no column, so a
+    /// still program's graphs stand still and are drawn once).
+    pub fn is_last(&self, values: &[f32]) -> bool {
+        self.series.iter().zip(values).all(|(s, &v)| s.data.back() == Some(&v.max(0.0)))
+    }
+
+    /// A break column (hover-rest-2, spec-features' A2): samples resume after a still stretch that added none, so the
+    /// time axis shows the rest as a gap in every line instead of joining the two runs.
+    pub fn push_gap(&mut self) {
+        if self.series.iter().all(|s| s.data.back().is_none_or(|v| v.is_nan())) {
+            return;
+        }
+        for s in &mut self.series {
+            if s.data.len() >= SAMPLES {
+                s.data.pop_front();
+            }
+            s.data.push_back(f32::NAN);
+        }
+        self.generation += 1;
+    }
+
     pub fn push(&mut self, values: &[f32]) {
         for (s, &v) in self.series.iter_mut().zip(values) {
             if s.data.len() >= SAMPLES {
@@ -242,14 +263,25 @@ impl RollingGraph {
             if s.data.len() < 2 {
                 continue;
             }
+            // a gap column (NaN, `push_gap`) breaks the line: each run between gaps is a line of its own
+            let mut run = |pts: &mut Vec<egui::Pos2>, mesh: &mut egui::Mesh| {
+                if pts.len() >= 2 {
+                    path.clear();
+                    path.add_open_points(pts);
+                    path.stroke_open(feather, &egui::epaint::PathStroke::new(1.4, s.color), mesh);
+                }
+                pts.clear();
+            };
             pts.clear();
-            pts.extend(s.data.iter().enumerate().map(|(i, &v)| {
+            for (i, &v) in s.data.iter().enumerate() {
+                if v.is_nan() {
+                    run(&mut pts, &mut mesh);
+                    continue;
+                }
                 let x = g.left() + (i as f32 / (SAMPLES - 1) as f32) * g.width();
-                egui::pos2(x, y_of(v))
-            }));
-            path.clear();
-            path.add_open_points(&pts);
-            path.stroke_open(feather, &egui::epaint::PathStroke::new(1.4, s.color), &mut mesh);
+                pts.push(egui::pos2(x, y_of(v)));
+            }
+            run(&mut pts, &mut mesh);
         }
         shapes.push(egui::Shape::mesh(mesh));
         // marker of the current value at the right edge of the line + number (port)
@@ -284,9 +316,9 @@ impl RollingGraph {
             .series
             .iter()
             .enumerate()
-            .filter(|(_, s)| !s.data.is_empty())
-            .map(|(idx, s)| {
-                let y = y_of(*s.data.front().unwrap()).clamp(top, bottom);
+            .filter_map(|(idx, s)| s.data.iter().find(|v| !v.is_nan()).map(|v| (idx, *v)))
+            .map(|(idx, v)| {
+                let y = y_of(v).clamp(top, bottom);
                 Pin { idx, source_y: y, pinned_y: y }
             })
             .collect();
