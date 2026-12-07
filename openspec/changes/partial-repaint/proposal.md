@@ -33,12 +33,16 @@ hundred pixels wide should not cost a full-window paint.
   that:
   - the rectangles of shapes whose texture changed (a managed texture's delta, a native texture's `touch(id)`);
   - a full damage on a resize, a scale change, a change of the clear colour or of the tessellation options, a full
-    font-atlas upload, a paint callback, a screenshot request, the first frame, and a lost or recreated surface.
+    font-atlas upload, a paint callback, a screenshot request, the first frame, and a lost device (a lost surface owes a
+    present instead).
 - **A kept target per viewport.** The window's picture is kept in a texture between frames.
   - Only the shapes that meet the damage are tessellated and drawn into the kept target, scissored to the damage, after
     a clear of the damage to the clear colour.
   - The whole kept target is then presented through egui-wgpu's own painter as one full-window quad. The swap chain
     keeps nothing between frames, so this copy is how a partial paint reaches the screen.
+- **Only where it is exact.** The partial path runs on a gamma (non-sRGB) surface with an opaque clear colour, one sample
+  and no depth buffer, and every frame elsewhere paints as upstream. A failed acquire leaves a present owed, which the
+  next frame pays (spec-engine's review, P1–P10, folded in as design revision 2).
 - **Small and re-appliable.** The logic is one new file of the vendored eframe (`src/native/partial.rs`) and a hook in
   `run_ui_and_paint`, documented in `KINETREN.md`. egui-wgpu stays the published crate (design D2). Immediate
   viewports (the detached preview) stay unpatched and always paint in full.
@@ -58,6 +62,8 @@ hundred pixels wide should not cost a full-window paint.
 - `src/vendor/eframe`: a new `src/native/partial.rs`, a hook in `wgpu_integration.rs`, `KINETREN.md` and the
   regenerated `KINETREN.patch`.
 - kt-app:
+  - `App::clear_color` returns an opaque colour (the panel fill): eframe's default has alpha 180, and the clear quad of a
+    partial paint clears only at alpha 1 (spec-engine's P3);
   - `preview_display.rs` touches the display and glow textures by id, through a new `touch_texture(id)`; plain `touch()`
     stays and means full damage;
   - idle_tests;
