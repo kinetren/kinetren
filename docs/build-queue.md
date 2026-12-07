@@ -325,8 +325,8 @@ t4256–t4265 and t4267–t4294 are reserved by the changes above; t4266 by `sma
 Blocks t4300–t4399 and t4400–t4499 are mine: used t4300–t4308, t4310–t4391, t4392–t4399, t4400–t4409, t4412–t4417 (fx-graph's
 `canvas-view-and-pick`, taken from this block), t4420–t4427 (`frame-hold-kinds`), t4430–t4437 (`controls-preset-look`),
 t4438–t4447 (`canvas-view`), t4448–t4454 (`wand-follow`, moved from t4413–t4419 on 2026-12-06), t4455–t4457 (`space-hold-steady`),
-t4458–t4469 (`edge-rate-stretch`), t4470–t4481 (`mass-edge-edits`, 2026-12-07); free t4309, t4410,
-t4411, t4418, t4419, t4428, t4429, t4482–t4499. The next block after them is t4500 (spec-engine's, 2026-12-06), then t4600.
+t4458–t4469 (`edge-rate-stretch`), t4470–t4481 (`mass-edge-edits`, 2026-12-07), t4482–t4489 (`partial-repaint`); free t4309, t4410,
+t4411, t4418, t4419, t4428, t4429, t4490–t4499. The next block after them is t4500 (spec-engine's, 2026-12-06), then t4600.
 
 Designed 2026-12-05 from the owner's kkt-26.12.05 (spec session): `wand-follow` (H23, M; after `magic-wand-mask`, shares
 `point-tracker` D3's matcher), `frame-hold-kinds` (H30, M; the picture kind and Copy frame after `save-frame` D1/D8/D13),
