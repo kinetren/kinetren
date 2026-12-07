@@ -181,6 +181,10 @@ def main(out):
         app.click_probe("prefs.reset_windows", "Preferences › Reset window positions")
         app.expect(app.wait_gone("out.fx"), "Preferences' Reset window positions brought the window back inside")
         app.step("reset-prefs", "Preferences › Reset window positions: the window is back inside")
+        # Preferences is the program's window, not the project's: left open it stood over the next scenario the stand
+        # opened, which then was not clean (found-defects 1018: selection_carry and undo_gesture red after this one)
+        app.click_probe("prefs.close", "Close (Preferences)")
+        app.expect(app.wait_gone("prefs.window"), "Close closed Preferences")
     return app.done()
 
 
