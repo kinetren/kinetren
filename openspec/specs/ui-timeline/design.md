@@ -649,3 +649,52 @@ the preview 400 % / 29 %, the status bar 399 % / 27 %, the composition 328 % / 3
 the deck panel 492 % / 189 %. The last two are NOT explained: over the effects window 240 of 252 frames are not painted
 (the cost left is the window's pass), over the deck panel 53 of 142 frames' output differs; found-defects 847 stays open
 for them. t4391 walks the timeline, the status bar, the preview, the bin and the effect graph.
+
+## A selection moves all it caught; a gesture in progress lives in time (kkt-26.12.07 J1, 2026-12-07)
+
+The owner: "при выделении selection (который ctrl + мышь) - морфер выделяется но при попытке перенести -
+переносятся только основные события. а еще если начать выделение на одном зуме и покрутить колесико - то
+это выделение останется относительно позиции экрана, а должно пересчитываться по зуму таймлайна".
+
+### D1. The press keeps the selection, the batch carries the service blocks
+
+Two mechanisms, both needed. The press on an event cleared `selected_morph` and `selected_camera`
+unconditionally, before the batch was built, so even a batch that knew about morphers would have found
+none. And the batch (`DragState::extra`) held events only. Now the press clears the service blocks only
+where the events' selection is replaced (a plain click, a press on an unselected event); a drag of a
+selected event takes `DragState::riders` — the selected morph and camera blocks with their original
+starts. They follow the block's time shift live and commit in the same `apply_batch_restoring` step
+(`SetMorpher`, `SetCamera` from the original starts). They keep their rows: the block's row shift walks
+the anchor kind's event tracks, and a service row is not one. The floor stops them as it stops the events.
+
+Grabbed by a selected morph or camera block, the same selection moves as `Drag::Selection`: time only,
+the events stopped by a foreign event in the way through `plan_move_block_to` (said by `blocked` as for
+any block), one undo step. Before, the press made the block the only selection.
+
+### D2. A gesture's anchor is a tick and a row, not a pixel
+
+`Drag::Rubber` kept the press as a screen point; the frame was drawn and taken from it, so a wheel
+scroll or zoom between press and release moved its corner to another moment. The anchor is now
+`(tick, height below the first row)` and is put on screen through the frame's own `TlGeom`
+(`rubber_corner`), which already carries this frame's zoom and vertical scroll.
+
+### D3. Class walk — "a gesture in progress keeps a screen coordinate"
+
+Checked, each gesture's state between frames:
+
+- timeline: the rubber band — FIXED (D2); a region from empty space and its edges, a clip move
+  (`grab_dt`), trims, fades, the level line, transition edges and rolls, markers and their edges, the
+  nest window, morph and camera moves and edges — all hold ticks and re-read the pointer every frame,
+  sound; the row height drag holds a height, not a place, sound; the middle-button pan works by
+  deltas, sound;
+- the bin card dragged onto the timeline: its moment offset is in ticks (`BinDrag`), sound;
+- the automation graph: the segment sweep held the press x — FIXED, it holds the tick
+  (`AutoView::sweep`); the key drag holds ticks and the value window frozen at the press, sound;
+- the media bin: the selection frame held a screen point — FIXED, it holds the bin area's own
+  coordinates. Today egui mutes the bin's scroll while its background is dragged, so the drift did not
+  show; the anchor no longer depends on that. A card drag holds layout positions, sound;
+- the preview's mask and geometry handles hold the press in reference/canvas coordinates, sound; the
+  node editor's node and wire drags re-read the pointer, sound.
+
+Class of the first mechanism — "a press clears a selection the drag needs": the press on a morph or
+camera block (D1), the right-click on a member keeps the batch (t205), sound.

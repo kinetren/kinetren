@@ -880,7 +880,10 @@ impl KtApp {
                     if self.tb_key(ui, icon, hint, cmd) {
                         let (ctrl, shift) =
                             ui.input(|i| (i.modifiers.command || i.modifiers.ctrl, i.modifiers.shift));
-                        if ctrl {
+                        if ctrl && shift {
+                            // a frame, dragging the region: the keys' Shift+Ctrl+A/D (F-TL-018, rule 17)
+                            self.frame_step_region(forward);
+                        } else if ctrl {
                             self.frame_step(forward);
                         } else {
                             self.nav_jump(forward, false, shift);
@@ -1103,6 +1106,7 @@ impl KtApp {
                     [30.0, 26.0],
                     egui::Button::selectable(sel_tool, egui::RichText::new(crate::icons::SELECTION)),
                 );
+                crate::widgets::field_probe::note("tb.select_tool", r.rect);
                 if self.hint(r, tr(k::tb::SELECT_TOOL)).clicked() {
                     self.sel_tool = !sel_tool;
                 }

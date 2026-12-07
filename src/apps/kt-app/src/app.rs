@@ -420,7 +420,7 @@ pub struct KtApp {
     pub bin_groups: Vec<kt_model::BinGroup>,
     /// Card selection (by frame or Ctrl+click) — in this session only.
     pub bin_sel: std::collections::BTreeSet<kt_model::MediaId>,
-    /// Start of the selection frame (bin area coordinates).
+    /// Start of the selection frame, in the bin area's coordinates (its top-left is 0,0).
     pub bin_rubber: Option<egui::Pos2>,
     /// Group rename: index + buffer.
     pub bin_group_edit: Option<(usize, String)>,
@@ -3411,9 +3411,31 @@ impl KtApp {
     pub(crate) fn nav_jump(&mut self, forward: bool, far: bool, drag_region: bool) {
         let before = self.player.transport.playhead();
         self.jump_stop(forward, far);
-        if !drag_region {
-            return;
+        if drag_region {
+            self.drag_region_after_step(before, forward);
         }
+    }
+
+    /// One frame back or forward, dragging the region (kkt-26.12.07 J3, F-TL-018). The first step with no region
+    /// draws it from where it started; after that the edge the cursor stands on goes with it, as a text caret's
+    /// selection does: a step back from the end shortens the region, a step back onto its start clears it. The
+    /// jumps (Shift+A/D) keep their own rule, the edge on the step's side (t119): a jump lands far from both edges,
+    /// a frame step walks one of them.
+    pub(crate) fn frame_step_region(&mut self, forward: bool) {
+        let before = self.player.transport.playhead();
+        self.frame_step(forward);
+        let at = self.player.transport.playhead();
+        match self.model.project().region {
+            Some(r) if r.end == before => self.model.set_region(Region::normalized(r.start, at)),
+            Some(r) if r.start == before => self.model.set_region(Region::normalized(at, r.end)),
+            _ => return self.drag_region_after_step(before, forward),
+        }
+        self.on_region_changed();
+    }
+
+    /// The region after a jump from `before`: with none, the stretch jumped over; else the edge on the step's side
+    /// goes to the new position.
+    fn drag_region_after_step(&mut self, before: Tick, forward: bool) {
         if self.model.project().region.is_none() {
             let at = self.player.transport.playhead();
             self.model.set_region(Region::normalized(before, at));
@@ -9567,6 +9589,8 @@ impl KtApp {
                 }
                 Cmd::FramePrev => self.frame_step(false),
                 Cmd::FrameNext => self.frame_step(true),
+                Cmd::FrameRegionPrev => self.frame_step_region(false),
+                Cmd::FrameRegionNext => self.frame_step_region(true),
                 // item 16 of round 8: to the stop points; item 2 of round 16: the jump that DRAGS the
                 // region edge. Three commands of one function: `nav_jump` is one body for the buttons too.
                 Cmd::NavPrev => self.nav_jump(false, false, false),
@@ -9976,12 +10000,12 @@ pub struct BinLayout {
 
 impl BinLayout {
     pub fn insert(&mut self, id: MediaId, at: egui::Pos2) -> Option<egui::Pos2> {
-        self.rev += 1;
+        self.rev = next_layout_rev();
         self.map.insert(id, at)
     }
 
     pub fn remove(&mut self, id: &MediaId) -> Option<egui::Pos2> {
-        self.rev += 1;
+        self.rev = next_layout_rev();
         self.map.remove(id)
     }
 
@@ -10023,8 +10047,16 @@ impl std::ops::Index<&MediaId> for BinLayout {
 
 impl FromIterator<(MediaId, egui::Pos2)> for BinLayout {
     fn from_iter<I: IntoIterator<Item = (MediaId, egui::Pos2)>>(it: I) -> Self {
-        BinLayout { map: it.into_iter().collect(), rev: 0 }
+        BinLayout { map: it.into_iter().collect(), rev: next_layout_rev() }
     }
+}
+
+/// A layout revision no other layout of this process holds: a layout read from a file or built anew never shares one
+/// with the layout it replaces, so the drawn places laid out for that one are not read for it (spec-features' edge on
+/// bin-card-names: a collected layout began at 0 again).
+fn next_layout_rev() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// The media bin's cards of one state (`KtApp::bin_list`).

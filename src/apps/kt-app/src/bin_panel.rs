@@ -339,7 +339,9 @@ impl KtApp {
                 if !add_mode {
                     self.bin_sel.clear();
                 }
-                self.bin_rubber = Some(pos);
+                // in the bin's own coordinates: a wheel scroll during the frame keeps its corner
+                // on the card it started by (kkt-26.12.07 J1's class)
+                self.bin_rubber = Some(pos - area.min.to_vec2());
             }
             if bg.clicked() && !add_mode {
                 self.bin_sel.clear();
@@ -489,6 +491,7 @@ impl KtApp {
 
             // selection frame: we draw and on release take the cards
             if let Some(anchor) = self.bin_rubber {
+                let anchor = anchor + area.min.to_vec2();
                 let cur = ui.ctx().pointer_latest_pos().unwrap_or(anchor);
                 let band = egui::Rect::from_two_pos(anchor, cur);
                 ui.painter().rect_filled(
