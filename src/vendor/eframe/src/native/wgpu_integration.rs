@@ -820,6 +820,7 @@ impl WgpuWinitRunning<'_> {
                 },
                 pixels_per_point,
                 clear_color,
+                egui_ctx.tessellation_options(|o| *o),
                 &shapes,
                 pending_deltas.is_empty() && screenshot_commands.is_empty(),
             );
@@ -1449,8 +1450,9 @@ pub mod still_frame {
 
     #[derive(Default)]
     struct Last {
-        /// The frame last painted: its size, scale, clear colour and shapes (`None` — unknown, the next paints).
-        painted: Option<([u32; 2], f32, [f32; 4], Vec<ClippedShape>)>,
+        /// The frame last painted: its size, scale, clear colour, tessellation options and shapes (`None` — unknown, the
+        /// next paints).
+        painted: Option<([u32; 2], f32, [f32; 4], egui::epaint::TessellationOptions, Vec<ClippedShape>)>,
         /// When the last frame of pointer moves ran: an empty frame soon after belongs to it.
         moved_at: Option<std::time::Instant>,
     }
@@ -1510,6 +1512,7 @@ pub mod still_frame {
         size: [u32; 2],
         pixels_per_point: f32,
         clear: [f32; 4],
+        tess: egui::epaint::TessellationOptions,
         shapes: &[ClippedShape],
         nothing_else: bool,
     ) -> bool {
@@ -1538,14 +1541,14 @@ pub mod still_frame {
             let same = nothing_else
                 && !touched
                 && !callback
-                && last.painted.as_ref().is_some_and(|(sz, ppp, cl, prev)| {
-                    *sz == size && *ppp == pixels_per_point && *cl == clear && same_shapes(prev, shapes)
+                && last.painted.as_ref().is_some_and(|(sz, ppp, cl, opts, prev)| {
+                    *sz == size && *ppp == pixels_per_point && *cl == clear && *opts == tess && same_shapes(prev, shapes)
                 });
             if same {
                 SKIPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             } else {
                 why(if !nothing_else { 2 } else if touched || callback { 3 } else { 4 });
-                last.painted = (!callback).then(|| (size, pixels_per_point, clear, shapes.to_vec()));
+                last.painted = (!callback).then(|| (size, pixels_per_point, clear, tess, shapes.to_vec()));
             }
             COMPARED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             COMPARE_NS.fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);

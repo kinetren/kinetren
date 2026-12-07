@@ -75,6 +75,11 @@ pub struct PlayerProbe {
     pub cache: std::sync::Arc<kt_cache::BurstCache>,
     pub transport: std::sync::Arc<kt_engine::transport::Transport>,
     pub offline: std::sync::Arc<Mutex<std::collections::HashSet<kt_model::MediaId>>>,
+    /// What Diagnostics shows besides counted work (hover-rest-2): the flight ring's underruns, the device's latency,
+    /// callback and underruns, the video backend's state.
+    pub underruns: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    pub audio: Option<std::sync::Arc<kt_engine::AudioShared>>,
+    pub backend: Box<dyn Fn() -> u8 + Send + Sync>,
 }
 
 /// A spike of evictions: this many per second.
@@ -103,6 +108,45 @@ static DIAG_CTX: std::sync::OnceLock<eframe::egui::Context> = std::sync::OnceLoc
 pub fn diag_open(ctx: &eframe::egui::Context, open: bool) {
     let _ = DIAG_CTX.set(ctx.clone());
     DIAG.store(open, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// What Diagnostics shows that no `Work` row counts, as one number (hover-rest-2, spec-features' B1), at the
+/// granularity it is shown: the cache's bytes (MB), bound and counters; the process's memory and the caches' ledger
+/// (MB); the underruns of the flight ring and the device; the latency (ms) and the callback's frames; the video backend;
+/// what decodes the open files; the telemetry journal's generation (its tail). The rows the counted work drives (the
+/// three graphs' decode, the load section, the frame costs) need no place here.
+pub(crate) fn diag_signature(p: Option<&PlayerProbe>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let mb = |b: u64| b >> 20;
+    if let Some(p) = p {
+        mb(p.cache.video_bytes() as u64).hash(&mut h);
+        (p.cache.max_video_bytes() as u64).hash(&mut h);
+        format!("{:?}", p.cache.stats()).hash(&mut h);
+        p.underruns.load(Relaxed).hash(&mut h);
+        if let Some(a) = &p.audio {
+            a.callback_underruns.load(Relaxed).hash(&mut h);
+            (a.latency_smooth.load(Relaxed) * 1000 / 48_000).hash(&mut h);
+            a.callback_frames.load(Relaxed).hash(&mut h);
+        }
+        (p.backend)().hash(&mut h);
+    }
+    kt_time::mem::resident().map(mb).hash(&mut h);
+    mb(kt_time::mem::snapshot().used.iter().sum::<u64>()).hash(&mut h);
+    kt_media::ffmpeg::decoding_now().hash(&mut h);
+    crate::tele_journal::current().map(|j| j.generation()).hash(&mut h);
+    h.finish()
+}
+
+/// One period of the watch for Diagnostics: whether to ask a frame. It asks when counted work moved or a shown value
+/// changed, and once more the period after (the graphs record the drop to zero); a still program asks nothing.
+pub(crate) fn diag_step(work_moved: bool, sig: u64, last: &mut Option<u64>, tail: &mut bool) -> bool {
+    let moved = work_moved || last.is_some_and(|l| l != sig);
+    *last = Some(sig);
+    let ask = moved || *tail;
+    *tail = moved;
+    ask
 }
 
 /// Work moved that a UI frame does not do itself: a frame Diagnostics asks lays the timeline out and counts itself,
@@ -331,6 +375,7 @@ pub fn start() {
         let mut quiet = 0u32;
         // a frame for Diagnostics is due one period after the work stopped: the graphs' drop to zero
         let mut diag_tail = false;
+        let mut diag_last: Option<u64> = None;
         loop {
             if bench.is_none() && quiet >= PARK_AFTER {
                 work::park_until_work();
@@ -356,14 +401,18 @@ pub fn start() {
             // the device's passes of the same second: a lock and a swap, nothing when nothing composed
             s.gpu = kt_gpu::pass_time::take();
             cost_was = cost;
-            let moved = graphs_moved(&totals, &was);
-            if DIAG.load(std::sync::atomic::Ordering::Relaxed)
-                && (moved || diag_tail)
-                && let Some(ctx) = DIAG_CTX.get()
-            {
-                ctx.request_repaint();
+            if DIAG.load(std::sync::atomic::Ordering::Relaxed) {
+                let sig = diag_signature(PROBE.lock().unwrap_or_else(|e| e.into_inner()).as_ref());
+                if diag_step(graphs_moved(&totals, &was), sig, &mut diag_last, &mut diag_tail)
+                    && let Some(ctx) = DIAG_CTX.get()
+                {
+                    // the root: a detached Diagnostics follows it by its stamp (`Shell::stamp`, the samples)
+                    ctx.request_repaint();
+                }
+            } else {
+                diag_last = None;
+                diag_tail = false;
             }
-            diag_tail = moved;
             before = ticks;
             was = totals;
             if let (Some(j), Some(at)) = (&journal, at) {
@@ -436,6 +485,9 @@ mod tests {
             })),
             transport: std::sync::Arc::new(kt_engine::transport::Transport::new()),
             offline: Default::default(),
+            underruns: Default::default(),
+            audio: None,
+            backend: Box::new(|| 0),
         }
     }
 

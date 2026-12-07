@@ -674,5 +674,16 @@ Measured in the live `idle` with a frame log (each painted frame's first differi
 - **A live instrument moves only with what it shows** (the orchestrator's decision, 2026-12-07): open Diagnostics asked a
   frame every 500 ms and counted it into its own graphs (52 % at rest). The load watch now asks a frame when work the
   graphs count moved, excluding a UI frame's own counting (`UiFrame`, `EventPass`), and once after for the drop to zero;
-  a sample equal to the last adds no column. The walk over the other live monitors found none asking frames at rest:
-  the meters fall and release, the loudness light is one-shot, thumbnails ask while work is alive. t4602.
+  a sample equal to the last adds no column. **What Diagnostics shows and what refreshes it** (spec-features' B1): the
+  three graphs' decode, cache-hit and frame rows and the load section move with counted `Work`; what no counter counts
+  the watch compares itself, as one signature at the granularity shown (`load_watch::diag_signature`): the cache's
+  bytes, bound and counters (the occupancy bar, the Caches line, the churn graph, no-read drops), the process's memory
+  and the caches' ledger (MB, the status bar's memory too), the flight ring's and the device's underruns, the latency
+  (ms) and the callback's frames, the video backend's state (`Player::backend_probe`: a device lost at rest), what
+  decodes the open files, and the telemetry journal's generation (its tail). The project's counts (events, media) and
+  the preview's size change only with input, which runs a frame. `load_watch::diag_step` is the request's rule, tested
+  period by period. A detached Diagnostics follows the root by its stamp (`Shell::stamp`, the samples). A break column
+  where samples resume after a still stretch (spec-features' A2) is not drawn: the rest is not shown on the time axis.
+  The walk over the other live monitors found none asking frames at rest: the meters fall and release, the loudness
+  light is one-shot, thumbnails ask while work is alive, the FFmpeg download's bar asks while bytes arrive, the
+  notices and the bell ask nothing of their own (rest_wake holds every timed wake; none of theirs). t4602.

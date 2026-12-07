@@ -256,7 +256,7 @@ fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
         let out = h.output();
         let quiet = out.textures_delta.is_empty();
         tick(std::time::Duration::from_millis(20));
-        !unchanged(vp, start, clock.get(), size, out.pixels_per_point, [0.0; 4], &out.shapes, quiet)
+        !unchanged(vp, start, clock.get(), size, out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &out.shapes, quiet)
     };
     // the empty middle of the first row: the jump zones at the edges draw their gradient by the pointer (a look that
     // follows it, and paints)
@@ -317,9 +317,9 @@ fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
     assert!(paint(&h, Start::Moves), "a frame after a native texture's new picture stood unpainted");
     let out = h.output();
     let shapes = &out.shapes;
-    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], shapes, true), "a resized window stood unpainted");
-    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &shapes[..shapes.len() - 1], true), "another picture stood unpainted");
-    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &shapes[..shapes.len() - 1], false), "a texture change stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), shapes, true), "a resized window stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &shapes[..shapes.len() - 1], true), "another picture stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &shapes[..shapes.len() - 1], false), "a texture change stood unpainted");
     // a text whose galley is another value at the same place paints: the comparison is by value, not by pointer only
     let mut other = shapes[..shapes.len() - 1].to_vec();
     let at = other.iter().position(|c| matches!(c.shape, egui::Shape::Text(_))).expect("a text on screen");
@@ -328,12 +328,19 @@ fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
         g.rect = g.rect.translate(egui::vec2(1.0, 0.0));
         t.galley = std::sync::Arc::new(g);
     }
-    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &other, true), "another galley stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &other, true), "another galley stood unpainted");
     // a paint callback draws what no shape says: it always paints
     let cb = egui::Shape::Callback(egui::epaint::PaintCallback { rect: egui::Rect::ZERO, callback: std::sync::Arc::new(()) });
     let with_cb: Vec<_> = other.iter().cloned().chain([egui::epaint::ClippedShape { clip_rect: egui::Rect::EVERYTHING, shape: cb }]).collect();
-    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &with_cb, true), "a frame with a paint callback stood unpainted");
-    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], &with_cb, true), "a frame with a paint callback was kept and stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &with_cb, true), "a frame with a paint callback stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &with_cb, true), "a frame with a paint callback was kept and stood unpainted");
+    // the tessellator reads its options as it reads the shapes: other options paint (spec-engine's H1)
+    let opts = h.ctx.tessellation_options(|o| *o);
+    unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], opts, &other, true);
+    assert!(unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], opts, &other, true), "scene guard: the same frame painted again");
+    let mut other_opts = opts;
+    other_opts.feathering = !other_opts.feathering;
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], other_opts, &other, true), "other tessellation options stood unpainted");
 }
 
 /// The process's processor time so far (user + system), from `/proc/self/stat`; `None` elsewhere.
@@ -1618,7 +1625,7 @@ fn t4601_entering_an_event_paints_once() {
     let paint = |h: &Harness<'static, KtApp>, start: Start| {
         let out = h.output();
         clock.set(clock.get() + std::time::Duration::from_millis(20));
-        !unchanged(vp, start, clock.get(), [1440, 900], out.pixels_per_point, [0.0; 4], &out.shapes, out.textures_delta.is_empty())
+        !unchanged(vp, start, clock.get(), [1440, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &out.shapes, out.textures_delta.is_empty())
     };
     // the row's top part: its middle holds the level line, which follows the pointer with its value
     let y = g.row_top(0) + 8.0;
@@ -1685,4 +1692,29 @@ fn t4602_an_open_diagnostics_window_stands_still_at_rest() {
     assert!(!crate::load_watch::graphs_moved(&now, &was), "a UI frame's own counting moved the graphs");
     now[at(Work::Decoded)] = 1;
     assert!(crate::load_watch::graphs_moved(&now, &was), "decoding did not move the graphs");
+    // the watch's request path, period by period (spec-features' B1): a moved counter asks, the period after asks once
+    // more, a still one asks nothing, and a shown value that no counter counts asks when it changes
+    use crate::load_watch::diag_step;
+    let (mut last, mut tail) = (None, false);
+    assert!(!diag_step(false, 7, &mut last, &mut tail), "the first look at a still program asked a frame");
+    assert!(!diag_step(false, 7, &mut last, &mut tail), "a still program asked a frame");
+    assert!(diag_step(true, 7, &mut last, &mut tail), "moved work asked no frame");
+    assert!(diag_step(false, 7, &mut last, &mut tail), "the period after the work asked no frame (the drop to zero)");
+    assert!(!diag_step(false, 7, &mut last, &mut tail), "the tail asked twice");
+    assert!(diag_step(false, 8, &mut last, &mut tail), "a shown value changing with no counted work asked no frame");
+    assert!(diag_step(false, 8, &mut last, &mut tail), "the period after the value's change asked no frame");
+    assert!(!diag_step(false, 8, &mut last, &mut tail), "a still value asked a frame");
+    // a sample resuming after a still stretch marks one break column, never two in a row (spec-features' A2)
+    let g = &mut h.state_mut().perf.decode;
+    g.push(&[1.0; 5]);
+    g.push_gap();
+    g.push_gap();
+    g.push(&[2.0; 5]);
+    let tail: Vec<f32> = g.series[0].data.iter().rev().take(3).copied().collect();
+    assert!(tail[0] == 2.0 && tail[1].is_nan() && tail[2] == 1.0, "the break column is not one gap between the runs: {tail:?}");
+    // the shown values without a counter are in the signature: the caches' ledger (as the process's memory) moves it
+    let before = crate::load_watch::diag_signature(None);
+    let account = kt_time::mem::open(kt_time::mem::Tenant::Transient, 0);
+    account.set(account.held() + (8 << 20));
+    assert_ne!(crate::load_watch::diag_signature(None), before, "the caches' memory moved and the signature did not");
 }

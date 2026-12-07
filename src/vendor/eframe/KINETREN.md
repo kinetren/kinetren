@@ -22,7 +22,8 @@ these hold:
   egui's follow-up and the frames a windowing event of the same move starts (once the paint is skipped they come fast
   enough to stand alone, and each would have painted);
 - no texture delta and no screenshot request;
-- the same window size in pixels, scale and clear colour;
+- the same window size in pixels, scale, clear colour and tessellation options (the tessellator reads them as it reads
+  the shapes; spec-engine's H1 on hover-rest-2);
 - the same shapes (equal clip rectangles and shapes; a text's galley and a mesh compared by `Arc` pointer first, by
   value when the pointers differ), none a paint callback. Equal shapes tessellate to equal primitives: the tessellator
   reads only them, the scale and the font atlas, and an atlas change comes as a texture delta;

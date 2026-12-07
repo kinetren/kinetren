@@ -11301,6 +11301,8 @@ pub struct PerfState {
     pub frame_ms: Option<[f32; crate::frame_cost::Stage::ALL.len()]>,
     frame_cost_was: (u64, [u64; crate::frame_cost::Stage::ALL.len()]),
     pub diag_open: bool,
+    /// When the graphs last took a sample: one resuming after a longer still stretch marks a break column first.
+    pub last_push: Option<std::time::Instant>,
     /// The load watch has this app's player for its notes (telemetry-journal D4).
     probe_set: bool,
     /// The telemetry journal's tail as the Diagnostics pane shows it, refreshed when the journal's
@@ -11389,6 +11391,7 @@ impl PerfState {
             video_cells_skipped: 0,
             video_rollbacks: 0,
             diag_open: false,
+            last_push: None,
             resident: (None, None),
             probe_set: false,
             journal_view: Vec::new(),
@@ -11972,6 +11975,9 @@ impl KtApp {
                 cache: self.player.cache.clone(),
                 transport: self.player.transport.clone(),
                 offline: self.offline.clone(),
+                underruns: self.player.underruns.clone(),
+                audio: Some(self.player.shared.clone()),
+                backend: Box::new(self.player.backend_probe()),
             });
         }
         self.perf.frames += 1;
@@ -12039,6 +12045,13 @@ impl KtApp {
         // a sample that repeats the last adds no column to any graph (hover-rest-2): the three keep one time axis, and a
         // still program's graphs stand still
         if !(self.perf.quality.is_last(&quality) && self.perf.decode.is_last(&decode) && self.perf.churn.is_last(&churn)) {
+            // three sample periods with no column: the rest shows as a break, the runs are not joined (spec-features' A2)
+            if self.perf.last_push.is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(1500)) {
+                self.perf.quality.push_gap();
+                self.perf.decode.push_gap();
+                self.perf.churn.push_gap();
+            }
+            self.perf.last_push = Some(std::time::Instant::now());
             self.perf.quality.push(&quality);
             self.perf.decode.push(&decode);
             self.perf.churn.push(&churn);
