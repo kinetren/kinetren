@@ -114,9 +114,10 @@ def main(out):
         app.expect(wait_for(lambda: os.path.exists(made)), "Ctrl+S wrote the project")
         recent = wait_for(lambda: (read_json(os.path.join(store, "recent.json")) or {}).get("recent"))
         app.expect(bool(recent) and recent[0]["name"] == "welcome-made", f"the saved project heads Recent: {recent}")
-        # an empty project gets no poster (nothing to show); the placeholder card is the honest look
+        # an empty project gets no poster (nothing to show); the placeholder card is the honest look. The project's
+        # cache folder stands beside it by default (H8, `<name>.kinetren-cache`): it is no poster (found-defects 1017)
         app.expect(
-            not any(n.startswith("welcome-made") and not n.endswith(".ktren") and ".ktindex" not in n
+            not any(n.startswith("welcome-made") and not n.endswith((".ktren", ".kinetren-cache")) and ".ktindex" not in n
                     for n in os.listdir(out)),
             f"no poster file appeared next to the project: {sorted(os.listdir(out))}",
         )

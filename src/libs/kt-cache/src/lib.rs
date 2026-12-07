@@ -413,6 +413,9 @@ pub struct BurstCache {
     /// Changes on insert/evict/invalidate — the UI redraws the bars
     /// only when it changes.
     epoch: AtomicU64,
+    /// Changes when a source's entries are dropped at once (a new identity, a copy's pictures, a forgotten source),
+    /// never on an insert or a capacity eviction: a paused prefetch passes again for it (found-defects 1155, K1).
+    drops: AtomicU64,
     stats: StatCounters,
     /// What the next insertion calls (`on_next_insert`); the flag keeps an insertion with
     /// nobody waiting to one atomic read.
@@ -458,6 +461,7 @@ impl BurstCache {
                 window_bytes: [0, 0],
             }),
             epoch: AtomicU64::new(0),
+            drops: AtomicU64::new(0),
             stats: StatCounters::default(),
             next_insert: Mutex::new(Vec::new()),
             next_armed: std::sync::atomic::AtomicBool::new(false),
@@ -554,6 +558,11 @@ impl BurstCache {
 
     pub fn epoch(&self) -> u64 {
         self.epoch.load(Ordering::Acquire)
+    }
+
+    /// How many times a source's entries were dropped at once (`drop_of`).
+    pub fn drops(&self) -> u64 {
+        self.drops.load(Ordering::Acquire)
     }
 
     /// A presence probe WITHOUT a recency bump and without statistics: for the planner and
@@ -1068,6 +1077,7 @@ impl BurstCache {
         inner.coverage.retain(|(s, kind), _| *s != source || !gone(&BurstKey { source, kind: *kind, idx: 0 }));
         self.report(inner);
         self.epoch.fetch_add(1, Ordering::AcqRel);
+        self.drops.fetch_add(1, Ordering::AcqRel);
     }
 
     pub fn audio_bytes(&self) -> usize {

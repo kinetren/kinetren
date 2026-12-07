@@ -1606,8 +1606,9 @@ fn t3655_edge_fades_go_inside_with_their_events() {
 }
 
 /// Test t3657 (spec-engine's F1 of the J6 review): unfolding a composition keeps the instance's own fades. Its fade-in
-/// goes over to the one piece standing at its start, its crossfade with an outer neighbour to the piece at that edge;
-/// with two pieces at the edge the fade is named as dropped, never lost silently.
+/// goes over to the one piece standing at its start, its crossfade with an outer neighbour to the piece at that edge
+/// (counted as changed: its handle now reads the piece's material); with two pieces at the edge, or a fade longer than
+/// its piece, the fade is named as dropped, never lost silently.
 #[test]
 fn t3657_unfolding_keeps_the_instances_fades() {
     kt_plugins_builtin::install();
@@ -1659,7 +1660,7 @@ fn t3657_unfolding_keeps_the_instances_fades() {
     let (mut m, inst) = folded(false);
     m.apply(Command::AddTransition(fade(50, Some(10), Some(inst.0)))).expect("a crossfade into the instance");
     let rep = unfold(&mut m, inst);
-    assert_eq!((rep.fades_carried, rep.fade_dropped), (1, false), "{rep:?}");
+    assert_eq!((rep.fades_carried, rep.fade_dropped, rep.crossfades_changed), (1, false, 1), "{rep:?}");
     let t = m.project().transitions.iter().find(|t| t.a == Some(ClipId(10))).expect("the crossfade was lost");
     assert_eq!(at(&m, t.b), Some((s, 0)), "the crossfade did not go to the piece at the instance's start");
 
@@ -1670,6 +1671,14 @@ fn t3657_unfolding_keeps_the_instances_fades() {
     assert_eq!((rep.fades_carried, rep.fade_dropped), (1, false), "{rep:?}");
     let t = m.project().transitions.iter().find(|t| t.b.is_none()).expect("the fade-out was lost");
     assert_eq!(at(&m, t.a), Some((Tick(3 * s.0 - s.0), 0)), "the fade-out did not go to the last piece");
+
+    // spec-engine's F2: a fade-in longer than the piece at the edge covers the next piece too: named as dropped
+    let (mut m, inst) = folded(false);
+    let mut long = fade(53, None, Some(inst.0));
+    long.out_offset = Tick(s.0 + s.0 / 2);
+    m.apply(Command::AddTransition(long)).expect("a long fade-in of the instance");
+    let rep = unfold(&mut m, inst);
+    assert_eq!((rep.fades_carried, rep.fade_dropped), (0, true), "a fade over two pieces was put on one: {rep:?}");
 
     // two pieces at the instance's start: the fade-in is named as dropped
     let (mut m, inst) = folded(true);
