@@ -166,6 +166,12 @@ Why: the strip for labels stood empty in any project without labels; "do not mak
 - **PATH** add six files with long names to the bin, one of them moved into the second place → every card's name ends with "…" inside its own card, no two cards lie on each other, no length of a thousand hours is shown
 - **TEST** t3761 (`src/apps/kt-app/src/layout_tests.rs`)
 
+#### Scenario: A clamped bin is laid out once, not per frame
+- **WHEN** 300 cards keep places for a column far wider than the bin's, so every one is clamped; the pointer moves over the bin for twenty frames; then one card is moved
+- **THEN** where the cards are drawn is laid out once and the pointer's frames read it (no search per frame); the moved card lays them out again (bin-card-names, spec-features' B1: the quadratic search ran on every hover frame)
+- **PATH** a bin of 300 cards kept for a far wider column, all clamped → move the mouse over the bin → the cards stay where they are drawn and the bin answers at once → drag one card → the cards are laid out again around it
+- **TEST** t3761b (`src/apps/kt-app/src/layout_tests.rs`)
+
 #### Scenario: Long names are truncated in all languages
 - **WHEN** a caption is longer than its budget (menu headings 160 px, rows of the performance panel 190 px) in any of the five languages
 - **THEN** the caption is truncated with an ellipsis and does not push the panel; two-column rows are measured as assembled, not as templates

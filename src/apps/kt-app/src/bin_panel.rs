@@ -274,7 +274,7 @@ impl KtApp {
                     if self.bin_layout.contains_key(id) {
                         continue;
                     }
-                    let taken = |at: egui::Pos2, layout: &std::collections::HashMap<MediaId, egui::Pos2>| {
+                    let taken = |at: egui::Pos2, layout: &crate::app::BinLayout| {
                         let r = egui::Rect::from_min_size(at, size).shrink(1.0);
                         layout.values().any(|p| egui::Rect::from_min_size(egui::pos2(p.x.min(max_x), p.y), size).intersects(r))
                     };
@@ -289,33 +289,42 @@ impl KtApp {
             // their names met. The kept places are not changed: a wider column shows them as they were.
             let max_x = (ui.available_width() - card_w).max(0.0);
             let size = egui::vec2(card_w, row_h);
-            let mut drawn: Vec<(MediaId, egui::Pos2)> = Vec::with_capacity(media.len());
-            for (id, _) in media.iter() {
-                let kept = self.bin_layout.get(id).copied().unwrap_or_default();
-                let at = egui::pos2(kept.x.min(max_x), kept.y);
-                let meets = |at: egui::Pos2, drawn: &[(MediaId, egui::Pos2)]| {
-                    let r = egui::Rect::from_min_size(at, size).shrink(1.0);
-                    drawn.iter().any(|(_, p)| egui::Rect::from_min_size(*p, size).intersects(r))
-                };
-                // only a CLAMPED card is checked: one at its own place stays there, and a frame's cost does not grow
-                // with the bin squared (t1913)
-                let at = if kept.x > max_x && meets(at, &drawn) {
-                    // the free cell: no card drawn there, and no card that keeps its place there later in the list
-                    let held = |c: egui::Pos2| {
-                        let r = egui::Rect::from_min_size(c, size).shrink(1.0);
-                        self.bin_layout.values().any(|p| p.x <= max_x && egui::Rect::from_min_size(*p, size).intersects(r))
+            // laid out once per layout revision, list and column (bin-card-names B1): a hover frame reads it
+            let key = (self.bin_layout.rev(), self.model_rev, media.len(), ui.available_width().to_bits(), card_w.to_bits());
+            if self.bin_list.drawn_key != Some(key) {
+                let mut drawn: Vec<(MediaId, egui::Pos2)> = Vec::with_capacity(media.len());
+                for (id, _) in media.iter() {
+                    let kept = self.bin_layout.get(id).copied().unwrap_or_default();
+                    let at = egui::pos2(kept.x.min(max_x), kept.y);
+                    let meets = |at: egui::Pos2, drawn: &[(MediaId, egui::Pos2)]| {
+                        let r = egui::Rect::from_min_size(at, size).shrink(1.0);
+                        drawn.iter().any(|(_, p)| egui::Rect::from_min_size(*p, size).intersects(r))
                     };
-                    (0..)
-                        .map(|i: usize| egui::pos2((i % cols) as f32 * (card_w + 6.0), (i / cols) as f32 * (row_h + 6.0)))
-                        .find(|c| !meets(*c, &drawn) && !held(*c))
-                        .unwrap_or(at)
-                } else {
-                    at
-                };
-                drawn.push((*id, at));
+                    // only a CLAMPED card is checked: one at its own place stays there
+                    let at = if kept.x > max_x && meets(at, &drawn) {
+                        // the free cell: no card drawn there, and no card that keeps its place there later in the list
+                        let held = |c: egui::Pos2| {
+                            let r = egui::Rect::from_min_size(c, size).shrink(1.0);
+                            self.bin_layout.values().any(|p| p.x <= max_x && egui::Rect::from_min_size(*p, size).intersects(r))
+                        };
+                        (0..)
+                            .map(|i: usize| egui::pos2((i % cols) as f32 * (card_w + 6.0), (i / cols) as f32 * (row_h + 6.0)))
+                            .find(|c| !meets(*c, &drawn) && !held(*c))
+                            .unwrap_or(at)
+                    } else {
+                        at
+                    };
+                    drawn.push((*id, at));
+                }
+                let rows = (media.len().div_ceil(cols)).max(1);
+                self.bin_list.drawn_h =
+                    drawn.iter().map(|(_, p)| p.y + row_h).fold(rows as f32 * (row_h + 6.0), f32::max);
+                self.bin_list.drawn = std::sync::Arc::new(drawn);
+                self.bin_list.drawn_key = Some(key);
+                self.bin_list.drawn_layouts += 1;
             }
-            let rows = (media.len().div_ceil(cols)).max(1);
-            let need_h = drawn.iter().map(|(_, p)| p.y + row_h).fold(rows as f32 * (row_h + 6.0), f32::max);
+            let drawn = self.bin_list.drawn.clone();
+            let need_h = self.bin_list.drawn_h;
             // the bin background catches the selection frame; the cards are registered
             // LATER and therefore win the hit test (item 13 of round 11)
             let (area, bg) = ui.allocate_exact_size(
@@ -339,12 +348,12 @@ impl KtApp {
             card_rects.clear();
             // the rectangles are computed IN ADVANCE: the group frames are drawn BEFORE
             // the cards and therefore lie beneath them (complaint of round 13)
-            for (id, p) in &drawn {
+            for (id, p) in drawn.iter() {
                 card_rects.push((*id, egui::Rect::from_min_size(area.min + p.to_vec2(), size)));
             }
             self.draw_bin_groups(ui, &card_rects);
             let held = ui.ctx().dragged_id();
-            for ((id, path), (_, p)) in media.iter().zip(&drawn) {
+            for ((id, path), (_, p)) in media.iter().zip(drawn.iter()) {
                 // the position is clamped by the ACTUAL panel width (`drawn`): otherwise the card sticks out to the
                 // right, the panel grows to fit the content and its separator drifts away from “its own” border (t76)
                 let rect = egui::Rect::from_min_size(area.min + p.to_vec2(), size);

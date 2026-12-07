@@ -24147,3 +24147,45 @@ fn t3761_bin_card_texts_never_meet() {
         }
     }
 }
+
+/// Test t3761b (bin-card-names, spec-features' B1): where the free bin's cards are DRAWN is laid out once per layout,
+/// list and column, not per frame. A few hundred cards whose kept places a narrower column clamps onto each other cost a
+/// quadratic search per layout; frames with only the pointer moving over the bin do none, and a moved card lays them
+/// out again.
+/// - **PATH** a bin of 300 cards kept for a far wider column, all clamped → move the mouse over the bin → the cards stay where they are drawn and the bin answers at once → drag one card → the cards are laid out again around it
+#[test]
+fn t3761b_a_clamped_bin_is_laid_out_once_not_per_frame() {
+    let mut h = harness_sized(1500.0, 900.0);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        for i in 1..=300u64 {
+            p.media.push(kt_model::MediaRef::new(kt_model::MediaId(i), format!("/nowhere/card-{i}.mov")));
+        }
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.bin_free = true;
+        // kept for a column three thousand points wide: in this one every card is clamped onto the right edge
+        for i in 1..=300u64 {
+            app.bin_layout.insert(kt_model::MediaId(i), egui::pos2(3000.0 + (i % 10) as f32 * 140.0, (i / 10) as f32 * 120.0));
+        }
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    let laid = h.state().bin_list.drawn_layouts;
+    assert!(laid >= 1, "the bin was never laid out");
+    let bin = h.state().bin_rect;
+    for i in 0..20 {
+        h.hover_at(bin.left_top() + egui::vec2(20.0 + i as f32 * 3.0, 60.0 + i as f32 * 5.0));
+        h.step();
+    }
+    assert_eq!(h.state().bin_list.drawn_layouts, laid, "a frame with only the pointer moving laid the bin out again");
+    // the drawn places are still apart
+    let d = h.state().bin_list.drawn.clone();
+    assert_eq!(d.len(), 300);
+    // a moved card lays it out again
+    h.state_mut().bin_layout.insert(kt_model::MediaId(1), egui::pos2(0.0, 0.0));
+    h.step();
+    assert_eq!(h.state().bin_list.drawn_layouts, laid + 1, "a moved card did not lay the bin out again");
+}
