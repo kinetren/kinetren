@@ -698,3 +698,41 @@ Checked, each gesture's state between frames:
 
 Class of the first mechanism — "a press clears a selection the drag needs": the press on a morph or
 camera block (D1), the right-click on a member keeps the batch (t205), sound.
+
+## What a hover still costs, and why (found-defects 847, hover-rest-2, 2026-12-07)
+
+Measured in the live `idle` with a frame log (each painted frame's first differing shape, the phases of a frame's time):
+
+- **The check itself was the cost of a skipped frame.** Over the effects window a frame spent ~1.8 ms in the pass,
+  ~2.6 ms tessellating and ~1.5 ms hashing the primitives — for a frame then not painted. The vendored eframe now
+  compares the frame's SHAPES before the tessellation (texts and meshes by `Arc` first): ~0.04 ms, and a skipped frame
+  is not tessellated. UI thread over the effects window 58 % → 33 %, the deck panel 67 % → 56 %, the preview 24 % → 8 %.
+- **A look reacted to the pointer through a window.** The timeline's scrollbar asked for the pointer by position, so
+  under the render dialog or Diagnostics it faded in and out with each pass of the pointer (104 of 226 frames over the
+  render dialog; 310 % → 172 % of a core, what is left the dialog's own hover looks). `near` is now `rect_contains_pointer` (by layer); the class walk over every look and key read by raw
+  pointer position found two more: a camera label's hint (now by layer) and the preview's zoom keys (not over a window
+  standing on the preview). The others ask the layer already (the toolbar's title, `CanvasView`) or follow a drag.
+  t4600.
+- **The same picture in two lists.** `EventPaint` drew the events as shapes on the frame that captured them and as the
+  kept meshes on the next: the comparison saw two drawings and both painted, at every start of a hover and at each
+  event the pointer entered. The capture frame now shows the meshes too, padded with `Noop`s to the same count. t4601.
+- **What is left is legitimate change**: a hover tint, a hint in the status line (its plate drawn under the windows
+  without a hint and over them with one), a scrubbed card's picture and timecode, egui's scrollbar fades, the memory
+  readout. Each such frame is a full window painted by llvmpipe, ~100 ms of its threads: over the deck panel 190 %, the
+  effects window 83 %. Painting only the changed part of the window is the follow-up (found-defects 847).
+- **A live instrument moves only with what it shows** (the orchestrator's decision, 2026-12-07): open Diagnostics asked a
+  frame every 500 ms and counted it into its own graphs (52 % at rest). The load watch now asks a frame when work the
+  graphs count moved, excluding a UI frame's own counting (`UiFrame`, `EventPass`), and once after for the drop to zero;
+  a sample equal to the last adds no column. **What Diagnostics shows and what refreshes it** (spec-features' B1): the
+  three graphs' decode, cache-hit and frame rows and the load section move with counted `Work`; what no counter counts
+  the watch compares itself, as one signature at the granularity shown (`load_watch::diag_signature`): the cache's
+  bytes, bound and counters (the occupancy bar, the Caches line, the churn graph, no-read drops), the process's memory
+  and the caches' ledger (MB, the status bar's memory too), the flight ring's and the device's underruns, the latency
+  (ms) and the callback's frames, the video backend's state (`Player::backend_probe`: a device lost at rest), what
+  decodes the open files, and the telemetry journal's generation (its tail). Two of them moved with Diagnostics' own frames and kept it asking (found by a live log of the signature's parts): the journal's generation rose by the watch's own record of a busy second (its records are taken off), and the process's memory sat on a megabyte's edge (1799 ↔ 1800 MB; it moves the signature by 2 MB or more). The watch parks after five quiet seconds until work moves; while Diagnostics is open it does not (`may_park`, spec-features' B1b), or the signature would be read only when work moved — it reads once a second, microseconds, and asks a frame only when something moved. The project's counts (events, media) and
+  the preview's size change only with input, which runs a frame. `load_watch::diag_step` is the request's rule, tested
+  period by period. A detached Diagnostics follows the root by its stamp (`Shell::stamp`, the samples). A break column
+  where samples resume after a still stretch (spec-features' A2) is not drawn: the rest is not shown on the time axis.
+  The walk over the other live monitors found none asking frames at rest: the meters fall and release, the loudness
+  light is one-shot, thumbnails ask while work is alive, the FFmpeg download's bar asks while bytes arrive, the
+  notices and the bell ask nothing of their own (rest_wake holds every timed wake; none of theirs). t4602.

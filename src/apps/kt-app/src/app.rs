@@ -3092,10 +3092,8 @@ impl KtApp {
         if let Some((at, _)) = &self.autosave_job {
             wake.push(plus(left(*at, Duration::from_secs(self.autosave_secs))));
         }
-        // the Diagnostics window is a live instrument: its graphs sample twice a second
-        if self.perf.diag_open {
-            wake.push(Duration::from_millis(500));
-        }
+        // Diagnostics asks no frame of its own: the load watch asks one when what its graphs count moved
+        // (hover-rest-2, `load_watch::diag_open`); a still program draws them once
         // the misclick guard of the FX windows ends with no input of its own
         wake.extend(self.fx_editors.iter().filter_map(|ed| {
             let left = crate::fx_thumbs::DECODE_GUARD.saturating_sub(ed.opened_at.elapsed());
@@ -9478,7 +9476,13 @@ impl KtApp {
     /// the pointer, eased; `ZoomFit` is its Frame all. The '+'/'−' keys, the numpad's included, zoom over a canvas too.
     fn preview_keys(&mut self, ctx: &egui::Context, k: &mut crate::controls::Pressed) {
         use crate::controls::Cmd;
-        let Some(p) = ctx.input(|i| i.pointer.latest_pos()).filter(|p| self.preview_rect.contains(*p)) else { return };
+        // over the preview itself: a window standing over it takes the keys (hover-rest-2's walk, as the title's hint)
+        let Some(p) = ctx
+            .input(|i| i.pointer.latest_pos())
+            .filter(|p| self.preview_rect.contains(*p) && ctx.layer_id_at(*p).is_none_or(|l| l.order < egui::Order::Middle))
+        else {
+            return;
+        };
         add_plus_minus(ctx, k);
         for (cmd, act) in [(Cmd::ZoomIn, 1), (Cmd::ZoomOut, -1), (Cmd::ZoomFit, 0)] {
             if k.iter().any(|c| c == cmd) {
@@ -11465,6 +11469,8 @@ pub struct PerfState {
     pub frame_ms: Option<[f32; crate::frame_cost::Stage::ALL.len()]>,
     frame_cost_was: (u64, [u64; crate::frame_cost::Stage::ALL.len()]),
     pub diag_open: bool,
+    /// When the graphs last took a sample: one resuming after a longer still stretch marks a break column first.
+    pub last_push: Option<std::time::Instant>,
     /// The load watch has this app's player for its notes (telemetry-journal D4).
     probe_set: bool,
     /// The telemetry journal's tail as the Diagnostics pane shows it, refreshed when the journal's
@@ -11553,6 +11559,7 @@ impl PerfState {
             video_cells_skipped: 0,
             video_rollbacks: 0,
             diag_open: false,
+            last_push: None,
             resident: (None, None),
             probe_set: false,
             journal_view: Vec::new(),
@@ -12144,6 +12151,9 @@ impl KtApp {
                 cache: self.player.cache.clone(),
                 transport: self.player.transport.clone(),
                 offline: self.offline.clone(),
+                underruns: self.player.underruns.clone(),
+                audio: Some(self.player.shared.clone()),
+                backend: Box::new(self.player.backend_probe()),
             });
         }
         self.perf.frames += 1;
@@ -12200,14 +12210,28 @@ impl KtApp {
             self.perf.frame_ms = Some(ms);
         }
         self.perf.frame_cost_was = cost;
-        self.perf.quality.push(&[fps.min(120.0), v_fps.min(120.0), a_hit, v_hit]);
+        let quality = [fps.min(120.0), v_fps.min(120.0), a_hit, v_hit];
         let (r_open, r_read) =
             (opens.saturating_sub(lo) as f32 / dt, reads.saturating_sub(lr) as f32 / dt);
         let (r_vdec, r_adec) =
             (v_dec.saturating_sub(lv) as f32 / dt, a_dec.saturating_sub(la) as f32 / dt);
-        self.perf.decode.push(&[r_open + r_read + r_vdec + r_adec, r_open, r_read, r_vdec, r_adec]);
+        let decode = [r_open + r_read + r_vdec + r_adec, r_open, r_read, r_vdec, r_adec];
         let d_unused = cache.unused_evictions.saturating_sub(lc.unused_evictions);
-        self.perf.churn.push(&[d_ev as f32 / dt, (d_am + d_vm) as f32 / dt, d_unused as f32 / dt]);
+        let churn = [d_ev as f32 / dt, (d_am + d_vm) as f32 / dt, d_unused as f32 / dt];
+        // a sample that repeats the last adds no column to any graph (hover-rest-2): the three keep one time axis, and a
+        // still program's graphs stand still
+        if !(self.perf.quality.is_last(&quality) && self.perf.decode.is_last(&decode) && self.perf.churn.is_last(&churn)) {
+            // three sample periods with no column: the rest shows as a break, the runs are not joined (spec-features' A2)
+            if self.perf.last_push.is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(1500)) {
+                self.perf.quality.push_gap();
+                self.perf.decode.push_gap();
+                self.perf.churn.push_gap();
+            }
+            self.perf.last_push = Some(std::time::Instant::now());
+            self.perf.quality.push(&quality);
+            self.perf.decode.push(&decode);
+            self.perf.churn.push(&churn);
+        }
 
         // the problem notes are the load watch's now: raised at the second they happen, into the
         // telemetry journal (telemetry-journal D4); underruns come from the playback black box
@@ -12387,6 +12411,7 @@ impl KtApp {
     }
 
     fn draw_diagnostics(&mut self, ctx: &egui::Context) {
+        crate::load_watch::diag_open(ctx, self.perf.diag_open);
         if !self.perf.diag_open {
             return;
         }
