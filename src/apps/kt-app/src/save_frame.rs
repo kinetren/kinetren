@@ -134,6 +134,36 @@ pub fn keyed_path(path: &str, key: u64) -> String {
     }
 }
 
+/// The folder a project's stills go into (D13): `<project> frames/` beside the project file.
+pub fn frames_folder(project: &std::path::Path) -> Option<std::path::PathBuf> {
+    let stem = project.file_stem()?.to_string_lossy().to_string();
+    Some(project.parent()?.join(format!("{stem} frames")))
+}
+
+/// Is this file name one an update wrote, `<stem>@<16 hex>.<ext>` (`keyed_path`)? A file a person put in the folder
+/// under another name is never one.
+pub fn is_keyed_name(name: &str) -> bool {
+    let Some((stem, ext)) = name.rsplit_once('.') else { return false };
+    let Some((head, key)) = stem.rsplit_once('@') else { return false };
+    !head.is_empty()
+        && key.len() == 16
+        && key.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        && matches!(ext, "png" | "jpg" | "jpeg")
+}
+
+/// The keyed pictures of `folder` that no name in `kept` names (spec-features' A6 on save-frame): every update writes a
+/// new `<stem>@<key>.png` and leaves the one before for its undo, and nothing took them away, megabytes per 1080p PNG
+/// over a session. Only keyed names are touched; the first picture of a card and a person's own files never are.
+pub fn orphaned_stills(folder: &std::path::Path, kept: &std::collections::HashSet<String>) -> Vec<std::path::PathBuf> {
+    let Ok(rd) = std::fs::read_dir(folder) else { return Vec::new() };
+    rd.filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            (is_keyed_name(&name) && !kept.contains(&name)).then(|| e.path())
+        })
+        .collect()
+}
+
 /// What a press took (D2): the shown project and frame, kept across the save dialog and the overwrite question, so
 /// another name or Replace saves the frame that was pressed, not the one the playhead has moved to since.
 #[derive(Clone)]
@@ -541,6 +571,38 @@ impl KtApp {
                 self.refuse(crate::tf!(k::frame::FAILED, why))
             }
         }
+    }
+}
+
+impl KtApp {
+    /// The keyed pictures of this project's frames folder that nothing names any more, as (folder, names kept): the
+    /// document's media, and with `history` every undo and redo state's too (a step back must find its picture). `None`
+    /// without a project file.
+    pub(crate) fn stills_kept(&self, history: bool) -> Option<(std::path::PathBuf, std::collections::HashSet<String>)> {
+        let folder = frames_folder(self.project_path.as_deref()?)?;
+        let doc = self.model.doc();
+        let named: Vec<&str> = doc.media.iter().map(|m| m.path.as_str()).collect();
+        let mut kept = std::collections::HashSet::new();
+        let hist: Vec<&str> = if history { self.model.history_media_paths().collect() } else { Vec::new() };
+        for path in named.into_iter().chain(hist) {
+            let p = std::path::Path::new(path);
+            // a relative path is the project's own folder's (the file's form); either way the name is what counts
+            if let Some(name) = p.file_name() {
+                kept.insert(name.to_string_lossy().to_string());
+            }
+        }
+        Some((folder, kept))
+    }
+
+    /// After a save landed (A6): the keyed pictures nothing in the document or its history names go, on the save lane
+    /// (the disk is never touched on the UI thread).
+    pub(crate) fn collect_stills_after_save(&self) {
+        let Some((folder, kept)) = self.stills_kept(true) else { return };
+        crate::app::save_lane().post(move |_| {
+            for f in orphaned_stills(&folder, &kept) {
+                let _ = std::fs::remove_file(f);
+            }
+        });
     }
 }
 

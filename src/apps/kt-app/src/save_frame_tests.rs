@@ -458,3 +458,43 @@ fn t4394c_a_still_inside_its_own_moment_does_not_follow() {
     assert!(h.state().still_hint(id).is_some_and(|t| t.contains("own moment")), "the card does not say why");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// t4392e (spec-features' A6 on save-frame): every update writes `<stem>@<key>.png` and keeps the old one for its undo;
+/// after a save the keyed pictures that neither the document nor any undo or redo state names go, and nothing else in
+/// the frames folder is touched (the card's first picture, a person's own file, a keyed one the history names).
+#[test]
+fn t4392e_a_save_collects_the_keyed_pictures_nothing_names() {
+    assert!(crate::save_frame::is_keyed_name("demo@00000000000000ff.png"));
+    for name in ["demo.png", "demo@ff.png", "demo@00000000000000FF.png", "@00000000000000ff.png", "demo@00000000000000ff.txt"] {
+        assert!(!crate::save_frame::is_keyed_name(name), "{name} read as an update's picture");
+    }
+    let mut h = scene();
+    let dir = temp("t4392e");
+    let project = dir.join("demo.ktren");
+    h.state_mut().project_path = Some(project.clone());
+    let frames = crate::save_frame::frames_folder(&project).unwrap();
+    std::fs::create_dir_all(&frames).unwrap();
+    let file = |name: &str| {
+        let p = frames.join(name);
+        std::fs::write(&p, b"png").unwrap();
+        p
+    };
+    let first = file("demo 00_00_03_12.png");
+    let mine = file("my own@notes.png");
+    let older = file("demo 00_00_03_12@0000000000000001.png");
+    let now = file("demo 00_00_03_12@0000000000000002.png");
+    let orphan = file("demo 00_00_03_12@0000000000000003.png");
+    // the card's picture went first → older (an undo step) → now; `orphan` is named by nothing
+    let path = |p: &std::path::Path| p.to_string_lossy().into_owned();
+    assert!(h.state_mut().apply(Command::AddMedia { id: MediaId(9), path: path(&first) }));
+    assert!(h.state_mut().apply(Command::SetMediaPath { id: MediaId(9), path: path(&older) }));
+    assert!(h.state_mut().apply(Command::SetMediaPath { id: MediaId(9), path: path(&now) }));
+    h.step();
+    h.state_mut().save();
+    crate::layout_tests::step_until(&mut h, "the save never landed", |a| a.saving.is_none());
+    crate::layout_tests::step_until(&mut h, "the orphaned picture was not collected", |_| !orphan.exists());
+    for kept in [&first, &mine, &older, &now] {
+        assert!(kept.exists(), "{} went, though the document, its history or the person names it", kept.display());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
