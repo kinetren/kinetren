@@ -75,6 +75,10 @@ with libav*"), `export` (the encoder cascade).
   surface from the same one. A surface is tracked by a reference of ours and its count (`av_buffer_is_writable` says nothing
   of a READONLY pool buffer). `av_hwframe_map` is a table of its own: its absence must not take VAAPI away.
   `hw_trial::serve_with(Host)` is how a binary lends its drawing to the trial.
+- **An encoder is flushed only after frames, and never after a failure** (found-defects 1152, t3644): `sent` counts what
+  each encoder took, `broken` keeps the first send/receive error and from then the encoder is asked nothing (a later
+  frame and `finish` err "failed earlier"). Whoever abandons an output DROPS the muxer (no flush, no trailer) and deletes
+  the file; `finish` is for a file that is kept. A device encoder's flush driven for nothing ended the process in its driver.
 - **Matroska gets the stream's rate** (`avg_frame_rate`, found-defects 981): its times are whole milliseconds, and without it a
   30 fps file reads as 30.30.
 - **The hardware seam is thread-local** (`hw_seam`): a test binary runs exports in parallel, and

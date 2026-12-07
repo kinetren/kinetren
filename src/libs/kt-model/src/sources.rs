@@ -161,6 +161,11 @@ pub fn instance_picture(
 /// The slot number a refusal names for an event generator's own source ("Hears").
 pub const GEN_SLOT: usize = usize::MAX;
 
+/// How far from its own time a read of a row reaches (found-defects 1163): a slot reads what stands at its row at the
+/// moment it plays, and a stream kind starts its stream at most 300 frames before its event (fx-video-codec's
+/// `before`), 12.5 s at 23.976 fps. Two events of the two rows further apart never read each other.
+pub const ROW_READ_REACH: kt_time::Tick = kt_time::Tick(15 * kt_time::TICK_HZ);
+
 /// Check every source of a reel: the kind declares one, the kinds match, it is on this reel, an instance is
 /// one, a place exists, and no event reads itself back. `is_reel` — whether a media is a composition.
 ///
@@ -224,7 +229,15 @@ pub fn check_reel(
                     if (kind == LaneKind::Audio) != takes_sound {
                         return Err(bad(SourceWhy::WrongKind));
                     }
-                    to.extend(clips.iter().filter(|o| lane_key_of(o.kind) == kind && o.lane == lane).map(|o| o.id));
+                    // what stands at the row around the event's own time, not every event the row ever holds (found-defects
+                    // 1163: two events far apart, each reading the other's row, were refused as a cycle)
+                    let (from, to_t) = (c.start - ROW_READ_REACH, c.start + c.duration + ROW_READ_REACH);
+                    to.extend(
+                        clips
+                            .iter()
+                            .filter(|o| lane_key_of(o.kind) == kind && o.lane == lane && o.start < to_t && o.start + o.duration > from)
+                            .map(|o| o.id),
+                    );
                 }
             }
         }

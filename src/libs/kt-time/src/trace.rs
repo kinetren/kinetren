@@ -736,6 +736,9 @@ pub mod cache_folder {
     pub const DROP: u32 = 5;
     /// A write skipped, no room could be made: `b` its bytes.
     pub const SKIPPED: u32 = 6;
+    /// An earlier build's folder shared by a project folder was met as a project's own was made: `b` 1 —
+    /// renamed into it whole, 2 — other projects use it, the project starts its own (found-defects 1154).
+    pub const ADOPT: u32 = 7;
 
     /// Why an entry was dropped.
     pub mod why {
@@ -794,6 +797,11 @@ pub mod render_cache {
     pub const MIX_WRITE: u32 = 10;
     /// The kept mix's bursts restored from disk into the store: `b` how many.
     pub const MIX_RESTORE: u32 = 11;
+    /// The prerender wrote a light moment the display kept (found-defects 1153): what the bars draw survives a restart.
+    pub const KEPT: u32 = 12;
+    /// Of a segment written (`STORE` before it), `a` moments were taken while the play ran (disk-cache-during-play D5);
+    /// `c` its first moment's tick.
+    pub const DURING_PLAY: u32 = 13;
     /// Why the prerender stopped (`ABANDON`/`STOPPED` `b`).
     pub mod why {
         pub const INPUT: u64 = 1;
@@ -803,7 +811,7 @@ pub mod render_cache {
         pub const DONE: u64 = 5;
         pub const CLOSED: u64 = 6;
         pub const INCOMPLETE: u64 = 7;
-        /// No encoder of the codec opens on this machine (no hardware encoder): the tier writes
+        /// No encoder of the cascade opens on this machine, not even a processor's: the tier writes
         /// nothing; the record's `id` names the reason.
         pub const NO_ENCODER: u64 = 8;
         pub fn name(b: u64) -> &'static str {
@@ -815,7 +823,7 @@ pub mod render_cache {
                 DONE => "nothing left",
                 CLOSED => "closed",
                 INCOMPLETE => "incomplete",
-                NO_ENCODER => "no hardware encoder",
+                NO_ENCODER => "no encoder",
                 _ => "?",
             }
         }

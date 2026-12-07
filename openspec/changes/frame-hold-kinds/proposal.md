@@ -24,7 +24,7 @@ hold.
 
 ## What Changes
 
-- **"Hold this frame ▸" with two kinds**, the event's right-click menu, one submenu:
+- **"Hold frame at playhead ▸" with two kinds**, the event's right-click menu, one submenu:
   - **Synced** (the default line): the event itself pauses on that frame for 2 s. No copy is made: its effects, masks,
     curves and, for a composition, everything inside keep acting on the held frame, and every later edit reaches it.
   - **As a picture**: the frame is rendered by the export's own pass (`save-frame` D1), saved beside the project, and
@@ -36,7 +36,7 @@ hold.
   - ripple off (the default): the hold takes the next 2 s of the event, which keeps its length and moves nothing, as
     now;
   - ripple on: the hold is inserted, the event grows by 2 s and what follows on its tracks moves.
-  - The item is named for what it does: "Hold this frame".
+  - The item is named for what it does: "Hold frame at playhead".
 - **"Copy frame"** takes a still into the clipboard. The frame at the playhead is rendered as a picture (`save-frame` D1,
   D13 "Into the bin", sync Off) and its card added to the bin; the clipboard holds a 2 s event of it. Ctrl+V pastes it
   wherever events paste. It is offered in the preview's menu and the event's menu, with the copy key's Alt variant

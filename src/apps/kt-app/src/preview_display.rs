@@ -22,7 +22,9 @@ impl PreviewDisplay {
     }
 
     /// The target after a `present`: registered again only when it is a new texture or the
-    /// filter changed. A frame costs one comparison here (invariant 12).
+    /// filter changed. A frame costs one comparison here (invariant 12). A registration touches the frame
+    /// (`still_frame::touch`); new pixels in the same registration are touched where the composite is taken —
+    /// this is also called every frame for the filter, so it cannot touch unconditionally.
     pub fn sync(&mut self, smooth: bool) {
         let filter = if smooth { wgpu::FilterMode::Linear } else { wgpu::FilterMode::Nearest };
         let Some(t) = self.engine.display_target() else { return };
@@ -35,6 +37,10 @@ impl PreviewDisplay {
                 None => self.id = Some(r.register_native_texture(&self.rs.device, &t.view, filter)),
             }
             self.registered = Some((t.generation, filter));
+            // the same TextureId shows another view or filter under the same vertices: the next frame paints
+            // (the vendored eframe skips an unchanged frame a pointer move started; spec-engine's C2 — a filter
+            // change from `sync_preview_filter` came here with no take)
+            eframe::still_frame::touch();
         }
         if self.glow.is_none()
             && let Some(v) = self.engine.glow_view()
@@ -42,6 +48,7 @@ impl PreviewDisplay {
             let mut r = self.rs.renderer.write();
             self.glow =
                 Some(r.register_native_texture(&self.rs.device, &v, wgpu::FilterMode::Linear));
+            eframe::still_frame::touch();
         }
     }
 

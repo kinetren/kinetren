@@ -3178,3 +3178,29 @@ His closing line: "все что я перечислил по юзабилити
    кеш пока пользователь не остановится". No hardware encoder → a software one. "At rest only" for the disk tier is wrong:
    a loop playing must fill it. (The rest-costs-nothing rule is about a program with nothing to do, not about caching what
    is being played.)
+
+## 2026-12-07 — kkt-26.12.07 (verbatim: `docs/ktprompts/kkt-26.12.07.txt`, rows J1–J7)
+
+1. **A selection acts on everything it selected** (з1): a Ctrl+drag selection that takes the morpher's pieces moves them
+   with the events. **A gesture in progress lives in timeline time, not on the screen**: a selection rectangle (and every
+   other drag) begun at one zoom follows the timeline when the wheel zooms or scrolls during it.
+2. **Mass editing must be intuitive** (з2): his example — words cut from a repeated phrase, every other event selected and
+   copied, then all their left edges extended and right edges shortened at once to get the other events; "это только
+   мелкий пример … там побольше можно насобирать". Design the system behind the example, not the one gesture.
+3. **Frame stepping from the keyboard** (з2): Ctrl+A / Ctrl+D do not step, only Ctrl+click on the button does; stepping
+   should also be able to select a region.
+4. **Vegas's Ctrl+edge drag stretches time** (з3): the event slows down or speeds up to its new length; a separate Slowed
+   effect rather than Slowed+Reverb with the reverb off.
+5. **Space / Ctrl+Space without the speed-up** (з4), "может с shift например" — a modifier.
+6. Defects: a region with a squeezed event and audio fades refuses to collapse into a composition (з5); his older project
+   `haski.kt` does not import because a source reads its own event back (з6) — "можно что-то сделать не ломая код?": the
+   fix goes into the import door (R.67), the reader stays strict.
+
+## 2026-12-07 — answer on the J2 design (verbatim: `docs/ktprompts/kkt-26.12.07.txt` line 13, row J8)
+
+⚠ repeat of 2026-11-22 ("the example is not the request"). The mass-edge-edits design added an "Every other" selection
+item because his example selected every other event: "зачем блядь? я же привел пример того как я выделил... это просто был
+пример. агенты нихуя не думали нахуй... ты еще каждое третье и пятнадцатое бы добавил если бы я написал... ужас". Rule: **no
+item, mode or option is derived from an incidental detail of his example** (how he selected, which numbers he used, which
+word he cut); the design answers the general need (here: editing the edges of ANY selection together), and every control it
+adds must stand on a use of its own. The orchestrator checks a design for such copies before relaying it.

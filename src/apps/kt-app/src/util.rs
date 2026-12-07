@@ -186,6 +186,9 @@ impl IndexService {
                     stop_t.load(std::sync::atomic::Ordering::Acquire) || ctx.checkpoint()
                 });
                 kt_media::cache_folder::sweep_untitled();
+                // an earlier build's folder shared by the project folder, once every living project it
+                // listed has a folder of its own (found-defects 1154)
+                kt_media::cache_folder::drop_former_if_unused(&kt_media::cache_folder::former_beside(project));
                 kt_engine::render_cache::remove_former(&crate::journal::data_dir());
             }
             for (id, path) in task.media {

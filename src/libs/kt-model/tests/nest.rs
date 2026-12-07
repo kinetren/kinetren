@@ -29,7 +29,7 @@ fn settings() -> ProjectSettings {
 }
 
 fn clip(id: u64, media: u64, start: Tick, dur: Tick) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1561,4 +1561,46 @@ fn t1911_the_borrowed_document_is_one_per_state() {
     assert_eq!(*m.doc(), m.document());
     m.set_editing(None);
     assert_eq!(*m.doc(), m.document(), "leaving the reel kept the reel's document");
+}
+
+/// Test t3655 (found-defects 1164, the owner's kkt-26.12.07 J6: "invalid transition, two transitions on joint
+/// None->Some(…)"): three audio events in a row, the middle one squeezed between the others, with edge fades on the
+/// second and the third and one on the first, at the region's edge, collapse into a composition. Each fade goes inside
+/// with its event; the instance gets none of them.
+#[test]
+fn t3655_edge_fades_go_inside_with_their_events() {
+    kt_plugins_builtin::install();
+    let mut p = base();
+    let s = Tick(90_000);
+    for (i, id) in [20u64, 21, 22].into_iter().enumerate() {
+        let mut c = clip(id, 1, Tick(s.0 * i as i64), s);
+        c.kind = ClipKind::Audio;
+        p.clips.push(c);
+    }
+    p.ensure_tracks(LaneKind::Audio, 1);
+    let fade_in = |id: u64, tid: u64| TransitionEvent {
+        id: TransitionId(tid),
+        a: None,
+        b: Some(ClipId(id)),
+        in_offset: Tick::ZERO,
+        out_offset: Tick(9_000),
+        kind: Default::default(),
+        audio: Default::default(),
+        auto: Vec::new(),
+        invert: false,
+    };
+    let mut m = TimelineModel::new(p);
+    for (id, tid) in [(20, 1), (21, 2), (22, 3)] {
+        m.apply(Command::AddTransition(fade_in(id, tid))).expect("an edge fade-in is legal");
+    }
+    let mut n = ops::NestCounters::of(m.project());
+    let (cmds, rep) = ops::collapse_into_sequence(m.project(), &[ClipId(20), ClipId(21), ClipId(22)], "Piece", n.ids());
+    assert_eq!(rep.rehung, 0, "an edge fade was hung on the instance: {rep:?}");
+    m.apply_batch(cmds).expect("the collapse was refused");
+    let p = m.project();
+    let seq = p.sequence(rep.seq.unwrap()).unwrap();
+    let mut inside: Vec<_> = seq.transitions.iter().map(|t| (t.a, t.b)).collect();
+    inside.sort();
+    assert_eq!(inside, vec![(None, Some(ClipId(20))), (None, Some(ClipId(21))), (None, Some(ClipId(22)))], "the fades did not go inside");
+    assert!(p.transitions.is_empty(), "a fade stayed at the root: {:?}", p.transitions);
 }

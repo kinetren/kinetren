@@ -94,6 +94,11 @@ inside a reel died (morph rows last — the "everything below" mode covers nothi
 - **THEN** deleting the reel is rejected; the transition is re-hung onto the instance; the file is held by the whole tree
 - **TEST** t429 (`src/libs/kt-model/tests/nest.rs`), t430 (`src/libs/kt-model/tests/nest.rs`)
 
+#### Scenario: Edge fades go inside with their events
+- **WHEN** three audio events in a row, the middle squeezed between the others, each with a fade-in (the first at the region's edge), are collapsed into a composition (the owner's kkt-26.12.07 J6)
+- **THEN** the collapse is applied; each fade stands inside on its own event, none is hung on the instance, and the root keeps none of them. Only a transition joining an event inside to one outside is hung on the instance
+- **TEST** t3655 (`src/libs/kt-model/tests/nest.rs`)
+
 #### Scenario: A layer, a camera and the row order move inward
 - **WHEN** an area under a morpher layer and a camera is collapsed
 - **THEN** the layer inside covers the same events as outside; the camera has moved, is rebased, and its row is created; at the root they are no longer present; the reference layer remained outside and is named

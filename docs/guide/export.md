@@ -40,6 +40,20 @@ folder or the log. If the file already exists, it asks before replacing it. A re
 that also encodes (h264_vaapi, hevc_vaapi) hands its frames to the encoder without a copy through
 memory.
 
+## A frame as a picture
+
+Right-click the preview and choose **Save frame as image**, or File › Export › **Frame as image**, or press
+<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> (it saves at the size picked last). The frame under the playhead is
+rendered exactly as the render renders it — not taken from the preview — at the video's full size, half of it, or
+1280×720 for a 16:9 video larger than that, and saved as PNG or JPEG by the name's extension. The name is the
+project's, the marker's at that frame and the frame's time, like `kt-demo-hook-00h00m03s12f.png`. Inside a
+composition it is the composition's own frame. An existing file is asked about before anything is written.
+
+**Into the bin** (the last line of the same submenu) saves the frame into a `<project> frames` folder beside the
+project file and adds it to the media bin as a still card. Right-click the card › **Sync**: *Off* keeps the picture as
+it was taken; *By hand* marks the card when its moment changes and offers **Update the frame**; *Automatic* renders it
+again by itself once you stop working. A card placed on the timeline over its own moment cannot follow it, and says so.
+
 ## Loudness
 
 **File → Project settings… › Audio › Loudness** sets the project's target: EBU R128, ATSC, Streaming
@@ -82,6 +96,7 @@ cargo run -p kt-cli -- <command> …
 | `roundtrip <in.otio> [out.otio]` | read and write OTIO back (a check of the exchange door) |
 | `render <in.ktren> <out.wav> [--allow-missing]` | render the audio |
 | `export <in.ktren> <out.mp4\|.mov\|.mkv\|.webm> [encoder] [--set key=value]…` | render video and audio with the render window's settings: `--container`, `--video`, `--rate`, `--quality`, `--bitrate`, `--audio`, `--size`, `--fps`, and `--set` for any key (`keyint`, `bframes`, `speed`, `depth`, `matrix`, `range`, `maxrate`, `abitrate`, `title`, `comment`, `encoder`); the extension picks the container |
+| `frame <in.ktren> <time_s> <out.png\|.jpg> [--size WxH] [--allow-missing]` | save the frame at that time as a picture, rendered as the render renders it; `--size` keeps the project's proportions |
 | `trace [<dir>] loading\|loop\|during\|slow\|summary…` | read the structured trace of a run: why the preview was Loading, what ran, the slowest frames |
 | `preview <in.ktren> <from_s> <to_s>` | play a range through the real player and print what was shown |
 | `cache <in.ktren> [size\|prune\|clear]` | the project's cache folder |

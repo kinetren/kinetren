@@ -19,7 +19,7 @@ fn settings30() -> ProjectSettings {
 }
 
 fn vclip(id: u64, lane: u32, start: i64) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

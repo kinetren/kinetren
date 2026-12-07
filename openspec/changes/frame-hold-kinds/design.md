@@ -59,7 +59,10 @@ The render is a job (`save-frame` D8): until it lands, the menu item shows its p
 - **Linked partners** (the A/V pair): the same hold on each partner the playhead crosses, as today, in one step. A
   partner's audio is silence over a synced hold; a picture hold leaves a gap in the audio partner (ripple off) or
   inserts silence (ripple on).
-- **The name**: "Hold this frame ▸ Synced / As a picture". The status line's hint names the mode in force ("takes 2 s of
+- **The name**: "Hold frame at playhead ▸ Synced / As a picture" — the menu opens where the person right-clicked, the hold
+  lands at the playhead, so the name says where (rule 18, spec-features' B2 on bb6e4fdf). The status line's hint says it
+  before the click: it keeps the event's length, the event's last 2 s no longer play, nothing after it moves (checklist
+  34); with ripple on, "inserts 2 s".
   the event" / "inserts 2 s, ripple on"), so the effect is said before the click (checklist 34).
 
 ## D4. Copy frame: a still into the clipboard
@@ -79,11 +82,41 @@ The render is a job (`save-frame` D8): until it lands, the menu item shows its p
 0 over its range when the event has no other warp. Otherwise it is carried only in `metadata["kt"]`, and that gets a row
 in "What OTIO export loses". The picture kind and Copy frame are ordinary events of a still media.
 
+## Applied (stage 1, 2026-12-06, branch `frame-hold-kinds`)
+
+- **Where the pause is played.** Not in the warp map: the event keeps its holds (`ClipEvent.holds`, sorted, `at` on the
+  curves' material axis), and `morph_pass` — the one door of a reel's events to the engine — cuts an event with holds
+  into pieces BEFORE the morpher layers (`expand_holds`): the material before, the held piece, the material after moved by
+  the hold's time. The held piece is `frame_hold_piece` of the event as it is NOW, every curve first held at its value
+  at the frame (`freeze_curves`), so an edit of the event's effects or curves, or inside a composition, reaches it, and
+  the engine needed no change: rate 0 already stands the picture and silences the sound (t1638's rule). The first piece
+  keeps the event's id; the rest are its pieces (`slice_id` with bit 15, a morpher's number in the low byte), so
+  transitions and addresses find them by `same_clip`.
+- **Edits carry holds** through the one rule of a piece: `clip_slice` of an event with holds slices its time without
+  them and gives the piece every hold its window meets, cut to it (`clip_slice_held`); `shift_curves` moves `at` with the
+  keys. A split, a trim, a morpher's cut and a reverse need nothing else. `clip_warp` reads the event's time without its
+  holds, so the trim limits and the filmstrip read the material map right; the filmstrip and waveform columns of a hold
+  show its frame (`unheld_offset`, no allocation: the holds are kept in order, `holds_valid`).
+- **The command** `AddHold { id, at, len }` replaces `FrameHold`: ripple off, the event's last `len` goes as a trim takes it
+  (its material and holds), then the hold stands at `at` and the event is as long as before. A hold at a hold's frame
+  lengthens it. `frame_hold_piece` stays: it is the held piece's builder.
+- **The surface.** One item "Hold frame at playhead" in the event's menu, every kind including compositions, with its key; the
+  status-line hint says it keeps the length, the last 2 s no longer play and nothing after it moves (checklist 34). The
+  key H at the playhead holds the selected events it crosses, as S splits them (checklist 41); the menu item does the
+  same on the selection, the clicked event joining it as Split's item does (rule 17). The submenu "▸ Synced / As a picture" comes
+  with the picture kind: a submenu with one line would be a dead step (rule 9). The hold's window is shaded on the event,
+  its edges marked, the pause sign in it (no strip of its own, rule 13).
+- **Format.** 17 by content (16 is fx-graph-outputs'); the OTIO export carries `holds` in the clip's `metadata["kt"]` with no
+  version raise (an older build of ours keeps it as an unknown field), a row in "What OTIO export loses".
+- **Waiting.** "As a picture" and "Copy frame" (stage 2) on `save-frame`; insert with ripple on (D3) on
+  `ripple-and-trim-modes`. picture-check's `moving_at` over a hold (D6, the t3908 case) is not built: the edit check reads
+  the effective events, where a hold is a rate-0 piece, which it already treats as an intended hold.
+
 ## D6. Class walk — "a frozen moment, and whether it follows what it froze"
 
 | Place | Today | Here |
 |---|---|---|
-| Hold this frame | a copied piece, follows nothing | synced (the event's own pause) or a picture |
+| Hold frame at playhead | a copied piece, follows nothing | synced (the event's own pause) or a picture |
 | speed 0 of a whole event (R.57) | the event's own rate | unchanged: it IS the event, already synced |
 | a saved frame / still card (`save-frame` D13) | classic or synced picture | the picture hold and Copy frame use it |
 | a composition's frame | refused for a hold | both kinds hold |

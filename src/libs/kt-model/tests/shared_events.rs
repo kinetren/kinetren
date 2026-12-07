@@ -11,7 +11,7 @@ const SMALL: u64 = 1357;
 const BIG: u64 = 13_357;
 
 fn clip(id: u64, kind: ClipKind, lane: u32, at: i64) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -283,10 +283,7 @@ fn commands(n: u64) -> Vec<(&'static str, Vec<Command>)> {
         ("TrimStart", vec![Command::TrimStart { id: id(1), new_start: Tick(S / 2) }]),
         ("TrimEnd", vec![Command::TrimEnd { id: id(1), new_end: Tick(S) }]),
         ("Split", vec![Command::Split { id: id(9), at: Tick(3 * S), new_id: id(n + 600), new_group: None }]),
-        (
-            "FrameHold",
-            vec![Command::FrameHold { id: id(9), at: Tick(3 * S), hold: Tick(S), hold_id: id(n + 601), hold_group: None, rest: None }],
-        ),
+        ("AddHold", vec![Command::AddHold { id: id(9), at: Tick(3 * S), len: Tick(S) }]),
         ("SetGain", vec![Command::SetGain { id: id(5), gain_db: -1.0 }]),
         ("SetOpacity", vec![Command::SetOpacity { id: id(5), opacity: 0.5 }]),
         (

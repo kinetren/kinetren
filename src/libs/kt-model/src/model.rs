@@ -552,6 +552,12 @@ pub enum Command {
         id: MediaId,
         path: String,
     },
+    /// A still's origin and its sync (save-frame D13): the moment and target it was rendered from, the moment's key it
+    /// had, Off / By hand / Automatic. `None` takes it away (a picture like any other).
+    SetStillOrigin {
+        id: MediaId,
+        origin: Option<crate::StillOrigin>,
+    },
     AddClip(ClipEvent),
     RemoveClip {
         id: ClipId,
@@ -592,17 +598,14 @@ pub enum Command {
         new_id: ClipId,
         new_group: Option<GroupId>,
     },
-    /// “Insert frame hold (freeze frame)” (R.72, S1): the event is cut at `at`, the frame there
-    /// stands for `hold` ticks, and the rest goes on from that same frame. The event keeps its
-    /// length: the material that no longer fits is cut at the end. `rest` is `None` when the
-    /// hold reaches the event's end. New pieces get the ids and link groups named here.
-    FrameHold {
+    /// “Hold frame at playhead ▸ Synced” (frame-hold-kinds D1, D3 with ripple off): the event stands on the frame it shows at
+    /// the timeline moment `at` for `len`, with no copy (`ClipEvent.holds`), and keeps its length: the hold takes the
+    /// next `len` of the event, its last `len` of material no longer plays. A hold at the place of one already there
+    /// lengthens it.
+    AddHold {
         id: ClipId,
         at: Tick,
-        hold: Tick,
-        hold_id: ClipId,
-        hold_group: Option<GroupId>,
-        rest: Option<(ClipId, Option<GroupId>)>,
+        len: Tick,
     },
     /// The option “trim stretches the animation together with the event” (R.40).
     /// Off by default: the key stays on its frame of the material,
@@ -983,7 +986,7 @@ impl Command {
             | Command::TrimStart { id, .. }
             | Command::TrimEnd { id, .. }
             | Command::Split { id, .. }
-            | Command::FrameHold { id, .. }
+            | Command::AddHold { id, .. }
             | Command::SetGain { id, .. }
             | Command::SetOpacity { id, .. }
             | Command::SetGeometry { id, .. }
@@ -1039,7 +1042,7 @@ impl Command {
             | Command::TrimStart { id, .. }
             | Command::TrimEnd { id, .. }
             | Command::Split { id, .. }
-            | Command::FrameHold { id, .. }
+            | Command::AddHold { id, .. }
             | Command::SetGain { id, .. }
             | Command::SetOpacity { id, .. }
             | Command::SetGeometry { id, .. }
@@ -1106,6 +1109,7 @@ impl Command {
             Command::NoteBirth { .. }
             | Command::AddMedia { .. }
             | Command::SetMediaPath { .. }
+            | Command::SetStillOrigin { .. }
             | Command::RemoveMedia { .. }
             | Command::SetSettings { .. }
             | Command::SetLoudness { .. }
@@ -1151,6 +1155,7 @@ impl Command {
             // law P as the media path). Their addressee is the worker of this event,
             // `Player::update_gen`.
             Command::SetMediaPath { .. }
+            | Command::SetStillOrigin { .. }
             | Command::SetClipGen { .. }
             | Command::SetClipGenAuto { .. } => false,
             Command::NoteBirth { .. }
@@ -1162,7 +1167,7 @@ impl Command {
             | Command::TrimStart { .. }
             | Command::TrimEnd { .. }
             | Command::Split { .. }
-            | Command::FrameHold { .. }
+            | Command::AddHold { .. }
             | Command::SetTrimStretchesAuto { .. }
             | Command::SetGain { .. }
             | Command::SetOpacity { .. }
@@ -1422,13 +1427,14 @@ impl Band {
                 Command::NoteBirth { .. }
                 | Command::AddMedia { .. }
                 | Command::SetMediaPath { .. }
+                | Command::SetStillOrigin { .. }
                 | Command::AddClip(_)
                 | Command::RemoveClip { .. }
                 | Command::MoveClip { .. }
                 | Command::TrimStart { .. }
                 | Command::TrimEnd { .. }
                 | Command::Split { .. }
-                | Command::FrameHold { .. }
+                | Command::AddHold { .. }
                 | Command::SetTrimStretchesAuto { .. }
                 | Command::SetGain { .. }
                 | Command::SetOpacity { .. }
@@ -1530,12 +1536,6 @@ impl Births {
         for c in cmds {
             match c {
                 Command::Split { id, new_id, .. } => pairs.push((*new_id, *id)),
-                Command::FrameHold { id, hold_id, rest, .. } => {
-                    pairs.push((*hold_id, *id));
-                    if let Some((r, _)) = rest {
-                        pairs.push((*r, *id));
-                    }
-                }
                 Command::NoteBirth { child, parent } => pairs.push((*child, *parent)),
                 _ => {}
             }
@@ -1988,6 +1988,33 @@ impl TimelineModel {
         a || b
     }
 
+    /// A still rendered again BY ITSELF (save-frame D13, Automatic) — outside undo: a fact the program found out at rest,
+    /// not the person's edit, so it never stands in front of their own step (spec-features' C1 on 3ca60b6f). The picture
+    /// is a NEW file named by its key, the media takes its path and the key together; an undo of the person's edit brings
+    /// back the snapshot that names the old file, which still lies there, so the card and its picture never part. The
+    /// revision moves: the file must remember the new path.
+    pub fn note_still_rendered(&mut self, id: crate::MediaId, path: String, key: u64) -> bool {
+        let set = |p: &mut crate::Project| -> bool {
+            match p.media.iter_mut().find(|m| m.id == id) {
+                Some(m) if m.still_of.is_some_and(|o| o.key != key) || m.path != path => {
+                    m.path = path.clone();
+                    if let Some(o) = m.still_of.as_mut() {
+                        o.key = key;
+                    }
+                    true
+                }
+                _ => false,
+            }
+        };
+        let a = set(&mut self.project);
+        let b = set(&mut self.bench);
+        self.doc = std::sync::OnceLock::new();
+        if a || b {
+            self.revision += 1;
+        }
+        a || b
+    }
+
     /// The viewport (outside undo, like the region) — saved to the project file.
     pub fn set_ui_state(&mut self, ui: Option<crate::UiState>) {
         self.project.ui = ui.clone();
@@ -2101,7 +2128,7 @@ impl TimelineModel {
                     return Err(CommandError::IdInUse(id.0));
                 }
             }
-            Command::SetMediaPath { id, .. } => {
+            Command::SetMediaPath { id, .. } | Command::SetStillOrigin { id, .. } => {
                 if !p.media.iter().any(|m| m.id == *id) {
                     return Err(CommandError::MediaNotFound(*id));
                 }
@@ -2231,25 +2258,14 @@ impl TimelineModel {
                     return Err(CommandError::SplitOutside);
                 }
             }
-            Command::FrameHold { id, at, hold, hold_id, rest, .. } => {
+            Command::AddHold { id, at, len } => {
                 let c = find(*id)?;
-                for new in std::iter::once(*hold_id).chain(rest.iter().map(|r| r.0)) {
-                    if p.clips.iter().any(|x| x.id == new) {
-                        return Err(CommandError::IdInUse(new.0));
-                    }
-                }
                 let r = Self::clip_range(c);
-                let left = *at - r.start;
-                let tail = r.end - *at - *hold;
-                if !r.contains(*at)
-                    || left < MIN_CLIP_DURATION
-                    || *hold < MIN_CLIP_DURATION
-                    || tail.0 < 0
-                    || (rest.is_some() && tail < MIN_CLIP_DURATION)
-                    || (rest.is_none() && tail.0 != 0)
-                {
+                // the hold takes the event's next `len`: the moment stays inside what is left of it
+                if len.0 <= 0 || !r.contains(*at) || *at > r.end - *len {
                     return Err(CommandError::SplitOutside);
                 }
+                // a moment inside a hold already there is that hold's frame: the edit lengthens it
             }
             Command::LinkClips { ids, .. } => {
                 for id in ids {
@@ -2754,6 +2770,11 @@ impl TimelineModel {
                 };
                 p.media.push(MediaRef::new(id, path));
             }
+            Command::SetStillOrigin { id, origin } => {
+                if let Some(m) = p.media.iter_mut().find(|m| m.id == id) {
+                    m.still_of = origin;
+                }
+            }
             Command::SetMediaPath { id, path } => {
                 // The generator path carries ONLY the KIND (R.59, stage 2), and this place brings it
                 // to the canon: the command remained the door of relink,
@@ -2880,23 +2901,14 @@ impl TimelineModel {
                 p.clips.push(right);
                 Self::after_cut(p, id, &[new_id], new_id);
             }
-            Command::FrameHold { id, at, hold, hold_id, hold_group, rest } => {
+            Command::AddHold { id, at, len } => {
                 let c = Self::clip_mut_on(p, id).clone();
                 let body = TickRange::new(c.start, c.start + c.duration);
-                *Self::clip_mut_on(p, id) = clip_slice(&c, TickRange::new(body.start, at), id);
-                let mut held = crate::frame_hold_piece(&c, TickRange::new(at, at + hold), hold_id);
-                held.link_group = hold_group;
-                p.clips.push(held);
-                let mut born = vec![hold_id];
-                if let Some((rest_id, group)) = rest {
-                    // the same material as if nothing stood in between, the place after the hold
-                    let mut after = clip_slice(&c, TickRange::new(at, body.end - hold), rest_id);
-                    after.start = at + hold;
-                    after.link_group = group;
-                    p.clips.push(after);
-                    born.push(rest_id);
-                }
-                Self::after_cut(p, id, &born, *born.last().unwrap_or(&hold_id));
+                // ripple off: the event's last `len` goes (its holds and material as a trim takes them), then the hold
+                // stands at `at` and the event is as long as before
+                let mut held = clip_slice(&c, TickRange::new(body.start, body.end - len), id);
+                crate::add_hold(&mut held, at, len);
+                *Self::clip_mut_on(p, id) = held;
             }
             Command::SetTrimStretchesAuto { on } => p.trim_stretches_auto = on,
             Command::SetGain { id, gain_db } => {

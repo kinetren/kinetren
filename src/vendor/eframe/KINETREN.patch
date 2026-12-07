@@ -1,0 +1,263 @@
+diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs	2026-12-06 16:13:47.995126633 +0300
++++ b/src/lib.rs	2026-12-06 16:13:48.013017170 +0300
+@@ -193,6 +193,11 @@
+ #[cfg(target_os = "macos")]
+ pub use native::macos::WindowChromeMetrics;
+ 
++/// kinetren patch (`KINETREN.md`): an unchanged frame a pointer move started is not painted.
++#[cfg(not(target_arch = "wasm32"))]
++#[cfg(feature = "wgpu_no_default_features")]
++pub use native::wgpu_integration::still_frame;
++
+ #[cfg(not(target_arch = "wasm32"))]
+ #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
+ pub use native::run::EframeWinitApplication;
+diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/mod.rs b/src/native/mod.rs
+--- a/src/native/mod.rs	2026-12-06 16:13:48.005561721 +0300
++++ b/src/native/mod.rs	2026-12-06 16:13:48.013443385 +0300
+@@ -16,4 +16,4 @@
+ mod glow_integration;
+ 
+ #[cfg(feature = "wgpu_no_default_features")]
+-mod wgpu_integration;
++pub(crate) mod wgpu_integration;
+diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
+--- a/src/native/wgpu_integration.rs	2026-12-06 16:13:48.006106051 +0300
++++ b/src/native/wgpu_integration.rs	2026-12-06 16:13:48.013566348 +0300
+@@ -694,6 +694,8 @@
+ 
+             (viewport_ui_cb, raw_input, is_visible, show_ui)
+         };
++        // kinetren patch: what started this frame (see `unchanged_frame`)
++        let started_by = still_frame::Start::of(&raw_input);
+ 
+         if !show_ui {
+             // Nothing will be shown, so we run no egui pass at all.
+@@ -807,15 +809,35 @@
+                     true
+                 }
+             });
+-            let vsync_secs = painter.paint_and_update_textures(
++            let clear_color = app.clear_color(&egui_ctx.global_style().visuals);
++            // kinetren patch: a pointer move (or egui's empty frame after one) that drew exactly what is on screen
++            // is not painted again
++            let unchanged = still_frame::unchanged(
+                 viewport_id,
++                started_by,
++                std::time::Instant::now(),
++                {
++                    let size = window.inner_size();
++                    [size.width, size.height]
++                },
+                 pixels_per_point,
+-                app.clear_color(&egui_ctx.global_style().visuals),
++                clear_color,
+                 &clipped_primitives,
+-                pending_deltas,
+-                screenshot_commands,
+-                window,
++                pending_deltas.is_empty() && screenshot_commands.is_empty(),
+             );
++            let vsync_secs = if unchanged {
++                0.0
++            } else {
++                painter.paint_and_update_textures(
++                    viewport_id,
++                    pixels_per_point,
++                    clear_color,
++                    &clipped_primitives,
++                    pending_deltas,
++                    screenshot_commands,
++                    window,
++                )
++            };
+ 
+             for action in viewport.actions_requested.drain(..) {
+                 match action {
+@@ -1387,3 +1409,185 @@
+         }
+     }
+ }
++
++/// kinetren patch (see `KINETREN.md`): a frame whose input was only pointer moves, or an empty frame within
++/// `AFTER_MOVE` of one (egui's follow-up, a windowing event of the same move), and whose tessellated output, textures, size, scale and clear colour equal the frame painted before, is
++/// not painted: the window already shows it. Every other frame paints, so an exposure, a resize, a texture change, a
++/// screenshot or any other input always reaches the surface.
++pub mod still_frame {
++    use egui::{ClippedPrimitive, epaint::Primitive};
++    use std::cell::RefCell;
++    use std::collections::HashMap;
++
++    /// What a frame's input was.
++    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
++    pub enum Start {
++        /// Pointer moves only.
++        Moves,
++        /// No input at all.
++        Empty,
++        /// Anything else.
++        Other,
++    }
++
++    impl Start {
++        /// What `raw` holds.
++        pub fn of(raw: &egui::RawInput) -> Start {
++            if raw.events.is_empty() {
++                Start::Empty
++            } else if raw.events.iter().all(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_))) {
++                Start::Moves
++            } else {
++                Start::Other
++            }
++        }
++    }
++
++    /// How long after a pointer move an empty frame still belongs to it: egui's follow-up and the frames the
++    /// windowing system's events of the same move start come within a few milliseconds.
++    pub const AFTER_MOVE: std::time::Duration = std::time::Duration::from_millis(50);
++
++    #[derive(Default)]
++    struct Last {
++        /// The fingerprint of the frame last painted.
++        painted: Option<u64>,
++        /// When the last frame of pointer moves ran: an empty frame soon after belongs to it.
++        moved_at: Option<std::time::Instant>,
++    }
++
++    /// A user texture's content changed with no texture delta (a native texture the app draws into): the next frame
++    /// paints whatever its primitives are.
++    static TOUCHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
++    /// Say that a texture the app registered itself (`register_native_texture`) holds a new picture.
++    pub fn touch() {
++        TOUCHED.store(true, std::sync::atomic::Ordering::Release);
++    }
++
++    thread_local! {
++        static LAST: RefCell<HashMap<egui::ViewportId, Last>> = RefCell::new(HashMap::new());
++    }
++
++    /// The frames not painted, in the process.
++    static SKIPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
++    /// How many frames were not painted (a test's and a live check's view).
++    pub fn skipped() -> u64 {
++        SKIPPED.load(std::sync::atomic::Ordering::Relaxed)
++    }
++
++    /// The fingerprints taken and their time, in the process (ns): what the check costs.
++    static HASHED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++    static HASH_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
++    static WHY: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
++
++    /// Why the frames that painted painted: [other input, an empty frame past the window, a texture delta or a
++    /// screenshot, a touch or a paint callback, another output]. A live check reads them to find what keeps a hover
++    /// painting.
++    pub fn paint_reasons() -> [u64; 5] {
++        WHY.each_ref().map(|a| a.load(std::sync::atomic::Ordering::Relaxed))
++    }
++
++    fn why(k: usize) {
++        WHY[k].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++    }
++
++    /// (fingerprints taken, their total ns).
++    pub fn hash_cost() -> (u64, u64) {
++        (HASHED.load(std::sync::atomic::Ordering::Relaxed), HASH_NS.load(std::sync::atomic::Ordering::Relaxed))
++    }
++
++    /// Whether this frame may stand unpainted; records the fingerprint of a frame that paints. `now` is the frame's
++    /// time (eframe passes `Instant::now()`, a test its own instants). Only a frame that could be skipped is hashed:
++    /// any other forgets the print, so the first move after other input paints once and records it.
++    #[allow(clippy::too_many_arguments)]
++    pub fn unchanged(
++        viewport: egui::ViewportId,
++        start: Start,
++        now: std::time::Instant,
++        size: [u32; 2],
++        pixels_per_point: f32,
++        clear: [f32; 4],
++        prims: &[ClippedPrimitive],
++        nothing_else: bool,
++    ) -> bool {
++        let touched = TOUCHED.swap(false, std::sync::atomic::Ordering::AcqRel);
++        LAST.with(|m| {
++            let mut m = m.borrow_mut();
++            let last = m.entry(viewport).or_default();
++            let eligible = match start {
++                Start::Moves => true,
++                Start::Empty => last.moved_at.is_some_and(|t| now.duration_since(t) <= AFTER_MOVE),
++                Start::Other => false,
++            };
++            match start {
++                Start::Moves => last.moved_at = Some(now),
++                Start::Other => last.moved_at = None,
++                Start::Empty => {}
++            }
++            if !eligible {
++                why(if start == Start::Other { 0 } else { 1 });
++                last.painted = None;
++                return false;
++            }
++            let t0 = std::time::Instant::now();
++            let print = fingerprint(size, pixels_per_point, clear, prims).filter(|_| !touched);
++            HASHED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++            HASH_NS.fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
++            let same = nothing_else && print.is_some() && print == last.painted;
++            if !same {
++                why(if !nothing_else { 2 } else if print.is_none() { 3 } else { 4 });
++            }
++            if same {
++                SKIPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++            } else {
++                last.painted = print;
++            }
++            same
++        })
++    }
++
++    /// The frame's output as one number; `None` when it holds a paint callback (its drawing is not in the primitives).
++    fn fingerprint(size: [u32; 2], ppp: f32, clear: [f32; 4], prims: &[ClippedPrimitive]) -> Option<u64> {
++        let mut h = Mix(0xcbf2_9ce4_8422_2325);
++        h.u32s(&[size[0], size[1], ppp.to_bits()]);
++        h.u32s(&clear.map(f32::to_bits));
++        // the lengths fix where one part ends and the next begins
++        h.u64(prims.len() as u64);
++        for p in prims {
++            let r = p.clip_rect;
++            h.u32s(&[r.min.x, r.min.y, r.max.x, r.max.y].map(f32::to_bits));
++            match &p.primitive {
++                Primitive::Mesh(mesh) => {
++                    h.u64(match mesh.texture_id {
++                        egui::TextureId::Managed(n) => n << 1,
++                        egui::TextureId::User(n) => (n << 1) | 1,
++                    });
++                    h.u64(mesh.indices.len() as u64);
++                    h.u64(mesh.vertices.len() as u64);
++                    h.u32s(&mesh.indices);
++                    for v in &mesh.vertices {
++                        h.u32s(&[v.pos.x.to_bits(), v.pos.y.to_bits(), v.uv.x.to_bits(), v.uv.y.to_bits(), u32::from_ne_bytes(v.color.to_array())]);
++                    }
++                }
++                Primitive::Callback(_) => return None,
++            }
++        }
++        Some(h.0)
++    }
++
++    /// A small multiply-xor mix: a frame's vertices are hashed every frame, so not SipHash.
++    struct Mix(u64);
++
++    impl Mix {
++        fn u64(&mut self, x: u64) {
++            self.0 = (self.0 ^ x).wrapping_mul(0x0100_0000_01b3).rotate_left(23);
++        }
++        fn u32s(&mut self, xs: &[u32]) {
++            for x in xs {
++                self.u64(u64::from(*x));
++            }
++        }
++    }
++}

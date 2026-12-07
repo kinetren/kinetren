@@ -1,4 +1,4 @@
-//! Tests t3824–t3829, t3831, t3832, t3835–t3840 (project-cache-folder): the cache folder of a project.
+//! Tests t3824–t3829, t3831, t3832, t3835–t3840, t3650 (project-cache-folder): the cache folder of a project.
 
 use kt_media::cache_folder::{self, DIR_NAME, Folder, Notice, Place, Tenant, registry};
 use kt_media::index::{MediaEntryStatus, MediaStore, PeakPyramid, ReelStore};
@@ -53,7 +53,7 @@ fn no_files(dir: &Path) {
     // root writes through the mode, Windows has none: a file stands where the folder would
     if std::fs::write(dir.join("probe"), b"x").is_ok() {
         std::fs::remove_file(dir.join("probe")).unwrap();
-        std::fs::write(dir.join(DIR_NAME), b"a file").unwrap();
+        std::fs::write(cache_folder::beside(&dir.join("film.kt")), b"a file").unwrap();
     }
 }
 
@@ -73,7 +73,7 @@ fn t3824_the_folder_lies_beside_the_project_and_says_what_it_is() {
     let dir = tempfile::tempdir().unwrap();
     let clip = media_file(dir.path(), "a.bin", "media");
     let preferred = cache_folder::beside(&dir.path().join("film.kt"));
-    assert_eq!(preferred, dir.path().join("kinetren-cache"));
+    assert_eq!(preferred, dir.path().join("film.kinetren-cache"));
     let db = cache_clip(&preferred, &clip);
     assert_eq!(db.folder().place(), &Place::Project);
     let tag = std::fs::read_to_string(preferred.join("CACHEDIR.TAG")).unwrap();
@@ -268,7 +268,7 @@ fn t3829_a_renamed_project_folder_still_hits() {
     }
     assert_eq!(db.folder().hashed_for_tests(), 0, "a file was hashed again");
     // a map another process died writing: its torn line costs a hash of that file, no more
-    let map = b.join(DIR_NAME).join("media/paths.tsv");
+    let map = cache_folder::beside(&b.join("film.kt")).join("media/paths.tsv");
     let mut text = std::fs::read_to_string(&map).unwrap();
     text.push_str("torn.bin\t12");
     std::fs::write(&map, text).unwrap();
@@ -625,8 +625,9 @@ fn tempdir_kept() -> &'static Path {
     D.get_or_init(|| tempfile::tempdir().unwrap()).path()
 }
 
-/// t3839: a renamed project folder with two projects in it: both projects' media and reels hit, and no
-/// file is hashed.
+/// t3839: a renamed project folder with two projects in it: each has its own folder beside it (found-defects
+/// 1154: one folder per project folder was shared by every loose project), and after the rename both projects'
+/// media and reels hit, and no file is hashed.
 #[test]
 fn t3839_a_renamed_folder_keeps_both_projects() {
     data();
@@ -634,25 +635,94 @@ fn t3839_a_renamed_folder_keeps_both_projects() {
     let (a, b) = (dir.path().join("a"), dir.path().join("b"));
     std::fs::create_dir(&a).unwrap();
     let clip = media_file(&a, "clip.bin", "media");
-    let root = cache_folder::beside(&a.join("one.kt"));
-    assert_eq!(root, cache_folder::beside(&a.join("two.kt")), "one folder for the projects of a folder");
-    cache_clip(&root, &clip);
+    let one = cache_folder::beside(&a.join("one.kt"));
+    assert_eq!(one, std::path::absolute(a.join("one.kinetren-cache")).unwrap(), "the project's own folder, by its name");
+    assert_ne!(one, cache_folder::beside(&a.join("two.kt")), "two projects of a folder share no cache folder");
     for (n, p) in ["one.kt", "two.kt"].iter().enumerate() {
+        let root = cache_folder::beside(&a.join(p));
+        cache_clip(&root, &clip);
         ReelStore::open(&root, Some(&a.join(p))).unwrap().put_reel_frames(1, n as u64, 1, 1, 1, &[Some(b"r")]).unwrap();
     }
     std::fs::rename(&a, &b).unwrap();
-    let root = cache_folder::beside(&b.join("one.kt"));
-    let mut db = MediaStore::open(&root).unwrap();
-    assert_eq!(db.ensure_media(&b.join("clip.bin")).unwrap().1, MediaEntryStatus::Reused);
-    assert_eq!(db.folder().hashed_for_tests(), 0);
     for (n, p) in ["one.kt", "two.kt"].iter().enumerate() {
+        let root = cache_folder::beside(&b.join(p));
+        let mut db = MediaStore::open(&root).unwrap();
+        assert_eq!(db.ensure_media(&b.join("clip.bin")).unwrap().1, MediaEntryStatus::Reused);
+        assert_eq!(db.folder().hashed_for_tests(), 0);
         assert!(ReelStore::open(&root, Some(&b.join(p))).unwrap().reel_preview(1, n as u64, 1).unwrap().is_some(), "{p}");
     }
 }
 
+/// t3650 (found-defects 1154, the owner's kkt-26.12.05 H8): an earlier build's `kinetren-cache`, shared by a
+/// project folder, is taken over as the projects open. Alone in it, a project gets it whole by a rename (its
+/// media hits with no hash); with another living project listed, it starts its own, and the old folder goes
+/// once every living project it listed has its own. The shared folder is the person's choice, and only then
+/// do two projects name one folder.
+#[test]
+fn t3650_an_earlier_shared_folder_is_adopted_and_sharing_is_a_choice() {
+    data();
+    let dir = tempfile::tempdir().unwrap();
+    let (a, c) = (dir.path().join("a"), dir.path().join("c"));
+    std::fs::create_dir(&a).unwrap();
+    std::fs::create_dir(&c).unwrap();
+    // alone: renamed whole
+    let clip = media_file(&a, "clip.bin", "media");
+    let film = std::path::absolute(a.join("film.kt")).unwrap();
+    std::fs::write(&film, "").unwrap();
+    let former = cache_folder::former_beside(&film);
+    drop(cache_clip(&former, &clip));
+    registry::note(&former, Some(&film));
+    Folder::forget(&former);
+    let own = cache_folder::beside(&film);
+    let mut db = MediaStore::open(&own).unwrap();
+    assert!(!former.exists(), "the folder of the project alone was not renamed into its own");
+    assert_eq!(db.ensure_media(&clip).unwrap().1, MediaEntryStatus::Reused, "its media was computed again");
+    assert_eq!(db.folder().hashed_for_tests(), 0);
+    assert!(registry::list().iter().any(|r| r.folder == own && r.projects == [film.clone()]), "the registry follows the rename");
+    drop(db);
+
+    // two living projects: each starts its own, the folder goes after the second
+    let clip = media_file(&c, "clip.bin", "media");
+    let (one, two) = (std::path::absolute(c.join("one.kt")).unwrap(), std::path::absolute(c.join("two.kt")).unwrap());
+    std::fs::write(&one, "").unwrap();
+    std::fs::write(&two, "").unwrap();
+    let former = cache_folder::former_beside(&one);
+    drop(cache_clip(&former, &clip));
+    registry::note(&former, Some(&one));
+    registry::note(&former, Some(&two));
+    Folder::forget(&former);
+    MediaStore::open(&cache_folder::beside(&one)).unwrap();
+    assert!(former.exists(), "a folder another living project uses was moved");
+    assert!(!cache_folder::drop_former_if_unused(&former), "removed while the second project had no folder of its own");
+    assert!(registry::list().iter().any(|r| r.folder == former && r.projects == [two.clone()]), "the first left its list");
+    // the second is the last it lists: it takes the rest whole
+    let mut db = MediaStore::open(&cache_folder::beside(&two)).unwrap();
+    assert!(!former.exists(), "the folder of the last project was not renamed into its own");
+    assert_eq!(db.ensure_media(&clip).unwrap().1, MediaEntryStatus::Reused);
+    drop(db);
+
+    // a folder whose living projects all have their own goes
+    let former = cache_folder::former_beside(&film);
+    drop(cache_clip(&former, &clip));
+    registry::note(&former, Some(&film));
+    Folder::forget(&former);
+    assert!(cache_folder::drop_former_if_unused(&former), "a folder no living project needs stayed");
+    assert!(!former.exists() && !registry::list().iter().any(|r| r.folder == former));
+
+    // the choice: one folder for every project
+    let chosen = dir.path().join("all");
+    std::fs::create_dir(&chosen).unwrap();
+    assert_ne!(cache_folder::of_project(&one), cache_folder::of_project(&film));
+    cache_folder::set_shared(Some(&chosen));
+    assert_eq!(cache_folder::of_project(&one), chosen.join(DIR_NAME));
+    assert_eq!(cache_folder::of_project(&film), chosen.join(DIR_NAME));
+    cache_folder::set_shared(None);
+    assert_eq!(cache_folder::of_project(&one), cache_folder::beside(&one));
+}
+
 /// t3840: Save As into another folder copies the media index and the reel previews and no prerender;
-/// the first folder keeps everything. Save As beside the first file shares the folder, and the copy's
-/// reels are its own.
+/// the first folder keeps everything. Save As beside the first file makes a folder of its own, and the
+/// copy's reels are its own.
 #[test]
 fn t3840_save_as_copies_what_is_small() {
     data();
@@ -679,9 +749,12 @@ fn t3840_save_as_copies_what_is_small() {
     assert!(from.join("results/v3/dev/frames/s0.mkv").exists() && from.join("media/aa/copy-1.mkv").exists());
     assert!(!to.join("results").exists() && !to.join("media/aa").exists(), "a large result was copied");
 
+    // Save As beside the first file: a folder of its own (found-defects 1154), its reels are its own
     let beside = a.join("film 2.kt");
-    cache_folder::carry(&from, &cache_folder::beside(&beside), Some(&was), &beside).unwrap();
-    let mut copy = ReelStore::open(&from, Some(&beside)).unwrap();
+    let theirs = cache_folder::beside(&beside);
+    assert_ne!(theirs, from, "a project saved beside another shares its cache folder");
+    cache_folder::carry(&from, &theirs, Some(&was), &beside).unwrap();
+    let mut copy = ReelStore::open(&theirs, Some(&beside)).unwrap();
     assert_eq!(copy.prune_reels(&[]).unwrap(), 1);
     assert!(ReelStore::open(&from, Some(&was)).unwrap().reel_preview(3, 5, 9).unwrap().is_some(), "the copy's prune took the first's");
 }

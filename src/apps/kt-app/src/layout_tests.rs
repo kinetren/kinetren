@@ -435,7 +435,7 @@ fn t94_forward_navigation_advances() {
         // a project with stop points NOT multiple of the audio grid: 1000, 4000, 7000
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -522,7 +522,7 @@ fn t95_clip_drag_snaps_to_neighbour() {
             let mut p = app.model.project().clone();
             p.media.push(MediaRef::new(MediaId(1), "synth:1"));
             for (n, start) in [(1u64, 0i64), (2, FAR)] {
-                p.clips.push(ClipEvent {
+                p.clips.push(ClipEvent { holds: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
                     gen_source: None,
@@ -1315,7 +1315,7 @@ fn t122_insert_lane_after_clicked_row() {
         let mut p = app.model.project().clone();
         p.ensure_tracks(kt_model::LaneKind::Audio, 3);
         p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "synth:1"));
-        p.clips.push(kt_model::ClipEvent {
+        p.clips.push(kt_model::ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -1412,7 +1412,7 @@ fn t120_space_hold_boosts_playback() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -1546,7 +1546,7 @@ fn t119_shift_nav_drags_region() {
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (i, start) in [90_000i64, 270_000, 450_000].into_iter().enumerate() {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2065,7 +2065,7 @@ fn t139_move_plan_crossfade_and_clamp() {
     use kt_model::*;
     use kt_time::Tick;
 
-    let clip = |id: u64, lane: u32, start: i64, dur: i64| ClipEvent {
+    let clip = |id: u64, lane: u32, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -2175,7 +2175,7 @@ fn t139_drag_overlap_creates_crossfade() {
         p.overlap_layers = false;
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (n, start) in [(1u64, 0i64), (2, 200_000)] {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2260,7 +2260,7 @@ fn t140_transition_edge_and_body_drags() {
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (n, start, src) in [(1u64, 0i64, 0i64), (2, 90_000, 30_000)] {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2383,7 +2383,7 @@ fn t163_overlap_drag_changes_nothing_but_position() {
             (2, ClipKind::Audio, 0, Some(GroupId(1))),
             (3, ClipKind::Video, 200_000, None),
         ] {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2486,7 +2486,7 @@ fn t160_pulling_apart_restores_trimmed_material() {
         p.overlap_layers = false;
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (n, start) in [(1u64, 0i64), (2, 200_000)] {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2581,7 +2581,7 @@ fn t157_fade_edge_drag_without_neighbour() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -2823,7 +2823,7 @@ fn t169_preview_material_shifts_only_on_trim_start() {
     use kt_model::*;
     use kt_time::Tick;
 
-    let orig = ClipEvent {
+    let orig = ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -2968,7 +2968,7 @@ fn t172_blocked_gesture_is_an_error_not_a_pale_hint() {
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     // clips 2 and 3 stand butt to butt: any hit between them is an overlap of TWO
     for (n, start) in [(1u64, 0i64), (2, 200_000), (3, 250_000)] {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -3090,7 +3090,7 @@ fn t173_corner_fade_and_level_gestures() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -3221,7 +3221,7 @@ fn t176_audio_and_video_share_one_level_line() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -3408,7 +3408,7 @@ fn t221_automation_widget_maps_material_and_keeps_input_stable() {
     const STEP: i64 = 3000; // 30 fps
 
     // direct clip: material = timeline shifted by the entry point
-    let mut c = ClipEvent {
+    let mut c = ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3515,7 +3515,7 @@ fn t219_one_window_for_the_whole_link_group() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    let clip = |id: u64, kind: ClipKind, lane: u32| ClipEvent {
+    let clip = |id: u64, kind: ClipKind, lane: u32| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3598,7 +3598,7 @@ fn t218_morpher_source_field_takes_files_and_reverts() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3694,7 +3694,7 @@ fn t217_one_chain_widget_for_events_and_morphers() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3799,7 +3799,7 @@ fn t193_fx_editor_automation_coalesces_into_one_undo() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3957,7 +3957,7 @@ pub(crate) fn harness_three_clips_dt(
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (i, start) in [0i64, 100_000, 200_000].iter().enumerate() {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -4159,7 +4159,7 @@ fn t211_returned_source_replaces_its_placeholder() {
     // a “vanished” file: the name of a synth source that is not on disk — on
     // opening it does not open, and by the time of its return it becomes valid
     p.media.push(MediaRef::new(MediaId(1), "later.mp4"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4248,7 +4248,7 @@ fn t2541_a_returned_file_gets_its_waveform() {
     });
     let file = dir.join("later.flac");
     p.media.push(MediaRef::new(MediaId(1), file.to_string_lossy()));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4342,7 +4342,7 @@ fn t210_render_with_missing_sources_warns_and_runs() {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.media.push(MediaRef::new(MediaId(2), "gone.mp4"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4435,7 +4435,7 @@ fn t209_missing_source_opens_with_placeholder_and_notices() {
     });
     p.media.push(MediaRef::new(MediaId(1), "no-such-clip.mp4"));
     p.media.push(MediaRef::new(MediaId(2), "also-gone.wav"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4656,7 +4656,7 @@ fn t204_multi_drag_moves_the_whole_block() {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    let clip = |id: u64, start: i64| ClipEvent {
+    let clip = |id: u64, start: i64| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4841,7 +4841,7 @@ fn t200_coalesced_edits_bump_revision_and_keep_dirty() {
     app.project_path = Some(target.clone());
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -5584,7 +5584,7 @@ fn t376_clip_ids_are_not_reused_within_a_session() {
     app.model.apply(Command::AddMedia { id: MediaId(1), path: "synth:ramp".into() }).unwrap();
 
     let make = |app: &mut crate::app::KtApp, id: u64| {
-        app.apply(Command::AddClip(ClipEvent {
+        app.apply(Command::AddClip(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -7253,7 +7253,7 @@ fn t242_morph_editor_shows_target_mode_and_timing() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -7351,7 +7351,7 @@ fn t244_morpher_has_one_chain_with_pinned_head() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -7510,7 +7510,7 @@ fn t246_thin_row_is_clickable_and_zoom_anchor_holds() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -7737,7 +7737,7 @@ fn t248_video_warp_shows_only_what_matters() {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -7802,7 +7802,7 @@ fn t249_previews_follow_the_warp() {
     use kt_time::Tick;
     const SEC: i64 = 90_000;
 
-    let clip = |fx: Vec<FxInstance>, reversed: bool| ClipEvent {
+    let clip = |fx: Vec<FxInstance>, reversed: bool| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -7889,7 +7889,7 @@ fn t258_morph_layer_reuses_lane_and_honours_region() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -8268,7 +8268,7 @@ fn t265_automation_axis_and_field_bind() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -8908,7 +8908,7 @@ fn t281_typed_key_value_reaches_the_model() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9015,7 +9015,7 @@ fn t286_region_edits_do_not_rebuild_the_engine() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9151,7 +9151,7 @@ fn t343_paste_chain_into_morpher_carries_curves() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9230,7 +9230,7 @@ pub(crate) fn harness_with_fx_window() -> egui_kittest::Harness<'static, crate::
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9293,7 +9293,7 @@ pub(crate) fn harness_with_fx_window_two_slots() -> egui_kittest::Harness<'stati
 /// A sample event with one field to replace (R.67, t790).
 pub(crate) fn sample_clip(id: kt_model::ClipId) -> kt_model::ClipEvent {
     use kt_model::*;
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9456,7 +9456,7 @@ fn harness_with_eq_window() -> egui_kittest::Harness<'static, crate::app::KtApp>
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -10047,7 +10047,7 @@ fn t460_fade_handle_redrag_keeps_kind() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -10149,7 +10149,7 @@ fn t460b_overlap_redrag_keeps_kind() {
         p.overlap_layers = false;
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (n, start, src_in) in [(1u64, 0i64, 0i64), (2, 90_000, 20_000)] {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -13889,7 +13889,7 @@ fn t716b_lead_geometry_in_the_chain_editor() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -14277,7 +14277,7 @@ fn t722b_project_rule_change_repaints_the_paused_preview() {
         p.settings.width = 36;
         p.settings.height = 64;
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -15092,7 +15092,7 @@ fn t749_formula_is_typed_whole_and_drawn() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        let mut c = ClipEvent {
+        let mut c = ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -15382,7 +15382,7 @@ fn t751_the_menu_target_is_latched_on_press() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -18510,7 +18510,7 @@ fn thread_cpu_time() -> std::time::Duration {
 fn t815_recovery_of_a_nested_scene_is_orders_of_magnitude_smaller() {
     use kt_model::*;
     use kt_time::Tick;
-    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
+    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -18710,7 +18710,7 @@ fn t905_preview_follows_the_loop_when_play_starts_outside() {
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         p.media.push(MediaRef::new(MediaId(2), "synth:2"));
         for (i, start) in [0i64, 270_000].into_iter().enumerate() {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -18865,7 +18865,7 @@ pub(crate) fn owner_morpher_scene(h: &mut Harness<'static, KtApp>) {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -19024,7 +19024,7 @@ pub(crate) fn transition_scene(h: &mut Harness<'static, KtApp>) {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     for (i, start) in [0i64, 50_000].iter().enumerate() {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -19189,7 +19189,7 @@ fn t914_speed_curve_shape_menu_offers_every_shape() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -22709,6 +22709,73 @@ fn t3842_preferences_list_the_cache_folders() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// Test t3651 (found-defects 1154, the owner's kkt-26.12.05 H8; media-index, ui-reach): a project's caches lie in a
+/// folder of its own beside it, and one folder for every project is a choice in Preferences. Ticked, the folder the
+/// person picks is said under it and the open project's caches go there; Change… picks another; unticked, they are
+/// back beside the project. The choice is kept in the start record.
+/// - **PATH** Edit → Preferences → section “Persistent cache”: “One cache folder for every project” unticked → tick
+///   it, pick a folder in the dialog: its `kinetren-cache` is said under the box → Change…, pick another: that one is
+///   said → untick: the line goes, the project's caches are beside it again
+#[test]
+fn t3651_one_cache_folder_for_every_project_is_a_choice() {
+    crate::alone::own_process!();
+    use kt_media::cache_folder;
+    let mut h = harness_lang(crate::i18n::Lang::En);
+    let dir = std::env::temp_dir().join(format!("kt-t3651-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (all, other) = (dir.join("all"), dir.join("other"));
+    std::fs::create_dir_all(&all).unwrap();
+    std::fs::create_dir_all(&other).unwrap();
+    let film = dir.join("film.ktren");
+    std::fs::write(&film, b"x").unwrap();
+    h.state_mut().project_path = Some(film.clone());
+    assert_eq!(h.state().cache_folder(), Some(cache_folder::beside(&film)), "by default the project's own folder");
+    assert!(h.state().cache_folder().unwrap().ends_with("film.kinetren-cache"));
+    crate::reach_tests::open_preferences(&mut h);
+    let wait = |h: &mut Harness<'static, KtApp>, what: &str, until: &dyn Fn(&Harness<'static, KtApp>) -> bool| {
+        let deadline = kt_time::test_deadline();
+        while !until(h) {
+            assert!(std::time::Instant::now() < deadline, "{what}");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            h.step();
+        }
+    };
+    let probe = |n: &str| crate::widgets::field_probe::rect_of(n);
+    wait(&mut h, "the box is not drawn", &|_| probe("prefs.cache.shared").is_some());
+    assert!(probe("prefs.cache.shared.change").is_none(), "Change… stands while each project caches beside it");
+    let drawn = |h: &Harness<'static, KtApp>, d: &std::path::Path| {
+        let want = d.join(cache_folder::DIR_NAME).display().to_string();
+        crate::reach_tests::painted_texts(h).iter().any(|t| t.drawn.contains(&want))
+    };
+    // the paragraph above the box follows the choice (spec-features' review, checklist 33)
+    let says = |h: &Harness<'static, KtApp>, key| {
+        let text = crate::i18n::tr(key);
+        let head: String = text.chars().take(24).collect();
+        crate::reach_tests::painted_texts(h).iter().any(|t| t.drawn.contains(&head))
+    };
+    assert!(says(&h, k::prefs::CACHE_ABOUT) && !says(&h, k::prefs::CACHE_ABOUT_SHARED), "the paragraph does not say each project caches beside it");
+
+    h.state_mut().start.caches.test_pick = Some(all.clone());
+    crate::reach_tests::click_at(&mut h, probe("prefs.cache.shared").unwrap().center());
+    wait(&mut h, "the chosen folder is not said", &|h| drawn(h, &all));
+    assert_eq!(h.state().start.store.start.shared_cache, Some(all.clone()), "the choice is not kept");
+    assert_eq!(h.state().cache_folder(), Some(all.join(cache_folder::DIR_NAME)), "the project's caches did not go there");
+    assert!(says(&h, k::prefs::CACHE_ABOUT_SHARED) && !says(&h, k::prefs::CACHE_ABOUT), "the paragraph still says each project caches beside it");
+
+    h.state_mut().start.caches.test_pick = Some(other.clone());
+    wait(&mut h, "Change… is not drawn", &|_| probe("prefs.cache.shared.change").is_some());
+    crate::reach_tests::click_at(&mut h, probe("prefs.cache.shared.change").unwrap().center());
+    wait(&mut h, "the other folder is not said", &|h| drawn(h, &other));
+    assert_eq!(h.state().cache_folder(), Some(other.join(cache_folder::DIR_NAME)));
+
+    crate::reach_tests::click_at(&mut h, probe("prefs.cache.shared").unwrap().center());
+    wait(&mut h, "the chosen folder is still said", &|h| !drawn(h, &other));
+    assert_eq!(h.state().start.store.start.shared_cache, None);
+    assert_eq!(h.state().cache_folder(), Some(cache_folder::beside(&film)), "the caches are not beside the project again");
+    assert!(says(&h, k::prefs::CACHE_ABOUT), "the paragraph does not say beside the project again");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// t3107 (render-loudness-norms, F-EXP-010, `v26.10` T14): the render's loudness stands against its
 /// norms. A mix at −23 LUFS / −3 dBTP / balanced is all plain; a peak over −1 dBTP, a silent channel
 /// and channels 10 LU apart are drawn in the error colour, 4 LU apart in amber; each row prints its
@@ -22873,7 +22940,7 @@ fn faded_events(tpp: f64, fade: i64) -> Harness<'static, KtApp> {
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (id, kind) in [(1, ClipKind::Video), (2, ClipKind::Audio)] {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -23707,7 +23774,7 @@ fn harness_chapters(secs: i64, at: &[i64]) -> Harness<'static, KtApp> {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_source: None,
             gen_auto: Vec::new(),
@@ -24096,4 +24163,96 @@ fn t3118b_a_clamped_or_unseen_landing_is_said() {
     assert_eq!(start, far);
     let time = crate::util::format_timecode(kt_time::Tick(far), fps);
     assert!(hint.as_deref().is_some_and(|h| h.contains(&time)), "an unseen landing does not name its time: {hint:?}");
+}
+
+/// Test t3761 (found-defects 848, spec-features' A3): in the media bin no card's text runs into another's — each name is
+/// one row cut with an ellipsis inside its card, a picture or a missing file shows no "1000:00:00" length, and a card
+/// added after another was placed goes to a FREE place, never onto that card.
+/// - **PATH** add six files with long names to the bin, one of them moved into the second place → every card's name
+///   ends with "…" inside its own card, no two cards lie on each other, no length of a thousand hours is shown
+#[test]
+fn t3761_bin_card_texts_never_meet() {
+    let mut h = harness_sized(1500.0, 900.0);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        for i in 1..=6u64 {
+            p.media.push(kt_model::MediaRef::new(kt_model::MediaId(i), format!("/nowhere/a-very-long-file-name-of-card-{i}-that-does-not-fit.mov")));
+        }
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        // the person moved card 1 into the second place before the others came; card 2's place was kept for a
+        // wider column (clamped to this one, it would lie on card 1)
+        app.bin_free = true;
+        app.bin_layout.insert(kt_model::MediaId(1), egui::pos2(134.0, 0.0));
+        app.bin_layout.insert(kt_model::MediaId(2), egui::pos2(600.0, 0.0));
+    }
+    for _ in 0..6 {
+        h.step();
+    }
+    let bin = h.state().bin_rect;
+    let texts: Vec<crate::reach_tests::PaintedText> =
+        crate::reach_tests::painted_texts(&h).into_iter().filter(|t| bin.contains_rect(t.rect) && t.drawn.contains("long")).collect();
+    assert_eq!(texts.len(), 6, "every card's name is drawn: {:?}", texts.iter().map(|t| &t.drawn).collect::<Vec<_>>());
+    for t in &texts {
+        assert_eq!(t.rows, 1, "a name wrapped: {:?}", t.drawn);
+        assert!(t.drawn.ends_with('…'), "a long name is not cut with an ellipsis: {:?}", t.drawn);
+    }
+    for (i, a) in texts.iter().enumerate() {
+        for b in &texts[i + 1..] {
+            assert!(!a.rect.shrink(0.5).intersects(b.rect.shrink(0.5)), "{:?} meets {:?}", a.drawn, b.drawn);
+        }
+    }
+    let all: Vec<String> = crate::reach_tests::painted_texts(&h).into_iter().map(|t| t.drawn).collect();
+    assert!(!all.iter().any(|t| t.contains("1000:00:00")), "a length of a thousand hours is shown");
+    // no two cards lie on each other, where they are drawn
+    let cards = h.state().bin_card_rects.clone();
+    assert_eq!(cards.len(), 6);
+    for (i, (ia, a)) in cards.iter().enumerate() {
+        for (ib, b) in &cards[i + 1..] {
+            assert!(!a.shrink(1.0).intersects(b.shrink(1.0)), "cards {ia:?} and {ib:?} lie on each other: {a:?} {b:?}");
+        }
+    }
+}
+
+/// Test t3761b (bin-card-names, spec-features' B1): where the free bin's cards are DRAWN is laid out once per layout,
+/// list and column, not per frame. A few hundred cards whose kept places a narrower column clamps onto each other cost a
+/// quadratic search per layout; frames with only the pointer moving over the bin do none, and a moved card lays them
+/// out again.
+/// - **PATH** a bin of 300 cards kept for a far wider column, all clamped → move the mouse over the bin → the cards stay where they are drawn and the bin answers at once → drag one card → the cards are laid out again around it
+#[test]
+fn t3761b_a_clamped_bin_is_laid_out_once_not_per_frame() {
+    let mut h = harness_sized(1500.0, 900.0);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        for i in 1..=300u64 {
+            p.media.push(kt_model::MediaRef::new(kt_model::MediaId(i), format!("/nowhere/card-{i}.mov")));
+        }
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.bin_free = true;
+        // kept for a column three thousand points wide: in this one every card is clamped onto the right edge
+        for i in 1..=300u64 {
+            app.bin_layout.insert(kt_model::MediaId(i), egui::pos2(3000.0 + (i % 10) as f32 * 140.0, (i / 10) as f32 * 120.0));
+        }
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    let laid = h.state().bin_list.drawn_layouts;
+    assert!(laid >= 1, "the bin was never laid out");
+    let bin = h.state().bin_rect;
+    for i in 0..20 {
+        h.hover_at(bin.left_top() + egui::vec2(20.0 + i as f32 * 3.0, 60.0 + i as f32 * 5.0));
+        h.step();
+    }
+    assert_eq!(h.state().bin_list.drawn_layouts, laid, "a frame with only the pointer moving laid the bin out again");
+    // the drawn places are still apart
+    let d = h.state().bin_list.drawn.clone();
+    assert_eq!(d.len(), 300);
+    // a moved card lays it out again
+    h.state_mut().bin_layout.insert(kt_model::MediaId(1), egui::pos2(0.0, 0.0));
+    h.step();
+    assert_eq!(h.state().bin_list.drawn_layouts, laid + 1, "a moved card did not lay the bin out again");
 }

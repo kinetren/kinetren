@@ -254,8 +254,15 @@ pub(crate) fn journal_second(j: &crate::tele_journal::Journal, at: crate::tele_j
 
 /// The counters a live scenario reads at rest, when no frame writes the geometry dump.
 fn bench_dump(path: &str, totals: &[u64], ticks: &std::collections::BTreeMap<String, u64>) {
-    let work: Vec<String> =
+    let mut work: Vec<String> =
         Work::ALL.iter().zip(totals).map(|(w, n)| format!("\"{}\":{n}", w.name())).collect();
+    // the frames the vendored eframe did not paint (found-defects 847): a hover over a static place
+    work.push(format!("\"frames_unpainted\":{}", eframe::still_frame::skipped()));
+    // what the vendored check costs: the fingerprints of skippable frames and their time (spec-engine's C1)
+    let (hashed, hash_ns) = eframe::still_frame::hash_cost();
+    work.push(format!("\"frames_hashed\":{hashed},\"hash_ns\":{hash_ns}"));
+    let [other, late, delta, touched, differs] = eframe::still_frame::paint_reasons();
+    work.push(format!("\"painted_other\":{other},\"painted_late\":{late},\"painted_delta\":{delta},\"painted_touched\":{touched},\"painted_differs\":{differs}"));
     let threads: Vec<String> = ticks.iter().map(|(n, t)| format!("\"{n}\":{t}")).collect();
     // the frames' cost by stage (ui-frame-cost): frames measured and nanoseconds per stage
     let (frames, ns) = crate::frame_cost::totals();

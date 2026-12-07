@@ -1,0 +1,36 @@
+## ADDED Requirements
+
+### Requirement: A changed frame paints only the part that changed
+A painted frame of a patched viewport SHALL tessellate and draw only the shapes that meet its damage. The damage is the
+rectangles of the shapes that differ from the last painted frame (both old and new, found by common prefix and
+suffix), plus the shapes whose texture changed. It SHALL be drawn into a target kept between frames, and the whole
+kept target SHALL be presented. The damage SHALL be the whole window on:
+- a resize, a scale change, or a change of the clear colour or of the tessellation options;
+- the first frame, or a lost surface;
+- a whole font-atlas upload;
+- a paint callback, a screenshot, or a plain `touch()`.
+
+The presented picture SHALL equal, byte for byte, the same frame painted in full. Immediate viewports SHALL paint in
+full as upstream. `KT_FULL_PAINT=1` SHALL force the full paint for diagnosis.
+Why: found-defects 847, part 7: after `hover-rest-2` a frame that really changed still painted the whole window. On
+llvmpipe that is about 100 ms of its threads, and live `idle` measured the deck panel at 190 %, Diagnostics under a
+hover at 220 %, the render dialog at 172 % and the effects window at 83 % for hover tints and hints. The owner's rule:
+the program at rest costs nothing, and it is tested.
+
+#### Scenario: The damage is what differs
+- **WHEN** two frames differ by one tint changed in place; separately by a tooltip appended; separately by a shape inserted mid-list; separately by a thumbnail's texture delta; separately by a size change
+- **THEN** the damage is the tint's rectangle (feathering added, rounded to pixels); the tooltip's alone; the middle span only; the rectangles of the shapes naming that texture; the whole window
+- **PATH** rest the mouse over the timeline → move it onto an event (its tint changes) → only the event's area is painted again; hover a button until its hint shows → only the hint's area; resize the window → all of it
+- **TEST** t4483, t4484, t4485, t4486, t4487, t4488 (`src/apps/kt-app/src/idle_tests.rs`)
+
+#### Scenario: A partial paint is the same picture as a full one
+- **WHEN** frame A is painted in full into the kept target, then frame B partially over it with its damage, and presented
+- **THEN** the presented bytes equal frame B painted in full, on llvmpipe and on a real device
+- **PATH** hover the effects window's nodes one after another → the window looks exactly as before, pixel for pixel, while only the hovered parts are painted
+- **TEST** t4482 (`src/apps/kt-app/src/idle_tests.rs`)
+
+#### Scenario: A hover over each place costs its target
+- **WHEN** live `idle` moves the mouse slowly over the deck panel, the effects window, the render dialog, Diagnostics, the track window's graph, the timeline, the status bar and a bin card on the heavy showcase; then again with `KT_FULL_PAINT=1`
+- **THEN** each place stays under its target (deck panel ≤ 40 %, effects window ≤ 30 %, render dialog ≤ 30 %, Diagnostics ≤ 40 %, the graph ≤ 25 %, the timeline ≤ 20 %, the status bar ≤ 10 %, a bin card ≤ 25 %); the full-paint run gives the "before" figures; the painted frames' damage area is printed per place
+- **PATH** open the heavy showcase → move the mouse slowly over the cassette deck panel, the effects window, the render dialog, Diagnostics, the track window's graph, the timeline, the status bar and a bin card → the hover looks change as before, and the processor stays under each target
+- **TEST** t4489: live scenario `idle` (`src/scripts/live/idle.py`), the targets of design D5

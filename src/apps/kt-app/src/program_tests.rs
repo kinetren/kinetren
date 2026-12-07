@@ -13,7 +13,7 @@ use kt_time::Tick;
 const S: i64 = 90_000;
 
 fn event(id: u64, lane: u32, start: i64, dur: i64, gain_db: f32) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -420,4 +420,33 @@ fn t4508_measure_match_a_track_use_a_play_render_normalized() {
     if let Some(j) = h.state_mut().render_job.as_mut() {
         j.job.cancel();
     }
+}
+
+/// t4511 (UI checklist 7; spec-features' advisory on 1c2a2559: the analysis bar's text was cut mid-word at 260 points):
+/// what holds an analysis stands under its bar, wrapped and whole; a progress bar's own text (the FFmpeg download, the
+/// render's measuring) is one row within the bar, cut with an ellipsis, in every language.
+/// - **PATH** Space → click the readout → "Match the program" → the analysis window: "0%" on the bar, "Paused while the
+///   project plays: it goes on when you stop" wrapped under it, whole
+#[test]
+fn t4511_a_bar_text_fits_its_bar() {
+    let ctx = egui::Context::default();
+    let mut checked = 0;
+    ctx.run_ui(egui::RawInput::default(), |ui| {
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set_lang(lang);
+            let text = crate::tf!(k::render::MEASURING, 40);
+            for w in [120.0f32, 200.0, 260.0] {
+                let egui::WidgetText::Galley(g) = crate::widgets::bar_text(ui, &text, w) else {
+                    panic!("the bar's text is not laid out")
+                };
+                assert_eq!(g.rows.len(), 1, "{lang:?} at {w}: the bar's text takes {} rows", g.rows.len());
+                assert!(g.size().x <= w, "{lang:?} at {w}: the bar's text is {} wide", g.size().x);
+                checked += 1;
+            }
+        }
+        crate::i18n::set_lang(crate::i18n::Lang::En);
+    })
+    .textures_delta
+    .clear();
+    assert!(checked >= 15);
 }

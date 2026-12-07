@@ -906,7 +906,8 @@ impl crate::app::KtApp {
                             }
                             None => (0.0, tr(k::ffmpeg::CONNECTING).to_string()),
                         };
-                        let r = ui.add(egui::ProgressBar::new(frac).text(&text).desired_width(ui.available_width()));
+                        let w = ui.available_width();
+                        let r = ui.add(egui::ProgressBar::new(frac).text(crate::widgets::bar_text(ui, &text, w)).desired_width(w));
                         crate::widgets::field_probe::note("ffmpeg.progress", r.rect);
                     }
                     ui.horizontal(|ui| {

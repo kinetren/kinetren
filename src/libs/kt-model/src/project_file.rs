@@ -125,16 +125,23 @@ pub const PROJECT_FILE_VERSION_WAND: u32 = 14;
 /// Loudness-match marks on events and tracks (program-loudness-levels D7).
 pub const PROJECT_FILE_VERSION_MATCH_MARKS: u32 = 15;
 
-/// A wire starts from an effect's extra output (fx-graph-outputs D6: `FxIn::Out`, a band, a matte). An older build
-/// would not know the address — it is told the version and refuses.
+/// A wire starts from an effect's extra output (fx-graph-outputs D6: `FxIn::Out`, a band, a matte) or a node's further
+/// input (D9). An older build would not know the address — it is told the version and refuses.
 pub const PROJECT_FILE_VERSION_OUTPUTS: u32 = 16;
-
+/// Synced frame holds on events (frame-hold-kinds D5). 16 is fx-graph-outputs' (the orchestrator, 2026-12-06).
+pub const PROJECT_FILE_VERSION_HOLDS: u32 = 17;
+/// A saved frame's origin and sync on a media (save-frame D13; the orchestrator, 2026-12-06).
+pub const PROJECT_FILE_VERSION_STILLS: u32 = 18;
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_OUTPUTS;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_STILLS;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_outputs() {
+    if project.has_still_origins() {
+        PROJECT_FILE_VERSION_STILLS
+    } else if project.has_holds() {
+        PROJECT_FILE_VERSION_HOLDS
+    } else if project.has_outputs() {
         PROJECT_FILE_VERSION_OUTPUTS
     } else if project.has_match_marks() {
         PROJECT_FILE_VERSION_MATCH_MARKS

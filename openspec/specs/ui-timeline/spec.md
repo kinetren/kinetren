@@ -160,6 +160,18 @@ Why: the strip for labels stood empty in any project without labels; "do not mak
 - **THEN** the frame is the union of the cards, the name is in the gap of the top line, the lock is a group of one member; dragging drags the whole group by one delta; deleting media cleans up the groups and the layout
 - **TEST** t99 (`src/apps/kt-app/src/layout_tests.rs`)
 
+#### Scenario: Bin cards' texts never meet
+- **WHEN** six files with long names are in the media bin (free layout), one card moved into the second place before the others came, and the files are missing
+- **THEN** each card's name is one row cut with an ellipsis inside its card; a card added later goes to a free place, where the cards are drawn, never onto another; a picture's or a missing file's "no end" length (1000 hours) is not shown; the Layout & Controls tiles' captions are cut inside their tiles the same way
+- **PATH** add six files with long names to the bin, one of them moved into the second place → every card's name ends with "…" inside its own card, no two cards lie on each other, no length of a thousand hours is shown
+- **TEST** t3761 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: A clamped bin is laid out once, not per frame
+- **WHEN** 300 cards keep places for a column far wider than the bin's, so every one is clamped; the pointer moves over the bin for twenty frames; then one card is moved
+- **THEN** where the cards are drawn is laid out once and the pointer's frames read it (no search per frame); the moved card lays them out again (bin-card-names, spec-features' B1: the quadratic search ran on every hover frame)
+- **PATH** a bin of 300 cards kept for a far wider column, all clamped → move the mouse over the bin → the cards stay where they are drawn and the bin answers at once → drag one card → the cards are laid out again around it
+- **TEST** t3761b (`src/apps/kt-app/src/layout_tests.rs`)
+
 #### Scenario: Long names are truncated in all languages
 - **WHEN** a caption is longer than its budget (menu headings 160 px, rows of the performance panel 190 px) in any of the five languages
 - **THEN** the caption is truncated with an ellipsis and does not push the panel; two-column rows are measured as assembled, not as templates
@@ -1571,6 +1583,18 @@ processor. Every green test ran an empty or a light project.
 - **THEN** every counter stands still
 - **PATH** open the project and touch nothing → the picture stands, and nothing runs behind it
 - **TEST** t1830, t1833 (`src/apps/kt-app/src/idle_tests.rs`)
+
+#### Scenario: A slow hover replays the events on egui's empty frame too
+- **WHEN** the pointer moves over a static timeline slower than the frames, so each move frame is followed by the empty frame egui asks after any input
+- **THEN** neither the moves nor those empty frames lay the events out again (they replay the meshes the first one kept); a second empty frame in a row still lays them out (found-defects 847, its first part: half the frames of a hover laid every event out)
+- **PATH** rest the mouse over the timeline's empty end → move it a pixel at a time, slowly → nothing is laid out again after the first frame
+- **TEST** t4390 (`src/apps/kt-app/src/idle_tests.rs`)
+
+#### Scenario: A pointer move over a static place paints nothing
+- **WHEN** the pointer moves slowly over the timeline's empty middle, the status bar, the preview, the bin's empty space and an effects window's graph
+- **THEN** after the first frame the frames those moves start (and the empty frames within 50 ms of them) are not painted — their output equals what is on screen; another input, a texture's new picture, a resize, a changed picture or an empty frame long after a move paints (found-defects 847: llvmpipe painted the whole window per move, ~400 % of a core; the vendored eframe, `src/vendor/eframe/KINETREN.md`)
+- **PATH** rest the mouse over the timeline's empty end, then over the status bar → move it slowly → the window is not painted again while nothing under the pointer changes its look
+- **TEST** t4391 (`src/apps/kt-app/src/idle_tests.rs`), live scenario `idle`
 
 #### Scenario: A refusal's line ends and asks for nothing after
 - **WHEN** an action is refused (a locked track, an impossible paste) and its red line and the track's mark outlive their six seconds

@@ -1636,6 +1636,8 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("job-", "unchanged: an export, a clipboard read, a download — what a person waits for; the export's threads inherit its priority"),
         ("fonts", "background"),
         ("kt-poster-load", "background"),
+        ("mix-disk", "background"),
+        ("render-cache-write", "background"),
         ("front-prewarm", "unchanged: it may make a device, whose driver threads inherit its priority and serve the preview"),
         ("pipeline-warm", "unchanged: a driver compiles on it and may start threads that inherit its priority"),
         ("pass-times", "unchanged: it times the display device's passes; a lowered one would time the wrong device"),

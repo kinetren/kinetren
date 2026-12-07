@@ -283,7 +283,9 @@ impl crate::app::KtApp {
                 let pic = egui::Rect::from_min_size(rect.min + egui::vec2(9.0, 9.0), egui::vec2(TILE[0] - 18.0, 70.0));
                 layout_picture(p, pic, layout);
                 let text = ui.visuals().strong_text_color();
-                p.text(egui::pos2(rect.center().x, pic.bottom() + 8.0), egui::Align2::CENTER_TOP, &top, egui::FontId::proportional(13.0), text);
+                // within the tile, an ellipsis where it ends (found-defects 848's walk: a long caption ran into the next)
+                let g = crate::widgets::elide_galley(p, top.clone(), egui::FontId::proportional(13.0), text, TILE[0] - 8.0);
+                p.galley(egui::pos2(rect.center().x - g.size().x / 2.0, pic.bottom() + 8.0), g, text);
                 if r.clicked() {
                     picked = Some(style);
                 }

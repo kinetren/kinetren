@@ -79,6 +79,8 @@ Done: the arrows and Ctrl+click on Back/Forward step on the fps grid; Space held
 Take the arrows as in the four NLEs, and the threshold the owner chose (R.71, question 7). The Ctrl+click on
 Back/Forward is his "Ctrl instead of Shift". The JKL shuttle stays F-TL-003.
 
+kkt-26.12.07 J5: the held Space ramps to 4× in both directions, and the owner asked for a way to hold without it ("может с shift"): Shift at the press holds at the set speed, Shift during a hold keeps the reached speed — change `space-hold-steady`.
+
 ## Sources
 
 - https://helpx.adobe.com/premiere-pro/using/keyboard-shortcuts.html (access date 2026-11-05, from memory)

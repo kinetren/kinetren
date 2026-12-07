@@ -669,6 +669,15 @@ it took 50 ms per minute of audio, 25 after.
 - **THEN** the bits of LUFS, LRA and dBTP equal the ones printed before the change
 - **TEST** t2174 (`src/libs/kt-fx/tests/kernel_specialization.rs`)
 
+### Requirement: A restart's restored mix reaches the store while paused
+The render thread SHALL drain the kept mix restored from disk into its store until the restore ring is empty, paused
+as well as playing: a drain that leaves bursts asks the thread for another pass before it parks.
+
+#### Scenario: A long kept loop shows whole after a restart while paused
+- **WHEN** a three-second loop played until kept is written at rest, and a restart's player over the same folder stays paused at the loop's start
+- **THEN** its bars show the whole loop restored, not the first drain's 64 bursts (found-defects 1153, the owner's H11)
+- **TEST** t3648 (`src/libs/kt-engine/tests/mix_durable.rs`)
+
 ### Requirement: A reset reaches every stream, and every stream it reaches warms
 A seek, a change of direction or a loop flip (`FxStateStore::reset_all`) SHALL reset every stream through an effect chain the render thread keeps: the events' processors, their ringing laps, the track stages, the nested reels' sub-mix streams AND the sidechain key branches. A nested reel's move SHALL pre-roll the tail and look-ahead of its own track stages as well as its events' chains.
 Why: the class walk of kept-mix-settle. The key branch was left out of the reset: its chains went on across the jump as a seam and rang the old place into the new place's detector, so two seeks to one place ducked differently. A reel whose events were dry but whose track carried a delay or a reverb had a zero pre-roll, so a move inside it started the stage cold — silence where continuous play rings.

@@ -126,9 +126,10 @@ impl SegmentCodec for RawSegments {
 pub mod ffmpeg {
     //! Segments through our runtime-loaded libav (invariants 9, 10): the export's encoder cascade with
     //! a real open check, every frame a keyframe (any moment decodes alone: a loop's wrap and a seek
-    //! start at once), no audio, Matroska. Only a HARDWARE encoder is accepted unless the host forces
-    //! one (`KT_RENDER_CACHE_ENCODER`, tests and the live check on a machine without one): the owner's
-    //! rule, no processor codec in the preview's path.
+    //! start at once), no audio, Matroska. The cascade's whole length is taken (disk-cache-during-play D2,
+    //! the owner's kkt-26.12.06 I2 "кодировать превью всегда"): a hardware H.264 encoder where one opens, the
+    //! processor's libx264 at its fastest step where none does, and mpeg4, which every libavcodec has, where
+    //! the build has no H.264 encoder at all. The host may force one (`KT_RENDER_CACHE_ENCODER`).
     use super::*;
     use crate::{MediaSource, Quality};
     use kt_ffmpeg::format::{AudioCodec, Container, OutputFormat, RateMode, VideoCodec};
@@ -138,13 +139,12 @@ pub mod ffmpeg {
     pub const QUALITY: u32 = 16;
 
     pub struct FfmpegSegments {
-        /// `Some(name)` — this encoder whatever it is (the forced test path); `None` — the cascade,
-        /// hardware only.
+        /// `Some(name)` — this encoder whatever it is (the forced test path); `None` — the cascade.
         pub forced: Option<String>,
     }
 
     impl FfmpegSegments {
-        /// The cascade, hardware only; `KT_RENDER_CACHE_ENCODER` forces an encoder by name.
+        /// The cascade; `KT_RENDER_CACHE_ENCODER` forces an encoder by name.
         pub fn from_env() -> FfmpegSegments {
             FfmpegSegments { forced: std::env::var("KT_RENDER_CACHE_ENCODER").ok().filter(|s| !s.is_empty()) }
         }
@@ -196,9 +196,10 @@ pub mod ffmpeg {
 
     impl Drop for Writer {
         fn drop(&mut self) {
-            // an abandoned segment leaves no half file behind
+            // an abandoned segment leaves no half file behind, and its encoder is freed with no flush: nothing it holds
+            // is wanted (found-defects 1152)
             if let Some(m) = self.mux.take() {
-                let _ = m.finish();
+                drop(m);
                 let _ = std::fs::remove_file(&self.path);
             }
         }
@@ -246,6 +247,8 @@ pub mod ffmpeg {
                 keyint_tenths: 0,
                 b_frames: 0,
                 audio: AudioCodec::None,
+                // a processor encoder at its fastest (libx264 `ultrafast`): it runs beside the play
+                speed: kt_ffmpeg::format::Speed::Fastest,
                 ..OutputFormat::default()
             };
             let cfg = kt_ffmpeg::MuxConfig {
@@ -261,18 +264,11 @@ pub mod ffmpeg {
                 threads: 1,
                 format,
             };
-            let mux = kt_ffmpeg::Muxer::open(&cfg).map_err(|e| e.to_string())?;
-            let report = mux.open_report().clone();
-            if self.forced.is_none() && !report.hardware {
-                let _ = mux.finish();
+            let mux = kt_ffmpeg::Muxer::open(&cfg).map_err(|e| {
                 let _ = std::fs::remove_file(path);
-                let tried: Vec<String> = report.tried.iter().map(|(n, c)| format!("{n} ({c})")).collect();
-                return Err(format!(
-                    "no hardware encoder opens (the cascade reached {}; failed: {})",
-                    report.encoder,
-                    if tried.is_empty() { "none".to_string() } else { tried.join(", ") }
-                ));
-            }
+                format!("no encoder opens: {e}")
+            })?;
+            let report = mux.open_report().clone();
             Ok(Box::new(Writer { mux: Some(mux), path: path.to_path_buf(), encoder: report.encoder }))
         }
 

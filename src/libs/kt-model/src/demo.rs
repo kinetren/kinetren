@@ -25,7 +25,7 @@ pub fn demo_project(sources: DemoSources) -> Project {
                 si: f64,
                 m: u64,
                 gain: f32,
-                fx: Vec<FxInstance>| ClipEvent {
+                fx: Vec<FxInstance>| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

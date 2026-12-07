@@ -43,6 +43,8 @@ pub enum Ask {
     /// truncate it at once, and a cancelled or failed render would then delete it. Nothing is
     /// written before Replace.
     OverwriteRender { path: std::path::PathBuf },
+    /// A saved frame's file already exists (save-frame D7): the render's question, nothing written before Replace.
+    OverwriteFrame { path: std::path::PathBuf },
 }
 
 /// What the program was going to do when it asked about unsaved changes.
@@ -399,7 +401,7 @@ pub struct KtApp {
     /// Media bin: free layout (item 7 round 8) instead of the grid.
     pub bin_free: bool,
     /// Positions of cards in the free layout (live in the project, UiState).
-    pub bin_layout: std::collections::HashMap<kt_model::MediaId, egui::Pos2>,
+    pub bin_layout: BinLayout,
     /// The bin's cards of this state (ui-frame-cost): the list, the reels among it, and the
     /// state the free layout was last given its new cards in. Built per frame, the list copied
     /// every path and the layout hashed every card.
@@ -651,6 +653,8 @@ pub struct KtApp {
     pub morph_editors: Vec<crate::morpher_editor::MorphEditor>,
     pub gesture_counter: u64,
     pub render_job: Option<crate::render_dialog::RenderJob>,
+    /// Save frame as image: its last size and folder, the pressed frame, its job (save-frame).
+    pub frame_save: crate::save_frame::FrameSave,
     pub render_setup: crate::render_dialog::RenderSetup,
     pub last_autosave: std::time::Instant,
     /// Hint of the hovered toolbar button — duplicated in the status bar (port).
@@ -875,6 +879,9 @@ pub struct KtApp {
     pub(crate) event_paint: Option<crate::timeline::EventPaint>,
     /// How many frames laid the events out (a test's view of `Work::EventPass`).
     pub(crate) event_passes: u64,
+    /// When the last pointer move over a static timeline ran (found-defects 847): egui asks one empty frame after every
+    /// frame with input, and the empty frames that soon after replay the events too.
+    pub(crate) hover_frame: Option<f64>,
     /// How many composites this app asked for (`perf.compose_n` is reset per sample).
     pub(crate) composites: u64,
     /// The complete composites taken since this project opened (no-partial-picture): a picture on
@@ -1166,7 +1173,7 @@ impl KtApp {
             bin_scrub_tc: None,
             bin_last_offline: std::collections::HashSet::new(),
             bin_free: true,
-            bin_layout: std::collections::HashMap::new(),
+            bin_layout: BinLayout::default(),
             bin_drag: None,
             bin_group_drag: None,
             bin_press_moment: None,
@@ -1274,6 +1281,7 @@ impl KtApp {
             morph_editors: Vec::new(),
             gesture_counter: 0,
             render_job: None,
+            frame_save: Default::default(),
             render_setup: Default::default(),
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
@@ -1348,6 +1356,7 @@ impl KtApp {
             reel_textures: HashMap::new(),
             event_paint: None,
             event_passes: 0,
+            hover_frame: None,
             composites: 0,
             complete_composites: 0,
             reel_hash_cache: (None, Arc::new(HashMap::new())),
@@ -1573,7 +1582,7 @@ impl KtApp {
             bin_scrub_tc: None,
             bin_last_offline: std::collections::HashSet::new(),
             bin_free: true,
-            bin_layout: std::collections::HashMap::new(),
+            bin_layout: BinLayout::default(),
             bin_drag: None,
             bin_group_drag: None,
             bin_press_moment: None,
@@ -1681,6 +1690,7 @@ impl KtApp {
             morph_editors: Vec::new(),
             gesture_counter: 0,
             render_job: None,
+            frame_save: Default::default(),
             render_setup: Default::default(),
             last_autosave: std::time::Instant::now(),
             hover_hint: None,
@@ -1755,6 +1765,7 @@ impl KtApp {
             reel_textures: HashMap::new(),
             event_paint: None,
             event_passes: 0,
+            hover_frame: None,
             composites: 0,
             complete_composites: 0,
             reel_hash_cache: (None, Arc::new(HashMap::new())),
@@ -2581,11 +2592,13 @@ impl KtApp {
                             }
                         });
                     }
-                    Ask::OverwriteRender { path } => {
+                    Ask::OverwriteRender { path } | Ask::OverwriteFrame { path } => {
+                        let frame = matches!(ask, Ask::OverwriteFrame { .. });
                         ui.heading(tr(k::render::OVERWRITE_TITLE));
                         ui.add_space(6.0);
                         let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                        let (size, date) = self.render_setup.replaces.clone().unwrap_or_default();
+                        let replaces = if frame { &self.frame_save.replaces } else { &self.render_setup.replaces };
+                        let (size, date) = replaces.clone().unwrap_or_default();
                         ui.label(crate::tf!(
                             k::render::OVERWRITE_BODY,
                             name,
@@ -2595,7 +2608,7 @@ impl KtApp {
                         ui.add_space(4.0);
                         ui.weak(path.display().to_string());
                         // rule 19: where the name is chosen again
-                        ui.weak(tr(k::render::OVERWRITE_WHERE));
+                        ui.weak(tr(if frame { k::frame::OVERWRITE_WHERE } else { k::render::OVERWRITE_WHERE }));
                         ui.add_space(10.0);
                         ui.horizontal(|ui| {
                             let r = ui.button(tr(k::render::REPLACE));
@@ -2814,6 +2827,9 @@ impl KtApp {
 
     /// The window sites drawn after the questions: the analysis, FFmpeg, welcome, Guide and notices windows.
     fn draw_late_windows(&mut self, ctx: &egui::Context) {
+        // a saved frame's answer, said once (save-frame D8); the still cards' states and an automatic one's update (D13)
+        self.take_saved_frame();
+        self.still_frame(ctx);
         // analysis progress window (item 372). ONE for all tasks: a window for each
         // would mean a palisade of windows with a queue of a dozen files.
         if self.analysis.open {
@@ -2821,7 +2837,9 @@ impl KtApp {
             let held = self.analysis_held();
             // a line under the bar refits the window: one that kept a smaller size from an earlier opening put the
             // line into its scroll unseen (spec-features' B2)
-            let lines = self.play_measures_line().is_some() as u8 + (self.analysis.queued() > 0) as u8;
+            let lines = self.play_measures_line().is_some() as u8
+                + (self.analysis.queued() > 0) as u8
+                + held.is_some() as u8;
             crate::window_shell::Shell::new(
                 egui::Id::new("kt_analysis"),
                 tr(k::win::ANALYSIS_TITLE),
@@ -2839,9 +2857,8 @@ impl KtApp {
                         // the fraction written on the bar, and what holds it when it stands (UI checklist item 35, the
                         // owner's з10: "нет прогресс бара никакого… анализ не завершится пока я не остановлю
                         // проигрывание... и мне об этом даже не говорится")
-                        // the hold on the bar itself: a line under it went into the fitted window's scroll, unseen
                         // published as SEEN: what the body's scroll clips is not there for the person (B2)
-                        let r = ui.add(analysis_bar(self.analysis.progress(), held));
+                        let r = analysis_bar(ui, self.analysis.progress(), held);
                         crate::widgets::field_probe::note("analysis.bar", r.rect.intersect(ui.clip_rect()));
                         if let Some(line) = self.play_measures_line() {
                             let r = ui.label(egui::RichText::new(line).small());
@@ -3084,6 +3101,8 @@ impl KtApp {
             let left = crate::fx_thumbs::DECODE_GUARD.saturating_sub(ed.opened_at.elapsed());
             (!left.is_zero()).then(|| plus(left))
         }));
+        // an automatic still waits for the rest to begin (save-frame D13)
+        wake.extend(self.still_wake());
         wake.into_iter().min()
     }
 
@@ -3780,6 +3799,25 @@ impl KtApp {
     /// folder (project-cache-folder D1, D4). A name only: the lanes open it.
     pub(crate) fn cache_folder(&self) -> Option<std::path::PathBuf> {
         cache_folder_of(self.project_path.as_deref())
+    }
+
+    /// The project's caches have a new place (a change of the shared folder in Preferences): the lanes and the
+    /// preview go there now, what lay in `from` is carried on the index lane, as at Save As.
+    pub(crate) fn rehome_caches(&mut self, from: Option<std::path::PathBuf>) {
+        let (Some(p), Some(to)) = (self.project_path.clone(), self.cache_folder()) else { return };
+        if from.as_ref() == Some(&to) {
+            return;
+        }
+        if let Some(from) = from {
+            self.index.carry_cache(from, to.clone(), Some(p.clone()), p.clone());
+        }
+        self.thumbs.set_cache(Some(to.clone()));
+        if !cfg!(test) {
+            self.set_persistent_cache();
+        }
+        let base = p.parent();
+        let media = self.model.project().media.iter().map(|m| (m.id, resolve_media_path(base, &m.path))).collect();
+        self.index.enqueue(Some(to), media);
     }
 
     /// Per-component maximum resolution over the project’s video sources
@@ -4813,6 +4851,10 @@ impl KtApp {
             (Ask::OverwriteRender { path }, Answer::Yes) => self.start_render_to(path),
             (Ask::OverwriteRender { .. }, Answer::No) => self.launch_render(),
             (Ask::OverwriteRender { .. }, Answer::Cancel) => self.render_setup.open = true,
+            // the same for a saved frame: Replace writes the pressed frame, another name opens the save step again
+            (Ask::OverwriteFrame { path }, Answer::Yes) => self.write_frame(path),
+            (Ask::OverwriteFrame { .. }, Answer::No) => self.pick_frame_file(),
+            (Ask::OverwriteFrame { .. }, Answer::Cancel) => {}
             (Ask::Unsaved(p), Answer::No) => {
                 // the work is declared unneeded: we clear the flags BEFORE the transition, otherwise
                 // `Drop` would revive it from the recovery file
@@ -5737,6 +5779,15 @@ impl KtApp {
             }
             // the file's open and the decoder's swap on the media lane (one-scheduler, row 148)
             opens.push((*id, resolved.clone(), crate::util::media_label(path), known.is_some()));
+            if known.is_some() {
+                // the SAME media with another file (a still's update, a relink): its ready thumbnails, poster and the
+                // bin's textures are of the old picture — the key `ThumbKey{media, t}` does not see the path
+                // (save-frame C3; the same as a generator's retune)
+                self.thumbs.retune_media(*id, resolved);
+                self.thumb_textures.retain(|k, _| k.media != *id);
+                self.bin_last_good.remove(id);
+                continue;
+            }
             self.thumbs.add_media(*id, resolved);
             self.thumbs.invalidate_media(*id);
         }
@@ -7063,7 +7114,7 @@ impl KtApp {
                 // the caches follow the project (project-cache-folder D4, D6): the lanes and the preview
                 // go to the new folder now, what lies in the old one is carried on the index lane
                 let was = self.save_from.take();
-                let to = kt_media::cache_folder::beside(&p);
+                let to = kt_media::cache_folder::of_project(&p);
                 if let Some(from) = cache_folder_of(was.as_deref()) {
                     self.index.carry_cache(from, to.clone(), was, p.clone());
                 }
@@ -7596,51 +7647,43 @@ impl KtApp {
             + 1
     }
 
-    /// “Insert frame hold (freeze frame)” (S1): the event under the playhead stops on the frame
-    /// at the playhead for 2 s and goes on from it. It keeps its length, nothing else moves (rule
-    /// 20), linked partners do the same in the same step, and one undo takes it all back.
-    pub fn insert_frame_hold(&mut self, id: ClipId) {
+    /// “Hold frame at playhead” (frame-hold-kinds D1, D3 with ripple off; the owner's H30): each of `ids` the playhead crosses,
+    /// and its linked partners it crosses, stands on the frame at the playhead for 2 s with no copy, so every later edit
+    /// of it reaches the held frame. Each keeps its length (the hold takes its next 2 s, less where its end is nearer),
+    /// nothing else moves (rule 20), and one undo takes it all back.
+    pub fn hold_frame(&mut self, ids: &[ClipId]) {
         let at = self.player.video_grid().align_floor(self.player.transport.playhead());
-        let group = self.model.clip(id).and_then(|c| c.link_group);
-        // the event itself, then its partners that the playhead crosses too
         let targets: Vec<(ClipId, Tick)> = {
             let p = self.model.project();
+            let groups: Vec<GroupId> =
+                p.clips.iter().filter(|c| ids.contains(&c.id)).filter_map(|c| c.link_group).collect();
             p.clips
                 .iter()
-                .filter(|c| c.id == id || (group.is_some() && c.link_group == group))
-                .filter(|c| at - c.start >= kt_model::MIN_CLIP_DURATION)
-                .filter(|c| c.start + c.duration - at >= kt_model::MIN_CLIP_DURATION)
+                .filter(|c| ids.contains(&c.id) || c.link_group.is_some_and(|g| groups.contains(&g)))
+                .filter(|c| at >= c.start && at < c.start + c.duration)
                 .map(|c| (c.id, c.start + c.duration))
                 .collect()
         };
-        if !targets.iter().any(|(c, _)| *c == id) {
+        if !targets.iter().any(|(c, _)| ids.contains(c)) {
             self.note(tr(k::msg::CURSOR_OUTSIDE));
             return;
         }
-        let mut next_id = self.next_clip_id();
-        let mut next_group = self.next_group_id();
-        let mut groups = |had: bool| {
-            had.then(|| {
-                next_group += 1;
-                GroupId(next_group - 1)
-            })
-        };
-        // one new group per piece: the holds of a pair stay a pair, the rests too
-        let (hold_group, rest_group) = (groups(group.is_some()), groups(group.is_some()));
-        let mut cmds = Vec::new();
-        #[allow(clippy::explicit_counter_loop)]
-        for (cid, end) in targets {
-            let left = end - at;
-            let hold = if left - FRAME_HOLD < kt_model::MIN_CLIP_DURATION { left } else { FRAME_HOLD };
-            let hold_id = ClipId(next_id);
-            next_id += 1;
-            let rest = (hold < left).then(|| {
-                next_id += 1;
-                (ClipId(next_id - 1), rest_group)
-            });
-            cmds.push(Command::FrameHold { id: cid, at, hold, hold_id, hold_group, rest });
+        let cmds: Vec<Command> = targets
+            .into_iter()
+            .map(|(id, end)| Command::AddHold { id, at, len: FRAME_HOLD.min(end - at) })
+            .collect();
+        self.apply_batch(cmds);
+    }
+
+    /// The hold's key at the playhead (checklist 41): the selected events the playhead crosses, as the split key takes
+    /// them.
+    pub fn hold_frame_action(&mut self) {
+        if self.selected.is_empty() {
+            self.note(tr(k::msg::NOTHING_TO_HOLD));
+            return;
         }
-        self.apply_batch_restoring(cmds);
+        let ids: Vec<ClipId> = self.selected.iter().copied().collect();
+        self.hold_frame(&ids);
     }
 
     pub fn split_selected(&mut self) {
@@ -7918,7 +7961,7 @@ impl KtApp {
             let id = ClipId(next_clip);
             next_clip += 1;
             first.get_or_insert(id);
-            cmds.push(Command::AddClip(kt_model::ClipEvent {
+            cmds.push(Command::AddClip(kt_model::ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -8092,7 +8135,7 @@ impl KtApp {
                 Some((k, l)) if k == kind => l,
                 _ => 0,
             };
-            cmds.push(Command::AddClip(ClipEvent {
+            cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -8261,6 +8304,9 @@ impl KtApp {
         }
         let mut complete = self.preview_key.map(|k| k.2).unwrap_or(true);
         if let Some(done) = self.take_composed() {
+            // the display texture may hold a new picture under the same vertices: the next frame paints (the vendored
+            // eframe skips an unchanged frame a pointer move started, found-defects 847)
+            eframe::still_frame::touch();
             // a NEW picture of the moment asked: complete, and of another moment than the one on
             // screen (found-defects 393: V-fps counted every tick change)
             let new_frame = self.perf.take_composite(self.preview_key.map(|k| k.0) != Some(done.t.0), done.complete);
@@ -8381,7 +8427,7 @@ impl KtApp {
         {
             // ONE menu body for the picture and for the frame over it (`preview_menu_ui`):
             // with the R.64 frame on, a right click over the picture lands on the frame
-            let mut pick = PreviewMenuPick::default();
+            let mut pick = self.preview_pick();
             let (detached, mode_now) = (self.preview_detached, self.geom_ctl);
             resp.clone().context_menu(|ui| Self::preview_menu_ui(ui, detached, mode_now, &mut pick));
             self.apply_preview_pick(pick);
@@ -8615,6 +8661,8 @@ impl KtApp {
                 v.view = view;
                 self.set_viewer(Some(v));
             }
+            // a running "Save frame as image", over the picture it saves (save-frame, checklist 35)
+            self.draw_frame_saving(ui, &painter, shown);
             if show_overlay {
                 // the README's hero waits for a frame without it (a picture mid-load is not one)
                 crate::widgets::field_probe::note("preview.loading", shown);
@@ -9557,6 +9605,8 @@ impl KtApp {
                 Cmd::Paste => self.paste_at_cursor(),
                 Cmd::RegionClear => self.clear_region(),
                 Cmd::PunchOut => self.punch_out_action(),
+                Cmd::SaveFrame => self.save_frame(self.last_frame_size()),
+                Cmd::HoldFrame => self.hold_frame_action(),
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
                 Cmd::ZoomOut => self.zoom_at_playhead(1.25),
                 Cmd::ZoomFit => self.zoom_fit(),
@@ -9699,13 +9749,15 @@ impl KtApp {
     }
 }
 /// A background analysis's bar: its percentage, and what holds it when it stands (UI checklist item 35).
-pub(crate) fn analysis_bar(progress: f32, held: Option<crate::i18n::Key>) -> egui::ProgressBar {
+pub(crate) fn analysis_bar(ui: &mut egui::Ui, progress: f32, held: Option<crate::i18n::Key>) -> egui::Response {
     let pct = format!("{}%", (progress * 100.0).round() as u32);
-    let text = match held {
-        Some(why) => format!("{pct} · {}", tr(why)),
-        None => pct,
-    };
-    egui::ProgressBar::new(progress).text(text)
+    let r = ui.add(egui::ProgressBar::new(progress).text(pct));
+    // what holds it, wrapped under the bar: written on the bar it was cut mid-word in a narrow window (checklist 7,
+    // spec-features' advisory on 1c2a2559)
+    if let Some(why) = held {
+        ui.label(tr(why));
+    }
+    r
 }
 
 /// The action of the Space transport machine (item 15 of round 6, test 58).
@@ -9914,6 +9966,67 @@ pub struct TlFacts {
     pub events: Arc<EventIndex>,
 }
 
+/// The free bin's kept card places with a revision every change moves (bin-card-names B1): where the cards are DRAWN
+/// is laid out once per revision and column, not per frame.
+#[derive(Default, Clone, Debug)]
+pub struct BinLayout {
+    map: std::collections::HashMap<MediaId, egui::Pos2>,
+    rev: u64,
+}
+
+impl BinLayout {
+    pub fn insert(&mut self, id: MediaId, at: egui::Pos2) -> Option<egui::Pos2> {
+        self.rev += 1;
+        self.map.insert(id, at)
+    }
+
+    pub fn remove(&mut self, id: &MediaId) -> Option<egui::Pos2> {
+        self.rev += 1;
+        self.map.remove(id)
+    }
+
+    pub fn get(&self, id: &MediaId) -> Option<&egui::Pos2> {
+        self.map.get(id)
+    }
+
+    pub fn contains_key(&self, id: &MediaId) -> bool {
+        self.map.contains_key(id)
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &egui::Pos2> {
+        self.map.values()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&MediaId, &egui::Pos2)> {
+        self.map.iter()
+    }
+
+    pub fn len(&self) -> usize {
+        self.map.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
+
+    pub fn rev(&self) -> u64 {
+        self.rev
+    }
+}
+
+impl std::ops::Index<&MediaId> for BinLayout {
+    type Output = egui::Pos2;
+    fn index(&self, id: &MediaId) -> &egui::Pos2 {
+        &self.map[id]
+    }
+}
+
+impl FromIterator<(MediaId, egui::Pos2)> for BinLayout {
+    fn from_iter<I: IntoIterator<Item = (MediaId, egui::Pos2)>>(it: I) -> Self {
+        BinLayout { map: it.into_iter().collect(), rev: 0 }
+    }
+}
+
 /// The media bin's cards of one state (`KtApp::bin_list`).
 #[derive(Default)]
 pub struct BinList {
@@ -9922,6 +10035,14 @@ pub struct BinList {
     pub reels: Arc<std::collections::HashSet<MediaId>>,
     /// (state, number of cards, number of placed cards) the free layout last placed new cards in
     pub(crate) placed: Option<(u64, usize, usize)>,
+    /// Where each card of the free layout is DRAWN, and the height they need, for (layout revision, the list's
+    /// state, number of cards, column width, card width): a frame that changes none of them reads it (bin-card-names
+    /// B1 — it was laid out anew every frame, a quadratic search for a clamped bin)
+    pub(crate) drawn: Arc<Vec<(MediaId, egui::Pos2)>>,
+    pub(crate) drawn_h: f32,
+    pub(crate) drawn_key: Option<(u64, u64, usize, u32, u32)>,
+    /// How many times the drawn places were laid out (a test counts them)
+    pub(crate) drawn_layouts: u64,
 }
 
 /// The events of one state by time (`TlFacts`).
@@ -11811,6 +11932,14 @@ pub(crate) fn pick_file(title: &str, filter: &str, exts: &[&str]) -> Option<std:
     rfd::FileDialog::new().set_title(title).add_filter(filter, exts).pick_file()
 }
 
+/// The FOLDER dialog — the same `KT_FILE_PICK` seam as `pick_file`.
+pub(crate) fn pick_folder(title: &str) -> Option<std::path::PathBuf> {
+    if let Some(p) = std::env::var_os("KT_FILE_PICK") {
+        return Some(std::path::PathBuf::from(p));
+    }
+    rfd::FileDialog::new().set_title(title).pick_folder()
+}
+
 /// The SAVE dialog — the same `KT_FILE_PICK` seam as `pick_file`:
 /// the virtual screen of live scenarios has no dialog, while the menu item
 /// is clicked for real. `hint` — where and under what name to suggest it
@@ -12890,6 +13019,8 @@ pub fn run() -> eframe::Result {
             // the program's preferences (the language among them) are in the user store, read
             // before anything is drawn (welcome-window-and-settings D8)
             let mut store = crate::user_store::StartStore::default();
+            // where the projects' caches go, before any project names its folder (found-defects 1154)
+            kt_media::cache_folder::set_shared(store.start.shared_cache.as_deref());
             let former = cc.storage.and_then(|s| s.get_string("lang"));
             let lang_choice = match std::env::var("KT_LANG") {
                 Ok(v) => crate::i18n::choice_from_code(&v),
@@ -13364,6 +13495,20 @@ pub(crate) struct PreviewMenuPick {
     cycle: bool,
     toggle: bool,
     mask_tool: Option<crate::maskctl::MaskTool>,
+    /// The shown raster, the last size and the key that saves again, for "Save frame as image" (save-frame D3, D5).
+    raster: (u32, u32),
+    last: crate::save_frame::FrameSize,
+    key: String,
+    hint: String,
+    save_frame: Option<crate::save_frame::FramePick>,
+}
+
+impl KtApp {
+    /// A pick for the preview's menu: the shown raster, the last size and its key for "Save frame as image".
+    pub(crate) fn preview_pick(&self) -> PreviewMenuPick {
+        let key = self.start.controls.label(crate::controls::Cmd::SaveFrame).to_string();
+        PreviewMenuPick { raster: self.shown_raster(), last: self.last_frame_size(), hint: self.frame_hint(&key), key, ..Default::default() }
+    }
 }
 
 impl KtApp {
@@ -13409,6 +13554,15 @@ impl KtApp {
         });
         crate::widgets::field_probe::note("mask.menu", mr.response.rect);
         crate::widgets::hint(&mr.response, tr(k::masks::MENU_HINT));
+        // the frame shown, rendered as the export renders it (save-frame D5): where a person looks at the frame
+        let (raster, last, key) = (pick.raster, pick.last, pick.key.clone());
+        let fr = ui.menu_button(tr(k::frame::MENU), |ui| {
+            if let Some(p) = KtApp::frame_sizes_menu(ui, raster, last, &key) {
+                pick.save_frame = Some(p);
+            }
+        });
+        crate::widgets::field_probe::note("preview.save_frame", fr.response.rect);
+        crate::widgets::hint(&fr.response, &pick.hint);
         ui.separator();
         let label = if detached {
             tr(k::menu::view::ATTACH_PREVIEW)
@@ -13435,6 +13589,9 @@ impl KtApp {
         if pick.picked {
             self.set_panel_target(crate::ctx_menu::PanelTarget::Preview);
         }
+        if let Some(p) = pick.save_frame {
+            self.frame_pick(p);
+        }
         if pick.toggle {
             self.preview_detached = !self.preview_detached;
             self.dirty_ui = true;
@@ -13446,7 +13603,7 @@ impl KtApp {
 pub(crate) fn cache_folder_of(project: Option<&std::path::Path>) -> Option<std::path::PathBuf> {
     match project {
         // an unnamed recovery lies in the user's data folder: its project is untitled
-        Some(p) if !p.starts_with(crate::journal::data_dir()) => Some(kt_media::cache_folder::beside(p)),
+        Some(p) if !p.starts_with(crate::journal::data_dir()) => Some(kt_media::cache_folder::of_project(p)),
         _ => kt_media::cache_folder::untitled(),
     }
 }
@@ -13894,7 +14051,7 @@ mod repaint_tests {
             settings_explicit: false,
         });
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        let clip = |id: u64, start: i64, dur: i64| ClipEvent {
+        let clip = |id: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

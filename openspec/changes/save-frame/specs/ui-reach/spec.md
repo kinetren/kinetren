@@ -13,4 +13,4 @@ Why: UI rules 17 (paired paths), 22 (no new window), 23 (a tool remembers).
 - **WHEN** the frame is saved from the preview menu, from File → Export, and by Ctrl+Shift+E, each by mouse or key as a person does, twice in a row
 - **THEN** each produced the same file for the same frame and size; the key used the last size; the save dialog offered PNG and JPEG with the last type first; no window outside the registry opened; the key works the second time
 - **PATH** right click the preview → "Save frame as image ▸" → Half size → the save dialog with PNG selected → Save → the hint names the file → File → Export ▸ Frame as image ▸ Half size → Save → Ctrl+Shift+E → the dialog with the same folder → Save → Ctrl+Shift+E again → the dialog again
-- **TEST** t4353 (`src/apps/kt-app/src/reach_tests.rs`), planned live scenario `save_frame` (t4358)
+- **TEST** t4353 (`src/apps/kt-app/src/save_frame_tests.rs`), live `save_frame` (t4358)

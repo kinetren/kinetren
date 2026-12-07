@@ -1347,7 +1347,7 @@ impl KtApp {
             "{{\"frame\":{},\"meter_db\":[{:.1},{:.1}],\"input\":{},\"bench_done\":{},\"windows\":{},\"project\":\"{}\",\
              \"playhead\":{},\"playing\":{},\"base_rate\":{:.3},\"fields\":[{}],\"clips\":[{}],\"markers\":[{}],\
              \"nest\":{},\"clipboard\":{},\"status\":\"{}\",\
-             \"underruns\":{},\"callback_underruns\":{},\"dirty\":{},\"keys_gated\":{},\"double_click_s\":{:.3},\"rest_wakes\":\"{}\",\"rest\":[{}],\"sound_paused\":{},\"sound_callbacks\":{},\"posters_busy\":{},\"small_files\":{},\"rc_settled\":{},\"rest_clock_ms\":{},\"analysis\":{},\"morphers\":{},\"detached_passes\":{},\
+             \"underruns\":{},\"callback_underruns\":{},\"dirty\":{},\"keys_gated\":{},\"double_click_s\":{:.3},\"rest_wakes\":\"{}\",\"rest\":[{}],\"sound_paused\":{},\"sound_callbacks\":{},\"posters_busy\":{},\"small_files\":{},\"rc_settled\":{},\"final_ticks\":[{},{}],\"rest_clock_ms\":{},\"analysis\":{},\"morphers\":{},\"detached_passes\":{},\
              \"compose\":{{\"ms\":{:.2},\"avg\":{:.2},\"gpu\":{},\"subsamples\":{},\
              \"on_display\":{},\"ui_only\":{},\"picture\":{},\"current\":{},\"complete_taken\":{},\"shown\":{},\"skipped\":{},\"last_ms\":[{:.2},{:.2},{:.2},{:.2},{:.2}]}},\
              \"notices\":[{}],\
@@ -1405,6 +1405,9 @@ impl KtApp {
             // the disk prerender has nothing left to do (found-defects 950): a live check waits for the
             // program's own word, not for its processor share — starved, it read as quiet mid-work
             self.player.render_cache().settled(),
+            // what the bars draw as playing without work, in ticks (H11, found-defects 1153): a restart's check reads it
+            self.coverage_cache.final_runs.video.iter().map(|r| r.end - r.start).sum::<i64>(),
+            self.coverage_cache.final_runs.audio.iter().map(|r| r.end - r.start).sum::<i64>(),
             // the earliest state on a clock that will ask a frame with no input (a status line's
             // expiry, the misclick guard, the autosave): -1 — none. A rest check waits out the short
             // ones before it counts frames (found-defects 768)
@@ -4726,14 +4729,26 @@ impl KtApp {
             ui.ctx().pixels_per_point().to_bits(),
             ui.ctx().fonts(|f| f.font_image_size()),
         );
-        // a frame with no events is not a hover: it came for a reason the stamp may not name
-        let hover_only = ui.ctx().input(|i| {
-            !i.events.is_empty()
+        // a frame with no events is not a hover: it came for a reason the stamp may not name — except the ONE empty
+        // frame egui asks after every frame with input (`InputState::wants_repaint_after`), which follows a pointer
+        // move here and replays it (found-defects 847: half the frames of a hover laid every event out); a second
+        // empty frame lays out as before
+        let (moved, empty) = ui.ctx().input(|i| {
+            let moved = !i.events.is_empty()
                 && !i.pointer.any_down()
-                && i.events.iter().all(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)))
-        }) && self.drag.is_none()
-            && self.render_job.is_none()
-            && !self.player.transport.is_playing();
+                && i.events.iter().all(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)));
+            (moved, i.events.is_empty() && !i.pointer.any_down())
+        });
+        // the empty frames within the vendored eframe's `AFTER_MOVE` of a move belong to it (egui's follow-up and a
+        // windowing event of the same move: an unpainted frame comes fast enough to stand alone, found-defects 847)
+        let now = ui.ctx().input(|i| i.time);
+        let follows = empty && self.hover_frame.is_some_and(|t| now - t <= eframe::still_frame::AFTER_MOVE.as_secs_f64());
+        let hover_only = (moved || follows) && self.drag.is_none() && self.render_job.is_none() && !self.player.transport.is_playing();
+        if moved && hover_only {
+            self.hover_frame = Some(now);
+        } else if !follows {
+            self.hover_frame = None;
+        }
         if !hover_only {
             self.event_paint = None;
         }
@@ -4866,15 +4881,19 @@ impl KtApp {
             // (`thumbs::material_key_t`, R.54): the picker thumbnails ask it too,
             // and they cannot diverge — otherwise a cell would show
             // a frame that is not on the event.
+            // a synced hold (frame-hold-kinds D1): its columns show the held frame, the material plays over the time
+            // without the holds
+            let unheld = c.duration - c.holds_len();
+            let tl_of = |tl: i64| if c.holds.is_empty() { tl } else { kt_model::unheld_offset(c, tl) };
             let material_off =
-                |tl: i64| -> i64 { crate::thumbs::material_at(warp, c.duration, c.reversed, tl) };
+                |tl: i64| -> i64 { crate::thumbs::material_at(warp, unheld, c.reversed, tl_of(tl)) };
             let key_at = |tl: i64, step: i64| -> i64 {
                 crate::thumbs::material_key_t(
                     c.source_in.0 + src_shift,
                     warp,
-                    c.duration,
+                    unheld,
                     c.reversed,
-                    tl,
+                    tl_of(tl),
                     step,
                 )
             };
@@ -5183,6 +5202,32 @@ impl KtApp {
                         ),
                     ),
                 );
+            }
+
+            // a synced hold (frame-hold-kinds D1) is seen where it stands: its window shaded, its edges marked, the pause
+            // sign in it when it has the room — over the filmstrip it holds, no strip of its own (rule 13)
+            for (x, len) in kt_model::hold_spans(c) {
+                let hr = egui::Rect::from_x_y_ranges(
+                    tick_to_x(start + x)..=tick_to_x(start + x + len),
+                    clip_rect.y_range(),
+                )
+                .intersect(clip_rect);
+                if hr.width() <= 0.0 {
+                    continue;
+                }
+                painter.rect_filled(hr, 0.0, egui::Color32::from_black_alpha(90));
+                let edge = egui::Stroke::new(1.0, egui::Color32::from_white_alpha(140));
+                painter.vline(hr.left(), hr.y_range(), edge);
+                painter.vline(hr.right(), hr.y_range(), edge);
+                if hr.width() > 16.0 {
+                    painter.text(
+                        hr.center(),
+                        egui::Align2::CENTER_CENTER,
+                        crate::icons::PAUSE,
+                        egui::FontId::proportional(12.0),
+                        egui::Color32::from_white_alpha(200),
+                    );
+                }
             }
 
             // clip name on the plate
@@ -6974,12 +7019,19 @@ impl KtApp {
                     self.cut_action();
                     ui.close();
                 }
-                // a composition has no frame of its own to stand on
-                if !self.is_nest(id) {
-                    let r = ui.button(tr(k::tl::menu::FRAME_HOLD));
-                    crate::widgets::field_probe::note("clip.frame_hold", r.rect);
+                // every event holds, a composition too: its own time stands (frame-hold-kinds D1); the hint says it
+                // keeps the event's length before the click (checklist 34)
+                {
+                    let key = self.start.controls.label(crate::controls::Cmd::HoldFrame).to_string();
+                    let r = crate::widgets::menu_button(ui, tr(k::tl::menu::HOLD_FRAME), &key);
+                    crate::widgets::field_probe::note("clip.hold_frame", r.rect);
+                    let r = self.hint(r, tr(k::tl::menu::HOLD_FRAME_HINT));
+                    // the key's action on the selection, as Split's item does (rule 17): the clicked event joins it
                     if r.clicked() {
-                        self.insert_frame_hold(id);
+                        if !self.is_selected(id) {
+                            self.select_only(id);
+                        }
+                        self.hold_frame_action();
                         ui.close();
                     }
                 }

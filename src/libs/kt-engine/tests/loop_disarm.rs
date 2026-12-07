@@ -59,7 +59,7 @@ fn audio_clip(
     src_in_f: i64,
     media: u64,
 ) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

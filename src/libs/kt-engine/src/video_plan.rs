@@ -585,6 +585,11 @@ pub trait VideoGpuExec: Send + Sync {
     /// Keep under `key` a complete composite another executor made (the slow-chain device's
     /// bytes), so the moment plays without work on the next lap.
     fn keep(&self, _key: u64, _w: u32, _h: u32, _rgba: &[u8]) {}
+    /// Whether the device still compiles pipelines: a read or a frame now may wait on a compile. A close's poster
+    /// asks it before `read_kept` (found-defects 1151).
+    fn warming(&self) -> bool {
+        false
+    }
     /// Read the composite kept under `key` back into `out` (tightly packed RGBA), waiting for the
     /// device: its size, or `None` — not kept (poster-from-kept: an offline job takes a moment the
     /// preview already composed instead of composing it again). Never on the UI thread.

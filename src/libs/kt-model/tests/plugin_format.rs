@@ -501,7 +501,7 @@ fn project_with(fx: Vec<FxInstance>) -> Project {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let n = fx.len();
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

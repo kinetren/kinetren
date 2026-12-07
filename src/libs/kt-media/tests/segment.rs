@@ -1,5 +1,5 @@
 //! Video segments of the preview's disk tier through our libav (render-cache-disk D2, the owner's
-//! kkt-26.11.18b U4). t2986.
+//! kkt-26.11.18b U4; disk-cache-during-play D2). t2986, t4528.
 #![cfg(feature = "ffmpeg")]
 
 use kt_media::segment::SegmentCodec;
@@ -22,61 +22,68 @@ fn frame(i: u32) -> Vec<u8> {
     v
 }
 
-/// Test t2986 (render-cache-disk D2): on this machine the default codec writes with a hardware
-/// encoder or refuses, naming why (never a processor encoder); forced to an encoder (the path a test
-/// and the live check take where no hardware encoder opens), a segment of every-frame keyframes is
-/// written in-process, names its encoder, and each frame read back alone, in any order, is the frame
-/// written within the codec's tolerance.
-#[test]
-fn t2986_a_segment_is_written_by_the_hardware_encoder_or_refused() {
-    if kt_ffmpeg::rescan().is_err() {
-        eprintln!("t2986: no FFmpeg: skipped");
-        return;
-    }
-    let dir = tempfile::tempdir().unwrap();
-    // the default: hardware only
-    let hw = FfmpegSegments { forced: None };
-    match hw.writer(&dir.path().join("hw.mkv"), W, H, 25) {
-        Ok(w) => {
-            assert!(w.encoder() != "libx264" && w.encoder() != "libx265", "a processor encoder opened: {}", w.encoder());
-            eprintln!("t2986: hardware encoder {}", w.encoder());
-        }
-        Err(why) => {
-            assert!(why.contains("no hardware encoder"), "{why}");
-            assert!(!dir.path().join("hw.mkv").exists(), "a refused segment leaves no file");
-            eprintln!("t2986: {why}");
-        }
-    }
-    // forced: the whole path
-    let codec = FfmpegSegments { forced: Some("libx264".into()) };
-    let path = dir.path().join("seg.mkv");
-    let mut w = match codec.writer(&path, W, H, 25) {
+/// Write six frames with `codec` into `path` and read them back out of order; the mean difference of each to the frame
+/// written is under `tol`. `None` — the encoder does not open here.
+fn round_trip(codec: &FfmpegSegments, path: &std::path::Path, tol: f64) -> Option<String> {
+    let mut w = match codec.writer(path, W, H, 25) {
         Ok(w) => w,
         Err(e) => {
-            eprintln!("t2986: this FFmpeg has no libx264 ({e}): the forced path is skipped");
-            return;
+            eprintln!("{:?} does not open here: {e}", codec.forced);
+            return None;
         }
     };
-    assert_eq!(w.encoder(), "libx264");
+    let encoder = w.encoder().to_string();
     let t0 = std::time::Instant::now();
     for i in 0..6 {
         w.push(&frame(i)).unwrap();
     }
     let bytes = w.finish().unwrap();
-    eprintln!("t2986: libx264 {W}×{H}: {:.1} ms a frame written, {} bytes a frame", t0.elapsed().as_secs_f64() * 1e3 / 6.0, bytes / 6);
-    assert!(bytes > 0 && bytes < 6 * (W * H * 4) as u64 / 4, "{bytes} bytes for six frames");
-    let mut r = codec.reader(&path, 25).unwrap();
+    eprintln!("{encoder} {W}×{H}: {:.1} ms a frame written, {} bytes a frame", t0.elapsed().as_secs_f64() * 1e3 / 6.0, bytes / 6);
+    assert!(bytes > 0 && bytes < 6 * (W * H * 4) as u64 / 4, "{encoder}: {bytes} bytes for six frames");
+    let mut r = codec.reader(path, 25).unwrap();
     let mut out = Vec::new();
-    let t0 = std::time::Instant::now();
     for i in [3u32, 0, 5, 1, 4, 2] {
         r.frame(i, W, H, &mut out).unwrap();
         let want = frame(i);
         assert_eq!(out.len(), want.len());
         let diff: u64 = out.iter().zip(&want).map(|(a, b)| (*a as i32 - *b as i32).unsigned_abs() as u64).sum();
         let mean = diff as f64 / out.len() as f64;
-        assert!(mean < 3.0, "frame {i}: mean difference {mean:.2}");
+        assert!(mean < tol, "{encoder} frame {i}: mean difference {mean:.2}");
     }
-    eprintln!("t2986: {:.1} ms a frame read back out of order", t0.elapsed().as_secs_f64() * 1e3 / 6.0);
+    Some(encoder)
+}
+
+/// Test t2986 (render-cache-disk D2, rewritten by disk-cache-during-play D2): on a machine with FFmpeg the default
+/// cascade always writes — a hardware encoder where one opens, else the processor's (the owner's kkt-26.12.06 I2: the
+/// preview is always encoded); a segment of every-frame keyframes is written in-process, names its encoder, and each
+/// frame read back alone, in any order, is the frame written within the codec's tolerance.
+#[test]
+fn t2986_the_default_cascade_always_writes_a_segment() {
+    if kt_ffmpeg::rescan().is_err() {
+        eprintln!("t2986: no FFmpeg: skipped");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let encoder = round_trip(&FfmpegSegments { forced: None }, &dir.path().join("seg.mkv"), 3.0).expect("the cascade wrote nothing");
+    eprintln!("t2986: the cascade took {encoder}");
+}
+
+/// Test t4528 (disk-cache-during-play D2): the cascade's processor steps each write and read back within their
+/// codec's tolerance — libx264 where the build has it, mpeg4 (in every libavcodec) at its finest quantiser — and the
+/// segment names its encoder.
+#[test]
+fn t4528_the_processor_steps_of_the_cascade_write() {
+    if kt_ffmpeg::rescan().is_err() {
+        eprintln!("t4528: no FFmpeg: skipped");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    if let Some(e) = round_trip(&FfmpegSegments { forced: Some("libx264".into()) }, &dir.path().join("x264.mkv"), 3.0) {
+        assert_eq!(e, "libx264");
+    }
+    let e = round_trip(&FfmpegSegments { forced: Some("mpeg4".into()) }, &dir.path().join("mpeg4.mkv"), 6.0)
+        .expect("mpeg4, which every libavcodec has, did not open");
+    assert_eq!(e, "mpeg4");
 }
 
 /// Test t3615 (found-defects 981): a segment of any of the project's rates reads back each frame as the frame
@@ -826,4 +833,30 @@ fn t4101_the_environment_wins_over_the_box() {
         "off" => assert_eq!(said, kt_ffmpeg::VideoDecode::Software("off in the environment".into())),
         _ => assert!(is_device(&said), "{said:?}"),
     }
+}
+
+/// Test t3645 (found-defects 1152): an abandoned segment leaves no file and its encoder is freed with no flush, with
+/// frames in it or none: the owner's crash was the device encoder's flush on the `render-cache` thread.
+#[test]
+fn t3645_an_abandoned_segment_is_not_flushed() {
+    if kt_ffmpeg::rescan().is_err() {
+        eprintln!("t3645: no FFmpeg: skipped");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let codec = FfmpegSegments { forced: Some("libx264".into()) };
+    let before = kt_ffmpeg::hw_seam::flushes();
+    for frames in [0u32, 3] {
+        let path = dir.path().join(format!("{frames}.mkv"));
+        let Ok(mut w) = codec.writer(&path, W, H, 25) else {
+            eprintln!("t3645: this FFmpeg has no libx264: skipped");
+            return;
+        };
+        for i in 0..frames {
+            w.push(&frame(i)).unwrap();
+        }
+        drop(w);
+        assert!(!path.exists(), "an abandoned segment of {frames} frames left its file");
+    }
+    assert_eq!(kt_ffmpeg::hw_seam::flushes(), before, "an abandoned segment's encoder was flushed");
 }
