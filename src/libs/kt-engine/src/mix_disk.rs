@@ -240,6 +240,8 @@ pub struct MixDisk {
     pub wake: crate::player::Wake,
     /// Blocks the writer gathered and has not written yet.
     open_blocks: std::sync::atomic::AtomicUsize,
+    /// How many times the store forgot what it held: a paused prefetch passes again for it (found-defects 1155).
+    forgets: std::sync::atomic::AtomicU64,
 }
 
 impl Default for MixDisk {
@@ -260,6 +262,7 @@ impl Default for MixDisk {
             reads_done: Default::default(),
             wake: Default::default(),
             open_blocks: Default::default(),
+            forgets: Default::default(),
         }
     }
 }
@@ -391,6 +394,12 @@ impl MixDisk {
     pub fn forget_asked(&self) {
         self.asked.lock().unwrap().clear();
         *self.planned.lock().unwrap() = None;
+        self.forgets.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+    }
+
+    /// How many times the store forgot what it held (a part of the prefetch's pass state).
+    pub fn forgets(&self) -> u64 {
+        self.forgets.load(std::sync::atomic::Ordering::Acquire)
     }
 
     pub fn set_ident(&self, f: Ident) {
