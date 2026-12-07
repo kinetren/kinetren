@@ -115,6 +115,13 @@ pub fn diag_open(ctx: &eframe::egui::Context, open: bool) {
 /// (MB); the underruns of the flight ring and the device; the latency (ms) and the callback's frames; the video backend;
 /// what decodes the open files; the telemetry journal's generation (its tail). The rows the counted work drives (the
 /// three graphs' decode, the load section, the frame costs) need no place here.
+/// The journal records the watch wrote itself (its second's load): a frame Diagnostics asks makes the watch's next
+/// second busy, and counting that record would ask the next frame (live `idle`: the generation rose one a period).
+static OWN_RECORDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// The process's memory as the signature takes it: moved only by 2 MB or more, as a frame's own allocations sit on a
+/// megabyte's edge (live `idle`: 1799 ↔ 1800 MB a period).
+static SHOWN_RSS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub(crate) fn diag_signature(p: Option<&PlayerProbe>) -> u64 {
     use std::hash::{Hash, Hasher};
     use std::sync::atomic::Ordering::Relaxed;
@@ -132,10 +139,16 @@ pub(crate) fn diag_signature(p: Option<&PlayerProbe>) -> u64 {
         }
         (p.backend)().hash(&mut h);
     }
-    kt_time::mem::resident().map(mb).hash(&mut h);
+    if let Some(rss) = kt_time::mem::resident().map(mb) {
+        let shown = SHOWN_RSS.load(Relaxed);
+        if rss.abs_diff(shown) >= 2 {
+            SHOWN_RSS.store(rss, Relaxed);
+        }
+    }
+    SHOWN_RSS.load(Relaxed).hash(&mut h);
     mb(kt_time::mem::snapshot().used.iter().sum::<u64>()).hash(&mut h);
     kt_media::ffmpeg::decoding_now().hash(&mut h);
-    crate::tele_journal::current().map(|j| j.generation()).hash(&mut h);
+    crate::tele_journal::current().map(|j| j.generation().saturating_sub(OWN_RECORDS.load(Relaxed))).hash(&mut h);
     h.finish()
 }
 
@@ -416,7 +429,9 @@ pub fn start() {
             before = ticks;
             was = totals;
             if let (Some(j), Some(at)) = (&journal, at) {
+                let made = j.generation();
                 busy = journal_second(j, at, &s, busy);
+                OWN_RECORDS.fetch_add(j.generation().saturating_sub(made), std::sync::atomic::Ordering::Relaxed);
                 if let Some(p) = PROBE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
                     for n in probe_notes(p, &mut notes, dt) {
                         j.record_at(at, crate::tele_journal::Kind::Note, &n);

@@ -1,6 +1,6 @@
 diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok a/src/lib.rs b/src/lib.rs
---- a/src/lib.rs	2026-12-07 02:50:15.834822464 +0300
-+++ b/src/lib.rs	2026-12-07 02:50:15.845452488 +0300
+--- a/src/lib.rs	2026-12-07 05:05:49.575478252 +0300
++++ b/src/lib.rs	2026-12-07 05:05:49.584845108 +0300
 @@ -193,6 +193,11 @@
  #[cfg(target_os = "macos")]
  pub use native::macos::WindowChromeMetrics;
@@ -14,8 +14,8 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
  #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
  pub use native::run::EframeWinitApplication;
 diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok a/src/native/mod.rs b/src/native/mod.rs
---- a/src/native/mod.rs	2026-12-07 02:50:15.836609600 +0300
-+++ b/src/native/mod.rs	2026-12-07 02:50:15.845897374 +0300
+--- a/src/native/mod.rs	2026-12-07 05:05:49.577178488 +0300
++++ b/src/native/mod.rs	2026-12-07 05:05:49.585623392 +0300
 @@ -16,4 +16,4 @@
  mod glow_integration;
  
@@ -23,8 +23,8 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
 -mod wgpu_integration;
 +pub(crate) mod wgpu_integration;
 diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
---- a/src/native/wgpu_integration.rs	2026-12-07 02:50:15.836996542 +0300
-+++ b/src/native/wgpu_integration.rs	2026-12-07 02:50:15.846019303 +0300
+--- a/src/native/wgpu_integration.rs	2026-12-07 05:05:49.577536153 +0300
++++ b/src/native/wgpu_integration.rs	2026-12-07 05:05:49.586358773 +0300
 @@ -694,6 +694,8 @@
  
              (viewport_ui_cb, raw_input, is_visible, show_ui)
@@ -43,7 +43,7 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
              let mut screenshot_commands = vec![];
              viewport.actions_requested.retain(|cmd| {
                  if let ActionRequested::Screenshot(info) = cmd {
-@@ -807,15 +807,36 @@
+@@ -807,15 +807,37 @@
                      true
                  }
              });
@@ -66,6 +66,7 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
 -                screenshot_commands,
 -                window,
 +                clear_color,
++                egui_ctx.tessellation_options(|o| *o),
 +                &shapes,
 +                pending_deltas.is_empty() && screenshot_commands.is_empty(),
              );
@@ -86,7 +87,7 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
  
              for action in viewport.actions_requested.drain(..) {
                  match action {
-@@ -1387,3 +1408,184 @@
+@@ -1387,3 +1409,186 @@
          }
      }
  }
@@ -131,8 +132,9 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
 +
 +    #[derive(Default)]
 +    struct Last {
-+        /// The frame last painted: its size, scale, clear colour and shapes (`None` — unknown, the next paints).
-+        painted: Option<([u32; 2], f32, [f32; 4], Vec<ClippedShape>)>,
++        /// The frame last painted: its size, scale, clear colour, tessellation options and shapes (`None` — unknown, the
++        /// next paints).
++        painted: Option<([u32; 2], f32, [f32; 4], egui::epaint::TessellationOptions, Vec<ClippedShape>)>,
 +        /// When the last frame of pointer moves ran: an empty frame soon after belongs to it.
 +        moved_at: Option<std::time::Instant>,
 +    }
@@ -192,6 +194,7 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
 +        size: [u32; 2],
 +        pixels_per_point: f32,
 +        clear: [f32; 4],
++        tess: egui::epaint::TessellationOptions,
 +        shapes: &[ClippedShape],
 +        nothing_else: bool,
 +    ) -> bool {
@@ -220,14 +223,14 @@ diff -ru -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Ca
 +            let same = nothing_else
 +                && !touched
 +                && !callback
-+                && last.painted.as_ref().is_some_and(|(sz, ppp, cl, prev)| {
-+                    *sz == size && *ppp == pixels_per_point && *cl == clear && same_shapes(prev, shapes)
++                && last.painted.as_ref().is_some_and(|(sz, ppp, cl, opts, prev)| {
++                    *sz == size && *ppp == pixels_per_point && *cl == clear && *opts == tess && same_shapes(prev, shapes)
 +                });
 +            if same {
 +                SKIPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 +            } else {
 +                why(if !nothing_else { 2 } else if touched || callback { 3 } else { 4 });
-+                last.painted = (!callback).then(|| (size, pixels_per_point, clear, shapes.to_vec()));
++                last.painted = (!callback).then(|| (size, pixels_per_point, clear, tess, shapes.to_vec()));
 +            }
 +            COMPARED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 +            COMPARE_NS.fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);

@@ -680,7 +680,7 @@ Measured in the live `idle` with a frame log (each painted frame's first differi
   bytes, bound and counters (the occupancy bar, the Caches line, the churn graph, no-read drops), the process's memory
   and the caches' ledger (MB, the status bar's memory too), the flight ring's and the device's underruns, the latency
   (ms) and the callback's frames, the video backend's state (`Player::backend_probe`: a device lost at rest), what
-  decodes the open files, and the telemetry journal's generation (its tail). The project's counts (events, media) and
+  decodes the open files, and the telemetry journal's generation (its tail). Two of them moved with Diagnostics' own frames and kept it asking (found by a live log of the signature's parts): the journal's generation rose by the watch's own record of a busy second (its records are taken off), and the process's memory sat on a megabyte's edge (1799 ↔ 1800 MB; it moves the signature by 2 MB or more). The project's counts (events, media) and
   the preview's size change only with input, which runs a frame. `load_watch::diag_step` is the request's rule, tested
   period by period. A detached Diagnostics follows the root by its stamp (`Shell::stamp`, the samples). A break column
   where samples resume after a still stretch (spec-features' A2) is not drawn: the rest is not shown on the time axis.

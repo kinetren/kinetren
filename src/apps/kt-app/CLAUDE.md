@@ -34,7 +34,8 @@ UI invariants earned through the rounds 4–5 (details and test numbers — item
   load watch asks one when counted work moved or a shown value changed (`load_watch::diag_signature`, `diag_step`).
   **The watch counts no work a UI frame does itself** (`UiFrame`, `EventPass` are left out): a kind of work a frame with
   no input does on its own, counted there, would make every frame Diagnostics asks ask the next. A new `Work` row that
-  a plain frame bumps joins that exclusion; a new row Diagnostics shows without a counter joins the signature.
+  a plain frame bumps joins that exclusion (the compose retry of a paused frame is the kind to watch for); a new row
+  Diagnostics shows without a counter joins the signature.
 - **A focused text field's caret stands still** (`theme.rs`, found-defects 821): egui blinks it with a repaint every half second while the window has the focus, and a window that focuses a field on opening (the track window's name) kept the program out of rest for ever. Do not turn the blink back on; the harness paints no caret, live `idle` measures it.
 - **`animating` = "something is MOVING", not "something is lit".** Any new animated state must decay/converge and release the repaint. Lesson: `MeterState::is_active()` based on the condition "the bar is above the minimum" got stuck forever after the first sound → endless 60 fps while idle, the WHOLE system was heating up (t38, t20-repaint).
 - **The key of the preview frame is the tick, ALIGNED to the fps grid** (`preview_key_tick`), never a raw one. A raw tick changed every UI frame → a full recomposite + re-upload of the texture to the GPU 60 times per second (up to ~500 MB/s at 1080p) — "visually no 30 fps" with "FPS=60" (t39).
