@@ -1026,6 +1026,10 @@ pub struct RenderCache {
     /// The moments being read from disk now, by their disk key: a second asker of one waits for that read and takes
     /// its result (found-defects 1160: the displayed frame and the render-ahead producer each read the same moment).
     restoring: Mutex<std::collections::HashSet<u64>>,
+    /// Under which present key the display was given each moment read from disk, by its disk key (found-defects 1162):
+    /// the same moment planned another way (the opening's frame before its sources decoded, then while playing) is
+    /// copied in the display's memo, not read from disk again. Bounded: the oldest half goes past `RESTORED_KEYS`.
+    restored_as: Mutex<HashMap<u64, u64>>,
     restored_one: std::sync::Condvar,
 }
 
@@ -1053,7 +1057,24 @@ fn device_id(device: &crate::video_plan::GpuBackendInfo) -> String {
 const READ_WAIT_PLAYING: Duration = Duration::from_millis(250);
 const READ_WAIT_AT_REST: Duration = Duration::from_secs(2);
 
+/// How many disk keys the tier remembers the present key of (a few minutes of a loop at 60 fps).
+const RESTORED_KEYS: usize = 16_384;
+
 impl RenderCache {
+    /// The present key the display was given the moment `disk` under, if it was read from disk.
+    pub(crate) fn restored_as(&self, disk: u64) -> Option<u64> {
+        self.restored_as.lock().unwrap().get(&disk).copied()
+    }
+
+    /// The moment `disk` is in the display's memo under `key`.
+    pub(crate) fn note_restored(&self, disk: u64, key: u64) {
+        let mut m = self.restored_as.lock().unwrap();
+        if m.len() >= RESTORED_KEYS {
+            m.clear();
+        }
+        m.insert(disk, key);
+    }
+
     /// Claim the read of the moment `disk` from disk: `Some` — this caller reads it; `None` — another read of it stood,
     /// and it has ended now (the caller looks at what it left in the display's memo).
     pub(crate) fn claim_restore(&self, disk: u64) -> Option<RestoreClaim<'_>> {
@@ -2286,6 +2307,22 @@ mod tests {
         assert_eq!(seen.len(), 1);
         assert_ne!(seen[0].0, "render-cache-write", "the lowered writer held the device itself");
         assert_eq!(seen[0].1, kt_time::sched::Class::Background, "the read did not go behind the presents");
+    }
+
+    /// Test t3661 (found-defects 1162): the tier remembers under which present key each moment read from disk went into
+    /// the display's memo, the newest key of a moment replacing the older, bounded.
+    #[test]
+    fn t3661_a_restored_moment_is_found_under_its_former_key() {
+        let rc = RenderCache::default();
+        assert_eq!(rc.restored_as(7), None);
+        rc.note_restored(7, 70);
+        assert_eq!(rc.restored_as(7), Some(70), "the moment read from disk is not remembered");
+        rc.note_restored(7, 71);
+        assert_eq!(rc.restored_as(7), Some(71), "the newer key does not replace the older");
+        for d in 0..RESTORED_KEYS as u64 + 10 {
+            rc.note_restored(1000 + d, d);
+        }
+        assert!(rc.restored_as.lock().unwrap().len() <= RESTORED_KEYS, "the memory is not bounded");
     }
 
     /// Test t3653 (found-defects 1160): one read of a moment from disk at a time — a second asker waits for the first

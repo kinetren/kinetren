@@ -2096,6 +2096,21 @@ impl PreviewParts {
             self.note_kept(r.t, r.key, r.q);
             return Some(r.key);
         }
+        // the same picture already in the display's memo under another plan's key (the opening's frame planned before its
+        // sources decoded, then while playing): copied there, not read from disk again (found-defects 1162)
+        if let Some(was) = self.rc.restored_as(r.disk.id()).filter(|was| *was != r.key && display.holds(*was)) {
+            let mut rgba = Vec::new();
+            if let Some((w, h)) = display.read_kept(was, &mut rgba).filter(|s| *s == r.size) {
+                display.keep(r.key, w, h, &rgba);
+                if display.holds(r.key) {
+                    self.rc.note_restored(r.disk.id(), r.key);
+                    if self.kept_state(r.q) == r.state {
+                        self.note_kept(r.t, r.key, r.q);
+                    }
+                    return Some(r.key);
+                }
+            }
+        }
         let mut span = trace::span(Ev::RenderCache);
         let pic = store.get(r.disk);
         let Some(pic) = pic.filter(|p| (p.w, p.h) == r.size) else {
@@ -2110,6 +2125,7 @@ impl PreviewParts {
         span.aux(k::RESTORE).a(r.t.0 as u64).b(pic.rgba.len() as u64).c(r.disk.id());
         drop(span);
         self.rc.restores.fetch_add(1, Ordering::Relaxed);
+        self.rc.note_restored(r.disk.id(), r.key);
         // read late, after an edit: kept under its key all the same, shown only if a plan asks for it; and
         // the moment's newer state, already looked up, is not written over (found-defects 979)
         if self.kept_state(r.q) == r.state {
