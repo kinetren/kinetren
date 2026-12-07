@@ -4367,7 +4367,12 @@ impl KtApp {
         // rule 16: what was removed must be NAMED, not discovered later
         if rep.chain_dropped || rep.level_dropped {
             self.warn(tr(k::msg::NEST_EXPAND_DROPPED));
-        } else {
+        }
+        // a fade of the sum with more than one piece at its edge (spec-engine's F1 of the J6 review)
+        if rep.fade_dropped {
+            self.warn(tr(k::msg::NEST_EXPAND_FADE_DROPPED));
+        }
+        if !(rep.chain_dropped || rep.level_dropped || rep.fade_dropped) {
             self.note(tr(k::msg::NEST_EXPANDED));
         }
     }

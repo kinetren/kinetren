@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.12
 
+- **Expanding a composition keeps its fades.** A fade-in, fade-out or crossfade on the composition goes to the piece at that edge; when several pieces start there, the program says the fade was removed instead of dropping it silently.
 - **A selection with fades collapses into a composition.** Events with their own fade-ins or fade-outs were refused with "two transitions on joint"; each fade now goes inside with its event and sounds as before.
 - **An older project whose Datamosh read the track above or below imports again.** Two events far apart that each read the other's track were refused as "a source reads its own event back"; a track is now read only around the event's own time, and nothing in such a project is changed or dropped.
 - **The cache is written while you play.** What a region loop keeps is written beside the project during its laps, picture and sound, not only after you stop; a machine without a hardware video encoder now writes it too, with the processor's encoder. A five-minute play reaches the disk whole.

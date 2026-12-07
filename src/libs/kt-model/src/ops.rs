@@ -1560,6 +1560,12 @@ pub struct ExpandReport {
     /// the ASSEMBLED mix with stitched tails is resampled, not each
     /// piece with its own cut-off one.
     pub warp_dropped: bool,
+    /// The instance's own fade or crossfade did not come out (spec-engine's F1 of the J6 review): no single piece of
+    /// its kind stands at that edge, or the instance carried a chain. A fade of the assembled picture or sound is a
+    /// fade of each piece only when one piece stands there alone (the same law G as the reverse and the speed).
+    pub fade_dropped: bool,
+    /// The instance's fades and crossfades carried onto the one piece at their edge.
+    pub fades_carried: usize,
     /// How many tracks had to be inserted under the content.
     pub lanes_inserted: usize,
     /// How many overrides were BAKED into the unfolded content (R.59,
@@ -1591,6 +1597,8 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
             .iter()
             .filter(|o| seq.published.iter().any(|x| x.id == o.pub_id))
             .count(),
+        fade_dropped: false,
+        fades_carried: 0,
     };
     // OVERRIDES ARE BAKED IN (R.59, stage 3): the expanded band
     // shows the TEMPLATE (it is a reference, not a copy), and unfolding is
@@ -1671,19 +1679,60 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
     for c in &partners {
         cmds.push(Command::RemoveClip { id: c.id });
     }
+    // the pieces are pasted in the block's order from this id on: the carried fades name them by it
+    let first = *n.clip;
     let (paste, _, _) = paste_block(
         &block,
         inst.start,
         PasteIds {
-            clip: n.clip,
-            group: n.group,
-            transition: n.transition,
-            morph: n.morph,
-            camera: n.camera,
+            clip: &mut *n.clip,
+            group: &mut *n.group,
+            transition: &mut *n.transition,
+            morph: &mut *n.morph,
+            camera: &mut *n.camera,
         },
         &PasteNames::default(),
     );
     cmds.extend(paste);
+    // the instance's own fades and crossfades (spec-engine's F1 of the J6 review): removing the instance took them
+    // silently. One goes over to the single piece of its kind at its edge, when one stands there and the instance has
+    // no chain; else it is named as dropped
+    for t in &p.transitions {
+        let Some(part) = partners.iter().find(|c| t.a == Some(c.id) || t.b == Some(c.id)) else { continue };
+        // the instance's own goes first: its window would stand beside the carried one on the same joint
+        cmds.push(Command::RemoveTransition { id: t.id });
+        let at_start = t.b == Some(part.id);
+        let edge: Vec<usize> = block
+            .clips
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.kind == part.kind)
+            .filter(|(_, c)| if at_start { c.start == Tick::ZERO } else { c.start + c.duration == inst.duration })
+            .map(|(i, _)| i)
+            .collect();
+        let [i] = edge[..] else {
+            report.fade_dropped = true;
+            continue;
+        };
+        if !part.fx.is_empty() {
+            report.fade_dropped = true;
+            continue;
+        }
+        let piece = &block.clips[i];
+        let mut copy = t.clone();
+        copy.id = TransitionId(*n.transition);
+        *n.transition += 1;
+        let id = Some(ClipId(first + i as u64));
+        if at_start {
+            copy.b = id;
+            copy.out_offset = copy.out_offset.min(piece.duration);
+        } else {
+            copy.a = id;
+            copy.in_offset = copy.in_offset.min(piece.duration);
+        }
+        cmds.push(Command::AddTransition(copy));
+        report.fades_carried += 1;
+    }
     (cmds, report)
 }
 
