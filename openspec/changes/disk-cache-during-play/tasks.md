@@ -35,14 +35,18 @@
   three runs writer off and on, V-skipped and V-fps each on its own; the run on a machine with a GPU as a row in
   `docs/owner-checks.md` (none here). If the cost holds, the design's next step: the writer waits while the display falls
   behind (V-skipped grows). The first measurement mixed them: run 1 cost (V-fps 1.8 against 2.4, V-skipped 90 against
-  29), run 2's display already played restored moments.
+  29), run 2's display already played restored moments. First try 2026-12-07 on the linear 0–20 s: the writer's own
+  read held the device under a loaded machine and froze the preview (found-defects 1165, fixed: the read runs on a
+  worker of normal priority, t3656); the measurement waits for a machine not loaded by other sessions. Row C24 of
+  owner-checks asks for the run on a machine with a GPU.
 - [x] 5.2 The live `render_cache` red whose output the next run overwrote: a found-defects row with that run's trace
   (`trace cache`, `trace loading`) and its cause named. Ten runs with their outputs kept: one red (found-defects
   1160, two reads of one moment at once, fixed with t3653); The whole run's other reds: t1521 (found-defects 935), t3902 (green after orch was merged, 22670b23). Ten more after the
   fix: 1161 (two reds from a disk under the folder's reserve) and 1162 (the opening's frame read again under another
   present key, durable-moment-key's class)
-- [ ] 5.3 found-defects 1155 (reopen_cache's first try: part of the sound after a late facts clear): the cause found; a
-  green retry is not a fix
+- [x] 5.3 found-defects 1155 (reopen_cache's first try: part of the sound after a late facts clear): the cause found; a
+  green retry is not a fix. Found in the red first try's kept trace: a paused prefetch skipped its pass after the
+  store was cleared (its pass state had not moved); the store's forget count is now part of it (1155, 1158)
 
 ## Built (mosh-sharp, stage26-first-tries, 2026-12-06)
 
