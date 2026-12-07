@@ -71,6 +71,10 @@ pub enum Cmd {
     PreviewFit = 42,
     /// frame-hold-kinds (checklist 41): hold the frame at the playhead on the selected events.
     HoldFrame = 43,
+    /// kkt-26.12.07 J3 (F-TL-017): one frame back or forward, dragging the region's edge at the playhead.
+    // save-frame's `SaveFrame` (on its own branch) took 44 too: the one that lands second renumbers
+    FrameRegionPrev = 44,
+    FrameRegionNext = 45,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -107,6 +111,8 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::ProjectEnd, Group::Transport, k::controls::cmd::PROJECT_END),
     (Cmd::FramePrev, Group::Transport, k::controls::cmd::FRAME_PREV),
     (Cmd::FrameNext, Group::Transport, k::controls::cmd::FRAME_NEXT),
+    (Cmd::FrameRegionPrev, Group::Region, k::controls::cmd::FRAME_REGION_PREV),
+    (Cmd::FrameRegionNext, Group::Region, k::controls::cmd::FRAME_REGION_NEXT),
     (Cmd::ShuttleBack, Group::Transport, k::controls::cmd::SHUTTLE_BACK),
     (Cmd::ShuttleStop, Group::Transport, k::controls::cmd::SHUTTLE_STOP),
     (Cmd::ShuttleForward, Group::Transport, k::controls::cmd::SHUTTLE_FORWARD),
@@ -147,7 +153,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 44;
+pub(crate) const CMD_COUNT: usize = 46;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)
@@ -454,8 +460,13 @@ const OWN: &[(Cmd, &[Chord])] = &[
     (Cmd::NavNext, &[p(Key::D), p(Key::End)]),
     (Cmd::ProjectStart, &[s(Key::Home)]),
     (Cmd::ProjectEnd, &[s(Key::End)]),
-    (Cmd::FramePrev, &[p(Key::ArrowLeft)]),
-    (Cmd::FrameNext, &[p(Key::ArrowRight)]),
+    // Ctrl+A / Ctrl+D: a frame, as the Back/Forward buttons' Ctrl+click (kkt-26.12.07 J3: "не работает ctrl+a ctrl+d
+    // когда хочешь покадрово пройтись - работает только ctrl+мышкой_по_кнопке")
+    (Cmd::FramePrev, &[p(Key::ArrowLeft), c(Key::A)]),
+    (Cmd::FrameNext, &[p(Key::ArrowRight), c(Key::D)]),
+    // the same steps with Shift drag the region (F-TL-017), as Shift+A / Shift+D do by stop points
+    (Cmd::FrameRegionPrev, &[s(Key::ArrowLeft), cs(Key::A)]),
+    (Cmd::FrameRegionNext, &[s(Key::ArrowRight), cs(Key::D)]),
     (Cmd::GotoTimecode, &[c(Key::L)]),
     (Cmd::Split, &[p(Key::S)]),
     (Cmd::Delete, &[p(Key::Delete), p(Key::Backspace)]),

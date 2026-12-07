@@ -106,8 +106,9 @@ pub struct AutoView {
     /// parameters; exactly one selected formula segment shows its formula field (R.67).
     pub seg_sel: SegSel,
     /// A sweep over empty space in progress: where it started and what was selected
-    /// before it (with Ctrl the sweep ADDS to that).
-    pub sweep: Option<(f32, Vec<Tick>)>,
+    /// before it (with Ctrl the sweep ADDS to that). The start is a TICK, not a pixel: a wheel
+    /// zoom or pan in the middle of the sweep keeps it on the moment it began at (kkt-26.12.07 J1).
+    pub sweep: Option<(Tick, Vec<Tick>)>,
     /// The segment under the pointer — its shape-parameter handle is drawn.
     pub hover_seg: Option<(usize, usize)>,
     /// Drag of the shape-PARAMETER HANDLE of the segment (R.67): vertical — the main
@@ -1576,14 +1577,15 @@ fn graph(
             view.seg_sel.off.clear();
         }
         let base = if adds { view.seg_sel.left.clone() } else { Vec::new() };
-        view.sweep = Some((press.x, base));
+        view.sweep = Some((Tick(t_of(press.x)), base));
     }
     if resp.dragged()
-        && let Some((x0, base)) = &view.sweep
+        && let Some((t0, base)) = &view.sweep
         && let Some(c) = curves.get(view.active)
     {
-        let (xa, xb) = (x0.min(pos.x), x0.max(pos.x));
-        let (ta, tb) = (t_of(xa), t_of(xb));
+        let t1 = t_of(pos.x);
+        let (ta, tb) = (t0.0.min(t1), t0.0.max(t1));
+        let (xa, xb) = (x_of(ta), x_of(tb));
         let mut ticks = base.clone();
         ticks.extend(c.keys.windows(2).filter(|w| w[0].t.0 < tb && w[1].t.0 > ta).map(|w| w[0].t));
         view.seg_sel.set_many(view.active, ticks);
