@@ -90,9 +90,9 @@ inside a reel died (morph rows last — the "everything below" mode covers nothi
 - **TEST** t428 (`src/libs/kt-model/tests/nest.rs`)
 
 #### Scenario: Unfolding keeps the instance's fades
-- **WHEN** a composition instance with a crossfade from an outer event, then one with a fade-out, then one with a fade-in where two pieces start at its edge, is unfolded
-- **THEN** the crossfade and the fade-out go over to the one piece of their kind at that edge; with two pieces there the fade is not put on one of them, the report names it dropped and the editor says so. A fade of the assembled sum is a fade of a piece only when that piece stands at the edge alone, and only when the instance carries no chain
-- **TEST** t3657 (`src/libs/kt-model/tests/nest.rs`)
+- **WHEN** a composition instance with a crossfade from an outer event, then one with a fade-out, then one with a fade-in longer than its edge piece, then one with a fade-in where two pieces start at its edge, is unfolded; and a video and audio instance with a fade-out over its one piece is rendered before and after the unfolding
+- **THEN** the crossfade and the fade-out go over to the one piece of their kind at that edge; the long fade-in and the fade-in over two pieces are not put on one piece, the report names them dropped and the editor says so. A fade of the assembled sum is a fade of a piece only when the fade's window inside the instance lies within that piece, no other piece of the kind meets the window, and the instance carries no chain; then it looks and sounds the same (the picture within `FrameTol::BILINEAR`, the sound within `AudioTol::CLOSE`). A carried crossfade with an outer neighbour stays a crossfade but is counted as changed (`crossfades_changed`): its incoming handle now reads the piece's own material before its in-point, where the instance's read the composition's content before its window
+- **TEST** t3657 (`src/libs/kt-model/tests/nest.rs`), t3657b (`src/libs/kt-engine/tests/collapse_fades.rs`)
 
 #### Scenario: An occupied reel does not go away, a transition is re-hung, media is held by the tree
 - **WHEN** a reel with instances is deleted; a piece with a transition at its edge is collapsed; a file that stands only inside the reel is deleted
