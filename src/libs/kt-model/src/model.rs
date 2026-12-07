@@ -2911,7 +2911,7 @@ impl TimelineModel {
             }
             Command::Slip { id, delta } => {
                 let group = p.clips.iter().find(|c| c.id == id).and_then(|c| c.link_group);
-                p.clips.edit_if(|c| c.id == id || (group.is_some() && c.link_group == group), |c| c.source_in = c.source_in + delta);
+                p.clips.edit_if(|c| c.id == id || (group.is_some() && c.link_group == group), |c| slip_entry(c, delta));
             }
             Command::MoveForeign { key, start } => {
                 p.foreign.edit_if(|f| f.key == key, |f| f.start = start);

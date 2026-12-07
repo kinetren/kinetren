@@ -61,7 +61,7 @@ Why: invariant 3 — a re-created remainder loses its reverb tail and stream his
 ### Requirement: Post-edit ripple and the auto-ripple mode
 After a delete, cut, region cut, trim or paste, one command SHALL ripple by the time that edit freed or
 took, in the chosen scope, inside the same undo step; with no such last edit it SHALL be disabled with
-its reason. The auto-ripple mode SHALL be off by default, cycle off → affected tracks → all tracks,
+its reason. The auto-ripple mode SHALL be off by default, cycle off → affected tracks → affected tracks with markers and areas → all tracks,
 draw the selection outline and the playhead red while on, and make delete, cut, region cut, paste and
 edge trims ripple in the same batch; a move of an event SHALL NOT ripple. The mode SHALL live in the
 person's workspace, not in the project, and start off with the program.
@@ -72,13 +72,13 @@ an explicit command or a visibly armed mode.
 - **WHEN** an event is deleted (a gap remains), then the post-edit ripple over affected tracks is given, then Undo once
 - **THEN** the tail closes the gap; one Undo restores both the event and the tail positions; after any other command, or after the Undo, the item is disabled with its reason
 - **PATH** click an event → Delete → a gap → Edit → "Ripple after the edit" → "Affected tracks" → the tail closes → Ctrl+Z → the event and the gap are back as before the delete
-- **TEST** t3422 (`src/apps/kt-app/src/reach_tests.rs`), t4241 (`src/libs/kt-model/tests/ripple.rs`)
+- **TEST** t3422 (`src/apps/kt-app/src/ripple_ui_tests.rs`), t4241 (`src/libs/kt-model/tests/ripple.rs`)
 
 #### Scenario: The armed mode is visible and ripples a region cut
-- **WHEN** the auto-ripple button is pressed once, a region is drawn over the middle of an interview event and `C` is pressed, then the button is pressed twice more
-- **THEN** after the first press the selection outline and the playhead are red and the status line says how to turn it off; `C` removes the region and closes the hole; after the third press the mode is off and the outline is the normal colour; the project file never holds the mode
-- **PATH** click the auto-ripple button → outline and playhead turn red → drag a region over the event → press C → the hole closes, the tail moved left → click the button twice → normal colours
-- **TEST** t3423 (`src/apps/kt-app/src/reach_tests.rs`), t3424 (`src/apps/kt-app/src/layout_tests.rs`), planned live scenario `ripple` (t3425)
+- **WHEN** the auto-ripple button is pressed once, a region is drawn over the middle of an interview event and `C` is pressed, then the button is pressed three times more
+- **THEN** after the first press the selection outline and the playhead are red and the status line says how to turn it off; `C` removes the region and closes the hole, the left remainder keeping its id; after the fourth press the mode is off and the outline is the normal colour; the button keeps its width in every mode; the project file never holds the mode
+- **PATH** click the auto-ripple button → outline and playhead turn red, the status line says how to turn it off → drag a region over the event → press C → the hole closes, the tail moved left → click the button three times → normal colours
+- **TEST** t3423, t3424 (`src/apps/kt-app/src/ripple_ui_tests.rs`), live scenario `ripple` (t3425, `src/scripts/live/ripple.py`)
 
 ### Requirement: Roll, slip and slide are drags with their own stops
 A Shift- or Alt-drag at the joint of two butt-joined events SHALL trim both by the same amount; a Shift- or

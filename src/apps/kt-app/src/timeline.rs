@@ -186,6 +186,12 @@ pub enum DragMode {
     Move,
     TrimStart,
     TrimEnd,
+    /// ripple-and-trim-modes D5, by the modifiers held at the press: the material under the fixed event (Shift or Alt
+    /// on the body), the event between its butt-joined neighbours (Ctrl+Shift or Ctrl+Alt on the body), the cut
+    /// between two butt-joined events (Shift or Alt on an edge). Their batch is `DragState::live`'s.
+    Slip,
+    Slide,
+    Roll,
 }
 
 /// Result of a Move drag (R.24, item 139). A pure function — test 139.
@@ -409,6 +415,8 @@ pub(crate) fn preview_src_shift(drag: Option<&Drag>, id: ClipId, clip_start: i64
         Some(Drag::Clip(d)) if d.id == id && d.mode == DragMode::TrimStart => {
             d.cur_start - clip_start
         }
+        // a slip, slide or roll moves the material of the events it touches (D5)
+        Some(Drag::Clip(d)) => d.live.at(id).map_or(0, |l| l.src_shift),
         _ => 0,
     }
 }
@@ -658,6 +666,8 @@ pub struct DragState {
     pub cur_end: i64,
     pub cur_lane: u32,
     pub moved: bool,
+    /// A slip, slide or roll (D5): the batch the release sends and how the events it touches stand meanwhile.
+    pub live: crate::ripple_ui::TrimGesture,
 }
 
 /// The service blocks a selection's move carries (`DragState::riders`).
@@ -3440,12 +3450,22 @@ impl KtApp {
         // the obstacle lives EXACTLY while the gesture runs into it (item 5)
         self.blocked = None;
         self.blocked_material = None;
+        self.gesture_stop = None;
         // the magnet is always on; Ctrl turns it off (item 2 round 11). The same Ctrl,
         // pressed BEFORE grabbing empty space, starts a selection frame
         // (R.33 item 7) — on moving an event the magnet does not suffer from this
         self.snap_off = ui.input(|i| i.modifiers.command || i.modifiers.ctrl);
         let ctrl_held = self.snap_off;
         let shift_held = ui.input(|i| i.modifiers.shift);
+        // the modifiers of the frame's last press: a drag starts frames after it, and reads them (D5)
+        if let Some(m) = ui.input(|i| {
+            i.events.iter().rev().find_map(|e| match e {
+                egui::Event::PointerButton { pressed: true, modifiers, .. } => Some(*modifiers),
+                _ => None,
+            })
+        }) {
+            self.press_mods = m;
+        }
 
         let marker_at = |app: &KtApp, pos: egui::Pos2| -> Option<i64> {
             if pos.y > rect.top() + RULER_H {
@@ -4199,9 +4219,21 @@ impl KtApp {
                         }
                         zone => {
                             if let Some(orig) = self.model.clip(id).cloned() {
+                                // the modifiers held at the PRESS (D5): a modifier pressed later changes nothing
+                                let m = self.press_mods;
+                                let slip_key = m.shift || m.alt;
                                 let mode = match zone {
+                                    ClipZone::TrimStart | ClipZone::TrimEnd
+                                        if slip_key
+                                            && !m.ctrl
+                                            && crate::ripple_ui::roll_pair(self.model.project(), id, zone == ClipZone::TrimStart).is_some() =>
+                                    {
+                                        DragMode::Roll
+                                    }
                                     ClipZone::TrimStart => DragMode::TrimStart,
                                     ClipZone::TrimEnd => DragMode::TrimEnd,
+                                    _ if slip_key && m.ctrl => DragMode::Slide,
+                                    _ if slip_key => DragMode::Slip,
                                     _ => DragMode::Move,
                                 };
                                 // the group travels together with the anchor: other selected items
@@ -4253,6 +4285,7 @@ impl KtApp {
                                     cur_lane: orig.lane,
                                     orig,
                                     moved: false,
+                                    live: Default::default(),
                                 }));
                             }
                         }
@@ -4387,6 +4420,33 @@ impl KtApp {
                                     kind: d.orig.kind,
                                     lane: d.cur_lane,
                                 });
+                            }
+                        }
+                        DragMode::Slip | DragMode::Slide | DragMode::Roll => {
+                            // the requested shift: the pointer from where it took the event; a roll and a slide snap
+                            // the edge they move, a slip moves no edge
+                            let grabbed = d.orig.start.0 + d.grab_dt;
+                            let mut want = x_to_tick(pos.x) - grabbed;
+                            if d.mode != DragMode::Slip && !self.snap_off {
+                                let edge = if d.mode == DragMode::Roll && d.grab_dt > d.orig.duration.0 / 2 {
+                                    d.orig.start.0 + d.orig.duration.0
+                                } else {
+                                    d.orig.start.0
+                                };
+                                // the edge's own place is no target: the butt-joined neighbour's edge stands there, and the
+                                // magnet would hold the cut where it was
+                                let (s0, e0) = (d.orig.start.0, d.orig.start.0 + d.orig.duration.0);
+                                let targets: Vec<i64> =
+                                    self.snap_targets(Some(d.id)).into_iter().filter(|t| *t != s0 && *t != e0).collect();
+                                if let Some(t) = snap_point(edge + want, &targets, snap_threshold(self.ticks_per_px)) {
+                                    want = t - edge;
+                                    self.snap_line = Some(t);
+                                }
+                            }
+                            d.live = self.trim_gesture(d.mode, &d.orig, d.grab_dt > d.orig.duration.0 / 2, want);
+                            if let Some(stop) = d.live.stop {
+                                self.blocked = Some(Blocked { span: (stop - 1, stop + 1), kind: d.orig.kind, lane: d.orig.lane });
+                                self.gesture_stop = Some(tr(k::ripple::MATERIAL_ENDS).to_string());
                             }
                         }
                         DragMode::TrimStart => {
@@ -4707,11 +4767,18 @@ impl KtApp {
                             }
                         }
                     }
+                    // one undo step each (D5); nothing moved, nothing sent
+                    DragMode::Slip | DragMode::Slide | DragMode::Roll => {
+                        if !d.live.cmds.is_empty() {
+                            self.apply_batch(d.live.cmds);
+                        }
+                    }
+                    // the edge trims ripple with the mode on (ripple-and-trim-modes D3)
                     DragMode::TrimStart => {
-                        self.apply(Command::TrimStart { id: d.id, new_start: Tick(d.cur_start) });
+                        self.apply_trim(d.id, true, Tick(d.cur_start));
                     }
                     DragMode::TrimEnd => {
-                        self.apply(Command::TrimEnd { id: d.id, new_end: Tick(d.cur_end) });
+                        self.apply_trim(d.id, false, Tick(d.cur_end));
                     }
                 },
                 Some(Drag::Marker { orig, cur }) => {
@@ -4982,6 +5049,9 @@ impl KtApp {
         };
         for c in shown.iter().filter_map(|&i| self.model.project().clips.get(i)) {
             let (start, end, lane) = match &self.drag {
+                Some(Drag::Clip(d)) if d.live.at(c.id).is_some() => {
+                    d.live.at(c.id).map_or((c.start.0, c.start.0 + c.duration.0, c.lane), |l| (l.start, l.end, c.lane))
+                }
                 Some(Drag::Clip(d)) if d.id == c.id => (d.cur_start, d.cur_end, d.cur_lane),
                 // the other events of the group move by the same shift (R.33 item 7)
                 Some(Drag::Clip(d)) if d.extra.iter().any(|(id, _)| *id == c.id) => {
@@ -5025,8 +5095,12 @@ impl KtApp {
             if dragging {
                 fill = fill.gamma_multiply(0.75);
             }
-            let edge =
-                if selected { egui::Color32::WHITE } else { egui::Color32::from_rgb(25, 25, 25) };
+            // an armed auto-ripple draws the selection red (ripple-and-trim-modes D3): the place already there
+            let edge = match (selected, self.start.ripple.on()) {
+                (true, true) => crate::ripple_ui::RIPPLE_RED,
+                (true, false) => egui::Color32::WHITE,
+                _ => egui::Color32::from_rgb(25, 25, 25),
+            };
             painter.rect(
                 clip_rect,
                 4.0,
@@ -6898,7 +6972,7 @@ impl KtApp {
         // event at the end that gets in the way”: what was run into
         // is highlighted in RED, and if it lies outside the view — an arrow at the edge
         // of the row points in its direction.
-        if let Some(b) = self.blocked {
+        if let Some(b) = self.blocked.or(self.refused_obstacle.map(|(b, _)| b)) {
             let top = lane_top(b.kind, b.lane);
             let y0 = top + 1.0;
             let y1 = top + lane_h_at(b.kind, b.lane) - 3.0;
@@ -6986,9 +7060,12 @@ impl KtApp {
                 mesh.indices.extend_from_slice(&[i, i + 1, i + 2, i, i + 2, i + 3]);
             }
             full_painter.add(egui::Shape::mesh(mesh));
+            // armed auto-ripple: the playhead is the mode's full red and wider (D3), so the mode shows where the eye is
+            let armed = self.start.ripple.on();
+            let (w, col) = if armed { (3.0, crate::ripple_ui::RIPPLE_RED) } else { (2.0, egui::Color32::from_rgb(255, 100, 100)) };
             full_painter.line_segment(
                 [egui::pos2(x, rect.top() + TIME_TOP), egui::pos2(x, rect.bottom())],
-                egui::Stroke::new(2.0, egui::Color32::from_rgb(255, 100, 100)),
+                egui::Stroke::new(w, col),
             );
             full_painter.add(egui::Shape::convex_polygon(
                 vec![
@@ -7117,6 +7194,8 @@ impl KtApp {
                     self.delete_selected();
                     ui.close();
                 }
+                // the post-edit ripple and close gaps: the Edit menu's body (rule 17)
+                self.ripple_menu_items(ui);
                 // sync by sound (R.49, item 375): visible where
                 // the person works — on the events themselves
                 if self.selected.len() == 2 && ui.button(tr(k::tl::menu::SYNC_AUDIO)).clicked() {

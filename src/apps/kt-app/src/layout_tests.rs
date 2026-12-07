@@ -2861,6 +2861,7 @@ fn t169_preview_material_shifts_only_on_trim_start() {
             cur_end,
             cur_lane: 0,
             moved: true,
+            live: Default::default(),
         })
     };
 

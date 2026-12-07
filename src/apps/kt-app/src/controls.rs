@@ -76,6 +76,15 @@ pub enum Cmd {
     /// kkt-26.12.07 J3 (F-TL-018): one frame back or forward, dragging the region's edge at the playhead.
     FrameRegionPrev = 45,
     FrameRegionNext = 46,
+    /// ripple-and-trim-modes D2: ripple by what the last edit freed or took — on the tracks it touched, with the
+    /// markers and areas too, or on every track.
+    RippleTracks = 47,
+    RippleTracksRefs = 48,
+    RippleAll = 49,
+    /// D3: the auto-ripple mode's next position (off → tracks → tracks and markers → all).
+    AutoRipple = 50,
+    /// D6 (F-TL-008): the selected events close the gaps before them.
+    CloseGaps = 51,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -122,6 +131,11 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::HoldFrame, Group::Edit, k::controls::cmd::HOLD_FRAME),
     (Cmd::Delete, Group::Edit, k::controls::cmd::DELETE),
     (Cmd::Cut, Group::Edit, k::controls::cmd::CUT),
+    (Cmd::RippleTracks, Group::Edit, k::controls::cmd::RIPPLE_TRACKS),
+    (Cmd::RippleTracksRefs, Group::Edit, k::controls::cmd::RIPPLE_TRACKS_REFS),
+    (Cmd::RippleAll, Group::Edit, k::controls::cmd::RIPPLE_ALL),
+    (Cmd::AutoRipple, Group::Edit, k::controls::cmd::AUTO_RIPPLE),
+    (Cmd::CloseGaps, Group::Edit, k::controls::cmd::CLOSE_GAPS),
     (Cmd::Copy, Group::Edit, k::controls::cmd::COPY),
     (Cmd::Paste, Group::Edit, k::controls::cmd::PASTE),
     (Cmd::Undo, Group::Edit, k::controls::cmd::UNDO),
@@ -155,7 +169,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 47;
+pub(crate) const CMD_COUNT: usize = 52;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)
@@ -499,6 +513,9 @@ const OWN: &[(Cmd, &[Chord])] = &[
     (Cmd::ScaleDown, &[c(Key::Minus)]),
     (Cmd::ScaleReset, &[c(Key::Num0)]),
     (Cmd::PreviewFit, &[s(Key::Num0)]),
+    // VEGAS's post-edit ripple keys (ripple-and-trim-modes 2.1), free in ours: F the affected tracks, Ctrl+Shift+F all
+    (Cmd::RippleTracks, &[p(Key::F)]),
+    (Cmd::RippleAll, &[cs(Key::F)]),
 ];
 
 /// VEGAS Pro's keys over ours (D2): what VEGAS's own list gives a key we have a command for. Its J,
@@ -536,6 +553,10 @@ const VEGAS: &[(Cmd, &[Chord])] = &[
     (Cmd::RegionOut, &[p(Key::O)]),
     (Cmd::Loop, &[p(Key::Q)]),
     (Cmd::Marker, &[p(Key::M)]),
+    // VEGAS's post-edit ripple and its auto-ripple toggle; its Ctrl+F (affected tracks and markers) stays our Find
+    (Cmd::RippleTracks, &[p(Key::F)]),
+    (Cmd::RippleAll, &[cs(Key::F)]),
+    (Cmd::AutoRipple, &[c(Key::L)]),
     (Cmd::ZoomIn, &[p(Key::ArrowUp)]),
     (Cmd::ZoomOut, &[p(Key::ArrowDown)]),
     (Cmd::ZoomFit, &[p(Key::Backtick)]),

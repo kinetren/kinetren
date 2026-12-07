@@ -257,6 +257,9 @@ pub struct Start {
     pub controls: crate::controls::Controls,
     /// The style window's own state.
     pub controls_ui: crate::prefs_window::ControlsUi,
+    /// The auto-ripple mode (ripple-and-trim-modes D3): the person's tool mode, here so File → New keeps it; never
+    /// written, so every start begins with it off.
+    pub ripple: crate::ripple_ui::RippleMode,
 }
 
 impl Default for Start {
@@ -272,6 +275,7 @@ impl Default for Start {
             pending: None,
             controls: Default::default(),
             controls_ui: Default::default(),
+            ripple: Default::default(),
             made_from: None,
             prefs_open: false,
             caches: Default::default(),

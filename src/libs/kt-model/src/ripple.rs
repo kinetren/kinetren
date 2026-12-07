@@ -261,9 +261,21 @@ pub fn rippled_delete(
     scope: &RippleScope,
     band: Option<&Band>,
 ) -> Result<RipplePlan, RippleRefusal> {
-    let p = m.project();
-    let mut spans: Vec<(Tick, Tick)> =
-        p.clips.iter().filter(|c| deleted.contains(&c.id)).map(|c| (c.start, c.start + c.duration)).collect();
+    let spans: Vec<(Tick, Tick)> =
+        m.project().clips.iter().filter(|c| deleted.contains(&c.id)).map(|c| (c.start, c.start + c.duration)).collect();
+    rippled_spans(m, delete, spans, scope, band)
+}
+
+/// The ripples that close the freed `spans` after the batch `base` (empty: the spans were freed by an edit already
+/// made — the post-edit ripple, D2), right to left, joined after `base`. A span is measured against what `base` leaves:
+/// an event of a moving row that starts before the span and ends inside it shortens the ripple to its end.
+pub fn rippled_spans(
+    m: &TimelineModel,
+    base: Vec<Command>,
+    mut spans: Vec<(Tick, Tick)>,
+    scope: &RippleScope,
+    band: Option<&Band>,
+) -> Result<RipplePlan, RippleRefusal> {
     spans.sort();
     let mut merged: Vec<(Tick, Tick)> = Vec::new();
     for (s, e) in spans {
@@ -272,7 +284,7 @@ pub fn rippled_delete(
             _ => merged.push((s, e)),
         }
     }
-    let mut plan = RipplePlan { cmds: delete, ..Default::default() };
+    let mut plan = RipplePlan { cmds: base, ..Default::default() };
     for (s, e) in merged.into_iter().rev() {
         let Ok(after) = m.preview(&plan.cmds) else { return Ok(plan) };
         let reaches = after
