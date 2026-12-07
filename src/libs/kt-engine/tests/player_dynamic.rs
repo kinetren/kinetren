@@ -758,3 +758,53 @@ fn t4121_a_starved_run_is_not_a_played_one() {
         assert!(out.status.success() && all.contains("1 passed"), "{all}");
     }
 }
+
+/// Test t3658 (found-defects 1155, spec-engine's T1): a paused prefetch passes again once the kept mix forgot what it
+/// held (a source's facts cleared it), and once the decoded-frame cache dropped a source's entries: what went is asked
+/// again. An empty notify runs no pass.
+#[test]
+fn t3658_a_paused_prefetch_passes_after_the_kept_mix_forgot() {
+    use std::sync::atomic::Ordering::Relaxed;
+    let (player, _consumer) = Player::new(base_project(), vec![(MediaId(1), synth())]);
+    let passes = || player.loop_stats.prefetch_passes.load(Relaxed);
+    let parked = || {
+        let deadline = kt_time::test_deadline();
+        match kt_time::rest::reached_for(deadline, &[&player.prefetch_hand()]) {
+            Ok(r) => r,
+            Err(busy) => panic!("the prefetch never parked: {}", kt_time::rest::said(&busy)),
+        }
+    };
+    let rest = parked();
+    let p0 = passes();
+    // a notify with nothing moved: the prefetch wakes and skips its pass
+    player.wake().notify();
+    let rest_again = parked();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(passes(), p0, "an empty notify ran a pass");
+    drop((rest, rest_again));
+    // the kept mix forgot what it held: one pass asks the restore again, then the prefetch parks
+    player.mix_coverage.disk.forget_asked();
+    player.wake().notify();
+    let deadline = kt_time::test_deadline();
+    while passes() == p0 {
+        assert!(std::time::Instant::now() < deadline, "a paused prefetch skipped its pass after the kept mix forgot");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let rest = parked();
+    let p1 = passes();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(passes(), p1, "the prefetch kept passing after the one pass");
+    drop(rest);
+    // the same for the decoded-frame cache dropping a source's entries at rest (spec-engine's K1)
+    player.cache.invalidate_source(kt_engine::source_id(MediaId(1)));
+    player.wake().notify();
+    while passes() == p1 {
+        assert!(std::time::Instant::now() < deadline, "a paused prefetch skipped its pass after the cache dropped a source");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let rest = parked();
+    let p2 = passes();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(passes(), p2, "the prefetch kept passing after the cache's drop");
+    assert_eq!(rest.still(), Ok(()));
+}

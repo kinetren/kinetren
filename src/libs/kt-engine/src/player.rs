@@ -3987,8 +3987,10 @@ fn prefetch_loop(
     // And the kept mix's disk tier opening: a restart's restore begins at rest (durable-history-and-mix D5).
     // And the kept mix forgetting what it held (a source's facts clear it): what the restore brought back is asked
     // again by a pass, which a paused prefetch skipped when the clear came after its pass for the same build
-    // (found-defects 1155: the bars came back with 29 of 186 bursts).
-    type PassState = (i64, u64, u64, u64, Quality, Option<(i64, i64)>, u64, bool, u64);
+    // (found-defects 1155: the bars came back with 29 of 186 bursts). The rule: every store that drops content at
+    // rest moves this state, so the decoded-frame cache's drops of a source (a new identity, a copy's pictures) are in
+    // it too; a capacity eviction is not, or the pass would chase its own inserts.
+    type PassState = (i64, u64, u64, u64, Quality, Option<(i64, i64)>, u64, bool, u64, u64);
     let mut last_state: Option<PassState> = None;
     // a stream stage at the frame on screen still lacks history (decode-request-storm): the pass
     // runs again while it does, paused or not — the decoder fills the window, this thread advances
@@ -4065,6 +4067,7 @@ fn prefetch_loop(
                 builds.built_seq(),
                 mix.disk.has_folder(),
                 mix.disk.forgets(),
+                cache.drops(),
             );
             if !transport.is_playing() && last_state == Some(state) && !stream_pending && !recheck_pending {
                 skipped = true;
