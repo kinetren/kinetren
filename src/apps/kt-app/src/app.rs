@@ -12822,14 +12822,11 @@ impl eframe::App for KtApp {
         // a clean exit: the file holds what the document holds and the history goes with the app, so the keyed
         // pictures it does not name go too (save-frame A6). With unsaved work the recovery names the newer ones and
         // the saved file the older: nothing is collected, the next save does it
-        if !(self.dirty_content || self.dirty_ui)
-            && let Some((folder, kept)) = self.stills_kept(false)
-        {
-            close_write("stills", CLOSE_WAIT, move || {
-                for f in crate::save_frame::orphaned_stills(&folder, &kept) {
-                    let _ = std::fs::remove_file(f);
-                }
-            });
+        if !(self.dirty_content || self.dirty_ui) {
+            let gone = self.stills_unnamed(false);
+            if !gone.is_empty() {
+                close_write("stills", CLOSE_WAIT, move || crate::save_frame::remove_stills(gone));
+            }
         }
         // what the person saved beside the project (a preset, the render settings): as a Ctrl+S, and what
         // still did not land is in the journal (found-defects 1002)
