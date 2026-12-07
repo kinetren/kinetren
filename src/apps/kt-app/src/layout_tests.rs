@@ -24482,3 +24482,103 @@ fn t3761b_a_clamped_bin_is_laid_out_once_not_per_frame() {
     h.step();
     assert_eq!(h.state().bin_list.drawn_layouts, laid + 1, "a moved card did not lay the bin out again");
 }
+
+/// Test t4455 (space-hold-steady D1, kkt-26.12.07 J5, the owner: "к пробел/ctrl+пробел не хватает какой-то возможности
+/// отключить ускорение, может с shift например"): Shift held at the press of Space plays at the set speed while held,
+/// with no speed-up, backward with Ctrl; the release from pause pauses; the speed strip shows the held speed.
+/// - **PATH** paused at 00:00:10 → hold Shift+Space → after a moment the picture plays at normal speed and does not speed
+///   up → release → it stops where it was
+#[test]
+fn t4455_shift_space_holds_at_the_set_speed() {
+    use egui::{Key, Modifiers};
+    use kt_time::Tick;
+    for (mods, want) in [(Modifiers::SHIFT, 1.0f32), (Modifiers::SHIFT | Modifiers::CTRL, -1.0)] {
+        let mut h = r72_transport_scene();
+        h.state().player.seek(Tick(900_000));
+        h.step();
+        assert!(!h.state().player.transport.is_playing(), "scene: paused");
+        h.key_down_modifiers(mods, Key::Space);
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(330));
+        for i in 0..60 {
+            h.step();
+            if i < 2 {
+                continue; // the frame that proves the hold
+            }
+            let rate = h.state().player.playback_rate();
+            assert_eq!(rate, want, "{mods:?}: a steady hold sped up to {rate} at frame {i}");
+            assert!(h.state().speed_temp_slider().is_some(), "{mods:?}: the speed strip does not show the held speed");
+        }
+        assert!(h.state().player.transport.is_playing(), "{mods:?}: the hold does not play");
+        h.key_up(Key::Space);
+        h.step();
+        h.step();
+        assert!(!h.state().player.transport.is_playing(), "{mods:?}: the release from pause did not pause");
+        assert_eq!(h.state().player.playback_rate(), 1.0, "{mods:?}: the release did not return to the base speed");
+        assert!(h.state().space_boost.is_none(), "{mods:?}: the hold left its speed behind");
+    }
+}
+
+/// Test t4456 (space-hold-steady D2): Shift pressed during a ramping hold keeps the speed it reached; the release of
+/// Space then decays from it to the base.
+/// - **PATH** playing → hold Space → the speed strip rises → press Shift → the strip stops rising → release Space → it
+///   comes down to 1×
+#[test]
+fn t4456_shift_during_a_hold_keeps_the_reached_speed() {
+    use egui::{Event, Key, Modifiers};
+    let mut h = r72_transport_scene();
+    h.state_mut().on_play();
+    h.step();
+    h.key_down(Key::Space);
+    h.step();
+    std::thread::sleep(std::time::Duration::from_millis(330));
+    for _ in 0..24 {
+        h.step();
+    }
+    let reached = h.state().player.playback_rate();
+    assert!(reached > 1.1, "scene: the ramp did not build up: {reached}");
+    h.event(Event::ModifiersChanged(Modifiers::SHIFT));
+    h.step();
+    let held = h.state().player.playback_rate();
+    for _ in 0..30 {
+        h.step();
+        let r = h.state().player.playback_rate();
+        assert!((r - held).abs() < 1e-4, "Shift did not keep the speed: {held} → {r}");
+    }
+    h.event(Event::ModifiersChanged(Modifiers::NONE));
+    h.key_up(Key::Space);
+    h.step();
+    let after = h.state().player.playback_rate();
+    assert!(after < held && after > 1.0, "the release must decay from the kept speed: {after} from {held}");
+    for _ in 0..40 {
+        h.step();
+    }
+    assert_eq!(h.state().player.playback_rate(), 1.0, "the decay did not end at the base");
+    assert!(h.state().player.transport.is_playing(), "the release stopped playback");
+}
+
+/// Test t4457 (space-hold-steady D3): the transport owns Shift+Space and Ctrl+Shift+Space in every style, and a
+/// Shift+Space tap is a tap.
+/// - **PATH** Preferences › Layout & Controls style › Choose… → the key list shows Shift+Space under Play/Pause as the
+///   transport's own
+#[test]
+fn t4457_the_transport_owns_shift_space_in_every_style() {
+    use crate::controls::{Choice, Chord, Cmd, Controls, Style};
+    use egui::{Key, Modifiers};
+    for s in Style::ALL {
+        let c = Controls::new(Choice::of(s));
+        let key = c.play_key().expect("a play key");
+        for ctrl in [false, true] {
+            let chord = Chord { key, ctrl, shift: true, alt: false };
+            assert_eq!(c.holder(chord), Some(Cmd::PlayPause), "{s:?}: {chord:?} is not the transport's");
+        }
+    }
+    let mut h = r72_transport_scene();
+    h.state().player.seek(kt_time::Tick(900_000));
+    h.step();
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Space);
+    h.step();
+    h.step();
+    assert!(h.state().player.transport.is_playing(), "a Shift+Space tap did not play");
+    assert!(h.state().space_boost.is_none(), "a Shift+Space tap became a hold");
+}

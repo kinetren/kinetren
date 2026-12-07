@@ -3641,7 +3641,7 @@ impl KtApp {
         // and that tap was a "hold" which then did nothing at all.
         let past = self.space_press.is_some_and(|p| self.key_clock.frame_at.duration_since(p.at).as_millis() >= SPACE_HOLD_MS);
         if let Some(press) = self.space_press.as_mut().filter(|_| past) {
-            let reverse = press.reverse;
+            let (reverse, steady) = (press.reverse, press.steady);
             if !press.held {
                 press.held = true;
                 self.space_held_s = 0.0;
@@ -3655,7 +3655,17 @@ impl KtApp {
                 }
             }
             self.space_held_s += dt;
-            let b = Self::space_boost_eased(self.space_boost.unwrap_or(1.0), dt, self.space_held_s);
+            // Shift at the press holds at the set speed (D1); Shift during a ramping hold keeps the speed it reached,
+            // and its release ramps on from there with no new ease, the ease being the press's (D2). Shift here is the
+            // frame's state: a state held over frames, not a chord
+            let was = self.space_boost.unwrap_or(1.0);
+            let b = if steady {
+                1.0
+            } else if ctx.input(|i| i.modifiers.shift) {
+                was
+            } else {
+                Self::space_boost_eased(was, dt, self.space_held_s)
+            };
             self.space_boost = Some(b);
             self.space_push_rate(self.space_rate(b, reverse));
             ctx.request_repaint();
@@ -9520,7 +9530,7 @@ impl KtApp {
                     && n < space.len()
                 {
                     space[n] = Some(if *pressed {
-                        SpaceEdge::Down { ctrl: modifiers.ctrl || modifiers.command }
+                        SpaceEdge::Down { ctrl: modifiers.ctrl || modifiers.command, shift: modifiers.shift }
                     } else {
                         SpaceEdge::Up
                     });
@@ -9530,12 +9540,13 @@ impl KtApp {
         });
         for edge in space.into_iter().flatten() {
             match edge {
-                SpaceEdge::Down { ctrl } if self.space_press.is_none() => {
+                SpaceEdge::Down { ctrl, shift } if self.space_press.is_none() => {
                     self.space_press = Some(SpacePress {
                         at: self.key_clock.frame_at,
                         from_pause: !self.player.transport.is_playing(),
                         reverse: ctrl,
                         held: false,
+                        steady: shift,
                     });
                 }
                 SpaceEdge::Down { .. } => {}
@@ -9821,7 +9832,7 @@ pub const SPACE_DECAY_DONE: f32 = 0.005;
 /// One edge of the play key in a frame's input, in order.
 #[derive(Clone, Copy)]
 enum SpaceEdge {
-    Down { ctrl: bool },
+    Down { ctrl: bool, shift: bool },
     Up,
 }
 
@@ -9928,6 +9939,9 @@ pub struct SpacePress {
     pub reverse: bool,
     /// Past the threshold: no more a tap.
     pub held: bool,
+    /// Shift was down at the press (space-hold-steady D1, kkt-26.12.07 J5): the hold plays at the set speed,
+    /// with no speed-up.
+    pub steady: bool,
 }
 
 /// State of the perf panel: rolling graphs, counter deltas, the problem log.
