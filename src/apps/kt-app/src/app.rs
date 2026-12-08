@@ -8588,9 +8588,14 @@ impl KtApp {
         }
         let mut complete = self.preview_key.map(|k| k.2).unwrap_or(true);
         if let Some(done) = self.take_composed() {
-            // the display texture may hold a new picture under the same vertices: the next frame paints (the vendored
-            // eframe skips an unchanged frame a pointer move started, found-defects 847)
-            eframe::still_frame::touch();
+            // the display texture (and its glow) may hold a new picture under the same vertices: the next frame draws
+            // what shows them again (the vendored eframe skips an unchanged frame and draws only a frame's damage;
+            // found-defects 847, partial-repaint D4)
+            if let Some(d) = self.preview_display.as_ref() {
+                for id in [d.id(), d.glow_id()].into_iter().flatten() {
+                    eframe::still_frame::touch_texture(id);
+                }
+            }
             // a NEW picture of the moment asked: complete, and of another moment than the one on
             // screen (found-defects 393: V-fps counted every tick change)
             let new_frame = self.perf.take_composite(self.preview_key.map(|k| k.0) != Some(done.t.0), done.complete);
@@ -12984,7 +12989,7 @@ impl KtApp {
 }
 
 /// The program's eframe app: [`KtApp`] behind the lock a detached window's pass takes too (detached-windows D1).
-struct SharedApp(std::sync::Arc<std::sync::Mutex<KtApp>>);
+pub(crate) struct SharedApp(pub(crate) std::sync::Arc<std::sync::Mutex<KtApp>>);
 
 impl SharedApp {
     fn app(&self) -> std::sync::MutexGuard<'_, KtApp> {
@@ -12993,6 +12998,12 @@ impl SharedApp {
 }
 
 impl eframe::App for SharedApp {
+    // every method KtApp overrides goes through here: the window runs this wrapper, and a method left out falls back
+    // to eframe's default unseen (the opaque clear colour did, partial-repaint)
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        eframe::App::clear_color(&*self.app(), visuals)
+    }
+
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         eframe::App::raw_input_hook(&mut *self.app(), ctx, raw_input);
     }
@@ -13011,6 +13022,13 @@ impl eframe::App for SharedApp {
 }
 
 impl eframe::App for KtApp {
+    /// The panels' own fill, OPAQUE (partial-repaint D4, P3): egui's pipeline always blends, so the vendored eframe's
+    /// clear-colour rectangle clears a damaged area only at alpha 1, and its partial path runs only then. The panels
+    /// cover the window, so nothing visible changes (eframe's default was (12, 12, 12) at alpha 180).
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        visuals.panel_fill.to_opaque().to_normalized_gamma_f32()
+    }
+
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         // the keys a detached window took come first, as pressed before this frame's own
         if !self.forwarded_keys.is_empty() {

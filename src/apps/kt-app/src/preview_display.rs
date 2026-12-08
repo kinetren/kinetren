@@ -37,18 +37,20 @@ impl PreviewDisplay {
                 None => self.id = Some(r.register_native_texture(&self.rs.device, &t.view, filter)),
             }
             self.registered = Some((t.generation, filter));
-            // the same TextureId shows another view or filter under the same vertices: the next frame paints
-            // (the vendored eframe skips an unchanged frame a pointer move started; spec-engine's C2 — a filter
-            // change from `sync_preview_filter` came here with no take)
-            eframe::still_frame::touch();
+            // the same TextureId shows another view or filter under the same vertices: the next frame draws what
+            // shows it again (the vendored eframe skips an unchanged frame and draws only a frame's damage;
+            // spec-engine's C2 — a filter change from `sync_preview_filter` came here with no take)
+            if let Some(id) = self.id {
+                eframe::still_frame::touch_texture(id);
+            }
         }
         if self.glow.is_none()
             && let Some(v) = self.engine.glow_view()
         {
             let mut r = self.rs.renderer.write();
-            self.glow =
-                Some(r.register_native_texture(&self.rs.device, &v, wgpu::FilterMode::Linear));
-            eframe::still_frame::touch();
+            let id = r.register_native_texture(&self.rs.device, &v, wgpu::FilterMode::Linear);
+            self.glow = Some(id);
+            eframe::still_frame::touch_texture(id);
         }
     }
 
