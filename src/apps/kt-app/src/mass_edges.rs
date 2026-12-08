@@ -386,6 +386,12 @@ impl KtApp {
         if !self.start.ripple.on() {
             return self.apply_batch_restoring(cmds);
         }
+        // one edge is one event's trim, which opens time as well as closing it (B1b)
+        match cmds.as_slice() {
+            [Command::TrimStart { id, new_start }] => return self.apply_trim(*id, true, *new_start),
+            [Command::TrimEnd { id, new_end }] => return self.apply_trim(*id, false, *new_end),
+            _ => {}
+        }
         let mut spans = Vec::new();
         let mut ids = Vec::new();
         for c in &cmds {

@@ -67,10 +67,10 @@ took one event (`require_one_selected`).
 - **WHEN** three selected events each have a gap of 0.3, 0.5 and 1.0 s before the next event on their tracks, the last with only 0.4 s of material left; one of them has its right edge zone double-clicked
 - **THEN** one undo step: the first two touch their neighbours, the third grew 0.4 s and the status line says it ran out of material; nothing after them moved
 - **PATH** Ctrl+click three events → double-click one's right edge → all three grow to their neighbours → the status line names the one that ran out of material
-- **TEST** t4475 (`src/apps/kt-app/src/layout_tests.rs`)
+- **TEST** t4475 (`src/apps/kt-app/src/mass_edges_tests.rs`)
 
 #### Scenario: Trims to the playhead on a selection
 - **WHEN** four selected events, three crossing the playhead at 5 s; Trim end to the playhead; then Ctrl+Z and Extend to the playhead
 - **THEN** the three crossing it end at 5 s and the status line says one does not reach it; after Extend, each event's nearest edge stands at 5 s, the one before the playhead grown to it
 - **PATH** Ctrl+click four events → playhead to 0:05 → right-click one › Trim end to playhead: three end there, the status line says one does not reach → Ctrl+Z → Extend to playhead: each nearest edge stands at 0:05
-- **TEST** t4476 (`src/apps/kt-app/src/layout_tests.rs`)
+- **TEST** t4476, and with auto-ripple armed t4480 (a selection's inward trims close up, an outward one is refused with its reason), t4481 (one outward Extend opens time) (`src/apps/kt-app/src/mass_edges_tests.rs`)

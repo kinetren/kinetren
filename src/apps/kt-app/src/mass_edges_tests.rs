@@ -447,3 +447,18 @@ fn t4480_with_auto_ripple_armed_a_selection_trim_ripples_or_says_why_not() {
     let said = h.state().error_status.as_ref().map(|e| e.0.clone()).unwrap_or_default();
     assert_eq!(said, crate::i18n::tr(crate::i18n::k::mass::OUTWARD_NO_RIPPLE), "the refusal does not say why");
 }
+
+#[test]
+fn t4481_one_armed_outward_extend_pushes_the_tail() {
+    let mut h = scene(vec![ev(1, 0, 0.0, 1.0, 0.0), ev(2, 0, 1.2, 1.0, 1.0)], 10.0, 0.0);
+    h.state_mut().start.ripple = crate::ripple_ui::RippleMode::Tracks;
+    h.state_mut().select_only(ClipId(1));
+    h.state().player.seek(t(1.1));
+    h.step();
+    // one selected event, its end 0.1 s short of the playhead: Extend grows it, and the event after follows
+    h.state_mut().edges_to_playhead(crate::mass_edges::EdgeWhich::Nearest);
+    h.step();
+    assert_eq!(span(&h, 1).1, t(1.1), "the edge did not reach the playhead");
+    assert_eq!(span(&h, 2).0, t(1.3), "armed, the event after was not pushed by the time the edge took");
+    assert!(h.state().error_status.is_none(), "one edge was refused as several");
+}
