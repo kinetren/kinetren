@@ -33,6 +33,14 @@ A job runs under its lane's class (`with_class`), so a GPU job reaches the arbit
   flapping. While it holds, the gate works exactly as the playing vote worked: a running job waits at its next
   checkpoint, and nothing new starts.
 - The pressure vote drops at a pause like the playing one. An export holds `EXPORT` as before.
+- **A vote is only as fast as the jobs' checkpoints** (found-defects 1183, added 2026-12-08). Under the stage-28 finish a
+  playing `loop` waited 124 s for a frame while six workers ran background jobs: a poster ran 43 s and a thumbnail 16 s,
+  each with no checkpoint inside, so the playing vote of today never reached them. The pressure vote would not either.
+  - Every job of a pausable lane SHALL reach a checkpoint at most about 50 ms of its own work apart. That means the
+    poster's render between its passes, a thumbnail's decode between its packets, an analysis between its blocks, a strip
+    between its frames, and a proxy copy between its frames.
+  - The walk of D6 names each lane's checkpoint places. t4538 holds the bound: under a raised pressure vote, every lane's
+    running job stops within a bound (its slowest step, measured), not at its end.
 
 **Why pressure and not a cap.** A fixed share (say one worker while playing) is a guess that fits one machine. The
 owner's H13 rule is "no tuning to one machine". Pressure is what the play itself says when it runs out of time.
@@ -129,6 +137,7 @@ anything else. The design's claim is that the play yields; a measurement that sa
 | proxy copies (`copies.rs`, background) | runs, lowered | its own source and encoder | 1171's clear generation applies |
 | the disk prerender's COMPOSING (`render-cache`, its own thread; quiet and not playing) | unchanged: composes new moments only at rest | the device at full rate | disk-cache-during-play D4: composing competes with the preview for the device; what the play keeps is written during play already |
 | the kept mix's disk writer | unchanged: writes during play (disk-cache-during-play D3) | | |
+| the wand follow pass (`wand-follow` D4, the player's `wand-follow` thread, device class background) | runs during play, lowered (its thread asks `prio::ask(Want::Background)` at its start and is a leaf of the program's; FFmpeg's own decoder threads inherit the lowered priority, which is right), yields to `PRESSED` between frames; spans nearest the playhead first | its own source at the analysis size, the cache folder (`cache_folder::job`), the shared `WandPaths` (constant-time put) | added 2026-12-08 (spec-engine's review of wand-follow S3): its D4 waited for the end of play while the plan starved the masked layer until its path was known, so a seed added during a region loop showed Loading for the whole loop — the owner's 2026-12-06 rule. The plan's starve stays (no-partial-picture); the pass is what must not wait |
 | an export's vote (`EXPORT`) | unchanged: it still pauses `visible` and `background` | | an export wants the machine; whether background work runs during an export is a separate question for the owner, not taken here |
 | the close (`CLOSING`) | unchanged | | found-defects 1150 |
 
@@ -170,4 +179,7 @@ pausable class, plus the threads that read `is_playing()` to hold work (the prer
   rewrite).
 - **t4537.** The measurement's headless half: a play with background work pending, through the real player against a
   wall-clock output, counts no underrun and finishes the pending work during the play.
-- t4538–t4539: spare.
+- **t4538.** The checkpoints' bound (found-defects 1183). A pressure vote is raised while each pausable lane runs a long job
+  (a poster, a thumbnail of a large file, an analysis, a strip). Each stops at a checkpoint within its slowest step,
+  never at its end.
+- t4539: spare.
