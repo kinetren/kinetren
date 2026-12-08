@@ -263,6 +263,25 @@ impl KtApp {
         ];
     }
 
+    /// The disk graph's line (cache-graphs D2): what each tier holds against the folder's cap, what the cycle dropped in
+    /// this process, and what the frames tier does now. Made at the graph's sample, never per frame.
+    pub(crate) fn disk_cache_text(&self) -> String {
+        let folder = self.cache_folder().and_then(|r| Folder::peek(&r));
+        let sizes = folder.as_ref().map(|f| f.known_sizes()).unwrap_or_default();
+        let mb = |b: u64| format!("{}", b >> 20);
+        let held = |t| mb(sizes.get(&t).map_or(0, |v| v.0));
+        let cap = folder.as_ref().map_or(String::from("—"), |f| mb(f.cap()));
+        let drops: u64 = folder.as_ref().map_or(0, |f| [Tenant::Frames, Tenant::Mix, Tenant::Copy].iter().map(|t| f.counts(*t).2).sum());
+        let rc = self.player.render_cache();
+        let state = match rc.status() {
+            None => tr(k::perf::DISK_OFF).to_string(),
+            Some(Err(why)) => crate::tf!(k::perf::DISK_NO_ENCODER, why),
+            Some(Ok(enc)) if rc.writing() => crate::tf!(k::perf::DISK_WRITING, enc),
+            Some(Ok(_)) => tr(k::perf::DISK_IDLE).to_string(),
+        };
+        crate::tf!(k::perf::DISK_TEXT, held(Tenant::Frames), held(Tenant::Mix), held(Tenant::Copy), cap, drops, state)
+    }
+
     /// The persistent cache in the Diagnostics window: the two kinds the store has, in one row, with a
     /// store to speak of; under it, why it writes nothing when it does not.
     pub(crate) fn draw_cache_figures(&mut self, ui: &mut egui::Ui) {

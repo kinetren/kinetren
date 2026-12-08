@@ -11681,6 +11681,12 @@ pub struct PerfState {
     pub quality: crate::graphs::RollingGraph,
     pub decode: crate::graphs::RollingGraph,
     pub churn: crate::graphs::RollingGraph,
+    /// The disk caches (cache-graphs D2): sampled only while Diagnostics is open, on its own time axis.
+    pub disk: crate::graphs::RollingGraph,
+    last_disk: kt_engine::render_cache::DiskCounts,
+    disk_push: Option<std::time::Instant>,
+    /// The line under the disk graph, made at its sample (not per frame: invariant 12).
+    pub disk_text: String,
     last_sample: std::time::Instant,
     /// Samples taken: what moves the Diagnostics window when it stands outside (detached-windows D2).
     samples: u64,
@@ -11783,6 +11789,24 @@ impl PerfState {
                     ("no-read", egui::Color32::from_rgb(255, 90, 90), 2000.0),
                 ],
             ),
+            // the disk tiers (cache-graphs D2): frames and mix restored and missed per second, the prerender's encode in ms
+            // a frame, the folder's MB/s read and written
+            disk: RollingGraph::new(
+                k::perf::GRAPH_DISK,
+                Axis::LinearAuto,
+                vec![
+                    ("F-hit", egui::Color32::from_rgb(240, 190, 70), 60.0),
+                    ("F-miss", egui::Color32::from_rgb(200, 160, 255), 60.0),
+                    ("V-enc", egui::Color32::from_rgb(255, 145, 80), 40.0),
+                    ("M-hit", egui::Color32::from_rgb(114, 214, 255), 60.0),
+                    ("M-miss", egui::Color32::from_rgb(130, 173, 255), 60.0),
+                    ("Read", egui::Color32::from_rgb(95, 209, 155), 50.0),
+                    ("Write", egui::Color32::from_rgb(244, 99, 99), 50.0),
+                ],
+            ),
+            last_disk: Default::default(),
+            disk_push: None,
+            disk_text: String::new(),
             last_sample: std::time::Instant::now(),
             samples: 0,
             last_cache: Default::default(),
@@ -12366,6 +12390,8 @@ pub(crate) fn parse_project_text(
 const JOURNAL_MIN_LINES: f32 = 6.0;
 /// The floor of each Diagnostics graph.
 const GRAPH_MIN_H: f32 = 64.0;
+/// The Diagnostics graphs: quality, decode, churn and the disk caches (cache-graphs D2).
+const GRAPHS: usize = 4;
 /// The records the pane lists (the file keeps all).
 const JOURNAL_SHOWN: usize = 400;
 
@@ -12475,8 +12501,42 @@ impl KtApp {
             self.perf.churn.push(&churn);
         }
 
+        self.sample_disk(dt);
+
         // the problem notes are the load watch's now: raised at the second they happen, into the
         // telemetry journal (telemetry-journal D4); underruns come from the playback black box
+    }
+
+    /// The disk caches' second (cache-graphs D2): deltas of the tiers' counts, only while Diagnostics is open; closed, the
+    /// counts are only remembered, so the first sample after an opening is not the whole closed stretch.
+    fn sample_disk(&mut self, dt: f32) {
+        let now = self.player.disk_counts();
+        let was = std::mem::replace(&mut self.perf.last_disk, now);
+        if !self.perf.diag_open {
+            return;
+        }
+        let per_s = |a: u64, b: u64| a.saturating_sub(b) as f32 / dt;
+        let stored = now.f_stored.saturating_sub(was.f_stored);
+        // the encoder's ms per frame written in this second: its pushes and the segment's finish over its frames
+        let v_enc = if stored > 0 { now.enc_ns.saturating_sub(was.enc_ns) as f32 / stored as f32 / 1e6 } else { 0.0 };
+        let mb = (1u64 << 20) as f32;
+        let disk = [
+            per_s(now.f_hit, was.f_hit),
+            per_s(now.f_miss, was.f_miss),
+            v_enc,
+            per_s(now.m_hit, was.m_hit),
+            per_s(now.m_miss, was.m_miss),
+            per_s(now.read_bytes, was.read_bytes) / mb,
+            per_s(now.write_bytes, was.write_bytes) / mb,
+        ];
+        if !self.perf.disk.is_last(&disk) {
+            if self.perf.disk_push.is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(1500)) {
+                self.perf.disk.push_gap();
+            }
+            self.perf.disk_push = Some(std::time::Instant::now());
+            self.perf.disk.push(&disk);
+        }
+        self.perf.disk_text = self.disk_cache_text();
     }
 
     /// The load watch's last second: who held the processor, what ran, and the file with the
@@ -12684,11 +12744,12 @@ impl KtApp {
                 let head_h = ui.spacing().interact_size.y + 3.0 * ui.spacing().item_spacing.y + 8.0;
                 // the instruments and the graphs at their floor come first; what the window has
                 // beyond them goes three quarters to the graphs and a quarter to the journal (the
-                // split the window had before, diagnostics-three-graphs D2: a graph takes a quarter
-                // of any growth), and the journal never has fewer than six lines (on a low window
+                // split the window had before, diagnostics-three-graphs D2: the graphs share three
+                // quarters of any growth, a fourth since cache-graphs D2), and the journal never has
+                // fewer than six lines (on a low window
                 // the instruments scroll instead)
                 let per_graph = ui.text_style_height(&egui::TextStyle::Small) + 6.0 + ui.spacing().item_spacing.y;
-                let floor = self.perf.diag_used + 3.0 * (GRAPH_MIN_H + per_graph) + ui.spacing().interact_size.y;
+                let floor = self.perf.diag_used + GRAPHS as f32 * (GRAPH_MIN_H + per_graph) + 2.0 * ui.spacing().interact_size.y;
                 let spare = (body_h - head_h - floor - JOURNAL_MIN_LINES * line_h).max(0.0);
                 let journal_h = JOURNAL_MIN_LINES * line_h + 0.25 * spare;
                 let top_h = (body_h - journal_h - head_h).max(60.0);
@@ -12785,20 +12846,25 @@ impl KtApp {
                     let used = ui.cursor().top() - top;
                     // the next frame's split reads what the instruments took (they change rarely)
                     self.perf.diag_used = used;
-                    let graph_h = ((top_h - used - 3.0 * per_graph - ui.spacing().interact_size.y) / 3.0).max(GRAPH_MIN_H);
+                    let graph_h = ((top_h - used - GRAPHS as f32 * per_graph - 2.0 * ui.spacing().interact_size.y) / GRAPHS as f32).max(GRAPH_MIN_H);
                     for (g, probe) in [
                         (&mut self.perf.quality, "diag.graph.quality"),
                         (&mut self.perf.decode, "diag.graph.decode"),
                         (&mut self.perf.churn, "diag.graph.churn"),
+                        (&mut self.perf.disk, "diag.graph.disk"),
                     ] {
                         let r = g.draw(ui, graph_h);
                         crate::widgets::field_probe::note(probe, r);
                         ui.add_space(gap);
                     }
+                    // the disk graph's text (D2): one line, the whole on hover (a wrapped line grew the window, t918)
+                    let r = ui.add(egui::Label::new(egui::RichText::new(&self.perf.disk_text).small().weak()).truncate());
+                    crate::widgets::field_probe::note("diag.disk.text", r.rect);
                     if ui.button(tr(k::perf::GRAPH_RESET)).clicked() {
                         self.perf.quality.clear();
                         self.perf.decode.clear();
                         self.perf.churn.clear();
+                        self.perf.disk.clear();
                     }
                     });
                 ui.separator();
@@ -12812,7 +12878,7 @@ impl KtApp {
                 // the body took (egui's Resize), once, before it is first seen; a size the person
                 // gave is never touched.
                 if first && ui.is_sizing_pass() {
-                    let floor = self.perf.diag_used + 3.0 * (GRAPH_MIN_H + per_graph) + ui.spacing().interact_size.y;
+                    let floor = self.perf.diag_used + GRAPHS as f32 * (GRAPH_MIN_H + per_graph) + 2.0 * ui.spacing().interact_size.y;
                     let need = head_h + floor + JOURNAL_MIN_LINES * line_h;
                     // down to the screen's bottom edge, as a fitting window body (`fill_scroll`)
                     let room = ctx.content_rect().bottom() - body_top - 48.0;

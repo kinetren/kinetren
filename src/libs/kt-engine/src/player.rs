@@ -2408,6 +2408,24 @@ impl Player {
         (runs, pending)
     }
 
+    /// The moments the disk tier holds for the current state, as runs (cache-graphs D3): the part of
+    /// [`Player::final_video_runs`] that survives a restart, drawn in a darker band.
+    pub fn disk_video_runs(&self) -> Vec<std::ops::Range<i64>> {
+        let parts = self.preview_parts();
+        let now = parts.kept_state(parts.quality());
+        let step = self.video_grid().frame_step();
+        let mut moments = self.render_cache.disk_moments(now);
+        moments.sort_unstable();
+        let mut runs: Vec<std::ops::Range<i64>> = Vec::new();
+        for t in moments {
+            match runs.last_mut() {
+                Some(r) if r.end >= t => r.end = r.end.max(t + step),
+                _ => runs.push(t..t + step),
+            }
+        }
+        runs
+    }
+
     /// Changes when what plays without work may have changed (a new kept moment, a published
     /// final mix): a part of the bars' stamp.
     pub fn final_stamp(&self) -> u64 {

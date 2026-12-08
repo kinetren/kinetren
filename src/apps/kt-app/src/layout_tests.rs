@@ -24640,3 +24640,39 @@ fn t4603_one_row_chain_leaves_the_curve_graph_in_view() {
     let band = graph.top() + graph.height() * 0.7;
     assert!(band <= done.top(), "the curve graph's working band runs under the window's fold: graph {graph:?}, Done {done:?}");
 }
+
+/// t4521 (cache-graphs D2): Diagnostics draws the Disk cache graph — frames restored and missed, the prerender's encode,
+/// the mix restored and missed, the folder's reads and writes — with its line of what the folder holds and what the
+/// frames tier does; with the window closed a second of the program samples nothing into it.
+#[test]
+fn t4521_the_disk_cache_graph_and_its_text() {
+    let mut h = harness();
+    // closed: seconds pass, the disk graph takes no column
+    let wait_a_sample = |h: &mut Harness<'static, KtApp>| {
+        let t0 = std::time::Instant::now();
+        while t0.elapsed() < std::time::Duration::from_millis(600) {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    };
+    wait_a_sample(&mut h);
+    let disk = &h.state().perf.disk;
+    assert!(disk.series.iter().all(|s| s.data.is_empty()), "the closed window sampled the disk graph");
+    assert!(h.state().perf.disk_text.is_empty(), "the closed window made the disk line");
+    // open: its seven series sample, the line says what the folder holds and that the tier is off here
+    h.state_mut().perf.diag_open = true;
+    let deadline = kt_time::test_deadline();
+    while h.state().perf.disk.series[0].data.is_empty() {
+        assert!(std::time::Instant::now() < deadline, "the open window never sampled the disk graph");
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let names: Vec<&str> = h.state().perf.disk.series.iter().map(|s| s.name).collect();
+    assert_eq!(names, ["F-hit", "F-miss", "V-enc", "M-hit", "M-miss", "Read", "Write"]);
+    h.step();
+    let graph = crate::widgets::field_probe::rect_of("diag.graph.disk").expect("the disk graph is drawn");
+    let text = crate::widgets::field_probe::rect_of("diag.disk.text").expect("its line is drawn");
+    assert!(text.top() >= graph.bottom() - 1.0, "the line stands under its graph: {graph:?} {text:?}");
+    let line = h.state().perf.disk_text.clone();
+    assert!(line.contains(tr(k::perf::DISK_OFF)), "the line names the tier's state: {line}");
+}
