@@ -2091,9 +2091,9 @@ impl KtApp {
         // frame (found-defects 1177)
         crate::wake::frame_began(self.key_clock.frame_at);
         if crate::bench::enabled() {
-            crate::wake::note_causes(ui.ctx());
+            let causes = crate::wake::note_causes(ui.ctx());
             let input = ui.ctx().input(|i| !i.events.is_empty());
-            crate::wake::note_play_frame(self.key_clock.frame_at, self.player.transport.is_playing(), input, ui.ctx().current_pass_index());
+            crate::wake::note_play_frame(self.key_clock.frame_at, self.player.transport.is_playing(), input, ui.ctx().current_pass_index(), &causes);
         }
         // one gesture's click count before any widget reads it (found-defects 817)
         crate::clicks::begin_frame(ui.ctx());
@@ -11765,7 +11765,7 @@ pub struct PerfState {
     pub disk_text: String,
     last_sample: std::time::Instant,
     /// Samples taken: what moves the Diagnostics window when it stands outside (detached-windows D2).
-    samples: u64,
+    pub(crate) samples: u64,
     // previous cumulative values for deltas
     last_cache: kt_cache::CacheStats,
     last_decode: (u64, u64),

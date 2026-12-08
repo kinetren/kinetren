@@ -33,10 +33,6 @@ mod gpushare;
 mod showcase;
 mod streamcost;
 mod trace_query;
-// a test that reads what the process has one of (the trace, the ledger) runs in a process of its own
-#[cfg(test)]
-#[path = "../../kt-app/src/alone.rs"]
-mod alone;
 mod wav;
 
 use kt_engine::{AudioRenderer, DirectFetcher};
@@ -1069,6 +1065,7 @@ fn export_log_line(l: &kt_engine::export::ExportLog) -> String {
             to.0 as f64 / 90_000.0
         ),
         ExportLog::Phase(ExportPhase::Video) => "phase: video".into(),
+        ExportLog::Phase(ExportPhase::Follow) => "phase: magic wand tracking its region".into(),
         ExportLog::Phase(ExportPhase::Audio) => "phase: audio".into(),
         ExportLog::Phase(ExportPhase::Finalize) | ExportLog::Finalizing => {
             "finalizing the file".into()
@@ -2571,6 +2568,12 @@ fn open_render_sources<R>(free: Option<u64>, w: u32, h: u32, open: impl FnOnce()
     };
     kt_ffmpeg::with_decode_settings(settings, open)
 }
+
+// a test that reads what the process has one of (the trace, the ledger) runs in a process of its own; at the test end, as
+// every `#[cfg(test)]` item: the source guards read a file up to its first one (t3613)
+#[cfg(test)]
+#[path = "../../kt-app/src/alone.rs"]
+mod alone;
 
 #[cfg(test)]
 mod export_tests {

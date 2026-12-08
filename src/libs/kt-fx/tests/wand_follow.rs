@@ -102,7 +102,7 @@ fn t4620_a_seed_follows_its_region_and_is_lost_where_it_leaves() {
     }
 }
 
-/// Test t4620b (wand-follow D1.2, spec-engine's F1 on S1): a disc that moves, grows by 30 % and darkens by 20 % over 60
+/// Test t4620b (wand-follow D1.2, spec-engine's F1 on S1): a disc that moves, grows by 80 % and darkens by 20 % over 60
 /// frames is held to its end by the wand's relative adaptation (the template cut again from the region at each good
 /// step) — never lost, the region on the disc at the last frame; the matcher's absolute 90 lets it go.
 #[test]
@@ -110,7 +110,7 @@ fn t4620b_a_changing_object_is_held_by_the_relative_adaptation() {
     use kt_fx::wand_follow::Adapt;
     let disc = |f: usize| {
         let k = f as f64 / 59.0;
-        (150.0 + 300.0 * k, 180.0, R * (1.0 + 0.3 * k), (220.0 * (1.0 - 0.2 * k)).round() as u8)
+        (150.0 + 300.0 * k, 180.0, R * (1.0 + 0.8 * k), (220.0 * (1.0 - 0.2 * k)).round() as u8)
     };
     let frames: Vec<WandPicture> = (0..60).map(|f| { let (x, y, r, c) = disc(f); frame_of(x, y, r, c) }).collect();
     let seed = Seed { id: 1, x: 150.0 / W as f64, y: 0.5, sub: false, follow: true };
@@ -124,7 +124,8 @@ fn t4620b_a_changing_object_is_held_by_the_relative_adaptation() {
     let fixed = wand_follow::path_with(&shape, &seed, frames.iter(), Adapt::Fixed(kt_fx::track::ADAPT_AT));
     assert!(rel.iter().all(|s| !s.lost), "the relative rule lost the disc: {rel:?}");
     assert!(on_disc(&rel), "the relative rule's region left the disc by frame 59: {:?}", rel[59]);
-    // the matcher's absolute bar never adapts a flat region on texture: the reference template alone lets go (measured:
-    // lost at frame 23, where the relative rule's re-cut template stood at 74–88 throughout)
+    // the matcher's absolute bar re-cuts almost never: the reference template alone lets the growing disc go (measured on
+    // the colour plane, S3: lost at frame 13, where the relative rule's re-cut template stood at 85–90 throughout; on
+    // luma the 30 % growth of S2 told them apart, the colour plane holds that one either way)
     assert!(fixed.iter().any(|s| s.lost) || !on_disc(&fixed), "the absolute bar held the changing disc too: the test does not tell the rules apart");
 }

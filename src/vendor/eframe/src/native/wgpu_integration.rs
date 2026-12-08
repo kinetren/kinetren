@@ -286,7 +286,8 @@ impl<'app> WgpuWinitApp<'app> {
 
             egui_ctx.set_request_repaint_callback(move |info| {
                 log::trace!("request_repaint_callback: {info:?}");
-                let when = Instant::now() + info.delay;
+                // kinetren patch: no earlier than the app's floor after the last frame (`pace`)
+                let when = super::pace::due(Instant::now(), info.delay);
                 let cumulative_pass_nr = info.current_cumulative_pass_nr;
 
                 event_loop_proxy

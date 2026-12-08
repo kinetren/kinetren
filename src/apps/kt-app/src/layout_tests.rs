@@ -19750,6 +19750,7 @@ fn render_step(app: &mut KtApp, at: f64, frames: u64, total: u64, phase: kt_engi
         // 250 000 video bytes per second of output at 30 fps — 2.0 Mbit/s
         video_bytes: frames * 250_000 / 30,
         audio_bytes: frames * 24_000 / 30,
+        ..Default::default()
     })));
 }
 
@@ -24760,15 +24761,14 @@ fn t4603_one_row_chain_leaves_the_curve_graph_in_view() {
 #[test]
 fn t4521_the_disk_cache_graph_and_its_text() {
     let mut h = harness();
-    // closed: seconds pass, the disk graph takes no column
-    let wait_a_sample = |h: &mut Harness<'static, KtApp>| {
-        let t0 = std::time::Instant::now();
-        while t0.elapsed() < std::time::Duration::from_millis(600) {
-            h.step();
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-    };
-    wait_a_sample(&mut h);
+    // closed: the sampler takes two seconds (its own count, a consequence, not a clock: t1671), the disk graph no column
+    let from = h.state().perf.samples;
+    let deadline = kt_time::test_deadline();
+    while h.state().perf.samples < from + 2 {
+        assert!(std::time::Instant::now() < deadline, "the sampler never ran with the window closed");
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
     let disk = &h.state().perf.disk;
     assert!(disk.series.iter().all(|s| s.data.is_empty()), "the closed window sampled the disk graph");
     assert!(h.state().perf.disk_text.is_empty(), "the closed window made the disk line");
@@ -24923,4 +24923,42 @@ fn t4605b_a_sub_frame_event_s_unlinked_curve_axis_fits_and_zooms() {
         h.step();
     }
     assert!(crate::widgets::field_probe::rect_of("auto.graph").is_some(), "the graph went away");
+}
+
+/// Test t4631 (wand-follow D4, checklist 35): while an export lays the wand's paths before its first frame, the render
+/// window's phase says so with its percentage, then the video phase follows; the log names the phase too.
+#[test]
+fn t4631_the_render_window_says_it_follows_the_wand() {
+    use crate::render_dialog::RenderMsg;
+    use kt_engine::export::{ExportEvent, ExportLog, ExportPhase, ExportProgress};
+    let mut h = harness_lang(Lang::En);
+    scripted_render(h.state_mut());
+    {
+        let job = h.state_mut().render_job.as_mut().unwrap();
+        job.on_msg(RenderMsg::Engine(ExportEvent::Log(ExportLog::Phase(ExportPhase::Follow))));
+        job.on_msg(RenderMsg::Engine(ExportEvent::Progress(ExportProgress {
+            follow_frames: 40,
+            total_follow_frames: 100,
+            total_video_frames: 120,
+            phase: ExportPhase::Follow,
+            ..Default::default()
+        })));
+    }
+    h.step();
+    h.step();
+    let texts = shown_texts(&h);
+    let want = crate::tf!(k::render::PHASE_FOLLOW_PCT, 40);
+    assert!(texts.contains(&want), "the window does not say it follows the wand: {texts:?}");
+    // the tracking took 5 s; the video phase begins there and has a quarter done a second later
+    set_render_now(5.0);
+    h.state_mut().render_job.as_mut().unwrap().on_msg(RenderMsg::Engine(ExportEvent::Log(ExportLog::Phase(ExportPhase::Video))));
+    render_step(h.state_mut(), 6.0, 30, 120, ExportPhase::Video);
+    h.step();
+    h.step();
+    let texts = shown_texts(&h);
+    assert!(!texts.contains(&want), "the follow's line stayed in the video phase: {texts:?}");
+    assert!(texts.iter().any(|t| t == tr(k::render::PHASE_VIDEO)), "the video phase is not said: {texts:?}");
+    // the remaining time is the video's (1 s for a quarter: 3 s), not the run's with the tracking in it (18 s)
+    let left = crate::render_dialog::clock_text(std::time::Duration::from_secs(3));
+    assert!(texts.contains(&left), "the estimate counts the tracking as video time: {texts:?}");
 }

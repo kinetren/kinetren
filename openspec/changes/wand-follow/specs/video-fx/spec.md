@@ -18,20 +18,26 @@ Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand котор
 - **TEST** t4620 (`src/libs/kt-fx/tests/wand_follow.rs`), t4622 (`src/libs/kt-engine/tests/wand_follow.rs`)
 
 #### Scenario: A key re-follows only its half-spans
-- **WHEN** the seed of t4620 is dragged at frame 50 to the disc's edge, keying it there
-- **THEN** only the half-spans around the frame-50 key are laid again (the job reads frames 40–59 only), and frames 0–39 come from the cache unchanged
+- **WHEN** the seed keyed at frame 30 on a disc moving 3.39 px a frame gets a second key at frame 50 where the disc is
+- **THEN** only the half-spans of the frame-50 key are laid (the job reads frames 41–59 only, frame 50 once per half-span, none past the event's last frame), and frames 0–40 come from the cache unchanged
 - **TEST** t4622 (`src/libs/kt-engine/tests/wand_follow.rs`)
 
+#### Scenario: The path outlives the program
+- **WHEN** a pass with the project's cache folder lays a seed's path, and the program is started again over the same folder
+- **THEN** the folder holds one entry per half-span, the new run reads the path from it and decodes no frame, and its samples are the first run's
+- **TEST** t4622b (`src/libs/kt-engine/tests/wand_follow.rs`)
+
 #### Scenario: Loss is said, at its time
-- **WHEN** the disc leaves the frame at frame 45
-- **THEN** the seed holds its frame-44 position after it; the mask row says "lost at" with frame 45's time in the error style, and a click on that time moves the playhead there
-- **PATH** open the event's mask row after the pass → the row reads "lost at 00:00:01:15" in red → click the time → the playhead jumps to frame 45, the outline stands where the disc last was
+- **WHEN** the disc crosses the picture's right edge, from frame 39 (its edge reaches the picture's) to frame 41 (gone)
+- **THEN** the seed is lost at a frame of 39–42 and holds its last position after it; the mask row says "lost at" with that frame's time in the error style, and a click on that time moves the playhead there
+- **PATH** open the event's mask row after the pass → the row reads "lost at" and the loss frame's time in red → click the time → the playhead jumps to that frame, the outline stands where the disc last was
 - **TEST** t4623 (`src/libs/kt-engine/tests/wand_follow.rs`), t4625 (`src/apps/kt-app/src/maskctl_tests.rs`)
 
-#### Scenario: The pass waits while playing and says so; the export waits for it
-- **WHEN** the pass runs and playback starts, then stops; then a render of the event starts before the path is complete
-- **THEN** the job makes no progress while playing, and the row and the status line say "paused while playing" with its percent; at the pause it goes on; the render's progress names the following and its percent, and the exported frames equal those of a render after the pass
-- **TEST** t4624 (`src/libs/kt-engine/tests/wand_follow.rs`)
+#### Scenario: The pass runs while a loop plays; the export lays first
+- **WHEN** a seed keyed at frames 10 and 50 is put while a loop over frames 45–55 plays; then a render of the event starts before the path is complete
+- **THEN** the pass runs while the play goes on, its thread lowered, the loop's spans first (the first frames it reads are the frame-50 key's), and it ends with the transport still playing; the render lays what its range lacks before its first frame, its window's phase reads "Magic wand: tracking its region: N %" and its remaining time counts from the video phase, and the exported frames (serial and pipelined) equal those of a render after the pass, which lays nothing more
+- **PATH** start a render of the event before the path is laid → the render window's phase reads "Magic wand: tracking its region: 40 %" → the phase turns to "Video" with the frame count and a remaining time of the video alone
+- **TEST** t4624, t4624b (`src/libs/kt-engine/tests/wand_follow.rs`), t4631 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: The row, the path and the switch
 - **WHEN** a wand is made on the moving disc in the preview, the paused frame is moved through the event, and "Follow the picture" is switched off

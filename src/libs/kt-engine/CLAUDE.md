@@ -537,6 +537,13 @@ opening. This is not a regression — the key is a function of the model, not of
   evaluated at the frame's material tick; kt-gpu's executor cuts the chain at their stops (`FxOp::MaskSnapshot`/`MaskMix`). A
   masked slot at index 0 is a leading stop: no decode step. Masks join `fx_hash` only when present;
   a track with masks is a track stage. Tests t1270–t1273.
+- **A following wand seed takes its position from the path store** (wand-follow D3, D4; `wand_paths.rs`, the pass in
+  `wand_follow.rs`): `layer_src` reads it through `PlanCtx.wand_paths` only while the store is active (an opener is
+  set), and a frame whose path is not known gives the layer no picture. The plan and the pass key the same spans:
+  both ask `wand_paths::material_range` and `path_key`, never a range of their own. **An offline path that builds a
+  renderer calls `export::follow_wands`** after it adopts its sources (both export bodies do), or its seeds stand at
+  their keys while the preview shows them following. The pass lays under its `lane`: a new caller of the laying goes
+  through `WandFollow::lay_for`. t4622–t4624b.
 
 ## One build per project version, shared (edit-without-rebuild)
 

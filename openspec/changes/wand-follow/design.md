@@ -32,15 +32,27 @@ For a seed s with its position p0 at a reference frame f0 (where it was put, or 
    "never lost" (each step ≥ 50) plus the region on the object within one analysis pixel. The matcher keeps its
    unmasked form for point-tracker (`Template::new`); the wand builds `Template::masked`.
 2. **One step f → f±1**: the search box is the template box moved by the last displacement (constant velocity) and
-   grown by `max(16, 0.5 × box side)` px. ZNCC goes coarse to fine on the luma pyramid (D3 of `point-tracker`, shared
+   grown by `max(16, 0.5 × box side)` px. ZNCC goes coarse to fine on a pyramid (D3 of `point-tracker`, shared
    code). The seed moves by the box's displacement.
+   **The plane is the closeness to the reference colour, not luma (S3, 2026-12-08):** `255 − dist(pixel, reference)`
+   in the wand's own space and distance. The wand takes its region by that colour, so the object is the bright side of
+   this plane for as long as the wand holds it. On luma, a red disc on a grey wall of its own brightness (luma 87 on
+   80–143) left the template the wall's texture, and t4622's backward span was lost at frame 15. The mean of the two
+   planes was tried and dropped: on a disc that darkens as it moves its luma contrast grows while its closeness falls,
+   and the sum crossed zero (t4620b lost at frame 27).
+   **The seed rides its region (S3):** at each re-cut (below) the seed goes back to its place in the region's bounding
+   box, kept as fractions of the box's sides from f0, when that pixel is of the reference colour. Summing the integer
+   matches lagged a sub-pixel motion a little each frame (3.00 px a frame against a disc's 3.39), and the seed walked
+   off the disc within 46 frames (t4622).
    **Adaptation (spec-engine's F1 on S1, 2026-12-08):** not point-tracker's absolute 90 and its 7/8 blend. When the
    seed was found by colour (3) and the step's confidence is at least `max(60, first step's − 10)`, the template is CUT
    AGAIN from the region the reference colour takes at the found seed: its box and its ring at the object's size and
    light now. The region comes from the colour, not from the old template, so the re-cut does not drift with the match.
-   Measured on t4620b (a disc that moves, grows 30 % and darkens 20 % over 60 frames): the absolute 90 never adapted
-   and lost it at frame 23; the relative bar with the 7/8 blend stopped adapting once confidence slid 10 below the
-   first step and lost it at frame 44 (a blend keeps the reference's size); the re-cut held it at 74–88 to the end.
+   Measured on t4620b (a disc that moves, grows 30 % and darkens 20 % over 60 frames, on luma): the absolute 90 never
+   adapted and lost it at frame 23; the relative bar with the 7/8 blend stopped adapting once confidence slid 10 below
+   the first step and lost it at frame 44 (a blend keeps the reference's size); the re-cut held it at 74–88 to the end.
+   On the colour plane (S3) the 30 % disc is held by either bar, so t4620b grows it by 80 %: the absolute bar loses it
+   at frame 13, the relative re-cut holds it at 85–90.
 3. **Found again by colour.** Inside the moved box, the seed snaps to the nearest pixel (a spiral from the carried
    point, radius 8 analysis px) whose distance to the REFERENCE colour is within `tol`. The reference colour is the
    3×3 mean at p0 on f0, in the wand's colour space. With no such pixel, the carried point stands.
@@ -68,11 +80,18 @@ it, as the wand promised.
 
 - **Key**: the media identity at the analysis decode size (the leaf the wand reads), or the sub-plan key for a track
   or composition (`plan_key`), plus the seed's reference key (tick, x, y), the tolerance, the space, the half-span's
-  direction and end tick, and `FOLLOW_REV`. It holds nothing that does not determine the result (the owner's cache
+  direction and `FOLLOW_REV` — NOT its end tick (S3, 2026-12-08): a follow from one reference is the same samples however
+  far it goes, so the store keeps the longest path of a key and a span is known when that path reaches its length. With
+  the end in the key, a key added at frame 50 cut frame 30's forward span shorter, changed its key and read frames 30–40
+  again, against "frames 0–39 come from the cache". It holds nothing that does not determine the result (the owner's cache
   rule).
-- **Value**: per material frame, (x, y, conf) as two f32 and a u8. A 10-minute event at 30 fps is 162 KB per seed.
+- **Value**: per material frame, (x, y, conf) as three f64 and the lost flag, 25 bytes: the disk entry holds the very
+  numbers the memory holds, so a restored path is the laid one to the bit (t4622b). A 10-minute event at 30 fps is
+  450 KB per seed and span.
 - **Tiers**: the in-memory memo, bounded by bytes on the ledger (`Tenant::Contours`'s neighbour, a tenant `WandPaths`),
-  and a disk tier in the persistent cache. The path survives a restart; that is the point of the cache, and the owner
+  and a disk tier in the persistent cache: the folder's `Paths` tenant (appended to the tenants, so the trace's numbers
+  stay), one entry `paths/<key>.wp` per half-span, written whole after the span is laid and read before one is laid
+  (S3). The path survives a restart; that is the point of the cache, and the owner
   asked why a cache was empty after a restart (`kkt-26.12.05` line 12).
 - **Determinism** (invariant 11, relaxed levels): the same frames and inputs give the same path on one machine and
   within 0.01 analysis px across machines. The path cache is invisible to that: with or without it, the same numbers.
@@ -80,21 +99,59 @@ it, as the wand promised.
 ## D4. The pass
 
 - **The job**: `Background` class, its own offline source of the event's media at the analysis decode size (invariant
-  5: not shared, no tempo promised, finite and cancellable). It reads forward spans forward and backward spans in
+  5: not shared, no tempo promised, finite and cancellable).
+  The engine core opens no file (no FFmpeg there): the host hands the player an OPENER with the cache folder
+  (`wand_follow::Config { open, root }`, as `copies::Config` hands its maker), and a test hands a synthetic one. The
+  path's key takes the opened source's `identity()`; a source with no durable identity follows only in memory (its
+  paths are never written to disk, as its frames are not). It reads forward spans forward and backward spans in
   GOP-sized blocks read backward (`point-tracker` D3's rule).
   - For a track or composition, each frame's sub-composite is composed and read back once by the offline executor; that
     costs a readback per frame of the pass, once per edit.
-- **When it runs**: after a seed is put, moved, keyed or its tolerance edited, when the person stops (the at-rest
-  rule). It is cancelled by the next edit of that wand and restarted from it. It is never started by playback, a
-  scrub or a frame request.
-- **While playing**: the pass waits. The row and the status line say "Following the picture: paused while playing (N
-  %)"; it goes on at the pause. This is the H29 class "progress said": the owner sat waiting for an analysis that
-  waited for the playback to stop and never said so (`kkt-26.12.05` line 30).
-- **Order and coverage** (invariant 4): a frame whose seed path is not known is not complete. The coverage bars show
-  it cold, and the preview draws the region from the nearest known position, scrim as for an incomplete frame. The
-  export orders the path before the span's frames (the stream stage's pattern) and writes "Following the wand: N %"
-  in its progress.
+- **When it runs**: after a seed is put, moved, keyed or its tolerance edited — every published build wakes it. It is
+  never started by a scrub or a frame request. A newer build stops a span between frames only when that build no
+  longer wants the span's key (spec-engine's F2 on S3): an edit elsewhere in the project lets a long span go on, so a
+  ten-minute event is not restarted at every edit.
+- **While playing it runs** (spec-engine's F1 on S3, reversing S3's first form, which waited for the pause): a path is
+  a cache, and with the plan starving an unknown path a seed put while a region loop plays would have held the loop
+  under Loading for the whole play — the owner's rule of 2026-12-06, "иначе оно в регион-лупе вообще никогда не
+  построит кеш пока пользователь не остановится". The thread lowers itself (`prio::Want::Background`; the decoders it
+  opens are its own and inherit it), and the spans the loop region shows go first, then the ones nearest the playhead,
+  so the loop's frames are laid in the play's first seconds. It yields to the play by its priority; the pressure vote
+  of `background-during-play` (PRESSED) is its yield once that change lands, and the row says "paused" only then
+  (that change's D3, as for the analysis bar). The row and the status line say its progress ("Following… N %"): the
+  H29 class, a wait is said (`kkt-26.12.05` line 30).
+- **Order and coverage** (invariant 4): a frame whose seed path is not known is not complete: the plan gives the masked
+  layer no picture (`LayerInput::Frame(None)`), so the preview holds its last picture under Loading
+  (no-partial-picture: a region drawn from the nearest known position would be a picture of another moment, shown as
+  complete). The coverage bars show it cold. With no opener (`Config` unset: the CLI, most tests) the store is not
+  active and the seeds stand at their keys, never a starve. The
+  export lays what its range lacks before its first frame (S3): the host hands the player's follow in
+  `ExportBackends::wand`, and both export bodies (serial and pipelined) call `export::follow_wands` right after their
+  renderer adopts its sources — the pass's own body (`WandFollow::lay_for`) on the export's thread, then the store
+  handed to the renderer. The product export reports it as `ExportPhase::Follow` with its counts, and the window writes
+  "Magic wand: tracking its region: N %" (the tool's own name first: spec-features' A2; S4's switch uses the same
+  word), the remaining time counted from the video phase's start (A1). The pass's `lane` keeps the player's thread and an export from laying one span twice: the
+  thread only tries it and parks, and the export wakes it when done. With no follow (the CLI, tests) nothing is laid
+  and nothing read: the seeds stand at their keys, as in a preview with no opener.
 - **At rest**: a known path costs a binary search per seed per frame; nothing runs (invariant 12).
+- **Every offline path that builds a renderer, walked (spec-engine's N1 on S3).** A path that neither lays nor reads the
+  store puts the seeds at their keys and its picture differs from the preview's. Until S4 hands kt-app's opener, no
+  store is active and every path below shows the keys; from S4:
+  - **Export and render, and "Save frame as image"** (`export_mp4_with_backends`; Save frame renders its one frame
+    through the render dialog's export): the host hands `ExportBackends::wand`, and the export lays first (above).
+  - **The poster at a save or close** (kt-app `reel_preview::render_poster`, an offline renderer): reads the player's
+    store (`set_wand_paths`) and lays nothing. An unknown path is an incomplete frame, and an incomplete poster is not
+    kept (catch-up-shows-loading D6): the previous poster stays, as when the device warms.
+  - **The kept-picture reader** (`poster_picture_reader`, the display memo's kept composites): builds no renderer; a kept
+    composite was composed with the followed seeds, or was never kept.
+  - **The effect picker's cells** (kt-app `fx_thumbs.rs`'s cell renderer over the event's frame): reads the player's
+    store, lays nothing; an unknown path gives the cell the built-in sample, as a frame it cannot have.
+  - **The reel strip and a composition's offline previews** (`reel_preview`'s strip jobs): S3b (2.4) — a reel's seeds
+    stand at their keys until a sub-plan reads the store.
+  - **kt-cli**: `export`/`render` and `preview`/`pause-scan` hand the CLI's opener (`kt_media::factory`), as the app
+    does, so the file a CLI writes equals the app's (invariant 7); the cost tools (`probe`, `framecost`, `gpushare`,
+    `editcost`, `streamcost`) measure builds and plans, and their seeds stand at their keys by design.
+  - Tests and offline tools with no follow: the keys, as a preview with no opener.
 
 ## D5. The interface
 
@@ -105,7 +162,7 @@ it, as the wand promised.
   dots; this is one mesh per revision (rule 12 of the root: no allocation in draw paths).
 - **Correcting** is the existing seed drag: at a frame it writes a key there (a reference frame), and the pass
   re-lays the neighbouring half-spans. Backspace on a seed key removes that key.
-- **Progress and loss** stand in the row: "Following… 40 %", "paused while playing", "lost at 00:12:05" in the error
+- **Progress and loss** stand in the row: "Following… 40 %" ("paused" only under the play's pressure vote, D4), "lost at 00:12:05" in the error
   style (rule 16). A click on the time goes there.
 - **Hints** go to the status line (rule 10).
 
