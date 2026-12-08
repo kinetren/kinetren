@@ -5396,12 +5396,28 @@ pub fn clip_material_window(c: &ClipEvent) -> (Tick, Tick) {
 
 /// Where on the timeline the event `c` shows the material `[m0, m1)` (absolute source ticks), as edges: the inverse of
 /// [`clip_inner_edge`] (found-defects 1180: a warm run of the source was drawn by the forward line, mirrored on a
-/// reversed event and unstretched on a stretched one). Exact forward and reversed; under a warp the span is laid
-/// linearly over the event, mirrored when reversed: exact for a constant speed, a curve's bars approximate.
+/// reversed event and unstretched on a stretched one). Exact forward and reversed, and under a speed that never goes
+/// backward (monotone: each end found by bisection over `material_off`, spec-engine's N1 on 40f53820). Under a SIGNED
+/// speed (R.57) one moment may be shown at several places and no single span says where: the warp's span is laid
+/// linearly over the event, mirrored when reversed — an approximation.
 pub fn clip_timeline_span(c: &ClipEvent, m0: Tick, m1: Tick) -> (Tick, Tick) {
     let (s, d) = (c.start.0, c.duration.0.max(1));
     let (p0, p1) = ((m0 - c.source_in).0, (m1 - c.source_in).0);
     let (a, b) = match crate::clip_warp(c) {
+        Some(w) if !crate::warp::rate_signed(w.base(), w.prof()) => {
+            // the first timeline tick whose edge has reached `p`: forward the edge rises, reversed it falls
+            let edge = |tl: i64| w.material_off(c.duration, c.reversed, tl);
+            let at = |p: i64| -> i64 {
+                let (mut lo, mut hi) = (0i64, d);
+                while lo < hi {
+                    let mid = (lo + hi) / 2;
+                    let reached = if c.reversed { edge(mid) <= p } else { edge(mid) >= p };
+                    if reached { hi = mid } else { lo = mid + 1 }
+                }
+                s + lo
+            };
+            (at(p0), at(p1))
+        }
         Some(w) => {
             let (lo, hi) = w.span();
             let len = (hi - lo).max(1) as i128;
