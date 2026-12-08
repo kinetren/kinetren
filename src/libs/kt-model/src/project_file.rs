@@ -132,12 +132,16 @@ pub const PROJECT_FILE_VERSION_OUTPUTS: u32 = 16;
 pub const PROJECT_FILE_VERSION_HOLDS: u32 = 17;
 /// A saved frame's origin and sync on a media (save-frame D13; the orchestrator, 2026-12-06).
 pub const PROJECT_FILE_VERSION_STILLS: u32 = 18;
+/// A wand seed that does not follow the picture (wand-follow D6): an older build would read it as following, so it refuses.
+pub const PROJECT_FILE_VERSION_WAND_FOLLOW: u32 = 19;
 /// The highest version this build reads.
-pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_STILLS;
+pub const PROJECT_FILE_READS: u32 = PROJECT_FILE_VERSION_WAND_FOLLOW;
 
 /// The version this project needs — by its content.
 pub fn version_for(project: &Project) -> u32 {
-    if project.has_still_origins() {
+    if project.has_unfollowed_seeds() {
+        PROJECT_FILE_VERSION_WAND_FOLLOW
+    } else if project.has_still_origins() {
         PROJECT_FILE_VERSION_STILLS
     } else if project.has_holds() {
         PROJECT_FILE_VERSION_HOLDS

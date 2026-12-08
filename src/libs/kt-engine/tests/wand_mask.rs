@@ -105,7 +105,7 @@ fn follow() -> Mask {
     let mut m = Mask::new(
         1,
         "Wand 1",
-        MaskShape::Wand { seeds: vec![Seed { id: 0, x: at(0).0, y: at(0).1, sub: false }], tol: WAND_TOL, range: false, space: WandSpace::Rgb, fill: false },
+        MaskShape::Wand { seeds: vec![Seed { id: 0, x: at(0).0, y: at(0).1, sub: false, follow: true }], tol: WAND_TOL, range: false, space: WandSpace::Rgb, fill: false },
     );
     let key = |row: &str, f: &dyn Fn(i64) -> f64| ParamCurve {
         param: row.into(),
@@ -123,7 +123,7 @@ fn still(k: i64) -> Mask {
     Mask::new(
         1,
         "Wand 1",
-        MaskShape::Wand { seeds: vec![Seed { id: 0, x: x / 128.0, y: y / 72.0, sub: false }], tol: WAND_TOL, range: false, space: WandSpace::Rgb, fill: false },
+        MaskShape::Wand { seeds: vec![Seed { id: 0, x: x / 128.0, y: y / 72.0, sub: false, follow: true }], tol: WAND_TOL, range: false, space: WandSpace::Rgb, fill: false },
     )
 }
 

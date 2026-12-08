@@ -24,9 +24,23 @@ For a seed s with its position p0 at a reference frame f0 (where it was put, or 
    wand's own fill), grown by 8 analysis px so that the outline against the surroundings is inside it. It is clamped
    to 24..256 px a side, centred on p0 when the region is larger. A flat region has no texture of its own; its edge
    does (F-MSK-010, trick 3).
+   **S1, measured (2026-12-08):** the template counts only the region dilated by 2 analysis px (`RING`), not the whole
+   grown box: a moving object's surroundings do not move with it. On t4620's textured wall a red disc's confidence
+   stood at 66–75 with the whole box counted and 71–81 with the ring; positions were right in both. A flat region's
+   score comes from its outline, which meets another patch of the background every frame, so a followed region does
+   not reach the matcher's 90 on textured ground: 90 stays the bar of template ADAPTATION, and the scenario's measure is
+   "never lost" (each step ≥ 50) plus the region on the object within one analysis pixel. The matcher keeps its
+   unmasked form for point-tracker (`Template::new`); the wand builds `Template::masked`.
 2. **One step f → f±1**: the search box is the template box moved by the last displacement (constant velocity) and
    grown by `max(16, 0.5 × box side)` px. ZNCC goes coarse to fine on the luma pyramid (D3 of `point-tracker`, shared
-   code), and the template adapts at confidence ≥ 90. The seed moves by the box's displacement.
+   code). The seed moves by the box's displacement.
+   **Adaptation (spec-engine's F1 on S1, 2026-12-08):** not point-tracker's absolute 90 and its 7/8 blend. When the
+   seed was found by colour (3) and the step's confidence is at least `max(60, first step's − 10)`, the template is CUT
+   AGAIN from the region the reference colour takes at the found seed: its box and its ring at the object's size and
+   light now. The region comes from the colour, not from the old template, so the re-cut does not drift with the match.
+   Measured on t4620b (a disc that moves, grows 30 % and darkens 20 % over 60 frames): the absolute 90 never adapted
+   and lost it at frame 23; the relative bar with the 7/8 blend stopped adapting once confidence slid 10 below the
+   first step and lost it at frame 44 (a blend keeps the reference's size); the re-cut held it at 74–88 to the end.
 3. **Found again by colour.** Inside the moved box, the seed snaps to the nearest pixel (a spiral from the carried
    point, radius 8 analysis px) whose distance to the REFERENCE colour is within `tol`. The reference colour is the
    3×3 mean at p0 on f0, in the wand's colour space. With no such pixel, the carried point stands.
@@ -98,7 +112,8 @@ it, as the wand promised.
 ## D6. Format
 
 `Seed.follow: bool`, `#[serde(default = true)]`, written only when false; the file version by content (the next free
-one at the merge). OTIO: in the mask's `metadata["kt"]` with the wand; the "What OTIO export loses" row of the wand
+one at the merge): 19 on this branch (`PROJECT_FILE_VERSION_WAND_FOLLOW`, after save-frame's 18), moved up if another
+change takes 19 first. The creation key is `Mask::key_new_seed`, called by the gesture that puts the seed. OTIO: in the mask's `metadata["kt"]` with the wand; the "What OTIO export loses" row of the wand
 gains "and whether its seeds follow".
 
 ## D7. Class walk — "a per-frame result that depends on the frames before it"

@@ -7355,6 +7355,15 @@ impl Project {
         !self.matched.is_empty()
     }
 
+    /// A wand seed that does not follow the picture (wand-follow D6): format 19 by content.
+    pub fn has_unfollowed_seeds(&self) -> bool {
+        let unfollowed = |m: &crate::mask::Mask| matches!(&m.shape, crate::mask::MaskShape::Wand { seeds, .. } if seeds.iter().any(|s| !s.follow));
+        let event = |c: &ClipEvent| c.masks.iter().any(|(_, m)| unfollowed(m));
+        self.clips.iter().any(event)
+            || self.tracks.iter().any(|t| t.masks.iter().any(unfollowed))
+            || self.sequences.iter().any(|s| s.clips.iter().any(event) || s.tracks.iter().any(|t| t.masks.iter().any(unfollowed)))
+    }
+
     /// A magic wand in any mask list (magic-wand-mask D6): the file needs the version that reads one.
     pub fn has_wand_masks(&self) -> bool {
         let wand = |l: &[crate::mask::Mask]| l.iter().any(|m| m.shape.is_wand());

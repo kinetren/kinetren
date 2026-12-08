@@ -1,6 +1,6 @@
 # Proposal: wand-follow
 
-> DESIGN ONLY (spec session, 2026-12-05, base orch `bca9f4ce`). Code starts on the orchestrator's go. Tests: t4448–t4454.
+> DESIGN ONLY (spec session, 2026-12-05, base orch `bca9f4ce`). Code starts on the orchestrator's go. Tests: t4620–t4626.
 
 ## Why
 

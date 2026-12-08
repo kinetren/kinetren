@@ -18,6 +18,7 @@
 
 - [ ] 2.1 The index publish and the bounded tail (D4); t4513, t4519
 - [ ] 2.2 `MediaStore`, `ReelStore` and the sidecar importer write into `keep`; `mix_disk` into `ring` (D2, D5)
+  - also `Tenant::WandPaths` (wand-follow S3, 2026-12-08): its seed paths move into `keep` with the other tenants.
 - [ ] 2.3 Several processes (D7); t4515
 - [ ] 2.4 Migration (D8); t4516; the "sidecar" doc comments
 - [ ] 2.5 btrfs/NTFS handling (D9); t4517; Preferences' Delete for a subvolume
