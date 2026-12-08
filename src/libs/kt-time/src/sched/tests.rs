@@ -523,3 +523,43 @@ fn t4533_a_play_pauses_nothing_its_pressure_pauses_the_background() {
     assert!(bg.wait_idle(crate::test_deadline()));
     assert!(later.load(Ordering::Acquire), "the pressure's drop did not resume the background");
 }
+
+/// Test t4532 (background-during-play D2): the pausable classes run on the lowered pool — a `background` and a `visible`
+/// job land on a `sched-low-*` worker; a `now`, an `answer` and a `near` job never do. (The worker's lowering is the
+/// host's, kt-prio's t4532b.)
+#[test]
+fn t4532_the_pausable_classes_run_on_the_lowered_pool() {
+    let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
+    let names = Arc::new(Mutex::new(Vec::<(Class, String)>::new()));
+    let mut lanes = Vec::new();
+    for (name, class) in [
+        ("t4532:bg", Class::Background),
+        ("t4532:vis", Class::Visible),
+        ("t4532:now", Class::Now),
+        ("t4532:answer", Class::Answer),
+        ("t4532:near", Class::Near),
+    ] {
+        let lane = Lane::open(name, class);
+        for _ in 0..4 {
+            let n = names.clone();
+            lane.post(move |_| {
+                let me = std::thread::current().name().unwrap_or("").to_string();
+                n.lock().unwrap().push((class, me));
+            });
+        }
+        lanes.push(lane);
+    }
+    for lane in &lanes {
+        assert!(lane.wait_idle(crate::test_deadline()));
+    }
+    let seen = names.lock().unwrap().clone();
+    assert_eq!(seen.len(), 20);
+    for (class, thread) in seen {
+        assert_eq!(
+            thread.starts_with("sched-low-"),
+            class.pausable(),
+            "a {class:?} job ran on {thread}: the pausable classes belong to the lowered pool, the rest to the normal one"
+        );
+    }
+    assert!((1..=3).contains(&low_workers()), "the lowered pool is one to three workers");
+}

@@ -6,7 +6,8 @@
 use kt_time::prio::{Got, Want};
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
 use windows_sys::Win32::System::Threading::{
-    GetCurrentThread, GetCurrentThreadId, GetThreadPriority, OpenThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL,
+    GetCurrentThread, GetCurrentThreadId, GetThreadPriority, OpenThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN,
+    THREAD_PRIORITY_BELOW_NORMAL,
     THREAD_PRIORITY_HIGHEST, THREAD_PRIORITY_TIME_CRITICAL, THREAD_QUERY_INFORMATION, THREAD_SET_INFORMATION,
 };
 
@@ -57,6 +58,17 @@ fn set(h: HANDLE, level: i32) -> Got {
 pub(crate) fn ask(want: Want, tid: Option<i64>) -> Got {
     match want {
         Want::Background => with_thread(tid, |h| set(h, THREAD_PRIORITY_BELOW_NORMAL)),
+        // the lowered pool's worker asks for itself: background mode lowers its CPU and its I/O together (it may be set
+        // only on the calling thread); another thread is lowered as `Background`
+        Want::Pool if tid.is_none() => unsafe {
+            // SAFETY: the calling thread's pseudo-handle
+            if SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN as i32) == 0 {
+                Got::Refused(last_error())
+            } else {
+                Got::Granted { by: "thread background mode", level: GetThreadPriority(GetCurrentThread()) }
+            }
+        },
+        Want::Pool => with_thread(tid, |h| set(h, THREAD_PRIORITY_BELOW_NORMAL)),
         Want::Device => with_thread(tid, |h| set(h, THREAD_PRIORITY_TIME_CRITICAL)),
         // HIGHEST, below the device's TIME_CRITICAL: MMCSS "Pro Audio" put the render above the callback it feeds (the
         // review of 73b25c86, L1), and the device's thread is cpal's, out of MMCSS's reach

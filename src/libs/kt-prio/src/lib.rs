@@ -130,6 +130,28 @@ mod tests {
 mod windows_tests {
     use super::*;
 
+    /// t4532b (background-during-play D2): a lowered pool's worker is lowered as a background thread AND put in the idle
+    /// I/O class, read back from the system; the test's own thread is untouched.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn t4532b_a_pool_worker_is_lowered_in_cpu_and_io() {
+        let before = linux::nice_of(current_tid()).unwrap();
+        let (got, io) = std::thread::spawn(|| {
+            let got = ask(Want::Pool, None);
+            // SAFETY: a read of the calling thread's I/O priority
+            let io = unsafe { libc::syscall(libc::SYS_ioprio_get, 1 as libc::c_long, 0 as libc::c_long) };
+            (got, io)
+        })
+        .join()
+        .unwrap();
+        match got {
+            Got::Granted { by, level } => assert_eq!((by, level), ("setpriority+ioprio", (before + 10).min(19)), "{got:?}"),
+            other => panic!("a pool worker was not lowered: {other:?}"),
+        }
+        assert_eq!(io >> 13, 3, "the pool worker's I/O class is not idle: {io}");
+        assert_eq!(linux::nice_of(current_tid()), Ok(before));
+    }
+
     #[test]
     fn t4177_the_device_thread_is_time_critical_read_back() {
         let (tid_tx, tid_rx) = std::sync::mpsc::channel();

@@ -74,7 +74,8 @@ impl Class {
         matches!(self, Class::Visible | Class::Background)
     }
 
-    /// Held to all workers but one: the person's answer always finds a worker.
+    /// Held to all workers but one: the person's answer always finds a worker. Of the normal pool only (`offline`): the
+    /// pausable classes run on the lowered pool (background-during-play D2).
     const fn capped(self) -> bool {
         matches!(self, Class::Visible | Class::Background | Class::Offline)
     }
@@ -516,13 +517,17 @@ struct St {
 
 struct Sched {
     st: Mutex<St>,
-    /// Workers wait here for runnable work.
+    /// The normal pool's workers wait here for runnable work.
     work: Condvar,
+    /// The lowered pool's workers wait here (background-during-play D2): the pausable classes run there.
+    work_low: Condvar,
     /// Checkpoints wait here for a resume or a cancel.
     gate: Condvar,
     /// The `why` mask of the votes up now.
     paused: AtomicU32,
     workers: usize,
+    /// The lowered pool's size ([`low_workers`]).
+    low: usize,
     /// Per class: queued, started, done, cancelled.
     counts: [[AtomicU64; 4]; 6],
     /// The ready queue as an actor (rest-is-said, the review's finding 1): working while a runnable lane waits for a
@@ -541,9 +546,11 @@ fn sched() -> &'static Sched {
             spawned: false,
         }),
         work: Condvar::new(),
+        work_low: Condvar::new(),
         gate: Condvar::new(),
         paused: AtomicU32::new(0),
         workers: workers(),
+        low: low_workers(),
         counts: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU64::new(0))),
         queue: crate::rest::Actor::new("sched-queue"),
     })
@@ -567,6 +574,15 @@ pub fn workers() -> usize {
     (cores / 4).clamp(3, 6)
 }
 
+/// The lowered pool's size (background-during-play D2): a quarter of the cores, one to three. Its workers lower their
+/// CPU and I/O priority first (`prio::Want::Pool`) and run the pausable classes (`visible`, `background`) only, so a
+/// thumbnail, an index or an analysis loses to the play under contention and costs nothing at rest; the normal pool
+/// keeps `now`, `answer`, `near` and `offline`, so the person's answers always find a worker of their own.
+pub fn low_workers() -> usize {
+    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    (cores / 4).clamp(1, 3)
+}
+
 impl Sched {
     fn lock(&self) -> MutexGuard<'_, St> {
         self.st.lock().unwrap_or_else(|e| e.into_inner())
@@ -577,7 +593,15 @@ impl Sched {
         if !st.spawned {
             st.spawned = true;
             for i in 0..self.workers {
-                let _ = std::thread::Builder::new().name(format!("sched-{i}")).spawn(move || self.worker(i));
+                let _ = std::thread::Builder::new().name(format!("sched-{i}")).spawn(move || self.worker(i, false));
+            }
+            // the lowered pool's workers are leaves: each lowers itself first, and a lowered thread creates no thread
+            // (it would inherit the nice and could not raise it back, deadline-thread-priority)
+            for i in 0..self.low {
+                let _ = std::thread::Builder::new().name(format!("sched-low-{i}")).spawn(move || {
+                    let _ = crate::prio::ask(crate::prio::Want::Pool);
+                    self.worker(i, true)
+                });
             }
         }
     }
@@ -585,24 +609,32 @@ impl Sched {
     fn ready(&'static self, lane: Arc<Lane>) {
         let mut st = self.lock();
         self.spawn_once(&mut st);
+        let low = lane.class.pausable();
         st.ready[lane.class as usize].push_back(lane);
         self.queue.working("a lane ready");
         drop(st);
-        self.work.notify_one();
+        self.pool(low).notify_one();
     }
 
-    /// The highest runnable lane, under the lock.
-    fn pick(&self, st: &mut St) -> Option<Arc<Lane>> {
+    /// The condvar of the normal pool (`false`) or the lowered one (`true`).
+    fn pool(&self, low: bool) -> &Condvar {
+        if low { &self.work_low } else { &self.work }
+    }
+
+    /// The highest runnable lane of this worker's pool, under the lock: the lowered pool takes the pausable classes,
+    /// the normal one the rest (background-during-play D2).
+    fn pick(&self, st: &mut St, low: bool) -> Option<Arc<Lane>> {
         let mask = self.paused.load(Ordering::Acquire);
         for c in Class::ALL {
-            if paused_under(c, mask) {
+            if c.pausable() != low || paused_under(c, mask) {
                 continue;
             }
-            if c.capped() && st.capped_running + 1 >= self.workers {
+            // the cap keeps one normal worker for the person's answers; the lowered pool has none of them to keep
+            if !low && c.capped() && st.capped_running + 1 >= self.workers {
                 continue;
             }
             if let Some(l) = st.ready[c as usize].pop_front() {
-                if c.capped() {
+                if c.capped() && !low {
                     st.capped_running += 1;
                 }
                 st.running += 1;
@@ -612,13 +644,13 @@ impl Sched {
         None
     }
 
-    fn worker(&'static self, i: usize) {
-        let me = crate::rest::Actor::new(&format!("sched-{i}"));
+    fn worker(&'static self, i: usize, low: bool) {
+        let me = crate::rest::Actor::new(&if low { format!("sched-low-{i}") } else { format!("sched-{i}") });
         loop {
             let lane = {
                 let mut st = self.lock();
                 loop {
-                    if let Some(l) = self.pick(&mut st) {
+                    if let Some(l) = self.pick(&mut st, low) {
                         me.working("a job");
                         break l;
                     }
@@ -626,7 +658,7 @@ impl Sched {
                     // resume, which notifies), and this worker parks after the counters of the job before, under
                     // the lock a post takes
                     self.queue.quiet();
-                    st = me.park_wait(&self.work, st);
+                    st = me.park_wait(self.pool(low), st);
                 }
             };
             self.run(&lane);
@@ -640,7 +672,7 @@ impl Sched {
             lane.idle.notify_all();
             let mut st = self.lock();
             st.running -= 1;
-            if lane.class.capped() {
+            if lane.class.capped() && !lane.class.pausable() {
                 st.capped_running -= 1;
             }
             if again {
@@ -648,8 +680,8 @@ impl Sched {
                 self.queue.working("a lane ready");
             }
             drop(st);
-            // a capped slot came free, or the lane has more: another worker may take it
-            self.work.notify_one();
+            // a capped slot came free, or the lane has more: another worker of this pool may take it
+            self.pool(low).notify_one();
         }
     }
 
@@ -771,6 +803,7 @@ impl Sched {
         drop(st);
         if freed {
             self.work.notify_all();
+            self.work_low.notify_all();
             self.gate.notify_all();
         }
         if was & !mask != 0 {
