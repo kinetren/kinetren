@@ -21,4 +21,4 @@
 - [x] 3.2 What's new line
 - [x] 3.3 live `edge_stretch`: Ctrl-drag an edge, the chip, Ctrl+Z; a screenshot per step
 - [x] 3.4 idle on the heavy showcase with a stretched event (live `idle`): its slowed events wear the speed chip; every pause runs nothing (1 % of a core)
-- [ ] 3.5 `scripts/finish.sh` by the orchestrator
+- [x] 3.5 `scripts/finish.sh` by the orchestrator (its stage run)

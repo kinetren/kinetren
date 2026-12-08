@@ -1612,3 +1612,54 @@ fn t3646_an_empty_segment_is_never_finished() {
         }
     }
 }
+
+/// Test t4520 (cache-graphs D2), the frames' part: the prerender's writing adds the frames stored, its encoder time and
+/// the bytes written; a restart's restore adds a hit and the bytes read; a moment the store does not hold, asked of it,
+/// adds a miss. The mix's part is in `mix_durable.rs`.
+#[test]
+fn t4520_the_frames_tiers_counters_move_with_the_work() {
+    alone::own_process!();
+    let root = tempfile::tempdir().unwrap();
+    let Some((a, moments)) = player(root.path(), 0.47) else { return };
+    let before = a.disk_counts();
+    assert_eq!(before, Default::default(), "a new player has counted nothing");
+    prerender(&a, &moments);
+    told(&a, moments.len());
+    let c = a.disk_counts();
+    assert!(c.f_stored >= moments.len() as u64, "the frames stored: {c:?}");
+    assert!(c.enc_ns > 0, "the encoder's time is counted: {c:?}");
+    assert!(c.write_bytes >= moments.len() as u64 * 160 * 90 * 4, "the bytes written: {c:?}");
+    assert_eq!((c.f_hit, c.read_bytes), (0, 0), "writing reads nothing back: {c:?}");
+    drop(a);
+    // the restart: the moment comes from disk
+    let Some((b, _)) = player(root.path(), 0.47) else { return };
+    b.seek(moments[0]);
+    b.play();
+    let r = b.present_preview(moments[3], PresentOptions::default());
+    assert!(matches!(r, Some((_, true))), "playing, the moment comes from disk: {r:?}");
+    b.pause();
+    let c = b.disk_counts();
+    assert!(c.f_hit >= 1, "the restore is a hit: {c:?}");
+    assert!(c.read_bytes >= 160 * 90, "the bytes read: {c:?}");
+    // a moment never written, asked of the tier: a miss only where the tier should hold it — measured heavy here — and
+    // once however often it is asked (spec-engine's F1); a light one was never the tier's
+    let grid = b.video_grid();
+    let light = grid.align_floor(Tick(moments[0].0 - 40 * grid.frame_step()));
+    let heavy = grid.align_floor(Tick(moments[0].0 - 30 * grid.frame_step()));
+    let misses = c.f_miss;
+    for _ in 0..3 {
+        let _ = b.present_preview(light, PresentOptions::default());
+    }
+    assert_eq!(b.disk_counts().f_miss, misses, "a light moment counted a miss: {:?}", b.disk_counts());
+    b.note_preview_cost(heavy, 1_000_000_000, (160, 90));
+    let deadline = kt_time::test_deadline();
+    while b.disk_counts().f_miss == misses {
+        assert!(Instant::now() < deadline, "asking an absent heavy moment counted no miss: {:?}", b.disk_counts());
+        let _ = b.present_preview(heavy, PresentOptions::default());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    for _ in 0..3 {
+        let _ = b.present_preview(heavy, PresentOptions::default());
+    }
+    assert_eq!(b.disk_counts().f_miss, misses + 1, "asked again, the same moment counted again: {:?}", b.disk_counts());
+}

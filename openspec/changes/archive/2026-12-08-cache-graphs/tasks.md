@@ -12,11 +12,11 @@
 
 ## 1. Counters and the graph
 
-- [ ] 1.1 The encode timer, disk misses, byte counts (D2); t4520
-- [ ] 1.2 The Disk cache graph and its text (D2); t4521
+- [x] 1.1 The encode timer, disk misses, byte counts (D2); t4520
+- [x] 1.2 The Disk cache graph and its text (D2); t4521
 
 ## 2. The state in the interface
 
-- [ ] 2.1 The control's four states and the narrow form (D3); t4522
-- [ ] 2.2 The darker band for disk-kept moments (D3); t4523
-- [ ] 2.3 The guide's three sentences; What's new
+- [x] 2.1 The control's four states and the narrow form (D3); t4522
+- [x] 2.2 The darker band for disk-kept moments (D3); t4523
+- [x] 2.3 The guide's three sentences; What's new

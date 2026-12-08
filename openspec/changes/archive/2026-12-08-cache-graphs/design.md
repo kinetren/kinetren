@@ -40,11 +40,19 @@ and concludes it does nothing.** Places walked:
 | Series | Source |
 |---|---|
 | F-hit | frames restored from disk per second (`RenderCache.restores` delta) |
-| F-miss | moments asked of the disk tier and not found (new counter at `may_hold`/`get`) |
-| V-enc | ms per frame of the prerender's encode: a timer around `push`, plus `finish` spread over the segment's frames (new) |
+| F-miss | moments the tier should hold — kept by the display, or measured heavy at the preview's size — asked and not found, once per moment and state (spec-engine's F1: every frame and every moment ahead is asked each lap, and a light one never was the tier's) |
+| V-enc | ms per frame of the prerender's encode AND write: a timer around `push`, plus the commit (the encoder's `finish`, the segment's file, the lowered writer waiting under load) spread over the segment's frames (new; spec-engine's N1: named so, not "encode" alone) |
 | M-hit | mix bursts restored per second (`mix_disk.restored`) |
-| M-miss | blocks asked and not on disk (new, at `plan`) |
+| M-miss | blocks the planner wanted and the disk does not hold, once per context and block until the store forgets (new, at the reads) |
 | Read / Write | MB/s read from and written to the folder (new byte counters in the frames reader and `mix_disk`; writes from `wrote`) |
+
+The five counts are the graph's series; Read and Write are the graph's LINE ("read 1.2 MB/s, written 3.4 MB/s"): seven
+pinned legends do not fit a graph at its floor (`graphs.rs` holds five, the v1 bound), and the live `diagnostics` screenshot showed
+three of them drawn over each other.
+
+The counts (/s) and V-enc (ms a frame) share the graph's one auto axis; the title names both units. A long encode would
+flatten the counts under it (spec-features' A2, 1.2 review): if that shows on a real machine, V-enc moves to the line as
+Read and Write did. Not done ahead of that.
 
 **Its text:**
 - occupancy per tenant against the cap (`known_sizes`);
@@ -58,7 +66,11 @@ and concludes it does nothing.** Places walked:
 - **The Persistent cache control** (beside the preview quality) carries a short state after its label:
   - "kept 340 MB";
   - "writing" (while the writer has moments to write: during play too, disk-cache-during-play);
-  - "off";
+  - "kept N MB" is the folder's count when the state was last remade (a write, a restore, a change of writing or of
+    the encoder): a shared folder's cycle dropping this project's frames for another, or a lower cap, shows on the next
+    of those, not at once. The folder keeps no generation of its sizes to key it by (spec-engine's M1 on 2.x); Delete
+    reopens the store, which remakes it.
+  - nothing when the switch is Off or the tier is not running: the switch's own value says Off, and a state "Off" beside "Auto" would contradict it (spec-features' B1 on 2.x, checklist 33);
   - the encoder in its hover, "processor encoder" said in the control where no hardware one opens (the owner's I2: the
     preview is always encoded).
   - The control obeys the window form rules: it is not lengthened past its row. The owner's з4 complained of an over-long control
@@ -88,7 +100,7 @@ and concludes it does nothing.** Places walked:
 
 ## Rejected
 
-- **A graph per tenant.** Six graphs for one subject. One graph with six series, plus the text, is enough to answer "is it
+- **A graph per tenant.** Six graphs for one subject. One graph with five series, plus the text, is enough to answer "is it
   working".
 - **Counting the prerender's compose time as V-enc.** `SegmentBuild.cost` is the device compose time. The owner asked for the encode.
 
@@ -99,7 +111,7 @@ and concludes it does nothing.** Places walked:
   - a restore adds hits and read bytes;
   - a lookup of an absent moment adds a miss;
   - the mix's restore and miss counters move the same way.
-- **t4521.** The Disk cache graph appears in Diagnostics with its six series and its text; with the panel closed nothing samples
+- **t4521.** The Disk cache graph appears in Diagnostics with its five series and its text; with the panel closed nothing samples
   (layout harness).
 - **t4522.** The Persistent cache control shows its states, from the processor encoder writing during a play, the fake driver's, off, and a kept
   store. A narrow row shows the icon and the hover.

@@ -1,11 +1,13 @@
 //! controls-preset-look D2: the place commands of a style — a file of the bin onto the timeline at the playhead, on the
 //! selected track: as it lands, ending at the playhead, inserted (the tail ripples), overwriting, or on top.
 //!
-//! One implementation for every tile (rule 17): a key, the menu and a card's click all end in `KtApp::place_how`.
+//! One implementation for every tile (rule 17): a key, the card's menu and a card's click all end in
+//! `KtApp::place_card`.
 
 use crate::app::KtApp;
 use crate::i18n::{k, tr};
-use kt_model::{ClipEvent, ClipId, Command, GroupId, LaneKind, Region, RippleScope, RippleTracks};
+use crate::controls::Cmd;
+use kt_model::{ClipEvent, ClipId, Command, GroupId, LaneKind, MediaId, Region, RippleScope, RippleTracks};
 use kt_time::Tick;
 
 /// How a placed file meets what stands at the playhead.
@@ -24,6 +26,28 @@ pub enum PlaceHow {
     OnTop,
 }
 
+impl PlaceHow {
+    /// The card menu item's published place (live scenarios and tests press it by this name).
+    pub fn probe(self) -> &'static str {
+        match self {
+            PlaceHow::At => "bin.place",
+            PlaceHow::Ending => "bin.place.ending",
+            PlaceHow::Insert => "bin.place.insert",
+            PlaceHow::Overwrite => "bin.place.overwrite",
+            PlaceHow::OnTop => "bin.place.on_top",
+        }
+    }
+
+    /// The ways as the card's menu lists them: the command each is and its name.
+    pub const MENU: [(PlaceHow, Cmd, crate::i18n::Key); 5] = [
+        (PlaceHow::At, Cmd::PlaceAt, k::controls::cmd::PLACE_AT),
+        (PlaceHow::Ending, Cmd::PlaceEnding, k::controls::cmd::PLACE_ENDING),
+        (PlaceHow::Insert, Cmd::PlaceInsert, k::controls::cmd::PLACE_INSERT),
+        (PlaceHow::Overwrite, Cmd::PlaceOverwrite, k::controls::cmd::PLACE_OVERWRITE),
+        (PlaceHow::OnTop, Cmd::PlaceOnTop, k::controls::cmd::PLACE_ON_TOP),
+    ];
+}
+
 impl KtApp {
     /// A place command: the one selected card of the bin at the playhead, on the selected track (D2).
     pub fn place_selected_card(&mut self, how: PlaceHow) {
@@ -35,6 +59,11 @@ impl KtApp {
             self.refuse(tr(k::msg::PLACE_ONE_CARD));
             return;
         };
+        self.place_card(id, how);
+    }
+
+    /// A card's file at the playhead on the selected track, met by `how` (a click, a key or the card's menu).
+    pub fn place_card(&mut self, id: MediaId, how: PlaceHow) {
         let at = self.player.transport.playhead();
         let hint = self.place_track();
         self.place_media_how(id, at, hint, how);
@@ -57,6 +86,10 @@ impl KtApp {
             PlaceHow::At => {}
             PlaceHow::Ending => {
                 let start = Tick((at.0 - len.0).max(self.time_floor()));
+                if start.0 > at.0 - len.0 {
+                    // longer than the time before the playhead: it starts at the start and ends past the playhead
+                    self.note(tr(k::msg::PLACE_ENDS_PAST));
+                }
                 for c in added.iter_mut() {
                     if let Command::AddClip(e) = c {
                         e.start = start;
