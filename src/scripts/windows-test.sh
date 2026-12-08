@@ -37,7 +37,8 @@ REGISTRY="$(scripts/cargo-registry.sh "$IMAGE")"
 # same paths valid there.
 # the system's Docker runs the container outside the user slice (found-defects 849, the review's F1): bounded by its
 # own --memory, and the heavy slice gives that much up while it runs
-CMAX="${KT_SESSION_MAX:-14G}"
+# the session's bound, never more than the machine's heavy slice can give up (a balloon may have made it small)
+CMAX="$("$(dirname "$0")/heavy.sh" --container-size)"
 "$(dirname "$0")/heavy.sh" --yield "$CMAX" docker run --rm --memory="$CMAX" --memory-swap="$CMAX" --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
     -e CARGO_BUILD_JOBS -e NEXTEST_TEST_THREADS \
     -v "$REGISTRY:/usr/local/cargo/registry" \

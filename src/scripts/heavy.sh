@@ -46,8 +46,11 @@ if [ "${balloon_kb:-0}" -gt $((1024 * 1024)) ] && [ -z "${KT_HEAVY_INSIDE:-}" ];
     echo "heavy.sh: the host's balloon holds $((balloon_kb / 1024 / 1024)) GB of this machine; ${total_g} GB are left, the ceilings follow them" >&2
 fi
 heavy_g="${KT_HEAVY_MAX_G:-$((total_g > 16 ? total_g - 10 : total_g / 2))}"
-session_max="${KT_SESSION_MAX:-14G}"
-session_g="${session_max%G}"
+# a session never above the whole slice: under a balloon the slice may be smaller than the session's default
+session_g="${KT_SESSION_MAX:-14G}"
+session_g="${session_g%G}"
+[ "$session_g" -gt "$heavy_g" ] && session_g="$heavy_g"
+session_max="${session_g}G"
 # what is free now, against the session's bound: a smaller machine than assumed is said at once, before the run
 avail_g=$(( $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) / 1024 / 1024 ))
 if [ "$avail_g" -lt "$session_g" ] && [ -z "${KT_HEAVY_INSIDE:-}" ]; then
@@ -59,6 +62,12 @@ has_systemd() {
     command -v systemd-run > /dev/null && systemctl --user show-environment > /dev/null 2>&1
 }
 
+if [ "$1" = "--container-size" ]; then
+    # the bound a container stage asks for: the session's, and never more than the slice can give up (2 GB stay)
+    c=$((heavy_g > 4 ? heavy_g - 2 : 2))
+    echo "$((session_g < c ? session_g : c))G"
+    exit 0
+fi
 if [ "$1" = "--yield" ]; then
     # a container outside the slice: the slice's ceiling is lowered by its size while it runs, and set back after
     size="${2%G}"
@@ -82,8 +91,10 @@ if [ "$1" = "--yield" ]; then
             [[ "$now" =~ ^[0-9]+$ ]] || now=0
             [ "$now" -lt $((target * 1024 * 1024 * 1024)) ] && break
             if [ "$waited" -ge 600 ]; then
-                echo "heavy.sh: the slice still holds $((now / 1024 / 1024 / 1024)) GB after 10 min; lowering it to ${target} GB anyway" >&2
-                break
+                # lowered anyway, the ceiling would kill the other sessions' work (the review of 89f32261): the stage
+                # does not run, and says why, rather than take the room by killing
+                echo "heavy.sh: the slice still holds $((now / 1024 / 1024 / 1024)) GB after 10 min, over the ${target} GB the container leaves it: the container stage does not run now (the machine is too small for it beside the other sessions' work)" >&2
+                exit 75
             fi
             [ $((waited % 60)) -eq 0 ] && echo "heavy.sh: waiting for the slice's work ($((now / 1024 / 1024 / 1024)) GB) to fit under ${target} GB before the container" >&2
             sleep 5
