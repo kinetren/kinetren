@@ -21503,6 +21503,42 @@ fn t2415_loading_names_the_catch_up_where_it_is_written() {
     assert!(!texts(&h).iter().any(|t| t.src == loading || t.src == catching), "a complete frame has no scrim");
 }
 
+/// t3673 (found-defects 1176 P1): a Play whose sound device stands in its open says so where Loading is, after two
+/// seconds of the wait, and the text goes when the wait ends. Before, the program said nothing while the time stood,
+/// and a second later the bell said "Playback froze … picture or sound did not arrive in time".
+/// - **PATH** press Play on a machine whose sound server is slow to open a stream → the picture stands; two seconds
+///   later "Waiting for the sound device…" in the preview's centre, where Loading is written → the device opens → the
+///   text goes and the play runs; Stop works all along
+#[test]
+fn t3673_a_play_waiting_for_the_device_says_so_where_loading_is() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, _clip) = harness_geom_ctl();
+    assert!(h.state().texture.is_some() || h.state().preview_on_display, "scene guard: a picture came");
+    let waiting = tr(k::perf::WAITING_SOUND_DEVICE).to_string();
+    let texts = |h: &Harness<'static, KtApp>| crate::reach_tests::painted_texts(h);
+    let ord = std::sync::atomic::Ordering::Release;
+    // a Play whose device has stood in its open for a second: not said yet
+    h.state().player.shared.device_waiting.store(true, ord);
+    h.state().player.transport.set_playing(true);
+    h.state_mut().device_wait_since = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    h.step();
+    assert!(!texts(&h).iter().any(|t| t.src == waiting), "a short open is said too early");
+    // three seconds: said, in Loading's place
+    h.state_mut().device_wait_since = Some(std::time::Instant::now() - std::time::Duration::from_secs(3));
+    h.step();
+    let img = h.state().preview_img_rect;
+    let at = texts(&h).into_iter().find(|t| t.src == waiting).expect("the preview says it waits for the sound device");
+    assert!((at.rect.center() - img.center()).length() < 4.0, "written where Loading is, the picture's centre");
+    // the device opened: the text goes
+    h.state().player.shared.device_waiting.store(false, ord);
+    h.step();
+    assert!(!texts(&h).iter().any(|t| t.src == waiting), "the text stayed after the device opened");
+    assert_eq!(h.state().device_wait_since, None);
+    h.state().player.transport.set_playing(false);
+}
+
 /// Test t2533 (no-partial-picture, kkt-26.11.14 M1): a preview that has no complete picture yet shows
 /// its place empty under Loading — the scrim and its text stand in the frame's place with no picture
 /// under them; before, the scrim was drawn only over a picture, so the first (partial) composite was
@@ -22829,13 +22865,15 @@ fn t3107_render_loudness_values_stand_against_their_norms() {
     assert!(crate::widgets::field_probe::rect_of("render.loud.bad").is_some(), "a bad value is marked as one");
 }
 
-/// Test t3631 (found-defects 987, kkt-26.11.29 F7): the region and the loop belong to their timeline. Inside a
-/// composition the player loops the composition's region or none; left by Esc, it loops the project's again, and
-/// the composition's own comes back when it is entered again.
+/// Test t3631 (found-defects 987, kkt-26.11.29 F7; kkt-26.12.05 H24, found-defects 1174): the region and the loop
+/// belong to their timeline. A project region that crosses the composition comes inside translated to its time, with
+/// its loop; a region set inside does not take the project's away: left by Esc, the player loops the project's region
+/// again; with a project region that does not cross it, the composition's own comes back when it is entered again.
 ///
-/// - **PATH** set a loop region over the project's second clip, turn Loop on → Enter twice on the composition: no
-///   loop region is drawn inside, Play runs on → set a region inside and turn Loop on → Esc leaves the composition:
-///   the project's region is drawn and Play loops it → Enter twice again: the composition's region is back
+/// - **PATH** set a loop region over the project's second clip, turn Loop on → Enter twice on the composition: the
+///   region is drawn inside over the same frames and Play loops it → set another region inside → Esc leaves the
+///   composition: the project's region is drawn and Play loops it → a region over the first clip, Enter twice again:
+///   the composition's region is back
 #[test]
 fn t3631_the_loop_belongs_to_its_timeline() {
     use kt_model::Region;
@@ -22856,12 +22894,18 @@ fn t3631_the_loop_belongs_to_its_timeline() {
 
     h.state_mut().enter_nest(inst);
     h.step();
-    assert_eq!(h.state().model.project().region, None);
-    assert_eq!(held(&h), None, "inside, the project's region was looped in the composition's time");
+    // the instance stands at 100_000 for 50_000 with its material from 0: the project's 90_000..180_000, cut to the
+    // instance, is 0..50_000 inside
+    let carried = Region { start: Tick(0), end: Tick(50_000) };
+    assert_eq!(h.state().model.project().region, Some(carried), "the project's region was not carried inside");
+    assert!(h.state().model.project().loop_enabled, "the loop was not carried inside");
+    // the player holds the region in audio frames: 50_000 ticks is no whole frame count, one tick may round away
+    let (got, want) = (held(&h).unwrap(), near(as_range(carried)).unwrap());
+    assert!((got.0 - want.0).abs() <= 1 && (got.1 - want.1).abs() <= 1, "inside, the player loops {got:?}, not the carried {want:?}");
     let inner = Region { start: Tick(9_000), end: Tick(27_000) };
     let app = h.state_mut();
     app.model.set_region(Some(inner));
-    app.toggle_loop();
+    app.on_region_changed();
     h.step();
     assert_eq!(held(&h), near(as_range(inner)));
     // the person leaves by Esc: the first clears the region inside, the second leaves the composition
@@ -22875,6 +22919,12 @@ fn t3631_the_loop_belongs_to_its_timeline() {
     assert!(h.state().model.project().loop_enabled);
     assert_eq!(held(&h), near(as_range(root)), "back in the project, Play ran through its loop region");
 
+    // a project region that does not cross the composition: the composition's own is what comes in
+    let first = Region { start: Tick(0), end: Tick(50_000) };
+    let app = h.state_mut();
+    app.model.set_region(Some(first));
+    app.on_region_changed();
+    h.step();
     h.state_mut().enter_nest(inst);
     h.step();
     assert_eq!(held(&h), None, "Esc cleared the composition's region before it left: none comes back");

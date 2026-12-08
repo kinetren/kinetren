@@ -1815,7 +1815,7 @@ impl KtApp {
         let job_container = job.opts.format.container.label();
         // a detached progress window's pass sends its news to the main window (detached-windows D1)
         if job.poll() {
-            ctx.request_repaint_of(egui::ViewportId::ROOT);
+            crate::wake::repaint_root(ctx);
         }
         // the window moves only while the job runs (invariant 12, the t38 family)
         if job.is_running() {

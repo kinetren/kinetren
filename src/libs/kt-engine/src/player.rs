@@ -47,6 +47,10 @@ const PREFETCH_AUDIO_LOOKAHEAD_FRAMES: i64 = 2 * AUDIO_SAMPLE_RATE as i64; // 2 
 
 /// The part shared with the audio callback: ring + consumption counter + flush.
 pub struct AudioShared {
+    /// When a loop region's end moved into the sound rendered ahead is rendered again from the playhead: once the end
+    /// has stood still for a ring's length (spec-engine's F2 of H31: a drag re-rendered on every frame, cutting the
+    /// reverb's tail each time). The prefetch thread renders it then, a Play at once. Never read by the callback.
+    pub region_due: Mutex<Option<std::time::Instant>>,
     /// The program stage's deepest reduction since it was read, hundredths of a decibel (the stage's
     /// light takes it with a swap).
     pub program_cut: AtomicU32,
@@ -86,6 +90,11 @@ pub struct AudioShared {
     /// thread measures it and writes `play` aux `first_sound` (play-start-and-prefetch D5).
     pub play_at_ns: AtomicU64,
     pub first_sound_us: AtomicU64,
+    /// The sound device is being opened or resumed for a Play and has not called back yet (found-defects 1176 P1):
+    /// the time rightly stands before the first frame (invariant 6), and that is the device's wait, not a stall of
+    /// the picture or the sound — the stall watch does not count it, and the UI says what it waits for. Set and
+    /// cleared by the device's owner (the app's output thread); a test that pops the ring by hand leaves it unset.
+    pub device_waiting: AtomicBool,
 }
 
 /// Peak levels of what goes into the ring (f32 bits; the UI does dB,
@@ -356,6 +365,7 @@ impl Player {
         let cache = Arc::new(BurstCache::new(config));
         let transport = Arc::new(Transport::new());
         let shared = Arc::new(AudioShared {
+            region_due: Mutex::new(None),
             program_cut: AtomicU32::new(0),
             consumed_frames: AtomicI64::new(0),
             flush: AtomicBool::new(false),
@@ -368,6 +378,7 @@ impl Player {
             drains_flush: AtomicBool::new(false),
             play_at_ns: AtomicU64::new(0),
             first_sound_us: AtomicU64::new(0),
+            device_waiting: AtomicBool::new(false),
         });
         let meters = Arc::new(Meters { peak_l: AtomicU32::new(0), peak_r: AtomicU32::new(0) });
         let master_gain = Arc::new(AtomicU32::new(1.0f32.to_bits()));
@@ -871,6 +882,18 @@ impl Player {
         self.render_cache.clone()
     }
 
+    /// Both disk tiers' work so far (cache-graphs D2): the frames' and the kept mix's.
+    pub fn disk_counts(&self) -> crate::render_cache::DiskCounts {
+        let mut c = self.render_cache.disk_counts();
+        let d = &self.mix_coverage.disk;
+        let l = |a: &std::sync::atomic::AtomicU64| a.load(Ordering::Relaxed);
+        c.m_hit = l(&d.restored);
+        c.m_miss = l(&d.missed);
+        c.read_bytes += l(&d.read_bytes);
+        c.write_bytes += l(&d.write_bytes);
+        c
+    }
+
     /// What the disk tier holds for the moment `t` of the current build at the preview's quality, on
     /// the display's device (diagnostics, tests); `None` — nothing, or the tier is off.
     pub fn disk_picture(&self, t: Tick) -> Option<crate::render_cache::Picture> {
@@ -907,6 +930,24 @@ impl Player {
         Box::new(move || parts.kept_picture(t, want, false))
     }
 
+    /// Tests (found-defects 1162, spec-engine's T1): restore the moment `t` from disk as a plan whose present key is its
+    /// own xor `salt` and whose size is `size` (its own when `None`) would: the same moment planned another way. `Some` —
+    /// the key the display now holds it under.
+    #[doc(hidden)]
+    pub fn restore_as_for_tests(&self, t: Tick, salt: u64, size: Option<(u32, u32)>) -> Option<u64> {
+        let parts = self.preview_parts();
+        let display = parts.display_exec()?;
+        let built = parts.builds.latest();
+        let video = &*built.video;
+        let q = parts.quality();
+        let mut r = parts.restorable(&display, video, video.grid.align_floor(t), q)?;
+        r.key ^= salt;
+        if let Some(sz) = size {
+            r.size = sz;
+        }
+        parts.restore(&display, r)
+    }
+
     /// [`Self::kept_picture_reader`] for a close's or a save's poster: while the display device still compiles
     /// pipelines it gives nothing at once instead of waiting on the device (found-defects 1151).
     pub fn poster_picture_reader(&self, t: Tick) -> KeptReader {
@@ -916,6 +957,10 @@ impl Player {
     }
 
     pub fn play(&self) {
+        // an end moved into the rendered sound on the pause: rendered again from the playhead before the sound starts
+        if self.shared.region_due.lock().unwrap().take().is_some() {
+            self.seek(Tick::from_audio_frames(self.transport.playhead_frames()));
+        }
         self.flight.push(crate::flight::Ev::Play, self.transport.playhead_frames(), 0);
         self.shared.first_sound_us.store(0, Ordering::Release);
         self.shared.play_at_ns.store(kt_time::trace::now_ns().max(1), Ordering::Release);
@@ -962,7 +1007,28 @@ impl Player {
     /// the builder thread when a new version lands.
     pub fn set_loop_region(&self, region: Option<TickRange>) {
         let frames = region.map(|r| (r.start.to_audio_frames(), r.end.to_audio_frames()));
-        *self.loop_region.lock().unwrap() = frames;
+        let former = std::mem::replace(&mut *self.loop_region.lock().unwrap(), frames);
+        // the sound rendered ahead of the playhead wrapped at the former end: when the former or the new end lies in
+        // it, it is rendered again from the playhead, which does not move (the owner's kkt-26.12.05 H31: an end moved
+        // on a pause played the former region's wrap, "shifted"), once the end stood still for a ring's length or at the
+        // next Play. An end moved further than the ring reaches costs nothing, so dragging an edge while the loop plays
+        // does not restart it, and a drag near the playhead renders once, when it stops
+        if former != frames {
+            let head = self.transport.playhead_frames();
+            let ahead = 2 * RING_CAPACITY_FRAMES as i64;
+            let near = |r: Option<(i64, i64)>| r.is_some_and(|(_, end)| end >= head && end <= head + ahead);
+            if near(former) || near(frames) {
+                if self.transport.is_playing() {
+                    // heard: once the end stands still, so a drag does not flush the ring and the effects' tails at
+                    // every frame
+                    *self.shared.region_due.lock().unwrap() = Some(std::time::Instant::now() + REGION_SETTLE);
+                    self.wake.notify();
+                } else {
+                    // nothing is heard on a pause: at once, from where the play stands
+                    self.seek(Tick::from_audio_frames(head));
+                }
+            }
+        }
         self.cache.unpin_all();
         if let Some((s, _)) = frames {
             let built = self.builds.latest();
@@ -1036,16 +1102,7 @@ impl Player {
     }
 
     pub fn seek(&self, t: Tick) {
-        // the flush BEFORE the generation: a render thread that sees the new generation sees the
-        // flush, and holds the start's pass until the consumer drained it (D3)
-        self.shared.flush.store(true, Ordering::Release);
-        self.transport.seek(t);
-        // workers drop requests of old generations
-        let generation = self.transport.generation();
-        for w in self.workers.read().unwrap().values() {
-            w.cancel_generations_below(generation);
-        }
-        self.wake.notify();
+        seek_all(&self.shared, &self.transport, &self.workers, &self.wake, t);
     }
 
     /// Add a media source WITHOUT recreating the player: a new MediaWorker
@@ -2079,6 +2136,7 @@ impl PreviewParts {
         use kt_time::trace::{self, render_cache as k, Ev};
         let store = self.rc.store(display.info())?;
         if !store.contains(r.disk) {
+            self.rc.note_miss();
             return None;
         }
         // one read of a moment at a time: the displayed frame and the render-ahead producer may ask it at once, and the
@@ -2096,12 +2154,29 @@ impl PreviewParts {
             self.note_kept(r.t, r.key, r.q);
             return Some(r.key);
         }
+        // the same picture already in the display's memo under another plan's key (the opening's frame planned before its
+        // sources decoded, then while playing): copied there, not read from disk again (found-defects 1162)
+        if let Some(was) = self.rc.restored_as(r.disk.id()).filter(|was| *was != r.key && display.holds(*was)) {
+            let mut rgba = Vec::new();
+            if let Some((w, h)) = display.read_kept(was, &mut rgba).filter(|s| *s == r.size) {
+                display.keep(r.key, w, h, &rgba);
+                if display.holds(r.key) {
+                    self.rc.note_restored(r.disk.id(), r.key);
+                    if self.kept_state(r.q) == r.state {
+                        self.note_kept(r.t, r.key, r.q);
+                    }
+                    return Some(r.key);
+                }
+            }
+        }
         let mut span = trace::span(Ev::RenderCache);
         let pic = store.get(r.disk);
         let Some(pic) = pic.filter(|p| (p.w, p.h) == r.size) else {
             span.cancel();
+            self.rc.note_miss();
             return None;
         };
+        self.rc.note_read(store.frame_bytes(pic.w, pic.h));
         display.keep(r.key, pic.w, pic.h, &pic.rgba);
         if !display.holds(r.key) {
             span.cancel();
@@ -2110,6 +2185,7 @@ impl PreviewParts {
         span.aux(k::RESTORE).a(r.t.0 as u64).b(pic.rgba.len() as u64).c(r.disk.id());
         drop(span);
         self.rc.restores.fetch_add(1, Ordering::Relaxed);
+        self.rc.note_restored(r.disk.id(), r.key);
         // read late, after an edit: kept under its key all the same, shown only if a plan asks for it; and
         // the moment's newer state, already looked up, is not written over (found-defects 979)
         if self.kept_state(r.q) == r.state {
@@ -2158,6 +2234,16 @@ impl PreviewParts {
     }
 
     /// The moment `t` at the quality `q` is kept under `key` (cached-range-plays): the bars show it.
+    /// The display no longer holds the composite of `t` kept under `key`: it leaves the kept set, unless it was kept
+    /// again under another key since (found-defects 1175).
+    pub(crate) fn forget_kept(&self, t: i64, key: u64) {
+        let mut shown = self.shown.lock().unwrap();
+        if shown.get(&t).is_some_and(|e| e.0 == key) {
+            shown.remove(&t);
+            self.shown_gen.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
     pub(crate) fn note_kept(&self, t: Tick, key: u64, q: Quality) {
         let state = self.kept_state(q);
         let entry = (key, state.0, state.1);
@@ -2454,6 +2540,21 @@ struct RenderCtx {
 /// regression item 27: previously adding a file recreated the Player and reset
 /// the whole warmed cache). Writing locks — only short ones, from the UI thread.
 type Workers = Arc<std::sync::RwLock<HashMap<MediaId, MediaWorker>>>;
+
+/// How long a loop region's end must stand still before the sound rendered ahead is rendered again: the ring's length.
+const REGION_SETTLE: std::time::Duration = std::time::Duration::from_micros(RING_CAPACITY_FRAMES as u64 * 1_000_000 / 48_000);
+
+/// A seek: the flush BEFORE the generation, so a render thread that sees the new generation sees the flush and holds the
+/// start's pass until the consumer drained it (D3); the workers drop requests of older generations.
+fn seek_all(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake, t: Tick) {
+    shared.flush.store(true, Ordering::Release);
+    transport.seek(t);
+    let generation = transport.generation();
+    for w in workers.read().unwrap().values() {
+        w.cancel_generations_below(generation);
+    }
+    wake.notify();
+}
 /// Facts about open sources (R.46 item 321 — native, R.56 item 448 —
 /// proceduralness): only the open source knows them, and the renderer needs them
 /// on every rebuild.
@@ -3203,7 +3304,9 @@ fn audio_render_loop(ctx: RenderCtx) {
             // sticking: playing, but the head stands still (defect 8.3 — “frames
             // are visible, no sound, playback freezes”).
             let rate = f32::from_bits(shared.playback_rate.load(Ordering::Acquire));
-            if let Some(idle) = stall.tick(now, transport.is_playing(), rate, head) {
+            // the device still opening is no stall: the head stands before the first frame by design (P1)
+            let waiting = shared.device_waiting.load(Ordering::Acquire);
+            if let Some(idle) = stall.tick(now, transport.is_playing() && !waiting, rate, head) {
                 flight.push(crate::flight::Ev::Stall, idle as i64, head);
             }
         }
@@ -4049,7 +4152,7 @@ fn prefetch_loop(
         // playing, a stream stage short of history (the decoder fills it, nothing notifies) or a
         // state that just moved: a pass every 100 ms; else park until something notifies (it woke
         // every 100 ms on a pause before)
-        if transport.is_playing() || stream_pending || recheck_pending || !skipped {
+        if transport.is_playing() || stream_pending || recheck_pending || !skipped || shared.region_due.lock().unwrap().is_some() {
             {
             let d = std::time::Duration::from_millis(100);
             wake.due_for(&me, d);
@@ -4064,6 +4167,14 @@ fn prefetch_loop(
         seen = wake.seen();
         if stop.load(Ordering::Acquire) {
             return;
+        }
+        // a loop end that stood still long enough in the rendered sound: rendered again from the playhead, once
+        let settled = {
+            let mut due = shared.region_due.lock().unwrap();
+            if due.is_some_and(|d| std::time::Instant::now() >= d) { due.take() } else { None }
+        };
+        if settled.is_some() {
+            seek_all(&shared, &transport, &workers, &wake, Tick::from_audio_frames(transport.playhead_frames()));
         }
         tell_loop(&video_gpu, &builds, &loop_region, &mut loop_told);
         // playing: the producer looks for moments to compose ahead (render-ahead D2)
@@ -4919,5 +5030,55 @@ mod varispeed_tests {
         // REVERSE: decrease is the norm, increase is a rollback
         assert_eq!(super::preview_key_step(Some(9000), 6000, step, -1, false), (6000, 0, false));
         assert_eq!(super::preview_key_step(Some(9000), 12_000, step, -1, false), (9000, 0, true));
+    }
+}
+
+#[cfg(test)]
+mod forget_kept_tests {
+    use super::Player;
+    use kt_media::Quality;
+    use kt_model::{Project, ProjectSettings};
+    use kt_time::Tick;
+
+    /// t3674 (found-defects 1175, spec-engine's T2): a moment the display let go leaves the kept set when the key it was
+    /// let go under is the one kept, and stays when the moment was kept again under another key since; one that left
+    /// is not among the kept moments (so the prerender, which writes only those, does not offer it) until the display
+    /// keeps it again.
+    #[test]
+    fn t3674_a_forgotten_moment_leaves_the_kept_set_until_kept_again() {
+        let p = Project::new(ProjectSettings {
+            fps: 30,
+            width: 320,
+            height: 180,
+            sample_rate: 48000,
+            pitch_engine: Default::default(),
+            default_shape: Default::default(),
+            conform: Default::default(),
+            settings_explicit: false,
+        });
+        let (player, _ring) = Player::new(p, vec![]);
+        let parts = player.preview_parts();
+        let q = Quality { width: 320, height: 180 };
+        let (t, u) = (90_000, 93_000);
+        parts.note_kept(Tick(t), 11, q);
+        parts.note_kept(Tick(u), 21, q);
+        assert!(parts.kept_moments(q).contains(&t));
+        // let go under its own key: it leaves, and only it
+        let g = parts.shown_gen();
+        parts.forget_kept(t, 11);
+        assert!(!parts.kept_moments(q).contains(&t), "a moment let go under its key stayed kept");
+        assert!(parts.kept_moments(q).contains(&u), "forgetting one moment dropped another");
+        assert!(parts.shown_gen() > g, "the bars were not told the kept set changed");
+        // not offered again by itself: a second forget, or time, brings nothing back
+        parts.forget_kept(t, 11);
+        assert!(!parts.kept_moments(q).contains(&t));
+        // kept again by the display: back in the set
+        parts.note_kept(Tick(t), 12, q);
+        assert!(parts.kept_moments(q).contains(&t), "a moment kept again is not offered");
+        // a let-go that names the former key after the moment was kept again under a new one: it stays
+        let g = parts.shown_gen();
+        parts.forget_kept(t, 11);
+        assert!(parts.kept_moments(q).contains(&t), "a stale let-go dropped a moment kept again since");
+        assert_eq!(parts.shown_gen(), g, "a stale let-go moved the kept set");
     }
 }

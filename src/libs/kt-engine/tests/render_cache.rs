@@ -657,8 +657,11 @@ fn t4526_what_the_play_keeps_is_written_while_it_plays() {
     for t in &moments {
         p.note_preview_cost(*t, 1_000_000_000, (160, 90));
     }
-    // the quiet never comes: the rest's prerender must not be what writes
+    // the quiet never comes: the rest's prerender must not be what writes. An input starts the quiet now: with none
+    // before the Play the rest counted as reached, and a pass that read "not playing" just before the Play began to
+    // compose (found-defects 1170, t4526 under load: "the tier composed moments while playing")
     rc.set_quiet_for_tests(Some(Duration::from_secs(600)));
+    p.note_input();
     // the play loops over the moments from just before them, as the owner's region loop (I2): the render-ahead producer
     // keeps what is ahead of the playhead, and a composite the lowered writer could not read before the display dropped
     // it (a busy machine: found-defects 1156) is kept and offered again on the next lap
@@ -1607,5 +1610,45 @@ fn t3646_an_empty_segment_is_never_finished() {
         } else {
             assert!(r.is_ok() && store.contains(k), "{r:?}");
         }
+    }
+}
+
+/// Test t4520 (cache-graphs D2), the frames' part: the prerender's writing adds the frames stored, its encoder time and
+/// the bytes written; a restart's restore adds a hit and the bytes read; a moment the store does not hold, asked of it,
+/// adds a miss. The mix's part is in `mix_durable.rs`.
+#[test]
+fn t4520_the_frames_tiers_counters_move_with_the_work() {
+    alone::own_process!();
+    let root = tempfile::tempdir().unwrap();
+    let Some((a, moments)) = player(root.path(), 0.43) else { return };
+    let before = a.disk_counts();
+    assert_eq!(before, Default::default(), "a new player has counted nothing");
+    prerender(&a, &moments);
+    told(&a, moments.len());
+    let c = a.disk_counts();
+    assert!(c.f_stored >= moments.len() as u64, "the frames stored: {c:?}");
+    assert!(c.enc_ns > 0, "the encoder's time is counted: {c:?}");
+    assert!(c.write_bytes >= moments.len() as u64 * 160 * 90 * 4, "the bytes written: {c:?}");
+    assert_eq!((c.f_hit, c.read_bytes), (0, 0), "writing reads nothing back: {c:?}");
+    drop(a);
+    // the restart: the moment comes from disk
+    let Some((b, _)) = player(root.path(), 0.43) else { return };
+    b.seek(moments[0]);
+    b.play();
+    let r = b.present_preview(moments[3], PresentOptions::default());
+    assert!(matches!(r, Some((_, true))), "playing, the moment comes from disk: {r:?}");
+    b.pause();
+    let c = b.disk_counts();
+    assert!(c.f_hit >= 1, "the restore is a hit: {c:?}");
+    assert!(c.read_bytes >= 160 * 90, "the bytes read: {c:?}");
+    // a moment never written, asked of the tier: a miss
+    let grid = b.video_grid();
+    let absent = grid.align_floor(Tick(moments[0].0 - 30 * grid.frame_step()));
+    let misses = c.f_miss;
+    let deadline = kt_time::test_deadline();
+    while b.disk_counts().f_miss == misses {
+        assert!(Instant::now() < deadline, "asking an absent moment counted no miss: {:?}", b.disk_counts());
+        let _ = b.present_preview(absent, PresentOptions::default());
+        std::thread::sleep(Duration::from_millis(10));
     }
 }

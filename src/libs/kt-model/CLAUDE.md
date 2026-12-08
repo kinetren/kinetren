@@ -736,6 +736,9 @@ what the model holds costs nothing. A new mutation path that writes the canon mu
   by slot address over one or two lanes, `settle` gives the order (the Output last), `wiring` the stored
   list (t3296). A Merge's class and lane are its MODE's (`MergeMode::is_sound`, t3298).
 - The file is format 8 by content (`has_fx_graph`). Tests t3209–t3210, t3222–t3224.
+- **A wire is mapped by `SlotInputs::map`** (fx-graph-outputs D9): main, second, matte and the further inputs (`more`,
+  a Sum's, `MAX_MORE`). A rule that rewrites wires field by field forgets the next socket; `more` was the one that
+  showed it. Who takes further inputs is `FxInstance::more_inputs`.
 
 - **A rule about "the event's curves" asks `ClipEvent::curves()`/`curves_mut()`** (found-defects 838: the slots',
   the generator's, the Geometry node's and the masks' lists; each rule forgot one, t3258, t3259).

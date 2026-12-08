@@ -30,8 +30,11 @@ Look { wave: Centred | Rectified, channels: Split | Sum, wave_gain: bool, strip:
 
 - **Rectified** draws each channel's |peak| from its lane's bottom up (two lanes for Split, one for Sum); **Centred** is
   today's mesh. Both come from the same pyramid samples, one mesh per clip.
-- **wave_gain** scales the drawing by the event's gain and volume line at each pixel (the rail's value). It is off in
-  every tile (F-UI-013 trick 2) and offered in Preferences.
+- **wave_gain** scales the drawing by the event's level (its gain, the level line's value, `event_gain_linear`, capped at
+  ×2), one factor for the whole event: the volume envelope per pixel is not drawn into it (Premiere's own rubber band
+  scales the drawing by the clip's gain too). It is off in every tile (F-UI-013 trick 2) and offered in Preferences.
+- An Ending placement whose file is longer than the time before the playhead starts at the time floor and says it ends
+  past the playhead (a note), as a ripple names what it moved.
 - **HeadCenterTail / HeadTail** draw thumbnails at those places only, from the same sidecar strip; Continuous is today's.
 - **Prefixed** names rows V1, V2 / A1, A2 by kind rank (the rank is the track number, R.56); **Numbers** names them 1, 2
   in one sequence over the rows. A row's own name, if the person gave one, is shown after it in every mode.
@@ -52,7 +55,11 @@ Habits { empty_click: MovesPlayhead | ClearsSelection, bin_place: Click | Double
 - **ClearsSelection**: the playhead moves only from the ruler and the time row. The status line's hint on the empty
   lanes says so (checklist 34).
 - **place_track Selected**: the track of the selected header, or of the last selected event, gets the file; with none,
-  the first.
+  the first. A click on a track's name selects it (by its track id, so a reorder keeps it; a second click lets it go)
+  and is outlined as a selected event is. Under these tiles that click no longer jumps the view: the jump also seeks,
+  and the file would land where the jump put the playhead. Ours keeps the jump (TIMELINE 3).
+- **bin_place DoubleClick**: a card's click only selects it; a double click places and opens nothing, a generator's
+  form stays in the card's menu (Edit…).
 - **H1 is not answered here.** "Курсор" in the owner's words is the timeline cursor, the playhead (kkt-26.12.06 I1). His
   H1 is the bin DRAG: one held key puts the clip's start at the playhead, another its end. That gesture is the same in
   every tile; it is a `ui-timeline` defect for the small-change lane (I1), not a preset habit. Its keys follow the
@@ -60,13 +67,26 @@ Habits { empty_click: MovesPlayhead | ClearsSelection, bin_place: Click | Double
 - **Keys** already differ per tile (`KEYS`); the place commands get rows: VEGAS A / Shift+A (place from the playhead,
   place ending at it), Premiere `,` insert and `.` overwrite at the playhead, Resolve F9 insert, F10 overwrite, F12 place
   on top. Insert ripples by the ripple mode's rules; overwrite replaces. The commands are one implementation (`Cmd`
-  rows, rule 17), new `Cmd` numbers appended.
+  rows, rule 17), new `Cmd` numbers appended: `PlaceAt` 53, `PlaceEnding` 54, `PlaceInsert` 55, `PlaceOverwrite` 56,
+  `PlaceOnTop` 57 (`place_ui.rs`, `KtApp::finish_place`; a reel instance goes through the same door).
+  - **Insert** cuts the events across the playhead on the file's rows (with their link partners, one new group per
+    old one) and moves the tail by the file's length: the ripple mode's scope when it is on, the file's own rows when
+    it is off — an insert that does not move anything would be an overwrite. A ripple refusal refuses the insert whole.
+  - **Overwrite** punches the file's span out of the events on its rows (`ops::punch_out_of`); a partner on another
+    row keeps its part, as a targeted overwrite does in Premiere.
+  - **On top**: lane 0 is the top layer (the composite runs `Reverse(lane)`); free over the span, it takes the file,
+    else a new track is inserted at rank 0 in the same batch.
+  - **Ending** starts the file its length before the playhead, at the time floor at most.
+  - Every kind needs one selected card; none or several is a refusal that says so.
 
 ## D3. Preferences and the code
 
 - Preferences › Controls shows the tile and, under it, the look and habit rows by their industry names ("Rectified
-  waveforms", "Dynamic waveforms", "Thumbnails", "Track names", "Click on empty space", "Place from the bin"). Picking a
-  tile sets them all; a changed row is remembered (rule 23) and the tile shows "changed".
+  waveforms", "Dynamic waveforms", "Thumbnails", "Track names", "Click on empty space", "Place from the bin"), plus
+  "Channels summed into one waveform" and "The bin's file lands on": every field of `Look` and `Habits` has its row, or
+  it would be a state no one can change back (checklist 28). Picking a tile sets them all; a changed row is remembered
+  (rule 23: `apply_controls` stores the style's code, version 3 carries the rows) and the selected tile shows
+  "changed" — as Reset is enabled, by `Choice::is_factory`, which counts the look and habits.
 - `CODE_VERSION` + 1 appends the fields; a code of an older version takes its tile's defaults.
 - Ours: every field as today, t1700 extended to say so.
 

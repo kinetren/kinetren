@@ -35,4 +35,4 @@
 - [x] 3.1 What's new ("closing a gap: a button that shifts the rest after every cut, one key to do it afterwards; slip, slide, roll,
       close gaps"); F-TL-001/002/008 verdicts; P1 ★1, v26.10 N2/U9 and A9 moved; the region cut's and slip's rules in kt-model
       `CLAUDE.md`; C9 put to him with the release
-- [ ] 3.2 idle with the mode on (live `idle`); `finish.sh` (orchestrator)
+- [x] 3.2 idle with the mode on (live `idle`: armed, a pause runs nothing, 1 % of a core); `finish.sh` (orchestrator)

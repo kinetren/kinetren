@@ -88,6 +88,32 @@ def main(out):
                 len(placed) == 3 and any(s == 7 * SEC for s, _ in placed),
                 f"second instance started after 7 s: {placed}",
             )
+            # the card's other place ways (controls-preset-look D2): each lands its file, one Ctrl+Z takes it back. An
+            # overwrite of the file by itself leaves the same spans: events are compared by id and track too
+            def events():
+                return sorted((c["id"], c["start"], c["dur"], c["lane"]) for c in app.geom().get("clips", []))
+
+            for probe, what, press in [
+                ("bin.place.ending", "“Place … ending at the playhead”",
+                 lambda: app.click_probe("bin.place.ending", "“Place … ending at the playhead”")),
+                ("bin.place.insert", "“Insert …”", lambda: app.click_probe("bin.place.insert", "“Insert …”")),
+                ("bin.place.overwrite", "“Overwrite …”", lambda: app.click_probe("bin.place.overwrite", "“Overwrite …”")),
+                ("bin.place.on_top", "“Place … on top”", lambda: app.click_probe("bin.place.on_top", "“Place … on top”")),
+            ]:
+                before = events()
+                app.right_click(
+                    win["x"] + int(card["x"] + card["w"] / 2),
+                    win["y"] + int(card["y"] + card["h"] / 2),
+                )
+                press()
+                app.expect(app.until(lambda: events() != before, timeout=20), f"{what} changed nothing: {events()}")
+                if probe == "bin.place.ending":
+                    # its end at the playhead, or from the start when the file is longer than the time before it
+                    app.expect(any(s + d == 7 * SEC or s == 0 for _, s, d, _ in events() if all(s != b[1] or d != b[2] for b in before)),
+                               f"{what}: no event ends at the playhead: {app.live_clips()}")
+                app.key("ctrl+z")
+                app.expect(app.until(lambda: events() == before, timeout=20), f"{what}: one Ctrl+Z did not take it back")
+            app.step("place-ways", "the card's menu places a file ending at the playhead, inserted, over what is there, on top; each one Ctrl+Z")
 
         # --- 3. settings window: the “fill” rule ---------------------------
         app.click(app.x_at(2 * SEC), app.ruler_y())

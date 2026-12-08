@@ -6,12 +6,14 @@ The project is ours (`kt-cli showcase`). The verdict reads the disk: the folder'
 entries after the opening, no former sidecar, nothing of the project's work touched by Delete, and the
 entries back after a restart.
 """
+import json
 import os
 import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 import kt_live  # noqa: E402
+from idle import Meter, wait_quiet  # noqa: E402
 from kt_live import Live, require_tools  # noqa: E402
 from readme_shots import fixture_sources  # noqa: E402
 
@@ -59,6 +61,9 @@ def main(out):
         app.expect(app.has_probe("prefs.cache.0.delete"), "the section “Persistent cache” lists the folder")
         app.hover_probe("prefs.cache.0.cap", "Cap, GB")
         app.step("preferences", "Preferences: “Persistent cache” lists the folder with its project, size and cap")
+        # Delete while the media are still being indexed leaves the results that land after it (stage 27's first try,
+        # found-defects 1169): the folder is emptied at rest, as a person who reads its size first does
+        wait_quiet(Meter(app), "before Delete")
         app.click_probe("prefs.cache.0.delete", "Delete (the folder)")
         app.until(lambda: entries(root, "peaks") == 0, timeout=60)
         app.expect(entries(root, "peaks") == 0, "Delete emptied the folder")
@@ -75,6 +80,18 @@ def main(out):
         app.click_probe("prefs.cache.shared.change", "Change… (the shared folder)")
         app.click_probe("prefs.cache.shared", "One cache folder for every project (untick)")
         app.expect(app.wait_gone("prefs.cache.shared.change"), "unticked, the chosen folder's line went")
+        # the choice is written off the UI thread: the next start reads the file, so the run ends only once the file says
+        # it (stage 27's first try ended first on a busy disk and the restart cached into the shared folder, found-defects
+        # 1169)
+        start = os.path.join(out, "store", "start.json")
+
+        def chosen():
+            try:
+                return json.load(open(start)).get("shared_cache")
+            except (OSError, ValueError):
+                return "?"
+        app.until(lambda: chosen() is None, timeout=60)
+        app.expect(chosen() is None, f"the untick reached the start record: {chosen()}")
         app.step("own", "unticked: each project caches beside it again")
         app.click_probe("prefs.close", "Close (Preferences)")
         app.expect(app.wait_gone("prefs.window"), "Close closed Preferences")

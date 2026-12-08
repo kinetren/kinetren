@@ -192,7 +192,14 @@ pub enum DragMode {
     Slip,
     Slide,
     Roll,
+    /// edge-rate-stretch D1, Ctrl at the press on an edge: the edge moves and the speed follows the length.
+    StretchStart,
+    StretchEnd,
 }
+
+/// The line of an edge caught by its material's cut (mass-edge-edits D2): the magnet's yellow turned toward the level
+/// chip's green, so it reads as a snap of another kind.
+pub(crate) const MATERIAL_CUT: egui::Color32 = egui::Color32::from_rgb(170, 235, 120);
 
 /// Result of a Move drag (R.24, item 139). A pure function — test 139.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -341,6 +348,21 @@ pub(crate) fn level_to_gain(level: f32) -> f32 {
     } else {
         let u = (0.5 - level) / (0.5 - LEVEL_FLOOR_TRAVEL);
         kt_model::EVENT_GAIN_FLOOR_DB * u * u
+    }
+}
+
+/// The next thumbnail cell of a filmstrip after the one at `x` (controls-preset-look D1), `f32::INFINITY` past the last:
+/// continuous along the event, or only at its head, centre and tail, or head and tail, where the event has the room.
+pub(crate) fn next_cell(strip: crate::controls::Strip, x: f32, left: f32, right: f32, w: f32) -> f32 {
+    use crate::controls::Strip;
+    let tail = right - w;
+    let centre = (left + right - w) * 0.5;
+    match strip {
+        Strip::Continuous => x + w + 3.0,
+        Strip::HeadTail if x < tail - w => tail,
+        Strip::HeadCenterTail if x < centre - w => centre,
+        Strip::HeadCenterTail if x < tail - w => tail,
+        _ => f32::INFINITY,
     }
 }
 
@@ -1405,8 +1427,8 @@ impl KtApp {
         let json = format!(
             "{{\"frame\":{},\"meter_db\":[{:.1},{:.1}],\"input\":{},\"bench_done\":{},\"windows\":{},\"project\":\"{}\",\
              \"playhead\":{},\"playing\":{},\"base_rate\":{:.3},\"fields\":[{}],\"clips\":[{}],\"markers\":[{}],\
-             \"nest\":{},\"clipboard\":{},\"region\":{},\"status\":\"{}\",\
-             \"underruns\":{},\"callback_underruns\":{},\"dirty\":{},\"keys_gated\":{},\"double_click_s\":{:.3},\"rest_wakes\":\"{}\",\"rest\":[{}],\"sound_paused\":{},\"sound_callbacks\":{},\"posters_busy\":{},\"small_files\":{},\"rc_settled\":{},\"final_ticks\":[{},{}],\"rest_clock_ms\":{},\"analysis\":{},\"morphers\":{},\"detached_passes\":{},\
+             \"nest\":{},\"clipboard\":{},\"selected\":{},\"region\":{},\"status\":\"{}\",\
+             \"underruns\":{},\"callback_underruns\":{},\"dirty\":{},\"keys_gated\":{},\"double_click_s\":{:.3},\"rest_wakes\":\"{}\",\"rest\":[{}],\"sound_paused\":{},\"sound_callbacks\":{},\"stalls\":{},\"vfps\":{:.1},\"posters_busy\":{},\"small_files\":{},\"rc_settled\":{},\"final_ticks\":[{},{}],\"rest_clock_ms\":{},\"analysis\":{},\"morphers\":{},\"detached_passes\":{},\
              \"compose\":{{\"ms\":{:.2},\"avg\":{:.2},\"gpu\":{},\"subsamples\":{},\
              \"on_display\":{},\"ui_only\":{},\"picture\":{},\"current\":{},\"complete_taken\":{},\"shown\":{},\"skipped\":{},\"last_ms\":[{:.2},{:.2},{:.2},{:.2},{:.2}]}},\
              \"notices\":[{}],\
@@ -1436,6 +1458,8 @@ impl KtApp {
             markers,
             nest,
             self.clipboard.clips.len(),
+            // the selected events' count (mass-edge-edits 5.5): a selection is a convenience, not in the file
+            self.selected.len(),
             // the region as [start, end] or null (kkt-26.12.07 J3): a convenience, so Ctrl+S does not
             // write it alone, and a scenario reading the file would read the region before the gesture
             self.model.project().region.map_or("null".to_string(), |r| format!("[{},{}]", r.start.0, r.end.0)),
@@ -1459,6 +1483,10 @@ impl KtApp {
             // the device's callbacks into the program so far (found-defects 963): a paused stream's
             // rest is judged by them, not by the wakes of the sound server's client threads
             self.audio.as_ref().map_or(0, |a| a.ctl().callbacks.load(ord)),
+            // the stall episodes the bell was told of (found-defects 1176 P1: a device's open is none)
+            self.player.flight.stalls().0,
+            // the preview's new frames a second, as the status bar shows them (spec-engine's N2 on 1177)
+            self.perf.vfps,
             // a poster queued by Ctrl+S or a close renders in the background (found-defects 767)
             crate::welcome::posters_busy(),
             // the program's own small files asked and not written yet (found-defects 841): a scenario that
@@ -2752,7 +2780,7 @@ impl KtApp {
             self.tl_cv.zoom_by(1.0 / factor, pos, rect, &tl_opts());
         }
         if self.tl_cv.advance(ui.input(|i| i.stable_dt) as f64, rect) {
-            ui.ctx().request_repaint();
+            crate::wake::repaint(ui.ctx());
         }
         view_start = self.tl_cv.pan.x;
         tpp = 1.0 / self.tl_cv.zoom.x;
@@ -3077,6 +3105,7 @@ impl KtApp {
         // (label, row center, row top) — the top is needed so that a long
         // label lands UNDER the clip name, not over it
         let mut gutter_labels: Vec<(String, f32, f32, f32)> = Vec::with_capacity(geom.rows.len());
+        let target = self.target_row();
         for (row, &(kind, lane)) in geom.rows.iter().enumerate() {
             let y = geom.row_top(row);
             // height of THIS row: service ones are a third lower (R.35 item 1)
@@ -3118,6 +3147,11 @@ impl KtApp {
             // must be distinguishable, otherwise a person edits not what he thinks
             if band.is_some() {
                 painter.rect_filled(lane_rect, 0.0, crate::theme::BAND_TINT);
+            }
+            // the targeted track (controls-preset-look D2): its header outlined as a selected event is
+            if target == Some((kind, lane)) {
+                let head = egui::Rect::from_min_max(lane_rect.min, egui::pos2(rect.left(), lane_rect.max.y));
+                painter.rect_stroke(head, 2.0, egui::Stroke::new(2.0, egui::Color32::WHITE), egui::StrokeKind::Inside);
             }
             gutter_labels.push((label, y + rh * 0.5, y, rh));
         }
@@ -3246,6 +3280,18 @@ impl KtApp {
             // gradient has run through the gutter to the panel edge since item 20 of round 6,
             // and the R.62 badges nearly doubled the gutter, so half of what the zone
             // shows answered nothing. A click on the header's free part is that hot end.
+            // a style that places on the selected track (controls-preset-look D2): the header click targets its
+            // track instead of jumping — a jump would move the playhead the file lands at
+            else if gutter_resp.clicked()
+                && self.lane_edit.is_none()
+                && self.start.controls.choice.habits.place_on_selected
+                && let Some(pos) = gutter_resp.interact_pointer_pos()
+                && let Some((kind, lane)) = geom.key_at_y(pos.y)
+                && matches!(kind, LaneKind::Video | LaneKind::Audio)
+            {
+                let id = self.model.project().track_at(kind, lane).map(|t| t.id);
+                self.target_track = if self.target_track == id { None } else { id };
+            }
             else if gutter_resp.clicked()
                 && self.lane_edit.is_none()
                 && gutter_resp.interact_pointer_pos().is_some()
@@ -3451,6 +3497,7 @@ impl KtApp {
         self.blocked = None;
         self.blocked_material = None;
         self.gesture_stop = None;
+        self.cut_lines.clear();
         // the magnet is always on; Ctrl turns it off (item 2 round 11). The same Ctrl,
         // pressed BEFORE grabbing empty space, starts a selection frame
         // (R.33 item 7) — on moving an event the magnet does not suffer from this
@@ -3804,7 +3851,12 @@ impl KtApp {
                             } else if geom.camera_lane_at_y(pos.y).is_some() {
                                 tr(k::tl::hint::CAMERA_LANE)
                             } else {
-                                hint_owned = Some(crate::tf!(k::tl::hint::EMPTY, self.start.controls.choice.wheel.hint()));
+                                let wheel = self.start.controls.choice.wheel.hint();
+                                hint_owned = Some(if self.start.controls.choice.habits.empty_clears_only {
+                                    crate::tf!(k::tl::hint::EMPTY_CLEARS, wheel)
+                                } else {
+                                    crate::tf!(k::tl::hint::EMPTY, wheel)
+                                });
                                 ""
                             },
                         );
@@ -4126,12 +4178,24 @@ impl KtApp {
                     self.selected_morph.clear();
                     self.selected_camera.clear();
                 }
-                if ctrl_held && response.clicked() {
+                let anchor = self.click_anchor.filter(|a| *a != id && self.model.clip(*a).is_some());
+                if shift_held && !ctrl_held && response.clicked() && let Some(a) = anchor {
+                    // Shift+click: the run from the last clicked event to this one on this track, as in the bin and the
+                    // curves (mass-edge-edits D3); the anchor stays, the cursor stays
+                    self.select_run(a, id);
+                } else if ctrl_held && response.clicked() {
                     // Ctrl+click builds up the selection: the cursor stays in
                     // place, otherwise building the group would drag the playhead along
                     self.toggle_selected(id);
+                    self.click_anchor = Some(id);
                 } else if response.clicked() {
+                    // a double click's first click keeps the selection it replaced: the second one, on an edge,
+                    // fills every selected edge (mass-edge-edits D4)
+                    if !crate::clicks::double(&response) {
+                        self.click_prev = (self.is_selected(id) && self.selected.len() > 1).then(|| self.selected.clone());
+                    }
                     self.select_only(id);
+                    self.click_anchor = Some(id);
                     // a click on an EVENT also places the cursor (v1, item 7)
                     let t = self.snap(x_to_tick(pos.x).max(CURSOR_FLOOR), None);
                     self.player.seek(Tick(t.max(CURSOR_FLOOR)));
@@ -4148,6 +4212,12 @@ impl KtApp {
                     self.pending_double = None;
                     if shift_held {
                         self.region_from_event(id);
+                    } else if matches!(zone, ClipZone::TrimStart | ClipZone::TrimEnd) {
+                        // the edge zone's double click fills to the neighbour (D4); the body keeps the FX window
+                        if let Some(prev) = self.click_prev.take().filter(|p| p.contains(&id)) {
+                            self.selected = prev;
+                        }
+                        self.fill_edges(id, zone == ClipZone::TrimStart);
                     } else if zone == ClipZone::Level {
                         // …but ON THE LEVEL LINE it resets the level (R.49,
                         // item 362). The hint promised this from the start
@@ -4235,6 +4305,19 @@ impl KtApp {
                                         self.note(tr(k::ripple::NO_ROLL));
                                         if zone == ClipZone::TrimStart { DragMode::TrimStart } else { DragMode::TrimEnd }
                                     }
+                                    // Ctrl alone at the press on an edge stretches (edge-rate-stretch D1); a frozen frame has no
+                                    // speed to change, so it trims and says why
+                                    ClipZone::TrimStart | ClipZone::TrimEnd if m.ctrl && !slip_key => {
+                                        let start = zone == ClipZone::TrimStart;
+                                        if kt_model::stretch::is_frozen(&orig) {
+                                            self.note(tr(k::stretch::FROZEN));
+                                            if start { DragMode::TrimStart } else { DragMode::TrimEnd }
+                                        } else if start {
+                                            DragMode::StretchStart
+                                        } else {
+                                            DragMode::StretchEnd
+                                        }
+                                    }
                                     ClipZone::TrimStart => DragMode::TrimStart,
                                     ClipZone::TrimEnd => DragMode::TrimEnd,
                                     _ if slip_key && m.ctrl => DragMode::Slide,
@@ -4315,8 +4398,12 @@ impl KtApp {
                 }
             } else {
                 self.selected.clear();
-                let t = self.snap(x_to_tick(pos.x).max(CURSOR_FLOOR), None);
-                self.player.seek(Tick(t.max(CURSOR_FLOOR)));
+                // a style's habit (controls-preset-look D2): Premiere and Resolve clear only; the playhead
+                // moves from the ruler there
+                if !self.start.controls.choice.habits.empty_clears_only {
+                    let t = self.snap(x_to_tick(pos.x).max(CURSOR_FLOOR), None);
+                    self.player.seek(Tick(t.max(CURSOR_FLOOR)));
+                }
             }
         }
 
@@ -4427,6 +4514,20 @@ impl KtApp {
                                 });
                             }
                         }
+                        DragMode::StretchStart | DragMode::StretchEnd => {
+                            // the magnet stays on (Ctrl is the stretch's, D1): the edge snaps whatever Ctrl does now
+                            let raw = x_to_tick(pos.x);
+                            let targets = self.snap_targets(Some(d.id));
+                            let edge = match snap_point(raw, &targets, snap_threshold(self.ticks_per_px)) {
+                                Some(t) => {
+                                    self.snap_line = Some(t);
+                                    t
+                                }
+                                None => raw,
+                            };
+                            let start = d.mode == DragMode::StretchStart;
+                            self.stretch_frame(&mut d, start, edge);
+                        }
                         DragMode::Slip | DragMode::Slide | DragMode::Roll => {
                             // the requested shift: the pointer from where it took the event; a roll and a slide snap
                             // the edge they move, a slip moves no edge
@@ -4460,6 +4561,7 @@ impl KtApp {
                             let max_start = d.cur_end - MIN_CLIP_DURATION.0;
                             let min_start = d.orig.start.0 - d.orig.source_in.0;
                             d.cur_start = snapped.clamp(min_start, max_start);
+                            self.edge_drag_frame(&mut d, true, min_start, max_start);
                         }
                         DragMode::TrimEnd => {
                             let raw = x_to_tick(pos.x);
@@ -4487,6 +4589,8 @@ impl KtApp {
                                 }
                                 _ => want,
                             };
+                            let lo = d.cur_start + MIN_CLIP_DURATION.0;
+                            self.edge_drag_frame(&mut d, false, lo, limit.unwrap_or(i64::MAX / 4));
                         }
                     }
                     self.drag = Some(Drag::Clip(d));
@@ -4683,7 +4787,7 @@ impl KtApp {
             match self.drag.take() {
                 // group: a common shift in one batch, no crossfades from an
                 // overlap — the block moves as it is (R.33 item 7)
-                Some(Drag::Clip(d)) if d.moved && d.is_block() => {
+                Some(Drag::Clip(d)) if d.moved && d.is_block() && d.mode == DragMode::Move => {
                     let delta = d.delta();
                     if delta != 0 || d.cur_lane != d.orig.lane {
                         let shift = d.cur_lane as i64 - d.orig.lane as i64;
@@ -4772,6 +4876,12 @@ impl KtApp {
                             }
                         }
                     }
+                    // one batch, one undo step (edge-rate-stretch D1)
+                    DragMode::StretchStart | DragMode::StretchEnd => {
+                        if !d.live.cmds.is_empty() {
+                            self.apply_stretches(d.live.cmds);
+                        }
+                    }
                     // one undo step each (D5); nothing moved, nothing sent
                     DragMode::Slip | DragMode::Slide | DragMode::Roll => {
                         if !d.live.cmds.is_empty() {
@@ -4779,6 +4889,10 @@ impl KtApp {
                         }
                     }
                     // the edge trims ripple with the mode on (ripple-and-trim-modes D3)
+                    // a selection's edges: one batch, one undo step (mass-edge-edits D1)
+                    DragMode::TrimStart | DragMode::TrimEnd if d.live.cmds.len() > 1 => {
+                        self.apply_selection_trims(d.live.cmds);
+                    }
                     DragMode::TrimStart => {
                         self.apply_trim(d.id, true, Tick(d.cur_start));
                     }
@@ -4842,12 +4956,7 @@ impl KtApp {
                 }
                 Some(Drag::Level { id, moved }) => {
                     if moved {
-                        if let Some((oid, op)) = self.live_opacity.take_if(|(o, _)| *o == id) {
-                            self.apply(Command::SetOpacity { id: oid, opacity: op });
-                        }
-                        if let Some((gid, gain)) = self.live_gain.take_if(|(g, _)| *g == id) {
-                            self.apply(Command::SetGain { id: gid, gain_db: gain });
-                        }
+                        self.commit_level(id);
                     }
                 }
                 Some(Drag::Rubber { anchor, add }) => {
@@ -5059,7 +5168,7 @@ impl KtApp {
                 }
                 Some(Drag::Clip(d)) if d.id == c.id => (d.cur_start, d.cur_end, d.cur_lane),
                 // the other events of the group move by the same shift (R.33 item 7)
-                Some(Drag::Clip(d)) if d.extra.iter().any(|(id, _)| *id == c.id) => {
+                Some(Drag::Clip(d)) if d.mode == DragMode::Move && d.extra.iter().any(|(id, _)| *id == c.id) => {
                     let delta = d.cur_start - d.orig.start.0;
                     let lane = block_lane(d, d.cur_lane as i64 - d.orig.lane as i64, c);
                     (c.start.0 + delta, c.start.0 + c.duration.0 + delta, lane)
@@ -5234,6 +5343,8 @@ impl KtApp {
                 }
                 painter.add(egui::Shape::mesh(mesh));
             }
+            // the style's filmstrip (controls-preset-look D1): along the event, or at its head, centre and tail
+            let strip_mode = self.start.controls.choice.look.strip;
             // FILMSTRIP OF A REEL (R.56, item 452): the frames are taken from the strip of
             // offline previews, and the MOMENT — by the same map “event tick →
             // material” as for the file (t549). So a slowed or
@@ -5292,7 +5403,7 @@ impl KtApp {
                             );
                         }
                     }
-                    x += thumb_w + 3.0;
+                    x = next_cell(strip_mode, x, clip_rect.left(), clip_rect.right(), thumb_w);
                 }
             }
             // video clip filmstrip: thumbnails from the index DB/service; drawing
@@ -5384,7 +5495,7 @@ impl KtApp {
                             );
                         }
                     }
-                    x += thumb_w + 3.0;
+                    x = next_cell(strip_mode, x, clip_rect.left(), clip_rect.right(), thumb_w);
                 }
             }
 
@@ -5412,8 +5523,20 @@ impl KtApp {
                 let src_in_frames = Tick(eff_src_in.max(0)).to_audio_frames() as f64;
                 let col_l = egui::Color32::from_rgba_unmultiplied(170, 210, 255, 230);
                 let col_r = egui::Color32::from_rgba_unmultiplied(230, 190, 255, 230);
-                // one mesh per clip instead of 2 line_segment per PIXEL
-                // (item 1 v1.4: thousands of shapes per frame on wide clips)
+                // the style's look (controls-preset-look D1): centred or rectified from the lane's bottom, the channels
+                // split or summed, the drawing following the event's level or not; one mesh per clip either way
+                // instead of 2 line_segment per PIXEL (item 1 v1.4: thousands of shapes per frame on wide clips)
+                let look = self.start.controls.choice.look;
+                let gain = if look.wave_gain {
+                    let db = match self.live_gain {
+                        Some((id, g)) if id == c.id => g,
+                        _ => c.gain_db,
+                    };
+                    kt_engine::event_gain_linear(db).min(2.0)
+                } else {
+                    1.0
+                };
+                let bottom = mid + half;
                 let mut mesh = egui::Mesh::default();
                 let mut x = clip_rect.left();
                 while x < clip_rect.right() {
@@ -5421,25 +5544,45 @@ impl KtApp {
                     let f0 = src_in_frames + tl0 as f64 * 48_000.0 / 90_000.0;
                     if f0 >= 0.0 {
                         let bi = (f0 / block) as usize;
-                        if let Some(&(mn, mx)) = left_ch.get(bi) {
-                            let amp = (mx.abs().max(mn.abs())) as f32 / 32767.0;
-                            mesh.add_colored_rect(
-                                egui::Rect::from_min_max(
-                                    egui::pos2(x, mid - (amp * half).max(0.5)),
-                                    egui::pos2(x + 1.0, mid),
-                                ),
-                                col_l,
-                            );
-                        }
-                        if let Some(&(mn, mx)) = right_ch.get(bi) {
-                            let amp = (mx.abs().max(mn.abs())) as f32 / 32767.0;
-                            mesh.add_colored_rect(
-                                egui::Rect::from_min_max(
-                                    egui::pos2(x, mid),
-                                    egui::pos2(x + 1.0, mid + (amp * half).max(0.5)),
-                                ),
-                                col_r,
-                            );
+                        let amp_l = left_ch.get(bi).map(|&(mn, mx)| ((mx.abs().max(mn.abs())) as f32 / 32767.0 * gain).min(1.0));
+                        let amp_r = right_ch.get(bi).map(|&(mn, mx)| ((mx.abs().max(mn.abs())) as f32 / 32767.0 * gain).min(1.0));
+                        let mut bar = |y0: f32, y1: f32, col: egui::Color32| {
+                            mesh.add_colored_rect(egui::Rect::from_min_max(egui::pos2(x, y0), egui::pos2(x + 1.0, y1)), col);
+                        };
+                        // the two channels as one, for a summed lane
+                        let sum = match (amp_l, amp_r) {
+                            (Some(a), Some(b)) => Some((a + b) * 0.5),
+                            (a, b) => a.or(b),
+                        };
+                        match (look.rectified, look.summed) {
+                            // ours: L above the middle, R below
+                            (false, false) => {
+                                if let Some(a) = amp_l {
+                                    bar(mid - (a * half).max(0.5), mid, col_l);
+                                }
+                                if let Some(a) = amp_r {
+                                    bar(mid, mid + (a * half).max(0.5), col_r);
+                                }
+                            }
+                            (false, true) => {
+                                if let Some(a) = sum {
+                                    bar(mid - (a * half).max(0.5), mid + (a * half).max(0.5), col_l);
+                                }
+                            }
+                            // rectified: each channel from its own lane's bottom up (Premiere, Resolve)
+                            (true, false) => {
+                                if let Some(a) = amp_l {
+                                    bar(mid - (a * half).max(0.5), mid, col_l);
+                                }
+                                if let Some(a) = amp_r {
+                                    bar(bottom - (a * half).max(0.5), bottom, col_r);
+                                }
+                            }
+                            (true, true) => {
+                                if let Some(a) = sum {
+                                    bar(bottom - (a * 2.0 * half).max(0.5), bottom, col_l);
+                                }
+                            }
                         }
                     }
                     x += 1.0;
@@ -5563,7 +5706,25 @@ impl KtApp {
                 let room = clip_rect.right().min(rect.right()) - left - 2.0;
                 // a matched level says so (program-loudness-levels D7): "≈−14", a dot when its sound moved since
                 let mark = self.clip_mark(c.id);
-                let chip = match (level_chip(c.kind, gain, opacity), mark) {
+                // the speed chip (edge-rate-stretch D5) joins the level's in the same cube
+                // during a stretch the chip shows the speed the release will set (edge-rate-stretch D1)
+                let speed = match &self.drag {
+                    Some(Drag::Clip(d)) if matches!(d.mode, DragMode::StretchStart | DragMode::StretchEnd) => d.live.at(c.id).and_then(|l| {
+                        let (edge, to) = if d.mode == DragMode::StretchStart {
+                            (kt_model::StretchEdge::Start, l.start)
+                        } else {
+                            (kt_model::StretchEdge::End, l.end)
+                        };
+                        kt_model::stretch::speed_after(c, edge, Tick(to)).map(|r| format!("×{r:.2}"))
+                    }),
+                    _ => None,
+                }
+                .or_else(|| crate::stretch_ui::speed_chip(c));
+                let level = match (level_chip(c.kind, gain, opacity), speed) {
+                    (Some(l), Some(s)) => Some(format!("{l} {s}")),
+                    (l, s) => l.or(s),
+                };
+                let chip = match (level, mark) {
                     (t, Some((target, stale))) => {
                         let m = format!("{}\u{2248}{target:.0}", if stale { "\u{2022}" } else { "" });
                         Some(t.map_or(m.clone(), |t| format!("{t} {m}")))
@@ -7016,6 +7177,18 @@ impl KtApp {
                         egui::Stroke::NONE,
                     ));
                 }
+            }
+        }
+
+        // ---- the material cuts the edges sit on (mass-edge-edits D2): a line over each one's own row -------------
+        for &(t, kind, lane) in &self.cut_lines {
+            let x = tick_to_x(t);
+            if x >= rect.left() && x <= rect.right() {
+                let top = lane_top(kind, lane);
+                full_painter.line_segment(
+                    [egui::pos2(x, top - 4.0), egui::pos2(x, top + lane_h_at(kind, lane) + 2.0)],
+                    egui::Stroke::new(2.0, MATERIAL_CUT),
+                );
             }
         }
 

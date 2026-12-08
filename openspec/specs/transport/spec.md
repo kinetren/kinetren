@@ -412,6 +412,12 @@ loop pass of one freeze, so the counter overstated it and flooded the 512-entry 
 - **PATH** there is no gesture: pause, wait, press Space → Diagnostics shows no "playback froze" line and the bell gets no entry
 - **TEST** t2303 (`src/libs/kt-engine/tests/flight_stall.rs`)
 
+#### Scenario: A Play waiting for its sound device says so, and is no freeze
+- **WHEN** Play is pressed and the sound device's open stands in the sound server (49 s on a busy live stand, found-defects 1176)
+- **THEN** the time stands before the device's first frame (invariant 6) and the program knows why: the device's thread holds `AudioShared::device_waiting` from the open (or the resume) until its first callback, every way out of the wait clearing it (an open stream's first callback, an error, a `continue`), and a device that opens after a Stop does not start the time; the stall watch counts no episode while it holds, so the bell does not say "Playback froze … picture or sound did not arrive in time" for the device's own wait; after two seconds of it the preview says "Waiting for the sound device…" where Loading is written; Stop is taken at once, the open still standing
+- **PATH** press Play while the sound server is slow to open a stream → the picture stands; two seconds later "Waiting for the sound device…" in the preview's centre → the device opens → the text goes and the play runs; or press Stop meanwhile → the play stops at once
+- **TEST** t3671 (`src/libs/kt-engine/tests/player_dynamic.rs`), t3672 (`src/apps/kt-app/src/audio_out.rs`), t3673 (`src/apps/kt-app/src/layout_tests.rs`); live `device_wait`
+
 ### Requirement: "Freeze frame here" holds the frame at the playhead and continues after it
 The event's menu SHALL have the command "Insert frame hold (freeze frame)" for the event under the
 playhead. The name follows the industry: Premiere's "Insert Frame Hold Segment", Resolve's "Freeze
@@ -652,6 +658,21 @@ on the owner's project, ~12 ms after builder-cost-guard).
 - **WHEN** the loop region changes twenty times and is cleared
 - **THEN** no renderer is built and the project version stands
 - **TEST** t2002 (`src/libs/kt-engine/tests/shared_build.rs`)
+
+#### Scenario: An end moved on a pause plays on from the pause
+- **WHEN** a loop [1 s, 3 s) plays, pauses 0.2 s before its end (the sound rendered ahead crosses it), the end moves to 4 s and Play is pressed (the owner's kkt-26.12.05 H31)
+- **THEN** the device plays on from the pause sample after sample past 3 s up to 4 s; before, it played the former wrap back to 1 s while the cursor went on. The sound rendered ahead is rendered again from the playhead, which does not move, whenever the former or the new end lies within two rings of it
+- **TEST** t3665 (`src/libs/kt-engine/tests/mix_settle_player.rs`)
+
+#### Scenario: Moving an edge while the loop plays does not restart it
+- **WHEN** a loop plays and its end is moved far past the sound rendered ahead, then into it
+- **THEN** the far move changes nothing of the play (the transport's generation stands); the near one on a pause renders again at once from the playhead, which does not move
+- **TEST** t3666 (`src/libs/kt-engine/tests/mix_settle_player.rs`)
+
+#### Scenario: An edge dragged near the playhead while playing renders again once
+- **WHEN** the loop plays and its end is dragged in thirty steps a frame apart, each into the sound rendered ahead
+- **THEN** nothing is rendered again while the end moves; once it has stood still for a ring's length (or at the next Play) the sound is rendered again from the playhead, once: each step flushed the ring and cut the effects' tails, a stutter for as long as the edge was dragged (spec-engine's F2)
+- **TEST** t3668 (`src/libs/kt-engine/tests/mix_settle_player.rs`)
 
 ### Requirement: A frame is composed by the renderer of its state
 A preview composite (and the recheck of the kept moments) SHALL use the build of the newest state

@@ -319,9 +319,14 @@ pub struct KtApp {
     pub paused_at: Option<std::time::Instant>,
     /// Stall episodes already posted to the bell (R.72, M5).
     pub seen_stalls: u64,
+    /// Since when a Play has waited for its sound device to open (P1): `None` while it plays or rests.
+    pub device_wait_since: Option<std::time::Instant>,
     /// What a click on a track header's free area jumped from: its double click is a rename,
     /// and the rename gives the view back (the same way as the triple click on an event).
     pub gutter_jump_from: Option<(f64, i64)>,
+    /// The track a header click targeted under a style that places on the selected track (controls-preset-look D2):
+    /// by id, so a reorder keeps it. A convenience, not saved.
+    pub target_track: Option<kt_model::TrackId>,
     /// Where the range-marker edge being dragged stood at the press: its snap leaves it out.
     pub marker_edge_from: i64,
     /// The Space press being held (item 3 round 16, R.72). None = not held.
@@ -541,6 +546,12 @@ pub struct KtApp {
     /// (R.49, item 351).
     pub recovery_written: Option<PathBuf>,
     pub snap_line: Option<i64>,
+    /// The material cuts the edges of a drag sit on this frame (mass-edge-edits D2): (tick, kind, lane).
+    pub cut_lines: Vec<(i64, kt_model::ClipKind, u32)>,
+    /// The last event clicked or Ctrl+clicked: where a Shift+click's run starts (mass-edge-edits D3). A convenience.
+    pub click_anchor: Option<ClipId>,
+    /// The selection a click replaced, for the double click that may follow (mass-edge-edits D4).
+    pub click_prev: Option<std::collections::BTreeSet<ClipId>>,
     /// (transport generation, display lap) on the previous frame of the
     /// preview. A change of either is a legitimate reason for the display key to go back:
     /// seek bumps the generation, while loop-wrap deliberately does NOT bump it (audio
@@ -1145,7 +1156,9 @@ impl KtApp {
             update: crate::update_check::global(),
             paused_at: None,
             seen_stalls: 0,
+            device_wait_since: None,
             gutter_jump_from: None,
+            target_track: None,
             marker_edge_from: 0,
             space_press: None,
             key_clock: KeyClock::default(),
@@ -1236,6 +1249,9 @@ impl KtApp {
             save_hint: None,
             save_from: None,
             snap_line: None,
+            cut_lines: Vec::new(),
+            click_anchor: None,
+            click_prev: None,
             preview_gen: (0, 0),
             snap_off: false,
             play_dir_back: false,
@@ -1558,7 +1574,9 @@ impl KtApp {
             update: crate::update_check::global(),
             paused_at: None,
             seen_stalls: 0,
+            device_wait_since: None,
             gutter_jump_from: None,
+            target_track: None,
             marker_edge_from: 0,
             space_press: None,
             key_clock: KeyClock::default(),
@@ -1649,6 +1667,9 @@ impl KtApp {
             save_hint: None,
             save_from: None,
             snap_line: None,
+            cut_lines: Vec::new(),
+            click_anchor: None,
+            click_prev: None,
             preview_gen: (0, 0),
             snap_off: false,
             play_dir_back: false,
@@ -1992,8 +2013,30 @@ impl KtApp {
     }
 
     /// Row caption: the track name or the formula V1/A1/M1/C1.
+    /// A row's label by the style's names (controls-preset-look D1): ours is the row's name or V1/A1; Prefixed puts
+    /// V1/A1 before a name the person gave; Numbers counts the event rows in one sequence, 1, 2, 3, the name after it.
+    /// Morph and camera rows keep their own labels in every style.
     pub fn row_label(&self, kind: kt_model::LaneKind, lane: u32) -> String {
-        self.model.project().track_label(kind, lane)
+        use crate::controls::RowNames;
+        let p = self.model.project();
+        let own = p.track_label(kind, lane);
+        let named = p.track_at(kind, lane).is_some_and(|t| !t.name.is_empty());
+        let events = matches!(kind, kt_model::LaneKind::Video | kt_model::LaneKind::Audio);
+        let with_name = |head: String| if named { format!("{head} {own}") } else { head };
+        match self.start.controls.choice.look.names {
+            RowNames::Own => own,
+            _ if !events => own,
+            RowNames::Prefixed => with_name(kt_model::lane_label(kind, lane)),
+            RowNames::Numbers => {
+                let n = p
+                    .rows()
+                    .into_iter()
+                    .filter(|(k, _)| matches!(k, kt_model::LaneKind::Video | kt_model::LaneKind::Audio))
+                    .position(|r| r == (kind, lane))
+                    .map_or(lane + 1, |i| i as u32 + 1);
+                with_name(n.to_string())
+            }
+        }
     }
 
     /// Visible window of the main timeline in ticks (R.38 item 14): by it the
@@ -2044,6 +2087,14 @@ impl KtApp {
         // in the test there are not” — the counter guard would check the wrong thing.
         crate::bench::tick();
         self.key_clock.begin_frame();
+        // the cadence of a play counts from here: a wake or a repaint asked before one period is out lands on the next
+        // frame (found-defects 1177)
+        crate::wake::frame_began(self.key_clock.frame_at);
+        if crate::bench::enabled() {
+            crate::wake::note_causes(ui.ctx());
+            let input = ui.ctx().input(|i| !i.events.is_empty());
+            crate::wake::note_play_frame(self.key_clock.frame_at, self.player.transport.is_playing(), input, ui.ctx().current_pass_index());
+        }
         // one gesture's click count before any widget reads it (found-defects 817)
         crate::clicks::begin_frame(ui.ctx());
         if crate::bench::enabled() {
@@ -2800,12 +2851,18 @@ impl KtApp {
         let gesture = ctx.input(|i| {
             i.events.iter().any(|e| !matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)))
         });
+        // what moves sets the cadence for every wake and repaint until the next frame (found-defects 1177)
+        crate::wake::pace(repaint_delay(animating, economy));
+        // the next frame of the cadence counts from this frame's BEGINNING (`wake::cadence`): 16 ms after its end was
+        // 16 ms after the beginning plus the frame's work
         let delay = repaint_delay(animating, economy)
+            .map(|_| crate::wake::cadence())
             .or(gesture.then_some(std::time::Duration::ZERO))
             .or(falling)
             .or_else(|| self.rest_wake());
         if let Some(delay) = delay {
-            ctx.request_repaint_after(delay);
+            // as asked: egui takes its predicted frame time off a delayed request (found-defects 1177)
+            crate::wake::after(&ctx, delay);
         }
         // the next frame follows this one at once: its gap is this frame's work, not a rest
         self.key_clock.animating = delay.is_some_and(|d| d <= std::time::Duration::from_millis(33));
@@ -3052,7 +3109,7 @@ impl KtApp {
         self.child_hint = hint;
         // under the live dump the main window writes what this pass noted
         if news || forwarded || hint_moved || rev != self.model.revision() || playing != self.player.transport.is_playing() || crate::widgets::field_probe::on() {
-            ctx.request_repaint_of(egui::ViewportId::ROOT);
+            crate::wake::repaint_root(&ctx);
         }
     }
 
@@ -3698,7 +3755,7 @@ impl KtApp {
             };
             self.space_boost = Some(b);
             self.space_push_rate(self.space_rate(b, reverse));
-            ctx.request_repaint();
+            crate::wake::repaint(ctx);
         } else if let Some(b) = self.space_boost {
             if !self.player.transport.is_playing() {
                 self.space_boost = None;
@@ -3713,7 +3770,7 @@ impl KtApp {
                 self.space_boost = Some(b);
                 self.space_push_rate(self.space_rate(b, false));
             }
-            ctx.request_repaint();
+            crate::wake::repaint(ctx);
         }
     }
 
@@ -3804,6 +3861,16 @@ impl KtApp {
         if let Some(e) = self.audio.as_ref().and_then(|a| a.take_error()) {
             self.warn(crate::tf!(k::msg::AUDIO_DEVICE, e));
         }
+        // a Play whose device is still opening: the time stands before its first frame by design, and past
+        // DEVICE_WAIT_SAID the preview says what it waits for, where Loading is (found-defects 1176 P1)
+        let waiting = self.player.transport.is_playing()
+            && self.player.shared.device_waiting.load(std::sync::atomic::Ordering::Acquire);
+        self.device_wait_since = waiting.then(|| self.device_wait_since.unwrap_or(self.key_clock.frame_at));
+    }
+
+    /// The preview says "Waiting for the sound device…": a Play's device has stood in its open this long.
+    fn device_wait_said(&self) -> bool {
+        self.device_wait_since.is_some_and(|t| self.key_clock.frame_at.saturating_duration_since(t) >= DEVICE_WAIT_SAID)
     }
 
     /// The Viewer on (the picture after a node) or off (fx-graph D11): the player gets the project
@@ -4685,10 +4752,19 @@ impl KtApp {
         if let Some(inst) = self.reel_bands.get(&seq.0).copied() {
             self.model.expand_band(inst);
         }
-        // the region and the loop live in the TIME AXIS of the reel, and outside they were in the root’s axis:
-        // carrying them inside would cover the wrong place. The reel's own come back, and the player is told
-        // (found-defects 987: it kept the region it had, and after the way back played through the loop)
-        let (region, loop_on) = self.reel_regions.get(&seq.0).copied().unwrap_or((None, false));
+        // the region and the loop live in the TIME AXIS of the reel: a region outside that crosses the instance comes in
+        // TRANSLATED by the cursor's rule and cut to the instance, with its loop (the owner's kkt-26.12.05 H24: "the
+        // region is not selected inside the composition"); one that does not cross it leaves the reel's own. The player
+        // is told (found-defects 987). Leaving brings the outer region and loop back from the step
+        let outer = self.model.project().region.and_then(|r| {
+            let (s, e) = (r.start.max(c.start), r.end.min(c.start + c.duration));
+            kt_model::Region::normalized(c.source_in + (s - c.start), c.source_in + (e - c.start)).filter(|_| e > s)
+        });
+        let outer_loop = self.model.project().loop_enabled;
+        let (region, loop_on) = match outer {
+            Some(r) => (Some(r), outer_loop),
+            None => self.reel_regions.get(&seq.0).copied().unwrap_or((None, false)),
+        };
         self.model.set_region(region);
         self.model.set_loop_enabled(loop_on);
         self.on_region_changed();
@@ -6982,6 +7058,10 @@ impl KtApp {
     }
 
     pub fn trim_selected_start_to_cursor(&mut self) {
+        // a selection of several: every selected event the playhead crosses (mass-edge-edits D4)
+        if self.selected_one().is_none() && !self.selected.is_empty() {
+            return self.edges_to_playhead(crate::mass_edges::EdgeWhich::Start);
+        }
         let Some(sel) = self.require_one_selected() else { return };
         let at = self.player.transport.playhead();
         let cmds = kt_model::ops::trim_group_start_to(self.model.project(), sel, at);
@@ -6999,6 +7079,10 @@ impl KtApp {
     }
 
     pub fn trim_selected_end_to_cursor(&mut self) {
+        // a selection of several: every selected event the playhead crosses (mass-edge-edits D4)
+        if self.selected_one().is_none() && !self.selected.is_empty() {
+            return self.edges_to_playhead(crate::mass_edges::EdgeWhich::End);
+        }
         let Some(sel) = self.require_one_selected() else { return };
         let at = self.player.transport.playhead();
         let cmds = kt_model::ops::trim_group_end_to(self.model.project(), sel, at);
@@ -7709,7 +7793,26 @@ impl KtApp {
     /// of the window — there is no fade: the corner is pushed back, and the transition is removed. Otherwise
     /// we create/edit a fade lying ENTIRELY INSIDE the event (external offset
     /// zero) — exactly as in Vegas, with no second event next to it.
+    /// A fade drag's release: the fade on `id`'s edge, and on a selected event the same fade length on every selected
+    /// event's same edge (mass-edge-edits 4.1, D6), each within its own body; one batch, one undo step.
     pub(crate) fn commit_fade_handle(&mut self, id: ClipId, left: bool, len: i64) {
+        let mut ids = vec![id];
+        if self.is_selected(id) {
+            ids.extend(self.edge_carried(id));
+        }
+        let mut next = self.next_transition_id();
+        let mut cmds = Vec::new();
+        for i in ids {
+            let body = self.model.clip(i).map_or(len, |c| c.duration.0);
+            cmds.extend(self.fade_cmds(i, left, len.min(body), &mut next));
+        }
+        if !cmds.is_empty() {
+            self.apply_batch(cmds);
+        }
+    }
+
+    /// The commands that set `id`'s fade at its `left` or right edge to `len` (none, or a removal, below the minimum).
+    fn fade_cmds(&self, id: ClipId, left: bool, len: i64, next_tid: &mut u64) -> Vec<Command> {
         let existing = self
             .model
             .project()
@@ -7725,10 +7828,7 @@ impl KtApp {
             })
             .cloned();
         if len < kt_model::MIN_TRANSITION_DURATION.0 {
-            if let Some(t) = existing {
-                self.apply(Command::RemoveTransition { id: t.id });
-            }
-            return;
+            return existing.map(|t| Command::RemoveTransition { id: t.id }).into_iter().collect();
         }
         let (a, b) = if left { (None, Some(id)) } else { (Some(id), None) };
         let (in_offset, out_offset) =
@@ -7745,7 +7845,10 @@ impl KtApp {
                 t
             }
             None => TransitionEvent {
-                id: TransitionId(self.next_transition_id()),
+                id: TransitionId({
+                    *next_tid += 1;
+                    *next_tid - 1
+                }),
                 a,
                 b,
                 in_offset,
@@ -7756,7 +7859,7 @@ impl KtApp {
                 invert: false,
             },
         };
-        self.apply(if had { Command::SetTransition(ev) } else { Command::AddTransition(ev) });
+        vec![if had { Command::SetTransition(ev) } else { Command::AddTransition(ev) }]
     }
 
     pub fn next_transition_id(&self) -> u64 {
@@ -8001,10 +8104,10 @@ impl KtApp {
                 (MediaThen::AddClip { path, resolved, at, lane_hint, ends }, MediaDone::Opened(o)) => {
                     self.add_media_clip_opened(path, resolved, at, lane_hint, ends, o)
                 }
-                (MediaThen::Place { media_id, path, at, lane_hint }, MediaDone::Info(info)) => match info {
+                (MediaThen::Place { media_id, path, at, lane_hint, how }, MediaDone::Info(info)) => match info {
                     Ok(info) => {
                         let cmds = self.clip_cmds_for(media_id, &info, at, lane_hint);
-                        self.apply_batch(cmds);
+                        self.finish_place(cmds, at, how);
                     }
                     Err(e) => self.note(format!("{path}: {e}")),
                 },
@@ -8058,10 +8161,39 @@ impl KtApp {
         self.media_asks = left;
     }
 
-    /// Clip(s) of existing media at the cursor (a click in the bin).
+    /// Clip(s) of existing media at the cursor (a click in the bin), on the selected track where the style's habit
+    /// says so (controls-preset-look D2).
     pub fn place_media_at_cursor(&mut self, media_id: MediaId) {
         let at = self.player.transport.playhead();
-        self.place_media_at(media_id, at, None);
+        let hint = self.place_track();
+        self.place_media_at(media_id, at, hint);
+    }
+
+    /// The row a header click targeted, while it exists (`None` under a style that places on the first track).
+    pub(crate) fn target_row(&self) -> Option<(kt_model::LaneKind, u32)> {
+        if !self.start.controls.choice.habits.place_on_selected {
+            return None;
+        }
+        let id = self.target_track?;
+        let p = self.model.project();
+        let kind = p.track(id)?.kind;
+        let lane = p.tracks.iter().filter(|t| t.kind == kind).position(|t| t.id == id)?;
+        Some((kind, lane as u32))
+    }
+
+    /// Where a place command puts a file: the targeted track, else the track of the last selected event, else none
+    /// (the first track). Ours always places on the first (controls-preset-look D2).
+    pub(crate) fn place_track(&self) -> Option<(ClipKind, u32)> {
+        if !self.start.controls.choice.habits.place_on_selected {
+            return None;
+        }
+        match self.target_row() {
+            Some((kt_model::LaneKind::Video, l)) => return Some((ClipKind::Video, l)),
+            Some((kt_model::LaneKind::Audio, l)) => return Some((ClipKind::Audio, l)),
+            _ => {}
+        }
+        let id = self.click_anchor.filter(|id| self.selected.contains(id))?;
+        self.model.clip(id).map(|c| (c.kind, c.lane))
     }
 
     /// An instance of a REEL at position `at` (R.55, C6).
@@ -8069,7 +8201,7 @@ impl KtApp {
     /// A video+audio pair in one link group — as in collapsing
     /// (`collapse_into_sequence`): then “placed it, then slowed the whole thing down”
     /// comes for free via `sync_warp_to_link_group`.
-    fn place_reel_at(&mut self, seq: MediaId, at: Tick, lane_hint: Option<(ClipKind, u32)>) {
+    fn place_reel_at(&mut self, seq: MediaId, at: Tick, lane_hint: Option<(ClipKind, u32)>, how: crate::place_ui::PlaceHow) {
         let doc = self.model.document();
         let Some(s) = doc.sequence(seq) else { return };
         let len = s.end().max(kt_model::MIN_CLIP_DURATION);
@@ -8122,7 +8254,7 @@ impl KtApp {
                 fx_in: Vec::new(),
             }));
         }
-        if self.apply_batch(cmds)
+        if self.finish_place(cmds, at, how)
             && let Some(id) = first
         {
             self.select_only(id);
@@ -8137,12 +8269,23 @@ impl KtApp {
         at: Tick,
         lane_hint: Option<(ClipKind, u32)>,
     ) {
+        self.place_media_how(media_id, at, lane_hint, crate::place_ui::PlaceHow::At);
+    }
+
+    /// `place_media_at` met by a place command's way (controls-preset-look D2).
+    pub fn place_media_how(
+        &mut self,
+        media_id: MediaId,
+        at: Tick,
+        lane_hint: Option<(ClipKind, u32)>,
+        how: crate::place_ui::PlaceHow,
+    ) {
         // A REEL is placed as an INSTANCE (R.55, C6): it has neither a file nor
         // a duration from a source — the length is taken from its content.
         // Before, a reel could be placed in a second place ONLY
         // by copy-pasting an already placed instance.
         if self.model.doc().sequence(media_id).is_some() {
-            self.place_reel_at(media_id, at, lane_hint);
+            self.place_reel_at(media_id, at, lane_hint, how);
             return;
         }
         let Some(path) =
@@ -8161,7 +8304,7 @@ impl KtApp {
             reply.send(MediaDone::Info(info));
             crate::wake::now();
         });
-        self.media_asks.push(MediaAsk { answer, then: MediaThen::Place { media_id, path, at, lane_hint } });
+        self.media_asks.push(MediaAsk { answer, then: MediaThen::Place { media_id, path, at, lane_hint, how } });
         self.take_media(media_grace());
     }
 
@@ -8594,7 +8737,7 @@ impl KtApp {
             if let Some(t0) = self.preview_click_at {
                 // wait for the window to expire without input
                 let left = delay.saturating_sub(t0.elapsed().as_millis());
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(left as u64 + 5));
+                crate::wake::after(ui.ctx(), std::time::Duration::from_millis(left as u64 + 5));
             }
         }
         let painter = ui.painter_at(rect);
@@ -8799,13 +8942,18 @@ impl KtApp {
             }
             // a running "Save frame as image", over the picture it saves (save-frame, checklist 35)
             self.draw_frame_saving(ui, &painter, shown);
-            if show_overlay {
+            let device_wait = self.device_wait_said();
+            if show_overlay || device_wait {
                 // the README's hero waits for a frame without it (a picture mid-load is not one)
                 crate::widgets::field_probe::note("preview.loading", shown);
                 painter.rect_filled(shown, 2.0, egui::Color32::from_black_alpha(140));
                 // a stream stage behind the frame: the catch-up is written where Loading is, in its
-                // place and style (kkt-26.11.10b K2: "в том же месте где loading писать")
-                let text = if self.preview_catching_up > 0 {
+                // place and style (kkt-26.11.10b K2: "в том же месте где loading писать"); so is the
+                // sound device a Play still waits for (P1)
+                let text = if device_wait {
+                    crate::widgets::field_probe::note("preview.device_wait", shown);
+                    tr(k::perf::WAITING_SOUND_DEVICE).to_string()
+                } else if self.preview_catching_up > 0 {
                     crate::widgets::field_probe::note("preview.catching_up", shown);
                     crate::tf!(k::perf::LOADING_CATCHING_UP, self.preview_catching_up)
                 } else {
@@ -9131,7 +9279,7 @@ impl KtApp {
         let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &self.preview_buf);
         tex.set(image, if smooth { egui::TextureOptions::LINEAR } else { egui::TextureOptions::NEAREST });
         self.preview_tex_smooth = smooth;
-        ctx.request_repaint();
+        crate::wake::repaint(ctx);
     }
 
     fn preview_glow_id(&self) -> Option<egui::TextureId> {
@@ -9755,6 +9903,12 @@ impl KtApp {
                 }
                 Cmd::AutoRipple => self.cycle_ripple_mode(),
                 Cmd::CloseGaps => self.close_gaps_action(),
+                Cmd::ExtendToPlayhead => self.edges_to_playhead(crate::mass_edges::EdgeWhich::Nearest),
+                Cmd::PlaceAt => self.place_selected_card(crate::place_ui::PlaceHow::At),
+                Cmd::PlaceEnding => self.place_selected_card(crate::place_ui::PlaceHow::Ending),
+                Cmd::PlaceInsert => self.place_selected_card(crate::place_ui::PlaceHow::Insert),
+                Cmd::PlaceOverwrite => self.place_selected_card(crate::place_ui::PlaceHow::Overwrite),
+                Cmd::PlaceOnTop => self.place_selected_card(crate::place_ui::PlaceHow::OnTop),
                 Cmd::SaveFrame => self.save_frame(self.last_frame_size()),
                 Cmd::HoldFrame => self.hold_frame_action(),
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
@@ -10219,6 +10373,9 @@ pub struct EventIndex {
     reach: Vec<i64>,
     /// per event: its place in the composition's draw order (a later one lies on top)
     rank: Vec<u32>,
+    /// per media: the material ticks where any event of it starts or ends, in the root and every reel, sorted (the
+    /// material cuts an edge drag snaps to, mass-edge-edits D2)
+    pub cuts: HashMap<MediaId, Vec<i64>>,
 }
 
 impl EventIndex {
@@ -10254,7 +10411,16 @@ impl EventIndex {
                 *x = r as u32;
             }
         }
-        EventIndex { tails, by_id, by_start, reach, rank }
+        let mut cuts: HashMap<MediaId, Vec<i64>> = HashMap::new();
+        for c in p.clips.iter().chain(p.sequences.iter().flat_map(|s| s.clips.iter())) {
+            let (a, b) = crate::mass_edges::edge_material(c);
+            cuts.entry(c.media).or_default().extend([a, b]);
+        }
+        for v in cuts.values_mut() {
+            v.sort_unstable();
+            v.dedup();
+        }
+        EventIndex { tails, by_id, by_start, reach, rank, cuts }
     }
 
     /// The events whose body meets the ticks `t0..=t1`, in no order.
@@ -10783,6 +10949,10 @@ fn max_source_resolution_of(paths: &[String], db: Option<&std::path::Path>) -> O
     }
     (mw >= 2 && mh >= 2).then_some((mw & !1, mh & !1))
 }
+
+/// How long a Play's sound device may stand in its open before the preview says it waits for it (P1): a normal open
+/// takes tens of milliseconds, a busy sound server seconds.
+const DEVICE_WAIT_SAID: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// A frame of the meters falling while nothing else moves.
 const METER_FALL_STEP: std::time::Duration = std::time::Duration::from_millis(40);
@@ -11851,7 +12021,7 @@ enum MediaThen {
     /// the file opened
     AddClip { path: String, resolved: String, at: Tick, lane_hint: Option<(ClipKind, u32)>, ends: bool },
     /// `place_media_at`: the clips.
-    Place { media_id: MediaId, path: String, at: Tick, lane_hint: Option<(ClipKind, u32)> },
+    Place { media_id: MediaId, path: String, at: Tick, lane_hint: Option<(ClipKind, u32)>, how: crate::place_ui::PlaceHow },
     /// `poll_returned_sources`: the files that came back.
     Returned,
     /// `load_sources`: an opened project's sources (row 270).

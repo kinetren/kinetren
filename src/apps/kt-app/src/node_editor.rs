@@ -32,7 +32,7 @@ use crate::widgets::{ChainChanged, ChainCtx, ChainEdit, ChainSel, SLOT_GRAB_PAD}
 use eframe::egui;
 use kt_model::FxInstance;
 use kt_model::fx_graph::{GraphWhy, MatteFrom, MergeMode, Node, Socket};
-use kt_model::fx_strip::{Strip, To};
+use kt_model::fx_strip::{Links, Strip, To};
 use crate::graph_layout::{Edge, LaneLayout, Via};
 
 /// Width of a detailed node: a main row is a label, a number and a short slider.
@@ -78,6 +78,8 @@ const BRANCH_ZONE: f32 = 44.0;
 const WIRE_GRAB: f32 = 9.0;
 /// The row under the nodes their source dots stand in (canvas-view-and-pick D5).
 const DOT_ROOM: f32 = 14.0;
+/// The distance between a node's extra output dots (fx-graph-outputs D5).
+const OUT_STEP: f32 = 12.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Lane {
@@ -230,6 +232,17 @@ fn lane_of(f: &FxInstance) -> Lane {
     if f.class() == kt_model::FxClass::Audio { Lane::Sound } else { Lane::Picture }
 }
 
+/// A matte output's colour (fx-graph-outputs D5): a coverage, not a picture or a sound — its dot and its wires.
+const MATTE_COLOR: egui::Color32 = egui::Color32::from_rgb(200, 200, 206);
+
+/// The colour of what an extra output carries: a matte its own, a picture or a sound its lane's.
+fn output_color(f: &FxInstance, out: u8, lane: Lane) -> egui::Color32 {
+    match f.outputs_in_use().get((out as usize).wrapping_sub(1)) {
+        Some(o) if o.kind == kt_plugin_api::OutputKind::Matte => MATTE_COLOR,
+        _ => lane_color(lane),
+    }
+}
+
 fn lane_color(l: Lane) -> egui::Color32 {
     match l {
         Lane::Picture => egui::Color32::from_rgb(214, 178, 64),
@@ -318,6 +331,8 @@ fn choice_caption(row: &str, key: &str) -> String {
         ("audio_out", "hifi") => Some(tr(k::deck::HIFI)),
         ("audio_out", "normal") => Some(tr(k::deck::NORMAL)),
         ("audio_out", "mix") => Some(tr(k::deck::MIX)),
+        ("phase", "minimum") => Some(tr(k::fx::PHASE_MIN)),
+        ("phase", "linear") => Some(tr(k::fx::PHASE_LIN)),
         _ => None,
     };
     deck.or_else(|| crate::isp_panel::choice_label(row, key)).map(str::to_string).unwrap_or_else(|| key.to_string())
@@ -401,6 +416,7 @@ fn why_text(why: GraphWhy) -> String {
         GraphWhy::MatteOnSound => tr(k::fx::graph::WHY_MATTE_SOUND).to_string(),
         GraphWhy::ReadBranches => tr(k::fx::graph::WHY_READ_BRANCHES).to_string(),
         GraphWhy::ModeOnLane => tr(k::fx::graph::WHY_MODE).to_string(),
+        GraphWhy::NoSuchOutput => tr(k::fx::graph::WHY_OUTPUT).to_string(),
     }
 }
 
@@ -443,12 +459,30 @@ fn perform(op: Op, edit: &mut ChainEdit<'_>, lanes: &[u8], sound: impl Fn(u8) ->
         Op::Add { items, fx_in } => {
             let of: Vec<u8> = items.iter().map(|(f, _, _)| kind_lane(f)).collect();
             let wired = if fx_in.is_empty() { kt_model::fx_strip::line_links(&of) } else { kt_model::fx_strip::links_of(&fx_in, of.len(), 0) };
+            let fresh = fx_in.is_empty();
             for lane in [0u8, 1] {
                 let mine: Vec<Item> = items.iter().zip(&of).filter(|(_, l)| **l == lane).map(|(x, _)| x.clone()).collect();
                 let w = kt_model::fx_strip::wiring_of(&wired, &of, lane);
                 let after = add_after(&old, lane, edit.selected.fx());
-                s.block(lane, after, &w, mine.len());
+                let slots = s.block(lane, after, &w, mine.len());
+                // a crossover (`joins_back`), picked fresh, comes with its parts joined back (fx-graph-outputs D5):
+                // ONE Sum before the Output takes every part — its Foreground the first, its further inputs the
+                // rest (D9) — so the sound is the input's until a part is processed
+                let joins: Vec<(usize, u8)> = slots
+                    .iter()
+                    .zip(&mine)
+                    .filter(|(_, (f, _, _))| fresh && sound(lane) && f.joins_back())
+                    .map(|(&slot, (f, _, _))| (slot, f.outputs_in_use().len() as u8))
+                    .filter(|(_, parts)| *parts > 0)
+                    .collect();
                 added.extend(mine);
+                for (slot, parts) in joins {
+                    let sum = s.merge(lane, Node::Slot(slot, 1));
+                    for k in 2..=parts {
+                        s.connect(sum, Socket::More(k - 2), Node::Slot(slot, k));
+                    }
+                    added.push((FxInstance::Merge { mode: MergeMode::Sum, mix: 1.0 }, false, Vec::new()));
+                }
             }
             select = (!added.is_empty()).then_some(n + added.len().saturating_sub(1)).or(select);
         }
@@ -456,14 +490,20 @@ fn perform(op: Op, edit: &mut ChainEdit<'_>, lanes: &[u8], sound: impl Fn(u8) ->
             what = "a branch".into();
             let Some(first) = items.first().cloned() else { return };
             if fx_in.is_empty() && items.len() == 1 {
-                s.branch(lane, from);
+                // from a node's EXTRA output the new slot stands on that output's wires (its band is processed
+                // where it is joined back); from anywhere else it is a new arm
+                if matches!(from, Node::Slot(_, k) if k > 0) {
+                    s.tap(lane, from);
+                } else {
+                    s.branch(lane, from);
+                }
                 added.push(first);
             } else {
                 // a preset as an arm: its first slot starts it, the block's wiring follows
                 let base = s.links.len();
                 let out = s.out;
                 s.block(lane, None, &fx_in, items.len());
-                let src = out[usize::from(lane == 1)].map_or(Node::Source, Node::Slot);
+                let src = out[usize::from(lane == 1)].map_or(Node::Source, |j| Node::Slot(j, 0));
                 if from != src {
                     for i in base..s.links.len() {
                         for (x, sk) in s.links[i].each().collect::<Vec<_>>() {
@@ -480,7 +520,7 @@ fn perform(op: Op, edit: &mut ChainEdit<'_>, lanes: &[u8], sound: impl Fn(u8) ->
         }
         Op::Merge { lane, from } => {
             what = "a Merge".into();
-            s.merge(lane, from.unwrap_or(s.out[usize::from(lane == 1)].map_or(Node::Source, Node::Slot)));
+            s.merge(lane, from.unwrap_or(s.out[usize::from(lane == 1)].map_or(Node::Source, |j| Node::Slot(j, 0))));
             let mode = if sound(lane) { MergeMode::Sum } else { MergeMode::default() };
             added.push((FxInstance::Merge { mode, mix: 1.0 }, false, Vec::new()));
             select = Some(n);
@@ -747,7 +787,15 @@ pub fn chain_graph(
     let n_fx = col.iter().map(|c| c + 1).max().unwrap_or(0);
     // rows a node has beyond its parameters: a Merge's mode and matte, a second read's word
     let extra_rows = |edit: &ChainEdit<'_>, i: usize| -> usize {
-        let merge = if edit.fx[i].is_merge() { 1 + usize::from(strip.links[i].matte.is_some()) } else { 0 };
+        let f = &edit.fx[i];
+        let merge = if f.is_merge() {
+            1 + usize::from(strip.links[i].matte.is_some()) + more_shown(f, &strip.links[i])
+        } else if !f.picture_inputs().is_empty() {
+            // a kind's named inputs (a channel join, D11): a row per socket past the main one
+            1 + more_shown(f, &strip.links[i])
+        } else {
+            0
+        };
         merge + usize::from(reads.contains(&i))
     };
 
@@ -824,7 +872,7 @@ pub fn chain_graph(
     let bands = if banded { total.div_ceil(per_band).max(1) } else { 1 };
     let band_of = |c: usize| if detail { 0 } else { c / per_band };
     let band_of_node = |x: Node| match x {
-        Node::Slot(j) => band_of(col[j]),
+        Node::Slot(j, _) => band_of(col[j]),
         Node::Source => 0,
     };
     // a band of chips is as tall as the arms that stand in it
@@ -961,16 +1009,18 @@ pub fn chain_graph(
         ends.push((l, input, output));
     }
 
-    // the sockets of a slot: its main input; a Merge's Foreground and Matte; a keyed effect's key
+    // the sockets of a slot: its main input; a Merge's Foreground and Matte; a Sum's further inputs, the wired
+    // ones and one free (fx-graph-outputs D9); a keyed effect's key
     let sockets = |edit: &ChainEdit<'_>, i: usize| -> Vec<Socket> {
         let snd = sound(of[i]);
         let mut v = vec![Socket::Main];
-        if edit.fx[i].is_merge() || (snd && edit.fx[i].has_key_socket()) {
+        if edit.fx[i].is_merge() || (snd && edit.fx[i].has_key_socket()) || !edit.fx[i].picture_inputs().is_empty() {
             v.push(Socket::Second);
         }
         if edit.fx[i].is_merge() && !snd {
             v.push(Socket::Matte);
         }
+        v.extend((0..more_shown(&edit.fx[i], &strip.links[i])).map(|k| Socket::More(k as u8)));
         v
     };
     let in_pos = |edit: &ChainEdit<'_>, r: egui::Rect, i: usize, socket: Socket| -> egui::Pos2 {
@@ -979,13 +1029,33 @@ pub fn chain_graph(
             (Socket::Main, true) => (HEADER_H * z) * 0.5,
             (Socket::Second, true) => (HEADER_H * z) + (ROW_H * z) * 0.5,
             (Socket::Matte, true) => (HEADER_H * z) + (ROW_H * z) * 1.5,
+            // a Sum has no Matte: its further inputs take the rows after its Foreground's
+            (Socket::More(k), true) => (HEADER_H * z) + (ROW_H * z) * (1.5 + f32::from(k)),
+            // a chip with more than three sockets spreads them down its edge
+            (_, false) if many > 3 => {
+                let at = sockets(edit, i).iter().position(|x| *x == socket).unwrap_or(0);
+                (CHIP_H * z) * (0.14 + 0.72 * at as f32 / (many - 1) as f32)
+            }
             (Socket::Main, false) => if many > 1 { (CHIP_H * z) * 0.22 } else { (CHIP_H * z) * 0.5 },
             (Socket::Second, false) => (CHIP_H * z) * 0.55,
-            (Socket::Matte, false) => (CHIP_H * z) * 0.86,
+            (Socket::Matte | Socket::More(_), false) => (CHIP_H * z) * 0.86,
         };
         egui::pos2(r.left(), r.top() + y)
     };
     let out_pos = |r: egui::Rect| egui::pos2(r.right(), r.top() + (HEADER_H * z) * 0.5);
+    // an extra output k (fx-graph-outputs D5): a node shows a dot under the main one on its right edge; a chip (one
+    // row high) along its bottom edge from the right, `OUT_STEP` apart — stacked in its 22 points, the dots' grab zones
+    // overlapped and the last one took a press aimed at the first (t4308)
+    let out_pos_k = |r: egui::Rect, k: u8| {
+        if k == 0 {
+            return out_pos(r);
+        }
+        if detail {
+            egui::pos2(r.right(), r.top() + (HEADER_H * z) * 0.5 + (OUT_STEP * z) * f32::from(k))
+        } else {
+            egui::pos2(r.right() - (OUT_STEP * z) * f32::from(k), r.bottom())
+        }
+    };
     let gap_x = if detail { GAP * z } else { CHIP_GAP * z };
     // every wire with its points: a node's input (`to`), or the lane's Out (`None`)
     struct Wire {
@@ -998,7 +1068,7 @@ pub fn chain_graph(
     for (n, &(l, input, output)) in ends.iter().enumerate() {
         let lslot = lane_slots(l);
         let start = |x: Node| match x {
-            Node::Slot(j) => rects[j].map(out_pos),
+            Node::Slot(j, k) => rects[j].map(|r| out_pos_k(r, k)),
             Node::Source => Some(input.right_center()),
         };
         let tracks_top = |band: usize| lane_y(n, band) + row_h[n][..lane_rows[band][n]].iter().map(|h| h + (ARM_GAP * z)).sum::<f32>() - (ARM_GAP * z);
@@ -1011,6 +1081,7 @@ pub fn chain_graph(
                 Socket::Main => 0,
                 Socket::Second => 1,
                 Socket::Matte => 2,
+                Socket::More(k) => 3 + usize::from(k),
             });
             let row_mid = |k: usize| lane_y(n, from_band) + row_h[n][..k].iter().map(|h| h + (ARM_GAP * z)).sum::<f32>() + (HEADER_H * z) * 0.5;
             let y = match e.via {
@@ -1021,7 +1092,7 @@ pub fn chain_graph(
             wires.push(Wire { lane: lslot as u8, from: e.from, to: Some((e.to, e.socket)), pts: wire_points(a, b, y.filter(|_| wrap.is_none()), gap_x, wrap) });
         }
         // the Output, through the context boxes
-        let from = strip.out[lslot].map_or(Node::Source, Node::Slot);
+        let from = strip.out[lslot].map_or(Node::Source, |j| Node::Slot(j, 0));
         let Some(mut a) = start(from) else { continue };
         for r in edit.context.iter().zip(ctx_rects.iter()).filter(|(b, _)| b.lane as usize == lslot).filter_map(|(_, r)| r.as_ref()) {
             let y = r.top() + r.height().min(HEADER_H * z) * 0.5;
@@ -1045,14 +1116,18 @@ pub fn chain_graph(
             .map(|(n, w)| (n, off_wire(p, &w.pts)))
             .filter(|(_, x)| *x <= WIRE_GRAB)
             .min_by(|a, b| a.1.total_cmp(&b.1))
-            .filter(|(n, _)| wires[*n].from != Node::Slot(d.slot) && wires[*n].to.is_none_or(|t| t.0 != d.slot))
+            .filter(|(n, _)| !matches!(wires[*n].from, Node::Slot(j, _) if j == d.slot) && wires[*n].to.is_none_or(|t| t.0 != d.slot))
             .map(|x| x.0),
         _ => None,
     };
     for (n, w) in wires.iter().enumerate() {
         let dead = |x: usize| !live[x] || edit.bypass[x];
-        let dim = matches!(w.from, Node::Slot(j) if dead(j)) || w.to.is_some_and(|(i, _)| !live[i]);
-        let color = lane_color(if both && w.lane == 1 { Lane::Sound } else if both { Lane::Picture } else { single });
+        let dim = matches!(w.from, Node::Slot(j, _) if dead(j)) || w.to.is_some_and(|(i, _)| !live[i]);
+        let lane = if both && w.lane == 1 { Lane::Sound } else if both { Lane::Picture } else { single };
+        let color = match w.from {
+            Node::Slot(j, k) if k > 0 => output_color(&edit.fx[j], k, lane),
+            _ => lane_color(lane),
+        };
         // the wire in the hand is drawn to the pointer, not where it stood
         if wire_drag.is_some_and(|d| d.was.is_some() && d.was == w.to) {
             continue;
@@ -1065,6 +1140,7 @@ pub fn chain_graph(
                 Some((i, Socket::Main)) => format!("fx.wire.{i}"),
                 Some((i, Socket::Second)) => format!("fx.wire.{i}.fg"),
                 Some((i, Socket::Matte)) => format!("fx.wire.{i}.matte"),
+                Some((i, Socket::More(k))) => format!("fx.wire.{i}.more{k}"),
                 None => format!("fx.wire.out.{}", w.lane),
             };
             crate::widgets::field_probe::note(&name, egui::Rect::from_center_size(w.pts[w.pts.len() / 2], egui::vec2(4.0, 4.0)));
@@ -1345,6 +1421,12 @@ pub fn chain_graph(
                         op = Some(Op::Disconnect(i, Socket::Matte));
                         ui.close();
                     }
+                    for k in 0..strip.links[i].more_len() as u8 {
+                        if ui.button(crate::tf!(k::fx::graph::TAKE_OFF, socket_name(&edit.fx[i], Socket::More(k)))).clicked() {
+                            op = Some(Op::Disconnect(i, Socket::More(k)));
+                            ui.close();
+                        }
+                    }
                     if let Some((_, by)) = strip.links[i].matte {
                         for b in MATTES {
                             if ui.selectable_label(by == b, matte_name(b)).clicked() {
@@ -1414,25 +1496,48 @@ pub fn chain_graph(
             egui::Rect::from_min_max(egui::pos2(x.0, at.y - h), egui::pos2(x.1, at.y + h))
         };
         let at = out_pos(r);
-        let sr = socket_rect(at, true, 8.0);
+        // the main output's zone stops where the first extra dot's begins
+        let main_h = if detail && !edit.fx[i].outputs_in_use().is_empty() { (OUT_STEP * z) * 0.5 - 0.5 } else { 8.0 };
+        let sr = socket_rect(at, true, main_h);
         crate::widgets::field_probe::note(&format!("fx.out.{i}"), sr);
         let resp = ui.interact(sr.intersect(canvas), egui::Id::new((&id, "out", i)), egui::Sense::drag());
         painter.circle_filled(at, if resp.hovered() { 5.0 } else { 3.5 }, lane_color(lane));
         let resp = crate::app::hint_into(hover, resp, tr(k::fx::graph::OUT_SOCKET_HINT));
         if resp.drag_started_by(egui::PointerButton::Primary) {
-            egui::DragAndDrop::set_payload(ui.ctx(), WireDrag { view: view_id, lane: of[i], from: Node::Slot(i), was: None });
+            egui::DragAndDrop::set_payload(ui.ctx(), WireDrag { view: view_id, lane: of[i], from: Node::Slot(i, 0), was: None });
+        }
+        // the extra outputs (fx-graph-outputs D5): a dot each, named on hover; a wire drags out of it as out of
+        // the main one, and dropped on empty space it opens the picker there
+        for (n, o) in edit.fx[i].outputs_in_use().iter().enumerate() {
+            let k = (n + 1) as u8;
+            let at = out_pos_k(r, k);
+            // a grab zone of its own, no wider than the step to the next dot
+            let sr = if detail {
+                socket_rect(at, true, (OUT_STEP * z) * 0.5 - 0.5)
+            } else {
+                egui::Rect::from_center_size(at, egui::vec2(OUT_STEP * z - 1.0, OUT_STEP * z - 1.0))
+            };
+            crate::widgets::field_probe::note(&format!("fx.out.{i}.{k}"), sr);
+            let resp = ui.interact(sr.intersect(canvas), egui::Id::new((&id, "out", i, k)), egui::Sense::drag());
+            painter.circle_stroke(at, if resp.hovered() { 4.5 } else { 3.0 }, egui::Stroke::new(1.5, output_color(&edit.fx[i], k, lane)));
+            let name = crate::i18n::key_by_name(o.name_key).map_or("", tr);
+            let resp = crate::app::hint_into(hover, resp, &crate::tf!(k::fx::graph::OUT_EXTRA_HINT, name));
+            if resp.drag_started_by(egui::PointerButton::Primary) {
+                egui::DragAndDrop::set_payload(ui.ctx(), WireDrag { view: view_id, lane: of[i], from: Node::Slot(i, k), was: None });
+            }
         }
         let mine = sockets(&edit, i);
         for &sk in &mine {
             let at = in_pos(&edit, r, i, sk);
             let sr = socket_rect(at, false, if detail { 8.0 } else if mine.len() > 1 { 3.5 } else { 8.0 });
             let tail = match sk {
-                Socket::Main => "in",
-                Socket::Second => "fg",
-                Socket::Matte => "matte",
+                Socket::Main => "in".to_string(),
+                Socket::Second => "fg".to_string(),
+                Socket::Matte => "matte".to_string(),
+                Socket::More(k) => format!("more{k}"),
             };
             crate::widgets::field_probe::note(&format!("fx.{tail}.{i}"), sr);
-            let resp = ui.interact(sr.intersect(canvas), egui::Id::new((&id, tail, i)), egui::Sense::drag());
+            let resp = ui.interact(sr.intersect(canvas), egui::Id::new((&id, &tail, i)), egui::Sense::drag());
             let wired = strip.links[i].get(sk);
             let lit = resp.contains_pointer() && (wire_drag.is_some() || resp.hovered());
             let radius = if lit { 5.0 } else { 3.5 };
@@ -1469,7 +1574,7 @@ pub fn chain_graph(
     let pending_id = view_id.with("branch");
     if let (Some(d), Some(p)) = (wire_drag, pointer) {
         let at = match d.from {
-            Node::Slot(j) => rects.get(j).copied().flatten().map(out_pos),
+            Node::Slot(j, k) => rects.get(j).copied().flatten().map(|r| out_pos_k(r, k)),
             Node::Source => ends.iter().find(|e| lane_slots(e.0) as u8 == d.lane).map(|e| e.1.right_center()),
         };
         if let Some(at) = at {
@@ -1491,7 +1596,18 @@ pub fn chain_graph(
                 .min_by(|a, b| a.2.total_cmp(&b.2))
                 .map(|x| (x.0, x.1));
             let target = near.or_else(|| {
-                over_node.map(|i| (i, if edit.fx[i].is_merge() && strip.links[i].second.is_none() { Socket::Second } else { Socket::Main }))
+                over_node.map(|i| {
+                    let l = &strip.links[i];
+                    let sk = if (edit.fx[i].is_merge() || !edit.fx[i].picture_inputs().is_empty()) && l.second.is_none() {
+                        Socket::Second
+                    } else if l.more_len() < edit.fx[i].more_inputs() {
+                        // a Sum with its Foreground wired takes the wire into its next further input (D9)
+                        Socket::More(l.more_len() as u8)
+                    } else {
+                        Socket::Main
+                    };
+                    (i, sk)
+                })
             });
             let to_out = ends.iter().find(|e| e.2.expand(6.0).contains(p)).map(|e| lane_slots(e.0) as u8);
             let refuse = |ch: &mut ChainChanged, t: &str| ch.refused = Some(t.to_string());
@@ -1499,7 +1615,7 @@ pub fn chain_graph(
                 (Some((i, _)), _) if of[i] != d.lane => refuse(&mut ch, tr(k::fx::graph::LANE_REFUSED)),
                 (Some((i, sk)), _) if d.was == Some((i, sk)) => {}
                 (Some((i, sk)), _) => {
-                    if d.from == Node::Slot(i) {
+                    if matches!(d.from, Node::Slot(j, _) if j == i) {
                         refuse(&mut ch, tr(k::fx::graph::WHY_LOOP));
                     } else {
                         op = Some(Op::Connect(i, sk, d.from));
@@ -1507,8 +1623,8 @@ pub fn chain_graph(
                 }
                 (None, Some(l)) if l != d.lane => refuse(&mut ch, tr(k::fx::graph::LANE_REFUSED)),
                 (None, Some(_)) => match d.from {
-                    Node::Slot(j) if strip.out[usize::from(d.lane == 1)] == Some(j) => {}
-                    Node::Slot(j) if strip.readers(d.lane, d.from).is_empty() => op = Some(Op::Out(j)),
+                    Node::Slot(j, 0) if strip.out[usize::from(d.lane == 1)] == Some(j) => {}
+                    Node::Slot(j, 0) if strip.readers(d.lane, d.from).is_empty() => op = Some(Op::Out(j)),
                     _ => refuse(&mut ch, tr(k::fx::graph::WHY_OUT)),
                 },
                 (None, None) if zone.contains(p) => match d.was {
@@ -1673,14 +1789,43 @@ fn matte_name(b: MatteFrom) -> &'static str {
 }
 
 /// An input's name for its hint.
-fn socket_name(f: &FxInstance, s: Socket) -> &'static str {
-    match s {
-        Socket::Main if f.is_merge() => tr(k::fx::graph::BACKGROUND),
-        Socket::Main => tr(k::fx::graph::INPUT),
-        Socket::Second if f.is_merge() => tr(k::fx::graph::FOREGROUND),
-        Socket::Second => tr(k::fx::graph::KEY_SOCKET),
-        Socket::Matte => tr(k::fx::graph::MATTE),
+fn socket_name(f: &FxInstance, s: Socket) -> String {
+    // a kind that names its inputs (a channel join, D11): its catalogue's names
+    let named = f.picture_inputs();
+    let main = match f {
+        FxInstance::Plugin(p) => p.plugin().and_then(|pl| pl.manifest().decl.main_input),
+        _ => None,
+    };
+    let name = |key: &str| crate::i18n::key_by_name(key).map(tr);
+    let own = match s {
+        Socket::Main => main.and_then(name),
+        Socket::Second => named.first().and_then(|k| name(k)),
+        Socket::More(k) => named.get(usize::from(k) + 1).and_then(|k| name(k)),
+        Socket::Matte => None,
+    };
+    if let Some(n) = own {
+        return n.to_string();
     }
+    match s {
+        Socket::Main if f.is_merge() => tr(k::fx::graph::BACKGROUND).to_string(),
+        Socket::Main => tr(k::fx::graph::INPUT).to_string(),
+        Socket::Second if f.is_merge() => tr(k::fx::graph::FOREGROUND).to_string(),
+        Socket::Second => tr(k::fx::graph::KEY_SOCKET).to_string(),
+        Socket::Matte => tr(k::fx::graph::MATTE).to_string(),
+        // a Sum's third input is "Input 3": the Background and the Foreground are its first two
+        Socket::More(k) => crate::tf!(k::fx::graph::MORE_INPUT, usize::from(k) + 3),
+    }
+}
+
+/// How many further-input sockets a node shows (fx-graph-outputs D9): the wired ones and one free, once its
+/// Foreground is wired — a Sum grows one input at a time. A kind that names its inputs (a channel join, D11) grows the
+/// same way: the further inputs are a packed list, so a later one (the alpha) is offered only after the earlier (blue).
+fn more_shown(f: &FxInstance, l: &Links) -> usize {
+    let cap = f.more_inputs();
+    if cap == 0 || l.second.is_none() {
+        return l.more_len().min(cap);
+    }
+    (l.more_len() + 1).min(cap)
 }
 
 fn merge_mode_name(m: MergeMode) -> &'static str {
@@ -1891,7 +2036,7 @@ fn toolbar(
             // in the selected node's lane: the selected node to the Foreground
             Some(crate::fx_registry::Picked::Merge) => {
                 let lane = sel.and_then(|i| lanes.get(i).copied()).unwrap_or(0);
-                op = Some(Op::Merge { lane, from: sel.filter(|_| !strip.is_line(lane)).map(Node::Slot) });
+                op = Some(Op::Merge { lane, from: sel.filter(|_| !strip.is_line(lane)).map(|j| Node::Slot(j, 0)) });
             }
             Some(crate::fx_registry::Picked::Head) => *edit.selected = ChainSel::Head,
             None => {}

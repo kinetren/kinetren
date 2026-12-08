@@ -12,7 +12,7 @@ Why: the owner, kkt-26.12.05 з3 (H9) — "где в графиках диагн
 #### Scenario: The counters move with the work
 - **WHEN** the prerender keeps five heavy moments with a test encoder, they are restored, an absent moment is looked up, and the mix tier restores a block and misses another
 - **THEN** stores, V-enc time and written bytes rise with the keeping; hits and read bytes with the restore; one miss for the absent moment; the mix's restore and miss counts move the same way
-- **TEST** t4520 (`src/libs/kt-engine/tests/render_cache.rs`)
+- **TEST** t4520 (`src/libs/kt-engine/tests/render_cache.rs`: the frames; `src/libs/kt-engine/tests/mix_durable.rs`: the mix)
 
 #### Scenario: The graph is there and quiet when closed
 - **WHEN** Diagnostics is opened while a heavy loop plays and the tier writes, then closed

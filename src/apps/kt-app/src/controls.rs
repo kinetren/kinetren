@@ -85,6 +85,18 @@ pub enum Cmd {
     AutoRipple = 50,
     /// D6 (F-TL-008): the selected events close the gaps before them.
     CloseGaps = 51,
+    /// mass-edge-edits D4: the nearer edge of every selected event to the playhead, by trim or by extend (unbound).
+    ExtendToPlayhead = 52,
+    /// controls-preset-look D2: the bin's selected file at the playhead on the selected track, over what is there.
+    PlaceAt = 53,
+    /// Its end at the playhead.
+    PlaceEnding = 54,
+    /// Inserted at the playhead: the tail ripples by its length.
+    PlaceInsert = 55,
+    /// Overwriting what lies under its span.
+    PlaceOverwrite = 56,
+    /// On the top track, or a new one above it.
+    PlaceOnTop = 57,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -136,6 +148,12 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::RippleAll, Group::Edit, k::controls::cmd::RIPPLE_ALL),
     (Cmd::AutoRipple, Group::Edit, k::controls::cmd::AUTO_RIPPLE),
     (Cmd::CloseGaps, Group::Edit, k::controls::cmd::CLOSE_GAPS),
+    (Cmd::ExtendToPlayhead, Group::Edit, k::controls::cmd::EXTEND_TO_PLAYHEAD),
+    (Cmd::PlaceAt, Group::Edit, k::controls::cmd::PLACE_AT),
+    (Cmd::PlaceEnding, Group::Edit, k::controls::cmd::PLACE_ENDING),
+    (Cmd::PlaceInsert, Group::Edit, k::controls::cmd::PLACE_INSERT),
+    (Cmd::PlaceOverwrite, Group::Edit, k::controls::cmd::PLACE_OVERWRITE),
+    (Cmd::PlaceOnTop, Group::Edit, k::controls::cmd::PLACE_ON_TOP),
     (Cmd::Copy, Group::Edit, k::controls::cmd::COPY),
     (Cmd::Paste, Group::Edit, k::controls::cmd::PASTE),
     (Cmd::Undo, Group::Edit, k::controls::cmd::UNDO),
@@ -169,7 +187,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 52;
+pub(crate) const CMD_COUNT: usize = 58;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)
@@ -438,6 +456,25 @@ impl Style {
         }
     }
 
+    /// The style's look (D1): ours, Final Cut and After Effects as today.
+    pub fn look(self) -> Look {
+        match self {
+            Style::Vegas => Look { strip: Strip::HeadCenterTail, names: RowNames::Numbers, ..Look::OWN },
+            Style::Premiere => Look { rectified: true, strip: Strip::HeadTail, names: RowNames::Prefixed, ..Look::OWN },
+            Style::Resolve => Look { rectified: true, names: RowNames::Prefixed, ..Look::OWN },
+            Style::Own | Style::FinalCut | Style::AfterEffects => Look::OWN,
+        }
+    }
+
+    /// The style's habits (D2).
+    pub fn habits(self) -> Habits {
+        match self {
+            Style::Vegas => Habits { bin_double_click: true, place_on_selected: true, ..Habits::OWN },
+            Style::Premiere | Style::Resolve => Habits { empty_clears_only: true, bin_double_click: true, place_on_selected: true },
+            Style::Own | Style::FinalCut | Style::AfterEffects => Habits::OWN,
+        }
+    }
+
     pub fn wheel(self) -> Wheel {
         use WheelAct::*;
         match self {
@@ -557,6 +594,9 @@ const VEGAS: &[(Cmd, &[Chord])] = &[
     (Cmd::RippleTracks, &[p(Key::F)]),
     (Cmd::RippleAll, &[cs(Key::F)]),
     (Cmd::AutoRipple, &[c(Key::L)]),
+    // VEGAS's "add media from the cursor" / "… up to the cursor" (controls-preset-look D2)
+    (Cmd::PlaceAt, &[p(Key::A)]),
+    (Cmd::PlaceEnding, &[s(Key::A)]),
     (Cmd::ZoomIn, &[p(Key::ArrowUp)]),
     (Cmd::ZoomOut, &[p(Key::ArrowDown)]),
     (Cmd::ZoomFit, &[p(Key::Backtick)]),
@@ -606,6 +646,9 @@ const PREMIERE: &[(Cmd, &[Chord])] = &[
     (Cmd::PreviewFit, &[s(Key::Num0)]),
     // Export Frame (save-frame D5)
     (Cmd::SaveFrame, &[cs(Key::E)]),
+    // Insert and Overwrite at the playhead (controls-preset-look D2)
+    (Cmd::PlaceInsert, &[p(Key::Comma)]),
+    (Cmd::PlaceOverwrite, &[p(Key::Period)]),
 ];
 
 const RESOLVE: &[(Cmd, &[Chord])] = &[
@@ -643,6 +686,10 @@ const RESOLVE: &[(Cmd, &[Chord])] = &[
     (Cmd::ScaleDown, &[ca(Key::Minus)]),
     (Cmd::ScaleReset, &[ca(Key::Num0)]),
     (Cmd::PreviewFit, &[s(Key::Num0)]),
+    // Insert, Overwrite and Place on Top (controls-preset-look D2)
+    (Cmd::PlaceInsert, &[p(Key::F9)]),
+    (Cmd::PlaceOverwrite, &[p(Key::F10)]),
+    (Cmd::PlaceOnTop, &[p(Key::F12)]),
 ];
 
 const FINAL_CUT: &[(Cmd, &[Chord])] = &[
@@ -742,6 +789,81 @@ pub fn assignable(key: Key) -> bool {
     KEYS.contains(&key)
 }
 
+/// How the timeline looks under a style (controls-preset-look D1): the waveform, the filmstrip, the track names. Each
+/// field's numbers are what the settings code stores: **frozen, append only**.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Look {
+    /// Rectified from each lane's bottom (Premiere, Resolve) or centred and mirrored (ours, VEGAS).
+    pub rectified: bool,
+    /// The stereo channels summed into one lane, or split (L above, R below).
+    pub summed: bool,
+    /// The drawing follows the event's level (its gain and volume line): off in every tile, offered.
+    pub wave_gain: bool,
+    pub strip: Strip,
+    pub names: RowNames,
+}
+
+/// The filmstrip of a video event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum Strip {
+    /// Thumbnails along the whole event (ours, Resolve).
+    Continuous = 0,
+    /// At its head, centre and tail (VEGAS).
+    HeadCenterTail = 1,
+    /// At its head and tail (Premiere).
+    HeadTail = 2,
+}
+
+/// How the track rows are named.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
+pub enum RowNames {
+    /// Ours: the row's name, or its number by kind.
+    Own = 0,
+    /// One sequence over the rows: 1, 2, 3 (VEGAS).
+    Numbers = 1,
+    /// By kind and rank: V1, V2 / A1, A2 (Premiere, Resolve).
+    Prefixed = 2,
+}
+
+/// What a click and the bin do under a style (D2). Numbers frozen as the look's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Habits {
+    /// A click on empty timeline space only clears the selection (Premiere, Resolve); ours moves the playhead too.
+    pub empty_clears_only: bool,
+    /// A bin card places its file by a double click (VEGAS, Premiere, Resolve); ours by a click.
+    pub bin_double_click: bool,
+    /// The file goes to the selected track (VEGAS, Premiere, Resolve); ours to the first of its kind.
+    pub place_on_selected: bool,
+}
+
+impl Look {
+    const OWN: Look = Look { rectified: false, summed: false, wave_gain: false, strip: Strip::Continuous, names: RowNames::Own };
+
+    fn pack(self) -> u8 {
+        self.rectified as u8 | (self.summed as u8) << 1 | (self.wave_gain as u8) << 2 | (self.strip as u8) << 3 | (self.names as u8) << 5
+    }
+
+    fn unpack(b: u8) -> Option<Look> {
+        let strip = [Strip::Continuous, Strip::HeadCenterTail, Strip::HeadTail].get((b >> 3 & 3) as usize).copied()?;
+        let names = [RowNames::Own, RowNames::Numbers, RowNames::Prefixed].get((b >> 5 & 3) as usize).copied()?;
+        Some(Look { rectified: b & 1 != 0, summed: b & 2 != 0, wave_gain: b & 4 != 0, strip, names })
+    }
+}
+
+impl Habits {
+    const OWN: Habits = Habits { empty_clears_only: false, bin_double_click: false, place_on_selected: false };
+
+    fn pack(self) -> u8 {
+        self.empty_clears_only as u8 | (self.bin_double_click as u8) << 1 | (self.place_on_selected as u8) << 2
+    }
+
+    fn unpack(b: u8) -> Habits {
+        Habits { empty_clears_only: b & 1 != 0, bin_double_click: b & 2 != 0, place_on_selected: b & 4 != 0 }
+    }
+}
+
 /// A style plus what the person changed on top of it. This is exactly what the code carries, and
 /// what `start.json` keeps: what is not here does not survive a reinstall.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -752,6 +874,9 @@ pub struct Choice {
     /// The commands whose keys differ from the style's, sorted by number; an empty list means
     /// "this command has no key". What equals the style is never stored.
     pub keys: Vec<(Cmd, Vec<Chord>)>,
+    /// The timeline's look and the click habits (controls-preset-look): the tile's unless changed in Preferences.
+    pub look: Look,
+    pub habits: Habits,
     /// The preferences a code of version 2 carries (D3): set only on the code the window gives
     /// and on one read from such a code; `start.json` keeps them in their own rows, never here.
     pub prefs: Option<CodePrefs>,
@@ -782,6 +907,11 @@ const CODE_LANGS: [Option<crate::i18n::Lang>; 6] = {
 const LANG_UNSAID: u8 = 255;
 
 impl CodePrefs {
+    /// The preference bytes; a version-3 code with no preferences says "unsaid" for all of them.
+    fn pack_or_unsaid(self, said: bool) -> [u8; 3] {
+        if said { self.pack() } else { [LANG_UNSAID, 0, 0] }
+    }
+
     fn pack(self) -> [u8; 3] {
         let lang = match self.lang {
             Some(l) => CODE_LANGS.iter().position(|c| *c == l).unwrap_or(0) as u8,
@@ -827,9 +957,10 @@ impl CodeError {
     }
 }
 
-/// The newest version this build writes: 2 carries [`CodePrefs`]; a code without them is still
-/// written as version 1, so a code given before reads the same (t1702).
-const CODE_VERSION: u8 = 2;
+/// The newest version this build writes: 2 carries [`CodePrefs`], 3 the look and the habits (controls-preset-look D3); a
+/// code that needs neither is still written as version 1, one without a changed look as 2, so a code given before reads
+/// the same (t1702).
+const CODE_VERSION: u8 = 3;
 /// Crockford's base 32: no I, L, O, U, so what a person misreads cannot be a different letter.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const CODE_GROUP: usize = 5;
@@ -892,12 +1023,29 @@ fn from_base32(text: &str) -> Option<Vec<u8>> {
 
 impl Choice {
     pub fn of(style: Style) -> Choice {
-        Choice { style, layout: style.layout(), wheel: style.wheel(), keys: Vec::new(), prefs: None }
+        Choice {
+            style,
+            layout: style.layout(),
+            wheel: style.wheel(),
+            keys: Vec::new(),
+            look: style.look(),
+            habits: style.habits(),
+            prefs: None,
+        }
     }
 
     /// Nothing changed on top of the tile (the preferences a code carries are not the tile's).
     pub fn is_factory(&self) -> bool {
-        self.layout == self.style.layout() && self.wheel == self.style.wheel() && self.keys.is_empty()
+        self.layout == self.style.layout()
+            && self.wheel == self.style.wheel()
+            && self.keys.is_empty()
+            && self.look == self.style.look()
+            && self.habits == self.style.habits()
+    }
+
+    /// The look or the habits differ from the tile's: the code must carry them (version 3).
+    fn carries_look(&self) -> bool {
+        self.look != self.style.look() || self.habits != self.style.habits()
     }
 
     /// The keys of a command as they stand.
@@ -955,10 +1103,15 @@ impl Choice {
     /// The code: version, style, layout, wheel, (version 2: the preferences,) the changed commands,
     /// a CRC-16 of all of it, in groups of five letters. Everything is a number from a frozen table.
     pub fn to_code(&self) -> String {
-        let version = if self.prefs.is_some() { CODE_VERSION } else { 1 };
+        // the oldest version that says it all: a code given before reads the same (t1702)
+        let version = if self.carries_look() { CODE_VERSION } else if self.prefs.is_some() { 2 } else { 1 };
         let mut b = vec![version, self.style as u8, self.layout as u8, self.wheel.pack()];
-        if let Some(prefs) = self.prefs {
-            b.extend(prefs.pack());
+        if version >= 2 {
+            b.extend(self.prefs.unwrap_or_default().pack_or_unsaid(self.prefs.is_some()));
+        }
+        if version >= 3 {
+            b.push(self.look.pack());
+            b.push(self.habits.pack());
         }
         for (cmd, keys) in &self.keys {
             b.push(*cmd as u8 | (keys.len().min(MAX_CHORDS) as u8) << 6);
@@ -996,10 +1149,20 @@ impl Choice {
         let prefs = if b[0] >= 2 {
             let Some(p) = b.get(4..7) else { return Err(CodeError::Unreadable) };
             at = 7;
-            Some(CodePrefs::unpack([p[0], p[1], p[2]])?)
+            let prefs = CodePrefs::unpack([p[0], p[1], p[2]])?;
+            // a version-3 code with nothing said carries no preferences; a version-2 code always does
+            (b[0] < 3 || prefs != CodePrefs::default()).then_some(prefs)
         } else {
             None
         };
+        // version 3 carries the look and the habits; an older code takes its tile's
+        let (mut look, mut habits) = (style.look(), style.habits());
+        if b[0] >= 3 {
+            let (Some(l), Some(h)) = (b.get(at), b.get(at + 1)) else { return Err(CodeError::Unreadable) };
+            look = Look::unpack(*l).ok_or(CodeError::Newer)?;
+            habits = Habits::unpack(*h);
+            at += 2;
+        }
         let mut keys: Vec<(Cmd, Vec<Chord>)> = Vec::new();
         while at < b.len() {
             let head = b[at];
@@ -1016,7 +1179,7 @@ impl Choice {
             }
             keys.push((cmd, list));
         }
-        Ok(Choice { style, layout, wheel, keys, prefs })
+        Ok(Choice { style, layout, wheel, keys, look, habits, prefs })
     }
 }
 

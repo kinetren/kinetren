@@ -12,7 +12,7 @@
 
 ## 1. Counters and the graph
 
-- [ ] 1.1 The encode timer, disk misses, byte counts (D2); t4520
+- [x] 1.1 The encode timer, disk misses, byte counts (D2); t4520
 - [ ] 1.2 The Disk cache graph and its text (D2); t4521
 
 ## 2. The state in the interface

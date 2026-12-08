@@ -36,6 +36,16 @@ ENGINE_LIMIT_PERCENT = 5.0
 UNCOUNTED_PERCENT = 10.0
 
 
+def trace_written(app, meter, out):
+    """The trace's size once every record taken so far is in the file (found-defects 1172): its writer is a lowered
+    thread, and on a loaded machine it wrote records of before a window inside it, which read as recording at rest."""
+    caught_up = lambda: meter.read().get("trace_unwritten", 0) == 0  # noqa: E731
+    app.until(caught_up, timeout=QUIET_LIMIT_S)
+    if not caught_up():
+        raise Failure(f"the trace's writer did not catch up in {QUIET_LIMIT_S:.0f} s")
+    return trace_bytes(out)
+
+
 def trace_bytes(out):
     """What the structured trace holds on disk (structured-telemetry): at rest it must not grow."""
     d = os.path.join(out, "xdg", "kinetren", "trace")
@@ -56,7 +66,9 @@ NO_WAKE_THREADS = (
 # instead of opening), so on a pause after a play neither it nor what the device brings into the
 # process (cpal's ALSA worker, PipeWire's data loop) wakes; before, the open device woke ~24 and ~48
 # times a second handing out silence
-AUDIO_THREADS = ("audio-output", "cpal_alsa_out", "pw-data-loop", "alsa-pipewire")
+AUDIO_THREADS = ("audio-output", "audio-wall", "cpal_alsa_out", "pw-data-loop", "alsa-pipewire")
+# the play's cadence is 16 ms (`repaint_delay`): ~62 frames a second, and a frame the input asks between two
+PLAY_FPS_MAX = 75
 # the sound server client's protocol loop: it answers the server's broadcasts to every client
 SERVER_CLIENT = "alsa-pipewire"
 
@@ -69,6 +81,18 @@ def sound_stands(pid, window=0.5):
     kt_live._poll(window)
     b = sound(thread_wakes(pid))
     return all(b[k] == a.get(k, b[k]) for k in b)
+
+
+def device_measured(pid):
+    """Which sound device the program opened, by the threads it brought (spec-engine C1): the stand's wall-clock
+    one (`audio-wall`, found-defects 1176) or the system's (cpal's ALSA worker, PipeWire's loop). A report of the
+    pause after a play names it, so a run on the wall device is not read as the real device's measure."""
+    names = {k.split("#")[0] for k in thread_wakes(pid)}
+    if any(n.startswith("audio-wall") for n in names):
+        return "wall"
+    if any(n.startswith(("cpal_alsa_out", "pw-data-loop", "alsa-pipewire")) for n in names):
+        return "system"
+    return "none"
 
 
 def editor_pid(app):
@@ -233,9 +257,9 @@ def main(out):
         # a screenshot's wait pokes the stand for a frame: that is the scenario's own work
         wait_quiet(meter, "after the screenshot")
 
-        t0, w0 = trace_bytes(out), wakes(app)
+        t0, w0 = trace_written(app, meter, out), wakes(app)
         work, cpu = meter.over(5.0)
-        grew = trace_bytes(out) - t0
+        grew = trace_written(app, meter, out) - t0
         print(f"   pause: {work}, {cpu:.0f} % of a core, threads {meter.threads}, trace +{grew} bytes")
         app.expect(not work, f"a pause runs nothing, ran {work}; frames with no input were asked by: {woke(app, w0)}")
         app.expect(grew == 0, f"a pause records nothing in the trace: +{grew} bytes")
@@ -249,14 +273,48 @@ def main(out):
         app.expect(not ours, f"a pause wakes our threads on a clock: {ours}")
         app.expect(not meter.uncounted(work), f"a pause holds a thread no counter sees: {meter.uncounted(work)}")
 
+        # auto-ripple armed (ripple-and-trim-modes D7): its red is a static colour and its line stands when its note
+        # expires; after that one frame the pause runs nothing. Off again before the rest, which edits nothing it changes
+        app.click_probe("tb.auto_ripple", "the auto-ripple button")
+        wait_quiet(meter, "after arming auto-ripple")
+        app.step("ripple-armed", "auto-ripple armed: the selection outline and the playhead red, the status line says it")
+        wait_quiet(meter, "after the armed screenshot")
+        work, cpu = meter.over(5.0)
+        print(f"   pause, auto-ripple armed: {work}, {cpu:.0f} % of a core")
+        app.expect(not work, f"armed, a pause runs nothing, ran {work}")
+        for _ in range(3):
+            app.click_probe("tb.auto_ripple", "the auto-ripple button")
+        wait_quiet(meter, "after turning auto-ripple off")
+
+
         # a play, then a pause: the device closes after its rest and nothing of the sound wakes
         h0 = app.playhead()
         app.key("space")
         app.until(lambda: app.playing(), timeout=10.0)
+        # while playing the UI draws at the play's cadence and no faster (found-defects 1177): a wake per composed
+        # picture, an ease or a texture upload lands on the next frame of the 16 ms cadence instead of one of its own.
+        # Within the second the play lasts anyway: a longer play moved the playhead off the composition the steps below aim at.
+        # On a screen with no vsync this was ~110 frames a second at a normal load and ~460 under a full live run
+        # two dumps of the load watch (written four times a second) 0.75 s apart, read raw: `Meter.over` settles 0.3 s
+        a, t0 = meter.read(), time.time()
+        kt_live._poll(0.75)
+        b, dt = meter.read(), time.time() - t0
+        c0, c1 = a.get("ui_causes", {}), b.get("ui_causes", {})
+        causes = sorted(((k, v - c0.get(k, 0)) for k, v in c1.items() if v > c0.get(k, 0)), key=lambda kv: -kv[1])
+        fps = (b["work"].get("ui_frames", 0) - a["work"].get("ui_frames", 0)) / dt
+        wps = (b["work"].get("ui_wakes", 0) - a["work"].get("ui_wakes", 0)) / dt
+        # the preview's own rate beside it, not judged: a UI at the cadence over a preview that lags is visible here
+        print(f"   playing: {fps:.0f} UI frames a second, preview {app.geom().get('vfps', 0):.0f} vfps, {wps:.0f} wakes a second; asked by {causes[:6]}")
+        app.expect(app.playing(), "the play stopped while its frames were counted")
+        app.expect(fps <= PLAY_FPS_MAX, f"while playing the UI drew {fps:.0f} frames a second, above the cadence's {PLAY_FPS_MAX}")
         app.wait_playhead(lambda t: abs(t - h0) > 90_000, "the play sounds a second", timeout=30.0)
         app.key("space")
         app.until(lambda: not app.playing(), timeout=10.0)
         app.step("played", "played a moment and paused: the sound device pauses after a second")
+        device = device_measured(pid)
+        asked = "system" if os.environ.get("KT_LIVE_REAL_AUDIO") else "wall"
+        print(f"   sound device measured: {device} (asked: {asked})")
+        app.expect(device == asked, f"the play opened the {device} sound device, the run asked for the {asked} one")
         # the device pauses a second after the pause: the program says when it did (its callbacks seen
         # to stand), and only then is the sound judged — a quiet half second under load came before the
         # pause, and the pause's own wakes landed in the measure (found-defects 764)
@@ -323,9 +381,9 @@ def main(out):
         app.click_probe("tl.fx", "item “Effects…” of the event")
         app.step("fx-open", "the effects window of the composition is open")
         wait_quiet(meter, "with the effects window open")
-        t0 = trace_bytes(out)
+        t0 = trace_written(app, meter, out)
         work, cpu = meter.over(5.0)
-        grew = trace_bytes(out) - t0
+        grew = trace_written(app, meter, out) - t0
         print(f"   effects window, pause: {work}, {cpu:.0f} % of a core, trace +{grew} bytes")
         app.expect(not work, f"an open effects window runs nothing, ran {work}")
         app.expect(grew == 0, f"an open effects window records nothing in the trace: +{grew} bytes")
@@ -542,9 +600,35 @@ def main(out):
                    "the trace names every adapter, the monitors' cards, the power choice and the clock")
         app.expect(not os.path.exists(os.path.join(data, "load-report.txt")), "no load-report.txt is written")
         opened = os.path.join(out, "opened.txt")
-        asked = open(opened).read().split("\n") if os.path.exists(opened) else []
-        app.expect(os.path.join(data, "trace") in asked, f"the button asked to open the trace folder: {asked}")
+
+        def asked():
+            return open(opened).read().split("\n") if os.path.exists(opened) else []
+        # the folder is opened off the UI thread: its answer is read once it came (found-defects 1172, a loaded machine)
+        app.until(lambda: os.path.join(data, "trace") in asked(), timeout=30.0)
+        app.expect(os.path.join(data, "trace") in asked(), f"the button asked to open the trace folder: {asked()}")
         app.step("trace-folder", "Diagnostics shows the load; its button opens the trace folder, whose run names the machine")
+        # a large selection (mass-edge-edits 5.5): a click on the first video row and a Shift+click far along it select
+        # a run of the dense edit; a pause runs nothing, and a hover over the selection causes nothing a hover must not
+        g = app.geom()
+        tl, v0, tpp = g["timeline"], int(g["view_start"]), g["ticks_per_px"]
+        vy = app.lane_y("video", 0, frac=0.6)
+        t_a, t_b = v0 + int(60 * tpp), v0 + int((tl["right"] - tl["left"] - 60) * tpp)
+        app.click(app.x_at(t_a), vy)
+        app.click(app.x_at(t_b), vy, mods=("shift",))
+        app.until(lambda: app.geom().get("selected", 0) >= 5, timeout=20.0)
+        n = app.geom().get("selected", 0)
+        app.expect(n >= 5, f"the Shift+click selected a run of the first row in view: {n}")
+        wait_quiet(meter, "after the selection")
+        app.step("selected", f"a run of {n} events selected by a click and a Shift+click")
+        wait_quiet(meter, "after the selection's screenshot")
+        work, cpu = meter.over(5.0)
+        print(f"   pause, {n} events selected: {work}, {cpu:.0f} % of a core")
+        app.expect(not work, f"a pause with a large selection runs nothing, ran {work}")
+        a, b = (app.x_at(t_a + int(150 * tpp)), vy), (app.x_at(t_a + int(350 * tpp)), vy)
+        work, cpu = meter.over(3.0, sweep(app, a, b))
+        bad = {k: v for k, v in work.items() if k in NOT_ON_HOVER}
+        print(f"   over the selection: {work}, {cpu:.0f} % of a core, {work.get('event_passes', 0)} event passes")
+        app.expect(not bad, f"over a large selection: a static hover caused {bad}")
         return app.done()
 
 

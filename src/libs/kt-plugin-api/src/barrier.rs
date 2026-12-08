@@ -61,6 +61,12 @@ pub struct GpuCtx {
     pub alpha: Option<bool>,
     pub src_has_alpha: bool,
     pub burst_index: i64,
+    /// The extra outputs a wire reads, a bit per output (bit `k − 1` for output `k`, fx-graph-outputs D2): the graph
+    /// gives each by a [`Node::Out`] and nothing for one nobody reads.
+    pub outputs: u8,
+    /// The node's further picture inputs that are wired, a bit per input (bit `k` for [`Slot::In`]`(k)`; fx-graph-outputs
+    /// D11): a graph reads only those.
+    pub inputs: u8,
 }
 
 impl GpuCtx {
@@ -79,6 +85,9 @@ pub enum Slot {
     Prev,
     /// The output a `Save(n)` kept.
     Saved(u8),
+    /// The node's picture input `k` past its main one (fx-graph-outputs D11): 0 its second input, 1.. its further
+    /// ones, as the slot's wiring names them. Read only when [`GpuCtx::inputs`] says it is wired.
+    In(u8),
     /// Nothing (a 1×1 stub).
     None,
 }
@@ -101,6 +110,9 @@ pub enum Node {
     /// signal grid of its own resolution (the VHS standard's 4 fsc grid). Its output is the next
     /// `Prev` at that size; the graph must still end at the frame size.
     PassAt { shader: u8, inputs: [Slot; 3], u: [u32; 8], f: [f32; 8], w: u32, h: u32 },
+    /// The plugin's pass rendered at the frame size into the node's extra output `out` (1..): `Prev` stays as it
+    /// was (fx-graph-outputs D2). Emitted only for an output [`GpuCtx::outputs`] names.
+    Out { out: u8, shader: u8, inputs: [Slot; 3], u: [u32; 8], f: [f32; 8] },
 }
 
 /// The kernel of a barrier plugin.
@@ -141,6 +153,18 @@ pub trait BarrierKernel: Send + Sync {
 /// kernel has, no resample side of zero or above `max_dim`, no `Save` last, and the output at the frame size (a
 /// graph of host nodes alone is legal — blur is a mip down and up). The registry runs it on the
 /// defaults and the top of the passport; the host in debug on every frame.
+/// A pass's input slots: a `Saved` after its `Save`, an `In` only when wired.
+fn check_slots(inputs: &[Slot; 3], saved: &[bool; 256], g: &GpuCtx) -> Result<(), String> {
+    for s in inputs {
+        match s {
+            Slot::Saved(i) if !saved[*i as usize] => return Err(format!("a pass reads Saved({i}) before it is saved")),
+            Slot::In(k) if *k >= 8 || g.inputs & (1 << k) == 0 => return Err(format!("a pass reads input {k}, which is not wired")),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 pub fn check_graph(nodes: &[Node], shaders: usize, g: &GpuCtx, max_dim: u32) -> Result<(), String> {
     let mut saved = [false; 256];
     let mut size = (g.w, g.h);
@@ -154,17 +178,23 @@ pub fn check_graph(nodes: &[Node], shaders: usize, g: &GpuCtx, max_dim: u32) -> 
                 }
                 size = (*w, *h);
             }
+            Node::Out { out, shader, inputs, .. } => {
+                if *out == 0 || *out as usize > crate::MAX_OUTPUTS {
+                    return Err(format!("an extra output {out}"));
+                }
+                if g.outputs & (1 << (*out - 1)) == 0 {
+                    return Err(format!("output {out} is given though no wire reads it"));
+                }
+                if *shader as usize >= shaders {
+                    return Err(format!("a pass names shader {shader} of {shaders}"));
+                }
+                check_slots(inputs, &saved, g)?;
+            }
             Node::Pass { shader, inputs, .. } | Node::PassAt { shader, inputs, .. } => {
                 if *shader as usize >= shaders {
                     return Err(format!("a pass names shader {shader} of {shaders}"));
                 }
-                for s in inputs {
-                    if let Slot::Saved(i) = s
-                        && !saved[*i as usize]
-                    {
-                        return Err(format!("a pass reads Saved({i}) before it is saved"));
-                    }
-                }
+                check_slots(inputs, &saved, g)?;
                 size = match n {
                     Node::PassAt { w, h, .. } => {
                         if *w == 0 || *h == 0 || *w > max_dim || *h > max_dim {
@@ -179,6 +209,11 @@ pub fn check_graph(nodes: &[Node], shaders: usize, g: &GpuCtx, max_dim: u32) -> 
     }
     // a graph ending on `Save` would hand its last texture to the saved list, which the host
     // releases while the output still reads it
+    for k in 1..=crate::MAX_OUTPUTS.min(8) as u8 {
+        if g.outputs & (1 << (k - 1)) != 0 && !nodes.iter().any(|n| matches!(n, Node::Out { out, .. } if *out == k)) {
+            return Err(format!("output {k} is read and the graph does not give it"));
+        }
+    }
     if matches!(nodes.last(), Some(Node::Save(_))) {
         return Err("the graph ends on a Save".into());
     }

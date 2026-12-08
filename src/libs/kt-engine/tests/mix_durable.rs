@@ -645,3 +645,29 @@ fn t3652_a_restored_mix_comes_back_after_a_source_arrives() {
     b.replace_media(MediaId(1), Box::new(SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Sine { hz: 220.0 })));
     wait("the restart's bars do not show the restored loop", || covered(&b) >= whole);
 }
+
+/// Test t4520 (cache-graphs D2), the mix's part: writing a range adds the bytes written; a restart's restore adds the
+/// bursts restored and the bytes read; blocks asked ahead that were never written add misses.
+#[test]
+fn t4520_the_mix_tiers_counters_move_with_the_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = Folder::open(&dir.path().join("cache")).unwrap();
+    let r = AudioRenderer::new(&project(vec![reverb()]));
+    let ks = 40..100;
+    let a = tier(&folder, 60, 7);
+    write(&a, &r, kept(&r, MixCtx::Linear, ks.clone()));
+    let l = |x: &std::sync::atomic::AtomicU64| x.load(Ordering::Relaxed);
+    assert!(l(&a.write_bytes) >= ((ks.end - ks.start) as usize * U as usize * CH * 4) as u64, "the bytes written: {}", l(&a.write_bytes));
+    assert_eq!((l(&a.read_bytes), l(&a.restored), l(&a.missed)), (0, 0, 0), "a write reads nothing back");
+    // a restart restores the range: hits and bytes read
+    let b = tier(&folder, 60, 7);
+    let got = restore(&b, &r, ks.clone(), None);
+    assert!(!got.is_empty());
+    assert!(l(&b.restored) >= got.len() as u64, "the restored bursts are counted");
+    assert!(l(&b.read_bytes) >= (got.len() * U as usize * CH * 4) as u64, "the bytes read: {}", l(&b.read_bytes));
+    // ahead of a playhead past the written range nothing is on disk: each block asked is a miss
+    let c = tier(&folder, 60, 7);
+    assert!(restore(&c, &r, 2000..2100, None).is_empty());
+    assert!(l(&c.missed) >= 1, "blocks asked and not on disk are misses");
+    assert_eq!((l(&c.restored), l(&c.read_bytes)), (0, 0), "a miss reads no samples");
+}

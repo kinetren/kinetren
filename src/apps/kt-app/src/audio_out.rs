@@ -149,6 +149,9 @@ impl Sink {
         if self.first.load(Ordering::Relaxed) == 0 {
             let now = self.epoch.elapsed().as_nanos() as u64;
             self.first.store(now.saturating_sub(self.started_ns.load(Ordering::Relaxed)).max(1), Ordering::Relaxed);
+            // the Play's wait for its device ends HERE, at the first callback, not when the open returns: a server that
+            // answered the open and called back seconds later still held the time (spec-engine's N1 on P1); one store
+            self.shared.device_waiting.store(false, Ordering::Release);
         }
         let shared = &self.shared;
         let Some(feed) = self.feed.as_mut() else {
@@ -290,8 +293,108 @@ impl Device for CpalDevice {
     }
 }
 
-/// Start the sound output on the system's default device: it opens on Play.
+/// A device paced by the wall clock, with no sound server behind it (found-defects 1176): the live stand's own, so a
+/// scenario's Play does not wait on the one sound server every parallel run shares (it answered an open after 49 s
+/// under a full live run). A quantum is taken every quantum of wall time and dropped; pause and resume are the
+/// stream's, as cpal's. Chosen by `KT_AUDIO_DEVICE=wall`; the product opens the system's default device.
+pub struct WallDevice;
+
+/// The wall device's quantum: what a PipeWire graph of 1024 frames hands at 48 kHz.
+const WALL_QUANTUM: usize = 1024;
+
+/// The wall device's state: paused or not, and stopped; the thread sleeps on it while paused (no wake at rest).
+type WallState = Arc<(std::sync::Mutex<(bool, bool)>, std::sync::Condvar)>;
+
+struct WallStream {
+    state: WallState,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl WallStream {
+    fn set(&self, f: impl FnOnce(&mut (bool, bool))) {
+        let (m, cv) = &*self.state;
+        f(&mut m.lock().unwrap());
+        cv.notify_all();
+    }
+}
+
+impl Stream for WallStream {
+    fn pause(&self) -> Result<(), String> {
+        self.set(|s| s.0 = true);
+        Ok(())
+    }
+
+    fn resume(&self) -> Result<(), String> {
+        self.set(|s| s.0 = false);
+        Ok(())
+    }
+}
+
+impl Drop for WallStream {
+    fn drop(&mut self) {
+        self.set(|s| s.1 = true);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+impl Device for WallDevice {
+    fn open(&mut self, mut sink: Sink, _ctl: &Arc<OutputCtl>) -> Result<Box<dyn Stream>, String> {
+        // the stand's slow sound server, on request (`KT_AUDIO_OPEN_DELAY_MS`, the live `device_wait`): the open stands
+        // as a busy server's does (found-defects 1176), so the program's wait for it can be seen
+        if let Some(ms) = std::env::var("KT_AUDIO_OPEN_DELAY_MS").ok().and_then(|v| v.parse::<u64>().ok()) {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+        }
+        let mut edge = OutputEdge::new(AUDIO_SAMPLE_RATE, AUDIO_CHANNELS, MAX_CALLBACK_FRAMES)?;
+        let state: WallState = Arc::new((std::sync::Mutex::new((false, false)), std::sync::Condvar::new()));
+        let st = state.clone();
+        let quantum = std::time::Duration::from_nanos(WALL_QUANTUM as u64 * 1_000_000_000 / AUDIO_SAMPLE_RATE as u64);
+        let thread = std::thread::Builder::new()
+            .name("audio-wall".into())
+            .spawn(move || {
+                // the callback's own priority: it stands for the device's callback (invariant 6)
+                let _ = kt_time::prio::ask(kt_time::prio::Want::Device);
+                let mut buf = vec![0f32; WALL_QUANTUM * AUDIO_CHANNELS];
+                let mut next = std::time::Instant::now();
+                loop {
+                    {
+                        // paused: asleep until resumed or stopped, no clock (the program at rest wakes nothing)
+                        let (m, cv) = &*st;
+                        let mut s = m.lock().unwrap();
+                        let was_paused = s.0;
+                        while s.0 && !s.1 {
+                            s = cv.wait(s).unwrap();
+                        }
+                        if s.1 {
+                            return;
+                        }
+                        if was_paused {
+                            next = std::time::Instant::now();
+                        }
+                    }
+                    next += quantum;
+                    sink.fill(&mut edge, &mut buf, AUDIO_CHANNELS);
+                    let now = std::time::Instant::now();
+                    if next > now {
+                        std::thread::sleep(next - now);
+                    } else {
+                        // a late quantum is not made up for: the clock goes on from now, as a device does
+                        next = now;
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(Box::new(WallStream { state, thread: Some(thread) }))
+    }
+}
+
+/// Start the sound output on the system's default device: it opens on Play. `KT_AUDIO_DEVICE=wall` (the live stand)
+/// opens the wall-clock device instead.
 pub fn start(ring: rtrb::Consumer<f32>, player: &kt_engine::Player) -> AudioOutput {
+    if std::env::var("KT_AUDIO_DEVICE").is_ok_and(|v| v == "wall") {
+        return start_with(WallDevice, ring, player.shared.clone(), player.transport.clone(), player.wake(), CLOSE_AFTER_REST);
+    }
     start_with(CpalDevice, ring, player.shared.clone(), player.transport.clone(), player.wake(), CLOSE_AFTER_REST)
 }
 
@@ -317,6 +420,29 @@ pub fn start_with<D: Device>(
             .expect("the audio output thread starts")
     };
     AudioOutput { ctl, wake, thread: Some(thread) }
+}
+
+/// `AudioShared::device_waiting` while an open or a resume of this Play and its first callback are awaited (P1). A stream
+/// that opened hands the wait to its first callback (`keep`), which clears it; every other way out (an error, a
+/// `continue`) clears it here.
+struct DeviceWait<'a>(&'a AudioShared);
+
+impl<'a> DeviceWait<'a> {
+    fn new(shared: &'a AudioShared) -> Self {
+        shared.device_waiting.store(true, Ordering::Release);
+        DeviceWait(shared)
+    }
+
+    /// The stream is open: its first callback ends the wait (`Sink::fill`), unless it came already.
+    fn keep(self) {
+        std::mem::forget(self);
+    }
+}
+
+impl Drop for DeviceWait<'_> {
+    fn drop(&mut self) {
+        self.0.device_waiting.store(false, Ordering::Release);
+    }
 }
 
 /// How long a paused stream is watched for callbacks that keep coming (a backend whose pause does
@@ -411,9 +537,11 @@ fn output_loop<D: Device>(
             let plays = shared.plays.load(Ordering::Acquire);
             if let Some(h) = stream.as_mut().filter(|h| h.paused.is_some()) {
                 mark(&first);
+                let waiting = DeviceWait::new(&shared);
                 let t = Instant::now();
                 match h.s.resume() {
                     Ok(()) => {
+                        waiting.keep();
                         let resume_us = t.elapsed().as_micros() as u64;
                         let first_us = first_callback(&first);
                         h.paused = None;
@@ -438,6 +566,8 @@ fn output_loop<D: Device>(
                     continue;
                 };
                 mark(&first);
+                // the open may stand in the sound server for seconds (found-defects 1176: 49 s): the program says so
+                let waiting = DeviceWait::new(&shared);
                 // a new stream is a new thread of the library's: its first callback says which
                 ctl.callback_tid.store(0, Ordering::Release);
                 asked_tid = 0;
@@ -455,6 +585,7 @@ fn output_loop<D: Device>(
                 };
                 match device.open(sink, &ctl) {
                     Ok(s) => {
+                        waiting.keep();
                         // the sound server's client libraries are behind the process's end, once
                         // (found-defects 784/785)
                         static END: std::sync::Once = std::sync::Once::new();
@@ -1024,7 +1155,7 @@ mod tests {
         Box::new(SyntheticSource::new(Tick(90_000 * 60), AudioPattern::Sine { hz: 330.0 }))
     }
 
-    fn player_with(dev: Double, close_after: Duration) -> (kt_engine::Player, AudioOutput) {
+    fn player_with<D: Device>(dev: D, close_after: Duration) -> (kt_engine::Player, AudioOutput) {
         let (player, ring) = kt_engine::Player::new(project(), vec![(MediaId(1), source())]);
         let out = start_with(dev, ring, player.shared.clone(), player.transport.clone(), player.wake(), close_after);
         (player, out)
@@ -1099,6 +1230,118 @@ mod tests {
         // quiet is measured once they are done (found-defects 782)
         assert!(parked(&out, Duration::from_millis(300)), "the output thread wakes on a pause after a play");
         assert_eq!(ctl.opens.load(Ordering::Relaxed), 1);
+    }
+
+    /// A device whose open stands in the sound server until `go`, and whose callbacks begin only at `calls` after the
+    /// open returned (a server that answers the open and calls back later).
+    struct SlowOpen {
+        go: Arc<AtomicBool>,
+        calls: Arc<AtomicBool>,
+    }
+
+    struct LateStream {
+        stop: Arc<AtomicBool>,
+        thread: Option<std::thread::JoinHandle<()>>,
+    }
+
+    impl Stream for LateStream {
+        fn pause(&self) -> Result<(), String> {
+            Err("this device cannot pause (test)".into())
+        }
+
+        fn resume(&self) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    impl Drop for LateStream {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::Release);
+            if let Some(t) = self.thread.take() {
+                let _ = t.join();
+            }
+        }
+    }
+
+    impl Device for SlowOpen {
+        fn open(&mut self, sink: Sink, _ctl: &Arc<OutputCtl>) -> Result<Box<dyn Stream>, String> {
+            while !self.go.load(Ordering::Acquire) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let stop = Arc::new(AtomicBool::new(false));
+            let (halt, calls) = (stop.clone(), self.calls.clone());
+            let thread = std::thread::spawn(move || {
+                let mut sink = sink;
+                let mut edge = OutputEdge::new(AUDIO_SAMPLE_RATE, 2, MAX_CALLBACK_FRAMES).unwrap();
+                let mut buf = vec![0f32; 1024 * 2];
+                while !halt.load(Ordering::Acquire) {
+                    if calls.load(Ordering::Acquire) {
+                        sink.fill(&mut edge, &mut buf, 2);
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            });
+            Ok(Box::new(LateStream { stop, thread: Some(thread) }))
+        }
+    }
+
+    /// t3672 (found-defects 1176 P1): while a Play's device stands in its open, the program knows it waits for the device
+    /// (`device_waiting`, which the preview says after two seconds and the stall watch does not count), Stop is taken at
+    /// once though the open still stands, and a device that opened after the Stop does not start the time. The wait
+    /// lasts to the device's FIRST CALLBACK, not to the open's return: a server that answered the open and called back
+    /// later still held the time (spec-engine's N1 on P1).
+    #[test]
+    fn t3672_a_play_waits_for_the_device_and_stop_is_taken_meanwhile() {
+        let (go, calls) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let (player, out) = player_with(SlowOpen { go: go.clone(), calls: calls.clone() }, Duration::from_millis(150));
+        let ctl = out.ctl();
+        player.play();
+        wait("the Play waits for the device", || player.shared.device_waiting.load(Ordering::Acquire));
+        let head = player.transport.playhead_frames();
+        assert!(!ctl.open.load(Ordering::Acquire), "the device opened while its open stands");
+        // Stop on the UI thread does not wait for the device's thread
+        player.pause();
+        assert!(!player.transport.is_playing(), "Stop was not taken while the device opened");
+        // the open returns and the device calls back after the Stop: the time stays where the Stop left it
+        go.store(true, Ordering::Release);
+        calls.store(true, Ordering::Release);
+        wait("the device opened after the Stop", || ctl.callbacks.load(Ordering::Relaxed) > 20);
+        assert_eq!(player.transport.playhead_frames(), head, "a device that opened after the Stop started the time");
+        drop(out);
+
+        // a server that answers the open at once and calls back later: the wait lasts to the first callback
+        let (go, calls) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+        let (player, out) = player_with(SlowOpen { go, calls: calls.clone() }, Duration::from_millis(150));
+        let ctl = out.ctl();
+        player.play();
+        wait("the open returned", || ctl.opens.load(Ordering::Relaxed) == 1);
+        assert!(player.shared.device_waiting.load(Ordering::Acquire), "the wait ended with the open, before any callback");
+        calls.store(true, Ordering::Release);
+        wait("the first callback ends the wait", || !player.shared.device_waiting.load(Ordering::Acquire));
+        let head = player.transport.playhead_frames();
+        wait("the time runs", || player.transport.playhead_frames() > head);
+        player.pause();
+    }
+
+    /// t3669 (found-defects 1176): the wall-clock device of the live stand opens on Play with no sound server behind it,
+    /// its time runs at the wall clock's pace (half a second of playhead takes at least 0.4 s; a device that does not pace
+    /// would race), and a pause stops it.
+    #[test]
+    fn t3669_the_wall_device_runs_at_the_clocks_pace() {
+        let (player, out) = player_with(WallDevice, Duration::from_millis(150));
+        let ctl = out.ctl();
+        let head = player.transport.playhead_frames();
+        let t0 = std::time::Instant::now();
+        player.play();
+        wait("Play opened the wall device", || ctl.open.load(Ordering::Acquire));
+        wait("the clock runs", || player.transport.playhead_frames() >= head + SEC / 2);
+        assert!(t0.elapsed() >= Duration::from_millis(400), "half a second played in {:?}: the device races", t0.elapsed());
+        player.pause();
+        let rest = settled(&out);
+        let stood = player.transport.playhead_frames();
+        drop(rest);
+        assert!(parked(&out, Duration::from_millis(200)), "the output thread wakes on a pause");
+        assert_eq!(player.transport.playhead_frames(), stood, "the paused wall device kept the clock running");
     }
 
     /// t4120 (rest-is-said D4): with every actor held 400 ms before it parks, the output thread's tests read its rest and

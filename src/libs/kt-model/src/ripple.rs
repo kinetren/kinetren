@@ -547,6 +547,21 @@ pub fn slide_batch(p: &Project, id: ClipId, d: Tick) -> Option<(Vec<Command>, Ti
     if let Some(r) = right {
         d = group_start_room(p, r, d, &moving);
     }
+    // the sliding event's partners move whole with it (`MoveClip` moves the group): each stops at its own neighbour on
+    // its row, the trimmed neighbours' groups aside (N4)
+    let trimmed: Vec<ClipId> =
+        left.into_iter().chain(right).flat_map(|x| group_ids(p, x)).chain(moving.iter().copied()).collect();
+    for m in group_of(p, c).into_iter().filter(|m| m.id != c.id) {
+        let (s0, e0) = (m.start.0, (m.start + m.duration).0);
+        let others = p.clips.iter().filter(|x| x.kind == m.kind && x.lane == m.lane && !trimmed.contains(&x.id));
+        if d > 0 {
+            if let Some(next) = others.filter(|x| x.start.0 >= e0).map(|x| x.start.0).min() {
+                d = d.min(next - e0);
+            }
+        } else if let Some(prev) = others.map(|x| (x.start + x.duration).0).filter(|e| *e <= s0).max() {
+            d = d.max(prev - s0);
+        }
+    }
     if d == 0 {
         return Some((Vec::new(), Tick::ZERO));
     }
