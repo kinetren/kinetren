@@ -17,6 +17,7 @@
 
 use kt_fx::wand_follow::Sample;
 use kt_model::{CurveSource, Mask, MaskShape, Seed, WandSpace};
+use kt_time::Tick;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -76,6 +77,17 @@ pub fn refs(mask: &Mask, seed: &Seed) -> Option<Vec<(i64, f64, f64)>> {
         _ => base,
     };
     Some(ticks.into_iter().map(|t| (t, value(0, t, seed.x), value(1, t, seed.y))).collect())
+}
+
+/// The material an event shows, `lo..hi` (`hi` exclusive), its ends on the frame grid: the first and the last frame it
+/// shows. The plan and the pass both ask it, so the spans they key are one (an end one tick short of a frame put a
+/// frame past the material into the last span, t4622).
+pub fn material_range(source_in: Tick, start: Tick, duration: Tick, reversed: bool, step: i64) -> (i64, i64) {
+    let step = step.max(1);
+    let at = |t: Tick| kt_model::clip_material_at(source_in, start, duration, reversed, step, t).0;
+    let (a, b) = (at(start), at(Tick((start.0 + duration.0 - 1).max(start.0))));
+    let floor = |m: i64| m - m.rem_euclid(step);
+    (floor(a.min(b)), floor(a.max(b)) + step)
 }
 
 /// The half-spans of a seed's reference keys over the material `lo..hi` (`hi` exclusive) on a grid of `step` ticks.
@@ -151,6 +163,9 @@ pub type Path = Arc<[Sample]>;
 /// The known paths, by key, bounded by bytes (oldest first out).
 pub struct WandPaths {
     inner: Mutex<Store>,
+    /// A pass is configured to lay what is missing: only then is a frame whose path is not known incomplete. With none
+    /// (the CLI, a player whose host gave no opener) seeds stand at their keys, as before following.
+    active: std::sync::atomic::AtomicBool,
 }
 
 struct Store {
@@ -166,11 +181,22 @@ fn bytes_of(p: &Path) -> u64 {
 
 impl Default for WandPaths {
     fn default() -> Self {
-        WandPaths { inner: Mutex::new(Store { map: HashMap::new(), order: VecDeque::new(), bytes: 0, account: None }) }
+        WandPaths {
+            inner: Mutex::new(Store { map: HashMap::new(), order: VecDeque::new(), bytes: 0, account: None }),
+            active: Default::default(),
+        }
     }
 }
 
 impl WandPaths {
+    pub fn set_active(&self, on: bool) {
+        self.active.store(on, std::sync::atomic::Ordering::Release);
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.active.load(std::sync::atomic::Ordering::Acquire)
+    }
+
     pub fn get(&self, key: u64) -> Option<Path> {
         self.inner.lock().unwrap().map.get(&key).cloned()
     }

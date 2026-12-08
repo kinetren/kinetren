@@ -765,6 +765,7 @@ pub mod cache_folder {
             2 => "copies",
             3 => "reels",
             4 => "media",
+            5 => "paths",
             _ => "?",
         }
     }

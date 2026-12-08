@@ -32,15 +32,27 @@ For a seed s with its position p0 at a reference frame f0 (where it was put, or 
    "never lost" (each step ≥ 50) plus the region on the object within one analysis pixel. The matcher keeps its
    unmasked form for point-tracker (`Template::new`); the wand builds `Template::masked`.
 2. **One step f → f±1**: the search box is the template box moved by the last displacement (constant velocity) and
-   grown by `max(16, 0.5 × box side)` px. ZNCC goes coarse to fine on the luma pyramid (D3 of `point-tracker`, shared
+   grown by `max(16, 0.5 × box side)` px. ZNCC goes coarse to fine on a pyramid (D3 of `point-tracker`, shared
    code). The seed moves by the box's displacement.
+   **The plane is the closeness to the reference colour, not luma (S3, 2026-12-08):** `255 − dist(pixel, reference)`
+   in the wand's own space and distance. The wand takes its region by that colour, so the object is the bright side of
+   this plane for as long as the wand holds it. On luma, a red disc on a grey wall of its own brightness (luma 87 on
+   80–143) left the template the wall's texture, and t4622's backward span was lost at frame 15. The mean of the two
+   planes was tried and dropped: on a disc that darkens as it moves its luma contrast grows while its closeness falls,
+   and the sum crossed zero (t4620b lost at frame 27).
+   **The seed rides its region (S3):** at each re-cut (below) the seed goes back to its place in the region's bounding
+   box, kept as fractions of the box's sides from f0, when that pixel is of the reference colour. Summing the integer
+   matches lagged a sub-pixel motion a little each frame (3.00 px a frame against a disc's 3.39), and the seed walked
+   off the disc within 46 frames (t4622).
    **Adaptation (spec-engine's F1 on S1, 2026-12-08):** not point-tracker's absolute 90 and its 7/8 blend. When the
    seed was found by colour (3) and the step's confidence is at least `max(60, first step's − 10)`, the template is CUT
    AGAIN from the region the reference colour takes at the found seed: its box and its ring at the object's size and
    light now. The region comes from the colour, not from the old template, so the re-cut does not drift with the match.
-   Measured on t4620b (a disc that moves, grows 30 % and darkens 20 % over 60 frames): the absolute 90 never adapted
-   and lost it at frame 23; the relative bar with the 7/8 blend stopped adapting once confidence slid 10 below the
-   first step and lost it at frame 44 (a blend keeps the reference's size); the re-cut held it at 74–88 to the end.
+   Measured on t4620b (a disc that moves, grows 30 % and darkens 20 % over 60 frames, on luma): the absolute 90 never
+   adapted and lost it at frame 23; the relative bar with the 7/8 blend stopped adapting once confidence slid 10 below
+   the first step and lost it at frame 44 (a blend keeps the reference's size); the re-cut held it at 74–88 to the end.
+   On the colour plane (S3) the 30 % disc is held by either bar, so t4620b grows it by 80 %: the absolute bar loses it
+   at frame 13, the relative re-cut holds it at 85–90.
 3. **Found again by colour.** Inside the moved box, the seed snaps to the nearest pixel (a spiral from the carried
    point, radius 8 analysis px) whose distance to the REFERENCE colour is within `tol`. The reference colour is the
    3×3 mean at p0 on f0, in the wand's colour space. With no such pixel, the carried point stands.
@@ -73,9 +85,13 @@ it, as the wand promised.
   the end in the key, a key added at frame 50 cut frame 30's forward span shorter, changed its key and read frames 30–40
   again, against "frames 0–39 come from the cache". It holds nothing that does not determine the result (the owner's cache
   rule).
-- **Value**: per material frame, (x, y, conf) as two f32 and a u8. A 10-minute event at 30 fps is 162 KB per seed.
+- **Value**: per material frame, (x, y, conf) as three f64 and the lost flag, 25 bytes: the disk entry holds the very
+  numbers the memory holds, so a restored path is the laid one to the bit (t4622b). A 10-minute event at 30 fps is
+  450 KB per seed and span.
 - **Tiers**: the in-memory memo, bounded by bytes on the ledger (`Tenant::Contours`'s neighbour, a tenant `WandPaths`),
-  and a disk tier in the persistent cache. The path survives a restart; that is the point of the cache, and the owner
+  and a disk tier in the persistent cache: the folder's `Paths` tenant (appended to the tenants, so the trace's numbers
+  stay), one entry `paths/<key>.wp` per half-span, written whole after the span is laid and read before one is laid
+  (S3). The path survives a restart; that is the point of the cache, and the owner
   asked why a cache was empty after a restart (`kkt-26.12.05` line 12).
 - **Determinism** (invariant 11, relaxed levels): the same frames and inputs give the same path on one machine and
   within 0.01 analysis px across machines. The path cache is invisible to that: with or without it, the same numbers.
@@ -97,8 +113,11 @@ it, as the wand promised.
 - **While playing**: the pass waits. The row and the status line say "Following the picture: paused while playing (N
   %)"; it goes on at the pause. This is the H29 class "progress said": the owner sat waiting for an analysis that
   waited for the playback to stop and never said so (`kkt-26.12.05` line 30).
-- **Order and coverage** (invariant 4): a frame whose seed path is not known is not complete. The coverage bars show
-  it cold, and the preview draws the region from the nearest known position, scrim as for an incomplete frame. The
+- **Order and coverage** (invariant 4): a frame whose seed path is not known is not complete: the plan gives the masked
+  layer no picture (`LayerInput::Frame(None)`), so the preview holds its last picture under Loading
+  (no-partial-picture: a region drawn from the nearest known position would be a picture of another moment, shown as
+  complete). The coverage bars show it cold. With no opener (`Config` unset: the CLI, most tests) the store is not
+  active and the seeds stand at their keys, never a starve. The
   export orders the path before the span's frames (the stream stage's pattern) and writes "Following the wand: N %"
   in its progress.
 - **At rest**: a known path costs a binary search per seed per frame; nothing runs (invariant 12).

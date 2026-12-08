@@ -2862,7 +2862,7 @@ fn layer_src<'a>(
     }
     // the followed seeds take their positions from their paths (wand-follow D2, D3); a path not known yet makes the frame
     // incomplete, as a frame not decoded does (no-partial-picture)
-    let input = match ctx.wand_paths {
+    let input = match ctx.wand_paths.filter(|p| p.is_active()) {
         Some(paths) if follow_seeds(clip, &mut masks, ctx, cache, source, mat, paths) == Followed::Unknown => {
             crate::video_plan::LayerInput::Frame(None)
         }
@@ -2904,9 +2904,7 @@ enum Followed {
 
 /// The material span an event's paths are laid over (its body on the linear material axis), `lo..hi`.
 fn material_span(clip: &VideoClip, step: i64) -> (i64, i64) {
-    let at = |t: Tick| kt_model::clip_material_at(clip.source_in, clip.start, clip.end - clip.start, clip.reversed, step, t).0;
-    let (a, b) = (at(clip.start), at(Tick((clip.end.0 - 1).max(clip.start.0))));
-    (a.min(b), a.max(b) + step)
+    crate::wand_paths::material_range(clip.source_in, clip.start, clip.end - clip.start, clip.reversed, step)
 }
 
 /// Put each following seed of the layer's wands at its path's position at `mat` (wand-follow D2, D3). The original masks

@@ -641,6 +641,7 @@ impl Player {
                 wake: wake.clone(),
                 composer: composer.clone(),
                 render_cache: render_cache.clone(),
+                wand: wand.clone(),
                 memo,
                 me: kt_time::rest::Actor::new("engine-build"),
             };
@@ -3021,13 +3022,15 @@ struct BuildCtx {
     wake: Arc<Wake>,
     composer: Arc<crate::compose_queue::Composer>,
     render_cache: Arc<crate::render_cache::RenderCache>,
+    /// The follow pass: a build may hold seeds whose paths are not laid (wand-follow D4).
+    wand: Arc<crate::wand_follow::WandFollow>,
     memo: crate::incremental::BuildMemo,
 }
 
 /// The `engine-build` thread: the newest want, built once and published; the probe's states
 /// synced and the loop's head pinned with the new renderer; the render thread and the UI woken.
 fn build_loop(ctx: BuildCtx) {
-    let BuildCtx { builds, media, cache, probe, loop_region, wake, composer, render_cache, mut memo, me } = ctx;
+    let BuildCtx { builds, media, cache, probe, loop_region, wake, composer, render_cache, wand, mut memo, me } = ctx;
     let mut done = builds.built_seq();
     while builds.next_want(done, &me).is_some() {
         builds.wait_gate();
@@ -3073,6 +3076,8 @@ fn build_loop(ctx: BuildCtx) {
         // the moments of it that lie on disk (found-defects 974): nothing else tells the tier of an edit
         // that leaves the picture on screen as it is
         render_cache.wake.notify();
+        // a key put, moved or a tolerance edited: the follow pass lays what the store lacks (wand-follow D4)
+        wand.wake.notify();
         composer.wake_ui();
     }
 }
