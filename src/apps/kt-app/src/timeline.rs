@@ -357,7 +357,6 @@ pub(crate) fn next_cell(strip: crate::controls::Strip, x: f32, left: f32, right:
     use crate::controls::Strip;
     let tail = right - w;
     let centre = (left + right - w) * 0.5;
-    let _ = left;
     match strip {
         Strip::Continuous => x + w + 3.0,
         Strip::HeadTail if x < tail - w => tail,

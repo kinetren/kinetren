@@ -1043,6 +1043,7 @@ clip_at = "{0} @ {1}с"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+place_ends_past = "Файл длиннее времени до курсора: он начинается с начала проекта и кончается за курсором"
 place_one_card = "Выдели в корзине один файл, чтобы поставить его"
 chapters_copied = "Список глав скопирован — глав: {0}"
 chapters_empty = "нет маркеров глав: сделайте главу через Вид › Глава в меню маркера"

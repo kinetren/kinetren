@@ -30,8 +30,11 @@ Look { wave: Centred | Rectified, channels: Split | Sum, wave_gain: bool, strip:
 
 - **Rectified** draws each channel's |peak| from its lane's bottom up (two lanes for Split, one for Sum); **Centred** is
   today's mesh. Both come from the same pyramid samples, one mesh per clip.
-- **wave_gain** scales the drawing by the event's gain and volume line at each pixel (the rail's value). It is off in
-  every tile (F-UI-013 trick 2) and offered in Preferences.
+- **wave_gain** scales the drawing by the event's level (its gain, the level line's value, `event_gain_linear`, capped at
+  ×2), one factor for the whole event: the volume envelope per pixel is not drawn into it (Premiere's own rubber band
+  scales the drawing by the clip's gain too). It is off in every tile (F-UI-013 trick 2) and offered in Preferences.
+- An Ending placement whose file is longer than the time before the playhead starts at the time floor and says it ends
+  past the playhead (a note), as a ripple names what it moved.
 - **HeadCenterTail / HeadTail** draw thumbnails at those places only, from the same sidecar strip; Continuous is today's.
 - **Prefixed** names rows V1, V2 / A1, A2 by kind rank (the rank is the track number, R.56); **Numbers** names them 1, 2
   in one sequence over the rows. A row's own name, if the person gave one, is shown after it in every mode.

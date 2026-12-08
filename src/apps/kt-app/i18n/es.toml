@@ -1043,6 +1043,7 @@ clip_at = "{0} @ {1}s"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+place_ends_past = "El archivo es más largo que el tiempo antes del cursor: empieza al inicio del proyecto y termina después del cursor"
 place_one_card = "Selecciona un archivo en el contenedor para colocarlo"
 chapters_copied = "Lista de capítulos copiada — capítulos: {0}"
 chapters_empty = "no hay marcadores de capítulo: cree uno con Tipo › Capítulo en el menú del marcador"
