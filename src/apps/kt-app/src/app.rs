@@ -8487,6 +8487,15 @@ impl KtApp {
             && self.last_compose_retry.elapsed() >= self.compose_retry_gap
     }
 
+    /// The preview stands (a test's wait, found-defects 939): the picture shown is the COMPLETE one of the playhead's
+    /// key, nothing is asked, and a V-fps second passed after it with no new picture. Not "nothing asked" alone: that
+    /// holds before the first ask and between an incomplete answer and its retry (spec-features' B1).
+    #[cfg(test)]
+    pub(crate) fn preview_stands(&self) -> bool {
+        let key = preview_key_tick(self.player.video_grid(), self.player.video_playhead_lap().0);
+        self.preview_key.is_some_and(|k| k.2 && k.0 == key) && self.preview_asked.is_none() && self.perf.video_still()
+    }
+
     fn draw_preview(&mut self, ui: &mut egui::Ui) {
         let (t, display_lap) = self.player.video_playhead_lap();
         let q = self.player.preview_quality();

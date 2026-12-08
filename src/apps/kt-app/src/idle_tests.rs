@@ -19,11 +19,12 @@ fn rest_harness() -> Harness<'static, KtApp> {
     h
 }
 
-/// Step until the preview took the picture it asked for and the status bar's V-fps second has passed with no new
-/// picture (found-defects 939): under load a composite came during a test's measured frames and the V-fps reading
-/// changed the status bar, which the test took for a hover's change. Waits on the deadline, not a frame count.
+/// Step until the preview shows the complete picture of the playhead's moment, nothing is asked, and the status bar's
+/// V-fps second has passed with no new picture (found-defects 939, `KtApp::preview_stands`): under load a composite
+/// came during a test's measured frames and the V-fps reading changed the status bar, which the test took for a
+/// hover's change. Waits on the deadline, not a frame count.
 fn until_preview_still(h: &mut Harness<'static, KtApp>) {
-    crate::layout_tests::step_until(h, "the preview took its picture and its V-fps second passed", |a| a.preview_asked.is_none() && a.perf.video_still());
+    crate::layout_tests::step_until(h, "the preview showed its moment's complete picture and its V-fps second passed", KtApp::preview_stands);
 }
 
 fn next_repaint(h: &Harness<'_, KtApp>) -> Duration {
