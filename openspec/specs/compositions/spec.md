@@ -363,7 +363,7 @@ Why: "the current reel" across sixty command call sites — one missed call site
 #### Scenario: A reversed or stretched instance carries the cursor and the region by its own time
 - **PATH** reverse a composition's instance → put the cursor on its first frame and a region over its first part → Enter → the reel's cursor stands on its LAST frame and its region covers the reel's last part → Esc twice → the cursor is back on the instance's first frame
 - **WHEN** the composition is entered through an instance that is reversed, stretched by a speed, or both
-- **THEN** the cursor lands on the frame the instance shows under it and a region's ends map by the same rule (`kt_model::clip_inner_edge` / `clip_inner_at`: forward the line, reversed the mirror `source_in + (end − t)`, a speed's warp then the mirror, as the renderer reads it), a reversed instance's ends swapping; leaving, the cursor goes back by the inverse (`clip_outer_at`) to where it came in from (found-defects 1178, spec-engine's N1 on H24)
+- **THEN** the cursor lands on the frame the instance shows under it and a region's ends map by the same rule (`kt_model::clip_inner_edge` / `clip_inner_at`: forward the line, reversed the mirror `source_in + (end − t)`, a speed's warp then the mirror, as the renderer reads it), a reversed instance's ends swapping; leaving, the cursor goes back by the inverse (`clip_outer_at`) to where it came in from, under a signed speed that shows one moment at several places to the one nearest where it went in (found-defects 1178, spec-engine's N1 on H24 and on 5a779b27)
 - **TEST** t3677 (`src/libs/kt-model/tests/nest.rs`), t3678 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: Markers belong to their timeline

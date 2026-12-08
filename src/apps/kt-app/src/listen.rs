@@ -60,7 +60,10 @@ impl ListenService {
                 let stop = || ctx.checkpoint();
                 let store = db.as_mut().map(|(_, d)| d as &mut dyn kt_media::listen::SeriesStore);
                 let open = || crate::util::open_source(&file).ok();
-                let series = crate::bg::caught(|| kt_media::listen::series_for(std::path::Path::new(&file), store, open, &stop));
+                // one job of the folder's writers (found-defects 1171)
+                let series = kt_media::cache_folder::job(|| {
+                    crate::bg::caught(|| kt_media::listen::series_for(std::path::Path::new(&file), store, open, &stop))
+                });
                 if let Some(s) = series.flatten() {
                     // by the file: another project may be open by now (found-defects 978)
                     kt_engine::listen::put(&file, Arc::new(s));

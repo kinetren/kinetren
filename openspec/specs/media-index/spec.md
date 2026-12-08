@@ -1259,6 +1259,11 @@ user's folder (project-cache-folder D1–D5). kkt-26.11.20b line 2 ("СУТЬ �
 - **THEN** the registry lists the three folders with their projects and sizes, and the third folder carries the "do not sync" attribute
 - **TEST** t3827, t3828 (`src/libs/kt-media/tests/cache_folder.rs`)
 
+#### Scenario: Delete while the media are indexed leaves the folder empty
+- **WHEN** the person presses Delete in Preferences (or `kt-cli cache clear` runs) while a job is computing for the folder: an index of a file, a thumbnail, a series of a file, a proxy copy
+- **THEN** what that job computed is not written into the cleared folder: a job begun before the clear (`cache_folder::job`, a copy's `Folder::cleared_since`) writes nothing there, by `write` or `append`, and a copy stops and drops its file; a job begun after the clear writes as before (found-defects 1171)
+- **TEST** t3679 (`src/libs/kt-media/tests/cache_folder.rs`)
+
 #### Scenario: An old sidecar is imported once
 - **WHEN** a project with a `.ktindex.db` from the former build is opened, and separately one with a locked and one with a garbage sidecar
 - **THEN** the peaks, packet index, thumbnails (those of this build's pixels alone), loudness, sync offsets and reel previews are read from the new folder without decoding, and the three sidecar files are gone; the locked one is kept for the next open, the garbage one is deleted, and nothing waited for the import

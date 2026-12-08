@@ -1701,7 +1701,7 @@ fn t3677_the_instance_time_rule_reverses_and_stretches() {
     // forward: the line
     assert_eq!(clip_inner_at(&c, step, Tick(930_000)), Tick(90_000));
     assert_eq!(clip_inner_edge(&c, Tick(1_200_000)), Tick(360_000));
-    assert_eq!(clip_outer_at(&c, step, Tick(90_000)), Tick(930_000));
+    assert_eq!(clip_outer_at(&c, step, Tick(90_000), Tick(930_000)), Tick(930_000));
     // reversed: the first frame shows the end of the material, a region's ends swap
     c.reversed = true;
     assert_eq!(clip_inner_at(&c, step, Tick(900_000)), Tick(357_000), "the first frame of a reversed instance");
@@ -1713,7 +1713,7 @@ fn t3677_the_instance_time_rule_reverses_and_stretches() {
     );
     for t in [900_000, 930_000, 1_050_000, 1_197_000] {
         let inner = clip_inner_at(&c, step, Tick(t));
-        assert_eq!(clip_outer_at(&c, step, inner), Tick(t), "reversed: out where it came in from ({t})");
+        assert_eq!(clip_outer_at(&c, step, inner, Tick(t)), Tick(t), "reversed: out where it came in from ({t})");
     }
     // stretched: half speed eats half the material; the cursor goes back to its frame
     c.reversed = false;
@@ -1724,12 +1724,27 @@ fn t3677_the_instance_time_rule_reverses_and_stretches() {
     assert!(mid.0.abs_diff(60_000 + 75_000) <= 3_000, "half speed: half-way through the event is a quarter of its length in: {mid:?}");
     for t in [900_000, 960_000, 1_050_000, 1_194_000] {
         let inner = clip_inner_at(&c, step, Tick(t));
-        assert_eq!(clip_outer_at(&c, step, inner), Tick(t), "stretched: out where it came in from ({t})");
+        assert_eq!(clip_outer_at(&c, step, inner, Tick(t)), Tick(t), "stretched: out where it came in from ({t})");
     }
+    // a SIGNED speed: forward, through zero, back over the same material — one reel moment is shown twice, and the
+    // cursor comes back to the place it went in from, not to the other one (spec-engine's N1)
+    c.fx_auto = vec![vec![ParamCurve {
+        param: "rate".into(),
+        keys: AutoKey::linear(vec![AutoKey::at(c.source_in, 1.0), AutoKey::at(c.source_in + Tick(150_000), -1.0)]),
+        source: CurveSource::Keys,
+    }]];
+    let w = kt_model::clip_warp(&c).expect("scene guard: a signed speed warps");
+    assert!(w.span().0 < w.span().1, "scene guard: the warp has a span");
+    let (early, late) = (Tick(930_000), Tick(1_170_000));
+    for t in [early, late, Tick(1_050_000)] {
+        let inner = clip_inner_at(&c, step, t);
+        assert_eq!(clip_outer_at(&c, step, inner, t), t, "signed speed: out where it came in from ({t:?})");
+    }
+    c.fx_auto = Vec::new();
     // stretched and reversed: warp, then mirror, both ways
     c.reversed = true;
     for t in [900_000, 960_000, 1_050_000, 1_194_000] {
         let inner = clip_inner_at(&c, step, Tick(t));
-        assert_eq!(clip_outer_at(&c, step, inner), Tick(t), "stretched and reversed: out where it came in from ({t})");
+        assert_eq!(clip_outer_at(&c, step, inner, Tick(t)), Tick(t), "stretched and reversed: out where it came in from ({t})");
     }
 }

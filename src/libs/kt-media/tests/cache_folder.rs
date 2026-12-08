@@ -758,3 +758,32 @@ fn t3840_save_as_copies_what_is_small() {
     assert_eq!(copy.prune_reels(&[]).unwrap(), 1);
     assert!(ReelStore::open(&from, Some(&was)).unwrap().reel_preview(3, 5, 9).unwrap().is_some(), "the copy's prune took the first's");
 }
+
+/// t3679 (found-defects 1171, spec-engine's M2 on 1169): Delete while the project's media are being indexed leaves the
+/// folder empty of what was being computed. A job begun before the clear (an index of a file, a thumbnail, a series)
+/// writes nothing into the cleared folder, by `write` or `append`; a job begun after it writes as before, and so does a
+/// write outside any job.
+#[test]
+fn t3679_a_job_begun_before_a_clear_does_not_refill_the_folder() {
+    data();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join(DIR_NAME);
+    let f = Folder::open(&root).unwrap();
+    f.write("media/kept/e", b"TEST", 1, b"before").unwrap();
+    // the job under way: the person presses Delete while it computes, then it writes what it computed
+    cache_folder::job(|| {
+        assert!(f.read("media/kept/e", b"TEST", 1).is_some(), "scene: the folder held an entry");
+        f.clear(None);
+        f.write("media/late/e", b"TEST", 1, b"computed before the clear").unwrap();
+        f.append("media/late/thumbs", b"THMB", 1, b"one thumbnail").unwrap();
+    });
+    assert!(f.read("media/kept/e", b"TEST", 1).is_none(), "Delete left an entry");
+    assert!(!root.join("media/late/e").exists(), "a job begun before Delete refilled the folder by a write");
+    assert!(!root.join("media/late/thumbs").exists(), "a job begun before Delete refilled the folder by an append");
+    // a job begun after the clear writes
+    cache_folder::job(|| f.write("media/after/e", b"TEST", 1, b"new").unwrap());
+    assert_eq!(f.read("media/after/e", b"TEST", 1).as_deref(), Some(&b"new"[..]), "a job begun after Delete wrote nothing");
+    // a write outside any job is kept
+    f.write("media/plain/e", b"TEST", 1, b"plain").unwrap();
+    assert!(f.read("media/plain/e", b"TEST", 1).is_some());
+}
