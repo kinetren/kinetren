@@ -6,10 +6,14 @@ use std::sync::Arc;
 
 use kt_plugin_api::Registry;
 
+/// The channel split and join kinds (fx-graph-outputs D11): routing, not a picture of their own; the registry-wide
+/// cycles held to stored frames leave them to t4307b and t4307d.
+pub const CHANNEL_ROUTING: &[&str] = &["channels", "channels_merge", "channels_ycc", "channels_ycc_merge"];
+
 /// The built-in plugin ids, in a fixed order. It grows by one stage at a time (the pilot first).
 pub const BUILTIN_IDS: &[&str] =
     &[
-    "color_grade", "duotone", "posterize", "vignette", "greenscreen", "matte_view", "channels", "channels_merge", "filter", "eq", "distortion", "bitcrusher", "stereo_width", "band_split", "gain", "gate", "limiter", "compressor",
+    "color_grade", "duotone", "posterize", "vignette", "greenscreen", "matte_view", "channels", "channels_merge", "channels_ycc", "channels_ycc_merge", "filter", "eq", "distortion", "bitcrusher", "stereo_width", "band_split", "gain", "gate", "limiter", "compressor",
     "tremolo", "auto_pan", "vibrato", "chorus", "flanger", "phaser", "pitch_shift", "delay", "slowed_reverb",
     "lens_distort", "twirl", "ripple", "kaleidoscope", "cylinder3d", "corner_pin", "mirror", "event_grid", "pan3d",
     "pixelate", "edges", "halftone", "chromatic_aberration", "vhs", "noise",

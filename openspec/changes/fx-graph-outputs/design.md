@@ -164,5 +164,16 @@ The crossover's form has a band view with the frequencies dragged on the spectru
 - **Order**: the further inputs are a packed list, so the join's alpha is offered only after its blue is wired — the
   editor grows a named kind's sockets as it grows a Sum's (t4308d). A join of red, green and alpha without blue is not
   expressible; a black blue (a generator) stands in.
-- **Not yet**: the Y, Cb, Cr split (a choice row of the split and the join), the spill amount (3.1), the rest of D4's
-  picture rows (3.2).
+- **The Y, Cb, Cr split and join** (2026-12-08): kinds of their own, `channels_ycc` and `channels_ycc_merge`, on the
+  same passes with a mode bit, not a choice row of the split: an output's name is the kind's declaration, and a row
+  would have left the dots saying Red over a luma. BT.709, full range, Cb and Cr centred on 128; the join's unwired Cb
+  or Cr is 128 (no colour), so luma alone joins to the picture's grey. Two 8-bit conversions round: joined back
+  within two code values (t4307d), not byte for byte as RGB.
+- **The greenscreen's spill** (2026-12-08): output 2, a matte of the key colour's excess in the picture as it came
+  into the key (`key_spill`, the same excess the despill takes from at full strength), read from the barrier's
+  `Slot::Src`, so it is the spill before the despill and whatever the Spill slider says; 0 in the neutral branch
+  (a key colour with no leading channel has nothing to despill). t4307c.
+- **The registry-wide cycles** (found-defects 938): t1052 and t329 hold every barrier kind to the deleted CPU
+  composite's stored frames in the registry's order; the split and join kinds (`kt_plugins_builtin::CHANNEL_ROUTING`)
+  are routing and stand out of them, held by t4307b and t4307d.
+- **Not yet**: the rest of D4's picture rows (3.2).

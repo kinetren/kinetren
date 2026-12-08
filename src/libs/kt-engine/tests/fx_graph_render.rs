@@ -654,6 +654,61 @@ fn t4307_a_key_s_matte_is_an_output() {
     assert!(by_output == by_picture, "the matte output is not the keyed picture's alpha");
 }
 
+/// t4307c (fx-graph-outputs D4): a greenscreen's spill output is the key colour's excess in the picture as it came
+/// into the key (its leading channel over the balance of the other two, 0 where it leads nothing), in every channel:
+/// read by a channel join's red over a duotone, the frame's red is that excess of the duotone's own frame, pixel by
+/// pixel.
+#[test]
+fn t4307c_a_key_s_spill_is_an_output() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    let key = || FxInstance::plugin("greenscreen").expect("greenscreen");
+    let join = || FxInstance::plugin("channels_merge").expect("channels_merge");
+    let input = compose(&project(vec![clip(1, 0, vec![duotone()], vec![], BlendMode::Normal)]), t);
+    let fx = vec![duotone(), key(), join()];
+    let w = vec![SlotInputs::default(), SlotInputs::default(), SlotInputs { main: FxIn::Out(1, 2), ..Default::default() }];
+    let spill = compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t);
+    // the defaults: a green key, the balance auto (0.5 between red and blue)
+    let want: Vec<u8> = input.chunks(4).map(|p| (p[1] as f32 - 0.5 * p[0] as f32 - 0.5 * p[2] as f32).clamp(0.0, 255.0).round() as u8).collect();
+    let got: Vec<u8> = spill.chunks(4).map(|p| p[0]).collect();
+    assert!(want.iter().any(|&v| v > 8), "scene guard: the duotone has no green to spill");
+    assert!(want.iter().any(|&v| v == 0), "scene guard: the duotone is green everywhere");
+    let worst = want.iter().zip(&got).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+    assert!(worst <= 1, "the spill output is not the key colour's excess of the input: off by {worst}");
+    assert!(spill.chunks(4).all(|p| p[1] == 0 && p[2] == 0 && p[3] == 255), "the join's unwired channels are not 0 and opaque");
+}
+
+/// t4307d (fx-graph-outputs D11): a Y/Cb/Cr split joined back by a Y/Cb/Cr join composes the chain's frame within
+/// the rounding of two 8-bit conversions (2 code values); the join with only luma wired is the picture's grey (red,
+/// green and blue equal, at its BT.709 luma); the split's luma read alone is that grey too.
+#[test]
+fn t4307d_split_ycbcr_join_back() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    let split = || FxInstance::plugin("channels_ycc").expect("channels_ycc");
+    let join = || FxInstance::plugin("channels_ycc_merge").expect("channels_ycc_merge");
+    let plain = compose(&project(vec![clip(1, 0, vec![duotone()], vec![], BlendMode::Normal)]), t);
+    let joined = |second: Option<FxIn>, more: &[FxIn]| {
+        let fx = vec![duotone(), split(), join()];
+        let w = vec![SlotInputs::default(), SlotInputs::default(), SlotInputs { main: FxIn::Out(1, 1), second, more: More::of(more), ..Default::default() }];
+        compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t)
+    };
+    let back = joined(Some(FxIn::Out(1, 2)), &[FxIn::Out(1, 3)]);
+    let worst = plain.iter().zip(&back).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+    assert!(worst <= 2, "a Y/Cb/Cr split joined back is off by {worst}");
+    assert!(plain.chunks(4).any(|p| p[0].abs_diff(p[1]) > 16), "scene guard: the duotone has no colour");
+    let grey = joined(None, &[]);
+    let luma = |p: &[u8]| (0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32).round() as u8;
+    for (g, p) in grey.chunks(4).zip(plain.chunks(4)) {
+        assert!(g[0].abs_diff(g[1]) <= 1 && g[2].abs_diff(g[1]) <= 1, "luma alone is not grey: {g:?}");
+        assert!(g[1].abs_diff(luma(p)) <= 1, "luma alone is not the picture's luma: {g:?} of {p:?}");
+    }
+}
+
 /// t4307b (fx-graph-outputs D4, D11): a channel split's outputs joined back by a channel join — red into its main
 /// input, green, blue and alpha into its further ones — compose the same frame as the chain without them, byte for
 /// byte; an opaque picture joins back without its alpha wire; a channel left out of the join changes the frame.

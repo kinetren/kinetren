@@ -90,6 +90,16 @@ Why: D4's row "a channel join puts them back" — processing one channel apart n
 - **THEN** the joined picture equals the picture byte for byte (an opaque one also without the alpha wire); without blue it differs
 - **TEST** t4307b (`src/libs/kt-engine/tests/fx_graph_render.rs`)
 
+#### Scenario: A key's spill as an output
+- **WHEN** a greenscreen's spill output is read by a channel join's red over a picture with green in it
+- **THEN** the frame's red is the key colour's excess of the picture as it came into the key, pixel by pixel, within one code value
+- **TEST** t4307c (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
+#### Scenario: A Y/Cb/Cr split joined back
+- **WHEN** a picture is split into Y, Cb and Cr and joined back, and joined with only its luma wired
+- **THEN** the joined picture equals the picture within two code values; with only luma it is the picture's BT.709 grey
+- **TEST** t4307d (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
 #### Scenario: A channel join wired by mouse
 - **WHEN** the person wires a split's green and blue dots onto a join whose red is wired
 - **THEN** the sockets are named Green and Blue, Blue appears once Green is wired, and the join reads the three

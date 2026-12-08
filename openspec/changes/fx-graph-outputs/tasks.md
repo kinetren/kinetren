@@ -11,7 +11,7 @@
 - [ ] 2.2 the outputs of `filter`, `slowed_reverb`, `delay`, `stereo_width`, the dynamics' gain (D4) — written: filter "reject", width mid/side as (M,M)/(S,−S), echo and reverb dry/wet parts weighed by the mix, gate/limiter/compressor "gain" (makeup out); plain `process` keeps its bytes (a const-generic `run`); t4306b/t4306c, run after stage 26's finish
 
 ## 3. Picture
-- [ ] 3.1 a second target per extra output of a pass; the greenscreen's matte and spill, `channels` and `channels_merge`; t4307 (`src/libs/kt-engine/tests/fx_graph_render.rs`) — the second target (`barrier::Node::Out`, `GpuCtx.outputs`) and the greenscreen's matte done (D8); `channels`/`channels_merge` done (D11: named picture inputs, `Slot::In`, t4307b byte for byte, t4308d by mouse); the spill amount and the Y/Cb/Cr split not yet
+- [x] 3.1 a second target per extra output of a pass; the greenscreen's matte and spill, `channels` and `channels_merge`; t4307 (`src/libs/kt-engine/tests/fx_graph_render.rs`) — the second target (`barrier::Node::Out`, `GpuCtx.outputs`) and the greenscreen's matte done (D8); `channels`/`channels_merge` done (D11: named picture inputs, `Slot::In`, t4307b byte for byte, t4308d by mouse); the spill output (t4307c) and the Y/Cb/Cr split and join (t4307d) done
 - [ ] 3.2 the rest of D4's picture rows
 
 ## 4. Interface and close

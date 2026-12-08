@@ -23,6 +23,8 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
         Arc::new(MatteView::new()),
         Arc::new(Channels::new()),
         Arc::new(ChannelsMerge::new()),
+        Arc::new(Channels::ycc()),
+        Arc::new(ChannelsMerge::ycc()),
     ]
 }
 
@@ -386,7 +388,10 @@ impl Greenscreen {
                     gpu: Gpu::Wgsl(concat!(include_str!("key_px.wgsl"), include_str!("tap_greenscreen.wgsl"))),
                     alpha: AlphaRel::Produces,
                     // the key's matte as a wire of its own (fx-graph-outputs D4)
-                    outputs: &[kt_plugin_api::OutputDecl { name_key: "fxout.matte", kind: kt_plugin_api::OutputKind::Matte }],
+                    outputs: &[
+                        kt_plugin_api::OutputDecl { name_key: "fxout.matte", kind: kt_plugin_api::OutputKind::Matte },
+                        kt_plugin_api::OutputDecl { name_key: "fxout.spill", kind: kt_plugin_api::OutputKind::Matte },
+                    ],
                     ..Decl::default()
                 },
                 ui: UiDecl {
@@ -501,11 +506,12 @@ impl BarrierKernel for Greenscreen {
             concat!(include_str!("key_px.wgsl"), include_str!("greenscreen.wgsl")),
             include_str!("key_matte.wgsl"),
             include_str!("matte_out.wgsl"),
+            concat!(include_str!("key_px.wgsl"), include_str!("spill_out.wgsl")),
         ]
     }
 
     fn pass_names(&self) -> &'static [&'static str] {
-        &["key", "matte", "matte_out"]
+        &["key", "matte", "matte_out", "spill_out"]
     }
 
     /// The key, then the matte's choke and soften (D4); a graph at the defaults is one pass.
@@ -549,6 +555,10 @@ impl BarrierKernel for Greenscreen {
         // the matte as its own output, only when a wire reads it (fx-graph-outputs D2)
         if g.outputs & 1 != 0 {
             out.push(Node::Out { out: 1, shader: 2, inputs: prev, u: [0; 8], f: [0.0; 8] });
+        }
+        // the spill of the picture as it came, before the key took it out
+        if g.outputs & 2 != 0 {
+            out.push(Node::Out { out: 2, shader: 3, inputs: [Slot::Src, Slot::None, Slot::None], u: [0; 8], f: std::array::from_fn(|i| k[i] as f32) });
         }
     }
 }
@@ -623,15 +633,27 @@ pub const CHANNEL_OUTPUTS: &[kt_plugin_api::OutputDecl] = &[
     kt_plugin_api::OutputDecl { name_key: "fxout.alpha", kind: kt_plugin_api::OutputKind::Matte },
 ];
 
+/// A Y, Cb, Cr split's outputs (fx-graph-outputs D11): luma and the two colour differences as grey pictures (Cb and
+/// Cr centred on 128), the alpha as a matte.
+pub const YCC_OUTPUTS: &[kt_plugin_api::OutputDecl] = &[
+    kt_plugin_api::OutputDecl { name_key: "fxout.luma", kind: kt_plugin_api::OutputKind::Picture },
+    kt_plugin_api::OutputDecl { name_key: "fxout.cb", kind: kt_plugin_api::OutputKind::Picture },
+    kt_plugin_api::OutputDecl { name_key: "fxout.cr", kind: kt_plugin_api::OutputKind::Picture },
+    kt_plugin_api::OutputDecl { name_key: "fxout.alpha", kind: kt_plugin_api::OutputKind::Matte },
+];
+
 /// A channel split (fx-graph-outputs D4, D11): the picture passes on its line output; each channel is an output of
-/// its own, computed only when a wire reads it. With a channel join they make "process one channel apart".
+/// its own, computed only when a wire reads it. With a channel join they make "process one channel apart". The Y, Cb,
+/// Cr split is the same kind of node in another space: a kind of its own, so its dots carry their own names.
 pub struct Channels {
     m: Manifest,
+    ycc: bool,
 }
 
 impl Channels {
     pub fn new() -> Channels {
         Channels {
+            ycc: false,
             m: Manifest {
                 id: "channels".into(),
                 media: Media::VideoFx,
@@ -646,6 +668,16 @@ impl Channels {
                 ui: UiDecl { name: "Channel split", category_key: "fxreg.cat.color", keywords_key: "fxreg.kw.channels", ..UiDecl::default() },
             },
         }
+    }
+
+    /// The Y, Cb, Cr split (BT.709, full range).
+    pub fn ycc() -> Channels {
+        let mut c = Channels::new();
+        c.ycc = true;
+        c.m.id = "channels_ycc".into();
+        c.m.decl.outputs = YCC_OUTPUTS;
+        c.m.ui = UiDecl { name: "Y/Cb/Cr split", category_key: "fxreg.cat.color", keywords_key: "fxreg.kw.channels_ycc", ..UiDecl::default() };
+        c
     }
 }
 
@@ -677,7 +709,7 @@ impl BarrierKernel for Channels {
     fn gpu(&self, _k: &Cooked, g: &GpuCtx, out: &mut Vec<Node>) {
         for k in 1..=CHANNEL_OUTPUTS.len() as u8 {
             if g.outputs & (1 << (k - 1)) != 0 {
-                let u = [u32::from(k - 1), 0, 0, 0, 0, 0, 0, 0];
+                let u = [u32::from(k - 1), u32::from(self.ycc), 0, 0, 0, 0, 0, 0];
                 out.push(Node::Out { out: k, shader: 0, inputs: [Slot::Prev, Slot::None, Slot::None], u, f: [0.0; 8] });
             }
         }
@@ -686,14 +718,17 @@ impl BarrierKernel for Channels {
 
 /// A channel join (fx-graph-outputs D11): the main input gives the red channel, its further inputs the green, the
 /// blue and the alpha — each read from its red, as a split's grey picture holds it; an unwired colour is 0, an
-/// unwired alpha opaque. A split joined back is the picture byte for byte (t4307b).
+/// unwired alpha opaque. A split joined back is the picture byte for byte (t4307b). The Y, Cb, Cr join takes luma on
+/// its main input; an unwired Cb or Cr is 128, no colour.
 pub struct ChannelsMerge {
     m: Manifest,
+    ycc: bool,
 }
 
 impl ChannelsMerge {
     pub fn new() -> ChannelsMerge {
         ChannelsMerge {
+            ycc: false,
             m: Manifest {
                 id: "channels_merge".into(),
                 media: Media::VideoFx,
@@ -710,6 +745,17 @@ impl ChannelsMerge {
                 ui: UiDecl { name: "Channel join", category_key: "fxreg.cat.color", keywords_key: "fxreg.kw.channels_merge", ..UiDecl::default() },
             },
         }
+    }
+
+    /// The Y, Cb, Cr join (BT.709, full range).
+    pub fn ycc() -> ChannelsMerge {
+        let mut c = ChannelsMerge::new();
+        c.ycc = true;
+        c.m.id = "channels_ycc_merge".into();
+        c.m.decl.inputs = &["fxout.cb", "fxout.cr", "fxout.alpha"];
+        c.m.decl.main_input = Some("fxout.luma");
+        c.m.ui = UiDecl { name: "Y/Cb/Cr join", category_key: "fxreg.cat.color", keywords_key: "fxreg.kw.channels_ycc_merge", ..UiDecl::default() };
+        c
     }
 }
 
@@ -741,7 +787,7 @@ impl BarrierKernel for ChannelsMerge {
     fn gpu(&self, _k: &Cooked, g: &GpuCtx, out: &mut Vec<Node>) {
         let wired = |k: u8| g.inputs & (1 << k) != 0;
         let pick = |k: u8| if wired(k) { Slot::In(k) } else { Slot::None };
-        let u = [u32::from(wired(0)), u32::from(wired(1)), 0, 0, 0, 0, 0, 0];
+        let u = [u32::from(wired(0)), u32::from(wired(1)), u32::from(self.ycc), 0, 0, 0, 0, 0];
         out.push(Node::Pass { shader: 0, inputs: [Slot::Prev, pick(0), pick(1)], u, f: [0.0; 8] });
         if wired(2) {
             out.push(Node::Pass { shader: 1, inputs: [Slot::Prev, Slot::In(2), Slot::None], u: [0; 8], f: [0.0; 8] });

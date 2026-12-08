@@ -5842,6 +5842,8 @@ impl FxInstance {
                 FxInstance::builtin("vignette"),
                 FxInstance::builtin("channels"),
                 FxInstance::builtin("channels_merge"),
+                FxInstance::builtin("channels_ycc"),
+                FxInstance::builtin("channels_ycc_merge"),
                 FxInstance::builtin("corner_pin"),
                 FxInstance::builtin("sharpen"),
                 FxInstance::builtin("pixelate"),
