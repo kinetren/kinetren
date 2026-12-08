@@ -166,6 +166,11 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 - **THEN** one of them reads it and the other waits for that read and takes what it kept; another moment is read alongside; a later ask reads it again
 - **TEST** t3653 (`src/libs/kt-engine/src/render_cache.rs`)
 
+#### Scenario: One moment under two keys is read from disk once
+- **WHEN** after a restart a moment the store holds is restored under its present key, then the same moment is asked under another present key of the same size (the opening's frame planned before its sources decoded, then while playing), then at another size
+- **THEN** the store is read once: the second key gets a copy of the picture in the display's memo; at another size no copy is given. One disk key is one picture, so the copy is never less right than the read it replaces (found-defects 1162)
+- **TEST** t3663 (`src/libs/kt-engine/tests/render_cache_bytes.rs`), t3661 (`src/libs/kt-engine/src/render_cache.rs`)
+
 #### Scenario: The writer never holds the device
 - **WHEN** the lowered writer reads a kept composite back, and while the device still compiles pipelines
 - **THEN** the read runs on a worker of normal priority at the device class `background` and its answer comes back to the writer; while the device warms the writer holds nothing and the offer waits at the queue's head

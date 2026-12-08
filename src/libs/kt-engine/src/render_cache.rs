@@ -1032,7 +1032,7 @@ pub struct RenderCache {
     restoring: Mutex<std::collections::HashSet<u64>>,
     /// Under which present key the display was given each moment read from disk, by its disk key (found-defects 1162):
     /// the same moment planned another way (the opening's frame before its sources decoded, then while playing) is
-    /// copied in the display's memo, not read from disk again. Bounded: the oldest half goes past `RESTORED_KEYS`.
+    /// copied in the display's memo, not read from disk again. Bounded: past `RESTORED_KEYS` the memory starts again.
     restored_as: Mutex<HashMap<u64, u64>>,
     restored_one: std::sync::Condvar,
 }

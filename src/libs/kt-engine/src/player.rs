@@ -907,6 +907,24 @@ impl Player {
         Box::new(move || parts.kept_picture(t, want, false))
     }
 
+    /// Tests (found-defects 1162, spec-engine's T1): restore the moment `t` from disk as a plan whose present key is its
+    /// own xor `salt` and whose size is `size` (its own when `None`) would: the same moment planned another way. `Some` —
+    /// the key the display now holds it under.
+    #[doc(hidden)]
+    pub fn restore_as_for_tests(&self, t: Tick, salt: u64, size: Option<(u32, u32)>) -> Option<u64> {
+        let parts = self.preview_parts();
+        let display = parts.display_exec()?;
+        let built = parts.builds.latest();
+        let video = &*built.video;
+        let q = parts.quality();
+        let mut r = parts.restorable(&display, video, video.grid.align_floor(t), q)?;
+        r.key ^= salt;
+        if let Some(sz) = size {
+            r.size = sz;
+        }
+        parts.restore(&display, r)
+    }
+
     /// [`Self::kept_picture_reader`] for a close's or a save's poster: while the display device still compiles
     /// pipelines it gives nothing at once instead of waiting on the device (found-defects 1151).
     pub fn poster_picture_reader(&self, t: Tick) -> KeptReader {
