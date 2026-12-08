@@ -194,3 +194,43 @@ fn t4463_a_selection_stretches_together_each_by_the_same_edge_delta() {
     }
     assert_eq!(h.state().model.undo_depth(), depth + 1, "the selection's stretch is not one undo step");
 }
+
+#[test]
+fn t4466_a_stretch_with_auto_ripple_armed() {
+    use kt_model::{Command, StretchEdge};
+    let mut h = scene(
+        vec![ev(1, 0, 0.0, 2.0, 0.0), ev(2, 0, 2.5, 1.0, 5.0), ev(3, 1, 0.0, 2.0, 0.0), ev(4, 1, 2.5, 1.0, 5.0)],
+        0.0,
+    );
+    h.state_mut().start.ripple = crate::ripple_ui::RippleMode::Tracks;
+    let stretch = |h: &mut Harness<'static, KtApp>, cmds: Vec<Command>| {
+        // the release body of the gesture
+        h.state_mut().apply_stretches(cmds);
+        h.step();
+    };
+    // the end inward by 0.5 s: what follows closes up by it
+    stretch(&mut h, vec![Command::StretchClip { id: ClipId(1), edge: StretchEdge::End, to: t(1.5) }]);
+    assert_eq!(clip(&h, 2).start, t(2.0), "the next event did not close up");
+    // out again by 0.5 s: the next event is pushed by it
+    stretch(&mut h, vec![Command::StretchClip { id: ClipId(1), edge: StretchEdge::End, to: t(2.0) }]);
+    assert_eq!(clip(&h, 2).start, t(2.5), "the next event was not pushed");
+    // two ends outward at once: refused with its reason, nothing changes
+    let depth = h.state().model.undo_depth();
+    let before = h.state().model.document();
+    stretch(
+        &mut h,
+        vec![
+            Command::StretchClip { id: ClipId(1), edge: StretchEdge::End, to: t(2.3) },
+            Command::StretchClip { id: ClipId(3), edge: StretchEdge::End, to: t(2.3) },
+        ],
+    );
+    assert_eq!(h.state().model.undo_depth(), depth, "two outward ends changed the undo history");
+    assert_eq!(h.state().model.document(), before, "two outward ends changed the project");
+    let said = h.state().error_status.as_ref().map(|e| e.0.clone()).unwrap_or_default();
+    assert_eq!(said, crate::i18n::tr(crate::i18n::k::mass::OUTWARD_NO_RIPPLE), "the refusal does not say why");
+    // the start stretched: the end stays, nothing after it moves
+    stretch(&mut h, vec![Command::StretchClip { id: ClipId(3), edge: StretchEdge::Start, to: t(0.5) }]);
+    let c = clip(&h, 3);
+    assert_eq!((c.start, c.start + c.duration), (t(0.5), t(2.0)), "the start's stretch moved the end");
+    assert_eq!(clip(&h, 4).start, t(2.5), "the start's stretch moved what follows");
+}

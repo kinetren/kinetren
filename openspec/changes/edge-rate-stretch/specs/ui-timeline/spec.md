@@ -34,6 +34,12 @@ by hand.
 - **PATH** hold Ctrl, press an edge → drag far in → the edge stops, red, "the speed limit is 32×" → release; a frozen event → hold Ctrl, drag its edge → it trims, the status line says why
 - **TEST** t4462 (`src/apps/kt-app/src/stretch_ui_tests.rs`)
 
+#### Scenario: A stretch with auto-ripple armed
+- **WHEN** auto-ripple is armed; an event's end is stretched inward, then outward; then two selected events' ends are stretched outward; then an event's start is stretched
+- **THEN** the inward end closes up what follows by what it gave; the one outward end pushes the next event by what it took; the two outward ends are refused with the reason in the error style and the project and its undo depth do not change; the start's stretch keeps the end, and nothing after it moves
+- **PATH** arm auto-ripple → Ctrl+drag an event's end in: the next event follows → Ctrl+drag it out: the next is pushed → Ctrl+click two events, Ctrl+drag one end out: the status line in red says why, nothing moves → Ctrl+drag an event's start: what follows stays
+- **TEST** t4466 (`src/apps/kt-app/src/stretch_ui_tests.rs`)
+
 #### Scenario: A selection stretches together, each by the same edge delta
 - **WHEN** three selected events of 2 s, 3 s and 4 s (rate 1) get the right edge of the first Ctrl-dragged by +1 s
 - **THEN** one undo step: they are 3 s, 4 s and 5 s, with rates 2/3, 3/4 and 4/5; their starts unchanged

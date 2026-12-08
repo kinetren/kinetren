@@ -5627,7 +5627,20 @@ impl KtApp {
                 // a matched level says so (program-loudness-levels D7): "≈−14", a dot when its sound moved since
                 let mark = self.clip_mark(c.id);
                 // the speed chip (edge-rate-stretch D5) joins the level's in the same cube
-                let level = match (level_chip(c.kind, gain, opacity), crate::stretch_ui::speed_chip(c)) {
+                // during a stretch the chip shows the speed the release will set (edge-rate-stretch D1)
+                let speed = match &self.drag {
+                    Some(Drag::Clip(d)) if matches!(d.mode, DragMode::StretchStart | DragMode::StretchEnd) => d.live.at(c.id).and_then(|l| {
+                        let (edge, to) = if d.mode == DragMode::StretchStart {
+                            (kt_model::StretchEdge::Start, l.start)
+                        } else {
+                            (kt_model::StretchEdge::End, l.end)
+                        };
+                        kt_model::stretch::speed_after(c, edge, Tick(to)).map(|r| format!("×{r:.2}"))
+                    }),
+                    _ => None,
+                }
+                .or_else(|| crate::stretch_ui::speed_chip(c));
+                let level = match (level_chip(c.kind, gain, opacity), speed) {
                     (Some(l), Some(s)) => Some(format!("{l} {s}")),
                     (l, s) => l.or(s),
                 };
