@@ -51,27 +51,66 @@ program-loudness-levels D2.
 - **THEN** the reading equals the render report's integrated loudness within 0.05 LU, and the program stage is unchanged
 - **TEST** t4504 (`src/libs/kt-engine/tests/program_loudness.rs`)
 
-### Requirement: A track's loudness is matched by its gain
-"Match track loudness" SHALL measure the track's stem alone (every other track muted, the program stage off) through the
-track's own effects and set the track's gain so that it reaches the chosen target; its limit, silence and undo SHALL be
-those of the clip match.
-Why: the survey's track or bus level; the owner's "one number for everything" asks for corrections that differ along the
-edit. program-loudness-levels D3.
+### Requirement: Every computed level has the person's correction beside it
+Every level the program computes (an audio event's, a track stage's compensation, the program stage's gain) SHALL be kept
+apart from the person's part of that level: the computed part in the document's level list (`Project.levels`, a reel's
+own `Sequence.levels`), the person's part in the field he edits (`ClipEvent.gain_db`, `Track.gain_db`,
+`ProgramStage.trim_db`). What is heard SHALL be their sum, given by one door (`resolve_reel` for events,
+`Project::track_gain` for tracks), a mute staying a mute and a sum held at the level's top without the person's part being
+written. An analysis SHALL write only the computed part; a re-analysis SHALL replace only it; no analysis SHALL write or
+clip the person's part. A project with no computed levels SHALL sound and resolve byte for byte as before.
+Why: the owner, kkt-26.12.09 K4: "чтобы можно было еще пересчет сделать 100500раз и коррекции все равно оставались
+пользовательские (а не «запекались»)". program-loudness-levels D10, D13.
 
-#### Scenario: Three tracks matched to three targets
-- **WHEN** a dialogue, a music and an effects track of different loudness are matched to −14, −22 and −18
-- **THEN** each stem, measured with the others muted, reads its target within 0.3 LU; one Undo restores the three gains
-- **TEST** t4502 (`src/libs/kt-engine/tests/program_loudness.rs`)
+#### Scenario: The two parts add at one door
+- **WHEN** an event with a computed −6.2 dB has the person's +2.0 dB; another the person muted; another sums above +6.02 dB; a project with no levels is resolved
+- **THEN** the first is heard at −4.2 dB, the muted one is silent, the third is held at +6.02 dB with the person's field still at its value; the last resolves byte for byte as before
+- **TEST** t4540 (`src/libs/kt-model/tests/program_loudness.rs`)
 
-### Requirement: A match leaves a mark on what it moved
-A clip or track match SHALL leave on the event or track a mark: the target, the value it measured, the gain before it and
-the fingerprint of that event's or track's own sound. A hand edit of that gain SHALL drop the mark; "Clear match" SHALL
-restore the gain before it and drop the mark in one undo step; a moved fingerprint SHALL show as "changed since
-measured". The mark SHALL raise the project file by content and SHALL be written by the OTIO export into `metadata["kt"]`.
-Why: the owner asks to correct, turn off and re-analyse (з10); Resolve and Premiere keep no mark, so matched gain cannot
-be told from hand gain. program-loudness-levels D7.
+#### Scenario: A re-analysis keeps the correction
+- **WHEN** an event is leveled, corrected +2 dB, its effect changed so its loudness moves, and leveled again, five times over
+- **THEN** each time only the computed part moves, the correction stays +2.0 dB and the heard level is the new computed part + 2 dB
+- **TEST** t4541 (`src/libs/kt-engine/tests/program_loudness.rs`)
 
-#### Scenario: The mark follows the gain
-- **WHEN** an event is matched, its sound changed by an effect, its gain then edited by hand; another event matched and cleared; the project saved, reopened and exported to OTIO
-- **THEN** the first shows "changed since measured" after the effect and no mark after the hand edit; the second's gain is the one from before its match; the marks survive the file and appear in the OTIO metadata
-- **TEST** t4503 (`src/libs/kt-model/tests/program_loudness.rs`), t4503b (`src/libs/kt-otio/tests/convert.rs`), t4503c (`src/libs/kt-engine/tests/program_loudness.rs`)
+#### Scenario: The program stage keeps its trim
+- **WHEN** the program stage is leveled, trimmed +0.5 dB, then leveled again and then given a clean play's measurement
+- **THEN** only its computed gain moves; the trim stays +0.5 dB
+- **TEST** t4546 (`src/libs/kt-engine/tests/program_loudness.rs`)
+
+### Requirement: The program levels everything on one request
+"Level loudness" SHALL level every audio event of every audio track, at the root and in every reel bottom-up, to the
+project target plus its track's aim (`aim_lu`: Dialogue 0, Music −8, Effects −4, a number, or Off), each measured alone and
+short events with their like; it SHALL set a computed part on each track that has its own stage, equal to the loudness the
+stage takes away or adds; it SHALL level the program stage last over the whole heard mix. It SHALL leave alone events
+marked "Not leveled", every event of a track whose aim is Off, video and silent events (named), and the person's parts. It
+SHALL measure only what has no computed part or a stale one, an equal sound once, and write the list in one undo step,
+none when nothing changed. It SHALL run on request only, never by itself after an edit.
+Why: the owner, kkt-26.12.09 K4: "алгоритмы проставляли выравнивания везде"; "Not leveled" survives because nothing grows
+back (rule 20); no background re-level, as D9 refused changing the mix under his hands. program-loudness-levels D11, D12, D14.
+
+#### Scenario: One request reaches everywhere
+- **WHEN** a project with three audio tracks (aims 0, −8 and Off), one of them with a stage, and a reel placed twice, is leveled once
+- **THEN** every event of the first two tracks, measured alone, reads its aim within 0.3 LU; nothing on the Off track has a computed part; the staged track's computed part equals its stage's loudness change within 0.3 LU; the reel's insides are measured once and its two placements once; the program stage is leveled last
+- **TEST** t4542 (`src/libs/kt-engine/tests/program_loudness.rs`)
+
+#### Scenario: A second request measures only what changed
+- **WHEN** the project is leveled, then leveled again with nothing changed, then one event's effect is changed and it is leveled again
+- **THEN** the second request measures nothing and adds no undo step; the third measures that event alone (and the program stage)
+- **TEST** t4543 (`src/libs/kt-engine/tests/program_loudness.rs`)
+
+#### Scenario: Not leveled stays
+- **WHEN** a leveled event is marked "Not leveled", the project leveled again, the step undone and redone, the file saved and reopened
+- **THEN** the event has no computed part after each, its person's part unchanged
+- **TEST** t4545 (`src/libs/kt-model/tests/program_loudness.rs`)
+
+### Requirement: A computed part says when it is stale
+A computed part SHALL keep the target's own sound fingerprint with the person's part left out, and the aim it reached
+for. A different sound or aim SHALL show it as "changed since leveled"; the person's correction SHALL NOT. A stale part SHALL
+keep playing as it is until the next request.
+Why: a correction is not a change of what is measured (D15); the stale sign is what a re-analysis on request needs.
+program-loudness-levels D15.
+
+#### Scenario: What makes it stale
+- **WHEN** a leveled event is corrected by hand; another has an effect edited; another is trimmed; another is moved to a track of another aim
+- **THEN** the first is not stale; the other three are
+- **TEST** t4544 (`src/libs/kt-engine/tests/program_loudness.rs`)
