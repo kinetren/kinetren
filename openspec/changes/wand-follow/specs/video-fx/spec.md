@@ -35,8 +35,8 @@ Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand котор
 
 #### Scenario: The pass runs while a loop plays; the export lays first
 - **WHEN** a seed keyed at frames 10 and 50 is put while a loop over frames 45–55 plays; then a render of the event starts before the path is complete
-- **THEN** the pass runs while the play goes on, its thread lowered, the loop's spans first (the first frames it reads are the frame-50 key's), and it ends with the transport still playing; the render lays what its range lacks before its first frame, its window's phase reads "Following the wand: N %", and the exported frames (serial and pipelined) equal those of a render after the pass, which lays nothing more
-- **PATH** start a render of the event before the path is laid → the render window's phase reads "Following the wand: 40 %" → the phase turns to "Video" with the frame count
+- **THEN** the pass runs while the play goes on, its thread lowered, the loop's spans first (the first frames it reads are the frame-50 key's), and it ends with the transport still playing; the render lays what its range lacks before its first frame, its window's phase reads "Magic wand: tracking its region: N %" and its remaining time counts from the video phase, and the exported frames (serial and pipelined) equal those of a render after the pass, which lays nothing more
+- **PATH** start a render of the event before the path is laid → the render window's phase reads "Magic wand: tracking its region: 40 %" → the phase turns to "Video" with the frame count and a remaining time of the video alone
 - **TEST** t4624, t4624b (`src/libs/kt-engine/tests/wand_follow.rs`), t4631 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: The row, the path and the switch
