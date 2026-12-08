@@ -48,6 +48,11 @@ fi
 heavy_g="${KT_HEAVY_MAX_G:-$((total_g > 16 ? total_g - 10 : total_g / 2))}"
 session_max="${KT_SESSION_MAX:-14G}"
 session_g="${session_max%G}"
+# what is free now, against the session's bound: a smaller machine than assumed is said at once, before the run
+avail_g=$(( $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) / 1024 / 1024 ))
+if [ "$avail_g" -lt "$session_g" ] && [ -z "${KT_HEAVY_INSIDE:-}" ]; then
+    echo "heavy.sh: only ${avail_g} GB are free now, under the session's ${session_g} GB: the run may be killed for memory" >&2
+fi
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$((session_g * 2 / 3 > 1 ? session_g * 2 / 3 : 1))}"
 export NEXTEST_TEST_THREADS="${NEXTEST_TEST_THREADS:-$CARGO_BUILD_JOBS}"
 has_systemd() {
