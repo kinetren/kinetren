@@ -1774,9 +1774,27 @@ fn t3680_a_warm_run_is_drawn_over_the_frames_that_show_it() {
     assert_eq!(m0, Tick(60_000), "the window starts at source_in");
     assert!((m1.0 - (60_000 + 150_000)).abs() <= 3_000, "half speed reads half the length: {m1:?}");
     let (t0, t1) = clip_timeline_span(&c, Tick(60_000), Tick(60_000 + 75_000));
-    assert!(t0 == Tick(900_000) && (t1.0 - 1_050_000).abs() <= 3_000, "the first half of the material over the first half: {t0:?}..{t1:?}");
+    assert!((t0.0 - 900_000).abs() <= 2 && (t1.0 - 1_050_000).abs() <= 3_000, "the first half of the material over the first half: {t0:?}..{t1:?}");
     // half speed reversed: the first half of the material over the event's second half
     c.reversed = true;
     let (t0, t1) = clip_timeline_span(&c, Tick(60_000), Tick(60_000 + 75_000));
-    assert!((t0.0 - 1_050_000).abs() <= 3_000 && t1 == Tick(1_200_000), "mirrored at half speed: {t0:?}..{t1:?}");
+    // a speed that changes but never goes backward (0.5 → 1.5): the bars are exact, each edge back where it was shown
+    // (spec-engine's N1 on 40f53820: the linear spread was exact only at a constant speed)
+    for reversed in [false, true] {
+        let mut v = c.clone();
+        v.reversed = reversed;
+        v.fx_auto = vec![vec![ParamCurve {
+            param: "rate".into(),
+            keys: AutoKey::linear(vec![AutoKey::at(v.source_in, 0.5), AutoKey::at(v.source_in + Tick(300_000), 1.5)]),
+            source: CurveSource::Keys,
+        }]];
+        assert!(!kt_model::warp::rate_signed(kt_model::clip_warp(&v).unwrap().base(), kt_model::clip_warp(&v).unwrap().prof()));
+        for t in [930_000i64, 1_000_000, 1_120_000] {
+            let m = clip_inner_edge(&v, Tick(t));
+            let (a, b) = clip_timeline_span(&v, m, m);
+            assert!((a.0 - t).abs() <= 2 && (b.0 - t).abs() <= 2, "reversed {reversed}: the edge shown at {t} maps back to {a:?}");
+        }
+    }
+    // the warp's material ticks are rounded: the inverse lands within a tick or two of the event's end
+    assert!((t0.0 - 1_050_000).abs() <= 3_000 && (t1.0 - 1_200_000).abs() <= 2, "mirrored at half speed: {t0:?}..{t1:?}");
 }
