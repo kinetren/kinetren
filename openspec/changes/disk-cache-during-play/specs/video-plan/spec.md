@@ -174,7 +174,7 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 #### Scenario: A composite the display let go is no longer kept
 - **WHEN** the writer reads back a kept moment whose composite the display no longer holds (an edit moved it out)
 - **THEN** it is reported gone with the key it was kept under, the prerender takes it out of the kept set, and it is offered again only once the display keeps it again; it is never handed back as lost, which offered it at once and spun the writer at ~930 reads a second (found-defects 1175)
-- **TEST** t3667 (`src/libs/kt-engine/src/render_cache.rs`); the live `edit_drag`
+- **TEST** t3667 (`src/libs/kt-engine/src/render_cache.rs`), t3674 (`src/libs/kt-engine/src/player.rs`: the let-go under the kept key and under a key stored later); the live `edit_drag`
 
 #### Scenario: One moment under two keys is read from disk once
 - **WHEN** after a restart a moment the store holds is restored under its present key, then the same moment is asked under another present key of the same size (the opening's frame planned before its sources decoded, then while playing), then at another size

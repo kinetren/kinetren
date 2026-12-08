@@ -35,9 +35,9 @@ owner's "ОНО ТАМ ЧЕ, БИТКОИНЫ БЛЯДЬ СЧИТАЕТ ЧТО �
 
 #### Scenario: While playing the UI draws at the cadence, not once per wake
 - **WHEN** the program plays, its threads compose pictures, the timeline's ease follows the playhead and a detached window follows the time
-- **THEN** no UI frame begins sooner than 16 ms (33 ms in the economy mode) after the previous one for anything the program asks itself: a wake (`wake::now`, `soon`, `later`), a frame's own repaint (`wake::repaint`: the preview texture filled, a canvas or timeline ease) and a detached window's ask for the main one (`wake::repaint_root`) wait for the next frame of the cadence; only input starts a frame earlier. On a screen with no vsync the UI drew one frame per composed picture on top of the cadence, ~110 frames a second at a normal load and ~460 under a full live run, and llvmpipe held about 9 cores drawing them (found-defects 1177)
+- **THEN** no UI frame begins sooner than 16 ms (33 ms in the economy mode) after the previous one BEGAN for anything the program asks itself: a wake (`wake::now`, `soon`, `later`), a frame's own repaint (`wake::repaint`: the preview texture filled, a canvas or timeline ease) and a detached window's ask for the main one (`wake::repaint_root`) wait for the next frame of the cadence; only input starts a frame earlier. On a screen with no vsync the UI drew one frame per composed picture on top of the cadence, ~110 frames a second at a normal load and ~460 under a full live run, and llvmpipe held about 9 cores drawing them (found-defects 1177)
 - **PATH** open the heavy showcase → press Play → the picture and the playhead move as before; the window draws at most ~62 frames a second
-- **TEST** t3670 (`src/apps/kt-app/src/wake.rs`); live `idle` (the play's UI frames a second, at most 75, and who asked them)
+- **TEST** t3670, t3676 (`src/apps/kt-app/src/wake.rs`: egui takes its predicted frame time off a delayed repaint, `wake::after` adds it back); live `idle` (the play's UI frames a second, at most 75, the preview's vfps beside them, and who asked them); every live scenario's `done()` (a second of play above 75 frames with no input is red, naming `ui_causes`)
 
 #### Scenario: The meters converge and release the repaint, and go out when paused
 - **WHEN** the sound has stopped or the transport is stopped

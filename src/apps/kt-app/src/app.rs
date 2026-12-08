@@ -2092,6 +2092,8 @@ impl KtApp {
         crate::wake::frame_began(self.key_clock.frame_at);
         if crate::bench::enabled() {
             crate::wake::note_causes(ui.ctx());
+            let input = ui.ctx().input(|i| !i.events.is_empty());
+            crate::wake::note_play_frame(self.key_clock.frame_at, self.player.transport.is_playing(), input, ui.ctx().current_pass_index());
         }
         // one gesture's click count before any widget reads it (found-defects 817)
         crate::clicks::begin_frame(ui.ctx());
@@ -2851,12 +2853,16 @@ impl KtApp {
         });
         // what moves sets the cadence for every wake and repaint until the next frame (found-defects 1177)
         crate::wake::pace(repaint_delay(animating, economy));
+        // the next frame of the cadence counts from this frame's BEGINNING (`wake::cadence`): 16 ms after its end was
+        // 16 ms after the beginning plus the frame's work
         let delay = repaint_delay(animating, economy)
+            .map(|_| crate::wake::cadence())
             .or(gesture.then_some(std::time::Duration::ZERO))
             .or(falling)
             .or_else(|| self.rest_wake());
         if let Some(delay) = delay {
-            ctx.request_repaint_after(delay);
+            // as asked: egui takes its predicted frame time off a delayed request (found-defects 1177)
+            crate::wake::after(&ctx, delay);
         }
         // the next frame follows this one at once: its gap is this frame's work, not a rest
         self.key_clock.animating = delay.is_some_and(|d| d <= std::time::Duration::from_millis(33));
@@ -8726,7 +8732,7 @@ impl KtApp {
             if let Some(t0) = self.preview_click_at {
                 // wait for the window to expire without input
                 let left = delay.saturating_sub(t0.elapsed().as_millis());
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(left as u64 + 5));
+                crate::wake::after(ui.ctx(), std::time::Duration::from_millis(left as u64 + 5));
             }
         }
         let painter = ui.painter_at(rect);

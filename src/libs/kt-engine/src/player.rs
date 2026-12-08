@@ -5068,3 +5068,53 @@ mod varispeed_tests {
         assert_eq!(super::preview_key_step(Some(9000), 12_000, step, -1, false), (9000, 0, true));
     }
 }
+
+#[cfg(test)]
+mod forget_kept_tests {
+    use super::Player;
+    use kt_media::Quality;
+    use kt_model::{Project, ProjectSettings};
+    use kt_time::Tick;
+
+    /// t3674 (found-defects 1175, spec-engine's T2): a moment the display let go leaves the kept set when the key it was
+    /// let go under is the one kept, and stays when the moment was kept again under another key since; one that left
+    /// is not among the kept moments (so the prerender, which writes only those, does not offer it) until the display
+    /// keeps it again.
+    #[test]
+    fn t3674_a_forgotten_moment_leaves_the_kept_set_until_kept_again() {
+        let p = Project::new(ProjectSettings {
+            fps: 30,
+            width: 320,
+            height: 180,
+            sample_rate: 48000,
+            pitch_engine: Default::default(),
+            default_shape: Default::default(),
+            conform: Default::default(),
+            settings_explicit: false,
+        });
+        let (player, _ring) = Player::new(p, vec![]);
+        let parts = player.preview_parts();
+        let q = Quality { width: 320, height: 180 };
+        let (t, u) = (90_000, 93_000);
+        parts.note_kept(Tick(t), 11, q);
+        parts.note_kept(Tick(u), 21, q);
+        assert!(parts.kept_moments(q).contains(&t));
+        // let go under its own key: it leaves, and only it
+        let g = parts.shown_gen();
+        parts.forget_kept(t, 11);
+        assert!(!parts.kept_moments(q).contains(&t), "a moment let go under its key stayed kept");
+        assert!(parts.kept_moments(q).contains(&u), "forgetting one moment dropped another");
+        assert!(parts.shown_gen() > g, "the bars were not told the kept set changed");
+        // not offered again by itself: a second forget, or time, brings nothing back
+        parts.forget_kept(t, 11);
+        assert!(!parts.kept_moments(q).contains(&t));
+        // kept again by the display: back in the set
+        parts.note_kept(Tick(t), 12, q);
+        assert!(parts.kept_moments(q).contains(&t), "a moment kept again is not offered");
+        // a let-go that names the former key after the moment was kept again under a new one: it stays
+        let g = parts.shown_gen();
+        parts.forget_kept(t, 11);
+        assert!(parts.kept_moments(q).contains(&t), "a stale let-go dropped a moment kept again since");
+        assert_eq!(parts.shown_gen(), g, "a stale let-go moved the kept set");
+    }
+}
