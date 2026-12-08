@@ -13,6 +13,7 @@ mod analysis;
 mod app;
 mod mass_edges;
 mod stretch_ui;
+mod place_ui;
 mod ripple_ui;
 mod save_frame;
 mod source_ui;
@@ -101,6 +102,8 @@ mod ripple_ui_tests;
 mod mass_edges_tests;
 #[cfg(test)]
 mod stretch_ui_tests;
+#[cfg(test)]
+mod preset_look_tests;
 #[cfg(test)]
 mod gen_audio_tests;
 #[cfg(test)]

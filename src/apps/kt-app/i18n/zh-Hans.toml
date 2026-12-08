@@ -156,6 +156,7 @@ lane_free = "{0}：左键 — 播放头，拖动 — 区域，Ctrl+拖动 — �
 morph_lane = "变形轨道：右键 — 在此添加变形器；该图层作用于下方各轨道的一切"
 camera_lane = "摄影机轨道：右键 — 在此添加摄影机；摄影机拍摄下方各轨道的 3D 图层"
 empty = "左键 — 播放头，拖动 — 区间，Ctrl+拖动 — 框选事件；{0}"
+empty_clears = "左键 — 取消选择（播放头从标尺移动），拖动 — 区间，Ctrl+拖动 — 框选事件；{0}"
 
 # Timeline: labels on morph events.
 [tl.morph]
@@ -1042,6 +1043,7 @@ clip_at = "{0} @ {1} 秒"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+place_one_card = "在素材箱中选择一个文件以放置它"
 chapters_copied = "已复制章节列表 — 章节：{0}"
 chapters_empty = "没有章节标记：在标记菜单中用 类型 › 章节 创建"
 cache_folder_full = "“{0}”的缓存已满（{1}）：正在替换最旧的结果"
@@ -2343,6 +2345,30 @@ taken = "{0} 已用于：{1}"
 take_it = "从那里取走"
 keep_it = "保留在那里"
 
+[controls.look]
+section = "外观与习惯"
+rectified = "整流波形"
+summed = "声道合并为一条波形"
+dynamic = "动态波形（跟随事件电平）"
+thumbs = "缩略图"
+strip_continuous = "整个事件"
+strip_head_tail = "开头和结尾"
+strip_head_center_tail = "开头、中间和结尾"
+names = "轨道名称"
+names_own = "所给名称，或 V1 和 A1"
+names_prefixed = "V1 和 A1，然后是所给名称"
+names_numbers = "所有轨道编号 1、2、3，然后是所给名称"
+empty_click = "单击空白处"
+empty_moves = "移动播放头"
+empty_clears = "取消选择"
+bin_place = "从素材箱放置"
+bin_click = "单击"
+bin_double = "双击"
+place_on = "素材箱文件放到"
+place_first = "第一条轨道"
+place_selected = "所选轨道"
+changed = "已更改"
+
 [controls.group]
 transport = "播放控制"
 edit = "编辑"
@@ -2404,6 +2430,11 @@ ripple_all = "编辑后波纹：所有轨道、标记和区域"
 auto_ripple = "自动波纹：下一个模式"
 close_gaps = "闭合所选事件之前的空隙"
 extend_to_playhead = "延伸到播放头：每个所选事件较近的边缘"
+place_at = "将素材箱文件放到播放头"
+place_ending = "将素材箱文件放到播放头前（结尾对齐）"
+place_insert = "在播放头插入素材箱文件"
+place_overwrite = "在播放头用素材箱文件覆盖"
+place_on_top = "将素材箱文件放在顶部"
 
 [controls.layout]
 classic = "素材箱在左，时间线横贯底部"

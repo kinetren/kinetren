@@ -351,6 +351,22 @@ pub(crate) fn level_to_gain(level: f32) -> f32 {
     }
 }
 
+/// The next thumbnail cell of a filmstrip after the one at `x` (controls-preset-look D1), `f32::INFINITY` past the last:
+/// continuous along the event, or only at its head, centre and tail, or head and tail, where the event has the room.
+pub(crate) fn next_cell(strip: crate::controls::Strip, x: f32, left: f32, right: f32, w: f32) -> f32 {
+    use crate::controls::Strip;
+    let tail = right - w;
+    let centre = (left + right - w) * 0.5;
+    let _ = left;
+    match strip {
+        Strip::Continuous => x + w + 3.0,
+        Strip::HeadTail if x < tail - w => tail,
+        Strip::HeadCenterTail if x < centre - w => centre,
+        Strip::HeadCenterTail if x < tail - w => tail,
+        _ => f32::INFINITY,
+    }
+}
+
 /// The chip after the source name (USABILITY 6): what the line's height alone says badly.
 /// `None` at the default: zero is not written, as with ×N.
 pub(crate) fn level_chip(kind: ClipKind, gain_db: f32, opacity: f32) -> Option<String> {
@@ -3086,6 +3102,7 @@ impl KtApp {
         // (label, row center, row top) — the top is needed so that a long
         // label lands UNDER the clip name, not over it
         let mut gutter_labels: Vec<(String, f32, f32, f32)> = Vec::with_capacity(geom.rows.len());
+        let target = self.target_row();
         for (row, &(kind, lane)) in geom.rows.iter().enumerate() {
             let y = geom.row_top(row);
             // height of THIS row: service ones are a third lower (R.35 item 1)
@@ -3127,6 +3144,11 @@ impl KtApp {
             // must be distinguishable, otherwise a person edits not what he thinks
             if band.is_some() {
                 painter.rect_filled(lane_rect, 0.0, crate::theme::BAND_TINT);
+            }
+            // the targeted track (controls-preset-look D2): its header outlined as a selected event is
+            if target == Some((kind, lane)) {
+                let head = egui::Rect::from_min_max(lane_rect.min, egui::pos2(rect.left(), lane_rect.max.y));
+                painter.rect_stroke(head, 2.0, egui::Stroke::new(2.0, egui::Color32::WHITE), egui::StrokeKind::Inside);
             }
             gutter_labels.push((label, y + rh * 0.5, y, rh));
         }
@@ -3255,6 +3277,18 @@ impl KtApp {
             // gradient has run through the gutter to the panel edge since item 20 of round 6,
             // and the R.62 badges nearly doubled the gutter, so half of what the zone
             // shows answered nothing. A click on the header's free part is that hot end.
+            // a style that places on the selected track (controls-preset-look D2): the header click targets its
+            // track instead of jumping — a jump would move the playhead the file lands at
+            else if gutter_resp.clicked()
+                && self.lane_edit.is_none()
+                && self.start.controls.choice.habits.place_on_selected
+                && let Some(pos) = gutter_resp.interact_pointer_pos()
+                && let Some((kind, lane)) = geom.key_at_y(pos.y)
+                && matches!(kind, LaneKind::Video | LaneKind::Audio)
+            {
+                let id = self.model.project().track_at(kind, lane).map(|t| t.id);
+                self.target_track = if self.target_track == id { None } else { id };
+            }
             else if gutter_resp.clicked()
                 && self.lane_edit.is_none()
                 && gutter_resp.interact_pointer_pos().is_some()
@@ -3814,7 +3848,12 @@ impl KtApp {
                             } else if geom.camera_lane_at_y(pos.y).is_some() {
                                 tr(k::tl::hint::CAMERA_LANE)
                             } else {
-                                hint_owned = Some(crate::tf!(k::tl::hint::EMPTY, self.start.controls.choice.wheel.hint()));
+                                let wheel = self.start.controls.choice.wheel.hint();
+                                hint_owned = Some(if self.start.controls.choice.habits.empty_clears_only {
+                                    crate::tf!(k::tl::hint::EMPTY_CLEARS, wheel)
+                                } else {
+                                    crate::tf!(k::tl::hint::EMPTY, wheel)
+                                });
                                 ""
                             },
                         );
@@ -4356,8 +4395,12 @@ impl KtApp {
                 }
             } else {
                 self.selected.clear();
-                let t = self.snap(x_to_tick(pos.x).max(CURSOR_FLOOR), None);
-                self.player.seek(Tick(t.max(CURSOR_FLOOR)));
+                // a style's habit (controls-preset-look D2): Premiere and Resolve clear only; the playhead
+                // moves from the ruler there
+                if !self.start.controls.choice.habits.empty_clears_only {
+                    let t = self.snap(x_to_tick(pos.x).max(CURSOR_FLOOR), None);
+                    self.player.seek(Tick(t.max(CURSOR_FLOOR)));
+                }
             }
         }
 
@@ -5297,6 +5340,8 @@ impl KtApp {
                 }
                 painter.add(egui::Shape::mesh(mesh));
             }
+            // the style's filmstrip (controls-preset-look D1): along the event, or at its head, centre and tail
+            let strip_mode = self.start.controls.choice.look.strip;
             // FILMSTRIP OF A REEL (R.56, item 452): the frames are taken from the strip of
             // offline previews, and the MOMENT — by the same map “event tick →
             // material” as for the file (t549). So a slowed or
@@ -5355,7 +5400,7 @@ impl KtApp {
                             );
                         }
                     }
-                    x += thumb_w + 3.0;
+                    x = next_cell(strip_mode, x, clip_rect.left(), clip_rect.right(), thumb_w);
                 }
             }
             // video clip filmstrip: thumbnails from the index DB/service; drawing
@@ -5447,7 +5492,7 @@ impl KtApp {
                             );
                         }
                     }
-                    x += thumb_w + 3.0;
+                    x = next_cell(strip_mode, x, clip_rect.left(), clip_rect.right(), thumb_w);
                 }
             }
 
@@ -5475,8 +5520,20 @@ impl KtApp {
                 let src_in_frames = Tick(eff_src_in.max(0)).to_audio_frames() as f64;
                 let col_l = egui::Color32::from_rgba_unmultiplied(170, 210, 255, 230);
                 let col_r = egui::Color32::from_rgba_unmultiplied(230, 190, 255, 230);
-                // one mesh per clip instead of 2 line_segment per PIXEL
-                // (item 1 v1.4: thousands of shapes per frame on wide clips)
+                // the style's look (controls-preset-look D1): centred or rectified from the lane's bottom, the channels
+                // split or summed, the drawing following the event's level or not; one mesh per clip either way
+                // instead of 2 line_segment per PIXEL (item 1 v1.4: thousands of shapes per frame on wide clips)
+                let look = self.start.controls.choice.look;
+                let gain = if look.wave_gain {
+                    let db = match self.live_gain {
+                        Some((id, g)) if id == c.id => g,
+                        _ => c.gain_db,
+                    };
+                    kt_engine::event_gain_linear(db).min(2.0)
+                } else {
+                    1.0
+                };
+                let bottom = mid + half;
                 let mut mesh = egui::Mesh::default();
                 let mut x = clip_rect.left();
                 while x < clip_rect.right() {
@@ -5484,25 +5541,45 @@ impl KtApp {
                     let f0 = src_in_frames + tl0 as f64 * 48_000.0 / 90_000.0;
                     if f0 >= 0.0 {
                         let bi = (f0 / block) as usize;
-                        if let Some(&(mn, mx)) = left_ch.get(bi) {
-                            let amp = (mx.abs().max(mn.abs())) as f32 / 32767.0;
-                            mesh.add_colored_rect(
-                                egui::Rect::from_min_max(
-                                    egui::pos2(x, mid - (amp * half).max(0.5)),
-                                    egui::pos2(x + 1.0, mid),
-                                ),
-                                col_l,
-                            );
-                        }
-                        if let Some(&(mn, mx)) = right_ch.get(bi) {
-                            let amp = (mx.abs().max(mn.abs())) as f32 / 32767.0;
-                            mesh.add_colored_rect(
-                                egui::Rect::from_min_max(
-                                    egui::pos2(x, mid),
-                                    egui::pos2(x + 1.0, mid + (amp * half).max(0.5)),
-                                ),
-                                col_r,
-                            );
+                        let amp_l = left_ch.get(bi).map(|&(mn, mx)| ((mx.abs().max(mn.abs())) as f32 / 32767.0 * gain).min(1.0));
+                        let amp_r = right_ch.get(bi).map(|&(mn, mx)| ((mx.abs().max(mn.abs())) as f32 / 32767.0 * gain).min(1.0));
+                        let mut bar = |y0: f32, y1: f32, col: egui::Color32| {
+                            mesh.add_colored_rect(egui::Rect::from_min_max(egui::pos2(x, y0), egui::pos2(x + 1.0, y1)), col);
+                        };
+                        // the two channels as one, for a summed lane
+                        let sum = match (amp_l, amp_r) {
+                            (Some(a), Some(b)) => Some((a + b) * 0.5),
+                            (a, b) => a.or(b),
+                        };
+                        match (look.rectified, look.summed) {
+                            // ours: L above the middle, R below
+                            (false, false) => {
+                                if let Some(a) = amp_l {
+                                    bar(mid - (a * half).max(0.5), mid, col_l);
+                                }
+                                if let Some(a) = amp_r {
+                                    bar(mid, mid + (a * half).max(0.5), col_r);
+                                }
+                            }
+                            (false, true) => {
+                                if let Some(a) = sum {
+                                    bar(mid - (a * half).max(0.5), mid + (a * half).max(0.5), col_l);
+                                }
+                            }
+                            // rectified: each channel from its own lane's bottom up (Premiere, Resolve)
+                            (true, false) => {
+                                if let Some(a) = amp_l {
+                                    bar(mid - (a * half).max(0.5), mid, col_l);
+                                }
+                                if let Some(a) = amp_r {
+                                    bar(bottom - (a * half).max(0.5), bottom, col_r);
+                                }
+                            }
+                            (true, true) => {
+                                if let Some(a) = sum {
+                                    bar(bottom - (a * 2.0 * half).max(0.5), bottom, col_l);
+                                }
+                            }
                         }
                     }
                     x += 1.0;
