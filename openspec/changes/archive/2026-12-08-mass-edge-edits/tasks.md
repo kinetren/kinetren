@@ -28,6 +28,6 @@
 - [x] 5.1 `docs/guide/shortcuts.md` rows (drag a selected event's edge; Shift+click; double-click an edge); the editing guide's "many events at once" paragraph
 - [x] 5.2 Catalog strings ×5 (t100, t125), status-line texts
 - [x] 5.3 What's new line
-- [ ] 5.4 live `mass_trim`: the owner's example on our fixture (a spoken-word file cut into words), a screenshot per step
+- [x] 5.4 live `mass_trim`: the owner's example on our fixture (a spoken-word file cut into words), a screenshot per step
 - [x] 5.5 idle with a large selection on the heavy showcase (live `idle`): 8 events selected by click and Shift+click, a pause runs nothing (1 % of a core), a hover over them causes nothing a hover must not (3 event passes in 244 frames); the whole idle scene green on orch b4bd621d merged
-- [ ] 5.6 `scripts/finish.sh` by the orchestrator
+- [x] 5.6 `scripts/finish.sh` by the orchestrator (its stage run)
