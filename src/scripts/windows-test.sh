@@ -39,6 +39,7 @@ REGISTRY="$(scripts/cargo-registry.sh "$IMAGE")"
 # own --memory, and the heavy slice gives that much up while it runs
 CMAX="${KT_SESSION_MAX:-14G}"
 "$(dirname "$0")/heavy.sh" --yield "$CMAX" docker run --rm --memory="$CMAX" --memory-swap="$CMAX" --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
+    -e CARGO_BUILD_JOBS -e NEXTEST_TEST_THREADS \
     -v "$REGISTRY:/usr/local/cargo/registry" \
     -e CARGO_TARGET_DIR=/kt/src/target/win-container -e RUSTFLAGS= \
     -e WINEPREFIX=/kt/src/target/wineprefix -e HOME=/tmp \
