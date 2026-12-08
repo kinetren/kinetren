@@ -1778,8 +1778,13 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: A run known by one moment is one segment
 - **WHEN** one moment in the middle of a heavy run is measured (its costs arrive one at a time, as when the playhead steps) and the tier prerenders
-- **THEN** the candidates take the unmeasured moments up to `RUN_REACH` (8) on each side of a heavy moment, stopping at a measured, stored or pictureless moment, and the whole run lies in one segment that starts before its first moment (found-defects 826)
+- **THEN** the candidates take the unmeasured moments up to `RUN_REACH` (8) on each side of a heavy moment, stopping at a moment the preview measured or a pictureless one and passing over a stored one, and the whole run lies in one segment that starts before its first moment (found-defects 826)
 - **TEST** t3600 (`src/libs/kt-engine/tests/render_cache.rs`), t2983
+
+#### Scenario: The prerender's reach comes from what the person saw
+- **WHEN** one moment the preview measured is heavy, and every moment the prerender composes is measured heavy too (a heavy project), pass after pass until none is left
+- **THEN** the prerender composes that moment and at most `RUN_REACH` on each side, then rests: its own measurements are costs for the bars and the planner, never seeds of its reach. Recorded as seeds, they walked the whole timeline: after an edit on the heavy showcase the rest composed 440 moments for five minutes (found-defects 1019)
+- **TEST** t3662 (`src/libs/kt-engine/src/render_cache.rs`)
 
 #### Scenario: The prerender yields to the person
 - **WHEN** heavy moments are measured and the player stands paused while input keeps coming; then the input stops; then Play is pressed while it works; then an export vote is up

@@ -912,15 +912,19 @@ pub fn candidates(
         }
         // the unmeasured moments around it, up to `RUN_REACH` on each side (found-defects 826): with one
         // neighbour, a run whose costs arrived one at a time (the playhead stepping, a scrub) grew a
-        // moment a pass, each a segment of its own — a segment goes on only forward. A measured moment
-        // (heavy: its own entry; light: the run's end), one on disk or one with no picture ends the reach
+        // moment a pass, each a segment of its own — a segment goes on only forward. A moment the preview
+        // measured (heavy: its own entry; light: the run's end) or one with no picture ends the reach; one done
+        // already is passed over: the costs are the preview's alone, so the reach stays within `RUN_REACH` of what
+        // the person saw (found-defects 1019)
         for dir in [-1i64, 1] {
             for k in 1..=RUN_REACH {
                 let n = t + dir * k * step;
-                if n < 0 || costs.contains_key(&n) || done(n) || !has_layer(n) {
+                if n < 0 || costs.contains_key(&n) || !has_layer(n) {
                     break;
                 }
-                out.insert(n);
+                if !done(n) {
+                    out.insert(n);
+                }
             }
         }
     }
@@ -1026,6 +1030,10 @@ pub struct RenderCache {
     /// The moments being read from disk now, by their disk key: a second asker of one waits for that read and takes
     /// its result (found-defects 1160: the displayed frame and the render-ahead producer each read the same moment).
     restoring: Mutex<std::collections::HashSet<u64>>,
+    /// Under which present key the display was given each moment read from disk, by its disk key (found-defects 1162):
+    /// the same moment planned another way (the opening's frame before its sources decoded, then while playing) is
+    /// copied in the display's memo, not read from disk again. Bounded: past `RESTORED_KEYS` the memory starts again.
+    restored_as: Mutex<HashMap<u64, u64>>,
     restored_one: std::sync::Condvar,
 }
 
@@ -1053,7 +1061,24 @@ fn device_id(device: &crate::video_plan::GpuBackendInfo) -> String {
 const READ_WAIT_PLAYING: Duration = Duration::from_millis(250);
 const READ_WAIT_AT_REST: Duration = Duration::from_secs(2);
 
+/// How many disk keys the tier remembers the present key of (a few minutes of a loop at 60 fps).
+const RESTORED_KEYS: usize = 16_384;
+
 impl RenderCache {
+    /// The present key the display was given the moment `disk` under, if it was read from disk.
+    pub(crate) fn restored_as(&self, disk: u64) -> Option<u64> {
+        self.restored_as.lock().unwrap().get(&disk).copied()
+    }
+
+    /// The moment `disk` is in the display's memo under `key`.
+    pub(crate) fn note_restored(&self, disk: u64, key: u64) {
+        let mut m = self.restored_as.lock().unwrap();
+        if m.len() >= RESTORED_KEYS {
+            m.clear();
+        }
+        m.insert(disk, key);
+    }
+
     /// Claim the read of the moment `disk` from disk: `Some` — this caller reads it; `None` — another read of it stood,
     /// and it has ended now (the caller looks at what it left in the display's memo).
     pub(crate) fn claim_restore(&self, disk: u64) -> Option<RestoreClaim<'_>> {
@@ -1559,7 +1584,9 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
         }
             continue;
         }
-        let costs = parts.preview_costs.lock().unwrap().at_size((q.width, q.height));
+        // planned from what the person's preview measured: the prerender's own measurements seed no reach (found-defects
+        // 1019); a moment it composed is done, so it is no candidate either
+        let costs = parts.preview_costs.lock().unwrap().seen_at_size((q.width, q.height));
         let kept = parts.kept_moments(q);
         let list = candidates(
             &costs,
@@ -2100,7 +2127,7 @@ fn one(
     };
     let dev = exec.last_device_ns();
     let ns = if dev > 0 { dev } else { at.elapsed().as_nanos() as u64 };
-    parts.preview_costs.lock().unwrap().note(Tick(t), ns, (w, h));
+    parts.preview_costs.lock().unwrap().note_composed(Tick(t), ns, (w, h));
     span.b(ns);
     let step = video.grid.frame_step();
     let light = ns < rc.heavy(step);
@@ -2289,6 +2316,22 @@ mod tests {
         assert_eq!(seen[0].1, kt_time::sched::Class::Background, "the read did not go behind the presents");
     }
 
+    /// Test t3661 (found-defects 1162): the tier remembers under which present key each moment read from disk went into
+    /// the display's memo, the newest key of a moment replacing the older, bounded.
+    #[test]
+    fn t3661_a_restored_moment_is_found_under_its_former_key() {
+        let rc = RenderCache::default();
+        assert_eq!(rc.restored_as(7), None);
+        rc.note_restored(7, 70);
+        assert_eq!(rc.restored_as(7), Some(70), "the moment read from disk is not remembered");
+        rc.note_restored(7, 71);
+        assert_eq!(rc.restored_as(7), Some(71), "the newer key does not replace the older");
+        for d in 0..RESTORED_KEYS as u64 + 10 {
+            rc.note_restored(1000 + d, d);
+        }
+        assert!(rc.restored_as.lock().unwrap().len() <= RESTORED_KEYS, "the memory is not bounded");
+    }
+
     /// Test t3659 (found-defects 1165, spec-engine's T2): while the device still compiles pipelines the writer reads
     /// nothing: the offer waits at the queue's head, and once the device has warmed the moment is read once and written.
     #[test]
@@ -2342,6 +2385,36 @@ mod tests {
         let reads = warm.2.lock().unwrap().clone();
         assert_eq!(reads, vec![false], "read while the device warmed, or more than once: {reads:?}");
         assert!(warm.1.load(Ordering::Acquire) > LOOKS, "the writer did not look at the device until it warmed");
+    }
+
+    /// Test t3662 (found-defects 1019): the disk prerender's reach comes from what the person's preview measured. Each
+    /// moment it composes is measured heavy (a heavy project); with its own measurements seeding the reach it walked the
+    /// whole timeline at rest for minutes after an edit. Now one seen heavy moment brings at most `RUN_REACH` moments on
+    /// each side, and the passes end.
+    #[test]
+    fn t3662_the_prerender_reach_comes_from_the_preview_only() {
+        use crate::preview_cost::PreviewCosts;
+        let (step, heavy, size) = (3600i64, 1_000_000u64, (160u32, 90u32));
+        let walk = |seed_composed: bool| {
+            let mut costs = PreviewCosts::default();
+            costs.note(kt_time::Tick(100 * step), 2 * heavy, size);
+            let mut done: BTreeSet<i64> = BTreeSet::new();
+            let none = BTreeSet::new();
+            for _ in 0..10_000 {
+                let plan = if seed_composed { costs.at_size(size) } else { costs.seen_at_size(size) };
+                let list = candidates(&plan, step, heavy, (&none, false), |t| done.contains(&t), |t| t >= 0 && t < 10_000 * step, None, 0);
+                let Some(&t) = list.first() else { break };
+                done.insert(t);
+                if seed_composed {
+                    costs.note(kt_time::Tick(t), 2 * heavy, size);
+                } else {
+                    costs.note_composed(kt_time::Tick(t), 2 * heavy, size);
+                }
+            }
+            done.len()
+        };
+        assert!(walk(true) > 1000, "the former recording no longer walks: the test would prove nothing");
+        assert_eq!(walk(false), 1 + 2 * RUN_REACH as usize, "the prerender's own measurements seeded its reach");
     }
 
     /// Test t3653 (found-defects 1160): one read of a moment from disk at a time — a second asker waits for the first
