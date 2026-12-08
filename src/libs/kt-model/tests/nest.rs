@@ -1687,3 +1687,49 @@ fn t3657_unfolding_keeps_the_instances_fades() {
     assert_eq!((rep.fades_carried, rep.fade_dropped), (0, true), "{rep:?}");
     assert!(m.project().transitions.is_empty(), "a fade of the sum was put on one piece: {:?}", m.project().transitions);
 }
+
+/// t3677 (found-defects 1178, spec-engine's N1 on H24): the cursor and a region carried into an instance follow the
+/// instance's own time. Reversed, the frame under the cursor is the mirror (`source_in + (end − t)`, one frame on) and
+/// a region's two ends swap; stretched by a speed (a warp), they follow the material the speed has eaten; and the
+/// cursor carried back out lands where it came in from, for each kind.
+#[test]
+fn t3677_the_instance_time_rule_reverses_and_stretches() {
+    kt_plugins_builtin::install();
+    let step = 3_000; // 30 fps
+    let mut c = clip(1, 1, Tick(900_000), Tick(300_000));
+    c.source_in = Tick(60_000);
+    // forward: the line
+    assert_eq!(clip_inner_at(&c, step, Tick(930_000)), Tick(90_000));
+    assert_eq!(clip_inner_edge(&c, Tick(1_200_000)), Tick(360_000));
+    assert_eq!(clip_outer_at(&c, step, Tick(90_000)), Tick(930_000));
+    // reversed: the first frame shows the end of the material, a region's ends swap
+    c.reversed = true;
+    assert_eq!(clip_inner_at(&c, step, Tick(900_000)), Tick(357_000), "the first frame of a reversed instance");
+    assert_eq!(clip_inner_at(&c, step, Tick(1_197_000)), Tick(60_000), "its last frame");
+    assert_eq!(
+        (clip_inner_edge(&c, Tick(930_000)), clip_inner_edge(&c, Tick(990_000))),
+        (Tick(330_000), Tick(270_000)),
+        "a region's ends come in mirrored: the start maps above the end"
+    );
+    for t in [900_000, 930_000, 1_050_000, 1_197_000] {
+        let inner = clip_inner_at(&c, step, Tick(t));
+        assert_eq!(clip_outer_at(&c, step, inner), Tick(t), "reversed: out where it came in from ({t})");
+    }
+    // stretched: half speed eats half the material; the cursor goes back to its frame
+    c.reversed = false;
+    c.fx = vec![FxInstance::slowed_reverb(0.5, 0.0, 85.0)];
+    c.fx_bypass = vec![false];
+    assert!(kt_model::clip_warp(&c).is_some(), "scene guard: the speed warps the time");
+    let mid = clip_inner_at(&c, step, Tick(1_050_000));
+    assert!(mid.0.abs_diff(60_000 + 75_000) <= 3_000, "half speed: half-way through the event is a quarter of its length in: {mid:?}");
+    for t in [900_000, 960_000, 1_050_000, 1_194_000] {
+        let inner = clip_inner_at(&c, step, Tick(t));
+        assert_eq!(clip_outer_at(&c, step, inner), Tick(t), "stretched: out where it came in from ({t})");
+    }
+    // stretched and reversed: warp, then mirror, both ways
+    c.reversed = true;
+    for t in [900_000, 960_000, 1_050_000, 1_194_000] {
+        let inner = clip_inner_at(&c, step, Tick(t));
+        assert_eq!(clip_outer_at(&c, step, inner), Tick(t), "stretched and reversed: out where it came in from ({t})");
+    }
+}

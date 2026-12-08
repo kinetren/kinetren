@@ -22865,6 +22865,41 @@ fn t3107_render_loudness_values_stand_against_their_norms() {
     assert!(crate::widgets::field_probe::rect_of("render.loud.bad").is_some(), "a bad value is marked as one");
 }
 
+/// t3678 (found-defects 1178, spec-engine's N1 on H24): inside a REVERSED instance the cursor lands on the frame the
+/// instance shows under it and a carried region's ends swap; the cursor carried back out lands where it came in from.
+/// Before, both took the forward rule (`source_in + (t − start)`) and landed mirrored.
+/// - **PATH** reverse a composition's instance → put the cursor on its first frame and a region over its first part →
+///   Enter → the reel's cursor stands on its LAST frame (the one the reversed instance shows first) and its region
+///   covers the reel's last part → Esc twice → the cursor is back on the instance's first frame
+#[test]
+fn t3678_a_reversed_instance_carries_the_cursor_and_region_mirrored() {
+    use kt_model::Region;
+    use kt_time::Tick;
+    let (mut h, _g, seq) = harness_with_nest();
+    let inst = h.state().model.project().clips.iter().find(|c| c.media == seq).unwrap().clone();
+    // the instance stands at 100_000 for 50_000 with its material from 0 (t3631's scene)
+    assert_eq!((inst.start, inst.duration, inst.source_in), (Tick(100_000), Tick(50_000), Tick(0)), "scene");
+    h.state_mut().model.apply(kt_model::Command::SetReversed { id: inst.id, reversed: true }).unwrap();
+    let step = 90_000 / h.state().model.project().settings.fps as i64;
+    let app = h.state_mut();
+    app.model.set_region(Some(Region { start: Tick(110_000), end: Tick(130_000) }));
+    app.on_region_changed();
+    app.player.seek(Tick(100_000));
+    h.step();
+    h.state_mut().enter_nest(inst.id);
+    h.step();
+    // 110_000..130_000 of a reversed 100_000..150_000 is the reel's 20_000..40_000
+    assert_eq!(h.state().model.project().region, Some(Region { start: Tick(20_000), end: Tick(40_000) }), "the region came in unmirrored");
+    // the player holds the playhead in audio frames: a tick may round away (as in t3631)
+    let near = |got: Tick, want: i64| (got.0 - want).abs() <= 2;
+    let head = h.state().player.transport.playhead();
+    assert!(near(head, 50_000 - step), "the cursor is not on the frame the instance shows first: {head:?}");
+    h.state_mut().leave_nest();
+    h.step();
+    let head = h.state().player.transport.playhead();
+    assert!(near(head, 100_000), "the cursor came out elsewhere than it went in: {head:?}");
+}
+
 /// Test t3631 (found-defects 987, kkt-26.11.29 F7; kkt-26.12.05 H24, found-defects 1174): the region and the loop
 /// belong to their timeline. A project region that crosses the composition comes inside translated to its time, with
 /// its loop; a region set inside does not take the project's away: left by Esc, the player loops the project's region

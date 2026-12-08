@@ -5368,6 +5368,54 @@ pub fn clip_material_at(
     }
 }
 
+/// A moment of an INSTANCE's reel, as a boundary (found-defects 1178): what the reel's axis holds at the timeline moment
+/// `t` of the instance `c`, counted as an edge, not a frame — forward `source_in + (t − start)`, reversed the mirror
+/// `source_in + (end − t)`; under a speed warp the material the warp has eaten by then, WARP THEN MIRROR (R.37 item 247),
+/// as the renderer reads it. A region's two ends map through this and swap when the instance is reversed.
+pub fn clip_inner_edge(c: &ClipEvent, t: Tick) -> Tick {
+    let tl = (t - c.start).0.clamp(0, c.duration.0);
+    match crate::clip_warp(c) {
+        Some(w) => c.source_in + Tick(w.material_off(c.duration, c.reversed, tl)),
+        None if c.reversed => c.source_in + Tick(c.duration.0 - tl),
+        None => c.source_in + Tick(tl),
+    }
+}
+
+/// The reel moment an instance shows at the timeline moment `t` (the cursor carried inside, found-defects 1178): the
+/// edge of the frame `t` starts — forward the edge at `t`, reversed the edge one frame later (the frame shown over
+/// `[t, t + frame_step)` begins in the reel at the edge of `t + frame_step`).
+pub fn clip_inner_at(c: &ClipEvent, frame_step: i64, t: Tick) -> Tick {
+    if c.reversed { clip_inner_edge(c, t + Tick(frame_step)) } else { clip_inner_edge(c, t) }
+}
+
+/// The timeline moment at which the instance `c` shows the reel moment `inner` (the cursor carried out): the inverse of
+/// [`clip_inner_at`]. With no warp it is exact and goes on past the instance's edges as the line does (a cursor left
+/// outside the shown window comes out beside the instance, where that moment would be); under a warp, on the frame grid
+/// of `frame_step` within the instance, by bisection (a warp's speed keeps its sign along an event, so the map is
+/// monotone), a moment outside the window landing on its nearer edge.
+pub fn clip_outer_at(c: &ClipEvent, frame_step: i64, inner: Tick) -> Tick {
+    let step = frame_step.max(1);
+    if crate::clip_warp(c).is_none() {
+        return if c.reversed {
+            Tick(c.start.0 + (c.source_in.0 + c.duration.0 - step - inner.0))
+        } else {
+            Tick(c.start.0 + (inner.0 - c.source_in.0))
+        };
+    }
+    let frames = (c.duration.0 / step).max(1);
+    let at = |k: i64| clip_inner_at(c, step, c.start + Tick(k * step));
+    // "shown at or before `inner`" along the play order: forward the reel rises, reversed it falls
+    let reached = |k: i64| if c.reversed { at(k) <= inner } else { at(k) > inner };
+    let (mut lo, mut hi) = (0i64, frames);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if reached(mid) { hi = mid } else { lo = mid + 1 }
+    }
+    // forward: the last frame not past `inner`; reversed: the first frame at or below it
+    let k = if c.reversed { lo } else { lo - 1 };
+    c.start + Tick(k.clamp(0, frames - 1) * step)
+}
+
 /// The inverse of `clip_material_at`: the timeline moment at which the event
 /// plays the material position `mat`. The pair must live NEXT TO each other — they are correct
 /// only together, and `clip_material_at` also clamps the edges.
