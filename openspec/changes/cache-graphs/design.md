@@ -50,6 +50,10 @@ The five counts are the graph's series; Read and Write are the graph's LINE ("re
 pinned legends do not fit a graph at its floor (`graphs.rs` holds five, the v1 bound), and the live `diagnostics` screenshot showed
 three of them drawn over each other.
 
+The counts (/s) and V-enc (ms a frame) share the graph's one auto axis; the title names both units. A long encode would
+flatten the counts under it (spec-features' A2, 1.2 review): if that shows on a real machine, V-enc moves to the line as
+Read and Write did. Not done ahead of that.
+
 **Its text:**
 - occupancy per tenant against the cap (`known_sizes`);
 - drops since open (`counts`);

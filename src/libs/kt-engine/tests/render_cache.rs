@@ -1620,7 +1620,7 @@ fn t3646_an_empty_segment_is_never_finished() {
 fn t4520_the_frames_tiers_counters_move_with_the_work() {
     alone::own_process!();
     let root = tempfile::tempdir().unwrap();
-    let Some((a, moments)) = player(root.path(), 0.43) else { return };
+    let Some((a, moments)) = player(root.path(), 0.47) else { return };
     let before = a.disk_counts();
     assert_eq!(before, Default::default(), "a new player has counted nothing");
     prerender(&a, &moments);
@@ -1632,7 +1632,7 @@ fn t4520_the_frames_tiers_counters_move_with_the_work() {
     assert_eq!((c.f_hit, c.read_bytes), (0, 0), "writing reads nothing back: {c:?}");
     drop(a);
     // the restart: the moment comes from disk
-    let Some((b, _)) = player(root.path(), 0.43) else { return };
+    let Some((b, _)) = player(root.path(), 0.47) else { return };
     b.seek(moments[0]);
     b.play();
     let r = b.present_preview(moments[3], PresentOptions::default());

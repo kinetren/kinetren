@@ -72,6 +72,25 @@ pub struct CopiesUi {
     binding: Option<(MediaId, kt_time::sched::Answer<Bound>)>,
     /// Frames and copies, as last sampled for the Diagnostics window.
     pub figures: [Figures; 2],
+    /// The frames tier's state as the switch shows it (cache-graphs D3), made when its key moves.
+    pub state: TierState,
+}
+
+/// What the Persistent cache switch says after its value (cache-graphs D3): kept, writing (with the processor encoder
+/// named), writes nothing, off; the folder and the encoder in its hover; an icon alone in a narrow row.
+#[derive(Clone, Default)]
+pub struct TierState {
+    key: Option<(CopyMode, bool, bool, u64, u64)>,
+    pub text: String,
+    pub icon: &'static str,
+    pub hover: String,
+    /// The text's width as laid out when it was made: a row narrower than it shows the icon.
+    width: f32,
+}
+
+/// An encoder of the processor (the cascade's fallbacks, disk-cache-during-play D2), not a card's.
+pub(crate) fn processor_encoder(name: &str) -> bool {
+    matches!(name, "libx264" | "mpeg4") || name.starts_with("libx26")
 }
 
 impl KtApp {
@@ -108,6 +127,35 @@ impl KtApp {
         }));
     }
 
+    /// The tier's state for the switch, made again only when what it says may have changed (atomics per frame; the
+    /// folder's sizes and the strings only then).
+    fn tier_state(&mut self, ui: &egui::Ui) {
+        let rc = self.player.render_cache();
+        let mode = self.cache_mode();
+        let key = (mode, rc.is_on(), rc.writing(), rc.counts().0, rc.said_gen());
+        if self.copies_ui.state.key == Some(key) {
+            return;
+        }
+        let folder = self.cache_folder().and_then(|r| Folder::peek(&r));
+        let kept = folder.as_ref().and_then(|f| f.known_sizes().get(&Tenant::Frames).map(|v| v.0)).unwrap_or(0);
+        let place = self.cache_folder().map(|p| p.display().to_string()).unwrap_or_default();
+        let (text, icon, encoder) = match rc.status() {
+            _ if mode == CopyMode::Off => (tr(k::pcache::OFF).to_string(), "", String::new()),
+            None => (tr(k::pcache::OFF).to_string(), "", String::new()),
+            Some(Err(why)) => (tr(k::pcache::STATE_NOTHING).to_string(), crate::icons::WARN, why),
+            Some(Ok(enc)) if rc.writing() && processor_encoder(&enc) => {
+                (tr(k::pcache::STATE_WRITING_CPU).to_string(), crate::icons::SAVE, enc)
+            }
+            Some(Ok(enc)) if rc.writing() => (tr(k::pcache::STATE_WRITING).to_string(), crate::icons::SAVE, enc),
+            Some(Ok(enc)) => (crate::tf!(k::pcache::STATE_KEPT, kept >> 20), crate::icons::CHECK, enc),
+        };
+        let encoder = if encoder.is_empty() { tr(k::pcache::STATE_NO_ENCODER_YET).to_string() } else { encoder };
+        let hover = crate::tf!(k::pcache::STATE_HOVER, &text, place, encoder);
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let width = ui.fonts_mut(|f| f.layout_no_wrap(text.clone(), font, egui::Color32::WHITE).size().x);
+        self.copies_ui.state = TierState { key: Some(key), text, icon, hover, width };
+    }
+
     /// The switch beside the preview quality.
     pub(crate) fn draw_cache_switch(&mut self, ui: &mut egui::Ui) {
         let was = self.cache_mode();
@@ -133,6 +181,20 @@ impl KtApp {
         });
         crate::widgets::field_probe::note("pcache.switch", shown.response.rect);
         self.hint(shown.response, tr(k::pcache::HINT));
+        // the tier's state after the value (D3): its words where the row has room, its icon where it has not, never a
+        // longer control (the owner's з4); the folder and the encoder in its hover
+        self.tier_state(ui);
+        let st = &self.copies_ui.state;
+        let narrow = ui.available_width() < st.width + 12.0;
+        let shown_text = if narrow { st.icon } else { st.text.as_str() };
+        if !shown_text.is_empty() {
+            let r = ui.add(egui::Label::new(egui::RichText::new(shown_text).weak()).sense(egui::Sense::hover()));
+            crate::widgets::field_probe::note("pcache.state", r.rect);
+            if r.hovered() {
+                let hover = self.copies_ui.state.hover.clone();
+                self.hint(r, &hover);
+            }
+        }
         if mode != was {
             self.start.store.set_persistent_cache(code(mode));
             crate::tele_journal::record(crate::tele_journal::Kind::Act, &format!("persistent cache: {}", code(mode)));

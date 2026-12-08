@@ -10233,6 +10233,8 @@ pub struct CoverageCache {
 pub struct FinalRuns {
     pub video: Vec<std::ops::Range<i64>>,
     pub audio: Vec<std::ops::Range<i64>>,
+    /// The part of `video` the disk tier holds: it survives a restart (cache-graphs D3, the darker band).
+    pub disk: Vec<std::ops::Range<i64>>,
 }
 
 /// Clip-name cache (item 1: the HashMaps and the O(n²) suppress were rebuilt every frame).
@@ -10726,7 +10728,7 @@ impl KtApp {
                 self.coverage_cache.per_read = Arc::new(per_read);
             }
             let (video, pending) = self.player.final_video_runs();
-            let fin = FinalRuns { video, audio: self.player.final_audio_runs() };
+            let fin = FinalRuns { video, audio: self.player.final_audio_runs(), disk: self.player.disk_video_runs() };
             if *self.coverage_cache.final_runs != fin {
                 self.coverage_cache.final_runs = Arc::new(fin);
             }

@@ -1046,6 +1046,9 @@ pub struct RenderCache {
     gone: Mutex<Vec<(i64, u64)>>,
     /// The encoder the last segment was written with.
     encoder: Mutex<Option<String>>,
+    /// Moves when the encoder or the reason it writes nothing changes: what the interface says of the tier is made again
+    /// only then (cache-graphs D3).
+    said_gen: AtomicU64,
     /// The displayed frame's reads (gpu-waits-named): its thread waits for an answer, never for the disk.
     reads: OnceLock<LaneRef>,
     /// The writer's reads of kept composites: on a scheduler worker, never on the lowered writer itself (found-defects
@@ -1137,6 +1140,7 @@ impl RenderCache {
             self.closes.get_or_init(|| Lane::open("render-cache-close", Class::Answer)).post(move |_| drop(old));
         }
         *self.unavailable.lock().unwrap() = None;
+        self.said_gen.fetch_add(1, Ordering::Relaxed);
         self.on_disk.lock().unwrap().clear();
         self.disk_gen.fetch_add(1, Ordering::Relaxed);
         self.news.store(true, Ordering::Release);
@@ -1374,6 +1378,22 @@ impl RenderCache {
         self.quiet_for_tests.store(quiet.map_or(0, |q| (q.as_nanos() as u64).max(1)), Ordering::Release);
     }
 
+    /// What the tier says of itself, set by a test (cache-graphs t4522): writing or not, the encoder of the last segment,
+    /// why no encoder opens. The interface's control reads only these.
+    pub fn set_state_for_tests(&self, writing: bool, encoder: Option<&str>, unavailable: Option<&str>) {
+        self.writing.store(writing, Ordering::Release);
+        *self.encoder.lock().unwrap() = encoder.map(str::to_string);
+        self.said_gen.fetch_add(1, Ordering::Relaxed);
+        *self.unavailable.lock().unwrap() = unavailable.map(str::to_string);
+        self.said_gen.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// A generation of what the tier says of itself (its encoder, why it writes nothing): an atomic the interface reads
+    /// per frame, the strings only when it moved.
+    pub fn said_gen(&self) -> u64 {
+        self.said_gen.load(Ordering::Relaxed)
+    }
+
     pub fn set_heavy_for_tests(&self, ns: Option<u64>) {
         self.heavy_for_tests.store(ns.unwrap_or(0), Ordering::Release);
     }
@@ -1471,6 +1491,7 @@ fn commit(rc: &RenderCache, seg: &mut Option<OpenSeg>) {
             }
             rc.tell();
             *rc.encoder.lock().unwrap() = Some(encoder);
+            rc.said_gen.fetch_add(1, Ordering::Relaxed);
         }
         Ok(_) => {}
         Err(e) => {
@@ -1746,6 +1767,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                 Err(PutError::NoEncoder(why)) => {
                     trace::ev(Ev::RenderCache).aux(rc::STOPPED).id(trace::name(&why) as u64).b(rc::why::NO_ENCODER).emit();
                     *rc.unavailable.lock().unwrap() = Some(why);
+                    rc.said_gen.fetch_add(1, Ordering::Relaxed);
                     continue;
                 }
                 Err(_) => {}
@@ -1781,6 +1803,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                             // not even the cascade's processor steps open: the tier writes nothing here, and says why
                             trace::ev(Ev::RenderCache).aux(rc::STOPPED).id(trace::name(&why) as u64).b(rc::why::NO_ENCODER).emit();
                             *rc.unavailable.lock().unwrap() = Some(why);
+                            rc.said_gen.fetch_add(1, Ordering::Relaxed);
                             worked = false;
                             continue;
                         }
@@ -2038,6 +2061,7 @@ pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::Atom
                 Err(PutError::NoEncoder(why)) => {
                     trace::ev(Ev::RenderCache).aux(rc::STOPPED).id(trace::name(&why) as u64).b(rc::why::NO_ENCODER).emit();
                     *rc.unavailable.lock().unwrap() = Some(why);
+                    rc.said_gen.fetch_add(1, Ordering::Relaxed);
                     continue;
                 }
                 Err(_) => continue,
@@ -2047,6 +2071,7 @@ pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::Atom
         // "writing" is said with the encoder of the segment being written, never before it opened (found-defects 1156:
         // the first segment of a run said "Writing to disk (…)", its encoder named only once it was finished)
         *rc.encoder.lock().unwrap() = Some(s.build.encoder().to_string());
+        rc.said_gen.fetch_add(1, Ordering::Relaxed);
         rc.writing.store(true, Ordering::Release);
         if !s.store.room_for(s.build.len() + 1, w, h) {
             commit(&rc, &mut seg);

@@ -150,7 +150,9 @@ pub(crate) fn tl_opts() -> crate::canvas_view::CanvasOpts {
 /// The strips' "plays without work" layer (cached-range-plays): the kept final mix over the cyan
 /// audio strip, the kept composites over the green video strip, and the event's line.
 const FINAL_AUDIO: egui::Color32 = egui::Color32::from_rgb(214, 246, 255);
-const FINAL_VIDEO: egui::Color32 = egui::Color32::from_rgb(196, 255, 200);
+pub(crate) const FINAL_VIDEO: egui::Color32 = egui::Color32::from_rgb(196, 255, 200);
+/// The same green, darker: moments the disk tier keeps (cache-graphs D3) — they play without work and survive a restart.
+pub(crate) const FINAL_VIDEO_DISK: egui::Color32 = egui::Color32::from_rgb(110, 196, 118);
 /// Between an event's coverage line and the row of a read of it (fx-graph-dag D2), and between rows.
 const READ_ROW_STEP: f32 = 3.0;
 const FINAL_LINE: egui::Color32 = egui::Color32::from_rgb(235, 255, 235);
@@ -2944,9 +2946,11 @@ impl KtApp {
             // what plays without work (cached-range-plays): the kept final mix over the audio
             // strip, the kept composites over the video strip — bright, the decoded-only part
             // stays the darker colour under it
+            // the moments the disk tier keeps over them in the darker green (cache-graphs D3): what a restart still finds
             for (runs, row, col) in [
                 (&final_snapshot.audio, 0.0f32, FINAL_AUDIO),
                 (&final_snapshot.video, 5.0, FINAL_VIDEO),
+                (&final_snapshot.disk, 5.0, FINAL_VIDEO_DISK),
             ] {
                 for r in runs.iter() {
                     let x0 = tick_to_x(r.start).max(full.left());
