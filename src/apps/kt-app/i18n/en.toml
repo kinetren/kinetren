@@ -1043,6 +1043,7 @@ clip_at = "{0} @ {1}s"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+place_ends_past = "The file is longer than the time before the playhead: it starts at the project's start and ends past the playhead"
 place_one_card = "Select one file in the bin to place it"
 chapters_copied = "Chapter list copied — chapters: {0}"
 chapters_empty = "no chapter markers: make one with Kind › Chapter in a marker’s menu"
@@ -1201,6 +1202,7 @@ save_project = "Save project"
 [perf]
 loading = "Loading…"
 loading_catching_up = "Loading — catching up: {0}"
+waiting_sound_device = "Waiting for the sound device…"
 smoothing = "Smoothing"
 title = "Performance"
 cache_mb = "Program {0} MB · rest {1}"

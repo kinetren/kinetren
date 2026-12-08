@@ -1043,6 +1043,7 @@ clip_at = "{0} @ {1} 秒"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+place_ends_past = "文件比播放头之前的时间长：它从项目开头开始，结束在播放头之后"
 place_one_card = "在素材箱中选择一个文件以放置它"
 chapters_copied = "已复制章节列表 — 章节：{0}"
 chapters_empty = "没有章节标记：在标记菜单中用 类型 › 章节 创建"
@@ -1201,6 +1202,7 @@ save_project = "保存项目"
 [perf]
 loading = "加载中…"
 loading_catching_up = "加载中 — 正在追赶：{0}"
+waiting_sound_device = "正在等待音频设备…"
 smoothing = "平滑"
 title = "性能"
 cache_mb = "程序 {0} MB · 其余 {1}"

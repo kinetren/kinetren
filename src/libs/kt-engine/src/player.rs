@@ -90,6 +90,11 @@ pub struct AudioShared {
     /// thread measures it and writes `play` aux `first_sound` (play-start-and-prefetch D5).
     pub play_at_ns: AtomicU64,
     pub first_sound_us: AtomicU64,
+    /// The sound device is being opened or resumed for a Play and has not called back yet (found-defects 1176 P1):
+    /// the time rightly stands before the first frame (invariant 6), and that is the device's wait, not a stall of
+    /// the picture or the sound — the stall watch does not count it, and the UI says what it waits for. Set and
+    /// cleared by the device's owner (the app's output thread); a test that pops the ring by hand leaves it unset.
+    pub device_waiting: AtomicBool,
 }
 
 /// Peak levels of what goes into the ring (f32 bits; the UI does dB,
@@ -373,6 +378,7 @@ impl Player {
             drains_flush: AtomicBool::new(false),
             play_at_ns: AtomicU64::new(0),
             first_sound_us: AtomicU64::new(0),
+            device_waiting: AtomicBool::new(false),
         });
         let meters = Arc::new(Meters { peak_l: AtomicU32::new(0), peak_r: AtomicU32::new(0) });
         let master_gain = Arc::new(AtomicU32::new(1.0f32.to_bits()));
@@ -3334,7 +3340,9 @@ fn audio_render_loop(ctx: RenderCtx) {
             // sticking: playing, but the head stands still (defect 8.3 — “frames
             // are visible, no sound, playback freezes”).
             let rate = f32::from_bits(shared.playback_rate.load(Ordering::Acquire));
-            if let Some(idle) = stall.tick(now, transport.is_playing(), rate, head) {
+            // the device still opening is no stall: the head stands before the first frame by design (P1)
+            let waiting = shared.device_waiting.load(Ordering::Acquire);
+            if let Some(idle) = stall.tick(now, transport.is_playing() && !waiting, rate, head) {
                 flight.push(crate::flight::Ev::Stall, idle as i64, head);
             }
         }

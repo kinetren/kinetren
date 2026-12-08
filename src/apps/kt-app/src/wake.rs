@@ -140,7 +140,7 @@ pub fn note_causes(ctx: &egui::Context) {
 /// The counted causes, most first.
 pub fn causes() -> Vec<(String, u64)> {
     let mut all = CAUSES.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    all.sort_by(|a, b| b.1.cmp(&a.1));
+    all.sort_by_key(|c| std::cmp::Reverse(c.1));
     all
 }
 
