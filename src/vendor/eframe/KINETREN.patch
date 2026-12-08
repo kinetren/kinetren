@@ -30,8 +30,8 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +pub mod partial;
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/partial.rs b/src/native/partial.rs
 --- a/src/native/partial.rs	1970-01-01 03:00:00.000000000 +0300
-+++ b/src/native/partial.rs	2026-12-08 08:07:50.929725020 +0300
-@@ -0,0 +1,357 @@
++++ b/src/native/partial.rs	2026-12-08 09:48:49.396849772 +0300
+@@ -0,0 +1,388 @@
 +//! kinetren patch (partial-repaint, D2): the window's picture is kept in a texture of the surface's size, a frame draws
 +//! only its damage into it, and every painted frame presents the whole kept texture through one quad. wgpu gives no
 +//! buffer age and an acquired surface texture holds undefined contents, so the window's picture has to live here.
@@ -53,6 +53,8 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +    pub size: [u32; 2],
 +    /// Its format: the surface's.
 +    pub format: wgpu::TextureFormat,
++    /// The device it lives on: a lost device's replacement re-creates it.
++    device: wgpu::Device,
 +}
 +
 +impl Kept {
@@ -80,7 +82,7 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +                ..Default::default()
 +            },
 +        );
-+        Kept { texture, view, id, size, format }
++        Kept { texture, view, id, size, format, device: device.clone() }
 +    }
 +
 +    /// Unregister and destroy: on a re-create and when the viewport closes, so a resize leaks nothing.
@@ -264,6 +266,19 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +/// even when it would be skipped (D3, P6; also hover-rest-2's H3).
 +static OWED: std::sync::Mutex<Vec<egui::ViewportId>> = std::sync::Mutex::new(Vec::new());
 +
++/// What the partial path painted, in the process: [full frames, partial frames, frames that presented the kept target
++/// alone, damaged pixels of the partial frames]. A live check reads them beside the frames left unpainted.
++static COUNTS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
++
++/// [full frames, partial frames, quad-only frames, damaged pixels of the partial frames].
++pub fn counts() -> [u64; 4] {
++    COUNTS.each_ref().map(|a| a.load(std::sync::atomic::Ordering::Relaxed))
++}
++
++fn count(k: usize, n: u64) {
++    COUNTS[k].fetch_add(n, std::sync::atomic::Ordering::Relaxed);
++}
++
 +/// The renderer's options allow the path: one sample, no depth or stencil, an opaque window (read once at start).
 +static ALLOWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 +
@@ -282,9 +297,17 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +/// Whether a frame takes the partial path: the options allowed it, the surface is a gamma (non-sRGB) format, the clear
 +/// colour is opaque. Otherwise the frame paints as upstream.
 +pub fn on(format: wgpu::TextureFormat, clear: [f32; 4]) -> bool {
-+    ALLOWED.load(std::sync::atomic::Ordering::Relaxed)
-+        && matches!(format, wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm)
-+        && clear[3] >= 1.0
++    let allowed = ALLOWED.load(std::sync::atomic::Ordering::Relaxed);
++    let gamma = matches!(format, wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm);
++    let opaque = clear[3] >= 1.0;
++    // said once per answer, so a report shows whether the window paints partially and why not
++    static SAID: std::sync::Mutex<Option<(bool, bool, bool)>> = std::sync::Mutex::new(None);
++    let mut said = SAID.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
++    if *said != Some((allowed, gamma, opaque)) {
++        *said = Some((allowed, gamma, opaque));
++        eprintln!("partial paint: {} (options allow it: {allowed}, surface {format:?} gamma: {gamma}, clear opaque: {opaque})", if allowed && gamma && opaque { "on" } else { "off" });
++    }
++    allowed && gamma && opaque
 +}
 +
 +/// Wrap the configuration's surface-status hook: a failed acquire owes the viewport being painted a present.
@@ -358,7 +381,7 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +        }
 +        KEPT.with(|m| {
 +            let mut m = m.borrow_mut();
-+            let stale = m.get(&viewport).is_none_or(|k| k.size != size || k.format != rs.target_format);
++            let stale = m.get(&viewport).is_none_or(|k| k.size != size || k.format != rs.target_format || k.device != rs.device);
 +            let damage = if stale {
 +                if let Some(k) = m.remove(&viewport) {
 +                    k.free(&mut r);
@@ -371,6 +394,14 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +                damage
 +            };
 +            let k = &m[&viewport];
++            match &damage {
++                Damage::Full => count(0, 1),
++                Damage::Rects(rects) => {
++                    count(1, 1);
++                    count(3, rects.iter().map(|r| r.area() as u64).sum());
++                }
++                Damage::None => count(2, 1),
++            }
 +            match damage {
 +                Damage::Full => {
 +                    let prims = ctx.tessellate(shapes, pixels_per_point);

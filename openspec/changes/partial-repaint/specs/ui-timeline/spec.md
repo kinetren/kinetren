@@ -38,6 +38,12 @@ the program at rest costs nothing, and it is tested.
 - **PATH** the window is covered while a frame presents → the mouse moves over it → the window shows the frame the failed present held
 - **TEST** t4482b (`src/apps/kt-app/src/idle_tests.rs`)
 
+#### Scenario: The window's clear colour is opaque
+- **WHEN** the app the window runs (the wrapper a detached window's pass shares) is asked its clear colour, in the dark and the light look
+- **THEN** its alpha is 1, so the partial paint runs in the real window
+- **PATH** start the program → move the mouse over a button → only the button's area is drawn again
+- **TEST** t4604 (`src/apps/kt-app/src/idle_tests.rs`)
+
 #### Scenario: A hover over each place costs its target
 - **WHEN** live `idle` moves the mouse slowly over the deck panel, the effects window, the render dialog, Diagnostics, the track window's graph, the timeline, the status bar and a bin card on the heavy showcase; then again with `KT_FULL_PAINT=1`
 - **THEN** each place stays under its target (deck panel ≤ 40 %, effects window ≤ 30 %, render dialog ≤ 30 %, Diagnostics ≤ 40 %, the graph ≤ 25 %, the timeline ≤ 20 %, the status bar ≤ 10 %, a bin card ≤ 25 %); the full-paint run gives the "before" figures; the painted frames' damage area is printed per place

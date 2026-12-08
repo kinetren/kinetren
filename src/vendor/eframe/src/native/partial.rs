@@ -263,9 +263,17 @@ pub fn forced_full() -> bool {
 /// Whether a frame takes the partial path: the options allowed it, the surface is a gamma (non-sRGB) format, the clear
 /// colour is opaque. Otherwise the frame paints as upstream.
 pub fn on(format: wgpu::TextureFormat, clear: [f32; 4]) -> bool {
-    ALLOWED.load(std::sync::atomic::Ordering::Relaxed)
-        && matches!(format, wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm)
-        && clear[3] >= 1.0
+    let allowed = ALLOWED.load(std::sync::atomic::Ordering::Relaxed);
+    let gamma = matches!(format, wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm);
+    let opaque = clear[3] >= 1.0;
+    // said once per answer, so a report shows whether the window paints partially and why not
+    static SAID: std::sync::Mutex<Option<(bool, bool, bool)>> = std::sync::Mutex::new(None);
+    let mut said = SAID.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if *said != Some((allowed, gamma, opaque)) {
+        *said = Some((allowed, gamma, opaque));
+        eprintln!("partial paint: {} (options allow it: {allowed}, surface {format:?} gamma: {gamma}, clear opaque: {opaque})", if allowed && gamma && opaque { "on" } else { "off" });
+    }
+    allowed && gamma && opaque
 }
 
 /// Wrap the configuration's surface-status hook: a failed acquire owes the viewport being painted a present.

@@ -190,6 +190,11 @@ registration in this frame, is a bug (a missed `touch_texture` is a stale area, 
   is a new shape anyway.
 - **The clear colour is made opaque** (P3): `App::clear_color` returns the panel fill with alpha 255 instead of eframe's
   default `(12, 12, 12, 180)`. The panels fill the window, so nothing visible changes; the precondition of D2 holds.
+- **The window runs `SharedApp`, not `KtApp`** (found in the first live run, 2026-12-08): the wrapper a detached window's
+  pass shares forwarded `raw_input_hook`, `ui`, `save` and `on_exit` only, so eframe's default clear colour (alpha
+  180) reached the window and the partial path stayed off there while every headless test passed. `SharedApp` now
+  forwards `clear_color` too (every method `KtApp` overrides is forwarded; checked); t4604 asks the wrapper itself.
+  The vendored eframe says once on stderr whether the path is on and which precondition failed.
 - Nothing else in kt-app changes. Managed textures (thumbnails, scopes, waveforms, reel previews) arrive as deltas and
   are handled in the vendored code.
 
@@ -210,6 +215,19 @@ Every place live `idle` measures, and the ones it should:
 | the preview during playback | the picture (`touch_texture`), the playhead, the timecode, the meters | the preview rect, the timeline's playhead column, the timecode, the meters (four rectangles, merged as D1.4) | not a rest target: V-fps unchanged, process load during play measured before and after (no regression) |
 | tooltips and menus opening | a new layer appended | the tooltip or menu | — (covered by the cases above) |
 | a modal question | a dimming layer over the whole window | `Full` once, then its own rows | — |
+
+**Measured (2026-12-08, live `idle`, heavy showcase, llvmpipe on Xvfb, one run each; process % of a core, before =
+`KT_FULL_PAINT=1` in the same build):** the preview 20 → 12; the status bar 20 → 12 (target 10); the composition
+(timeline) 27 → 24 (20); the effects window 110 → 51 (30); the deck panel 208 → 81 (40); the effects window with the
+key's Status 142 → 70; the track window's graph 64 → 29 (25); the media bin's cards 193 → 112 (25; 26 of its 49 painted
+frames still `Full`); the render dialog 242 → 84 (30); Diagnostics under a hover 293 → 200 (40). The cost a painted
+frame left on llvmpipe's threads: the render dialog 127 ms → 26 ms (a mean damage of 7 400 pixels), Diagnostics 57 ms
+(285 000 pixels, its graphs). So no place meets its target: past the damage, a painted frame keeps a floor on llvmpipe
+(the surface's clear, the full-window quad and the present's copy to the X server, ~5 MB a frame at 1440×860), and the
+places that miss are those where many frames still differ (the deck 55, the render dialog 84, Diagnostics 90 in 3–4 s).
+The next lever there is fewer painted frames (847's leads: what differs frame to frame under a hover), not a smaller
+damage; the strict per-place check stays a printout (`painted_full`, `painted_partial`, `painted_quad`, `damage_px`)
+until those are cut.
 
 Each target is a ceiling for live `idle`'s strict check, set from the measured "before" and the expected share of the
 window. The implementation records the "after" numbers in this table and in 847's row. If a place misses its target,

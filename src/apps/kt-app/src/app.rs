@@ -12730,7 +12730,7 @@ impl KtApp {
 }
 
 /// The program's eframe app: [`KtApp`] behind the lock a detached window's pass takes too (detached-windows D1).
-struct SharedApp(std::sync::Arc<std::sync::Mutex<KtApp>>);
+pub(crate) struct SharedApp(pub(crate) std::sync::Arc<std::sync::Mutex<KtApp>>);
 
 impl SharedApp {
     fn app(&self) -> std::sync::MutexGuard<'_, KtApp> {
@@ -12739,6 +12739,12 @@ impl SharedApp {
 }
 
 impl eframe::App for SharedApp {
+    // every method KtApp overrides goes through here: the window runs this wrapper, and a method left out falls back
+    // to eframe's default unseen (the opaque clear colour did, partial-repaint)
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        eframe::App::clear_color(&*self.app(), visuals)
+    }
+
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         eframe::App::raw_input_hook(&mut *self.app(), ctx, raw_input);
     }

@@ -26,7 +26,7 @@
 
 ## 5. Measure and close
 
-- [ ] 5.1 live `idle`: each D5 place judged by its target, the damage area printed, the `KT_FULL_PAINT=1` before-run (t4489)
+- [ ] 5.1 live `idle`: each D5 place judged by its target, the damage area printed, the `KT_FULL_PAINT=1` before-run (t4489) — printed and measured (design D5, 2026-12-08); every place misses its target on llvmpipe (a per-frame floor), the strict check waits for fewer painted frames
 - [ ] 5.2 playback on the heavy showcase: V-fps unchanged, process load before and after, and the share of `Full` frames during play, recorded (no regression)
 - [ ] 5.3 found-defects 847 part 7 closed with the numbers, or narrowed to the places that missed their target with the frame log's first differing shapes
 - [ ] 5.4 `scripts/finish.sh` by the orchestrator

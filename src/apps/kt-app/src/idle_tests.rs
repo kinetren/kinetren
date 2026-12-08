@@ -2074,3 +2074,18 @@ fn t4482b_a_failed_present_is_owed() {
     assert!(!partial::owed(v), "a present made did not pay the debt");
     assert_eq!(run(20, partial::owed(v)), None, "the frame after the paid debt was not skipped");
 }
+
+/// t4604 (partial-repaint D4, P3): the clear colour of the app the WINDOW runs (`SharedApp`, the wrapper a detached
+/// window's pass shares) is opaque, as the partial path needs; the wrapper forwarded only some of KtApp's methods,
+/// and eframe's default (alpha 180) turned the path off in the real window while every headless test passed.
+/// - **PATH** start the program → move the mouse over a button → only the button's area is drawn again
+#[test]
+fn t4604_the_window_s_clear_colour_is_opaque() {
+    let mut app = KtApp::new_empty(None);
+    app.recovery_on_drop = false;
+    let shared = crate::app::SharedApp(Arc::new(std::sync::Mutex::new(app)));
+    for v in [egui::Visuals::dark(), egui::Visuals::light()] {
+        let c = eframe::App::clear_color(&shared, &v);
+        assert_eq!(c[3], 1.0, "the window's clear colour is not opaque: {c:?}");
+    }
+}
