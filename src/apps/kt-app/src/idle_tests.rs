@@ -19,6 +19,14 @@ fn rest_harness() -> Harness<'static, KtApp> {
     h
 }
 
+/// Step until the preview shows the complete picture of the playhead's moment, nothing is asked, and the status bar's
+/// V-fps second has passed with no new picture (found-defects 939, `KtApp::preview_stands`): under load a composite
+/// came during a test's measured frames and the V-fps reading changed the status bar, which the test took for a
+/// hover's change. Waits on the deadline, not a frame count.
+fn until_preview_still(h: &mut Harness<'static, KtApp>) {
+    crate::layout_tests::step_until(h, "the preview showed its moment's complete picture and its V-fps second passed", KtApp::preview_stands);
+}
+
 fn next_repaint(h: &Harness<'_, KtApp>) -> Duration {
     h.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay
 }
@@ -246,6 +254,7 @@ fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
     crate::alone::own_process!();
     use eframe::still_frame::{AFTER_MOVE, Start, check_cost, skipped, unchanged};
     let (mut h, g) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    until_preview_still(&mut h);
     let vp = egui::ViewportId::ROOT;
     let size = [1440u32, 900];
     // the frames' own clock, 20 ms a step as the harness's: a loaded machine's slow step cannot move a frame out of
@@ -1585,6 +1594,7 @@ fn t4600_a_window_over_the_timeline_hides_it_from_the_pointer() {
     // timeline has under the dialog, as the live sweep did
     let (above, below) = (egui::pos2(over.center().x, over.top() - 30.0), egui::pos2(over.center().x, over.top() + 30.0));
     assert!(win.contains(above) && win.contains(below), "scene guard: the dialog does not reach above the timeline");
+    until_preview_still(&mut h);
     h.input_mut().events.push(egui::Event::PointerMoved(above));
     for _ in 0..10 {
         h.step();
@@ -1621,6 +1631,7 @@ fn t4601_entering_an_event_paints_once() {
     h.state_mut().ticks_per_px = 100.0;
     h.step();
     h.step();
+    until_preview_still(&mut h);
     let g = h.state().tl_geom.clone().expect("the timeline");
     let vp = egui::ViewportId::from_hash_of("t4601");
     let clock = std::cell::Cell::new(std::time::Instant::now());
