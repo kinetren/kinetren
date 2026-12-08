@@ -126,8 +126,11 @@ def main(out):
             f"Play from outside seeks to the region start, not plays on from 5 s: {jumped[:4]}",
         )
         app.step("outside-start", "Space: the region start shows, the sound starts")
+        # the region's start is red: the blue read waits for the picture to CHANGE from it (found-defects 1183's walk:
+        # a read for stability alone settled on the stale red frame while the preview lagged under the stage-28 finish)
+        red_now = app.pixel_settled(app.preview_center())
         app.wait_playhead(lambda t: t > 8.6 * SEC, "the sound reached the blue half", timeout=10)
-        blue_now = app.pixel_settled(app.preview_center())
+        blue_now = app.pixel_settled(app.preview_center(), differs_from=red_now)
         r, g, b = blue_now
         app.expect(b > r + 40, f"mid-lap the blue clip shows: RGB {r},{g},{b}")
         app.step("outside-mid-lap", "mid-lap: the picture moved with the sound into blue")

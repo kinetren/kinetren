@@ -1,4 +1,4 @@
-# eframe 0.36.1, vendored with one patch (the still frame and the partial paint)
+# eframe 0.36.1, vendored with one patch (the still frame, the partial paint and the pace floor)
 
 Upstream: `eframe` 0.36.1 from crates.io (https://github.com/emilk/egui, tag 0.36.1), copied as it was published, then
 patched. `src/Cargo.toml` points `eframe` here through `[patch.crates-io]`. The other egui crates (egui, egui-winit,
@@ -127,9 +127,28 @@ llvmpipe (~100 ms of its threads a frame); painting only the changed part is a f
 ## Rules
 
 - **Re-apply or drop on every eframe upgrade.** Copy the new published crate here, apply `KINETREN.patch` (regenerate it
-  with `diff -ruN a/ b/ -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x .cargo-ok -x .cargo_vcs_info.json`, `a` the registry copy, `b` this one; `-N` takes the new `partial.rs`), build, run kt-app's t4391, t4482, t4482b, t4483–t4488, t4604 and t4605 and the
-  live `idle`. If upstream gained an equivalent, drop the vendored copy and the `[patch]` line.
+  with `diff -ruN a/ b/ -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x .cargo-ok -x .cargo_vcs_info.json`, `a` the registry copy, `b` this one; `-N` takes the new `partial.rs`), build, run kt-app's t4391, t4482, t4482b, t4483–t4488, t4604 and t4605, the
+  pace floor's t4632 with t3670 and t3684 (the app's own pacing beside it), and the live `idle` and `render_cache`. If upstream gained an equivalent, drop the vendored copy and the `[patch]` line.
 - Keep the diff as small as it is: no other change goes into this copy. The one addition besides the patch is the
   licence: `LICENSE-MIT` and `LICENSE-APACHE` from egui's tag 0.36.1 (eframe is MIT OR Apache-2.0, and the published
   crate carries no licence file; the repository now redistributes its source).
 - Nothing goes upstream without the owner's word (a PR of the same skip may be made later from this patch).
+
+## The pace floor (found-defects 1028, `src/native/pace.rs`)
+
+egui's own animations ask a frame at once on every frame they run (`animate_bool` → `request_repaint`): a floating
+scroll bar's fade under a hover gave ~40 frames back to back while playing, past the app's 16 ms cadence (the live
+`render_cache`, stage 28). kt-app paces its own asks (found-defects 1177, `wake::after`), but egui's are not its.
+`pace::set_floor(period)` and `pace::frame_began(at)` (kt-app's `wake::pace` and `wake::frame_began` call them every
+frame) make the repaint callback of both integrations schedule an asked frame no earlier than the last frame's start
+plus the floor (`pace::due`). Input reaches the window by its own events and is never held; with no floor (at rest)
+the callback is upstream's.
+
+**Two places hold the cadence, and an edit of one goes into both** (spec-engine's M2): the floor is the CEILING for
+every asked frame while playing, egui's and the app's alike; kt-app's `wake::paced` places the app's own asks on the
+same moment (it reads the same frame start and period), so for them the floor is redundant and harmless. A change of
+the period, of where a frame "begins", or of what counts as "moving" changes `wake::paced_at` and `pace::due` together.
+Tests: kt-app's t4632 (the floor, egui's fade held to it), t3670 and t3684 (the app's own asks).
+
+The files: `src/native/pace.rs` (new), `src/native/mod.rs` (`pub mod pace`), `src/lib.rs` (re-exports `pace`), the
+callbacks in `src/native/wgpu_integration.rs` and `src/native/glow_integration.rs`.

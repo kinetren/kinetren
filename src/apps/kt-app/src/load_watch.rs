@@ -355,6 +355,8 @@ fn bench_dump(path: &str, totals: &[u64], ticks: &std::collections::BTreeMap<Str
     work.push(format!("\"ui_play_over\":{over},\"ui_play_most\":{most},\"ui_extra_passes\":{extra},\"ui_play_quick\":{quick}"));
     // and why each frame ran, by the call that asked (egui's repaint causes): the ten most
     let causes: Vec<String> = crate::wake::causes().iter().take(10).map(|(k, n)| format!("{:?}:{n}", k)).collect();
+    // who asked the frames of the worst second of play above the cadence: a red names that second's askers
+    let worst: Vec<String> = crate::wake::worst_second_causes().iter().take(10).map(|(k, n)| format!("{:?}:{n}", k)).collect();
     // what the vendored check costs: the skippable frames' shape comparisons and their time (spec-engine's C1)
     let (compared, compare_ns) = eframe::still_frame::check_cost();
     work.push(format!("\"frames_compared\":{compared},\"compare_ns\":{compare_ns}"));
@@ -380,8 +382,9 @@ fn bench_dump(path: &str, totals: &[u64], ticks: &std::collections::BTreeMap<Str
     // who of the program is not at rest, by its own word (rest-is-said D1): empty is rest
     let rest: Vec<String> = kt_time::rest::busy().iter().map(|b| format!("\"{}\"", b.name)).collect();
     let json = format!(
-        "{{\"ui_causes\":{{{}}},\"work\":{{{}}},\"ticks\":{{{}}},\"rest\":[{}],\"trace_unwritten\":{},\"frame\":{{\"frames\":{frames},\"ns\":{{{}}}}},\"sched\":{{\"paused\":{},\"running\":{},\"waiting\":{},\"classes\":{{{}}}}},\"block\":{{\"ui\":{},\"render\":{}}}}}\n",
+        "{{\"ui_causes\":{{{}}},\"ui_play_worst\":{{{}}},\"work\":{{{}}},\"ticks\":{{{}}},\"rest\":[{}],\"trace_unwritten\":{},\"frame\":{{\"frames\":{frames},\"ns\":{{{}}}}},\"sched\":{{\"paused\":{},\"running\":{},\"waiting\":{},\"classes\":{{{}}}}},\"block\":{{\"ui\":{},\"render\":{}}}}}\n",
         causes.join(","),
+        worst.join(","),
         work.join(","),
         threads.join(","),
         rest.join(","),

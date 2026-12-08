@@ -3204,3 +3204,24 @@ item because his example selected every other event: "зачем блядь? я 
 item, mode or option is derived from an incidental detail of his example** (how he selected, which numbers he used, which
 word he cut); the design answers the general need (here: editing the edges of ANY selection together), and every control it
 adds must stand on a use of its own. The orchestrator checks a design for such copies before relaying it.
+
+## 2026-12-09 — kkt-26.12.09 (verbatim: `docs/ktprompts/kkt-26.12.09.txt`, rows K1–K3)
+
+1. **The machine fell over out of memory** ("У нас система по ОЗУ упала. Продолжай."): the sessions' heavy runs share
+   one memory nobody bounds (found-defects 849). Rule: heavy work runs inside a bounded budget; a run beside another
+   must not be able to take the machine down.
+2. **Fix the tests the CI fails, and run all of them** (`fails/26.11.30/ci-fails.txt`, dumps of about 30.11 he had not
+   mentioned before).
+3. **"как так получается что у нас этапы делают тестирование но при этом не падают а в ci падают"**: a stage that is
+   green while the CI is red is a defect of the stage check (found-defects 850). Rule: the stage's check runs what the
+   CI runs, in the CI's configuration, or names each difference with its reason.
+
+## 2026-12-09 — answer on C23, loudness (verbatim: `docs/ktprompts/kkt-26.12.09.txt` line 9, row K4)
+
+Variant A (one programme stage, levels on tracks and events) is enough; no leveler. But "я против чтобы я полностью всё
+выравнивал": the algorithms set the levels everywhere, he only corrects them, and "пересчет сделать 100500раз и коррекции
+все равно оставались пользовательские (а не «запекались»)". Rule: a computed level and the person's correction are kept
+apart; a re-analysis replaces only what the program computed, never what he set.
+
+Follow-up (line 14): "не надо прям совсем автоматом делать - сделай чтобы явное действие было для включения
+автоподгонки". The automatic levels start only after an explicit action of his; nothing is leveled by itself.

@@ -70,6 +70,10 @@ pub struct Follow {
     /// The seed in analysis px, its offset in the box, and the reference colour in the wand's space.
     sx: f64,
     sy: f64,
+    /// Where the seed stands in its region's bounding box, as fractions of its sides: a re-cut puts the seed back there,
+    /// so it rides the object rather than the sum of integer matches (which lags a sub-pixel motion a little every
+    /// frame and walked off a disc moving 3.39 px a frame within 46 frames, t4622).
+    rel: (f64, f64),
     colour: [i32; 3],
     tol: f64,
     range: bool,
@@ -84,8 +88,14 @@ pub struct Follow {
     ah: usize,
 }
 
-fn luma_of(r: &wand::Reduced) -> Luma {
-    Luma::from_rgb(r.aw, r.ah, r.px.iter().copied())
+/// The plane the matcher reads: the closeness to the wand's reference colour, 255 less the wand's own distance. The wand
+/// takes its region by that colour, so its object is the bright side of this plane for as long as the wand holds it,
+/// however bright its background is. On luma a red disc on a grey wall of its brightness left the template the wall's
+/// texture and the follow was lost within 15 frames (t4622); the mean of luma and closeness cancelled on a disc that
+/// darkens as it moves (its luma contrast grows as its closeness falls, t4620b).
+fn plane(r: &wand::Reduced, colour: [i32; 3], space: WandSpace) -> Luma {
+    let px = r.px.iter().map(|p| (255 - wand::dist(wand::comps(*p, space), colour).min(255)) as u8).collect();
+    Luma { w: r.aw, h: r.ah, px }
 }
 
 impl Follow {
@@ -99,7 +109,8 @@ impl Follow {
         let r = wand::reduce(pic);
         let colour = wand::seed_colour(&r, seed, *space);
         let at = wand::at(&r, seed.x, seed.y);
-        let (template, bx, by) = cut(&r, &luma_of(&r), colour, at, *tol, *range, *space)?;
+        let (template, bx, by, reg) = cut(&r, &plane(&r, colour, *space), colour, at, *tol, *range, *space)?;
+        let rel = (frac(at.0, reg.0, reg.2), frac(at.1, reg.1, reg.3));
         Some(Follow {
             template,
             bx: bx as f64,
@@ -107,6 +118,7 @@ impl Follow {
             vel: (0.0, 0.0),
             sx: at.0 as f64,
             sy: at.1 as f64,
+            rel,
             colour,
             tol: *tol,
             range: *range,
@@ -121,10 +133,19 @@ impl Follow {
     }
 }
 
+/// Where `v` stands between `lo` and `hi` (inclusive), as a fraction; the middle of a one-pixel side.
+fn frac(v: usize, lo: usize, hi: usize) -> f64 {
+    if hi > lo { (v - lo) as f64 / (hi - lo) as f64 } else { 0.5 }
+}
+
+/// The region's bounding box `(x0, y0, x1, y1)`, inclusive.
+type Bounds = (usize, usize, usize, usize);
+
 /// The template of the region the colour takes from `at`: its box grown by `GROW`, clamped to `MIN_BOX..=MAX_BOX` and
-/// centred on `at` when the region is larger, counting the region and `RING` px around it. With its box's top-left.
+/// centred on `at` when the region is larger, counting the region and `RING` px around it. With its box's top-left and
+/// the region's own bounding box.
 #[allow(clippy::too_many_arguments)]
-fn cut(r: &wand::Reduced, luma: &Luma, colour: [i32; 3], at: (usize, usize), tol: f64, range: bool, space: WandSpace) -> Option<(Template, usize, usize)> {
+fn cut(r: &wand::Reduced, luma: &Luma, colour: [i32; 3], at: (usize, usize), tol: f64, range: bool, space: WandSpace) -> Option<(Template, usize, usize, Bounds)> {
     {
         let cs: Vec<[i32; 3]> = r.px.iter().map(|p| wand::comps(*p, space)).collect();
         let reg = wand::region_of(r, &cs, colour, at, tol, range);
@@ -158,7 +179,7 @@ fn cut(r: &wand::Reduced, luma: &Luma, colour: [i32; 3], at: (usize, usize), tol
                 mask[ty * bw + tx] = near;
             }
         }
-        Some((Template::masked(luma.cut(bx as isize, by as isize, bw, bh), mask), bx, by))
+        Some((Template::masked(luma.cut(bx as isize, by as isize, bw, bh), mask), bx, by, (x0, y0, x1, y1)))
     }
 }
 
@@ -194,7 +215,7 @@ impl Follow {
             self.lost = true;
             return self.sample(0.0);
         }
-        let luma = luma_of(&r);
+        let luma = plane(&r, self.colour, self.space);
         let pyr = Pyramid::new(luma);
         let side = self.template.w().max(self.template.h());
         let radius = (side / 2).max(16);
@@ -249,10 +270,16 @@ impl Follow {
                 // the seed found on this frame — its box and its ring at the object's size and light now. The region
                 // comes from the colour, not from the template, so a re-cut does not drift with the match
                 if found.conf >= bar
-                    && let Some((t, nx, ny)) =
+                    && let Some((t, nx, ny, reg)) =
                         cut(&r, &pyr.levels[0], self.colour, (x as usize, y as usize), self.tol, self.range, self.space)
                 {
                     (self.template, self.bx, self.by) = (t, nx as f64, ny as f64);
+                    // the seed back at its place in the region, when that place is of the reference colour
+                    let at = |lo: usize, hi: usize, f: f64| (lo as f64 + f * (hi - lo) as f64).round() as i64;
+                    let (rx, ry) = (at(reg.0, reg.2, self.rel.0), at(reg.1, reg.3, self.rel.1));
+                    if wand::within(wand::dist(cs(rx, ry), self.colour), self.tol) {
+                        (self.sx, self.sy) = (rx as f64, ry as f64);
+                    }
                 }
             }
             None => {

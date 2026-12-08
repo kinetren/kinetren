@@ -70,7 +70,9 @@ def main(out):
         app.expect(app.has_probe("diag.pcache.writing"), "Diagnostics say the cache is being written while it plays")
         # the shot first: the row's ending leaves once the writer has caught up
         app.step("writing", "Diagnostics: the frames row ends with “· writing (libx264)” while the loop plays")
-        app.hover_probe("diag.pcache.writing", "the frames row while it writes")
+        # the row itself: its "writing" ending (and its probe) leaves once the writer catches up, and the screenshot above
+        # already shows it
+        app.hover_probe("diag.pcache.frames", "the frames row")
         app.key("Escape")
         # the switch beside the preview quality says it too, and its hover names the folder and the encoder (cache-graphs D3)
         app.expect(app.has_probe("pcache.state"), "the Persistent cache switch says the tier's state")

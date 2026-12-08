@@ -1,7 +1,7 @@
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/lib.rs	2026-12-08 13:35:34.705633532 +0300
-@@ -193,6 +193,13 @@
++++ b/src/lib.rs	2026-12-08 20:28:20.210664598 +0300
+@@ -193,6 +193,17 @@
  #[cfg(target_os = "macos")]
  pub use native::macos::WindowChromeMetrics;
  
@@ -11,14 +11,31 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +pub use native::wgpu_integration::still_frame;
 +#[cfg(feature = "wgpu_no_default_features")]
 +pub use native::partial;
++/// kinetren patch (`KINETREN.md`): a floor between the frames the app's context asks for.
++#[cfg(not(target_arch = "wasm32"))]
++#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
++pub use native::pace;
 +
  #[cfg(not(target_arch = "wasm32"))]
  #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
  pub use native::run::EframeWinitApplication;
+diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/glow_integration.rs b/src/native/glow_integration.rs
+--- a/src/native/glow_integration.rs	2006-07-24 05:21:28.000000000 +0400
++++ b/src/native/glow_integration.rs	2026-12-08 20:28:20.210664598 +0300
+@@ -301,7 +301,8 @@
+                 .egui_ctx
+                 .set_request_repaint_callback(move |info| {
+                     log::trace!("request_repaint_callback: {info:?}");
+-                    let when = Instant::now() + info.delay;
++                    // kinetren patch: no earlier than the app's floor after the last frame (`pace`)
++                    let when = super::pace::due(Instant::now(), info.delay);
+                     let cumulative_pass_nr = info.current_cumulative_pass_nr;
+                     event_loop_proxy
+                         .lock()
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/mod.rs b/src/native/mod.rs
 --- a/src/native/mod.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/native/mod.rs	2026-12-08 13:35:34.717634146 +0300
-@@ -16,4 +16,8 @@
++++ b/src/native/mod.rs	2026-12-08 20:28:20.210664598 +0300
+@@ -16,4 +16,10 @@
  mod glow_integration;
  
  #[cfg(feature = "wgpu_no_default_features")]
@@ -28,9 +45,52 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +/// kinetren patch (partial-repaint): the kept target and the partial paint.
 +#[cfg(feature = "wgpu_no_default_features")]
 +pub mod partial;
++/// kinetren patch (`KINETREN.md`): a floor between asked frames.
++pub mod pace;
+diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/pace.rs b/src/native/pace.rs
+--- a/src/native/pace.rs	1970-01-01 03:00:00.000000000 +0300
++++ b/src/native/pace.rs	2026-12-08 20:28:47.175675918 +0300
+@@ -0,0 +1,37 @@
++//! kinetren patch (`KINETREN.md`, found-defects 1028): a floor between the frames the app's context ASKS for.
++//!
++//! egui's own animations (a floating scroll bar's fade, a window's fade) ask an immediate repaint every frame while they
++//! run, and a delayed ask loses egui's predicted frame time; an app that paces its own asks to a cadence cannot pace
++//! these. With a floor set, an asked frame comes no earlier than the last frame's start plus the floor. Input reaches the
++//! window by its own events and is never held. No floor: upstream's behaviour.
++
++use std::sync::Mutex;
++use std::sync::atomic::{AtomicU64, Ordering};
++use std::time::{Duration, Instant};
++
++/// The floor in nanoseconds, 0 — none.
++static FLOOR_NS: AtomicU64 = AtomicU64::new(0);
++static LAST: Mutex<Option<Instant>> = Mutex::new(None);
++
++/// Asked frames come no earlier than `floor` after the last one began (`None`: as asked).
++pub fn set_floor(floor: Option<Duration>) {
++    FLOOR_NS.store(floor.map_or(0, |d| (d.as_nanos() as u64).max(1)), Ordering::Release);
++}
++
++/// A frame began at `at` (the app calls it at the top of its `ui`).
++pub fn frame_began(at: Instant) {
++    *LAST.lock().unwrap_or_else(|e| e.into_inner()) = Some(at);
++}
++
++/// When a frame asked at `now` for `delay` is due.
++pub fn due(now: Instant, delay: Duration) -> Instant {
++    let asked = now + delay;
++    let floor = FLOOR_NS.load(Ordering::Acquire);
++    if floor == 0 {
++        return asked;
++    }
++    match *LAST.lock().unwrap_or_else(|e| e.into_inner()) {
++        Some(last) => asked.max(last + Duration::from_nanos(floor)),
++        None => asked,
++    }
++}
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/partial.rs b/src/native/partial.rs
 --- a/src/native/partial.rs	1970-01-01 03:00:00.000000000 +0300
-+++ b/src/native/partial.rs	2026-12-08 13:37:03.439136920 +0300
++++ b/src/native/partial.rs	2026-12-08 20:28:20.361670941 +0300
 @@ -0,0 +1,407 @@
 +//! kinetren patch (partial-repaint, D2): the window's picture is kept in a texture of the surface's size, a frame draws
 +//! only its damage into it, and every painted frame presents the whole kept texture through one quad. wgpu gives no
@@ -441,7 +501,7 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +}
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
 --- a/src/native/wgpu_integration.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/native/wgpu_integration.rs	2026-12-08 13:35:59.064877394 +0300
++++ b/src/native/wgpu_integration.rs	2026-12-08 20:28:20.361670941 +0300
 @@ -216,6 +216,13 @@
          // Inject the display handle into the wgpu setup so that wgpu can create
          // surfaces on platforms that require it (e.g. GLES on Wayland).
@@ -456,7 +516,17 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
          if let egui_wgpu::WgpuSetup::CreateNew(ref mut create_new) = wgpu_options.wgpu_setup
              && create_new.display_handle.is_none()
          {
-@@ -694,6 +701,8 @@
+@@ -279,7 +286,8 @@
+ 
+             egui_ctx.set_request_repaint_callback(move |info| {
+                 log::trace!("request_repaint_callback: {info:?}");
+-                let when = Instant::now() + info.delay;
++                // kinetren patch: no earlier than the app's floor after the last frame (`pace`)
++                let when = super::pace::due(Instant::now(), info.delay);
+                 let cumulative_pass_nr = info.current_cumulative_pass_nr;
+ 
+                 event_loop_proxy
+@@ -694,6 +702,8 @@
  
              (viewport_ui_cb, raw_input, is_visible, show_ui)
          };
@@ -465,7 +535,7 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
  
          if !show_ui {
              // Nothing will be shown, so we run no egui pass at all.
-@@ -796,8 +805,6 @@
+@@ -796,8 +806,6 @@
          egui_winit.handle_platform_output_with_event_loop(window, event_loop, platform_output);
  
          let vsync_secs = if is_visible {
@@ -474,7 +544,7 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
              let mut screenshot_commands = vec![];
              viewport.actions_requested.retain(|cmd| {
                  if let ActionRequested::Screenshot(info) = cmd {
-@@ -807,15 +814,60 @@
+@@ -807,15 +815,60 @@
                      true
                  }
              });
@@ -540,7 +610,7 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
  
              for action in viewport.actions_requested.drain(..) {
                  match action {
-@@ -863,6 +915,9 @@
+@@ -863,6 +916,9 @@
          viewports.retain(|id, _| active_viewports_ids.contains(id));
          viewport_from_window.retain(|_, id| active_viewports_ids.contains(id));
          painter.gc_viewports(&active_viewports_ids);
@@ -550,7 +620,7 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
  
          let window = viewport_from_window
              .get(&window_id)
-@@ -1267,6 +1322,9 @@
+@@ -1267,6 +1323,9 @@
      viewports.retain(|id, _| active_viewports_ids.contains(id));
      viewport_from_window.retain(|_, id| active_viewports_ids.contains(id));
      painter.gc_viewports(&active_viewports_ids);
@@ -560,7 +630,7 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
  }
  
  /// Add new viewports, and update existing ones:
-@@ -1387,3 +1445,406 @@
+@@ -1387,3 +1446,406 @@
          }
      }
  }

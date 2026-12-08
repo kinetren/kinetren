@@ -784,6 +784,7 @@ pub(crate) fn run<S: ExportSink>(
     let cache = Arc::new(BurstCache::new(CacheConfig { max_audio_bytes: 1, max_video_bytes: pipe_cache_bytes(hooks.budget) }));
     let mut video = VideoRenderer::new_with_facts(project, &facts);
     crate::export::adopt_sources(&cache, &mut video, src.iter().map(|(m, s)| (*m, s.as_ref())));
+    crate::export::follow_wands(project, range, backends, cancel, &mut video, &mut |_, _| {});
     video.set_stream_memo(Arc::new(kt_plugin_api::stream::StreamMemo::new(crate::export::EXPORT_STREAM_MEMO_BYTES)));
     let video = video;
     let (t_first, end) = match range {

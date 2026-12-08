@@ -1,0 +1,185 @@
+# Design: background-during-play
+
+> DESIGN ONLY (spec-engine, 2026-12-08, orch `a8ad42f3`). Read before building:
+> - one-scheduler D1–D3 (archived `2026-11-09-one-scheduler`);
+> - disk-cache-during-play D1 (a lowered writer, the device's background class, found-defects 1165);
+> - deadline-thread-priority (`kt_time::prio`: a lowered thread is a leaf);
+> - `kt_time::sched` (`why::pausing`, `Vote`, `checkpoint`);
+> - kt-app's lanes listed in D6.
+
+## Context
+
+`kt_time::sched::why::pausing(class)` names the reasons that hold a class:
+- `visible`: `PLAYING | EXPORT | HELD | CLOSING`;
+- `background`: `PLAYING | EXPORT | HELD`;
+- the other classes are never paused.
+
+A `Player` holds a `PLAYING` vote from `play` to `pause`. A held job waits at its next `checkpoint`, and a pump returns
+`More` between items. Every worker is one of `sched-<i>`, a pool of a quarter of the cores (3 to 6) at normal priority.
+A job runs under its lane's class (`with_class`), so a GPU job reaches the arbiter as `visible` or `background`.
+
+## D1. A play does not pause; pressure does
+
+- `why::PLAYING` stays as a reason a `Player` holds, which the trace and the bar read. It is removed from `pausing()`.
+- **A new reason, `why::PRESSED`**, takes its place in `pausing()` for `visible` and `background`.
+- The player raises it while the play is short of time, on any of three signs. Each is read where it is already known,
+  so there is no new clock and no polling:
+  1. **The ring.** The audio render's fill of the output ring falls below a third of its target at a pass. The render
+     thread sees it.
+  2. **The picture.** The compose queue skips a preview frame. That is the same event V-skipped counts.
+  3. **The render's slack.** An audio pass takes more than 75 % of the time its bursts cover. The render loop already
+     measures its pass (the probe's `--time` figure).
+- **It holds a second after the last sign** (`PRESS_HOLD = 1 s`), so the background stops for a while instead of
+  flapping. While it holds, the gate works exactly as the playing vote worked: a running job waits at its next
+  checkpoint, and nothing new starts.
+- The pressure vote drops at a pause like the playing one. An export holds `EXPORT` as before.
+- **A vote is only as fast as the jobs' checkpoints** (found-defects 1183, added 2026-12-08). Under the stage-28 finish a
+  playing `loop` waited 124 s for a frame while six workers ran background jobs: a poster ran 43 s and a thumbnail 16 s,
+  each with no checkpoint inside, so the playing vote of today never reached them. The pressure vote would not either.
+  - Every job of a pausable lane SHALL reach a checkpoint at most about 50 ms of its own work apart. That means the
+    poster's render between its passes, a thumbnail's decode between its packets, an analysis between its blocks, a strip
+    between its frames, and a proxy copy between its frames.
+  - The walk of D6 names each lane's checkpoint places. t4538 holds the bound: under a raised pressure vote, every lane's
+    running job stops within a bound (its slowest step, measured), not at its end.
+
+**Why pressure and not a cap.** A fixed share (say one worker while playing) is a guess that fits one machine. The
+owner's H13 rule is "no tuning to one machine". Pressure is what the play itself says when it runs out of time.
+
+## D2. The pausable classes run on a lowered pool
+
+- **The workers.** `kt_time::sched` starts a second, small pool: `sched-low-<i>`, a quarter of the cores, 1 to 3.
+- **Each worker lowers itself first.** `prio::ask(Want::Background)` gives the CPU priority. On Linux, `ioprio_set` gives
+  the idle I/O class. On Windows, `THREAD_MODE_BACKGROUND_BEGIN` does both.
+- **The workers are leaves.** A lowered thread must create no thread: it would inherit the nice, and it cannot raise it
+  back (deadline-thread-priority).
+- **The lowered pool takes `visible` and `background`, always.** The normal pool takes `now`, `answer`, `near` and
+  `offline`.
+  - At rest nothing contends, so a lowered worker runs as fast as a normal one: no rest-time throughput is lost. The
+    measurement in D5 checks it.
+  - "One worker always free for the person's answers" now holds by construction, since answers have their own pool. The
+    `capped` rule of D1 of one-scheduler applies to the lowered pool's own size.
+- **The device.** A job's GPU work already runs at its lane's class through `with_class`, so the arbiter puts the
+  preview's work first. Nothing new is needed.
+- **The rule against inversion (found-defects 1165's class).** A job on the lowered pool SHALL NOT hold a lock, a gate or
+  a device queue that the play path takes:
+  - the engine's lock;
+  - the GL gate;
+  - the burst cache's insert lock;
+  - the ledger's lock beyond a constant-time update.
+  - Where a job must touch one of them, it does so through a normal-priority aside, as `read_kept_aside` does, or
+    through the arbiter, which holds no lock across a wait.
+  - D6's walk names, for each lane, what it touches.
+  - t4535 guards the rule by the trace: no play-path lock is waited on while a `sched-low` thread holds it.
+
+## D3. What is said
+
+- **The analysis bar** shows its percentage while playing, as at rest.
+  - While `PRESSED` holds, it adds that the analysis waits while the play needs the machine, and goes on after.
+  - The words of t3756 ("waits while the project plays") go: the play alone no longer holds it.
+- **The filmstrips, waveforms and thumbnails** fill in during play, as their jobs land (`wake::soon`, on 1177's cadence).
+- **Diagnostics' scheduler line** gains the pressure: whether `PRESSED` is up, and since when. Its counters by class
+  already exist.
+
+## D4. Contracts rewritten by this request
+
+| Test | Before | After |
+|---|---|---|
+| t2231 | a playing vote pauses `visible` and `background` | a `PLAYING` vote pauses nothing; a `PRESSED` vote pauses them as before; `EXPORT`, `HELD` and `CLOSING` unchanged |
+| t2238 | a thumbnail asked while playing is made after | it is made while playing, on a `sched-low` worker; under `PRESSED` it waits and is made when the vote drops |
+| t2495 | the insurance autosave is taken while a playback holds the Background lane | the same while a `PRESSED` vote holds it; with only `PLAYING` up, the regular autosave writes |
+| t3756 | playing, the bar says the analysis waits while the project plays | playing, the bar moves; under `PRESSED` it says it waits while the play needs the machine |
+| live `sched_pause` | Space stops the strips and waveforms filling in | see below |
+
+**The live `sched_pause`, rewritten.**
+- The heavy showcase has just opened: files are being indexed and strips ordered. Space plays.
+- The strips and waveforms keep filling in while it plays, and the dump counts jobs run under `PLAYING`.
+- Then the scenario raises pressure through a test seam (`KT_PRESS_FOR_TESTS=1`, a forced `PRESSED` vote). The filling
+  stops, the bar says it waits, and nothing starts.
+- The seam drops, the filling goes on, and Space stops.
+- No callback underrun is counted. V-skipped stays within the bound of D5.
+
+## D5. The measurement, judged (task 4)
+
+Heavy showcase, a release build, the footage in `/dev/shm`, the live stand. Each case is run three times:
+- **A.** Background during play off (`KT_BG_DURING_PLAY=0`, a measurement switch, read once, the `KT_FULL_PAINT`
+  precedent; not a setting).
+- **B.** On, with the project just opened (index, strips and thumbnails pending).
+- **C.** On, with a loudness analysis of the program started before Space.
+
+Recorded for each:
+- V-fps and V-skipped over 20 s of play;
+- callback underruns;
+- process CPU;
+- the background jobs run during play, and the share of time `PRESSED` was up;
+- the time to finish the pending work.
+
+**The verdict, written into this section:**
+- B and C hold V-skipped and underruns within A's spread.
+- The pending work finishes during the play, not after it.
+- Live `idle` at rest is unchanged, because the lowered pool parks without a clock as the old one did.
+
+If B or C break the spread, the signs of D1 are too late: tighten them (a ring below a half, a pass over 60 %) before
+anything else. The design's claim is that the play yields; a measurement that says otherwise is a defect of the signs.
+
+## D6. The class walk: every job that waits for rest or for the end of play today
+
+| Job (lane, class) | During play after this change | What it touches that the play path also takes | Note |
+|---|---|---|---|
+| file thumbnails (`thumbs`, visible) | runs, lowered | its own short-lived source (invariant 5's offline path), the sidecar's connection (its own), the picture cache's insert | the cache's insert is constant time; no decoder is shared |
+| effect cells (`fx-thumbs`, visible) | runs, lowered | the GPU at class `visible` through the arbiter | the arbiter puts the preview first |
+| composition strips (`reel-preview`, visible) | runs, lowered | an offline render of a composition: its own sources, the GPU at class `visible` | the heaviest; the first that pressure stops, with the others |
+| the index (`index`, background) | runs, lowered | its own source, the sidecar | peaks of new media appear during play |
+| listen series (`listen`, background) | runs, lowered | its own source, the folder | |
+| the media watch (`media-watch`, background) | runs, lowered | file stats | |
+| posters (`posters`, background) | runs, lowered | the GPU at class `background` | runs on save or close only |
+| analyses (`analysis`, background): loudness, program, clips, tracks, reading, key | run, lowered | their own sources | the program loudness keeps "a clean play stands in for the pass" (program-loudness-levels D5): a play over the whole program finishes it at once |
+| the regular autosave (`autosave`, background) | runs, lowered | the project's text (a snapshot), the disk | the insurance autosave keeps its own unpaused lane (durability) |
+| proxy copies (`copies.rs`, background) | runs, lowered | its own source and encoder | 1171's clear generation applies |
+| the disk prerender's COMPOSING (`render-cache`, its own thread; quiet and not playing) | unchanged: composes new moments only at rest | the device at full rate | disk-cache-during-play D4: composing competes with the preview for the device; what the play keeps is written during play already |
+| the kept mix's disk writer | unchanged: writes during play (disk-cache-during-play D3) | | |
+| the wand follow pass (`wand-follow` D4, the player's `wand-follow` thread, device class background) | runs during play, lowered (its thread asks `prio::ask(Want::Background)` at its start and is a leaf of the program's; FFmpeg's own decoder threads inherit the lowered priority, which is right), yields to `PRESSED` between frames; spans nearest the playhead first | its own source at the analysis size, the cache folder (`cache_folder::job`), the shared `WandPaths` (constant-time put) | added 2026-12-08 (spec-engine's review of wand-follow S3): its D4 waited for the end of play while the plan starved the masked layer until its path was known, so a seed added during a region loop showed Loading for the whole loop — the owner's 2026-12-06 rule. The plan's starve stays (no-partial-picture); the pass is what must not wait |
+| an export's vote (`EXPORT`) | unchanged: it still pauses `visible` and `background` | | an export wants the machine; whether background work runs during an export is a separate question for the owner, not taken here |
+| the close (`CLOSING`) | unchanged | | found-defects 1150 |
+
+Nothing else waits for the end of play. The walk is the list of lanes in `Lane::open` and `Lane::service` with a
+pausable class, plus the threads that read `is_playing()` to hold work (the prerender, the mix writer).
+
+## D7. Invariants
+
+- **5.** Unchanged: each lane's job opens its own short-lived source, shares it with nobody, promises no tempo, and its
+  job is finite and cancellable.
+- **6.** The callback is untouched. The ring sign of D1 is read on the render thread, never in the callback.
+- **11.** No job's result depends on when it ran: a thumbnail made during play has the same bytes as one made at rest.
+- **12.** The jobs wake the UI through `wake::soon` and `wake::now`, on the play's cadence (1177).
+- **The program at rest costs nothing.** The lowered pool parks on a condvar, as the normal pool does. Live `idle` is
+  unchanged.
+
+## Rejected
+
+- **Keep pausing.** It contradicts the owner's rule of 2026-12-06: in a region loop the work never ends.
+- **A fixed cap while playing (one worker, normal priority).** There is no CPU priority under it, so it competes with the
+  render thread as an equal. And a cap is a guess for one machine (H13).
+- **Lowering the normal pool's workers while playing.** An unprivileged thread cannot raise its priority back, so the
+  pool would stay lowered for the person's answers too.
+- **Pausing only the GPU lanes.** The arbiter already orders the device. The CPU and the disk are what the play loses to
+  a decode, and those are what the lowered pool and the pressure vote answer.
+
+## Tests (reserved t4532–t4539)
+
+- **t4532.** The lowered pool runs a `background` job on a `sched-low` worker. A `now` or `answer` job never lands
+  there. The worker's priority is lowered at its start, and it creates no thread.
+- **t4533.** `PLAYING` pauses nothing. `PRESSED` pauses `visible` and `background` at their checkpoints and holds
+  `PRESS_HOLD` after its last raise. This replaces t2231's play case.
+- **t4534.** The player raises `PRESSED` on each of the three signs (a starved ring, a skipped frame, a slow pass), and on
+  none of them in a play that keeps up.
+- **t4535.** The inversion guard. While a `sched-low` worker runs a job, no play-path lock (the engine's, the GL gate,
+  the cache's insert) is waited on behind it. The trace's lock-wait records name no `sched-low` holder over a play with
+  every lane busy.
+- **t4536.** The analysis bar moves while playing, and says it waits only under `PRESSED` (the UI half of t3756's
+  rewrite).
+- **t4537.** The measurement's headless half: a play with background work pending, through the real player against a
+  wall-clock output, counts no underrun and finishes the pending work during the play.
+- **t4538.** The checkpoints' bound (found-defects 1183). A pressure vote is raised while each pausable lane runs a long job
+  (a poster, a thumbnail of a large file, an analysis, a strip). Each stops at a checkpoint within its slowest step,
+  never at its end.
+- t4539: spare.

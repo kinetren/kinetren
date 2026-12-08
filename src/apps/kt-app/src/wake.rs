@@ -52,14 +52,18 @@ fn since_epoch(t: Instant) -> u64 {
     t.saturating_duration_since(epoch()).as_nanos() as u64
 }
 
-/// A UI frame begins at `at` (`KtApp::ui`): the cadence counts from it.
+/// A UI frame begins at `at` (`KtApp::ui`): the cadence counts from it, egui's own asks too (`eframe::pace`).
 pub fn frame_began(at: Instant) {
     FRAME_NS.store(since_epoch(at), Ordering::Relaxed);
+    eframe::pace::frame_began(at);
 }
 
-/// The UI's frame period while something moves; `None` at rest. Set by every frame (`KtApp::ui`).
+/// The UI's frame period while something moves; `None` at rest. Set by every frame (`KtApp::ui`). The vendored eframe
+/// holds egui's own asks to it (found-defects 1028): a floating scroll bar's fade asked a frame at once on every frame it
+/// ran, ~40 back to back while playing.
 pub fn pace(period: Option<Duration>) {
     PACE_NS.store(period.map_or(0, |d| d.as_nanos() as u64), Ordering::Relaxed);
+    eframe::pace::set_floor(period);
 }
 
 /// How long a repaint asked `d` from `now` waits: no sooner than one period after the last frame began.
@@ -86,7 +90,12 @@ fn ask(c: &egui::Context, d: Duration) {
 /// prediction is added back, so the frame begins `d` from now.
 #[track_caller]
 pub fn after(ctx: &egui::Context, d: Duration) {
-    if d.is_zero() {
+    // At rest a frame at once is egui's double repaint ("each request results in two repaints, just to give some things
+    // time to settle"). While something moves the next frame of the cadence is enough: a zero there (a frame longer than
+    // the period) drew one more frame right behind each, ~30 of 80 a second within 8 ms of the one before under a
+    // writing loop (found-defects 1182). A delayed ask sets no second repaint, and with the prediction added back it is
+    // a frame at once.
+    if d.is_zero() && PACE_NS.load(Ordering::Relaxed) == 0 {
         ctx.request_repaint()
     } else {
         ctx.request_repaint_after(d + predicted(ctx))
@@ -115,7 +124,7 @@ pub fn repaint(ctx: &egui::Context) {
 #[track_caller]
 pub fn repaint_root(ctx: &egui::Context) {
     let d = paced(Duration::ZERO);
-    if d.is_zero() {
+    if d.is_zero() && PACE_NS.load(Ordering::Relaxed) == 0 {
         ctx.request_repaint_of(egui::ViewportId::ROOT)
     } else {
         ctx.request_repaint_after_for(d + predicted(ctx), egui::ViewportId::ROOT)
@@ -159,10 +168,22 @@ static PLAY_MOST: AtomicU64 = AtomicU64::new(0);
 static EXTRA_PASSES: AtomicU64 = AtomicU64::new(0);
 static QUICK_FRAMES: AtomicU64 = AtomicU64::new(0);
 static LAST_FRAME: Mutex<Option<Instant>> = Mutex::new(None);
+/// Who asked the frames of the second being counted, and of the worst second above [`PLAY_FRAMES_MAX`] (its frames, its
+/// causes): a red names the askers of THAT second, not the whole run's (the render_cache red of stage 28 had only totals).
+static SECOND_CAUSES: Mutex<Vec<(String, u64)>> = Mutex::new(Vec::new());
+static WORST_SECOND: Mutex<(u64, Vec<(String, u64)>)> = Mutex::new((0, Vec::new()));
+
+fn tally(all: &mut Vec<(String, u64)>, key: &str) {
+    match all.iter_mut().find(|(k, _)| k == key) {
+        Some((_, n)) => *n += 1,
+        None => all.push((key.to_string(), 1)),
+    }
+}
 
 /// A UI frame began at `at` (`KtApp::ui`, only with the live bench on): counted into its second of play when playing and
-/// no input started it. A pause ends the second uncounted (a part of one says nothing about the rate).
-pub fn note_play_frame(at: Instant, playing: bool, input: bool, pass: usize) {
+/// no input started it, with the frame's `causes` (`note_causes`). A pause ends the second uncounted (a part of one says
+/// nothing about the rate).
+pub fn note_play_frame(at: Instant, playing: bool, input: bool, pass: usize, causes: &[String]) {
     if pass > 0 {
         // egui's second pass of one frame (a discard): not a frame of its own
         EXTRA_PASSES.fetch_add(1, Ordering::Relaxed);
@@ -173,8 +194,10 @@ pub fn note_play_frame(at: Instant, playing: bool, input: bool, pass: usize) {
     if playing && !input && gap.is_some_and(|g| g < Duration::from_millis(8)) {
         QUICK_FRAMES.fetch_add(1, Ordering::Relaxed);
     }
+    let mut asked = SECOND_CAUSES.lock().unwrap_or_else(|e| e.into_inner());
     if !playing {
         *sec = (None, 0);
+        asked.clear();
         return;
     }
     match sec.0 {
@@ -183,14 +206,32 @@ pub fn note_play_frame(at: Instant, playing: bool, input: bool, pass: usize) {
             PLAY_MOST.fetch_max(sec.1, Ordering::Relaxed);
             if sec.1 > PLAY_FRAMES_MAX {
                 PLAY_OVER.fetch_add(1, Ordering::Relaxed);
+                let mut worst = WORST_SECOND.lock().unwrap_or_else(|e| e.into_inner());
+                if sec.1 > worst.0 {
+                    *worst = (sec.1, std::mem::take(&mut *asked));
+                }
             }
+            asked.clear();
             *sec = (Some(at), 0);
         }
-        None => *sec = (Some(at), 0),
+        None => {
+            asked.clear();
+            *sec = (Some(at), 0);
+        }
     }
     if !input {
         sec.1 += 1;
+        for c in causes {
+            tally(&mut asked, c);
+        }
     }
+}
+
+/// The askers of the worst second of play above [`PLAY_FRAMES_MAX`], most first (empty when none was).
+pub fn worst_second_causes() -> Vec<(String, u64)> {
+    let mut all = WORST_SECOND.lock().unwrap_or_else(|e| e.into_inner()).1.clone();
+    all.sort_by_key(|c| std::cmp::Reverse(c.1));
+    all
 }
 
 /// The seconds of play above [`PLAY_FRAMES_MAX`] so far, and the most frames one second had.
@@ -207,17 +248,18 @@ pub fn play_frames() -> (u64, u64, u64, u64) {
 /// counted only for the live bench (found-defects 1177), whose dump names who drives the frames.
 static CAUSES: Mutex<Vec<(String, u64)>> = Mutex::new(Vec::new());
 
-/// Count this frame's causes (`KtApp::ui`, only with the live bench on).
-pub fn note_causes(ctx: &egui::Context) {
-    let causes = ctx.repaint_causes();
+/// Count this frame's causes (`KtApp::ui`, only with the live bench on); the frame's own, for its second of play.
+pub fn note_causes(ctx: &egui::Context) -> Vec<String> {
+    let keys: Vec<String> = ctx
+        .repaint_causes()
+        .iter()
+        .map(|c| if c.reason.is_empty() { format!("{}:{}", c.file, c.line) } else { format!("{}:{} {}", c.file, c.line, c.reason) })
+        .collect();
     let mut all = CAUSES.lock().unwrap_or_else(|e| e.into_inner());
-    for c in causes {
-        let key = if c.reason.is_empty() { format!("{}:{}", c.file, c.line) } else { format!("{}:{} {}", c.file, c.line, c.reason) };
-        match all.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, n)) => *n += 1,
-            None => all.push((key, 1)),
-        }
+    for k in &keys {
+        tally(&mut all, k);
     }
+    keys
 }
 
 /// The counted causes, most first.
@@ -290,5 +332,83 @@ mod after_tests {
         after(&ctx, ask);
         let got = told.lock().unwrap().last().copied().expect("egui told the window");
         assert!(got.abs_diff(ask) < Duration::from_millis(1), "a 16 ms ask reached the window as {got:?}");
+    }
+}
+
+#[cfg(test)]
+mod single_tests {
+    use super::*;
+
+    /// t3684 (found-defects 1182): while something moves, a frame asked at once is ONE frame. egui answers an immediate ask
+    /// with two repaints; at the play's cadence a frame longer than the period asked a zero every frame, and each drew a
+    /// second frame right behind it (the finish of stage 28: 80 frames in a second, 30 of them within 8 ms of the one
+    /// before). At rest the double repaint stays.
+    #[test]
+    fn t3684_a_frame_at_once_while_playing_is_one_frame() {
+        let pass = |ctx: &egui::Context| ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            pass(&ctx);
+        }
+        // at rest: the second repaint is still asked after the first pass
+        after(&ctx, Duration::ZERO);
+        pass(&ctx);
+        assert!(ctx.has_requested_repaint(), "scene guard: at rest egui repaints twice");
+        for _ in 0..3 {
+            pass(&ctx);
+        }
+        // at the cadence: one frame, nothing asked after it
+        pace(Some(Duration::from_millis(16)));
+        after(&ctx, Duration::ZERO);
+        pace(None);
+        assert!(ctx.has_requested_repaint(), "the frame was not asked");
+        pass(&ctx);
+        assert!(!ctx.has_requested_repaint(), "a frame at once while playing drew a second frame behind it");
+    }
+
+    /// t4632 (found-defects 1028; spec-engine's M1 on be550dc2): the vendored eframe's floor holds the frames egui asks
+    /// for itself to the play's cadence. A fade (`animate_bool`) asks a frame at once on every frame it runs; with the
+    /// app's pace set, the frame it asks is due no earlier than one period after the frame began, and a later ask keeps
+    /// its own time; at rest it is due when asked. `wake::pace` and `wake::frame_began` are what set the floor.
+    #[test]
+    fn t4632_egui_s_own_asks_wait_for_the_cadence_while_playing() {
+        // the pace and the floor are the process's: t3670 and t3684 set them too
+        crate::alone::own_process!();
+        let period = Duration::from_millis(16);
+        // the floor's arithmetic
+        let t0 = Instant::now();
+        eframe::pace::set_floor(None);
+        eframe::pace::frame_began(t0);
+        assert_eq!(eframe::pace::due(t0 + Duration::from_millis(2), Duration::ZERO), t0 + Duration::from_millis(2));
+        eframe::pace::set_floor(Some(period));
+        assert_eq!(eframe::pace::due(t0 + Duration::from_millis(2), Duration::ZERO), t0 + period);
+        assert_eq!(eframe::pace::due(t0 + Duration::from_millis(2), Duration::from_millis(40)), t0 + Duration::from_millis(42));
+        // egui's own ask: a fade under way asks its next frame through the context's repaint callback
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Duration>::new()));
+        let ctx = egui::Context::default();
+        let sink = asked.clone();
+        ctx.set_request_repaint_callback(move |info| sink.lock().unwrap().push(info.delay));
+        let fade = |ctx: &egui::Context, on: bool| {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.ctx().animate_bool(egui::Id::new("t4632.fade"), on);
+            })
+            .textures_delta
+            .clear();
+        };
+        fade(&ctx, false);
+        fade(&ctx, false);
+        asked.lock().unwrap().clear();
+        // playing: the app sets its pace and marks the frame's start, as `KtApp::ui` does
+        let began = Instant::now();
+        pace(Some(period));
+        frame_began(began);
+        fade(&ctx, true);
+        let delays = asked.lock().unwrap().clone();
+        assert!(delays.contains(&Duration::ZERO), "scene guard: the fade asked no frame at once: {delays:?}");
+        assert!(eframe::pace::due(Instant::now(), Duration::ZERO) >= began + period, "egui's ask was not held to the cadence");
+        // at rest nothing is held
+        pace(None);
+        let now = Instant::now();
+        assert_eq!(eframe::pace::due(now, Duration::ZERO), now, "at rest an ask waited");
     }
 }

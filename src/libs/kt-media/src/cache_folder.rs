@@ -209,10 +209,12 @@ pub enum Tenant {
     Reel,
     /// The media index (`media/`, `pairs/`).
     Media,
+    /// Following wand seeds' paths (`paths/`, wand-follow D3): appended, so the trace's numbers stay.
+    Paths,
 }
 
 impl Tenant {
-    pub const ALL: [Tenant; 5] = [Tenant::Frames, Tenant::Mix, Tenant::Copy, Tenant::Reel, Tenant::Media];
+    pub const ALL: [Tenant; 6] = [Tenant::Frames, Tenant::Mix, Tenant::Copy, Tenant::Reel, Tenant::Media, Tenant::Paths];
 
     pub fn name(self) -> &'static str {
         cf::tenant_name(self as u64)
@@ -231,6 +233,7 @@ fn tenant_of(entry: &str) -> Option<Tenant> {
         "media" if entry.contains("/copy-") => Some(Tenant::Copy),
         "media" | "pairs" => Some(Tenant::Media),
         "reels" => Some(Tenant::Reel),
+        "paths" => Some(Tenant::Paths),
         _ => None,
     }
 }
@@ -247,6 +250,7 @@ fn entry_of(rel: &str) -> Option<(Tenant, String)> {
         ["reels", "refs", _] => return None,
         ["reels", k, _] => format!("reels/{k}"),
         ["results", .., _] | ["mix", .., _] => stem(rel),
+        ["paths", _] => stem(rel),
         _ => return None,
     };
     Some((tenant_of(&entry)?, entry))

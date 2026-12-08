@@ -32,6 +32,8 @@ pub mod preview_cost;
 pub mod transitions;
 pub mod transport;
 pub mod video;
+pub mod wand_follow;
+pub mod wand_paths;
 pub mod video_plan;
 
 pub mod worker;
