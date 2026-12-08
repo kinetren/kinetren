@@ -77,26 +77,37 @@ Why: the owner, kkt-26.12.09 K4: "чтобы можно было еще пере
 - **THEN** only its computed gain moves; the trim stays +0.5 dB
 - **TEST** t4546 (`src/libs/kt-engine/tests/program_loudness.rs`)
 
-### Requirement: The program levels everything on one request
-"Level loudness" SHALL level every audio event of every audio track, at the root and in every reel bottom-up, to the
+### Requirement: Auto-level is switched on explicitly, then levels everything, and re-analyses on request
+The project SHALL have one switch, "Auto-level loudness" (`Project.auto_level`), off by default; while it is off no computed
+part SHALL be heard. Turning it on SHALL be one explicit action and one undo step with the levels it lands while nothing
+else happened. It SHALL level every audio event of every audio track, at the root and in every reel bottom-up, to the
 project target plus its track's aim (`aim_lu`: Dialogue 0, Music −8, Effects −4, a number, or Off), each measured alone and
 short events with their like; it SHALL set a computed part on each track that has its own stage, equal to the loudness the
 stage takes away or adds; it SHALL level the program stage last over the whole heard mix. It SHALL leave alone events
-marked "Not leveled", every event of a track whose aim is Off, video and silent events (named), and the person's parts. It
-SHALL measure only what has no computed part or a stale one, an equal sound once, and write the list in one undo step,
-none when nothing changed. It SHALL run on request only, never by itself after an edit.
-Why: the owner, kkt-26.12.09 K4: "алгоритмы проставляли выравнивания везде"; "Not leveled" survives because nothing grows
-back (rule 20); no background re-level, as D9 refused changing the mix under his hands. program-loudness-levels D11, D12, D14.
+marked "Not leveled", every event of a track whose aim is Off, video and silent events (named), and the person's parts.
+While on, "Level again" SHALL re-analyse on request, any number of times. Each run SHALL measure only what has no computed
+part or a stale one, an equal sound once, and write the list in one undo step, none when nothing changed. Nothing SHALL be
+leveled by itself after an edit. Turning it off SHALL stop the computed parts being heard, keep them stored, and leave the
+person's parts and "Not leveled" marks untouched.
+Why: the owner, kkt-26.12.09 K4: "алгоритмы проставляли выравнивания везде", and line 14: "не надо прям совсем автоматом
+делать - сделай чтобы явное действие было для включения автоподгонки"; "Not leveled" survives because nothing grows
+back (rule 20); no background re-level, as D9 refused changing the mix under his hands. program-loudness-levels D11, D12,
+D14.
 
-#### Scenario: One request reaches everywhere
-- **WHEN** a project with three audio tracks (aims 0, −8 and Off), one of them with a stage, and a reel placed twice, is leveled once
+#### Scenario: Turning it on reaches everywhere
+- **WHEN** a project with three audio tracks (aims 0, −8 and Off), one of them with a stage, and a reel placed twice, has auto-level turned on
 - **THEN** every event of the first two tracks, measured alone, reads its aim within 0.3 LU; nothing on the Off track has a computed part; the staged track's computed part equals its stage's loudness change within 0.3 LU; the reel's insides are measured once and its two placements once; the program stage is leveled last
 - **TEST** t4542 (`src/libs/kt-engine/tests/program_loudness.rs`)
 
 #### Scenario: A second request measures only what changed
-- **WHEN** the project is leveled, then leveled again with nothing changed, then one event's effect is changed and it is leveled again
+- **WHEN** the project is leveled, then leveled again with nothing changed, then one event's effect is changed and "Level again" is pressed
 - **THEN** the second request measures nothing and adds no undo step; the third measures that event alone (and the program stage)
 - **TEST** t4543 (`src/libs/kt-engine/tests/program_loudness.rs`)
+
+#### Scenario: The switch, on and off
+- **WHEN** a fresh project is checked; auto-level is turned on and undone; turned on again, then off, then on; an event is edited while on
+- **THEN** it starts off with nothing computed heard; on levels everything in one undo step and Undo removes both; off makes every event's resolved gain equal its own `gain_db` with the list and the corrections kept; on again is heard at once and measures nothing unchanged; the edit levels nothing by itself
+- **TEST** t4550 (`src/libs/kt-engine/tests/program_loudness.rs`)
 
 #### Scenario: Not leveled stays
 - **WHEN** a leveled event is marked "Not leveled", the project leveled again, the step undone and redone, the file saved and reopened

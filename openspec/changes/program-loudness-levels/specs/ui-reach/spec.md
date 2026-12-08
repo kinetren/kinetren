@@ -4,9 +4,9 @@
 The meters column SHALL show, under the peak meters, the integrated loudness and true peak of the program output
 coloured against the project's target, then the monitor's own row (mute, the listening fader) drawn apart from it. A click
 on the readout SHALL open the Loudness panel (a dockable panel) holding the live meter with Reset and its span, the
-target, the scope, "Level loudness" with the count of what is not leveled or changed since, the program stage (on/off,
+target, the scope, the "Auto-level loudness" switch and "Level again" with the count of what is new or changed since, the program stage (on/off,
 its computed gain and the person's trim, what it measured over what, "Use this play"), the tracks with their aim and their
-stage's computed part, and the selected events with "Level loudness", "Remove my correction" and "Leveled by the program".
+stage's computed part, and the selected events with "Level again", "Remove my correction" and "Leveled by the program".
 The event and track menus SHALL carry the same items (the revision of 2026-12-09 replaced "Match loudness…" and "Clear
 match").
 Why: the owner, з10 (H26) and H29: the "Program" row said nothing until pressed, and the mute above it read as one control
@@ -15,7 +15,7 @@ with it. program-loudness-levels D6.
 #### Scenario: Measure, match a track, use a play, render normalized
 - **WHEN** the person opens the Loudness panel from the readout, sets the music track's aim to Music and levels the project, plays the project through, uses that play for the program stage, and renders with normalization to the project target
 - **THEN** the music events are leveled in one step and the track row shows its aim; the program stage shows the play's measurement over the project; the render report names the normalization's gain
-- **PATH** play the project → the readout under the meters shows "−19.4 LUFS · −0.6 dBTP" in amber → click it → the Loudness panel docks beside the meters with the live meter → in Tracks, the Music row's aim → "Music (−8)" → "Level loudness" → the row shows "aim −8", the music events' chips "≈−22" → press Play at 0:00 and let it play to the end → "Use the measurement of this play" lights → click it → Program stage shows "+5.4 dB, measured over the project just now" → Render… → Sound → Normalize: "Project target (−14 LUFS)" → Render → the report reads "render normalization: +0.1 dB to −14.0 LUFS"
+- **PATH** play the project → the readout under the meters shows "−19.4 LUFS · −0.6 dBTP" in amber → click it → the Loudness panel docks beside the meters with the live meter → in Tracks, the Music row's aim → "Music (−8)" → check "Auto-level loudness" → the row shows "aim −8", the music events' chips "≈−22" → press Play at 0:00 and let it play to the end → "Use the measurement of this play" lights → click it → Program stage shows "+5.4 dB, measured over the project just now" → Render… → Sound → Normalize: "Project target (−14 LUFS)" → Render → the report reads "render normalization: +0.1 dB to −14.0 LUFS"
 - **TEST** t4508 (`src/apps/kt-app/src/program_tests.rs`); a live scenario with screenshots is written with the panel
 
 ### Requirement: A measuring job says why it waits
@@ -61,7 +61,8 @@ On a leveled audio event the level line SHALL stand at the heard level with a ti
 SHALL edit only the person's part. The event's chip SHALL say the aim ("≈−14") and the person's correction when not zero
 ("≈−14 +2"), amber with a dot when stale; its hover SHALL name both parts and their sum. The menu SHALL offer "Level
 loudness", "Remove my correction" and the check item "Leveled by the program". The Loudness panel SHALL count what is not
-leveled or changed since next to its one "Level loudness" button. None of this SHALL draw or work at rest: the chips, the
+leveled or changed since beside the "Auto-level loudness" switch and its "Level again"; while the switch is off, "Level
+again" and the menu items SHALL be greyed with a hover naming the switch. None of this SHALL draw or work at rest: the chips, the
 ticks and the count are laid out once per model revision.
 Why: the owner, kkt-26.12.09 K4: the program sets the levels and he corrects them; a correction must be seen as his and
 kept apart. program-loudness-levels D14; the rest cost, the owner's rule of 2026-11-07.
@@ -69,7 +70,7 @@ kept apart. program-loudness-levels D14; the rest cost, the owner's rule of 2026
 #### Scenario: Correct a leveled event and see both parts
 - **WHEN** the project is leveled, the person drags one event's level line up 2 dB, hovers it, then picks "Remove my correction"
 - **THEN** the chip reads "≈−14 +2", the hover "Leveled −6.2 dB by the program, +2.0 dB yours: −4.2 dB heard"; after the removal the chip reads "≈−14" and the line stands on its tick; the person's field went +2.0 then 0, the computed part never moved
-- **PATH** click the readout under the meters → the Loudness panel says "12 events not leveled or changed since" → "Level loudness" → the analysis window's bar runs → the count reads "everything is leveled" and the events show "≈−14" → drag one event's level line up → its chip reads "≈−14 +2" → hover it → the hover names both parts → right-click it → "Remove my correction" → the line goes back to its tick and the chip to "≈−14"
+- **PATH** click the readout under the meters → the Loudness panel shows "Auto-level loudness" unchecked and "Level again" greyed → check "Auto-level loudness" → the analysis window's bar runs → the count reads "everything is leveled" and the events show "≈−14" → drag one event's level line up → its chip reads "≈−14 +2" → hover it → the hover names both parts → right-click it → "Remove my correction" → the line goes back to its tick and the chip to "≈−14"
 - **TEST** t4548 (`src/apps/kt-app/src/program_tests.rs`); live `loudness_levels` (to be written with it)
 
 #### Scenario: The panel's count costs nothing at rest
