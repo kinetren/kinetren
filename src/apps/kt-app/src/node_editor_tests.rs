@@ -2050,3 +2050,38 @@ fn t4308d_a_channel_join_is_wired_by_mouse() {
     let s = kt_model::fx_graph::inputs(&event(&h).fx_in, 1);
     assert_eq!((s.main, s.second, s.more), (FxIn::Out(0, 1), Some(FxIn::Out(0, 2)), kt_model::More::of(&[FxIn::Out(0, 3)])), "the join does not read red, green and blue");
 }
+
+/// t4607 (found-defects 937's walk, spec-features' advisory on window-fold-guard): a long chain's banded overview drawn
+/// smaller to fit its share of the window keeps its scale while the window is made smaller by its edge: no frame of
+/// the drag shows the bands at full size again (the scale started over at every change of the room); a window made
+/// larger starts the fit from full size again.
+/// - **PATH** open the effects window of an event with thirty effects → the bands stand smaller to fit → drag the
+///   window's bottom edge up → the bands never jump to full size during the drag
+#[test]
+fn t4607_bands_drawn_smaller_hold_while_the_window_shrinks() {
+    crate::plugins::install();
+    let fx: Vec<FxInstance> = (0..30).map(|i| if i % 2 == 0 { FxInstance::blur(2) } else { FxInstance::builtin("vignette") }).collect();
+    let mut h = fx_harness(fx);
+    settle_graph(&mut h);
+    let graph_h = || crate::widgets::field_probe::rect_of("fx.graph").expect("the graph").height();
+    let node_h = || graph_node(1).height();
+    let settled = (graph_h(), node_h());
+    // the scene: the bands stand smaller than their natural size
+    let win = fx_window(&h);
+    let (from, to) = (win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() - egui::vec2(3.0, 90.0));
+    h.hover_at(from);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    let mut worst = (0.0f32, 0.0f32);
+    for n in 1..=8 {
+        h.hover_at(from + (to - from) * (n as f32 / 8.0));
+        h.step();
+        worst = (worst.0.max(graph_h()), worst.1.max(node_h()));
+    }
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    assert!(fx_window(&h).height() < win.height() - 60.0, "the window did not shrink");
+    assert!(worst.1 <= settled.1 + 0.5, "a frame of the drag showed the chips larger than they stood: {} → {}", settled.1, worst.1);
+    assert!(worst.0 <= settled.0 + 0.5, "a frame of the drag showed the bands taller than they stood: {} → {}", settled.0, worst.0);
+}
