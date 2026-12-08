@@ -1734,7 +1734,7 @@ fn t3677_the_instance_time_rule_reverses_and_stretches() {
         source: CurveSource::Keys,
     }]];
     let w = kt_model::clip_warp(&c).expect("scene guard: a signed speed warps");
-    assert!(w.span().0 < w.span().1, "scene guard: the warp has a span");
+    assert!(kt_model::warp::rate_signed(w.base(), w.prof()), "scene guard: the speed goes backward somewhere");
     let (early, late) = (Tick(930_000), Tick(1_170_000));
     for t in [early, late, Tick(1_050_000)] {
         let inner = clip_inner_at(&c, step, t);

@@ -5390,11 +5390,11 @@ pub fn clip_inner_at(c: &ClipEvent, frame_step: i64, t: Tick) -> Tick {
 
 /// The timeline moment at which the instance `c` shows the reel moment `inner` (the cursor carried out): the inverse of
 /// [`clip_inner_at`]. With no warp it is exact and goes on past the instance's edges as the line does (a cursor left
-/// outside the shown window comes out beside the instance, where that moment would be). Under a warp the map need not
-/// be monotone: a signed speed (R.57) may cross zero and come back, and a zero holds one moment over many frames, so
-/// one reel moment can be shown at several places. Every frame of the instance is looked at: the one that shows the
-/// moment nearest `inner`, and of those the one nearest `near` (the cursor's place when it went in), so a cursor that
-/// goes in and out again comes back where it was (spec-engine's N1 on 1178).
+/// outside the shown window comes out beside the instance, where that moment would be). Under a warp, on the frame
+/// grid within the instance: a speed that never goes backward is monotone and is inverted by bisection, a zero's run
+/// of frames that hold one moment giving the frame nearest `near` (the cursor's place when it went in); a signed speed
+/// (R.57) may cross zero and come back, showing one moment at several places, and every frame is looked at — the one
+/// nearest `inner`, and of those the one nearest `near` (spec-engine's N1 and M1 on 1178).
 pub fn clip_outer_at(c: &ClipEvent, frame_step: i64, inner: Tick, near: Tick) -> Tick {
     let step = frame_step.max(1);
     if crate::clip_warp(c).is_none() {
@@ -5406,10 +5406,31 @@ pub fn clip_outer_at(c: &ClipEvent, frame_step: i64, inner: Tick, near: Tick) ->
     }
     let frames = (c.duration.0 / step).max(1);
     let at = |k: i64| c.start + Tick(k * step);
-    let k = (0..frames)
-        .min_by_key(|&k| ((clip_inner_at(c, step, at(k)) - inner).0.abs(), (at(k) - near).0.abs()))
-        .unwrap_or(0);
-    at(k)
+    let shown = |k: i64| clip_inner_at(c, step, at(k));
+    let signed = crate::clip_warp(c).is_some_and(|w| crate::warp::rate_signed(w.base(), w.prof()));
+    if signed {
+        // a speed that goes backward somewhere: every frame (spec-engine's N1); only such a curve pays for it
+        let k = (0..frames).min_by_key(|&k| ((shown(k) - inner).0.abs(), (at(k) - near).0.abs())).unwrap_or(0);
+        return at(k);
+    }
+    // a speed that never goes backward is monotone: bisection, as the line's inverse (spec-engine's M1 on 562e9a2e: a
+    // full look was 108 000 frames an hour on the UI thread); forward the reel rises, reversed it falls
+    let reached = |k: i64| if c.reversed { shown(k) <= inner } else { shown(k) > inner };
+    let (mut lo, mut hi) = (0i64, frames);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if reached(mid) { hi = mid } else { lo = mid + 1 }
+    }
+    let k = (if c.reversed { lo } else { lo - 1 }).clamp(0, frames - 1);
+    // a zero speed holds one moment over many frames: of that run, the frame nearest where the cursor went in
+    let (mut a, mut b) = (k, k);
+    while a > 0 && shown(a - 1) == shown(k) {
+        a -= 1;
+    }
+    while b + 1 < frames && shown(b + 1) == shown(k) {
+        b += 1;
+    }
+    at(((near - c.start).0.div_euclid(step)).clamp(a, b))
 }
 
 /// The inverse of `clip_material_at`: the timeline moment at which the event
