@@ -346,6 +346,8 @@ fn bench_dump(path: &str, totals: &[u64], ticks: &std::collections::BTreeMap<Str
         Work::ALL.iter().zip(totals).map(|(w, n)| format!("\"{}\":{n}", w.name())).collect();
     // the frames the vendored eframe did not paint (found-defects 847): a hover over a static place
     work.push(format!("\"frames_unpainted\":{}", eframe::still_frame::skipped()));
+    // the wakes of the UI from the program's own threads (found-defects 1177): against `ui_frames`, who drives them
+    work.push(format!("\"ui_wakes\":{}", crate::wake::news()));
     // what the vendored check costs: the skippable frames' shape comparisons and their time (spec-engine's C1)
     let (compared, compare_ns) = eframe::still_frame::check_cost();
     work.push(format!("\"frames_compared\":{compared},\"compare_ns\":{compare_ns}"));
