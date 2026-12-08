@@ -10298,3 +10298,38 @@ fn t3760_the_guide_search_ranks_marks_and_finds_in_the_page() {
     // one ideograph is a word: it does not list the whole index
     assert_eq!(crate::guide::query_words("帧"), vec!["帧".to_string()], "one ideograph is not a word");
 }
+
+/// t4630 (found-defects 1022, spec-engine's N1): every test that calls `testing::capture` runs in a process of its own or
+/// is listed with the reason it cannot catch a neighbour's records. The guard is green on the tree, red on a new test
+/// that counts the trace in a shared process (naming it), green again once it begins with `own_process!`, and it stands
+/// in finish.sh.
+#[test]
+fn t4630_a_test_that_reads_the_process_trace_runs_alone() {
+    if cfg!(windows) {
+        eprintln!("t4630 skipped on Windows: a repository guard run by python3; it runs in the Linux job");
+        return;
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let script = root.join("scripts/capture-guard.py");
+    assert!(script.exists(), "guard is not in place: {}", script.display());
+    let run = |dir: &std::path::Path| -> (bool, String) {
+        let out = std::process::Command::new("python3").arg(&script).arg("--check").arg("--root").arg(dir).output().expect("python3");
+        (out.status.success(), String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let (ok, said) = run(&root);
+    assert!(ok, "the guard is red on the tree: {said}");
+    let tmp = std::env::temp_dir().join(format!("kt-t4630-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(tmp.join("tests")).unwrap();
+    let shared = "#[test]\nfn t9999_counts_the_trace() {\n    let items = kt_time::trace::testing::capture(|| {});\n    assert!(items.is_empty());\n}\n";
+    std::fs::write(tmp.join("tests/new.rs"), shared).unwrap();
+    let (ok, said) = run(&tmp);
+    assert!(!ok && said.contains("t9999_counts_the_trace"), "the guard missed a new test reading the trace in a shared process: {said}");
+    std::fs::write(tmp.join("tests/new.rs"), shared.replace("{\n    let items", "{\n    alone::own_process!();\n    let items")).unwrap();
+    let (ok, said) = run(&tmp);
+    assert!(ok, "the guard refuses a test that runs alone: {said}");
+    let _ = std::fs::remove_dir_all(&tmp);
+    let finish = std::fs::read_to_string(root.join("scripts/finish.sh")).expect("finish.sh");
+    assert!(finish.contains("capture-guard.py"), "the capture guard is not called from finish.sh");
+}
+

@@ -2,6 +2,9 @@
 //! quality the preview plays. t3445, t3451, t3452, t3453, t4106. The tests with an executor skip without a
 //! wgpu adapter.
 
+// the trace and the counters are the process's, and `cargo test` runs this file's tests in one
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
 use kt_engine::render_cache::{Config, Made, Manifest, RawSegments};
 use kt_engine::{Player, PresentOptions, VideoGpuExec, copies};
 use kt_media::cache_folder::{Folder, Tenant};
@@ -207,6 +210,7 @@ fn t3451_only_whole_frames_lie_in_the_store() {
 ///   it turns bright again → back to 1/2 → bright at once
 #[test]
 fn t3452_an_edit_renders_again_only_the_moments_it_touches() {
+    alone::own_process!();
     let root = tempfile::tempdir().unwrap();
     let Some(player) = player(&edited(10..12), root.path(), SMALL, 1) else { return };
     prerender(&player, 30, SMALL);
