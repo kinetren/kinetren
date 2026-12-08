@@ -24767,8 +24767,9 @@ fn t4522_the_cache_switch_says_the_tiers_state() {
         h.step();
         h.state().copies_ui.state.text.clone()
     };
-    // no tier configured: off
-    assert_eq!(shown(&mut h), tr(k::pcache::OFF), "a tier that is not on says off");
+    // no tier running: nothing beside the switch's own value (it would read "Auto Off", spec-features' B1)
+    assert_eq!(shown(&mut h), "", "a tier that is not on says nothing");
+    assert!(crate::widgets::field_probe::rect_of("pcache.state").is_none(), "an empty state is drawn");
     h.state().player.set_render_cache(Some(kt_engine::render_cache::Config {
         codec: std::sync::Arc::new(kt_engine::render_cache::RawSegments),
         root: dir.clone(),

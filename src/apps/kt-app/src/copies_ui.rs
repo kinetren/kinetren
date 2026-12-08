@@ -88,9 +88,14 @@ pub struct TierState {
     width: f32,
 }
 
-/// An encoder of the processor (the cascade's fallbacks, disk-cache-during-play D2), not a card's.
+/// An encoder of the processor, not a card's: the cascade's own flag (`EncoderSpec::hardware`), and `mpeg4`, the
+/// segment writer's last resort outside the H.264 cascade, which every libavcodec has (disk-cache-during-play D2).
 pub(crate) fn processor_encoder(name: &str) -> bool {
-    matches!(name, "libx264" | "mpeg4") || name.starts_with("libx26")
+    let cascade = kt_ffmpeg::encoders::codec_candidates(kt_ffmpeg::search::Os::NATIVE, kt_ffmpeg::format::VideoCodec::H264);
+    match cascade.iter().find(|e| e.name == name) {
+        Some(e) => !e.hardware,
+        None => name == "mpeg4",
+    }
 }
 
 impl KtApp {
@@ -140,8 +145,11 @@ impl KtApp {
         let kept = folder.as_ref().and_then(|f| f.known_sizes().get(&Tenant::Frames).map(|v| v.0)).unwrap_or(0);
         let place = self.cache_folder().map(|p| p.display().to_string()).unwrap_or_default();
         let (text, icon, encoder) = match rc.status() {
-            _ if mode == CopyMode::Off => (tr(k::pcache::OFF).to_string(), "", String::new()),
-            None => (tr(k::pcache::OFF).to_string(), "", String::new()),
+            // the switch's own value says Off, and a tier not running (no project folder yet) has nothing to say beside
+            // "Auto": no state at all (spec-features' B1, checklist 33 — never a word the person already sees, never a
+            // contradiction of it)
+            _ if mode == CopyMode::Off => (String::new(), "", String::new()),
+            None => (String::new(), "", String::new()),
             Some(Err(why)) => (tr(k::pcache::STATE_NOTHING).to_string(), crate::icons::WARN, why),
             Some(Ok(enc)) if rc.writing() && processor_encoder(&enc) => {
                 (tr(k::pcache::STATE_WRITING_CPU).to_string(), crate::icons::SAVE, enc)

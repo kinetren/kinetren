@@ -66,7 +66,7 @@ Read and Write did. Not done ahead of that.
 - **The Persistent cache control** (beside the preview quality) carries a short state after its label:
   - "kept 340 MB";
   - "writing" (while the writer has moments to write: during play too, disk-cache-during-play);
-  - "off";
+  - nothing when the switch is Off or the tier is not running: the switch's own value says Off, and a state "Off" beside "Auto" would contradict it (spec-features' B1 on 2.x, checklist 33);
   - the encoder in its hover, "processor encoder" said in the control where no hardware one opens (the owner's I2: the
     preview is always encoded).
   - The control obeys the window form rules: it is not lengthened past its row. The owner's з4 complained of an over-long control
