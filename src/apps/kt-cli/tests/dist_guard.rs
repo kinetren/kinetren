@@ -1683,3 +1683,33 @@ assertion `left == right` failed: the sound stopped (a rebuild took 902ms)</fail
     assert!(text.contains("t1935_covered_loop_replays") && text.contains("the sound stopped"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// t3675 (stage 28, the second-try journal): a live scenario green only on its lone retry fails `second-tries.py` while
+/// no found-defects row names it in backticks with its first try; one that has such a row passes, and so does an empty
+/// journal. finish.sh runs the check after the live stage, so an unrecorded first-try red no longer passes in silence.
+#[test]
+fn t3675_a_second_try_without_its_found_defects_row_fails_the_check() {
+    if cfg!(windows) {
+        eprintln!("t3675 skipped on Windows: a repository guard run by python3; it runs in the Linux job");
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("kt-t3675-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let journal = dir.join("second-tries.txt");
+    let run = |text: &str| {
+        std::fs::write(&journal, text).unwrap();
+        Command::new("python3")
+            .arg(repo().join("src/scripts/second-tries.py"))
+            .arg(&journal)
+            .output()
+            .expect("python3 for the second-try check")
+    };
+    // `space_hold` has its row (found-defects 1176 names its first tries); a name no row knows has none
+    let out = run("space_hold\t2026-12-08T00:00:00Z\tabc\t/x/first-try\n");
+    assert!(out.status.success(), "a recorded second try failed: {}", String::from_utf8_lossy(&out.stderr));
+    let out = run("space_hold\tt\th\tp\nno_such_scenario_t3675\tt\th\tp\n");
+    assert!(!out.status.success(), "an unrecorded second try passed");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no_such_scenario_t3675"), "the check names the unrecorded scenario");
+    assert!(run("").status.success(), "an empty journal failed");
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -303,7 +303,8 @@ def main(out):
         causes = sorted(((k, v - c0.get(k, 0)) for k, v in c1.items() if v > c0.get(k, 0)), key=lambda kv: -kv[1])
         fps = (b["work"].get("ui_frames", 0) - a["work"].get("ui_frames", 0)) / dt
         wps = (b["work"].get("ui_wakes", 0) - a["work"].get("ui_wakes", 0)) / dt
-        print(f"   playing: {fps:.0f} UI frames a second, {wps:.0f} wakes a second; asked by {causes[:6]}")
+        # the preview's own rate beside it, not judged: a UI at the cadence over a preview that lags is visible here
+        print(f"   playing: {fps:.0f} UI frames a second, preview {app.geom().get('vfps', 0):.0f} vfps, {wps:.0f} wakes a second; asked by {causes[:6]}")
         app.expect(app.playing(), "the play stopped while its frames were counted")
         app.expect(fps <= PLAY_FPS_MAX, f"while playing the UI drew {fps:.0f} frames a second, above the cadence's {PLAY_FPS_MAX}")
         app.wait_playhead(lambda t: abs(t - h0) > 90_000, "the play sounds a second", timeout=30.0)
