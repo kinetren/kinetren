@@ -1043,6 +1043,7 @@ clip_at = "{0} @ {1} ثانية"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+place_ends_past = "الملف أطول من الوقت قبل رأس التشغيل: يبدأ من بداية المشروع وينتهي بعد رأس التشغيل"
 place_one_card = "حدد ملفًا واحدًا في الحاوية لوضعه"
 chapters_copied = "نُسخت قائمة الفصول — الفصول: {0}"
 chapters_empty = "لا توجد علامات فصول: أنشئ واحدة بالنوع ‹ فصل في قائمة العلامة"
