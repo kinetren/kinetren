@@ -1032,3 +1032,39 @@ fn t1067_the_warp_sinc_products_agree_within_close() {
         assert!((p - a).abs() <= max_abs * a.abs().max(1.0), "probe {i}: portable {p} against AVX {a}");
     }
 }
+
+/// t4464 (edge-rate-stretch D4): Slowed is the warp alone — at rate 0.5 a 440 Hz sine comes out at 220 Hz and equal,
+/// within the audio class, to Slowed+Reverb at rate 0.5 with its reverb off; the slot declares no tail and no state.
+#[test]
+fn t4464_slowed_sounds_as_slowed_reverb_with_the_reverb_off() {
+    use kt_engine::testkit::AudioTol;
+    kt_plugins_builtin::install();
+    let dur = 2 * AUDIO_SAMPLE_RATE as i64;
+    let mut slowed = FxInstance::plugin("slowed").expect("slowed is registered");
+    assert!(slowed.set_warp_rate(0.5), "slowed has no warp rate row");
+    if let FxInstance::Plugin(p) = &slowed {
+        assert!(p.manifest().decl.tail.is_none() && !p.manifest().decl.state, "Slowed declares a tail or a state");
+    }
+    let render = |fx: Vec<FxInstance>| {
+        let p = fx_project(fx, "synth:sine:440", dur);
+        let r = AudioRenderer::new(&p);
+        let mut f = direct(AudioPattern::Sine { hz: 440.0 });
+        let mut store = FxStateStore::new();
+        r.sync_fx(&mut store);
+        let mut out = vec![0f32; dur as usize * CH];
+        no_underruns(r.render_frames_with(&mut f, &mut store, 0, &mut out));
+        out
+    };
+    let a = render(vec![slowed]);
+    let b = render(vec![FxInstance::slowed_reverb(0.5, 0.0, 140.0)]);
+    let AudioTol::Close { max_abs, .. } = AudioTol::CLOSE else { unreachable!() };
+    let worst = a.iter().zip(&b).map(|(x, y)| (x - y).abs()).fold(0f32, f32::max);
+    assert!(worst <= max_abs, "Slowed differs from Slowed+Reverb at mix 0 by {worst}");
+    // and it is the half pitch: 220 Hz
+    let n = 1 << 15;
+    let mono: Vec<f32> = a[8192 * CH..(8192 + n) * CH].chunks_exact(CH).map(|fr| fr[0]).collect();
+    let db = spectrum_db(&mono);
+    let bin_hz = AUDIO_SAMPLE_RATE as f32 / n as f32;
+    let peak = db.iter().enumerate().max_by(|x, y| x.1.total_cmp(y.1)).unwrap().0 as f32 * bin_hz;
+    assert!((peak - 220.0).abs() < 2.0 * bin_hz, "rate 0.5 gave {peak:.1} Hz");
+}

@@ -27,6 +27,7 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
         Arc::new(PitchShift::new()),
         Arc::new(Delay::new()),
         Arc::new(SlowedReverb::new()),
+        Arc::new(Slowed::new()),
     ]
 }
 
@@ -1497,6 +1498,59 @@ impl SlowedReverb {
 }
 
 plugin_boilerplate!(SlowedReverb);
+
+/// Slowed (edge-rate-stretch D4): the time warp alone — the event's speed, the pitch following it as a record played
+/// slower. Its WARP is the host's, found through `Decl.time_warp` as Slowed+Reverb's is, so the two consume the same
+/// material at one rate; its kernel passes the sound through, with no state and no tail.
+pub struct Slowed {
+    m: Manifest,
+}
+
+impl Slowed {
+    pub fn new() -> Slowed {
+        Slowed {
+            m: in_category(
+                manifest(
+                    "slowed",
+                    vec![
+                        // the same row as Slowed+Reverb's rate (R.57: signed, zero a freeze frame)
+                        smooth("rate", -32.0, 32.0, 1.0, 0.01, ParamUnit::Ratio),
+                        ParamSpec::choice_row("frames", FRAME_MODES, 0),
+                    ],
+                    vec![
+                        RowDecl { store: Store::F64, omit_default: false },
+                        RowDecl { store: Store::Choice(FRAME_MODES), omit_default: true },
+                    ],
+                    "Slowed",
+                    "fxreg.kw.slowed",
+                    Decl { state: false, tail: None, time_warp: Some(TimeWarp { rate_row: 0, frames_row: Some(1) }), ..Decl::default() },
+                ),
+                "fxreg.cat.timestretch",
+            ),
+        }
+    }
+}
+
+plugin_boilerplate!(Slowed);
+
+impl AudioKernel for Slowed {
+    fn build(&self, _opts: &HostOpts) -> Box<dyn AudioState> {
+        Box::new(PassThrough)
+    }
+}
+
+/// The sound half of Slowed: nothing — the warp before it already set the speed.
+#[derive(Clone)]
+struct PassThrough;
+
+impl AudioState for PassThrough {
+    fn fork(&self) -> Option<Box<dyn AudioState>> {
+        Some(Box::new(PassThrough))
+    }
+    fn apply(&mut self, _k: &[f64], _structural: bool) {}
+    fn process(&mut self, _buf: &mut [f32], _pos: i64, _key: Option<&[f32]>) {}
+    fn reset(&mut self) {}
+}
 
 impl AudioKernel for SlowedReverb {
     fn build(&self, _opts: &HostOpts) -> Box<dyn AudioState> {

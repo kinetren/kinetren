@@ -14,7 +14,7 @@ pub const CHANNEL_ROUTING: &[&str] = &["channels", "channels_merge", "channels_y
 pub const BUILTIN_IDS: &[&str] =
     &[
     "color_grade", "duotone", "posterize", "vignette", "greenscreen", "matte_view", "channels", "channels_merge", "channels_ycc", "channels_ycc_merge", "filter", "eq", "distortion", "bitcrusher", "stereo_width", "band_split", "gain", "gate", "limiter", "compressor",
-    "tremolo", "auto_pan", "vibrato", "chorus", "flanger", "phaser", "pitch_shift", "delay", "slowed_reverb",
+    "tremolo", "auto_pan", "vibrato", "chorus", "flanger", "phaser", "pitch_shift", "delay", "slowed_reverb", "slowed",
     "lens_distort", "twirl", "ripple", "kaleidoscope", "cylinder3d", "corner_pin", "mirror", "event_grid", "pan3d",
     "pixelate", "edges", "halftone", "chromatic_aberration", "vhs", "noise",
     "blur", "glow", "sharpen", "radial_blur", "drop_shadow", "datamosh", "datamosh_sound",

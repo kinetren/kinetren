@@ -519,6 +519,7 @@ datamosh = "датамош мош глитч кодек сжатие datamosh gl
 glow = "свечение блум glow bloom"
 eventgrid = "сетка мозаика плитка grid tiles"
 gain = "громкость усиление volume гейн db"
+slowed = "замедление скорость растяжение slowed rate varispeed"
 slowedreverb = "замедление реверб слоуед slowed reverb warp скорость эхо"
 filter = "фильтр срез"
 eq = "эквалайзер полосы"

@@ -574,6 +574,15 @@ pub enum Command {
         id: ClipId,
         delta: Tick,
     },
+    /// A stretch (edge-rate-stretch D2): `edge` moves to `to` and the event keeps showing the same material, its own
+    /// speed following the new length (the right edge keeps the start, the left keeps the end); the curves and holds stay
+    /// over the same moments of its picture, the holds keep their length; the link group stretches with it. An event
+    /// with no speed slot gets a Slowed slot.
+    StretchClip {
+        id: ClipId,
+        edge: crate::StretchEdge,
+        to: Tick,
+    },
     /// Moves a foreign placeholder (ripple-and-trim-modes D1): a person never drags one, a ripple carries it.
     MoveForeign {
         key: u64,
@@ -999,6 +1008,7 @@ impl Command {
             Command::RemoveClip { id }
             | Command::MoveClip { id, .. }
             | Command::Slip { id, .. }
+            | Command::StretchClip { id, .. }
             | Command::TrimStart { id, .. }
             | Command::TrimEnd { id, .. }
             | Command::Split { id, .. }
@@ -1054,8 +1064,8 @@ impl Command {
                 add(of_clip(*id));
                 add(of_clip(*id).map(|(k, _)| (k, *new_lane)));
             }
-            // a slip changes the material of the whole link group
-            Command::Slip { id, .. } => {
+            // a slip changes the material of the whole link group, a stretch its length and speed
+            Command::Slip { id, .. } | Command::StretchClip { id, .. } => {
                 let group = p.clips.iter().find(|c| c.id == *id).and_then(|c| c.link_group);
                 for c in p.clips.iter().filter(|c| c.id == *id || (group.is_some() && c.link_group == group)) {
                     add(Some((lane_key_of(c.kind), c.lane)));
@@ -1192,6 +1202,7 @@ impl Command {
             | Command::RemoveClip { .. }
             | Command::MoveClip { .. }
             | Command::Slip { .. }
+            | Command::StretchClip { .. }
             | Command::MoveForeign { .. }
             | Command::SetTimelineEnd { .. }
             | Command::TrimStart { .. }
@@ -1315,8 +1326,16 @@ pub enum CommandError {
     SidechainCycle(TrackId),
     #[error("sidechain key belongs on a track chain, not on a clip")]
     SidechainOnClip,
-    #[error("event {0:?} would hold two time-warp effects: the source is consumed at one rate")]
-    TwoTimeWarps(ClipId),
+    /// The second field names the slot that already sets the speed (its effect's name), so the refusal can say it
+    /// (edge-rate-stretch D4: one speed per event).
+    #[error("event {0:?} already has its speed set by {1}: one speed per event")]
+    TwoTimeWarps(ClipId, String),
+    /// A stretch would set a speed past 32× or under 0.01× (on the base or on a key of the speed curve).
+    #[error("event {0:?}: the stretch would set a speed past the limits 0.01× to 32×")]
+    RateOutOfRange(ClipId),
+    /// A frozen frame consumes no material: there is no speed to change (the gesture trims it instead).
+    #[error("event {0:?} is a frozen frame: it has no speed to change")]
+    NothingToStretch(ClipId),
     #[error("lane count would orphan clips")]
     LanesTooFew,
     #[error("{0:?} track {1} does not exist")]
@@ -1464,6 +1483,7 @@ impl Band {
                 | Command::RemoveClip { .. }
                 | Command::MoveClip { .. }
                 | Command::Slip { .. }
+                | Command::StretchClip { .. }
                 | Command::MoveForeign { .. }
                 | Command::SetTimelineEnd { .. }
                 | Command::TrimStart { .. }
@@ -2258,7 +2278,13 @@ impl TimelineModel {
                 // refusal is the command's: a file that already holds two still reads (the first
                 // one warps, as it always did)
                 if fx.iter().filter(|f| f.warps_time()).count() > 1 {
-                    return Err(CommandError::TwoTimeWarps(*id));
+                    // the one the event held before the command sets its speed; name it
+                    let holder = c.fx.iter().find(|f| f.warps_time()).or_else(|| fx.iter().find(|f| f.warps_time()));
+                    let name = match holder {
+                        Some(FxInstance::Plugin(p)) => p.manifest().ui.name.to_string(),
+                        _ => String::new(),
+                    };
+                    return Err(CommandError::TwoTimeWarps(*id, name));
                 }
             }
             Command::SetGeometry { id, pos, .. } => {
@@ -2321,6 +2347,17 @@ impl TimelineModel {
                     if crate::trim_max_end_in(&moved, p.media_duration(m.media)) < m.start + m.duration {
                         return Err(CommandError::TooShort);
                     }
+                }
+            }
+            Command::StretchClip { id, edge, to } => {
+                let c = find(*id)?;
+                let group = c.link_group;
+                for m in p.clips.iter().filter(|m| m.id == *id || (group.is_some() && m.link_group == group)) {
+                    crate::stretch::check(m, *edge, *to).map_err(|e| match e {
+                        crate::stretch::Refused::TooShort => CommandError::TooShort,
+                        crate::stretch::Refused::Rate => CommandError::RateOutOfRange(*id),
+                        crate::stretch::Refused::Frozen => CommandError::NothingToStretch(*id),
+                    })?;
                 }
             }
             Command::MoveForeign { key, .. } => {
@@ -2933,6 +2970,20 @@ impl TimelineModel {
             }
             Command::MoveForeign { key, start } => {
                 p.foreign.edit_if(|f| f.key == key, |f| f.start = start);
+            }
+            Command::StretchClip { id, edge, to } => {
+                let group = p.clips.iter().find(|c| c.id == id).and_then(|c| c.link_group);
+                let ids: Vec<ClipId> =
+                    p.clips.iter().filter(|c| c.id == id || (group.is_some() && c.link_group == group)).map(|c| c.id).collect();
+                for cid in ids {
+                    // a slot the stretch adds moves the slots after it: published parameters and links follow (906)
+                    let before = p.clips.iter().find(|c| c.id == cid).map(|c| c.fx.len()).unwrap_or(0);
+                    let mut added = None;
+                    p.clips.edit_if(|c| c.id == cid, |c| added = crate::stretch::apply(c, edge, to));
+                    if let Some(at) = added {
+                        crate::slot_addr::remap(p, cid, &crate::slot_addr::with(before, at));
+                    }
+                }
             }
             // stored only while it is past the material's end (the file stays byte stable, kt-model CLAUDE.md)
             Command::SetTimelineEnd { end } => {

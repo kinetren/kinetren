@@ -1,11 +1,11 @@
 ## 1. Model and effect
 
-- [ ] 1.1 The Slowed plugin in `fx-audio-modulation` (D4), listed in `kt-plugins-builtin`; the registry frames t322/t328/t329 green; catalog names ×5
-- [ ] 1.2 One own speed slot per event: the refusal names the slot (t4465)
-- [ ] 1.3 `Command::StretchClip` (D2): rate and rate curve ÷ k, the axis map of every curve and `Hold.at`, the pair, the inserted slot; validation (t4459, t4460)
-- [ ] 1.4 t4464: Slowed equals Slowed+Reverb at mix 0 within `AudioTol`
-- [ ] 1.5 Undo/redo and the file round-trip of a stretched event with holds and curves (t4459)
-- [ ] 1.6 OTIO: the export's `LinearTimeWarp` reads the Slowed slot as it reads Slowed+Reverb's (kt-otio `convert.rs`); a row in "What OTIO export loses" only if it does not
+- [x] 1.1 The Slowed plugin in `fx-audio-modulation` (D4), listed in `kt-plugins-builtin`; the registry frames t322/t328/t329 green; catalog names ×5
+- [x] 1.2 One own speed slot per event: the refusal names the slot (t4465)
+- [x] 1.3 `Command::StretchClip` (D2): rate and rate curve ÷ k, the axis map of every curve and `Hold.at`, the pair, the inserted slot; validation (t4459, t4460)
+- [x] 1.4 t4464: Slowed equals Slowed+Reverb at mix 0 within `AudioTol`
+- [x] 1.5 Undo/redo and the file round-trip of a stretched event with holds and curves (t4459)
+- [x] 1.6 OTIO: the export's `LinearTimeWarp` reads the Slowed slot as it reads Slowed+Reverb's (kt-otio `convert.rs`); a row in "What OTIO export loses" only if it does not — neither writes a rate `LinearTimeWarp` (only a reverse's −1): both travel as our effects in `metadata["kt"]`, no new loss
 
 ## 2. Gesture
 
