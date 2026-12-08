@@ -156,6 +156,7 @@ lane_free = "{0}: clic izq. — cabezal, arrastrar — región, Ctrl+arrastrar �
 morph_lane = "Pista de morfismo: clic derecho — añadir un mórfer aquí; la capa edita todo lo que está en las pistas de abajo"
 camera_lane = "Pista de cámara: clic derecho — añadir una cámara aquí; la cámara mira las capas 3D de las pistas de abajo"
 empty = "Clic izq. — cursor, arrastrar — región, Ctrl+arrastrar — seleccionar eventos; {0}"
+empty_clears = "Clic izq. — quitar la selección (el cursor se mueve desde la regla), arrastrar — región, Ctrl+arrastrar — seleccionar eventos; {0}"
 
 # Timeline: labels on morph events.
 [tl.morph]
@@ -1042,6 +1043,7 @@ clip_at = "{0} @ {1}s"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+place_one_card = "Selecciona un archivo en el contenedor para colocarlo"
 chapters_copied = "Lista de capítulos copiada — capítulos: {0}"
 chapters_empty = "no hay marcadores de capítulo: cree uno con Tipo › Capítulo en el menú del marcador"
 cache_folder_full = "La caché de «{0}» está llena ({1}): se reemplazan los resultados más antiguos"
@@ -2344,6 +2346,30 @@ taken = "{0} ya está en: {1}"
 take_it = "Quitarla de ahí"
 keep_it = "Dejarla ahí"
 
+[controls.look]
+section = "Aspecto y hábitos"
+rectified = "Formas de onda rectificadas"
+summed = "Canales sumados en una sola forma de onda"
+dynamic = "Formas de onda dinámicas (siguen el nivel del evento)"
+thumbs = "Miniaturas"
+strip_continuous = "A lo largo de todo el evento"
+strip_head_tail = "Inicio y final"
+strip_head_center_tail = "Inicio, centro y final"
+names = "Nombres de pistas"
+names_own = "El nombre dado, o V1 y A1"
+names_prefixed = "V1 y A1, luego el nombre dado"
+names_numbers = "1, 2, 3 en todas las pistas, luego el nombre dado"
+empty_click = "Clic en un espacio vacío"
+empty_moves = "Mueve el cursor"
+empty_clears = "Quita la selección"
+bin_place = "Colocar desde el contenedor"
+bin_click = "Con un clic"
+bin_double = "Con doble clic"
+place_on = "El archivo del contenedor va a"
+place_first = "La primera pista"
+place_selected = "La pista seleccionada"
+changed = "cambiado"
+
 [controls.group]
 transport = "Transporte"
 edit = "Edición"
@@ -2405,6 +2431,11 @@ ripple_all = "Ripple tras la edición: todas las pistas, marcadores y áreas"
 auto_ripple = "Ripple automático: el modo siguiente"
 close_gaps = "Cerrar los huecos antes de los eventos seleccionados"
 extend_to_playhead = "Extender al cursor: el borde más cercano de cada evento seleccionado"
+place_at = "Colocar el archivo del contenedor en el cursor"
+place_ending = "Colocar el archivo del contenedor terminando en el cursor"
+place_insert = "Insertar el archivo del contenedor en el cursor"
+place_overwrite = "Sobrescribir con el archivo del contenedor en el cursor"
+place_on_top = "Colocar el archivo del contenedor encima"
 
 [controls.layout]
 classic = "Bandeja a la izquierda, línea de tiempo abajo"

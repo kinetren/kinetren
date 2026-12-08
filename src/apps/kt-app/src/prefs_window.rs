@@ -204,6 +204,8 @@ impl crate::app::KtApp {
                 ui.add_space(4.0);
                 let style = self.start.controls.choice.style;
                 ui.add(egui::Label::new(tr(style.missing())).wrap());
+                ui.add_space(4.0);
+                self.controls_look(ui);
                 // the marks belong to their owners (L1), under the names they stand for
                 ui.add(egui::Label::new(egui::RichText::new(tr(k::controls::TRADEMARKS)).small().weak()).wrap());
                 ui.add(egui::Label::new(egui::RichText::new(tr(k::controls::TRADEMARKS_NOTE)).small().weak()).wrap());
@@ -286,6 +288,11 @@ impl crate::app::KtApp {
                 // within the tile, an ellipsis where it ends (found-defects 848's walk: a long caption ran into the next)
                 let g = crate::widgets::elide_galley(p, top.clone(), egui::FontId::proportional(13.0), text, TILE[0] - 8.0);
                 p.galley(egui::pos2(rect.center().x - g.size().x / 2.0, pic.bottom() + 8.0), g, text);
+                // a tile the person changed says so (D3): the keys, the wheel, the panels, the look or the habits
+                if selected && !now.is_factory() {
+                    let g = p.layout_no_wrap(tr(k::controls::look::CHANGED).to_string(), egui::FontId::proportional(11.0), crate::theme::ACCENT);
+                    p.galley(egui::pos2(rect.right() - g.size().x - 5.0, rect.top() + 2.0), g, crate::theme::ACCENT);
+                }
                 if r.clicked() {
                     picked = Some(style);
                 }
@@ -295,6 +302,93 @@ impl crate::app::KtApp {
             && style != now.style
         {
             self.pick_style(style);
+        }
+    }
+
+    /// The tile's look and habits (controls-preset-look D3), each a row by its industry name: a tile sets them all,
+    /// a changed row is the style's own from then on (rule 23: the code carries it, `apply_controls` keeps it).
+    fn controls_look(&mut self, ui: &mut egui::Ui) {
+        use crate::controls::{RowNames, Strip};
+        section(ui, tr(k::controls::look::SECTION));
+        let mut c = self.start.controls.choice.clone();
+        let look = &mut c.look;
+        let habits = &mut c.habits;
+        // the switches on one line, the choices two to a row: the block uses the window's width (checklist 40), or
+        // it pushed the key list under the fold
+        ui.horizontal_wrapped(|ui| {
+            for (v, label, probe) in [
+                (&mut look.rectified, tr(k::controls::look::RECTIFIED), "controls.look.rectified"),
+                (&mut look.summed, tr(k::controls::look::SUMMED), "controls.look.summed"),
+                (&mut look.wave_gain, tr(k::controls::look::DYNAMIC), "controls.look.dynamic"),
+            ] {
+                let r = ui.checkbox(v, label);
+                crate::widgets::field_probe::note(probe, r.rect);
+            }
+        });
+        let strip_name = |s: Strip| match s {
+            Strip::Continuous => tr(k::controls::look::STRIP_CONTINUOUS),
+            Strip::HeadTail => tr(k::controls::look::STRIP_HEAD_TAIL),
+            Strip::HeadCenterTail => tr(k::controls::look::STRIP_HEAD_CENTER_TAIL),
+        };
+        let names_name = |n: RowNames| match n {
+            RowNames::Own => tr(k::controls::look::NAMES_OWN),
+            RowNames::Prefixed => tr(k::controls::look::NAMES_PREFIXED),
+            RowNames::Numbers => tr(k::controls::look::NAMES_NUMBERS),
+        };
+        // a habit: two choices, named by what they do
+        let pair = |ui: &mut egui::Ui, v: &mut bool, label: &str, probe: &str, off: &str, on: &str| {
+            ui.label(label);
+            let r = egui::ComboBox::from_id_salt(probe).selected_text(if *v { on } else { off }).show_ui(ui, |ui| {
+                ui.selectable_value(v, false, off);
+                ui.selectable_value(v, true, on);
+            });
+            crate::widgets::field_probe::note(probe, r.response.rect);
+        };
+        egui::Grid::new("controls_look_rows").num_columns(4).spacing([12.0, 4.0]).show(ui, |ui| {
+            ui.label(tr(k::controls::look::THUMBS));
+            let r = egui::ComboBox::from_id_salt("controls.look.thumbs").selected_text(strip_name(look.strip)).show_ui(ui, |ui| {
+                for s in [Strip::Continuous, Strip::HeadTail, Strip::HeadCenterTail] {
+                    ui.selectable_value(&mut look.strip, s, strip_name(s));
+                }
+            });
+            crate::widgets::field_probe::note("controls.look.thumbs", r.response.rect);
+            ui.label(tr(k::controls::look::NAMES));
+            let r = egui::ComboBox::from_id_salt("controls.look.names").selected_text(names_name(look.names)).show_ui(ui, |ui| {
+                for n in [RowNames::Own, RowNames::Prefixed, RowNames::Numbers] {
+                    ui.selectable_value(&mut look.names, n, names_name(n));
+                }
+            });
+            crate::widgets::field_probe::note("controls.look.names", r.response.rect);
+            ui.end_row();
+            pair(
+                ui,
+                &mut habits.empty_clears_only,
+                tr(k::controls::look::EMPTY_CLICK),
+                "controls.look.empty_click",
+                tr(k::controls::look::EMPTY_MOVES),
+                tr(k::controls::look::EMPTY_CLEARS),
+            );
+            pair(
+                ui,
+                &mut habits.bin_double_click,
+                tr(k::controls::look::BIN_PLACE),
+                "controls.look.bin_place",
+                tr(k::controls::look::BIN_CLICK),
+                tr(k::controls::look::BIN_DOUBLE),
+            );
+            ui.end_row();
+            pair(
+                ui,
+                &mut habits.place_on_selected,
+                tr(k::controls::look::PLACE_ON),
+                "controls.look.place_on",
+                tr(k::controls::look::PLACE_FIRST),
+                tr(k::controls::look::PLACE_SELECTED),
+            );
+            ui.end_row();
+        });
+        if c != self.start.controls.choice {
+            self.apply_controls(c);
         }
     }
 

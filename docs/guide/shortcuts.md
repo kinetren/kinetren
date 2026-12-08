@@ -264,6 +264,9 @@ The keys that differ from the program's own:
 | <kbd>Ctrl</kbd>+<kbd>M</kbd> | render |
 | <kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | ripple after the edit: the affected tracks / every track with the markers and areas |
 | <kbd>Ctrl</kbd>+<kbd>L</kbd> | the auto-ripple button's next mode: off, affected tracks, with markers and areas, all tracks |
+| <kbd>A</kbd> / <kbd>Shift</kbd>+<kbd>A</kbd> | the file selected in the bin onto the selected track: its start at the playhead / its end at the playhead |
+| click on a track's name | select the track the bin's file lands on (click again to let it go) |
+| double click on a bin card | place the file at the playhead (a click only selects the card) |
 
 ### Like Premiere Pro
 
@@ -278,6 +281,10 @@ The keys that differ from the program's own:
 | <kbd>Backslash</kbd> | the whole project in view |
 | <kbd>Ctrl</kbd>+<kbd>M</kbd> | render |
 | <kbd>Alt</kbd>+wheel | zoom around the mouse |
+| <kbd>,</kbd> / <kbd>.</kbd> | insert / overwrite with the file selected in the bin at the playhead on the selected track: insert cuts the event there and moves what follows right by the file's length |
+| click on empty track space | clear the selection; the playhead moves from the ruler |
+| click on a track's name | select the track the bin's file lands on (click again to let it go) |
+| double click on a bin card | place the file at the playhead (a click only selects the card) |
 
 ### Like DaVinci Resolve
 
@@ -293,6 +300,10 @@ The keys that differ from the program's own:
 | wheel | scroll tracks |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>0</kbd> | the whole interface larger / smaller / back to 100% (<kbd>Ctrl</kbd>+<kbd>=</kbd> zooms the timeline here) |
 | <kbd>Alt</kbd>+wheel | zoom around the mouse |
+| <kbd>F9</kbd> / <kbd>F10</kbd> / <kbd>F12</kbd> | insert / overwrite / place on top with the file selected in the bin at the playhead: on top takes the top track, or a new one above it when that is taken there |
+| click on empty track space | clear the selection; the playhead moves from the ruler |
+| click on a track's name | select the track the bin's file lands on (click again to let it go) |
+| double click on a bin card | place the file at the playhead (a click only selects the card) |
 
 ### Like Final Cut Pro
 

@@ -324,6 +324,9 @@ pub struct KtApp {
     /// What a click on a track header's free area jumped from: its double click is a rename,
     /// and the rename gives the view back (the same way as the triple click on an event).
     pub gutter_jump_from: Option<(f64, i64)>,
+    /// The track a header click targeted under a style that places on the selected track (controls-preset-look D2):
+    /// by id, so a reorder keeps it. A convenience, not saved.
+    pub target_track: Option<kt_model::TrackId>,
     /// Where the range-marker edge being dragged stood at the press: its snap leaves it out.
     pub marker_edge_from: i64,
     /// The Space press being held (item 3 round 16, R.72). None = not held.
@@ -1155,6 +1158,7 @@ impl KtApp {
             seen_stalls: 0,
             device_wait_since: None,
             gutter_jump_from: None,
+            target_track: None,
             marker_edge_from: 0,
             space_press: None,
             key_clock: KeyClock::default(),
@@ -1572,6 +1576,7 @@ impl KtApp {
             seen_stalls: 0,
             device_wait_since: None,
             gutter_jump_from: None,
+            target_track: None,
             marker_edge_from: 0,
             space_press: None,
             key_clock: KeyClock::default(),
@@ -2008,8 +2013,30 @@ impl KtApp {
     }
 
     /// Row caption: the track name or the formula V1/A1/M1/C1.
+    /// A row's label by the style's names (controls-preset-look D1): ours is the row's name or V1/A1; Prefixed puts
+    /// V1/A1 before a name the person gave; Numbers counts the event rows in one sequence, 1, 2, 3, the name after it.
+    /// Morph and camera rows keep their own labels in every style.
     pub fn row_label(&self, kind: kt_model::LaneKind, lane: u32) -> String {
-        self.model.project().track_label(kind, lane)
+        use crate::controls::RowNames;
+        let p = self.model.project();
+        let own = p.track_label(kind, lane);
+        let named = p.track_at(kind, lane).is_some_and(|t| !t.name.is_empty());
+        let events = matches!(kind, kt_model::LaneKind::Video | kt_model::LaneKind::Audio);
+        let with_name = |head: String| if named { format!("{head} {own}") } else { head };
+        match self.start.controls.choice.look.names {
+            RowNames::Own => own,
+            _ if !events => own,
+            RowNames::Prefixed => with_name(kt_model::lane_label(kind, lane)),
+            RowNames::Numbers => {
+                let n = p
+                    .rows()
+                    .into_iter()
+                    .filter(|(k, _)| matches!(k, kt_model::LaneKind::Video | kt_model::LaneKind::Audio))
+                    .position(|r| r == (kind, lane))
+                    .map_or(lane + 1, |i| i as u32 + 1);
+                with_name(n.to_string())
+            }
+        }
     }
 
     /// Visible window of the main timeline in ticks (R.38 item 14): by it the
@@ -8077,10 +8104,10 @@ impl KtApp {
                 (MediaThen::AddClip { path, resolved, at, lane_hint, ends }, MediaDone::Opened(o)) => {
                     self.add_media_clip_opened(path, resolved, at, lane_hint, ends, o)
                 }
-                (MediaThen::Place { media_id, path, at, lane_hint }, MediaDone::Info(info)) => match info {
+                (MediaThen::Place { media_id, path, at, lane_hint, how }, MediaDone::Info(info)) => match info {
                     Ok(info) => {
                         let cmds = self.clip_cmds_for(media_id, &info, at, lane_hint);
-                        self.apply_batch(cmds);
+                        self.finish_place(cmds, at, how);
                     }
                     Err(e) => self.note(format!("{path}: {e}")),
                 },
@@ -8134,10 +8161,39 @@ impl KtApp {
         self.media_asks = left;
     }
 
-    /// Clip(s) of existing media at the cursor (a click in the bin).
+    /// Clip(s) of existing media at the cursor (a click in the bin), on the selected track where the style's habit
+    /// says so (controls-preset-look D2).
     pub fn place_media_at_cursor(&mut self, media_id: MediaId) {
         let at = self.player.transport.playhead();
-        self.place_media_at(media_id, at, None);
+        let hint = self.place_track();
+        self.place_media_at(media_id, at, hint);
+    }
+
+    /// The row a header click targeted, while it exists (`None` under a style that places on the first track).
+    pub(crate) fn target_row(&self) -> Option<(kt_model::LaneKind, u32)> {
+        if !self.start.controls.choice.habits.place_on_selected {
+            return None;
+        }
+        let id = self.target_track?;
+        let p = self.model.project();
+        let kind = p.track(id)?.kind;
+        let lane = p.tracks.iter().filter(|t| t.kind == kind).position(|t| t.id == id)?;
+        Some((kind, lane as u32))
+    }
+
+    /// Where a place command puts a file: the targeted track, else the track of the last selected event, else none
+    /// (the first track). Ours always places on the first (controls-preset-look D2).
+    pub(crate) fn place_track(&self) -> Option<(ClipKind, u32)> {
+        if !self.start.controls.choice.habits.place_on_selected {
+            return None;
+        }
+        match self.target_row() {
+            Some((kt_model::LaneKind::Video, l)) => return Some((ClipKind::Video, l)),
+            Some((kt_model::LaneKind::Audio, l)) => return Some((ClipKind::Audio, l)),
+            _ => {}
+        }
+        let id = self.click_anchor.filter(|id| self.selected.contains(id))?;
+        self.model.clip(id).map(|c| (c.kind, c.lane))
     }
 
     /// An instance of a REEL at position `at` (R.55, C6).
@@ -8145,7 +8201,7 @@ impl KtApp {
     /// A video+audio pair in one link group — as in collapsing
     /// (`collapse_into_sequence`): then “placed it, then slowed the whole thing down”
     /// comes for free via `sync_warp_to_link_group`.
-    fn place_reel_at(&mut self, seq: MediaId, at: Tick, lane_hint: Option<(ClipKind, u32)>) {
+    fn place_reel_at(&mut self, seq: MediaId, at: Tick, lane_hint: Option<(ClipKind, u32)>, how: crate::place_ui::PlaceHow) {
         let doc = self.model.document();
         let Some(s) = doc.sequence(seq) else { return };
         let len = s.end().max(kt_model::MIN_CLIP_DURATION);
@@ -8198,7 +8254,7 @@ impl KtApp {
                 fx_in: Vec::new(),
             }));
         }
-        if self.apply_batch(cmds)
+        if self.finish_place(cmds, at, how)
             && let Some(id) = first
         {
             self.select_only(id);
@@ -8213,12 +8269,23 @@ impl KtApp {
         at: Tick,
         lane_hint: Option<(ClipKind, u32)>,
     ) {
+        self.place_media_how(media_id, at, lane_hint, crate::place_ui::PlaceHow::At);
+    }
+
+    /// `place_media_at` met by a place command's way (controls-preset-look D2).
+    pub fn place_media_how(
+        &mut self,
+        media_id: MediaId,
+        at: Tick,
+        lane_hint: Option<(ClipKind, u32)>,
+        how: crate::place_ui::PlaceHow,
+    ) {
         // A REEL is placed as an INSTANCE (R.55, C6): it has neither a file nor
         // a duration from a source — the length is taken from its content.
         // Before, a reel could be placed in a second place ONLY
         // by copy-pasting an already placed instance.
         if self.model.doc().sequence(media_id).is_some() {
-            self.place_reel_at(media_id, at, lane_hint);
+            self.place_reel_at(media_id, at, lane_hint, how);
             return;
         }
         let Some(path) =
@@ -8237,7 +8304,7 @@ impl KtApp {
             reply.send(MediaDone::Info(info));
             crate::wake::now();
         });
-        self.media_asks.push(MediaAsk { answer, then: MediaThen::Place { media_id, path, at, lane_hint } });
+        self.media_asks.push(MediaAsk { answer, then: MediaThen::Place { media_id, path, at, lane_hint, how } });
         self.take_media(media_grace());
     }
 
@@ -9832,6 +9899,11 @@ impl KtApp {
                 Cmd::AutoRipple => self.cycle_ripple_mode(),
                 Cmd::CloseGaps => self.close_gaps_action(),
                 Cmd::ExtendToPlayhead => self.edges_to_playhead(crate::mass_edges::EdgeWhich::Nearest),
+                Cmd::PlaceAt => self.place_selected_card(crate::place_ui::PlaceHow::At),
+                Cmd::PlaceEnding => self.place_selected_card(crate::place_ui::PlaceHow::Ending),
+                Cmd::PlaceInsert => self.place_selected_card(crate::place_ui::PlaceHow::Insert),
+                Cmd::PlaceOverwrite => self.place_selected_card(crate::place_ui::PlaceHow::Overwrite),
+                Cmd::PlaceOnTop => self.place_selected_card(crate::place_ui::PlaceHow::OnTop),
                 Cmd::SaveFrame => self.save_frame(self.last_frame_size()),
                 Cmd::HoldFrame => self.hold_frame_action(),
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
@@ -11944,7 +12016,7 @@ enum MediaThen {
     /// the file opened
     AddClip { path: String, resolved: String, at: Tick, lane_hint: Option<(ClipKind, u32)>, ends: bool },
     /// `place_media_at`: the clips.
-    Place { media_id: MediaId, path: String, at: Tick, lane_hint: Option<(ClipKind, u32)> },
+    Place { media_id: MediaId, path: String, at: Tick, lane_hint: Option<(ClipKind, u32)>, how: crate::place_ui::PlaceHow },
     /// `poll_returned_sources`: the files that came back.
     Returned,
     /// `load_sources`: an opened project's sources (row 270).

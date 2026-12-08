@@ -276,8 +276,8 @@ fn t3666_moving_an_edge_while_playing_does_not_restart_the_loop() {
 }
 
 
-/// Test t3668 (spec-engine's F2 of H31): an end dragged through the sound rendered ahead (thirty steps, a frame apart, as
-/// a drag sends them) renders it again once, when the end stops, never at each step: each one flushed the ring and cut
+/// Test t3668 (spec-engine's F2 of H31): an end dragged through the sound rendered ahead (thirty steps, as a drag sends
+/// them) renders it again once, when the end stops, never at each step: each one flushed the ring and cut
 /// the effects' tails, a stutter for as long as the edge was dragged near the playhead.
 #[test]
 fn t3668_an_edge_dragged_near_the_playhead_renders_again_once() {
@@ -291,14 +291,15 @@ fn t3668_an_edge_dragged_near_the_playhead_renders_again_once() {
     wait("the seek reached the device", || !player.shared.flush.load(Ordering::Acquire));
     player.play();
     wait("the loop plays", || player.transport.playhead_frames() > SEC + SEC / 10);
-    // the drag while it plays: thirty steps a frame apart, each into the sound rendered ahead
+    // the drag while it plays: thirty steps, each into the sound rendered ahead; each moves the settle's deadline, so
+    // no pause between them is needed, and none longer than the settle can come between them on a loaded machine
+    // (spec-engine's T1)
     let generation = player.transport.generation();
     for k in 0..30 {
         let head = player.transport.playhead_frames();
         player.set_loop_region(region(head + BURST + k * BURST / 8));
-        std::thread::sleep(std::time::Duration::from_millis(5));
     }
-    assert_eq!(player.transport.generation(), generation, "the drag rendered again while it moved");
+    // one step of the generation in all: a render at each step would make thirty
     wait("the end stood still and nothing was rendered again", || player.transport.generation() > generation);
     wait("the settle is not done", || player.shared.region_due.lock().unwrap().is_none());
     assert_eq!(player.transport.generation(), generation + 1, "rendered again more than once");
