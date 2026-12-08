@@ -773,8 +773,48 @@ const STAND: (f32, f32) = (1440.0, 860.0);
 /// Windows whose sections cannot all stand above the action row at the stand's size, and whose live scenarios scroll a
 /// section into view before they press it (`scroll_probe_into_view`), with the reason (≥ 25 characters).
 const SCROLLED: &[(&str, &str)] = &[
-    ("kt_render_settings", "the Compliance card stands under the format and sound groups; live `compliance` scrolls it into view by `render.check.flashing` before it presses"),
-    ("morph", "the patch's curve graph stands under the morpher's targets and patch form; no live scenario presses it, one that will scrolls it into view first"),
+    ("kt_render_settings", "a long form (format, video, sound, the file, then the Compliance card) whose body scrolls by the form contract (R.66); the card stands under the sound group"),
+    ("title+curve", "a title's form is long (its text box, kinds, presets, four colour rows, then the numbers); the body scrolls by the form contract and the curve's graph stands under the numbers"),
+    ("camera+curve", "a camera's form stands in groups (position, rotation, lens, then length); the body scrolls by the form contract and the length group stands under the lens"),
+];
+
+/// A curve of `param` over the scene's first half second.
+fn curve(param: &str, a: f64, b: f64) -> kt_model::ParamCurve {
+    use kt_model::*;
+    ParamCurve { param: param.into(), keys: AutoKey::linear(vec![AutoKey::at(kt_time::Tick(0), a), AutoKey::at(kt_time::Tick(45_000), b)]), source: Default::default() }
+}
+
+/// A title event's window with a curve on its size (937's red `nestparam`: a title's Size under the fold).
+fn open_title_with_curve(h: &mut Harness<'static, KtApp>) {
+    h.state_mut().create_generator(kt_model::GeneratorKind::default_text());
+    h.step();
+    let id = h.state().model.project().clips[0].id;
+    let app = h.state_mut();
+    crate::layout_tests::edit_project(app, |p| p.clips[0].gen_auto = vec![curve("size", 0.1, 0.3)]);
+    app.open_fx_editor(id);
+}
+
+/// A wipe's window with a curve on its angle.
+fn open_transition_with_curve(h: &mut Harness<'static, KtApp>) {
+    crate::layout_tests::transition_scene(h);
+    let app = h.state_mut();
+    crate::layout_tests::edit_project(app, |p| {
+        p.transitions[0].kind = kt_model::TransitionKind::plugin_with("wipe", &[0.0, 10.0, 0.2]).expect("wipe");
+        p.transitions[0].auto = vec![curve("angle", 0.0, 45.0)];
+    });
+}
+
+/// A camera's window with a curve on its depth.
+fn open_camera_with_curve(h: &mut Harness<'static, KtApp>) {
+    crate::layout_tests::camera_scene(h);
+    let app = h.state_mut();
+    crate::layout_tests::edit_project(app, |p| p.cameras[0].auto = vec![curve("pos_z", -900.0, -300.0)]);
+}
+
+/// Windows the guard opens but cannot measure (no window layer, area or filling body), with the reason (≥ 25 characters).
+const SKIPPED: &[(&str, &str)] = &[
+    ("kt_recovery", "a modal question at start: egui's Modal draws no window layer and no filling body, one line and its answers"),
+    ("kt_ask", "a modal question on close: egui's Modal draws no window layer and no filling body, one line and its answers"),
 ];
 
 /// The effects window of an event with a Geometry effect and one curve: the scene of found-defects 904 and 937.
@@ -817,10 +857,21 @@ fn t4606_every_window_shows_its_sections_at_the_stand_size() {
             OpenWin::Cant(_) => None,
         })
         .collect();
-    scenes.push(("fx+curve", open_fx_with_curve));
+    // every window that hosts a curve's graph, with a curve (937's walk: the effects window, a title's window, a
+    // transition's, a camera's; the morpher's patch is the registry's own scene). The track window hosts none: the model
+    // refuses curves on a track (`TrackCurvesUnsupported`, the timeline-time domain is a change of its own)
+    let curves: &[(&str, fn(&mut Harness<'static, KtApp>))] = &[
+        ("fx+curve", open_fx_with_curve),
+        ("title+curve", open_title_with_curve),
+        ("transition+curve", open_transition_with_curve),
+        ("camera+curve", open_camera_with_curve),
+    ];
+    scenes.extend(curves.iter().copied());
     let mut problems: Vec<String> = Vec::new();
     let mut sections = 0;
-    let mut curve_seen = false;
+    let mut graphs: Vec<&str> = Vec::new();
+    let mut measured = 0;
+    let given = scenes.len();
     for (id, open) in scenes {
         let mut h = harness_sized(STAND.0, STAND.1);
         crate::widgets::field_probe::clear_seen();
@@ -828,9 +879,20 @@ fn t4606_every_window_shows_its_sections_at_the_stand_size() {
         for _ in 0..4 {
             h.step();
         }
-        let Some(&layer) = layers.iter().find(|l| l.order == egui::Order::Middle) else { continue };
-        let Some(win) = egui::AreaState::load(&h.ctx, layer.id).map(|s| s.rect()) else { continue };
-        let Some(body) = crate::widgets::fill_probe::get(&h.ctx, layer) else { continue };
+        let skip = SKIPPED.iter().find(|(s, _)| *s == id);
+        let layer = layers.iter().find(|l| l.order == egui::Order::Middle).copied();
+        let win = layer.and_then(|l| egui::AreaState::load(&h.ctx, l.id)).map(|s| s.rect());
+        let body = layer.and_then(|l| crate::widgets::fill_probe::get(&h.ctx, l));
+        let (Some(win), Some(body)) = (win, body) else {
+            if skip.is_none() {
+                problems.push(format!("“{id}”: not measured (window {:?}, area {win:?}, body {body:?}) and not listed in SKIPPED", layer));
+            }
+            continue;
+        };
+        if skip.is_some() {
+            problems.push(format!("“{id}”: listed in SKIPPED but measured — take it off the list"));
+        }
+        measured += 1;
         let heads: Vec<(String, egui::Rect)> = crate::widgets::field_probe::seen()
             .into_iter()
             .filter(|(n, r)| (n.starts_with("grp.") || n == "auto.graph") && win.x_range().contains(r.center().x) && r.top() >= win.top())
@@ -842,7 +904,9 @@ fn t4606_every_window_shows_its_sections_at_the_stand_size() {
         };
         let hidden: Vec<String> = heads.iter().filter(|(n, r)| !shows(n, *r)).map(|(n, _)| n.clone()).collect();
         sections += heads.len();
-        curve_seen |= id == "fx+curve" && heads.iter().any(|(n, _)| n == "auto.graph");
+        if heads.iter().any(|(n, _)| n == "auto.graph") {
+            graphs.push(id);
+        }
         if hidden.is_empty() {
             continue;
         }
@@ -852,16 +916,23 @@ fn t4606_every_window_shows_its_sections_at_the_stand_size() {
         }
         // a listed window: the wheel over its body brings each hidden section into view
         let mut found: std::collections::HashSet<String> = std::collections::HashSet::new();
-        for _ in 0..60 {
+        // the wheel until each hidden head came into the body or the body stopped scrolling (its end)
+        let deadline = kt_time::test_deadline();
+        let at = |n: &str| crate::widgets::field_probe::rect_of(n).map(|r| r.top());
+        loop {
+            assert!(std::time::Instant::now() < deadline, "“{id}”: the wheel never settled");
+            let before: Vec<Option<f32>> = hidden.iter().map(|n| at(n)).collect();
             h.hover_at(body.center());
             h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -40.0), modifiers: egui::Modifiers::NONE, phase: egui::TouchPhase::Move });
+            h.step();
             h.step();
             for n in &hidden {
                 if crate::widgets::field_probe::rect_of(n).is_some_and(|r| shows(n, r)) {
                     found.insert(n.clone());
                 }
             }
-            if found.len() == hidden.len() {
+            let after: Vec<Option<f32>> = hidden.iter().map(|n| at(n)).collect();
+            if found.len() == hidden.len() || after == before {
                 break;
             }
         }
@@ -870,7 +941,14 @@ fn t4606_every_window_shows_its_sections_at_the_stand_size() {
             problems.push(format!("“{id}”: {lost:?} never came into the body by the wheel"));
         }
     }
-    assert!(curve_seen, "scene guard: the effects window with a curve showed no graph");
+    for (id, _) in curves {
+        assert!(graphs.contains(id), "scene guard: “{id}” showed no curve graph (shown in {graphs:?})");
+    }
+    for (id, why) in SKIPPED {
+        assert!(why.chars().count() >= 25, "“{id}”: the reason “{why}” is too short");
+    }
+
     assert!(sections >= 10, "only {sections} section heads were seen — the probes were lost");
     assert!(problems.is_empty(), "sections under the fold at the stand's size:\n  {}", problems.join("\n  "));
+    assert_eq!(measured + SKIPPED.len(), given, "{measured} windows measured and {} skipped of {given} given", SKIPPED.len());
 }
