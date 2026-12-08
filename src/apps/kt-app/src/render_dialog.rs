@@ -61,6 +61,7 @@ impl LogLine {
                 format!("no picture from {} at {}–{}", media.join(", "), tick_text(*from), tick_text(*to))
             }
             LogLine::Engine(ExportLog::Phase(ExportPhase::Video)) => "phase: video".into(),
+            LogLine::Engine(ExportLog::Phase(ExportPhase::Follow)) => "phase: following the wand".into(),
             LogLine::Engine(ExportLog::Phase(ExportPhase::Audio)) => "phase: audio".into(),
             LogLine::Engine(ExportLog::Phase(ExportPhase::Finalize) | ExportLog::Finalizing) => {
                 "finalizing the file".into()
@@ -97,6 +98,7 @@ impl LogLine {
                 crate::tf!(k::render::LOG_INCOMPLETE, media.join(", "), tick_text(*from), tick_text(*to))
             }
             LogLine::Engine(ExportLog::Phase(ExportPhase::Video)) => tr(k::render::PHASE_VIDEO).into(),
+            LogLine::Engine(ExportLog::Phase(ExportPhase::Follow)) => tr(k::render::PHASE_FOLLOW).into(),
             LogLine::Engine(ExportLog::Phase(ExportPhase::Audio)) => tr(k::render::PHASE_AUDIO).into(),
             LogLine::Engine(ExportLog::Phase(ExportPhase::Finalize) | ExportLog::Finalizing) => {
                 tr(k::render::PHASE_FINALIZE).into()
@@ -1834,11 +1836,19 @@ impl KtApp {
         let mut hover: Option<String> = None;
         const FORM_W: f32 = 380.0;
         let running = job.is_running();
+        let follow_pct;
         let phase = match job.progress.phase {
             kt_engine::export::ExportPhase::Video => tr(k::render::PHASE_VIDEO),
             kt_engine::export::ExportPhase::Audio => tr(k::render::PHASE_AUDIO),
             kt_engine::export::ExportPhase::Finalize => tr(k::render::PHASE_FINALIZE),
             kt_engine::export::ExportPhase::Done => tr(k::render::PHASE_DONE),
+            // the wand paths laid before the first frame (wand-follow D4): the wait says what it is and how far
+            kt_engine::export::ExportPhase::Follow => {
+                let p = job.progress;
+                let pct = (p.follow_frames * 100).checked_div(p.total_follow_frames).unwrap_or(0).min(100);
+                follow_pct = crate::tf!(k::render::PHASE_FOLLOW_PCT, pct);
+                follow_pct.as_str()
+            }
         };
         let phase = match &job.result {
             Some(Ok(_)) => tr(k::render::PHASE_DONE),

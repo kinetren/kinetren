@@ -1,6 +1,6 @@
 //! wand-follow S3 (D2–D4): the player's follow pass lays a seed's path from its keys with a source of its own, the plan
-//! reads it, a new key lays only its own spans, a disc that leaves the picture is lost there, and the pass waits while
-//! playing and says so.
+//! reads it, a new key lays only its own spans, a disc that leaves the picture is lost there, the pass runs while a loop
+//! plays (the loop's spans first), and an export lays what its range lacks before its first frame.
 
 // the pass, its store and the player's threads are the process's: each test runs alone under `cargo test`
 #[path = "../../../apps/kt-app/src/alone.rs"]
@@ -156,7 +156,7 @@ fn laid(player: &Player, what: &str) -> Progress {
     let deadline = kt_time::test_deadline();
     loop {
         let p = f.progress();
-        if p.of > 0 && p.done == p.of && !p.waiting_for_play {
+        if p.of > 0 && p.done == p.of {
             return p;
         }
         assert!(std::time::Instant::now() < deadline, "{what}: the pass never finished: {p:?}");
@@ -183,6 +183,7 @@ fn t4622_the_pass_lays_a_path_and_a_new_key_lays_only_its_own() {
     alone::own_process!();
     let p = project(across, &[30]);
     let pl = player(&p, across);
+    pl.wand_follow().record_reads(true);
     laid(&pl, "the first pass");
     for k in [0i64, 30, 59] {
         let s = at(&pl, &p, k).unwrap_or_else(|| panic!("frame {k}: no path"));
@@ -192,6 +193,7 @@ fn t4622_the_pass_lays_a_path_and_a_new_key_lays_only_its_own() {
     }
     let before: Vec<_> = (0..=40).map(|k| at(&pl, &p, k)).collect();
     let read = pl.wand_follow().frames_read();
+    let recorded = pl.wand_follow().ticks_recorded();
     // a key at frame 50 where the disc is
     let p2 = project(across, &[30, 50]);
     pl.set_project(p2.clone());
@@ -201,7 +203,7 @@ fn t4622_the_pass_lays_a_path_and_a_new_key_lays_only_its_own() {
         std::thread::sleep(Duration::from_millis(10));
     }
     laid(&pl, "the new key");
-    let ticks = pl.wand_follow().ticks_read_since(read);
+    let ticks = pl.wand_follow().ticks_read_since(recorded);
     let frames: Vec<i64> = ticks.iter().map(|t| t / STEP).collect();
     assert!(ticks.iter().all(|t| (41 * STEP..=59 * STEP).contains(t)), "the pass read outside the new key's spans: {frames:?}");
     // the key's two half-spans each start at its own frame: 50 back to 41, 50 on to 59
@@ -228,24 +230,101 @@ fn t4623_a_seed_is_lost_where_the_disc_leaves() {
     }
 }
 
-/// Test t4624 (wand-follow D4), the play's half: a pass with spans to lay waits while the player plays and says so,
-/// reading no frame; at the pause it goes on and finishes.
+/// Test t4624 (wand-follow D4, spec-engine's F1 on S3), the play's half: a seed keyed at frames 10 and 50, put while a
+/// loop over frames 45–55 plays, is laid while the play goes on — the spans of the frame-50 key (the loop's) first —
+/// and the pass ends with the transport still playing.
 #[test]
-fn t4624_the_pass_waits_while_playing_and_says_so() {
+fn t4624_the_pass_runs_while_a_loop_plays_its_spans_first() {
+    alone::own_process!();
+    let p = project(across, &[10, 50]);
+    let (pl, _ring) = Player::new(p.clone(), vec![(MediaId(1), Box::new(Disc::new(across)) as Box<dyn MediaSource>)]);
+    pl.set_loop_region(Some(kt_time::TickRange { start: Tick(45 * STEP), end: Tick(56 * STEP) }));
+    pl.seek(Tick(45 * STEP));
+    pl.play();
+    assert!(pl.transport.is_playing());
+    pl.wand_follow().record_reads(true);
+    pl.wand_follow().set_config(Some(Config { open: Arc::new(|_| Some(Box::new(Disc::new(across)) as Box<dyn MediaSource>)), root: None }));
+    let done = laid(&pl, "while playing");
+    assert!(pl.transport.is_playing(), "the play stopped before the pass ended");
+    assert!(done.of >= 60, "every span of the event: {done:?}");
+    let frames: Vec<i64> = pl.wand_follow().ticks_read_since(0).iter().map(|t| t / STEP).collect();
+    // the frame-50 key's spans: 50 back to 31 and 50 on to 59 (the midpoint to the frame-10 key is 30)
+    let first = &frames[..frames.len().min(10)];
+    assert!(first.iter().all(|k| (31..=59).contains(k)), "the loop's spans were not laid first: {frames:?}");
+    for k in [45i64, 50, 55] {
+        assert!(at(&pl, &p, k).is_some_and(|s| !s.lost), "frame {k} of the loop has no path");
+    }
+}
+
+#[derive(Default)]
+struct Frames(Vec<Vec<u8>>);
+struct Copy;
+impl kt_engine::export::ExportConverter for Copy {
+    type Frame = Vec<u8>;
+    fn convert(&mut self, rgba: &[u8], out: &mut Vec<u8>) -> std::io::Result<()> {
+        out.clear();
+        out.extend_from_slice(rgba);
+        Ok(())
+    }
+}
+impl kt_engine::export::ExportSink for Frames {
+    type Frame = Vec<u8>;
+    type Converter = Copy;
+    fn converter(&self) -> std::io::Result<Copy> {
+        Ok(Copy)
+    }
+    fn alloc_frame(&self) -> std::io::Result<Vec<u8>> {
+        Ok(Vec::new())
+    }
+    fn write_video(&mut self, f: &Vec<u8>) -> std::io::Result<()> {
+        self.0.push(f.clone());
+        Ok(())
+    }
+    fn write_audio(&mut self, _: &[f32]) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Test t4624b (wand-follow D4), the export's half: an export handed the follow (`ExportBackends::wand`) lays the paths
+/// its range lacks before its first frame — the serial and the pipelined export alike — and its frames equal an export
+/// after the pass (which lays nothing more); with no follow the seeds stand at their key and the frames differ.
+#[test]
+fn t4624b_an_export_lays_the_paths_first_and_equals_a_render_after() {
     alone::own_process!();
     let p = project(across, &[30]);
-    let (pl, _ring) = Player::new(p.clone(), vec![(MediaId(1), Box::new(Disc::new(across)) as Box<dyn MediaSource>)]);
-    pl.play();
-    pl.wand_follow().set_config(Some(Config { open: Arc::new(|_| Some(Box::new(Disc::new(across)) as Box<dyn MediaSource>)), root: None }));
-    let deadline = kt_time::test_deadline();
-    while !pl.wand_follow().progress().waiting_for_play {
-        assert!(std::time::Instant::now() < deadline, "the pass never said it waits for the play: {:?}", pl.wand_follow().progress());
-        std::thread::sleep(Duration::from_millis(10));
+    let q = kt_media::Quality { width: W, height: H };
+    let never = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let srcs = || vec![(MediaId(1), Box::new(Disc::new(across)) as Box<dyn MediaSource>)];
+    let render = |wand: Option<Arc<kt_engine::wand_follow::WandFollow>>, pipelined: bool| -> Vec<Vec<u8>> {
+        let mut b = kt_gpu::testkit::backends();
+        b.wand = wand;
+        let mut out = Frames::default();
+        if pipelined {
+            kt_engine::export::render_pipelined_budget(&p, srcs(), srcs(), q, None, &b, &never, None, 64 << 20, &mut out).unwrap();
+        } else {
+            kt_engine::export::render_raw_video_range_with(&p, srcs(), q, None, &b, &never, |_| {}, |f| {
+                out.0.push(f.to_vec());
+                Ok(())
+            })
+            .unwrap();
+        }
+        out.0
+    };
+    let still = render(None, false);
+    for pipelined in [false, true] {
+        // a follow of its own and no player: only the export lays
+        let wf = Arc::new(kt_engine::wand_follow::WandFollow::default());
+        wf.set_config(Some(Config { open: Arc::new(|_| Some(Box::new(Disc::new(across)) as Box<dyn MediaSource>)), root: None }));
+        let first = render(Some(wf.clone()), pipelined);
+        let read = wf.frames_read();
+        assert!(read >= 60, "pipelined {pipelined}: the export laid {read} frames, not the event's");
+        assert_eq!(wf.progress().done, wf.progress().of, "pipelined {pipelined}: the pass did not finish");
+        let after = render(Some(wf.clone()), pipelined);
+        assert_eq!(wf.frames_read(), read, "pipelined {pipelined}: an export after the pass laid again");
+        assert_eq!(first.len(), 60, "pipelined {pipelined}: the event's frames");
+        assert!(first == after, "pipelined {pipelined}: the export that laid the paths differs from one after the pass");
+        assert!(first != still, "pipelined {pipelined}: the followed seeds did not reach the export's frames");
     }
-    assert_eq!(pl.wand_follow().frames_read(), 0, "the pass read frames while playing");
-    pl.pause();
-    let done = laid(&pl, "after the pause");
-    assert!(done.of >= 60, "both spans of the event: {done:?}");
 }
 
 /// Test t4622b (wand-follow D3, the disk tier): a pass with the project's cache folder writes each span it laid under

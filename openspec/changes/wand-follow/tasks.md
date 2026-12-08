@@ -15,9 +15,9 @@
 - [x] 2.2 kt-engine: half-spans from the keys (D2), the path cache with its key, the byte bound on the ledger
   (`WandPaths`) and the disk tier (D3, the folder's `Paths` tenant); the seeds at a frame read the path; t4622, t4622b
   (`src/libs/kt-engine/tests/wand_follow.rs`)
-- [ ] 2.3 the pass: a Background job with its own offline source, at-rest start, cancel and restart on an edit, the
-  wait while playing said, the order and coverage, the export's wait and progress (D4); t4623, t4624
-  (S3 so far: the pass, its wait said, the plan's starve; the export's order and progress remain)
+- [x] 2.3 the pass: a Background job with its own offline source, at-rest start, cancel and restart on an edit, the
+  wait while playing said, the order and coverage, the export's wait and progress (D4); t4623, t4624, t4624b
+  (the export: t4624b, the window's phase t4631)
 - [ ] 2.4 S3b: a track's and a composition's wand follow — each frame of the pass composes the sub-composite and reads it
   back once (the offline executor); measured on the heavy showcase (the pass's time per frame, the composites it adds);
   t4627–t4629 (`src/libs/kt-engine/tests/wand_follow.rs`)

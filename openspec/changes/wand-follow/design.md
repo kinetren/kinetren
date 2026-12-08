@@ -107,19 +107,31 @@ it, as the wand promised.
   GOP-sized blocks read backward (`point-tracker` D3's rule).
   - For a track or composition, each frame's sub-composite is composed and read back once by the offline executor; that
     costs a readback per frame of the pass, once per edit.
-- **When it runs**: after a seed is put, moved, keyed or its tolerance edited, when the person stops (the at-rest
-  rule). It is cancelled by the next edit of that wand and restarted from it. It is never started by playback, a
-  scrub or a frame request.
-- **While playing**: the pass waits. The row and the status line say "Following the picture: paused while playing (N
-  %)"; it goes on at the pause. This is the H29 class "progress said": the owner sat waiting for an analysis that
-  waited for the playback to stop and never said so (`kkt-26.12.05` line 30).
+- **When it runs**: after a seed is put, moved, keyed or its tolerance edited — every published build wakes it. It is
+  never started by a scrub or a frame request. A newer build stops a span between frames only when that build no
+  longer wants the span's key (spec-engine's F2 on S3): an edit elsewhere in the project lets a long span go on, so a
+  ten-minute event is not restarted at every edit.
+- **While playing it runs** (spec-engine's F1 on S3, reversing S3's first form, which waited for the pause): a path is
+  a cache, and with the plan starving an unknown path a seed put while a region loop plays would have held the loop
+  under Loading for the whole play — the owner's rule of 2026-12-06, "иначе оно в регион-лупе вообще никогда не
+  построит кеш пока пользователь не остановится". The thread lowers itself (`prio::Want::Background`; the decoders it
+  opens are its own and inherit it), and the spans the loop region shows go first, then the ones nearest the playhead,
+  so the loop's frames are laid in the play's first seconds. It yields to the play by its priority; the pressure vote
+  of `background-during-play` (PRESSED) is its yield once that change lands, and the row says "paused" only then
+  (that change's D3, as for the analysis bar). The row and the status line say its progress ("Following… N %"): the
+  H29 class, a wait is said (`kkt-26.12.05` line 30).
 - **Order and coverage** (invariant 4): a frame whose seed path is not known is not complete: the plan gives the masked
   layer no picture (`LayerInput::Frame(None)`), so the preview holds its last picture under Loading
   (no-partial-picture: a region drawn from the nearest known position would be a picture of another moment, shown as
   complete). The coverage bars show it cold. With no opener (`Config` unset: the CLI, most tests) the store is not
   active and the seeds stand at their keys, never a starve. The
-  export orders the path before the span's frames (the stream stage's pattern) and writes "Following the wand: N %"
-  in its progress.
+  export lays what its range lacks before its first frame (S3): the host hands the player's follow in
+  `ExportBackends::wand`, and both export bodies (serial and pipelined) call `export::follow_wands` right after their
+  renderer adopts its sources — the pass's own body (`WandFollow::lay_for`) on the export's thread, then the store
+  handed to the renderer. The product export reports it as `ExportPhase::Follow` with its counts, and the window writes
+  "Following the wand: N %". The pass's `lane` keeps the player's thread and an export from laying one span twice: the
+  thread only tries it and parks, and the export wakes it when done. With no follow (the CLI, tests) nothing is laid
+  and nothing read: the seeds stand at their keys, as in a preview with no opener.
 - **At rest**: a known path costs a binary search per seed per frame; nothing runs (invariant 12).
 
 ## D5. The interface
@@ -131,7 +143,7 @@ it, as the wand promised.
   dots; this is one mesh per revision (rule 12 of the root: no allocation in draw paths).
 - **Correcting** is the existing seed drag: at a frame it writes a key there (a reference frame), and the pass
   re-lays the neighbouring half-spans. Backspace on a seed key removes that key.
-- **Progress and loss** stand in the row: "Following… 40 %", "paused while playing", "lost at 00:12:05" in the error
+- **Progress and loss** stand in the row: "Following… 40 %" ("paused" only under the play's pressure vote, D4), "lost at 00:12:05" in the error
   style (rule 16). A click on the time goes there.
 - **Hints** go to the status line (rule 10).
 
