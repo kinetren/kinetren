@@ -84,10 +84,14 @@ impl PreviewCosts {
         self.at_size_where(size, |_| true)
     }
 
-    /// [`Self::at_size`] of the moments the person's preview measured: what the disk prerender plans from.
-    pub fn seen_at_size(&self, size: (u32, u32)) -> BTreeMap<i64, u64> {
+    /// [`Self::at_size`] as the disk prerender plans from it: every moment the person's preview measured, and every
+    /// moment the prerender measured LIGHT (it ends a run's reach, found-defects 826); only the prerender's own heavy
+    /// measurements are left out, so they seed no reach (found-defects 1019, spec-engine's F1).
+    pub fn planned_at_size(&self, size: (u32, u32), heavy_ns: u64) -> BTreeMap<i64, u64> {
         let seen: std::collections::BTreeSet<i64> = self.at.iter().filter(|(_, s)| s.seen).map(|(k, _)| k.0).collect();
-        self.at_size_where(size, |t| seen.contains(&t))
+        let mut all = self.at_size(size);
+        all.retain(|t, ns| seen.contains(t) || *ns < heavy_ns);
+        all
     }
 
     fn at_size_where(&self, (w, h): (u32, u32), keep: impl Fn(i64) -> bool) -> BTreeMap<i64, u64> {
