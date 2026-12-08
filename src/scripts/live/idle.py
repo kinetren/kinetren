@@ -67,6 +67,8 @@ NO_WAKE_THREADS = (
 # process (cpal's ALSA worker, PipeWire's data loop) wakes; before, the open device woke ~24 and ~48
 # times a second handing out silence
 AUDIO_THREADS = ("audio-output", "audio-wall", "cpal_alsa_out", "pw-data-loop", "alsa-pipewire")
+# the play's cadence is 16 ms (`repaint_delay`): ~62 frames a second, and a frame the input asks between two
+PLAY_FPS_MAX = 75
 # the sound server client's protocol loop: it answers the server's broadcasts to every client
 SERVER_CLIENT = "alsa-pipewire"
 
@@ -289,6 +291,21 @@ def main(out):
         h0 = app.playhead()
         app.key("space")
         app.until(lambda: app.playing(), timeout=10.0)
+        # while playing the UI draws at the play's cadence and no faster (found-defects 1177): a wake per composed
+        # picture, an ease or a texture upload lands on the next frame of the 16 ms cadence instead of one of its own.
+        # Within the second the play lasts anyway: a longer play moved the playhead off the composition the steps below aim at.
+        # On a screen with no vsync this was ~110 frames a second at a normal load and ~460 under a full live run
+        # two dumps of the load watch (written four times a second) 0.75 s apart, read raw: `Meter.over` settles 0.3 s
+        a, t0 = meter.read(), time.time()
+        kt_live._poll(0.75)
+        b, dt = meter.read(), time.time() - t0
+        c0, c1 = a.get("ui_causes", {}), b.get("ui_causes", {})
+        causes = sorted(((k, v - c0.get(k, 0)) for k, v in c1.items() if v > c0.get(k, 0)), key=lambda kv: -kv[1])
+        fps = (b["work"].get("ui_frames", 0) - a["work"].get("ui_frames", 0)) / dt
+        wps = (b["work"].get("ui_wakes", 0) - a["work"].get("ui_wakes", 0)) / dt
+        print(f"   playing: {fps:.0f} UI frames a second, {wps:.0f} wakes a second; asked by {causes[:6]}")
+        app.expect(app.playing(), "the play stopped while its frames were counted")
+        app.expect(fps <= PLAY_FPS_MAX, f"while playing the UI drew {fps:.0f} frames a second, above the cadence's {PLAY_FPS_MAX}")
         app.wait_playhead(lambda t: abs(t - h0) > 90_000, "the play sounds a second", timeout=30.0)
         app.key("space")
         app.until(lambda: not app.playing(), timeout=10.0)

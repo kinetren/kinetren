@@ -2056,6 +2056,12 @@ impl KtApp {
         // in the test there are not” — the counter guard would check the wrong thing.
         crate::bench::tick();
         self.key_clock.begin_frame();
+        // the cadence of a play counts from here: a wake or a repaint asked before one period is out lands on the next
+        // frame (found-defects 1177)
+        crate::wake::frame_began(self.key_clock.frame_at);
+        if crate::bench::enabled() {
+            crate::wake::note_causes(ui.ctx());
+        }
         // one gesture's click count before any widget reads it (found-defects 817)
         crate::clicks::begin_frame(ui.ctx());
         if crate::bench::enabled() {
@@ -2812,6 +2818,8 @@ impl KtApp {
         let gesture = ctx.input(|i| {
             i.events.iter().any(|e| !matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)))
         });
+        // what moves sets the cadence for every wake and repaint until the next frame (found-defects 1177)
+        crate::wake::pace(repaint_delay(animating, economy));
         let delay = repaint_delay(animating, economy)
             .or(gesture.then_some(std::time::Duration::ZERO))
             .or(falling)
@@ -3064,7 +3072,7 @@ impl KtApp {
         self.child_hint = hint;
         // under the live dump the main window writes what this pass noted
         if news || forwarded || hint_moved || rev != self.model.revision() || playing != self.player.transport.is_playing() || crate::widgets::field_probe::on() {
-            ctx.request_repaint_of(egui::ViewportId::ROOT);
+            crate::wake::repaint_root(&ctx);
         }
     }
 
@@ -3710,7 +3718,7 @@ impl KtApp {
             };
             self.space_boost = Some(b);
             self.space_push_rate(self.space_rate(b, reverse));
-            ctx.request_repaint();
+            crate::wake::repaint(&ctx);
         } else if let Some(b) = self.space_boost {
             if !self.player.transport.is_playing() {
                 self.space_boost = None;
@@ -3725,7 +3733,7 @@ impl KtApp {
                 self.space_boost = Some(b);
                 self.space_push_rate(self.space_rate(b, false));
             }
-            ctx.request_repaint();
+            crate::wake::repaint(&ctx);
         }
     }
 
@@ -9174,7 +9182,7 @@ impl KtApp {
         let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &self.preview_buf);
         tex.set(image, if smooth { egui::TextureOptions::LINEAR } else { egui::TextureOptions::NEAREST });
         self.preview_tex_smooth = smooth;
-        ctx.request_repaint();
+        crate::wake::repaint(ctx);
     }
 
     fn preview_glow_id(&self) -> Option<egui::TextureId> {

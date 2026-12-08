@@ -2761,7 +2761,7 @@ impl KtApp {
             self.tl_cv.zoom_by(1.0 / factor, pos, rect, &tl_opts());
         }
         if self.tl_cv.advance(ui.input(|i| i.stable_dt) as f64, rect) {
-            ui.ctx().request_repaint();
+            crate::wake::repaint(ui.ctx());
         }
         view_start = self.tl_cv.pan.x;
         tpp = 1.0 / self.tl_cv.zoom.x;
