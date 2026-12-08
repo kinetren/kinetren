@@ -162,7 +162,9 @@ plugin can use:
 - a GEOMETRY program of the host's primitives with one open primitive, a plugin warp of the
   normalized centered space with one WGSL function;
 - an exact LONE path for a series of length 1 without a scale change;
-- a HOST-REFERENCE row: a track, with a role the host routes by;
+- a HOST-REFERENCE row: a camera, with a role the host routes by;
+- a SOURCE declaration: the kind of what the slot's source input takes (a picture, a matte, a sound), which the host
+  routes from the slot's source (second-source-input: the compressor's key);
 - a TIME-WARP declaration: the slot whose rate consumes the source.
 The core keeps only what is not a picked effect: the Geometry lead node, the strength marker
 LayerMix and the read-only CamMotion form. The barrier kinds are plugins too, with a GPU
@@ -186,8 +188,8 @@ possible". A kind kept core for a reason is a reason a third-party effect could 
 - **TEST** t994 (`src/libs/kt-fx/tests/geo_fuse.rs`), t297
 
 #### Scenario: A host-reference row routes without engine code
-- **WHEN** a compressor, moved into a plugin, keys on another track; the project is saved, reopened and rendered; a second plugin with a key input, unknown to the engine, keys on the same track; the key track is deleted and a new track added
-- **THEN** the file holds the former `key` text (absent when none) and the reopened project sounds the same; the second plugin receives the key signal through the row's role with no engine code naming it; the deleted track's key is kept (rule 20, t772: no edit of another device on the user's behalf) and its id is never handed to the new track, so the key does not start listening to someone else's signal
+- **WHEN** a compressor, moved into a plugin, keys on another track through its slot's sound source; the project is saved, reopened and rendered; a second plugin with a sound source input, unknown to the engine, keys on the same track; the key track is deleted and a new track added
+- **THEN** the file holds the key on the track's wiring (the slot's source, absent when none) and the device's own text has none; the reopened project sounds the same; the second plugin receives the key signal through its declared source with no engine code naming it; the deleted track's key is kept (rule 20, t772: no edit of another device on the user's behalf) and its id is never handed to the new track, so the key does not start listening to someone else's signal
 - **TEST** t995 (`src/libs/kt-engine/tests/sidechain.rs`)
 
 #### Scenario: A declared time warp drives the source the way the variant did
@@ -664,3 +666,28 @@ Why: kkt-26.11.18b U8 — "2-3 ползунка, но и нужно учесть
 - **WHEN** every built-in plugin of the registry is asked its main rows for each lane
 - **THEN** each set has at most three rows, each row exists in its passport and is numeric or a choice; every paired kind declares its set explicitly; a test plugin pair without one is refused at registration
 - **TEST** t2998 (`src/libs/kt-plugins-builtin/tests/main_rows.rs`)
+
+### Requirement: An effect reads a second source from anything, by one address
+A plugin SHALL declare its source inputs with their kinds; a source SHALL be an event of any kind, a track, a composition instance
+or a place (what stands above, below or on a numbered track at the moment), taken as made or raw; it SHALL be planned as a read,
+so its frames and bursts are in the order and the bars; past its end or with nothing at its place it SHALL give no source for that
+moment; a source of the wrong kind, in another reel, or closing a cycle SHALL be refused by name. The former rows that chose a
+place (`vectors_from`, the key's track, the generators' `track`) SHALL NOT exist; an older file SHALL be opened through the import
+door, which turns them into sources.
+Why: the owner, `kkt-26.11.29.txt` line 19 ("own/track above/belowe - ну прям крайне дешево и топорно") and `kkt-26.11.30.txt`
+line 4 ("старые можешь удалить, я за breaking changes").
+
+#### Scenario: The refusals
+- **WHEN** a sound source is set on Datamosh's Vectors, a source in another composition, and an event whose Vectors read a track that holds the event
+- **THEN** each is refused with its name (`WrongKind`, `OutsideReel`, `SourceCycle` with the path); the project is unchanged
+- **TEST** t4395 (`src/libs/kt-model/tests/sources.rs`)
+
+#### Scenario: An old file comes in through the door
+- **WHEN** a project with Datamosh "track_above", a compressor keyed by track 2 and a waveform generator hearing track 3 is opened by Open, then by the import item
+- **THEN** Open refuses naming the import item; the import gives `Place::Above(1)`, `Track(2)` and `Place::Number(3)`, and renders as before
+- **TEST** t4396 (`src/libs/kt-otio/tests/legacy_import.rs`)
+
+#### Scenario: A source is read like any read
+- **WHEN** Datamosh takes its vectors from an event on another track (as made), the event is moved by 2 s, then deleted; and a compressor keys from a composition instance's sound
+- **THEN** the vectors come from that event's frames at the same timeline moment and are in the order's list; after the move they follow it; after the deletion the mosh uses its own vectors and the box says the source is gone; the key follows the instance's rendered sound
+- **TEST** t4397 (`src/libs/kt-engine/tests/sources.rs`)

@@ -1,7 +1,7 @@
 ---
 id: F-CMP-007
 title: Effects with several outputs — a band split whose parts chain on, a keyer's matte and spill, channels apart
-status: candidate
+status: in-progress
 priority: B
 cost: L
 category: compositing/graph
@@ -12,11 +12,11 @@ invariants: [1, 2, 3, 4, 7, 11]
 ui_rules: [9, 13, 17]
 round: null
 point: null
-tests: []
+tests: [t4304, t4305, t4306, t4306b, t4306c, t4307, t4308, t4309]
 depends_on: [F-UI-008]
 trackers: []
 services: []
-checked: 2026-11-29
+checked: 2026-12-06
 ---
 
 # F-CMP-007 — Effects with several outputs — a band split whose parts chain on, a keyer's matte and spill, channels apart
@@ -114,7 +114,10 @@ CAPABILITY: openspec/specs/plugins/
 
 ## Verdict
 
-Candidate: designed as the change `fx-graph-outputs` (2026-11-29), with a walk over every effect that has parts.
+In progress in the change `fx-graph-outputs` (2026-12-06): declared outputs, a wire from any of them computed only when
+read, sound outputs (band split LR4, filter reject, width mid/side, echo and reverb dry/wet, dynamics' gain) and the
+picture's second target (the greenscreen's matte) are built; the linear-phase split, Merge of N, the spill, the channel
+split and join (a node with N inputs) and the crossover's band view are still to come.
 
 ## Sources
 

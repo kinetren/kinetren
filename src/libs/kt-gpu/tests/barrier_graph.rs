@@ -165,7 +165,9 @@ fn t1052_a_barrier_graph_runs_on_the_gpu_within_its_class() {
     let threshold = ["greenscreen", "edges", "noise", "halftone", "camera_isp"];
     let reg = kt_plugin_api::installed().expect("installed");
     let mut kinds = 0;
-    for p in reg.plugins().filter(|p| p.barrier().is_some() && p.manifest().id != "two_pass") {
+    // a channel split or join is routing (fx-graph-outputs D11), held by t4307b/t4307d: the stored frames of this
+    // loop are the deleted CPU composite's, taken in the registry's order, and have none for them
+    for p in reg.plugins().filter(|p| p.barrier().is_some() && p.manifest().id != "two_pass" && !kt_plugins_builtin::CHANNEL_ROUTING.contains(&&*p.manifest().id)) {
         let f = FxInstance::plugin(&p.manifest().id).expect("a registered kind");
         let tol = if threshold.contains(&f.tag()) { FrameTol::THRESHOLD } else { FrameTol::BILINEAR };
         for alpha in [false, true] {

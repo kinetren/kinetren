@@ -1057,6 +1057,11 @@ mod tests {
                 continue;
             }
             let e = video.iter().find(|e| e.name == m.ui.name).expect("a built-in plugin row");
+            // a channel split or join has no parameter a variant could set (fx-graph-outputs D11)
+            if kt_plugins_builtin::CHANNEL_ROUTING.contains(&&*m.id) {
+                assert!(e.variants.is_empty(), "{}: a routing kind with variants", m.id);
+                continue;
+            }
             assert_eq!(e.variants.len(), m.ui.variants.len(), "{}: the cells are not the manifest's variants", m.id);
             assert!(!e.variants.is_empty(), "{}: a built-in without variants (t543)", m.id);
         }
@@ -1185,7 +1190,9 @@ mod tests {
         let mut with_variants = 0;
         // (the test door's plugin is not a product kind: it has no variants to curate)
         let test_only = |e: &FxEntry| crate::plugins::install().is_test_only(e.template.tag());
-        for e in reg.iter().filter(|e| e.video && e.name != "Slowed+Reverb" && !test_only(e)) {
+        // a channel split or join has no parameter a variant could set (fx-graph-outputs D11)
+        let routing = |e: &FxEntry| kt_plugins_builtin::CHANNEL_ROUTING.contains(&e.template.tag());
+        for e in reg.iter().filter(|e| e.video && e.name != "Slowed+Reverb" && !test_only(e) && !routing(e)) {
             // a forgotten entry in video_variants gives an empty
             // list — the same trap as the fallback category in t48
             assert!(
@@ -1256,7 +1263,7 @@ mod tests {
             with_variants,
             video_fx_templates().len()
                 + crate::plugins::video_fx()
-                    .filter(|p| !crate::plugins::install().is_test_only(&p.manifest().id))
+                    .filter(|p| !crate::plugins::install().is_test_only(&p.manifest().id) && !kt_plugins_builtin::CHANNEL_ROUTING.contains(&&*p.manifest().id))
                     .count()
         );
         // the head of the variants strip does not have one: it is not an effect (R.35)

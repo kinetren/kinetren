@@ -54,15 +54,16 @@ that short-form editing expects; none of the five core editors organises its pan
 The guard t978 compares the five lists with them; a plugin registered through another door is not
 listed.
 
-- **Audio effects (21):** `gain`, `slowed_reverb`, `filter`, `eq`, `distortion`, `bitcrusher`,
-  `stereo_width`, `tremolo`, `auto_pan`, `vibrato`, `chorus`, `flanger`, `phaser`, `delay`,
+- **Audio effects (22):** `gain`, `slowed_reverb`, `filter`, `eq`, `distortion`, `bitcrusher`,
+  `stereo_width`, `band_split`, `tremolo`, `auto_pan`, `vibrato`, `chorus`, `flanger`, `phaser`, `delay`,
   `compressor`, `gate`, `limiter`, `pitch_shift`, `vhs_tape_sound`, `datamosh_sound`,
   `camera_isp_sound`.
 - **Routing (2):** `layer_mix`, `merge`.
-- **Video effects (31):** `color_grade`, `duotone`, `posterize`, `vignette`, `corner_pin`, `sharpen`,
+- **Video effects (35):** `color_grade`, `duotone`, `posterize`, `vignette`, `corner_pin`, `sharpen`,
   `pixelate`, `chromatic_aberration`, `radial_blur`, `drop_shadow`, `halftone`, `camera_isp`, `lens_distort`,
   `twirl`, `ripple`, `kaleidoscope`, `cylinder3d`, `vhs_tape`, `geometry`, `cam_motion`, `mirror`, `blur`,
-  `greenscreen`, `matte_view`, `edges`, `noise`, `datamosh`, `vhs`, `glow`, `event_grid`, `pan3d`.
+  `greenscreen`, `matte_view`, `channels`, `channels_merge`, `channels_ycc`, `channels_ycc_merge`, `edges`,
+  `noise`, `datamosh`, `vhs`, `glow`, `event_grid`, `pan3d`.
 - **Transitions (33):** `crossfade`, `wipe`, `iris`, `clock`, `barn`, `luma`, `push`, `slide`,
   `zoom`, `spin`, `whip`, `blur_dissolve`, `pixelate`, `glitch`, `flash`, `dip`, `blinds`,
   `checker`, `blocks`, `spiral`, `split`, `squeeze`, `stretch`, `swap`, `shake`, `film_burn`,

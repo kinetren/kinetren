@@ -184,6 +184,13 @@ fn t322_audio_registry_contract() {
                     e.set_param("high_gain_db", -12.0);
                     e
                 }
+                // the crossover (fx-graph-outputs): the top frequency splits only four bands; the line output (the
+                // low band) hears it through the all-pass that keeps the bands' phase
+                ("band_split", "high_hz") => {
+                    let mut e = (*f).clone();
+                    e.set_param("bands", 4.0);
+                    e
+                }
                 // the VHS deck's sound (sim-audio-pairs): the play drum's heads play only with two
                 // decks; the linear track's rows are heard when the deck outputs it (Mix); a
                 // dropout's length when there are dropouts in the second probed

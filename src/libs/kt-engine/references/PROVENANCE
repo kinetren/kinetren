@@ -34,6 +34,7 @@ t1019_zoom_blur	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t11_audio	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
 t11_video	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t1981_auto_pan	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t1981_band_split	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-12-01
 t1981_bitcrusher	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t1981_camera_isp_sound	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t1981_chorus	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
@@ -56,6 +57,7 @@ t1981_vhs_switches	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-3
 t1981_vhs_tape_sound	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30	determinism-relaxed 2.4: std math (2.1-2.3); the difference to the former is in its design, D2 revision 2
 t1981_vibrato	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t2171_auto_pan	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t2171_band_split	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-12-01
 t2171_bitcrusher	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t2171_camera_isp_sound	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t2171_chorus	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
@@ -117,6 +119,7 @@ t2680_warp_extended	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-
 t485_title_video	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t946_range	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t973c_auto_pan	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
+t973c_band_split	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-12-01
 t973c_bitcrusher	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t973c_camera_isp_sound	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30
 t973c_chorus	13th Gen Intel(R) Core(TM) i9-13900KF, linux/x86_64	2026-11-30

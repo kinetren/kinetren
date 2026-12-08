@@ -905,7 +905,10 @@ fn t329_parity_cycle_over_the_registry() {
             // GPU text of it to hold to a tolerance (t1241 holds the bytes)
             // a Merge is routing with two inputs (fx-graph-dag): the layer composite's own kernels,
             // held by the Merge law t3204 and t3201, not a single-input pass of this cycle
-            !f.is_audio() && !f.is_layer_mix() && !f.is_merge() && !f.warps_time() && !f.is_stream()
+            // a channel split or join is routing too (fx-graph-outputs D11): the split's line is its input, its parts
+            // are wires, the join's colours come from its inputs; held byte for byte by t4307b and within the
+            // rounding of BT.709 by t4307d, not by this cycle's stored frames
+            !f.is_audio() && !f.is_layer_mix() && !f.is_merge() && !f.warps_time() && !f.is_stream() && !kt_plugins_builtin::CHANNEL_ROUTING.contains(&f.tag())
         })
         .collect();
     let tags: std::collections::BTreeSet<&str> = video.iter().map(|f| f.tag()).collect();

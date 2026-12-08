@@ -327,7 +327,9 @@ Blocks t4300–t4399 and t4400–t4499 are mine: used t4300–t4308, t4310–t43
 t4438–t4447 (`canvas-view`), t4448–t4454 (`wand-follow`, moved from t4413–t4419 on 2026-12-06), t4455–t4457 (`space-hold-steady`),
 t4458–t4469 (`edge-rate-stretch`), t4470–t4481 (`mass-edge-edits`, 2026-12-07), t4482–t4489 (`partial-repaint`); free t4309, t4410,
 t4411, t4418, t4419, t4428, t4429, t4490–t4499. The next block after them is t4500 (spec-engine's, 2026-12-06), then t4600.
-Block t4600–t4619 is fx-graph's (the orchestrator, 2026-12-07): used t4600–t4602 (`hover-rest-2`).
+Block t4600–t4619 is fx-graph's (the orchestrator, 2026-12-07): used t4600–t4602 (`hover-rest-2`), t4603
+(`stage27-reds-a`). fx-graph-outputs keeps the change's own t4304–t4309 with suffixed cases (t4304b, t4306d–e, t4307b,
+t4308b–d).
 
 Designed 2026-12-05 from the owner's kkt-26.12.05 (spec session): `wand-follow` (H23, M; after `magic-wand-mask`, shares
 `point-tracker` D3's matcher), `frame-hold-kinds` (H30, M; the picture kind and Copy frame after `save-frame` D1/D8/D13),

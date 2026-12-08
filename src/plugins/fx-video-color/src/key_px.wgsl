@@ -53,3 +53,17 @@ fn key_px(v: vec4<f32>, code: f32, w: f32, es: f32, cb: f32, cw: f32, bias: f32,
     }
     return vec4<f32>(rgb, v.w * t);
 }
+
+// The spill (fx-graph-outputs D4): the key colour's excess in the pixel, the amount a despill at full strength takes
+// from its leading channel, in code values; 0 in the neutral branch (no leading channel, nothing to despill).
+fn key_spill(v: vec4<f32>, code: f32, w: f32, es: f32) -> f32 {
+    if (es <= 0.0) { return 0.0; }
+    let perm = u32(code) % 6u;
+    var kab = v.xyz;
+    if (perm == 1u) { kab = v.xzy; }
+    else if (perm == 2u) { kab = v.yxz; }
+    else if (perm == 3u) { kab = v.yzx; }
+    else if (perm == 4u) { kab = v.zxy; }
+    else if (perm == 5u) { kab = v.zyx; }
+    return clamp(kab.x - (w * kab.y + (1.0 - w) * kab.z), 0.0, 255.0);
+}
