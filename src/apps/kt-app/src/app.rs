@@ -2972,11 +2972,12 @@ impl KtApp {
     }
 
     pub(crate) fn analysis_held(&self) -> Option<crate::i18n::Key> {
-        // a job on the lane, waiting or working (a lane paused by the play holds it before it starts)
+        // a job on the lane, waiting or working: a play alone holds it no longer, its pressure does
+        // (background-during-play D3; the owner's H28: "анализ не завершится пока я не остановлю проигрывание")
         self.analysis.current()?;
         if self.render_job.as_ref().is_some_and(|j| j.is_running()) {
             Some(k::win::ANALYSIS_PAUSED_RENDER)
-        } else if self.player.transport.is_playing() {
+        } else if self.player.transport.is_playing() && self.player.shared.pressure.is_up() {
             Some(k::win::ANALYSIS_PAUSED_PLAY)
         } else {
             None
@@ -3866,6 +3867,8 @@ impl KtApp {
         let waiting = self.player.transport.is_playing()
             && self.player.shared.device_waiting.load(std::sync::atomic::Ordering::Acquire);
         self.device_wait_since = waiting.then(|| self.device_wait_since.unwrap_or(self.key_clock.frame_at));
+        // the play's pressure goes down a second after its last sign, also when the render thread rests (D1)
+        self.player.shared.pressure.relax();
     }
 
     /// The preview says "Waiting for the sound device…": a Play's device has stood in its open this long.
@@ -8523,6 +8526,10 @@ impl KtApp {
         );
         self.preview_gen = tgen;
         self.perf.video_cells_skipped += skipped;
+        // a skipped frame is the play short of time: its pressure holds the background a while (background-during-play D1)
+        if skipped > 0 && self.player.transport.is_playing() {
+            self.player.shared.pressure.raise(kt_engine::player::press_sign::SKIP);
+        }
         if rolled {
             self.perf.video_rollbacks += 1;
         }
@@ -12832,6 +12839,13 @@ impl KtApp {
                     .max_height(top_h)
                     .show(ui, |ui| {
                     let top = ui.cursor().top();
+                    // the play's pressure holds the background (background-during-play D3): said, and since when
+                    let pressure = &self.player.shared.pressure;
+                    if pressure.is_up() {
+                        let since = kt_time::trace::now_ns().saturating_sub(pressure.last_ns()) as f64 / 1e9;
+                        let r = ui.weak(crate::tf!(k::perf::PRESSED_SINCE, format!("{since:.1}")));
+                        crate::widgets::field_probe::note("diag.pressed", r.rect);
+                    }
                     // Edit › Check the edit (picture-check D3): a section of this window, not a window (UI rule 22)
                     if self.edit_check_open {
                         let rows = self.edit_check_rows();

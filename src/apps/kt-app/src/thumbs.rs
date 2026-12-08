@@ -1041,11 +1041,11 @@ mod key_tests {
         assert_eq!(&gone[4..], &[0, 1]);
     }
 
-    /// Test t2238 (one-scheduler): the thumbnail service has no thread of its own; while a player
-    /// plays its lane starts nothing (the owner's "Да", H15), and the request is served on resume.
-    /// The proof is the scheduler's order, not a sleep (stream-memo-budget, found-defects 515): the
-    /// thumbnail's lane is queued, and a job of a LOWER class posted after it runs to its end, so a
-    /// worker picked past the thumbnail; no visible-class job started meanwhile.
+    /// Test t2238 (one-scheduler; rewritten by background-during-play D4, the owner's 2026-12-06 rule: caches fill during
+    /// play): the thumbnail service has no thread of its own; while a player plays a thumbnail asked is MADE; while the
+    /// play's pressure holds the background its lane starts nothing, and the request is served when the pressure drops.
+    /// The proof of the hold is the scheduler's order, not a sleep (found-defects 515): the thumbnail's lane is queued,
+    /// and a job of a LOWER class posted after it runs to its end, so a worker picked past the thumbnail.
     #[test]
     fn t2238_thumbnails_pause_while_playing_and_resume() {
         crate::plugins::install();
@@ -1062,9 +1062,17 @@ mod key_tests {
         let id = MediaId(1);
         project.media.push(kt_model::MediaRef::new(id, "gen:solid:c=2288ff"));
         let svc = ThumbService::start(&project, None);
-        let key = ThumbKey { media: id, t: 0 };
+        // a play: the thumbnail is made while it plays
         let playing = kt_time::sched::Vote::new(kt_time::sched::why::PLAYING);
         playing.set(true);
+        let first = ThumbKey { media: id, t: 0 };
+        svc.request(first);
+        assert!(svc.wait_idle(), "the lane never ran while playing");
+        assert!(matches!(svc.state(&first), ThumbState::Ready(_)), "a thumbnail asked while playing was not made");
+        // the play's pressure: held, served when it drops
+        let pressed = kt_time::sched::Vote::new(kt_time::sched::why::PRESSED);
+        pressed.set(true);
+        let key = ThumbKey { media: id, t: 3_000 };
         let visible = |st: kt_time::sched::Stats| st.classes[kt_time::sched::Class::Visible as usize].started;
         let before = visible(kt_time::sched::stats());
         svc.request(key);
@@ -1076,11 +1084,12 @@ mod key_tests {
         });
         let left = kt_time::test_deadline().saturating_duration_since(std::time::Instant::now());
         rx.recv_timeout(left).expect("the lower job never ran");
-        assert_eq!(visible(kt_time::sched::stats()), before, "a visible-class job started while playing");
-        assert!(matches!(svc.state(&key), ThumbState::Missing), "a thumbnail was made while playing");
+        assert_eq!(visible(kt_time::sched::stats()), before, "a visible-class job started under the pressure");
+        assert!(matches!(svc.state(&key), ThumbState::Missing), "a thumbnail was made under the pressure");
+        drop(pressed);
         drop(playing);
-        assert!(svc.wait_idle(), "the lane never ran after the pause");
-        assert!(matches!(svc.state(&key), ThumbState::Ready(_)), "the request was lost across the pause");
+        assert!(svc.wait_idle(), "the lane never ran after the pressure");
+        assert!(matches!(svc.state(&key), ThumbState::Ready(_)), "the request was lost across the pressure");
         #[cfg(target_os = "linux")]
         for e in std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten() {
             let comm = std::fs::read_to_string(e.path().join("comm")).unwrap_or_default();

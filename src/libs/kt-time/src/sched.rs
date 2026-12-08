@@ -82,7 +82,9 @@ impl Class {
 
 /// Why the pausable classes pause (`Vote` reasons, the `SchedPause.a` mask).
 pub mod why {
-    /// A player is playing.
+    /// A player is playing. Said (the trace, the bar, Diagnostics), and it pauses NOTHING since background-during-play
+    /// D1 (the owner's 2026-12-06 rule: caches fill during play, "иначе оно в регион-лупе вообще никогда не построит
+    /// кеш"): the play's pressure does, [`PRESSED`].
     pub const PLAYING: u32 = 1;
     /// An export is running.
     pub const EXPORT: u32 = 2;
@@ -92,13 +94,17 @@ pub mod why {
     /// playing vote down the work it had paused (reel strips, effect cells, thumbnails) started inside the bounded exit and
     /// took the device the close's poster renders on; the poster's lane (`Background`) runs on.
     pub const CLOSING: u32 = 8;
-    pub(super) const ALL: [u32; 4] = [PLAYING, EXPORT, HELD, CLOSING];
+    /// A play is short of time (background-during-play D1): its ring starved, a preview frame was skipped or an audio
+    /// pass took most of its time. The player raises it on a sign and holds it a second after the last; it pauses the
+    /// `visible` and `background` classes as the playing vote did.
+    pub const PRESSED: u32 = 16;
+    pub(super) const ALL: [u32; 5] = [PLAYING, EXPORT, HELD, CLOSING, PRESSED];
 
-    /// The reasons that pause `class` (`CLOSING` pauses only `Visible`).
+    /// The reasons that pause `class` (`CLOSING` pauses only `Visible`; `PLAYING` pauses nothing).
     pub const fn pausing(class: super::Class) -> u32 {
         match class {
-            super::Class::Visible => PLAYING | EXPORT | HELD | CLOSING,
-            super::Class::Background => PLAYING | EXPORT | HELD,
+            super::Class::Visible => PRESSED | EXPORT | HELD | CLOSING,
+            super::Class::Background => PRESSED | EXPORT | HELD,
             _ => 0,
         }
     }

@@ -831,3 +831,88 @@ fn t3671_a_device_still_opening_is_no_freeze() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
+
+/// t4534 (background-during-play D1): the player raises the play's pressure on each of its signs — the output ring
+/// starved, an audio pass slower than 75 % of the time it covers (the display's skipped frame is the app's, t3756) — and
+/// on none of them in a play that keeps up; the pressure holds `PRESS_HOLD` after its last sign and drops at a pause.
+/// A render slower than its device never ends its pass (the device frees room as fast as it is filled): both signs are
+/// read at each burst, not only at a pass's start or end.
+#[test]
+fn t4534_the_play_raises_its_pressure_on_its_signs_and_only_then() {
+    use kt_engine::player::press_sign;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    const QUANTUM: usize = 1024;
+    // a long event: the play must not reach the project's end while the signs are read
+    let mut project = base_project();
+    project.clips[0].duration = Tick(90_000 * 50);
+    let (player, mut ring) = Player::new(project, vec![(MediaId(1), synth())]);
+    let shared = player.shared.clone();
+    let p = &shared.pressure;
+    player.play();
+    // a device that keeps up: it takes a quantum whenever one is there
+    let stop = Arc::new(AtomicBool::new(false));
+    let feeder = {
+        let (stop, shared, transport) = (stop.clone(), shared.clone(), player.transport.clone());
+        // the device wakes the render thread when it takes frames, as the app's output does
+        let wake = player.wake();
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Acquire) {
+                if shared.flush.swap(false, Ordering::AcqRel) {
+                    while ring.pop().is_ok() {}
+                }
+                if transport.is_playing() && ring.slots() >= QUANTUM * 2 {
+                    for _ in 0..QUANTUM * 2 {
+                        let _ = ring.pop();
+                    }
+                    shared.consumed_frames.fetch_add(QUANTUM as i64, Ordering::AcqRel);
+                    wake.notify();
+                }
+                std::thread::sleep(std::time::Duration::from_millis(21));
+            }
+        })
+    };
+    let deadline = kt_time::test_deadline();
+    let until = |what: &str, ok: &dyn Fn() -> bool| {
+        while !ok() {
+            assert!(std::time::Instant::now() < deadline, "{what}");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    };
+    // the first sound as the render thread records it when a device takes frames; or the test's own mark, so the
+    // signs are read from the first pass (the chain of the first sound is t2384's)
+    for _ in 0..400 {
+        if shared.first_sound_us.load(Ordering::Acquire) != 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    shared.first_sound_us.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire).ok();
+    // a play that keeps up: half a second of it, no starved ring
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(p.signs(press_sign::RING), 0, "a play that keeps up starved its ring");
+    // a slow pass
+    kt_engine::player::hold_pass_bursts_for_tests(30);
+    until("a slow pass raised the pressure", &|| p.signs(press_sign::SLOW) > 0);
+    kt_engine::player::hold_pass_bursts_for_tests(0);
+    assert!(p.is_up() && player.holds_background(), "the pressure did not go up");
+    assert!(kt_time::sched::class_paused(kt_time::sched::Class::Background), "the pressure did not hold the background");
+    // a render slower than the device drains the ring: the ring's sign too
+    kt_engine::player::hold_pass_bursts_for_tests(30);
+    until("a starved ring raised the pressure", &|| p.signs(press_sign::RING) > 0);
+    kt_engine::player::hold_pass_bursts_for_tests(0);
+    // a pause drops it at once
+    player.pause();
+    assert!(!p.is_up(), "the pause left the pressure up");
+    stop.store(true, Ordering::Release);
+    feeder.join().unwrap();
+    // the hold: a sign keeps it up for PRESS_HOLD, then a relax takes it down
+    let q = kt_engine::player::Pressure::default();
+    q.raise(press_sign::SKIP);
+    q.relax();
+    assert!(q.is_up(), "the pressure fell before its hold");
+    // the hold IS the check here: the vote must outlive a relax within PRESS_HOLD and not one after it
+    std::thread::sleep(kt_engine::player::PRESS_HOLD + std::time::Duration::from_millis(50));
+    q.relax();
+    assert!(!q.is_up(), "the pressure held past its hold");
+}

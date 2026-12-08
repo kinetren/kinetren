@@ -9870,10 +9870,12 @@ fn t3755_the_cache_switch_is_short_and_has_every_step() {
 
 /// Test t3756 (UI checklist item 35, the owner's H27 and з10 of kkt-26.12.05: "в окне анализа материала - нет прогресс
 /// бара никакого… анализ не завершится пока я не остановлю проигрывание... и мне об этом даже не говорится"): an
-/// analysis shows its fraction on a bar, and while the project plays (its lane is paused) the window says so and when
-/// it goes on; stopped, the line goes.
-/// - **PATH** Program loudness › Measure → the analysis window: a bar with its percentage → Space: the window says the
-///   analysis waits while the project plays → Space again: the line goes, the bar moves on
+/// analysis shows its fraction on a bar; a play alone does not hold it (background-during-play D3: the owner's H28 and his
+/// 2026-12-06 rule), and while the play is short of time (its pressure holds the lane) the window says so and when it goes
+/// on; stopped, the line goes.
+/// - **PATH** Program loudness › Measure → the analysis window: a bar with its percentage → Space: the bar goes on, no
+///   line → the play runs short of time: the window says the analysis waits while the play needs the machine → Space
+///   again: the line goes
 #[test]
 fn t3756_an_analysis_says_its_progress_and_what_holds_it() {
     let mut h = crate::layout_tests::harness();
@@ -9894,15 +9896,63 @@ fn t3756_an_analysis_says_its_progress_and_what_holds_it() {
     assert!(texts(&h).iter().any(|t| t.contains("40%")), "the bar does not say its fraction: {:?}", texts(&h));
     let held = crate::i18n::tr(crate::i18n::k::win::ANALYSIS_PAUSED_PLAY);
     assert!(!texts(&h).iter().any(|t| t.contains(held)), "the hold is said while nothing holds it");
+    // a play alone holds nothing (background-during-play D3/D4): the hold is not said
     h.state_mut().player.play();
     h.step();
     h.step();
-    assert!(texts(&h).iter().any(|t| t.contains(held)), "playing, the analysis window does not say what holds it: {:?}", texts(&h));
+    // the harness's play may itself be short of time: the hold is said exactly while the pressure is up
+    let pressed = h.state().player.shared.pressure.is_up();
+    assert_eq!(texts(&h).iter().any(|t| t.contains(held)), pressed, "a play alone is said to hold the analysis: {:?}", texts(&h));
+    // the play short of time: its pressure holds the lane, and the window says so
+    h.state().player.shared.pressure.raise(kt_engine::player::press_sign::SKIP);
+    h.step();
+    assert!(texts(&h).iter().any(|t| t.contains(held)), "under the pressure the analysis window does not say what holds it: {:?}", texts(&h));
     h.state_mut().player.pause();
     h.step();
     h.step();
     assert!(!texts(&h).iter().any(|t| t.contains(held)), "stopped, the hold is still said");
     let _ = tx.send(());
+}
+
+/// Test t4536 (background-during-play D3, the UI half of t3756's rewrite): an analysis MOVES while the project plays — its
+/// bar shows each fraction its job sends during the play, and the line saying it waits stands only while the play's
+/// pressure is up.
+/// - **PATH** Program loudness › Measure → Space → the bar moves on while the project plays
+#[test]
+fn t4536_an_analysis_moves_while_the_project_plays() {
+    let mut h = crate::layout_tests::harness();
+    let (tx, rx) = std::sync::mpsc::channel::<f32>();
+    h.state_mut().player.play();
+    h.step();
+    h.state_mut().analysis.request_with(crate::analysis::AnalysisKind::Program, 0, true, move |_ctl, send| {
+        while let Ok(f) = rx.recv_timeout(std::time::Duration::from_secs(60)) {
+            send.send(f);
+            if f >= 1.0 {
+                break;
+            }
+        }
+        Err("stopped by the test".into())
+    });
+    let texts = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| painted_texts(h).into_iter().map(|t| t.drawn).collect::<Vec<_>>();
+    let held = crate::i18n::tr(crate::i18n::k::win::ANALYSIS_PAUSED_PLAY);
+    for (f, said) in [(0.2f32, "20%"), (0.6, "60%")] {
+        tx.send(f).unwrap();
+        let deadline = kt_time::test_deadline();
+        while (h.state().analysis.progress() - f).abs() > 0.01 {
+            assert!(std::time::Instant::now() < deadline, "the analysis did not run while playing");
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        h.step();
+        assert!(h.state().player.transport.is_playing(), "scene guard: the project plays");
+        assert!(texts(&h).iter().any(|t| t.contains(said)), "the bar does not move while playing: {:?}", texts(&h));
+        // the harness's play may be truly short of time (no device drains its ring, its frames are slow): the hold is
+        // said exactly while the pressure is up, never for the play alone
+        let pressed = h.state().player.shared.pressure.is_up();
+        assert_eq!(texts(&h).iter().any(|t| t.contains(held)), pressed, "the hold is said {} the pressure", if pressed { "without" } else { "against" });
+    }
+    h.state_mut().player.pause();
+    let _ = tx.send(1.0);
 }
 
 /// Test t3757 (UI checklist items 28 and 39, the owner's H16 and H17 of kkt-26.12.05: "я не делал рендера проекта а

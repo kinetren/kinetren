@@ -127,9 +127,10 @@ fn t2231_votes_pause_background_classes_and_resume_them() {
         });
     }
     until("the job runs", || entered.load(Ordering::Acquire));
-    let vote = Vote::new(why::PLAYING);
+    // a play's PRESSURE holds them (background-during-play D1: the playing vote alone no longer does, t4533)
+    let vote = Vote::new(why::PRESSED);
     vote.set(true);
-    assert_eq!(paused() & why::PLAYING, why::PLAYING);
+    assert_eq!(paused() & why::PRESSED, why::PRESSED);
     go.store(true, Ordering::Release);
     let later = Arc::new(AtomicBool::new(false));
     let l2 = later.clone();
@@ -451,7 +452,7 @@ fn t3265_a_panic_in_a_pump_ends_no_queue() {
 #[test]
 fn t3641_the_closing_vote_holds_visible_and_frees_background() {
     let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
-    let playing = Vote::new(why::PLAYING);
+    let playing = Vote::new(why::PRESSED);
     let closing = Vote::new(why::CLOSING);
     // every change of the mask is a record (spec-engine's M1): playing, playing+closing, closing, nothing
     let items = trace::testing::capture(|| {
@@ -462,7 +463,7 @@ fn t3641_the_closing_vote_holds_visible_and_frees_background() {
     });
     let masks: Vec<u64> =
         trace::testing::recs(&items).iter().filter(|r| r.kind() == Some(Ev::SchedPause)).map(|r| r.a).collect();
-    let (p, c) = (why::PLAYING as u64, why::CLOSING as u64);
+    let (p, c) = (why::PRESSED as u64, why::CLOSING as u64);
     assert_eq!(masks, [p, p | c, c, p | c], "a change of the mask was not said");
     let ran = |name: &'static str, class: Class| {
         let lane = Lane::open(name, class);
@@ -481,4 +482,44 @@ fn t3641_the_closing_vote_holds_visible_and_frees_background() {
     assert!(!vis_done.load(Ordering::Acquire), "a Visible job ran under the closing vote");
     closing.set(false);
     until("the Visible job runs once the closing vote is down", || vis_done.load(Ordering::Acquire));
+}
+
+/// Test t4533 (background-during-play D1, the owner's 2026-12-06 rule: caches fill during play): a `PLAYING` vote pauses
+/// nothing — a visible and a background job start and pass their checkpoints while it is up; a `PRESSED` vote pauses both
+/// classes as the playing vote did, and the person's answers still run under it.
+#[test]
+fn t4533_a_play_pauses_nothing_its_pressure_pauses_the_background() {
+    let _v = VOTES.lock().unwrap_or_else(|e| e.into_inner());
+    let playing = Vote::new(why::PLAYING);
+    playing.set(true);
+    assert!(!class_paused(Class::Visible) && !class_paused(Class::Background), "a play paused the background");
+    let vis = Lane::open("t4533:thumbs", Class::Visible);
+    let bg = Lane::open("t4533:index", Class::Background);
+    let ran = Arc::new(AtomicUsize::new(0));
+    for lane in [&vis, &bg] {
+        let r = ran.clone();
+        lane.post(move |ctx| {
+            if !ctx.checkpoint() {
+                r.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+    }
+    assert!(vis.wait_idle(crate::test_deadline()) && bg.wait_idle(crate::test_deadline()));
+    assert_eq!(ran.load(Ordering::SeqCst), 2, "the jobs did not run through a play");
+    // pressure: nothing new starts, an answer still runs
+    let pressed = Vote::new(why::PRESSED);
+    pressed.set(true);
+    assert!(class_paused(Class::Visible) && class_paused(Class::Background));
+    assert!(!class_paused(Class::Answer));
+    let later = Arc::new(AtomicBool::new(false));
+    let l = later.clone();
+    bg.post(move |_| l.store(true, Ordering::Release));
+    let ans = Lane::open("t4533:save", Class::Answer);
+    assert!(ans.post(|_| {}) != 0);
+    assert!(ans.wait_idle(crate::test_deadline()), "an answer waited for the pressure");
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(!later.load(Ordering::Acquire), "a background job started under pressure");
+    drop(pressed);
+    assert!(bg.wait_idle(crate::test_deadline()));
+    assert!(later.load(Ordering::Acquire), "the pressure's drop did not resume the background");
 }
