@@ -405,7 +405,14 @@ impl KtApp {
     pub fn cycle_ripple_mode(&mut self) {
         self.start.ripple = self.start.ripple.next();
         crate::tele_journal::record(crate::tele_journal::Kind::Act, &format!("auto-ripple {:?}", self.start.ripple));
-        self.note(tr(self.start.ripple.name()));
+        // said once as it changes, with where it is turned off (rule 19); the armed state itself stays visible in red
+        // (the outline, the playhead, the button), so no line holds the status line while it is on (spec-features B1)
+        let name = tr(self.start.ripple.name());
+        if self.start.ripple.on() {
+            self.note(crate::tf!(k::ripple::MODE_ON, name));
+        } else {
+            self.note(name);
+        }
     }
 
     /// The post-edit ripple (D2): the last edit's freed or taken time closes or opens the tail in `mode`'s scope, in
@@ -515,14 +522,19 @@ impl KtApp {
     /// Close gaps (D6, F-TL-008): the selected events move left to the end of the event before them on their track;
     /// an empty selection — the events of the track under the playhead. With the mode on the events after the last
     /// selected follow by the total.
+    ///
+    /// Open (found-defects 1020): it does not ask whether a layer in reference mode loses its pieces, as the ripple does.
     pub fn close_gaps_action(&mut self) {
         let mut ids: Vec<ClipId> = self.selected_with_groups().into_iter().collect();
         if ids.is_empty() {
+            // the track under the mouse (spec-features A2), else the one an event under the playhead stands on
             let at = self.player.transport.playhead();
             let p = self.model.project();
-            if let Some(row) = p.clips.iter().find(|c| c.start <= at && at < c.start + c.duration).map(|c| (c.kind, c.lane))
-            {
-                ids = p.clips.iter().filter(|c| (c.kind, c.lane) == row).map(|c| c.id).collect();
+            let row = self.tl_hover_row.or_else(|| {
+                p.clips.iter().find(|c| c.start <= at && at < c.start + c.duration).map(|c| (kt_model::lane_key_of(c.kind), c.lane))
+            });
+            if let Some(row) = row {
+                ids = p.clips.iter().filter(|c| (kt_model::lane_key_of(c.kind), c.lane) == row).map(|c| c.id).collect();
             }
         }
         let cmds = kt_model::close_gaps(self.model.project(), &ids);

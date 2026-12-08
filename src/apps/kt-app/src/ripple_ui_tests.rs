@@ -97,6 +97,15 @@ fn t3423_the_armed_mode_is_visible_and_ripples_a_region_cut() {
     let right = p.clips.iter().find(|c| c.start.0 == 110_000).expect("the right remainder did not close the hole");
     assert_eq!(right.duration.0, 20_000, "the right remainder's length");
     assert_eq!(start_of(&h, 3), Some(180_000), "the tail did not follow the region's length");
+    // the armed mode does not hold the status line: what the ripple did is said there (spec-features B1, D8)
+    h.hover_at(egui::pos2(1.0, 1.0));
+    h.step();
+    let done = crate::i18n::tr(crate::i18n::k::ripple::DONE);
+    let head = &done[..done.find("{0}").expect("the count's place")];
+    assert!(
+        crate::reach_tests::painted_texts(&h).iter().any(|t| t.src.starts_with(head)),
+        "armed, the status line does not say what the ripple moved"
+    );
     // three more presses: all modes, then off
     for want in [RippleMode::TracksRefs, RippleMode::All, RippleMode::Off] {
         let button = crate::widgets::field_probe::rect_of("tb.auto_ripple").expect("the button");

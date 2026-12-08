@@ -2727,3 +2727,4 @@ partner = "Cannot ripple: “{0}” is linked to an event on a track that does n
 block_in_span = "Cannot ripple: a morph block or camera event at {0} lies in the time the ripple removes; move or delete it first"
 marker_in_span = "Cannot ripple: the marker at {0} lies in the time the ripple removes; move or delete it first"
 area_in_span = "Cannot ripple: the area “{0}” starts or ends in the time the ripple removes"
+no_roll = "No plain cut here (no event butt-joined to this edge, or a transition at it): an ordinary trim, not a roll"

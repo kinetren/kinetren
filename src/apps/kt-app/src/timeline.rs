@@ -4230,6 +4230,11 @@ impl KtApp {
                                     {
                                         DragMode::Roll
                                     }
+                                    // a roll's modifier where there is no plain cut: an ordinary trim, and said so (A1)
+                                    ClipZone::TrimStart | ClipZone::TrimEnd if slip_key && !m.ctrl => {
+                                        self.note(tr(k::ripple::NO_ROLL));
+                                        if zone == ClipZone::TrimStart { DragMode::TrimStart } else { DragMode::TrimEnd }
+                                    }
                                     ClipZone::TrimStart => DragMode::TrimStart,
                                     ClipZone::TrimEnd => DragMode::TrimEnd,
                                     _ if slip_key && m.ctrl => DragMode::Slide,

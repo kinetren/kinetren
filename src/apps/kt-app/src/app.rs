@@ -3155,13 +3155,7 @@ impl KtApp {
         let opening = self.opening.as_ref().map(|o| {
             crate::tf!(k::hint::OPENING, o.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
         });
-        // an armed auto-ripple says where it is turned off (ripple-and-trim-modes D3, rule 19)
-        let ripple = self.start.ripple.on().then(|| crate::tf!(k::ripple::MODE_ON, tr(self.start.ripple.name())));
-        let mode = if self.dnd_hover.is_some() {
-            Some(tr(k::hint::DROP_HERE))
-        } else {
-            opening.as_deref().or(ripple.as_deref())
-        };
+        let mode = if self.dnd_hover.is_some() { Some(tr(k::hint::DROP_HERE)) } else { opening.as_deref() };
         let status =
             self.status.as_ref().map(|(m, at)| (m.as_str(), at.elapsed().as_millis() as u64));
         let blocked = self
