@@ -1680,6 +1680,8 @@ pub type KeptReader = Box<dyn FnOnce() -> Option<crate::render_cache::Picture> +
 /// One moment the disk tier may hold: the display's key, the durable one, the size, the quality and the state asked at.
 struct Restorable {
     t: Tick,
+    /// The grid's frame step: what a heavy moment is measured against.
+    step: i64,
     key: u64,
     disk: crate::render_cache::DiskKey,
     size: (u32, u32),
@@ -2113,6 +2115,7 @@ impl PreviewParts {
             return Some(r.key);
         }
         if !self.rc.may_hold(display.info(), r.disk) {
+            self.note_disk_miss(&r);
             return None;
         }
         let (parts, exec) = (self.clone(), display.clone());
@@ -2128,7 +2131,19 @@ impl PreviewParts {
         let state = self.kept_state(q);
         let plan = video.probe_plan(&self.cache, t, q);
         // kept under the moment's own key: a composed one replaces it
-        Some(Restorable { t, key: display.present_key(&plan)?, disk: self.rc.key(&plan)?, size: (plan.out_w, plan.out_h), q, state })
+        let step = video.grid.frame_step();
+        Some(Restorable { t, step, key: display.present_key(&plan)?, disk: self.rc.key(&plan)?, size: (plan.out_w, plan.out_h), q, state })
+    }
+
+    /// F-miss (cache-graphs D2, spec-engine's F1): a moment the tier should hold and does not — one the display keeps,
+    /// or one measured heavy at this size; a light moment never was the tier's. Once per moment and state: the
+    /// displayed frame and the producer ask every lap, and the graph shows what the writer has yet to catch up with.
+    fn note_disk_miss(&self, r: &Restorable) {
+        let kept = self.shown.lock().unwrap().get(&r.t.0).is_some_and(|(_, p, c)| (*p, *c) == r.state);
+        let heavy = || self.preview_costs.lock().unwrap().heavy_at(r.t, r.size, self.rc.heavy(r.step));
+        if kept || heavy() {
+            self.rc.note_miss_once(r.t.0, r.state);
+        }
     }
 
     /// The store's picture of `r` into the display's memo: opens the store and reads the disk.
@@ -2136,7 +2151,7 @@ impl PreviewParts {
         use kt_time::trace::{self, render_cache as k, Ev};
         let store = self.rc.store(display.info())?;
         if !store.contains(r.disk) {
-            self.rc.note_miss();
+            self.note_disk_miss(&r);
             return None;
         }
         // one read of a moment at a time: the displayed frame and the render-ahead producer may ask it at once, and the
@@ -2171,12 +2186,15 @@ impl PreviewParts {
         }
         let mut span = trace::span(Ev::RenderCache);
         let pic = store.get(r.disk);
+        // a picture read is read, kept or dropped for its size (spec-engine's N2)
+        if let Some(p) = &pic {
+            self.rc.note_read(store.frame_bytes(p.w, p.h));
+        }
         let Some(pic) = pic.filter(|p| (p.w, p.h) == r.size) else {
             span.cancel();
-            self.rc.note_miss();
+            self.note_disk_miss(&r);
             return None;
         };
-        self.rc.note_read(store.frame_bytes(pic.w, pic.h));
         display.keep(r.key, pic.w, pic.h, &pic.rgba);
         if !display.holds(r.key) {
             span.cancel();
@@ -2412,6 +2430,24 @@ impl Player {
             self.composer.nudge();
         }
         (runs, pending)
+    }
+
+    /// The moments the disk tier holds for the current state, as runs (cache-graphs D3): the part of
+    /// [`Player::final_video_runs`] that survives a restart, drawn in a darker band.
+    pub fn disk_video_runs(&self) -> Vec<std::ops::Range<i64>> {
+        let parts = self.preview_parts();
+        let now = parts.kept_state(parts.quality());
+        let step = self.video_grid().frame_step();
+        let mut moments = self.render_cache.disk_moments(now);
+        moments.sort_unstable();
+        let mut runs: Vec<std::ops::Range<i64>> = Vec::new();
+        for t in moments {
+            match runs.last_mut() {
+                Some(r) if r.end >= t => r.end = r.end.max(t + step),
+                _ => runs.push(t..t + step),
+            }
+        }
+        runs
     }
 
     /// Changes when what plays without work may have changed (a new kept moment, a published

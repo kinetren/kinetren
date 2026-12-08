@@ -366,6 +366,8 @@ fn rc_player(p: &Project, root: &std::path::Path) -> (kt_engine::Player, rtrb::C
 /// folder restores it before it plays — the kept band shows it — and plays it with no live render.
 #[test]
 fn t3351_a_restart_shows_and_plays_the_kept_range_from_disk() {
+    // it counts the process's audio renders: a neighbour rendering at the same time (t4520's mix) is counted with them
+    alone::own_process!();
     use kt_engine::preview_bench::{BenchOptions, play_range};
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("cache");
@@ -668,6 +670,11 @@ fn t4520_the_mix_tiers_counters_move_with_the_work() {
     // ahead of a playhead past the written range nothing is on disk: each block asked is a miss
     let c = tier(&folder, 60, 7);
     assert!(restore(&c, &r, 2000..2100, None).is_empty());
-    assert!(l(&c.missed) >= 1, "blocks asked and not on disk are misses");
+    let missed = l(&c.missed);
+    assert!(missed >= 1, "blocks asked and not on disk are misses");
     assert_eq!((l(&c.restored), l(&c.read_bytes)), (0, 0), "a miss reads no samples");
+    // planned again under another build: the same blocks are not counted twice (spec-engine's F1)
+    c.plan(&r, 2, 2000 * U, None, &Default::default(), || {});
+    wait("the reads ended", || c.reads_done.load(Ordering::Acquire) >= c.reads_posted.load(Ordering::Acquire));
+    assert_eq!(l(&c.missed), missed, "a block missed again counted again");
 }

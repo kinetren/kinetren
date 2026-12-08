@@ -1009,8 +1009,9 @@ pub struct RenderCache {
     /// Writes and restores so far (tests, the bench).
     pub(crate) stores: AtomicU64,
     pub(crate) restores: AtomicU64,
-    /// Moments asked of the tier it did not hold (cache-graphs D2).
+    /// Moments the tier should hold and did not, asked (cache-graphs D2); `missed` names each once per state.
     misses: AtomicU64,
+    missed: Mutex<((u64, u64), std::collections::HashSet<i64>)>,
     /// The prerender's time in the encoder, ns: each frame's push and a segment's finish (cache-graphs D2). The clock
     /// only measures here, it steers nothing.
     enc_ns: AtomicU64,
@@ -1182,11 +1183,7 @@ impl RenderCache {
         }
         let id = device_id(device);
         let store = self.store.lock().unwrap().as_ref().filter(|(d, _)| *d == id).map(|(_, s)| s.clone());
-        let held = store.is_none_or(|s| s.indexed(key));
-        if !held {
-            self.note_miss();
-        }
-        held
+        store.is_none_or(|s| s.indexed(key))
     }
 
     /// Run `read` on the reads' lane and wait for it at most `bound`; a read that takes longer ends by
@@ -1312,8 +1309,16 @@ impl RenderCache {
         }
     }
 
-    pub(crate) fn note_miss(&self) {
-        self.misses.fetch_add(1, Ordering::Relaxed);
+    /// A miss of the moment `t` in `state`, counted once (spec-engine's F1); a new state starts the set again, and it is
+    /// bounded as `restored_as` is.
+    pub(crate) fn note_miss_once(&self, t: i64, state: (u64, u64)) {
+        let mut m = self.missed.lock().unwrap();
+        if m.0 != state || m.1.len() >= RESTORED_KEYS {
+            *m = (state, Default::default());
+        }
+        if m.1.insert(t) {
+            self.misses.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     /// A frame read back from disk: `bytes` of its segment's (the segment's mean per frame).
