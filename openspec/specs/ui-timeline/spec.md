@@ -13,7 +13,9 @@ user" and that is fixed by harness tests.
 The UI SHALL request a frame only while something is MOVING: any animated state
 MUST converge and release the repaint. At rest NO frame is requested: a background thread that has
 something to show wakes the UI (`wake`), and a state on a clock asks for exactly the frame it needs
-(`KtApp::rest_wake`). During playback the delay is 16 ms. The preview's frame key SHALL be a tick
+(`KtApp::rest_wake`). During playback the delay is 16 ms, and it is a ceiling on the rate as well: a wake, an
+ease or a texture upload while something moves lands on the next frame of that cadence (`wake::pace`), never a frame of its
+own. The preview's frame key SHALL be a tick
 aligned to the project's fps grid, and not a raw tick. In the draw paths there MUST NOT be allocations
 or clones of structures per frame: snapshots are `Arc` clones of the caches keyed by the model's
 revision, the preview's composition buffer is reused. Thousands of painter primitives (the waveform,
@@ -30,6 +32,12 @@ owner's "ОНО ТАМ ЧЕ, БИТКОИНЫ БЛЯДЬ СЧИТАЕТ ЧТО �
 - **THEN** at rest there are no frames: the last one asks for no next frame at all, a status line and unsaved work ask for exactly their moment, and during playback the delay is 16 ms; pausing the player parks the threads
 - **PATH** leave the program with nothing moving → the window stands and draws nothing; press Play → the picture and the meters move at full rate; press Pause → the meters fall and stop
 - **TEST** t20 (`src/apps/kt-app/src/app.rs`), t1833 (`src/apps/kt-app/src/idle_tests.rs`), t20 (`src/libs/kt-engine/tests/player_dynamic.rs`)
+
+#### Scenario: While playing the UI draws at the cadence, not once per wake
+- **WHEN** the program plays, its threads compose pictures, the timeline's ease follows the playhead and a detached window follows the time
+- **THEN** no UI frame begins sooner than 16 ms (33 ms in the economy mode) after the previous one for anything the program asks itself: a wake (`wake::now`, `soon`, `later`), a frame's own repaint (`wake::repaint`: the preview texture filled, a canvas or timeline ease) and a detached window's ask for the main one (`wake::repaint_root`) wait for the next frame of the cadence; only input starts a frame earlier. On a screen with no vsync the UI drew one frame per composed picture on top of the cadence, ~110 frames a second at a normal load and ~460 under a full live run, and llvmpipe held about 9 cores drawing them (found-defects 1177)
+- **PATH** open the heavy showcase → press Play → the picture and the playhead move as before; the window draws at most ~62 frames a second
+- **TEST** t3670 (`src/apps/kt-app/src/wake.rs`); live `idle` (the play's UI frames a second, at most 75, and who asked them)
 
 #### Scenario: The meters converge and release the repaint, and go out when paused
 - **WHEN** the sound has stopped or the transport is stopped

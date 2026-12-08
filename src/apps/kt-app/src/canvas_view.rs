@@ -386,7 +386,7 @@ impl CanvasView {
         }
         let dt = ctx.input(|i| i.stable_dt) as f64;
         if self.advance(dt, viewport) {
-            ctx.request_repaint();
+            crate::wake::repaint(&ctx);
         }
         (self.xf(viewport), resp)
     }

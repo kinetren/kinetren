@@ -346,6 +346,10 @@ fn bench_dump(path: &str, totals: &[u64], ticks: &std::collections::BTreeMap<Str
         Work::ALL.iter().zip(totals).map(|(w, n)| format!("\"{}\":{n}", w.name())).collect();
     // the frames the vendored eframe did not paint (found-defects 847): a hover over a static place
     work.push(format!("\"frames_unpainted\":{}", eframe::still_frame::skipped()));
+    // the wakes of the UI from the program's own threads (found-defects 1177): against `ui_frames`, who drives them
+    work.push(format!("\"ui_wakes\":{}", crate::wake::news()));
+    // and why each frame ran, by the call that asked (egui's repaint causes): the ten most
+    let causes: Vec<String> = crate::wake::causes().iter().take(10).map(|(k, n)| format!("{:?}:{n}", k)).collect();
     // what the vendored check costs: the skippable frames' shape comparisons and their time (spec-engine's C1)
     let (compared, compare_ns) = eframe::still_frame::check_cost();
     work.push(format!("\"frames_compared\":{compared},\"compare_ns\":{compare_ns}"));
@@ -366,7 +370,8 @@ fn bench_dump(path: &str, totals: &[u64], ticks: &std::collections::BTreeMap<Str
     // who of the program is not at rest, by its own word (rest-is-said D1): empty is rest
     let rest: Vec<String> = kt_time::rest::busy().iter().map(|b| format!("\"{}\"", b.name)).collect();
     let json = format!(
-        "{{\"work\":{{{}}},\"ticks\":{{{}}},\"rest\":[{}],\"trace_unwritten\":{},\"frame\":{{\"frames\":{frames},\"ns\":{{{}}}}},\"sched\":{{\"paused\":{},\"running\":{},\"waiting\":{},\"classes\":{{{}}}}},\"block\":{{\"ui\":{},\"render\":{}}}}}\n",
+        "{{\"ui_causes\":{{{}}},\"work\":{{{}}},\"ticks\":{{{}}},\"rest\":[{}],\"trace_unwritten\":{},\"frame\":{{\"frames\":{frames},\"ns\":{{{}}}}},\"sched\":{{\"paused\":{},\"running\":{},\"waiting\":{},\"classes\":{{{}}}}},\"block\":{{\"ui\":{},\"render\":{}}}}}\n",
+        causes.join(","),
         work.join(","),
         threads.join(","),
         rest.join(","),

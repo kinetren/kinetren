@@ -77,12 +77,17 @@ mkdir -p "$out"
 rm -rf "$out/verdicts"
 
 want=("$@")
+# ALONE AFTER THE SET (spec-engine C1): scenarios that meet the user's sound server. The parallel stands run on the
+# wall-clock device (found-defects 1176: four stands opening the one server waited up to 49 s for an open), so the
+# real device's measure is one scenario run by itself once the set is done. Named on the command line, it runs as asked.
+alone=()
 if [ ${#want[@]} -eq 0 ]; then
     # kt_live.py — the frame, worker.py — the worker, balance.py — the distribution by
     # cost, `_*.py` — stand-in scenarios of the guards (t801/t802): none of these are
     # scenarios, and they are not part of the common run
     mapfile -t want < <(cd "$scenarios_dir" && ls *.py \
-        | grep -v -E '^(kt_live|worker|balance|_.*)\.py$' | sed 's/\.py$//')
+        | grep -v -E '^(kt_live|worker|balance|idle_real|_.*)\.py$' | sed 's/\.py$//')
+    [ -f "$scenarios_dir/idle_real.py" ] && alone=(idle_real)
 fi
 
 # How many workers. One kt-app in software rendering holds a load of about seven
@@ -121,12 +126,22 @@ for ((w = 0; w < workers; w++)); do
 done
 
 for p in "${pids[@]}"; do wait "$p" || true; done
+for name in "${alone[@]}"; do
+    echo "alone after the set: $name"
+    run_worker 0 "$name" || true
+    want+=("$name")
+done
 
 verdicts="$out/verdicts"
 reds=()
+lone_reds=()
 for name in "${want[@]}"; do
     if [ "$(cat "$verdicts/$name" 2> /dev/null || echo fail)" != ok ]; then
-        reds+=("$name")
+        case " ${alone[*]} " in
+            # it already ran alone: a second lone try would be a plain retry
+            *" $name "*) lone_reds+=("$name") ;;
+            *) reds+=("$name") ;;
+        esac
     fi
 done
 
@@ -144,7 +159,11 @@ if [ ${#slept_files[@]} -gt 0 ]; then
         "${slept_files[@]}"
 fi
 
+if [ ${#lone_reds[@]} -gt 0 ]; then
+    echo "RED (run alone after the set): ${lone_reds[*]}" >&2
+fi
 if [ ${#reds[@]} -eq 0 ]; then
+    [ ${#lone_reds[@]} -gt 0 ] && exit 1
     echo "live scenarios: ${#want[@]} of ${#want[@]} green"
     exit 0
 fi
@@ -180,6 +199,7 @@ for name in "${reds[@]}"; do
 done
 
 if [ ${#again[@]} -eq 0 ]; then
+    [ ${#lone_reds[@]} -gt 0 ] && exit 1
     echo "live scenarios: green (some on the second try)"
     exit 0
 fi

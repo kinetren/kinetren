@@ -1901,9 +1901,9 @@ fn read_kept_aside(rc: &RenderCache, display: &Arc<dyn crate::video_plan::VideoG
 /// The player's `render-cache-write` thread (disk-cache-during-play D1): a lowered leaf (it starts no thread). It takes
 /// the offers in order, reads each kept composite back from the display's executor at class `background`, and feeds the
 /// segment's muxer; consecutive moments of one state form a segment, which closes at a gap, at its length, at a new
-/// state, or after [`SEGMENT_IDLE`] with no offer. A composite gone before it is read is handed back as lost (the next
-/// lap keeps it again). With nothing offered it parks with no clock; the display, the render thread and the device
-/// callback never wait on it. The process's end leaves its open segment (found-defects 972).
+/// state, or after [`SEGMENT_IDLE`] with no offer. A composite gone before it is read is reported gone: it leaves the
+/// kept set until the display keeps it again (found-defects 1175). With nothing offered it parks with no clock; the
+/// display, the render thread and the device callback never wait on it. The process's end leaves its open segment (found-defects 972).
 pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::AtomicBool>, me: kt_time::rest::Actor) {
     let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
     let mut seg: Option<OpenSeg> = None;
