@@ -249,6 +249,19 @@ def main(out):
         app.expect(not ours, f"a pause wakes our threads on a clock: {ours}")
         app.expect(not meter.uncounted(work), f"a pause holds a thread no counter sees: {meter.uncounted(work)}")
 
+        # auto-ripple armed (ripple-and-trim-modes D7): its red is a static colour and its line stands when its note
+        # expires; after that one frame the pause runs nothing. Off again before the rest, which edits nothing it changes
+        app.click_probe("tb.auto_ripple", "the auto-ripple button")
+        wait_quiet(meter, "after arming auto-ripple")
+        app.step("ripple-armed", "auto-ripple armed: the selection outline and the playhead red, the status line says it")
+        wait_quiet(meter, "after the armed screenshot")
+        work, cpu = meter.over(5.0)
+        print(f"   pause, auto-ripple armed: {work}, {cpu:.0f} % of a core")
+        app.expect(not work, f"armed, a pause runs nothing, ran {work}")
+        for _ in range(3):
+            app.click_probe("tb.auto_ripple", "the auto-ripple button")
+        wait_quiet(meter, "after turning auto-ripple off")
+
         # a play, then a pause: the device closes after its rest and nothing of the sound wakes
         h0 = app.playhead()
         app.key("space")
