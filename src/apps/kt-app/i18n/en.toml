@@ -2753,6 +2753,7 @@ matte = "Matte"
 spill = "Spill"
 edges = "Edges"
 bloom = "Bloom"
+chroma = "Chroma"
 
 [frame]
 menu = "Save frame as image"

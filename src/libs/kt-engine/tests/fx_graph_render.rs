@@ -770,6 +770,41 @@ fn t4307f_a_glow_s_bloom_is_an_output() {
     assert_eq!(worst0, 0, "a glow of strength 0 gave light");
 }
 
+/// t4307g (fx-graph-outputs D4, 3.2): a VHS tape's played-back signal gives its two halves as outputs. The luma is a
+/// grey picture whose value is the line output's own BT.601 luma within two code values (where the line's colour did not
+/// clip); the chroma stands on a mid
+/// grey (its luma near 128) and carries colour where the tape's picture does.
+#[test]
+fn t4307g_a_tape_s_luma_and_chroma_are_outputs() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    let tape = || FxInstance::plugin("vhs_tape").expect("vhs_tape");
+    let line = compose(&project(vec![clip(1, 0, vec![duotone(), tape()], vec![], BlendMode::Normal)]), t);
+    let half = |k: u8| {
+        // the half read by a Merge at full mix over the line: the frame IS the half
+        let fx = vec![duotone(), tape(), merge(BlendMode::Normal, 1.0)];
+        let w = vec![SlotInputs::default(), SlotInputs::default(), SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Out(1, k)), ..Default::default() }];
+        compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t)
+    };
+    let y601 = |p: &[u8]| 0.299 * p[0] as f32 + 0.587 * p[1] as f32 + 0.114 * p[2] as f32;
+    let luma = half(1);
+    let mut compared = 0;
+    for (l, p) in luma.chunks(4).zip(line.chunks(4)) {
+        assert!(l[0].abs_diff(l[1]) <= 1 && l[2].abs_diff(l[1]) <= 1, "the luma output is not grey: {l:?}");
+        // where the line's colour clipped, its luma is not the signal's: compared only where no channel did
+        if p[..3].iter().all(|&c| c > 0 && c < 255) {
+            compared += 1;
+            assert!((l[1] as f32 - y601(p)).abs() <= 2.0, "the luma output is not the line's luma: {l:?} against {p:?}");
+        }
+    }
+    assert!(compared * 4 > luma.len() / 4, "scene guard: the line clipped nearly everywhere ({compared} pixels compared)");
+    let chroma = half(2);
+    assert!(chroma.chunks(4).all(|p| (y601(p) - 127.5).abs() <= 3.0), "the chroma output does not stand on a mid grey");
+    assert!(chroma.chunks(4).any(|p| p[0].abs_diff(p[2]) > 8), "scene guard: the chroma output carries no colour");
+}
+
 /// t4307b (fx-graph-outputs D4, D11): a channel split's outputs joined back by a channel join — red into its main
 /// input, green, blue and alpha into its further ones — compose the same frame as the chain without them, byte for
 /// byte; an opaque picture joins back without its alpha wire; a channel left out of the join changes the frame.

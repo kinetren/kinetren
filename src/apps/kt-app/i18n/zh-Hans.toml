@@ -2748,6 +2748,7 @@ matte = "遮罩"
 spill = "溢色"
 edges = "边缘"
 bloom = "光晕"
+chroma = "色度"
 
 [frame]
 menu = "将帧保存为图像"

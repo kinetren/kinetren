@@ -100,6 +100,11 @@ Why: D4's row "a channel join puts them back" — processing one channel apart n
 - **THEN** the map is the line strength the detector draws in white; the picture plus the bloom is the glow within one code value; at strength 0 the bloom is black
 - **TEST** t4307e, t4307f (`src/libs/kt-engine/tests/fx_graph_render.rs`)
 
+#### Scenario: A tape's luma and chroma as outputs
+- **WHEN** a VHS tape's luma and chroma outputs are read
+- **THEN** the luma is a grey picture, the line output's BT.601 luma within two code values where the line did not clip; the chroma's luma stands near mid grey and it carries colour
+- **TEST** t4307g (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
 #### Scenario: A Y/Cb/Cr split joined back
 - **WHEN** a picture is split into Y, Cb and Cr and joined back, and joined with only its luma wired
 - **THEN** the joined picture equals the picture within two code values; with only luma it is the picture's BT.709 grey
