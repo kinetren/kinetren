@@ -52,14 +52,18 @@ fn since_epoch(t: Instant) -> u64 {
     t.saturating_duration_since(epoch()).as_nanos() as u64
 }
 
-/// A UI frame begins at `at` (`KtApp::ui`): the cadence counts from it.
+/// A UI frame begins at `at` (`KtApp::ui`): the cadence counts from it, egui's own asks too (`eframe::pace`).
 pub fn frame_began(at: Instant) {
     FRAME_NS.store(since_epoch(at), Ordering::Relaxed);
+    eframe::pace::frame_began(at);
 }
 
-/// The UI's frame period while something moves; `None` at rest. Set by every frame (`KtApp::ui`).
+/// The UI's frame period while something moves; `None` at rest. Set by every frame (`KtApp::ui`). The vendored eframe
+/// holds egui's own asks to it (found-defects 1028): a floating scroll bar's fade asked a frame at once on every frame it
+/// ran, ~40 back to back while playing.
 pub fn pace(period: Option<Duration>) {
     PACE_NS.store(period.map_or(0, |d| d.as_nanos() as u64), Ordering::Relaxed);
+    eframe::pace::set_floor(period);
 }
 
 /// How long a repaint asked `d` from `now` waits: no sooner than one period after the last frame began.
@@ -159,10 +163,22 @@ static PLAY_MOST: AtomicU64 = AtomicU64::new(0);
 static EXTRA_PASSES: AtomicU64 = AtomicU64::new(0);
 static QUICK_FRAMES: AtomicU64 = AtomicU64::new(0);
 static LAST_FRAME: Mutex<Option<Instant>> = Mutex::new(None);
+/// Who asked the frames of the second being counted, and of the worst second above [`PLAY_FRAMES_MAX`] (its frames, its
+/// causes): a red names the askers of THAT second, not the whole run's (the render_cache red of stage 28 had only totals).
+static SECOND_CAUSES: Mutex<Vec<(String, u64)>> = Mutex::new(Vec::new());
+static WORST_SECOND: Mutex<(u64, Vec<(String, u64)>)> = Mutex::new((0, Vec::new()));
+
+fn tally(all: &mut Vec<(String, u64)>, key: &str) {
+    match all.iter_mut().find(|(k, _)| k == key) {
+        Some((_, n)) => *n += 1,
+        None => all.push((key.to_string(), 1)),
+    }
+}
 
 /// A UI frame began at `at` (`KtApp::ui`, only with the live bench on): counted into its second of play when playing and
-/// no input started it. A pause ends the second uncounted (a part of one says nothing about the rate).
-pub fn note_play_frame(at: Instant, playing: bool, input: bool, pass: usize) {
+/// no input started it, with the frame's `causes` (`note_causes`). A pause ends the second uncounted (a part of one says
+/// nothing about the rate).
+pub fn note_play_frame(at: Instant, playing: bool, input: bool, pass: usize, causes: &[String]) {
     if pass > 0 {
         // egui's second pass of one frame (a discard): not a frame of its own
         EXTRA_PASSES.fetch_add(1, Ordering::Relaxed);
@@ -173,8 +189,10 @@ pub fn note_play_frame(at: Instant, playing: bool, input: bool, pass: usize) {
     if playing && !input && gap.is_some_and(|g| g < Duration::from_millis(8)) {
         QUICK_FRAMES.fetch_add(1, Ordering::Relaxed);
     }
+    let mut asked = SECOND_CAUSES.lock().unwrap_or_else(|e| e.into_inner());
     if !playing {
         *sec = (None, 0);
+        asked.clear();
         return;
     }
     match sec.0 {
@@ -183,14 +201,32 @@ pub fn note_play_frame(at: Instant, playing: bool, input: bool, pass: usize) {
             PLAY_MOST.fetch_max(sec.1, Ordering::Relaxed);
             if sec.1 > PLAY_FRAMES_MAX {
                 PLAY_OVER.fetch_add(1, Ordering::Relaxed);
+                let mut worst = WORST_SECOND.lock().unwrap_or_else(|e| e.into_inner());
+                if sec.1 > worst.0 {
+                    *worst = (sec.1, std::mem::take(&mut *asked));
+                }
             }
+            asked.clear();
             *sec = (Some(at), 0);
         }
-        None => *sec = (Some(at), 0),
+        None => {
+            asked.clear();
+            *sec = (Some(at), 0);
+        }
     }
     if !input {
         sec.1 += 1;
+        for c in causes {
+            tally(&mut asked, c);
+        }
     }
+}
+
+/// The askers of the worst second of play above [`PLAY_FRAMES_MAX`], most first (empty when none was).
+pub fn worst_second_causes() -> Vec<(String, u64)> {
+    let mut all = WORST_SECOND.lock().unwrap_or_else(|e| e.into_inner()).1.clone();
+    all.sort_by_key(|c| std::cmp::Reverse(c.1));
+    all
 }
 
 /// The seconds of play above [`PLAY_FRAMES_MAX`] so far, and the most frames one second had.
@@ -207,17 +243,18 @@ pub fn play_frames() -> (u64, u64, u64, u64) {
 /// counted only for the live bench (found-defects 1177), whose dump names who drives the frames.
 static CAUSES: Mutex<Vec<(String, u64)>> = Mutex::new(Vec::new());
 
-/// Count this frame's causes (`KtApp::ui`, only with the live bench on).
-pub fn note_causes(ctx: &egui::Context) {
-    let causes = ctx.repaint_causes();
+/// Count this frame's causes (`KtApp::ui`, only with the live bench on); the frame's own, for its second of play.
+pub fn note_causes(ctx: &egui::Context) -> Vec<String> {
+    let keys: Vec<String> = ctx
+        .repaint_causes()
+        .iter()
+        .map(|c| if c.reason.is_empty() { format!("{}:{}", c.file, c.line) } else { format!("{}:{} {}", c.file, c.line, c.reason) })
+        .collect();
     let mut all = CAUSES.lock().unwrap_or_else(|e| e.into_inner());
-    for c in causes {
-        let key = if c.reason.is_empty() { format!("{}:{}", c.file, c.line) } else { format!("{}:{} {}", c.file, c.line, c.reason) };
-        match all.iter_mut().find(|(k, _)| *k == key) {
-            Some((_, n)) => *n += 1,
-            None => all.push((key, 1)),
-        }
+    for k in &keys {
+        tally(&mut all, k);
     }
+    keys
 }
 
 /// The counted causes, most first.

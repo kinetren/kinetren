@@ -24760,15 +24760,14 @@ fn t4603_one_row_chain_leaves_the_curve_graph_in_view() {
 #[test]
 fn t4521_the_disk_cache_graph_and_its_text() {
     let mut h = harness();
-    // closed: seconds pass, the disk graph takes no column
-    let wait_a_sample = |h: &mut Harness<'static, KtApp>| {
-        let t0 = std::time::Instant::now();
-        while t0.elapsed() < std::time::Duration::from_millis(600) {
-            h.step();
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-    };
-    wait_a_sample(&mut h);
+    // closed: the sampler takes two seconds (its own count, a consequence, not a clock: t1671), the disk graph no column
+    let from = h.state().perf.samples;
+    let deadline = kt_time::test_deadline();
+    while h.state().perf.samples < from + 2 {
+        assert!(std::time::Instant::now() < deadline, "the sampler never ran with the window closed");
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
     let disk = &h.state().perf.disk;
     assert!(disk.series.iter().all(|s| s.data.is_empty()), "the closed window sampled the disk graph");
     assert!(h.state().perf.disk_text.is_empty(), "the closed window made the disk line");
