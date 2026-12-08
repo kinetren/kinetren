@@ -92,6 +92,26 @@ fn t4459_a_stretch_of_the_end_slows_the_event_and_keeps_its_picture() {
     assert_eq!(back.project, m.document(), "the file does not round-trip the stretch");
     m.undo().expect("undo");
     assert_eq!(m.document(), before, "Undo did not give the event back with no slot");
+
+    // a reversed event (spec-engine's review): its axis reads `si + d − frame_step − u`, so a key keeps its moment at
+    // `si + (a − si)·k + (k − 1)·frame_step`
+    let mut p = base();
+    let mut r = clip(2, ClipKind::Video, 0, 4 * S, 2 * S, None);
+    r.reversed = true;
+    r.fx = vec![FxInstance::plugin("blur").expect("blur")];
+    r.fx_auto = vec![vec![ParamCurve {
+        param: "radius".into(),
+        keys: AutoKey::linear(vec![AutoKey::at(Tick(3 * S), 3.0)]),
+        source: Default::default(),
+    }]];
+    p.clips.push(r);
+    p.validate().unwrap();
+    let mut m = TimelineModel::new(p);
+    m.apply(Command::StretchClip { id: ClipId(2), edge: StretchEdge::End, to: Tick(8 * S) }).expect("refused");
+    let r = ev(&m, 2);
+    let fs = 90_000 / 30;
+    let blur = r.fx.iter().position(|f| f.warp_rate().is_none()).expect("blur");
+    assert_eq!(r.fx_auto[blur][0].keys[0].t, Tick(2 * S + 2 * S + fs), "the reversed key left its moment");
 }
 
 /// t4460 (D2): a linked pair with Slowed+Reverb at rate 1, its LEFT edge stretched from 10 s to 12 s: both 12–14 s, both
@@ -130,6 +150,37 @@ fn t4460_the_left_edge_keeps_the_end_and_the_pair_stretches_together() {
     assert_eq!(c.holds[0].len, Tick(S), "the hold did not keep its length");
     assert_eq!(c.holds[0].at, Tick(4 * S), "the hold did not move with the picture");
     assert_eq!(speed(&c), 0.5);
+}
+
+/// The pair under one k (spec-engine's S1): an L-cut (the audio a second longer) stretched at the video's end ×2 keeps
+/// its tail scaled, 2 s, both at half speed, the same material at the video's last frame; a J-cut (the audio a second
+/// earlier) keeps its lead scaled.
+#[test]
+fn t4460c_l_and_j_cuts_keep_sync_under_one_speed() {
+    kt_plugins_builtin::install();
+    let mut p = base();
+    p.clips.push(clip(1, ClipKind::Video, 0, 4 * S, 0, Some(1)));
+    p.clips.push(clip(2, ClipKind::Audio, 0, 5 * S, 0, Some(1)));
+    p.validate().unwrap();
+    let mut m = TimelineModel::new(p);
+    m.apply(Command::StretchClip { id: ClipId(1), edge: StretchEdge::End, to: Tick(8 * S) }).expect("refused");
+    let (v, a) = (ev(&m, 1), ev(&m, 2));
+    assert_eq!((v.start, v.duration), (Tick(0), Tick(8 * S)));
+    assert_eq!((a.start, a.duration), (Tick(0), Tick(10 * S)), "the L-cut's tail did not scale to 2 s");
+    assert_eq!((speed(&v), speed(&a)), (0.5, 0.5), "the pair's speeds differ");
+    // the material at the video's last moment: 8 s × 0.5 into each from the same source_in
+    assert_eq!(v.source_in, a.source_in, "the material moved");
+    // J-cut: the audio leads by a second
+    let mut p = base();
+    p.clips.push(clip(1, ClipKind::Video, 2 * S, 4 * S, 0, Some(1)));
+    p.clips.push(clip(2, ClipKind::Audio, S, 5 * S, 0, Some(1)));
+    p.validate().unwrap();
+    let mut m = TimelineModel::new(p);
+    m.apply(Command::StretchClip { id: ClipId(1), edge: StretchEdge::End, to: Tick(10 * S) }).expect("refused");
+    let (v, a) = (ev(&m, 1), ev(&m, 2));
+    assert_eq!((v.start, v.duration), (Tick(2 * S), Tick(8 * S)));
+    assert_eq!((a.start, a.duration), (Tick(0), Tick(10 * S)), "the J-cut's lead did not scale to 2 s");
+    assert_eq!((speed(&v), speed(&a)), (0.5, 0.5));
 }
 
 /// t4462's model half and the limits: past 32× or below 0.01× is refused; a frozen frame has no speed to change.
@@ -174,6 +225,6 @@ fn t4465_one_speed_per_event() {
     let before = m.document();
     let two = vec![FxInstance::plugin("slowed_reverb").unwrap(), FxInstance::plugin("slowed").unwrap()];
     let got = m.apply(Command::SetFx { id: ClipId(1), fx: two });
-    assert_eq!(got, Err(CommandError::TwoTimeWarps(ClipId(1), "Slowed+Reverb".into())), "the refusal does not name the slot");
+    assert_eq!(got, Err(CommandError::TwoTimeWarps(ClipId(1), "slowed_reverb".into())), "the refusal does not name the slot");
     assert_eq!(m.document(), before, "a refused command changed the project");
 }

@@ -276,7 +276,9 @@ impl KtApp {
                     }
                     let taken = |at: egui::Pos2, layout: &crate::app::BinLayout| {
                         let r = egui::Rect::from_min_size(at, size).shrink(1.0);
-                        layout.values().any(|p| egui::Rect::from_min_size(egui::pos2(p.x.min(max_x), p.y), size).intersects(r))
+                        // an empty bin takes no place: the first card goes to the first cell with no walk
+                        !layout.is_empty()
+                            && layout.values().any(|p| egui::Rect::from_min_size(egui::pos2(p.x.min(max_x), p.y), size).intersects(r))
                     };
                     let free = (0..).map(cell).find(|at| !taken(*at, &self.bin_layout)).unwrap_or_default();
                     self.bin_layout.insert(*id, free);

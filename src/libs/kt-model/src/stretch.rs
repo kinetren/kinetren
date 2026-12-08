@@ -46,7 +46,7 @@ fn own_speed(c: &ClipEvent) -> (Option<usize>, f64, Option<&ParamCurve>) {
 }
 
 /// The played length (the event's length less its holds) before and after: the ratio `k = after / before`.
-fn ratio(c: &ClipEvent, edge: StretchEdge, to: Tick) -> Result<(i128, i128), Refused> {
+pub fn ratio(c: &ClipEvent, edge: StretchEdge, to: Tick) -> Result<(i128, i128), Refused> {
     let (_, d) = span_after(c, edge, to);
     if d < MIN_CLIP_DURATION {
         return Err(Refused::TooShort);
@@ -59,27 +59,62 @@ fn ratio(c: &ClipEvent, edge: StretchEdge, to: Tick) -> Result<(i128, i128), Ref
     Ok((after, before))
 }
 
-/// Whether the stretch can be made: the minimum length, a speed within the limits on the base and on every non-zero key
-/// of the speed curve, and not a frozen frame (it consumes nothing, so there is no speed to change).
-pub fn check(c: &ClipEvent, edge: StretchEdge, to: Tick) -> Result<(), Refused> {
-    let (num, den) = ratio(c, edge, to)?;
-    let (_, base, curve) = own_speed(c);
-    let keys: Vec<f64> = curve.map(|cu| cu.keys.iter().map(|k| k.v).collect()).unwrap_or_default();
-    if base == 0.0 && keys.iter().all(|v| *v == 0.0) {
+/// The edge of the named event that stands still: its start for a stretch of the end, its end for one of the start.
+pub fn fixed_edge(c: &ClipEvent, edge: StretchEdge) -> Tick {
+    match edge {
+        StretchEdge::End => c.start,
+        StretchEdge::Start => c.start + c.duration,
+    }
+}
+
+/// `x·num/den` rounded to the nearest tick (integer arithmetic, invariant 11).
+fn scaled(x: i128, num: i128, den: i128) -> i128 {
+    let y = x * num;
+    if y >= 0 { (y + den / 2) / den } else { (y - den / 2) / den }
+}
+
+/// A link partner's (start, duration) under the named event's stretch (S1): both its edges map around the named event's
+/// fixed edge `fixed` by the one `k`, so an L-cut's tail and a J-cut's lead scale with the picture and the pair keeps sync.
+pub fn member_span(m: &ClipEvent, fixed: Tick, num: i128, den: i128) -> (Tick, Tick) {
+    let f = fixed.0 as i128;
+    let map = |t: Tick| (f + scaled(t.0 as i128 - f, num, den)) as i64;
+    let (s, e) = (map(m.start), map(m.start + m.duration));
+    (Tick(s), Tick(e - s))
+}
+
+/// Whether one member can take the stretch by `k = num/den` to `duration`: the minimum length, a speed within the
+/// limits on the base and on every non-zero key, and not a frozen frame (it consumes nothing: no speed to change).
+pub fn check_member(c: &ClipEvent, num: i128, den: i128, duration: Tick) -> Result<(), Refused> {
+    if duration < MIN_CLIP_DURATION {
+        return Err(Refused::TooShort);
+    }
+    if is_frozen(c) {
         return Err(Refused::Frozen);
     }
+    let (_, base, curve) = own_speed(c);
     let scaled = |v: f64| v * den as f64 / num as f64;
     let within = |v: f64| v == 0.0 || (RATE_MIN..=RATE_MAX).contains(&scaled(v).abs());
-    if !within(base) || !keys.iter().all(|v| within(*v)) {
+    let keys_ok = curve.is_none_or(|cu| cu.keys.iter().all(|k| within(k.v)));
+    if !within(base) || !keys_ok {
         return Err(Refused::Rate);
     }
     Ok(())
 }
 
+/// Whether the named event's stretch can be made (alone; the command checks its partners with the same `k`).
+pub fn check(c: &ClipEvent, edge: StretchEdge, to: Tick) -> Result<(), Refused> {
+    let (num, den) = ratio(c, edge, to)?;
+    check_member(c, num, den, span_after(c, edge, to).1)
+}
+
 /// Whether the event is a frozen frame: its own speed is 0 and no key of its speed curve moves it.
 pub fn is_frozen(c: &ClipEvent) -> bool {
-    let (_, base, curve) = own_speed(c);
-    base == 0.0 && curve.is_none_or(|cu| cu.keys.iter().all(|k| k.v == 0.0))
+    let (slot, base, curve) = own_speed(c);
+    // a curve drives the speed where one exists: its keys decide, not the base under it (M1)
+    match curve.filter(|cu| !cu.keys.is_empty()) {
+        Some(cu) => cu.keys.iter().all(|k| k.v == 0.0),
+        None => slot.is_some() && base == 0.0,
+    }
 }
 
 /// The event's own speed for display: its base and whether a curve moves it.
@@ -110,20 +145,26 @@ pub fn speed_after(c: &ClipEvent, edge: StretchEdge, to: Tick) -> Option<f64> {
     Some(own_speed(c).1 * den as f64 / num as f64)
 }
 
-/// The stretch's mutation on one event (the caller checked it). Returns the index of a speed slot it inserted.
-pub(crate) fn apply(c: &mut ClipEvent, edge: StretchEdge, to: Tick) -> Option<usize> {
-    let Ok((num, den)) = ratio(c, edge, to) else { return None };
-    let (start, duration) = span_after(c, edge, to);
+/// The stretch's mutation on one member (the caller checked it): its new place `(start, duration)`, its speed and its
+/// speed curve's values divided by `k = num/den`, the axis of its own curves and holds mapped `a ↦ si + (a − si)·k` — exact,
+/// as both lie on the axis without holds (`expand_holds`), which scales by exactly `k` while the holds keep their length
+/// — plus `(k − 1)·frame_step` on a reversed event, whose axis reads `si + d − frame_step − u`. A slot it inserted is
+/// returned.
+pub(crate) fn apply_member(c: &mut ClipEvent, num: i128, den: i128, place: (Tick, Tick), frame_step: i64) -> Option<usize> {
     let si = c.source_in.0 as i128;
-    // the axis of the event's own curves and holds: `source_in + (a − source_in)·k`, in integer ticks (invariant 11)
-    let map = |a: Tick| -> Tick {
-        let x = (a.0 as i128 - si) * num;
-        let q = if x >= 0 { (x + den / 2) / den } else { (x - den / 2) / den };
-        Tick((si + q) as i64)
-    };
+    let rev = if c.reversed { scaled(frame_step as i128, num - den, den) } else { 0 };
+    let map = |a: Tick| -> Tick { Tick((si + scaled(a.0 as i128 - si, num, den) + rev) as i64) };
     for cu in c.curves_mut() {
+        let mut prev: Option<Tick> = None;
         for k in cu.keys.iter_mut() {
             k.t = map(k.t);
+            // a squeeze can bring two keys onto one tick: they stay one tick apart, in order (M3)
+            if let Some(p) = prev
+                && k.t <= p
+            {
+                k.t = p + Tick(1);
+            }
+            prev = Some(k.t);
         }
     }
     for h in c.holds.iter_mut() {
@@ -156,7 +197,6 @@ pub(crate) fn apply(c: &mut ClipEvent, edge: StretchEdge, to: Tick) -> Option<us
             Some(at)
         }
     };
-    c.start = start;
-    c.duration = duration;
+    (c.start, c.duration) = place;
     added
 }

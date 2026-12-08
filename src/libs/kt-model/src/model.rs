@@ -1326,7 +1326,7 @@ pub enum CommandError {
     SidechainCycle(TrackId),
     #[error("sidechain key belongs on a track chain, not on a clip")]
     SidechainOnClip,
-    /// The second field names the slot that already sets the speed (its effect's name), so the refusal can say it
+    /// The second field names the slot that already sets the speed (its effect's id), so the refusal can say it
     /// (edge-rate-stretch D4: one speed per event).
     #[error("event {0:?} already has its speed set by {1}: one speed per event")]
     TwoTimeWarps(ClipId, String),
@@ -2281,7 +2281,7 @@ impl TimelineModel {
                     // the one the event held before the command sets its speed; name it
                     let holder = c.fx.iter().find(|f| f.warps_time()).or_else(|| fx.iter().find(|f| f.warps_time()));
                     let name = match holder {
-                        Some(FxInstance::Plugin(p)) => p.manifest().ui.name.to_string(),
+                        Some(FxInstance::Plugin(p)) => p.manifest().id.to_string(),
                         _ => String::new(),
                     };
                     return Err(CommandError::TwoTimeWarps(*id, name));
@@ -2351,13 +2351,22 @@ impl TimelineModel {
             }
             Command::StretchClip { id, edge, to } => {
                 let c = find(*id)?;
+                let refused = |e: crate::stretch::Refused| match e {
+                    crate::stretch::Refused::TooShort => CommandError::TooShort,
+                    crate::stretch::Refused::Rate => CommandError::RateOutOfRange(*id),
+                    crate::stretch::Refused::Frozen => CommandError::NothingToStretch(*id),
+                };
+                // one k, the named event's; every member checked at it (S1)
+                let (num, den) = crate::stretch::ratio(c, *edge, *to).map_err(refused)?;
+                let fixed = crate::stretch::fixed_edge(c, *edge);
                 let group = c.link_group;
                 for m in p.clips.iter().filter(|m| m.id == *id || (group.is_some() && m.link_group == group)) {
-                    crate::stretch::check(m, *edge, *to).map_err(|e| match e {
-                        crate::stretch::Refused::TooShort => CommandError::TooShort,
-                        crate::stretch::Refused::Rate => CommandError::RateOutOfRange(*id),
-                        crate::stretch::Refused::Frozen => CommandError::NothingToStretch(*id),
-                    })?;
+                    let place = if m.id == *id {
+                        crate::stretch::span_after(m, *edge, *to)
+                    } else {
+                        crate::stretch::member_span(m, fixed, num, den)
+                    };
+                    crate::stretch::check_member(m, num, den, place.1).map_err(refused)?;
                 }
             }
             Command::MoveForeign { key, .. } => {
@@ -2972,16 +2981,25 @@ impl TimelineModel {
                 p.foreign.edit_if(|f| f.key == key, |f| f.start = start);
             }
             Command::StretchClip { id, edge, to } => {
-                let group = p.clips.iter().find(|c| c.id == id).and_then(|c| c.link_group);
-                let ids: Vec<ClipId> =
-                    p.clips.iter().filter(|c| c.id == id || (group.is_some() && c.link_group == group)).map(|c| c.id).collect();
-                for cid in ids {
+                let Some(c) = p.clips.iter().find(|c| c.id == id).cloned() else { return };
+                let Ok((num, den)) = crate::stretch::ratio(&c, edge, to) else { return };
+                let fixed = crate::stretch::fixed_edge(&c, edge);
+                let frame_step = 90_000 / p.settings.fps.max(1) as i64;
+                let group = c.link_group;
+                let members: Vec<ClipEvent> =
+                    p.clips.iter().filter(|m| m.id == id || (group.is_some() && m.link_group == group)).cloned().collect();
+                for m in members {
+                    let place = if m.id == id {
+                        crate::stretch::span_after(&m, edge, to)
+                    } else {
+                        crate::stretch::member_span(&m, fixed, num, den)
+                    };
                     // a slot the stretch adds moves the slots after it: published parameters and links follow (906)
-                    let before = p.clips.iter().find(|c| c.id == cid).map(|c| c.fx.len()).unwrap_or(0);
+                    let before = m.fx.len();
                     let mut added = None;
-                    p.clips.edit_if(|c| c.id == cid, |c| added = crate::stretch::apply(c, edge, to));
+                    p.clips.edit_if(|x| x.id == m.id, |x| added = crate::stretch::apply_member(x, num, den, place, frame_step));
                     if let Some(at) = added {
-                        crate::slot_addr::remap(p, cid, &crate::slot_addr::with(before, at));
+                        crate::slot_addr::remap(p, m.id, &crate::slot_addr::with(before, at));
                     }
                 }
             }
