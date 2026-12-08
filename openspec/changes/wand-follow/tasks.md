@@ -6,7 +6,7 @@
 > S4 (3.x).
 
 ## 1. The follow step
-- [ ] 1.1 kt-fx: the luma pyramid and ZNCC step of `point-tracker` D3 as one shared function; the region box template
+- [x] 1.1 kt-fx: the luma pyramid and ZNCC step of `point-tracker` D3 as one shared function; the region box template
   (D1.1), the colour re-find (D1.3), the lost rule (D1.4); t4620 (`src/libs/kt-fx/tests/wand_follow.rs`)
 
 ## 2. The path

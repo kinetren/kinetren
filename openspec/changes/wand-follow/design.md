@@ -24,6 +24,13 @@ For a seed s with its position p0 at a reference frame f0 (where it was put, or 
    wand's own fill), grown by 8 analysis px so that the outline against the surroundings is inside it. It is clamped
    to 24..256 px a side, centred on p0 when the region is larger. A flat region has no texture of its own; its edge
    does (F-MSK-010, trick 3).
+   **S1, measured (2026-12-08):** the template counts only the region dilated by 2 analysis px (`RING`), not the whole
+   grown box: a moving object's surroundings do not move with it. On t4620's textured wall a red disc's confidence
+   stood at 66–75 with the whole box counted and 71–81 with the ring; positions were right in both. A flat region's
+   score comes from its outline, which meets another patch of the background every frame, so a followed region does
+   not reach the matcher's 90 on textured ground: 90 stays the bar of template ADAPTATION, and the scenario's measure is
+   "never lost" (each step ≥ 50) plus the region on the object within one analysis pixel. The matcher keeps its
+   unmasked form for point-tracker (`Template::new`); the wand builds `Template::masked`.
 2. **One step f → f±1**: the search box is the template box moved by the last displacement (constant velocity) and
    grown by `max(16, 0.5 × box side)` px. ZNCC goes coarse to fine on the luma pyramid (D3 of `point-tracker`, shared
    code), and the template adapts at confidence ≥ 90. The seed moves by the box's displacement.

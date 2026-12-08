@@ -87,14 +87,14 @@ impl std::fmt::Debug for WandPicture {
 pub type Contours = Vec<Vec<(f64, f64)>>;
 
 /// The reduced picture: `aw × ah` pixels, each the mean of a `step × step` block (fewer at the right and bottom).
-struct Reduced {
-    aw: usize,
-    ah: usize,
-    step: usize,
-    px: Vec<[u8; 3]>,
+pub(crate) struct Reduced {
+    pub(crate) aw: usize,
+    pub(crate) ah: usize,
+    pub(crate) step: usize,
+    pub(crate) px: Vec<[u8; 3]>,
 }
 
-fn reduce(pic: &WandPicture) -> Reduced {
+pub(crate) fn reduce(pic: &WandPicture) -> Reduced {
     let (w, h) = (pic.w as usize, pic.h as usize);
     let step = (w.div_ceil(ANALYSIS_W as usize)).max(1);
     let (aw, ah) = (w.div_ceil(step), h.div_ceil(step));
@@ -123,7 +123,7 @@ fn reduce(pic: &WandPicture) -> Reduced {
 }
 
 /// The components a space compares: RGB as it is, luma alone, or the two chroma differences (Rec.709, integers).
-fn comps(p: [u8; 3], space: WandSpace) -> [i32; 3] {
+pub(crate) fn comps(p: [u8; 3], space: WandSpace) -> [i32; 3] {
     let (r, g, b) = (p[0] as i32, p[1] as i32, p[2] as i32);
     match space {
         WandSpace::Rgb => [r, g, b],
@@ -133,24 +133,24 @@ fn comps(p: [u8; 3], space: WandSpace) -> [i32; 3] {
 }
 
 /// The distance of two component triples on the 0..255 scale: the largest difference.
-fn dist(a: [i32; 3], b: [i32; 3]) -> i32 {
+pub(crate) fn dist(a: [i32; 3], b: [i32; 3]) -> i32 {
     (a[0] - b[0]).abs().max((a[1] - b[1]).abs()).max((a[2] - b[2]).abs())
 }
 
 /// Within the tolerance (hundredths of the range): `d·100 ≤ tol·255`, exact for the integers involved.
-fn within(d: i32, tol: f64) -> bool {
+pub(crate) fn within(d: i32, tol: f64) -> bool {
     (d as f64) * 100.0 <= tol * 255.0
 }
 
 /// The analysis pixel of a normalized point, clamped into the picture.
-fn at(r: &Reduced, x: f64, y: f64) -> (usize, usize) {
+pub(crate) fn at(r: &Reduced, x: f64, y: f64) -> (usize, usize) {
     let fx = (x * r.aw as f64).floor();
     let fy = (y * r.ah as f64).floor();
     (fx.clamp(0.0, (r.aw - 1) as f64) as usize, fy.clamp(0.0, (r.ah - 1) as f64) as usize)
 }
 
 /// A seed's colour: the mean of the 3×3 around it.
-fn seed_colour(r: &Reduced, s: &Seed, space: WandSpace) -> [i32; 3] {
+pub(crate) fn seed_colour(r: &Reduced, s: &Seed, space: WandSpace) -> [i32; 3] {
     let (cx, cy) = at(r, s.x, s.y);
     let mut sum = [0i32; 3];
     let mut n = 0;
@@ -168,7 +168,7 @@ fn seed_colour(r: &Reduced, s: &Seed, space: WandSpace) -> [i32; 3] {
 }
 
 /// The region one seed takes: contiguous (4-connected) from the seed, or every pixel within the tolerance.
-fn region_of(r: &Reduced, cs: &[[i32; 3]], colour: [i32; 3], start: (usize, usize), tol: f64, range: bool) -> Vec<bool> {
+pub(crate) fn region_of(r: &Reduced, cs: &[[i32; 3]], colour: [i32; 3], start: (usize, usize), tol: f64, range: bool) -> Vec<bool> {
     let n = r.aw * r.ah;
     let ok = |i: usize| within(dist(cs[i], colour), tol);
     let mut reg = vec![false; n];
