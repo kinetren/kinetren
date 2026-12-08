@@ -319,6 +319,8 @@ pub struct KtApp {
     pub paused_at: Option<std::time::Instant>,
     /// Stall episodes already posted to the bell (R.72, M5).
     pub seen_stalls: u64,
+    /// Since when a Play has waited for its sound device to open (P1): `None` while it plays or rests.
+    pub device_wait_since: Option<std::time::Instant>,
     /// What a click on a track header's free area jumped from: its double click is a rename,
     /// and the rename gives the view back (the same way as the triple click on an event).
     pub gutter_jump_from: Option<(f64, i64)>,
@@ -1151,6 +1153,7 @@ impl KtApp {
             update: crate::update_check::global(),
             paused_at: None,
             seen_stalls: 0,
+            device_wait_since: None,
             gutter_jump_from: None,
             marker_edge_from: 0,
             space_press: None,
@@ -1567,6 +1570,7 @@ impl KtApp {
             update: crate::update_check::global(),
             paused_at: None,
             seen_stalls: 0,
+            device_wait_since: None,
             gutter_jump_from: None,
             marker_edge_from: 0,
             space_press: None,
@@ -3718,7 +3722,7 @@ impl KtApp {
             };
             self.space_boost = Some(b);
             self.space_push_rate(self.space_rate(b, reverse));
-            crate::wake::repaint(&ctx);
+            crate::wake::repaint(ctx);
         } else if let Some(b) = self.space_boost {
             if !self.player.transport.is_playing() {
                 self.space_boost = None;
@@ -3733,7 +3737,7 @@ impl KtApp {
                 self.space_boost = Some(b);
                 self.space_push_rate(self.space_rate(b, false));
             }
-            crate::wake::repaint(&ctx);
+            crate::wake::repaint(ctx);
         }
     }
 
@@ -3824,6 +3828,16 @@ impl KtApp {
         if let Some(e) = self.audio.as_ref().and_then(|a| a.take_error()) {
             self.warn(crate::tf!(k::msg::AUDIO_DEVICE, e));
         }
+        // a Play whose device is still opening: the time stands before its first frame by design, and past
+        // DEVICE_WAIT_SAID the preview says what it waits for, where Loading is (found-defects 1176 P1)
+        let waiting = self.player.transport.is_playing()
+            && self.player.shared.device_waiting.load(std::sync::atomic::Ordering::Acquire);
+        self.device_wait_since = waiting.then(|| self.device_wait_since.unwrap_or(self.key_clock.frame_at));
+    }
+
+    /// The preview says "Waiting for the sound device…": a Play's device has stood in its open this long.
+    fn device_wait_said(&self) -> bool {
+        self.device_wait_since.is_some_and(|t| self.key_clock.frame_at.saturating_duration_since(t) >= DEVICE_WAIT_SAID)
     }
 
     /// The Viewer on (the picture after a node) or off (fx-graph D11): the player gets the project
@@ -8850,13 +8864,18 @@ impl KtApp {
             }
             // a running "Save frame as image", over the picture it saves (save-frame, checklist 35)
             self.draw_frame_saving(ui, &painter, shown);
-            if show_overlay {
+            let device_wait = self.device_wait_said();
+            if show_overlay || device_wait {
                 // the README's hero waits for a frame without it (a picture mid-load is not one)
                 crate::widgets::field_probe::note("preview.loading", shown);
                 painter.rect_filled(shown, 2.0, egui::Color32::from_black_alpha(140));
                 // a stream stage behind the frame: the catch-up is written where Loading is, in its
-                // place and style (kkt-26.11.10b K2: "в том же месте где loading писать")
-                let text = if self.preview_catching_up > 0 {
+                // place and style (kkt-26.11.10b K2: "в том же месте где loading писать"); so is the
+                // sound device a Play still waits for (P1)
+                let text = if device_wait {
+                    crate::widgets::field_probe::note("preview.device_wait", shown);
+                    tr(k::perf::WAITING_SOUND_DEVICE).to_string()
+                } else if self.preview_catching_up > 0 {
                     crate::widgets::field_probe::note("preview.catching_up", shown);
                     crate::tf!(k::perf::LOADING_CATCHING_UP, self.preview_catching_up)
                 } else {
@@ -10847,6 +10866,10 @@ fn max_source_resolution_of(paths: &[String], db: Option<&std::path::Path>) -> O
     }
     (mw >= 2 && mh >= 2).then_some((mw & !1, mh & !1))
 }
+
+/// How long a Play's sound device may stand in its open before the preview says it waits for it (P1): a normal open
+/// takes tens of milliseconds, a busy sound server seconds.
+const DEVICE_WAIT_SAID: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// A frame of the meters falling while nothing else moves.
 const METER_FALL_STEP: std::time::Duration = std::time::Duration::from_millis(40);

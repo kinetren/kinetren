@@ -412,6 +412,12 @@ loop pass of one freeze, so the counter overstated it and flooded the 512-entry 
 - **PATH** there is no gesture: pause, wait, press Space → Diagnostics shows no "playback froze" line and the bell gets no entry
 - **TEST** t2303 (`src/libs/kt-engine/tests/flight_stall.rs`)
 
+#### Scenario: A Play waiting for its sound device says so, and is no freeze
+- **WHEN** Play is pressed and the sound device's open stands in the sound server (49 s on a busy live stand, found-defects 1176)
+- **THEN** the time stands before the device's first frame (invariant 6) and the program knows why: the device's thread holds `AudioShared::device_waiting` from the open (or the resume) until its first callback, every way out of the wait clearing it; the stall watch counts no episode while it holds, so the bell does not say "Playback froze … picture or sound did not arrive in time" for the device's own wait; after two seconds of it the preview says "Waiting for the sound device…" where Loading is written; Stop is taken at once, the open still standing
+- **PATH** press Play while the sound server is slow to open a stream → the picture stands; two seconds later "Waiting for the sound device…" in the preview's centre → the device opens → the text goes and the play runs; or press Stop meanwhile → the play stops at once
+- **TEST** t3671 (`src/libs/kt-engine/tests/player_dynamic.rs`), t3672 (`src/apps/kt-app/src/audio_out.rs`), t3673 (`src/apps/kt-app/src/layout_tests.rs`)
+
 ### Requirement: "Freeze frame here" holds the frame at the playhead and continues after it
 The event's menu SHALL have the command "Insert frame hold (freeze frame)" for the event under the
 playhead. The name follows the industry: Premiere's "Insert Frame Hold Segment", Resolve's "Freeze
