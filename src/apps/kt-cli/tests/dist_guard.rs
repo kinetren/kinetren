@@ -1744,3 +1744,85 @@ fn t3683_live_check_warns_by_the_folders_own_reserve() {
         "live-check.sh's floor is not the folder's RESERVE ({reserve})"
     );
 }
+
+/// t3685 (found-defects 849, the owner's kkt-26.12.09 K1: the machine went down out of memory twice): every heavy script
+/// runs itself through `heavy.sh` before its first command, and `heavy.sh` bounds the run in a systemd user slice with
+/// runtime properties only (a drop-in under /run; nothing written into ~/.config), a ceiling for all heavy work and one
+/// per session, no swap.
+#[test]
+fn t3685_heavy_scripts_run_inside_the_memory_bound() {
+    let scripts = repo().join("src/scripts");
+    let wrap = r#"[ -n "${KT_HEAVY_INSIDE:-}" ] || exec "$(dirname "$0")/heavy.sh" "$0" "$@""#;
+    for name in ["finish.sh", "live-check.sh", "release-build.sh", "ffmpeg-test.sh", "windows-test.sh", "flatpak-build.sh"] {
+        let text = std::fs::read_to_string(scripts.join(name)).unwrap();
+        let at = text.find(wrap).unwrap_or_else(|| panic!("{name} does not run itself through heavy.sh"));
+        let first = text.lines().position(|l| !l.is_empty() && !l.starts_with('#')).unwrap();
+        let wrap_line = text[..at].lines().count();
+        assert_eq!(wrap_line, first, "{name}: a command runs before it enters the memory bound");
+    }
+    let heavy = std::fs::read_to_string(scripts.join("heavy.sh")).unwrap();
+    for must in ["set-property --runtime kinetren-heavy.slice", "MemorySwapMax=0", "systemd-run --user --scope", "--slice=\"$slice\"", "KT_SESSION_MAX"] {
+        assert!(heavy.contains(must), "heavy.sh lost `{must}`");
+    }
+    assert!(!heavy.contains(".config"), "heavy.sh writes into ~/.config: runtime properties only");
+}
+
+/// t3686 (found-defects 850, the owner's kkt-26.12.09 K3: "этапы делают тестирование но при этом не падают а в ci
+/// падают"): every environment variable the CI's jobs set, and every one the container scripts pass in, is named here
+/// with the reason it differs from the stage's finish.sh, or is the same. A `CARGO_PROFILE_*` is never one of them: the
+/// CI built another profile (`debug = 0`) and the crash-report tests were red there and green here.
+#[test]
+fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
+    const NAMED: &[(&str, &str)] = &[
+        ("RUST_TOOLCHAIN", "the runner installs this toolchain; the stage uses rust-toolchain's pin, the same version (dist-check.py)"),
+        ("RUSTFLAGS", "empty: the runner and the containers have no mold, which src/.cargo/config.toml links with"),
+        ("CARGO_INCREMENTAL", "0: a clean build per CI run, incremental state helps nobody there; the result is the same code"),
+        ("CARGO_TERM_COLOR", "the log's colours only"),
+        ("CARGO_TARGET_DIR", "the containers build into their own target beside the host's"),
+        ("HOME", "the containers run as the host's user with no home of their own"),
+        ("KT_REQUIRE_GPU", "a missing video device is a red, not a skip; the stage's machine has its device"),
+        ("KT_EXPECT_FFMPEG_MAJOR", "the FFmpeg 9 job checks that 9 is what loaded (t865); the stage loads the system's"),
+        ("KT_FFMPEG_TEST_IMAGE_READY", "the CI loaded the image from its cache; the stage builds or reuses it"),
+        ("KT_FFMPEG_WIN_DIR", "the Windows job's FFmpeg folder inside the container"),
+        ("KINETREN_FFMPEG_DIR", "the Windows job's FFmpeg folder as the program looks for it"),
+        ("WINEPREFIX", "the Windows tests' wine prefix inside the container"),
+        ("WGPU_BACKEND", "the Windows job under wine: the backend wine's software device takes"),
+        ("KT_FLATPAK_CCACHE", "the Flatpak job's compiler cache"),
+    ];
+    let named = |k: &str| NAMED.iter().any(|(n, _)| *n == k);
+    let ci = std::fs::read_to_string(repo().join(".github/workflows/ci.yml")).unwrap();
+    let mut keys = Vec::new();
+    let mut block: Option<usize> = None;
+    for l in ci.lines() {
+        let ind = l.len() - l.trim_start().len();
+        if l.trim_start().starts_with("env:") {
+            block = Some(ind);
+            continue;
+        }
+        if let Some(b) = block {
+            let t = l.trim_start();
+            if t.is_empty() || t.starts_with('#') {
+                continue;
+            }
+            if ind <= b || t.starts_with('-') {
+                block = None;
+            } else if let Some((k, _)) = t.split_once(':') {
+                keys.push(k.to_string());
+            }
+        }
+    }
+    for script in ["src/scripts/ffmpeg-test.sh", "src/scripts/windows-test.sh"] {
+        let text = std::fs::read_to_string(repo().join(script)).unwrap();
+        for part in text.split(" -e ").skip(1) {
+            let k: String = part.chars().take_while(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || *c == '_').collect();
+            if !k.is_empty() {
+                keys.push(k);
+            }
+        }
+    }
+    assert!(keys.iter().any(|k| k == "RUSTFLAGS"), "scene guard: the CI's env was read");
+    for k in &keys {
+        assert!(!k.starts_with("CARGO_PROFILE_"), "the CI or a container sets {k}: another profile than the stage's");
+        assert!(named(k), "the CI or a container sets {k}, which differs from the stage for no named reason");
+    }
+}

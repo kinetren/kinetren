@@ -22,6 +22,9 @@
 #
 # Screenshots and logs — target/live-out/<scenario>/, emptied before each run; a lone retry keeps
 # the red first try in target/live-out/<scenario>/first-try/ (test-hygiene).
+# inside the machine's memory bound (found-defects 849): the script runs itself again through heavy.sh, in the user
+# slice whose ceiling the OOM killer keeps to, so a run beside other sessions cannot take the desktop down
+[ -n "${KT_HEAVY_INSIDE:-}" ] || exec "$(dirname "$0")/heavy.sh" "$0" "$@"
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"

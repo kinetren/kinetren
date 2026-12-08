@@ -11,6 +11,9 @@
 # ffmpeg binary; without them the fixture tests are skipped or fail with the reason.
 #
 # Usage:  scripts/windows-test.sh [nextest filter args…]
+# inside the machine's memory bound (found-defects 849): the script runs itself again through heavy.sh, in the user
+# slice whose ceiling the OOM killer keeps to, so a run beside other sessions cannot take the desktop down
+[ -n "${KT_HEAVY_INSIDE:-}" ] || exec "$(dirname "$0")/heavy.sh" "$0" "$@"
 set -euo pipefail
 cd "$(dirname "$0")/.." # src/
 

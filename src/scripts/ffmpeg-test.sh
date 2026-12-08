@@ -12,6 +12,9 @@
 # ffmpeg binary.
 #
 # Usage:  scripts/ffmpeg-test.sh [nextest filter args…]
+# inside the machine's memory bound (found-defects 849): the script runs itself again through heavy.sh, in the user
+# slice whose ceiling the OOM killer keeps to, so a run beside other sessions cannot take the desktop down
+[ -n "${KT_HEAVY_INSIDE:-}" ] || exec "$(dirname "$0")/heavy.sh" "$0" "$@"
 set -euo pipefail
 cd "$(dirname "$0")/.." # src/
 
@@ -38,7 +41,7 @@ REGISTRY="$(scripts/cargo-registry.sh "$IMAGE")"
 docker run --rm --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
     -v "$REGISTRY:/usr/local/cargo/registry" \
     -e CARGO_TARGET_DIR=/kt/src/target/ffmpeg-test-container -e RUSTFLAGS= \
-    -e CARGO_PROFILE_DEV_DEBUG=0 -e CARGO_INCREMENTAL -e HOME=/tmp \
+    -e CARGO_INCREMENTAL -e HOME=/tmp -e KT_REQUIRE_GPU \
     -e KT_EXPECT_FFMPEG_MAJOR="$EXPECT" \
     "$IMAGE" \
     cargo nextest run -p kt-ffmpeg -p kt-media -p kt-engine -p kt-cli --no-fail-fast "$@"
