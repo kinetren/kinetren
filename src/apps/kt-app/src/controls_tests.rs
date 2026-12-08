@@ -864,3 +864,51 @@ fn t4258_the_interface_scale_always_has_a_key() {
         assert_eq!(c.ui_zoom_keys_free(), !matches!(s, Style::Resolve | Style::FinalCut), "{s:?}");
     }
 }
+
+/// t4430 (controls-preset-look D1, D2): each tile carries its program's look and habits; ours, Final Cut's and After
+/// Effects' are exactly today's.
+#[test]
+fn t4430_each_tile_gives_its_look_ours_is_unchanged() {
+    use crate::controls::{RowNames, Strip};
+    let own = Choice::default();
+    assert!(!own.look.rectified && !own.look.summed && !own.look.wave_gain, "ours changed its waveform");
+    assert_eq!((own.look.strip, own.look.names), (Strip::Continuous, RowNames::Own), "ours changed its filmstrip or names");
+    assert!(!own.habits.empty_clears_only && !own.habits.bin_double_click && !own.habits.place_on_selected, "ours changed a habit");
+    for s in [Style::FinalCut, Style::AfterEffects] {
+        assert_eq!((s.look(), s.habits()), (Style::Own.look(), Style::Own.habits()), "{s:?} is not as ours");
+    }
+    let p = Style::Premiere;
+    assert!(p.look().rectified && p.look().strip == Strip::HeadTail && p.look().names == RowNames::Prefixed, "Premiere's look");
+    assert!(p.habits().empty_clears_only && p.habits().bin_double_click && p.habits().place_on_selected, "Premiere's habits");
+    let v = Style::Vegas;
+    assert!(!v.look().rectified && v.look().strip == Strip::HeadCenterTail && v.look().names == RowNames::Numbers, "VEGAS's look");
+    assert!(!v.habits().empty_clears_only && v.habits().bin_double_click, "VEGAS's habits");
+    let r = Style::Resolve;
+    assert!(r.look().rectified && r.look().strip == Strip::Continuous && r.look().names == RowNames::Prefixed, "Resolve's look");
+    // no tile turns the dynamic waveform on (F-UI-013: disputed by Premiere's own users)
+    assert!(Style::ALL.iter().all(|s| !s.look().wave_gain), "a tile turns the dynamic waveform on");
+    // picking a tile sets them all, and that is factory
+    for s in Style::ALL {
+        let c = Choice::of(s);
+        assert!(c.is_factory() && c.look == s.look() && c.habits == s.habits(), "{s:?}");
+    }
+}
+
+/// t4437 (D3): every tile's code round-trips, with its look and habits as they come and with one of them changed; a
+/// tile's unchanged code keeps its old version, so a code given before still reads the same.
+#[test]
+fn t4437_the_settings_code_round_trips_every_tile_with_its_look() {
+    for s in Style::ALL {
+        let mut c = Choice::of(s);
+        assert_eq!(Choice::from_code(&c.to_code()).unwrap(), c, "{s:?} as it comes");
+        c.look.rectified = !c.look.rectified;
+        c.look.wave_gain = true;
+        c.habits.empty_clears_only = !c.habits.empty_clears_only;
+        let code = c.to_code();
+        let back = Choice::from_code(&code).unwrap();
+        assert_eq!(back, c, "{s:?} with a changed look: {code}");
+        assert!(!back.is_factory(), "{s:?}: a changed look reads as factory");
+    }
+    // the frozen codes did not move (t1702 holds them as literals)
+    assert_eq!(Choice::default().to_code(), FROZEN_OWN);
+}

@@ -13,7 +13,7 @@ Why: the owner, kkt-26.12.05 H35; F-UI-013; UI rules 4, 21, 23, 27.
 - **WHEN** a project with a stereo audio event and a video event is shown under our style, then the Premiere style, then the VEGAS style
 - **THEN** ours draws the centred stereo waveform, the continuous filmstrip and today's names, pixel for pixel as before; Premiere draws the waveform from the lanes' bottom, thumbnails at head and tail, rows V1/A1; VEGAS draws centred, head–center–tail, rows 1, 2
 - **PATH** open a project with a stereo audio event and a video event → Preferences → Controls → click the Premiere tile → the waveform grows from each lane's bottom, thumbnails stand at the event's head and tail, the rows read V1, A1 → click the VEGAS tile → the waveform is centred, thumbnails at head, centre and tail, the rows read 1, 2 → click our tile → everything as before
-- **TEST** t4430 (`src/apps/kt-app/src/controls_tests.rs`), t4431, t4432 (`src/apps/kt-app/src/layout_tests.rs`)
+- **TEST** t4430, t4437 (`src/apps/kt-app/src/controls_tests.rs`), t4431, t4432 (`src/apps/kt-app/src/preset_look_tests.rs`)
 
 #### Scenario: Habits follow the tile
 - **WHEN** under the Premiere style an empty lane is clicked, a track header selected and a bin card double-clicked, then "." pressed with another card selected

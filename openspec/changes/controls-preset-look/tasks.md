@@ -3,9 +3,9 @@
 > DESIGN ONLY until the orchestrator's go. Base orch `bca9f4ce`. Tests t4430–t4437. kt-app only.
 
 ## 1. The look
-- [ ] 1.1 `Look` per style and the code version; ours unchanged (t1700 extended); t4430 (`src/apps/kt-app/src/controls_tests.rs`)
-- [ ] 1.2 the rectified and summed waveform mesh, `wave_gain`; t4431 (`src/apps/kt-app/src/layout_tests.rs`)
-- [ ] 1.3 the filmstrip modes and the track names; t4432
+- [x] 1.1 `Look` per style and the code version; ours unchanged (t1700 extended); t4430 (`src/apps/kt-app/src/controls_tests.rs`)
+- [x] 1.2 the rectified and summed waveform mesh, `wave_gain`; t4431 (`src/apps/kt-app/src/preset_look_tests.rs`)
+- [x] 1.3 the filmstrip modes and the track names; t4432
 
 ## 2. Habits
 - [ ] 2.1 the empty-space click, the bin's place by click or double click on the selected track; t4433

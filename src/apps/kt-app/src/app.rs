@@ -2004,8 +2004,30 @@ impl KtApp {
     }
 
     /// Row caption: the track name or the formula V1/A1/M1/C1.
+    /// A row's label by the style's names (controls-preset-look D1): ours is the row's name or V1/A1; Prefixed puts
+    /// V1/A1 before a name the person gave; Numbers counts the event rows in one sequence, 1, 2, 3, the name after it.
+    /// Morph and camera rows keep their own labels in every style.
     pub fn row_label(&self, kind: kt_model::LaneKind, lane: u32) -> String {
-        self.model.project().track_label(kind, lane)
+        use crate::controls::RowNames;
+        let p = self.model.project();
+        let own = p.track_label(kind, lane);
+        let named = p.track_at(kind, lane).is_some_and(|t| !t.name.is_empty());
+        let events = matches!(kind, kt_model::LaneKind::Video | kt_model::LaneKind::Audio);
+        let with_name = |head: String| if named { format!("{head} {own}") } else { head };
+        match self.start.controls.choice.look.names {
+            RowNames::Own => own,
+            _ if !events => own,
+            RowNames::Prefixed => with_name(kt_model::lane_label(kind, lane)),
+            RowNames::Numbers => {
+                let n = p
+                    .rows()
+                    .into_iter()
+                    .filter(|(k, _)| matches!(k, kt_model::LaneKind::Video | kt_model::LaneKind::Audio))
+                    .position(|r| r == (kind, lane))
+                    .map_or(lane + 1, |i| i as u32 + 1);
+                with_name(n.to_string())
+            }
+        }
     }
 
     /// Visible window of the main timeline in ticks (R.38 item 14): by it the
