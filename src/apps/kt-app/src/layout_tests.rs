@@ -24910,10 +24910,16 @@ fn t4631_the_render_window_says_it_follows_the_wand() {
     let texts = shown_texts(&h);
     let want = crate::tf!(k::render::PHASE_FOLLOW_PCT, 40);
     assert!(texts.contains(&want), "the window does not say it follows the wand: {texts:?}");
-    render_step(h.state_mut(), 1.0, 30, 120, ExportPhase::Video);
+    // the tracking took 5 s; the video phase begins there and has a quarter done a second later
+    set_render_now(5.0);
+    h.state_mut().render_job.as_mut().unwrap().on_msg(RenderMsg::Engine(ExportEvent::Log(ExportLog::Phase(ExportPhase::Video))));
+    render_step(h.state_mut(), 6.0, 30, 120, ExportPhase::Video);
     h.step();
     h.step();
     let texts = shown_texts(&h);
     assert!(!texts.contains(&want), "the follow's line stayed in the video phase: {texts:?}");
     assert!(texts.iter().any(|t| t == tr(k::render::PHASE_VIDEO)), "the video phase is not said: {texts:?}");
+    // the remaining time is the video's (1 s for a quarter: 3 s), not the run's with the tracking in it (18 s)
+    let left = crate::render_dialog::clock_text(std::time::Duration::from_secs(3));
+    assert!(texts.contains(&left), "the estimate counts the tracking as video time: {texts:?}");
 }

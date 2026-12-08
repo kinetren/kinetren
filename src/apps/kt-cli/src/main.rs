@@ -1065,7 +1065,7 @@ fn export_log_line(l: &kt_engine::export::ExportLog) -> String {
             to.0 as f64 / 90_000.0
         ),
         ExportLog::Phase(ExportPhase::Video) => "phase: video".into(),
-        ExportLog::Phase(ExportPhase::Follow) => "phase: following the wand".into(),
+        ExportLog::Phase(ExportPhase::Follow) => "phase: magic wand tracking its region".into(),
         ExportLog::Phase(ExportPhase::Audio) => "phase: audio".into(),
         ExportLog::Phase(ExportPhase::Finalize) | ExportLog::Finalizing => {
             "finalizing the file".into()

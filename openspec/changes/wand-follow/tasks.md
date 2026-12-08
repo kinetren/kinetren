@@ -23,6 +23,10 @@
   t4627–t4629 (`src/libs/kt-engine/tests/wand_follow.rs`)
 
 ## 3. Interface and close
+- [ ] 3.0 the opener: kt-app sets the player's `wand_follow::Config` (its sources' factory, the project's cache folder)
+  and hands `ExportBackends::wand` to the render dialog and Save frame; the poster and the effect cells read the
+  player's store; kt-cli's export/render and preview/pause-scan hand its opener — the offline-path walk of D4
+  (spec-engine's N1 on S3)
 - [ ] 3.1 the row's switch, progress and lost mark (its hint says what to do: a key where the light changed, or a wider
   tolerance — spec-engine's N1 on S2: past the tolerance the colour takes no region and the seed is lost by D1.4), the seed path on the paused preview, i18n ×5; t4625
   (`src/apps/kt-app/src/maskctl_tests.rs`, PATH); live step in `wand`

@@ -61,7 +61,7 @@ impl LogLine {
                 format!("no picture from {} at {}–{}", media.join(", "), tick_text(*from), tick_text(*to))
             }
             LogLine::Engine(ExportLog::Phase(ExportPhase::Video)) => "phase: video".into(),
-            LogLine::Engine(ExportLog::Phase(ExportPhase::Follow)) => "phase: following the wand".into(),
+            LogLine::Engine(ExportLog::Phase(ExportPhase::Follow)) => "phase: magic wand tracking its region".into(),
             LogLine::Engine(ExportLog::Phase(ExportPhase::Audio)) => "phase: audio".into(),
             LogLine::Engine(ExportLog::Phase(ExportPhase::Finalize) | ExportLog::Finalizing) => {
                 "finalizing the file".into()
@@ -308,6 +308,11 @@ pub struct RenderJob {
     pub measuring: Option<f32>,
     /// The range's chapter list as a description takes it, made when the render started (chapters-from-markers D5).
     pub chapters_text: String,
+    /// When the video phase began on the run's clock: the remaining time is counted from it, the wand's tracking
+    /// before it (wand-follow D4) is not video time (spec-features' A1).
+    pub video_from: Option<std::time::Duration>,
+    /// The tracking phase's line and the percentage it says, made when the percentage moves (spec-features' A3).
+    pub follow_line: (u64, String),
 }
 
 impl RenderJob {
@@ -356,6 +361,8 @@ impl RenderJob {
             cost: None,
             measuring: None,
             chapters_text: String::new(),
+            video_from: None,
+            follow_line: (u64::MAX, String::new()),
         }
     }
 
@@ -392,9 +399,25 @@ impl RenderJob {
             RenderMsg::Engine(ExportEvent::Progress(p)) => {
                 self.measuring = None;
                 self.progress = p;
+                if p.phase == kt_engine::export::ExportPhase::Follow {
+                    // the speed's window and the estimate start with the video, not with the tracking
+                    self.sample = ((self.clock)(), 0, 0);
+                    let pct = (p.follow_frames * 100).checked_div(p.total_follow_frames).unwrap_or(0).min(100);
+                    if self.follow_line.0 != pct {
+                        self.follow_line = (pct, crate::tf!(k::render::PHASE_FOLLOW_PCT, pct));
+                    }
+                } else if self.video_from.is_none() {
+                    self.video_from = Some(self.elapsed());
+                }
                 self.sample_speed();
             }
-            RenderMsg::Engine(ExportEvent::Log(l)) => self.push_log(LogLine::Engine(l)),
+            RenderMsg::Engine(ExportEvent::Log(l)) => {
+                // the video phase begins before its first frame: the estimate counts from here (spec-features' A1)
+                if l == kt_engine::export::ExportLog::Phase(kt_engine::export::ExportPhase::Video) && self.video_from.is_none() {
+                    self.video_from = Some(self.elapsed());
+                }
+                self.push_log(LogLine::Engine(l))
+            }
             RenderMsg::Missing(m) => self.missing = m,
             RenderMsg::Backend(b) => {
                 self.push_log(LogLine::Backend(b.clone()));
@@ -1836,19 +1859,13 @@ impl KtApp {
         let mut hover: Option<String> = None;
         const FORM_W: f32 = 380.0;
         let running = job.is_running();
-        let follow_pct;
         let phase = match job.progress.phase {
             kt_engine::export::ExportPhase::Video => tr(k::render::PHASE_VIDEO),
             kt_engine::export::ExportPhase::Audio => tr(k::render::PHASE_AUDIO),
             kt_engine::export::ExportPhase::Finalize => tr(k::render::PHASE_FINALIZE),
             kt_engine::export::ExportPhase::Done => tr(k::render::PHASE_DONE),
             // the wand paths laid before the first frame (wand-follow D4): the wait says what it is and how far
-            kt_engine::export::ExportPhase::Follow => {
-                let p = job.progress;
-                let pct = (p.follow_frames * 100).checked_div(p.total_follow_frames).unwrap_or(0).min(100);
-                follow_pct = crate::tf!(k::render::PHASE_FOLLOW_PCT, pct);
-                follow_pct.as_str()
-            }
+            kt_engine::export::ExportPhase::Follow => job.follow_line.1.as_str(),
         };
         let phase = match &job.result {
             Some(Ok(_)) => tr(k::render::PHASE_DONE),
@@ -1900,7 +1917,9 @@ impl KtApp {
             (tr(k::render::ROW_ELAPSED), clock_text(elapsed)),
         ];
         if running && frac > 0.01 {
-            let left = elapsed.as_secs_f64() / frac * (1.0 - frac);
+            // from the video phase's start: the wand's tracking before it is not video time (spec-features' A1)
+            let video = elapsed.saturating_sub(job.video_from.unwrap_or_default());
+            let left = video.as_secs_f64() / frac * (1.0 - frac);
             run_rows.push((tr(k::render::ROW_REMAINING), clock_text(secs(left))));
         }
         run_rows.push((
