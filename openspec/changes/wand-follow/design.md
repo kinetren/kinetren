@@ -80,7 +80,11 @@ it, as the wand promised.
 ## D4. The pass
 
 - **The job**: `Background` class, its own offline source of the event's media at the analysis decode size (invariant
-  5: not shared, no tempo promised, finite and cancellable). It reads forward spans forward and backward spans in
+  5: not shared, no tempo promised, finite and cancellable).
+  The engine core opens no file (no FFmpeg there): the host hands the player an OPENER with the cache folder
+  (`wand_follow::Config { open, root }`, as `copies::Config` hands its maker), and a test hands a synthetic one. The
+  path's key takes the opened source's `identity()`; a source with no durable identity follows only in memory (its
+  paths are never written to disk, as its frames are not). It reads forward spans forward and backward spans in
   GOP-sized blocks read backward (`point-tracker` D3's rule).
   - For a track or composition, each frame's sub-composite is composed and read back once by the offline executor; that
     costs a readback per frame of the pass, once per edit.

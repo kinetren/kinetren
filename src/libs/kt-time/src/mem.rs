@@ -45,9 +45,11 @@ pub enum Tenant {
     Surfaces = 8,
     /// The magic wand's contours (magic-wand-mask D4): polylines found from a picture, bounded by bytes of their own.
     Contours = 9,
+    /// The paths of followed wand seeds (wand-follow D3): a sample per frame of a half-span, bounded by bytes of their own.
+    WandPaths = 10,
 }
 
-const KINDS: usize = 10;
+const KINDS: usize = 11;
 /// The kinds that may grow above their bases, in the order of value: the earlier is granted first
 /// and taken back last.
 pub const GROWING: [Tenant; 4] = [Tenant::Mix, Tenant::Kept, Tenant::History, Tenant::Frames];
@@ -64,6 +66,7 @@ impl Tenant {
         Tenant::Compute,
         Tenant::Surfaces,
         Tenant::Contours,
+        Tenant::WandPaths,
     ];
 
     pub fn name(self) -> &'static str {
@@ -78,6 +81,7 @@ impl Tenant {
             Tenant::Compute => "compute",
             Tenant::Surfaces => "surfaces",
             Tenant::Contours => "contours",
+            Tenant::WandPaths => "wand paths",
         }
     }
 
