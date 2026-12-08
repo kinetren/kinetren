@@ -47,6 +47,10 @@ const PREFETCH_AUDIO_LOOKAHEAD_FRAMES: i64 = 2 * AUDIO_SAMPLE_RATE as i64; // 2 
 
 /// The part shared with the audio callback: ring + consumption counter + flush.
 pub struct AudioShared {
+    /// When a loop region's end moved into the sound rendered ahead is rendered again from the playhead: once the end
+    /// has stood still for a ring's length (spec-engine's F2 of H31: a drag re-rendered on every frame, cutting the
+    /// reverb's tail each time). The prefetch thread renders it then, a Play at once. Never read by the callback.
+    pub region_due: Mutex<Option<std::time::Instant>>,
     /// The program stage's deepest reduction since it was read, hundredths of a decibel (the stage's
     /// light takes it with a swap).
     pub program_cut: AtomicU32,
@@ -356,6 +360,7 @@ impl Player {
         let cache = Arc::new(BurstCache::new(config));
         let transport = Arc::new(Transport::new());
         let shared = Arc::new(AudioShared {
+            region_due: Mutex::new(None),
             program_cut: AtomicU32::new(0),
             consumed_frames: AtomicI64::new(0),
             flush: AtomicBool::new(false),
@@ -934,6 +939,10 @@ impl Player {
     }
 
     pub fn play(&self) {
+        // an end moved into the rendered sound on the pause: rendered again from the playhead before the sound starts
+        if self.shared.region_due.lock().unwrap().take().is_some() {
+            self.seek(Tick::from_audio_frames(self.transport.playhead_frames()));
+        }
         self.flight.push(crate::flight::Ev::Play, self.transport.playhead_frames(), 0);
         self.shared.first_sound_us.store(0, Ordering::Release);
         self.shared.play_at_ns.store(kt_time::trace::now_ns().max(1), Ordering::Release);
@@ -983,14 +992,23 @@ impl Player {
         let former = std::mem::replace(&mut *self.loop_region.lock().unwrap(), frames);
         // the sound rendered ahead of the playhead wrapped at the former end: when the former or the new end lies in
         // it, it is rendered again from the playhead, which does not move (the owner's kkt-26.12.05 H31: an end moved
-        // on a pause played the former region's wrap, "shifted"). An end moved further than the ring reaches costs
-        // nothing, so dragging an edge while the loop plays does not restart it
+        // on a pause played the former region's wrap, "shifted"), once the end stood still for a ring's length or at the
+        // next Play. An end moved further than the ring reaches costs nothing, so dragging an edge while the loop plays
+        // does not restart it, and a drag near the playhead renders once, when it stops
         if former != frames {
             let head = self.transport.playhead_frames();
             let ahead = 2 * RING_CAPACITY_FRAMES as i64;
             let near = |r: Option<(i64, i64)>| r.is_some_and(|(_, end)| end >= head && end <= head + ahead);
             if near(former) || near(frames) {
-                self.seek(Tick::from_audio_frames(head));
+                if self.transport.is_playing() {
+                    // heard: once the end stands still, so a drag does not flush the ring and the effects' tails at
+                    // every frame
+                    *self.shared.region_due.lock().unwrap() = Some(std::time::Instant::now() + REGION_SETTLE);
+                    self.wake.notify();
+                } else {
+                    // nothing is heard on a pause: at once, from where the play stands
+                    self.seek(Tick::from_audio_frames(head));
+                }
             }
         }
         self.cache.unpin_all();
@@ -1066,16 +1084,7 @@ impl Player {
     }
 
     pub fn seek(&self, t: Tick) {
-        // the flush BEFORE the generation: a render thread that sees the new generation sees the
-        // flush, and holds the start's pass until the consumer drained it (D3)
-        self.shared.flush.store(true, Ordering::Release);
-        self.transport.seek(t);
-        // workers drop requests of old generations
-        let generation = self.transport.generation();
-        for w in self.workers.read().unwrap().values() {
-            w.cancel_generations_below(generation);
-        }
-        self.wake.notify();
+        seek_all(&self.shared, &self.transport, &self.workers, &self.wake, t);
     }
 
     /// Add a media source WITHOUT recreating the player: a new MediaWorker
@@ -2500,6 +2509,21 @@ struct RenderCtx {
 /// regression item 27: previously adding a file recreated the Player and reset
 /// the whole warmed cache). Writing locks — only short ones, from the UI thread.
 type Workers = Arc<std::sync::RwLock<HashMap<MediaId, MediaWorker>>>;
+
+/// How long a loop region's end must stand still before the sound rendered ahead is rendered again: the ring's length.
+const REGION_SETTLE: std::time::Duration = std::time::Duration::from_micros(RING_CAPACITY_FRAMES as u64 * 1_000_000 / 48_000);
+
+/// A seek: the flush BEFORE the generation, so a render thread that sees the new generation sees the flush and holds the
+/// start's pass until the consumer drained it (D3); the workers drop requests of older generations.
+fn seek_all(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake, t: Tick) {
+    shared.flush.store(true, Ordering::Release);
+    transport.seek(t);
+    let generation = transport.generation();
+    for w in workers.read().unwrap().values() {
+        w.cancel_generations_below(generation);
+    }
+    wake.notify();
+}
 /// Facts about open sources (R.46 item 321 — native, R.56 item 448 —
 /// proceduralness): only the open source knows them, and the renderer needs them
 /// on every rebuild.
@@ -4095,7 +4119,7 @@ fn prefetch_loop(
         // playing, a stream stage short of history (the decoder fills it, nothing notifies) or a
         // state that just moved: a pass every 100 ms; else park until something notifies (it woke
         // every 100 ms on a pause before)
-        if transport.is_playing() || stream_pending || recheck_pending || !skipped {
+        if transport.is_playing() || stream_pending || recheck_pending || !skipped || shared.region_due.lock().unwrap().is_some() {
             {
             let d = std::time::Duration::from_millis(100);
             wake.due_for(&me, d);
@@ -4110,6 +4134,14 @@ fn prefetch_loop(
         seen = wake.seen();
         if stop.load(Ordering::Acquire) {
             return;
+        }
+        // a loop end that stood still long enough in the rendered sound: rendered again from the playhead, once
+        let settled = {
+            let mut due = shared.region_due.lock().unwrap();
+            if due.is_some_and(|d| std::time::Instant::now() >= d) { due.take() } else { None }
+        };
+        if settled.is_some() {
+            seek_all(&shared, &transport, &workers, &wake, Tick::from_audio_frames(transport.playhead_frames()));
         }
         tell_loop(&video_gpu, &builds, &loop_region, &mut loop_told);
         // playing: the producer looks for moments to compose ahead (render-ahead D2)

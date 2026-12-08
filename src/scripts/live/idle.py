@@ -36,14 +36,13 @@ ENGINE_LIMIT_PERCENT = 5.0
 UNCOUNTED_PERCENT = 10.0
 
 
-def trace_written(meter, out):
+def trace_written(app, meter, out):
     """The trace's size once every record taken so far is in the file (found-defects 1172): its writer is a lowered
     thread, and on a loaded machine it wrote records of before a window inside it, which read as recording at rest."""
-    t0 = time.time()
-    while meter.read().get("trace_unwritten", 0) != 0:
-        if time.time() - t0 > QUIET_LIMIT_S:
-            raise Failure(f"the trace's writer did not catch up in {QUIET_LIMIT_S:.0f} s")
-        kt_live._poll(0.1)
+    caught_up = lambda: meter.read().get("trace_unwritten", 0) == 0  # noqa: E731
+    app.until(caught_up, timeout=QUIET_LIMIT_S)
+    if not caught_up():
+        raise Failure(f"the trace's writer did not catch up in {QUIET_LIMIT_S:.0f} s")
     return trace_bytes(out)
 
 
@@ -244,9 +243,9 @@ def main(out):
         # a screenshot's wait pokes the stand for a frame: that is the scenario's own work
         wait_quiet(meter, "after the screenshot")
 
-        t0, w0 = trace_written(meter, out), wakes(app)
+        t0, w0 = trace_written(app, meter, out), wakes(app)
         work, cpu = meter.over(5.0)
-        grew = trace_written(meter, out) - t0
+        grew = trace_written(app, meter, out) - t0
         print(f"   pause: {work}, {cpu:.0f} % of a core, threads {meter.threads}, trace +{grew} bytes")
         app.expect(not work, f"a pause runs nothing, ran {work}; frames with no input were asked by: {woke(app, w0)}")
         app.expect(grew == 0, f"a pause records nothing in the trace: +{grew} bytes")
@@ -334,9 +333,9 @@ def main(out):
         app.click_probe("tl.fx", "item “Effects…” of the event")
         app.step("fx-open", "the effects window of the composition is open")
         wait_quiet(meter, "with the effects window open")
-        t0 = trace_written(meter, out)
+        t0 = trace_written(app, meter, out)
         work, cpu = meter.over(5.0)
-        grew = trace_written(meter, out) - t0
+        grew = trace_written(app, meter, out) - t0
         print(f"   effects window, pause: {work}, {cpu:.0f} % of a core, trace +{grew} bytes")
         app.expect(not work, f"an open effects window runs nothing, ran {work}")
         app.expect(grew == 0, f"an open effects window records nothing in the trace: +{grew} bytes")

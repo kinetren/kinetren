@@ -660,8 +660,13 @@ on the owner's project, ~12 ms after builder-cost-guard).
 
 #### Scenario: Moving an edge while the loop plays does not restart it
 - **WHEN** a loop plays and its end is moved far past the sound rendered ahead, then into it
-- **THEN** the far move changes nothing of the play (the transport's generation stands); the near one renders again from the playhead, which does not move
+- **THEN** the far move changes nothing of the play (the transport's generation stands); the near one on a pause renders again at once from the playhead, which does not move
 - **TEST** t3666 (`src/libs/kt-engine/tests/mix_settle_player.rs`)
+
+#### Scenario: An edge dragged near the playhead while playing renders again once
+- **WHEN** the loop plays and its end is dragged in thirty steps a frame apart, each into the sound rendered ahead
+- **THEN** nothing is rendered again while the end moves; once it has stood still for a ring's length (or at the next Play) the sound is rendered again from the playhead, once: each step flushed the ring and cut the effects' tails, a stutter for as long as the edge was dragged (spec-engine's F2)
+- **TEST** t3668 (`src/libs/kt-engine/tests/mix_settle_player.rs`)
 
 ### Requirement: A frame is composed by the renderer of its state
 A preview composite (and the recheck of the kept moments) SHALL use the build of the newest state
