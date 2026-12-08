@@ -400,7 +400,7 @@ fn wand(id: MaskId, seeds: &[(u32, f64, f64, bool)]) -> Mask {
         id,
         format!("Wand {id}"),
         MaskShape::Wand {
-            seeds: seeds.iter().map(|&(id, x, y, sub)| Seed { id, x, y, sub }).collect(),
+            seeds: seeds.iter().map(|&(id, x, y, sub)| Seed { id, x, y, sub, follow: true }).collect(),
             tol: WAND_TOL,
             range: false,
             space: WandSpace::Rgb,
@@ -467,4 +467,50 @@ fn t3538_a_wand_round_trips_and_raises_the_file() {
         bad(&|q| q.clips[0].masks.picture = vec![wand(1, &[(0, 0.5, 0.5, false), (0, 0.2, 0.2, false)])]),
         ProjectError::BadMasks(_, MaskError::DuplicateSeed(1, 0))
     ));
+}
+
+/// Test t4621 (wand-follow D2, D6): a seed follows unless turned off, and only "off" reaches the file — a following wand
+/// keeps the wand's version and writes no field, a seed turned off is written and raises the file to 19, a file written
+/// before the field reads every seed as following; the gesture that puts a seed keys it at its frame on both rows, once,
+/// and never a seed that does not follow or already has keys.
+#[test]
+fn t4621_a_seed_follows_unless_turned_off_and_is_keyed_where_it_was_put() {
+    let mut p = project();
+    p.clips[0].masks.picture.push(wand(1, &[(0, 0.3, 0.4, false), (1, 0.6, 0.5, false)]));
+    p.validate().unwrap();
+    assert_eq!(project_file::version_for(&p), project_file::PROJECT_FILE_VERSION_WAND, "following seeds raised the file past the wand");
+    let text = project_file::to_text(&p, None);
+    assert!(!text.contains("follow"), "a following seed wrote its field: {text}");
+    // turned off: written, format 19, read back as off
+    let mut off = p.clone();
+    if let MaskShape::Wand { seeds, .. } = &mut off.clips[0].masks.picture[0].shape {
+        seeds[1].follow = false;
+    }
+    assert_eq!(project_file::version_for(&off), project_file::PROJECT_FILE_VERSION_WAND_FOLLOW);
+    let t2 = project_file::to_text(&off, None);
+    assert!(t2.contains("\"follow\": false"), "a seed turned off was not written: {t2}");
+    let back = project_file::from_text(&t2).expect("format 19 reads").project;
+    assert_eq!(back.clips[0].masks, off.clips[0].masks);
+    assert_eq!(project_file::to_text(&back, None), t2, "the write is not byte-stable");
+    assert!(project_file::PROJECT_FILE_READS >= project_file::PROJECT_FILE_VERSION_WAND_FOLLOW);
+    // an older file (no field) reads every seed as following
+    let old = project_file::from_text(&text).unwrap().project;
+    let MaskShape::Wand { seeds, .. } = &old.clips[0].masks.picture[0].shape else { panic!("not a wand") };
+    assert!(seeds.iter().all(|s| s.follow), "a seed of a file before the field does not follow");
+
+    // the creation key: both rows at the frame it was put on, at its value
+    let mut m = wand(2, &[(0, 0.25, 0.75, false)]);
+    m.key_new_seed(0, Tick(3 * SEC), SegShape::default());
+    let key = |m: &Mask, row: &str| m.auto.iter().find(|c| c.param == row).map(|c| c.keys.iter().map(|k| (k.t, k.v)).collect::<Vec<_>>());
+    assert_eq!(key(&m, "s0.x"), Some(vec![(Tick(3 * SEC), 0.25)]));
+    assert_eq!(key(&m, "s0.y"), Some(vec![(Tick(3 * SEC), 0.75)]));
+    // a seed with keys is left alone; so is one that does not follow
+    m.key_new_seed(0, Tick(5 * SEC), SegShape::default());
+    assert_eq!(key(&m, "s0.x"), Some(vec![(Tick(3 * SEC), 0.25)]), "a keyed seed was keyed again");
+    let mut still = wand(3, &[(0, 0.5, 0.5, false)]);
+    if let MaskShape::Wand { seeds, .. } = &mut still.shape {
+        seeds[0].follow = false;
+    }
+    still.key_new_seed(0, Tick(SEC), SegShape::default());
+    assert!(still.auto.is_empty(), "a seed that does not follow was keyed");
 }

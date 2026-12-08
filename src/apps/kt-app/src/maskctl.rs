@@ -506,14 +506,14 @@ impl KtApp {
             Some(m) => {
                 let MaskShape::Wand { seeds, .. } = &mut m.shape else { return };
                 let sid = seeds.iter().map(|s| s.id).max().map_or(0, |x| x + 1);
-                seeds.push(kt_model::Seed { id: sid, x: q.0, y: q.1, sub });
+                seeds.push(kt_model::Seed { id: sid, x: q.0, y: q.1, sub, follow: true });
                 (m.id, sid)
             }
             None => {
                 let id = kt_model::next_mask_id(&list);
                 let name = kt_model::next_mask_name(&list, tr(k::masks::WAND_STEM));
                 let shape = MaskShape::Wand {
-                    seeds: vec![kt_model::Seed { id: 0, x: q.0, y: q.1, sub: false }],
+                    seeds: vec![kt_model::Seed { id: 0, x: q.0, y: q.1, sub: false, follow: true }],
                     tol: kt_model::WAND_TOL,
                     range: false,
                     space: kt_model::WandSpace::Rgb,

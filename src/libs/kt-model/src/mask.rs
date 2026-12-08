@@ -130,6 +130,18 @@ pub struct Seed {
     pub y: f64,
     #[serde(default, skip_serializing_if = "is_false")]
     pub sub: bool,
+    /// The seed follows the picture from its keys (wand-follow D1, D6): on unless the person turned it off, and written
+    /// only then (format 19 by content).
+    #[serde(default = "follow_default", skip_serializing_if = "follows")]
+    pub follow: bool,
+}
+
+fn follow_default() -> bool {
+    true
+}
+
+fn follows(v: &bool) -> bool {
+    *v
 }
 
 /// What a wand compares (D2): every channel, the brightness, or the colour without its brightness.
@@ -578,6 +590,24 @@ impl Mask {
                 self.set(name, v);
             }
         }
+    }
+
+    /// The reference frame of a wand seed put at `at` (wand-follow D2): a following seed with no key on its rows gets one
+    /// there at its value, so its path is laid from the frame it was put on. A seed with keys, or one that does not follow,
+    /// is left alone. Called by the gesture that puts the seed (UI rule 25: a key only by a person's gesture).
+    pub fn key_new_seed(&mut self, id: u32, at: Tick, default: SegShape) {
+        let MaskShape::Wand { seeds, .. } = &self.shape else { return };
+        let Some(s) = seeds.iter().find(|s| s.id == id) else { return };
+        if !s.follow {
+            return;
+        }
+        let (x, y) = (s.x, s.y);
+        let rows = [format!("s{id}.x"), format!("s{id}.y")];
+        if self.auto.iter().any(|c| rows.contains(&c.param) && !c.keys.is_empty()) {
+            return;
+        }
+        set_key(&mut self.auto, &rows[0], at, x, default);
+        set_key(&mut self.auto, &rows[1], at, y, default);
     }
 
     /// Insert a vertex into segment `seg` (from vertex `seg` to the next) at the curve

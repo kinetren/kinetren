@@ -10,7 +10,7 @@
   (D1.1), the colour re-find (D1.3), the lost rule (D1.4); t4620 (`src/libs/kt-fx/tests/wand_follow.rs`)
 
 ## 2. The path
-- [ ] 2.1 kt-model: `Seed.follow` (default true, written when false), the creation key (D2), the format by content; t4621
+- [x] 2.1 kt-model: `Seed.follow` (default true, written when false), the creation key (D2), the format by content; t4621
   (`src/libs/kt-model/tests/masks.rs`)
 - [ ] 2.2 kt-engine: half-spans from the keys (D2), the path cache with its key, the byte bound on the ledger
   (`WandPaths`) and the disk tier (D3); the seeds at a frame read the path; t4622 (`src/libs/kt-engine/tests/wand_follow.rs`)

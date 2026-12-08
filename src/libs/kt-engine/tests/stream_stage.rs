@@ -1130,7 +1130,7 @@ fn t3543_a_wand_on_a_stream_event_reads_its_source() {
     p.clips[i].masks.picture = vec![Mask::new(
         1,
         "Wand 1",
-        MaskShape::Wand { seeds: vec![Seed { id: 0, x: 0.1, y: 0.1, sub: false }], tol: 20.0, range: false, space: WandSpace::Rgb, fill: false },
+        MaskShape::Wand { seeds: vec![Seed { id: 0, x: 0.1, y: 0.1, sub: false, follow: true }], tol: 20.0, range: false, space: WandSpace::Rgb, fill: false },
     )];
     p.validate().unwrap();
     let vr = renderer(&p);

@@ -6,7 +6,8 @@
 //!    `MIN_BOX..=MAX_BOX` a side and centred on the seed when the region is larger. A flat region has no texture of its
 //!    own; its edge does (F-MSK-010, trick 3).
 //! 2. One step: the box searched for moves by the last displacement and is looked for within `max(16, side / 2)` px; the
-//!    seed moves with it; the template adapts at a confidence of at least `track::ADAPT_AT`.
+//!    seed moves with it; the template adapts at `max(ADAPT_FLOOR, first step's confidence − ADAPT_BELOW_FIRST)` (the
+//!    matcher's absolute `track::ADAPT_AT` never moves a flat region's template on texture).
 //! 3. Inside the moved box the seed snaps to the nearest pixel within `SNAP` px whose distance to the REFERENCE colour
 //!    is within the tolerance; with none, the carried point stands.
 //! 4. Lost: a confidence under `LOST_BELOW`, or no such pixel for `LOST_AFTER` frames running; from then on the seed
@@ -33,6 +34,21 @@ pub const SNAP: i64 = 8;
 pub const LOST_BELOW: f64 = 50.0;
 /// Frames running with no pixel of the reference colour that make a seed lost.
 pub const LOST_AFTER: u32 = 3;
+/// When the template takes in the new picture (spec-engine's F1 on S1): relative to the first step's confidence, at
+/// most `ADAPT_BELOW_FIRST` under it and never under `ADAPT_FLOOR`. A flat region on texture stands near 75 (D1.1's
+/// note), so the matcher's absolute 90 never adapted it, and an object that turned, grew or changed its light was held by
+/// the reference frame's template alone. point-tracker keeps the absolute bar.
+pub const ADAPT_FLOOR: f64 = 60.0;
+pub const ADAPT_BELOW_FIRST: f64 = 10.0;
+
+/// When a follow's template adapts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Adapt {
+    /// At `max(ADAPT_FLOOR, first step's confidence − ADAPT_BELOW_FIRST)`: the wand's rule.
+    Relative,
+    /// At this confidence or more (the matcher's absolute bar, kept to compare).
+    Fixed(f64),
+}
 
 /// One frame of a seed's path: where it stands (normalized), how sure the step was, and whether it is lost there.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,9 +72,13 @@ pub struct Follow {
     sy: f64,
     colour: [i32; 3],
     tol: f64,
+    range: bool,
     space: WandSpace,
     misses: u32,
     lost: bool,
+    adapt: Adapt,
+    /// The first step's confidence: the base of the relative adaptation.
+    first: Option<f64>,
     /// The analysis size the follow was started at: a picture of another size is not stepped.
     aw: usize,
     ah: usize,
@@ -77,10 +97,37 @@ impl Follow {
             return None;
         }
         let r = wand::reduce(pic);
-        let cs: Vec<[i32; 3]> = r.px.iter().map(|p| wand::comps(*p, *space)).collect();
         let colour = wand::seed_colour(&r, seed, *space);
         let at = wand::at(&r, seed.x, seed.y);
-        let reg = wand::region_of(&r, &cs, colour, at, *tol, *range);
+        let (template, bx, by) = cut(&r, &luma_of(&r), colour, at, *tol, *range, *space)?;
+        Some(Follow {
+            template,
+            bx: bx as f64,
+            by: by as f64,
+            vel: (0.0, 0.0),
+            sx: at.0 as f64,
+            sy: at.1 as f64,
+            colour,
+            tol: *tol,
+            range: *range,
+            space: *space,
+            misses: 0,
+            lost: false,
+            adapt: Adapt::Relative,
+            first: None,
+            aw: r.aw,
+            ah: r.ah,
+        })
+    }
+}
+
+/// The template of the region the colour takes from `at`: its box grown by `GROW`, clamped to `MIN_BOX..=MAX_BOX` and
+/// centred on `at` when the region is larger, counting the region and `RING` px around it. With its box's top-left.
+#[allow(clippy::too_many_arguments)]
+fn cut(r: &wand::Reduced, luma: &Luma, colour: [i32; 3], at: (usize, usize), tol: f64, range: bool, space: WandSpace) -> Option<(Template, usize, usize)> {
+    {
+        let cs: Vec<[i32; 3]> = r.px.iter().map(|p| wand::comps(*p, space)).collect();
+        let reg = wand::region_of(r, &cs, colour, at, tol, range);
         // the region's bounding box, grown, clamped to the template's sides and centred on the seed when larger
         let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0usize, 0usize);
         for (i, v) in reg.iter().enumerate() {
@@ -101,7 +148,6 @@ impl Follow {
         };
         let (bx, bw) = side(x0, x1, at.0, r.aw);
         let (by, bh) = side(y0, y1, at.1, r.ah);
-        let luma = luma_of(&r);
         // the region dilated by RING, within the box: the pixels the template counts
         let mut mask = vec![false; bw * bh];
         for ty in 0..bh {
@@ -112,23 +158,16 @@ impl Follow {
                 mask[ty * bw + tx] = near;
             }
         }
-        let template = Template::masked(luma.cut(bx as isize, by as isize, bw, bh), mask);
-        let (sx, sy) = (at.0 as f64, at.1 as f64);
-        Some(Follow {
-            template,
-            bx: bx as f64,
-            by: by as f64,
-            vel: (0.0, 0.0),
-            sx,
-            sy,
-            colour,
-            tol: *tol,
-            space: *space,
-            misses: 0,
-            lost: false,
-            aw: r.aw,
-            ah: r.ah,
-        })
+        Some((Template::masked(luma.cut(bx as isize, by as isize, bw, bh), mask), bx, by))
+    }
+}
+
+impl Follow {
+
+    /// The same with another adaptation rule (tests compare the two).
+    pub fn with_adapt(mut self, adapt: Adapt) -> Follow {
+        self.adapt = adapt;
+        self
     }
 
     /// The seed where it stands now, normalized to the picture (the analysis pixel's centre).
@@ -172,10 +211,11 @@ impl Follow {
         let (bw, bh) = (self.template.w(), self.template.h());
         (self.bx, self.by, self.vel) = (found.x, found.y, d);
         let (cx, cy) = (self.sx + d.0, self.sy + d.1);
-        if found.conf >= track::ADAPT_AT {
-            let now = pyr.levels[0].cut(self.bx.round() as isize, self.by.round() as isize, bw, bh);
-            self.template.adapt(&now);
-        }
+        let base = *self.first.get_or_insert(found.conf);
+        let bar = match self.adapt {
+            Adapt::Relative => (base - ADAPT_BELOW_FIRST).max(ADAPT_FLOOR),
+            Adapt::Fixed(v) => v,
+        };
         // the colour re-find: the nearest pixel of the reference colour within SNAP of the carried point, inside the box
         let cs = |x: i64, y: i64| wand::comps(r.px[y as usize * r.aw + x as usize], self.space);
         let (px, py) = (cx.round() as i64, cy.round() as i64);
@@ -205,6 +245,15 @@ impl Follow {
             Some((x, y, _)) => {
                 (self.sx, self.sy) = (x as f64, y as f64);
                 self.misses = 0;
+                // the adaptation (spec-engine's F1): the template cut again from the region the reference colour takes at
+                // the seed found on this frame — its box and its ring at the object's size and light now. The region
+                // comes from the colour, not from the template, so a re-cut does not drift with the match
+                if found.conf >= bar
+                    && let Some((t, nx, ny)) =
+                        cut(&r, &pyr.levels[0], self.colour, (x as usize, y as usize), self.tol, self.range, self.space)
+                {
+                    (self.template, self.bx, self.by) = (t, nx as f64, ny as f64);
+                }
             }
             None => {
                 (self.sx, self.sy) = (cx.clamp(0.0, (self.aw - 1) as f64), cy.clamp(0.0, (self.ah - 1) as f64));
@@ -220,9 +269,14 @@ impl Follow {
 
 /// A seed's path over `frames` in order from its reference frame (the first picture): the reference sample, then one
 /// step per picture. The engine's pass runs the same steps one decoded frame at a time.
-pub fn path<'a>(shape: &MaskShape, seed: &Seed, mut frames: impl Iterator<Item = &'a WandPicture>) -> Vec<Sample> {
+pub fn path<'a>(shape: &MaskShape, seed: &Seed, frames: impl Iterator<Item = &'a WandPicture>) -> Vec<Sample> {
+    path_with(shape, seed, frames, Adapt::Relative)
+}
+
+/// `path` with another adaptation rule.
+pub fn path_with<'a>(shape: &MaskShape, seed: &Seed, mut frames: impl Iterator<Item = &'a WandPicture>, adapt: Adapt) -> Vec<Sample> {
     let Some(first) = frames.next() else { return Vec::new() };
-    let Some(mut f) = Follow::start(first, shape, seed) else { return Vec::new() };
+    let Some(mut f) = Follow::start(first, shape, seed).map(|f| f.with_adapt(adapt)) else { return Vec::new() };
     let mut out = vec![f.first()];
     for pic in frames {
         out.push(f.step(pic));

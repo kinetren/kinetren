@@ -96,6 +96,23 @@ pub struct Template {
     pub levels: Vec<Luma>,
     /// Per level, the pixels that count; `None` — all of them (point-tracker's feature box).
     pub mask: Option<Vec<Vec<bool>>>,
+    /// Per level, the template's own sums over the counted pixels (Σt, Σt², n): the same at every search position, so
+    /// computed once (spec-engine's M1 on S1).
+    sums: Vec<(i64, i64, i64)>,
+}
+
+fn sums_of(t: &Luma, m: Option<&[bool]>) -> (i64, i64, i64) {
+    let (mut st, mut st2, mut n) = (0i64, 0i64, 0i64);
+    for (k, a) in t.px.iter().enumerate() {
+        if m.is_some_and(|m| !m[k]) {
+            continue;
+        }
+        let a = *a as i64;
+        st += a;
+        st2 += a * a;
+        n += 1;
+    }
+    (st, st2, n)
 }
 
 /// A mask half the size: a coarse pixel counts when any of its fine ones does.
@@ -114,7 +131,9 @@ fn half_mask(m: &[bool], w: usize, h: usize) -> Vec<bool> {
 
 impl Template {
     pub fn new(t: Luma) -> Template {
-        Template { levels: Pyramid::new(t).levels, mask: None }
+        let levels = Pyramid::new(t).levels;
+        let sums = levels.iter().map(|l| sums_of(l, None)).collect();
+        Template { levels, mask: None, sums }
     }
 
     /// A template whose `mask` (the size of `t`) names the pixels that count.
@@ -125,7 +144,8 @@ impl Template {
             let next = half_mask(masks.last().unwrap(), levels[l - 1].w, levels[l - 1].h);
             masks.push(next);
         }
-        Template { levels, mask: Some(masks) }
+        let sums = levels.iter().zip(&masks).map(|(l, m)| sums_of(l, Some(m))).collect();
+        Template { levels, mask: Some(masks), sums }
     }
 
     pub fn w(&self) -> usize {
@@ -163,12 +183,12 @@ pub struct Found {
 
 /// ZNCC of `t` against the picture window at top-left `(x, y)`: 0 when either side is flat, −∞ when the window leaves the
 /// picture (never a best).
-fn zncc(p: &Luma, t: &Luma, m: Option<&[bool]>, x: isize, y: isize) -> f64 {
+fn zncc(p: &Luma, t: &Luma, m: Option<&[bool]>, (st, st2, n): (i64, i64, i64), x: isize, y: isize) -> f64 {
     if x < 0 || y < 0 || x as usize + t.w > p.w || y as usize + t.h > p.h {
         return f64::NEG_INFINITY;
     }
     let (x, y) = (x as usize, y as usize);
-    let (mut st, mut st2, mut si, mut si2, mut sti, mut n) = (0i64, 0i64, 0i64, 0i64, 0i64, 0i64);
+    let (mut si, mut si2, mut sti) = (0i64, 0i64, 0i64);
     for ty in 0..t.h {
         let prow = &p.px[(y + ty) * p.w + x..(y + ty) * p.w + x + t.w];
         let trow = &t.px[ty * t.w..(ty + 1) * t.w];
@@ -177,12 +197,9 @@ fn zncc(p: &Luma, t: &Luma, m: Option<&[bool]>, x: isize, y: isize) -> f64 {
                 continue;
             }
             let (a, b) = (*a as i64, *b as i64);
-            st += a;
-            st2 += a * a;
             si += b;
             si2 += b * b;
             sti += a * b;
-            n += 1;
         }
     }
     let vt = n * st2 - st * st;
@@ -194,11 +211,11 @@ fn zncc(p: &Luma, t: &Luma, m: Option<&[bool]>, x: isize, y: isize) -> f64 {
 }
 
 /// The best integer position of `t` in `p` within `r` of `(cx, cy)` (top-lefts), by scan order on ties.
-fn best(p: &Luma, t: &Luma, m: Option<&[bool]>, (cx, cy): (isize, isize), r: isize) -> Option<(isize, isize, f64)> {
+fn best(p: &Luma, t: &Luma, m: Option<&[bool]>, sums: (i64, i64, i64), (cx, cy): (isize, isize), r: isize) -> Option<(isize, isize, f64)> {
     let mut out: Option<(isize, isize, f64)> = None;
     for y in cy - r..=cy + r {
         for x in cx - r..=cx + r {
-            let v = zncc(p, t, m, x, y);
+            let v = zncc(p, t, m, sums, x, y);
             if v.is_finite() && out.is_none_or(|b| v > b.2) {
                 out = Some((x, y, v));
             }
@@ -229,7 +246,7 @@ pub fn step(p: &Pyramid, t: &Template, pred: (f64, f64), r: usize) -> Option<Fou
     let mut radius = (r as f64 / scale).ceil().max(1.0) as isize;
     for l in (0..=top).rev() {
         let m = t.mask.as_ref().map(|m| m[l].as_slice());
-        let (x, y, _) = best(&p.levels[l], &t.levels[l], m, at, radius)?;
+        let (x, y, _) = best(&p.levels[l], &t.levels[l], m, t.sums[l], at, radius)?;
         if l == 0 {
             at = (x, y);
             break;
@@ -237,12 +254,12 @@ pub fn step(p: &Pyramid, t: &Template, pred: (f64, f64), r: usize) -> Option<Fou
         at = (2 * x, 2 * y);
         radius = 2;
     }
-    let (p0, t0, m0) = (&p.levels[0], &t.levels[0], t.mask.as_ref().map(|m| m[0].as_slice()));
-    let peak = zncc(p0, t0, m0, at.0, at.1);
+    let (p0, t0, m0, s0) = (&p.levels[0], &t.levels[0], t.mask.as_ref().map(|m| m[0].as_slice()), t.sums[0]);
+    let peak = zncc(p0, t0, m0, s0, at.0, at.1);
     if !peak.is_finite() {
         return None;
     }
-    let dx = vertex(zncc(p0, t0, m0, at.0 - 1, at.1), peak, zncc(p0, t0, m0, at.0 + 1, at.1));
-    let dy = vertex(zncc(p0, t0, m0, at.0, at.1 - 1), peak, zncc(p0, t0, m0, at.0, at.1 + 1));
+    let dx = vertex(zncc(p0, t0, m0, s0, at.0 - 1, at.1), peak, zncc(p0, t0, m0, s0, at.0 + 1, at.1));
+    let dy = vertex(zncc(p0, t0, m0, s0, at.0, at.1 - 1), peak, zncc(p0, t0, m0, s0, at.0, at.1 + 1));
     Some(Found { x: at.0 as f64 + dx, y: at.1 as f64 + dy, conf: peak * 100.0 })
 }
