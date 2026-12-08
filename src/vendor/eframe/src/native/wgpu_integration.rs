@@ -916,7 +916,7 @@ impl WgpuWinitRunning<'_> {
         viewport_from_window.retain(|_, id| active_viewports_ids.contains(id));
         painter.gc_viewports(&active_viewports_ids);
         if let Some(rs) = painter.render_state() {
-            crate::native::partial::gc(&mut rs.renderer.write(), &active_viewports_ids);
+            crate::native::partial::gc(&mut rs.renderer.write(), &rs.device, &active_viewports_ids);
         }
 
         let window = viewport_from_window
@@ -1323,7 +1323,7 @@ pub(crate) fn remove_viewports_not_in(
     viewport_from_window.retain(|_, id| active_viewports_ids.contains(id));
     painter.gc_viewports(&active_viewports_ids);
     if let Some(rs) = painter.render_state() {
-        crate::native::partial::gc(&mut rs.renderer.write(), &active_viewports_ids);
+        crate::native::partial::gc(&mut rs.renderer.write(), &rs.device, &active_viewports_ids);
     }
 }
 

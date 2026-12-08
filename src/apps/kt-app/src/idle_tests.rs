@@ -1752,6 +1752,9 @@ fn t4482_frame(ctx: &egui::Context, size: [u32; 2], ppp: f32, b: bool) -> egui::
         p.rect_filled(egui::Rect::from_min_max(egui::pos2(100.0, 70.0), egui::pos2(220.0, 125.0)), 0.0, egui::Color32::from_rgba_unmultiplied(40, 200, 120, 128));
         p.text(egui::pos2(240.0, 60.0), egui::Align2::LEFT_TOP, if b { "Hover!" } else { "Hover" }, egui::FontId::proportional(14.0), egui::Color32::WHITE);
         p.text(egui::pos2(240.0, 120.0), egui::Align2::LEFT_TOP, "still", egui::FontId::proportional(14.0), egui::Color32::LIGHT_GRAY);
+        // glyphs that reach past their galley (spec-engine's N3): Arabic and CJK labels changed in place
+        p.text(egui::pos2(240.0, 160.0), egui::Align2::LEFT_TOP, if b { "مرحبا بالعالم" } else { "مرحبا" }, egui::FontId::proportional(15.0), egui::Color32::WHITE);
+        p.text(egui::pos2(240.0, 200.0), egui::Align2::LEFT_TOP, if b { "坦克 相位" } else { "坦克" }, egui::FontId::proportional(15.0), egui::Color32::WHITE);
     })
 }
 
@@ -1787,7 +1790,7 @@ fn t4482_read(gpu: &kt_gpu::GpuContext, tex: &eframe::wgpu::Texture, size: [u32;
 /// target, then frame B painted only on its damage (the shapes whose grown rectangle meets it, tessellated with their
 /// own clips) and presented through the kept target's quad, equals B painted in full, byte for byte, at 1.0, 1.25 and
 /// 1.5 points per pixel. B changes a tint in place beside a circle whose feather crosses into the damage, a sharp
-/// polyline and a label; a translucent rectangle stands over the damage's edge; the tint's and the polyline's damages
+/// polyline, a label and Arabic and CJK labels with the program's fonts (glyphs past their galley); a translucent rectangle stands over the damage's edge; the tint's and the polyline's damages
 /// touch and are merged.
 #[test]
 fn t4482_a_partial_frame_presents_the_bytes_of_a_full_one() {
@@ -1804,6 +1807,7 @@ fn t4482_a_partial_frame_presents_the_bytes_of_a_full_one() {
     let clear = egui::Color32::from_rgb(27, 27, 27).to_normalized_gamma_f32();
     for ppp in [1.0f32, 1.25, 1.5] {
         let ctx = egui::Context::default();
+        crate::icons::install_fonts(&ctx);
         let mut r = egui_wgpu::Renderer::new(&gpu.device, format, egui_wgpu::RendererOptions::default());
         let apply = |d: &mut egui::TexturesDelta, r: &mut egui_wgpu::Renderer| {
             for (id, deltas) in &d.set {
@@ -2093,6 +2097,18 @@ fn t4604_the_window_s_clear_colour_is_opaque() {
         let c = eframe::App::clear_color(&shared, &v);
         assert_eq!(c[3], 1.0, "the window's clear colour is not opaque: {c:?}");
     }
+    // the class (spec-engine's review): the wrapper forwards EVERY method KtApp overrides, read from the source
+    let src = include_str!("app.rs");
+    let methods = |head: &str| -> Vec<String> {
+        let at = src.find(head).unwrap_or_else(|| panic!("{head} is not in app.rs"));
+        let body = &src[at..at + src[at..].find("\n}\n").expect("the impl's end")];
+        body.lines().filter_map(|l| l.strip_prefix("    fn ")).map(|l| l.split('(').next().unwrap_or("").to_string()).collect()
+    };
+    let own = methods("impl eframe::App for KtApp {");
+    let wrapped = methods("impl eframe::App for SharedApp {");
+    assert!(own.len() >= 4, "scene guard: KtApp's App methods were not read: {own:?}");
+    let lost: Vec<&String> = own.iter().filter(|m| !wrapped.contains(m)).collect();
+    assert!(lost.is_empty(), "SharedApp does not forward {lost:?}: the window would run eframe's default");
 }
 
 /// t4605 (partial-repaint D1.2, D1.4; measured in live `cached_range`): a shape changed early in the list and one late,
@@ -2139,4 +2155,39 @@ fn t4605_far_changes_and_a_column_over_a_strip_damage_themselves() {
             assert!(!x.intersect(*y).is_positive(), "{x:?} and {y:?} overlap");
         }
     }
+}
+
+/// t4482c (partial-repaint D2, spec-engine's F1): after a lost device the new renderer counts its user texture ids from
+/// 0 again; a kept target of the old device, freed then, must not unregister the id the new renderer already gave
+/// another texture (the preview's): only the renderer of its own device unregisters it.
+/// - **PATH** the graphics device is lost and recreated while the preview shows a picture → the window repaints → the
+///   preview still shows its picture
+#[test]
+fn t4482c_a_lost_device_s_kept_target_frees_nothing_of_the_new_renderer() {
+    use eframe::egui_wgpu;
+    use eframe::partial;
+    let (Ok(old), Ok(new)) = (kt_gpu::GpuContext::new_headless(), kt_gpu::GpuContext::new_headless()) else {
+        assert!(std::env::var_os("KT_REQUIRE_GPU").is_none(), "t4482c: no device");
+        eprintln!("t4482c: no device, skipped");
+        return;
+    };
+    let format = eframe::wgpu::TextureFormat::Rgba8Unorm;
+    let mut r_old = egui_wgpu::Renderer::new(&old.device, format, egui_wgpu::RendererOptions::default());
+    let kept = partial::Kept::new(&old.device, &mut r_old, [64, 64], format);
+    // the new device's renderer registers the preview first: it gets the same user id the old kept target had
+    let mut r_new = egui_wgpu::Renderer::new(&new.device, format, egui_wgpu::RendererOptions::default());
+    let tex = new.device.create_texture(&eframe::wgpu::TextureDescriptor {
+        label: Some("t4482c"),
+        size: eframe::wgpu::Extent3d { width: 8, height: 8, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: eframe::wgpu::TextureDimension::D2,
+        format,
+        usage: eframe::wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let preview = r_new.register_native_texture(&new.device, &tex.create_view(&Default::default()), eframe::wgpu::FilterMode::Linear);
+    assert_eq!(preview, kept.id, "scene guard: the new renderer's first id is not the old kept target's");
+    kept.free(&mut r_new, &new.device);
+    assert!(r_new.texture(&preview).is_some(), "the old device's kept target unregistered the new renderer's preview");
 }

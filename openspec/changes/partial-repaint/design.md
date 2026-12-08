@@ -65,7 +65,8 @@ The rules:
    least area merge. Then each rectangle's overlap with those before it is CUT away (implementation, 2026-12-08: the
    first cut merged overlapping rectangles into their union, and the playhead's thin column over the toolbar's
    full-width strip became a third of the window; t4605), so the rectangles are DISJOINT: a translucent primitive drawn
-   once per rectangle is then blended once per pixel, as in a full paint (P4). When the SUM of their areas exceeds 60 %
+   once per rectangle is then blended once per pixel, as in a full paint (P4). The cut may leave more than four pieces
+   (four rectangles cut against each other: at most 85; spec-engine's N2); the dump counts them (`damage_rects`). When the SUM of their areas exceeds 60 %
    of the window, the frame is `Full`, which is no worse than today.
 5. **The skip stays as it is.** A frame started by pointer moves only, or an empty frame within `AFTER_MOVE`, with
    `None` damage and no present owed, is not painted and not presented.
@@ -93,7 +94,9 @@ today):
 The kept target is per viewport: `partial::Kept { texture, view, egui_id: TextureId::User, size, format }`, created at
 the SURFACE's size in pixels and format, LAZILY on the viewport's first painted frame (a viewport that never paints
 costs nothing), registered with `FilterMode::Nearest` (P1). It is re-created on a resize, a scale change or a lost
-DEVICE, each a `Full` frame. The old id is freed with `Renderer::free_texture` on every re-create and when the viewport
+DEVICE, each a `Full` frame. A lost device's kept target is destroyed but NOT unregistered through the new renderer:
+that renderer counts its user ids from 0 again, and the old id may already name the preview's texture there
+(spec-engine's F1 on the implementation; t4482c). The old id is freed with `Renderer::free_texture` on every re-create and when the viewport
 closes, so a resize leaks nothing (P9). A lost or outdated SURFACE does not touch it (the kept target does not depend on
 the surface): what that needs is the owed present of D3.
 
@@ -183,9 +186,11 @@ whose frame names them, so a detached window cannot eat the main window's touch.
 texture today (KINETREN.md's limit stands).
 
 The texture walk of D1.3 goes into `Shape::Vec` recursively, as the callback search does. It reads a `Mesh`'s
-`texture_id`, a `RectShape`'s brush texture and, for text, the atlas. A debug assertion in `partial.rs` guards the
-native textures: a frame naming a `TextureId::User` whose registration's generation changed, with neither a touch nor a
-registration in this frame, is a bug (a missed `touch_texture` is a stale area, not a failed test).
+`texture_id`, a `RectShape`'s brush texture and, for text, the atlas. A debug assertion in `partial.rs` was to guard the
+native textures (a frame naming a `TextureId::User` whose registration's generation changed, with neither a touch nor a
+registration in this frame). NOT BUILT (spec-engine's N1): egui-wgpu keeps no generation of a native registration, and
+`update_egui_texture_from_wgpu_texture` re-binds an id in place; the rule stays a rule of kt-app's CLAUDE.md (every
+native texture calls `touch_texture(id)` whenever its pixels change), and a missed touch is a stale area.
 
 ## D4. kt-app's side
 

@@ -51,9 +51,13 @@ impl Kept {
         Kept { texture, view, id, size, format, device: device.clone() }
     }
 
-    /// Unregister and destroy: on a re-create and when the viewport closes, so a resize leaks nothing.
-    pub fn free(self, renderer: &mut egui_wgpu::Renderer) {
-        renderer.free_texture(&self.id);
+    /// Unregister and destroy: on a re-create and when the viewport closes, so a resize leaks nothing. Unregistered
+    /// only from the renderer of its own device: after a lost device the new renderer counts its user ids from 0
+    /// again, and this id may already name another texture there (the preview's; spec-engine's F1).
+    pub fn free(self, renderer: &mut egui_wgpu::Renderer, device: &wgpu::Device) {
+        if self.device == *device {
+            renderer.free_texture(&self.id);
+        }
         self.texture.destroy();
     }
 
@@ -246,11 +250,12 @@ thread_local! {
 static OWED: std::sync::Mutex<Vec<egui::ViewportId>> = std::sync::Mutex::new(Vec::new());
 
 /// What the partial path painted, in the process: [full frames, partial frames, frames that presented the kept target
-/// alone, damaged pixels of the partial frames]. A live check reads them beside the frames left unpainted.
-static COUNTS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
+/// alone, damaged pixels of the partial frames, the rectangles they drew]. A live check reads them beside the frames
+/// left unpainted. Up to four rectangles are cut disjoint, so a frame may draw more pieces than four (spec-engine's N2).
+static COUNTS: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
 
-/// [full frames, partial frames, quad-only frames, damaged pixels of the partial frames].
-pub fn counts() -> [u64; 4] {
+/// [full frames, partial frames, quad-only frames, damaged pixels of the partial frames, their rectangles].
+pub fn counts() -> [u64; 5] {
     COUNTS.each_ref().map(|a| a.load(std::sync::atomic::Ordering::Relaxed))
 }
 
@@ -319,13 +324,13 @@ pub fn presenting<R>(viewport: egui::ViewportId, f: impl FnOnce() -> R) -> R {
 }
 
 /// Free the kept targets of viewports that closed.
-pub fn gc(renderer: &mut egui_wgpu::Renderer, active: &egui::ViewportIdSet) {
+pub fn gc(renderer: &mut egui_wgpu::Renderer, device: &wgpu::Device, active: &egui::ViewportIdSet) {
     KEPT.with(|m| {
         let mut m = m.borrow_mut();
         let gone: Vec<_> = m.keys().copied().filter(|v| !active.contains(v)).collect();
         for v in gone {
             if let Some(k) = m.remove(&v) {
-                k.free(renderer);
+                k.free(renderer, device);
             }
         }
     });
@@ -363,7 +368,7 @@ pub fn paint(
             let stale = m.get(&viewport).is_none_or(|k| k.size != size || k.format != rs.target_format || k.device != rs.device);
             let damage = if stale {
                 if let Some(k) = m.remove(&viewport) {
-                    k.free(&mut r);
+                    k.free(&mut r, &rs.device);
                 }
                 m.insert(viewport, Kept::new(&rs.device, &mut r, size, rs.target_format));
                 Damage::Full
@@ -378,6 +383,7 @@ pub fn paint(
                 Damage::Rects(rects) => {
                     count(1, 1);
                     count(3, rects.iter().map(|r| r.area() as u64).sum());
+                    count(4, rects.len() as u64);
                 }
                 Damage::None => count(2, 1),
             }

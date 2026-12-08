@@ -30,3 +30,4 @@
 - [x] 5.2 playback on the heavy showcase: V-fps unchanged, process load before and after, and the share of `Full` frames during play, recorded (no regression)
 - [ ] 5.3 found-defects 847 part 7 closed with the numbers, or narrowed to the places that missed their target with the frame log's first differing shapes
 - [ ] 5.4 `scripts/finish.sh` by the orchestrator
+- [ ] 5.5 OPEN (spec-engine's N5): the D5 targets are not met on llvmpipe (a painted frame's floor, many differing frames under a hover); the next lever is fewer differing frames, a change of its own
