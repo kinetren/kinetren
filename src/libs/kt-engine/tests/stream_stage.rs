@@ -90,7 +90,7 @@ impl MediaSource for Tex {
 }
 
 fn clip(id: u64, media: u64, start: i64, dur: i64, fx: Vec<FxInstance>) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -965,7 +965,7 @@ fn project_arm(arm: bool) -> Project {
             SlotInputs::default(),
             SlotInputs { main: FxIn::Source, ..Default::default() },
             SlotInputs::default(),
-            SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, source: None },
+            SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, ..Default::default() },
         ];
     }
     p.validate().unwrap();

@@ -263,22 +263,68 @@ impl KtApp {
             // new cards are placed when the list or the layout changed, not on every frame
             let placed = (self.model_rev, media.len(), self.bin_layout.len());
             let fresh = self.bin_list.placed != Some(placed);
-            for (i, (id, _)) in media.iter().enumerate().filter(|_| fresh) {
-                self.bin_layout.entry(*id).or_insert_with(|| {
-                    // a new card goes into the first free cell
-                    egui::pos2(
-                        (i % cols) as f32 * (card_w + 6.0),
-                        (i / cols) as f32 * (row_h + 6.0),
-                    )
-                });
+            if fresh {
+                // a new card goes into the first FREE cell (found-defects 848): its index's cell may hold a card
+                // placed before, or one the person moved there, and the two then lay one over the other
+                let cell = |i: usize| egui::pos2((i % cols) as f32 * (card_w + 6.0), (i / cols) as f32 * (row_h + 6.0));
+                let size = egui::vec2(card_w, row_h);
+                // a card is drawn clamped to the column's width (below): it takes the place it is DRAWN at
+                let max_x = (ui.available_width() - card_w).max(0.0);
+                for (id, _) in media.iter() {
+                    if self.bin_layout.contains_key(id) {
+                        continue;
+                    }
+                    let taken = |at: egui::Pos2, layout: &crate::app::BinLayout| {
+                        let r = egui::Rect::from_min_size(at, size).shrink(1.0);
+                        layout.values().any(|p| egui::Rect::from_min_size(egui::pos2(p.x.min(max_x), p.y), size).intersects(r))
+                    };
+                    let free = (0..).map(cell).find(|at| !taken(*at, &self.bin_layout)).unwrap_or_default();
+                    self.bin_layout.insert(*id, free);
+                }
             }
             self.bin_list.placed = Some((self.model_rev, media.len(), self.bin_layout.len()));
-            let rows = (media.len().div_ceil(cols)).max(1);
-            let need_h = self
-                .bin_layout
-                .values()
-                .map(|p| p.y + row_h)
-                .fold(rows as f32 * (row_h + 6.0), f32::max);
+            // where each card is DRAWN (found-defects 848): its place clamped to the column's width, and a card the
+            // clamp would lay on one already drawn takes the first free cell instead. The places were kept for a wider
+            // column (another window size, another project's layout): clamped, two cards lay one on the other and
+            // their names met. The kept places are not changed: a wider column shows them as they were.
+            let max_x = (ui.available_width() - card_w).max(0.0);
+            let size = egui::vec2(card_w, row_h);
+            // laid out once per layout revision, list and column (bin-card-names B1): a hover frame reads it
+            let key = (self.bin_layout.rev(), self.model_rev, media.len(), ui.available_width().to_bits(), card_w.to_bits());
+            if self.bin_list.drawn_key != Some(key) {
+                let mut drawn: Vec<(MediaId, egui::Pos2)> = Vec::with_capacity(media.len());
+                for (id, _) in media.iter() {
+                    let kept = self.bin_layout.get(id).copied().unwrap_or_default();
+                    let at = egui::pos2(kept.x.min(max_x), kept.y);
+                    let meets = |at: egui::Pos2, drawn: &[(MediaId, egui::Pos2)]| {
+                        let r = egui::Rect::from_min_size(at, size).shrink(1.0);
+                        drawn.iter().any(|(_, p)| egui::Rect::from_min_size(*p, size).intersects(r))
+                    };
+                    // only a CLAMPED card is checked: one at its own place stays there
+                    let at = if kept.x > max_x && meets(at, &drawn) {
+                        // the free cell: no card drawn there, and no card that keeps its place there later in the list
+                        let held = |c: egui::Pos2| {
+                            let r = egui::Rect::from_min_size(c, size).shrink(1.0);
+                            self.bin_layout.values().any(|p| p.x <= max_x && egui::Rect::from_min_size(*p, size).intersects(r))
+                        };
+                        (0..)
+                            .map(|i: usize| egui::pos2((i % cols) as f32 * (card_w + 6.0), (i / cols) as f32 * (row_h + 6.0)))
+                            .find(|c| !meets(*c, &drawn) && !held(*c))
+                            .unwrap_or(at)
+                    } else {
+                        at
+                    };
+                    drawn.push((*id, at));
+                }
+                let rows = (media.len().div_ceil(cols)).max(1);
+                self.bin_list.drawn_h =
+                    drawn.iter().map(|(_, p)| p.y + row_h).fold(rows as f32 * (row_h + 6.0), f32::max);
+                self.bin_list.drawn = std::sync::Arc::new(drawn);
+                self.bin_list.drawn_key = Some(key);
+                self.bin_list.drawn_layouts += 1;
+            }
+            let drawn = self.bin_list.drawn.clone();
+            let need_h = self.bin_list.drawn_h;
             // the bin background catches the selection frame; the cards are registered
             // LATER and therefore win the hit test (item 13 of round 11)
             let (area, bg) = ui.allocate_exact_size(
@@ -293,7 +339,9 @@ impl KtApp {
                 if !add_mode {
                     self.bin_sel.clear();
                 }
-                self.bin_rubber = Some(pos);
+                // in the bin's own coordinates: a wheel scroll during the frame keeps its corner
+                // on the card it started by (kkt-26.12.07 J1's class)
+                self.bin_rubber = Some(pos - area.min.to_vec2());
             }
             if bg.clicked() && !add_mode {
                 self.bin_sel.clear();
@@ -302,29 +350,15 @@ impl KtApp {
             card_rects.clear();
             // the rectangles are computed IN ADVANCE: the group frames are drawn BEFORE
             // the cards and therefore lie beneath them (complaint of round 13)
-            for (id, _) in media.iter() {
-                let p = self.bin_layout.get(id).copied().unwrap_or_default();
-                let max_x = (area.width() - card_w).max(0.0);
-                card_rects.push((
-                    *id,
-                    egui::Rect::from_min_size(
-                        area.min + egui::vec2(p.x.min(max_x), p.y),
-                        egui::vec2(card_w, row_h),
-                    ),
-                ));
+            for (id, p) in drawn.iter() {
+                card_rects.push((*id, egui::Rect::from_min_size(area.min + p.to_vec2(), size)));
             }
             self.draw_bin_groups(ui, &card_rects);
             let held = ui.ctx().dragged_id();
-            for (id, path) in media.iter() {
-                let p = self.bin_layout.get(id).copied().unwrap_or_default();
-                // the position is clamped by the ACTUAL panel width: otherwise the
-                // card sticks out to the right, the panel grows to fit the content and
-                // its separator drifts away from “its own” border (caught t76)
-                let max_x = (area.width() - card_w).max(0.0);
-                let rect = egui::Rect::from_min_size(
-                    area.min + egui::vec2(p.x.min(max_x), p.y),
-                    egui::vec2(card_w, row_h),
-                );
+            for ((id, path), (_, p)) in media.iter().zip(drawn.iter()) {
+                // the position is clamped by the ACTUAL panel width (`drawn`): otherwise the card sticks out to the
+                // right, the panel grows to fit the content and its separator drifts away from “its own” border (t76)
+                let rect = egui::Rect::from_min_size(area.min + p.to_vec2(), size);
                 // a card the scroll hides is not drawn (ui-frame-cost); its rectangle is above
                 if !ui.is_rect_visible(rect) && !held.is_some_and(|h| h == ui.id().with(("bin-card", id.0))) {
                     continue;
@@ -351,15 +385,22 @@ impl KtApp {
                     && let Some(pos) = resp.interact_pointer_pos()
                     && !self.bin_locked(*id)
                 {
-                    let mates = self
-                        .bin_drag_set(*id)
-                        .into_iter()
-                        .map(|m| (m, self.bin_layout.get(&m).copied().unwrap_or_default()))
-                        .collect();
+                    // a card of a group does not move in the bin: its group moves by its frame (the owner's H29:
+                    // "сгруппированные медиа разрешить перемещать только за саму рамку группы"); carried out, it still
+                    // lands on the timeline
+                    let mates = if self.bin_group_of(*id).is_some() {
+                        Vec::new()
+                    } else {
+                        self.bin_drag_set(*id)
+                            .into_iter()
+                            .map(|m| (m, self.bin_layout.get(&m).copied().unwrap_or_default()))
+                            .collect()
+                    };
                     self.bin_drag = Some(BinDragState {
                         id: *id,
                         grab: pos - rect.min,
-                        start: self.bin_layout.get(id).copied().unwrap_or(p),
+                        // from where the card is SEEN: a card drawn in a free cell moves from there
+                        start: *p,
                         escaped: false,
                         mates,
                     });
@@ -395,6 +436,11 @@ impl KtApp {
                             egui::vec2(0.0, wheel),
                             egui::style::ScrollAnimation::none(),
                         );
+                    }
+                    // a card of a group stays where it is in the bin: said in the error style while it is dragged
+                    // there (rule 16, spec-features' B4), with where to take it instead; carried out, it lands as ever
+                    if !st.escaped && self.bin_group_of(*id).is_some() && view.contains(pos) {
+                        self.drop_refusal = Some(tr(k::bin::GROUP_BY_FRAME).to_string());
                     }
                     if !st.escaped {
                         // at the edges — we scroll the list rather than carry out the card;
@@ -445,6 +491,7 @@ impl KtApp {
 
             // selection frame: we draw and on release take the cards
             if let Some(anchor) = self.bin_rubber {
+                let anchor = anchor + area.min.to_vec2();
                 let cur = ui.ctx().pointer_latest_pos().unwrap_or(anchor);
                 let band = egui::Rect::from_two_pos(anchor, cur);
                 ui.painter().rect_filled(
@@ -514,7 +561,35 @@ impl KtApp {
             }
         }
         if media.is_empty() {
-            ui.weak(tr(k::bin::EMPTY));
+            // the empty bin is the drop place it names (the owner's H29: "полезная подсказка и ее надо дооформить
+            // нормально.. а то она там брошена некрасиво"): a dashed frame over the bin's free room, the film icon and
+            // the words centred in it
+            let room = ui.available_rect_before_wrap();
+            let area = egui::Rect::from_min_size(room.min, egui::vec2(room.width(), room.height().clamp(96.0, 220.0))).shrink(6.0);
+            let p = ui.painter();
+            let line = egui::Stroke::new(1.0, egui::Color32::from_gray(80));
+            let c = [area.left_top(), area.right_top(), area.right_bottom(), area.left_bottom(), area.left_top()];
+            p.extend(egui::Shape::dashed_line(&c, line, 6.0, 4.0));
+            p.text(
+                area.center() - egui::vec2(0.0, 14.0),
+                egui::Align2::CENTER_CENTER,
+                crate::icons::CAT_VIDEO,
+                egui::FontId::proportional(26.0),
+                egui::Color32::from_gray(110),
+            );
+            // every wrapped line centred, not only the block
+            let mut job = egui::text::LayoutJob::simple(
+                tr(k::bin::EMPTY).to_string(),
+                egui::FontId::proportional(12.5),
+                egui::Color32::from_gray(150),
+                (area.width() - 16.0).max(40.0),
+            );
+            job.halign = egui::Align::Center;
+            let words = p.layout_job(job);
+            let at = egui::pos2(area.center().x, area.center().y + 6.0);
+            p.galley(at, words, egui::Color32::from_gray(150));
+            ui.allocate_rect(area, egui::Sense::hover());
+            crate::widgets::field_probe::note("bin.empty", area);
         }
         // carry-out of a card to the timeline (item 5 of round 8): from then on it is led by the usual
         // ghost silhouette of the timeline, as on a file drop from the system
@@ -716,10 +791,34 @@ impl KtApp {
                 frame.left_top() - egui::vec2(0.0, 5.0),
                 egui::pos2(frame.right(), frame.top() + 2.0),
             );
-            let r = ui.interact(bar, ui.id().with(("bin-group", gi)), egui::Sense::click());
+            let r = ui.interact(bar, ui.id().with(("bin-group", gi)), egui::Sense::click_and_drag());
+            crate::widgets::field_probe::note(&format!("bin.group.{gi}"), bar);
             let r = self.hint(r, tr(k::bin::HINT_GROUP));
             if r.clicked() {
                 self.bin_sel = g.members.iter().copied().collect();
+            }
+            // the frame moves the group, its cards with it (a card itself does not move it)
+            if r.drag_started()
+                && !g.locked
+                && let Some(p) = r.interact_pointer_pos()
+            {
+                let at = g.members.iter().map(|m| (*m, self.bin_layout.get(m).copied().unwrap_or_default())).collect();
+                self.bin_group_drag = Some((p, at));
+            }
+            if r.dragged()
+                && let (Some((from, at)), Some(p)) = (self.bin_group_drag.clone(), r.interact_pointer_pos())
+            {
+                // the group stops at the edge as one: the delta is clamped by its top-left, not each card at zero (which
+                // squashed it against the edge; spec-features' advice)
+                let left = at.iter().map(|(_, w)| w.x).fold(f32::INFINITY, f32::min);
+                let top = at.iter().map(|(_, w)| w.y).fold(f32::INFINITY, f32::min);
+                let d = egui::vec2((p - from).x.max(-left), (p - from).y.max(-top));
+                for (m, was) in at {
+                    self.bin_layout.insert(m, was + d);
+                }
+            }
+            if r.drag_stopped() && self.bin_group_drag.take().is_some() {
+                self.dirty_ui = true;
             }
             r.context_menu(|ui| {
                 if ui.button(tr(k::bin::menu::RENAME)).clicked() {
@@ -1029,6 +1128,10 @@ impl KtApp {
         if visible && !is_reel && gen_kind.is_none() && !is_synth {
             self.draw_copy_mark(&p, thumb_rect, id);
         }
+        // a saved frame's card: its sync and whether its moment changed (save-frame D13)
+        if visible {
+            self.draw_still_mark(&p, thumb_rect, id);
+        }
         // Ctrl/Shift+click — builds the selection set, a plain click — as before
         // (place at the cursor), while also making the card the only selected one:
         // otherwise “selected with a frame, clicked elsewhere — and the selection
@@ -1127,6 +1230,8 @@ impl KtApp {
             if gen_kind.is_none() && !is_synth && !is_off {
                 self.copy_menu(ui, id);
             }
+            // a saved frame's sync and its update (save-frame D13)
+            self.still_menu(ui, id);
             ui.separator();
             match group_of {
                 Some(gi) => {
@@ -1145,7 +1250,9 @@ impl KtApp {
                     } else {
                         tr(k::bin::menu::GROUP_ONE).to_string()
                     };
-                    if ui.button(label).clicked() {
+                    let r = ui.button(label);
+                    crate::widgets::field_probe::note("bin.menu.group", r.rect);
+                    if r.clicked() {
                         group_now = true;
                         ui.close();
                     }
@@ -1184,7 +1291,8 @@ impl KtApp {
         // “0:00:00” nor “1000:00:00” (minus F-TXT-003: the bin must be able to handle
         // the case of “no length”)
         if visible {
-            let dur_txt = self.thumbs.duration(id).filter(|d| d.0 > 0).map(|d| {
+            // "no end" (a still, a placeholder: 1000 hours) is no length to show — it took the name's room
+            let dur_txt = self.thumbs.duration(id).filter(|d| d.0 > 0 && *d < kt_media::placeholder::NO_END).map(|d| {
                 let s = d.0 / 90_000;
                 format!("{}:{:02}:{:02}", s / 3600, s % 3600 / 60, s % 60)
             });
@@ -1205,9 +1313,10 @@ impl KtApp {
                 x += g.size().x + 4.0;
             }
             let label = if is_off { format!("{} {name}", crate::icons::WARN) } else { name };
+            // one row within the card, an ellipsis where it ends (found-defects 848): wrapped, it broke mid-word at
+            // the card's clip
             let avail = (rect.right() - x).max(10.0);
-            let g =
-                p.layout(label, egui::FontId::proportional(11.0), egui::Color32::from_gray(190), avail);
+            let g = crate::widgets::elide_galley(&p, label, egui::FontId::proportional(11.0), egui::Color32::from_gray(190), avail);
             p.galley(egui::pos2(x, label_y), g, egui::Color32::from_gray(190));
         }
         // The material's loudness — IN THE HINT, without a new strip in the card
@@ -1226,6 +1335,7 @@ impl KtApp {
                 None => tr(k::bin::LOUDNESS_PENDING).to_string(),
             };
             let copy = self.copy_hint(id).map_or(String::new(), |c| format!("\n{c}"));
+            let copy = format!("{copy}{}", self.still_hint(id).map_or(String::new(), |c| format!("\n{c}")));
             let colour = self.thumbs.colour(id).map_or(String::new(), |c| format!("\n{}", colour_line(c)));
             self.hint(resp.clone(), &format!("{path}\n{loud}{colour}{copy}"));
         }

@@ -160,6 +160,18 @@ Why: the strip for labels stood empty in any project without labels; "do not mak
 - **THEN** the frame is the union of the cards, the name is in the gap of the top line, the lock is a group of one member; dragging drags the whole group by one delta; deleting media cleans up the groups and the layout
 - **TEST** t99 (`src/apps/kt-app/src/layout_tests.rs`)
 
+#### Scenario: Bin cards' texts never meet
+- **WHEN** six files with long names are in the media bin (free layout), one card moved into the second place before the others came, and the files are missing
+- **THEN** each card's name is one row cut with an ellipsis inside its card; a card added later goes to a free place, where the cards are drawn, never onto another; a picture's or a missing file's "no end" length (1000 hours) is not shown; the Layout & Controls tiles' captions are cut inside their tiles the same way
+- **PATH** add six files with long names to the bin, one of them moved into the second place → every card's name ends with "…" inside its own card, no two cards lie on each other, no length of a thousand hours is shown
+- **TEST** t3761 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: A clamped bin is laid out once, not per frame
+- **WHEN** 300 cards keep places for a column far wider than the bin's, so every one is clamped; the pointer moves over the bin for twenty frames; then one card is moved
+- **THEN** where the cards are drawn is laid out once and the pointer's frames read it (no search per frame); the moved card lays them out again (bin-card-names, spec-features' B1: the quadratic search ran on every hover frame)
+- **PATH** a bin of 300 cards kept for a far wider column, all clamped → move the mouse over the bin → the cards stay where they are drawn and the bin answers at once → drag one card → the cards are laid out again around it
+- **TEST** t3761b (`src/apps/kt-app/src/layout_tests.rs`)
+
 #### Scenario: Long names are truncated in all languages
 - **WHEN** a caption is longer than its budget (menu headings 160 px, rows of the performance panel 190 px) in any of the five languages
 - **THEN** the caption is truncated with an ellipsis and does not push the panel; two-column rows are measured as assembled, not as templates
@@ -301,7 +313,11 @@ ever did (owner's decision 2026-10-26, change `split-menu-label`: rename, keep t
 The selection SHALL be a set: Ctrl+click adds/removes and does not move
 the cursor, a plain click selects one and places the cursor. The frame starts ONLY from
 empty space (Ctrl+drag always; a plain drag — in the "Selection
-tool" button mode); Ctrl on an event still disables snapping. Moving a batch moves only along
+tool" button mode); Ctrl on an event still disables snapping. Moving a batch moves EVERYTHING selected, whichever piece is grabbed: the selected morph and
+camera blocks go with the events by the same shift, each on its own row, in the same undo step; a
+press on a selected event or block keeps the selection. A frame in progress is anchored in the
+timeline's time and rows, not on the screen: a wheel scroll or zoom during it keeps its corner on
+the moment it was pressed at. Moving a batch moves only along
 time, mutual shifts do not change, the stop is the first contact of any participant,
 the commit is one batch from the ORIGINAL starts with the crossfade handles returned.
 Operations that make no sense on a set require exactly one selected item and say so.
@@ -339,6 +355,18 @@ Ctrl+C copy every event of every track inside the loop.
 - **WHEN** two events are selected and one of them is dragged (press → 8 px → target)
 - **THEN** both have moved by one shift, the unselected one stays in place, the durations are intact, the stop counts the block as a whole, undo returns it in one step
 - **TEST** t204 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: A selection moves everything it caught
+- **WHEN** a frame catches an event, the morph block and the camera block over it; the event is dragged 30 px to the right; undo; the frame again, and the morph block is dragged 30 px to the right
+- **THEN** the morph and camera blocks moved by the event's shift, each on its own row; one undo brings all three back; grabbed by the morph block, the event and the camera block go by its shift and the selection stays (kkt-26.12.07 J1: "морфер выделяется но при попытке перенести - переносятся только основные события" — the press on the event cleared the service blocks' selection before the move)
+- **PATH** a frame over event 2 and the morph and camera blocks above it → all three are lit → drag event 2 to the right → the morph and camera blocks travel with it while the button is held and stay there on release → Ctrl+Z → all three are back → the frame again → drag the morph block to the right → event 2 and the camera block travel with it
+- **TEST** t3763 (`src/apps/kt-app/src/layout_tests.rs`); live `selection_carry`
+
+#### Scenario: A frame in progress keeps its corner in time under the wheel
+- **WHEN** the frame is pressed at 0.6 s and dragged to 0.9 s; the wheel slides the view and Ctrl+wheel zooms it out while the button is held; release
+- **THEN** the frame's corner stays at 0.6 s on the ruler and the frame remembered starts at 0.6 s, not at the tick now under the screen point of the press (kkt-26.12.07 J1: "выделение останется относительно позиции экрана, а должно пересчитываться по зуму таймлайна")
+- **PATH** the selection tool → press on an empty spot at 0.6 s → drag to 0.9 s → turn the wheel (the view slides) → Ctrl+wheel (the view zooms out) → the frame's corner stays at 0.6 s on the ruler → release → the frame remembered starts at 0.6 s
+- **TEST** t3764 (`src/apps/kt-app/src/layout_tests.rs`); live `selection_carry`
 
 #### Scenario: The frame becomes a named area
 - **WHEN** after the frame, "save as area" is invoked
@@ -687,6 +715,12 @@ squeezed the bin all the time, and diagnosing a slow spot meant looking in two p
   still between samples; the scale eases to a new peak over a few samples, as fast at the idle
   tick as at 60 fps
 - **TEST** t1149 (`src/apps/kt-app/src/graphs.rs`)
+
+#### Scenario: An open Diagnostics window stands still at rest
+- **WHEN** Diagnostics stands open over a still program
+- **THEN** it asks no frame of its own: the load watch asks one only when work its graphs count moved (not a UI frame's own counting), and once after, for the drop to zero; a sample that repeats the last adds no column, so the graphs stand still and are drawn once (found-defects 847, hover-rest-2: it asked a frame every 500 ms, 52 % of a core at rest; the decision: a live instrument moves only with what it shows)
+- **PATH** the toolbar's gauge → Diagnostics opens with its three graphs → leave the mouse still → the graphs stand still and the processor stays idle → play a moment → they move → pause → they record the drop and stand still again
+- **TEST** t4602 (`src/apps/kt-app/src/idle_tests.rs`), live scenario `idle` (Diagnostics' step)
 
 ### Requirement: Localization — five catalogues, not one label missed
 The source language of literals SHALL be English; UI text SHALL live only in the
@@ -1571,6 +1605,30 @@ processor. Every green test ran an empty or a light project.
 - **THEN** every counter stands still
 - **PATH** open the project and touch nothing → the picture stands, and nothing runs behind it
 - **TEST** t1830, t1833 (`src/apps/kt-app/src/idle_tests.rs`)
+
+#### Scenario: A slow hover replays the events on egui's empty frame too
+- **WHEN** the pointer moves over a static timeline slower than the frames, so each move frame is followed by the empty frame egui asks after any input
+- **THEN** neither the moves nor those empty frames lay the events out again (they replay the meshes the first one kept); a second empty frame in a row still lays them out (found-defects 847, its first part: half the frames of a hover laid every event out)
+- **PATH** rest the mouse over the timeline's empty end → move it a pixel at a time, slowly → nothing is laid out again after the first frame
+- **TEST** t4390 (`src/apps/kt-app/src/idle_tests.rs`)
+
+#### Scenario: A pointer move over a static place paints nothing
+- **WHEN** the pointer moves slowly over the timeline's empty middle, the status bar, the preview, the bin's empty space and an effects window's graph
+- **THEN** after the first frame the frames those moves start (and the empty frames within 50 ms of them) are not painted — their output equals what is on screen; another input, a texture's new picture, a resize, a changed picture or an empty frame long after a move paints (found-defects 847: llvmpipe painted the whole window per move, ~400 % of a core; the vendored eframe, `src/vendor/eframe/KINETREN.md`)
+- **PATH** rest the mouse over the timeline's empty end, then over the status bar → move it slowly → the window is not painted again while nothing under the pointer changes its look
+- **TEST** t4391 (`src/apps/kt-app/src/idle_tests.rs`), live scenario `idle`
+
+#### Scenario: A window over the timeline hides it from the pointer
+- **WHEN** the render dialog stands over the timeline and the pointer moves to and fro over the dialog across the timeline's top edge
+- **THEN** the drawing outside the dialog does not change frame to frame: the timeline's scrollbar does not fade in and out under the dialog (found-defects 847, hover-rest-2: it asked for the pointer by position, 104 of 226 frames painted over the render dialog); a look or a key that answers the pointer asks by layer
+- **PATH** File → Render… → the settings window stands over the timeline → move the mouse slowly over the window where the timeline lies under it → the timeline's scrollbar does not show
+- **TEST** t4600 (`src/apps/kt-app/src/idle_tests.rs`), live scenario `idle` (the render dialog's step)
+
+#### Scenario: A look the pointer changes paints once
+- **WHEN** the pointer moves from the gap between two events onto the second event and along it
+- **THEN** each change of look (the trim edge, the outline) is painted by the move's own frame, not also by its follow-up: the frame that keeps the events as meshes shows the meshes too (found-defects 847, hover-rest-2: one picture in two lists painted twice)
+- **PATH** rest the mouse in the gap between two events → move it slowly onto the second event and along it → the trim edge and outline light as the mouse crosses them, each change painted once
+- **TEST** t4601 (`src/apps/kt-app/src/idle_tests.rs`)
 
 #### Scenario: A refusal's line ends and asks for nothing after
 - **WHEN** an action is refused (a locked track, an impossible paste) and its red line and the track's mark outlive their six seconds

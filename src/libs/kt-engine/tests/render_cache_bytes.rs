@@ -69,3 +69,33 @@ fn t3356_a_disk_moment_is_restored_once_on_the_bytes_path() {
     }
     assert_eq!(b.render_cache().counts().1 - before, 1, "the store was read once over ten laps");
 }
+
+/// Test t3663 (found-defects 1162, spec-engine's T1): one moment asked from disk under two present keys (the opening's
+/// frame planned before its sources decoded, then while playing) is read from the store once: the second key gets a copy
+/// in the display's memo. Asked at another size it gets no copy.
+#[test]
+fn t3663_one_moment_under_two_keys_is_read_once() {
+    let root = tempfile::tempdir().unwrap();
+    let Some((a, moments)) = player(root.path()) else { return };
+    for t in &moments {
+        a.note_preview_cost(*t, 1_000_000_000, (160, 90));
+    }
+    a.render_cache().kick();
+    let deadline = kt_time::test_deadline();
+    while !moments.iter().all(|t| a.disk_picture(*t).is_some()) {
+        assert!(Instant::now() < deadline, "the prerender never wrote the moments");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let t = moments[2];
+    drop(a);
+    let Some((b, _)) = player(root.path()) else { return };
+    b.render_cache().set_heavy_for_tests(Some(u64::MAX));
+    let reads = || b.render_cache().counts().1;
+    let before = reads();
+    let first = b.restore_as_for_tests(t, 0, None).expect("the moment was not restored");
+    assert_eq!(reads() - before, 1, "the first key did not read the store");
+    let other = b.restore_as_for_tests(t, 0x5a5a, None).expect("the other key got nothing");
+    assert_eq!(other, first ^ 0x5a5a);
+    assert_eq!(reads() - before, 1, "the same moment under another key was read from the store again");
+    assert_eq!(b.restore_as_for_tests(t, 0xa5a5, Some((162, 90))), None, "a copy was given at another size");
+}

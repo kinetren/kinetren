@@ -552,6 +552,12 @@ pub enum Command {
         id: MediaId,
         path: String,
     },
+    /// A still's origin and its sync (save-frame D13): the moment and target it was rendered from, the moment's key it
+    /// had, Off / By hand / Automatic. `None` takes it away (a picture like any other).
+    SetStillOrigin {
+        id: MediaId,
+        origin: Option<crate::StillOrigin>,
+    },
     AddClip(ClipEvent),
     RemoveClip {
         id: ClipId,
@@ -561,6 +567,21 @@ pub enum Command {
         id: ClipId,
         new_start: Tick,
         new_lane: u32,
+    },
+    /// A slip (ripple-and-trim-modes D5): the material moves under a fixed event and its link group, `source_in += delta`
+    /// for each, start and duration unchanged. Keys are glued to the material and move with the frames on screen.
+    Slip {
+        id: ClipId,
+        delta: Tick,
+    },
+    /// Moves a foreign placeholder (ripple-and-trim-modes D1): a person never drags one, a ripple carries it.
+    MoveForeign {
+        key: u64,
+        start: Tick,
+    },
+    /// The editing end past the material (ripple-and-trim-modes D1); `None` — the material's end.
+    SetTimelineEnd {
+        end: Option<Tick>,
     },
     /// Trims the start: start/duration/source_in move consistently.
     TrimStart {
@@ -592,17 +613,14 @@ pub enum Command {
         new_id: ClipId,
         new_group: Option<GroupId>,
     },
-    /// “Insert frame hold (freeze frame)” (R.72, S1): the event is cut at `at`, the frame there
-    /// stands for `hold` ticks, and the rest goes on from that same frame. The event keeps its
-    /// length: the material that no longer fits is cut at the end. `rest` is `None` when the
-    /// hold reaches the event's end. New pieces get the ids and link groups named here.
-    FrameHold {
+    /// “Hold frame at playhead ▸ Synced” (frame-hold-kinds D1, D3 with ripple off): the event stands on the frame it shows at
+    /// the timeline moment `at` for `len`, with no copy (`ClipEvent.holds`), and keeps its length: the hold takes the
+    /// next `len` of the event, its last `len` of material no longer plays. A hold at the place of one already there
+    /// lengthens it.
+    AddHold {
         id: ClipId,
         at: Tick,
-        hold: Tick,
-        hold_id: ClipId,
-        hold_group: Option<GroupId>,
-        rest: Option<(ClipId, Option<GroupId>)>,
+        len: Tick,
     },
     /// The option “trim stretches the animation together with the event” (R.40).
     /// Off by default: the key stays on its frame of the material,
@@ -829,6 +847,11 @@ pub enum Command {
     SetProgram {
         stage: Option<ProgramStage>,
     },
+    /// The document's loudness-match marks, the whole list (program-loudness-levels D7): a match sends its gains and
+    /// then this, Clear match the gains from before and this; a hand edit of a marked gain drops its mark by itself.
+    SetMatchMarks {
+        marks: Vec<crate::loudness::MatchMark>,
+    },
     /// Morpher (v1 port). Unlike v1, ALL operations are undo-able (defect D6).
     AddMorpher(MorpherEvent),
     RemoveMorpher {
@@ -975,10 +998,11 @@ impl Command {
             Command::AddClip(c) => Some(c.id),
             Command::RemoveClip { id }
             | Command::MoveClip { id, .. }
+            | Command::Slip { id, .. }
             | Command::TrimStart { id, .. }
             | Command::TrimEnd { id, .. }
             | Command::Split { id, .. }
-            | Command::FrameHold { id, .. }
+            | Command::AddHold { id, .. }
             | Command::SetGain { id, .. }
             | Command::SetOpacity { id, .. }
             | Command::SetGeometry { id, .. }
@@ -1030,11 +1054,21 @@ impl Command {
                 add(of_clip(*id));
                 add(of_clip(*id).map(|(k, _)| (k, *new_lane)));
             }
+            // a slip changes the material of the whole link group
+            Command::Slip { id, .. } => {
+                let group = p.clips.iter().find(|c| c.id == *id).and_then(|c| c.link_group);
+                for c in p.clips.iter().filter(|c| c.id == *id || (group.is_some() && c.link_group == group)) {
+                    add(Some((lane_key_of(c.kind), c.lane)));
+                }
+            }
+            Command::MoveForeign { key, .. } => {
+                add(p.foreign.iter().find(|f| f.key == *key).map(|f| (lane_key_of(f.kind), f.lane)));
+            }
             Command::RemoveClip { id }
             | Command::TrimStart { id, .. }
             | Command::TrimEnd { id, .. }
             | Command::Split { id, .. }
-            | Command::FrameHold { id, .. }
+            | Command::AddHold { id, .. }
             | Command::SetGain { id, .. }
             | Command::SetOpacity { id, .. }
             | Command::SetGeometry { id, .. }
@@ -1099,12 +1133,15 @@ impl Command {
             Command::RemoveTrack { kind, at } => add(Some((*kind, *at))),
             // the CONTENT OF ROWS IS NOT TOUCHED — listed by name
             Command::NoteBirth { .. }
+            | Command::SetTimelineEnd { .. }
             | Command::AddMedia { .. }
             | Command::SetMediaPath { .. }
+            | Command::SetStillOrigin { .. }
             | Command::RemoveMedia { .. }
             | Command::SetSettings { .. }
             | Command::SetLoudness { .. }
             | Command::SetProgram { .. }
+            | Command::SetMatchMarks { .. }
             | Command::SetTrimStretchesAuto { .. }
             | Command::AddMarker { .. }
             | Command::RemoveMarker { .. }
@@ -1145,6 +1182,7 @@ impl Command {
             // law P as the media path). Their addressee is the worker of this event,
             // `Player::update_gen`.
             Command::SetMediaPath { .. }
+            | Command::SetStillOrigin { .. }
             | Command::SetClipGen { .. }
             | Command::SetClipGenAuto { .. } => false,
             Command::NoteBirth { .. }
@@ -1153,10 +1191,13 @@ impl Command {
             | Command::AddClip(_)
             | Command::RemoveClip { .. }
             | Command::MoveClip { .. }
+            | Command::Slip { .. }
+            | Command::MoveForeign { .. }
+            | Command::SetTimelineEnd { .. }
             | Command::TrimStart { .. }
             | Command::TrimEnd { .. }
             | Command::Split { .. }
-            | Command::FrameHold { .. }
+            | Command::AddHold { .. }
             | Command::SetTrimStretchesAuto { .. }
             | Command::SetGain { .. }
             | Command::SetOpacity { .. }
@@ -1195,6 +1236,7 @@ impl Command {
             | Command::SetSettings { .. }
             | Command::SetLoudness { .. }
             | Command::SetProgram { .. }
+            | Command::SetMatchMarks { .. }
             | Command::AddMorpher(_)
             | Command::RemoveMorpher { .. }
             | Command::SetMorpher(_)
@@ -1289,6 +1331,8 @@ pub enum CommandError {
     TrackCurvesUnsupported(TrackId),
     #[error("track {0:?} is locked")]
     TrackLocked(TrackId),
+    #[error("foreign placeholder {0} not found")]
+    ForeignNotFound(u64),
     #[error("morpher {0:?} not found")]
     MorpherNotFound(MorphId),
     #[error("morpher needs at least one target clip")]
@@ -1415,13 +1459,17 @@ impl Band {
                 Command::NoteBirth { .. }
                 | Command::AddMedia { .. }
                 | Command::SetMediaPath { .. }
+                | Command::SetStillOrigin { .. }
                 | Command::AddClip(_)
                 | Command::RemoveClip { .. }
                 | Command::MoveClip { .. }
+                | Command::Slip { .. }
+                | Command::MoveForeign { .. }
+                | Command::SetTimelineEnd { .. }
                 | Command::TrimStart { .. }
                 | Command::TrimEnd { .. }
                 | Command::Split { .. }
-                | Command::FrameHold { .. }
+                | Command::AddHold { .. }
                 | Command::SetTrimStretchesAuto { .. }
                 | Command::SetGain { .. }
                 | Command::SetOpacity { .. }
@@ -1456,6 +1504,7 @@ impl Band {
                 | Command::SetSettings { .. }
                 | Command::SetLoudness { .. }
                 | Command::SetProgram { .. }
+                | Command::SetMatchMarks { .. }
                 | Command::AddMorpher(_)
                 | Command::RemoveMorpher { .. }
                 | Command::SetMorpher(_)
@@ -1522,12 +1571,6 @@ impl Births {
         for c in cmds {
             match c {
                 Command::Split { id, new_id, .. } => pairs.push((*new_id, *id)),
-                Command::FrameHold { id, hold_id, rest, .. } => {
-                    pairs.push((*hold_id, *id));
-                    if let Some((r, _)) = rest {
-                        pairs.push((*r, *id));
-                    }
-                }
                 Command::NoteBirth { child, parent } => pairs.push((*child, *parent)),
                 _ => {}
             }
@@ -1566,6 +1609,18 @@ impl TimelineModel {
 
     /// Rebuild the working view from the canon. Called AFTER every edit of the canon —
     /// including edits of fields outside history (region, loop, ui).
+    /// A band shows its reel where its instance now stands (ripple-and-trim-modes: a ripple at the root moves an
+    /// expanded instance, and its content stood at the former place). A trim keeps `dt` (`clip_slice` moves `start` and
+    /// `source_in` together); a move changes it. The batch itself was laid out with the former `dt`, so the reel's own
+    /// times came back unchanged.
+    fn follow_instances(&mut self) {
+        for b in &mut self.bands {
+            if let Some(c) = self.project.clips.iter().find(|c| c.id == b.inst) {
+                b.dt = c.start - c.source_in;
+            }
+        }
+    }
+
     fn rebuild_bench(&mut self) {
         self.doc = std::sync::OnceLock::new();
         self.bench = self.project.clone();
@@ -1770,6 +1825,37 @@ impl TimelineModel {
             b.after_batch(&cmds);
         }
         self.bands.retain(|b| self.project.clips.iter().any(|c| c.id == b.inst));
+        self.follow_instances();
+        self.rebuild_bench();
+        self.last_gesture = None;
+        Ok(births)
+    }
+
+    /// A batch that joins the undo step of the batch made at `revision` (ripple-and-trim-modes D2: a ripple after the
+    /// fact belongs to the edit it follows — one Undo gives both back). When anything else happened since (another
+    /// command, an undo, a redo: `revision` moved), it is an ordinary step.
+    ///
+    /// The join is by revision equality, so the caller records an edit's revision only when that edit MOVED the
+    /// revision: a batch equal to the canon moves none, and a footprint taken after it would amend the step before.
+    pub fn amend_batch(&mut self, cmds: Vec<Command>, revision: u64) -> Result<Births, CommandError> {
+        if self.revision != revision || self.undo.is_empty() {
+            return self.apply_batch(cmds);
+        }
+        if cmds.is_empty() {
+            return Ok(Births::default());
+        }
+        let scratch = self.simulate(&cmds)?;
+        if scratch == self.project {
+            return Ok(Births::default());
+        }
+        let births = Births::of(&cmds);
+        self.revision += 1;
+        self.project = scratch;
+        for b in &mut self.bands {
+            b.after_batch(&cmds);
+        }
+        self.bands.retain(|b| self.project.clips.iter().any(|c| c.id == b.inst));
+        self.follow_instances();
         self.rebuild_bench();
         self.last_gesture = None;
         Ok(births)
@@ -1867,6 +1953,10 @@ impl TimelineModel {
         // and its publications remain in `sequences` — each target would look missing,
         // and expanding would quietly wipe out the entire public set.
         Self::reconcile_published(&mut scratch, self.editing);
+        // a mark whose event or track is gone goes with it; inside a reel the root's marks are not this reel's
+        if self.editing.is_none() {
+            crate::loudness::reconcile_marks(&mut scratch);
+        }
         // Validation — BY DOCUMENT: in the working view the instance of the reel in which we stand
         // lies inside itself and looks like a cycle.
         if let Some(seq) = self.editing {
@@ -1908,6 +1998,7 @@ impl TimelineModel {
             b.after_batch(&cmds);
         }
         self.bands.retain(|b| self.project.clips.iter().any(|c| c.id == b.inst));
+        self.follow_instances();
         self.rebuild_bench();
         self.last_gesture = Some(gesture);
         Ok(true)
@@ -1976,6 +2067,33 @@ impl TimelineModel {
         a || b
     }
 
+    /// A still rendered again BY ITSELF (save-frame D13, Automatic) — outside undo: a fact the program found out at rest,
+    /// not the person's edit, so it never stands in front of their own step (spec-features' C1 on 3ca60b6f). The picture
+    /// is a NEW file named by its key, the media takes its path and the key together; an undo of the person's edit brings
+    /// back the snapshot that names the old file, which still lies there, so the card and its picture never part. The
+    /// revision moves: the file must remember the new path.
+    pub fn note_still_rendered(&mut self, id: crate::MediaId, path: String, key: u64) -> bool {
+        let set = |p: &mut crate::Project| -> bool {
+            match p.media.iter_mut().find(|m| m.id == id) {
+                Some(m) if m.still_of.is_some_and(|o| o.key != key) || m.path != path => {
+                    m.path = path.clone();
+                    if let Some(o) = m.still_of.as_mut() {
+                        o.key = key;
+                    }
+                    true
+                }
+                _ => false,
+            }
+        };
+        let a = set(&mut self.project);
+        let b = set(&mut self.bench);
+        self.doc = std::sync::OnceLock::new();
+        if a || b {
+            self.revision += 1;
+        }
+        a || b
+    }
+
     /// The viewport (outside undo, like the region) — saved to the project file.
     pub fn set_ui_state(&mut self, ui: Option<crate::UiState>) {
         self.project.ui = ui.clone();
@@ -2031,6 +2149,12 @@ impl TimelineModel {
         self.undo.push(here);
         self.last_gesture = None;
         Ok(())
+    }
+
+    /// The media paths every undo and redo state names (save-frame A6): a file one of them names is still one a
+    /// person can step back to, so it is not collected.
+    pub fn history_media_paths(&self) -> impl Iterator<Item = &str> {
+        self.undo.iter().chain(&self.redo).flat_map(|s| s.project.media.iter().map(|m| m.path.as_str()))
     }
 
     pub fn undo_depth(&self) -> usize {
@@ -2089,7 +2213,7 @@ impl TimelineModel {
                     return Err(CommandError::IdInUse(id.0));
                 }
             }
-            Command::SetMediaPath { id, .. } => {
+            Command::SetMediaPath { id, .. } | Command::SetStillOrigin { id, .. } => {
                 if !p.media.iter().any(|m| m.id == *id) {
                     return Err(CommandError::MediaNotFound(*id));
                 }
@@ -2182,6 +2306,33 @@ impl TimelineModel {
                 crate::check_fx_auto_on(*id, auto, crate::keys_may_precede_material(&c.fx))
                     .map_err(CommandError::InvalidClip)?;
             }
+            // a slip never takes a member of the group before its material's start
+            Command::Slip { id, delta } => {
+                let c = find(*id)?;
+                let group = c.link_group;
+                // ... nor past its known end (D5, R5): the trim's own limit, `trim_max_end_in`, at the new entry
+                let member = |m: &&ClipEvent| m.id == *id || (group.is_some() && m.link_group == group);
+                for m in p.clips.iter().filter(member) {
+                    if (m.source_in + *delta).0 < 0 {
+                        return Err(CommandError::TooShort);
+                    }
+                    let mut moved = m.clone();
+                    crate::slip_entry(&mut moved, *delta);
+                    if crate::trim_max_end_in(&moved, p.media_duration(m.media)) < m.start + m.duration {
+                        return Err(CommandError::TooShort);
+                    }
+                }
+            }
+            Command::MoveForeign { key, .. } => {
+                if !p.foreign.iter().any(|f| f.key == *key) {
+                    return Err(CommandError::ForeignNotFound(*key));
+                }
+            }
+            Command::SetTimelineEnd { end } => {
+                if end.is_some_and(|e| e.0 < 0) {
+                    return Err(CommandError::TooShort);
+                }
+            }
             Command::TrimStart { id, new_start } => {
                 let c = find(*id)?;
                 let end = c.start + c.duration;
@@ -2219,25 +2370,14 @@ impl TimelineModel {
                     return Err(CommandError::SplitOutside);
                 }
             }
-            Command::FrameHold { id, at, hold, hold_id, rest, .. } => {
+            Command::AddHold { id, at, len } => {
                 let c = find(*id)?;
-                for new in std::iter::once(*hold_id).chain(rest.iter().map(|r| r.0)) {
-                    if p.clips.iter().any(|x| x.id == new) {
-                        return Err(CommandError::IdInUse(new.0));
-                    }
-                }
                 let r = Self::clip_range(c);
-                let left = *at - r.start;
-                let tail = r.end - *at - *hold;
-                if !r.contains(*at)
-                    || left < MIN_CLIP_DURATION
-                    || *hold < MIN_CLIP_DURATION
-                    || tail.0 < 0
-                    || (rest.is_some() && tail < MIN_CLIP_DURATION)
-                    || (rest.is_none() && tail.0 != 0)
-                {
+                // the hold takes the event's next `len`: the moment stays inside what is left of it
+                if len.0 <= 0 || !r.contains(*at) || *at > r.end - *len {
                     return Err(CommandError::SplitOutside);
                 }
+                // a moment inside a hold already there is that hold's frame: the edit lengthens it
             }
             Command::LinkClips { ids, .. } => {
                 for id in ids {
@@ -2569,6 +2709,11 @@ impl TimelineModel {
                     return Err(CommandError::InvalidClip(ProjectError::BadLoudness));
                 }
             }
+            Command::SetMatchMarks { marks } => {
+                if marks.iter().any(|m| !m.valid()) {
+                    return Err(CommandError::InvalidClip(ProjectError::BadLoudness));
+                }
+            }
             Command::SetSettings { settings } => {
                 if settings.fps == 0 || kt_time::TICK_HZ % settings.fps as i64 != 0 {
                     return Err(CommandError::InvalidClip(ProjectError::BadFps));
@@ -2737,6 +2882,11 @@ impl TimelineModel {
                 };
                 p.media.push(MediaRef::new(id, path));
             }
+            Command::SetStillOrigin { id, origin } => {
+                if let Some(m) = p.media.iter_mut().find(|m| m.id == id) {
+                    m.still_of = origin;
+                }
+            }
             Command::SetMediaPath { id, path } => {
                 // The generator path carries ONLY the KIND (R.59, stage 2), and this place brings it
                 // to the canon: the command remained the door of relink,
@@ -2776,6 +2926,18 @@ impl TimelineModel {
                         }
                     },
                 );
+            }
+            Command::Slip { id, delta } => {
+                let group = p.clips.iter().find(|c| c.id == id).and_then(|c| c.link_group);
+                p.clips.edit_if(|c| c.id == id || (group.is_some() && c.link_group == group), |c| slip_entry(c, delta));
+            }
+            Command::MoveForeign { key, start } => {
+                p.foreign.edit_if(|f| f.key == key, |f| f.start = start);
+            }
+            // stored only while it is past the material's end (the file stays byte stable, kt-model CLAUDE.md)
+            Command::SetTimelineEnd { end } => {
+                let material = p.clips.iter().map(|c| c.start + c.duration).max().unwrap_or(Tick(0));
+                p.timeline_end = end.filter(|e| *e > material);
             }
             Command::MoveClip { id, new_start, new_lane } => {
                 let (group, delta, kind) = {
@@ -2863,26 +3025,21 @@ impl TimelineModel {
                 p.clips.push(right);
                 Self::after_cut(p, id, &[new_id], new_id);
             }
-            Command::FrameHold { id, at, hold, hold_id, hold_group, rest } => {
+            Command::AddHold { id, at, len } => {
                 let c = Self::clip_mut_on(p, id).clone();
                 let body = TickRange::new(c.start, c.start + c.duration);
-                *Self::clip_mut_on(p, id) = clip_slice(&c, TickRange::new(body.start, at), id);
-                let mut held = crate::frame_hold_piece(&c, TickRange::new(at, at + hold), hold_id);
-                held.link_group = hold_group;
-                p.clips.push(held);
-                let mut born = vec![hold_id];
-                if let Some((rest_id, group)) = rest {
-                    // the same material as if nothing stood in between, the place after the hold
-                    let mut after = clip_slice(&c, TickRange::new(at, body.end - hold), rest_id);
-                    after.start = at + hold;
-                    after.link_group = group;
-                    p.clips.push(after);
-                    born.push(rest_id);
-                }
-                Self::after_cut(p, id, &born, *born.last().unwrap_or(&hold_id));
+                // ripple off: the event's last `len` goes (its holds and material as a trim takes them), then the hold
+                // stands at `at` and the event is as long as before
+                let mut held = clip_slice(&c, TickRange::new(body.start, body.end - len), id);
+                crate::add_hold(&mut held, at, len);
+                *Self::clip_mut_on(p, id) = held;
             }
             Command::SetTrimStretchesAuto { on } => p.trim_stretches_auto = on,
-            Command::SetGain { id, gain_db } => Self::clip_mut_on(p, id).gain_db = gain_db,
+            Command::SetGain { id, gain_db } => {
+                Self::clip_mut_on(p, id).gain_db = gain_db;
+                // the level is no longer the match's (D7)
+                p.matched.retain(|m| m.target != crate::loudness::MarkTarget::Clip(id));
+            }
             Command::SetOpacity { id, opacity } => {
                 Self::clip_mut_on(p, id).opacity = opacity.clamp(0.0, 1.0)
             }
@@ -3048,6 +3205,9 @@ impl TimelineModel {
             }
             Command::RemoveTrack { kind, at } => p.remove_track(kind, at),
             Command::SetTrackProps { id, props } => {
+                if p.track(id).is_some_and(|t| t.gain_db != props.gain_db) {
+                    p.matched.retain(|m| m.target != crate::loudness::MarkTarget::Track(id));
+                }
                 let was = p.track(id).and_then(|t| t.sound);
                 if let Some(t) = p.track_mut(id) {
                     t.set_props(&props);
@@ -3146,6 +3306,7 @@ impl TimelineModel {
             Command::SetSettings { settings } => p.settings = settings,
             Command::SetLoudness { target } => p.loudness = target,
             Command::SetProgram { stage } => p.program = stage,
+            Command::SetMatchMarks { marks } => p.matched = marks,
             Command::AddMorpher(mut m) => {
                 p.ensure_tracks(LaneKind::Morph, m.lane + 1);
                 sync_pairs_in_patch(&mut m.patch, None);

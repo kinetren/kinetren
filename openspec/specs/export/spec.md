@@ -118,6 +118,16 @@ process it would have started to risk every render there.
   answer", the render finishes on the next encoder
 - **TEST** t1553 (`src/apps/kt-cli/tests/cli.rs`)
 
+#### Scenario: The driver's bound counts from the trial's own start
+- **WHEN** the throwaway process takes longer to start than the driver's bound (a debug binary on a loaded machine) and then meets a healthy driver
+- **THEN** the trial passes and the hardware encoder is chosen: the bound counts from the trial's `started` word, and the start has a bound of its own (found-defects 999)
+- **TEST** t3640 (`src/apps/kt-cli/tests/cli.rs`)
+
+#### Scenario: Loading FFmpeg is the trial's start
+- **WHEN** a trial process takes 2.5 s to load FFmpeg against a driver bound of 1 s, the fake driver healthy
+- **THEN** the trial says it started only once FFmpeg is loaded, so the load counts against the start's own bound, never the driver's; the hardware encoder is chosen and nothing says the driver did not answer
+- **TEST** t3660 (`src/apps/kt-cli/tests/cli.rs`)
+
 #### Scenario: A hardware failure in the middle of a render is an error with no partial file
 - **WHEN** the fake driver passes the trial and refuses the ninth picture of a forced `h264_vaapi`
 - **THEN** the render starts on `h264_vaapi` and ends with an error naming the encoder's send; the

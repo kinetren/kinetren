@@ -13,7 +13,7 @@ use std::sync::atomic::AtomicBool;
 const S: i64 = 90_000;
 
 fn clip(id: u64, lane: u32, start: i64, dur: i64, media: u64, gain_db: f32) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -222,4 +222,110 @@ fn t3920_clips_are_matched_short_ones_together() {
     assert!(over.gains[0].1 <= 6.0206 && over.held == vec![ClipId(1)], "{over:?}");
     model.undo().unwrap();
     assert_eq!(model.document().clips, p.clips, "one Undo restores every level");
+}
+
+/// t4504 (program-loudness-levels D2): a region of a matched project measured alone equals a render of that region
+/// as its report measures it, and the stage is not moved by the reading.
+#[test]
+fn t4504_a_region_measured_alone_equals_its_render() {
+    let p = matched(&project(vec![clip(1, 0, 0, 4 * S, 1, -12.0), clip(2, 0, 4 * S, 4 * S, 2, -3.0)]));
+    let region = (Tick(5 * S), Tick(7 * S));
+    let read = program::measure_range(&p, region, &mut |q| sources(q), &off(), &mut |_, _| {}).unwrap();
+    let (_, s) = render(&p, true, Some(region));
+    let (a, b) = (read.lufs.unwrap(), lufs(&s));
+    assert!((a - b).abs() < 0.05, "the region reads {a}, its render {b}");
+    let whole = lufs(&render(&p, true, None).1);
+    assert!((a - whole).abs() > 1.0, "scene guard: the region is not the whole ({a} vs {whole})");
+}
+
+/// t4502 (program-loudness-levels D3): a dialogue, a music and an effects track of different loudness are matched to
+/// −14, −22 and −18; each stem, measured with the others muted, reads its target within 0.3 LU; one Undo restores the
+/// three gains.
+#[test]
+fn t4502_three_tracks_matched_to_three_targets() {
+    let p = project(vec![clip(1, 0, 0, 6 * S, 1, -6.0), clip(2, 1, 0, 6 * S, 2, -2.0), clip(3, 2, S, 4 * S, 1, -16.0)]);
+    let ids: Vec<TrackId> = (0..3).map(|l| p.track_at(LaneKind::Audio, l).unwrap().id).collect();
+    let want = [(ids[0], -14.0), (ids[1], -22.0), (ids[2], -18.0)];
+    let m = program::match_tracks(&p, &want, &mut |q| sources(q), &off(), &mut |_, _| {}).unwrap();
+    assert!(m.silent.is_empty() && m.held.is_empty(), "{m:?}");
+    let mut model = TimelineModel::new(p.clone());
+    let cmds: Vec<Command> = m
+        .gains
+        .iter()
+        .map(|(id, g, _, _)| {
+            let mut props = p.track(*id).unwrap().props();
+            props.gain_db = *g;
+            Command::SetTrackProps { id: *id, props }
+        })
+        .collect();
+    model.apply_batch(cmds).unwrap();
+    let q = model.document();
+    for (id, target) in want {
+        let stem = program::track_alone(&q, id);
+        let got = lufs(&render(&stem, false, None).1);
+        assert!((got - target).abs() < 0.3, "track {id:?} reads {got} against {target}");
+    }
+    model.undo().unwrap();
+    let back: Vec<f64> = ids.iter().map(|id| model.document().track(*id).unwrap().gain_db).collect();
+    assert_eq!(back, [0.0, 0.0, 0.0], "one Undo restores the three gains");
+}
+
+/// t4503c (program-loudness-levels D7): an event's own sound fingerprint — its mark's — moves when its effect changes
+/// and stays when another event or a picture moves; a track's moves with its own gain and events only.
+#[test]
+fn t4503c_a_marks_fingerprint_is_its_own_sound() {
+    let p = project(vec![clip(1, 0, 0, 4 * S, 1, -12.0), clip(2, 1, 0, 4 * S, 2, -3.0)]);
+    let (c1, t0) = (program::clip_sound(&p, ClipId(1)), program::track_sound(&p, p.track_at(LaneKind::Audio, 0).unwrap().id));
+    let mut other = p.clone();
+    other.clips.edit_where(|c| c.id == ClipId(2)).unwrap().gain_db = 0.0;
+    assert_eq!(program::clip_sound(&other, ClipId(1)), c1, "another event moved the first's fingerprint");
+    assert_eq!(program::track_sound(&other, other.track_at(LaneKind::Audio, 0).unwrap().id), t0, "another track moved this track's");
+    let mut fx = p.clone();
+    fx.clips.edit_where(|c| c.id == ClipId(1)).unwrap().fx = vec![FxInstance::gain(-6.0)];
+    assert_ne!(program::clip_sound(&fx, ClipId(1)), c1, "an effect on the event did not move its fingerprint");
+    assert_ne!(program::track_sound(&fx, fx.track_at(LaneKind::Audio, 0).unwrap().id), t0, "an effect on its event did not move the track's");
+}
+
+/// t4505 (program-loudness-levels D8): normalization off renders byte for byte as before; the project target −14 under
+/// −1 dBTP measures −14.0 ±0.2 with the true peak at or under the ceiling, two renders are byte-equal and the report
+/// names the gain; a region normalized to its own −23 under −2 dBTP measures that over the region; the project is not
+/// changed.
+#[test]
+fn t4505_two_norms_from_one_project() {
+    use kt_engine::export::render_raw_audio_normalized;
+    let p = matched(&project(vec![clip(1, 0, 0, 4 * S, 1, -12.0), clip(2, 0, 4 * S, 4 * S, 2, -3.0)]));
+    let before = p.clone();
+    let norm = |range, target, ceiling| {
+        program::normalize_step(&p, range, target, ceiling, &mut |q| sources(q), &off(), &mut |_, _| {}).unwrap().expect("not silent")
+    };
+    let run = |range, step| {
+        let mut out = Vec::new();
+        let s = render_raw_audio_normalized(&p, sources(&p), range, program::params(&p), step, &off(), |_| {}, |c| {
+            out.extend_from_slice(c);
+            Ok(())
+        })
+        .unwrap();
+        (out, s)
+    };
+    let (plain, _) = render(&p, true, None);
+    let (off_bytes, s_off) = run(None, None);
+    assert!(plain.iter().map(|v| v.to_bits()).eq(off_bytes.iter().map(|v| v.to_bits())), "off is not byte for byte the render");
+    assert!(s_off.normalized.is_none());
+    let step = norm(None, -14.0, -1.0);
+    let (a, sa) = run(None, Some(step));
+    let (b, _) = run(None, Some(step));
+    assert_eq!(a.len(), plain.len(), "the step hands out the frames it was fed");
+    assert!(a.iter().map(|v| v.to_bits()).eq(b.iter().map(|v| v.to_bits())), "two normalized renders differ");
+    let l = sa.loudness.unwrap();
+    assert!((l.lufs.unwrap() + 14.0).abs() < 0.2, "the normalized render reads {:?}", l.lufs);
+    assert!(l.dbtp <= -1.0 + 0.05, "over the ceiling: {}", l.dbtp);
+    let r = sa.normalized.expect("the report names the step");
+    assert_eq!(r.step, step);
+    assert!(kt_engine::export::normalize_line(&r).contains("render normalization"), "{}", kt_engine::export::normalize_line(&r));
+    let region = Some((Tick(2 * S), Tick(6 * S)));
+    let step = norm(region, -23.0, -2.0);
+    let (_, sr) = run(region, Some(step));
+    let l = sr.loudness.unwrap();
+    assert!((l.lufs.unwrap() + 23.0).abs() < 0.2 && l.dbtp <= -2.0 + 0.05, "the region reads {:?} / {}", l.lufs, l.dbtp);
+    assert_eq!(p, before, "the project changed");
 }

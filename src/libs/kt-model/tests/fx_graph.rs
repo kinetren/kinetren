@@ -7,7 +7,7 @@ use kt_model::*;
 use kt_time::Tick;
 
 fn clip(id: u64, kind: ClipKind, group: Option<u64>) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -65,7 +65,7 @@ fn main(main: FxIn) -> SlotInputs {
 }
 
 fn merged(main: FxIn, second: FxIn) -> SlotInputs {
-    SlotInputs { main, second: Some(second), matte: None, source: None }
+    SlotInputs { main, second: Some(second), matte: None, ..Default::default() }
 }
 
 fn get(m: &TimelineModel, id: u64) -> ClipEvent {
@@ -85,7 +85,7 @@ fn why(r: Result<(), CommandError>) -> Option<(usize, GraphWhy)> {
 /// the slot; a line written by hand reads as the empty list.
 #[test]
 fn t3209_a_graph_is_checked_with_the_slot_s_address() {
-    kt_plugins_builtin::install();
+    install_two_out();
     let mut m = TimelineModel::new(project());
     let chain = vec![fx("blur"), fx("glow"), merge()];
     m.apply(Command::SetFx { id: ClipId(10), fx: chain.clone() }).unwrap();
@@ -167,7 +167,7 @@ fn t3209_a_graph_is_checked_with_the_slot_s_address() {
 /// insertion on a wire keeps a line a line.
 #[test]
 fn t3209b_reads_and_the_one_removal_rule() {
-    kt_plugins_builtin::install();
+    install_two_out();
     // Slowed in an arm: blur from the Source, Slowed from the Source, merged
     let slowed = FxInstance::slowed_reverb(0.5, 0.35, 100.0);
     let chain = vec![fx("blur"), slowed.clone(), merge()];
@@ -223,7 +223,7 @@ fn t3209b_reads_and_the_one_removal_rule() {
 /// the sound slows again.
 #[test]
 fn t3209c_an_arm_s_speed_is_not_the_pair_s() {
-    kt_plugins_builtin::install();
+    install_two_out();
     let mut m = TimelineModel::new(project());
     let slowed = FxInstance::slowed_reverb(0.5, 0.35, 100.0);
     let chain = vec![fx("blur"), slowed, merge()];
@@ -254,7 +254,7 @@ fn t3209c_an_arm_s_speed_is_not_the_pair_s() {
 /// reads back equal; a build that reads only 7 is told the version.
 #[test]
 fn t3210_a_graph_raises_the_format_a_line_does_not_move() {
-    kt_plugins_builtin::install();
+    install_two_out();
     let mut m = TimelineModel::new(project());
     m.apply(Command::SetFx { id: ClipId(10), fx: vec![fx("blur"), fx("glow")] }).unwrap();
     let line = m.document();
@@ -295,7 +295,7 @@ fn t3210_a_graph_raises_the_format_a_line_does_not_move() {
 /// input, and one undo takes the paste off.
 #[test]
 fn t3224_copy_and_paste_carry_the_wiring() {
-    kt_plugins_builtin::install();
+    install_two_out();
     let mut p = project();
     p.clips.push(clip(20, ClipKind::Video, None));
     let mut m = TimelineModel::new(p);
@@ -358,7 +358,7 @@ fn t3224_copy_and_paste_carry_the_wiring() {
 /// slot, wired or not; each mode on its own lane is accepted, and the class of a Merge follows it.
 #[test]
 fn t3298_a_merge_s_mode_is_its_lane_s() {
-    kt_plugins_builtin::install();
+    install_two_out();
     let sum = FxInstance::Merge { mode: MergeMode::Sum, mix: 1.0 };
     assert_eq!((sum.class(), merge().class()), (FxClass::Audio, FxClass::Video2d));
     let mut m = TimelineModel::new(project());
@@ -378,7 +378,7 @@ fn t3298_a_merge_s_mode_is_its_lane_s() {
 /// an arm's.
 #[test]
 fn t3255_the_map_of_time_is_the_events_own_read() {
-    kt_plugins_builtin::install();
+    install_two_out();
     let slowed = || FxInstance::slowed_reverb(0.5, 0.35, 100.0);
     let arms = vec![SlotInputs::default(), main(FxIn::Source), merged(FxIn::Prev, FxIn::Slot(0))];
     let mut c = clip(10, ClipKind::Video, None);
@@ -412,7 +412,7 @@ fn merge_sum() -> FxInstance {
 /// the slot lists, the masks and the links follow. A frame hold of such an event stands.
 #[test]
 fn t3256_the_models_own_slot_joins_the_trunk() {
-    kt_plugins_builtin::install();
+    install_two_out();
     let slowed = || FxInstance::slowed_reverb(0.5, 0.35, 100.0);
     let led = fx("glow").auto_params().next().expect("a number of the glow").name.to_string();
     let scene = || {
@@ -453,9 +453,18 @@ fn t3256_the_models_own_slot_joins_the_trunk() {
     after(&m, "datamosh");
     // a frame hold: the held piece stands, its arm with it
     let mut m = TimelineModel::new(scene());
-    m.apply(Command::FrameHold { id: ClipId(10), at: Tick(450_000), hold: Tick(450_000), hold_id: ClipId(20), hold_group: None, rest: None })
+    m.apply(Command::AddHold { id: ClipId(10), at: Tick(450_000), len: Tick(450_000) })
         .expect("the hold was refused");
-    let held = get(&m, 20);
+    // the engine's piece of the hold (frame-hold-kinds D1): the event cut around it, the held piece standing
+    let held_piece = |m: &TimelineModel| {
+        m.project()
+            .effective_clips()
+            .iter()
+            .find(|c| same_clip(c.id, ClipId(10)) && clip_warp(c).is_some_and(|w| w.used() == 0))
+            .cloned()
+            .expect("no piece of the event stands")
+    };
+    let held = held_piece(&m);
     assert_eq!(clip_warp(&held).map(|w| w.used()), Some(0), "the piece does not stand");
     let mut p = scene();
     p.clips[0].fx[1] = slowed();
@@ -463,9 +472,108 @@ fn t3256_the_models_own_slot_joins_the_trunk() {
     p.clips[0].masks = Default::default();
     p.clips[0].fx_auto.clear();
     let mut m = TimelineModel::new(p);
-    m.apply(Command::FrameHold { id: ClipId(10), at: Tick(450_000), hold: Tick(450_000), hold_id: ClipId(20), hold_group: None, rest: None })
+    m.apply(Command::AddHold { id: ClipId(10), at: Tick(450_000), len: Tick(450_000) })
         .unwrap();
-    let held = get(&m, 20);
+    let held = held_piece(&m);
     assert_eq!(held.fx.iter().filter(|f| f.warps_time()).count(), 1, "one warp slot per chain");
     assert_eq!(clip_warp(&held).map(|w| w.used()), Some(0), "an arm's Slowed took the hold");
+}
+
+/// A sound kind with two extra outputs (the bands of a crossover, before `band_split` exists).
+struct TwoOut(kt_plugin_api::Manifest);
+
+impl kt_plugin_api::Plugin for TwoOut {
+    fn manifest(&self) -> &kt_plugin_api::Manifest {
+        &self.0
+    }
+}
+
+const TWO: [kt_plugin_api::OutputDecl; 2] =
+    [kt_plugin_api::OutputDecl { name_key: "fxout.low", kind: kt_plugin_api::OutputKind::Sound }; 2];
+
+/// The registry of every test here: the built-ins and `two_out`. One list for the binary — a test that installed the
+/// built-ins alone first left `two_out` out (the registry is installed once a process).
+fn install_two_out() {
+    kt_plugins_builtin::install_with(|reg| {
+        let m = kt_plugin_api::Manifest {
+            id: "two_out".into(),
+            media: kt_plugin_api::Media::AudioFx,
+            passport: vec![],
+            rows: vec![],
+            decl: kt_plugin_api::Decl { outputs: &TWO, ..Default::default() },
+            ui: kt_plugin_api::UiDecl { name: "Two out", category_key: "fxreg.cat.dynamics", keywords_key: "fxreg.kw.compressor", ..Default::default() },
+        };
+        reg.register_for_test(std::sync::Arc::new(TwoOut(m))).expect("two_out registers");
+    });
+}
+
+/// Test t4304 (fx-graph-outputs D1, D6; capability `project-format`): a wire may start from a kind's declared extra
+/// output — `FxIn::Out(slot, k)`, written `{"out": [slot, k]}` — and from no other: an output past the declared
+/// ones, or on a kind that declares none, is refused with the slot's address (`NoSuchOutput`). A file with such a wire
+/// is version 14 by content; one without stays at its former version.
+#[test]
+fn t4304_a_wire_starts_from_a_declared_output() {
+    install_two_out();
+    let mut m = TimelineModel::new(project());
+    let sum = FxInstance::Merge { mode: MergeMode::Sum, mix: 1.0 };
+    m.apply(Command::SetFx { id: ClipId(11), fx: vec![fx("two_out"), sum] }).expect("the chain");
+    let wire = |m: &mut TimelineModel, second: FxIn| {
+        m.apply(Command::SetFxIn { id: ClipId(11), fx_in: vec![SlotInputs::default(), merged(FxIn::Prev, second)] })
+    };
+    wire(&mut m, FxIn::Out(0, 1)).expect("the first extra output");
+    wire(&mut m, FxIn::Out(0, 2)).expect("the second extra output");
+    assert_eq!(why(wire(&mut m, FxIn::Out(0, 3))), Some((1, GraphWhy::NoSuchOutput)), "an output past the declared");
+    let text = serde_json::to_string(&get(&m, 11).fx_in).unwrap();
+    assert!(text.contains("\"out\":[0,2]"), "the address's file form: {text}");
+    assert_eq!(project_file::version_for(m.project()), project_file::PROJECT_FILE_VERSION_OUTPUTS);
+    let back = project_file::from_text(&project_file::to_text(m.project(), None)).expect("reads back").project;
+    assert_eq!(back.clips.iter().find(|c| c.id == ClipId(11)).unwrap().fx_in[1].second, Some(FxIn::Out(0, 2)));
+    // a kind with no extra output (the wires the old chain had go first: a `SetFx` is checked against them)
+    m.apply(Command::SetFxIn { id: ClipId(11), fx_in: vec![] }).expect("the line again");
+    m.apply(Command::SetFx { id: ClipId(11), fx: vec![fx("gain"), FxInstance::Merge { mode: MergeMode::Sum, mix: 1.0 }] })
+        .expect("a plain chain");
+    assert_eq!(why(wire(&mut m, FxIn::Out(0, 1))), Some((1, GraphWhy::NoSuchOutput)), "a kind with no outputs");
+    wire(&mut m, FxIn::Slot(0)).expect("output 0 as before");
+    assert!(project_file::version_for(m.project()) < project_file::PROJECT_FILE_VERSION_OUTPUTS, "no extra wire, no new version");
+}
+
+/// Test t4304b (fx-graph-outputs D9; capability `project-format`): a sound Sum takes further inputs past its
+/// Foreground — up to `MAX_MORE`, written as a list `"more"` — and no other kind does: a crossfade or a plain effect
+/// with one is refused (`SocketOnPlain`), and a list longer than `MAX_MORE` does not read. A file with one is
+/// the outputs' version by content; a wire into one is renumbered with its slot as every other wire.
+#[test]
+fn t4304b_a_sum_takes_further_inputs() {
+    install_two_out();
+    let mut m = TimelineModel::new(project());
+    let sum = FxInstance::Merge { mode: MergeMode::Sum, mix: 1.0 };
+    m.apply(Command::SetFx { id: ClipId(11), fx: vec![fx("two_out"), fx("gain"), sum.clone()] }).expect("the chain");
+    let wire = |m: &mut TimelineModel, more: &[FxIn]| {
+        let s = SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Out(0, 1)), more: More::of(more), ..Default::default() };
+        m.apply(Command::SetFxIn { id: ClipId(11), fx_in: vec![SlotInputs::default(), SlotInputs::default(), s] })
+    };
+    wire(&mut m, &[FxIn::Out(0, 2), FxIn::Slot(1)]).expect("a Sum of four");
+    let text = serde_json::to_string(&get(&m, 11).fx_in).unwrap();
+    assert!(text.contains("\"more\":[{\"out\":[0,2]},\"prev\"]"), "the list's file form: {text}");
+    assert_eq!(project_file::version_for(m.project()), project_file::PROJECT_FILE_VERSION_OUTPUTS);
+    let back = project_file::from_text(&project_file::to_text(m.project(), None)).expect("reads back").project;
+    assert_eq!(back.clips.iter().find(|c| c.id == ClipId(11)).unwrap().fx_in[2].more, More::of(&[FxIn::Out(0, 2), FxIn::Prev]));
+    let four = serde_json::from_str::<SlotInputs>(r#"{"more":["source","source","source","source"]}"#);
+    assert!(four.is_err(), "a list past MAX_MORE was read");
+    // a slot inserted before the Sum moves the further wires with it
+    let mut w = get(&m, 11).fx_in.clone();
+    fx_graph::insert_slot(&mut w, 3, 0);
+    assert_eq!(w[3].more, More::of(&[FxIn::Out(1, 2), FxIn::Prev]), "the further wires were not renumbered");
+    // removing the read slot re-routes its reader to its input, as on the other sockets
+    let mut w = get(&m, 11).fx_in.clone();
+    fx_graph::remove_slot(&mut w, 3, 1);
+    assert_eq!(w[1].more, More::of(&[FxIn::Out(0, 2), FxIn::Prev]), "a removed slot's reader");
+    // the other kinds take none (a picture blend cannot stand on this sound chain at all: `ModeOnLane`)
+    for other in [FxInstance::Merge { mode: MergeMode::Crossfade, mix: 0.5 }, fx("gain")] {
+        m.apply(Command::SetFxIn { id: ClipId(11), fx_in: vec![] }).expect("the line again");
+        m.apply(Command::SetFx { id: ClipId(11), fx: vec![fx("two_out"), fx("gain"), other.clone()] }).expect("the chain");
+        let s = SlotInputs { main: FxIn::Slot(0), more: More::of(&[FxIn::Slot(1)]), ..Default::default() };
+        let r = m.apply(Command::SetFxIn { id: ClipId(11), fx_in: vec![SlotInputs::default(), SlotInputs::default(), s] });
+        let why = why(r);
+        assert_eq!(why, Some((2, GraphWhy::SocketOnPlain)), "{other:?} took a further input");
+    }
 }

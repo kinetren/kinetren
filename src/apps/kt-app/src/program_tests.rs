@@ -4,6 +4,7 @@ use crate::app::KtApp;
 use crate::i18n::{Lang, k, tr};
 use crate::layout_tests::harness_lang_dt;
 use crate::reach_tests::click_at;
+use eframe::egui;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use kt_model::*;
@@ -12,7 +13,7 @@ use kt_time::Tick;
 const S: i64 = 90_000;
 
 fn event(id: u64, lane: u32, start: i64, dur: i64, gain_db: f32) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -200,4 +201,252 @@ fn t4203_the_job_yields_to_playback_and_to_edits() {
     h.state_mut().match_program();
     until(&mut h, "the second job never ended", idle);
     assert!(h.state().model.doc().program.is_some(), "asked again it lands");
+}
+
+/// t4506 (program-loudness-levels D5, the owner's H27 and H28): "Match the program" shows its bar in the program
+/// window; a play holds it and the window says so and that playing it through measures it too; stopped, the bar
+/// moves on; a render holds it with its own reason.
+/// - **PATH** click the readout → the Loudness panel → "Match the program" → a bar → Space: "Paused while the project
+///   plays" on the bar and "Playing it through to the end measures it too" under it → Space: the line goes, the bar
+///   moves on → a render runs: "Paused while the render runs"
+#[test]
+fn t4506_the_measuring_job_says_why_it_waits() {
+    crate::alone::own_process!();
+    let mut h = scene();
+    press(&mut h, "program.row");
+    assert!(h.state().program_win, "the readout opens the Loudness panel");
+    h.state_mut().player.play();
+    h.step();
+    press(&mut h, "program.match");
+    for _ in 0..3 {
+        h.step();
+    }
+    let texts = |h: &Harness<'static, KtApp>| crate::reach_tests::painted_texts(h).into_iter().map(|t| t.src).collect::<Vec<_>>();
+    let play = tr(k::win::ANALYSIS_PAUSED_PLAY);
+    assert!(shown("program.progress"), "the job has no bar");
+    assert!(texts(&h).iter().any(|t| t.contains(play)), "the bar does not say the play holds it: {:?}", texts(&h));
+    assert!(shown("program.play_measures"), "nothing says the play measures it too");
+    h.state_mut().player.pause();
+    until(&mut h, "the job never went on after the play", idle);
+    fresh(&mut h);
+    assert!(!shown("program.play_measures"), "the play line stays after the play");
+    // a render holds a job with its own reason
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    h.state_mut().analysis.request_with(crate::analysis::AnalysisKind::Program, 0, true, move |_ctl, send| {
+        send.send(0.3);
+        let _ = rx.recv_timeout(std::time::Duration::from_secs(60));
+        Err("stopped by the test".into())
+    });
+    crate::layout_tests::scripted_render(h.state_mut());
+    for _ in 0..4 {
+        h.step();
+    }
+    let render = tr(k::win::ANALYSIS_PAUSED_RENDER);
+    assert!(texts(&h).iter().any(|t| t.contains(render)), "the bar does not say the render holds it: {:?}", texts(&h));
+    let _ = tx.send(());
+    if let Some(j) = h.state_mut().render_job.as_mut() {
+        j.job.cancel();
+    }
+}
+
+/// t4510 (spec-features' B2 of program-loudness-levels, the owner's H27 "нет прогресс бара никакого", checklist 35):
+/// while "Match the program" waits for the play, the analysis window SHOWS its bar and the line saying the play
+/// measures it too — not a title and Cancel over a body fitted to nothing; the same when the window comes back from an
+/// earlier, shorter opening.
+/// - **PATH** Space → click the readout → "Match the program" → the analysis window at the bottom right: the bar
+///   "Paused while the project plays" and under it "Playing it through to the end measures it too", then Cancel
+#[test]
+fn t4510_the_waiting_analysis_shows_its_bar_and_line() {
+    crate::alone::own_process!();
+    let mut h = scene();
+    let seen = |probe: &str| crate::widgets::field_probe::rect_of(probe).map_or(0.0, |r| r.height().max(0.0));
+    // an earlier opening with the bar alone: the window keeps its size, and does not refit when the line comes
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    h.state_mut().analysis.request_with(crate::analysis::AnalysisKind::Program, 0, true, move |_ctl, send| {
+        send.send(0.2);
+        let _ = rx.recv_timeout(std::time::Duration::from_secs(60));
+        Err("stopped by the test".into())
+    });
+    for _ in 0..4 {
+        h.step();
+    }
+    fresh(&mut h);
+    assert!(seen("analysis.bar") > 10.0, "the analysis window's bar is not seen");
+    let _ = tx.send(());
+    until(&mut h, "the first job never ended", idle);
+    h.state_mut().analysis.open = false;
+    h.step();
+    press(&mut h, "program.row");
+    h.state_mut().player.play();
+    h.step();
+    press(&mut h, "program.match");
+    for _ in 0..4 {
+        h.step();
+    }
+    fresh(&mut h);
+    assert!(h.state().analysis.open, "the analysis window did not open");
+    assert!(seen("analysis.bar") > 10.0, "waiting for the play, the analysis window's bar is not seen");
+    assert!(
+        seen("analysis.play_measures") > 6.0,
+        "waiting for the play, the line under the bar is not seen: {:?}, bar {:?}",
+        crate::widgets::field_probe::rect_of("analysis.play_measures"),
+        crate::widgets::field_probe::rect_of("analysis.bar")
+    );
+    h.state_mut().player.pause();
+    until(&mut h, "the job never went on after the play", idle);
+}
+
+/// t4507 (program-loudness-levels D1, rest-costs-nothing): after a play the readout under the meters holds what the
+/// program output measured; paused, with the pointer moving over the meters, the meter publishes nothing, the readout
+/// asks for no frame, and its value stays.
+/// - **PATH** Space, a few seconds → Space: the readout under the meters keeps "−x LUFS · −y dBTP" → move the mouse over
+///   the meters: nothing else moves
+#[test]
+fn t4507_the_readout_costs_nothing_at_rest() {
+    crate::alone::own_process!();
+    let mut h = scene();
+    let deadline = kt_time::test_deadline();
+    h.state_mut().player.play();
+    for _ in 0..10 {
+        h.step();
+    }
+    // what a play of the program measured (the harness has no sound device: t4500 holds the engine's path)
+    let r = kt_fx::audio::loudness::LiveReading {
+        momentary: Some(-15.0),
+        short_term: Some(-15.5),
+        integrated: Some(-16.2),
+        lra: 3.0,
+        dbtp: -1.3,
+        frames: 5 * 48_000,
+    };
+    h.state().player.live.publish_for_tests(kt_engine::program::LiveState { post: r, pre: r, ..Default::default() });
+    h.state_mut().player.pause();
+    let next = |h: &Harness<'static, KtApp>| h.output().viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+    while next(&h) < std::time::Duration::from_secs(3600) {
+        assert!(std::time::Instant::now() < deadline, "the paused program never came to rest");
+        h.step();
+    }
+    fresh(&mut h);
+    assert!(shown("program.readout"), "the readout does not hold the play's measure");
+    let said = format!("{}\n{}", crate::tf!(k::loudness::READOUT, "-16.2"), crate::tf!(k::loudness::READOUT_TP, "-1.3"));
+    assert!(crate::reach_tests::painted_texts(&h).iter().any(|t| t.src == said), "the readout does not read “{said}”");
+    let (held, seq) = (h.state().player.live.read().post, h.state().player.live.read().seq);
+    let meters = crate::widgets::field_probe::rect_of("program.row").expect("the readout");
+    let composites = h.state().composites;
+    for i in 0..30 {
+        h.input_mut().events.push(egui::Event::PointerMoved(meters.center() - egui::vec2(0.0, 40.0 + i as f32)));
+        h.step();
+    }
+    // the moves were input: the frame after the last one settles its hint (egui), then nothing asks for another
+    h.step();
+    h.step();
+    assert!(next(&h) > std::time::Duration::from_secs(3600), "after a hover over the meters the program asks for a frame in {:?}", next(&h));
+    assert_eq!(h.state().composites, composites, "a hover over the meters recomposed the preview");
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(h.state().player.live.read().seq, seq, "the meter published at rest");
+    assert_eq!(h.state().player.live.read().post, held, "the readout's value moved at rest");
+}
+
+/// t4508 (program-loudness-levels D3, D4, D6, D7, D8): the readout opens the Loudness panel; the track is matched to
+/// Music from its row, its gain moves in one step and the row shows its mark; a clean play of the project lands the
+/// program stage with what it measured; the render's settings take "the project's target" and the finished render
+/// says what its normalization did.
+/// - **PATH** click the readout → the Loudness panel → Tracks, the first row → Match… → Music → Match → the row shows
+///   "≈−31" → play the project through → "Use the measurement of this play" → Program stage: the gain and "Measured" →
+///   File › Render… → Sound → Normalize: "The project's target" → the render's result reads "Normalized: …"
+#[test]
+fn t4508_measure_match_a_track_use_a_play_render_normalized() {
+    crate::alone::own_process!();
+    let mut h = scene();
+    press(&mut h, "program.row");
+    assert!(shown("loud.live") && shown("loud.track.0.match"), "the readout does not open the Loudness panel");
+    // the track's own level: Match… → Music
+    let track = h.state().model.doc().track_at(LaneKind::Audio, 0).unwrap().id;
+    press(&mut h, "loud.track.0.match");
+    assert!(h.state().match_win.as_ref().is_some_and(|w| w.tracks == [track]), "Match… did not ask for the track");
+    press(&mut h, "match.music");
+    press(&mut h, "match.go");
+    until(&mut h, "the track match never answered", idle);
+    let gain = h.state().model.doc().track(track).unwrap().gain_db;
+    assert!(gain.abs() > 1.0, "the track's gain did not move: {gain}");
+    assert!(h.state().model.doc().matched.iter().any(|m| m.target == MarkTarget::Track(track)), "no mark on the track");
+    fresh(&mut h);
+    assert!(shown("loud.track.0.mark"), "the track's row does not show its mark");
+    h.state_mut().undo();
+    h.step();
+    assert_eq!(h.state().model.doc().track(track).unwrap().gain_db, 0.0, "one Undo restores the gain");
+    assert!(h.state().model.doc().matched.is_empty(), "one Undo takes the mark away");
+    h.state_mut().redo();
+    h.step();
+    // a clean play of the whole project (the harness has no sound device: the record the render thread publishes)
+    let end = kt_engine::export::project_range(h.state().model.doc()).to_audio_frames();
+    let r = kt_fx::audio::loudness::LiveReading { integrated: Some(-20.0), dbtp: -12.0, frames: end as u64, ..Default::default() };
+    let record = kt_engine::program::PlayRecord { fed: true, start: 0, frames: end, end, ..Default::default() };
+    h.state().player.live.publish_for_tests(kt_engine::program::LiveState { post: r, pre: r, record, seq: 0 });
+    let plays = h.state().player.shared.plays.load(std::sync::atomic::Ordering::Acquire);
+    let heard = kt_engine::program::sound(h.state().model.doc());
+    h.state_mut().loud.play_sound = Some((plays, heard));
+    fresh(&mut h);
+    press(&mut h, "loud.use_play");
+    let g = h.state().model.doc().program.expect("the play landed the stage");
+    let m = g.measured.expect("with what it measured");
+    assert!((m.lufs + 20.0).abs() < 1e-9 && (g.gain_db + 3.0).abs() < 0.01, "{g:?}");
+    // the render's settings: Normalize → the project's target
+    h.state_mut().program_win = false;
+    crate::layout_tests::render_settings_scene(&mut h);
+    // the window fits its content for its first frames: the combo stands still after them
+    for _ in 0..4 {
+        h.step();
+    }
+    let item = crate::tf!(k::render::NORMALIZE_PROJECT, "-23.0", "-1.0");
+    crate::layout_tests::pick_combo(&mut h, tr(k::render::NORMALIZE_OFF), &item);
+    assert_eq!(h.state().render_setup.normalize_to, Some(kt_engine::export::NormalizeTo::Project));
+    assert_eq!(h.state().render_setup.options().normalize_to, Some(kt_engine::export::NormalizeTo::Project), "the setting does not reach the export");
+    h.state_mut().render_setup.open = false;
+    crate::layout_tests::scripted_render(h.state_mut());
+    h.step();
+    let stats = kt_engine::export::ExportStats {
+        normalized: Some(kt_engine::export::NormalizeReport {
+            step: kt_engine::export::NormalizeStep { gain_db: 2.4, target: -23.0, ceiling_dbtp: -1.0 },
+            took_lu: 0.3,
+        }),
+        ..Default::default()
+    };
+    h.state_mut().render_job.as_mut().unwrap().result = Some(Ok(stats));
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(shown("render.normalized"), "the render's result does not say its normalization");
+    if let Some(j) = h.state_mut().render_job.as_mut() {
+        j.job.cancel();
+    }
+}
+
+/// t4511 (UI checklist 7; spec-features' advisory on 1c2a2559: the analysis bar's text was cut mid-word at 260 points):
+/// what holds an analysis stands under its bar, wrapped and whole; a progress bar's own text (the FFmpeg download, the
+/// render's measuring) is one row within the bar, cut with an ellipsis, in every language.
+/// - **PATH** Space → click the readout → "Match the program" → the analysis window: "0%" on the bar, "Paused while the
+///   project plays: it goes on when you stop" wrapped under it, whole
+#[test]
+fn t4511_a_bar_text_fits_its_bar() {
+    let ctx = egui::Context::default();
+    let mut checked = 0;
+    ctx.run_ui(egui::RawInput::default(), |ui| {
+        for lang in crate::i18n::Lang::ALL {
+            crate::i18n::set_lang(lang);
+            let text = crate::tf!(k::render::MEASURING, 40);
+            for w in [120.0f32, 200.0, 260.0] {
+                let egui::WidgetText::Galley(g) = crate::widgets::bar_text(ui, &text, w) else {
+                    panic!("the bar's text is not laid out")
+                };
+                assert_eq!(g.rows.len(), 1, "{lang:?} at {w}: the bar's text takes {} rows", g.rows.len());
+                assert!(g.size().x <= w, "{lang:?} at {w}: the bar's text is {} wide", g.size().x);
+                checked += 1;
+            }
+        }
+        crate::i18n::set_lang(crate::i18n::Lang::En);
+    })
+    .textures_delta
+    .clear();
+    assert!(checked >= 15);
 }

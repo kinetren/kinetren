@@ -89,10 +89,20 @@ inside a reel died (morph rows last — the "everything below" mode covers nothi
 - **THEN** they are not scattered over the pieces but are removed, and the report names each
 - **TEST** t428 (`src/libs/kt-model/tests/nest.rs`)
 
+#### Scenario: Unfolding keeps the instance's fades
+- **WHEN** a composition instance with a crossfade from an outer event, then one with a fade-out, then one with a fade-in longer than its edge piece, then one with a fade-in where two pieces start at its edge, is unfolded; and a video and audio instance with a fade-out over its one piece is rendered before and after the unfolding
+- **THEN** the crossfade and the fade-out go over to the one piece of their kind at that edge; the long fade-in and the fade-in over two pieces are not put on one piece, the report names them dropped and the editor says so. A fade of the assembled sum is a fade of a piece only when the fade's window inside the instance lies within that piece, no other piece of the kind meets the window, and the instance carries no chain; then it looks and sounds the same (the picture within `FrameTol::BILINEAR`, the sound within `AudioTol::CLOSE`). A carried crossfade with an outer neighbour stays a crossfade but is counted as changed (`crossfades_changed`): its incoming handle now reads the piece's own material before its in-point, where the instance's read the composition's content before its window
+- **TEST** t3657 (`src/libs/kt-model/tests/nest.rs`), t3657b (`src/libs/kt-engine/tests/collapse_fades.rs`)
+
 #### Scenario: An occupied reel does not go away, a transition is re-hung, media is held by the tree
 - **WHEN** a reel with instances is deleted; a piece with a transition at its edge is collapsed; a file that stands only inside the reel is deleted
 - **THEN** deleting the reel is rejected; the transition is re-hung onto the instance; the file is held by the whole tree
 - **TEST** t429 (`src/libs/kt-model/tests/nest.rs`), t430 (`src/libs/kt-model/tests/nest.rs`)
+
+#### Scenario: Edge fades go inside with their events
+- **WHEN** three audio events in a row, the middle squeezed between the others, each with a fade-in (the first at the region's edge), are collapsed into a composition (the owner's kkt-26.12.07 J6)
+- **THEN** the collapse is applied; each fade stands inside on its own event, none is hung on the instance, and the root keeps none of them. Only a transition joining an event inside to one outside is hung on the instance
+- **TEST** t3655 (`src/libs/kt-model/tests/nest.rs`), t3655b (`src/libs/kt-engine/tests/collapse_fades.rs`: the frame in a video fade's middle equals the uncollapsed one within `FrameTol::BILINEAR`)
 
 #### Scenario: A layer, a camera and the row order move inward
 - **WHEN** an area under a morpher layer and a camera is collapsed

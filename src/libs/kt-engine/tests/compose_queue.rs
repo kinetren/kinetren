@@ -267,3 +267,60 @@ fn t3723_a_composite_that_panics_does_not_end_the_preview() {
     let next = answer(Tick(3600));
     assert_eq!(next.rgba, vec![1, 2, 3, 255], "the next frame is composed");
 }
+
+/// An executor holding one kept composite, compiling pipelines while the test says so.
+struct WarmingExec {
+    info: GpuBackendInfo,
+    warming: std::sync::atomic::AtomicBool,
+    reads: AtomicU32,
+}
+
+impl VideoGpuExec for WarmingExec {
+    fn execute_into(&self, _p: &FramePlan<'_>, out: &mut Vec<u8>) -> Result<bool, GpuExecError> {
+        out.clear();
+        Ok(true)
+    }
+
+    fn info(&self) -> &GpuBackendInfo {
+        &self.info
+    }
+
+    fn can_present(&self) -> bool {
+        true
+    }
+
+    fn present_key(&self, _p: &FramePlan<'_>) -> Option<u64> {
+        Some(7)
+    }
+
+    fn warming(&self) -> bool {
+        self.warming.load(Ordering::SeqCst)
+    }
+
+    fn read_kept(&self, _key: u64, out: &mut Vec<u8>) -> Option<(u32, u32)> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        *out = vec![9; 4];
+        Some((1, 1))
+    }
+}
+
+/// Test t3643 (found-defects 1151): a poster's read of the kept composite never waits on a display device that still
+/// compiles pipelines — it gives nothing at once and reads nothing; any other kept read still reads the composite.
+#[test]
+fn t3643_a_posters_kept_read_gives_nothing_while_the_display_warms() {
+    let exec = Arc::new(WarmingExec {
+        info: GpuBackendInfo { name: "warming".into(), backend: "Test".into(), software: true, driver: String::new() },
+        warming: std::sync::atomic::AtomicBool::new(false),
+        reads: AtomicU32::new(0),
+    });
+    let p = player();
+    p.set_video_gpu(Some(exec.clone()));
+    wait_until("the kept composite was never read", || p.poster_picture_reader(Tick(0))().is_some());
+
+    exec.warming.store(true, Ordering::SeqCst);
+    let reads = exec.reads.load(Ordering::SeqCst);
+    assert!(p.poster_picture_reader(Tick(0))().is_none(), "a poster's read went on while the display warms");
+    assert_eq!(exec.reads.load(Ordering::SeqCst), reads, "the device was asked to read back");
+    let pic = p.kept_picture_reader(Tick(0))().expect("any other kept read still reads the composite");
+    assert_eq!((pic.w, pic.h), (1, 1));
+}

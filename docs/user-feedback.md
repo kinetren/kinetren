@@ -3127,3 +3127,80 @@ His messages of 31.10 and 20.11 about a channel with videos about the program (n
    other languages recorded for the future (Q86). The library list on kinetren.com, the key his (Q77). Flatpak:
    whole disk, English page, no settings carried over (Q75). `.ktren` in the nearest release (Q80). Windows outside
    on Wayland with the system's placement (Q67).
+
+## 2026-12-05 — remarks on version 26.12.01 (verbatim: `docs/ktprompts/kkt-26.12.05.txt`, rows H1–H35)
+
+His closing line: "все что я перечислил по юзабилити - это примеры, нужно везде подобные косяки починить и не допускать в
+будущем. Ну и аналогично может где-то по существу самой программы." Every item below is a CLASS.
+
+1. ⚠ (R.8, R.11, R.38 and on) **Agents do not think and do not remember the interface's banal problems** (з4, з5, з16:
+   "агенты не работали (!) опять (!) не думали (!) и не запомнили эту банальную проблему интерфейсов", "я по прежнему
+   напоминаю чтобы агенты записывали проблемы … и не допускали их более"). Each such problem goes into kt-app's UI
+   checklist (`apps/kt-app/CLAUDE.md`) as a numbered item with a guard test where one can be written, and every UI branch is
+   reviewed against the WHOLE checklist before it merges.
+2. The classes of this round:
+   - **a canvas's view** (the graph, the preview): Frame all, wheel drag, Ctrl+wheel zoom that always works and is smooth,
+     numpad Shift+0; one view behaviour for every canvas (з5, з6);
+   - **a pick or a mode that arms**: dragging works as well as clicking, a visible cursor and a strong highlight, Esc or a
+     click elsewhere cancels it (з5);
+   - **a window**: every window can be moved; a detached window moves by its title without falling back inside, detaches
+     by being dragged outside, shows its hints in the main status line, keeps its buttons steady, can be separated from
+     another, and positions can be reset (з2, з4);
+   - **a control's width** is bounded and its choices complete (з4: "As in the preview" too long; why no 1/16);
+   - **Esc unwinds the innermost state first** (a region before a window) (з14); **Enter applies a one-purpose text
+     field, Ctrl+Enter makes a new line** (з15);
+   - **no self-evident text**, with judgement: useful hints stay and are laid out properly; a button that says nothing
+     until pressed is the opposite fault (з11);
+   - **a result list belongs to its scope**: compliance shows only what the render covers, and its markers can be cleared,
+     resolved and ignored; a marker's note is easy to read (з4);
+   - **a long job says its progress and what holds it** (з10: the analysis waits for playback to stop, silently);
+   - **the guide is searchable**: ranked results with snippets, highlighted words, find inside a page (з1).
+3. **The project's cache sits beside the project by default**; a shared cache only when the person chooses it (з3: "Я против
+   чтобы это было по умолчанию"). The cache folder's layout is to be designed for few large files (a blob store, his
+   fs-in-fs idea, btrfs in mind); the persistent cache must survive a restart; Diagnostics shows the caches.
+4. Substance: the magic wand works on its own over time (з7); Program loudness as professional programs do it, not one
+   number once (з10); frame holds of both kinds, of compositions too, and a still to the clipboard (з12); controls presets
+   imitate other programs' look and habits, peaks included (з17); a region and a loop survive stepping into a composition
+   (з8); a loop's edge moved during or between plays keeps playing without a shift or a restart (з13).
+5. A crash: SIGSEGV in "render-cache" at `Muxer::finish_mut` (з9) — first.
+
+## 2026-12-06 — answer on з1 (verbatim: `docs/ktprompts/kkt-26.12.06.txt`, row I1)
+
+⚠ 2 (kkt-26.11.18b line 32). "сделай заметку для агентов что вот эти все пункты меню в таких простых вещах не применимы,
+совсем очевидно же что можно зажать какую-нибудь кнопку и поставить по началу к курсору … ЧТОБЫ БЫЛА КНОПКА ДЛЯ НАЧАЛА И
+КНОПКА ПО КОНЦУ". Two rules:
+1. **A simple action is a gesture with a modifier, not a menu item.** A menu item may exist beside it, never instead of it.
+2. **"Курсор" in his words is the TIMELINE CURSOR (the playhead)**, not the mouse pointer. On 18.11 "a если прожали alt то
+   начало события будет под курсор" was built as "under the mouse"; it means: while dragging from the bin, Alt puts the
+   clip's start at the playhead and Alt+Shift its end (the track still follows the mouse).
+3. **The disk prerender encodes always and caches DURING playback** (same day): "кодировать превью всегда. и причем тут в
+   покое? … мы делаем кэширование даже НЕ В ПОКОЕ! в этом же и смысл!!! иначе оно в регион-лупе вообще никогда не построит
+   кеш пока пользователь не остановится". No hardware encoder → a software one. "At rest only" for the disk tier is wrong:
+   a loop playing must fill it. (The rest-costs-nothing rule is about a program with nothing to do, not about caching what
+   is being played.)
+
+## 2026-12-07 — kkt-26.12.07 (verbatim: `docs/ktprompts/kkt-26.12.07.txt`, rows J1–J7)
+
+1. **A selection acts on everything it selected** (з1): a Ctrl+drag selection that takes the morpher's pieces moves them
+   with the events. **A gesture in progress lives in timeline time, not on the screen**: a selection rectangle (and every
+   other drag) begun at one zoom follows the timeline when the wheel zooms or scrolls during it.
+2. **Mass editing must be intuitive** (з2): his example — words cut from a repeated phrase, every other event selected and
+   copied, then all their left edges extended and right edges shortened at once to get the other events; "это только
+   мелкий пример … там побольше можно насобирать". Design the system behind the example, not the one gesture.
+3. **Frame stepping from the keyboard** (з2): Ctrl+A / Ctrl+D do not step, only Ctrl+click on the button does; stepping
+   should also be able to select a region.
+4. **Vegas's Ctrl+edge drag stretches time** (з3): the event slows down or speeds up to its new length; a separate Slowed
+   effect rather than Slowed+Reverb with the reverb off.
+5. **Space / Ctrl+Space without the speed-up** (з4), "может с shift например" — a modifier.
+6. Defects: a region with a squeezed event and audio fades refuses to collapse into a composition (з5); his older project
+   `haski.kt` does not import because a source reads its own event back (з6) — "можно что-то сделать не ломая код?": the
+   fix goes into the import door (R.67), the reader stays strict.
+
+## 2026-12-07 — answer on the J2 design (verbatim: `docs/ktprompts/kkt-26.12.07.txt` line 13, row J8)
+
+⚠ repeat of 2026-11-22 ("the example is not the request"). The mass-edge-edits design added an "Every other" selection
+item because his example selected every other event: "зачем блядь? я же привел пример того как я выделил... это просто был
+пример. агенты нихуя не думали нахуй... ты еще каждое третье и пятнадцатое бы добавил если бы я написал... ужас". Rule: **no
+item, mode or option is derived from an incidental detail of his example** (how he selected, which numbers he used, which
+word he cut); the design answers the general need (here: editing the edges of ANY selection together), and every control it
+adds must stand on a use of its own. The orchestrator checks a design for such copies before relaying it.

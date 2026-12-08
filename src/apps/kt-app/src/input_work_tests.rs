@@ -65,7 +65,7 @@ fn fx_scene(fx: FxInstance, audio: bool) -> Harness<'static, KtApp> {
     let app = h.state_mut();
     crate::layout_tests::edit_project(app, |p| {
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -609,4 +609,47 @@ fn t3126_a_centre_pair_is_one_row() {
     let (cx, cy, amount) = (y_of(tr(k::fxp::CENTER_X)), y_of(tr(k::fxp::CENTER_Y)), y_of(tr(k::fxp::AMOUNT)));
     assert!((cx - cy).abs() < 3.0, "Center X and Center Y are on different rows: {cx} vs {cy}");
     assert!(amount < cx - 3.0, "Amount shares the pair's row: {amount} vs {cx}");
+}
+
+/// Test t4416 (canvas-view-and-pick D5, the class of arm-and-pick): the pipette is dragged out of its button and
+/// released over the preview: the colour under the release is the key, one history step; armed by a click, a right
+/// click puts it down and writes nothing.
+/// - **PATH** the greenscreen's key row → press the pipette, drag onto the preview, release → the key is the colour
+///   there → click the pipette (the crosshair and a ring at the pointer), right click anywhere → the ring goes, the
+///   key is as it was
+#[test]
+fn t4416_the_pipette_is_dragged_out_and_a_right_click_puts_it_down() {
+    crate::plugins::install();
+    let mut h = fx_scene(FxInstance::builtin("greenscreen"), false);
+    h.step();
+    h.step();
+    crate::eyedropper::testing::set_screen(|_| Some([40, 180, 60]));
+    let pick = crate::widgets::field_probe::rect_of("fx.key.pick").expect("the key row has a pipette").center();
+    let preview = h.state().preview_rect.center();
+    let depth = h.state().model.undo_depth();
+    h.hover_at(pick);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: pick, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for k in 1..=6 {
+        h.hover_at(pick + (preview - pick) * (k as f32 / 6.0));
+        h.step();
+    }
+    assert!(crate::eyedropper::armed(), "a drag out of the pipette did not arm it");
+    h.event(egui::Event::PointerButton { pos: preview, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.step();
+    assert!(!crate::eyedropper::armed(), "the release did not take the colour");
+    assert_eq!(key_of(&h), [40.0, 180.0, 60.0], "the colour under the release is not the key");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the drag's pick is not one history step");
+    // armed by a click, a right click puts it down
+    crate::eyedropper::testing::set_screen(|_| Some([1, 2, 3]));
+    click(&mut h, pick);
+    assert!(crate::eyedropper::armed());
+    h.event(egui::Event::PointerButton { pos: preview, button: egui::PointerButton::Secondary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.event(egui::Event::PointerButton { pos: preview, button: egui::PointerButton::Secondary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    assert!(!crate::eyedropper::armed(), "a right click did not put the pipette down");
+    assert_eq!(key_of(&h), [40.0, 180.0, 60.0], "the right click wrote a colour");
 }

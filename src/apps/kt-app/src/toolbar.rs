@@ -488,6 +488,17 @@ impl KtApp {
                     self.export_otio_dialog();
                     ui.close();
                 }
+                // the frame shown as a picture (save-frame D5): the preview menu's submenu, one body
+                let (raster, last) = (self.shown_raster(), self.last_frame_size());
+                let key = self.start.controls.label(Cmd::SaveFrame).to_string();
+                let hint = self.frame_hint(&key);
+                let fr = ui.menu_button(tr(k::frame::FILE_MENU), |ui| {
+                    if let Some(p) = KtApp::frame_sizes_menu(ui, raster, last, &key) {
+                        self.frame_pick(p);
+                    }
+                });
+                crate::widgets::field_probe::note("file.export_frame", fr.response.rect);
+                self.hint(fr.response, &hint);
             });
             crate::widgets::field_probe::note("file.export", export.response.rect);
             ui.separator();
@@ -601,6 +612,8 @@ impl KtApp {
                 self.punch_out_action();
                 ui.close();
             }
+            // the post-edit ripple and close gaps: the event menu's body (rule 17)
+            self.ripple_menu_items(ui);
             // The option “trim stretches the animation together with the event”
             // (R.40). It lives in the EDIT menu, not the view: it changes the
             // result of editing, not how it is shown.
@@ -640,6 +653,15 @@ impl KtApp {
             }
             if ui.button(tr(k::menu::view::NOTICES)).clicked() {
                 self.notices_open = true;
+                ui.close();
+            }
+            // a detached window lost on a screen that is gone comes back from here, as from Preferences (H6)
+            ui.separator();
+            let r = ui.button(tr(k::menu::view::RESET_WINDOWS));
+            crate::widgets::field_probe::note("view.reset_windows", r.rect);
+            let r = self.hint(r, tr(k::menu::view::RESET_WINDOWS_HINT));
+            if r.clicked() {
+                crate::window_shell::reset_places(ui.ctx());
                 ui.close();
             }
         });
@@ -682,6 +704,8 @@ impl KtApp {
             }
         });
         crate::widgets::field_probe::note("menu.help", last.response.rect);
+        // a window with no place of its own first stands under the menu bar (t4509)
+        crate::window_shell::note_menu_bottom(ui.ctx(), last.response.rect.bottom());
         last.response.rect.right()
     }
 
@@ -858,7 +882,10 @@ impl KtApp {
                     if self.tb_key(ui, icon, hint, cmd) {
                         let (ctrl, shift) =
                             ui.input(|i| (i.modifiers.command || i.modifiers.ctrl, i.modifiers.shift));
-                        if ctrl {
+                        if ctrl && shift {
+                            // a frame, dragging the region: the keys' Shift+Ctrl+A/D (F-TL-018, rule 17)
+                            self.frame_step_region(forward);
+                        } else if ctrl {
                             self.frame_step(forward);
                         } else {
                             self.nav_jump(forward, false, shift);
@@ -1035,6 +1062,7 @@ impl KtApp {
                 if self.tb_key(ui, crate::icons::TRASH, k::tb::DELETE, Cmd::Delete) {
                     self.delete_action();
                 }
+                self.ripple_mode_button(ui);
                 if self.tb(ui, crate::icons::TRIM_START, tr(k::tb::TRIM_START)) {
                     self.trim_selected_start_to_cursor();
                 }
@@ -1081,6 +1109,7 @@ impl KtApp {
                     [30.0, 26.0],
                     egui::Button::selectable(sel_tool, egui::RichText::new(crate::icons::SELECTION)),
                 );
+                crate::widgets::field_probe::note("tb.select_tool", r.rect);
                 if self.hint(r, tr(k::tb::SELECT_TOOL)).clicked() {
                     self.sel_tool = !sel_tool;
                 }

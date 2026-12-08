@@ -28,7 +28,7 @@ fn scene(media_len: Option<Tick>, rate: Option<f64>) -> TimelineModel {
         Some(d) => MediaRef::with_duration(MediaId(1), "synth:ramp", d),
         None => MediaRef::new(MediaId(1), "synth:ramp"),
     });
-    let mut c = ClipEvent {
+    let mut c = ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,

@@ -197,6 +197,7 @@ impl KtApp {
             title,
             crate::window_shell::Kind::Tool,
         )
+            .detachable("track_window")
             .width(520.0, [380.0, 220.0])
             .remember("track_window")
             .show(ctx, |ui| {
@@ -521,9 +522,6 @@ impl KtApp {
                         auto.clear();
                     }
                 }
-                ui.label(
-                    egui::RichText::new(tr(k::track::NO_CURVES_HINT)).weak().small(),
-                );
                 // MASKS of the track's composite (shape-masks): the same list as an event's
                 // and a slot's; static — a track has no curves yet
                 if track.kind == LaneKind::Video {

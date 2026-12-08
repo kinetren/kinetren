@@ -18,7 +18,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
 from idle import Meter, wait_quiet  # noqa: E402
-from kt_live import Live, pattern_media, project_with_clips, require_tools  # noqa: E402
+from kt_live import Live, cache_dir, pattern_media, project_with_clips, require_tools  # noqa: E402
 
 OWN_PROCESS = True
 
@@ -55,7 +55,7 @@ def main(out):
     heavy = heavy_media(home)
     light = pattern_media(home, "light", 2)
     proj = project_with_clips(os.path.join(home, "film.otio"), [(0, 4, heavy), (4, 2, light)], width=1920, height=1080)
-    root = os.path.join(home, "kinetren-cache")
+    root = cache_dir(proj)
     # what a person would pick as the camera's copy: the dialog's answer, a file of another length
     os.environ["KT_FILE_PICK"] = light
     with Live("persistent_cache", out, project=proj, own_process=True) as app:
@@ -87,7 +87,9 @@ def main(out):
 
         app.click_probe("pcache.switch", "the switch beside the quality")
         app.until(lambda: app.has_probe("pcache.quarter"), timeout=30)
-        app.step("switch", "the switch: as in the preview, 1/2, 1/4, off")
+        # every step the preview offers is in the list (the owner's H14: why no 1/16)
+        app.expect(app.has_probe("pcache.eighth") and app.has_probe("pcache.sixteenth"), "the list has 1/8 and 1/16")
+        app.step("switch", "the switch: Auto, 1/2, 1/4, 1/8, 1/16, off")
         app.click_probe("pcache.quarter", "1/4")
         app.until(lambda: app.has_probe("bin.copy"), timeout=60)
         app.expect(copies(root)[0] == done, "a quarter is what the preview plays at: the same copy")

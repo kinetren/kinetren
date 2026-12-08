@@ -6,7 +6,11 @@
 The selection SHALL be a set: Ctrl+click adds/removes and does not move
 the cursor, a plain click selects one and places the cursor. The frame starts ONLY from
 empty space (Ctrl+drag always; a plain drag — in the "Selection
-tool" button mode); Ctrl on an event still disables snapping. Moving a batch moves along
+tool" button mode); Ctrl on an event still disables snapping. Moving a batch moves EVERYTHING selected, whichever piece is grabbed: the selected morph and
+camera blocks go with the events by the same shift, each on its own row, in the same undo step; a
+press on a selected event or block keeps the selection. A frame in progress is anchored in the
+timeline's time and rows, not on the screen: a wheel scroll or zoom during it keeps its corner on
+the moment it was pressed at. Moving a batch moves along
 time and, by as many rows as the event under the pointer, across the tracks of that event's kind (the
 selected events of the other kind and the link partners keep theirs; kkt-26.11.29 F1); mutual shifts do
 not change, the stop is the first contact of any participant or the first or last track of the kind,
@@ -46,6 +50,18 @@ Ctrl+C copy every event of every track inside the loop.
 - **WHEN** two events are selected and one of them is dragged (press → 8 px → target)
 - **THEN** both have moved by one shift, the unselected one stays in place, the durations are intact, the stop counts the block as a whole, undo returns it in one step
 - **TEST** t204 (`src/apps/kt-app/src/layout_tests.rs`)
+
+#### Scenario: A selection moves everything it caught
+- **WHEN** a frame catches an event, the morph block and the camera block over it; the event is dragged 30 px to the right; undo; the frame again, and the morph block is dragged 30 px to the right
+- **THEN** the morph and camera blocks moved by the event's shift, each on its own row; one undo brings all three back; grabbed by the morph block, the event and the camera block go by its shift and the selection stays (kkt-26.12.07 J1: "морфер выделяется но при попытке перенести - переносятся только основные события" — the press on the event cleared the service blocks' selection before the move)
+- **PATH** a frame over event 2 and the morph and camera blocks above it → all three are lit → drag event 2 to the right → the morph and camera blocks travel with it while the button is held and stay there on release → Ctrl+Z → all three are back → the frame again → drag the morph block to the right → event 2 and the camera block travel with it
+- **TEST** t3763 (`src/apps/kt-app/src/layout_tests.rs`); live `selection_carry`
+
+#### Scenario: A frame in progress keeps its corner in time under the wheel
+- **WHEN** the frame is pressed at 0.6 s and dragged to 0.9 s; the wheel slides the view and Ctrl+wheel zooms it out while the button is held; release
+- **THEN** the frame's corner stays at 0.6 s on the ruler and the frame remembered starts at 0.6 s, not at the tick now under the screen point of the press (kkt-26.12.07 J1: "выделение останется относительно позиции экрана, а должно пересчитываться по зуму таймлайна")
+- **PATH** the selection tool → press on an empty spot at 0.6 s → drag to 0.9 s → turn the wheel (the view slides) → Ctrl+wheel (the view zooms out) → the frame's corner stays at 0.6 s on the ruler → release → the frame remembered starts at 0.6 s
+- **TEST** t3764 (`src/apps/kt-app/src/layout_tests.rs`); live `selection_carry`
 
 #### Scenario: The frame becomes a named area
 - **WHEN** after the frame, "save as area" is invoked

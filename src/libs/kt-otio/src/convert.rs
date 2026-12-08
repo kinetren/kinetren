@@ -457,8 +457,11 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
                 });
             // v14 (shape-masks): masks on an event, a slot or a track
             let has_v14 = p.has_masks();
+            // v21 (fx-graph-outputs D6): a wire from an effect's extra output
+            if p.has_outputs() {
+                crate::meta::KT_META_V21
             // v20 (chroma-key-upgrade): a greenscreen's rows of the new model
-            if p.has_key_model() {
+            } else if p.has_key_model() {
                 crate::meta::KT_META_V20
             // v19 (loudness-norms): the document's loudness target or program stage
             } else if p.has_program_loudness() {
@@ -507,6 +510,8 @@ pub fn project_to_timeline(p: &Project, retained: &Retained, base_dir: Option<&P
         },
         loudness: p.loudness,
         program: p.program,
+        matched: p.matched.clone(),
+        stills: p.media.iter().filter_map(|m| m.still_of.map(|o| (m.id.0, o))).collect(),
         settings: Some(KtSettings {
             fps: p.settings.fps,
             width: p.settings.width,
@@ -1308,6 +1313,7 @@ fn nest_to_otio(
             geometry_pos: c.geometry_pos,
             geometry_auto: c.geometry_auto.clone(),
             masks: c.masks.clone(),
+            holds: c.holds.clone(),
             extra: Map::new(),
         },
     );
@@ -1503,6 +1509,7 @@ fn clip_to_otio(
             geometry_pos: c.geometry_pos,
             geometry_auto: c.geometry_auto.clone(),
             masks: c.masks.clone(),
+            holds: c.holds.clone(),
             extra: ex.kt_extra.clone(),
         },
     );
@@ -1795,6 +1802,12 @@ pub fn timeline_to_project(tl: &Timeline, base_dir: Option<&Path>) -> Result<Pro
             p.loudness = kt.loudness;
         }
         p.program = kt.program.filter(|g| g.valid());
+        p.matched = kt.matched.iter().copied().filter(|m| m.valid()).collect();
+        for (id, origin) in &kt.stills {
+            if let Some(m) = p.media.iter_mut().find(|m| m.id.0 == *id) {
+                m.still_of = Some(*origin);
+            }
+        }
         if let Some(end) = kt.end {
             p.timeline_end = Some(Tick(end));
         }
@@ -2570,7 +2583,7 @@ fn read_foreign_nest(
     } else {
         None
     };
-    let make = |id: ClipId, kind: ClipKind, lane: u32| ClipEvent {
+    let make = |id: ClipId, kind: ClipKind, lane: u32| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -2924,7 +2937,7 @@ fn read_nest(
     let (fx, fx_bypass, fx_auto, fx_in, reversed) = nest_effects(st, cx);
     // the true time — from the envelope, if the track could not express it (R.58)
     let start = meta.as_ref().and_then(|m| m.start).map(Tick).unwrap_or(start);
-    Ok(ClipEvent {
+    Ok(ClipEvent { holds: meta.as_ref().map(|m| m.holds.clone()).unwrap_or_default(),
         r#gen: None,
         // Overrides of the reel’s INSTANCE — from our envelope (R.59,
         // stage 3). A foreign file does not carry them and cannot.
@@ -3148,7 +3161,7 @@ fn clip_from_otio(
         Some(m) if is_ours => m.start.map(Tick).unwrap_or(start),
         _ => start,
     };
-    let mut ev = ClipEvent {
+    let mut ev = ClipEvent { holds: meta.as_ref().map(|m| m.holds.clone()).unwrap_or_default(),
         // There is nothing to override on an ordinary event (`validate` requires this
         // too): the set is empty by construction.
         overrides: Vec::new(),

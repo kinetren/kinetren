@@ -1474,6 +1474,9 @@ pub struct Project {
     /// The stage on the master; `None` — none, and the sound is byte for byte what it was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<ProgramStage>,
+    /// The loudness-match marks of the root's events and tracks (program-loudness-levels D7).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matched: Vec<crate::loudness::MatchMark>,
 }
 
 fn default_true() -> bool {
@@ -2620,6 +2623,13 @@ pub fn material_end_on_timeline(c: &ClipEvent, media_len: Option<Tick>) -> Optio
 /// (at rate 0.5 a second of material is two seconds on the timeline), and
 /// a sped-up one earlier — the warp map is queried by the same function as for
 /// the left edge.
+/// A slip (ripple-and-trim-modes D5): the entry point moves along the material by `delta` material ticks, the event's
+/// place and length stay. It lives beside the slice's rule (t273): the one other writer of `source_in`. The keys are
+/// glued to the material and are not touched.
+pub fn slip_entry(c: &mut ClipEvent, delta: Tick) {
+    c.source_in = c.source_in + delta;
+}
+
 pub fn trim_max_end_in(c: &ClipEvent, media_len: Option<Tick>) -> Tick {
     let by_material = || -> Tick {
         let Some(len) = media_len.filter(|l| l.0 > 0) else {
@@ -2681,6 +2691,9 @@ pub fn slice_fits_source(c: &ClipEvent, w: TickRange) -> bool {
 }
 
 pub fn clip_slice(c: &ClipEvent, w: TickRange, id: ClipId) -> ClipEvent {
+    if !c.holds.is_empty() {
+        return clip_slice_held(c, w, id);
+    }
     let mut s = c.clone();
     s.id = id;
     s.start = w.start;
@@ -2711,9 +2724,218 @@ fn shift_curves(s: &mut ClipEvent, shift: Tick) {
     for k in s.curves_mut().flat_map(|c| &mut c.keys) {
         k.t = k.t + shift;
     }
+    // a hold stands on the same axis as the keys (frame-hold-kinds D1)
+    for h in &mut s.holds {
+        h.at = h.at + shift;
+    }
 }
 
-/// The held piece of `Command::FrameHold`: the window `w` of `c`, standing on the frame the event
+/// A synced frame hold (frame-hold-kinds D1): the event stands on one frame of its own for `len` of timeline time,
+/// then goes on from that frame. `at` is the frame's place on the event's MATERIAL axis — the axis its curves are keyed
+/// on (`source_in + offset` forward, mirrored on a reversed event) — so a hold travels with its frame through a split, a
+/// trim and a speed edit, as a key does. No copy is made: the engine gets the event cut around the hold
+/// (`expand_holds`), the held piece built anew from the event as it now is, so every edit of its effects, masks,
+/// curves or, for a composition, of its insides reaches the held frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Hold {
+    pub at: Tick,
+    pub len: Tick,
+}
+
+/// The piece numbers a hold's cut takes (`expand_holds`): bit 15 and the hold's piece in bits 8–14, so a morpher
+/// layer cutting such a piece adds its own number (below 256) without meeting another's (`morph_pass`).
+const HOLD_SLICE: u32 = 1 << 15;
+
+impl ClipEvent {
+    /// The timeline time the event's holds take.
+    pub fn holds_len(&self) -> Tick {
+        Tick(self.holds.iter().map(|h| h.len.0).sum())
+    }
+}
+
+/// The event's length with no holds: the timeline time its material plays over.
+fn unheld_len(c: &ClipEvent) -> i64 {
+    c.duration.0 - c.holds_len().0
+}
+
+/// The offset from the event's start, in its time WITHOUT holds, at which the material axis reaches `at`.
+fn hold_offset(source_in: Tick, reversed: bool, d_u: i64, at: Tick) -> i64 {
+    if reversed { d_u - (at.0 - source_in.0) } else { at.0 - source_in.0 }
+}
+
+/// The material axis at the offset `u` of the event's time without holds: the inverse of `hold_offset`.
+fn hold_at(source_in: Tick, reversed: bool, d_u: i64, u: i64) -> Tick {
+    Tick(if reversed { source_in.0 + d_u - u } else { source_in.0 + u })
+}
+
+/// The event's holds as `(u, x, len)`: where each stands in the time without holds, where its window starts in the
+/// event's time (both offsets from its start), its length. Sorted by `u`.
+pub fn hold_windows(c: &ClipEvent) -> Vec<(i64, i64, i64)> {
+    let d_u = unheld_len(c);
+    let mut v: Vec<(i64, i64)> =
+        c.holds.iter().map(|h| (hold_offset(c.source_in, c.reversed, d_u, h.at), h.len.0)).collect();
+    v.sort_unstable();
+    let mut acc = 0;
+    v.into_iter()
+        .map(|(u, len)| {
+            let x = u + acc;
+            acc += len;
+            (u, x, len)
+        })
+        .collect()
+}
+
+/// The offset in the event's time without holds of the offset `x` of its time: a moment inside a hold is the hold's
+/// frame. Beyond the body the time goes on as the edge's (a trim pulling the edge out).
+/// No allocation: the holds are kept in the order they stand (`holds_valid`), and drawing asks this per column.
+pub fn unheld_offset(c: &ClipEvent, x: i64) -> i64 {
+    let d_u = unheld_len(c);
+    let mut acc = 0;
+    for h in &c.holds {
+        let u = hold_offset(c.source_in, c.reversed, d_u, h.at);
+        let hx = u + acc;
+        if x < hx {
+            break;
+        }
+        if x < hx + h.len.0 {
+            return u;
+        }
+        acc += h.len.0;
+    }
+    x - acc
+}
+
+/// Each hold's window in the event's time, `(offset from its start, length)`, in the order they stand. No allocation:
+/// the timeline draws it.
+pub fn hold_spans(c: &ClipEvent) -> impl Iterator<Item = (i64, i64)> + '_ {
+    let d_u = unheld_len(c);
+    let mut acc = 0;
+    c.holds.iter().map(move |h| {
+        let x = hold_offset(c.source_in, c.reversed, d_u, h.at) + acc;
+        acc += h.len.0;
+        (x, h.len.0)
+    })
+}
+
+/// The holds of an event are well formed: each of some length, standing inside the time without holds (its ends
+/// included), kept in the order they stand with no two at one frame, and the event's time without them not empty.
+pub fn holds_valid(c: &ClipEvent) -> bool {
+    if c.holds.is_empty() {
+        return true;
+    }
+    let d_u = unheld_len(c);
+    let us: Vec<i64> = c.holds.iter().map(|h| hold_offset(c.source_in, c.reversed, d_u, h.at)).collect();
+    // kept in the order they stand: `unheld_offset` walks them so, with no sort
+    d_u > 0
+        && c.holds.iter().all(|h| h.len.0 > 0)
+        && us.iter().all(|u| (0..=d_u).contains(u))
+        && us.windows(2).all(|p| p[0] < p[1])
+}
+
+/// The event with its holds taken out: its material over the time without them. What the warp map, the trim limits and
+/// the cut of `clip_slice` read.
+pub fn unheld_view(c: &ClipEvent) -> std::borrow::Cow<'_, ClipEvent> {
+    if c.holds.is_empty() {
+        return std::borrow::Cow::Borrowed(c);
+    }
+    let mut u = c.clone();
+    u.duration = Tick(unheld_len(c));
+    u.holds.clear();
+    std::borrow::Cow::Owned(u)
+}
+
+/// `clip_slice` of an event with holds: the window's material is the window of the time without holds, and every hold
+/// the window meets goes with it, cut to what of its time the window holds.
+fn clip_slice_held(c: &ClipEvent, w: TickRange, id: ClipId) -> ClipEvent {
+    let wins = hold_windows(c);
+    let (x0, x1) = ((w.start - c.start).0, (w.end - c.start).0);
+    let (a, b) = (unheld_offset(c, x0), unheld_offset(c, x1));
+    let u = unheld_view(c);
+    let mut s = clip_slice(&u, TickRange::new(c.start + Tick(a), c.start + Tick(b)), id);
+    s.start = w.start;
+    s.duration = w.len();
+    for (uk, hx, len) in wins {
+        let over = (hx + len).min(x1) - hx.max(x0);
+        if over > 0 {
+            s.holds.push(Hold { at: hold_at(s.source_in, s.reversed, b - a, uk - a), len: Tick(over) });
+        }
+    }
+    s
+}
+
+/// Every curve of the event held at its value at the material position `k` (one key there): the frozen look of a held
+/// frame.
+fn freeze_curves(c: &mut ClipEvent, k: Tick) {
+    for cur in c.curves_mut() {
+        if let Some(first) = cur.keys.first().cloned() {
+            let v = curve_value(&cur.keys, k);
+            cur.keys = vec![AutoKey { t: k, v, ..first }];
+        }
+    }
+}
+
+/// The event as the engine plays it (frame-hold-kinds D1): cut around each hold, the held piece standing on the hold's
+/// frame (`frame_hold_piece`) with every curve held at its value there, the pieces after it moved by the hold's time.
+/// The first piece keeps the event's id; the others are its pieces (`slice_id`), so a transition's end and the
+/// event's addresses find them (`same_clip`). An event with no holds is itself.
+pub fn expand_holds(c: &ClipEvent, frame_step: i64) -> Vec<ClipEvent> {
+    if c.holds.is_empty() {
+        return vec![c.clone()];
+    }
+    let wins = hold_windows(c);
+    let u_ev = unheld_view(c).into_owned();
+    let d_u = u_ev.duration.0;
+    let start = c.start;
+    let mut out = Vec::with_capacity(wins.len() * 2 + 1);
+    let id = |k: u32| if k == 0 { c.id } else { slice_id(c.id, HOLD_SLICE | (k << 8)) };
+    let (mut prev, mut acc, mut k) = (0i64, 0i64, 0u32);
+    for (uk, _, len) in wins {
+        if uk > prev {
+            let mut p = clip_slice(&u_ev, TickRange::new(start + Tick(prev), start + Tick(uk)), id(k));
+            p.start = p.start + Tick(acc);
+            out.push(p);
+            k += 1;
+        }
+        // the look at that moment: every curve read where the frame stands, on the material axis (mirrored with the
+        // frame step on a reversed event, as `clip_timeline_at` reads it)
+        let axis = if u_ev.reversed {
+            Tick((u_ev.source_in.0 + d_u - frame_step - uk).max(u_ev.source_in.0))
+        } else {
+            u_ev.source_in + Tick(uk)
+        };
+        let mut frozen = u_ev.clone();
+        freeze_curves(&mut frozen, axis);
+        let mut h = frame_hold_piece(&frozen, TickRange::new(start + Tick(uk), start + Tick(uk + len)), id(k));
+        h.start = start + Tick(uk + acc);
+        out.push(h);
+        k += 1;
+        acc += len;
+        prev = uk;
+    }
+    if d_u > prev {
+        let mut p = clip_slice(&u_ev, TickRange::new(start + Tick(prev), start + Tick(d_u)), id(k));
+        p.start = p.start + Tick(acc);
+        out.push(p);
+    }
+    out
+}
+
+/// A hold of `len` at the timeline moment `at` of the event (frame-hold-kinds D1): the event grows by `len`. A moment
+/// inside a hold already there is that hold's frame, and the hold lengthens.
+pub fn add_hold(c: &mut ClipEvent, at: Tick, len: Tick) {
+    let x = (at - c.start).0;
+    let u = unheld_offset(c, x);
+    let d_u = unheld_len(c);
+    c.duration = c.duration + len;
+    match c.holds.iter_mut().find(|h| hold_offset(c.source_in, c.reversed, d_u, h.at) == u) {
+        Some(h) => h.len = h.len + len,
+        None => c.holds.push(Hold { at: hold_at(c.source_in, c.reversed, d_u, u), len }),
+    }
+    let (si, rev) = (c.source_in, c.reversed);
+    c.holds.sort_by_key(|h| hold_offset(si, rev, d_u, h.at));
+}
+
+/// A frame hold's piece: the window `w` of `c`, standing on the frame the event
 /// shows at `w.start`. Rate 0 of the time-warp slot is a freeze (R.57); with no slot the chain gets
 /// one, with its reverb off, so the hold is silent. The piece's entry point is that frame on a
 /// forward and on a mirrored event alike: at rate 0 the map reads the entry point.
@@ -4046,9 +4268,42 @@ pub struct MediaRef {
     /// were counted as underruns (R.63 item 2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration: Option<Tick>,
+    /// A saved frame's origin (save-frame D13): this picture is the frame of a moment of the edit, and may follow it.
+    /// A picture dropped in from a file has none. Format 18 by content.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub still_of: Option<StillOrigin>,
+}
+
+/// Where a saved frame came from (save-frame D13): the moment, the composition it was taken inside (`None` — the root),
+/// its size, the moment's content key when it was rendered, and whether it follows the edit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StillOrigin {
+    pub at: Tick,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reel: Option<MediaId>,
+    pub size: (u32, u32),
+    pub key: u64,
+    #[serde(default)]
+    pub sync: StillSync,
+}
+
+/// A saved frame's sync (the owner's G20): the classic still that never changes (the default), one updated by hand, one
+/// updated by itself at rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StillSync {
+    #[default]
+    Off,
+    Hand,
+    Auto,
 }
 
 impl Project {
+    /// A saved frame's origin on any media (save-frame D13): format 18 by content.
+    pub fn has_still_origins(&self) -> bool {
+        self.media.iter().any(|m| m.still_of.is_some())
+    }
+
     /// Length of the material of this media, if someone has measured it (R.63).
     /// The only door: a reel has no duration of its own (its content
     /// ends by itself); a generator never has one at all.
@@ -4060,12 +4315,12 @@ impl Project {
 impl MediaRef {
     /// Media without a known duration — the usual case on creation.
     pub fn new(id: MediaId, path: impl Into<String>) -> MediaRef {
-        MediaRef { id, path: path.into(), duration: None }
+        MediaRef { id, path: path.into(), duration: None, still_of: None }
     }
 
     /// The same, but the duration has already been measured by the one who opened the source.
     pub fn with_duration(id: MediaId, path: impl Into<String>, duration: Tick) -> MediaRef {
-        MediaRef { id, path: path.into(), duration: Some(duration) }
+        MediaRef { id, path: path.into(), duration: Some(duration), still_of: None }
     }
 }
 
@@ -4166,6 +4421,10 @@ pub struct ClipEvent {
     /// a maskless event is byte for byte as before.
     #[serde(default, skip_serializing_if = "crate::mask::EventMasks::is_empty")]
     pub masks: crate::mask::EventMasks,
+    /// Synced frame holds (frame-hold-kinds D1): the event pauses on a frame of its own, no copy. Sorted by where they
+    /// stand, not overlapping; empty — not written (format 17 by content).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holds: Vec<Hold>,
 }
 
 fn is_zero_usize(v: &usize) -> bool {
@@ -5502,6 +5761,29 @@ impl FxInstance {
         matches!(self, FxInstance::Merge { .. })
     }
 
+    /// How many further inputs the kind takes past its second (fx-graph-outputs D9): a sound Sum layers up
+    /// to `MAX_MORE` more; a blend or a crossfade has two sides.
+    pub fn more_inputs(&self) -> usize {
+        match self {
+            FxInstance::Merge { mode: crate::fx_graph::MergeMode::Sum, .. } => crate::fx_graph::MAX_MORE,
+            _ => self.picture_inputs().len().saturating_sub(1),
+        }
+    }
+
+    /// The named picture inputs a plugin takes past its main one (`Decl.inputs`, fx-graph-outputs D11): the first is
+    /// its second socket, the rest its further ones.
+    pub fn picture_inputs(&self) -> &'static [&'static str] {
+        match self {
+            FxInstance::Plugin(p) => p.plugin().map(|pl| pl.manifest().decl.inputs).unwrap_or(&[]),
+            _ => &[],
+        }
+    }
+
+    /// The slot takes a second input: a Merge's Foreground, a key, a plugin's first named input.
+    pub fn takes_second(&self) -> bool {
+        self.is_merge() || self.has_key_socket() || !self.picture_inputs().is_empty()
+    }
+
     /// A TIME kind (fx-graph-dag D2): it decides how the layer READS its source — the warp, a stream
     /// stage, a reading across the event's edges. In an arm it opens a second read of the layer.
     pub fn is_time_kind(&self) -> bool {
@@ -5549,6 +5831,7 @@ impl FxInstance {
                 FxInstance::builtin("distortion"),
                 FxInstance::builtin("bitcrusher"),
                 FxInstance::builtin("stereo_width"),
+                FxInstance::builtin("band_split"),
                 FxInstance::builtin("tremolo"),
                 FxInstance::builtin("auto_pan"),
                 FxInstance::builtin("vibrato"),
@@ -5564,6 +5847,10 @@ impl FxInstance {
                 FxInstance::builtin("duotone"),
                 FxInstance::builtin("posterize"),
                 FxInstance::builtin("vignette"),
+                FxInstance::builtin("channels"),
+                FxInstance::builtin("channels_merge"),
+                FxInstance::builtin("channels_ycc"),
+                FxInstance::builtin("channels_ycc_merge"),
                 FxInstance::builtin("corner_pin"),
                 FxInstance::builtin("sharpen"),
                 FxInstance::builtin("pixelate"),
@@ -6229,6 +6516,31 @@ impl FxInstance {
     /// The effect has a key input — its kind takes a SOUND source (second-source-input; the compressor's key):
     /// the key is the slot's source (`key_sources`), and its second socket may take an arm of its own chain
     /// (fx-graph-dag D4), as a Merge's Foreground.
+    /// The kind's outputs beyond its line output (fx-graph-outputs D1): `FxIn::Out(slot, k)` reads `outputs()[k − 1]`.
+    pub fn outputs(&self) -> &'static [kt_plugin_api::OutputDecl] {
+        match self {
+            FxInstance::Plugin(p) => p.plugin().map(|pl| pl.manifest().decl.outputs).unwrap_or(&[]),
+            _ => &[],
+        }
+    }
+
+    /// The outputs the slot's values use (`Decl.outputs_used`): what the graph offers as dots and joins back.
+    pub fn outputs_in_use(&self) -> &'static [kt_plugin_api::OutputDecl] {
+        let all = self.outputs();
+        match self {
+            FxInstance::Plugin(p) => match p.plugin().and_then(|pl| pl.manifest().decl.outputs_used) {
+                Some(used) => &all[..used(&kt_plugin_api::ParamValues(p.values.clone())).min(all.len())],
+                None => all,
+            },
+            _ => all,
+        }
+    }
+
+    /// The kind's line output and outputs in use sum back to its input (`Decl.joins_back`, a crossover).
+    pub fn joins_back(&self) -> bool {
+        matches!(self, FxInstance::Plugin(p) if p.plugin().is_some_and(|pl| pl.manifest().decl.joins_back))
+    }
+
     pub fn has_key_socket(&self) -> bool {
         match self {
             FxInstance::Plugin(p) => {
@@ -6446,6 +6758,8 @@ pub enum ProjectError {
     Json(String),
     #[error("the loudness target or the program stage is out of range")]
     BadLoudness,
+    #[error("event {0:?}: a frame hold outside the event's material, of no length, or two at one frame")]
+    BadHold(ClipId),
     #[error("the effect {0:?} is a stage of the program itself: no project holds it")]
     InternalKind(String),
     #[error("clip {0:?}: duration must be positive")]
@@ -6867,6 +7181,26 @@ impl Project {
         reel(&self.clips) || self.sequences.iter().any(|s| reel(&s.clips))
     }
 
+    /// A wire from an effect's extra output, or a node's further input (fx-graph-outputs D6, D9), on any chain of the
+    /// project and its reels.
+    pub fn has_outputs(&self) -> bool {
+        use crate::fx_graph::FxIn;
+        let wired = |w: &[crate::fx_graph::SlotInputs]| {
+            w.iter().any(|s| {
+                // a further input (a Sum of N, D9) is the same format's content
+                !s.more.is_empty()
+                    || [Some(s.main), s.second, s.matte.map(|m| m.from)].into_iter().flatten().any(|x| matches!(x, FxIn::Out(..)))
+            })
+        };
+        let reel = |clips: &Events<ClipEvent>, tracks: &[Track], morphers: &Events<MorpherEvent>| {
+            clips.iter().any(|c| wired(&c.fx_in))
+                || tracks.iter().any(|t| wired(&t.fx_in))
+                || morphers.iter().any(|m| wired(&m.patch.video_in) || wired(&m.patch.audio_in))
+        };
+        reel(&self.clips, &self.tracks, &self.morphers)
+            || self.sequences.iter().any(|s| reel(&s.clips, &s.tracks, &s.morphers))
+    }
+
     pub fn has_fx_graph(&self) -> bool {
         let merge = |fx: &[FxInstance]| fx.iter().any(FxInstance::is_merge);
         let reel = |clips: &Events<ClipEvent>, tracks: &[Track], morphers: &Events<MorpherEvent>| {
@@ -6889,6 +7223,17 @@ impl Project {
             || self.sequences.iter().any(|s| {
                 s.clips.iter().any(|c| !c.masks.is_empty()) || s.tracks.iter().any(|t| !t.masks.is_empty())
             })
+    }
+
+    /// A synced frame hold on any event (frame-hold-kinds D5): format 17 by content.
+    pub fn has_holds(&self) -> bool {
+        self.clips.iter().any(|c| !c.holds.is_empty())
+            || self.sequences.iter().any(|s| s.clips.iter().any(|c| !c.holds.is_empty()))
+    }
+
+    /// Loudness-match marks (program-loudness-levels D7): format 15 by content.
+    pub fn has_match_marks(&self) -> bool {
+        !self.matched.is_empty()
     }
 
     /// A magic wand in any mask list (magic-wand-mask D6): the file needs the version that reads one.
@@ -6931,6 +7276,7 @@ impl Project {
             areas: Vec::new(),
             loudness: LoudnessTarget::default(),
             program: None,
+            matched: Vec::new(),
         }
     }
 
@@ -7246,7 +7592,7 @@ impl Project {
     /// are applied cumulatively.
     pub fn effective_clips(&self) -> Events<ClipEvent> {
         // fast path: GOLDEN relies on it
-        if self.morphers.is_empty() && self.sequences.is_empty() {
+        if self.morphers.is_empty() && self.sequences.is_empty() && !self.clips.iter().any(|c| !c.holds.is_empty()) {
             return self.clips.clone();
         }
         let out = self.morph_pass(self, &self.rows());
@@ -7266,6 +7612,23 @@ impl Project {
         // the bytes stay as before.
         let step = 90_000 / self.settings.fps.max(1) as i64;
         let resolved = crate::links::resolve_derived(reel.clips(), step);
+        // synced holds are cut out BEFORE the layers (frame-hold-kinds D1): a layer's window is the timeline's, and the
+        // timeline is the held one
+        let resolved = if resolved.iter().any(|c| !c.holds.is_empty()) {
+            let mut held = Events::new();
+            for cell in resolved.cells() {
+                if cell.holds.is_empty() {
+                    held.push_shared(cell.clone());
+                } else {
+                    for piece in expand_holds(cell, step) {
+                        held.push(piece);
+                    }
+                }
+            }
+            std::borrow::Cow::Owned(held)
+        } else {
+            resolved
+        };
         let ms_all = reel.morphers();
         if ms_all.is_empty() {
             return resolved.into_owned();
@@ -7312,7 +7675,12 @@ impl Project {
                 let w = TickRange::new(Tick(pair[0]), Tick(pair[1]));
                 // piece no. 0 keeps the id of the original — rule `Split`; if there is
                 // no cutting, it is an identity copy of the clip
-                let id = if idx == 0 { c.id } else { slice_id(c.id, idx as u32) };
+                // a hold's piece is already a piece: the layer's number goes into its low bits (`HOLD_SLICE`)
+                let id = match (idx, slice_origin(c.id)) {
+                    (0, _) => c.id,
+                    (_, Some(origin)) => slice_id(origin, (c.id.0 & 0xFFFF) as u32 | idx as u32),
+                    (_, None) => slice_id(c.id, idx as u32),
+                };
                 let mut piece = clip_slice(c, w, id);
                 for (m, ws) in ms.iter().zip(&wins) {
                     if m.cuts_target(c) {
@@ -8199,6 +8567,9 @@ impl Project {
             // clip with such an id would collide with a synthetic one
             if c.id.0 >= MAX_REAL_CLIP_ID {
                 return Err(ProjectError::ReservedClipId(c.id));
+            }
+            if !holds_valid(c) {
+                return Err(ProjectError::BadHold(c.id));
             }
             if c.duration.0 <= 0 {
                 return Err(ProjectError::NonPositiveDuration(c.id));

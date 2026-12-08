@@ -608,6 +608,8 @@ fn t2398_diagnostics_names_the_whole_process() {
 /// not there yet, and no `load-report.txt` appears in the data directory.
 #[test]
 fn t2573_the_load_button_opens_the_trace_folder() {
+    // it empties `<data>/trace`, the process's shared folder: alone, as the other readers of that folder (found-defects 936)
+    crate::alone::own_process!();
     let (_j, _bound) = journal("t2573");
     let mut h = crate::layout_tests::harness();
     h.state_mut().perf.diag_open = true;

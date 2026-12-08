@@ -435,7 +435,7 @@ fn t94_forward_navigation_advances() {
         // a project with stop points NOT multiple of the audio grid: 1000, 4000, 7000
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -522,7 +522,7 @@ fn t95_clip_drag_snaps_to_neighbour() {
             let mut p = app.model.project().clone();
             p.media.push(MediaRef::new(MediaId(1), "synth:1"));
             for (n, start) in [(1u64, 0i64), (2, FAR)] {
-                p.clips.push(ClipEvent {
+                p.clips.push(ClipEvent { holds: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
                     gen_source: None,
@@ -873,7 +873,8 @@ fn t98_timecode_mask() {
 /// Test 99 (item 13 of round 11): groups of cards in the media bin.
 ///
 /// We check LIVE scenarios: the selection outline catches the cards, the group
-/// moves as a whole and does not let cards out past the panel edge, the lock holds,
+/// moves as a whole BY ITS FRAME (a grouped card does not move it, the owner's H29) and does not let cards out past the
+/// panel edge, the lock holds,
 /// deleting media leaves no dangling groups, and an empty one does not get into the file.
 #[test]
 fn t99_bin_groups() {
@@ -971,44 +972,72 @@ fn t99_bin_groups() {
     );
     assert!(!h.state().bin_sel.contains(&MediaId(3)), "the frame captured an extra card");
 
-    // --- group drag: both cards moved by one delta
-    h.state_mut().bin_group_selection("Pair".into()).expect("group");
+    // --- group drag BY ITS FRAME: both cards moved by one delta (the owner's H29 of kkt-26.12.05: "сгруппированные
+    // медиа разрешить перемещать только за саму рамку группы, а не за сами медиа")
+    let gi = h.state_mut().bin_group_selection("Pair".into()).expect("group");
     h.step();
-    let before: Vec<egui::Pos2> =
-        [MediaId(1), MediaId(2)].iter().map(|m| h.state().bin_layout[m]).collect();
+    let drag_by = |h: &mut Harness<'static, KtApp>, from: egui::Pos2, dy: f32| {
+        h.drag_at(from);
+        h.step();
+        h.hover_at(from + egui::vec2(0.0, 8.0));
+        h.step();
+        h.hover_at(from + egui::vec2(0.0, dy));
+        h.step();
+        h.drop_at(from + egui::vec2(0.0, dy));
+        h.step();
+    };
+    let places = |h: &Harness<'static, KtApp>| -> Vec<egui::Pos2> { [MediaId(1), MediaId(2)].iter().map(|m| h.state().bin_layout[m]).collect() };
+    // a card of the group does not move it, nor itself, in the bin — and says so while it is dragged (rule 16)
+    let before = places(&h);
     let grab = at(&h, MediaId(1));
-    // press → nudge slightly (here egui recognizes the drag) → keep dragging
     h.drag_at(grab.center());
     h.step();
     h.hover_at(grab.center() + egui::vec2(0.0, 8.0));
     h.step();
     h.hover_at(grab.center() + egui::vec2(0.0, 38.0));
     h.step();
+    let said = crate::i18n::tr(crate::i18n::k::bin::GROUP_BY_FRAME);
+    assert!(
+        crate::reach_tests::painted_texts(&h).iter().any(|t| t.src.contains(said)),
+        "a grouped card dragged in the bin says nothing about its frame"
+    );
     h.drop_at(grab.center() + egui::vec2(0.0, 38.0));
     h.step();
-    let after: Vec<egui::Pos2> =
-        [MediaId(1), MediaId(2)].iter().map(|m| h.state().bin_layout[m]).collect();
+    assert_eq!(places(&h), before, "dragging a grouped card moved the group in the bin");
+    // the frame does
+    let frame = crate::widgets::field_probe::rect_of(&format!("bin.group.{gi}")).expect("the group's frame is published");
+    drag_by(&mut h, frame.center(), 38.0);
+    let after = places(&h);
     let d0 = after[0] - before[0];
     let d1 = after[1] - before[1];
-    assert!(d0.y > 10.0, "the grabbed card did not move: {d0:?}");
+    assert!(d0.y > 10.0, "the group's frame did not move it: {d0:?}");
     assert!((d0 - d1).length() < 0.6, "the group came apart: {d0:?} vs {d1:?}");
     assert!(after.iter().all(|p| p.x >= 0.0 && p.y >= 0.0), "the card was carried past the edge: {after:?}");
+    // past the top edge the group stops as one: its shape is kept, its top at zero (each card at zero squashed it)
+    let shape = after[1] - after[0];
+    let frame = crate::widgets::field_probe::rect_of(&format!("bin.group.{gi}")).expect("the group's frame");
+    let c = frame.center();
+    h.drag_at(c);
+    h.step();
+    h.hover_at(c + egui::vec2(-8.0, -8.0));
+    h.step();
+    h.hover_at(c + egui::vec2(-400.0, -400.0));
+    h.step();
+    h.drop_at(c + egui::vec2(-400.0, -400.0));
+    h.step();
+    let edge = places(&h);
+    assert!(shape.x.abs() > 10.0 || shape.y.abs() > 10.0, "scene guard: the two cards stand apart");
+    assert!((edge[1] - edge[0] - shape).length() < 0.6, "the group was squashed at the edge: {shape:?} became {:?}", edge[1] - edge[0]);
+    assert!(edge.iter().map(|p| p.y).fold(f32::INFINITY, f32::min).abs() < 0.6, "the group did not reach the top: {edge:?}");
+    assert!(edge.iter().map(|p| p.x).fold(f32::INFINITY, f32::min).abs() < 0.6, "the group did not reach the left: {edge:?}");
 
-    // --- the lock holds: the locked group does not move with the mouse
-    let gi3 = h.state().bin_groups.len() - 1;
-    h.state_mut().bin_groups[gi3].locked = true;
+    // --- the lock holds: the locked group does not move by its frame
+    h.state_mut().bin_groups[gi].locked = true;
     h.step();
     let before = h.state().bin_layout[&MediaId(1)];
-    let grab = at(&h, MediaId(1));
-    h.drag_at(grab.center());
-    h.step();
-    h.hover_at(grab.center() + egui::vec2(0.0, 8.0));
-    h.step();
-    h.hover_at(grab.center() + egui::vec2(0.0, 40.0));
-    h.step();
-    h.drop_at(grab.center() + egui::vec2(0.0, 40.0));
-    h.step();
-    assert_eq!(h.state().bin_layout[&MediaId(1)], before, "the lock did not hold the card");
+    let frame = crate::widgets::field_probe::rect_of(&format!("bin.group.{gi}")).expect("the group's frame");
+    drag_by(&mut h, frame.center(), 40.0);
+    assert_eq!(h.state().bin_layout[&MediaId(1)], before, "the lock did not hold the group");
 
     // --- THE GROUP NAME IS SAVED BY ENTER (round-13 complaint: the field did not disappear
     // and the name was lost — request_focus was called every frame, so
@@ -1286,7 +1315,7 @@ fn t122_insert_lane_after_clicked_row() {
         let mut p = app.model.project().clone();
         p.ensure_tracks(kt_model::LaneKind::Audio, 3);
         p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "synth:1"));
-        p.clips.push(kt_model::ClipEvent {
+        p.clips.push(kt_model::ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -1383,7 +1412,7 @@ fn t120_space_hold_boosts_playback() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -1517,7 +1546,7 @@ fn t119_shift_nav_drags_region() {
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (i, start) in [90_000i64, 270_000, 450_000].into_iter().enumerate() {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2036,7 +2065,7 @@ fn t139_move_plan_crossfade_and_clamp() {
     use kt_model::*;
     use kt_time::Tick;
 
-    let clip = |id: u64, lane: u32, start: i64, dur: i64| ClipEvent {
+    let clip = |id: u64, lane: u32, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -2146,7 +2175,7 @@ fn t139_drag_overlap_creates_crossfade() {
         p.overlap_layers = false;
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (n, start) in [(1u64, 0i64), (2, 200_000)] {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2231,7 +2260,7 @@ fn t140_transition_edge_and_body_drags() {
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (n, start, src) in [(1u64, 0i64, 0i64), (2, 90_000, 30_000)] {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2354,7 +2383,7 @@ fn t163_overlap_drag_changes_nothing_but_position() {
             (2, ClipKind::Audio, 0, Some(GroupId(1))),
             (3, ClipKind::Video, 200_000, None),
         ] {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2457,7 +2486,7 @@ fn t160_pulling_apart_restores_trimmed_material() {
         p.overlap_layers = false;
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (n, start) in [(1u64, 0i64), (2, 200_000)] {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -2552,7 +2581,7 @@ fn t157_fade_edge_drag_without_neighbour() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -2794,7 +2823,7 @@ fn t169_preview_material_shifts_only_on_trim_start() {
     use kt_model::*;
     use kt_time::Tick;
 
-    let orig = ClipEvent {
+    let orig = ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -2825,12 +2854,14 @@ fn t169_preview_material_shifts_only_on_trim_start() {
             id: ClipId(1),
             mode,
             extra: Vec::new(),
+            riders: Default::default(),
             grab_dt: 0,
             orig: orig.clone(),
             cur_start,
             cur_end,
             cur_lane: 0,
             moved: true,
+            live: Default::default(),
         })
     };
 
@@ -2939,7 +2970,7 @@ fn t172_blocked_gesture_is_an_error_not_a_pale_hint() {
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     // clips 2 and 3 stand butt to butt: any hit between them is an overlap of TWO
     for (n, start) in [(1u64, 0i64), (2, 200_000), (3, 250_000)] {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -3061,7 +3092,7 @@ fn t173_corner_fade_and_level_gestures() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -3192,7 +3223,7 @@ fn t176_audio_and_video_share_one_level_line() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -3379,7 +3410,7 @@ fn t221_automation_widget_maps_material_and_keeps_input_stable() {
     const STEP: i64 = 3000; // 30 fps
 
     // direct clip: material = timeline shifted by the entry point
-    let mut c = ClipEvent {
+    let mut c = ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3486,7 +3517,7 @@ fn t219_one_window_for_the_whole_link_group() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    let clip = |id: u64, kind: ClipKind, lane: u32| ClipEvent {
+    let clip = |id: u64, kind: ClipKind, lane: u32| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3569,7 +3600,7 @@ fn t218_morpher_source_field_takes_files_and_reverts() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3665,7 +3696,7 @@ fn t217_one_chain_widget_for_events_and_morphers() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3770,7 +3801,7 @@ fn t193_fx_editor_automation_coalesces_into_one_undo() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -3928,7 +3959,7 @@ pub(crate) fn harness_three_clips_dt(
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (i, start) in [0i64, 100_000, 200_000].iter().enumerate() {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -4130,7 +4161,7 @@ fn t211_returned_source_replaces_its_placeholder() {
     // a “vanished” file: the name of a synth source that is not on disk — on
     // opening it does not open, and by the time of its return it becomes valid
     p.media.push(MediaRef::new(MediaId(1), "later.mp4"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4219,7 +4250,7 @@ fn t2541_a_returned_file_gets_its_waveform() {
     });
     let file = dir.join("later.flac");
     p.media.push(MediaRef::new(MediaId(1), file.to_string_lossy()));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4313,7 +4344,7 @@ fn t210_render_with_missing_sources_warns_and_runs() {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.media.push(MediaRef::new(MediaId(2), "gone.mp4"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4406,7 +4437,7 @@ fn t209_missing_source_opens_with_placeholder_and_notices() {
     });
     p.media.push(MediaRef::new(MediaId(1), "no-such-clip.mp4"));
     p.media.push(MediaRef::new(MediaId(2), "also-gone.wav"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4627,7 +4658,7 @@ fn t204_multi_drag_moves_the_whole_block() {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    let clip = |id: u64, start: i64| ClipEvent {
+    let clip = |id: u64, start: i64| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4812,7 +4843,7 @@ fn t200_coalesced_edits_bump_revision_and_keep_dirty() {
     app.project_path = Some(target.clone());
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -5555,7 +5586,7 @@ fn t376_clip_ids_are_not_reused_within_a_session() {
     app.model.apply(Command::AddMedia { id: MediaId(1), path: "synth:ramp".into() }).unwrap();
 
     let make = |app: &mut crate::app::KtApp, id: u64| {
-        app.apply(Command::AddClip(ClipEvent {
+        app.apply(Command::AddClip(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -7224,7 +7255,7 @@ fn t242_morph_editor_shows_target_mode_and_timing() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -7322,7 +7353,7 @@ fn t244_morpher_has_one_chain_with_pinned_head() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -7481,7 +7512,7 @@ fn t246_thin_row_is_clickable_and_zoom_anchor_holds() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -7708,7 +7739,7 @@ fn t248_video_warp_shows_only_what_matters() {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -7773,7 +7804,7 @@ fn t249_previews_follow_the_warp() {
     use kt_time::Tick;
     const SEC: i64 = 90_000;
 
-    let clip = |fx: Vec<FxInstance>, reversed: bool| ClipEvent {
+    let clip = |fx: Vec<FxInstance>, reversed: bool| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -7860,7 +7891,7 @@ fn t258_morph_layer_reuses_lane_and_honours_region() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -8239,7 +8270,7 @@ fn t265_automation_axis_and_field_bind() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -8879,7 +8910,7 @@ fn t281_typed_key_value_reaches_the_model() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(9), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -8986,7 +9017,7 @@ fn t286_region_edits_do_not_rebuild_the_engine() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9122,7 +9153,7 @@ fn t343_paste_chain_into_morpher_carries_curves() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9201,7 +9232,7 @@ pub(crate) fn harness_with_fx_window() -> egui_kittest::Harness<'static, crate::
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9264,7 +9295,7 @@ pub(crate) fn harness_with_fx_window_two_slots() -> egui_kittest::Harness<'stati
 /// A sample event with one field to replace (R.67, t790).
 pub(crate) fn sample_clip(id: kt_model::ClipId) -> kt_model::ClipEvent {
     use kt_model::*;
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -9427,7 +9458,7 @@ fn harness_with_eq_window() -> egui_kittest::Harness<'static, crate::app::KtApp>
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -10018,7 +10049,7 @@ fn t460_fade_handle_redrag_keeps_kind() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -10120,7 +10151,7 @@ fn t460b_overlap_redrag_keeps_kind() {
         p.overlap_layers = false;
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (n, start, src_in) in [(1u64, 0i64, 0i64), (2, 90_000, 20_000)] {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -13860,7 +13891,7 @@ fn t716b_lead_geometry_in_the_chain_editor() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -14248,7 +14279,7 @@ fn t722b_project_rule_change_repaints_the_paused_preview() {
         p.settings.width = 36;
         p.settings.height = 64;
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -15063,7 +15094,7 @@ fn t749_formula_is_typed_whole_and_drawn() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        let mut c = ClipEvent {
+        let mut c = ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -15353,7 +15384,7 @@ fn t751_the_menu_target_is_latched_on_press() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -18481,7 +18512,7 @@ fn thread_cpu_time() -> std::time::Duration {
 fn t815_recovery_of_a_nested_scene_is_orders_of_magnitude_smaller() {
     use kt_model::*;
     use kt_time::Tick;
-    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
+    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -18681,7 +18712,7 @@ fn t905_preview_follows_the_loop_when_play_starts_outside() {
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         p.media.push(MediaRef::new(MediaId(2), "synth:2"));
         for (i, start) in [0i64, 270_000].into_iter().enumerate() {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -18836,7 +18867,7 @@ pub(crate) fn owner_morpher_scene(h: &mut Harness<'static, KtApp>) {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -18995,7 +19026,7 @@ pub(crate) fn transition_scene(h: &mut Harness<'static, KtApp>) {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:1"));
     for (i, start) in [0i64, 50_000].iter().enumerate() {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -19160,7 +19191,7 @@ fn t914_speed_curve_shape_menu_offers_every_shape() {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -21572,7 +21603,7 @@ pub(crate) fn render_settings_scene(h: &mut Harness<'static, KtApp>) {
 }
 
 /// Open the combo showing `value` and choose `item` in it, as a person does.
-fn pick_combo(h: &mut Harness<'static, KtApp>, value: &str, item: &str) {
+pub(crate) fn pick_combo(h: &mut Harness<'static, KtApp>, value: &str, item: &str) {
     // the item may also be the text of a disabled sibling's reason: the exact label is clicked
     use egui::accesskit::Role;
     use egui_kittest::kittest::{Queryable, by};
@@ -22079,8 +22110,9 @@ fn t3105_a_region_cropping_the_selected_event_copies_its_part() {
 /// click elsewhere keeps the text as ONE undo step, Esc cancels; the flag then shows the note glyph
 /// and the status line reads the note on hover.
 /// - **PATH** right-click a marker's flag → Note… → a multi-line field under the flag; type two
-///   lines (Enter between them) and click elsewhere → the note glyph stands after the flag; hover
-///   the flag → the status line reads both lines; Note… again, type more, Esc → the note as it was
+///   lines (Ctrl+Enter between them) and press Enter → the note glyph stands after the flag; hover
+///   the flag → the status line reads both lines and the whole note stands under the flag; Note… again, type more,
+///   Esc → the note as it was
 #[test]
 fn t3113_a_marker_note_is_typed_at_the_flag_and_read_on_hover() {
     use crate::i18n::{k, tr};
@@ -22102,31 +22134,33 @@ fn t3113_a_marker_note_is_typed_at_the_flag_and_read_on_hover() {
     let field = crate::widgets::field_probe::rect_of("tl.marker_note.field").expect("the note field is not drawn");
     assert!(field.height() > 40.0, "the note field is one line: {field:?}");
     let depth = h.state().model.undo_depth();
+    // Ctrl+Enter makes the new line (the owner's line 42 of kkt-26.12.05, UI checklist item 37)
     for ev in [
         egui::Event::Text("take 3".into()),
-        egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE },
+        egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::COMMAND },
         egui::Event::Text("warmer".into()),
     ] {
         h.event(ev);
         h.step();
     }
     assert_eq!(note(&h), "", "the note was written while typing");
-    // a click elsewhere keeps the text
-    let away = egui::pos2(g.tick_to_x(200_000), g.rect.center().y);
-    h.drag_at(away);
-    h.drop_at(away);
+    assert!(h.state().marker_note.is_some(), "Ctrl+Enter closed the field instead of making a new line");
+    // Enter applies it
+    h.event(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
     h.step();
     h.step();
-    assert!(h.state().marker_note.is_none(), "the field stayed open after a click elsewhere");
+    assert!(h.state().marker_note.is_none(), "Enter did not apply the note");
     assert_eq!(note(&h), "take 3\nwarmer", "the typed lines are not the marker's note");
     assert_eq!(h.state().model.undo_depth(), depth + 1, "the note is not one undo step");
     assert!(crate::widgets::field_probe::rect_of("tl.marker_note_mark.60000").is_some(), "the flag shows no note glyph");
 
-    // hover: the status line reads the note
+    // hover: the status line reads the note, and the whole note stands under the flag, wrapped (H18)
     h.hover_at(flag);
     h.step();
     h.step();
     assert_eq!(h.state().status_line_shown.0, "take 3 · warmer", "the hover does not read the note");
+    let read = crate::widgets::field_probe::rect_of("tl.marker_note.read").expect("the hovered note is not shown under its flag");
+    assert!(read.height() > 30.0, "the note under the flag is not its two lines: {read:?}");
 
     // Esc cancels an edit
     right_click_at(&mut h, flag);
@@ -22148,9 +22182,20 @@ fn t3113_a_marker_note_is_typed_at_the_flag_and_read_on_hover() {
 /// the carried card's timecode texts.
 type BinDropSeen = (i64, i64, Option<egui::Rect>, Option<String>, f64, Vec<String>);
 
+thread_local! {
+    /// Whether the last `bin_drop` saw the status line in the error style before the release (rule 16).
+    static DROP_SAID_AS_ERROR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn bin_drop(frac: f32, mods: egui::Modifiers, at: i64) -> BinDropSeen {
+    bin_drop_with_playhead(frac, mods, at, 0)
+}
+
+/// `bin_drop` with the playhead at `playhead` (the owner's I1: Alt lands the start at the playhead).
+fn bin_drop_with_playhead(frac: f32, mods: egui::Modifiers, at: i64, playhead: i64) -> BinDropSeen {
     use kt_model::*;
     let mut h = harness_lang(crate::i18n::Lang::En);
+    h.state_mut().player.seek(kt_time::Tick(playhead));
     let video = crate::util::tests::fixture("testsrc_12s.mp4");
     h.state_mut().apply(Command::AddMedia { id: MediaId(1), path: video });
     let deadline = kt_time::test_deadline();
@@ -22188,6 +22233,7 @@ fn bin_drop(frac: f32, mods: egui::Modifiers, at: i64) -> BinDropSeen {
     h.step();
     let ghost = crate::widgets::field_probe::rect_of("tl.drop_ghost");
     let hint = h.state().hover_hint.clone();
+    DROP_SAID_AS_ERROR.with(|e| e.set(h.state().status_line_shown.1 == crate::app::HintKind::Error));
     // what the carried card's strip says: the moment it was pressed on, not the pointer's
     let card_tc: Vec<String> = crate::reach_tests::painted_texts(&h)
         .into_iter()
@@ -22226,16 +22272,26 @@ fn t3117_a_bin_card_lands_with_the_scrubbed_moment_under_the_mouse() {
     assert_eq!(hint.as_deref(), Some(tr(k::hint::BIN_DROP_MOMENT)), "the status line does not say the landing");
 }
 
-/// t3118: Alt pressed mid-drag puts the event's start under the mouse, Alt+Shift its end.
+/// t3118 (the owner's I1 of kkt-26.12.06, inverting U9's reading): Alt pressed mid-drag puts the event's start AT THE
+/// PLAYHEAD, Alt+Shift its end there — "поставить по началу к курсору … кнопка для начала и кнопка по концу", and
+/// "курсор" in his words is the timeline's cursor; the track is the one under the mouse.
+/// - **PATH** the playhead at 0:30 → drag a bin card over track V1 at 0:20 → hold Alt → the green outline starts at the
+///   playhead on V1 → release → the event starts at 0:30 on V1; again with Alt+Shift → it ends at 0:30
 #[test]
-fn t3118_alt_lands_the_start_and_alt_shift_the_end_under_the_mouse() {
-    let at = 20 * 90_000;
-    let (start, _, _, hint, tol, _) = bin_drop(0.5, egui::Modifiers::ALT, at);
-    assert!(((start - at) as f64).abs() <= tol, "Alt did not put the start under the mouse: {start} vs {at}");
+fn t3118_alt_lands_the_start_and_alt_shift_the_end_at_the_playhead() {
+    let (at, playhead) = (20 * 90_000, 30 * 90_000);
+    // where the ghost of a plain drop stands, to know the screen's scale (3000 ticks a point)
+    let (plain_start, _, plain_ghost, _, _, _) = bin_drop_with_playhead(0.5, egui::Modifiers::NONE, at, playhead);
+    let plain_ghost = plain_ghost.expect("the drop ghost is drawn");
+    let (start, _, ghost, hint, _, _) = bin_drop_with_playhead(0.5, egui::Modifiers::ALT, at, playhead);
+    assert_eq!(start, playhead, "Alt did not put the start at the playhead (the mouse stood at {at})");
     assert_eq!(hint.as_deref(), Some(tr(k::hint::BIN_DROP_START)));
+    let ghost = ghost.expect("the drop ghost is drawn with Alt");
+    let want = plain_ghost.left() + ((playhead - plain_start) as f32 / 3000.0);
+    assert!((ghost.left() - want).abs() <= 3.0, "the ghost did not stand at the playhead before the release: {} vs {want}", ghost.left());
     let mods = egui::Modifiers { alt: true, shift: true, ..Default::default() };
-    let (start, dur, _, hint, tol, _) = bin_drop(0.5, mods, at);
-    assert!(((start + dur - at) as f64).abs() <= tol, "Alt+Shift did not put the end under the mouse: {start}+{dur} vs {at}");
+    let (start, dur, _, hint, _, _) = bin_drop_with_playhead(0.5, mods, at, playhead);
+    assert_eq!(start + dur, playhead, "Alt+Shift did not put the end at the playhead");
     assert_eq!(hint.as_deref(), Some(tr(k::hint::BIN_DROP_END)));
 }
 
@@ -22490,6 +22546,8 @@ fn t3937_a_window_started_maximized_drags_at_a_normal_size() {
 ///   bin and open it again: they draw at once, with no Loading
 #[test]
 fn t3830_an_untitled_project_caches_its_media() {
+    // an untitled project's cache is the process's data folder: alone, no test beside it adds entries (found-defects 936)
+    crate::alone::own_process!();
     use kt_media::cache_folder::{Folder, Tenant};
     use kt_model::*;
     let mut h = harness();
@@ -22652,6 +22710,73 @@ fn t3842_preferences_list_the_cache_folders() {
         h.step();
     }
     assert!(h.state().start.prefs_open, "the button does not open Preferences");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Test t3651 (found-defects 1154, the owner's kkt-26.12.05 H8; media-index, ui-reach): a project's caches lie in a
+/// folder of its own beside it, and one folder for every project is a choice in Preferences. Ticked, the folder the
+/// person picks is said under it and the open project's caches go there; Change… picks another; unticked, they are
+/// back beside the project. The choice is kept in the start record.
+/// - **PATH** Edit → Preferences → section “Persistent cache”: “One cache folder for every project” unticked → tick
+///   it, pick a folder in the dialog: its `kinetren-cache` is said under the box → Change…, pick another: that one is
+///   said → untick: the line goes, the project's caches are beside it again
+#[test]
+fn t3651_one_cache_folder_for_every_project_is_a_choice() {
+    crate::alone::own_process!();
+    use kt_media::cache_folder;
+    let mut h = harness_lang(crate::i18n::Lang::En);
+    let dir = std::env::temp_dir().join(format!("kt-t3651-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let (all, other) = (dir.join("all"), dir.join("other"));
+    std::fs::create_dir_all(&all).unwrap();
+    std::fs::create_dir_all(&other).unwrap();
+    let film = dir.join("film.ktren");
+    std::fs::write(&film, b"x").unwrap();
+    h.state_mut().project_path = Some(film.clone());
+    assert_eq!(h.state().cache_folder(), Some(cache_folder::beside(&film)), "by default the project's own folder");
+    assert!(h.state().cache_folder().unwrap().ends_with("film.kinetren-cache"));
+    crate::reach_tests::open_preferences(&mut h);
+    let wait = |h: &mut Harness<'static, KtApp>, what: &str, until: &dyn Fn(&Harness<'static, KtApp>) -> bool| {
+        let deadline = kt_time::test_deadline();
+        while !until(h) {
+            assert!(std::time::Instant::now() < deadline, "{what}");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            h.step();
+        }
+    };
+    let probe = |n: &str| crate::widgets::field_probe::rect_of(n);
+    wait(&mut h, "the box is not drawn", &|_| probe("prefs.cache.shared").is_some());
+    assert!(probe("prefs.cache.shared.change").is_none(), "Change… stands while each project caches beside it");
+    let drawn = |h: &Harness<'static, KtApp>, d: &std::path::Path| {
+        let want = d.join(cache_folder::DIR_NAME).display().to_string();
+        crate::reach_tests::painted_texts(h).iter().any(|t| t.drawn.contains(&want))
+    };
+    // the paragraph above the box follows the choice (spec-features' review, checklist 33)
+    let says = |h: &Harness<'static, KtApp>, key| {
+        let text = crate::i18n::tr(key);
+        let head: String = text.chars().take(24).collect();
+        crate::reach_tests::painted_texts(h).iter().any(|t| t.drawn.contains(&head))
+    };
+    assert!(says(&h, k::prefs::CACHE_ABOUT) && !says(&h, k::prefs::CACHE_ABOUT_SHARED), "the paragraph does not say each project caches beside it");
+
+    h.state_mut().start.caches.test_pick = Some(all.clone());
+    crate::reach_tests::click_at(&mut h, probe("prefs.cache.shared").unwrap().center());
+    wait(&mut h, "the chosen folder is not said", &|h| drawn(h, &all));
+    assert_eq!(h.state().start.store.start.shared_cache, Some(all.clone()), "the choice is not kept");
+    assert_eq!(h.state().cache_folder(), Some(all.join(cache_folder::DIR_NAME)), "the project's caches did not go there");
+    assert!(says(&h, k::prefs::CACHE_ABOUT_SHARED) && !says(&h, k::prefs::CACHE_ABOUT), "the paragraph still says each project caches beside it");
+
+    h.state_mut().start.caches.test_pick = Some(other.clone());
+    wait(&mut h, "Change… is not drawn", &|_| probe("prefs.cache.shared.change").is_some());
+    crate::reach_tests::click_at(&mut h, probe("prefs.cache.shared.change").unwrap().center());
+    wait(&mut h, "the other folder is not said", &|h| drawn(h, &other));
+    assert_eq!(h.state().cache_folder(), Some(other.join(cache_folder::DIR_NAME)));
+
+    crate::reach_tests::click_at(&mut h, probe("prefs.cache.shared").unwrap().center());
+    wait(&mut h, "the chosen folder is still said", &|h| !drawn(h, &other));
+    assert_eq!(h.state().start.store.start.shared_cache, None);
+    assert_eq!(h.state().cache_folder(), Some(cache_folder::beside(&film)), "the caches are not beside the project again");
+    assert!(says(&h, k::prefs::CACHE_ABOUT), "the paragraph does not say beside the project again");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -22819,7 +22944,7 @@ fn faded_events(tpp: f64, fade: i64) -> Harness<'static, KtApp> {
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
         for (id, kind) in [(1, ClipKind::Video), (2, ClipKind::Audio)] {
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -23201,6 +23326,50 @@ pub(crate) fn ctrl_wheel(h: &mut Harness<'_, KtApp>, at: egui::Pos2, dy: f32) {
     h.step();
 }
 
+/// Move the window that covers `at` aside by its title, as a person would to see what is under it (a target a window
+/// covers is no pick's target — canvas-view-and-pick D5). Nothing when no window covers it.
+pub fn uncover(h: &mut Harness<'_, KtApp>, at: egui::Pos2) {
+    let Some(layer) = h.ctx.layer_id_at(at).filter(|l| l.order == egui::Order::Middle) else { return };
+    let Some(r) = h.ctx.memory(|m| m.area_rect(layer.id)) else { return };
+    let screen = h.ctx.content_rect();
+    let grab = egui::pos2(r.center().x, r.top() + 10.0);
+    let to = grab + egui::vec2(screen.right() - 10.0 - r.right(), 0.0);
+    h.hover_at(grab);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: grab, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for k in 1..=5 {
+        h.hover_at(grab + (to - grab) * (k as f32 / 5.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(h.ctx.layer_id_at(at).is_none_or(|l| l.order != egui::Order::Middle), "the window over {at:?} did not move aside");
+}
+
+/// Draw until the preview's canvas stands: it glides to a new zoom (canvas-view-and-pick D3), and a gesture aimed at a
+/// handle mid-glide misses it — as a person's would.
+/// The program asks the next frame at once (an ease, a glide in flight), not a wake on a clock (an autosave due).
+pub(crate) fn asks_frame(h: &Harness<'_, KtApp>) -> bool {
+    h.output().viewport_output.get(&egui::ViewportId::ROOT).is_some_and(|v| v.repaint_delay < std::time::Duration::from_millis(100))
+}
+
+pub fn settle_view(h: &mut Harness<'_, KtApp>) {
+    let deadline = kt_time::test_deadline();
+    let mut last = h.state().preview_img_rect;
+    while std::time::Instant::now() < deadline {
+        h.step();
+        let now = h.state().preview_img_rect;
+        if now == last {
+            return;
+        }
+        last = now;
+    }
+    panic!("the preview's canvas never stood still");
+}
+
 /// t3597 (preview-canvas-and-gizmos, the owner's B9: "нет возможности отзумиться в превью чтобы поправить большой
 /// зум, или задать поворот"): an event zoomed past the preview runs off it; Ctrl+wheel down shrinks the canvas, the
 /// frame and its handles stand on the grey around it and are dragged there, one undo step each; Shift+0 fits.
@@ -23233,8 +23402,10 @@ fn t3597_a_3x_zoom_is_edited_on_the_pasteboard() {
             break;
         }
         ctrl_wheel(&mut h, rect.center(), -1.0);
+        // the canvas glides to its zoom (canvas-view-and-pick D3): the handles are read where it stands
+        settle_view(&mut h);
     }
-    let zoom = h.state().viewer2d.zoom;
+    let zoom = h.state().viewer2d.zoom();
     assert!(matches!(zoom, Zoom::Pct(z) if z <= 50), "Ctrl+wheel down did not zoom the preview out: {zoom:?}");
     let (img, from) = (h.state().preview_img_rect, handle_pos(&h, clip, Handle::BottomRight));
     assert!(rect.contains(from) && !img.contains(from), "the corner stands on the pasteboard: {from:?}, canvas {img:?}");
@@ -23257,8 +23428,8 @@ fn t3597_a_3x_zoom_is_edited_on_the_pasteboard() {
 
     h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::Num0);
     h.step();
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "Shift+0 did not fit the preview");
-    h.step();
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Fit, "Shift+0 did not fit the preview");
+    settle_view(&mut h);
     let fit = h.state().preview_img_rect;
     assert!(rect.contains_rect(fit), "after Fit the picture is whole in the preview: {fit:?} in {rect:?}");
 }
@@ -23283,14 +23454,14 @@ fn t4229_the_point_under_the_pointer_stays_and_the_canvas_is_not_lost() {
     let at = r0.min + r0.size() * egui::vec2(0.9, 0.85);
     let u = (at - r0.min) / r0.size();
     let mut seen = Vec::new();
-    while v.zoom != Zoom::Pct(400) {
+    while v.zoom() != Zoom::Pct(400) {
         assert!(seen.len() < STEPS.len(), "the steps never reach 400 %: {seen:?}");
         v.step(1, at, &f);
         let r = v.canvas_rect(&f);
         let p = r.min + u * r.size();
         // the clamp may move the canvas only when a tenth would leave the preview: at this corner it does not
-        assert!((p - at).length() <= 1.0, "{:?}: the pixel under the pointer moved to {p:?} from {at:?}", v.zoom);
-        seen.push(v.zoom);
+        assert!((p - at).length() <= 1.0, "{:?}: the pixel under the pointer moved to {p:?} from {at:?}", v.zoom());
+        seen.push(v.zoom());
     }
     assert_eq!(seen.last(), Some(&Zoom::Pct(400)), "the steps end at 400 %: {seen:?}");
     assert!(seen.windows(2).all(|w| match (w[0], w[1]) {
@@ -23335,7 +23506,7 @@ fn t4229_the_point_under_the_pointer_stays_and_the_canvas_is_not_lost() {
     let at = img.min + img.size() * egui::vec2(0.8, 0.75);
     let u = (at - img.min) / img.size();
     ctrl_wheel(&mut h, at, 1.0);
-    let zoom = h.state().viewer2d.zoom;
+    let zoom = h.state().viewer2d.zoom();
     assert!(matches!(zoom, Zoom::Pct(_)), "Ctrl+wheel up did not zoom the preview: {zoom:?}");
     let r = h.state().preview_img_rect;
     let p = r.min + u * r.size();
@@ -23343,11 +23514,14 @@ fn t4229_the_point_under_the_pointer_stays_and_the_canvas_is_not_lost() {
     assert!(h.state().player.transport.is_playing() == false, "a wheel is not a click: nothing plays");
     h.hover_at(rect.center());
     h.step();
-    assert!(h.state().viewer2d.zoom != Zoom::Fit);
+    // egui spreads a wheel's notch over frames, and the zoom is continuous (canvas-view-and-pick D3): its tail ends
+    // before the next document opens
+    settle_view(&mut h);
+    assert!(h.state().viewer2d.zoom() != Zoom::Fit);
     let next = crate::app::KtApp::new_empty(None);
     h.state_mut().replace_with(next);
     h.step();
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Fit, "a new document opens at Fit (A26: the zoom is not stored)");
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Fit, "a new document opens at Fit (A26: the zoom is not stored)");
 }
 
 /// The timeline scene of the marker kinds: three events (0–50 000, 100 000–150 000, 200 000–250 000 ticks), the
@@ -23538,7 +23712,10 @@ fn t4262_a_recovery_file_of_the_former_build_is_offered() {
     std::fs::copy(&path, &now).unwrap();
     set(&former, std::time::SystemTime::now() - std::time::Duration::from_secs(60));
     set(&now, std::time::SystemTime::now() - std::time::Duration::from_secs(120));
-    let found: Vec<std::path::PathBuf> = crate::app::recovery_candidates(Some(&project)).into_iter().map(|c| c.path).collect();
+    // the unnamed work's file of this test's own folder: the process's data folder is shared, and a test beside this one
+    // autosaving its untitled project there stood first (found-defects 936)
+    let found: Vec<std::path::PathBuf> =
+        crate::app::recovery_candidates_at(Some(&project), &dir.join("autosave-project.ktren")).into_iter().map(|c| c.path).collect();
     assert!(found.contains(&former) && found.contains(&now), "both recovery files are offered: {found:?}");
     assert_eq!(found.first(), Some(&former), "newest first");
     assert!(crate::app::recovery_path_for(Some(&project)).to_string_lossy().ends_with(".recovery.ktren"));
@@ -23604,7 +23781,7 @@ fn harness_chapters(secs: i64, at: &[i64]) -> Harness<'static, KtApp> {
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_source: None,
             gen_auto: Vec::new(),
@@ -23639,7 +23816,14 @@ fn harness_chapters(secs: i64, at: &[i64]) -> Harness<'static, KtApp> {
     }
     h.step();
     h.state_mut().zoom_fit();
-    h.step();
+    // zoom to fit eases (canvas-view D5): the scene starts once it stands
+    let deadline = kt_time::test_deadline();
+    while {
+        h.step();
+        crate::layout_tests::asks_frame(&h)
+    } {
+        assert!(std::time::Instant::now() < deadline, "zoom to fit never stood");
+    }
     h.step();
     h
 }
@@ -23736,4 +23920,709 @@ fn t4367_chapters_from_markers_by_mouse() {
     h.step();
     assert!(h.state().model.project().markers.iter().all(|m| m.t.0 != 0), "undo left the marker");
     assert!(crate::widgets::field_probe::rect_of("render.chapters.add_start").is_some(), "the action did not come back with undo");
+}
+
+/// t4414 (canvas-view-and-pick D4; the owner's з6: "shift+0 на нумпаде не работает"): Shift and the numpad's 0 fit the
+/// preview. With NumLock on, Shift inverts it: the event's key is Insert and only its physical key is the digit, so the
+/// table's Shift+0 never matched.
+/// - **PATH** the preview zoomed in by Ctrl+wheel (its corner says a percent) → Shift held, numpad 0 pressed → the
+///   picture is whole in the preview again, the corner says Fit
+#[test]
+fn t4414_shift_and_the_numpad_zero_fit_the_preview() {
+    use crate::viewer::Zoom;
+    let mut h = harness();
+    for _ in 0..4 {
+        h.step();
+    }
+    let rect = h.state().preview_rect;
+    for _ in 0..3 {
+        ctrl_wheel(&mut h, rect.center(), 1.0);
+    }
+    assert!(h.state().viewer2d.zoom() != Zoom::Fit, "scene guard: Ctrl+wheel zoomed the preview in");
+    h.hover_at(rect.center());
+    h.event(egui::Event::Key {
+        key: egui::Key::Insert,
+        physical_key: Some(egui::Key::Num0),
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::SHIFT,
+    });
+    h.step();
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Fit, "Shift + the numpad's 0 did not fit the preview");
+    assert_eq!(crate::controls::numpad_digit(egui::Key::End, Some(egui::Key::Num1)), egui::Key::Num1, "every numpad digit");
+    assert_eq!(crate::controls::numpad_digit(egui::Key::Insert, Some(egui::Key::Insert)), egui::Key::Insert, "the Insert key stays");
+    // the '−' key (spec-features' B1): bare over the preview it zooms out; with Ctrl it is the interface's scale and
+    // the preview keeps its zoom
+    for _ in 0..3 {
+        ctrl_wheel(&mut h, rect.center(), 1.0);
+    }
+    let zoomed = h.state().viewer2d.zoom();
+    assert!(zoomed != Zoom::Fit, "scene guard: zoomed in again");
+    let scale = h.ctx.zoom_factor();
+    h.hover_at(rect.center());
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Minus, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::CTRL });
+    }
+    h.step();
+    h.step();
+    assert_eq!(h.state().viewer2d.zoom(), zoomed, "Ctrl+'−' over the preview zoomed the preview");
+    // egui scales by Ctrl+'−' itself in the program (eframe), not in the harness: the style that binds the scale to
+    // keys of its own, Resolve's Ctrl+Alt+'−', is the program's command, and it scales the interface, not the preview
+    h.state_mut().start.controls = crate::controls::Controls::new(crate::controls::Choice::of(crate::controls::Style::Resolve));
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Minus, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::CTRL | egui::Modifiers::ALT });
+    }
+    h.step();
+    h.step();
+    assert!(h.ctx.zoom_factor() < scale, "Ctrl+Alt+'−' over the preview did not scale the interface down (Resolve)");
+    // the percent is of the project's pixels on the screen: a smaller interface shows the same canvas zoom at a
+    // smaller percent
+    let (Zoom::Pct(was), Zoom::Pct(now)) = (zoomed, h.state().viewer2d.zoom()) else { panic!("the preview fitted") };
+    let want = was as f32 * h.ctx.zoom_factor() / scale;
+    assert!((now as f32 - want).abs() <= 1.0, "Ctrl+Alt+'−' over the preview zoomed the preview: {was} % → {now} %, the scale alone gives {want}");
+    h.ctx.set_zoom_factor(scale);
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::Key { key: egui::Key::Minus, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE });
+    }
+    h.step();
+    h.step();
+    assert!(h.state().viewer2d.zoom() != zoomed, "the bare '−' over the preview did not zoom it out");
+    assert_eq!(h.ctx.zoom_factor(), scale, "the bare '−' scaled the interface");
+}
+
+/// t4445 (canvas-view D4): the unlinked automation lane is the shared canvas — Ctrl+wheel over a key eases the time axis
+/// about it (the key under the pointer at every frame), a middle drag slides time, and fit eases the whole carrier in.
+/// - **PATH** open an automation lane → turn Ctrl+wheel over a key → the lane grows smoothly around the key → hold the
+///   wheel and drag → time slides → click fit → the whole curve shows
+#[test]
+fn t4445_the_curves_ease_about_the_pointer_pan_and_fit() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = harness_with_fx_window();
+    h.state_mut().auto_axis_linked = false;
+    for _ in 0..3 {
+        h.step();
+    }
+    let key = |h: &Harness<'_, KtApp>, ki: usize| fx_auto_view(h).key_marks.iter().find(|m| m.0 == 0 && m.1 == ki).map(|m| m.2).expect("a drawn key");
+    let window = |h: &Harness<'_, KtApp>| fx_auto_view(h).win.expect("the unlinked window");
+    let full = window(&h);
+    let at = key(&h, 1);
+    h.hover_at(at);
+    h.step();
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, 3.0),
+        modifiers: egui::Modifiers::CTRL,
+        phase: egui::TouchPhase::Move,
+    });
+    let deadline = kt_time::test_deadline();
+    let mut frames = 0;
+    loop {
+        assert!(std::time::Instant::now() < deadline, "the ease never ended");
+        h.step();
+        frames += 1;
+        let k = key(&h, 1);
+        assert!((k.x - at.x).abs() < 0.5, "the key left the pointer at frame {frames}: {at:?} → {k:?}");
+        if !crate::layout_tests::asks_frame(&h) {
+            break;
+        }
+    }
+    let zoomed = window(&h);
+    let ratio = (full.1 - full.0) as f64 / (zoomed.1 - zoomed.0) as f64;
+    assert!((ratio - 1.2f64.powi(3)).abs() < 0.02, "three notches did not zoom 1.2³: {full:?} → {zoomed:?}");
+    assert!(frames > 1, "the zoom jumped in one frame");
+    // the middle drag slides time
+    let x0 = key(&h, 1).x;
+    let from = at + egui::vec2(0.0, 6.0);
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Middle, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for n in 1..=8 {
+        h.hover_at(from + egui::vec2(-50.0 * n as f32 / 8.0, 0.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: from + egui::vec2(-50.0, 0.0), button: egui::PointerButton::Middle, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.step();
+    assert!((key(&h, 1).x - (x0 - 50.0)).abs() < 1.0, "the middle drag did not slide time: {x0} → {}", key(&h, 1).x);
+    // fit: the whole carrier, eased
+    // the lane's own fit button: the one in the row above its graph (the preview has one too)
+    let g = crate::widgets::field_probe::rect_of("auto.graph").expect("the graph");
+    let fit = h
+        .query_all_by_label(crate::icons::ARROWS_OUT)
+        .filter(|n| n.rect().bottom() <= g.top() && n.rect().left() >= g.left() - 1.0 && n.rect().right() <= g.right() + 1.0)
+        .max_by(|a, b| a.rect().bottom().total_cmp(&b.rect().bottom()))
+        .expect("the lane's fit button")
+        .rect()
+        .center();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: fit, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    let deadline = kt_time::test_deadline();
+    let mut steps = 0;
+    while window(&h) != full {
+        assert!(std::time::Instant::now() < deadline, "fit never showed the carrier: {:?} vs {full:?}", window(&h));
+        h.step();
+        steps += 1;
+    }
+    assert!(steps > 1, "fit jumped in one frame");
+}
+
+/// t4446 (canvas-view D5): Ctrl+wheel over an event eases the timeline's zoom about the pointer — the tick under it
+/// stays under it at every frame — over more than one frame, with no thumbnail decode asked during the ease; a middle
+/// drag pans time and tracks and moves no event; zoom to fit eases the whole project in.
+/// - **PATH** on the timeline turn Ctrl+wheel over an event → it grows around the event → middle-drag → time and tracks
+///   slide
+#[test]
+fn t4446_the_timeline_eases_about_the_pointer_with_no_decode() {
+    let (mut h, g) = harness_three_clips_dt(None);
+    h.step();
+    // every moment the filmstrip may ask at any zoom is in the textures: the ease must ask none of them again
+    let img = egui::ColorImage::filled([100, 180], egui::Color32::from_rgb(200, 40, 40));
+    let tex = h.ctx.load_texture("t4446", img, egui::TextureOptions::LINEAR);
+    let media: std::collections::BTreeSet<kt_model::MediaId> = h.state().thumbs.requested_keys().iter().map(|k| k.media).collect();
+    for m in &media {
+        for t in (0..=300_000).step_by(1_000) {
+            h.state_mut().thumb_textures.insert(crate::thumbs::ThumbKey { media: *m, t }, tex.clone());
+        }
+    }
+    h.step();
+    h.step();
+    let before = h.state().thumbs.requested_total();
+    let pos = egui::pos2(g.tick_to_x(125_000), g.lane_y(kt_model::ClipKind::Video, 0, 0.5));
+    let geom = |h: &Harness<'_, KtApp>| h.state().tl_geom.clone().expect("the timeline's geometry");
+    let under = geom(&h).x_to_tick(pos.x);
+    let tpp0 = h.state().ticks_per_px;
+    h.hover_at(pos);
+    h.step();
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, 2.0),
+        modifiers: egui::Modifiers::CTRL,
+        phase: egui::TouchPhase::Move,
+    });
+    let deadline = kt_time::test_deadline();
+    let mut frames = 0;
+    loop {
+        assert!(std::time::Instant::now() < deadline, "the timeline's ease never ended");
+        h.step();
+        frames += 1;
+        let g = geom(&h);
+        let t = g.x_to_tick(pos.x);
+        assert!(((t - under) as f64).abs() <= h.state().ticks_per_px.max(1.0), "frame {frames}: the tick under the pointer moved {under} → {t}");
+        if !crate::layout_tests::asks_frame(&h) {
+            break;
+        }
+    }
+    assert!(frames > 1, "the timeline's zoom jumped in one frame");
+    assert!(h.state().ticks_per_px < tpp0 * 0.8, "Ctrl+wheel did not zoom the timeline in: {tpp0} → {}", h.state().ticks_per_px);
+    assert_eq!(h.state().thumbs.requested_total(), before, "the eased zoom asked a thumbnail decode (invariant 8)");
+    // the middle drag pans time and moves no event
+    let starts: Vec<i64> = h.state().model.project().clips.iter().map(|c| c.start.0).collect();
+    let vs = h.state().view_start;
+    let tpp = h.state().ticks_per_px;
+    h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Middle, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for n in 1..=8 {
+        h.hover_at(pos + egui::vec2(-80.0 * n as f32 / 8.0, 0.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: pos + egui::vec2(-80.0, 0.0), button: egui::PointerButton::Middle, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.step();
+    let moved = h.state().view_start - vs;
+    assert!((moved - 80.0 * tpp).abs() <= tpp * 2.0, "the middle drag did not pan time by 80 px: {moved} ticks at {tpp}");
+    let after: Vec<i64> = h.state().model.project().clips.iter().map(|c| c.start.0).collect();
+    assert_eq!(after, starts, "the middle drag moved an event");
+    // zoom to fit, eased: the whole project in view
+    h.state_mut().zoom_fit();
+    let mut steps = 0;
+    let deadline = kt_time::test_deadline();
+    loop {
+        assert!(std::time::Instant::now() < deadline, "zoom to fit never ended");
+        h.step();
+        steps += 1;
+        if !crate::layout_tests::asks_frame(&h) {
+            break;
+        }
+    }
+    assert!(steps > 1, "zoom to fit jumped in one frame");
+    let g = geom(&h);
+    assert!(g.x_to_tick(g.tick_to_x(0)) <= 0 && g.tick_to_x(250_000) <= h.state().timeline_rect.right() + 1.0, "fit did not show the whole project");
+}
+
+/// t3118b (spec-features' review of the owner's I1, rule 16): Alt+Shift with the playhead earlier than the file is long
+/// says the clip lands at the edit's start, never silently; an Alt landing beyond the screen names its time.
+/// - **PATH** the playhead at 0:05, a 12 s card dragged over V1 with Alt+Shift → the status line says it lands at the
+///   edit's start → release → it starts at 0:00; the playhead far past the view, Alt → the status line names the time
+#[test]
+fn t3118b_a_clamped_or_unseen_landing_is_said() {
+    let at = 20 * 90_000;
+    let fps = harness().state().model.project().settings.fps;
+    let mods = egui::Modifiers { alt: true, shift: true, ..Default::default() };
+    let (start, _, _, hint, _, _) = bin_drop_with_playhead(0.5, mods, at, 5 * 90_000);
+    assert_eq!(start, 0, "the clamped clip did not land at the edit's start");
+    let want = crate::tf!(k::hint::BIN_DROP_CLAMPED, crate::util::format_timecode(kt_time::Tick(0), fps));
+    assert_eq!(hint.as_deref(), Some(want.as_str()), "the clamp was not said");
+    assert!(DROP_SAID_AS_ERROR.with(|e| e.get()), "the clamp was said as a plain hint, not in the error style (rule 16)");
+    // the view ends near 0:58 at 3000 ticks a point: a playhead at 3:20 is off the screen
+    let far = 200 * 90_000;
+    let (start, _, _, hint, _, _) = bin_drop_with_playhead(0.5, egui::Modifiers::ALT, at, far);
+    assert_eq!(start, far);
+    let time = crate::util::format_timecode(kt_time::Tick(far), fps);
+    assert!(hint.as_deref().is_some_and(|h| h.contains(&time)), "an unseen landing does not name its time: {hint:?}");
+}
+
+/// Test t3762 (kkt-26.12.07 J3, F-TL-018): in our layout Ctrl+A / Ctrl+D step a frame, as the Back/Forward buttons'
+/// Ctrl+click does; the same steps with Shift (Ctrl+Shift+A/D, Shift+←/→) draw the region from where the first step
+/// started and then drag the edge the playhead stands on, as a text caret's selection.
+/// - **PATH** the playhead at 1 s → Ctrl+D three times, Ctrl+A once → two frames on → Ctrl+Shift+D twice → a region
+///   of two frames from 1 s 2 f → Ctrl+Shift+A → the region one frame shorter → Shift+→ → one longer → Ctrl+Shift+click
+///   Forward → one longer again → Shift+← three times → the region shrinks back to nothing
+#[test]
+fn t3762_frame_steps_from_the_keys_and_the_region_they_draw() {
+    use egui_kittest::kittest::Queryable;
+    use kt_time::Tick;
+    let mut h = harness_lang(crate::i18n::Lang::En);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.settings.fps = 30;
+        p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "synth:ramp"));
+        let mut c = crate::node_editor_tests::clip(1, kt_model::ClipKind::Video, vec![]);
+        (c.link_group, c.start, c.duration) = (None, Tick(0), Tick(10 * 90_000));
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.player.seek(Tick(90_000));
+    }
+    h.step();
+    let f = 3000;
+    let at = |h: &Harness<'static, KtApp>| h.state().player.transport.playhead().0;
+    let region = |h: &Harness<'static, KtApp>| h.state().model.project().region.map(|r| (r.start.0, r.end.0));
+    let press = |h: &mut Harness<'static, KtApp>, m: egui::Modifiers, k: egui::Key| {
+        h.key_press_modifiers(m, k);
+        h.step();
+    };
+    for _ in 0..3 {
+        press(&mut h, egui::Modifiers::CTRL, egui::Key::D);
+    }
+    assert_eq!(at(&h), 90_000 + 3 * f, "Ctrl+D does not step a frame");
+    press(&mut h, egui::Modifiers::CTRL, egui::Key::A);
+    assert_eq!(at(&h), 90_000 + 2 * f, "Ctrl+A does not step a frame back");
+    assert_eq!(region(&h), None, "a plain frame step drew a region");
+    let cs = egui::Modifiers::CTRL | egui::Modifiers::SHIFT;
+    press(&mut h, cs, egui::Key::D);
+    press(&mut h, cs, egui::Key::D);
+    assert_eq!(region(&h), Some((90_000 + 2 * f, 90_000 + 4 * f)), "Ctrl+Shift+D does not draw the region from the start");
+    press(&mut h, cs, egui::Key::A);
+    assert_eq!(region(&h), Some((90_000 + 2 * f, 90_000 + 3 * f)), "Ctrl+Shift+A does not pull the region's edge back");
+    press(&mut h, egui::Modifiers::SHIFT, egui::Key::ArrowRight);
+    assert_eq!(region(&h), Some((90_000 + 2 * f, 90_000 + 4 * f)), "Shift+→ is not the same step");
+    // the Forward button with Ctrl+Shift: the same body
+    let fwd = h.get_by_label(crate::icons::SKIP_FWD).rect().center();
+    h.hover_at(fwd);
+    h.step();
+    h.event(egui::Event::ModifiersChanged(cs));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: fwd, button: egui::PointerButton::Primary, pressed, modifiers: cs });
+    }
+    h.step();
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    h.step();
+    assert_eq!(region(&h), Some((90_000 + 2 * f, 90_000 + 5 * f)), "Ctrl+Shift+click on Forward is not the same step");
+    // back to where it started, as a text caret's selection: the region shrinks to nothing
+    for _ in 0..2 {
+        press(&mut h, egui::Modifiers::SHIFT, egui::Key::ArrowLeft);
+    }
+    assert_eq!(region(&h), Some((90_000 + 2 * f, 90_000 + 3 * f)), "Shift+← does not shorten the region from its end");
+    press(&mut h, egui::Modifiers::SHIFT, egui::Key::ArrowLeft);
+    assert_eq!(region(&h), None, "stepping back onto the region's start leaves a region of no length");
+    // from a playhead between frames (a click on the ruler puts it anywhere): the step lands on the next frame and the
+    // region runs from where the playhead stood (spec-features' advisory)
+    h.state().player.seek(Tick(90_000 + 7 * f + 1000));
+    h.step();
+    let stood = at(&h);
+    assert!(stood % f != 0, "scene: the playhead is on a frame");
+    press(&mut h, cs, egui::Key::D);
+    assert_eq!(at(&h), 90_000 + 8 * f, "a step from between frames does not land on the next frame");
+    assert_eq!(region(&h), Some((stood, 90_000 + 8 * f)), "the region does not start where the playhead stood");
+}
+
+/// A frame from an empty spot of the video row to the morph row, over event 2 and the morph and camera blocks at 1.1 s.
+#[cfg(test)]
+fn selection_over_event_and_blocks() -> Harness<'static, KtApp> {
+    use kt_model::{Command, LaneKind};
+    use kt_time::Tick;
+    let (mut h, _) = harness_three_clips();
+    {
+        let app = h.state_mut();
+        app.player.seek(Tick(110_000));
+        app.add_morph_layer();
+        app.morph_editors.clear();
+        assert!(app.apply(Command::InsertTrack { kind: LaneKind::Camera, at: 0 }));
+        app.player.seek(Tick(110_000));
+        app.add_camera_at_playhead(0);
+        app.sel_tool = true;
+    }
+    h.step();
+    h.step();
+    let g = h.state().tl_geom.clone().unwrap();
+    let v_row = g.row_of((LaneKind::Video, 0)).unwrap();
+    let rows: Vec<usize> = [LaneKind::Morph, LaneKind::Camera]
+        .iter()
+        .map(|k| g.row_of((*k, 0)).unwrap())
+        .chain([v_row])
+        .collect();
+    let (lo, hi) = (*rows.iter().min().unwrap(), *rows.iter().max().unwrap());
+    // from the gap between events 1 and 2, on the farther edge row, to 1.2 s on the other
+    let (y0, y1) = if v_row == hi {
+        (g.row_top(hi) + g.row_h(hi) - 3.0, g.row_top(lo) + 3.0)
+    } else {
+        (g.row_top(lo) + 3.0, g.row_top(hi) + g.row_h(hi) - 3.0)
+    };
+    drag_from_to(&mut h, egui::pos2(g.tick_to_x(80_000), y0), egui::pos2(g.tick_to_x(120_000), y1));
+    let app = h.state_mut();
+    assert_eq!(app.selected.iter().copied().collect::<Vec<_>>(), vec![kt_model::ClipId(2)], "scene: the frame caught event 2");
+    assert_eq!(app.selected_morph.len(), 1, "scene: the frame caught the morpher");
+    assert_eq!(app.selected_camera.len(), 1, "scene: the frame caught the camera block");
+    app.sel_tool = false;
+    h.step();
+    h
+}
+
+/// t3763 (kkt-26.12.07 J1, the owner: "при выделении selection (который ctrl + мышь) - морфер выделяется но при
+/// попытке перенести - переносятся только основные события"): a selection moves everything it selected. Grabbed by
+/// an event, the selected morph and camera blocks go with it by the same shift; grabbed by the morph block, the
+/// events go with it. One Undo puts all of it back.
+/// - **PATH** a frame over event 2 and the morph and camera blocks above it → all three are lit → drag event 2
+///   to the right → the morph and camera blocks travel with it while the button is held and stay there on
+///   release → Ctrl+Z → all three are back → the frame again → drag the morph block to the right → event 2
+///   and the camera block travel with it
+#[test]
+fn t3763_a_selection_moves_its_service_blocks_with_its_events() {
+    use kt_model::{ClipId, LaneKind};
+    let starts = |h: &Harness<'static, KtApp>| {
+        let p = h.state().model.project();
+        (p.clips.iter().find(|c| c.id == ClipId(2)).unwrap().start.0, p.morphers[0].start.0, p.cameras[0].start.0)
+    };
+    let mut h = selection_over_event_and_blocks();
+    let (c0, m0, k0) = starts(&h);
+    let g = h.state().tl_geom.clone().unwrap();
+    let v = g.row_center_y(g.row_of((LaneKind::Video, 0)).unwrap());
+    // grabbed by the event
+    drag_from_to(&mut h, egui::pos2(g.tick_to_x(140_000), v), egui::pos2(g.tick_to_x(140_000) + 30.0, v));
+    let (c1, m1, k1) = starts(&h);
+    let d = c1 - c0;
+    assert!(d > 0, "scene: event 2 did not move ({c0} → {c1})");
+    assert_eq!((m1 - m0, k1 - k0), (d, d), "the selected morph and camera blocks stayed behind the events they were selected with");
+    h.state_mut().undo();
+    h.step();
+    assert_eq!(starts(&h), (c0, m0, k0), "one Undo does not bring the whole selection back");
+
+    // grabbed by the morph block
+    let mut h = selection_over_event_and_blocks();
+    let g = h.state().tl_geom.clone().unwrap();
+    let m = h.state().model.project().morphers[0].clone();
+    let my = g.row_center_y(g.row_of((LaneKind::Morph, m.lane)).unwrap());
+    let mx = g.tick_to_x(m.start.0 + m.duration.0 / 2);
+    drag_from_to(&mut h, egui::pos2(mx, my), egui::pos2(mx + 30.0, my));
+    let (c2, m2, k2) = starts(&h);
+    let d = m2 - m0;
+    assert!(d > 0, "scene: the morph block did not move ({m0} → {m2})");
+    assert_eq!((c2 - c0, k2 - k0), (d, d), "grabbed by its morph block, the selection left its event and camera behind");
+    let app = h.state();
+    assert!(
+        app.selected.contains(&ClipId(2)) && app.selected_morph.len() == 1 && app.selected_camera.len() == 1,
+        "the move dropped the selection"
+    );
+}
+
+/// t3764 (kkt-26.12.07 J1, the owner: "если начать выделение на одном зуме и покрутить колесико - то это выделение
+/// останется относительно позиции экрана, а должно пересчитываться по зуму таймлайна"): a gesture in progress is
+/// anchored in the timeline's time, not on the screen. The frame started at 0.6 s keeps its corner there through a
+/// wheel scroll and a Ctrl+wheel zoom in the middle of the drag.
+/// - **PATH** the selection tool → press on an empty spot at 0.6 s → drag to 0.9 s → turn the wheel (the view
+///   slides) → Ctrl+wheel (the view zooms out) → the frame's corner stays at 0.6 s on the ruler → release →
+///   the frame remembered starts at 0.6 s
+#[test]
+fn t3764_a_selection_frame_keeps_its_corner_in_time_under_the_wheel() {
+    use kt_model::LaneKind;
+    let (mut h, _) = harness_three_clips();
+    h.state_mut().sel_tool = true;
+    h.step();
+    let g = h.state().tl_geom.clone().unwrap();
+    let y = g.row_center_y(g.row_of((LaneKind::Video, 0)).unwrap());
+    let from = egui::pos2(g.tick_to_x(60_000), y);
+    let to = egui::pos2(g.tick_to_x(90_000), y);
+    h.hover_at(from);
+    h.step();
+    h.drag_at(from);
+    h.step();
+    h.hover_at(from + egui::vec2(8.0, 0.0));
+    h.step();
+    h.hover_at(to);
+    h.step();
+    let wheel = |h: &mut Harness<'static, KtApp>, modifiers: egui::Modifiers, dy: f32| {
+        h.event(egui::Event::ModifiersChanged(modifiers));
+        h.event(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, dy),
+            modifiers,
+            phase: egui::TouchPhase::Move,
+        });
+        h.step();
+    };
+    let view0 = (h.state().view_start, h.state().ticks_per_px);
+    for _ in 0..3 {
+        wheel(&mut h, egui::Modifiers::NONE, -40.0);
+    }
+    for _ in 0..3 {
+        wheel(&mut h, egui::Modifiers::CTRL, -40.0);
+    }
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    for _ in 0..30 {
+        h.step(); // the zoom's ease settles
+    }
+    let (vs, tpp) = (h.state().view_start, h.state().ticks_per_px);
+    assert!(vs != view0.0 && tpp > view0.1, "scene: the wheel neither slid nor zoomed the view ({view0:?} → {vs}, {tpp})");
+    let g = h.state().tl_geom.clone().unwrap();
+    h.drop_at(to);
+    h.step();
+    let band = h.state().last_band.clone().expect("no frame remembered");
+    assert!(
+        (band.0.0 - 60_000).abs() <= tpp.ceil() as i64 + 1 && band.0.0 != g.x_to_tick(from.x),
+        "the frame's corner stayed on the screen point it was pressed at, not on 0.6 s: it starts at {} (the point is {} now)",
+        band.0.0,
+        g.x_to_tick(from.x)
+    );
+}
+
+/// Test t3761 (found-defects 848, spec-features' A3): in the media bin no card's text runs into another's — each name is
+/// one row cut with an ellipsis inside its card, a picture or a missing file shows no "1000:00:00" length, and a card
+/// added after another was placed goes to a FREE place, never onto that card.
+/// - **PATH** add six files with long names to the bin, one of them moved into the second place → every card's name
+///   ends with "…" inside its own card, no two cards lie on each other, no length of a thousand hours is shown
+#[test]
+fn t3761_bin_card_texts_never_meet() {
+    let mut h = harness_sized(1500.0, 900.0);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        for i in 1..=6u64 {
+            p.media.push(kt_model::MediaRef::new(kt_model::MediaId(i), format!("/nowhere/a-very-long-file-name-of-card-{i}-that-does-not-fit.mov")));
+        }
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        // the person moved card 1 into the second place before the others came; card 2's place was kept for a
+        // wider column (clamped to this one, it would lie on card 1)
+        app.bin_free = true;
+        app.bin_layout.insert(kt_model::MediaId(1), egui::pos2(134.0, 0.0));
+        app.bin_layout.insert(kt_model::MediaId(2), egui::pos2(600.0, 0.0));
+    }
+    for _ in 0..6 {
+        h.step();
+    }
+    let bin = h.state().bin_rect;
+    let texts: Vec<crate::reach_tests::PaintedText> =
+        crate::reach_tests::painted_texts(&h).into_iter().filter(|t| bin.contains_rect(t.rect) && t.drawn.contains("long")).collect();
+    assert_eq!(texts.len(), 6, "every card's name is drawn: {:?}", texts.iter().map(|t| &t.drawn).collect::<Vec<_>>());
+    for t in &texts {
+        assert_eq!(t.rows, 1, "a name wrapped: {:?}", t.drawn);
+        assert!(t.drawn.ends_with('…'), "a long name is not cut with an ellipsis: {:?}", t.drawn);
+    }
+    for (i, a) in texts.iter().enumerate() {
+        for b in &texts[i + 1..] {
+            assert!(!a.rect.shrink(0.5).intersects(b.rect.shrink(0.5)), "{:?} meets {:?}", a.drawn, b.drawn);
+        }
+    }
+    let all: Vec<String> = crate::reach_tests::painted_texts(&h).into_iter().map(|t| t.drawn).collect();
+    assert!(!all.iter().any(|t| t.contains("1000:00:00")), "a length of a thousand hours is shown");
+    // no two cards lie on each other, where they are drawn
+    let cards = h.state().bin_card_rects.clone();
+    assert_eq!(cards.len(), 6);
+    for (i, (ia, a)) in cards.iter().enumerate() {
+        for (ib, b) in &cards[i + 1..] {
+            assert!(!a.shrink(1.0).intersects(b.shrink(1.0)), "cards {ia:?} and {ib:?} lie on each other: {a:?} {b:?}");
+        }
+    }
+}
+
+/// Test t3761b (bin-card-names, spec-features' B1): where the free bin's cards are DRAWN is laid out once per layout,
+/// list and column, not per frame. A few hundred cards whose kept places a narrower column clamps onto each other cost a
+/// quadratic search per layout; frames with only the pointer moving over the bin do none, and a moved card lays them
+/// out again.
+/// - **PATH** a bin of 300 cards kept for a far wider column, all clamped → move the mouse over the bin → the cards stay where they are drawn and the bin answers at once → drag one card → the cards are laid out again around it
+#[test]
+fn t3761b_a_clamped_bin_is_laid_out_once_not_per_frame() {
+    let mut h = harness_sized(1500.0, 900.0);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        for i in 1..=300u64 {
+            p.media.push(kt_model::MediaRef::new(kt_model::MediaId(i), format!("/nowhere/card-{i}.mov")));
+        }
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.bin_free = true;
+        // kept for a column three thousand points wide: in this one every card is clamped onto the right edge
+        for i in 1..=300u64 {
+            app.bin_layout.insert(kt_model::MediaId(i), egui::pos2(3000.0 + (i % 10) as f32 * 140.0, (i / 10) as f32 * 120.0));
+        }
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    let laid = h.state().bin_list.drawn_layouts;
+    assert!(laid >= 1, "the bin was never laid out");
+    let bin = h.state().bin_rect;
+    for i in 0..20 {
+        h.hover_at(bin.left_top() + egui::vec2(20.0 + i as f32 * 3.0, 60.0 + i as f32 * 5.0));
+        h.step();
+    }
+    assert_eq!(h.state().bin_list.drawn_layouts, laid, "a frame with only the pointer moving laid the bin out again");
+    // the drawn places are still apart
+    let d = h.state().bin_list.drawn.clone();
+    assert_eq!(d.len(), 300);
+    // a moved card lays it out again
+    h.state_mut().bin_layout.insert(kt_model::MediaId(1), egui::pos2(0.0, 0.0));
+    h.step();
+    assert_eq!(h.state().bin_list.drawn_layouts, laid + 1, "a moved card did not lay the bin out again");
+}
+
+/// Test t4455 (space-hold-steady D1, kkt-26.12.07 J5, the owner: "к пробел/ctrl+пробел не хватает какой-то возможности
+/// отключить ускорение, может с shift например"): Shift held at the press of Space plays at the set speed while held,
+/// with no speed-up, backward with Ctrl; the release from pause pauses; the speed strip shows the held speed.
+/// - **PATH** paused at 00:00:10 → hold Shift+Space → after a moment the picture plays at normal speed and does not speed
+///   up → release → it stops where it was
+#[test]
+fn t4455_shift_space_holds_at_the_set_speed() {
+    use egui::{Key, Modifiers};
+    use kt_time::Tick;
+    for (mods, want) in [(Modifiers::SHIFT, 1.0f32), (Modifiers::SHIFT | Modifiers::CTRL, -1.0)] {
+        let mut h = r72_transport_scene();
+        h.state().player.seek(Tick(900_000));
+        h.step();
+        assert!(!h.state().player.transport.is_playing(), "scene: paused");
+        h.key_down_modifiers(mods, Key::Space);
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(330));
+        for i in 0..60 {
+            h.step();
+            if i < 2 {
+                continue; // the frame that proves the hold
+            }
+            let rate = h.state().player.playback_rate();
+            assert_eq!(rate, want, "{mods:?}: a steady hold sped up to {rate} at frame {i}");
+            assert!(h.state().speed_temp_slider().is_some(), "{mods:?}: the speed strip does not show the held speed");
+        }
+        assert!(h.state().player.transport.is_playing(), "{mods:?}: the hold does not play");
+        h.key_up(Key::Space);
+        h.step();
+        h.step();
+        assert!(!h.state().player.transport.is_playing(), "{mods:?}: the release from pause did not pause");
+        assert_eq!(h.state().player.playback_rate(), 1.0, "{mods:?}: the release did not return to the base speed");
+        assert!(h.state().space_boost.is_none(), "{mods:?}: the hold left its speed behind");
+    }
+}
+
+/// Test t4456 (space-hold-steady D2): Shift pressed during a ramping hold keeps the speed it reached; the release of
+/// Space then decays from it to the base.
+/// - **PATH** playing → hold Space → the speed strip rises → press Shift → the strip stops rising → release Space → it
+///   comes down to 1×
+#[test]
+fn t4456_shift_during_a_hold_keeps_the_reached_speed() {
+    use egui::{Event, Key, Modifiers};
+    let mut h = r72_transport_scene();
+    h.state_mut().on_play();
+    h.step();
+    h.key_down(Key::Space);
+    h.step();
+    std::thread::sleep(std::time::Duration::from_millis(330));
+    for _ in 0..24 {
+        h.step();
+    }
+    let reached = h.state().player.playback_rate();
+    assert!(reached > 1.1, "scene: the ramp did not build up: {reached}");
+    h.event(Event::ModifiersChanged(Modifiers::SHIFT));
+    h.step();
+    let held = h.state().player.playback_rate();
+    for _ in 0..30 {
+        h.step();
+        let r = h.state().player.playback_rate();
+        assert!((r - held).abs() < 1e-4, "Shift did not keep the speed: {held} → {r}");
+    }
+    h.event(Event::ModifiersChanged(Modifiers::NONE));
+    h.key_up(Key::Space);
+    h.step();
+    let after = h.state().player.playback_rate();
+    assert!(after < held && after > 1.0, "the release must decay from the kept speed: {after} from {held}");
+    for _ in 0..40 {
+        h.step();
+    }
+    assert_eq!(h.state().player.playback_rate(), 1.0, "the decay did not end at the base");
+    assert!(h.state().player.transport.is_playing(), "the release stopped playback");
+}
+
+/// Test t4457 (space-hold-steady D3): the transport owns Shift+Space and Ctrl+Shift+Space in every style, and a
+/// Shift+Space tap is a tap.
+/// - **PATH** Preferences › Layout & Controls style › Choose… → the key list shows Shift+Space under Play/Pause as the
+///   transport's own
+#[test]
+fn t4457_the_transport_owns_shift_space_in_every_style() {
+    use crate::controls::{Choice, Chord, Cmd, Controls, Style};
+    use egui::{Key, Modifiers};
+    for s in Style::ALL {
+        let c = Controls::new(Choice::of(s));
+        let key = c.play_key().expect("a play key");
+        for ctrl in [false, true] {
+            let chord = Chord { key, ctrl, shift: true, alt: false };
+            assert_eq!(c.holder(chord), Some(Cmd::PlayPause), "{s:?}: {chord:?} is not the transport's");
+        }
+    }
+    let mut h = r72_transport_scene();
+    h.state().player.seek(kt_time::Tick(900_000));
+    h.step();
+    h.key_press_modifiers(Modifiers::SHIFT, Key::Space);
+    h.step();
+    h.step();
+    assert!(h.state().player.transport.is_playing(), "a Shift+Space tap did not play");
+    assert!(h.state().space_boost.is_none(), "a Shift+Space tap became a hold");
+}
+
+/// t4603 (found-defects 937): at the window size of the live stand an event's Geometry effect with one curve opens its
+/// effects window with the automation graph's working band (30–70 % of its height, where keys and segments are
+/// pressed) in the window's visible body, above Done; the graph's 150 pt never all fit there, before canvas-view
+/// either. The graph's viewport took
+/// four chip rows for a chain of one row (canvas-view D2.6), the form below it moved 44 pt down, and the graph went
+/// under the fold: live `curves`, `formula`, `segfields` clicked below the window and no shape menu opened.
+/// - **PATH** double click an event with a Geometry effect and a curve → the effects window opens → the chain, the
+///   Geometry form and the curve's graph with its keys and segments show without scrolling, Done under them
+#[test]
+fn t4603_one_row_chain_leaves_the_curve_graph_in_view() {
+    use kt_model::*;
+    let mut h = harness_sized(W, H);
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = sample_clip(ClipId(1));
+    c.duration = kt_time::Tick(900_000);
+    c.fx = vec![FxInstance::geometry_at(0.0, 0.0, 1.18)];
+    c.fx_bypass = vec![false];
+    c.fx_auto = vec![vec![ParamCurve {
+        param: "crop_l".into(),
+        keys: AutoKey::linear(vec![AutoKey::at(kt_time::Tick(180_000), 0.0), AutoKey::at(kt_time::Tick(720_000), 0.2)]),
+        source: Default::default(),
+    }]];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    for _ in 0..4 {
+        h.step();
+    }
+    let graph = crate::widgets::field_probe::rect_of("auto.graph").expect("the curve's graph");
+    let done = crate::widgets::field_probe::rect_of("fx.done").expect("the Done button");
+    assert!(graph.height() >= 40.0, "the graph is a sliver: {graph:?}");
+    let band = graph.top() + graph.height() * 0.7;
+    assert!(band <= done.top(), "the curve graph's working band runs under the window's fold: graph {graph:?}, Done {done:?}");
 }

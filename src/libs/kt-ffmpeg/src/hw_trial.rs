@@ -23,8 +23,16 @@ const TRIAL_FRAMES: usize = 3;
 /// The output of the trial: nothing is left behind, whatever happens to the process.
 pub(crate) const TRIAL_SINK: &str = "/dev/null";
 const ENCODER_TIMEOUT: Duration = Duration::from_secs(20);
-/// The device is asked on the UI thread when the render window opens (`available_encoders`).
+/// A device's trial opens the device only (`available_encoders`, `hw_report`, a decode node's verdict).
 const DEVICE_TIMEOUT: Duration = Duration::from_secs(5);
+/// The bounds above are the DRIVER's: they count from the trial's `started` word, printed once FFmpeg is loaded and
+/// before the driver is touched. Starting the process itself — a debug binary of hundreds of megabytes on a loaded machine — has this bound of
+/// its own; counted together, the driver "did not answer in 20 s" while the process was still loading (stage 26's live
+/// `hwencode`, found-defects 999).
+const START_TIMEOUT: Duration = Duration::from_secs(120);
+/// What the trial says first, before any work. A start past its bound is a verdict of time too (it begins with
+/// [`NO_ANSWER`]), so a verdict kept for the process asks again after a minute rather than refusing until a restart.
+const STARTED: &str = "started";
 
 /// How a verdict of time begins: it says as much of the machine's load as of the driver.
 pub const NO_ANSWER: &str = "the driver did not answer";
@@ -64,6 +72,20 @@ pub fn serve_with(host: Option<Host>) {
         return;
     }
     IN_TRIAL.store(true, Ordering::Relaxed);
+    // a test stands for a slow start of the process (t3640): the delay comes before the word
+    if let Some(ms) = std::env::var("KT_HW_TRIAL_START_DELAY_MS").ok().and_then(|v| v.parse().ok()) {
+        std::thread::sleep(Duration::from_millis(ms));
+    }
+    // loading FFmpeg is the process's start too, not the driver's answer: on a loaded machine the libraries alone took
+    // longer than a test's bound (found-defects 1168: t3640 read "the driver did not answer in 1 s"). A test stands for a
+    // slow load (t3660)
+    if let Some(ms) = std::env::var("KT_HW_TRIAL_LOAD_DELAY_MS").ok().and_then(|v| v.parse().ok()) {
+        std::thread::sleep(Duration::from_millis(ms));
+    }
+    let _ = crate::init();
+    // the parent's driver bound counts from here, not from the spawn
+    println!("{ANSWER}{STARTED}");
+    let _ = std::io::Write::flush(&mut std::io::stdout());
     let answer = match args.get(1).map(String::as_str) {
         Some("device") => args.get(2).ok_or("no device".to_string()).and_then(|p| trial_device(p)),
         Some("encoder") => trial_encoder(&args[2..]),
@@ -220,24 +242,52 @@ fn ask_with(args: &[String], timeout: Duration, env: &[(&str, &str)]) -> Verdict
         Ok(c) => c,
         Err(e) => return Verdict::Refused(format!("no test process: {e}")),
     };
-    let started = Instant::now();
+    // the output is read as it comes: the `started` word starts the driver's bound
+    let (tx, rx) = std::sync::mpsc::channel::<String>();
+    let reader = child.stdout.take().map(|pipe| {
+        std::thread::spawn(move || {
+            for line in std::io::BufRead::lines(std::io::BufReader::new(pipe)).map_while(Result::ok) {
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        })
+    });
+    let spawned = Instant::now();
+    let mut alive: Option<Instant> = None;
+    let mut lines = Vec::new();
     let status = loop {
+        while let Ok(l) = rx.try_recv() {
+            if alive.is_none() && l.strip_prefix(ANSWER) == Some(STARTED) {
+                alive = Some(Instant::now());
+            }
+            lines.push(l);
+        }
         match child.try_wait() {
             Ok(Some(s)) => break s,
-            Ok(None) if started.elapsed() >= timeout => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Verdict::Refused(format!("{NO_ANSWER} in {} s", timeout.as_secs_f32()));
+            Ok(None) => {
+                let late = match alive {
+                    Some(at) if at.elapsed() >= timeout => Some(format!("{NO_ANSWER} in {} s", timeout.as_secs_f32())),
+                    None if spawned.elapsed() >= START_TIMEOUT => {
+                        Some(format!("{NO_ANSWER}: the test process did not start in {} s", START_TIMEOUT.as_secs()))
+                    }
+                    _ => None,
+                };
+                if let Some(why) = late {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Verdict::Refused(why);
+                }
+                std::thread::sleep(Duration::from_millis(5));
             }
-            Ok(None) => std::thread::sleep(Duration::from_millis(5)),
             Err(e) => return Verdict::Refused(format!("no test process: {e}")),
         }
     };
-    let mut out = String::new();
-    if let Some(mut pipe) = child.stdout.take() {
-        let _ = std::io::Read::read_to_string(&mut pipe, &mut out);
+    if let Some(r) = reader {
+        let _ = r.join();
     }
-    let answer = out.lines().rev().find_map(|l| l.strip_prefix(ANSWER));
+    lines.extend(rx.try_iter());
+    let answer = lines.iter().rev().filter_map(|l| l.strip_prefix(ANSWER)).find(|a| *a != STARTED);
     match answer {
         Some(a) if a == "ok" || a.starts_with("ok ") => Verdict::Passed(a[2..].trim().to_string()),
         Some(a) => Verdict::Refused(a.strip_prefix("fail ").unwrap_or(a).to_string()),

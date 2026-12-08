@@ -1470,7 +1470,7 @@ pub fn collapse_into_sequence(
             // the instance’s envelope — from the first folded event of its kind
             cmds.push(Command::NoteBirth { child: id, parent });
         }
-        cmds.push(Command::AddClip(ClipEvent {
+        cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -1502,6 +1502,12 @@ pub fn collapse_into_sequence(
     // the instance: a crossfade with a folded piece must remain a crossfade,
     // rather than die from `reconcile_transitions` together with the vanished end.
     for t in &p.transitions {
+        // an edge fade (one end empty) is its event's own and went inside with it (`surviving_transitions`); hung on the
+        // instance, two folded events' fades made two fades on its one edge and the collapse was refused (found-defects
+        // 1164, the owner's kkt-26.12.07 J6)
+        if t.a.is_none() || t.b.is_none() {
+            continue;
+        }
         let inside = |id: Option<ClipId>| id.is_some_and(|i| members.contains(&i));
         let (ia, ib) = (inside(t.a), inside(t.b));
         if ia == ib {
@@ -1554,6 +1560,16 @@ pub struct ExpandReport {
     /// the ASSEMBLED mix with stitched tails is resampled, not each
     /// piece with its own cut-off one.
     pub warp_dropped: bool,
+    /// The instance's own fade or crossfade did not come out (spec-engine's F1 of the J6 review): no single piece of
+    /// its kind stands at that edge, or the instance carried a chain. A fade of the assembled picture or sound is a
+    /// fade of each piece only when one piece stands there alone (the same law G as the reverse and the speed).
+    pub fade_dropped: bool,
+    /// The instance's fades and crossfades carried onto the one piece at their edge.
+    pub fades_carried: usize,
+    /// Carried crossfades with an outer neighbour whose handle now reads the piece's own material before its in-point
+    /// (the instance's handle read the composition's content before its window): the crossfade stays, its first half
+    /// sounds and looks otherwise (spec-engine's F3; a dropped crossfade would be a cut).
+    pub crossfades_changed: usize,
     /// How many tracks had to be inserted under the content.
     pub lanes_inserted: usize,
     /// How many overrides were BAKED into the unfolded content (R.59,
@@ -1585,6 +1601,9 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
             .iter()
             .filter(|o| seq.published.iter().any(|x| x.id == o.pub_id))
             .count(),
+        fade_dropped: false,
+        fades_carried: 0,
+        crossfades_changed: 0,
     };
     // OVERRIDES ARE BAKED IN (R.59, stage 3): the expanded band
     // shows the TEMPLATE (it is a reference, not a copy), and unfolding is
@@ -1665,19 +1684,67 @@ pub fn expand_instance(p: &Project, id: ClipId, n: NestIds<'_>) -> (Vec<Command>
     for c in &partners {
         cmds.push(Command::RemoveClip { id: c.id });
     }
+    // the pieces are pasted in the block's order from this id on: the carried fades name them by it
+    let first = *n.clip;
     let (paste, _, _) = paste_block(
         &block,
         inst.start,
         PasteIds {
-            clip: n.clip,
-            group: n.group,
-            transition: n.transition,
-            morph: n.morph,
-            camera: n.camera,
+            clip: &mut *n.clip,
+            group: &mut *n.group,
+            transition: &mut *n.transition,
+            morph: &mut *n.morph,
+            camera: &mut *n.camera,
         },
         &PasteNames::default(),
     );
     cmds.extend(paste);
+    // the instance's own fades and crossfades (spec-engine's F1 of the J6 review): removing the instance took them
+    // silently. One goes over to the single piece of its kind at its edge, when one stands there and the instance has
+    // no chain; else it is named as dropped
+    for t in &p.transitions {
+        let Some(part) = partners.iter().find(|c| t.a == Some(c.id) || t.b == Some(c.id)) else { continue };
+        // the instance's own goes first: its window would stand beside the carried one on the same joint
+        cmds.push(Command::RemoveTransition { id: t.id });
+        let at_start = t.b == Some(part.id);
+        let edge: Vec<usize> = block
+            .clips
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.kind == part.kind)
+            .filter(|(_, c)| if at_start { c.start == Tick::ZERO } else { c.start + c.duration == inst.duration })
+            .map(|(i, _)| i)
+            .collect();
+        let [i] = edge[..] else {
+            report.fade_dropped = true;
+            continue;
+        };
+        let piece = &block.clips[i];
+        // the part of the window inside the instance: the sum's fade there multiplies everything of its kind in it, so it
+        // is the piece's own only when the window lies inside that piece and no other piece of the kind meets it
+        // (spec-engine's F2); nothing is clamped
+        let w = if at_start { t.out_offset } else { t.in_offset };
+        let (lo, hi) = if at_start { (Tick::ZERO, w) } else { (inst.duration - w, inst.duration) };
+        let others = block.clips.iter().enumerate().any(|(j, c)| j != i && c.kind == part.kind && c.start < hi && c.start + c.duration > lo);
+        if !part.fx.is_empty() || w > piece.duration || others {
+            report.fade_dropped = true;
+            continue;
+        }
+        let mut copy = t.clone();
+        copy.id = TransitionId(*n.transition);
+        *n.transition += 1;
+        let id = Some(ClipId(first + i as u64));
+        if at_start {
+            copy.b = id;
+        } else {
+            copy.a = id;
+        }
+        if t.a.is_some() && t.b.is_some() {
+            report.crossfades_changed += 1;
+        }
+        cmds.push(Command::AddTransition(copy));
+        report.fades_carried += 1;
+    }
     (cmds, report)
 }
 
@@ -1932,7 +1999,7 @@ pub fn import_as_sequences(
     for k in kinds {
         let id = ClipId(*n.clip);
         *n.clip += 1;
-        cmds.push(Command::AddClip(ClipEvent {
+        cmds.push(Command::AddClip(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

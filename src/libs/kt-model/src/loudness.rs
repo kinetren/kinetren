@@ -110,6 +110,48 @@ impl ProgramStage {
     }
 }
 
+/// What a loudness match moved (program-loudness-levels D7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkTarget {
+    Clip(ClipId),
+    Track(crate::project::TrackId),
+}
+
+/// A match's mark on what it moved: a matched gain is told from a hand-set one, shows when its sound changed since,
+/// and can be cleared back to the gain before it. The marks are the DOCUMENT's list (`Project::matched`), keyed by
+/// the target, not a field of the event: an event's own text, its fingerprint and the format of every event stay
+/// as they were.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct MatchMark {
+    pub target: MarkTarget,
+    pub target_lufs: f64,
+    pub measured_lufs: f64,
+    /// The gain before the match: Clear match puts it back.
+    pub gain_before: f64,
+    /// The target's own sound as the match measured it (`kt_engine::program::sound` of the target alone).
+    pub sound: u64,
+}
+
+impl MatchMark {
+    pub fn valid(&self) -> bool {
+        self.target_lufs.is_finite() && self.measured_lufs.is_finite() && self.gain_before.is_finite()
+    }
+}
+
+/// Drop the marks whose event or track is gone.
+pub fn reconcile_marks(p: &mut Project) {
+    if p.matched.is_empty() {
+        return;
+    }
+    let clips: std::collections::HashSet<ClipId> = p.clips.iter().map(|c| c.id).collect();
+    let tracks: std::collections::HashSet<crate::project::TrackId> = p.tracks.iter().map(|t| t.id).collect();
+    p.matched.retain(|m| match m.target {
+        MarkTarget::Clip(id) => clips.contains(&id),
+        MarkTarget::Track(id) => tracks.contains(&id),
+    });
+}
+
 /// What is heard, as bytes (loudness-norms D4): the effective audio events, the audio tracks' own
 /// fields, the transitions between audio events and, by the same rule, every reel they play. A moved
 /// title does not touch it, a reopened file keeps it, a louder event changes it.

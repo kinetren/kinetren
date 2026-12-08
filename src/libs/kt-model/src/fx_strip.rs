@@ -3,7 +3,7 @@
 //! processing order is found after it (`settle`, the stable topological order of design D1). A lane
 //! without branches settles to the order it already had.
 
-use crate::fx_graph::{canonical, encode, reads_of, resolve, topo_order, trunk_len, GraphWhy, Matte, MatteFrom, Node, SlotInputs, Socket};
+use crate::fx_graph::{canonical, encode, reads_of, resolve, topo_order, trunk_len, GraphWhy, Matte, MatteFrom, More, Node, SlotInputs, Socket, MAX_MORE};
 
 /// A slot's inputs by address: the lane's Source or a slot of the strip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,24 +13,34 @@ pub struct Links {
     pub matte: Option<(Node, MatteFrom)>,
     /// The slot's source input (second-source-input): it travels with its slot through every move.
     pub source: Option<crate::sources::SourceRef>,
+    /// Further inputs (fx-graph-outputs D9), packed from the first.
+    pub more: [Option<Node>; MAX_MORE],
 }
 
 impl Links {
     pub fn line(main: Node) -> Links {
-        Links { main, second: None, matte: None, source: None }
+        Links { main, second: None, matte: None, source: None, more: [None; MAX_MORE] }
+    }
+
+    /// How many further inputs are wired.
+    pub fn more_len(&self) -> usize {
+        self.more.iter().take_while(|x| x.is_some()).count()
     }
 
     /// Every input with its socket.
     pub fn each(&self) -> impl Iterator<Item = (Node, Socket)> + use<> {
+        let more = self.more;
         std::iter::once((self.main, Socket::Main))
             .chain(self.second.map(|n| (n, Socket::Second)))
             .chain(self.matte.map(|(n, _)| (n, Socket::Matte)))
+            .chain(more.into_iter().map_while(|x| x).enumerate().map(|(k, n)| (n, Socket::More(k as u8))))
     }
 
     fn map(&mut self, f: impl Fn(Node) -> Node) {
         self.main = f(self.main);
         self.second = self.second.map(&f);
         self.matte = self.matte.map(|(n, by)| (f(n), by));
+        self.more = self.more.map(|x| x.map(&f));
     }
 
     pub fn get(&self, s: Socket) -> Option<Node> {
@@ -38,14 +48,34 @@ impl Links {
             Socket::Main => Some(self.main),
             Socket::Second => self.second,
             Socket::Matte => self.matte.map(|m| m.0),
+            Socket::More(k) => self.more.get(usize::from(k)).copied().flatten(),
         }
     }
 
+    /// Wire a socket; a further input past the wired ones is the next one.
     fn set(&mut self, s: Socket, n: Node) {
         match s {
             Socket::Main => self.main = n,
             Socket::Second => self.second = Some(n),
             Socket::Matte => self.matte = Some((n, self.matte.map_or(MatteFrom::Luma, |m| m.1))),
+            Socket::More(k) => {
+                let at = usize::from(k).min(self.more_len());
+                if at < MAX_MORE {
+                    self.more[at] = Some(n);
+                }
+            }
+        }
+    }
+
+    /// Take a further input off; the later ones move up.
+    fn unset_more(&mut self, k: usize) {
+        let mut v: Vec<Node> = self.more.into_iter().map_while(|x| x).collect();
+        if k < v.len() {
+            v.remove(k);
+        }
+        self.more = [None; MAX_MORE];
+        for (d, n) in self.more.iter_mut().zip(v) {
+            *d = Some(n);
         }
     }
 }
@@ -54,7 +84,7 @@ impl Links {
 pub fn links_of(fx_in: &[SlotInputs], n: usize, base: usize) -> Vec<Links> {
     let at = |x: Node| match x {
         Node::Source => Node::Source,
-        Node::Slot(j) => Node::Slot(base + j),
+        Node::Slot(j, o) => Node::Slot(base + j, o),
     };
     (0..n)
         .map(|i| {
@@ -79,7 +109,7 @@ pub fn line_links(lane: &[u8]) -> Vec<Links> {
         .map(|(i, &l)| {
             let k = usize::from(l == 1);
             let x = Links::line(last[k]);
-            last[k] = Node::Slot(i);
+            last[k] = Node::Slot(i, 0);
             x
         })
         .collect()
@@ -132,7 +162,7 @@ impl Strip {
             if self.links[i] != Links::line(last) {
                 return false;
             }
-            last = Node::Slot(i);
+            last = Node::Slot(i, 0);
         }
         true
     }
@@ -156,7 +186,7 @@ impl Strip {
                 continue;
             }
             todo.extend(self.links[i].each().filter_map(|(n, _)| match n {
-                Node::Slot(j) => Some(j),
+                Node::Slot(j, _) => Some(j),
                 Node::Source => None,
             }));
         }
@@ -172,7 +202,7 @@ impl Strip {
     }
 
     fn out_node(&self, lane: u8) -> Node {
-        self.out[usize::from(lane == 1)].map_or(Node::Source, Node::Slot)
+        self.out[usize::from(lane == 1)].map_or(Node::Source, |j| Node::Slot(j, 0))
     }
 
     /// A slot added at the end of the lane: it becomes the Output.
@@ -190,6 +220,17 @@ impl Strip {
             return self.append(lane);
         }
         self.push(lane, Links::line(from))
+    }
+
+    /// A new slot ON the wires of `from` (fx-graph-outputs D5: a part of a node — a band — is processed where it is
+    /// joined): it reads `from`, and every slot that read `from` reads it. With no reader it is a branch.
+    pub fn tap(&mut self, lane: u8, from: Node) -> usize {
+        let readers = self.readers(lane, from);
+        let i = self.push(lane, Links::line(from));
+        for (r, s) in readers {
+            self.links[r].set(s, Node::Slot(i, 0));
+        }
+        i
     }
 
     /// A Merge before the Output: the Output becomes its Background, `from` its Foreground (none when
@@ -210,7 +251,7 @@ impl Strip {
         if n == 0 {
             return Vec::new();
         }
-        let src = after.map_or(self.out_node(lane), Node::Slot);
+        let src = after.map_or(self.out_node(lane), |j| Node::Slot(j, 0));
         for l in links_of(fx_in, n, base) {
             let mut l = l;
             l.map(|x| if x == Node::Source { src } else { x });
@@ -219,9 +260,9 @@ impl Strip {
         let last = base + n - 1;
         match after {
             Some(j) if self.out[usize::from(lane == 1)] != Some(j) => {
-                for (r, s) in self.readers(lane, Node::Slot(j)) {
+                for (r, s) in self.readers(lane, Node::Slot(j, 0)) {
                     if r < base {
-                        self.links[r].set(s, Node::Slot(last));
+                        self.links[r].set(s, Node::Slot(last, 0));
                     }
                 }
             }
@@ -245,16 +286,16 @@ impl Strip {
             To::Wire(j, s) => {
                 if let Some(n) = self.links[j].get(s) {
                     self.links[i].main = n;
-                    self.links[j].set(s, Node::Slot(i));
+                    self.links[j].set(s, Node::Slot(i, 0));
                 }
             }
             To::After(j) => {
-                for (r, s) in self.readers(lane, Node::Slot(j)) {
+                for (r, s) in self.readers(lane, Node::Slot(j, 0)) {
                     if r != i {
-                        self.links[r].set(s, Node::Slot(i));
+                        self.links[r].set(s, Node::Slot(i, 0));
                     }
                 }
-                self.links[i].main = Node::Slot(j);
+                self.links[i].main = Node::Slot(j, 0);
                 if self.out[k] == Some(j) {
                     self.out[k] = Some(i);
                 }
@@ -272,16 +313,16 @@ impl Strip {
     fn take_out(&mut self, i: usize) {
         let (lane, k) = (self.lane[i], self.k(i));
         let main = self.links[i].main;
-        for (r, s) in self.readers(lane, Node::Slot(i)) {
+        for (r, s) in self.readers(lane, Node::Slot(i, 0)) {
             self.links[r].set(s, main);
         }
         if self.out[k] == Some(i) {
             // the Output reads what the slot read when that slot can stand last; else the lane's
             // last other slot is the Output, as the model's order has it
             let others = || (0..self.lane.len()).rev().filter(|j| *j != i && self.lane[*j] == lane);
-            let can = |j: usize| self.readers(lane, Node::Slot(j)).iter().all(|(r, _)| *r == i);
+            let can = |j: usize| self.readers(lane, Node::Slot(j, 0)).iter().all(|(r, _)| *r == i);
             self.out[k] = match main {
-                Node::Slot(j) if can(j) => Some(j),
+                Node::Slot(j, 0) if can(j) => Some(j),
                 _ => others().find(|j| can(*j)).or_else(|| others().next()),
             };
         }
@@ -294,21 +335,29 @@ impl Strip {
             To::Out => self.out[self.k(i)] == Some(i),
         };
         // a wire the slot itself stands on is the place it already has
-        if same || matches!(to, To::Wire(j, s) if self.links[j].get(s) == Some(Node::Slot(i))) {
+        if same || matches!(to, To::Wire(j, s) if self.links[j].get(s) == Some(Node::Slot(i, 0))) {
             return;
         }
         self.take_out(i);
         self.place(i, to);
     }
 
-    /// Remove slot `i`: its readers read its main input.
+    /// Remove slot `i`: its readers read its main input — of its line output and of its extra outputs
+    /// (fx-graph-outputs: a band's reader reads what the split read).
     pub fn remove(&mut self, i: usize) {
+        let main = self.links[i].main;
+        for l in &mut self.links {
+            l.map(|n| match n {
+                Node::Slot(j, o) if j == i && o > 0 => main,
+                other => other,
+            });
+        }
         self.take_out(i);
         self.links.remove(i);
         self.lane.remove(i);
         self.from.remove(i);
         let down = |n: Node| match n {
-            Node::Slot(j) if j > i => Node::Slot(j - 1),
+            Node::Slot(j, o) if j > i => Node::Slot(j - 1, o),
             other => other,
         };
         for l in &mut self.links {
@@ -330,6 +379,7 @@ impl Strip {
             Socket::Main => {}
             Socket::Second => self.links[i].second = None,
             Socket::Matte => self.links[i].matte = None,
+            Socket::More(k) => self.links[i].unset_more(usize::from(k)),
         }
     }
 
@@ -353,7 +403,7 @@ impl Strip {
                 let mut e: Vec<usize> = self.links[mine[q]]
                     .each()
                     .filter_map(|(n, _)| match n {
-                        Node::Slot(j) => at(j),
+                        Node::Slot(j, _) => at(j),
                         Node::Source => None,
                     })
                     .collect();
@@ -374,7 +424,7 @@ impl Strip {
             to[*old] = new;
         }
         let map = |x: Node| match x {
-            Node::Slot(j) => Node::Slot(to[j]),
+            Node::Slot(j, o) => Node::Slot(to[j], o),
             Node::Source => Node::Source,
         };
         let links: Vec<Links> = order
@@ -402,7 +452,7 @@ pub fn wiring_of(links: &[Links], lanes: &[u8], lane: u8) -> Vec<SlotInputs> {
     let mine: Vec<usize> = (0..lanes.len()).filter(|i| lanes[*i] == lane).collect();
     let at = |n: Node| match n {
         Node::Source => Node::Source,
-        Node::Slot(j) => mine.iter().position(|x| *x == j).map_or(Node::Source, Node::Slot),
+        Node::Slot(j, o) => mine.iter().position(|x| *x == j).map_or(Node::Source, |p| Node::Slot(p, o)),
     };
     let mut out: Vec<SlotInputs> = mine
         .iter()
@@ -414,6 +464,7 @@ pub fn wiring_of(links: &[Links], lanes: &[u8], lane: u8) -> Vec<SlotInputs> {
                 second: l.second.map(|n| encode(k, at(n))),
                 matte: l.matte.map(|(n, by)| Matte { from: encode(k, at(n)), by }),
                 source: l.source,
+                more: More::of(&l.more.iter().map_while(|x| *x).map(|n| encode(k, at(n))).collect::<Vec<_>>()),
             }
         })
         .collect();
@@ -433,5 +484,5 @@ pub fn without_lead(fx_in: &[SlotInputs], n: usize, lead: usize) -> Result<Vec<S
 }
 
 fn before(i: usize) -> Node {
-    if i == 0 { Node::Source } else { Node::Slot(i - 1) }
+    if i == 0 { Node::Source } else { Node::Slot(i - 1, 0) }
 }

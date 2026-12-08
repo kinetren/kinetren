@@ -116,6 +116,21 @@ pub fn lane_label_y(row_top: f32, lane_h: f32, galley_h: f32) -> f32 {
 /// project entirely in a window of ~80 px... across the full width ≈ 1.5 px/s and finer.
 pub const TPP_MIN: f64 = 30.0;
 pub const TPP_MAX: f64 = 2_000_000.0;
+
+/// The timeline's canvas options (canvas-view D5): time across, the zoom between `TPP_MAX` and `TPP_MIN`; the style's
+/// wheel map keeps its own reading of the wheel, so the view takes no input itself.
+pub(crate) fn tl_opts() -> crate::canvas_view::CanvasOpts {
+    crate::canvas_view::CanvasOpts {
+        axes: crate::canvas_view::Axes::X,
+        zoom: (1.0 / TPP_MAX, 1.0 / TPP_MIN),
+        plain_wheel: crate::canvas_view::PlainWheel::Parent,
+        pad: 0.0,
+        middle_pans: true,
+        double_frames: false,
+        fit_max: f64::INFINITY,
+        center: false,
+    }
+}
 /// Ruler step ladder, ticks: 1s/10s/1m/10m/1h.
 /// Ruler step ladder, ticks. Since R.40 it starts at a HUNDREDTH OF A SECOND.
 ///
@@ -171,6 +186,12 @@ pub enum DragMode {
     Move,
     TrimStart,
     TrimEnd,
+    /// ripple-and-trim-modes D5, by the modifiers held at the press: the material under the fixed event (Shift or Alt
+    /// on the body), the event between its butt-joined neighbours (Ctrl+Shift or Ctrl+Alt on the body), the cut
+    /// between two butt-joined events (Shift or Alt on an edge). Their batch is `DragState::live`'s.
+    Slip,
+    Slide,
+    Roll,
 }
 
 /// Result of a Move drag (R.24, item 139). A pure function — test 139.
@@ -394,6 +415,8 @@ pub(crate) fn preview_src_shift(drag: Option<&Drag>, id: ClipId, clip_start: i64
         Some(Drag::Clip(d)) if d.id == id && d.mode == DragMode::TrimStart => {
             d.cur_start - clip_start
         }
+        // a slip, slide or roll moves the material of the events it touches (D5)
+        Some(Drag::Clip(d)) => d.live.at(id).map_or(0, |l| l.src_shift),
         _ => 0,
     }
 }
@@ -629,6 +652,12 @@ pub struct DragState {
     /// an ordinary single drag with all its semantics (crossfade from overlap,
     /// moving across tracks). Non-empty — the block moves only in time.
     pub extra: Vec<(ClipId, i64)>,
+    /// The selected morph and camera blocks a move carries with the events, each with its
+    /// ORIGINAL start (kkt-26.12.07 J1: "морфер выделяется но при попытке перенести - переносятся
+    /// только основные события"). They go in time by the block's delta and keep their rows: a
+    /// service row is not an event track the block's row shift walks. Non-empty also makes the
+    /// drag a block, as `extra` does.
+    pub riders: Riders,
     /// Ticks from the start of the clip to the grab point (for Move).
     pub grab_dt: i64,
     pub orig: ClipEvent,
@@ -637,6 +666,38 @@ pub struct DragState {
     pub cur_end: i64,
     pub cur_lane: u32,
     pub moved: bool,
+    /// A slip, slide or roll (D5): the batch the release sends and how the events it touches stand meanwhile.
+    pub live: crate::ripple_ui::TrimGesture,
+}
+
+/// The service blocks a selection's move carries (`DragState::riders`).
+#[derive(Clone, Debug, Default)]
+pub struct Riders {
+    pub morphs: Vec<(MorphId, i64)>,
+    pub cameras: Vec<(CameraId, i64)>,
+}
+
+impl Riders {
+    pub fn is_empty(&self) -> bool {
+        self.morphs.is_empty() && self.cameras.is_empty()
+    }
+
+    /// The earliest original start among them (`None` with none).
+    pub fn first_start(&self) -> Option<i64> {
+        self.morphs.iter().map(|m| m.1).chain(self.cameras.iter().map(|c| c.1)).min()
+    }
+}
+
+impl DragState {
+    /// More than the anchor and its link partners travel: other selected events or service blocks.
+    pub fn is_block(&self) -> bool {
+        !self.extra.is_empty() || !self.riders.is_empty()
+    }
+
+    /// The block's shift in time so far.
+    pub fn delta(&self) -> i64 {
+        self.cur_start - self.orig.start.0
+    }
 }
 
 /// All kinds of drags on the timeline.
@@ -675,9 +736,12 @@ pub enum Drag {
     },
     /// Event selection frame (R.33 item 7): Ctrl+drag from empty space, and in
     /// tool mode — an ordinary drag. `add` = add to the selection;
-    /// otherwise the frame replaces it entirely.
+    /// otherwise the frame replaces it entirely. The anchor is in the TIMELINE's terms, a tick
+    /// and a height below the first row, not a screen point: a wheel zoom or scroll in the middle
+    /// of the frame keeps its corner on the moment and the row it was started at, instead of on
+    /// the pixel (kkt-26.12.07 J1: "выделение останется относительно позиции экрана").
     Rubber {
-        anchor: egui::Pos2,
+        anchor: (i64, f32),
         add: bool,
     },
     /// Dragging the region boundary (true = start).
@@ -723,6 +787,16 @@ pub enum Drag {
         id: TransitionId,
         orig_at: i64,
         cur_at: i64,
+    },
+    /// A selection moved by one of its morph or camera blocks (kkt-26.12.07 J1: a selection moves
+    /// everything it selected, whichever of its pieces is grabbed). The pieces go in time only,
+    /// each keeping its row; `grab` is the tick under the press, `delta` the shift so far, already
+    /// stopped by the floor and by a foreign event in the way, as an event-anchored block's is.
+    Selection {
+        grab: i64,
+        clips: Vec<(ClipId, i64)>,
+        riders: Riders,
+        delta: i64,
     },
     /// Moving a morph block in time (H1; in v1 the block was immovable).
     Morph {
@@ -1331,8 +1405,8 @@ impl KtApp {
         let json = format!(
             "{{\"frame\":{},\"meter_db\":[{:.1},{:.1}],\"input\":{},\"bench_done\":{},\"windows\":{},\"project\":\"{}\",\
              \"playhead\":{},\"playing\":{},\"base_rate\":{:.3},\"fields\":[{}],\"clips\":[{}],\"markers\":[{}],\
-             \"nest\":{},\"clipboard\":{},\"status\":\"{}\",\
-             \"underruns\":{},\"callback_underruns\":{},\"dirty\":{},\"keys_gated\":{},\"double_click_s\":{:.3},\"rest_wakes\":\"{}\",\"rest\":[{}],\"sound_paused\":{},\"sound_callbacks\":{},\"posters_busy\":{},\"small_files\":{},\"rc_settled\":{},\"rest_clock_ms\":{},\"analysis\":{},\"morphers\":{},\
+             \"nest\":{},\"clipboard\":{},\"region\":{},\"status\":\"{}\",\
+             \"underruns\":{},\"callback_underruns\":{},\"dirty\":{},\"keys_gated\":{},\"double_click_s\":{:.3},\"rest_wakes\":\"{}\",\"rest\":[{}],\"sound_paused\":{},\"sound_callbacks\":{},\"posters_busy\":{},\"small_files\":{},\"rc_settled\":{},\"final_ticks\":[{},{}],\"rest_clock_ms\":{},\"analysis\":{},\"morphers\":{},\"detached_passes\":{},\
              \"compose\":{{\"ms\":{:.2},\"avg\":{:.2},\"gpu\":{},\"subsamples\":{},\
              \"on_display\":{},\"ui_only\":{},\"picture\":{},\"current\":{},\"complete_taken\":{},\"shown\":{},\"skipped\":{},\"last_ms\":[{:.2},{:.2},{:.2},{:.2},{:.2}]}},\
              \"notices\":[{}],\
@@ -1362,6 +1436,9 @@ impl KtApp {
             markers,
             nest,
             self.clipboard.clips.len(),
+            // the region as [start, end] or null (kkt-26.12.07 J3): a convenience, so Ctrl+S does not
+            // write it alone, and a scenario reading the file would read the region before the gesture
+            self.model.project().region.map_or("null".to_string(), |r| format!("[{},{}]", r.start.0, r.end.0)),
             status_shown,
             self.player.underruns.load(ord),
             self.player.shared.callback_underruns.load(ord),
@@ -1390,6 +1467,9 @@ impl KtApp {
             // the disk prerender has nothing left to do (found-defects 950): a live check waits for the
             // program's own word, not for its processor share — starved, it read as quiet mid-work
             self.player.render_cache().settled(),
+            // what the bars draw as playing without work, in ticks (H11, found-defects 1153): a restart's check reads it
+            self.coverage_cache.final_runs.video.iter().map(|r| r.end - r.start).sum::<i64>(),
+            self.coverage_cache.final_runs.audio.iter().map(|r| r.end - r.start).sum::<i64>(),
             // the earliest state on a clock that will ask a frame with no input (a status line's
             // expiry, the misclick guard, the autosave): -1 — none. A rest check waits out the short
             // ones before it counts frames (found-defects 768)
@@ -1398,6 +1478,8 @@ impl KtApp {
             // screen difference a hover's own hint makes (found-defects 815)
             self.analysis.queued() + usize::from(self.analysis.current().is_some()),
             self.model.project().morphers.len(),
+            // the passes the detached windows painted (detached-windows D2): a playing main window adds none
+            crate::window_shell::child_passes(),
             // the preview compose cost (morpher-event-grid-cost): what the panel shows, as numbers
             self.perf.compose_ms_last,
             self.perf.compose_ms_avg,
@@ -1518,6 +1600,10 @@ pub(crate) struct EventPaint {
     rects: Vec<egui::Rect>,
     under: Vec<usize>,
     meshes: Vec<(egui::Rect, std::sync::Arc<egui::Mesh>)>,
+    /// How many entries the events took in their layer: a replay fills the same count (the meshes, then `Noop`s), so
+    /// the frame that captured and the frames that replay hand eframe the same list (hover-rest-2: a capture frame
+    /// drew shapes and the next drew meshes, and the vendored eframe painted both).
+    entries: usize,
 }
 
 impl EventPaint {
@@ -1542,6 +1628,7 @@ impl EventPaint {
         let shapes: Vec<egui::epaint::ClippedShape> = ctx.graphics(|g| {
             g.get(layer).map_or(Vec::new(), |l| l.all_entries().skip(first).cloned().collect())
         });
+        let entries = shapes.len();
         // the atlas's prepared discs are an optimisation for small circles, and only `fonts` of
         // the frame's end reaches them: without them a disc is an ordinary path
         let size = ctx.fonts(|f| f.font_image_size());
@@ -1560,7 +1647,22 @@ impl EventPaint {
             })
             .collect();
         let under = Self::under(&rects, hover);
-        EventPaint { stamp, rects, under, meshes }
+        let paint = EventPaint { stamp, rects, under, meshes, entries };
+        // this frame shows the meshes too, in place of the shapes they were made of
+        if paint.meshes.len() <= entries {
+            ctx.graphics_mut(|g| {
+                let list = g.entry(layer);
+                for k in 0..entries {
+                    let idx = egui::layers::ShapeIdx(first + k);
+                    match paint.meshes.get(k) {
+                        Some((clip, mesh)) => list.set(idx, *clip, egui::Shape::Mesh(mesh.clone())),
+                        // the replay's own Noop, clip and all: the lists compare equal
+                        None => list.set(idx, egui::Rect::NOTHING, egui::Shape::Noop),
+                    }
+                }
+            });
+        }
+        paint
     }
 
     fn replay(&self, ctx: &egui::Context, layer: egui::LayerId) {
@@ -1568,6 +1670,9 @@ impl EventPaint {
             let list = g.entry(layer);
             for (clip, mesh) in &self.meshes {
                 list.add(*clip, egui::Shape::Mesh(mesh.clone()));
+            }
+            for _ in self.meshes.len()..self.entries {
+                list.add(egui::Rect::NOTHING, egui::Shape::Noop);
             }
         });
     }
@@ -1704,6 +1809,12 @@ impl TlGeom {
 
     pub fn tick_to_x(&self, t: i64) -> f32 {
         self.rect.left() + ((t as f64 - self.view_start) / self.tpp) as f32
+    }
+
+    /// Where the selection frame's anchor (a tick, a height below the first row) is on screen
+    /// in this frame's view (`Drag::Rubber`).
+    pub fn rubber_corner(&self, anchor: (i64, f32)) -> egui::Pos2 {
+        egui::pos2(self.tick_to_x(anchor.0), self.lanes_top() + anchor.1)
     }
 
     pub fn lanes_top(&self) -> f32 {
@@ -1956,6 +2067,68 @@ impl KtApp {
             .collect()
     }
 
+    /// How many pieces are selected: events, morph and camera blocks.
+    pub(crate) fn selection_len(&self) -> usize {
+        self.selected.len() + self.selected_morph.len() + self.selected_camera.len()
+    }
+
+    /// The move of the whole selection grabbed by one of its service blocks (`Drag::Selection`):
+    /// the selected events with their link partners, and the selected morph and camera blocks.
+    pub(crate) fn selection_drag(&self, grab: i64) -> Drag {
+        let p = self.model.project();
+        let groups: Vec<GroupId> =
+            p.clips.iter().filter(|c| self.selected.contains(&c.id)).filter_map(|c| c.link_group).collect();
+        Drag::Selection {
+            grab,
+            clips: p
+                .clips
+                .iter()
+                .filter(|c| self.selected.contains(&c.id) || c.link_group.is_some_and(|g| groups.contains(&g)))
+                .map(|c| (c.id, c.start.0))
+                .collect(),
+            riders: Riders {
+                morphs: p.morphers.iter().filter(|m| self.selected_morph.contains(&m.id)).map(|m| (m.id, m.start.0)).collect(),
+                cameras: p.cameras.iter().filter(|c| self.selected_camera.contains(&c.id)).map(|c| (c.id, c.start.0)).collect(),
+            },
+            delta: 0,
+        }
+    }
+
+    /// The shift a `Drag::Selection` takes for the pointer's `want`: the floor stops the service
+    /// blocks, a foreign event in the way stops the events (said as for any block, `blocked`).
+    pub(crate) fn selection_delta(&mut self, clips: &[(ClipId, i64)], riders: &Riders, want: i64) -> i64 {
+        let want = want.max(riders.first_start().map_or(i64::MIN, |s| self.time_floor() - s));
+        let ids: Vec<ClipId> = clips.iter().map(|(id, _)| *id).collect();
+        let plan = plan_move_block_to(self.model.project(), &ids, want, &|c: &ClipEvent| c.lane);
+        self.blocked = plan.blocker.map(|(span, kind, lane)| Blocked { span, kind, lane });
+        plan.delta
+    }
+
+    /// The commands that put a moved selection at `delta`: one undo step for all of it.
+    pub(crate) fn selection_moved(&self, clips: &[(ClipId, i64)], riders: &Riders, delta: i64) -> Vec<Command> {
+        let p = self.model.project();
+        let mut cmds: Vec<Command> = clips
+            .iter()
+            .filter_map(|(id, s0)| {
+                let c = p.clips.iter().find(|c| c.id == *id)?;
+                Some(Command::MoveClip { id: *id, new_start: Tick(s0 + delta), new_lane: c.lane })
+            })
+            .collect();
+        for (id, s0) in &riders.morphs {
+            if let Some(mut m) = p.morphers.iter().find(|m| m.id == *id).cloned() {
+                m.start = Tick(s0 + delta);
+                cmds.push(Command::SetMorpher(m));
+            }
+        }
+        for (id, s0) in &riders.cameras {
+            if let Some(mut c) = p.cameras.iter().find(|c| c.id == *id).cloned() {
+                c.start = Tick(s0 + delta);
+                cmds.push(Command::SetCamera(c));
+            }
+        }
+        cmds
+    }
+
     /// Magnetic targets: the edges of foreign clips, markers, region edges,
     /// playhead, zero (port of snapTimeMs).
     ///
@@ -2079,6 +2252,23 @@ impl KtApp {
             if r.clicked() {
                 self.open_match(self.audio_events_of(lane));
                 ui.close();
+            }
+            // the track's own level (program-loudness-levels D3): its stem alone, its gain
+            if self.model.editing().is_none() {
+                let r = ui.button(tr(k::loudness::MENU_MATCH_TRACK));
+                crate::widgets::field_probe::note("track.menu.match_track", r.rect);
+                if r.clicked() {
+                    self.open_match_tracks(vec![id]);
+                    ui.close();
+                }
+                if self.loud.marks.contains_key(&kt_model::MarkTarget::Track(id)) {
+                    let r = ui.button(tr(k::loudness::CLEAR_MATCH));
+                    crate::widgets::field_probe::note("track.menu.clear_match", r.rect);
+                    if r.clicked() {
+                        self.clear_match(&[kt_model::MarkTarget::Track(id)]);
+                        ui.close();
+                    }
+                }
             }
         }
     }
@@ -2430,8 +2620,11 @@ impl KtApp {
             )
         };
         // ---- zoom/pan + edge-autoscroll during a drag --------------------------
+        // the eased zoom (canvas-view D5): a view moved since the ease last wrote it is taken over first
+        self.tl_take_view();
         let mut view_start = self.view_start;
         let mut tpp = self.ticks_per_px;
+        let mut zoom_by: Option<(f64, egui::Pos2)> = None;
         // contains_pointer, NOT hover_pos: during a foreign egui drag, hovered is muted for
         // all other widgets — the wheel stopped working (item 28 round 7); contains_pointer is
         // not suppressed by an active drag
@@ -2518,9 +2711,8 @@ impl KtApp {
                     } else {
                         1.25
                     };
-                    let anchor = view_start + (pos.x - rect.left()) as f64 * tpp;
-                    tpp = (tpp * factor).clamp(TPP_MIN, TPP_MAX);
-                    view_start = anchor - (pos.x - rect.left()) as f64 * tpp;
+                    // eased about the pointer: the tick under it stays under it at every frame
+                    zoom_by = Some((factor, pos));
                 }
             } else if wheel == crate::controls::WheelAct::Tracks {
                 // Shift+wheel = vertical scroll (clamp below, by layout); a bare wheel in the
@@ -2538,6 +2730,32 @@ impl KtApp {
                 view_start -= raw_y as f64 * tpp * 2.5;
             }
         }
+        // a middle drag pans time and tracks (canvas-view D5), wherever the pointer goes until the release
+        if response.dragged_by(egui::PointerButton::Middle) {
+            // egui declares the drag past its threshold: its first frame takes the whole way from the press
+            let d = if response.drag_started_by(egui::PointerButton::Middle) {
+                ui.input(|i| i.pointer.latest_pos().zip(i.pointer.press_origin()).map_or(egui::Vec2::ZERO, |(p, o)| p - o))
+            } else {
+                response.drag_delta()
+            };
+            view_start -= d.x as f64 * tpp;
+            self.tl_scroll = (self.tl_scroll - d.y).max(0.0);
+            self.follow_playhead = false;
+            self.last_user_scroll = Some(std::time::Instant::now());
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+        // a pan of this frame moves the ease with it; then the ease's step is this frame's view
+        if view_start != self.view_start {
+            self.tl_cv.pan_by(egui::vec2(((self.view_start - view_start) / tpp) as f32, 0.0), &tl_opts());
+        }
+        if let Some((factor, pos)) = zoom_by {
+            self.tl_cv.zoom_by(1.0 / factor, pos, rect, &tl_opts());
+        }
+        if self.tl_cv.advance(ui.input(|i| i.stable_dt) as f64, rect) {
+            ui.ctx().request_repaint();
+        }
+        view_start = self.tl_cv.pan.x;
+        tpp = 1.0 / self.tl_cv.zoom.x;
         // “Jump” zones at the edges (port): heat = proximity to the edge [-1..1].
         // The right zone ends at the scrollbar's grab (TIMELINE 2): its hot end used to lie
         // under the bar, so a press beside it jumped the view instead of taking the bar.
@@ -2604,6 +2822,11 @@ impl KtApp {
         view_start = view_start.max(self.view_floor(tpp));
         self.view_start = view_start;
         self.ticks_per_px = tpp;
+        if (view_start, tpp) != (self.tl_cv.pan.x, 1.0 / self.tl_cv.zoom.x) {
+            // a follow, a reveal or the floor moved it after the step: the ease goes on from there
+            self.tl_cv.pan_by(egui::vec2(((self.tl_cv.pan.x - view_start) * self.tl_cv.zoom.x) as f32, 0.0), &tl_opts());
+        }
+        self.tl_wrote = Some((view_start, tpp));
         let x_to_tick =
             move |x: f32| -> i64 { (view_start + (x - rect.left()) as f64 * tpp) as i64 };
         let tick_to_x =
@@ -3227,12 +3450,22 @@ impl KtApp {
         // the obstacle lives EXACTLY while the gesture runs into it (item 5)
         self.blocked = None;
         self.blocked_material = None;
+        self.gesture_stop = None;
         // the magnet is always on; Ctrl turns it off (item 2 round 11). The same Ctrl,
         // pressed BEFORE grabbing empty space, starts a selection frame
         // (R.33 item 7) — on moving an event the magnet does not suffer from this
         self.snap_off = ui.input(|i| i.modifiers.command || i.modifiers.ctrl);
         let ctrl_held = self.snap_off;
         let shift_held = ui.input(|i| i.modifiers.shift);
+        // the modifiers of the frame's last press: a drag starts frames after it, and reads them (D5)
+        if let Some(m) = ui.input(|i| {
+            i.events.iter().rev().find_map(|e| match e {
+                egui::Event::PointerButton { pressed: true, modifiers, .. } => Some(*modifiers),
+                _ => None,
+            })
+        }) {
+            self.press_mods = m;
+        }
 
         let marker_at = |app: &KtApp, pos: egui::Pos2| -> Option<i64> {
             if pos.y > rect.top() + RULER_H {
@@ -3424,6 +3657,7 @@ impl KtApp {
         // cursor icon + CONTEXT HINT of the zone (item 1 round 9: the timeline had
         // not a single hint — and this is the largest area of the window)
         let mut hover_clip: Option<ClipId> = None;
+        let mut note_read: Option<(i64, String)> = None;
         if self.drag.is_none()
             && let Some(pos) = hover
         {
@@ -3438,7 +3672,12 @@ impl KtApp {
                 // a marker with a note: the status line reads the note (the one place of hints,
                 // rule 10); its lines are joined, the line is one
                 match self.model.project().markers.iter().find(|k| k.t.0 == mt).filter(|k| !k.note.is_empty()) {
-                    Some(k) => hint_owned = Some(k.note.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join(" · ")),
+                    Some(k) => {
+                        hint_owned = Some(k.note.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join(" · "));
+                        // and the note itself, whole and wrapped, beside the flag (the owner's H18: "комментарии в маркерах
+                        // очень неудобно читать" — one status line cut a long note)
+                        note_read = Some((mt, k.note.clone()));
+                    }
                     None => zone_hint = Some(tr(k::tl::hint::MARKER)),
                 }
             } else if region_edge_at(self, pos).is_some() {
@@ -3666,7 +3905,10 @@ impl KtApp {
         // the pointer had time to slide out of the narrow trim zone — the trim turned
         // into moving the clip (item 28 “I cannot change the length of an event”).
         let press_pos = ui.input(|i| i.pointer.press_origin());
+        // the middle button pans the view (canvas-view D5): its drag starts no gesture of the primary's
+        let middle = ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle) || i.pointer.button_released(egui::PointerButton::Middle));
         if (response.drag_started() || response.clicked())
+            && !middle
             && let Some(pos) = press_pos.or(pointer)
         {
             if let Some((start, left)) = marker_edge_at(self, pos) {
@@ -3767,6 +4009,18 @@ impl KtApp {
                     let cur = if left { orig.start.0 } else { (orig.start + orig.duration).0 };
                     self.drag = Some(Drag::CameraEdge { id: cid, left, cur });
                 }
+            } else if let Some(cid) = camera_at(self, pos)
+                && response.drag_started()
+                && self.selected_camera.contains(&cid)
+                && self.selection_len() > 1
+            {
+                self.drag = Some(self.selection_drag(x_to_tick(pos.x)));
+            } else if let Some(mid) = morpher_at(self, pos)
+                && response.drag_started()
+                && self.selected_morph.contains(&mid)
+                && self.selection_len() > 1
+            {
+                self.drag = Some(self.selection_drag(x_to_tick(pos.x)));
             } else if let Some(cid) = camera_at(self, pos) {
                 self.select_camera_only(cid);
                 if crate::clicks::double(&response) {
@@ -3863,8 +4117,15 @@ impl KtApp {
                     self.player.seek(Tick(t.max(CURSOR_FLOOR)));
                 }
             } else if let Some((id, zone)) = clip_at(self, pos) {
-                self.selected_morph.clear();
-                self.selected_camera.clear();
+                // the service blocks leave the selection only where the events' selection is
+                // replaced: a drag of a selected event carries them (kkt-26.12.07 J1 — the press
+                // cleared them first, so a frame that caught a morpher moved only the events),
+                // and a Ctrl+click builds the selection up
+                let carries = self.is_selected(id) && !response.clicked();
+                if !carries && !(ctrl_held && response.clicked()) {
+                    self.selected_morph.clear();
+                    self.selected_camera.clear();
+                }
                 if ctrl_held && response.clicked() {
                     // Ctrl+click builds up the selection: the cursor stays in
                     // place, otherwise building the group would drag the playhead along
@@ -3958,9 +4219,26 @@ impl KtApp {
                         }
                         zone => {
                             if let Some(orig) = self.model.clip(id).cloned() {
+                                // the modifiers held at the PRESS (D5): a modifier pressed later changes nothing
+                                let m = self.press_mods;
+                                let slip_key = m.shift || m.alt;
                                 let mode = match zone {
+                                    ClipZone::TrimStart | ClipZone::TrimEnd
+                                        if slip_key
+                                            && !m.ctrl
+                                            && crate::ripple_ui::roll_pair(self.model.project(), id, zone == ClipZone::TrimStart).is_some() =>
+                                    {
+                                        DragMode::Roll
+                                    }
+                                    // a roll's modifier where there is no plain cut: an ordinary trim, and said so (A1)
+                                    ClipZone::TrimStart | ClipZone::TrimEnd if slip_key && !m.ctrl => {
+                                        self.note(tr(k::ripple::NO_ROLL));
+                                        if zone == ClipZone::TrimStart { DragMode::TrimStart } else { DragMode::TrimEnd }
+                                    }
                                     ClipZone::TrimStart => DragMode::TrimStart,
                                     ClipZone::TrimEnd => DragMode::TrimEnd,
+                                    _ if slip_key && m.ctrl => DragMode::Slide,
+                                    _ if slip_key => DragMode::Slip,
                                     _ => DragMode::Move,
                                 };
                                 // the group travels together with the anchor: other selected items
@@ -3982,16 +4260,37 @@ impl KtApp {
                                 } else {
                                     Vec::new()
                                 };
+                                let riders = if mode == DragMode::Move {
+                                    let p = self.model.project();
+                                    Riders {
+                                        morphs: p
+                                            .morphers
+                                            .iter()
+                                            .filter(|m| self.selected_morph.contains(&m.id))
+                                            .map(|m| (m.id, m.start.0))
+                                            .collect(),
+                                        cameras: p
+                                            .cameras
+                                            .iter()
+                                            .filter(|c| self.selected_camera.contains(&c.id))
+                                            .map(|c| (c.id, c.start.0))
+                                            .collect(),
+                                    }
+                                } else {
+                                    Riders::default()
+                                };
                                 self.drag = Some(Drag::Clip(DragState {
                                     id,
                                     mode,
                                     extra,
+                                    riders,
                                     grab_dt: x_to_tick(pos.x) - orig.start.0,
                                     cur_start: orig.start.0,
                                     cur_end: orig.start.0 + orig.duration.0,
                                     cur_lane: orig.lane,
                                     orig,
                                     moved: false,
+                                    live: Default::default(),
                                 }));
                             }
                         }
@@ -4006,7 +4305,8 @@ impl KtApp {
                     // the tool mode — ordinary drag. It starts from an EMPTY
                     // spot: a drag on an event stays a move, and Ctrl in it still
                     // removes the magnet (item 2 round 11)
-                    self.drag = Some(Drag::Rubber { anchor: pos, add: ctrl_held && self.sel_tool });
+                    let anchor = (x_to_tick(pos.x), pos.y - geom.lanes_top());
+                    self.drag = Some(Drag::Rubber { anchor, add: ctrl_held && self.sel_tool });
                 } else {
                     // empty spot: region selection (RegionSelect port)
                     // snap also when creating a region from an empty spot (item 13 round 6)
@@ -4054,7 +4354,7 @@ impl KtApp {
                             // a clamp at zero breaks the magnetism — the line is suppressed
                             self.snap_line = if d.cur_start == snapped { line } else { None };
                             d.cur_end = d.cur_start + dur;
-                            if d.extra.is_empty() {
+                            if !d.is_block() {
                                 // rows are mixed (item 6): we snap to the
                                 // nearest row of ITS OWN kind (test 50)
                                 // division does not account for rows of different heights
@@ -4070,7 +4370,9 @@ impl KtApp {
                                 let want = geom.nearest_lane(d.orig.kind, row) as i64 - d.orig.lane as i64;
                                 let shift = self.block_shift_limit(&d, want);
                                 let moving = self.moving_block_ids(&d);
-                                let want_dt = d.cur_start - d.orig.start.0;
+                                // the carried service blocks stop at the timeline's floor as the events do
+                                let floor_dt = d.riders.first_start().map_or(i64::MIN, |s| self.time_floor() - s);
+                                let want_dt = (d.cur_start - d.orig.start.0).max(floor_dt);
                                 let p = self.model.project();
                                 let dr = &d;
                                 let on = |shift: i64| move |c: &ClipEvent| block_lane(dr, shift, c);
@@ -4092,7 +4394,7 @@ impl KtApp {
                             // (decision 10, R.24); a single partial overlap
                             // stays as it is (release will make a crossfade)
                             if let (true, MovePlan::Clamped { start, blocker }) = (
-                                d.extra.is_empty(),
+                                !d.is_block(),
                                 plan_move(self.model.project(), d.id, d.cur_start, d.cur_lane),
                             ) {
                                 let mut blocker = blocker;
@@ -4123,6 +4425,33 @@ impl KtApp {
                                     kind: d.orig.kind,
                                     lane: d.cur_lane,
                                 });
+                            }
+                        }
+                        DragMode::Slip | DragMode::Slide | DragMode::Roll => {
+                            // the requested shift: the pointer from where it took the event; a roll and a slide snap
+                            // the edge they move, a slip moves no edge
+                            let grabbed = d.orig.start.0 + d.grab_dt;
+                            let mut want = x_to_tick(pos.x) - grabbed;
+                            if d.mode != DragMode::Slip && !self.snap_off {
+                                let edge = if d.mode == DragMode::Roll && d.grab_dt > d.orig.duration.0 / 2 {
+                                    d.orig.start.0 + d.orig.duration.0
+                                } else {
+                                    d.orig.start.0
+                                };
+                                // the edge's own place is no target: the butt-joined neighbour's edge stands there, and the
+                                // magnet would hold the cut where it was
+                                let (s0, e0) = (d.orig.start.0, d.orig.start.0 + d.orig.duration.0);
+                                let targets: Vec<i64> =
+                                    self.snap_targets(Some(d.id)).into_iter().filter(|t| *t != s0 && *t != e0).collect();
+                                if let Some(t) = snap_point(edge + want, &targets, snap_threshold(self.ticks_per_px)) {
+                                    want = t - edge;
+                                    self.snap_line = Some(t);
+                                }
+                            }
+                            d.live = self.trim_gesture(d.mode, &d.orig, d.grab_dt > d.orig.duration.0 / 2, want);
+                            if let Some(stop) = d.live.stop {
+                                self.blocked = Some(Blocked { span: (stop - 1, stop + 1), kind: d.orig.kind, lane: d.orig.lane });
+                                self.gesture_stop = Some(tr(k::ripple::MATERIAL_ENDS).to_string());
                             }
                         }
                         DragMode::TrimStart => {
@@ -4264,6 +4593,10 @@ impl KtApp {
                     let cur = x_to_tick(pos.x).max(self.time_floor());
                     self.drag = Some(Drag::MorphEdge { id, left, cur });
                 }
+                Some(Drag::Selection { grab, clips, riders, .. }) => {
+                    let delta = self.selection_delta(&clips, &riders, x_to_tick(pos.x) - grab);
+                    self.drag = Some(Drag::Selection { grab, clips, riders, delta });
+                }
                 Some(Drag::Morph { id, grab_dt, .. }) => {
                     let raw = x_to_tick(pos.x) - grab_dt;
                     let cur_start = self.snap(raw, None).max(self.time_floor());
@@ -4350,11 +4683,11 @@ impl KtApp {
             match self.drag.take() {
                 // group: a common shift in one batch, no crossfades from an
                 // overlap — the block moves as it is (R.33 item 7)
-                Some(Drag::Clip(d)) if d.moved && !d.extra.is_empty() => {
-                    let delta = d.cur_start - d.orig.start.0;
+                Some(Drag::Clip(d)) if d.moved && d.is_block() => {
+                    let delta = d.delta();
                     if delta != 0 || d.cur_lane != d.orig.lane {
                         let shift = d.cur_lane as i64 - d.orig.lane as i64;
-                        let cmds: Vec<Command> = std::iter::once((d.id, d.orig.start.0))
+                        let mut cmds: Vec<Command> = std::iter::once((d.id, d.orig.start.0))
                             .chain(d.extra.iter().copied())
                             .map(|(id, orig_start)| Command::MoveClip {
                                 id,
@@ -4364,6 +4697,11 @@ impl KtApp {
                                 new_lane: self.model.clip(id).map_or(d.orig.lane, |c| block_lane(&d, shift, c)),
                             })
                             .collect();
+                        // the carried morph and camera blocks, in the same undo step (J1); a camera's
+                        // curves are in ticks from its start and go with it (R.34 K3)
+                        if delta != 0 {
+                            cmds.extend(self.selection_moved(&[], &d.riders, delta));
+                        }
                         self.apply_batch_restoring(cmds);
                     }
                 }
@@ -4434,11 +4772,18 @@ impl KtApp {
                             }
                         }
                     }
+                    // one undo step each (D5); nothing moved, nothing sent
+                    DragMode::Slip | DragMode::Slide | DragMode::Roll => {
+                        if !d.live.cmds.is_empty() {
+                            self.apply_batch(d.live.cmds);
+                        }
+                    }
+                    // the edge trims ripple with the mode on (ripple-and-trim-modes D3)
                     DragMode::TrimStart => {
-                        self.apply(Command::TrimStart { id: d.id, new_start: Tick(d.cur_start) });
+                        self.apply_trim(d.id, true, Tick(d.cur_start));
                     }
                     DragMode::TrimEnd => {
-                        self.apply(Command::TrimEnd { id: d.id, new_end: Tick(d.cur_end) });
+                        self.apply_trim(d.id, false, Tick(d.cur_end));
                     }
                 },
                 Some(Drag::Marker { orig, cur }) => {
@@ -4508,6 +4853,7 @@ impl KtApp {
                 Some(Drag::Rubber { anchor, add }) => {
                     // the release point: interact_pointer_pos lives until the end of the
                     // release frame, hover is a safety net
+                    let anchor = geom.rubber_corner(anchor);
                     let band =
                         egui::Rect::from_two_pos(anchor, pointer.or(hover).unwrap_or(anchor));
                     // the frame is remembered IN THE MODEL DOMAIN (time × track keys):
@@ -4594,6 +4940,12 @@ impl KtApp {
                         self.apply(Command::SetMorpher(ev));
                     }
                 }
+                Some(Drag::Selection { clips, riders, delta, .. }) => {
+                    if delta != 0 {
+                        let cmds = self.selection_moved(&clips, &riders, delta);
+                        self.apply_batch_restoring(cmds);
+                    }
+                }
                 Some(Drag::Morph { id, cur_start, cur_lane, moved, .. }) => {
                     if moved
                         && let Some(mut ev) =
@@ -4650,14 +5002,26 @@ impl KtApp {
             ui.ctx().pixels_per_point().to_bits(),
             ui.ctx().fonts(|f| f.font_image_size()),
         );
-        // a frame with no events is not a hover: it came for a reason the stamp may not name
-        let hover_only = ui.ctx().input(|i| {
-            !i.events.is_empty()
+        // a frame with no events is not a hover: it came for a reason the stamp may not name — except the ONE empty
+        // frame egui asks after every frame with input (`InputState::wants_repaint_after`), which follows a pointer
+        // move here and replays it (found-defects 847: half the frames of a hover laid every event out); a second
+        // empty frame lays out as before
+        let (moved, empty) = ui.ctx().input(|i| {
+            let moved = !i.events.is_empty()
                 && !i.pointer.any_down()
-                && i.events.iter().all(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)))
-        }) && self.drag.is_none()
-            && self.render_job.is_none()
-            && !self.player.transport.is_playing();
+                && i.events.iter().all(|e| matches!(e, egui::Event::PointerMoved(_) | egui::Event::MouseMoved(_)));
+            (moved, i.events.is_empty() && !i.pointer.any_down())
+        });
+        // the empty frames within the vendored eframe's `AFTER_MOVE` of a move belong to it (egui's follow-up and a
+        // windowing event of the same move: an unpainted frame comes fast enough to stand alone, found-defects 847)
+        let now = ui.ctx().input(|i| i.time);
+        let follows = empty && self.hover_frame.is_some_and(|t| now - t <= eframe::still_frame::AFTER_MOVE.as_secs_f64());
+        let hover_only = (moved || follows) && self.drag.is_none() && self.render_job.is_none() && !self.player.transport.is_playing();
+        if moved && hover_only {
+            self.hover_frame = Some(now);
+        } else if !follows {
+            self.hover_frame = None;
+        }
         if !hover_only {
             self.event_paint = None;
         }
@@ -4681,18 +5045,27 @@ impl KtApp {
                     .chain(d.extra.iter().map(|(id, _)| *id))
                     .filter_map(|id| events.by_id.get(&id).copied())
                     .collect(),
+                Some(Drag::Selection { clips, .. }) => {
+                    clips.iter().filter_map(|(id, _)| events.by_id.get(id).copied()).collect()
+                }
                 _ => Vec::new(),
             };
             events.in_draw_order(view_t0, view_t1, dragged.into_iter())
         };
         for c in shown.iter().filter_map(|&i| self.model.project().clips.get(i)) {
             let (start, end, lane) = match &self.drag {
+                Some(Drag::Clip(d)) if d.live.at(c.id).is_some() => {
+                    d.live.at(c.id).map_or((c.start.0, c.start.0 + c.duration.0, c.lane), |l| (l.start, l.end, c.lane))
+                }
                 Some(Drag::Clip(d)) if d.id == c.id => (d.cur_start, d.cur_end, d.cur_lane),
                 // the other events of the group move by the same shift (R.33 item 7)
                 Some(Drag::Clip(d)) if d.extra.iter().any(|(id, _)| *id == c.id) => {
                     let delta = d.cur_start - d.orig.start.0;
                     let lane = block_lane(d, d.cur_lane as i64 - d.orig.lane as i64, c);
                     (c.start.0 + delta, c.start.0 + c.duration.0 + delta, lane)
+                }
+                Some(Drag::Selection { clips, delta, .. }) if clips.iter().any(|(id, _)| *id == c.id) => {
+                    (c.start.0 + delta, c.start.0 + c.duration.0 + delta, c.lane)
                 }
                 _ => (c.start.0, c.start.0 + c.duration.0, c.lane),
             };
@@ -4727,8 +5100,12 @@ impl KtApp {
             if dragging {
                 fill = fill.gamma_multiply(0.75);
             }
-            let edge =
-                if selected { egui::Color32::WHITE } else { egui::Color32::from_rgb(25, 25, 25) };
+            // an armed auto-ripple draws the selection red (ripple-and-trim-modes D3): the place already there
+            let edge = match (selected, self.start.ripple.on()) {
+                (true, true) => crate::ripple_ui::RIPPLE_RED,
+                (true, false) => egui::Color32::WHITE,
+                _ => egui::Color32::from_rgb(25, 25, 25),
+            };
             painter.rect(
                 clip_rect,
                 4.0,
@@ -4790,15 +5167,19 @@ impl KtApp {
             // (`thumbs::material_key_t`, R.54): the picker thumbnails ask it too,
             // and they cannot diverge — otherwise a cell would show
             // a frame that is not on the event.
+            // a synced hold (frame-hold-kinds D1): its columns show the held frame, the material plays over the time
+            // without the holds
+            let unheld = c.duration - c.holds_len();
+            let tl_of = |tl: i64| if c.holds.is_empty() { tl } else { kt_model::unheld_offset(c, tl) };
             let material_off =
-                |tl: i64| -> i64 { crate::thumbs::material_at(warp, c.duration, c.reversed, tl) };
+                |tl: i64| -> i64 { crate::thumbs::material_at(warp, unheld, c.reversed, tl_of(tl)) };
             let key_at = |tl: i64, step: i64| -> i64 {
                 crate::thumbs::material_key_t(
                     c.source_in.0 + src_shift,
                     warp,
-                    c.duration,
+                    unheld,
                     c.reversed,
-                    tl,
+                    tl_of(tl),
                     step,
                 )
             };
@@ -5109,6 +5490,32 @@ impl KtApp {
                 );
             }
 
+            // a synced hold (frame-hold-kinds D1) is seen where it stands: its window shaded, its edges marked, the pause
+            // sign in it when it has the room — over the filmstrip it holds, no strip of its own (rule 13)
+            for (x, len) in kt_model::hold_spans(c) {
+                let hr = egui::Rect::from_x_y_ranges(
+                    tick_to_x(start + x)..=tick_to_x(start + x + len),
+                    clip_rect.y_range(),
+                )
+                .intersect(clip_rect);
+                if hr.width() <= 0.0 {
+                    continue;
+                }
+                painter.rect_filled(hr, 0.0, egui::Color32::from_black_alpha(90));
+                let edge = egui::Stroke::new(1.0, egui::Color32::from_white_alpha(140));
+                painter.vline(hr.left(), hr.y_range(), edge);
+                painter.vline(hr.right(), hr.y_range(), edge);
+                if hr.width() > 16.0 {
+                    painter.text(
+                        hr.center(),
+                        egui::Align2::CENTER_CENTER,
+                        crate::icons::PAUSE,
+                        egui::FontId::proportional(12.0),
+                        egui::Color32::from_white_alpha(200),
+                    );
+                }
+            }
+
             // clip name on the plate
             if clip_rect.width() > 40.0 && !suppress_name.contains(&c.id) {
                 let mut label = media_names.get(&c.id).cloned().unwrap_or_default();
@@ -5154,8 +5561,16 @@ impl KtApp {
                 let amber = egui::Color32::from_rgb(255, 220, 120);
                 let left = clip_rect.left().max(rect.left()) + 4.0;
                 let room = clip_rect.right().min(rect.right()) - left - 2.0;
-                let chip = level_chip(c.kind, gain, opacity)
-                    .map(|t| painter.layout_no_wrap(t, font.clone(), amber))
+                // a matched level says so (program-loudness-levels D7): "≈−14", a dot when its sound moved since
+                let mark = self.clip_mark(c.id);
+                let chip = match (level_chip(c.kind, gain, opacity), mark) {
+                    (t, Some((target, stale))) => {
+                        let m = format!("{}\u{2248}{target:.0}", if stale { "\u{2022}" } else { "" });
+                        Some(t.map_or(m.clone(), |t| format!("{t} {m}")))
+                    }
+                    (t, None) => t,
+                }
+                .map(|t| painter.layout_no_wrap(t, font.clone(), amber))
                     .filter(|g| g.size().x + 16.0 <= room);
                 let mut job = egui::text::LayoutJob::single_section(
                     label,
@@ -5417,7 +5832,7 @@ impl KtApp {
         if let Some(Drag::Rubber { anchor, .. }) = &self.drag
             && let Some(cur) = pointer.or(hover)
         {
-            let band = egui::Rect::from_two_pos(*anchor, cur);
+            let band = egui::Rect::from_two_pos(geom.rubber_corner(*anchor), cur);
             painter.rect_filled(band, 0.0, egui::Color32::from_rgba_unmultiplied(90, 140, 220, 40));
             painter.rect_stroke(
                 band,
@@ -5436,6 +5851,14 @@ impl KtApp {
                 Some(Drag::Morph { id, cur_start, cur_lane, .. }) if *id == m.id => {
                     lane = *cur_lane;
                     (*cur_start, *cur_start + m.duration.0)
+                }
+                // carried by a selection's move (J1): it follows the block's delta live
+                Some(Drag::Clip(d)) if d.moved && d.riders.morphs.iter().any(|r| r.0 == m.id) => {
+                    let s = m.start.0 + d.delta();
+                    (s, s + m.duration.0)
+                }
+                Some(Drag::Selection { riders, delta, .. }) if riders.morphs.iter().any(|r| r.0 == m.id) => {
+                    (m.start.0 + delta, m.start.0 + m.duration.0 + delta)
                 }
                 Some(Drag::MorphEdge { id, left, cur }) if *id == m.id => {
                     let min = kt_model::MIN_CLIP_DURATION.0;
@@ -5516,7 +5939,8 @@ impl KtApp {
                     font,
                     egui::Color32::WHITE,
                 );
-            } else if ui.ctx().pointer_hover_pos().is_some_and(|p| r.contains(p)) {
+            } else if ui.rect_contains_pointer(r) {
+                // by layer: a window over the camera row hides its label's hint (hover-rest-2)
                 self.hover_hint = Some(label);
             }
         }
@@ -5529,6 +5953,13 @@ impl KtApp {
                 Some(Drag::Camera { id, cur_start, cur_lane, .. }) if *id == c.id => {
                     lane = *cur_lane;
                     (*cur_start, *cur_start + c.duration.0)
+                }
+                Some(Drag::Clip(d)) if d.moved && d.riders.cameras.iter().any(|r| r.0 == c.id) => {
+                    let s = c.start.0 + d.delta();
+                    (s, s + c.duration.0)
+                }
+                Some(Drag::Selection { riders, delta, .. }) if riders.cameras.iter().any(|r| r.0 == c.id) => {
+                    (c.start.0 + delta, c.start.0 + c.duration.0 + delta)
                 }
                 Some(Drag::CameraEdge { id, left, cur }) if *id == c.id => {
                     let min = kt_model::MIN_CLIP_DURATION.0;
@@ -5600,9 +6031,24 @@ impl KtApp {
             let (alt, shift) = ui.input(|i| (i.modifiers.alt, i.modifiers.shift));
             let landing = BinLanding::of(alt, shift);
             let under = self.snap(x_to_tick(pos.x), None);
-            let start = (under - landing.offset(drag.1, drag.2)).max(self.time_floor());
+            let asked = landing.start(under, self.player.transport.playhead().0, drag.1, drag.2);
+            let start = asked.max(self.time_floor());
             self.dnd_bin = Some((start, drag.2));
-            self.hover_hint = Some(tr(landing.hint()).to_string());
+            // said, never silent (rule 16): an end at a playhead earlier than the file is long lands it at the start;
+            // a landing off the screen names its time
+            let fps = self.model.project().settings.fps;
+            let shown_from = self.view_start;
+            let shown_to = shown_from + rect.width() as f64 * self.ticks_per_px;
+            if start != asked {
+                self.drop_refusal = Some(crate::tf!(k::hint::BIN_DROP_CLAMPED, crate::util::format_timecode(Tick(start), fps)));
+            }
+            self.hover_hint = Some(if start != asked {
+                crate::tf!(k::hint::BIN_DROP_CLAMPED, crate::util::format_timecode(Tick(start), fps))
+            } else if (start as f64) < shown_from || (start as f64) > shown_to {
+                format!("{} · {}", tr(landing.hint()), crate::util::format_timecode(Tick(start), fps))
+            } else {
+                tr(landing.hint()).to_string()
+            });
             if ui.input(|i| i.pointer.any_released()) {
                 let _ = egui::DragAndDrop::take_payload::<crate::bin_panel::BinDrag>(ui.ctx());
                 self.bin_press_moment = None;
@@ -5633,7 +6079,13 @@ impl KtApp {
             // the system is opened only on the drop, so its ghost stays a ~3 s mark at the mouse
             let (at, len) = match self.dnd_bin {
                 Some((start, len)) => (start, len.map_or(90_000 * 3, |l| l.0)),
-                None => (self.snap(g.x_to_tick(pos.x).max(self.time_floor()), None), 90_000 * 3),
+                // a file from the system: its length is known on the drop; Alt puts the mark's start at the playhead,
+                // Alt+Shift its end (I1)
+                None => {
+                    let under = self.snap(g.x_to_tick(pos.x).max(self.time_floor()), None);
+                    let landing = BinLanding::of(self.dnd_mods.0, self.dnd_mods.1);
+                    (landing.start(under, self.player.transport.playhead().0, 0, Some(Tick(90_000 * 3))).max(self.time_floor()), 90_000 * 3)
+                }
             };
             let x0 = g.tick_to_x(at);
             let ghost_w = ((len as f64 / self.ticks_per_px) as f32).max(3.0); // min 3 px
@@ -5653,11 +6105,14 @@ impl KtApp {
                 egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(160, 240, 180, 180)),
             );
             if self.dnd_bin.is_some() {
-                // the point of the file that is under the mouse — a tick through the ghost
-                painter.line_segment(
-                    [egui::pos2(pos.x, top + 1.0), egui::pos2(pos.x, top + lane_h - 3.0)],
-                    egui::Stroke::new(1.5, egui::Color32::WHITE),
-                );
+                // the point of the file that is under the mouse — a tick through the ghost; with Alt the file lands
+                // at the playhead, and nothing of it is under the mouse
+                if !ui.input(|i| i.modifiers.alt) {
+                    painter.line_segment(
+                        [egui::pos2(pos.x, top + 1.0), egui::pos2(pos.x, top + lane_h - 3.0)],
+                        egui::Stroke::new(1.5, egui::Color32::WHITE),
+                    );
+                }
                 crate::widgets::field_probe::note("tl.drop_ghost", ghost);
             }
         }
@@ -5704,7 +6159,9 @@ impl KtApp {
                 let dir = if p.y < knob_y { -1.0 } else { 1.0 };
                 self.tl_scroll = (self.tl_scroll + dir * page).clamp(0.0, vl.scroll_max);
             }
-            let near = ui.input(|i| i.pointer.latest_pos()).is_some_and(|p| rect.contains(p));
+            // near by LAYER (found-defects 847, hover-rest-2): a window over the timeline (the render dialog,
+            // Diagnostics) hides it, and a pointer moving over that window faded the bar in and out, a paint a frame
+            let near = ui.rect_contains_pointer(rect);
             let knob = crate::widgets::paint_scrollbar(
                 ui,
                 ui.id().with("tl-vscroll-look"),
@@ -6090,9 +6547,26 @@ impl KtApp {
             }
         }
 
+        // ---- a hovered marker's note, whole and wrapped, under its flag (H18): the status line keeps its one line --
+        if let Some((mt, note)) = note_read.filter(|(mt, _)| self.marker_note.as_ref().is_none_or(|e| e.at != *mt)) {
+            let x = tick_to_x(mt);
+            let r = egui::Area::new(egui::Id::new("marker-note-read"))
+                .order(egui::Order::Foreground)
+                .interactable(false)
+                .fixed_pos(egui::pos2(x + 6.0, rect.top() + RULER_H + 2.0))
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.set_max_width(360.0);
+                        ui.add(egui::Label::new(egui::RichText::new(note).size(13.0)).wrap());
+                    });
+                });
+            crate::widgets::field_probe::note("tl.marker_note.read", r.response.rect);
+        }
+
         // ---- inline marker NOTE entry (marker-notes, `v26.10` U8) ----------------
-        // Multi-line: Enter is a new line; Ctrl+Enter or a click elsewhere keeps the text (a note
-        // typed is not thrown away by a stray click), Esc cancels. One undo step when it closes.
+        // Multi-line: Enter applies, Ctrl+Enter is a new line (UI checklist item 37, the owner's line 42 of
+        // kkt-26.12.05); a click elsewhere keeps the text (a note typed is not thrown away by a stray click), Esc
+        // cancels. One undo step when it closes.
         if let Some(ed) = self.marker_note.clone() {
             let x = tick_to_x(ed.at);
             let mut buf = ed.buf.clone();
@@ -6103,22 +6577,21 @@ impl KtApp {
                 .fixed_pos(egui::pos2(x + 6.0, rect.top() + TIME_TOP))
                 .show(ui.ctx(), |ui| {
                     egui::Frame::popup(ui.style()).show(ui, |ui| {
-                        let r = ui.add(
+                        let r = ui.add(crate::widgets::one_purpose(
                             egui::TextEdit::multiline(&mut buf)
                                 .id(egui::Id::new("marker-note-field"))
                                 .hint_text(tr(k::tl::field::MARKER_NOTE))
                                 .desired_rows(4)
-                                .desired_width(260.0),
-                        );
+                                .desired_width(320.0),
+                        ));
                         crate::widgets::field_probe::note("tl.marker_note.field", r.rect);
                         if focus {
                             r.request_focus();
                             focus = false;
                         }
-                        let ctrl_enter = ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
                         if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                             done = Some(false);
-                        } else if ctrl_enter || (r.lost_focus() && !r.has_focus()) {
+                        } else if crate::widgets::enter_applies(ui, &r) || (r.lost_focus() && !r.has_focus()) {
                             done = Some(true);
                         }
                     });
@@ -6126,7 +6599,7 @@ impl KtApp {
             match done {
                 Some(true) => {
                     self.marker_note = None;
-                    // a trailing newline from Ctrl+Enter or the end of typing is not part of the note
+                    // a trailing newline from the end of typing is not part of the note
                     let note = buf.trim_end().to_string();
                     let same = self.model.project().markers.iter().any(|m| m.t.0 == ed.at && m.note == note);
                     if !same {
@@ -6504,7 +6977,7 @@ impl KtApp {
         // event at the end that gets in the way”: what was run into
         // is highlighted in RED, and if it lies outside the view — an arrow at the edge
         // of the row points in its direction.
-        if let Some(b) = self.blocked {
+        if let Some(b) = self.blocked.or(self.refused_obstacle.map(|(b, _)| b)) {
             let top = lane_top(b.kind, b.lane);
             let y0 = top + 1.0;
             let y1 = top + lane_h_at(b.kind, b.lane) - 3.0;
@@ -6592,9 +7065,12 @@ impl KtApp {
                 mesh.indices.extend_from_slice(&[i, i + 1, i + 2, i, i + 2, i + 3]);
             }
             full_painter.add(egui::Shape::mesh(mesh));
+            // armed auto-ripple: the playhead is the mode's full red and wider (D3), so the mode shows where the eye is
+            let armed = self.start.ripple.on();
+            let (w, col) = if armed { (3.0, crate::ripple_ui::RIPPLE_RED) } else { (2.0, egui::Color32::from_rgb(255, 100, 100)) };
             full_painter.line_segment(
                 [egui::pos2(x, rect.top() + TIME_TOP), egui::pos2(x, rect.bottom())],
-                egui::Stroke::new(2.0, egui::Color32::from_rgb(255, 100, 100)),
+                egui::Stroke::new(w, col),
             );
             full_painter.add(egui::Shape::convex_polygon(
                 vec![
@@ -6723,6 +7199,8 @@ impl KtApp {
                     self.delete_selected();
                     ui.close();
                 }
+                // the post-edit ripple and close gaps: the Edit menu's body (rule 17)
+                self.ripple_menu_items(ui);
                 // sync by sound (R.49, item 375): visible where
                 // the person works — on the events themselves
                 if self.selected.len() == 2 && ui.button(tr(k::tl::menu::SYNC_AUDIO)).clicked() {
@@ -6850,12 +7328,19 @@ impl KtApp {
                     self.cut_action();
                     ui.close();
                 }
-                // a composition has no frame of its own to stand on
-                if !self.is_nest(id) {
-                    let r = ui.button(tr(k::tl::menu::FRAME_HOLD));
-                    crate::widgets::field_probe::note("clip.frame_hold", r.rect);
+                // every event holds, a composition too: its own time stands (frame-hold-kinds D1); the hint says it
+                // keeps the event's length before the click (checklist 34)
+                {
+                    let key = self.start.controls.label(crate::controls::Cmd::HoldFrame).to_string();
+                    let r = crate::widgets::menu_button(ui, tr(k::tl::menu::HOLD_FRAME), &key);
+                    crate::widgets::field_probe::note("clip.hold_frame", r.rect);
+                    let r = self.hint(r, tr(k::tl::menu::HOLD_FRAME_HINT));
+                    // the key's action on the selection, as Split's item does (rule 17): the clicked event joins it
                     if r.clicked() {
-                        self.insert_frame_hold(id);
+                        if !self.is_selected(id) {
+                            self.select_only(id);
+                        }
+                        self.hold_frame_action();
                         ui.close();
                     }
                 }
@@ -6925,6 +7410,19 @@ impl KtApp {
                             self.select_only(id);
                         }
                         self.open_match(self.selected.iter().copied().collect());
+                        ui.close();
+                    }
+                }
+                if is_audio && self.clip_mark(id).is_some() {
+                    let r = ui.button(tr(k::loudness::CLEAR_MATCH));
+                    crate::widgets::field_probe::note("clip.menu.clear_match", r.rect);
+                    if r.clicked() {
+                        let targets: Vec<kt_model::MarkTarget> = if self.is_selected(id) {
+                            self.selected.iter().map(|c| kt_model::MarkTarget::Clip(*c)).collect()
+                        } else {
+                            vec![kt_model::MarkTarget::Clip(id)]
+                        };
+                        self.clear_match(&targets);
                         ui.close();
                     }
                 }
@@ -7365,6 +7863,27 @@ impl KtApp {
                     self.apply(Command::RemoveMarker { at: Tick(m) });
                     ui.close();
                 }
+                // a check's finding is resolved here, or every check's marker taken off at once (the owner's H17)
+                let check = self.model.project().markers.iter().find(|k| k.t.0 == m).and_then(|k| match &k.kind {
+                    kt_model::MarkerKind::Check { check } => Some(check.clone()),
+                    _ => None,
+                });
+                if let Some(check) = check {
+                    let b = ui.button(tr(k::compliance::RESOLVE));
+                    crate::widgets::field_probe::note("tl.marker_resolve", b.rect);
+                    let b = self.hint(b, tr(k::compliance::RESOLVE_HINT));
+                    if b.clicked() {
+                        self.ignore_finding(&check, Tick(m));
+                        ui.close();
+                    }
+                    let b = ui.button(tr(k::compliance::CLEAR_MARKS));
+                    crate::widgets::field_probe::note("tl.marker_clear_checks", b.rect);
+                    let b = self.hint(b, tr(k::compliance::CLEAR_MARKS_HINT));
+                    if b.clicked() {
+                        self.clear_check_markers();
+                        ui.close();
+                    }
+                }
                 self.markers_show_menu(ui);
             }
             Some(CtxTarget::Lane { .. }) => {
@@ -7386,8 +7905,10 @@ impl KtApp {
 }
 
 
-/// Which point of a bin card's file lands under the mouse (bin-drag-moment, the owner's U9 of
-/// kkt-26.11.18b): the scrubbed moment by default, its start with Alt, its end with Alt+Shift.
+/// Where a dragged file lands (bin-drag-moment, the owner's U9 of kkt-26.11.18b, and his I1 of kkt-26.12.06): the
+/// scrubbed moment under the mouse by default; with Alt its START at the playhead, with Alt+Shift its END at the
+/// playhead — "курсор" in his words is the timeline's cursor, the playhead (U9 was built as "under the mouse", and he
+/// called it "говно"). The track follows the mouse in all three.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BinLanding {
     Moment,
@@ -7404,12 +7925,12 @@ impl BinLanding {
         }
     }
 
-    /// From the event's start to the point under the mouse.
-    pub(crate) fn offset(self, moment: i64, len: Option<Tick>) -> i64 {
+    /// The event's start: the scrubbed `moment` under the mouse at `under`, or its start / its end at the `playhead`.
+    pub(crate) fn start(self, under: i64, playhead: i64, moment: i64, len: Option<Tick>) -> i64 {
         match self {
-            Self::Moment => moment,
-            Self::Start => 0,
-            Self::End => len.map_or(0, |l| l.0),
+            Self::Moment => under - moment,
+            Self::Start => playhead,
+            Self::End => playhead - len.map_or(0, |l| l.0),
         }
     }
 

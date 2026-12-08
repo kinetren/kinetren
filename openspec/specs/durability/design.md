@@ -388,3 +388,17 @@ The journal's lines and the store's small files are written by threads of their 
 file sees what is on its way, because File → Open builds a new app that reads the workspace again. The
 evidence and the walk of every file kt-app writes: the archived change's D1–D4. Presets still write on the
 UI thread (found-defects 1002): their error is shown, so they need an answer, as Ctrl+S has.
+
+## The person's choices in the start record are written soft (2026-12-08, found-defects 1169, spec-engine's M3)
+
+`start.json` holds the person's own choices (the shared cache folder, the persistent cache's mode, the language, the
+controls style) next to conveniences (whether the welcome window opens, the last template). It is written as a
+convenience: off the UI thread, unsynced, flushed at a normal close within its bound. So a kill of the program within
+seconds of a change, on a disk busy enough to hold the write, loses that change: stage 27's live `cache_folder` ended
+its process right after unticking "One cache folder for every project", and the restart cached into the shared folder.
+
+Kept so, for now: a normal close, a logout's SIGTERM with its grace, and a crash after the write landed all keep the
+choice; what is lost is the newest change before a kill, and the person sees it at once (the choice shows as it was) and
+makes it again. Writing the record as `later::save` (synced, waited for at the close, a failure said) would close the gap
+at the cost of a sync per change; that is the step if a person loses a choice this way. The live scenarios read the
+consequence (the file) before ending the process.

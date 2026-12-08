@@ -400,6 +400,11 @@ pub fn param_label(name: &str) -> String {
         "wet_gain" => tr(k::fxp::WET_GAIN),
         // R.47 audio effects (Ka2)
         "cutoff_hz" => tr(k::fxp::CUTOFF_HZ),
+        // the crossover (fx-graph-outputs)
+        "bands" => tr(k::fxp::BANDS),
+        "low_hz" => tr(k::fxp::LOW_HZ),
+        "mid_hz" => tr(k::fxp::MID_HZ),
+        "high_hz" => tr(k::fxp::HIGH_HZ),
         "resonance" => tr(k::fxp::RESONANCE),
         "low_gain_db" => tr(k::fxp::LOW_GAIN_DB),
         "low_freq_hz" => tr(k::fxp::LOW_FREQ_HZ),
@@ -615,7 +620,10 @@ fn fill_scroll<R>(
         // padded up to the window's minimum: a fitted window's minimum is set under its content
         // (`Shell::width`), so fitting and filling agree and the window never moves by itself
         // once shown (t918)
-        let room = (ui.ctx().content_rect().bottom() - top - tail - 48.0).max(avail);
+        // a window placed by its bottom edge grows up: its room reaches the screen's top
+        let screen = ui.ctx().content_rect();
+        let from = if crate::window_shell::grows_up() { screen.top() + 48.0 } else { top };
+        let room = (screen.bottom() - from - tail - 48.0).max(avail);
         // `min_scrolled_height`: egui bounds a scroll by the window's CURRENT room, and a fresh
         // window starts at its minimum — the content could not raise it
         egui::ScrollArea::vertical()
@@ -984,6 +992,16 @@ pub fn pair_row(
 }
 
 /// Unified numeric control of a parameter. Range, step and unit — from the spec.
+/// A passport row's value as `param_value` shows it, as text (a graph node's text level, canvas-view D2.4).
+pub fn param_text(spec: &ParamSpec, v: f64) -> String {
+    if spec.unit == ParamUnit::Percent {
+        let d = if spec.step * 100.0 >= 1.0 { 0 } else { 1 };
+        return format!("{:.*} %", d, v * 100.0);
+    }
+    let d = if spec.step >= 1.0 { 0 } else if spec.step >= 0.1 { 1 } else { 2 };
+    format!("{:.*}{}", d, v, unit_suffix(spec.unit))
+}
+
 pub fn param_value(ui: &mut egui::Ui, spec: &ParamSpec, v: &mut f64) -> egui::Response {
     // Fraction shown as a percentage (R.53, item 415): the conversion lives HERE and
     // only here — in the model, in the file and in the curves the value stays a fraction.
@@ -1187,6 +1205,36 @@ pub(crate) mod field_probe {
 
     thread_local! {
         static RECTS: RefCell<Vec<(String, egui::Rect)>> = const { RefCell::new(Vec::new()) };
+        /// Where a detached window's pass stands from the main window (detached-windows): its places are noted in
+        /// the main window's points, so a live scenario presses them on the screen as it presses the rest.
+        static SHIFT: std::cell::Cell<egui::Vec2> = const { std::cell::Cell::new(egui::Vec2::ZERO) };
+        /// What a detached window's pass noted (`shifted` hands it back).
+        static CAUGHT: RefCell<Option<Vec<(String, egui::Rect)>>> = const { RefCell::new(None) };
+    }
+
+    /// Note the places of `f` moved by `by` (a detached window's pass); returns them too, so the main window's dump
+    /// keeps them between the window's own passes (a pass runs only on its news).
+    pub(crate) fn shifted<R>(by: egui::Vec2, f: impl FnOnce() -> R) -> (R, Vec<(String, egui::Rect)>) {
+        let was = SHIFT.replace(by);
+        CAUGHT.with(|c| *c.borrow_mut() = on().then(Vec::new));
+        let r = f();
+        SHIFT.set(was);
+        let noted = CAUGHT.with(|c| c.borrow_mut().take()).unwrap_or_default();
+        (r, noted)
+    }
+
+    /// Note places kept from a detached window's last pass (they are already moved).
+    pub(crate) fn note_kept(kept: &[(String, egui::Rect)]) {
+        if !on() {
+            return;
+        }
+        RECTS.with(|v| {
+            let mut v = v.borrow_mut();
+            for (n, r) in kept {
+                v.retain(|(m, _)| m != n);
+                v.push((n.clone(), *r));
+            }
+        });
     }
 
     #[cfg(test)]
@@ -1200,6 +1248,7 @@ pub(crate) mod field_probe {
     }
 
     pub(crate) fn note(name: &str, r: egui::Rect) {
+        let r = r.translate(SHIFT.get());
         // a harness test presses what a live scenario presses, by the same name
         #[cfg(test)]
         SEEN.with(|v| {
@@ -1208,6 +1257,11 @@ pub(crate) mod field_probe {
         if !on() {
             return;
         }
+        CAUGHT.with(|c| {
+            if let Some(c) = c.borrow_mut().as_mut() {
+                c.push((name.to_string(), r));
+            }
+        });
         RECTS.with(|v| {
             let mut v = v.borrow_mut();
             v.retain(|(n, _)| n != name);
@@ -2276,6 +2330,38 @@ pub const SLOT_NAME_CHARS: usize = 22;
 /// The grab area of the slot label above and below the drawing (rule 1 of the checklist).
 pub const SLOT_GRAB_PAD: f32 = 2.0;
 
+/// THE one-row rule of every cut text (checklist 7, spec-features' A1 on bin-card-names): at most `width`, one row,
+/// the cut marked with "…". `anywhere` cuts mid-word: right for file names and ids, which often have no spaces, where a
+/// word-boundary cut would leave a long name as "…" alone or keep a whole word past the card's edge (A2); wrong for
+/// words a person reads, an effect slot's "Slowed+Reverb" among them, which are cut at a word.
+pub fn one_row(width: f32, anywhere: bool) -> egui::text::TextWrapping {
+    egui::text::TextWrapping { max_width: width.max(8.0), max_rows: 1, break_anywhere: anywhere, overflow_character: Some('…') }
+}
+
+/// A progress bar's text laid out to the bar's width, one row, cut with an ellipsis: egui lays a bar's text out
+/// unwrapped and the bar's clip cut it mid-word (checklist 7, spec-features' advisory on the analysis bar). The
+/// colour is the bar's own (egui fills a placeholder colour with its selection text colour).
+pub fn bar_text(ui: &egui::Ui, text: &str, width: f32) -> egui::WidgetText {
+    let mut job = egui::text::LayoutJob::single_section(
+        text.to_string(),
+        egui::TextFormat {
+            font_id: egui::TextStyle::Button.resolve(ui.style()),
+            color: egui::Color32::PLACEHOLDER,
+            ..Default::default()
+        },
+    );
+    job.wrap = one_row(width - 2.0 * ui.spacing().item_spacing.x, true);
+    egui::WidgetText::Galley(ui.ctx().fonts_mut(|f| f.layout_job(job)))
+}
+
+/// A text laid out in ONE row of at most `width`, cut with an ellipsis (found-defects 848): a card's or a tile's caption in
+/// a grid never runs into its neighbour's, and never breaks mid-word at the card's clip.
+pub fn elide_galley(p: &egui::Painter, text: String, font: egui::FontId, color: egui::Color32, width: f32) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::single_section(text, egui::TextFormat { font_id: font, color, ..Default::default() });
+    job.wrap = one_row(width, true);
+    p.layout_job(job)
+}
+
 /// A name truncated to one line with an ellipsis, not wrapped.
 ///
 /// ONE function for all places where a user name is shown: the slot label,
@@ -2293,18 +2379,16 @@ pub fn elided_name(ui: &egui::Ui, name: &str, color: egui::Color32, off: bool) -
     );
     // the limit is by WIDTH, not “however much fits in the rest of the line”: otherwise
     // the last crumb is again shrunk to the edge instead of moving whole to the next line
-    job.wrap = egui::text::TextWrapping {
-        max_width: ui.fonts_mut(|f| {
+    job.wrap = one_row(
+        ui.fonts_mut(|f| {
             let fid = egui::TextStyle::Button.resolve(ui.style());
             f.glyph_width(&fid, 'M') * SLOT_NAME_CHARS as f32
         }),
-        max_rows: 1,
-        overflow_character: Some('…'),
-        ..Default::default()
-    };
+        false,
+    );
     // A FINISHED galley, not a job: the widget would lay the job out to the available
     // line width and return a wrap — the very “flying apart”
-    egui::WidgetText::Galley(ui.fonts_mut(|f| f.layout_job(job)))
+    egui::WidgetText::Galley(ui.ctx().fonts_mut(|f| f.layout_job(job)))
 }
 
 /// Who owns the strip and where to report a right click (R.49, item 363).
@@ -2450,4 +2534,20 @@ pub fn paint_scrollbar(ui: &egui::Ui, id: egui::Id, bar: egui::Rect, handle: egu
     painter.rect_filled(bar, w.corner_radius, visuals.extreme_bg_color.gamma_multiply(background_opacity));
     painter.rect_filled(handle, w.corner_radius, color.gamma_multiply(handle_opacity));
     handle
+}
+
+/// A multi-line field of one purpose (a marker's note, a title's text): Ctrl+Enter makes a new line and Enter applies
+/// (UI checklist item 37; the owner, kkt-26.12.05 line 42: "нажатие enter приводило к применению заметки. ну да а
+/// ctrl+enter новая строка"). Build the field through this, then ask `enter_applies` after adding it.
+pub fn one_purpose(te: egui::TextEdit<'_>) -> egui::TextEdit<'_> {
+    te.return_key(egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Enter))
+}
+
+/// Enter (no modifier) pressed in a `one_purpose` field this frame: the field's text is to be applied.
+pub fn enter_applies(ui: &egui::Ui, r: &egui::Response) -> bool {
+    // the modifiers the key went down with (a chord is what was held then, t1672), not the frame's end state
+    (r.has_focus() || r.lost_focus())
+        && ui.input(|i| {
+            i.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Enter, pressed: true, modifiers, .. } if modifiers.is_none()))
+        })
 }

@@ -140,21 +140,63 @@ pub fn match_program(
     cancel: &Arc<AtomicBool>,
     progress: &mut dyn FnMut(u64, u64),
 ) -> std::io::Result<Option<ProgramStage>> {
-    let len = crate::export::project_range(p).to_audio_frames().max(1) as u64;
-    let mix = render_raw_audio_range(p, sources(p), None, None, cancel, |n| progress(n, 2 * len), |_| Ok(()))?
+    let target = p.loudness.target_lufs;
+    let Some(found) = gain_toward(p, None, None, target, p.loudness.ceiling_dbtp, sources, cancel, progress)? else {
+        return Ok(None);
+    };
+    // two decimals: a number a person can read, finer than any meter
+    let gain_db = (found.gain_db * 100.0).round() / 100.0;
+    let measured = ProgramMeasured {
+        lufs: found.lufs,
+        dbtp: found.dbtp,
+        reached: found.reached,
+        target,
+        ceiling: p.loudness.ceiling_dbtp,
+        gain_db,
+        sound: sound(p),
+    };
+    Ok(Some(ProgramStage { gain_db, measured: Some(measured) }))
+}
+
+/// What a gain search found: the gain, the loudness and true peak it measured, and what the gain reaches after the
+/// limiter.
+struct Found {
+    gain_db: f64,
+    lufs: f64,
+    dbtp: f64,
+    reached: f64,
+}
+
+/// The gain that brings the mix of `range` (through `stage`) to `target` after a limiter at `ceiling`: the first pass
+/// measures; a second one only where the limiter acts, through `TRIED` copies of a stage a decibel apart. `None` — the
+/// mix is silent. One search for "Match the program" and a render's normalization (program-loudness-levels D8).
+#[allow(clippy::too_many_arguments)]
+fn gain_toward(
+    p: &Project,
+    range: Option<(Tick, Tick)>,
+    stage: Option<Params>,
+    target: f64,
+    ceiling: f64,
+    sources: &mut dyn FnMut(&Project) -> Sources,
+    cancel: &Arc<AtomicBool>,
+    progress: &mut dyn FnMut(u64, u64),
+) -> std::io::Result<Option<Found>> {
+    let len = match range {
+        Some((a, b)) => (b - a).to_audio_frames().max(1) as u64,
+        None => crate::export::project_range(p).to_audio_frames().max(1) as u64,
+    };
+    let mix = render_raw_audio_range(p, sources(p), range, stage, cancel, |n| progress(n, 2 * len), |_| Ok(()))?
         .loudness
         .expect("an audio pass measures");
     let Some(lufs) = mix.lufs else { return Ok(None) };
-    let target = p.loudness.target_lufs;
     let clamp = |g: f64| g.clamp(*PROGRAM_GAIN_DB.start(), *PROGRAM_GAIN_DB.end());
     let g0 = clamp(target - lufs);
-    let (gain_db, reached) = if mix.dbtp + g0 <= p.loudness.ceiling_dbtp - kt_fx::audio::program::INNER_DB {
+    let (gain_db, reached) = if mix.dbtp + g0 <= ceiling - kt_fx::audio::program::INNER_DB {
         (g0, lufs + g0)
     } else {
         let tries: Vec<f64> = (0..TRIED).map(|k| clamp(g0 + k as f64)).collect();
-        let mut through: Vec<Through> =
-            tries.iter().map(|g| Through::new(Params { gain_db: *g, ceiling_dbtp: p.loudness.ceiling_dbtp })).collect();
-        render_raw_audio_range(p, sources(p), None, None, cancel, |n| progress(len + n, 2 * len), |c| {
+        let mut through: Vec<Through> = tries.iter().map(|g| Through::new(Params { gain_db: *g, ceiling_dbtp: ceiling })).collect();
+        render_raw_audio_range(p, sources(p), range, stage, cancel, |n| progress(len + n, 2 * len), |c| {
             for t in &mut through {
                 t.feed(c);
             }
@@ -164,18 +206,23 @@ pub fn match_program(
             tries.into_iter().zip(through).map(|(g, t)| (g, t.finish().lufs.unwrap_or(lufs))).collect();
         toward(&got, target)
     };
-    // two decimals: a number a person can read, finer than any meter
-    let gain_db = (gain_db * 100.0).round() / 100.0;
-    let measured = ProgramMeasured {
-        lufs,
-        dbtp: mix.dbtp,
-        reached,
-        target,
-        ceiling: p.loudness.ceiling_dbtp,
-        gain_db,
-        sound: sound(p),
-    };
-    Ok(Some(ProgramStage { gain_db, measured: Some(measured) }))
+    Ok(Some(Found { gain_db, lufs, dbtp: mix.dbtp, reached }))
+}
+
+/// A render's normalization (program-loudness-levels D8): the step that brings the rendered range's mix, after the
+/// program stage, to `target` under `ceiling`. `None` — the range is silent. The project is not changed.
+#[allow(clippy::too_many_arguments)]
+pub fn normalize_step(
+    p: &Project,
+    range: Option<(Tick, Tick)>,
+    target: f64,
+    ceiling: f64,
+    sources: &mut dyn FnMut(&Project) -> Sources,
+    cancel: &Arc<AtomicBool>,
+    progress: &mut dyn FnMut(u64, u64),
+) -> std::io::Result<Option<crate::export::NormalizeStep>> {
+    let found = gain_toward(p, range, params(p), target, ceiling, sources, cancel, progress)?;
+    Ok(found.map(|f| crate::export::NormalizeStep { gain_db: (f.gain_db * 100.0).round() / 100.0, target, ceiling_dbtp: ceiling }))
 }
 
 /// The gain whose loudness is `target`, between the tried ones; past them all — the last, and what it
@@ -197,6 +244,9 @@ pub struct Matched {
     pub silent: Vec<ClipId>,
     /// Events whose level ends short of the target: the level has no more travel.
     pub held: Vec<ClipId>,
+    /// What each matched event's material measured, and the target it was matched to (its mark, D7).
+    pub measured: Vec<(ClipId, f64)>,
+    pub target: f64,
 }
 
 /// The levels a match may give an event: above its mute, up to what its level line takes (twice the
@@ -258,7 +308,7 @@ pub fn match_clips(
 ) -> std::io::Result<Matched> {
     let groups = match_groups(p, ids);
     let all = groups.len() as u64;
-    let mut out = Matched::default();
+    let mut out = Matched { target, ..Matched::default() };
     for (k, g) in groups.iter().enumerate() {
         let mut meter = LoudnessMeter::new();
         for id in g {
@@ -281,6 +331,7 @@ pub fn match_clips(
                         out.held.push(*id);
                     }
                     out.gains.push((*id, to as f32));
+                    out.measured.push((*id, l));
                 }
                 None => out.silent.push(*id),
             }
@@ -288,4 +339,336 @@ pub fn match_clips(
     }
     progress(all, all);
     Ok(out)
+}
+
+// ---- the live meter and the play's record (program-loudness-levels D1, D4) ---------------------
+
+use kt_fx::audio::loudness::{LiveMeter, LiveReading};
+
+/// What a play measured and how it went: the record that says whether its integrated loudness may stand in for an
+/// analysis pass (D4). Positions are timeline frames.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct PlayRecord {
+    /// Anything measured since the last start.
+    pub fed: bool,
+    /// The first frame measured (before the stage), folded into the loop region when one plays.
+    pub start: i64,
+    /// Frames measured.
+    pub frames: i64,
+    /// The position after the last frame measured, folded likewise.
+    pub end: i64,
+    /// The loop region it played in, and the laps it finished there.
+    pub region: Option<(i64, i64)>,
+    pub laps: u64,
+    /// The first frame of a chunk that rendered with a starve (a late or missing source: silence went in).
+    pub starved_at: Option<i64>,
+    /// A rate other than exactly 1× was seen (a speed change, a reverse play).
+    pub off_rate: bool,
+    /// It started anew at a seek made while playing.
+    pub sought: bool,
+    /// Before the stage, the integrated loudness and true peak when the first whole lap of the region ended (a play
+    /// that started at the region start): a measurement of the region, laps after it counted twice.
+    pub lap: Option<(Option<f64>, f64)>,
+}
+
+/// What the meter shows: the program output (after the stage, before the monitoring gain), the same output before
+/// the stage, and the play's record.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct LiveState {
+    pub post: LiveReading,
+    pub pre: LiveReading,
+    pub record: PlayRecord,
+    /// Counts the publishes: a reader that saw this number has nothing new to draw.
+    pub seq: u64,
+}
+
+/// The player's side of the live meter: the render thread publishes, anyone reads.
+#[derive(Default)]
+pub struct LiveShared {
+    state: std::sync::Mutex<LiveState>,
+    /// Reset asked (the panel's Reset): the render thread starts the meter anew.
+    pub reset: AtomicBool,
+}
+
+impl LiveShared {
+    pub fn read(&self) -> LiveState {
+        *self.state.lock().unwrap()
+    }
+
+    /// A reading as the render thread would publish it: the interface's tests have no sound device, and a play there
+    /// never fills one 400 ms block (the ring holds 341 ms). The engine's own path is t4500's.
+    #[doc(hidden)]
+    pub fn publish_for_tests(&self, mut s: LiveState) {
+        let mut st = self.state.lock().unwrap();
+        s.seq = st.seq + 1;
+        *st = s;
+    }
+}
+
+/// How often the render thread publishes, in frames measured: the meter's own step.
+const PUBLISH_FRAMES: i64 = 4800;
+
+/// The render thread's meters. Fed only by a forward play; at rest nothing feeds it, nothing is published.
+pub(crate) struct LiveMeters {
+    pre: LiveMeter,
+    post: LiveMeter,
+    rec: PlayRecord,
+    since_publish: i64,
+    seq: u64,
+    /// The project's end in frames: a linear play past it measures nothing (the export measures up to it).
+    end: i64,
+}
+
+impl LiveMeters {
+    pub fn new() -> LiveMeters {
+        LiveMeters { pre: LiveMeter::new(), post: LiveMeter::new(), rec: PlayRecord::default(), since_publish: 0, seq: 0, end: i64::MAX }
+    }
+
+    /// The project's end, from each build.
+    pub fn set_end(&mut self, p: &Project) {
+        self.end = crate::export::project_range(p).to_audio_frames();
+    }
+
+    /// The part of `chunk` at `at` before the project's end (all of it in a loop region).
+    fn before_end<'a>(&self, chunk: &'a [f32], at: i64, region: Option<(i64, i64)>) -> &'a [f32] {
+        if region.is_some() {
+            return chunk;
+        }
+        let n = (self.end - at).clamp(0, (chunk.len() / AUDIO_CHANNELS) as i64) as usize;
+        &chunk[..n * AUDIO_CHANNELS]
+    }
+
+    /// A seek, a change of direction, a loop armed or disarmed, Reset: the meter starts anew. `sought` — a seek
+    /// while playing.
+    pub fn restart(&mut self, sought: bool, shared: &LiveShared) {
+        if !self.rec.fed && !sought {
+            return;
+        }
+        self.pre.reset();
+        self.post.reset();
+        self.rec = PlayRecord { sought, ..PlayRecord::default() };
+        self.publish(shared);
+    }
+
+    fn fold(pos: i64, region: Option<(i64, i64)>) -> (i64, u64) {
+        match region {
+            Some((rs, re)) if re > rs && pos >= re => (rs + (pos - rs).rem_euclid(re - rs), ((pos - rs) / (re - rs)) as u64),
+            _ => (pos, 0),
+        }
+    }
+
+    /// The mix before the stage, `chunk` starting at the linear render position `at`.
+    pub fn feed_pre(&mut self, chunk: &[f32], at: i64, region: Option<(i64, i64)>, rate: f32, starved: bool) {
+        let whole = chunk.len();
+        let chunk = self.before_end(chunk, at, region);
+        if chunk.len() < whole {
+            // the play reached the project's end: what it measured is said now, not a step later (nothing follows)
+            self.since_publish = PUBLISH_FRAMES;
+        }
+        if chunk.is_empty() && rate == 1.0 {
+            return;
+        }
+        let n = (chunk.len() / AUDIO_CHANNELS) as i64;
+        let (pos, laps) = Self::fold(at, region);
+        if !self.rec.fed {
+            self.rec.fed = true;
+            self.rec.start = pos;
+            self.rec.region = region;
+        }
+        if rate != 1.0 {
+            self.rec.off_rate = true;
+        }
+        if starved && self.rec.starved_at.is_none() {
+            self.rec.starved_at = Some(pos);
+        }
+        self.pre.feed(chunk);
+        self.rec.frames += n;
+        self.rec.laps = laps;
+        self.rec.end = Self::fold(at + n, region).0;
+        // the first whole lap of a play that began at the region start
+        if let Some((rs, re)) = region
+            && self.rec.lap.is_none()
+            && self.rec.start == rs
+            && self.rec.frames >= re - rs
+        {
+            let r = self.pre.reading();
+            self.rec.lap = Some((r.integrated, r.dbtp));
+        }
+        self.since_publish += n;
+    }
+
+    /// The program output, `chunk` at the linear position `at` (the stage's look-ahead is behind the mix it reads).
+    pub fn feed_post(&mut self, chunk: &[f32], at: i64, region: Option<(i64, i64)>) {
+        let chunk = self.before_end(chunk, at, region);
+        self.post.feed(chunk);
+    }
+
+    /// After a fill: publish when a step's worth was measured. A reader holding the lock costs this pass nothing.
+    pub fn maybe_publish(&mut self, shared: &LiveShared) {
+        if self.since_publish >= PUBLISH_FRAMES {
+            self.publish(shared);
+        }
+    }
+
+    fn publish(&mut self, shared: &LiveShared) {
+        if let Ok(mut s) = shared.state.try_lock() {
+            self.seq += 1;
+            *s = LiveState { post: self.post.reading(), pre: self.pre.reading(), record: self.rec, seq: self.seq };
+            self.since_publish = 0;
+        }
+    }
+}
+
+/// Why a play's record may not stand in for an analysis of `scope` (frames), or `None` — it may. `heard_then` and
+/// `heard_now` are the scope's sound fingerprints at the play's start and now.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum PlayRefusal {
+    Nothing,
+    Starved(i64),
+    Rate,
+    Sought,
+    /// It started at this frame, after the scope's start.
+    Started(i64),
+    /// It ended at this frame, before the scope's end.
+    Short(i64),
+    SoundChanged,
+    Silent,
+}
+
+/// The play's measurement of the scope `[s, e)`: the pre-stage integrated loudness and true peak, or why not. A region
+/// scope is measured by the first whole lap; the project scope by a play from its start to its end.
+pub fn play_measurement(r: &PlayRecord, pre: &LiveReading, scope: (i64, i64), region_scope: bool, same_sound: bool) -> Result<(f64, f64), PlayRefusal> {
+    let (s, e) = scope;
+    if !r.fed {
+        return Err(PlayRefusal::Nothing);
+    }
+    if let Some(at) = r.starved_at {
+        return Err(PlayRefusal::Starved(at));
+    }
+    if r.off_rate {
+        return Err(PlayRefusal::Rate);
+    }
+    if r.sought {
+        return Err(PlayRefusal::Sought);
+    }
+    if r.start > s + AUDIO_BURST as i64 {
+        return Err(PlayRefusal::Started(r.start));
+    }
+    let (lufs, dbtp) = if region_scope {
+        match r.lap {
+            Some((l, tp)) if r.region == Some(scope) => (l, tp),
+            _ => return Err(PlayRefusal::Short(r.start + r.frames)),
+        }
+    } else {
+        if r.region.is_some() || r.start + r.frames < e {
+            return Err(PlayRefusal::Short(r.start + r.frames));
+        }
+        (pre.integrated, pre.dbtp)
+    };
+    if !same_sound {
+        return Err(PlayRefusal::SoundChanged);
+    }
+    lufs.map(|l| (l, dbtp)).ok_or(PlayRefusal::Silent)
+}
+
+const AUDIO_BURST: usize = kt_time::AUDIO_BURST_FRAMES;
+
+/// The stage a measurement `(lufs, dbtp)` gives without a second pass: `None` when the ceiling would be crossed (the
+/// limiter acts, and what it takes needs the pass through stage copies — `match_program`).
+pub fn stage_from(p: &Project, lufs: f64, dbtp: f64) -> Option<ProgramStage> {
+    let target = p.loudness.target_lufs;
+    let g0 = (target - lufs).clamp(*PROGRAM_GAIN_DB.start(), *PROGRAM_GAIN_DB.end());
+    if dbtp + g0 > p.loudness.ceiling_dbtp - kt_fx::audio::program::INNER_DB {
+        return None;
+    }
+    let gain_db = (g0 * 100.0).round() / 100.0;
+    let measured =
+        ProgramMeasured { lufs, dbtp, reached: lufs + g0, target, ceiling: p.loudness.ceiling_dbtp, gain_db, sound: sound(p) };
+    Some(ProgramStage { gain_db, measured: Some(measured) })
+}
+
+// ---- a scope's reading and the track match (program-loudness-levels D2, D3) --------------------
+
+/// What the program output measures over `range` — the region or the selection's span — through the stage, as a
+/// render of that range reports it. A reading: it moves nothing.
+pub fn measure_range(
+    p: &Project,
+    range: (Tick, Tick),
+    sources: &mut dyn FnMut(&Project) -> Sources,
+    cancel: &Arc<AtomicBool>,
+    progress: &mut dyn FnMut(u64, u64),
+) -> std::io::Result<Loudness> {
+    let len = (range.1 - range.0).to_audio_frames().max(1) as u64;
+    let s = render_raw_audio_range(p, sources(p), Some(range), params(p), cancel, |n| progress(n, len), |_| Ok(()))?;
+    Ok(s.loudness.expect("an audio pass measures"))
+}
+
+/// The track's stem alone: every other track silent, no stage; the track's own effects, gain and events as they are.
+pub fn track_alone(p: &Project, id: kt_model::TrackId) -> Project {
+    let mut q = p.clone();
+    q.program = None;
+    for t in &mut q.tracks {
+        let me = t.id == id;
+        t.mute = !me;
+        t.solo = false;
+    }
+    q
+}
+
+/// What "Match track loudness" found: per track its new gain and what its stem measured, the silent ones, and those
+/// whose gain ends short of the target.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TracksMatched {
+    /// (track, new gain, measured LUFS, the stem's sound fingerprint)
+    pub gains: Vec<(kt_model::TrackId, f64, f64, u64)>,
+    pub silent: Vec<kt_model::TrackId>,
+    pub held: Vec<kt_model::TrackId>,
+}
+
+/// A track's gain a match may give: what the track's level takes (the clip match's travel up, its floor down).
+const TRACK_GAIN_DB: (f64, f64) = (kt_model::EVENT_GAIN_FLOOR_DB as f64 + 1.0, 6.0206);
+
+/// "Match track loudness": each track's stem, measured alone over the project, takes the gain that brings it to its
+/// target. `progress` gets (tracks done, all).
+pub fn match_tracks(
+    p: &Project,
+    want: &[(kt_model::TrackId, f64)],
+    sources: &mut dyn FnMut(&Project) -> Sources,
+    cancel: &Arc<AtomicBool>,
+    progress: &mut dyn FnMut(u64, u64),
+) -> std::io::Result<TracksMatched> {
+    let all = want.len() as u64;
+    let mut out = TracksMatched::default();
+    for (k, (id, target)) in want.iter().enumerate() {
+        let Some(t) = p.track(*id) else { continue };
+        let q = track_alone(p, *id);
+        let s = render_raw_audio_range(&q, sources(&q), None, None, cancel, |_| progress(k as u64, all), |_| Ok(()))?;
+        match s.loudness.and_then(|l| l.lufs) {
+            Some(l) => {
+                let wanted = t.gain_db + target - l;
+                let to = ((wanted * 100.0).round() / 100.0).clamp(TRACK_GAIN_DB.0, TRACK_GAIN_DB.1);
+                if (to - wanted).abs() > 0.1 {
+                    out.held.push(*id);
+                }
+                out.gains.push((*id, to, l, sound(&q)));
+            }
+            None => out.silent.push(*id),
+        }
+    }
+    progress(all, all);
+    Ok(out)
+}
+
+/// An event's own sound, as a match measures it (the event alone): its mark's fingerprint (D7).
+pub fn clip_sound(p: &Project, id: ClipId) -> u64 {
+    sound(&alone(p, id))
+}
+
+/// A track's own sound: its events and its own fields, nothing of the other tracks — its mark's fingerprint (D7).
+pub fn track_sound(p: &Project, id: kt_model::TrackId) -> u64 {
+    let mut q = track_alone(p, id);
+    let lane = (0..p.tracks.len() as u32).find(|l| p.track_at(kt_model::LaneKind::Audio, *l).is_some_and(|t| t.id == id));
+    q.clips.retain(|c| c.kind == ClipKind::Audio && Some(c.lane) == lane);
+    q.tracks.retain(|t| t.id == id);
+    sound(&q)
 }

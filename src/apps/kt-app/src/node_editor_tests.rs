@@ -10,8 +10,8 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use kt_model::*;
 
-fn clip(id: u64, kind: ClipKind, fx: Vec<FxInstance>) -> ClipEvent {
-    ClipEvent {
+pub(crate) fn clip(id: u64, kind: ClipKind, fx: Vec<FxInstance>) -> ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -67,7 +67,26 @@ fn morpher_harness(patch: MorphPatch) -> Harness<'static, KtApp> {
     app.open_morph_editor(MorphId(1));
     h.step();
     h.step();
+    settle_graph(&mut h);
     h
+}
+
+/// Draw until the graph stands and asks no frame: a window opening grows over frames and the framed graph follows it (canvas-view D1.5);
+/// a press aimed at a node before it stood would miss it, as a person's would.
+pub(crate) fn settle_graph(h: &mut Harness<'static, KtApp>) {
+    let deadline = kt_time::test_deadline();
+    let probe = || (crate::widgets::field_probe::rect_of("fx.graph"), crate::widgets::field_probe::rect_of("fx.node.0"));
+    let mut last = probe();
+    while std::time::Instant::now() < deadline {
+        h.step();
+        let now = probe();
+        // an ease moves the nodes from the frame after the one that started it: it asks that frame
+        if now == last && !crate::layout_tests::asks_frame(h) {
+            return;
+        }
+        last = now;
+    }
+    panic!("the graph never stood still");
 }
 
 /// The name label of a node (the speaker marks a device's sound half).
@@ -177,9 +196,13 @@ fn t2995_reorder_within_a_lane_refuse_across_remove_a_device() {
 }
 
 /// The event's effects window over one video event carrying `fx`.
-fn fx_harness(fx: Vec<FxInstance>) -> Harness<'static, KtApp> {
+pub(crate) fn fx_harness(fx: Vec<FxInstance>) -> Harness<'static, KtApp> {
+    fx_harness_on(harness(), fx)
+}
+
+/// The same window in a given harness (a double click needs a short step).
+pub(crate) fn fx_harness_on(mut h: Harness<'static, KtApp>, fx: Vec<FxInstance>) -> Harness<'static, KtApp> {
     crate::plugins::install();
-    let mut h = harness();
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
@@ -418,6 +441,15 @@ fn t3002_the_table_s_keys_act_on_the_graph_under_the_pointer() {
     let fit = keys(&h, Cmd::ZoomFit);
     press(&mut h, fit);
     assert!(nodes().iter().all(|r| r.height() < 30.0), "zoom to fit over the graph did not return the fit");
+    // the '+' key zooms the graph in every style, the owner's included (canvas-view D1.6); with Ctrl it is not a zoom
+    h.state_mut().start.controls = crate::controls::Controls::new(crate::controls::Choice::of(crate::controls::Style::Own));
+    let plus = crate::controls::Chord { key: egui::Key::Plus, ctrl: false, shift: false, alt: false };
+    press(&mut h, crate::controls::Chord { ctrl: true, ..plus });
+    assert!(nodes().iter().all(|r| r.height() < 30.0), "Ctrl+'+' over the graph zoomed it");
+    for _ in 0..3 {
+        press(&mut h, plus);
+    }
+    assert!(nodes().iter().any(|r| r.height() > 30.0), "the '+' key over the graph did not zoom it in");
 }
 
 /// t3004 (fx-graph D10): an event and its linked audio are ONE graph — VHS Tape put on the picture
@@ -655,7 +687,7 @@ fn wired(h: &Harness<'_, KtApp>) -> Vec<String> {
     let c = event(h);
     let name = |n: Node| match n {
         Node::Source => "source".to_string(),
-        Node::Slot(j) => c.fx[j].tag().to_string(),
+        Node::Slot(j, _) => c.fx[j].tag().to_string(),
     };
     (0..c.fx.len())
         .map(|i| {
@@ -664,6 +696,7 @@ fn wired(h: &Harness<'_, KtApp>) -> Vec<String> {
                     Socket::Main => name(n),
                     Socket::Second => format!("fg:{}", name(n)),
                     Socket::Matte => format!("matte:{}", name(n)),
+                    Socket::More(k) => format!("more{k}:{}", name(n)),
                 })
                 .collect();
             format!("{}<{}", c.fx[i].tag(), ins.join(","))
@@ -769,7 +802,7 @@ fn t3219_disconnect_insert_on_a_wire_and_remove() {
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
         SlotInputs::default(),
-        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, source: None },
+        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, ..Default::default() },
     ];
     let fx = vec![FxInstance::builtin("vignette"), FxInstance::builtin("glow"), FxInstance::blur(3), merge];
     assert!(h.state_mut().apply_batch(vec![
@@ -830,7 +863,7 @@ fn t3220_refusals_name_their_reason_and_change_nothing() {
     let mosh = FxInstance::plugin("datamosh").unwrap();
     let merge = || FxInstance::Merge { mode: MergeMode::default(), mix: 1.0 };
     let src = || SlotInputs { main: FxIn::Source, ..Default::default() };
-    let onto = |main: u32| SlotInputs { main: FxIn::Slot(main), second: Some(FxIn::Prev), matte: None, source: None };
+    let onto = |main: u32| SlotInputs { main: FxIn::Slot(main), second: Some(FxIn::Prev), matte: None, ..Default::default() };
     // three Datamosh arms merged one by one over a blur: four reads
     let fx = vec![FxInstance::blur(3), mosh.clone(), merge(), mosh.clone(), merge(), mosh, merge()];
     let w = vec![SlotInputs::default(), src(), onto(0), src(), onto(2), src(), onto(4)];
@@ -896,7 +929,7 @@ fn t3207_the_viewer_shows_a_node_of_an_arm_by_its_ancestors() {
     let w = vec![
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
-        SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, source: None },
+        SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, ..Default::default() },
     ];
     assert!(h.state_mut().apply_batch(vec![Command::SetFx { id: ClipId(1), fx }, Command::SetFxIn { id: ClipId(1), fx_in: w }]));
     h.step();
@@ -1032,7 +1065,7 @@ fn t3299_a_read_has_its_row_and_a_cell_its_place() {
     let w = vec![
         SlotInputs::default(),
         SlotInputs { main: FxIn::Source, ..Default::default() },
-        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, source: None },
+        SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, ..Default::default() },
     ];
     assert!(h.state_mut().apply_batch(vec![Command::SetFx { id: ClipId(1), fx }, Command::SetFxIn { id: ClipId(1), fx_in: w }]));
     let wait = kt_time::test_deadline();
@@ -1064,7 +1097,7 @@ fn t3299_a_read_has_its_row_and_a_cell_its_place() {
     let (tags, w) = chain(Place::After(ClipId(1), 1));
     assert_eq!(tags, ["slowed_reverb", "blur", "glow", "merge"]);
     assert_eq!((w[2].main, w[3].main, w[3].second), (FxIn::Slot(0), FxIn::Slot(1), Some(FxIn::Prev)), "the candidate is not on the arm into the Merge");
-    assert_eq!(chain(Place::Arm(ClipId(1), Node::Slot(2))), (vec!["blur".into(), "glow".into()], vec![]));
+    assert_eq!(chain(Place::Arm(ClipId(1), Node::Slot(2, 0))), (vec!["blur".into(), "glow".into()], vec![]));
     assert_eq!(chain(Place::Clip(ClipId(1))).0, ["slowed_reverb", "blur", "merge", "glow"], "the tail is not the tail");
 }
 
@@ -1369,6 +1402,11 @@ fn t4399_a_track_device_sounds_where_its_dot_is_dropped() {
         h.step();
     }
     assert_eq!(h.state().model.project().track(v1).unwrap().sound, Some(a1));
+    // the track window opens over the headers in the harness's screen: moved aside by its title, as a person would, so
+    // the header the dot is dropped on is seen (a target a window covers is none — canvas-view-and-pick D5)
+    let g = h.state().tl_geom.clone().expect("the timeline");
+    let row = g.rows.iter().position(|r| *r == (LaneKind::Audio, 1)).expect("the row");
+    crate::layout_tests::uncover(&mut h, egui::pos2(g.rect.left() - 12.0, g.row_top(row) + g.row_h(row) * 0.5));
     let dot = (0..8).find_map(|i| crate::widgets::field_probe::rect_of(&format!("fx.homedot.{i}"))).expect("the sound half has no dot");
     let header = |h: &Harness<'_, KtApp>, kind: LaneKind, lane: u32| {
         let g = h.state().tl_geom.clone().expect("the timeline");
@@ -1386,4 +1424,629 @@ fn t4399_a_track_device_sounds_where_its_dot_is_dropped() {
     drag(&mut h, dot.center(), to);
     h.step();
     assert_eq!(h.state().model.project().track(v1).unwrap().sound, Some(a2), "a video track's header became the sound track");
+}
+
+/// The scene of the source picks (canvas-view-and-pick D5): Datamosh on video event 1, a video event 2 on video track
+/// 2, an audio event 3; event 1's effects window open.
+fn pick_scene() -> (Harness<'static, KtApp>, usize) {
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, Some(0.02));
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut a = clip(1, ClipKind::Video, vec![FxInstance::plugin("datamosh").unwrap()]);
+        a.link_group = None;
+        a.fx_bypass = vec![false];
+        let mut b = clip(2, ClipKind::Video, vec![]);
+        b.link_group = None;
+        b.lane = 1;
+        let mut c = clip(3, ClipKind::Audio, vec![]);
+        c.link_group = None;
+        p.clips.push(a);
+        p.clips.push(b);
+        p.clips.push(c);
+        p.ensure_tracks(LaneKind::Video, 2);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    let i = (0..8).find(|i| crate::widgets::field_probe::rect_of(&format!("fx.srcdot.{i}")).is_some()).expect("Datamosh's node has no source dot");
+    (h, i)
+}
+
+/// The middle of event `id`'s body on the timeline.
+fn on_event(h: &Harness<'_, KtApp>, id: u64) -> egui::Pos2 {
+    let g = h.state().tl_geom.clone().expect("the timeline");
+    let c = h.state().model.clip(ClipId(id)).unwrap().clone();
+    let x = g.tick_to_x((c.start + kt_time::Tick(c.duration.0 / 2)).0).max(g.rect.left() + 20.0);
+    egui::pos2(x, g.lane_top(c.kind, c.lane) + g.lane_h_of(c.kind, c.lane) * 0.5)
+}
+
+/// t4415 (canvas-view-and-pick D5; the owner's з5: "достаточно просто кликнуть на кружок.. и никак действие выбора
+/// отменить нельзя", "кружок … я его тяну … и ничего не происходит"): Datamosh's vectors dot stands inside its graph
+/// (it hung past the canvas, over the form, which took the press); a click on it arms the pick with the crosshair
+/// and waits for a click: on the audio event it is refused before anything is set, the pick stays; on the video event
+/// it sets the source as one undo step. Armed again, a click on empty space, a right click and Esc each put it down,
+/// and Esc leaves the effects window open.
+/// - **PATH** double click an event with Datamosh → its node shows the vectors dot under it, inside the graph → click
+///   the dot → the pointer is a crosshair, the status line says what to click and how to cancel → hover the audio
+///   event → it is tinted red, the status line says it has no picture → click it → nothing is set, still armed →
+///   click the event on video track 2 → the dot fills, one undo step → click the dot, click the empty ruler → the
+///   crosshair goes, nothing changed → click the dot, right click → it goes → click the dot, Esc → it goes, the
+///   effects window stays open
+#[test]
+fn t4415_a_source_is_picked_by_a_click_and_the_pick_cancels() {
+    use kt_model::sources::{SourceOf, SourceRef};
+    let (mut h, i) = pick_scene();
+    let dot = at(&format!("fx.srcdot.{i}"));
+    let graph = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
+    assert!(graph.contains(dot), "the vectors dot stands outside its graph ({dot:?} in {graph:?}): the form below takes its press");
+    let source = |h: &Harness<'_, KtApp>| event(h).fx_in.first().and_then(|x| x.source);
+    let armed = |h: &Harness<'_, KtApp>| h.state().source_pick.is_some();
+    // a click arms and waits
+    click_at(&mut h, dot);
+    h.step();
+    assert!(armed(&h), "a click on the dot did not arm the pick");
+    h.hover_at(on_event(&h, 3));
+    h.step();
+    assert_eq!(h.output().platform_output.cursor_icon, egui::CursorIcon::Crosshair, "an armed pick has no cursor of its own");
+    assert!(h.state().pick_refusal.is_some(), "the audio event under a picture pick is not refused before the click");
+    let t = on_event(&h, 3);
+    click_at(&mut h, t);
+    h.step();
+    assert_eq!(source(&h), None, "a refused target was set");
+    assert!(armed(&h), "a click on a refused target put the pick down: the person picks another");
+    let depth = h.state().model.undo_depth();
+    let t = on_event(&h, 2);
+    click_at(&mut h, t);
+    for _ in 0..2 {
+        h.step();
+    }
+    assert_eq!(source(&h), Some(SourceRef::new(SourceOf::Event(ClipId(2)))), "the click on the video event did not set the vectors");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the pick is one undo step");
+    assert!(!armed(&h), "the pick stayed armed after it took its target");
+    // the three ways to put it down
+    let empty = {
+        let g = h.state().tl_geom.clone().unwrap();
+        egui::pos2(g.rect.right() - 30.0, g.rect.bottom() - 6.0)
+    };
+    click_at(&mut h, dot);
+    h.step();
+    assert!(armed(&h), "scene guard: armed again");
+    click_at(&mut h, empty);
+    h.step();
+    assert!(!armed(&h), "a click on empty space did not cancel the pick");
+    click_at(&mut h, dot);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: empty, button: egui::PointerButton::Secondary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.event(egui::Event::PointerButton { pos: empty, button: egui::PointerButton::Secondary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    assert!(!armed(&h), "a right click did not cancel the pick");
+    click_at(&mut h, dot);
+    h.step();
+    h.key_press(egui::Key::Escape);
+    h.step();
+    assert!(!armed(&h), "Esc did not cancel the pick");
+    assert!(h.state().fx_editors.iter().any(|e| e.open), "Esc closed the effects window together with the pick");
+    assert_eq!(source(&h), Some(SourceRef::new(SourceOf::Event(ClipId(2)))), "a cancelled pick changed the source");
+}
+
+/// A Ctrl+wheel turn of `notches` with the pointer at `at`, then the ease drawn to its end.
+fn ctrl_wheel(h: &mut Harness<'static, KtApp>, at: egui::Pos2, notches: f32) {
+    h.hover_at(at);
+    h.step();
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, notches),
+        modifiers: egui::Modifiers::CTRL,
+        phase: egui::TouchPhase::Move,
+    });
+    settle_graph(h);
+}
+
+/// A drag with the middle button, as explicit events in three steps.
+pub(crate) fn middle_drag_by(h: &mut Harness<'static, KtApp>, from: egui::Pos2, by: egui::Vec2) {
+    middle_drag(h, from, by);
+}
+
+fn middle_drag(h: &mut Harness<'static, KtApp>, from: egui::Pos2, by: egui::Vec2) {
+    h.hover_at(from);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Middle, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    for n in 1..=8 {
+        h.hover_at(from + by * (n as f32 / 8.0));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: from + by, button: egui::PointerButton::Middle, pressed: false, modifiers: egui::Modifiers::NONE });
+    settle_graph(h);
+}
+
+pub(crate) fn graph_node(i: usize) -> egui::Rect {
+    crate::widgets::field_probe::rect_of(&format!("fx.node.{i}")).unwrap_or_else(|| panic!("no node {i}"))
+}
+
+/// A point of the graph's canvas no node stands on.
+pub(crate) fn empty_spot(n: usize) -> egui::Pos2 {
+    let g = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
+    let taken = |p: egui::Pos2| {
+        (0..n).any(|i| crate::widgets::field_probe::rect_of(&format!("fx.node.{i}")).is_some_and(|r| r.expand(16.0).contains(p)))
+    };
+    (0..12)
+        .flat_map(|j| (0..24).map(move |i| egui::pos2(g.right() - 8.0 - i as f32 * (g.width() - 16.0) / 23.0, g.bottom() - 4.0 - j as f32 * (g.height() - 8.0) / 11.0)))
+        .find(|p| !taken(*p))
+        .expect("no empty spot on the graph")
+}
+
+/// The effects window widened by `dx`: six detailed nodes then frame as one row, not as the banded overview.
+pub(crate) fn widen(h: &mut Harness<'static, KtApp>, dx: f32) {
+    let win = fx_window(h);
+    drag(h, win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() + egui::vec2(dx, -3.0));
+    settle_graph(h);
+}
+
+/// The six-effect chain of the canvas tests: blur and vignette in turn after the event's Geometry node.
+pub(crate) fn six() -> Vec<FxInstance> {
+    (0..6).map(|i| if i % 2 == 0 { FxInstance::blur(2) } else { FxInstance::builtin("vignette") }).collect()
+}
+
+/// The height of a node's name: its type at the view's scale.
+fn name_h(h: &Harness<'_, KtApp>, node: egui::Rect) -> f32 {
+    let name = crate::fx_editor::fx_display_name(&FxInstance::blur(2));
+    h.query_all_by_label(name).map(|n| n.rect()).find(|r| node.contains_rect(*r)).map(|r| r.height()).expect("the node's name")
+}
+
+/// t4440 (canvas-view D2): the graph zooms about the pointer over a node and over empty canvas, its type growing with
+/// it; a middle drag moves it both ways; Frame all brings every node into view; a resize re-frames only while framed.
+/// - **PATH** open an event with six effects → double-click it → the graph shows all six → turn Ctrl+wheel up over the
+///   third node → the graph grows smoothly around that node, its sliders larger → turn it down over empty space → it
+///   shrinks around the pointer → hold the wheel and drag → the graph slides → press Frame all → the six nodes ease
+///   into view
+#[test]
+fn t4440_the_graph_zooms_over_a_node_pans_and_frames_all() {
+    crate::plugins::install();
+    let mut h = fx_harness(six());
+    settle_graph(&mut h);
+    widen(&mut h, 700.0);
+    let n = 7;
+    // over the third effect, a third of the way into its node
+    let before = graph_node(3);
+    let at = before.min + before.size() * egui::vec2(0.3, 0.3);
+    let type_before = name_h(&h, before);
+    let z0 = crate::node_editor::seen::LAST.with(|c| c.get().0);
+    ctrl_wheel(&mut h, at, 2.0);
+    let z1 = crate::node_editor::seen::LAST.with(|c| c.get().0);
+    assert!(z1 > z0 * 1.3, "two notches did not zoom in: {z0} → {z1}");
+    let after = graph_node(3);
+    let held = after.min + after.size() * egui::vec2(0.3, 0.3);
+    assert!(held.distance(at) < 1.0, "the node's point left the pointer: {at:?} → {held:?}");
+    assert!(name_h(&h, after) > type_before, "the node's type did not grow with the zoom");
+    // over empty canvas: the scale about the pointer, each node moving away from it by the factor
+    let spot = empty_spot(n);
+    let r = graph_node(3);
+    ctrl_wheel(&mut h, spot, -1.0);
+    let z2 = crate::node_editor::seen::LAST.with(|c| c.get().0);
+    let k = z2 / z1;
+    assert!(k < 0.95, "a notch over empty canvas did not zoom out: {z1} → {z2}");
+    let want = spot + (r.min - spot) * k;
+    assert!(graph_node(3).min.distance(want) < 1.0, "the zoom over empty canvas was not about the pointer: {:?} vs {want:?}", graph_node(3).min);
+    // the middle drag, both ways
+    let x0 = graph_node(3).left();
+    middle_drag(&mut h, spot, egui::vec2(-60.0, 0.0));
+    let x1 = graph_node(3).left();
+    assert!((x1 - (x0 - 60.0)).abs() < 1.0, "the middle drag did not move the graph left: {x0} → {x1}");
+    middle_drag(&mut h, spot, egui::vec2(40.0, 0.0));
+    assert!((graph_node(3).left() - (x1 + 40.0)).abs() < 1.0, "the middle drag did not move the graph right");
+    // Frame all
+    h.get_by_label(tr(k::fx::graph::FIT)).click();
+    settle_graph(&mut h);
+    let g = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
+    for i in 0..n {
+        assert!(g.expand(0.5).contains_rect(graph_node(i)), "Frame all left node {i} out: {:?} in {g:?}", graph_node(i));
+    }
+    // a resize while framed re-frames
+    let win = fx_window(&h);
+    drag(&mut h, win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() - egui::vec2(160.0, 3.0));
+    settle_graph(&mut h);
+    let g = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
+    assert!(fx_window(&h).width() < win.width() - 100.0, "the window did not narrow");
+    for i in 0..n {
+        assert!(g.expand(0.5).contains_rect(graph_node(i)), "the framed graph did not follow the resize: node {i}");
+    }
+    // after a zoom, a resize moves no node
+    ctrl_wheel(&mut h, graph_node(1).center(), 1.0);
+    let stood = graph_node(1);
+    let win = fx_window(&h);
+    drag(&mut h, win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() + egui::vec2(80.0, -3.0));
+    settle_graph(&mut h);
+    assert!(fx_window(&h).width() > win.width() + 40.0, "the window did not widen");
+    assert!(graph_node(1).min.distance(stood.min) < 0.5, "a resize after a zoom moved a node: {stood:?} → {:?}", graph_node(1));
+}
+
+/// t4442 (canvas-view D2.4, risk R1): swept from 2 to 0.3 and back in eased steps, the graph's level of detail changes
+/// once each way at each threshold, held at 0.75 ± 0.02 it does not flicker, and two rounds on different steps fill the
+/// glyph atlas only by the whole pixel sizes passed.
+/// - **PATH** in the effects window turn Ctrl+wheel down slowly → the detailed nodes become text nodes at one point,
+///   then chips at another, each change once → turn it back up → they return once each
+#[test]
+fn t4442_levels_of_detail_without_flicker_and_a_bounded_atlas() {
+    use crate::node_editor::Lod;
+    crate::plugins::install();
+    let mut h = fx_harness(six());
+    settle_graph(&mut h);
+    widen(&mut h, 700.0);
+    let spot = empty_spot(7);
+    let seen = || crate::node_editor::seen::LAST.with(|c| c.get());
+    let pinch = |h: &mut Harness<'static, KtApp>, f: f32| {
+        h.hover_at(spot);
+        h.step();
+        h.event(egui::Event::Zoom(f));
+        settle_graph(h);
+        seen()
+    };
+    // a sweep to `to` by `f`, the levels it passed in order with the scale each began at
+    let sweep = |h: &mut Harness<'static, KtApp>, f: f32, to: f32| -> Vec<(f32, Lod)> {
+        let mut out = vec![seen()];
+        let deadline = kt_time::test_deadline();
+        while (f < 1.0 && seen().0 > to) || (f > 1.0 && seen().0 < to) {
+            assert!(std::time::Instant::now() < deadline, "the sweep never reached {to}");
+            let s = pinch(h, f);
+            if s.1 != out.last().unwrap().1 {
+                out.push(s);
+            }
+        }
+        out
+    };
+    let start = h.ctx.fonts(|f| f.font_atlas_fill_ratio());
+    while seen().0 < 1.9 {
+        pinch(&mut h, 1.2);
+    }
+    // the first round on steps fine enough to pass every whole pixel size of the type on the way
+    let down = sweep(&mut h, 0.97, 0.3);
+    assert_eq!(down.iter().map(|s| s.1).collect::<Vec<_>>(), [Lod::Widgets, Lod::Text, Lod::Chip], "the levels going down: {down:?}");
+    assert!(down[1].0 < 0.75 - 0.02 && down[1].0 > 0.75 - 0.03 - 0.03, "the text level began off its threshold: {down:?}");
+    assert!(down[2].0 < 0.45 - 0.02 && down[2].0 > 0.45 - 0.03 - 0.02, "the chips began off their threshold: {down:?}");
+    let up = sweep(&mut h, 1.0 / 0.97, 1.95);
+    assert_eq!(up.iter().map(|s| s.1).collect::<Vec<_>>(), [Lod::Chip, Lod::Text, Lod::Widgets], "the levels going up: {up:?}");
+    assert!(up[1].0 > 0.45 + 0.02 && up[2].0 > 0.75 + 0.02, "a level came back below its threshold: {up:?}");
+    let atlas = h.ctx.fonts(|f| f.font_atlas_fill_ratio());
+    // a second round on other steps
+    sweep(&mut h, 0.91, 0.3);
+    sweep(&mut h, 1.0 / 0.91, 1.95);
+    let again = h.ctx.fonts(|f| f.font_atlas_fill_ratio());
+    // whole-pixel sizes: about a twentieth of the atlas over both rounds; a fractional size per eased frame filled
+    // half of it (measured: 0.07 against 0.48 from 0.02)
+    assert!(again - start < 0.15, "the sweeps filled the glyph atlas: {start} → {atlas} → {again}");
+    // held about the threshold: no flicker
+    while seen().0 > 0.77 {
+        pinch(&mut h, 0.97);
+    }
+    let held = seen().1;
+    for n in 0..10 {
+        let s = pinch(&mut h, if n % 2 == 0 { 0.98 } else { 1.0 / 0.98 });
+        assert!((s.0 - 0.75).abs() <= 0.03, "the hold left 0.75 ± 0.02: {s:?}");
+        assert_eq!(s.1, held, "the level flickered at {}", s.0);
+    }
+}
+
+/// t4443 (canvas-view D2.5): a long chain opens framed in bands with nothing hidden, a wider window re-bands it while
+/// framed, and after a zoom (which leaves the bands for the one row about the pointer) a narrower window moves no node.
+/// - **PATH** open an event with thirty effects in the effects window → the graph shows them in bands with nothing
+///   hidden → widen the window → the bands re-flow → turn Ctrl+wheel once → narrow the window → no node moves
+#[test]
+fn t4443_a_long_chain_opens_banded_and_a_zoomed_graph_holds_on_a_resize() {
+    crate::plugins::install();
+    let fx: Vec<FxInstance> = (0..30).map(|i| if i % 2 == 0 { FxInstance::blur(2) } else { FxInstance::builtin("vignette") }).collect();
+    let mut h = fx_harness(fx);
+    settle_graph(&mut h);
+    let n = 31;
+    let rows = || {
+        let mut tops: Vec<i32> = (1..n).map(|i| graph_node(i).top().round() as i32).collect();
+        tops.sort();
+        tops.dedup();
+        tops.len()
+    };
+    let all_in = |what: &str| {
+        let g = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
+        for i in 0..n {
+            assert!(g.expand(0.5).contains_rect(graph_node(i)), "{what}: node {i} hidden, {:?} in {g:?}", graph_node(i));
+        }
+    };
+    let opened = rows();
+    assert!(opened >= 2, "thirty effects did not open in bands");
+    all_in("opened");
+    let win = fx_window(&h);
+    drag(&mut h, win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() + egui::vec2(260.0, -3.0));
+    settle_graph(&mut h);
+    assert!(fx_window(&h).width() > win.width() + 200.0, "the window did not widen");
+    assert!(rows() < opened, "the bands did not re-flow to the wider window: {opened} → {}", rows());
+    all_in("widened");
+    ctrl_wheel(&mut h, graph_node(5).center(), 1.0);
+    let stood: Vec<egui::Rect> = (0..n).map(graph_node).collect();
+    let win = fx_window(&h);
+    drag(&mut h, win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() - egui::vec2(200.0, 3.0));
+    settle_graph(&mut h);
+    assert!(fx_window(&h).width() < win.width() - 150.0, "the window did not narrow");
+    for (i, r) in stood.iter().enumerate() {
+        assert!(graph_node(i).min.distance(r.min) < 0.5, "a narrower window moved node {i}: {r:?} → {:?}", graph_node(i));
+    }
+}
+
+/// The test chains of t4441: the six-effect line, a device of both lanes, eight effects.
+fn fixture_chains() -> Vec<Vec<FxInstance>> {
+    vec![
+        six(),
+        vec![FxInstance::plugin("vhs_tape").expect("vhs_tape"), FxInstance::blur(2)],
+        (0..8).map(|i| if i % 3 == 0 { FxInstance::blur(2) } else { FxInstance::builtin("vignette") }).collect(),
+    ]
+}
+
+/// Every node's rect against the graph's top-left at the opening zoom of 1 (the window widened so the fit is 1).
+fn layout_at_1(fx: Vec<FxInstance>) -> Vec<[i32; 4]> {
+    let n = fx.len() + 1;
+    let mut h = fx_harness(fx);
+    h.set_size(egui::vec2(3200.0, 1400.0));
+    settle_graph(&mut h);
+    let win = fx_window(&h);
+    drag(&mut h, win.right_bottom() - egui::vec2(3.0, 3.0), win.right_bottom() + egui::vec2(1800.0, 1000.0));
+    settle_graph(&mut h);
+    let z = crate::node_editor::seen::LAST.with(|c| c.get().0);
+    assert!((z - 1.0).abs() < 1e-6, "the widened window did not open at zoom 1: {z} in {:?}", fx_window(&h));
+    let g = crate::widgets::field_probe::rect_of("fx.graph").expect("the graph");
+    (0..n)
+        .map(|i| {
+            let r = graph_node(i).translate(-g.min.to_vec2());
+            [r.left(), r.top(), r.width(), r.height()].map(|v| (v * 4.0).round() as i32)
+        })
+        .collect()
+}
+
+/// t4441 (canvas-view D2.1): at zoom 1 every node of the test chains stands where the layout put it before the graph
+/// went on the canvas (quarter points against the graph's top-left; the layout's numbers are canvas units, at zoom 1
+/// screen points).
+/// - **PATH** open the effects window of each test chain → at the opening zoom of 1 every node stands where it stood
+///   before this change
+#[test]
+fn t4441_the_graph_s_layout_is_today_s_at_zoom_1() {
+    crate::plugins::install();
+    let want: [&[[i32; 4]]; 3] = [
+        &[[236, 12, 528, 104], [844, 12, 848, 280], [1772, 12, 848, 368], [2700, 12, 848, 280], [3628, 12, 848, 368], [4556, 12, 848, 280], [5484, 12, 848, 368]],
+        &[[236, 12, 528, 104], [844, 12, 848, 368], [1772, 12, 848, 280]],
+        &[
+            [236, 12, 528, 104],
+            [844, 12, 848, 280],
+            [1772, 12, 848, 368],
+            [2700, 12, 848, 368],
+            [3628, 12, 848, 280],
+            [4556, 12, 848, 368],
+            [5484, 12, 848, 368],
+            [6412, 12, 848, 280],
+            [7340, 12, 848, 368],
+        ],
+    ];
+    let got: Vec<Vec<[i32; 4]>> = fixture_chains().into_iter().map(layout_at_1).collect();
+    assert_eq!(got, want.map(|w| w.to_vec()), "the layout at zoom 1 moved");
+}
+
+// ---- fx-graph-outputs 4.1: a node's parts as outputs ---------------------------------------------------------
+
+/// Test t4308 (fx-graph-outputs D5, D9): a Band split picked for a sound chain comes with its bands joined back by one
+/// Sum before the Output (the sound is the input's until a band is processed); its node shows a dot per band past
+/// the low one; a wire dragged out of the mid band's dot onto empty space opens the picker there, and the picked
+/// compressor stands ON the mid band's wire — it reads the band, and the Sum that joined the band reads it.
+/// - **PATH** effects window of an audio event → "+ effect…" → type "band" → click "Band split" → a Band split node
+///   with two hollow dots on its right under the main one, named "Mid" and "High" on hover, and one Sum node before
+///   Out → drag from the Mid dot to the empty space under the graph → the picker opens there → type "compressor" →
+///   click "Compressor" → a compressor node on the Mid wire, the Sum after it reads the compressor
+#[test]
+fn t4308_a_band_is_wired_on_by_mouse() {
+    use kt_model::fx_graph::{FxIn, Node, reads_of};
+    crate::plugins::install();
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+        let mut c = clip(1, ClipKind::Audio, vec![]);
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    h.step();
+    h.step();
+    click_at(&mut h, at("fxreg.add"));
+    h.event(egui::Event::Text("band".into()));
+    h.step();
+    h.step();
+    click_at(&mut h, at("fxreg.tpl.band_split"));
+    for _ in 0..3 {
+        h.step();
+    }
+    let c = event(&h);
+    assert_eq!(tags(&c.fx), ["band_split", "merge"], "the bands were not joined back by one Sum");
+    let sum = kt_model::fx_graph::inputs(&c.fx_in, 1);
+    assert_eq!((sum.second, sum.more), (Some(FxIn::Out(0, 1)), kt_model::More::of(&[FxIn::Out(0, 2)])), "the Sum does not read the bands");
+    assert!(crate::widgets::field_probe::rect_of("fx.out.0.1").is_some() && crate::widgets::field_probe::rect_of("fx.out.0.2").is_some(), "the band dots are missing");
+    assert!(crate::widgets::field_probe::rect_of("fx.out.0.3").is_none(), "a dot for a band three bands do not have");
+    branch(&mut h, "fx.out.0.1", "compressor", "fxreg.tpl.compressor");
+    for _ in 0..3 {
+        h.step();
+    }
+    let c = event(&h);
+    let comp = c.fx.iter().position(|f| f.tag() == "compressor").expect("the compressor was not added");
+    let reads: Vec<Node> = reads_of(&c.fx_in, comp).map(|(n, _)| n).collect();
+    assert_eq!(reads, [Node::Slot(0, 1)], "the compressor does not read the mid band");
+    let joined = (0..c.fx.len()).any(|i| reads_of(&c.fx_in, i).any(|(n, _)| n == Node::Slot(comp, 0)) && c.fx[i].tag() == "merge");
+    assert!(joined, "the Sum does not read the compressor: the band is not processed where it is joined");
+}
+
+/// Test t4308b (fx-graph-outputs D5, D9): a Sum takes further inputs by mouse — with its Foreground wired it shows one
+/// free socket under the wired ones, a wire let go on it becomes its next input and the next free socket appears; a
+/// wire dragged off a further input takes it off and the later ones move up. A kind whose outputs are not parts of
+/// its input (a filter, an echo, a compressor) picked fresh comes with no Sum: joined to its line it would undo or
+/// double its own sound.
+/// - **PATH** effects window of an audio event → "+ effect…" → type "filter" → click "Filter" → a Filter node and
+///   Out, no Sum → a chain of a four-band Band split, a Compressor on its top band and a Sum of the low, mid and
+///   high-mid bands → the Sum shows "Input 4", a free socket under "Input 3" → drag from the Compressor's output onto
+///   "Input 4" → the Sum reads the compressed top band, "Input 5" appears free → drag the wire off "Input 3" to the
+///   empty space under the graph → the Sum reads the low, the mid and the compressed top band
+#[test]
+fn t4308b_a_sum_grows_its_inputs_by_mouse() {
+    use kt_model::fx_graph::{FxIn, SlotInputs};
+    crate::plugins::install();
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+        let mut c = clip(1, ClipKind::Audio, vec![]);
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    h.step();
+    h.step();
+    for (search, probe) in [("filter", "fxreg.tpl.filter"), ("echo", "fxreg.tpl.delay"), ("compressor", "fxreg.tpl.compressor")] {
+        h.state_mut().apply_batch(vec![Command::SetFxIn { id: ClipId(1), fx_in: vec![] }, Command::SetFx { id: ClipId(1), fx: vec![] }]);
+        h.step();
+        h.step();
+        click_at(&mut h, at("fxreg.add"));
+        h.event(egui::Event::Text(search.into()));
+        h.step();
+        h.step();
+        click_at(&mut h, at(probe));
+        for _ in 0..3 {
+            h.step();
+        }
+        assert!(!event(&h).fx.iter().any(FxInstance::is_merge), "{search}: a Sum joined a kind whose outputs are not parts");
+        assert!(!event(&h).fx.is_empty(), "{search}: nothing was picked");
+    }
+    let split = FxInstance::plugin_with("band_split", &[4.0, 150.0, 1_500.0, 6_000.0]).unwrap();
+    let comp = FxInstance::plugin("compressor").unwrap();
+    let sum = FxInstance::Merge { mode: MergeMode::Sum, mix: 1.0 };
+    let w = vec![
+        SlotInputs::default(),
+        SlotInputs { main: FxIn::Out(0, 3), ..Default::default() },
+        SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Out(0, 1)), more: kt_model::More::of(&[FxIn::Out(0, 2)]), ..Default::default() },
+    ];
+    assert!(h.state_mut().apply_batch(vec![
+        Command::SetFxIn { id: ClipId(1), fx_in: vec![] },
+        Command::SetFx { id: ClipId(1), fx: vec![split, comp, sum] },
+        Command::SetFxIn { id: ClipId(1), fx_in: w },
+    ]));
+    h.step();
+    h.step();
+    assert_eq!(wired(&h)[2], "merge<band_split,fg:band_split,more0:band_split");
+    assert!(crate::widgets::field_probe::rect_of("fx.more1.2").is_some(), "no free socket under the wired one");
+    assert!(crate::widgets::field_probe::rect_of("fx.more2.2").is_none(), "two free sockets");
+    drag(&mut h, at("fx.out.1"), at("fx.more1.2"));
+    assert_eq!(wired(&h)[2], "merge<band_split,fg:band_split,more0:band_split,more1:compressor", "the wire did not become the next input");
+    assert!(crate::widgets::field_probe::rect_of("fx.more2.2").is_some(), "the next free socket did not appear");
+    // the new wire lays the graph out again (the Sum's column moves): the sockets are read where they now stand
+    settle_graph(&mut h);
+    let g = crate::widgets::field_probe::rect_of("fx.graph").unwrap();
+    drag(&mut h, at("fx.more0.2"), egui::pos2(g.center().x, g.bottom() + 12.0));
+    assert_eq!(wired(&h)[2], "merge<band_split,fg:band_split,more0:compressor", "the later input did not move up");
+}
+
+/// Test t4308c (fx-graph-outputs D10): the crossover's phase is a choice in its effects window — Minimum (no delay)
+/// or Linear (85 ms delay), its hint naming the trade; picking Linear writes the slot's phase row, and the chain's
+/// reported delay becomes the linear crossover's.
+/// - **PATH** effects window of an audio event with a Band split → click the Band split node → the "Phase:" row
+///   shows "Minimum (no delay)" → click it → the list opens → click "Linear (85 ms delay)" → the row shows it
+#[test]
+fn t4308c_the_crossover_phase_is_picked() {
+    crate::plugins::install();
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+        let mut c = clip(1, ClipKind::Audio, vec![FxInstance::plugin("band_split").unwrap()]);
+        c.link_group = None;
+        c.fx_bypass = vec![false];
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+        for ed in &mut app.fx_editors {
+            ed.selected.insert(ClipId(1), crate::widgets::ChainSel::Fx(0));
+        }
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    let (min, lin) = (crate::i18n::tr(crate::i18n::k::fx::PHASE_MIN), crate::i18n::tr(crate::i18n::k::fx::PHASE_LIN));
+    let phase = |h: &Harness<'_, KtApp>| match &event(h).fx[0] {
+        FxInstance::Plugin(p) => p.get("phase"),
+        _ => None,
+    };
+    assert_eq!(phase(&h), Some(0.0), "a fresh crossover is not minimum phase");
+    // the hint names the trade, in the status line
+    h.hover_at(at("fx.phase"));
+    h.step();
+    h.step();
+    assert!(h.state().status_line_shown.0.starts_with(crate::i18n::tr(crate::i18n::k::fx::PHASE_HINT)), "no hint for the phase row");
+    {
+        use egui_kittest::kittest::{Queryable, by};
+        assert!(h.query(by().role(egui::accesskit::Role::ComboBox).value(min)).is_some(), "the default Minimum is not shown");
+        h.get(by().role(egui::accesskit::Role::ComboBox).value(min)).click();
+    }
+    h.step();
+    h.step();
+    h.get_by_label(lin).click();
+    for _ in 0..3 {
+        h.step();
+    }
+    assert_eq!(phase(&h), Some(1.0), "picking Linear did not write the phase row");
+    {
+        use egui_kittest::kittest::{Queryable, by};
+        assert!(h.query(by().role(egui::accesskit::Role::ComboBox).value(lin)).is_some(), "the row does not show Linear");
+    }
+    let p = h.state().model.project().clone();
+    let c = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap();
+    assert_eq!(kt_fx::audio::chain_lookahead_in(&c.fx, &Default::default(), &Default::default()), fx_audio_tone::LIN_LATENCY, "the chain's delay is not the linear crossover's");
+}
+
+/// Test t4308d (fx-graph-outputs D11): a Channel join's inputs are named and wired by mouse — its main input is
+/// "Red", its second "Green", the next appears as "Blue" once green is wired; a channel split's dots feed them.
+/// - **PATH** an event with a Channel split and a Channel join, red wired → hover the join's second socket → the
+///   status line names it "Green" → drag from the split's green dot onto it → a "Blue" socket appears under it →
+///   drag from the split's blue dot onto it → the join reads red, green and blue
+#[test]
+fn t4308d_a_channel_join_is_wired_by_mouse() {
+    use kt_model::fx_graph::{FxIn, SlotInputs};
+    crate::plugins::install();
+    let split = FxInstance::plugin("channels").unwrap();
+    let join = FxInstance::plugin("channels_merge").unwrap();
+    let mut h = fx_harness(vec![split, join]);
+    assert!(h.state_mut().apply_batch(vec![Command::SetFxIn {
+        id: ClipId(1),
+        fx_in: vec![SlotInputs::default(), SlotInputs { main: FxIn::Out(0, 1), ..Default::default() }],
+    }]));
+    settle_graph(&mut h);
+    // the graph's first node is the event's leading Geometry node: the split is node 1, the join node 2
+    assert!(crate::widgets::field_probe::rect_of("fx.more0.2").is_none(), "a further socket before green is wired");
+    h.hover_at(at("fx.fg.2"));
+    h.step();
+    h.step();
+    let green = crate::i18n::tr(crate::i18n::k::fxout::GREEN);
+    assert!(h.state().status_line_shown.0.contains(green), "the second socket is not named Green: {:?}", h.state().status_line_shown.0);
+    drag(&mut h, at("fx.out.1.2"), at("fx.fg.2"));
+    settle_graph(&mut h);
+    assert_eq!(wired(&h)[1], "channels_merge<channels,fg:channels", "green did not wire");
+    assert!(crate::widgets::field_probe::rect_of("fx.more0.2").is_some(), "the Blue socket did not appear");
+    drag(&mut h, at("fx.out.1.3"), at("fx.more0.2"));
+    settle_graph(&mut h);
+    let s = kt_model::fx_graph::inputs(&event(&h).fx_in, 1);
+    assert_eq!((s.main, s.second, s.more), (FxIn::Out(0, 1), Some(FxIn::Out(0, 2)), kt_model::More::of(&[FxIn::Out(0, 3)])), "the join does not read red, green and blue");
 }

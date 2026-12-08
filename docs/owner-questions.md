@@ -6,7 +6,7 @@ gives options with what each changes; the recommended one is first. A question a
 reason. When he answers, the answer goes verbatim into `docs/ktprompts/`, the row of `docs/owner-checks.md` moves to Answered,
 and the text here is removed.
 
-**No question is waiting** (2026-11-30). He answered Q66, Q68, Q69, Q74 on 2026-11-29 (`docs/ktprompts/kkt-26.11.29.txt`) and every
+**No question is waiting** (2026-12-06: Q92 was answered the same day, kkt-26.12.06 I2; its text as asked is in this file's git history, 0bb86583). He answered Q66, Q68, Q69, Q74 on 2026-11-29 (`docs/ktprompts/kkt-26.11.29.txt`) and every
 other one on 2026-11-30 (`docs/ktprompts/kkt-26.11.30.txt`, rows G1–G21); the texts as asked are in this file's git history
 (c858b0f3). Where each answer went: the "The owner's answers" sections of the changes named in `docs/owner-checks.md`.
 

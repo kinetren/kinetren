@@ -285,7 +285,7 @@ fn t307_relative_media_paths_resolve_once() {
         settings_explicit: false,
     });
     p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "clip.mp4"));
-    p.clips.push(kt_model::ClipEvent {
+    p.clips.push(kt_model::ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -994,7 +994,7 @@ fn t940_probe_conform_line_is_the_render_s() {
     p.media.push(MediaRef::new(MediaId(1), still.to_string_lossy().to_string()));
     p.media.push(MediaRef::new(MediaId(2), dir.join("gone.png").to_string_lossy().to_string()));
     for (id, media, lane) in [(1u64, 1u64, 0u32), (2, 2, 1)] {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -1085,7 +1085,7 @@ fn owner_grid_case() -> kt_model::Project {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1403,6 +1403,46 @@ fn t1553_a_driver_that_hangs_is_left_behind() {
     assert!(all.contains("encoder h264_vaapi skipped: the driver did not answer in 1 s"), "{all}");
     assert!(std::path::Path::new(&out).exists(), "no file: {all}");
     assert!(started.elapsed() < kt_time::TEST_WAIT, "{:?}", started.elapsed());
+}
+
+/// t3640 (found-defects 999): the driver's bound counts from the trial's own start, not from the spawn. A process that
+/// takes longer to start than the driver may take (a debug binary on a loaded machine: stage 26's live `hwencode` read
+/// "the driver did not answer in 20 s") still meets a healthy driver, and the hardware encoder is chosen.
+#[test]
+fn t3640_the_drivers_bound_counts_from_the_trials_start() {
+    let Some(fake) = FakeVa::new("t3640") else { return };
+    let out = fake.out("slow-start.mp4");
+    let r = fake
+        .command("")
+        .env("KT_HW_TRIAL_TIMEOUT_MS", "1000")
+        .env("KT_HW_TRIAL_START_DELAY_MS", "2500")
+        .args(["export", &fake.project(), &out])
+        .output()
+        .unwrap();
+    let all = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    assert!(r.status.success(), "{all}");
+    assert!(!all.contains("did not answer"), "the start was counted against the driver: {all}");
+    assert!(all.contains("encoder: h264_vaapi (hardware, nv12)"), "{all}");
+}
+
+/// t3660 (found-defects 1168): loading FFmpeg in the trial process is its start, not the driver's answer. On a loaded
+/// machine the libraries alone took longer than t3640's driver bound of 1 s, and the hardware encoder was skipped with
+/// "the driver did not answer". A load that takes longer than the driver may still meets a healthy driver.
+#[test]
+fn t3660_loading_ffmpeg_is_not_counted_against_the_driver() {
+    let Some(fake) = FakeVa::new("t3660") else { return };
+    let out = fake.out("slow-load.mp4");
+    let r = fake
+        .command("")
+        .env("KT_HW_TRIAL_TIMEOUT_MS", "1000")
+        .env("KT_HW_TRIAL_LOAD_DELAY_MS", "2500")
+        .args(["export", &fake.project(), &out])
+        .output()
+        .unwrap();
+    let all = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    assert!(r.status.success(), "{all}");
+    assert!(!all.contains("did not answer"), "the load was counted against the driver: {all}");
+    assert!(all.contains("encoder: h264_vaapi (hardware, nv12)"), "{all}");
 }
 
 /// t1554 (the export spec's cancel-and-error scenario on a hardware encoder): a driver that passes
@@ -1723,7 +1763,7 @@ fn mosh_case(src: &std::path::Path) -> kt_model::Project {
     use kt_model::*;
     use kt_time::Tick;
     const SEC: i64 = 90_000;
-    let clip = |id: u64, media: u64, start: i64, fx: Vec<kt_model::FxInstance>| ClipEvent {
+    let clip = |id: u64, media: u64, start: i64, fx: Vec<kt_model::FxInstance>| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1902,10 +1942,10 @@ fn t4368_chapters_are_printed_and_written() {
         settings_explicit: false,
     });
     p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "synth:ramp"));
-    p.clips.push(kt_model::ClipEvent {
+    p.clips.push(kt_model::ClipEvent { holds: Vec::new(),
         r#gen: None,
-        gen_source: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,
@@ -1958,5 +1998,66 @@ fn t4368_chapters_are_printed_and_written() {
             Some(_) => assert!(titles.is_empty(), "chapters=off wrote {titles:?}"),
         }
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// t4355 (save-frame D9): `kt-cli frame` saves the export's frame at the project's size and prints it; a second run onto
+/// the same path exits 2 naming `--force` and leaves the file; `--force` writes the same bytes, with no temporary left;
+/// another shape exits 2 pointing at `--format`; a half size of the same proportions is taken.
+#[test]
+fn t4355_a_frame_from_the_command_line() {
+    kt_plugins_builtin::install();
+    let dir = std::env::temp_dir().join(format!("kt-cli-t4355-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let proj = dir.join("demo.ktren");
+    let cover = dir.join("cover.png");
+    let st = cli().args(["demo", proj.to_str().unwrap()]).output().unwrap();
+    assert!(st.status.success(), "{}", String::from_utf8_lossy(&st.stderr));
+    let frame = |extra: &[&str]| {
+        let mut a = vec!["frame", proj.to_str().unwrap(), "3.4", cover.to_str().unwrap()];
+        a.extend_from_slice(extra);
+        cli().args(&a).output().unwrap()
+    };
+    let st = frame(&[]);
+    let err = String::from_utf8_lossy(&st.stderr).to_string();
+    if err.contains("no video device") {
+        return; // a machine with no adapter at all: the export's words, as the render says them
+    }
+    assert!(st.status.success(), "{err}");
+    let text = std::fs::read_to_string(&proj).unwrap();
+    let p = kt_model::project_file::from_text(&text).expect("the demo reads").project;
+    let (w, h) = (p.settings.width, p.settings.height);
+    let out = String::from_utf8_lossy(&st.stdout).to_string();
+    assert!(out.starts_with(&format!("{w}x{h} ")), "the size is not printed: {out}");
+    let first = std::fs::read(&cover).unwrap();
+    let img = image::load_from_memory(&first).expect("a PNG");
+    assert_eq!((img.width(), img.height()), (w, h), "not the project's size");
+    // again: refused, the file intact
+    let st = frame(&[]);
+    assert_eq!(st.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&st.stderr).contains("--force"), "it does not say how to replace");
+    assert_eq!(std::fs::read(&cover).unwrap(), first, "the refused run touched the file");
+    // --force: the same bytes, atomically
+    let st = frame(&["--force"]);
+    assert!(st.status.success(), "{}", String::from_utf8_lossy(&st.stderr));
+    assert_eq!(std::fs::read(&cover).unwrap(), first, "the same frame gave other bytes");
+    let leftovers: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".tmp"))
+        .collect();
+    assert!(leftovers.is_empty(), "a temporary file was left: {leftovers:?}");
+    // another shape: exit 2 pointing at --format
+    let st = frame(&["--force", "--size", "1000x1000"]);
+    assert_eq!(st.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&st.stderr).contains("--format"), "{}", String::from_utf8_lossy(&st.stderr));
+    // half the size: taken
+    let half = format!("{}x{}", w / 2, h / 2);
+    let st = frame(&["--force", "--size", &half]);
+    assert!(st.status.success(), "{}", String::from_utf8_lossy(&st.stderr));
+    let img = image::load_from_memory(&std::fs::read(&cover).unwrap()).unwrap();
+    assert_eq!((img.width(), img.height()), (w / 2, h / 2));
     let _ = std::fs::remove_dir_all(&dir);
 }

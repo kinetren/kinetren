@@ -185,6 +185,9 @@ def main(out):
         app.step("invert", "the mask inverted")
 
         # 6) an effect limited to a mask: + effect → Duotone → its Masks → Ellipse → drag
+        # the body was scrolled down to the path's row: the graph's head row above it comes back first, as a person
+        # scrolls back up to it
+        app.scroll_probe_into_view("fxreg.add", "grp.masks", "+ effect", below="fx.done")
         app.click_probe("fxreg.add", "+ effect")
         for ch in "duotone":
             app.key(ch)

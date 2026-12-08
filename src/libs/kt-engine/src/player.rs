@@ -216,6 +216,8 @@ pub struct Player {
     pub transport: Arc<Transport>,
     pub shared: Arc<AudioShared>,
     pub meters: Arc<Meters>,
+    /// The live loudness meter of the program output and the play's record (program-loudness-levels D1, D4).
+    pub live: Arc<crate::program::LiveShared>,
     /// Master volume (linear, f32 bits), applied in the render thread.
     master_gain: Arc<AtomicU32>,
     /// Loop region in 48k frames (None = off).
@@ -283,6 +285,8 @@ pub struct Player {
     /// The disk tier of preview composites and its prerender at rest (render-cache-disk).
     render_cache: Arc<crate::render_cache::RenderCache>,
     render_cache_thread: Option<std::thread::JoinHandle<()>>,
+    mix_writer_thread: Option<std::thread::JoinHandle<()>>,
+    render_cache_writer: Option<std::thread::JoinHandle<()>>,
     /// The copies of heavy sources (persistent-cache).
     copies: Arc<crate::copies::Copies>,
     copies_thread: Option<std::thread::JoinHandle<()>>,
@@ -389,6 +393,7 @@ impl Player {
         let video_gpu = Arc::new(Mutex::new(VideoGpuState::default()));
         let model_dirty = Arc::new(AtomicBool::new(true));
         let asked_on_pause = Arc::new(AtomicBool::new(false));
+        let live = Arc::new(crate::program::LiveShared::default());
         let wake = Arc::new(Wake::default());
         let project_version = Arc::new(AtomicU64::new(0));
         let content_version = Arc::new(AtomicU64::new(0));
@@ -453,6 +458,7 @@ impl Player {
             let builds = builds.clone();
             let dirty = model_dirty.clone();
             let asked_on_pause_r = asked_on_pause.clone();
+            let live_r = live.clone();
             let stop = stop.clone();
             let underruns = underruns.clone();
             let meters = meters.clone();
@@ -486,6 +492,7 @@ impl Player {
                         natives: natives_r,
                         mix_coverage: mix_r,
                         asked_on_pause: asked_on_pause_r,
+                        live: live_r,
                     })
                 })
                 .expect("spawn audio render")
@@ -530,6 +537,27 @@ impl Player {
                 .name("render-cache".into())
                 .spawn(move || crate::render_cache::run_prerender(parts, stop, me))
                 .expect("spawn render-cache")
+        };
+        // what the display keeps is encoded on a lowered thread of its own, fed by the render-cache thread's offers
+        // (disk-cache-during-play D1)
+        let render_cache_writer = {
+            let (rc, stop) = (render_cache.clone(), stop.clone());
+            let me = kt_time::rest::Actor::new("render-cache-write");
+            rc.write_wake.heard_by(&me);
+            std::thread::Builder::new()
+                .name("render-cache-write".into())
+                .spawn(move || crate::render_cache::run_writer(rc, stop, me))
+                .expect("spawn render-cache-write")
+        };
+        // the kept mix reaches the disk while it plays (disk-cache-during-play D3)
+        let mix_writer_thread = {
+            let (disk, builds, transport, stop) = (mix_coverage.disk.clone(), builds.clone(), transport.clone(), stop.clone());
+            let me = kt_time::rest::Actor::new("mix-disk");
+            disk.wake.heard_by(&me);
+            std::thread::Builder::new()
+                .name("mix-disk".into())
+                .spawn(move || crate::mix_disk::run_writer(disk, builds, transport, stop, me))
+                .expect("spawn mix-disk")
         };
         let copies_thread = {
             let (c, parts, media, stop) = (copies.clone(), parts.clone(), media.clone(), stop.clone());
@@ -609,6 +637,7 @@ impl Player {
             workers,
             model_dirty,
             asked_on_pause,
+            live,
             builds,
             build_thread: Some(build_thread),
             media,
@@ -636,6 +665,8 @@ impl Player {
             ahead,
             render_cache,
             render_cache_thread: Some(render_cache_thread),
+            mix_writer_thread: Some(mix_writer_thread),
+            render_cache_writer: Some(render_cache_writer),
             copies,
             copies_thread: Some(copies_thread),
         };
@@ -806,6 +837,12 @@ impl Player {
         self.wake.clone()
     }
 
+    /// The live loudness meter's Reset: the render thread starts it anew, playing or paused.
+    pub fn reset_live(&self) {
+        self.live.reset.store(true, Ordering::Release);
+        self.wake.notify();
+    }
+
     /// The disk tier of preview composites (render-cache-disk): `Some` — the project's cache folder and
     /// what makes its pixels; `None` — off (the default: tests, a CLI without the flag).
     /// The durable key of a medium's sound the kept mix is stored under (tests: durable-history-and-mix D5).
@@ -845,6 +882,14 @@ impl Player {
         store.get(self.render_cache.key(&built.video.probe_plan(&self.cache, t, parts.quality()))?)
     }
 
+    /// The content key of the moment `t` of the current build at `q` (save-frame D13): what a still remembers to know
+    /// whether its moment changed. A probe plan, its key (`moment_key`): no frame is composed, nothing decoded.
+    pub fn moment_key_at(&self, t: Tick, q: Quality) -> u64 {
+        let built = self.builds.latest();
+        let t = built.video.grid.align_floor(t);
+        crate::moment_key::moment_key(&built.video.probe_plan(&self.cache, t, q))
+    }
+
     /// No decoder has anything queued or in its hands (a test that must know whose request a decode is).
     #[doc(hidden)]
     pub fn decoders_idle(&self) -> bool {
@@ -859,7 +904,33 @@ impl Player {
     pub fn kept_picture_reader(&self, t: Tick) -> KeptReader {
         let parts = self.preview_parts();
         let want = self.builds.want_seq();
-        Box::new(move || parts.kept_picture(t, want))
+        Box::new(move || parts.kept_picture(t, want, false))
+    }
+
+    /// Tests (found-defects 1162, spec-engine's T1): restore the moment `t` from disk as a plan whose present key is its
+    /// own xor `salt` and whose size is `size` (its own when `None`) would: the same moment planned another way. `Some` —
+    /// the key the display now holds it under.
+    #[doc(hidden)]
+    pub fn restore_as_for_tests(&self, t: Tick, salt: u64, size: Option<(u32, u32)>) -> Option<u64> {
+        let parts = self.preview_parts();
+        let display = parts.display_exec()?;
+        let built = parts.builds.latest();
+        let video = &*built.video;
+        let q = parts.quality();
+        let mut r = parts.restorable(&display, video, video.grid.align_floor(t), q)?;
+        r.key ^= salt;
+        if let Some(sz) = size {
+            r.size = sz;
+        }
+        parts.restore(&display, r)
+    }
+
+    /// [`Self::kept_picture_reader`] for a close's or a save's poster: while the display device still compiles
+    /// pipelines it gives nothing at once instead of waiting on the device (found-defects 1151).
+    pub fn poster_picture_reader(&self, t: Tick) -> KeptReader {
+        let parts = self.preview_parts();
+        let want = self.builds.want_seq();
+        Box::new(move || parts.kept_picture(t, want, true))
     }
 
     pub fn play(&self) {
@@ -1285,6 +1356,9 @@ impl Player {
         self.prewarm_now();
         // and has not been told the loop to keep (the prefetch thread tells it)
         self.wake.notify();
+        // the disk tier parks while there is no display: a restart's bars find what is on disk only once it passes
+        // with one (found-defects 1153)
+        self.render_cache.wake.notify();
     }
 
     /// The prefetch thread's address, for a test that asks whether it rests (rest-is-said D1).
@@ -1299,6 +1373,20 @@ impl Player {
     }
 
     /// Status of the video backend for the notice/performance panel.
+    /// What `video_backend` answers, as a number a watch thread can read without the player (0 missing, 1 a device,
+    /// 2 a device lost): Diagnostics' GPU line moves with it (kt-app hover-rest-2).
+    pub fn backend_probe(&self) -> impl Fn() -> u8 + Send + Sync + 'static {
+        let g = self.video_gpu.clone();
+        move || {
+            let g = g.lock().unwrap_or_else(|e| e.into_inner());
+            match (&g.exec, &g.poisoned) {
+                (Some(_), None) => 1,
+                (Some(_), Some(_)) => 2,
+                (None, _) => 0,
+            }
+        }
+    }
+
     pub fn video_backend(&self) -> VideoBackendStatus {
         let g = self.video_gpu.lock().unwrap();
         match (&g.exec, &g.poisoned) {
@@ -1627,6 +1715,13 @@ impl PreviewParts {
         kept_state(self.versions(), q)
     }
 
+    /// The moments whose composite the display keeps for the state at `q`: what the bars draw as playing without
+    /// work. The prerender writes them whatever they cost, so a played range outlives the process (found-defects 1153).
+    pub(crate) fn kept_moments(&self, q: Quality) -> std::collections::BTreeSet<i64> {
+        let now = self.kept_state(q);
+        self.shown.lock().unwrap().iter().filter(|(_, (_, p, c))| (*p, *c) == now).map(|(t, _)| *t).collect()
+    }
+
     pub(crate) fn shown_gen(&self) -> u64 {
         self.shown_gen.load(Ordering::Relaxed)
     }
@@ -1932,12 +2027,17 @@ impl PreviewParts {
     }
 
     /// `Player::kept_picture_reader`'s body: the kept composite of `t`, read back, or the disk tier's.
-    pub(crate) fn kept_picture(&self, t: Tick, want: u64) -> Option<crate::render_cache::Picture> {
+    pub(crate) fn kept_picture(&self, t: Tick, want: u64, unless_warming: bool) -> Option<crate::render_cache::Picture> {
         let built = self.builds.latest();
         if built.seq != want {
             return None;
         }
         let display = self.display_exec()?;
+        // a read back waits for the device, and a pass still compiling holds it (found-defects 1151): a poster's read
+        // gives nothing then, and the poster skips rather than waits
+        if unless_warming && display.warming() {
+            return None;
+        }
         let q = self.quality();
         let t = built.video.grid.align_floor(t);
         let plan = built.video.probe_plan(&self.cache, t, q);
@@ -1999,6 +2099,36 @@ impl PreviewParts {
         if !store.contains(r.disk) {
             return None;
         }
+        // one read of a moment at a time: the displayed frame and the render-ahead producer may ask it at once, and the
+        // second takes what the first kept (found-defects 1160)
+        let Some(_claim) = self.rc.claim_restore(r.disk.id()) else {
+            if !display.holds(r.key) {
+                return None;
+            }
+            if self.kept_state(r.q) == r.state {
+                self.note_kept(r.t, r.key, r.q);
+            }
+            return Some(r.key);
+        };
+        if display.holds(r.key) {
+            self.note_kept(r.t, r.key, r.q);
+            return Some(r.key);
+        }
+        // the same picture already in the display's memo under another plan's key (the opening's frame planned before its
+        // sources decoded, then while playing): copied there, not read from disk again (found-defects 1162)
+        if let Some(was) = self.rc.restored_as(r.disk.id()).filter(|was| *was != r.key && display.holds(*was)) {
+            let mut rgba = Vec::new();
+            if let Some((w, h)) = display.read_kept(was, &mut rgba).filter(|s| *s == r.size) {
+                display.keep(r.key, w, h, &rgba);
+                if display.holds(r.key) {
+                    self.rc.note_restored(r.disk.id(), r.key);
+                    if self.kept_state(r.q) == r.state {
+                        self.note_kept(r.t, r.key, r.q);
+                    }
+                    return Some(r.key);
+                }
+            }
+        }
         let mut span = trace::span(Ev::RenderCache);
         let pic = store.get(r.disk);
         let Some(pic) = pic.filter(|p| (p.w, p.h) == r.size) else {
@@ -2013,6 +2143,7 @@ impl PreviewParts {
         span.aux(k::RESTORE).a(r.t.0 as u64).b(pic.rgba.len() as u64).c(r.disk.id());
         drop(span);
         self.rc.restores.fetch_add(1, Ordering::Relaxed);
+        self.rc.note_restored(r.disk.id(), r.key);
         // read late, after an edit: kept under its key all the same, shown only if a plan asks for it; and
         // the moment's newer state, already looked up, is not written over (found-defects 979)
         if self.kept_state(r.q) == r.state {
@@ -2066,6 +2197,8 @@ impl PreviewParts {
         let entry = (key, state.0, state.1);
         if self.shown.lock().unwrap().insert(t.0, entry) != Some(entry) {
             self.shown_gen.fetch_add(1, Ordering::Relaxed);
+            // the disk tier writes what the play keeps, while it plays (disk-cache-during-play D1)
+            self.rc.wake.notify();
         }
     }
 
@@ -2276,6 +2409,8 @@ impl Drop for Player {
         self.builds.shutdown();
         self.wake.notify();
         self.render_cache.wake.notify();
+        self.mix_coverage.disk.wake.notify();
+        self.render_cache.write_wake.notify();
         self.copies.wake.notify();
         // Every join is BOUNDED (close-while-busy, kkt-26.11.18 T1): a prefetch pass walking a
         // Datamosh history ran 37 s on the owner's iGPU, and the close waited for it until he
@@ -2299,6 +2434,12 @@ impl Drop for Player {
         // a prerender moment stops at its next step (its stop check reads `stop`)
         if let Some(t) = self.render_cache_thread.take() {
             kt_time::shutdown::join("render-cache", t, until);
+        }
+        if let Some(t) = self.mix_writer_thread.take() {
+            kt_time::shutdown::join("mix-disk", t, until);
+        }
+        if let Some(t) = self.render_cache_writer.take() {
+            kt_time::shutdown::join("render-cache-write", t, until);
         }
         // a copy job stops before its next frame
         if let Some(t) = self.copies_thread.take() {
@@ -2339,6 +2480,7 @@ struct RenderCtx {
     /// A version was asked while the player was paused (`Player::set_project`): the next start
     /// waits for it, however late this thread notices it.
     asked_on_pause: Arc<AtomicBool>,
+    live: Arc<crate::program::LiveShared>,
 }
 
 /// Worker map: RwLock, so that add_media/remove_media add decoders
@@ -2820,7 +2962,10 @@ fn audio_render_loop(ctx: RenderCtx) {
         natives,
         mix_coverage,
         asked_on_pause,
+        live,
     } = ctx;
+    let mut live_m = crate::program::LiveMeters::new();
+    live_m.set_end(&builds.latest().project);
     let mut store = FxStateStore::new();
     // the opening's build IS the first model: the flag the player starts with asks for nothing
     dirty.store(false, Ordering::Release);
@@ -2905,6 +3050,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             let old = std::mem::replace(&mut renderer, b.audio.clone());
             have = b.seq;
             program.ask(crate::program::params(&b.project));
+            live_m.set_end(&b.project);
             drop(b);
             // only what changed: the state survives a rebuild (inv. 3), and an event the
             // edit did not touch costs this thread nothing
@@ -2929,11 +3075,15 @@ fn audio_render_loop(ctx: RenderCtx) {
         {
             let mut restored = 0u64;
             let u = AUDIO_BURST_FRAMES as i64;
-            mix_coverage.disk.drain(64, |w| {
+            let more = mix_coverage.disk.drain(64, |w| {
                 if renderer.scene_hash(w.k * u..(w.k + 1) * u) == w.scene && mix.store.restore(w) {
                     restored += 1;
                 }
             });
+            // what is left is drained by the next pass, paused too: the reader woke this thread once
+            if more {
+                wake.notify();
+            }
             if restored > 0 {
                 mix.store.publish(&mix_coverage);
                 kt_time::trace::ev(kt_time::trace::Ev::RenderCache)
@@ -2952,8 +3102,13 @@ fn audio_render_loop(ctx: RenderCtx) {
             if facts.epoch != fetcher_facts {
                 fetcher_facts = facts.epoch;
                 fetcher = CacheFetcher::with_lengths(cache.clone(), &facts.lengths);
-                // a source came or went: what was rendered without it is not its sound
+                // a source came or went: what was rendered without it is not its sound. What the disk restored is
+                // asked again (found-defects 1155: a restart's restore landed before the opening sources' facts, the
+                // clear took it, and each block was remembered as asked — the bars came back empty)
                 mix.store.clear();
+                mix.store.publish(&mix_coverage);
+                mix_coverage.disk.forget_asked();
+                wake.notify();
             }
         }
         let generation = transport.generation();
@@ -2966,6 +3121,8 @@ fn audio_render_loop(ctx: RenderCtx) {
             render_head = transport.playhead_frames();
             mix.fx_reset(render_head);
             program.reset();
+            // whether the seek cut a play is the seeker's mark, not the state when this thread noticed it (found-defects 1013)
+            live_m.restart(transport.sought_while_playing(generation), &live);
             shared.consumed_frames.store(0, Ordering::Release);
             flight.push(crate::flight::Ev::Seek, render_head, 0);
         }
@@ -2992,8 +3149,12 @@ fn audio_render_loop(ctx: RenderCtx) {
             render_head = transport.playhead_frames();
             mix.fx_reset(render_head);
             program.reset();
+            live_m.restart(false, &live);
             shared.consumed_frames.store(0, Ordering::Release);
             shared.flush.store(true, Ordering::Release);
+        }
+        if live.reset.swap(false, Ordering::AcqRel) {
+            live_m.restart(false, &live);
         }
         // recalculation of armedness — only on jumps (seek/direction/
         // region): with an armed loop render_head grows linearly, and membership
@@ -3024,6 +3185,7 @@ fn audio_render_loop(ctx: RenderCtx) {
             render_head = transport.playhead_frames();
             mix.fx_reset(render_head);
             program.reset();
+            live_m.restart(false, &live);
             shared.consumed_frames.store(0, Ordering::Release);
             shared.flush.store(true, Ordering::Release);
             starting = true;
@@ -3279,6 +3441,8 @@ fn audio_render_loop(ctx: RenderCtx) {
                     };
                     reverse_frames(&mut chunk);
                     program.clamp(&mut chunk);
+                    // a reverse play is no measurement: the record says so, nothing is metered
+                    live_m.feed_pre(&[], render_head, effective_region, rate_now, false);
                     render_head = start;
                     live_frames += AUDIO_BURST_FRAMES as u64;
                     st
@@ -3287,6 +3451,7 @@ fn audio_render_loop(ctx: RenderCtx) {
                         let mut ahead = [0f32; kt_fx::audio::program::LOOKAHEAD * AUDIO_CHANNELS];
                         let st = mix.render(&renderer, &mut fetcher, &mut store, effective_region, render_head, &mut ahead);
                         underruns.fetch_add(st.stats.underruns, Ordering::Relaxed);
+                        live_m.feed_pre(&ahead, render_head, effective_region, rate_now, st.stats.underruns > 0);
                         program.prime(&ahead);
                     }
                     // through the final-mix store: a held chunk is handed out with no decode and
@@ -3299,7 +3464,9 @@ fn audio_render_loop(ctx: RenderCtx) {
                         render_head + lead,
                         &mut chunk,
                     );
+                    live_m.feed_pre(&chunk, render_head + lead, effective_region, rate_now, out.stats.underruns > 0);
                     let cut = program.process(&mut chunk);
+                    live_m.feed_post(&chunk, render_head, effective_region);
                     if cut > 0 {
                         shared.program_cut.fetch_max(cut, Ordering::Relaxed);
                     }
@@ -3349,6 +3516,7 @@ fn audio_render_loop(ctx: RenderCtx) {
                     room = producer.slots();
                 }
             }
+            live_m.maybe_publish(&live);
             if !start_pass.is_empty() {
                 // one commit: the callback sees nothing of the pass, then all of it
                 if let Ok(c) = producer.write_chunk_uninit(start_pass.len()) {
@@ -3865,7 +4033,12 @@ fn prefetch_loop(
     // The build the pass reads is in it too: a version's build lands after its edit
     // (edit-without-rebuild), and a pause must not skip the pass that takes it.
     // And the kept mix's disk tier opening: a restart's restore begins at rest (durable-history-and-mix D5).
-    type PassState = (i64, u64, u64, u64, Quality, Option<(i64, i64)>, u64, bool);
+    // And the kept mix forgetting what it held (a source's facts clear it): what the restore brought back is asked
+    // again by a pass, which a paused prefetch skipped when the clear came after its pass for the same build
+    // (found-defects 1155: the bars came back with 29 of 186 bursts). The rule: every store that drops content at
+    // rest moves this state, so the decoded-frame cache's drops of a source (a new identity, a copy's pictures) are in
+    // it too; a capacity eviction is not, or the pass would chase its own inserts.
+    type PassState = (i64, u64, u64, u64, Quality, Option<(i64, i64)>, u64, bool, u64, u64);
     let mut last_state: Option<PassState> = None;
     // a stream stage at the frame on screen still lacks history (decode-request-storm): the pass
     // runs again while it does, paused or not — the decoder fills the window, this thread advances
@@ -3941,6 +4114,8 @@ fn prefetch_loop(
                 *loop_region.lock().unwrap(),
                 builds.built_seq(),
                 mix.disk.has_folder(),
+                mix.disk.forgets(),
+                cache.drops(),
             );
             if !transport.is_playing() && last_state == Some(state) && !stream_pending && !recheck_pending {
                 skipped = true;

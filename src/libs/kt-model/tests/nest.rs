@@ -29,7 +29,7 @@ fn settings() -> ProjectSettings {
 }
 
 fn clip(id: u64, media: u64, start: Tick, dur: Tick) -> ClipEvent {
-    ClipEvent {
+    ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -276,6 +276,9 @@ fn t426_sequence_does_not_lag_behind_the_root() {
         // the program
         loudness: _,
         program: _,
+        // the loudness-match marks are the root's (program-loudness-levels D7): a match inside a reel leaves none,
+        // and the root's list is never reconciled against a reel's events
+        matched: _,
         // --- convenience and markup: live only in the root ---
         markers: _,
         areas: _,
@@ -1558,4 +1561,129 @@ fn t1911_the_borrowed_document_is_one_per_state() {
     assert_eq!(*m.doc(), m.document());
     m.set_editing(None);
     assert_eq!(*m.doc(), m.document(), "leaving the reel kept the reel's document");
+}
+
+/// Test t3655 (found-defects 1164, the owner's kkt-26.12.07 J6: "invalid transition, two transitions on joint
+/// None->Some(…)"): three audio events in a row, the middle one squeezed between the others, with edge fades on the
+/// second and the third and one on the first, at the region's edge, collapse into a composition. Each fade goes inside
+/// with its event; the instance gets none of them.
+#[test]
+fn t3655_edge_fades_go_inside_with_their_events() {
+    kt_plugins_builtin::install();
+    let mut p = base();
+    let s = Tick(90_000);
+    for (i, id) in [20u64, 21, 22].into_iter().enumerate() {
+        let mut c = clip(id, 1, Tick(s.0 * i as i64), s);
+        c.kind = ClipKind::Audio;
+        p.clips.push(c);
+    }
+    p.ensure_tracks(LaneKind::Audio, 1);
+    let fade_in = |id: u64, tid: u64| TransitionEvent {
+        id: TransitionId(tid),
+        a: None,
+        b: Some(ClipId(id)),
+        in_offset: Tick::ZERO,
+        out_offset: Tick(9_000),
+        kind: Default::default(),
+        audio: Default::default(),
+        auto: Vec::new(),
+        invert: false,
+    };
+    let mut m = TimelineModel::new(p);
+    for (id, tid) in [(20, 1), (21, 2), (22, 3)] {
+        m.apply(Command::AddTransition(fade_in(id, tid))).expect("an edge fade-in is legal");
+    }
+    let mut n = ops::NestCounters::of(m.project());
+    let (cmds, rep) = ops::collapse_into_sequence(m.project(), &[ClipId(20), ClipId(21), ClipId(22)], "Piece", n.ids());
+    assert_eq!(rep.rehung, 0, "an edge fade was hung on the instance: {rep:?}");
+    m.apply_batch(cmds).expect("the collapse was refused");
+    let p = m.project();
+    let seq = p.sequence(rep.seq.unwrap()).unwrap();
+    let mut inside: Vec<_> = seq.transitions.iter().map(|t| (t.a, t.b)).collect();
+    inside.sort();
+    assert_eq!(inside, vec![(None, Some(ClipId(20))), (None, Some(ClipId(21))), (None, Some(ClipId(22)))], "the fades did not go inside");
+    assert!(p.transitions.is_empty(), "a fade stayed at the root: {:?}", p.transitions);
+}
+
+/// Test t3657 (spec-engine's F1 of the J6 review): unfolding a composition keeps the instance's own fades. Its fade-in
+/// goes over to the one piece standing at its start, its crossfade with an outer neighbour to the piece at that edge
+/// (counted as changed: its handle now reads the piece's material); with two pieces at the edge, or a fade longer than
+/// its piece, the fade is named as dropped, never lost silently.
+#[test]
+fn t3657_unfolding_keeps_the_instances_fades() {
+    kt_plugins_builtin::install();
+    let s = Tick(90_000);
+    let audio = |id: u64, lane: u32, start: i64| {
+        let mut c = clip(id, 1, Tick(s.0 * start), s);
+        c.kind = ClipKind::Audio;
+        c.lane = lane;
+        c
+    };
+    let fade = |tid: u64, a: Option<u64>, b: Option<u64>| TransitionEvent {
+        id: TransitionId(tid),
+        a: a.map(ClipId),
+        b: b.map(ClipId),
+        in_offset: if a.is_some() { Tick(9_000) } else { Tick::ZERO },
+        out_offset: if b.is_some() { Tick(9_000) } else { Tick::ZERO },
+        kind: Default::default(),
+        audio: Default::default(),
+        auto: Vec::new(),
+        invert: false,
+    };
+    // an outer event 10 at 0..1 s, then 20 and 21 at 1..3 s collapsed into a composition (`extra` adds a second piece at its start)
+    let folded = |extra: bool| {
+        let mut p = base();
+        p.clips.push(audio(10, 0, 0));
+        p.clips.push(audio(20, 0, 1));
+        p.clips.push(audio(21, 0, 2));
+        if extra {
+            p.clips.push(audio(22, 1, 1));
+        }
+        p.ensure_tracks(LaneKind::Audio, 2);
+        let mut m = TimelineModel::new(p);
+        let ids: Vec<ClipId> = if extra { vec![ClipId(20), ClipId(21), ClipId(22)] } else { vec![ClipId(20), ClipId(21)] };
+        let mut n = ops::NestCounters::of(m.project());
+        let (cmds, rep) = ops::collapse_into_sequence(m.project(), &ids, "Piece", n.ids());
+        m.apply_batch(cmds).unwrap();
+        let inst = m.project().clips.iter().find(|c| c.media == rep.seq.unwrap() && c.kind == ClipKind::Audio).unwrap().id;
+        (m, inst)
+    };
+    let unfold = |m: &mut TimelineModel, inst: ClipId| {
+        let mut n = ops::NestCounters::of(m.project());
+        let (cmds, rep) = ops::expand_instance(m.project(), inst, n.ids());
+        m.apply_batch(cmds).expect("the unfolding was refused");
+        rep
+    };
+    let at = |m: &TimelineModel, id: Option<ClipId>| id.and_then(|i| m.project().clips.iter().find(|c| c.id == i)).map(|c| (c.start, c.lane));
+
+    // a crossfade from the outer event into the instance
+    let (mut m, inst) = folded(false);
+    m.apply(Command::AddTransition(fade(50, Some(10), Some(inst.0)))).expect("a crossfade into the instance");
+    let rep = unfold(&mut m, inst);
+    assert_eq!((rep.fades_carried, rep.fade_dropped, rep.crossfades_changed), (1, false, 1), "{rep:?}");
+    let t = m.project().transitions.iter().find(|t| t.a == Some(ClipId(10))).expect("the crossfade was lost");
+    assert_eq!(at(&m, t.b), Some((s, 0)), "the crossfade did not go to the piece at the instance's start");
+
+    // a fade-out at the instance's end
+    let (mut m, inst) = folded(false);
+    m.apply(Command::AddTransition(fade(51, Some(inst.0), None))).expect("a fade-out of the instance");
+    let rep = unfold(&mut m, inst);
+    assert_eq!((rep.fades_carried, rep.fade_dropped), (1, false), "{rep:?}");
+    let t = m.project().transitions.iter().find(|t| t.b.is_none()).expect("the fade-out was lost");
+    assert_eq!(at(&m, t.a), Some((Tick(3 * s.0 - s.0), 0)), "the fade-out did not go to the last piece");
+
+    // spec-engine's F2: a fade-in longer than the piece at the edge covers the next piece too: named as dropped
+    let (mut m, inst) = folded(false);
+    let mut long = fade(53, None, Some(inst.0));
+    long.out_offset = Tick(s.0 + s.0 / 2);
+    m.apply(Command::AddTransition(long)).expect("a long fade-in of the instance");
+    let rep = unfold(&mut m, inst);
+    assert_eq!((rep.fades_carried, rep.fade_dropped), (0, true), "a fade over two pieces was put on one: {rep:?}");
+
+    // two pieces at the instance's start: the fade-in is named as dropped
+    let (mut m, inst) = folded(true);
+    m.apply(Command::AddTransition(fade(52, None, Some(inst.0)))).expect("a fade-in of the instance");
+    let rep = unfold(&mut m, inst);
+    assert_eq!((rep.fades_carried, rep.fade_dropped), (0, true), "{rep:?}");
+    assert!(m.project().transitions.is_empty(), "a fade of the sum was put on one piece: {:?}", m.project().transitions);
 }

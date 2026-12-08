@@ -191,6 +191,7 @@ impl crate::app::KtApp {
             tr(k::controls::TITLE),
             crate::window_shell::Kind::Tool,
         )
+        .detachable("kt_controls")
         .size([960.0, 560.0], [560.0, 300.0])
         // centred once, as the welcome window: it is the first thing a person sees
         .default_pos(ctx.content_rect().center() - egui::vec2(480.0, 280.0))
@@ -282,7 +283,9 @@ impl crate::app::KtApp {
                 let pic = egui::Rect::from_min_size(rect.min + egui::vec2(9.0, 9.0), egui::vec2(TILE[0] - 18.0, 70.0));
                 layout_picture(p, pic, layout);
                 let text = ui.visuals().strong_text_color();
-                p.text(egui::pos2(rect.center().x, pic.bottom() + 8.0), egui::Align2::CENTER_TOP, &top, egui::FontId::proportional(13.0), text);
+                // within the tile, an ellipsis where it ends (found-defects 848's walk: a long caption ran into the next)
+                let g = crate::widgets::elide_galley(p, top.clone(), egui::FontId::proportional(13.0), text, TILE[0] - 8.0);
+                p.galley(egui::pos2(rect.center().x - g.size().x / 2.0, pic.bottom() + 8.0), g, text);
                 if r.clicked() {
                     picked = Some(style);
                 }
@@ -483,6 +486,7 @@ impl crate::app::KtApp {
             tr(k::prefs::TITLE),
             crate::window_shell::Kind::Tool,
         )
+        .detachable("kt_prefs")
         .width(560.0, [420.0, 200.0])
         .probe("prefs.window")
         .show(ctx, |ui| {
@@ -526,6 +530,13 @@ impl crate::app::KtApp {
                 });
                 if let Some(c) = picked {
                     self.write_lang(ui.ctx(), c);
+                }
+                // the detached windows' places (H6), beside the other things of how the program looks
+                let r = ui.button(tr(k::menu::view::RESET_WINDOWS));
+                crate::widgets::field_probe::note("prefs.reset_windows", r.rect);
+                let r = self.hint(r, tr(k::menu::view::RESET_WINDOWS_HINT));
+                if r.clicked() {
+                    crate::window_shell::reset_places(ui.ctx());
                 }
                 let mut eco = self.start.store.start.economy_ui;
                 let r = ui.checkbox(&mut eco, tr(k::prefs::ECONOMY));

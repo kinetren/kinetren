@@ -121,6 +121,9 @@ def main(out):
             app.click_probe("settings.apply", "Apply")
             app.expect(app.wait_gone("settings.apply"), "the settings window closed")
             app.click_probe("program.match", "Match the program")
+            # while it measures: its bar beside what it measures, and in the analysis window (it may end before a look)
+            app.has_probe("program.progress", tries=2)
+            app.has_probe("analysis.bar", tries=1)
             app.expect(app.until(lambda: app.has_probe("program.gain", tries=1), timeout=120), "the stage has a gain")
             app.step("program", "the stage: its gain and what was measured")
 

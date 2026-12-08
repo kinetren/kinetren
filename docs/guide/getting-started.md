@@ -26,8 +26,10 @@ This page takes you from an empty window to an exported MP4. For installation se
 
 1. **Add media.** Drop video or audio files on the window: a file dropped on the
    timeline lands where you drop it, a file dropped on the bin becomes a card you can
-   drag in later. A video with sound arrives as a linked pair — a video event and an
-   audio event that move together.
+   drag in later. Hold **Alt** while you drag a card or a file over a track and its start
+   lands at the playhead (**Alt+Shift** — its end), on the track under the mouse. A video
+   with sound arrives as a linked pair — a video event and an audio event that move
+   together.
 2. **Play.** Tap **Space** to play and pause; hold Space to speed up towards 4×. Click
    the ruler to move the playhead; **A**/**D** (or **Home**/**End**) jump to the
    previous/next marker, region or event edge.
@@ -53,9 +55,10 @@ original untouched. **File → Project settings…** sets frame rate, size, the 
 fitting sources of another size (fit with transparent borders, fill, stretch, or as is) and the
 [loudness target](export.md#loudness).
 
-A project keeps its waveforms, filmstrips and prepared moments in one `kinetren-cache` folder
-beside it, shared by the projects of that folder. Delete it whenever you like: it costs time,
-never work.
+A project keeps its waveforms, filmstrips and prepared moments in a folder of its own beside it,
+`<its name>.kinetren-cache`, written while you play, so a loop is kept after its first laps. Delete it
+whenever you like: it costs time, never work. One folder
+for every project is a choice in **File → Preferences… → Persistent cache**.
 
 ## Help and the tour
 
@@ -64,7 +67,8 @@ their frame's shape, the five lessons with your progress), **Recent** (your proj
 picture of each) and **What's new**. Each column scrolls on its own, and the window can be made
 as large as you like. **Enter** takes the highlighted tile. Whether the window opens at start
 is set in **File → Preferences…**; **Help → Welcome window…** opens it at any time. **Help → Guide…** searches this guide from inside the program —
-type what you want to do, or open a page. **Help → Start the tour** opens short lessons on a
+type what you want to do, or open a page. The results come best first, each with a line of its text and your words
+marked; the page you open keeps them marked, and "Find on this page" above it counts them (Enter goes to the next). **Help → Start the tour** opens short lessons on a
 demo project. What changed in each version: [What's new](whats-new.md).
 
 ## Preferences and language
@@ -74,7 +78,8 @@ the welcome window opens at start, the **Language** (English, Spanish, Simplifie
 Russian and Arabic; *Auto* follows the system), **Economy UI** (30 frames a second while
 playing), the anonymous usage statistics, the daily check for a new version, where FFmpeg was
 found, the [keys and panels style](shortcuts.md#other-styles) and the **Persistent cache**: every
-cache folder with its project, its size, a limit and **Delete**.
+cache folder with its project, its size, a limit and **Delete**, and the box **One cache folder
+for every project** with **Change…** for its place.
 Each switch lives there and nowhere else. The **View** menu keeps what changes the view: the
 detached preview, Diagnostics and the notices.
 
@@ -92,8 +97,8 @@ The **persistent cache** switch beside the preview quality sets the size (as in 
 1/4 of the file) or turns both off.
 
 In the media bin, move the mouse over a video's card to scrub it; the card writes the moment. Press
-and drag from there: the file lands with that moment under the mouse (**Alt** — its start,
-**Alt+Shift** — its end).
+and drag from there: the file lands with that moment under the mouse (**Alt** — its start at
+the playhead, **Alt+Shift** — its end at the playhead, on the track under the mouse).
 
 ## Diagnostics
 

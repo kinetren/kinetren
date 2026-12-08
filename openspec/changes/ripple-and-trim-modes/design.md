@@ -56,8 +56,10 @@ RippleScope = { tracks: Affected | All, refs: bool }      // refs = markers + na
 
 - **Who moves**: every event of a track in scope whose `start >= at`; each link group is moved once
   (by its member with the smallest id — `MoveClip` moves the partners), and a group with a member on a
-  track OUT of scope moves anyway and is reported in the refusal list if that member would collide
-  (the pair never splits: link groups are sync by construction).
+  track OUT of scope moves anyway; if that member would land over an event standing on its row (one it did not already
+  overlap) the ripple is REFUSED naming both, `PartnerCollision { clip, with }` (spec-engine's review R2: overlaps are
+  legal, so a report would let the pair land over a neighbour unnoticed; the pair never splits: link groups are sync by
+  construction).
 - **The boundary is vertical**: `at` is one tick for every track — Vegas's per-track "edge of the edited
   event" desyncs a pair that was a frame off (F-TL-001 trick 2).
 - **Spanning events** (`start < at < end` on a scope track, not the edited one): with `delta < 0` the
@@ -74,11 +76,22 @@ RippleScope = { tracks: Affected | All, refs: bool }      // refs = markers + na
   same material.
 - **Morpher blocks and camera events** on scope tracks follow the clip rule (start `>= at` moves;
   spanning stretches by `delta` via `SetMorpher`/`SetCamera`); a camera track is in scope when `All`.
+- **What lies in the removed time** (`delta < 0` removes `[at + delta, at)`, review R3): a morph block or camera event
+  that starts or ends inside it refuses (`BlockInSpan`), a marker strictly inside it or a range marker with an end
+  inside it refuses (`MarkerInSpan`), an area likewise (`AreaInSpan`) — the obstacle named, as a clip's (Q1 a); one
+  covering the whole removed time, from `at + delta` or before to `at` or after with something left, shrinks by it (one
+ending exactly at `at`, as a camera event trimmed to the deleted event's end, included; N1); one that IS the removed
+time refuses. A point marker at `at + delta` stays: the tail comes up to it. Nothing
+  is clamped or removed silently: a marker pointing at other material is the drift F-TL-001 names.
 - **Reference-mode layers** (`MorphTargets::Marks`/`Areas`): if `refs` is false and a layer's targets
   move while its referenced window does not, refuse with `LayerDetached { morpher }`. The modes (G7): `Tracks` → `refs` false; `TracksAndRefs` and `All` → `refs` true.
 - **Order with handles**: a rippled delete computes `restore_handles` first (on the `preview` of the
   delete), and `delta` = the length actually freed after the handles came back — otherwise the tail
-  lands short by the handle's length (F-TL-001 "What gets in the way").
+  lands short by the handle's length (F-TL-001 "What gets in the way"). Both neighbours take their handles back: the
+  ripple's point is the earliest start of an event standing inside the freed span afterwards (the right neighbour's
+  restored start), else the span's end, and the tail lands at the left neighbour's restored end (review R1).
+- **Cost**: the plan lays the link groups out in one pass and keeps the moving set as a hash set (builder-cost-guard);
+  it is not built over `Indexed`, which answers per-clip lookups a ripple does not make.
 
 The plan is pure (a function of the project) and is validated as a whole by `apply_batch`; one
 refusal leaves the project untouched.
@@ -87,7 +100,8 @@ refusal leaves the project untouched.
 
 The app remembers `last_edit: Option<EditFootprint { at, delta, tracks, revision }>`, set by its own edit bodies (delete,
 delete by region, `C`, cut, paste, edge trims) from what they computed; it is valid while `model.revision() == revision`,
-so any other command, undo or redo makes it stale without a hook. `Cmd::RippleTracks`, `Cmd::RippleAll` (the next free
+so any other command, undo or redo makes it stale without a hook. The app records a footprint only when its edit
+MOVED the revision (an equal batch moves none, and a footprint taken after it would amend the step before; review R8). `Cmd::RippleTracks`, `Cmd::RippleAll` (the next free
 numbers, 39 and 40 after `PreviewFit`) run `ripple_plan` by it and `TimelineModel::amend_batch(cmds)`: `apply_batch` that
 replaces `project` without `push_undo` when the top of the undo stack was made by the batch of `revision` (else an ordinary
 step). One Undo gives back the edit and the ripple. Stale or absent: the item is disabled and its hint says why ("nothing
@@ -102,6 +116,28 @@ outline and the playhead are drawn red (the already occupied places, UI rule 13)
 hint says where to turn it off (rule 19). Triggers: Delete, Cut, region cut `C`, paste/insert, edge
 trims; a move never does (the owner's G8, "Перенос есть перенос"). Each trigger builds its normal batch and appends `ripple_plan` in the same
 batch — one undo step.
+
+### The armed line and the messages (spec-features B1, a class)
+
+The armed mode's line ("Auto-ripple: … — the button turns it off") stands in the status line's mode slot, and
+`status_line` puts the mode above a message (t78, rule 10). A mode that stands for minutes would then hide every note:
+"Rippled events: N, the farthest ends at …" (D8: the tail is off the screen), "Locked tracks stayed", the program's own.
+So the armed line takes the slot only while no message is live (`draw_status_hint`): a note wins while it lives, and the
+line comes back when it expires (t3423). The armed state stays visible meanwhile in red: the selection's outline, the
+playhead, the button.
+
+The class walk — every line that can stand in the mode slot, and the states that might:
+
+| Line or state | Where | Masks notes? |
+|---|---|---|
+| auto-ripple armed | `draw_status_hint`, `MODE_ON` | was: yes, for as long as armed; now yields to a live note |
+| a file dragged over the window (`DROP_HERE`) | `dnd_hover` | only while the drag hovers: a gesture, seconds; kept over a note (it says what the release does) |
+| a project being read (`OPENING`) | `self.opening` | only while the media lane reads the file; kept |
+| loop, punch-out (`C`), the selection tool, Space's hold | the button's highlight, not the status line | no line, nothing to mask |
+| recording, any other armed tool | none exists in the program today | — |
+
+The order of `status_line` itself (hover → mode → message, t78) is not changed: it is the owner's (rule 10), and the
+gesture-bound modes are right to win over a note; a standing armed mode is the one kind that must not.
 
 ## D4. Identity-keeping ripple variants (invariant 3)
 

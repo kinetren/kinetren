@@ -164,9 +164,13 @@ fn constructs(hay: &str, name: &str) -> bool {
 
 /// Top-level elements of `ops.rs`: (function name, body).
 fn ops_items() -> Vec<(String, String)> {
-    let path = workspace_root().join("libs/kt-model/src/ops.rs");
-    let src =
-        strip_comments(&std::fs::read_to_string(&path).expect("no libs/kt-model/src/ops.rs"));
+    module_items("libs/kt-model/src/ops.rs")
+}
+
+/// Top-level functions of a kt-model module: (function name, body).
+fn module_items(rel: &str) -> Vec<(String, String)> {
+    let path = workspace_root().join(rel);
+    let src = strip_comments(&std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("no {rel}")));
     let mut out = Vec::new();
     let mut starts: Vec<usize> = Vec::new();
     for (off, line) in src.match_indices('\n') {
@@ -197,6 +201,12 @@ fn production_corpus() -> Vec<(String, String)> {
     for (name, body) in ops_items() {
         if app.contains(&format!("ops::{name}")) {
             out.push((format!("kt-model/ops.rs::{name}"), body));
+        }
+    }
+    // the ripple's plans (ripple-and-trim-modes): the app calls them by their re-export, `kt_model::ripple_plan`
+    for (name, body) in module_items("libs/kt-model/src/ripple.rs") {
+        if app.contains(&format!("kt_model::{name}(")) {
+            out.push((format!("kt-model/ripple.rs::{name}"), body));
         }
     }
     out
@@ -327,7 +337,7 @@ fn scene(
         let app = h.state_mut();
         let mut p = app.model.project().clone();
         p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -516,7 +526,7 @@ fn scene(
 }
 
 /// A right-click WITHOUT pointer movement: the menu target and its items.
-fn right_click(h: &mut egui_kittest::Harness<'_, crate::app::KtApp>, pos: egui::Pos2) {
+pub(crate) fn right_click(h: &mut egui_kittest::Harness<'_, crate::app::KtApp>, pos: egui::Pos2) {
     h.hover_at(pos);
     h.step();
     for pressed in [true, false] {
@@ -647,7 +657,7 @@ fn t254_click_is_a_click() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -739,7 +749,7 @@ fn t547_gallery_click_reaches_the_model() {
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1063,7 +1073,7 @@ fn picker_harness(
     let app = h.state_mut();
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1320,7 +1330,7 @@ fn strip_metrics(file: &str) -> (f32, Vec<PaintedText>) {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     p.media.push(MediaRef::new(MediaId(2), format!("/tmp/{file}")));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -1422,6 +1432,20 @@ fn t255_long_name_is_elided_not_wrapped() {
          has a long name — “the whole chain flies apart by length”. The name must be \
          truncated by width, not stretch the strip"
     );
+    // the shared helper itself draws the name: one row of some width, short or long (spec-features' B1 on bb6e4fdf:
+    // `max_rows: 0` laid out an EMPTY galley, and every slot, picker, morpher and track name drew nothing)
+    let ctx = egui::Context::default();
+    ctx.run_ui(egui::RawInput::default(), |ui| {
+        for name in ["clip.mov", long.as_str()] {
+            let egui::WidgetText::Galley(g) = crate::widgets::elided_name(ui, name, egui::Color32::WHITE, false) else {
+                panic!("elided_name gives a laid-out galley")
+            };
+            assert_eq!(g.rows.len(), 1, "“{name}”: {} rows", g.rows.len());
+            assert!(g.size().x > 10.0 && !g.text().is_empty(), "“{name}” is drawn as nothing: {:?}", g.size());
+        }
+    })
+    .textures_delta
+    .clear();
 }
 
 /// Test 254b: `dnd_drag_source` is forbidden throughout the application.
@@ -3047,7 +3071,7 @@ pub(crate) fn window_openers() -> Vec<(&'static str, OpenWin, Closes)> {
         ("project_settings", OpenWin::By(|h| h.state_mut().open_project_settings()), Closes::Action),
         ("kt_program", OpenWin::By(|h| h.state_mut().program_win = true), Closes::Action),
         ("kt_match_loudness", OpenWin::By(|h| {
-            h.state_mut().match_win = Some(crate::program_ui::MatchWin { ids: vec![ClipId(1)], pick: 0, number: -14.0 });
+            h.state_mut().match_win = Some(crate::program_ui::MatchWin { ids: vec![ClipId(1)], tracks: Vec::new(), pick: 0, number: -14.0 });
         }), Closes::Action),
         ("kt_notices", OpenWin::By(|h| h.state_mut().notices_open = true), Closes::Titlebar { title: || crate::i18n::tr(crate::i18n::k::win::NOTICES_TITLE).to_string(), why: "the message log is closed by the title cross: the list has no action of its own" }),
         ("kt_search", OpenWin::By(|h| h.state_mut().search_open = true), Closes::Titlebar { title: || crate::i18n::tr(crate::i18n::k::win::SEARCH_TITLE).to_string(), why: "search is closed by the title cross: the list of finds lives as long as one walks through it" }),
@@ -3354,7 +3378,7 @@ fn t783_older_project_goes_through_import_and_open_names_the_door() {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:Ramp"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -4570,7 +4594,7 @@ finally:
 fn r70_project() -> kt_model::Project {
     use kt_model::*;
     use kt_time::Tick;
-    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent {
+    let clip = |id: u64, media: u64, start: i64, dur: i64| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -5773,7 +5797,7 @@ fn t917_slowed_event_copies_pastes_and_splits() {
             p.media.push(MediaRef::new(MediaId(1), "synth:1"));
             p.ensure_tracks(LaneKind::Audio, 1);
             for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
-                p.clips.push(ClipEvent {
+                p.clips.push(ClipEvent { holds: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
                     gen_source: None,
@@ -5950,7 +5974,7 @@ fn t912_morpher_picker_offers_audio_effects() {
             p.ensure_tracks(LaneKind::Audio, 1);
             p.ensure_tracks(LaneKind::Morph, 1);
             for (id, kind) in [(1u64, ClipKind::Video), (2, ClipKind::Audio)] {
-                p.clips.push(ClipEvent {
+                p.clips.push(ClipEvent { holds: Vec::new(),
                     r#gen: None,
                     gen_auto: Vec::new(),
                     gen_source: None,
@@ -6463,7 +6487,7 @@ fn t976_a_test_door_plugin_reaches_the_picker_and_no_reference_list() {
         let app = h.state_mut();
         crate::layout_tests::edit_project(app, |p| {
             p.media.push(MediaRef::new(MediaId(1), "synth:1"));
-            p.clips.push(ClipEvent {
+            p.clips.push(ClipEvent { holds: Vec::new(),
                 r#gen: None,
                 gen_auto: Vec::new(),
                 gen_source: None,
@@ -6548,6 +6572,40 @@ fn welcome_project(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
     path
 }
 
+/// t3642 (found-defects 1151): a close never waits on a compile. While the offline device's pipelines are held cold
+/// (warming), a poster with no kept composite of its moment is SKIPPED — nothing composes, the previous poster stays —
+/// and once the pipelines are warm the next request renders it.
+#[test]
+fn t3642_a_poster_is_skipped_while_pipelines_warm() {
+    crate::alone::own_process!();
+    crate::plugins::install();
+    let store_dir = welcome_store("t3642-store");
+    let projects = welcome_store("t3642-projects");
+    let project = welcome_project(&projects, "an edit");
+    let store = crate::user_store::StartStore::at(Some(store_dir));
+    let app = crate::app::KtApp::open(&project).expect("open");
+    let out = store.poster_path(&project).unwrap();
+    let job = || crate::welcome::PosterJob {
+        out: out.clone(),
+        project: app.model.project().clone(),
+        base: Some(projects.clone()),
+        at: kt_time::Tick(90_000),
+        kept: None,
+    };
+    kt_gpu::hold_warming_for_tests(true);
+    crate::welcome::request_poster(job());
+    assert!(crate::welcome::wait_posters(kt_time::TEST_WAIT), "the poster job hung");
+    assert!(!out.exists(), "a poster was composed while the pipelines were warming");
+    kt_gpu::hold_warming_for_tests(false);
+    // the opening warms the project's effects on the offline device: a poster waits for none of it, so the test does
+    if let Some(e) = kt_gpu::offline_engine() {
+        e.settle();
+    }
+    crate::welcome::request_poster(job());
+    assert!(crate::welcome::wait_posters(kt_time::TEST_WAIT), "the poster job hung");
+    assert!(out.exists(), "the next request did not render the skipped poster");
+}
+
 /// Test 986 (welcome-window-and-tour, ui-reach): the welcome window shows the five built-in
 /// templates and the person's own, the recent rows (a poster and a placeholder) with names and
 /// folders, the tour tile, the Guide link and What's new; a template click makes an unnamed
@@ -6587,6 +6645,10 @@ fn t986_welcome_window_templates_recent_whats_new_and_the_switch() {
     // the newest project's poster, by the real offline job (D5); the older one has none
     let app = crate::app::KtApp::open(&newest).expect("open");
     let job_out = store.poster_path(&newest).unwrap();
+    // a poster is skipped while the offline device warms what the opening asked (found-defects 1151): settled first
+    if let Some(e) = kt_gpu::offline_engine() {
+        e.settle();
+    }
     crate::welcome::request_poster(crate::welcome::PosterJob {
         out: job_out.clone(),
         project: app.model.project().clone(),
@@ -6919,6 +6981,8 @@ fn no_teaching_layer_over_the_ui() {
         "marker-name-edit",
         // the marker's note typed at its flag (marker-notes), the same inline field as its name
         "marker-note-edit",
+        // a hovered marker's note read whole under its flag (H18): it stands only while the flag is hovered, and takes no input
+        "marker-note-read",
         // the armed colour eyedropper (chroma-key-eyedropper): one transparent layer takes the pick's
         // click so it acts on nothing under it; it exists only between the pipette and the click
         "eyedropper",
@@ -8243,8 +8307,12 @@ fn t1219_the_camera_window_is_the_pipeline() {
     assert_eq!(h.state().model.undo_depth(), depth + 1, "the bypass is not one undo step");
 }
 
-/// S1: "a convenient way to 'stop' an event: I want a freeze frame, and then continue it". The
-/// command is pressed where a person presses it: the event's menu, with the playhead on the event.
+/// S1: "a convenient way to 'stop' an event: I want a freeze frame, and then continue it"; since frame-hold-kinds the
+/// owner's H30 ("мы вроде обсуждали два вида холда … почему именно insert?"): the hold is the event's OWN pause, synced,
+/// no copy. The command is pressed where a person presses it: the event's menu, with the playhead on the event.
+/// - **PATH** the playhead at 6 s inside an event with a neighbour after it → right-click the event → "Hold frame at playhead"
+///   (the status line: it keeps its length, nothing after it moves) → the event stands on that frame for 2 s, its end
+///   and the neighbour stay, its linked sound is silent there → Ctrl+Z → as before
 #[test]
 fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
     use crate::i18n::{Lang, k, tr, set_lang};
@@ -8284,33 +8352,40 @@ fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
     let g = h.state().tl_geom.clone().unwrap();
     let pos = egui::pos2(g.tick_to_x(9 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0);
     right_click(&mut h, pos);
-    h.get_by_label(tr(k::tl::menu::FRAME_HOLD)).click();
+    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_FRAME), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
+    h.get_by_label(&label).click();
     h.step();
     h.step();
 
     let p = h.state().model.project();
-    let mut video: Vec<&ClipEvent> = p.clips.iter().filter(|c| c.kind == ClipKind::Video).collect();
+    // the model: ONE event with a hold, its length and its neighbour as they were
+    let ev = p.clips.iter().find(|c| c.id == ClipId(1)).unwrap();
+    assert_eq!((ev.start, ev.duration), (Tick(2 * SEC), Tick(10 * SEC)), "the event keeps its place and length");
+    assert_eq!(ev.holds, vec![Hold { at: Tick(5 * SEC), len: Tick(2 * SEC) }], "the hold stands on the playhead's frame");
+    let next = p.clips.iter().find(|c| c.id == ClipId(3)).unwrap();
+    assert_eq!((next.start, next.duration), (Tick(12 * SEC), Tick(3 * SEC)), "the neighbour moved");
+    assert_eq!(p.clips.len(), 3, "no copy was made");
+    // the engine: the event cut around the hold, the held piece standing on that frame, the rest going on from it
+    let eff = p.effective_clips();
+    let mut video: Vec<ClipEvent> =
+        eff.iter().filter(|c| same_clip(c.id, ClipId(1))).map(ClipEvent::clone).collect();
     video.sort_by_key(|c| c.start);
-    assert_eq!(video.len(), 4, "three pieces and the neighbour: {video:#?}");
-    let (l, hold, rest, next) = (video[0], video[1], video[2], video[3]);
+    assert_eq!(video.len(), 3, "the piece before, the hold, the piece after: {video:#?}");
+    let (l, hold, rest) = (&video[0], &video[1], &video[2]);
     assert_eq!((l.start, l.duration), (Tick(2 * SEC), Tick(4 * SEC)), "the piece before");
     assert_eq!((hold.start, hold.duration), (Tick(6 * SEC), Tick(2 * SEC)), "the 2 s hold");
     assert_eq!((rest.start, rest.duration), (Tick(8 * SEC), Tick(4 * SEC)), "the piece after");
-    assert_eq!((next.start, next.duration), (Tick(12 * SEC), Tick(3 * SEC)), "the neighbour moved");
     assert_eq!(hold.source_in, Tick(5 * SEC), "the hold must stand on the frame at the playhead");
     assert_eq!(hold.fx.iter().find_map(|f| f.warp_rate()), Some(0.0), "the hold is rate 0");
     assert_eq!(rest.source_in, Tick(5 * SEC), "the rest must go on from the frozen frame");
     let w = clip_warp(hold).expect("the hold has a map");
     assert_eq!(w.material_off(hold.duration, false, SEC), 0, "the frame must not move in the hold");
 
-    // the partner did the same in the same step, and pieces stay pairs
-    let audio: Vec<&ClipEvent> = p.clips.iter().filter(|c| c.kind == ClipKind::Audio).collect();
-    assert_eq!(audio.len(), 3, "the linked partner follows");
-    let of = |t: i64| audio.iter().find(|c| c.start == Tick(t * SEC)).unwrap();
-    assert_eq!(of(6).link_group, hold.link_group, "the holds must stay a pair");
-    assert_eq!(of(8).link_group, rest.link_group, "the rests must stay a pair");
-    assert_ne!(hold.link_group, rest.link_group, "a hold and a rest are not one group");
-    assert_eq!(of(6).fx.iter().find_map(|f| f.warp_rate()), Some(0.0), "the sound of the hold");
+    // the partner did the same in the same step: its sound stands silent over the hold
+    let audio = p.clips.iter().find(|c| c.id == ClipId(2)).unwrap();
+    assert_eq!(audio.holds, ev.holds, "the linked partner follows");
+    let sound = eff.iter().find(|c| same_clip(c.id, ClipId(2)) && c.start == Tick(6 * SEC)).expect("the partner's hold");
+    assert_eq!(sound.fx.iter().find_map(|f| f.warp_rate()), Some(0.0), "the sound of the hold");
 
     // one undo returns all of it, byte-equal
     h.state_mut().undo();
@@ -8350,6 +8425,90 @@ fn t1627_frame_hold_keeps_the_length_and_goes_on_from_the_frame() {
     r.reversed = true;
     let held = frame_hold_piece(&r, TickRange::new(at, at + Tick(2 * SEC)), ClipId(5));
     assert_eq!(held.source_in, Tick(6 * SEC), "a reversed event shows material 6 s at 4 s");
+}
+
+/// t4425 (frame-hold-kinds, checklist 41 and the owner's H30 "я не могу захолдить композиции"): the hold is a key at the
+/// playhead too — H holds the selected events the playhead crosses, a composition's instance among them — and the event
+/// menu of a composition offers it; with nothing selected the key says what it needs. The menu item holds the selection as
+/// the key does, the clicked event joining it as Split's item does (rule 17, spec-features' B3 on bb6e4fdf).
+/// - **PATH** click a composition on the timeline, the playhead inside it → press H → the composition stands on that
+///   frame for 2 s (the hold's window shaded on it), its length and what follows stay → right-click it → "Hold frame at
+///   playhead H" is in its menu → Ctrl+click the event on the track below too → right-click the composition → "Hold
+///   frame at playhead" → both stand → right-click an unselected event → only it is selected and stands
+#[test]
+fn t4425_the_hold_is_a_key_at_the_playhead_and_holds_a_composition() {
+    use crate::i18n::{Lang, k, tr};
+    use egui_kittest::kittest::Queryable;
+    use kt_model::*;
+    use kt_time::Tick;
+    const SEC: i64 = 90_000;
+    let mut h = crate::layout_tests::harness_lang_dt(Lang::En, None);
+    h.state_mut().insert_lane_at(kt_model::LaneKind::Video, 1);
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:1"));
+        let mut inside = crate::node_editor_tests::clip(10, ClipKind::Video, vec![]);
+        (inside.link_group, inside.start, inside.duration, inside.source_in) = (None, Tick(0), Tick(20 * SEC), Tick(0));
+        let mut reel = Sequence::new(MediaId(50), "inner");
+        reel.clips = vec![inside].into();
+        p.sequences.push(reel);
+        let mut inst = crate::node_editor_tests::clip(1, ClipKind::Video, vec![]);
+        (inst.link_group, inst.start, inst.duration, inst.source_in, inst.media) =
+            (None, Tick(2 * SEC), Tick(8 * SEC), Tick(0), MediaId(50));
+        // a second event under the playhead, on the track below
+        let mut other = crate::node_editor_tests::clip(2, ClipKind::Video, vec![]);
+        (other.link_group, other.start, other.duration, other.source_in, other.lane) =
+            (None, Tick(SEC), Tick(8 * SEC), Tick(0), 1);
+        p.clips = vec![inst, other].into();
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.ticks_per_px = 900.0;
+        app.view_start = 0.0;
+        app.player.seek(Tick(5 * SEC));
+    }
+    h.step();
+    // nothing selected: the key says what it needs, and changes nothing
+    h.key_press(egui::Key::H);
+    h.step();
+    assert!(h.state().model.project().clips.iter().all(|c| c.holds.is_empty()), "the key held with nothing selected");
+    h.state_mut().select_only(ClipId(1));
+    h.key_press(egui::Key::H);
+    h.step();
+    let c = h.state().model.project().clips.iter().find(|c| c.id == ClipId(1)).cloned().unwrap();
+    assert!(h.state().model.project().clips.iter().find(|c| c.id == ClipId(2)).unwrap().holds.is_empty(), "H held an event not selected");
+    assert_eq!(c.holds, vec![Hold { at: Tick(3 * SEC), len: Tick(2 * SEC) }], "H did not hold the composition");
+    assert_eq!((c.start, c.duration), (Tick(2 * SEC), Tick(8 * SEC)), "the hold moved the composition");
+    // the composition's own menu offers it
+    let g = h.state().tl_geom.clone().unwrap();
+    right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
+    let label = format!("{}\t{}", tr(k::tl::menu::HOLD_FRAME), h.state().start.controls.label(crate::controls::Cmd::HoldFrame));
+    assert!(h.query_by_label(&label).is_some(), "the composition's menu has no “{label}”");
+    // the menu holds the selection, as the key does (rule 17): both selected, the item on one of them holds both
+    h.key_press(egui::Key::Escape);
+    h.step();
+    h.state_mut().undo();
+    h.step();
+    h.state_mut().select_only(ClipId(1));
+    h.state_mut().selected.insert(ClipId(2));
+    let g = h.state().tl_geom.clone().unwrap();
+    right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
+    h.get_by_label(&label).click();
+    h.step();
+    h.step();
+    let held = |h: &egui_kittest::Harness<'_, crate::app::KtApp>, id: u64| {
+        !h.state().model.project().clips.iter().find(|c| c.id == ClipId(id)).unwrap().holds.is_empty()
+    };
+    assert!(held(&h, 1) && held(&h, 2), "the menu item did not hold the whole selection");
+    // an event not in the selection: the item selects it alone, as Split's does, and holds it alone
+    h.state_mut().undo();
+    h.step();
+    h.state_mut().select_only(ClipId(2));
+    right_click(&mut h, egui::pos2(g.tick_to_x(8 * SEC), g.lane_top(ClipKind::Video, 0) + 30.0));
+    h.get_by_label(&label).click();
+    h.step();
+    h.step();
+    assert!(held(&h, 1) && !held(&h, 2), "the item on an unselected event held another");
 }
 
 /// T6: "I would like to drag the order of tracks with the mouse at the side". The drag is taken
@@ -8969,7 +9128,7 @@ fn handle_scene(fx: kt_model::FxInstance) -> egui_kittest::Harness<'static, crat
     let app = h.state_mut();
     crate::layout_tests::edit_project(app, |p| {
         p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -9125,7 +9284,7 @@ fn t3598_twirl_corner_pin_and_a_track_vignette_by_their_handles() {
     // the softness ring runs past the picture: zoomed out, it stands on the grey; the canvas is moved left, out
     // from under the track window, as a person pans it
     h.state_mut().viewer2d = crate::viewer::Viewer2d::at(crate::viewer::Zoom::Pct(25));
-    h.state_mut().viewer2d.pan = egui::vec2(-420.0, 0.0);
+    h.state_mut().viewer2d.set_pan(egui::vec2(-420.0, 0.0));
     for _ in 0..3 {
         h.step();
     }
@@ -9376,4 +9535,766 @@ fn t4405_two_checks_off_one_marked_twice() {
     press_place(&mut h, "render.found.mark.black");
     assert_eq!(check_markers(&h, "black"), vec![(180_000, 60_000)], "the second run did not replace the first's markers");
     assert!(h.state().model.project().markers.iter().any(|m| m.name == "mine" && m.kind.is_mine()), "the person's marker changed");
+}
+
+pub(crate) use crate::window_shell::DETACHABLE;
+
+/// The input of a detached window's own pass on the program's one context (its viewport and the main one known).
+pub(crate) fn child_input(window: egui::Id, size: egui::Vec2) -> egui::RawInput {
+    let vid = crate::window_shell::viewport_of(window);
+    let mut raw = egui::RawInput {
+        viewport_id: vid,
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+        ..Default::default()
+    };
+    raw.viewports.insert(egui::ViewportId::ROOT, Default::default());
+    raw.viewports.insert(vid, Default::default());
+    raw
+}
+
+/// One pass of a detached window, as its OS window runs it: its own context, its own input (detached-windows D1).
+fn child_pass(app: &mut crate::app::KtApp, ctx: &egui::Context, id: egui::Id, events: Vec<egui::Event>) {
+    let raw = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 700.0))),
+        events,
+        ..Default::default()
+    };
+    ctx.run_ui(raw, |ui| app.draw_detached(ui, id, "fx")).textures_delta.clear();
+}
+
+/// Test t3901 (detached-windows D1, D3): the windows the owner named (Q66 a) and only they can stand outside — no
+/// question does; an effects window's detach button puts it out and its placement is kept per machine; its own
+/// pass draws it alone, in the whole OS window, with its title row; its dock button and Esc are heard there, its hint
+/// stands in the main status line (H4) and its buttons stay put from pass to pass (H5). No button detaches it: dragged
+/// by its title out of the main window, it stands outside (the owner's H3).
+/// - **PATH** double-click an event → the effects window → drag its title within the main window: it moves → drag its
+///   title past the main window's edge → the window stands as a window of its own → its body is the effects window's,
+///   its title row has the dock button and the cross → click the dock button → it is back inside → out again, Esc in
+///   it → it closes
+#[test]
+fn t3901_a_tool_window_stands_outside_and_comes_back() {
+    use kt_model::*;
+    // the sites: the owner's list, every one a registry window, no question among them
+    let dir = workspace_root().join("apps/kt-app/src");
+    let mut found: Vec<String> = Vec::new();
+    for e in std::fs::read_dir(&dir).expect("kt-app sources").flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.ends_with(".rs") || name.ends_with("_tests.rs") || name == "window_shell.rs" {
+            continue;
+        }
+        let src = strip_comments(&std::fs::read_to_string(e.path()).expect("file"));
+        for part in src.split(".detachable(\"").skip(1) {
+            found.push(part.split('"').next().unwrap_or_default().to_string());
+        }
+    }
+    found.sort();
+    let mut want: Vec<String> = DETACHABLE.iter().map(|s| s.to_string()).collect();
+    want.sort();
+    assert_eq!(found, want, "the windows that may stand outside are the owner's Q66 (a)");
+    for k in DETACHABLE {
+        assert!(WINDOWS.iter().any(|(w, _)| w == k), "“{k}” is no registry window");
+    }
+    for q in ["kt_ask", "kt_recovery", "seq_name", "paste_names", "preset_save", "pub_name", "env_fit"] {
+        assert!(!DETACHABLE.contains(&q), "the question “{q}” must stay over the main window");
+    }
+
+    crate::plugins::install();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![FxInstance::blur(3)]);
+    c.link_group = None;
+    c.fx_bypass = vec![false];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    h.step();
+    h.step();
+    assert!(!crate::window_shell::placement(&h.ctx, "fx").on, "scene: the window starts inside");
+    let win = crate::widgets::field_probe::rect_of("win.fx").expect("the effects window");
+    // no button detaches (H3): there is none in the title row
+    assert!(crate::widgets::field_probe::rect_of("win.detach").is_none(), "a detach button is still in the title row");
+    // the title dragged inside the main window only moves the window
+    let title = egui::pos2(win.left() + 60.0, win.top() + 10.0);
+    let screen = h.ctx.content_rect();
+    let drag = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, title: egui::Pos2, to: egui::Pos2| {
+        h.hover_at(title);
+        h.step();
+        h.event(egui::Event::PointerButton { pos: title, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+        h.step();
+        h.event(egui::Event::PointerMoved(title + egui::vec2(8.0, 8.0)));
+        h.step();
+        for i in 1..=6 {
+            h.event(egui::Event::PointerMoved(title + (to - title) * (i as f32 / 6.0)));
+            h.step();
+        }
+        h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+        h.step();
+        h.step();
+    };
+    drag(&mut h, title, title + egui::vec2(120.0, 60.0));
+    assert!(!crate::window_shell::placement(&h.ctx, "fx").on, "a drag inside the main window put the window out");
+    // dragged out of the main window, it stands outside
+    let win = crate::widgets::field_probe::rect_of("win.fx").expect("the effects window");
+    let title = egui::pos2(win.left() + 60.0, win.top() + 10.0);
+    drag(&mut h, title, egui::pos2(screen.right() + 80.0, win.top() + 10.0));
+    let out = crate::window_shell::placement(&h.ctx, "fx");
+    assert!(out.on, "a window dragged out of the main window did not stand outside");
+    assert!(out.size.is_some_and(|s| s[0] > 100.0), "the window's size was not kept: {out:?}");
+
+    // its own pass: the effects window alone, in the whole OS window
+    let id = egui::Id::new(("fx", ClipId(1)));
+    let child = egui::Context::default();
+    crate::window_shell::set_placement(&child, "fx", |p| p.on = true);
+    crate::widgets::field_probe::clear_seen();
+    child_pass(h.state_mut(), &child, id, vec![]);
+    child_pass(h.state_mut(), &child, id, vec![]);
+    // its buttons stand still from pass to pass and inside the window (H5: they slid past its edge and back)
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        child_pass(h.state_mut(), &child, id, vec![]);
+        seen.push(crate::widgets::field_probe::rect_of("fx.done").expect("the Done button"));
+    }
+    assert!(seen.windows(2).all(|w| w[0] == w[1]), "the detached window's buttons moved from pass to pass: {seen:?}");
+    assert!(seen[0].bottom() <= 700.0, "the detached window's buttons stand past its bottom: {:?}", seen[0]);
+    let whole = crate::widgets::field_probe::rect_of("out.fx").expect("the OS window's pass drew the effects window");
+    assert_eq!(whole.size(), egui::vec2(900.0, 700.0), "the window does not fill its OS window");
+    let body = crate::widgets::field_probe::rect_of("win.fx").expect("its body");
+    assert!(body.width() > 800.0 && body.height() > 600.0, "the body does not fill the OS window: {body:?}");
+    assert!(crate::widgets::field_probe::rect_of("win.out_close").is_some(), "no cross in the title row");
+    // the dock button, in the same pass's title row
+    let dock = crate::widgets::field_probe::rect_of("win.dock").expect("the dock button");
+    let click = |at: egui::Pos2| {
+        vec![
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE },
+            egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE },
+        ]
+    };
+    // its hint stands in the main status line (H4): the pointer over its dock button, then a main frame
+    child_pass(h.state_mut(), &child, id, vec![egui::Event::PointerMoved(dock.center())]);
+    child_pass(h.state_mut(), &child, id, vec![]);
+    h.step();
+    let want = crate::i18n::tr(crate::i18n::k::win::DOCK);
+    assert_eq!(h.state().status_line_shown.0, want, "the detached window's hint is not in the main status line");
+    let mut ev = click(dock.center()).into_iter();
+    for e in [ev.next(), ev.next(), ev.next()].into_iter().flatten() {
+        child_pass(h.state_mut(), &child, id, vec![e]);
+    }
+    child_pass(h.state_mut(), &child, id, vec![]);
+    assert!(!crate::window_shell::placement(&child, "fx").on, "the dock button did not bring the window back");
+    // Esc in its OS window closes it, as inside
+    child_pass(h.state_mut(), &child, id, vec![egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    assert!(h.state().fx_editors.iter().all(|e| !e.open), "Esc in the detached window did not close it");
+}
+
+/// Test t3901b (detached-windows, spec-features' review): a gesture begun in one window is ended only by that window's
+/// passes. egui's focus is per viewport: a detached window's pass saw its own (none) and ended the main window's
+/// gesture on every keystroke, so a track name typed with a detached window open became one undo step per letter.
+/// A detached window's pass leaves the other windows' state as it was.
+/// - **PATH** the effects window stands outside → open a track's window in the main window → type three letters into
+///   its name → Ctrl+Z → the whole name goes at once
+#[test]
+fn t3901b_a_detached_window_ends_no_gesture_of_the_main_window() {
+    use kt_model::*;
+    crate::plugins::install();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![FxInstance::blur(3)]);
+    c.link_group = None;
+    c.fx_bypass = vec![false];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    let tid = app.model.project().track_at(LaneKind::Video, 0).unwrap().id;
+    app.open_track_window(tid);
+    app.notices_open = true;
+    app.search_open = true;
+    h.step();
+    h.step();
+    let fx = egui::Id::new(("fx", ClipId(1)));
+    let child = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
+        // the detached window's pass on the program's one context, as its OS window runs it
+        let raw = child_input(fx, egui::vec2(700.0, 500.0));
+        let ctx = h.ctx.clone();
+        ctx.run_ui(raw, |ui| h.state_mut().draw_detached(ui, fx, "fx")).textures_delta.clear();
+    };
+    // the other windows as the main window left them
+    let state = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| {
+        let a = h.state();
+        (a.model.revision(), a.notices_open, a.search_open, a.fx_editors.len(), a.track_win.is_some())
+    };
+    let before = state(&h);
+    child(&mut h);
+    child(&mut h);
+    assert_eq!(state(&h), before, "a detached window's pass changed the state of the other windows");
+
+    let depth = h.state().model.undo_depth();
+    for ch in ["a", "b", "c"] {
+        h.event(egui::Event::Text(ch.into()));
+        h.step();
+        child(&mut h);
+        h.step();
+    }
+    let name = h.state().model.project().tracks.iter().find(|t| t.id == tid).map(|t| t.props().name.clone()).unwrap_or_default();
+    assert!(name.ends_with("abc"), "scene: the name field did not take the letters: “{name}”");
+    assert_eq!(h.state().model.undo_depth(), depth + 1, "the typed name is not one undo step with a detached window open");
+}
+
+/// Test t3901c (detached-windows, the owner's H2, H6, H7): two effects windows out stand at their own places — the
+/// second a step below the first, and moving one does not move the other; a window standing over the main window
+/// stays outside; Reset window positions brings every window back inside and forgets their places.
+/// - **PATH** two events' effects windows dragged out → the second opens a step below the first → move the first over
+///   the main window → it stays a window of its own, the second stays where it was → View › Reset window positions →
+///   both are back inside
+#[test]
+fn t3901c_detached_windows_keep_their_own_places_and_reset() {
+    use kt_model::*;
+    crate::plugins::install();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    for (id, lane) in [(1, 0), (2, 1)] {
+        let mut c = crate::node_editor_tests::clip(id, ClipKind::Video, vec![FxInstance::blur(3)]);
+        (c.link_group, c.lane) = (None, lane);
+        c.fx_bypass = vec![false];
+        p.clips.push(c);
+    }
+    p.ensure_tracks(LaneKind::Video, 2);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    app.open_fx_editor(ClipId(2));
+    crate::window_shell::set_placement(&h.ctx, "fx", |p| {
+        p.on = true;
+        p.pos = Some([400.0, 300.0]);
+        p.size = Some([500.0, 400.0]);
+    });
+    crate::window_shell::testing_host(true);
+    h.step();
+    h.step();
+    let (a, b) = (egui::Id::new(("fx", ClipId(1))), egui::Id::new(("fx", ClipId(2))));
+    let (pa, pb) = (crate::window_shell::window_place(&h.ctx, a).0, crate::window_shell::window_place(&h.ctx, b).0);
+    assert!(pa.is_some() && pb.is_some() && pa != pb, "the two windows share one place: {pa:?} {pb:?}");
+    // the first moved by the system over the main window: its own pass reads its new place
+    let mut raw = child_input(a, egui::vec2(500.0, 400.0));
+    let info = raw.viewports.entry(crate::window_shell::viewport_of(a)).or_default();
+    info.outer_rect = Some(egui::Rect::from_min_size(egui::pos2(120.0, 120.0), egui::vec2(500.0, 400.0)));
+    info.inner_rect = info.outer_rect;
+    raw.viewports.entry(egui::ViewportId::ROOT).or_default().outer_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 1000.0)));
+    let ctx = h.ctx.clone();
+    for _ in 0..2 {
+        ctx.run_ui(raw.clone(), |ui| h.state_mut().draw_detached(ui, a, "fx")).textures_delta.clear();
+    }
+    h.step();
+    assert_eq!(crate::window_shell::window_place(&h.ctx, a).0, Some([120.0, 120.0]), "the first window's own place was not kept");
+    assert_eq!(crate::window_shell::window_place(&h.ctx, b).0, pb, "moving the first window moved the second");
+    assert!(crate::window_shell::placement(&h.ctx, "fx").on, "a window standing over the main window fell back inside");
+    // reset: everything inside, every place forgotten
+    crate::window_shell::reset_places(&h.ctx);
+    h.step();
+    assert!(!crate::window_shell::placement(&h.ctx, "fx").on, "Reset left the effects windows outside");
+    assert_eq!(crate::window_shell::window_place(&h.ctx, a), (None, None), "Reset kept a window's place");
+    // its OS window lives until the next main pass: a pass of it then must not write it back out (the live run's loop)
+    for _ in 0..2 {
+        ctx.run_ui(raw.clone(), |ui| h.state_mut().draw_detached(ui, a, "fx")).textures_delta.clear();
+    }
+    h.step();
+    assert_ne!(crate::window_shell::window_out(&h.ctx, a), Some(true), "a late pass of the reset window put it back outside");
+    crate::window_shell::testing_host(false);
+}
+
+/// Test t3755 (UI checklist item 32, the owner's H14 of kkt-26.12.05: "контролс persistance cache при выборе As in the
+/// preview - СЛИШКОМ длинный … почему там так мало пунктов? ну типо 1/16 по какой причине нет?"): the persistent
+/// cache switch beside the preview quality stays short at every choice in every language, and its list has every step
+/// the preview offers (1/2 … 1/16).
+/// - **PATH** the switch beside the preview quality → it reads "Auto" with the disk icon, no wider than the quality combo
+///   → its list: Auto, 1/2, 1/4, 1/8, 1/16, Off → 1/16 → the switch reads 1/16
+#[test]
+fn t3755_the_cache_switch_is_short_and_has_every_step() {
+    let codes = ["preview", "half", "quarter", "eighth", "sixteenth", "off"];
+    for lang in [crate::i18n::Lang::En, crate::i18n::Lang::Ru, crate::i18n::Lang::Es, crate::i18n::Lang::Zh, crate::i18n::Lang::Ar] {
+        crate::i18n::set_lang(lang);
+        let mut h = crate::layout_tests::harness();
+        // egui's combo width (its neighbours, the preview quality among them, stand at it): grown by a long name, the
+        // switch pushed the row
+        let combo = h.ctx.global_style().spacing.combo_width;
+        let mut widest = 0.0f32;
+        for code in codes {
+            h.state_mut().start.store.set_persistent_cache(code);
+            h.step();
+            h.step();
+            let w = crate::widgets::field_probe::rect_of("pcache.switch").expect("the switch is published").width();
+            widest = widest.max(w);
+        }
+        assert!(widest <= combo + 1.0, "{lang:?}: the cache switch grew to {widest} points (a combo is {combo}) at one of its choices");
+    }
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    // the list: every step of the preview's own list
+    let mut h = crate::layout_tests::harness();
+    h.step();
+    let at = crate::widgets::field_probe::rect_of("pcache.switch").expect("the switch").center();
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    h.step();
+    h.step();
+    for p in ["pcache.preview", "pcache.half", "pcache.quarter", "pcache.eighth", "pcache.sixteenth", "pcache.off"] {
+        assert!(crate::widgets::field_probe::rect_of(p).is_some(), "the cache list has no “{p}”");
+    }
+    let at = crate::widgets::field_probe::rect_of("pcache.sixteenth").unwrap().center();
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+    }
+    h.step();
+    h.step();
+    assert_eq!(h.state().cache_mode(), kt_media::copy::CopyMode::Sixteenth, "1/16 was not taken");
+}
+
+/// Test t3756 (UI checklist item 35, the owner's H27 and з10 of kkt-26.12.05: "в окне анализа материала - нет прогресс
+/// бара никакого… анализ не завершится пока я не остановлю проигрывание... и мне об этом даже не говорится"): an
+/// analysis shows its fraction on a bar, and while the project plays (its lane is paused) the window says so and when
+/// it goes on; stopped, the line goes.
+/// - **PATH** Program loudness › Measure → the analysis window: a bar with its percentage → Space: the window says the
+///   analysis waits while the project plays → Space again: the line goes, the bar moves on
+#[test]
+fn t3756_an_analysis_says_its_progress_and_what_holds_it() {
+    let mut h = crate::layout_tests::harness();
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    h.state_mut().analysis.request_with(crate::analysis::AnalysisKind::Program, 0, true, move |_ctl, send| {
+        send.send(0.4);
+        let _ = rx.recv_timeout(std::time::Duration::from_secs(60));
+        Err("stopped by the test".into())
+    });
+    let deadline = kt_time::test_deadline();
+    while h.state().analysis.progress() < 0.39 && std::time::Instant::now() < deadline {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("analysis.bar").is_some(), "the analysis window has no bar");
+    let texts = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| painted_texts(h).into_iter().map(|t| t.drawn).collect::<Vec<_>>();
+    assert!(texts(&h).iter().any(|t| t.contains("40%")), "the bar does not say its fraction: {:?}", texts(&h));
+    let held = crate::i18n::tr(crate::i18n::k::win::ANALYSIS_PAUSED_PLAY);
+    assert!(!texts(&h).iter().any(|t| t.contains(held)), "the hold is said while nothing holds it");
+    h.state_mut().player.play();
+    h.step();
+    h.step();
+    assert!(texts(&h).iter().any(|t| t.contains(held)), "playing, the analysis window does not say what holds it: {:?}", texts(&h));
+    h.state_mut().player.pause();
+    h.step();
+    h.step();
+    assert!(!texts(&h).iter().any(|t| t.contains(held)), "stopped, the hold is still said");
+    let _ = tx.send(());
+}
+
+/// Test t3757 (UI checklist items 28 and 39, the owner's H16 and H17 of kkt-26.12.05: "я не делал рендера проекта а
+/// комплаенс уже показывает… gap: 299 frames of black причем эти фреймы вне региона рендера", "маркеры комплаенса можно
+/// пометить все.. но их нельзя все убрать.. их нельзя резолвить или ставить в игнор"): the render window's findings are
+/// the edit's within the render's range, said so; a finding can be ignored (its marker goes, and it is not shown in this
+/// project again), every compliance marker cleared at once, and a marker resolved from its own menu.
+/// - **PATH** a gap at 4–18 s, the region 0–3 s → File › Render… → Compliance: nothing found, the line says it is the edit
+///   within the render's range → Whole project → the gap is listed → Mark all → its marker on the ruler → Clear markers →
+///   it goes → Mark → right click the marker → Resolve → the marker goes and the gap is no longer listed
+#[test]
+fn t3757_findings_belong_to_the_render_and_can_be_ignored_and_cleared() {
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        for (id, start) in [(1u64, 0i64), (2, 18)] {
+            let mut c = crate::node_editor_tests::clip(id, ClipKind::Video, vec![]);
+            (c.link_group, c.start, c.duration) = (None, kt_time::Tick(start * 90_000), kt_time::Tick(4 * 90_000));
+            p.clips.push(c);
+        }
+        p.region = Region::normalized(kt_time::Tick(0), kt_time::Tick(3 * 90_000));
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+    }
+    crate::layout_tests::render_settings_scene(&mut h);
+    h.step();
+    let rows = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
+        let (a, b) = h.state().render_span();
+        h.state_mut().edit_check_rows().iter().filter(|r| r.end > a && r.start < b && r.check == "gaps").count()
+    };
+    assert_eq!(rows(&mut h), 0, "a gap outside the region is listed for a render of the region");
+    assert!(crate::widgets::field_probe::rect_of("render.edit_found").is_none(), "the window lists a finding outside the region");
+    h.state_mut().render_setup.whole = true;
+    h.step();
+    h.step();
+    assert_eq!(rows(&mut h), 1, "the whole project's render does not list the gap");
+    assert!(crate::widgets::field_probe::rect_of("render.edit_found").is_some(), "the window does not list the gap");
+    // Mark all, then Clear markers
+    let markers = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| {
+        h.state().model.project().markers.iter().filter(|m| matches!(m.kind, MarkerKind::Check { .. })).count()
+    };
+    // the buttons are there; what they do, as the window carries it out (the body may scroll them past the harness's view)
+    for probe in ["render.edit_found.mark_all", "render.edit_found.clear_marks", "render.edit_found.0.ignore"] {
+        assert!(crate::widgets::field_probe::rect_of(probe).is_some(), "the compliance list has no “{probe}”");
+    }
+    let act = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, a: crate::compliance::ListAct| {
+        let (lo, hi) = h.state().render_span();
+        let rows: Vec<crate::compliance::Row> = h.state_mut().edit_check_rows().iter().filter(|r| r.end > lo && r.start < hi).cloned().collect();
+        h.state_mut().findings_act(&rows, Some(a));
+        h.step();
+        h.step();
+    };
+    act(&mut h, crate::compliance::ListAct::MarkGroups(vec![crate::compliance::Group::Edit]));
+    assert!(markers(&h) >= 1, "Mark all put no marker");
+    act(&mut h, crate::compliance::ListAct::ClearMarks);
+    assert_eq!(markers(&h), 0, "Clear markers left a compliance marker");
+    // ignored from the list: the row goes, and so does its marker
+    act(&mut h, crate::compliance::ListAct::MarkGroups(vec![crate::compliance::Group::Edit]));
+    act(&mut h, crate::compliance::ListAct::Ignore(0));
+    assert_eq!(rows(&mut h), 0, "an ignored finding is still listed");
+    assert_eq!(markers(&h), 0, "an ignored finding's marker stayed");
+    h.state_mut().workspace = Default::default();
+    h.step();
+    // marked again, then resolved from the marker itself
+    act(&mut h, crate::compliance::ListAct::MarkGroups(vec![crate::compliance::Group::Edit]));
+    let start = h.state().model.project().markers.iter().find(|m| matches!(m.kind, MarkerKind::Check { .. })).map(|m| m.t).expect("the marker");
+    h.state_mut().ignore_finding("gaps", start);
+    h.step();
+    h.step();
+    assert_eq!(markers(&h), 0, "Resolve left the marker");
+    assert_eq!(rows(&mut h), 0, "a resolved finding is listed again");
+    // Ctrl+Z brings the marker back, and with it the finding: one step
+    h.state_mut().undo();
+    h.step();
+    h.step();
+    assert_eq!(markers(&h), 1, "undo did not bring the resolved marker back");
+    assert_eq!(rows(&mut h), 1, "undo brought the marker back but left its finding ignored");
+    act(&mut h, crate::compliance::ListAct::Ignore(0));
+    assert!(
+        h.state().workspace.ignored_of(None).iter().any(|k| k.starts_with("gaps@")),
+        "the resolved finding is not remembered for the project"
+    );
+    // and brought back: an ignore is no dead end either
+    h.step();
+    assert!(crate::widgets::field_probe::rect_of("render.edit_found.show_ignored").is_some(), "no “Ignored: N” to bring them back");
+    act(&mut h, crate::compliance::ListAct::ShowIgnored);
+    assert_eq!(rows(&mut h), 1, "the ignored finding did not come back");
+}
+
+/// Test t3758 (UI checklist item 36, the owner's H32 of kkt-26.12.05: "вот я открываю fx-окно, выделяю регион, и esc не
+/// окно закрывает а все таки регион снимает"): Esc undoes the newest state first — a region made after the effects
+/// window opened goes before the window; a region made before it stays until the window is closed.
+/// - **PATH** double-click an event → the effects window → drag a region on the ruler → Esc: the region goes, the window
+///   stays → Esc: the window closes; again with the region first: Esc closes the window, the next Esc the region
+#[test]
+fn t3758_esc_undoes_the_newest_state_first() {
+    use kt_model::*;
+    crate::plugins::install();
+    let scene = || {
+        let mut h = crate::layout_tests::harness();
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+        let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![FxInstance::blur(3)]);
+        c.link_group = None;
+        c.fx_bypass = vec![false];
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        h.step();
+        h
+    };
+    let region = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
+        h.state_mut().model.set_region(Region::normalized(kt_time::Tick(0), kt_time::Tick(90_000)));
+        h.step();
+        h.step();
+    };
+    let open = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
+        h.state_mut().open_fx_editor(ClipId(1));
+        h.step();
+        h.step();
+    };
+    let esc = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>| {
+        h.key_press(egui::Key::Escape);
+        h.step();
+        h.step();
+    };
+    let window = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| h.state().fx_editors.iter().any(|e| e.open);
+    let has_region = |h: &egui_kittest::Harness<'static, crate::app::KtApp>| h.state().model.project().region.is_some();
+    // the window first, then the region: the region goes first
+    let mut h = scene();
+    open(&mut h);
+    region(&mut h);
+    esc(&mut h);
+    assert!(!has_region(&h), "the first Esc did not clear the region made after the window");
+    assert!(window(&h), "the first Esc closed the window instead of the newer region");
+    esc(&mut h);
+    assert!(!window(&h), "the second Esc did not close the window");
+    // the region first, then the window: the window goes first
+    let mut h = scene();
+    region(&mut h);
+    open(&mut h);
+    esc(&mut h);
+    assert!(!window(&h), "the first Esc did not close the window opened after the region");
+    assert!(has_region(&h), "the first Esc cleared the older region too");
+    esc(&mut h);
+    assert!(!has_region(&h), "the second Esc did not clear the region");
+}
+
+/// Test t3901d (detached-windows, spec-features' B1 and B3): out or in is each window's own — one effects window dragged
+/// out leaves the other open one inside, and docking one leaves the other out; a press on the cross's top-right pixel
+/// closes the window (the corner's resize zone gives way to the title row's buttons).
+/// - **PATH** two events' effects windows open inside → drag the first past the main window's edge → the second stays
+///   inside → its dock button brings the first back, the second untouched → out again, press the very corner of its cross
+///   → it closes
+#[test]
+fn t3901d_each_window_is_out_or_in_by_itself() {
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    for (id, lane) in [(1, 0), (2, 1)] {
+        let mut c = crate::node_editor_tests::clip(id, ClipKind::Video, vec![FxInstance::blur(3)]);
+        (c.link_group, c.lane) = (None, lane);
+        c.fx_bypass = vec![false];
+        p.clips.push(c);
+    }
+    p.ensure_tracks(LaneKind::Video, 2);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    app.open_fx_editor(ClipId(2));
+    h.step();
+    h.step();
+    let (a, b) = (egui::Id::new(("fx", ClipId(1))), egui::Id::new(("fx", ClipId(2))));
+    let out = |h: &egui_kittest::Harness<'static, crate::app::KtApp>, id| crate::window_shell::window_out(&h.ctx, id);
+    assert_eq!((out(&h, a), out(&h, b)), (Some(false), Some(false)), "scene: both windows stand inside, each by its own state");
+    // the first dragged out: by the shell's drag rule, as t3901 drives it with the mouse
+    let r = egui::AreaState::load(&h.ctx, a).expect("the first window").rect();
+    let from = egui::pos2(r.left() + 60.0, r.top() + 10.0);
+    let to = egui::pos2(h.ctx.content_rect().right() + 80.0, from.y);
+    h.hover_at(from);
+    h.step();
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.event(egui::Event::PointerMoved(from + egui::vec2(8.0, 8.0)));
+    h.step();
+    for i in 1..=6 {
+        h.event(egui::Event::PointerMoved(from + (to - from) * (i as f32 / 6.0)));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.step();
+    h.step();
+    assert_eq!(out(&h, a), Some(true), "the dragged window did not stand outside");
+    assert_eq!(out(&h, b), Some(false), "the other effects window was pulled out with it");
+    // the first's own pass: a press on the cross's top-right pixel closes it
+    let child = egui::Context::default();
+    let pass = |h: &mut egui_kittest::Harness<'static, crate::app::KtApp>, events: Vec<egui::Event>| {
+        let mut raw = child_input(a, egui::vec2(700.0, 500.0));
+        raw.events = events;
+        child.run_ui(raw, |ui| h.state_mut().draw_detached(ui, a, "fx")).textures_delta.clear();
+    };
+    crate::widgets::field_probe::clear_seen();
+    pass(&mut h, vec![]);
+    pass(&mut h, vec![]);
+    let cross = crate::widgets::field_probe::rect_of("win.out_close").expect("the cross");
+    let corner = egui::pos2(cross.right() - 1.0, cross.top() + 1.0);
+    pass(&mut h, vec![egui::Event::PointerMoved(corner)]);
+    pass(&mut h, vec![egui::Event::PointerButton { pos: corner, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }]);
+    pass(&mut h, vec![egui::Event::PointerButton { pos: corner, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE }]);
+    h.step();
+    assert!(!h.state().fx_editors.iter().any(|e| e.clip == ClipId(1) && e.open), "a press on the cross's corner did not close the window");
+    assert!(h.state().fx_editors.iter().any(|e| e.clip == ClipId(2) && e.open), "the other window closed with it");
+    assert_eq!(out(&h, b), Some(false), "the other window's state moved");
+}
+
+/// Test t3901e (detached-windows, spec-features' B2): a window dragged out of a maximized main window (whose only
+/// "outside" is the screen's last pixel) opens wholly on the monitor; one dragged onto another monitor keeps its place.
+/// - **PATH** the main window maximized → drag the effects window's title to the screen's edge → the window stands wholly
+///   on the screen beside the edge, its title still under the pointer where it fits
+#[test]
+fn t3901e_a_window_dragged_out_opens_on_the_screen() {
+    let mon = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1920.0, 1080.0)));
+    let size = egui::vec2(560.0, 500.0);
+    // the last pixel of a maximized window, the title grabbed 60 points in
+    let p = crate::window_shell::fit_on_monitor(egui::pos2(1919.0, 300.0), egui::vec2(60.0, 10.0), size, mon);
+    assert!(p.x + size.x <= 1920.0 && p.x >= 0.0, "the window opened past the screen's right edge: {p:?}");
+    assert_eq!(p.y, 290.0, "the title is not under the pointer where it fits");
+    // the bottom edge too
+    let p = crate::window_shell::fit_on_monitor(egui::pos2(900.0, 1079.0), egui::vec2(60.0, 10.0), size, mon);
+    assert!(p.y + size.y <= 1080.0, "the window opened past the screen's bottom: {p:?}");
+    // a pointer on another monitor (right of this one) keeps the place it asks
+    let p = crate::window_shell::fit_on_monitor(egui::pos2(2300.0, 300.0), egui::vec2(60.0, 10.0), size, mon);
+    assert_eq!(p, egui::pos2(2240.0, 290.0), "a window dragged to the next monitor was pulled back");
+    // a maximized main window on the secondary monitor (it starts at 1920): its last pixel clamps there
+    let second = Some(egui::Rect::from_min_size(egui::pos2(1920.0, 0.0), egui::vec2(2560.0, 1440.0)));
+    let p = crate::window_shell::fit_on_monitor(egui::pos2(4479.0, 300.0), egui::vec2(60.0, 10.0), size, second);
+    assert!(p.x + size.x <= 4480.0 && p.x >= 1920.0, "on the secondary monitor the window opened past its edge: {p:?}");
+}
+
+/// Test t3759 (UI checklist item 33, the owner's H29 of kkt-26.12.05: "текст что гайд на английском — очевидно…
+/// empty — drop media files … сделать нормально… кнопка Program … не понятно что делает пока ты не нажмешь"): no shown
+/// text says what the person sees anyway, the empty bin says what to do inside a place of its own, and the program
+/// stage's button names its quantity before it is pressed.
+/// - **PATH** a new project: the bin shows a dashed place with a video icon and "empty — drop media files on the window"
+///   centred in it → under the meters the button reads "LUFS…" → its window turns the stage on: the button reads
+///   "LUFS +x.x"
+#[test]
+fn t3759_a_text_says_what_is_not_seen_and_a_button_what_it_does() {
+    // the deny-list of self-evident phrases over the English catalog (the source of every translation)
+    let en = include_str!("../i18n/en.toml").to_lowercase();
+    for bad in [
+        "are in english",
+        "coming in a separate round",
+        "in a future round",
+        "not yet implemented",
+        "this is a button",
+        // a plan said as a state (spec-features' B2): what is not supported is said with what is, or what to pick
+        "not supported yet",
+        "as a source yet",
+    ] {
+        assert!(!en.contains(bad), "a catalog text says the self-evident or a plan: {bad:?}");
+    }
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    h.step();
+    h.step();
+    let place = crate::widgets::field_probe::rect_of("bin.empty").expect("the empty bin has its place");
+    let words = crate::i18n::tr(crate::i18n::k::bin::EMPTY);
+    let shown = painted_texts(&h).into_iter().find(|t| t.src.contains(words)).expect("the empty bin says what to do");
+    assert!(place.contains_rect(shown.rect), "the empty bin's words stand outside its place: {:?} in {place:?}", shown.rect);
+    assert!((shown.rect.center().x - place.center().x).abs() < 2.0, "the empty bin's words are not centred in it");
+    let off = crate::i18n::tr(crate::i18n::k::loudness::ROW_OFF);
+    assert!(off.contains("LUFS"), "the program stage's button does not name its quantity: {off:?}");
+    assert!(painted_texts(&h).iter().any(|t| t.src == off), "the program stage's button is not shown with its name");
+    // on, it names its quantity and the stage's gain in that gain's own unit (spec-features' B1: a gain in dB under a
+    // LUFS label read as a loudness), whole at the column's narrowest, in every language
+    for lang in crate::i18n::Lang::ALL {
+        let mut h = crate::layout_tests::harness_lang_dt(lang, None);
+        h.state_mut().meters_w = crate::app::METERS_W_MIN;
+        assert!(h.state_mut().apply(kt_model::Command::SetProgram { stage: Some(kt_model::ProgramStage { gain_db: 3.2, measured: None }) }));
+        h.step();
+        h.step();
+        let want = format!(
+            "{}\n{}",
+            crate::i18n::tr(crate::i18n::k::loudness::ROW_UNIT),
+            crate::tf!(crate::i18n::k::loudness::ROW_ON, "+3.2")
+        );
+        assert!(want.contains("+3.2") && !want.contains("LUFS +3.2"), "{lang:?}: the gain is labelled as a loudness: {want}");
+        let row = crate::widgets::field_probe::rect_of("program.row").expect("the program row");
+        let shown = painted_texts(&h).into_iter().find(|t| t.src == want).unwrap_or_else(|| panic!("{lang:?}: the on-state does not read “{want}”"));
+        assert!(!shown.elided && shown.rect.width() <= row.width() + 0.5, "{lang:?}: “{want}” does not fit its button: {:?} in {row:?}", shown.rect);
+    }
+}
+
+
+/// The words drawn on the Guide's mark (`guide::MARK_BG`), as painted: the list's and the page's.
+fn marked_words(h: &egui_kittest::Harness<'_, crate::app::KtApp>) -> Vec<String> {
+    fn walk(shape: &egui::epaint::Shape, out: &mut Vec<String>) {
+        use egui::epaint::Shape;
+        match shape {
+            Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+            Shape::Text(t) => {
+                let job = &t.galley.job;
+                for sec in &job.sections {
+                    if sec.format.background == crate::guide::MARK_BG {
+                        out.push(job.text[sec.byte_range.start.0..sec.byte_range.end.0].to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for cs in &h.output().shapes {
+        walk(&cs.shape, &mut out);
+    }
+    out
+}
+
+/// Test t3760 (the owner's H1 of kkt-26.12.05: "поиск в гайде выдает мусор, нет подсветки слов, нет поиска внутри
+/// документов"): the Guide's search is by words and ranked, one letter lists no section, each result carries a line of
+/// its section with the words marked; the opened page keeps them marked and its own find field counts them, Enter
+/// going to the next; a word found nowhere is said.
+/// - **PATH** Help › Guide → type "loop": "Markers and the region" first, a line of its text under it, "loop" marked →
+///   click it: the Timeline page at that section, "loop" marked on it, the find field above the page reads "loop" and
+///   "n of N" → Enter in it: the next match → type "zzqx" in the search: "Nothing found: try another word"
+#[test]
+fn t3760_the_guide_search_ranks_marks_and_finds_in_the_page() {
+    use crate::guide::{Block, pages, search};
+    let (_, hits) = search("loop");
+    let top = &hits[0];
+    let Block::Heading { text, .. } = &pages()[top.page].blocks[top.head] else { panic!("a hit is a heading") };
+    assert_eq!(text, "Markers and the region", "the curated section is not first for “loop”");
+    assert!(top.snippet.to_lowercase().contains("loop"), "the result's line does not show the word: {}", top.snippet);
+    assert!(hits.len() <= crate::guide::MAX_HITS, "the list is not cut");
+    assert!(search("a").1.is_empty(), "one letter lists sections (the junk of H1)");
+
+    let mut h = crate::layout_tests::harness_lang_dt(crate::i18n::Lang::En, None);
+    h.state_mut().start.guide.open = true;
+    h.state_mut().start.guide.query = "loop".into();
+    h.step();
+    h.step();
+    assert!(marked_words(&h).iter().any(|w| w.eq_ignore_ascii_case("loop")), "the list does not mark the word");
+    let first = crate::widgets::field_probe::rect_of("guide.hit.0").expect("the first result is drawn");
+    click_at(&mut h, first.center());
+    h.step();
+    h.step();
+    let g = &h.state().start.guide;
+    assert_eq!(pages()[g.page].file, "timeline.md", "the result opened another page");
+    assert_eq!(g.find, "loop", "the page's find field did not take the search's words");
+    let at = g.find_at;
+    let n = g.found.as_ref().map(|f| f.2.len()).unwrap_or(0);
+    assert!(n >= 1, "the page counts no matches");
+    let count = crate::tf!(crate::i18n::k::guide::FIND_COUNT, at + 1, n);
+    assert!(painted_texts(&h).iter().any(|t| t.src == count), "the find field does not say “{count}”");
+    assert!(marked_words(&h).iter().any(|w| w.eq_ignore_ascii_case("loop")), "the page does not mark the word");
+    // the page's own find: a word with several matches here, Enter goes to the next
+    let field = crate::widgets::field_probe::rect_of("guide.find").expect("the find field");
+    click_at(&mut h, field.center());
+    h.step();
+    h.state_mut().start.guide.find = "region".into();
+    h.step();
+    h.step();
+    let n = h.state().start.guide.found.as_ref().map(|f| f.2.len()).unwrap_or(0);
+    assert!(n > 1, "“region” is counted once or not at all on the Timeline page: {n}");
+    assert_eq!(h.state().start.guide.find_at, 0);
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+    assert_eq!(h.state().start.guide.find_at, 1, "Enter did not go to the next match");
+    assert!(painted_texts(&h).iter().any(|t| t.src == crate::tf!(crate::i18n::k::guide::FIND_COUNT, 2, n)), "the count did not follow");
+    h.state_mut().start.guide.query = "zzqx".into();
+    h.step();
+    h.step();
+    let nothing = crate::i18n::tr(crate::i18n::k::guide::NOTHING);
+    assert!(painted_texts(&h).iter().any(|t| t.src == nothing), "a word found nowhere is not said");
+    // the answer is the language's: the entries are ranked on their translated text (spec-features' B3)
+    h.state_mut().start.guide.query = "loop".into();
+    h.step();
+    assert_eq!(h.state().start.guide.searched.as_ref().map(|s| s.1), Some(crate::i18n::Lang::En));
+    crate::i18n::set_lang(crate::i18n::Lang::Ru);
+    h.step();
+    let lang = h.state().start.guide.searched.as_ref().map(|s| s.1);
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    assert_eq!(lang, Some(crate::i18n::Lang::Ru), "another language kept the former language's answer");
+    // one ideograph is a word: it does not list the whole index
+    assert_eq!(crate::guide::query_words("帧"), vec!["帧".to_string()], "one ideograph is not a word");
 }

@@ -42,7 +42,6 @@ merge. These changes are marked **v+**.
 |---|---|---|---|
 | `deadline-thread-priority`, then `determinism-relaxed` | mosh-sharp | new `kt-prio`, kt-time (`prio` hooks), PLAYER (the spawns), `render_cache.rs`, `copies.rs`, kt-app `audio_out.rs`, `bg.rs`, the performance panel, the release guard | every section (`rest-is-said` is in: its actors are the threads D6 names) |
 | ★ `durable-history-and-mix` | fx-graph | CACHE (`mix/`), AUDIO (`mix.rs`), PLAYER, kt-media (`sound_identity`) | may merge at `39bd6dc0` (the review's three readings, `review-durable-mix.md`); section 1 (the restart line) a follow-up after the merge |
-| `second-source-input` (1.1 done, b61c9c33, format 13) | fx-graph | kt-plugin-api (`SourceDecl`), MODEL (`SourceRef`, the import door), the plan (`video.rs` reads), STREAM (`mosh::FROM`), AUDIO (the key mix), FX-UI | 1.2–3.3; started before `motion-driven-params` (the cost: "The plan's two rewrites", the 2026-11-30 note) |
 
 ## Built: to archive, not to build
 
@@ -64,8 +63,8 @@ Every owner question of the open changes is answered by `kkt-26.11.29` and `kkt-
 
 | Area | Next row | With the three above |
 |---|---|---|
-| the plan | `motion-driven-params` **v+**, sections 1–2 | after `second-source-input` (running on fx-graph, 2026-11-30); its re-base is the 2026-11-30 note under "The plan's two rewrites". `track-stream-stage` 1.2–2.2 after it (below) |
-| the effect's inputs | `second-source-input` **v+** (G1: one source input; the old own/above/below modes leave through the import door) | running (fx-graph), before `motion-driven-params` |
+| the plan | `motion-driven-params` **v+**, sections 1–2 | now (`second-source-input` merged, `bd780010`); its re-base is the 2026-11-30 note under "The plan's two rewrites". `track-stream-stage` 1.2–2.2 after it (below) |
+| the effect's inputs | `second-source-input` **v+** (G1) | **merged** (`bd780010`); its 2.1 remainder (an instance's sound, "raw" sound) is small and in AUDIO |
 | the plan, held parts | `fx-graph-outputs` **v+** | after `second-source-input` (both extend `FxIn`/`SlotInputs`); GPU: not beside `scopes` |
 | STREAM | `track-stream-stage` 1.1 now; 1.2–2.2 after `motion-driven-params` 2; 6.x after `durable-history-and-mix` | — |
 | EXPORT, DIALOG | `cached-final-render` from 2.2 on | now |
@@ -99,10 +98,11 @@ Every owner question of the open changes is answered by `kkt-26.11.29` and `kkt-
 3. `project-extension-ktren`: G10, "the nearest release", small, alone in that release.
 4. `marker-kinds`: taken by features-slow; four changes wait for it (chapters, picture-check, ducking marks, subtitles).
 5. `cached-final-render` 2.2 on.
-6. `second-source-input`: running on fx-graph.
+6. `second-source-input`: merged (`bd780010`); its 2.1 remainder only.
 7. `project-scale` 1 (the measurement) any time; 2–3 after `.ktren`.
 8. `fractional-frame-rate` 1, crate by crate, as the running branches merge.
 9. `deadline-thread-priority`: running on mosh-sharp.
+10. The cache changes in the order of "The cache changes as one order" below: `disk-cache-during-play` first, on mosh-sharp after the H25 crash.
 
 The slots' next rows: mosh-sharp (engine) → `deadline-thread-priority` (running), then `determinism-relaxed`;
 fx-graph → `durable-history-and-mix`'s R1, `second-source-input` (running), then `motion-driven-params` (re-based as below), then `fx-graph-outputs`;
@@ -152,6 +152,39 @@ the re-base falls on `motion-driven-params`, whose sections then read:
 The other order would cost the same lines in `second-source-input` 2.1 instead, plus a stop of a running branch. `track-stream-stage` 1.2–5 and `simulated-elements`
 wait one change longer either way.
 
+### The cache changes as one order (spec-engine, 2026-12-06, against orch `63a6dc64`)
+
+Four open changes write the caches: `disk-cache-during-play` (I2), `cache-graphs` (H9), `cache-blob-store` (H10) and `cached-final-render`
+(H13 is the empty folder they explain). None is built; `cached-final-render` 1.1 is in. They meet in five files:
+
+| File | Written by |
+|---|---|
+| `kt-engine/src/render_cache.rs` | `disk-cache-during-play` 2.1–2.2 (the writer thread, the offers, the prerender only composes); `cache-graphs` 1.1 (the encode timer, disk misses, bytes); `cached-final-render` (`plugins_of`/`put_rows` gain a layer input, a line) |
+| `kt-engine/src/mix_disk.rs` | `disk-cache-during-play` 3.1 (its own lowered thread); `cache-graphs` 1.1 (`written`/`restored` bytes); `cache-blob-store` 2.2 (writes into `ring`) |
+| `kt-media/src/segment.rs` (the frames cascade over `kt_ffmpeg::Muxer`) | `disk-cache-during-play` 1.1 (libx264, MJPEG); `cache-blob-store` 3.1 (segments on a blob span, stage 2 only) |
+| `kt-ffmpeg/src/muxer_impl.rs`, `encoders.rs` | `disk-cache-during-play` 1.1 (the processor encoders' options, if the cascade needs any); `cached-final-render` 2.1 (`open_encoder` taken out of `Muxer::open`, forced IDR per encoder) |
+| `kt-media/src/cache_folder.rs` | `cache-blob-store` 2.2–2.4 (the stores into `keep`, the migration); `cached-final-render` 2.3 (`Tenant::Render`, `renders/`) |
+
+**The order for mosh-sharp after the H25 crash**:
+1. `disk-cache-during-play` 1.1, then 2.1–2.4 and 3.1, then 4.1. The owner's I2 is the reason the other three changed, and its
+   2.3 (the release measurement, writer on/off on the heavy showcase) decides whether the writer stays as designed. Nothing of the
+   other three goes into `render_cache.rs` or `mix_disk.rs` before it merges.
+2. `cache-graphs` 1.1–1.2 after it: the counters sit in the writer's code and count its writes, and 2.1's "writing" state and
+   encoder name are the writer's status. 2.1–2.3 are kt-app only (the panel, the control, the band): a UI slot may take them once 1.1 is in.
+3. `cache-blob-store` 2.x after `disk-cache-during-play` 3.1 (the mix writer's thread is what writes into `ring`). Its 3.1 (frame
+   segments in blobs) only on the bench's verdict, and then after `disk-cache-during-play` 2.
+
+**Beside it, now, in another slot**:
+- `cache-blob-store` 1.1–1.2 (the new `blobs.rs` with no tenant, `kt-cli cache-bench`): a new file and a kt-cli command, nothing shared.
+  The bench's numbers (0.2, an owner check) decide its stage 2, so the earlier it runs the better.
+- `cached-final-render` 1.2 and 2.2 (`kt-plugin-api` facts, `gop_plan` in a new `cached_render.rs`): nothing shared.
+  Its 2.1 waits for `disk-cache-during-play` 1.1 (both reshape what `Muxer::open` does: a text merge, but a cascade under test on
+  both sides). Its 2.3 goes after `cache-blob-store` 2.2–2.4 so that `renders/` is born a `keep` family and its migration row is never
+  written; the other order adds `renders/` to the blob store's D8 list. Its 3–5 (EXPORT, DIALOG) share nothing with the other three.
+
+**Not together**: `disk-cache-during-play` 2–3 with `cache-graphs` 1 or `cache-blob-store` 2 (the same two files, and the counters
+and the `ring` tenant are written against the writer's shape). `cache-blob-store` 2.2–2.4 with `cached-final-render` 2.3 (`cache_folder.rs`).
+
 ## Order after that
 
 ### The engine
@@ -172,7 +205,7 @@ wait one change longer either way.
 | ★ `export-into-surface` (A13, the dma-buf half of `export-host-copy`) | L | **merged** (archived 2026-11-25) | — | — | t4125–t4136, t3616–t3618 |
 | `determinism-relaxed` (G17) | M | nothing; section 2 after section 1 | kt-engine and kt-gpu testkits, the golden tests, `kt-plugin-api/src/math.rs`, `kt-fx/src/audio/sinc.rs`, kt-cli `frozen_math.rs`; CLAUDE.md files | answered G17 (2026-11-30) | t4180–t4183 |
 | `deadline-thread-priority` (found-defects 933) | M | `rest-is-said` (the same spawns); 3.3 a bare-metal host | new `kt-prio`, kt-time `prio`, the spawns of `player.rs`, `render_cache.rs`, `copies.rs`, kt-app `audio_out.rs`, `bg.rs`, the panel; the PE guard | none (the owner checks the result, D9) | t4174–t4178 |
-| `second-source-input` (G1) **v+** | L | `motion-driven-params` 2 (`layer_src`, `PlanCtx`, `SlotInputs`); `fx-graph-dag` is archived; not beside `fx-graph-outputs` | kt-plugin-api (`SourceDecl`), MODEL (a source address, cycles, the import fixes), the plan (`video.rs`, reads of other events in the order), FX-UI (the pin, the pick gesture), STREAM (`mosh::FROM`); replaces Datamosh's own/above/below (breaking, his word) | answered Q82 (a, 2026-11-30) | t4395–t4399 |
+| `second-source-input` (G1) **v+** | L | **merged** (`bd780010`, 2026-12-01, format 13; fx-graph); left: 2.1's instance sound and "raw" sound, then the archive. The two rows of this change (running, next) merged into this one 2026-12-06 | kt-plugin-api (`SourceDecl`), MODEL (`SourceRef`, the import door), the plan (`video.rs` reads), STREAM (`mosh::FROM`), AUDIO (the key mix), FX-UI (the pin, the pick gesture); replaced Datamosh's own/above/below (breaking, his word) | answered Q82 (a, 2026-11-30) | t4395–t4399 |
 | `fx-graph-outputs` (F10) **v+** | L | `fx-graph-dag` archived; after `second-source-input` (both touch `fx_graph.rs`, `FxIn` and the graph's sockets) | kt-plugin-api (`outputs` in the manifest), MODEL `fx_graph` (an input names `(slot, output)`), kt-fx/kt-engine plans (an output held, audio buffers per output), GPU (a second target per pass), FX-UI (sockets) | none (his example, kkt-26.11.29 line 20, F10) | t4304–t4308 |
 | `fractional-frame-rate` (G11) **v+** | L | step 1 nothing (a crate after its running branch); step 2 after 1's scan; step 4 with `project-scale` 2 (one release, the next free version) | every crate's tick literals (1), kt-time (2), MODEL, EXPORT, kt-app lists and timecode (3), `project_file.rs` and the import door (4) | answered G11 (2026-11-30): the finer tick recommended against 29.97-first (its D1) | t4190–t4197 |
 
@@ -194,6 +227,9 @@ wait one change longer either way.
 | `point-tracker` **v+** | L | `shared-events`, `preview-canvas-and-gizmos`, row 838; not beside `magic-wand-mask` | MASKS, MODEL, `links.rs`, `kt-fx/geom.rs` → `kt_model::placement`, PREVIEW-UI | answered A20; implementation-ready 2026-11-25. **May start now:** the matchers (`kt_media::tracker`, 2.1, 2.3) and the placement move (1.2a) | t3520–t3531, t4255 |
 | `geometry-fx-flex` **v+** | M | `preview-canvas-and-gizmos` | GEOM, kt-plugin-api (`HandleDecl::Rect`), PREVIEW-UI | answered A24; implementation-ready 2026-11-24 | t3570–t3576, t4245 |
 | `ripple-and-trim-modes` | L | `multicam` (TIMELINE-UI) | MODEL (`ops::ripple_plan`), TIMELINE-UI | answered A9, Q78 and Q79 (G7, G8); implementation-ready 2026-11-24 | t3415–t3432, t4239–t4242 |
+| `space-hold-steady` | S | — | kt-app transport keys | none (kkt-26.12.07 J5, Shift as he proposed); implementation-ready 2026-12-07 | t4455–t4457 |
+| `mass-edge-edits` | M | `ripple-and-trim-modes` (the press-modifier read; 3.4 its slip) | TIMELINE-UI, the per-state index | none (kkt-26.12.07 J2); implementation-ready 2026-12-07 | t4470–t4481 |
+| `edge-rate-stretch` | M | `ripple-and-trim-modes` (press modifiers), `mass-edge-edits` D1 (the selection batch) | MODEL (`StretchClip`), a plugin (`slowed`), TIMELINE-UI | none (kkt-26.12.07 J4); implementation-ready 2026-12-07 | t4458–t4469 |
 | `subtitles-and-text-editing` **v+** | XL | stage A: `shared-events`; stage B: `download-library` 2 and 4; Delete by text: `ripple-and-trim-modes` | MODEL (`Track.sub`), `kt-media`, a new crate `kt-speech`, `kt-text`, SHELL | answered A11; implementation-ready 2026-11-25. **May start now:** SRT/VTT (1.2) | t3460–t3474, t4210, t4250–t4252 |
 | `presets-everywhere` | M | `fx-preset-change` | MODEL `ops.rs`, FX-UI, the user store | answered Q68, Q69 (E3, E4, 2026-11-29), revision 2: Copy/Follow, shared chains, built-in sets | t3904–t3907, t4301–t4303 |
 | `detached-windows` | M | — (not beside `memory-breakdown`: SHELL) | SHELL | answered Q66, Q67 (E5, G2: on Wayland the windows stand outside too, the system places them) | t3901–t3903 |
@@ -286,8 +322,18 @@ Not a branch: 105, 112, 133, 161, 162, 254, 255, 684, 685, 769, 816, 818 (a proo
 ## Tests of spec-features (this round)
 
 t4256–t4265 and t4267–t4294 are reserved by the changes above; t4266 by `small-decided`; t4295–t4299, t3544, t3568, t3569 by the branches above.
-Blocks t4300–t4399 and t4400–t4499 are mine: used t4300–t4308, t4310–t4389, t4392–t4399, t4400–t4409; free t4309, t4390, t4391,
-t4410–t4499 (t4410–t4412 returned by spec-engine). The next block after them is t4500.
+Blocks t4300–t4399 and t4400–t4499 are mine: used t4300–t4308, t4310–t4391, t4392–t4399, t4400–t4409, t4412–t4417 (fx-graph's
+`canvas-view-and-pick`, taken from this block), t4420–t4427 (`frame-hold-kinds`), t4430–t4437 (`controls-preset-look`),
+t4438–t4447 (`canvas-view`), t4448–t4454 (`wand-follow`, moved from t4413–t4419 on 2026-12-06), t4455–t4457 (`space-hold-steady`),
+t4458–t4469 (`edge-rate-stretch`), t4470–t4481 (`mass-edge-edits`, 2026-12-07), t4482–t4489 (`partial-repaint`); free t4309, t4410,
+t4411, t4418, t4419, t4428, t4429, t4490–t4499. The next block after them is t4500 (spec-engine's, 2026-12-06), then t4600.
+Block t4600–t4619 is fx-graph's (the orchestrator, 2026-12-07): used t4600–t4602 (`hover-rest-2`), t4603
+(`stage27-reds-a`). fx-graph-outputs keeps the change's own t4304–t4309 with suffixed cases (t4304b, t4306d–e, t4307b,
+t4308b–d).
+
+Designed 2026-12-05 from the owner's kkt-26.12.05 (spec session): `wand-follow` (H23, M; after `magic-wand-mask`, shares
+`point-tracker` D3's matcher), `frame-hold-kinds` (H30, M; the picture kind and Copy frame after `save-frame` D1/D8/D13),
+`controls-preset-look` (H35, M; kt-app only). 2026-12-06: `canvas-view` (з5/з6, checklist 31, M; kt-app only; for fx-graph).
 
 ## Tests of spec-engine
 

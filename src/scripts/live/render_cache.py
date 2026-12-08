@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Live scenario t2988 (render-cache-disk; the owner's kkt-26.11.17 S5: "by itself in the background"): a slow loop is
-prerendered to disk at rest, by itself, and plays from disk after a restart.
+"""Live scenario t2988 (render-cache-disk, rewritten by disk-cache-during-play; the owner's kkt-26.12.06 I2: the cache
+is built even when NOT at rest, else a region loop never builds it until the person stops): a slow loop fills the disk cache WHILE it plays, and plays from disk after a restart.
 
 The project is ours (`kt-cli showcase --heavy`): a one-second loop over the composition under Slowed,
 VHS Tape and Camera ISP, which the software rasterizer cannot compose in real time. The verdict:
-- the frame on screen at the opening is composed and measured slow, and the loop plays and is measured
-  slow; with the hands off the program writes the slow run to its render cache by itself and then rests
-  (the owner's one exception to "at rest costs nothing", bounded by what was measured);
+- Play is pressed as soon as the project is open, before any rest: while the loop plays, segments appear in the
+  cache folder, and the program is closed while it still plays;
+- the first run's trace counts moments written while playing, with the processor's encoder (the virtual screen has
+  no hardware one);
 - after a restart the loop plays from the disk: its run's trace counts moments restored from disk in the
   first lap, and over eight laps no more restores than moments (t3358: each is restored once).
 """
+import json
 import os
 import subprocess
 import sys
@@ -27,7 +29,7 @@ OWN_PROCESS = True
 
 def cache_files(out):
     """The moments the render cache holds: the keys of its segments' manifests."""
-    root = os.path.join(out, "kinetren-cache", "results")
+    root = os.path.join(out, "heavy.kinetren-cache", "results")
     n = 0
     for top, _, files in os.walk(root):
         for f in files:
@@ -45,55 +47,49 @@ def counted(answer, prefix):
     return 0
 
 
-def settled(app):
-    """The prerender's own word, twice: its look-up found nothing to write, and its thread says it rests
-    (rest-is-said D1; the flag alone is set inside the pass, before the thread parks)."""
-    g = app.geom()
-    return g.get("rc_settled") and "render-cache" not in (g.get("rest") or [])
-
-
 def main(out):
     require_tools()
-    # the virtual screen has no hardware encoder, and the cache takes no processor codec on its own
-    # (kkt-26.11.18b U4): the scenario forces the export's software H.264 to run the same path
-    os.environ.setdefault("KT_RENDER_CACHE_ENCODER", "libx264")
     sources = fixture_sources(os.path.join(out, "sources"))
     proj = os.path.join(out, "heavy.ktren")
     subprocess.run([kt_live.KT_CLI, "showcase", proj, "--sources", sources, "--heavy", "--force"],
                    check=True, capture_output=True)
     one_second_loop(proj)
+    with open(proj) as f:
+        fps = json.load(f)["project"]["settings"]["fps"]
     with Live("render_cache", out, project=proj, own_process=True) as app:
-        meter = Meter(app)
-        # the frame on screen is composed at the opening and measured slow: with the hands off, the
-        # program writes it and its slow neighbours by itself, then rests
-        wait_quiet(meter, "after opening and its prerender")
-        # the program's own word that the prerender is done (found-defects 950): at load ~300 the
-        # program got so little processor that its share read as quiet while the prerender still
-        # composed, and the first segment was committed 5 s after the "quiet"
-        app.until(lambda: settled(app) and cache_files(out) > 0, timeout=300)
-        opened = cache_files(out)
-        app.expect(opened > 0, "the program wrote slow moments to disk at rest after the opening")
-        app.step("open", f"the heavy project is open; at rest the program wrote {opened} slow moments to disk")
-
+        app.step("open", "the heavy project is open, nothing on disk yet")
+        # Play at once: what the play keeps is written while it plays, not after the person stops
         app.key("space")
         app.until(lambda: app.playing(), timeout=10.0)
         app.expect(app.playing(), "playback started (no audio device?)")
-        meter.over(8.0)
-        app.step("playing", "the loop plays")
-        app.key("space")
-        app.until(lambda: not app.playing(), timeout=10.0)
-        wait_quiet(meter, "after the play and its prerender")
-        app.until(lambda: settled(app), timeout=300)
+        # Diagnostics say the cache is being written while the loop plays (disk-cache-during-play D5)
+        if not app.has_probe("tb.diag", tries=2):
+            app.click_probe("tb.more", "the toolbar's more button")
+        app.click_probe("tb.diag", "the gauge button of the toolbar")
+        app.until(lambda: app.has_probe("diag.pcache.writing", tries=1), timeout=120)
+        app.expect(app.has_probe("diag.pcache.writing"), "Diagnostics say the cache is being written while it plays")
+        # the shot first: the row's ending leaves once the writer has caught up
+        app.step("writing", "Diagnostics: the frames row ends with “· writing (libx264)” while the loop plays")
+        app.hover_probe("diag.pcache.writing", "the frames row while it writes")
+        app.key("Escape")
+        # most of the loop's moments: the display keeps what it shows, a slow lap skips some, the next laps keep them
+        want = fps * 3 // 4
+        app.until(lambda: cache_files(out) >= want, timeout=600)
         written = cache_files(out)
-        app.expect(written >= opened, "the render cache kept its files")
-        app.step("prerendered", f"{written} moments on disk; the program rests")
+        app.expect(written >= want, f"the loop's moments reached the disk while it played: {written} of {fps}")
+        app.expect(app.playing(), "the play still runs: nothing waited for a rest")
+        app.step("playing", f"the loop plays; {written} of its moments are on disk already")
+        # closed while playing
         verdict = app.done()
     if verdict:
         return verdict
     first = trace_answer(out, "cache")
     print(first)
-    if counted(first, "written ") == 0 or counted(first, "prerendered heavy: ") == 0:
-        raise SystemExit("the first run's trace records no prerendered heavy moment")
+    if counted(first, "written while playing: ") == 0:
+        raise SystemExit("the first run's trace records no moment written while playing")
+    if "encoder libx264" not in first:
+        raise SystemExit("the first run's segments do not name the processor's encoder")
+    written = cache_files(out)
 
     with Live("render_cache_restart", out, project=proj, own_process=True) as app:
         meter = Meter(app)
@@ -120,10 +116,12 @@ def main(out):
     lap0 = [line for line in second.splitlines() if line.strip().startswith("lap 0 ")]
     if lap0 and " 0 restored" in lap0[0]:
         raise SystemExit(f"the first lap after the restart restored nothing: {lap0[0]}")
-    if restored > written:
-        raise SystemExit(f"{restored} restores of {written} moments over the laps: a moment is read from disk "
+    # the restart's own rest wrote more (its opening's prerender): the store's moments now
+    held = cache_files(out)
+    if restored > held:
+        raise SystemExit(f"{restored} restores of {held} moments over the laps: a moment is read from disk "
                          f"on every lap (found-defects 774)")
-    print(f"render cache: {written} moments written at rest, {restored} restored after the restart")
+    print(f"render cache: {written} moments written while playing, {restored} restored after the restart")
     return 0
 
 

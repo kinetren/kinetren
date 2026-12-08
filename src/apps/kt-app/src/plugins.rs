@@ -53,6 +53,8 @@ pub fn manifest_keys() -> Vec<&'static str> {
             [m.ui.category_key, m.ui.keywords_key, m.ui.name_key]
                 .into_iter()
                 .chain(m.ui.variants.iter().map(|v| v.name_key))
+                // an effect's extra outputs are named on their dots (fx-graph-outputs D5)
+                .chain(m.decl.outputs.iter().map(|o| o.name_key))
                 .chain(gen_keys)
         })
         .filter(|k| !k.is_empty())

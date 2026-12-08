@@ -151,18 +151,21 @@ pub fn cache(run: &Run) -> String {
         mb(bytes(k::STORE)),
         if encoders.is_empty() { String::new() } else { format!(", encoder {}", encoders.join(", ")) }
     );
+    // written while the play ran (disk-cache-during-play D5)
+    let _ = writeln!(o, "written while playing: {} moments", moments(k::DURING_PLAY));
     let _ = writeln!(o, "evicted {} moments in {} segments ({})", moments(k::EVICT), count(k::EVICT), mb(bytes(k::EVICT)));
     // the kept mix's runs (durable-history-and-mix D1): a burst is 1024 frames of f32 stereo
     let bursts = |kind: u32| recs.iter().filter(|r| r.aux == kind).map(|r| r.b).sum::<u64>();
     let (w, rs) = (bursts(k::MIX_WRITE), bursts(k::MIX_RESTORE));
     if w + rs > 0 {
         let burst = (kt_time::AUDIO_BURST_FRAMES * kt_time::AUDIO_CHANNELS * 4) as u64;
-        let _ = writeln!(o, "kept mix: {w} bursts written ({}), {rs} restored ({})", mb(w * burst), mb(rs * burst));
+        let playing: u64 = recs.iter().filter(|r| r.aux == k::MIX_WRITE && r.a == 1).map(|r| r.b).sum();
+        let _ = writeln!(o, "kept mix: {w} bursts written ({}, {playing} of them while playing), {rs} restored ({})", mb(w * burst), mb(rs * burst));
     }
     for r in recs.iter().filter(|r| r.aux == k::STOPPED && r.b == k::why::NO_ENCODER) {
         let _ = writeln!(o, "the cache writes nothing here: {}", run.name_of(r.id as u32));
     }
-    for (kind, name) in [(k::HEAVY, "heavy"), (k::LIGHT, "light")] {
+    for (kind, name) in [(k::HEAVY, "heavy"), (k::KEPT, "kept"), (k::LIGHT, "light")] {
         let ns: Vec<u64> = recs.iter().filter(|r| r.aux == kind).map(|r| r.b).collect();
         if ns.is_empty() {
             let _ = writeln!(o, "prerendered {name}: 0");
@@ -1730,7 +1733,7 @@ pub fn during(run: &Run, from: u64, to: u64) -> String {
             Ev::FrameDone => format!("frame_done:{}", if r.aux == 1 { "complete" } else { "incomplete" }),
             Ev::MixChunk => format!("mix_chunk:{}", r.aux),
             Ev::SchedQueue | Ev::SchedRun | Ev::SchedCancel => sched_word(run, k, r),
-            Ev::SchedPause => format!("sched_{}", if r.aux == 1 { "pause" } else { "resume" }),
+            Ev::SchedPause => sched_pause_word(r.a as u32),
             Ev::Block => format!("block:{}:{}", if r.a == kt_time::block::role::UI as u64 { "ui" } else { "render" }, kt_time::block::kind::name(r.aux)),
             _ => k.name().to_string(),
         };
@@ -1917,3 +1920,14 @@ pub fn chrome(run: &Run) -> String {
 
 #[cfg(test)]
 mod tests;
+
+/// A pause record by its mask: `sched_resume`, or `sched_pause:` and the reasons up (a close's `closing` holds only Visible).
+fn sched_pause_word(mask: u32) -> String {
+    use kt_time::sched::why;
+    if mask == 0 {
+        return "sched_resume".into();
+    }
+    let names = [(why::PLAYING, "playing"), (why::EXPORT, "export"), (why::HELD, "held"), (why::CLOSING, "closing")];
+    let up: Vec<&str> = names.iter().filter(|(w, _)| mask & w != 0).map(|(_, n)| *n).collect();
+    format!("sched_pause:{}", up.join("+"))
+}

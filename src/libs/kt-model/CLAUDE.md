@@ -736,6 +736,9 @@ what the model holds costs nothing. A new mutation path that writes the canon mu
   by slot address over one or two lanes, `settle` gives the order (the Output last), `wiring` the stored
   list (t3296). A Merge's class and lane are its MODE's (`MergeMode::is_sound`, t3298).
 - The file is format 8 by content (`has_fx_graph`). Tests t3209–t3210, t3222–t3224.
+- **A wire is mapped by `SlotInputs::map`** (fx-graph-outputs D9): main, second, matte and the further inputs (`more`,
+  a Sum's, `MAX_MORE`). A rule that rewrites wires field by field forgets the next socket; `more` was the one that
+  showed it. Who takes further inputs is `FxInstance::more_inputs`.
 
 - **A rule about "the event's curves" asks `ClipEvent::curves()`/`curves_mut()`** (found-defects 838: the slots',
   the generator's, the Geometry node's and the masks' lists; each rule forgot one, t3258, t3259).
@@ -760,3 +763,24 @@ what the model holds costs nothing. A new mutation path that writes the canon mu
 - **A formula on a carrier with its own time** (a transition, a camera, a layer) is laid out by `links::resolve_layers`;
   a layer's only over the piece it lands on (`resolve_layer_over`, t3273, t3276): block × events otherwise.
 - The key of an event is `Shared::fp()` (`hash_debug` of the value, once per version), never `hash_debug(&*c)`.
+
+## Ripple: one shift rule (ripple-and-trim-modes)
+
+- **`ripple::ripple_plan` is the one rule** for everything an edit point moves: one boundary tick on every track (a pair
+  a frame off stays a frame off), one reel (the root or one expanded band, `Band::owns`), locked tracks stay and are
+  named, a link group moves once (`MoveClip` on its smallest id moves the partners). Delete, cut, region cut, paste,
+  edge trims, close gaps and the post-edit ripple all ask it; a second shift rule is the bug F-TL-001 names.
+- **A refusal is whole and names its obstacle** (`RippleRefusal`): the batch is atomic, so one event that would be
+  overlapped refuses the ripple instead of being "fixed up" (rule 20).
+- **The rippled region cut keeps identities** (invariant 3): `Split` at the region's end, then `TrimEnd` of the left part
+  to its start — splits before trims, because a trim acts on the whole link group and would cut a partner's right part
+  before its own split. Re-creating a remainder (`ops::punch_out_region`, the gap-keeping cut) resets its effect state.
+- **A rippled delete measures the freed span AFTER the handles come back** (`rippled_spans` previews the delete with
+  `restore_handles`): a left neighbour that took its handle back ends inside the span, and the tail lands there.
+- **A slip is the one other writer of `source_in`** (`project::slip_entry`, beside the slice rule — t273): the entry
+  moves along the material by material ticks, the place and length stay, the keys (glued to the material) are not touched.
+- **`amend_batch` joins the edit's undo step** only while the revision is the edit's; anything else since makes it an
+  ordinary step. The app keeps the footprint by the same revision (`ripple_ui::EditFootprint`).
+- After every batch an expanded band follows its instance (`follow_instances`: `dt = inst.start − inst.source_in`), or a
+  ripple that moved the instance would leave the band's rows at the old time.
+

@@ -61,7 +61,20 @@ def main(out):
             app.expect(app.until(lambda: any(f["param"].startswith("tl.marker.checks.") for f in app.geom().get("fields", []))),
                        "the findings stand on the ruler as Check markers")
             app.step("marked", "Mark all: red triangles over the findings on the ruler")
+            # off the ruler again, all at once, and back (the owner's H17: they could be put, not removed)
+            app.expect(app.has_probe("diag.edit_found.clear_marks"), "the list has Clear markers beside Mark all")
+            app.click_probe("diag.edit_found.clear_marks", "Clear markers")
+            app.expect(app.until(lambda: not any(f["param"].startswith("tl.marker.checks.") for f in app.geom().get("fields", []))),
+                       "Clear markers took every compliance marker off the ruler")
+            app.step("cleared", "Clear markers: the red triangles are gone, the person's marker stays")
+            app.click_probe("diag.edit_found.mark_all", "Mark all again")
+            app.expect(app.until(lambda: any(f["param"].startswith("tl.marker.checks.") for f in app.geom().get("fields", []))),
+                       "marked again")
+            # Esc undoes the newest state first (UI checklist item 36): the event a finding's click selected, then the window
             app.key("Escape")
+            if not app.wait_gone("diag.edit_found", timeout=3):
+                app.key("Escape")
+            app.expect(app.wait_gone("diag.edit_found"), "Esc closed Diagnostics after the selection it made")
 
             app.click_probe("menu.file", "the File menu")
             app.click_probe("file.render", "File → Render…")
@@ -76,6 +89,8 @@ def main(out):
             app.click_probe("render.edit_found.mark.flash_frames", "Mark beside the flash frame in the card")
             app.scroll_probe_into_view("render.edit_found.mark_all", "render.audio", "the card's Mark all in view", below="render.start")
             app.click_probe("render.edit_found.mark_all", "Mark all in the card")
+            app.expect(app.has_probe("render.edit_found.clear_marks"), "the card has Clear markers beside Mark all")
+            app.expect(app.has_probe("render.edit_found.0.ignore"), "a finding of the card has Ignore")
             app.scroll_probe_into_view("render.check.flashing", "render.audio", "the Flashing tick back in view", below="render.start")
             app.click_probe("render.check.flashing", "untick Flashing")
             app.click_probe("render.start", "Render… in the settings")
@@ -84,6 +99,7 @@ def main(out):
             app.step("render-found", "the render's findings: the black of the gap")
             app.click_probe("render.found.mark.black", "Mark beside the black")
             app.click_probe("render.found.mark_all", "Mark all of the render's findings")
+            app.expect(app.has_probe("render.found.clear_marks"), "the render's findings have Clear markers too")
             app.click_probe("render.close", "Close")
             app.expect(app.wait_gone("render.close"), "the window closed")
 
@@ -93,6 +109,22 @@ def main(out):
             app.expect({"flash_frames", "gaps", "black"} <= set(checks), f"the findings are Check markers of their checks: {checks}")
             mine = [m for m in doc["project"].get("markers", []) if isinstance(m, dict) and m.get("name") == "mine"]
             app.expect(len(mine) == 1 and not mine[0].get("kind"), f"the person's marker is his: {mine}")
+
+            # a finding resolved from its marker's own menu: the marker goes (H17)
+            marks = lambda: [f for f in app.geom().get("fields", []) if f["param"].startswith("tl.marker.checks.")]  # noqa: E731
+            before = len(marks())
+            app.right_click_probe(marks()[0]["param"], "right click a compliance marker")
+            app.expect(app.has_probe("tl.marker_clear_checks"), "its menu offers Clear markers")
+            app.click_probe("tl.marker_resolve", "Resolve")
+            app.expect(app.until(lambda: len(marks()) == before - 1), "Resolve took that marker off")
+            app.step("resolved", "Resolve on a compliance marker: it goes, the finding is no longer listed")
+            # and brought back from the render window's card
+            app.click_probe("menu.file", "the File menu")
+            app.click_probe("file.render", "File → Render…")
+            app.scroll_probe_into_view("render.edit_found.show_ignored", "render.audio", "“Ignored: N” in view", below="render.start")
+            app.click_probe("render.edit_found.show_ignored", "Ignored: N — show again")
+            app.expect(app.wait_gone("render.edit_found.show_ignored"), "the ignored finding is shown again")
+            app.step("unignored", "Ignored: 1 — show again: the resolved finding is listed again")
             return app.done()
     finally:
         if was is None:

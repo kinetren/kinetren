@@ -768,7 +768,8 @@ impl KtApp {
                         painter.rect_filled(egui::Rect::from_center_size(*p, egui::vec2(DOT * 2.0, DOT * 2.0)), 1.0, accent);
                     }
                 }
-                if crate::widgets::field_probe::on()
+                // the harness reads the drawn handle too (a format per handle only where something reads it)
+                if (cfg!(test) || crate::widgets::field_probe::on())
                     && let Some(tag) = handle_tag(*g)
                 {
                     crate::widgets::field_probe::note(&tag, egui::Rect::from_center_size(*p, egui::vec2(GRAB, GRAB)));
@@ -797,7 +798,7 @@ impl KtApp {
         };
         let id = ui.id().with("maskctl");
         let resp = ui.interact(zone, id, egui::Sense::click_and_drag());
-        let mut pick = crate::app::PreviewMenuPick::default();
+        let mut pick = self.preview_pick();
         let (detached, mode_now) = (self.preview_detached, self.geom_ctl);
         resp.clone().context_menu(|ui| KtApp::preview_menu_ui(ui, detached, mode_now, &mut pick));
         self.apply_preview_pick(pick);
@@ -956,6 +957,14 @@ impl KtApp {
             }
         }
         if resp.drag_stopped_by(egui::PointerButton::Primary) {
+            // the wand pressed on the picture, off its seeds and ring, and moved before the release: a seed at the
+            // press, as a click there gives (canvas-view-and-pick D5: a drag works as a click does)
+            let wand_seed = edit.tool == MaskTool::Wand && self.mask_ctl.as_ref().is_some_and(|e| e.drag.is_none());
+            if wand_seed && let Some(o) = origin {
+                let ctrl = ui.input(|i| i.modifiers.command || i.modifiers.ctrl);
+                let q = v.norm(v.screen_to_ref(o));
+                self.wand_click(edit.owner, q, ctrl);
+            }
             if let Some(e) = self.mask_ctl.as_mut() {
                 if e.drag.as_ref().is_some_and(|d| d.grab == Grab::Draw) {
                     e.tool = MaskTool::Edit;

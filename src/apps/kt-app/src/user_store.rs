@@ -557,6 +557,12 @@ pub struct Workspace {
     pub markers_hidden: Option<Vec<String>>,
     /// The compliance checks the person turned off (picture-check D6), by id; every other runs.
     pub compliance_off: Vec<String>,
+    /// The findings the person ignored or resolved, per project (the owner's H17: "их нельзя резолвить или ставить в
+    /// игнор чтобы больше не маячили"): a finding's key is its check and start (`compliance::finding_key`).
+    compliance_ignored: Vec<(String, Vec<String>)>,
+    /// Save frame as image's last size (`full`, `half`, `hd`) and folder (save-frame D4, rule 23).
+    pub frame_size: Option<String>,
+    pub frame_dir: Option<String>,
     /// The file was read from a future version — read-only.
     readonly: bool,
 }
@@ -576,6 +582,38 @@ impl Workspace {
 
     pub fn is_readonly(&self) -> bool {
         self.readonly
+    }
+
+    /// The findings ignored in this project (an unnamed one keeps them for the session).
+    pub fn ignored_of(&self, project: Option<&std::path::Path>) -> &[String] {
+        let key = project.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        self.compliance_ignored.iter().find(|(k, _)| *k == key).map(|(_, v)| v.as_slice()).unwrap_or(&[])
+    }
+
+    /// One finding of this project shown again (its Resolve undone).
+    pub fn unignore(&mut self, project: Option<&std::path::Path>, finding: &str) {
+        let key = project.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        if let Some((_, v)) = self.compliance_ignored.iter_mut().find(|(k, _)| *k == key) {
+            v.retain(|f| f != finding);
+        }
+    }
+
+    /// Every ignored finding of this project shown again (a click on "Ignored: N").
+    pub fn unignore_all(&mut self, project: Option<&std::path::Path>) {
+        let key = project.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        self.compliance_ignored.retain(|(k, _)| *k != key);
+    }
+
+    pub fn ignore(&mut self, project: Option<&std::path::Path>, finding: String) {
+        let key = project.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        match self.compliance_ignored.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, v)) if !v.contains(&finding) => v.push(finding),
+            Some(_) => {}
+            None => {
+                self.compliance_ignored.insert(0, (key, vec![finding]));
+                self.compliance_ignored.truncate(WORKSPACE_KEEP);
+            }
+        }
     }
 }
 
@@ -607,6 +645,15 @@ pub fn load_workspace_at(path: &std::path::Path) -> Workspace {
         .and_then(|x| x.as_array())
         .map(|a| a.iter().filter_map(|t| t.as_str().map(str::to_string)).collect())
         .unwrap_or_default();
+    w.frame_size = v.get("frame_size").and_then(|x| x.as_str()).map(str::to_string);
+    w.frame_dir = v.get("frame_dir").and_then(|x| x.as_str()).map(str::to_string);
+    if let Some(arr) = v.get("compliance_ignored").and_then(|x| x.as_array()) {
+        for e in arr.iter().take(WORKSPACE_KEEP) {
+            if let (Some(path), Some(keys)) = (e.get("project").and_then(|x| x.as_str()), e.get("findings").and_then(|x| x.as_array())) {
+                w.compliance_ignored.push((path.to_string(), keys.iter().filter_map(|k| k.as_str().map(str::to_string)).collect()));
+            }
+        }
+    }
     if let Some(arr) = v.get("views").and_then(|x| x.as_array()) {
         for e in arr.iter().take(WORKSPACE_KEEP) {
             let (Some(path), Some(vs), Some(tp)) = (
@@ -655,11 +702,26 @@ pub fn save_workspace_at(path: &std::path::Path, w: &Workspace) {
     if let Some(on) = w.geom_controls {
         doc["geom_controls"] = serde_json::json!(on);
     }
+    if let Some(size) = &w.frame_size {
+        doc["frame_size"] = serde_json::json!(size);
+    }
+    if let Some(dir) = &w.frame_dir {
+        doc["frame_dir"] = serde_json::json!(dir);
+    }
     if let Some(hidden) = &w.markers_hidden {
         doc["markers_hidden"] = serde_json::json!(hidden);
     }
     if !w.compliance_off.is_empty() {
         doc["compliance_off"] = serde_json::json!(w.compliance_off);
+    }
+    let ignored: Vec<serde_json::Value> = w
+        .compliance_ignored
+        .iter()
+        .filter(|(k, v)| !k.is_empty() && !v.is_empty())
+        .map(|(k, v)| serde_json::json!({ "project": k, "findings": v }))
+        .collect();
+    if !ignored.is_empty() {
+        doc["compliance_ignored"] = serde_json::json!(ignored);
     }
     // no fsync: two of them held a close for 21 s on a busy disk (found-defects 831)
     crate::later::write(path, format!("{doc:#}\n"));
@@ -743,6 +805,9 @@ pub struct StartChoice {
     pub decode_on_card: bool,
     /// Which copies the preview plays from (persistent-cache); `None` — as in the preview.
     pub persistent_cache: Option<String>,
+    /// One cache folder for every project, in this folder (found-defects 1154: the person's choice in
+    /// Preferences); `None` — each project's beside it, the default.
+    pub shared_cache: Option<PathBuf>,
     /// The language choice code (`auto`, `ru`, …); `None` — never chosen through this record (the
     /// start then takes the former eframe value once, D8).
     pub lang: Option<String>,
@@ -768,6 +833,7 @@ impl Default for StartChoice {
             economy_ui: false,
             decode_on_card: true,
             persistent_cache: None,
+            shared_cache: None,
             lang: None,
             controls: None,
             controls_by_style: Vec::new(),
@@ -916,6 +982,7 @@ impl StartStore {
                 economy_ui: v.get("economy_ui").and_then(|x| x.as_bool()).unwrap_or(false),
                 decode_on_card: v.get("decode_on_card").and_then(|x| x.as_bool()).unwrap_or(true),
                 persistent_cache: v.get("persistent_cache").and_then(|x| x.as_str()).map(str::to_string),
+                shared_cache: v.get("shared_cache").and_then(|x| x.as_str()).map(PathBuf::from),
                 lang: v.get("lang").and_then(|x| x.as_str()).map(str::to_string),
                 controls: v.get("controls").and_then(|x| x.as_str()).map(str::to_string),
                 controls_by_style: v
@@ -1026,6 +1093,9 @@ impl StartStore {
         });
         if let Some(m) = &self.start.persistent_cache {
             v["persistent_cache"] = serde_json::json!(m);
+        }
+        if let Some(d) = &self.start.shared_cache {
+            v["shared_cache"] = serde_json::json!(d.to_string_lossy());
         }
         if let Some(l) = &self.start.lang {
             v["lang"] = serde_json::json!(l);
@@ -1156,6 +1226,12 @@ impl StartStore {
     /// The card ended a run (device-decode-sources D2): not the switch, which is the person's.
     pub fn refuse_card(&mut self) {
         self.start.decode_on_card = false;
+        self.save_start();
+    }
+
+    /// One cache folder for every project in `dir`, or each project's beside it (`None`).
+    pub fn set_shared_cache(&mut self, dir: Option<PathBuf>) {
+        self.start.shared_cache = dir;
         self.save_start();
     }
 
@@ -1358,6 +1434,10 @@ mod records_tests {
         let mut app = crate::app::KtApp::open(&path).expect("open");
         app.start.store = StartStore::at(Some(store.clone()));
         let before = crate::welcome::posters_done();
+        // a poster is skipped while the offline device warms what the opening asked (found-defects 1151): settled first
+        if let Some(e) = kt_gpu::offline_engine() {
+            e.settle();
+        }
         app.queue_poster(); // what Ctrl+S and the close of a named project do
         assert!(crate::welcome::wait_posters(kt_time::TEST_WAIT), "the poster job hung");
         assert!(crate::welcome::posters_done() > before, "the job did not run");
@@ -1377,7 +1457,7 @@ mod records_tests {
         names.sort();
         assert!(
             // the project's own cache folder is the project's, not the poster's
-            names.iter().all(|n| (n.starts_with("edit") && n.ends_with(kt_model::project_file::EXTENSION)) || n == kt_media::cache_folder::DIR_NAME),
+            names.iter().all(|n| (n.starts_with("edit") && n.ends_with(kt_model::project_file::EXTENSION)) || n == &format!("edit.{}", kt_media::cache_folder::DIR_NAME)),
             "a poster file appeared next to the project: {names:?}"
         );
         assert!(!names.iter().any(|n| n.ends_with(".png")), "a PNG in the project folder: {names:?}");

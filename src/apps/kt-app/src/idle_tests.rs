@@ -201,6 +201,148 @@ fn t1834_a_hover_frame_does_not_lay_out_the_events() {
     assert!(h.state().event_paint.is_none());
 }
 
+/// Test t4390 (found-defects 847; the owner's "the program at rest costs nothing"): egui asks one empty frame after
+/// every frame with input. A pointer moving slower than the frames makes them alternate — a move, the empty frame —
+/// and the empty one laid every event out again: half the frames of a static hover.
+/// The empty frames within `still_frame::AFTER_MOVE` of a move replay the events as the move did; an empty frame past
+/// it still lays them out (it came for a reason the stamp may not name).
+/// - **PATH** rest the mouse over the timeline's empty end → move it a pixel at a time, slowly → nothing is laid out
+///   again after the first frame
+#[test]
+fn t4390_the_empty_frame_after_a_move_replays_the_events() {
+    crate::alone::own_process!();
+    let (mut h, g) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    let y = g.row_top(0) + 8.0;
+    let x = g.rect.right() - 40.0;
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x, y)));
+    h.step();
+    h.step();
+    let before = h.state().event_passes;
+    for i in 1..20 {
+        // one move, then the frame egui asks after it, with no input
+        h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x - i as f32, y)));
+        h.step();
+        assert!(h.input().events.is_empty(), "scene guard: the follow-up frame has input");
+        h.step();
+    }
+    assert_eq!(h.state().event_passes, before, "the empty frame after a move laid the events out again");
+    // an empty frame past the window of a move is not its follow-up (the harness steps 20 ms)
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(h.state().event_passes > before, "an empty frame long after the move reused the events");
+}
+
+/// Test t4391 (found-defects 847, part 2; the owner's "the program at rest costs nothing"): a pointer moving over a
+/// static place repaints the whole window on llvmpipe — one full frame per move plus egui's follow-up, ~400 % of a
+/// core. The vendored eframe does not paint a frame that only a pointer move (or egui's empty frame after one)
+/// started when its output equals the frame painted before. Here: the program's real frames over a static place, fed
+/// to the vendored check as eframe feeds it — after the first, none is painted; a click, a touched native texture, a
+/// changed size or another picture paints.
+/// - **PATH** rest the mouse over the timeline's empty end, then over the status bar → move it slowly → the window is
+///   not painted again while nothing under the pointer changes its look
+#[test]
+fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
+    crate::alone::own_process!();
+    use eframe::still_frame::{AFTER_MOVE, Start, check_cost, skipped, unchanged};
+    let (mut h, g) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    let vp = egui::ViewportId::ROOT;
+    let size = [1440u32, 900];
+    // the frames' own clock, 20 ms a step as the harness's: a loaded machine's slow step cannot move a frame out of
+    // the window of its move (spec-features' B1), and the window is checked by these instants, not by a sleep
+    let clock = std::cell::Cell::new(std::time::Instant::now());
+    let tick = |d: std::time::Duration| clock.set(clock.get() + d);
+    let paint = |h: &Harness<'static, KtApp>, start: Start| {
+        let out = h.output();
+        let quiet = out.textures_delta.is_empty();
+        tick(std::time::Duration::from_millis(20));
+        !unchanged(vp, start, clock.get(), size, out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &out.shapes, quiet)
+    };
+    // the empty middle of the first row: the jump zones at the edges draw their gradient by the pointer (a look that
+    // follows it, and paints)
+    let y = g.row_top(0) + 8.0;
+    let x = g.rect.center().x;
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x, y)));
+    h.step();
+    assert!(paint(&h, Start::Moves), "the first frame over the place is not painted");
+    h.step();
+    paint(&h, Start::Empty);
+    let before = skipped();
+    for i in 1..20 {
+        h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x - i as f32, y)));
+        h.step();
+        assert!(!paint(&h, Start::Moves), "move {i} over a static place painted the window");
+        h.step();
+        assert!(!paint(&h, Start::Empty), "egui's empty frame after move {i} painted the window");
+    }
+    assert!(skipped() - before >= 38, "the unpainted frames are not counted");
+    // the class walk (found-defects 847): the status bar, the preview, the bin's empty space, an effects window's graph
+    let sweep = |h: &mut Harness<'static, KtApp>, name: &str, at: egui::Pos2| {
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.step();
+        paint(h, Start::Moves);
+        h.step();
+        paint(h, Start::Empty);
+        for i in 1..8 {
+            h.input_mut().events.push(egui::Event::PointerMoved(at + egui::vec2(i as f32, 0.0)));
+            h.step();
+            assert!(!paint(h, Start::Moves), "{name}: move {i} over a static place painted the window");
+            h.step();
+            assert!(!paint(h, Start::Empty), "{name}: egui's empty frame after move {i} painted the window");
+        }
+    };
+    let (status, preview, bin) = (h.state().statusbar_rect, h.state().preview_rect, h.state().bin_rect);
+    sweep(&mut h, "the status bar", status.center() - egui::vec2(status.width() * 0.2, 0.0));
+    sweep(&mut h, "the preview", preview.center());
+    sweep(&mut h, "the bin", egui::pos2(bin.center().x, bin.bottom() - 30.0));
+    let mut fx = crate::node_editor_tests::fx_harness_on(crate::layout_tests::harness_lang_dt(crate::i18n::Lang::Ru, Some(0.02)), crate::node_editor_tests::six());
+    crate::node_editor_tests::settle_graph(&mut fx);
+    sweep(&mut fx, "the effect graph", crate::node_editor_tests::empty_spot(7));
+    // what must paint: another input, a second empty frame, a touched native texture, a new size, another picture
+    h.step();
+    let compared = check_cost().0;
+    assert!(paint(&h, Start::Other), "a frame of other input stood unpainted");
+    assert_eq!(check_cost().0, compared, "a frame that cannot be skipped was compared (spec-engine's C1)");
+    assert!(paint(&h, Start::Empty), "an empty frame after other input stood unpainted (it may be an exposure)");
+    // past the window of a move an empty frame paints (the frames' clock, not the wall's)
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x + 1.0, y)));
+    h.step();
+    paint(&h, Start::Moves);
+    tick(AFTER_MOVE);
+    h.step();
+    assert!(paint(&h, Start::Empty), "an empty frame long after a move stood unpainted (it may be an exposure)");
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x, y)));
+    h.step();
+    eframe::still_frame::touch();
+    assert!(paint(&h, Start::Moves), "a frame after a native texture's new picture stood unpainted");
+    let out = h.output();
+    let shapes = &out.shapes;
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), shapes, true), "a resized window stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &shapes[..shapes.len() - 1], true), "another picture stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &shapes[..shapes.len() - 1], false), "a texture change stood unpainted");
+    // a text whose galley is another value at the same place paints: the comparison is by value, not by pointer only
+    let mut other = shapes[..shapes.len() - 1].to_vec();
+    let at = other.iter().position(|c| matches!(c.shape, egui::Shape::Text(_))).expect("a text on screen");
+    if let egui::Shape::Text(t) = &mut other[at].shape {
+        let mut g = (*t.galley).clone();
+        g.rect = g.rect.translate(egui::vec2(1.0, 0.0));
+        t.galley = std::sync::Arc::new(g);
+    }
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &other, true), "another galley stood unpainted");
+    // a paint callback draws what no shape says: it always paints
+    let cb = egui::Shape::Callback(egui::epaint::PaintCallback { rect: egui::Rect::ZERO, callback: std::sync::Arc::new(()) });
+    let with_cb: Vec<_> = other.iter().cloned().chain([egui::epaint::ClippedShape { clip_rect: egui::Rect::EVERYTHING, shape: cb }]).collect();
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &with_cb, true), "a frame with a paint callback stood unpainted");
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &with_cb, true), "a frame with a paint callback was kept and stood unpainted");
+    // the tessellator reads its options as it reads the shapes: other options paint (spec-engine's H1)
+    let opts = h.ctx.tessellation_options(|o| *o);
+    unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], opts, &other, true);
+    assert!(unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], opts, &other, true), "scene guard: the same frame painted again");
+    let mut other_opts = opts;
+    other_opts.feathering = !other_opts.feathering;
+    assert!(!unchanged(vp, Start::Moves, clock.get(), [1280, 900], out.pixels_per_point, [0.0; 4], other_opts, &other, true), "other tessellation options stood unpainted");
+}
+
 /// The process's processor time so far (user + system), from `/proc/self/stat`; `None` elsewhere.
 fn cpu_time() -> Option<Duration> {
     let s = std::fs::read_to_string("/proc/self/stat").ok()?;
@@ -288,7 +430,7 @@ fn t2813_an_open_render_settings_window_costs_nothing_at_rest() {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let fx = vec![FxInstance::plugin("datamosh").expect("datamosh"), FxInstance::plugin("vhs_tape").expect("vhs_tape")];
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -376,7 +518,7 @@ fn t3003_an_open_node_editor_costs_nothing_at_rest() {
     let mut p = app.model.project().clone();
     p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
     let fx = ["datamosh", "vhs_tape", "camera_isp"].iter().map(|id| FxInstance::plugin(id).expect(id)).collect::<Vec<_>>();
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -514,9 +656,9 @@ fn t3221_an_open_branched_graph_costs_nothing_at_rest() {
     let merge = || FxInstance::Merge { mode: MergeMode::Blend(BlendMode::Screen), mix: 0.5 };
     let fx = vec![fx("datamosh"), fx("vhs_tape"), merge(), FxInstance::slowed_reverb(0.5, 0.35, 100.0), merge(), fx("camera_isp")];
     let from = |main: FxIn| SlotInputs { main, ..Default::default() };
-    let onto = |main: FxIn| SlotInputs { main, second: Some(FxIn::Prev), matte: None, source: None };
+    let onto = |main: FxIn| SlotInputs { main, second: Some(FxIn::Prev), matte: None, ..Default::default() };
     let fx_in = vec![from(FxIn::Prev), from(FxIn::Source), onto(FxIn::Slot(0)), from(FxIn::Source), onto(FxIn::Slot(2)), from(FxIn::Prev)];
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -698,7 +840,7 @@ fn mosh_scene(mut p: kt_model::Project) -> kt_model::Project {
     for (name, v) in [("lines", 0.0), ("before", 0.0), ("mosh", 1.0), ("gop", 12.0)] {
         assert!(mosh.set_param(name, v), "{name}");
     }
-    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
+    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -758,7 +900,7 @@ fn t3822_a_paused_mosh_on_one_device_costs_nothing() {
     for (name, v) in [("lines", 0.0), ("before", 12.0), ("mosh", 1.0), ("gop", 12.0)] {
         assert!(mosh.set_param(name, v), "{name}");
     }
-    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent {
+    let clip = |id: u64, start: i64, fx: Vec<FxInstance>| ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -989,16 +1131,18 @@ fn t3599_a_look_at_the_preview_composes_nothing() {
     let before = seen(&h);
     let rect = h.state().preview_rect;
     let at = rect.center() + egui::vec2(rect.width() * 0.2, rect.height() * 0.1);
-    for _ in 0..STEPS.len() + 1 {
+    // the zoom is continuous (canvas-view-and-pick D3): the wheel walks it until the range's end holds it
+    for _ in 0..12 * STEPS.len() {
         crate::layout_tests::ctrl_wheel(&mut h, at, 1.0);
     }
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Pct(400), "Ctrl+wheel up walks to 400 %");
-    for _ in 0..STEPS.len() + 1 {
+    // the continuous range's ends (canvas-view D3: 10–800 %)
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Pct(crate::viewer::RANGE.1 as u16), "Ctrl+wheel up walks to the range's top");
+    for _ in 0..12 * STEPS.len() {
         crate::layout_tests::ctrl_wheel(&mut h, at, -1.0);
     }
-    assert_eq!(h.state().viewer2d.zoom, Zoom::Pct(25), "and down to 25 %");
+    assert_eq!(h.state().viewer2d.zoom(), Zoom::Pct(crate::viewer::RANGE.0 as u16), "and down to its bottom");
     // the wheel and a middle drag pan
-    let pan0 = h.state().viewer2d.pan;
+    let pan0 = h.state().viewer2d.pan();
     h.hover_at(at);
     h.event(egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Point,
@@ -1021,7 +1165,7 @@ fn t3599_a_look_at_the_preview_composes_nothing() {
         modifiers: egui::Modifiers::NONE,
     });
     h.step();
-    let pan1 = h.state().viewer2d.pan;
+    let pan1 = h.state().viewer2d.pan();
     assert!(pan1.x > pan0.x + 20.0 && pan1.y != pan0.y, "the wheel and the middle drag pan: {pan0:?} → {pan1:?}");
     assert!(!h.state().player.transport.is_playing(), "a middle drag is not a click");
     assert_eq!(seen(&h), before, "(composites, compose asked, decoded) moved for a look");
@@ -1178,4 +1322,409 @@ fn t4124_a_frame_wakes_the_preview_and_the_prefetch() {
         );
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// t4447 (canvas-view D6, the owner's "the program at rest costs nothing"): the four canvases open together on a heavy
+/// chain — the effect graph and an automation lane in the effects window, the preview and the timeline — each zoomed
+/// once and eased to its end, ask for no frame at rest, nor after the pointer moved over each of them.
+/// - **PATH** open the effects window of an event carrying a blur with a curve, Datamosh, VHS Tape and Camera ISP → turn
+///   Ctrl+wheel once over the graph, the lane, the preview and the timeline → leave all four open and move the mouse
+///   over each → nothing redraws
+#[test]
+fn t4447_four_canvases_open_cost_nothing_at_rest() {
+    crate::alone::own_process!();
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = rest_harness();
+    let app = h.state_mut();
+    app.auto_axis_linked = false;
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut fx = vec![FxInstance::blur(8)];
+    fx.extend(["datamosh", "vhs_tape", "camera_isp"].iter().map(|id| FxInstance::plugin(id).expect(id)));
+    p.clips.push(ClipEvent { holds: Vec::new(),
+        r#gen: None,
+        gen_auto: Vec::new(),
+        gen_source: None,
+        overrides: Vec::new(),
+        geometry: Default::default(),
+        geometry_pos: 0,
+        geometry_auto: Vec::new(),
+        masks: Default::default(),
+        id: ClipId(1),
+        link_group: None,
+        kind: ClipKind::Video,
+        lane: 0,
+        start: kt_time::Tick(0),
+        duration: kt_time::Tick(180_000),
+        source_in: kt_time::Tick(0),
+        media: MediaId(1),
+        gain_db: 0.0,
+        reversed: false,
+        fx_bypass: vec![false; 4],
+        fx_auto: vec![vec![ParamCurve {
+            param: "radius".into(),
+            keys: AutoKey::linear(vec![AutoKey::at(kt_time::Tick(30_000), 1.0), AutoKey::at(kt_time::Tick(120_000), 48.0)]),
+            source: Default::default(),
+        }]],
+        fx,
+        opacity: 1.0,
+        fx_off: false,
+        fx_in: Vec::new(),
+    });
+    p.validate().unwrap();
+    app.model = kt_model::TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+    for ed in app.fx_editors.iter_mut() {
+        ed.opened_at -= crate::fx_thumbs::DECODE_GUARD * 2;
+        // the blur's node selected: its form and its lane stand under the graph
+        ed.selected.insert(ClipId(1), crate::widgets::ChainSel::Fx(0));
+    }
+    for _ in 0..6 {
+        h.step();
+    }
+    let probe = |n: &str| crate::widgets::field_probe::rect_of(n).unwrap_or_else(|| panic!("{n} is not open"));
+    let spots = |h: &Harness<'static, KtApp>| {
+        let tl = h.state().tl_geom.clone().expect("the timeline").rect;
+        [probe("fx.graph").center(), probe("auto.graph").center(), h.state().preview_img_rect.center(), tl.center()]
+    };
+    // each canvas zoomed once, its ease drawn to the end
+    for at in spots(&h) {
+        h.input_mut().events.push(egui::Event::PointerMoved(at));
+        h.step();
+        h.input_mut().events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Line,
+            delta: egui::vec2(0.0, 1.0),
+            modifiers: egui::Modifiers::CTRL,
+            phase: egui::TouchPhase::Move,
+        });
+        let deadline = kt_time::test_deadline();
+        loop {
+            h.step();
+            if next_repaint(&h) >= Duration::from_millis(100) {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "the ease over {at:?} never ended");
+        }
+    }
+    for _ in 0..6 {
+        h.step();
+    }
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "four canvases at rest ask for a frame in {:?}", next_repaint(&h));
+    for at in spots(&h) {
+        for i in 0..10 {
+            h.input_mut().events.push(egui::Event::PointerMoved(at + egui::vec2(i as f32 * 6.0, 0.0)));
+            h.step();
+        }
+    }
+    for _ in 0..6 {
+        h.step();
+    }
+    assert!(next_repaint(&h) > Duration::from_secs(3600), "after a hover over each canvas a frame is asked in {:?}", next_repaint(&h));
+}
+
+/// Test t3903 (detached-windows D2): a detached effects window over a still chain is asked to repaint only when
+/// what it shows moves — never by the main window's frames: not with the pointer moving over the main window, not
+/// while the project plays; an edit, the start and the stop of play and a seek on a pause ask it once each.
+/// - **PATH** double-click an event → the effects window → its detach button → it stands outside → the mouse moves
+///   over the timeline → Space: the project plays → the detached window stays still → Space → an effect's value is
+///   changed → the detached window shows it
+#[test]
+fn t3903_a_detached_window_is_not_painted_with_the_main_window() {
+    crate::alone::own_process!();
+    use kt_model::*;
+    crate::plugins::install();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = rest_harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![FxInstance::blur(3)]);
+    c.link_group = None;
+    c.fx_bypass = vec![false];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.push_project_to_player();
+    app.open_fx_editor(ClipId(1));
+    crate::window_shell::set_placement(&h.ctx, "fx", |p| p.on = true);
+    crate::window_shell::testing_host(true);
+    for _ in 0..4 {
+        h.step();
+    }
+    let asks = crate::window_shell::out_asks;
+    let first = asks();
+    assert!(first >= 1, "the window that went out was never asked to paint");
+    // the pointer over the main window: nothing the detached window shows moves
+    for i in 0..30 {
+        h.event(egui::Event::PointerMoved(egui::pos2(200.0 + i as f32 * 9.0, 500.0)));
+        h.step();
+    }
+    assert_eq!(asks(), first, "a pointer over the main window repainted the detached window");
+    // playing: the main window paints its frames, the window over a still chain none
+    h.state_mut().player.play();
+    h.step();
+    let playing = asks();
+    assert_eq!(playing, first + 1, "the start of play is news to the window once");
+    for _ in 0..60 {
+        h.step();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(asks(), playing, "the detached window was repainted with the playing main window");
+    h.state_mut().player.pause();
+    h.step();
+    assert_eq!(asks(), playing + 1, "the stop of play is news once");
+    // an edit is news
+    let edited = h.state_mut().apply(Command::SetFxOff { id: ClipId(1), off: true });
+    assert!(edited, "scene: the edit did not land");
+    h.step();
+    assert_eq!(asks(), playing + 2, "an edit did not reach the detached window");
+    // a seek on a pause moves what an automation graph shows
+    h.state_mut().player.seek(kt_time::Tick(90_000));
+    h.step();
+    h.step();
+    assert!(asks() >= playing + 3, "a seek on a pause did not reach the detached window");
+    crate::window_shell::testing_host(false);
+}
+
+/// Test t3903b (detached-windows D2, spec-features' review): a detached window whose last pass drew the playhead (an
+/// automation graph) follows it while the project plays, as it does inside; one that drew none stays still (t3903).
+/// - **PATH** the effects window stands outside with a curve shown → Space → its playhead line moves with the play
+#[test]
+fn t3903b_a_detached_window_showing_the_playhead_follows_it() {
+    crate::alone::own_process!();
+    use kt_model::*;
+    crate::plugins::install();
+    crate::i18n::set_lang(crate::i18n::Lang::En);
+    let mut h = rest_harness();
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = crate::node_editor_tests::clip(1, ClipKind::Video, vec![FxInstance::blur(3)]);
+    c.link_group = None;
+    c.fx_bypass = vec![false];
+    c.fx_auto = vec![vec![ParamCurve::constant("radius", kt_time::Tick(0), kt_time::Tick(180_000), 3.0, SegShape::Linear)]];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.push_project_to_player();
+    app.open_fx_editor(ClipId(1));
+    crate::window_shell::set_placement(&h.ctx, "fx", |p| p.on = true);
+    crate::window_shell::testing_host(true);
+    for _ in 0..4 {
+        h.step();
+    }
+    let fx = egui::Id::new(("fx", ClipId(1)));
+    // the window's own pass, on the program's one context: its automation graph draws the playhead
+    for _ in 0..2 {
+        let raw = crate::reach_tests::child_input(fx, egui::vec2(900.0, 900.0));
+        let ctx = h.ctx.clone();
+        ctx.run_ui(raw, |ui| h.state_mut().draw_detached(ui, fx, "fx")).textures_delta.clear();
+    }
+    let shows = h.ctx.data(|d| d.get_temp::<bool>(fx.with("kt_out_time"))).unwrap_or(false);
+    assert!(shows, "the detached effects window drew its curve's graph and did not say it shows the playhead");
+    h.state_mut().player.play();
+    h.step();
+    let asks = crate::window_shell::out_asks;
+    let playing = asks();
+    for i in 1..=5 {
+        h.state_mut().player.seek(kt_time::Tick(i * 30_000));
+        h.step();
+        h.step();
+    }
+    assert!(asks() >= playing + 3, "a window showing the playhead did not follow it while playing ({} asks)", asks() - playing);
+    h.state_mut().player.pause();
+    crate::window_shell::testing_host(false);
+}
+
+/// Test t4600 (found-defects 847, hover-rest-2; the owner's "the program at rest costs nothing"): what stands under a
+/// window does not react to a pointer moving over that window. The timeline's scrollbar asked for the pointer by
+/// position, not by layer: under the render dialog it faded in and out with every pass of the pointer, a full paint a
+/// frame (live `idle`: 104 of 226 frames over the render dialog, 310 % of a core). Here the drawing outside the dialog
+/// (the timeline under it, the panels) stays the same while the pointer crosses the dialog over the timeline.
+/// - **PATH** File → Render… → the settings window stands over the timeline → move the mouse slowly over the window
+///   where the timeline lies under it → the timeline's scrollbar does not show
+#[test]
+fn t4600_a_window_over_the_timeline_hides_it_from_the_pointer() {
+    crate::alone::own_process!();
+    let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    // more video tracks than the timeline shows: its vertical scrollbar stands
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        for lane in 1..16u32 {
+            let mut c = p.clips[0].clone();
+            c.id = kt_model::ClipId(100 + u64::from(lane));
+            c.lane = lane;
+            p.clips.push(c);
+        }
+        p.ensure_tracks(kt_model::LaneKind::Video, 16);
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(crate::widgets::field_probe::rect_of("tl.vscroll.handle").is_some(), "scene guard: the timeline has no scrollbar");
+    let g = h.state().tl_geom.clone().expect("the timeline");
+    crate::layout_tests::render_settings_scene(&mut h);
+    for _ in 0..4 {
+        h.step();
+    }
+    let win = crate::widgets::field_probe::rect_of("win.render").expect("the render dialog");
+    let over = win.intersect(g.rect);
+    assert!(over.width() > 40.0 && over.height() > 20.0, "scene guard: the dialog does not stand over the timeline ({win:?}, {:?})", g.rect);
+    // the drawing that is not the dialog's: shapes clipped outside it (the window's own frame and shadow are clipped to the
+    // screen and do not change while the pointer is inside it, away from its edges)
+    let outside = |h: &Harness<'static, KtApp>| -> Vec<egui::epaint::ClippedShape> {
+        h.output().shapes.iter().filter(|c| !win.expand(1.0).contains_rect(c.clip_rect)).cloned().collect()
+    };
+    // to and fro across the timeline's top edge, inside the dialog: the pointer enters and leaves the place the
+    // timeline has under the dialog, as the live sweep did
+    let (above, below) = (egui::pos2(over.center().x, over.top() - 30.0), egui::pos2(over.center().x, over.top() + 30.0));
+    assert!(win.contains(above) && win.contains(below), "scene guard: the dialog does not reach above the timeline");
+    h.input_mut().events.push(egui::Event::PointerMoved(above));
+    for _ in 0..10 {
+        h.step();
+    }
+    // each frame against the one before, as the vendored eframe compares; the first move is the hover's start (the
+    // timeline's events go from shapes to their kept meshes, found-defects 847) and paints once
+    let mut prev = outside(&h);
+    let mut changed = 0;
+    for i in 0..60 {
+        let k = (i % 20) as f32 / 19.0;
+        let k = if (i / 20) % 2 == 0 { k } else { 1.0 - k };
+        h.input_mut().events.push(egui::Event::PointerMoved(above + (below - above) * k));
+        h.step();
+        let now = outside(&h);
+        changed += usize::from(i > 0 && now != prev);
+        prev = now;
+    }
+    assert_eq!(changed, 0, "the drawing under the dialog changed in {changed} frames while the pointer moved over the dialog");
+}
+
+/// Test t4601 (found-defects 847, hover-rest-2): a look the pointer changes paints once, not twice. The timeline keeps
+/// its events as meshes across the frames of a hover; the frame that made them drew the events as shapes and the next
+/// replayed the meshes — the same picture in two lists, so the vendored eframe painted the move AND its follow-up at
+/// every start of a hover and at every event edge the pointer crossed. The capture frame now shows the meshes too.
+/// - **PATH** rest the mouse in the gap between two events → move it slowly onto the second event and along it → the
+///   event's trim edge and outline light as the mouse crosses them, each change painted once
+#[test]
+fn t4601_entering_an_event_paints_once() {
+    crate::alone::own_process!();
+    use eframe::still_frame::{Start, unchanged};
+    let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    // 100 ticks a point: the events stand at 0–500, 1000–1500 and 2000–2500 px, the gap and the second event's start
+    // in the timeline's middle, away from the jump zones at its edges (they draw a gradient by the pointer)
+    h.state_mut().ticks_per_px = 100.0;
+    h.step();
+    h.step();
+    let g = h.state().tl_geom.clone().expect("the timeline");
+    let vp = egui::ViewportId::from_hash_of("t4601");
+    let clock = std::cell::Cell::new(std::time::Instant::now());
+    let paint = |h: &Harness<'static, KtApp>, start: Start| {
+        let out = h.output();
+        clock.set(clock.get() + std::time::Duration::from_millis(20));
+        !unchanged(vp, start, clock.get(), [1440, 900], out.pixels_per_point, [0.0; 4], h.ctx.tessellation_options(|o| *o), &out.shapes, out.textures_delta.is_empty())
+    };
+    // the row's top part: its middle holds the level line, which follows the pointer with its value
+    let y = g.row_top(0) + 8.0;
+    let x = |px: f32| g.rect.left() + px;
+    assert!(g.rect.width() > 1100.0, "scene guard: the timeline is narrower than the scene");
+    h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x(950.0), y)));
+    h.step();
+    paint(&h, Start::Moves);
+    h.step();
+    paint(&h, Start::Empty);
+    let mut painted = Vec::new();
+    for px in (952..=1060).step_by(2) {
+        h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x(px as f32), y)));
+        h.step();
+        if paint(&h, Start::Moves) {
+            painted.push(px);
+        }
+        h.step();
+        if paint(&h, Start::Empty) {
+            painted.push(px);
+        }
+    }
+    assert!(!painted.is_empty(), "scene guard: entering the event changed nothing (no outline?)");
+    // the edge zone, the body, the edge zone left: a few changes, each the move's own frame and not its follow-up
+    let mut twice = painted.clone();
+    twice.dedup();
+    assert_eq!(twice, painted, "a move and its follow-up both painted at {painted:?}: one picture in two lists");
+}
+
+/// Test t4602 (found-defects 847, hover-rest-2; the orchestrator's decision on Diagnostics): a live instrument moves only
+/// with what it shows. Open Diagnostics asked a frame every 500 ms for ever (live `idle`: 52 % of a core at rest, a
+/// whole window painted each time, and each frame counted itself into the graphs). Now the window asks no frame of its
+/// own; the load watch asks one when work the graphs count moved (not the frame's own counting: a UI frame and its
+/// timeline layout), and a sample that repeats the last adds no column.
+/// - **PATH** the toolbar's gauge → Diagnostics opens with its three graphs → leave the mouse still → the graphs stand
+///   still and the processor stays idle; play a moment → they move; pause → they record the drop and stand still again
+#[test]
+fn t4602_an_open_diagnostics_window_stands_still_at_rest() {
+    crate::alone::own_process!();
+    use kt_time::work::Work;
+    let mut h = rest_harness();
+    h.state_mut().perf.diag_open = true;
+    let deadline = kt_time::test_deadline();
+    let mut quiet = 0;
+    while quiet < 10 {
+        h.step();
+        quiet = if next_repaint(&h) > Duration::from_secs(3600) { quiet + 1 } else { 0 };
+        assert!(std::time::Instant::now() < deadline, "an open Diagnostics never came to rest: it asks frames of its own");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // a sample that repeats the last adds no column
+    let g = &mut h.state_mut().perf.decode;
+    g.push(&[0.0; 5]);
+    let n = g.series[0].data.len();
+    assert!(g.is_last(&[0.0; 5]), "the sample just pushed is not the last");
+    assert!(!g.is_last(&[1.0, 0.0, 0.0, 0.0, 0.0]), "another sample reads as the last");
+    assert_eq!(g.series[0].data.len(), n);
+    // the watch's test of movement: a frame's own counting is not the graphs' news, any other work is
+    let at = |w: Work| Work::ALL.iter().position(|x| *x == w).unwrap();
+    let was = [0u64; Work::ALL.len()];
+    let mut now = was;
+    now[at(Work::UiFrame)] = 3;
+    now[at(Work::EventPass)] = 3;
+    assert!(!crate::load_watch::graphs_moved(&now, &was), "a UI frame's own counting moved the graphs");
+    now[at(Work::Decoded)] = 1;
+    assert!(crate::load_watch::graphs_moved(&now, &was), "decoding did not move the graphs");
+    // the watch's request path, period by period (spec-features' B1): a moved counter asks, the period after asks once
+    // more, a still one asks nothing, and a shown value that no counter counts asks when it changes
+    use crate::load_watch::diag_step;
+    let (mut last, mut tail) = (None, false);
+    assert!(!diag_step(false, 7, &mut last, &mut tail), "the first look at a still program asked a frame");
+    assert!(!diag_step(false, 7, &mut last, &mut tail), "a still program asked a frame");
+    assert!(diag_step(true, 7, &mut last, &mut tail), "moved work asked no frame");
+    assert!(diag_step(false, 7, &mut last, &mut tail), "the period after the work asked no frame (the drop to zero)");
+    assert!(!diag_step(false, 7, &mut last, &mut tail), "the tail asked twice");
+    assert!(diag_step(false, 8, &mut last, &mut tail), "a shown value changing with no counted work asked no frame");
+    assert!(diag_step(false, 8, &mut last, &mut tail), "the period after the value's change asked no frame");
+    assert!(!diag_step(false, 8, &mut last, &mut tail), "a still value asked a frame");
+    // a sample resuming after a still stretch marks one break column, never two in a row (spec-features' A2)
+    let g = &mut h.state_mut().perf.decode;
+    g.push(&[1.0; 5]);
+    g.push_gap();
+    g.push_gap();
+    g.push(&[2.0; 5]);
+    let tail: Vec<f32> = g.series[0].data.iter().rev().take(3).copied().collect();
+    assert!(tail[0] == 2.0 && tail[1].is_nan() && tail[2] == 1.0, "the break column is not one gap between the runs: {tail:?}");
+    // past the quiet that parks the watch, it keeps reading while Diagnostics is open (spec-features' B1b): a value that
+    // moves after five still seconds is seen
+    use crate::load_watch::may_park;
+    assert!(may_park(5, false) && !may_park(4, false), "scene guard: the watch parks after five quiet periods");
+    assert!(!may_park(5, true) && !may_park(500, true), "the watch parks with Diagnostics open");
+    let (mut last, mut tail) = (None, false);
+    for _ in 0..10 {
+        assert!(!diag_step(false, 9, &mut last, &mut tail), "a still program asked a frame");
+    }
+    assert!(diag_step(false, 10, &mut last, &mut tail), "a value moved after ten still periods asked no frame");
+    // the shown values without a counter are in the signature: the caches' ledger (as the process's memory) moves it
+    let before = crate::load_watch::diag_signature(None);
+    let account = kt_time::mem::open(kt_time::mem::Tenant::Transient, 0);
+    account.set(account.held() + (8 << 20));
+    assert_ne!(crate::load_watch::diag_signature(None), before, "the caches' memory moved and the signature did not");
 }

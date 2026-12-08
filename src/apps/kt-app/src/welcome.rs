@@ -257,6 +257,9 @@ pub struct Start {
     pub controls: crate::controls::Controls,
     /// The style window's own state.
     pub controls_ui: crate::prefs_window::ControlsUi,
+    /// The auto-ripple mode (ripple-and-trim-modes D3): the person's tool mode, here so File → New keeps it; never
+    /// written, so every start begins with it off.
+    pub ripple: crate::ripple_ui::RippleMode,
 }
 
 impl Default for Start {
@@ -272,6 +275,7 @@ impl Default for Start {
             pending: None,
             controls: Default::default(),
             controls_ui: Default::default(),
+            ripple: Default::default(),
             made_from: None,
             prefs_open: false,
             caches: Default::default(),
@@ -396,11 +400,22 @@ fn poster_pump(ctx: &kt_time::sched::Ctx) -> kt_time::sched::Pump {
             _span.aux(kt_time::trace::job::POSTER);
             let ctl = crate::bg::BgCtl::from_flags(token, Default::default())
                 .in_class(kt_time::sched::Class::Background);
-            let rgba = job
-                .kept
-                .and_then(|read| read())
-                .map(|p| fit_poster(&p))
-                .or_else(|| crate::reel_preview::render_poster(&ctl, &job.project, job.base.as_deref(), job.at));
+            // a kept composite of the moment first: no device work. Otherwise, while the offline device still compiles
+            // pipelines, no poster: the previous one stays and the next close or save renders it — a close never waits
+            // on a compile (found-defects 1151: the poster ran past its budget on a pass still compiling)
+            let rgba = job.kept.and_then(|read| read()).map(|p| fit_poster(&p)).or_else(|| {
+                // the poster's device is asked to warm what the project uses (at once: a worker does it); anything
+                // cold makes it warming, and this poster waits for none of it — the next one finds them warm
+                if let Some(e) = kt_gpu::side_engine() {
+                    let ids: Vec<String> = kt_engine::prewarm::effect_ids(&job.project).into_iter().map(String::from).collect();
+                    e.prewarm_effects(&ids);
+                }
+                if kt_gpu::offline_warming() {
+                    crate::journal::log("POSTER", "poster skipped: pipelines warming");
+                    return None;
+                }
+                crate::reel_preview::render_poster(&ctl, &job.project, job.base.as_deref(), job.at)
+            });
             if let Some(rgba) = rgba {
                 write_poster(&job.out, rgba);
             }
@@ -923,6 +938,7 @@ impl crate::app::KtApp {
                     ui.push_id("welcome_news", |ui| {
                         crate::widgets::window_body(ui, |ui| {
                             let top = ui.allocate_response(egui::vec2(0.0, 0.0), egui::Sense::hover());
+                            crate::widgets::field_probe::note("welcome.news_top", top.rect);
                             if scroll_news {
                                 top.scroll_to_me(Some(egui::Align::TOP));
                             }
@@ -933,7 +949,6 @@ impl crate::app::KtApp {
                                 );
                                 crate::widgets::field_probe::note("welcome.update", r.rect);
                             }
-                            ui.weak(tr(k::guide::ENGLISH));
                             if let Some(link) = crate::guide::render(ui, blocks, None) {
                                 act = Some(Act::GuideAt(link));
                             }
@@ -1054,7 +1069,7 @@ impl crate::app::KtApp {
         let project = self.model.project().clone();
         let at = crate::reel_preview::poster_moment(&project, self.player.transport.playhead());
         // the reader waits for the device: it runs on the posters' lane, never here
-        let kept = Some(self.player.kept_picture_reader(at));
+        let kept = Some(self.player.poster_picture_reader(at));
         request_poster(PosterJob { out, project, base: path.parent().map(|p| p.to_path_buf()), at, kept });
     }
 }

@@ -13,7 +13,9 @@ use kt_model::MediaId;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const MODES: [CopyMode; 4] = [CopyMode::AsPreview, CopyMode::Half, CopyMode::Quarter, CopyMode::Off];
+/// Every step the preview offers (1/2 … 1/16), as the preview's own list (H14: no gap a person would look for).
+const MODES: [CopyMode; 6] =
+    [CopyMode::AsPreview, CopyMode::Half, CopyMode::Quarter, CopyMode::Eighth, CopyMode::Sixteenth, CopyMode::Off];
 
 /// The mode as the start record keeps it.
 fn code(m: CopyMode) -> &'static str {
@@ -21,6 +23,8 @@ fn code(m: CopyMode) -> &'static str {
         CopyMode::AsPreview => "preview",
         CopyMode::Half => "half",
         CopyMode::Quarter => "quarter",
+        CopyMode::Eighth => "eighth",
+        CopyMode::Sixteenth => "sixteenth",
         CopyMode::Off => "off",
     }
 }
@@ -30,7 +34,18 @@ fn mode_name(m: CopyMode) -> &'static str {
         CopyMode::AsPreview => tr(k::pcache::AS_PREVIEW),
         CopyMode::Half => "1/2",
         CopyMode::Quarter => "1/4",
+        CopyMode::Eighth => "1/8",
+        CopyMode::Sixteenth => "1/16",
         CopyMode::Off => tr(k::pcache::OFF),
+    }
+}
+
+/// The name the switch itself shows: as short as the preview quality's beside it (H14: "As in the preview" made the
+/// switch far too long; the list and the hint keep the full name).
+fn mode_short(m: CopyMode) -> &'static str {
+    match m {
+        CopyMode::AsPreview => tr(k::pcache::AS_PREVIEW_SHORT),
+        m => mode_name(m),
     }
 }
 
@@ -98,7 +113,7 @@ impl KtApp {
         let was = self.cache_mode();
         let mut mode = was;
         // the disk and the value, at every width of the window (t790); the hint and the list say the name
-        let text = format!("{} {}", crate::icons::DISK, mode_name(mode));
+        let text = format!("{} {}", crate::icons::DISK, mode_short(mode));
         let shown = egui::ComboBox::from_id_salt("persistent_cache").selected_text(text).show_ui(ui, |ui| {
             ui.weak(tr(k::pcache::TITLE));
             for m in MODES {
@@ -108,6 +123,8 @@ impl KtApp {
                         CopyMode::AsPreview => "pcache.preview",
                         CopyMode::Half => "pcache.half",
                         CopyMode::Quarter => "pcache.quarter",
+                        CopyMode::Eighth => "pcache.eighth",
+                        CopyMode::Sixteenth => "pcache.sixteenth",
                         CopyMode::Off => "pcache.off",
                     },
                     r.rect,
@@ -254,12 +271,26 @@ impl KtApp {
         if status.is_none() && self.copies_ui.figures == [Figures::default(); 2] {
             return;
         }
+        // the writer has a segment open: the frames row says so at its end, so no row comes and goes while a play
+        // writes (disk-cache-during-play D5)
+        let writing = match &status {
+            Some(Ok(enc)) if self.player.render_cache().writing() => Some(enc.clone()),
+            _ => None,
+        };
         let mut shown = Vec::with_capacity(2);
         ui.columns(2, |cols| {
             for (c, (key, f, probe)) in [(k::pcache::FRAMES, frames, "diag.pcache.frames"), (k::pcache::COPIES, copies, "diag.pcache.copies")].into_iter().enumerate() {
                 cols[c].style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                let r = cols[c].weak(crate::tf!(key, size_text(f.bytes), f.reads, f.writes));
+                let mut text = crate::tf!(key, size_text(f.bytes), f.reads, f.writes);
+                if let (0, Some(enc)) = (c, &writing) {
+                    text.push(' ');
+                    text.push_str(&crate::tf!(k::pcache::WRITING, enc));
+                }
+                let r = cols[c].weak(text);
                 crate::widgets::field_probe::note(probe, r.rect);
+                if c == 0 && writing.is_some() {
+                    crate::widgets::field_probe::note("diag.pcache.writing", r.rect);
+                }
                 shown.push(r);
             }
         });
@@ -267,8 +298,11 @@ impl KtApp {
             Some(Ok(enc)) if !enc.is_empty() => format!(" {}", crate::tf!(k::perf::RENDER_CACHE_ON, enc)),
             _ => String::new(),
         };
-        for r in shown {
-            self.hint(r, &format!("{}: {}.{on}", tr(k::pcache::TITLE), mode_name(self.cache_mode())));
+        // the half column cuts the row's ending short: its hint says it whole
+        let writes = writing.as_ref().map_or(String::new(), |enc| format!(" {}", crate::tf!(k::pcache::WRITING, enc)));
+        for (c, r) in shown.into_iter().enumerate() {
+            let tail = if c == 0 { writes.as_str() } else { "" };
+            self.hint(r, &format!("{}: {}.{on}{tail}", tr(k::pcache::TITLE), mode_name(self.cache_mode())));
         }
         if let Some(Err(why)) = status {
             ui.weak(crate::tf!(k::perf::RENDER_CACHE_OFF, why));

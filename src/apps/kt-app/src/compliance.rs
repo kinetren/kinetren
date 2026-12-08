@@ -51,6 +51,7 @@ pub(crate) struct CheckCache {
     sources: u64,
     missing: u64,
     lang: crate::i18n::Lang,
+    ignored: usize,
     rows: std::sync::Arc<[Row]>,
 }
 
@@ -72,6 +73,17 @@ pub(crate) enum ListAct {
     Mark(Vec<&'static str>),
     /// "Mark all": every check of these groups that is on, so one with nothing found now clears its former markers.
     MarkGroups(Vec<Group>),
+    /// Stop showing this row's finding in this project; its marker goes (H17).
+    Ignore(usize),
+    /// Take every compliance marker off the ruler (H17: they could be put, not removed).
+    ClearMarks,
+    /// Show this project's ignored findings again (an ignore is never a dead end either, item 28).
+    ShowIgnored,
+}
+
+/// A finding's key in the ignored list: its check and its start (a finding that moves is another finding).
+pub(crate) fn finding_key(check: &str, start: Tick) -> String {
+    format!("{check}@{}", start.0)
 }
 
 /// Rows shown; more are counted.
@@ -158,6 +170,7 @@ impl KtApp {
         if let Some(c) = &self.compliance_cache
             && (c.rev, c.sources, c.missing, c.lang) == (rev, sources, missing_now, lang)
             && c.off == self.workspace.compliance_off
+            && c.ignored == self.workspace.ignored_of(self.project_path.as_deref()).len()
         {
             return c.rows.clone();
         }
@@ -183,7 +196,33 @@ impl KtApp {
             })
             .collect();
         let rows: std::sync::Arc<[Row]> = rows.into();
-        self.compliance_cache = Some(CheckCache { rev, off: self.workspace.compliance_off.clone(), sources, missing: missing_now, lang, rows: rows.clone() });
+        // Resolve's ignore follows its marker through the history: a marker of the finding that came back (Ctrl+Z after
+        // Resolve) shows the finding again — one step, as the person sees it (spec-features' review)
+        let back: Vec<String> = self
+            .model
+            .project()
+            .markers
+            .iter()
+            .filter_map(|m| match &m.kind {
+                MarkerKind::Check { check } => Some(finding_key(check, m.t)),
+                _ => None,
+            })
+            .filter(|k| self.workspace.ignored_of(self.project_path.as_deref()).contains(k))
+            .collect();
+        for k in back {
+            self.workspace.unignore(self.project_path.as_deref(), &k);
+        }
+        let ignored = self.workspace.ignored_of(self.project_path.as_deref());
+        let rows: std::sync::Arc<[Row]> = rows.iter().filter(|r| !ignored.contains(&finding_key(r.check, r.start))).cloned().collect();
+        self.compliance_cache = Some(CheckCache {
+            rev,
+            off: self.workspace.compliance_off.clone(),
+            sources,
+            missing: missing_now,
+            lang,
+            ignored: ignored.len(),
+            rows: rows.clone(),
+        });
         rows
     }
 
@@ -241,6 +280,40 @@ impl KtApp {
         }
     }
 
+    /// Stop showing a finding in this project and take its marker off the ruler (H17; a marker's Resolve too).
+    pub(crate) fn ignore_finding(&mut self, check: &str, start: Tick) {
+        self.workspace.ignore(self.project_path.as_deref(), finding_key(check, start));
+        self.dirty_ui = true;
+        let kind = MarkerKind::Check { check: check.to_string() };
+        let left: Vec<Marker> = self.model.project().markers.iter().filter(|m| m.kind == kind && m.t != start).cloned().collect();
+        if left.len() != self.model.project().markers.iter().filter(|m| m.kind == kind).count() {
+            self.apply_batch(vec![Command::ReplaceMarkersOfKind { kind, markers: left }]);
+        }
+    }
+
+    /// Every compliance marker off the ruler, in one undo step; the person's markers stay.
+    pub(crate) fn clear_check_markers(&mut self) {
+        let mut kinds: Vec<MarkerKind> = Vec::new();
+        for m in &self.model.project().markers {
+            if matches!(m.kind, MarkerKind::Check { .. }) && !kinds.contains(&m.kind) {
+                kinds.push(m.kind.clone());
+            }
+        }
+        let cmds: Vec<Command> = kinds.into_iter().map(|kind| Command::ReplaceMarkersOfKind { kind, markers: Vec::new() }).collect();
+        if !cmds.is_empty() {
+            self.apply_batch(cmds);
+        }
+    }
+
+    /// The range a render of the window's settings covers: the region unless "whole", else the project.
+    pub(crate) fn render_span(&self) -> (Tick, Tick) {
+        let p = self.model.project();
+        match p.region.filter(|_| !self.render_setup.whole) {
+            Some(r) => (r.start, r.end),
+            None => (Tick(0), kt_engine::export::project_range(p)),
+        }
+    }
+
     /// A row's click: the playhead at the finding, its event selected.
     pub(crate) fn go_to_finding(&mut self, at: Tick, clip: Option<ClipId>) {
         self.player.seek(at);
@@ -260,6 +333,16 @@ impl KtApp {
                 let ids = self.checks_on(&gs);
                 self.mark_findings(rows, &ids);
             }
+            Some(ListAct::Ignore(i)) => {
+                if let Some(r) = rows.get(i) {
+                    self.ignore_finding(r.check, r.start);
+                }
+            }
+            Some(ListAct::ClearMarks) => self.clear_check_markers(),
+            Some(ListAct::ShowIgnored) => {
+                self.workspace.unignore_all(self.project_path.as_deref());
+                self.dirty_ui = true;
+            }
             None => {}
         }
     }
@@ -267,7 +350,10 @@ impl KtApp {
     /// The Compliance card of the render window: a switch per check with its rule as the hint and the edit's last
     /// result beside it, then the edit's findings now (the render's come with its result).
     pub(crate) fn compliance_group(&mut self, ui: &mut egui::Ui) {
-        let rows = self.edit_check_rows();
+        // the render window lists what the render covers (H16, UI checklist item 39): a gap outside the region is none of
+        // this render's
+        let (a, b) = self.render_span();
+        let rows: Vec<Row> = self.edit_check_rows().iter().filter(|r| r.end > a && r.start < b).cloned().collect();
         let mut flip = None;
         let mut act = None;
         crate::widgets::group(ui, "compliance", tr(k::compliance::TITLE), |ui| {
@@ -288,7 +374,18 @@ impl KtApp {
                 });
             }
             ui.add_space(4.0);
+            // what the list is: the edit as it stands, before a render (the owner read it as a render's result, H16)
+            ui.label(egui::RichText::new(tr(k::compliance::SCOPE)).weak().small());
             act = findings_list(ui, &rows, ListAt::RenderEdit, &[Group::Edit]);
+            // what was ignored or resolved can be brought back (item 28: nothing created is a dead end)
+            let ignored = self.workspace.ignored_of(self.project_path.as_deref()).len();
+            if ignored > 0 {
+                let r = ui.link(crate::tf!(k::compliance::IGNORED_SHOW, ignored));
+                crate::widgets::field_probe::note("render.edit_found.show_ignored", r.rect);
+                if r.clicked() {
+                    act = Some(ListAct::ShowIgnored);
+                }
+            }
         });
         if let Some((id, on)) = flip {
             self.set_check_on(id, on);
@@ -321,6 +418,12 @@ pub(crate) fn findings_list(ui: &mut egui::Ui, rows: &[Row], at: ListAt, scope: 
             if l.clicked() {
                 act = Some(ListAct::Go(r.start, r.clip));
             }
+            let ig = ui.small_button(tr(k::compliance::IGNORE));
+            crate::widgets::field_probe::note(&format!("{}.ignore", row_probe(at, i)), ig.rect);
+            crate::widgets::hint(&ig, tr(k::compliance::IGNORE_HINT));
+            if ig.clicked() {
+                act = Some(ListAct::Ignore(i));
+            }
             if !seen.contains(&r.check) {
                 seen.push(r.check);
                 let b = ui.small_button(tr(k::compliance::MARK));
@@ -337,8 +440,22 @@ pub(crate) fn findings_list(ui: &mut egui::Ui, rows: &[Row], at: ListAt, scope: 
     if rows.len() > SHOWN {
         ui.weak(crate::tf!(k::render::FOUND_MORE, rows.len() - SHOWN));
     }
-    // every check of the list's scope: one with nothing found now clears its former markers
-    let all = ui.button(tr(k::compliance::MARK_ALL));
+    // every check of the list's scope: one with nothing found now clears its former markers; and off the ruler again
+    let (all, clear) = ui
+        .horizontal(|ui| (ui.button(tr(k::compliance::MARK_ALL)), ui.button(tr(k::compliance::CLEAR_MARKS))))
+        .inner;
+    crate::widgets::field_probe::note(
+        match at {
+            ListAt::RenderEdit => "render.edit_found.clear_marks",
+            ListAt::RenderFound => "render.found.clear_marks",
+            ListAt::Diag => "diag.edit_found.clear_marks",
+        },
+        clear.rect,
+    );
+    crate::widgets::hint(&clear, tr(k::compliance::CLEAR_MARKS_HINT));
+    if clear.clicked() {
+        act = Some(ListAct::ClearMarks);
+    }
     let name = match at {
         ListAt::RenderEdit => "render.edit_found.mark_all",
         ListAt::RenderFound => "render.found.mark_all",

@@ -105,6 +105,9 @@ fn t1700_our_style_keeps_every_key_of_the_old_handler() {
         (chord(Key::L, false, false, false), Some(Cmd::Loop)),
         (chord(Key::L, true, false, false), Some(Cmd::GotoTimecode)),
         (chord(Key::F, true, false, false), Some(Cmd::Find)),
+        // ripple-and-trim-modes 2.1: VEGAS's post-edit ripple keys, free in ours
+        (chord(Key::F, false, false, false), Some(Cmd::RippleTracks)),
+        (chord(Key::F, true, true, false), Some(Cmd::RippleAll)),
         (chord(Key::Z, true, false, false), Some(Cmd::Undo)),
         (chord(Key::Z, true, true, false), Some(Cmd::Redo)),
         (chord(Key::Y, true, false, false), Some(Cmd::Redo)),
@@ -119,7 +122,14 @@ fn t1700_our_style_keeps_every_key_of_the_old_handler() {
         (chord(Key::D, false, true, false), Some(Cmd::RegionNext)),
         (chord(Key::ArrowLeft, false, false, false), Some(Cmd::FramePrev)),
         (chord(Key::ArrowRight, false, false, false), Some(Cmd::FrameNext)),
-        (chord(Key::ArrowLeft, false, true, false), None), // the arrows wanted no modifier
+        // the old handler's arrows wanted no modifier; kkt-26.12.07 J3 gave Shift the frame step
+        // that drags the region's edge, and Ctrl+A/D the plain frame step the buttons had
+        (chord(Key::ArrowLeft, false, true, false), Some(Cmd::FrameRegionPrev)),
+        (chord(Key::ArrowRight, false, true, false), Some(Cmd::FrameRegionNext)),
+        (chord(Key::A, true, false, false), Some(Cmd::FramePrev)),
+        (chord(Key::D, true, false, false), Some(Cmd::FrameNext)),
+        (chord(Key::A, true, true, false), Some(Cmd::FrameRegionPrev)),
+        (chord(Key::D, true, true, false), Some(Cmd::FrameRegionNext)),
         (chord(Key::Delete, false, false, false), Some(Cmd::Delete)),
         (chord(Key::Delete, true, false, false), Some(Cmd::Delete)),
         (chord(Key::Backspace, false, false, false), Some(Cmd::Delete)),

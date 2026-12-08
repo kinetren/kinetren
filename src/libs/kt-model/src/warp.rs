@@ -1216,7 +1216,9 @@ pub fn clip_warp(c: &crate::ClipEvent) -> Option<ClipWarp> {
     {
         return None;
     }
-    clip_warp_in(&c.active_fx(), &c.active_fx_auto(), &c.active_fx_in(), c.source_in, c.duration, c.reversed)
+    // the material plays over the time WITHOUT the event's holds (frame-hold-kinds D1)
+    let duration = c.duration - c.holds_len();
+    clip_warp_in(&c.active_fx(), &c.active_fx_auto(), &c.active_fx_in(), c.source_in, duration, c.reversed)
 }
 
 /// `clip_warp_of` for a chain wired by `fx_in` (fx-graph-dag D2): the map of the layer's OWN read. A
@@ -1497,7 +1499,7 @@ mod signed_tests {
         kt_plugins_builtin::install();
         use crate::{ClipEvent, ClipId, ClipKind, MediaId};
         let dur = Tick(360_000);
-        let mk = |rate: f64, reversed: bool| ClipEvent {
+        let mk = |rate: f64, reversed: bool| ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

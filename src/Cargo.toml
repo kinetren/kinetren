@@ -147,3 +147,9 @@ debug = 1
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# A vendored eframe 0.36.1 with one patch: a frame that only a pointer move started (or egui's empty frame after one),
+# whose output equals the frame painted before, is not painted again (found-defects 847; vendor/eframe/KINETREN.md).
+# Re-apply or drop on every eframe upgrade.
+[patch.crates-io]
+eframe = { path = "vendor/eframe" }

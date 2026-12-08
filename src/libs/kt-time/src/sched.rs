@@ -88,7 +88,30 @@ pub mod why {
     pub const EXPORT: u32 = 2;
     /// A test holds them.
     pub const HELD: u32 = 4;
-    pub(super) const ALL: [u32; 3] = [PLAYING, EXPORT, HELD];
+    /// The program closes (found-defects 1150): only the `Visible` class pauses. The close pauses the player, and with the
+    /// playing vote down the work it had paused (reel strips, effect cells, thumbnails) started inside the bounded exit and
+    /// took the device the close's poster renders on; the poster's lane (`Background`) runs on.
+    pub const CLOSING: u32 = 8;
+    pub(super) const ALL: [u32; 4] = [PLAYING, EXPORT, HELD, CLOSING];
+
+    /// The reasons that pause `class` (`CLOSING` pauses only `Visible`).
+    pub const fn pausing(class: super::Class) -> u32 {
+        match class {
+            super::Class::Visible => PLAYING | EXPORT | HELD | CLOSING,
+            super::Class::Background => PLAYING | EXPORT | HELD,
+            _ => 0,
+        }
+    }
+}
+
+/// Whether `class` is paused under the `why` mask `mask`.
+pub const fn paused_under(class: Class, mask: u32) -> bool {
+    mask & why::pausing(class) != 0
+}
+
+/// Whether `class` is paused now.
+pub fn class_paused(class: Class) -> bool {
+    paused_under(class, paused())
 }
 
 /// Why a job was cancelled (`SchedCancel.aux`).
@@ -223,7 +246,7 @@ impl Ctx {
 
     /// Its class is paused now: a pump returns [`Pump::More`] at its next item.
     pub fn paused(&self) -> bool {
-        self.class.pausable() && sched().paused.load(Ordering::Acquire) != 0
+        paused_under(self.class, sched().paused.load(Ordering::Acquire))
     }
 
     /// "Is it time to stop?" — and while its class is paused, WAITS (a condvar, no clock) until
@@ -481,7 +504,7 @@ struct St {
     ready: [VecDeque<Arc<Lane>>; 6],
     capped_running: usize,
     running: usize,
-    votes: [u32; 3],
+    votes: [u32; why::ALL.len()],
     spawned: bool,
 }
 
@@ -508,7 +531,7 @@ fn sched() -> &'static Sched {
             ready: Default::default(),
             capped_running: 0,
             running: 0,
-            votes: [0; 3],
+            votes: [0; why::ALL.len()],
             spawned: false,
         }),
         work: Condvar::new(),
@@ -564,9 +587,9 @@ impl Sched {
 
     /// The highest runnable lane, under the lock.
     fn pick(&self, st: &mut St) -> Option<Arc<Lane>> {
-        let paused = self.paused.load(Ordering::Acquire) != 0;
+        let mask = self.paused.load(Ordering::Acquire);
         for c in Class::ALL {
-            if c.pausable() && paused {
+            if paused_under(c, mask) {
                 continue;
             }
             if c.capped() && st.capped_running + 1 >= self.workers {
@@ -723,7 +746,11 @@ impl Sched {
         }
         let mask = why::ALL.iter().zip(st.votes).filter(|(_, n)| *n > 0).fold(0, |m, (w, _)| m | w);
         let was = self.paused.swap(mask, Ordering::AcqRel);
-        if (was == 0) != (mask == 0) {
+        // a class that the new mask frees is a resume for it (CLOSING keeps `Visible` paused while `Background` resumes)
+        let freed = Class::ALL.iter().any(|c| paused_under(*c, was) && !paused_under(*c, mask));
+        // every change of the mask is said, not only the edge to and from nothing: a close while playing goes
+        // PLAYING → PLAYING|CLOSING → CLOSING, and the trace must show Background resuming (spec-engine's reading, M1)
+        if was != mask {
             let waiting: usize = Class::ALL
                 .iter()
                 .filter(|c| c.pausable())
@@ -732,11 +759,11 @@ impl Sched {
             trace::ev(Ev::SchedPause).aux((mask != 0) as u32).a(mask as u64).b(waiting as u64).emit();
         }
         // a resume makes the waiting lanes runnable before any worker has woken to take them
-        if mask == 0 && was != 0 && st.ready.iter().any(|r| !r.is_empty()) {
+        if freed && st.ready.iter().any(|r| !r.is_empty()) {
             self.queue.working("a resume");
         }
         drop(st);
-        if mask == 0 && was != 0 {
+        if freed {
             self.work.notify_all();
             self.gate.notify_all();
         }

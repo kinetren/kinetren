@@ -1,0 +1,90 @@
+# eframe 0.36.1, vendored with one patch
+
+Upstream: `eframe` 0.36.1 from crates.io (https://github.com/emilk/egui, tag 0.36.1), copied as it was published, then
+patched. `src/Cargo.toml` points `eframe` here through `[patch.crates-io]`. The other egui crates (egui, egui-winit,
+egui-wgpu, epaint) stay the published ones.
+
+## Why
+
+found-defects 847 (the owner's rule "the program at rest costs nothing", measured with the mouse moving over a static
+place): egui-winit marks every `CursorMoved` as needing a repaint, and eframe then runs a full pass and paints the
+whole window; egui also asks one empty frame after any frame with input. On a machine with no graphics card llvmpipe
+rasterizes every one of those frames: a slow hover over a still edit cost ~400 % of a core (live `idle`: llvmpipe 422 %
+against the UI thread's 68 %), though nothing on screen changed.
+
+## The patch (`KINETREN.patch`, against the published 0.36.1)
+
+`src/native/wgpu_integration.rs`, in `run_ui_and_paint`, before the tessellation: `still_frame::unchanged` compares the
+frame's SHAPES with those of the frame last painted and skips the tessellation, the paint and the present when ALL of
+these hold:
+
+- the frame's input was only pointer moves, or it is an empty frame within `AFTER_MOVE` (50 ms) of such a frame —
+  egui's follow-up and the frames a windowing event of the same move starts (once the paint is skipped they come fast
+  enough to stand alone, and each would have painted);
+- no texture delta and no screenshot request;
+- the same window size in pixels, scale, clear colour and tessellation options (the tessellator reads them as it reads
+  the shapes; spec-engine's H1 on hover-rest-2);
+- the same shapes (equal clip rectangles and shapes; a text's galley and a mesh compared by `Arc` pointer first, by
+  value when the pointers differ), none a paint callback. Equal shapes tessellate to equal primitives: the tessellator
+  reads only them, the scale and the font atlas, and an atlas change comes as a texture delta;
+- no `still_frame::touch()` since the last paint: an app that draws into a texture it registered itself
+  (`register_native_texture`) calls it when that texture holds a new picture (kt-app: when a composite is taken).
+
+Only a frame that could be skipped is compared: any other forgets the frame last painted, so playback and other input
+pay nothing for the check, and the first move after them paints once and keeps its shapes (a clone of the list: `Arc`s
+for texts and meshes). The first version hashed the tessellated primitives: ~1.1 ms a frame on the heavy showcase's
+window plus a tessellation of every skipped frame (~2.5 ms over the effects window); comparing shapes costs ~0.04 ms
+and skips the tessellation (hover-rest-2). The frame's
+time is a parameter of `unchanged` (eframe passes `Instant::now()`), so a test judges the window on its own clock.
+
+Any other frame paints as upstream does: other input, an empty frame past the window (it may be an exposure), a resize,
+a scale change, a changed texture, a screenshot. The pass itself (the app's logic) always runs. Also: `native/mod.rs`
+makes `wgpu_integration` `pub(crate)`, and `lib.rs` re-exports `still_frame` (`touch`, `unchanged`, `skipped`,
+`check_cost`, `paint_reasons`, `Start`, `AFTER_MOVE`) for the app, its tests and its live counters.
+
+What is not patched, and must stay so on an upgrade:
+
+- the glow renderer (kt-app runs the wgpu one);
+- the IMMEDIATE viewports (`render_immediate_viewport`): kt-app's detached preview is one, so it always paints — a
+  hover over it gains nothing, and nothing there can stand stale.
+
+## Measured (live `idle`, heavy showcase, llvmpipe)
+
+Over a static place before / after: the preview 400 % / 29 % of a core (49 % in a later run on a busier machine:
+268 of 271 frames unpainted), the status bar 399 % / 27 %, the composition 328 % / 31 %. Over the effects window
+507 % / 105 %: 240 of 252 frames unpainted, so what is left there is the UI pass, not the paint. Over the deck panel
+492 % / 189 %: 53 of 142 frames' output differs and they paint (found-defects 847 stays open for both).
+
+The check's own cost: comparing the shapes takes ~0.04 ms of the UI thread a frame on the heavy showcase (11 ms for 282
+frames over the preview), paid only on frames that could be skipped. The live counters: `frames_unpainted`,
+`frames_compared`, `compare_ns`, and `painted_*` — why the frames that painted painted (other input, an empty frame
+past the window, a texture delta, a touch or a callback, other shapes).
+
+After hover-rest-2 (shapes compared before the tessellation; the timeline's scrollbar and its kept event meshes),
+UI thread / whole process: the preview 8 % / 21 %, the status bar 7 % / 10 %, the composition 9 % / 17 %, the effects
+window 33 % / 83 %, the deck panel 56 % / 190 %, the track window's graph 49 %, the render dialog 45 % / 172 % (310 %
+before), Diagnostics under a hover 220 % (338 % before). What is left over the effects window and the deck is the frames that
+do change — a hover tint, a hint in the status line, the timecode of a scrubbed card — each a full window painted by
+llvmpipe (~100 ms of its threads a frame); painting only the changed part is a follow-up.
+
+## Known limits
+
+- **`TOUCHED` is one flag for the process**: the first viewport whose check runs after a `touch()` consumes it. Today
+  that is safe — kt-app touches in the root viewport's own pass (a composite taken, the display texture registered
+  again), the detached preview is immediate (unpatched), and the deferred viewports show no native texture. A native
+  texture shown in a DEFERRED viewport needs a touch of its own viewport before it may be added.
+- **An exposure on X11 with no compositor**: an expose comes as an empty frame; within 50 ms of a pointer move, with
+  unchanged primitives, it is skipped, and the uncovered part stays stale until the next painted frame (a popup of
+  another program closing while the mouse moves over the window). A composited desktop (Wayland, Windows, most X11
+  desktops) keeps the presented image, so it does not apply there. A possible cure: a winit `RedrawRequested` eframe did
+  not ask for itself counts as other input.
+
+## Rules
+
+- **Re-apply or drop on every eframe upgrade.** Copy the new published crate here, apply `KINETREN.patch` (regenerate it
+  with `diff -ru <registry copy> src/vendor/eframe -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE`), build, run kt-app's t4391 and the
+  live `idle`. If upstream gained an equivalent, drop the vendored copy and the `[patch]` line.
+- Keep the diff as small as it is: no other change goes into this copy. The one addition besides the patch is the
+  licence: `LICENSE-MIT` and `LICENSE-APACHE` from egui's tag 0.36.1 (eframe is MIT OR Apache-2.0, and the published
+  crate carries no licence file; the repository now redistributes its source).
+- Nothing goes upstream without the owner's word (a PR of the same skip may be made later from this patch).

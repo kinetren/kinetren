@@ -119,7 +119,9 @@ fn graph_lines(fx: &[kt_model::FxInstance], fx_in: &[kt_model::fx_graph::SlotInp
     use kt_model::fx_graph::{self, Node, Socket};
     let name = |n: Node| match n {
         Node::Source => "source".to_string(),
-        Node::Slot(j) => format!("{j}:{}", fx[j].tag()),
+        Node::Slot(j, 0) => format!("{j}:{}", fx[j].tag()),
+        // an extra output (fx-graph-outputs): the slot and the output's number
+        Node::Slot(j, k) => format!("{j}:{}.{k}", fx[j].tag()),
     };
     let live = fx_graph::reaches_output(fx_in, fx.len());
     let mut out: Vec<String> = (0..fx.len())
@@ -129,6 +131,7 @@ fn graph_lines(fx: &[kt_model::FxInstance], fx_in: &[kt_model::fx_graph::SlotInp
                     Socket::Main => name(n),
                     Socket::Second => format!("foreground {}", name(n)),
                     Socket::Matte => format!("matte {}", name(n)),
+                    Socket::More(k) => format!("input {} {}", usize::from(k) + 3, name(n)),
                 })
                 .collect();
             format!("graph {i}:{} <- {}{}", fx[i].tag(), ins.join(", "), if live[i] { "" } else { "  (dangles)" })
@@ -2162,6 +2165,102 @@ fn run(args: &[String]) -> i32 {
             };
             render_wav(&project, input, output, args.iter().any(|a| a == "--allow-missing"))
         }
+        // a saved frame (save-frame D9): the export's own frame of that moment as PNG or JPEG, by the output's
+        // extension; the project's proportions only (another shape is a frame format); no overwrite without --force
+        Some("frame") => {
+            let usage = "usage: kt-cli frame <in.ktren> <time_s> <out.png|.jpg> [--size WxH] [--force] [--allow-missing]";
+            let (Some(input), Some(at), Some(output)) = (args.get(1), args.get(2), args.get(3)) else {
+                eprintln!("{usage}");
+                return 2;
+            };
+            let Ok(at) = at.parse::<f64>() else {
+                eprintln!("the time is in seconds\n{usage}");
+                return 2;
+            };
+            let out = std::path::Path::new(output);
+            let Some(kind) = kt_engine::still::StillKind::of_path(out) else {
+                eprintln!("frame: the picture is .png or .jpg\n{usage}");
+                return 2;
+            };
+            if out.exists() && !args.iter().any(|a| a == "--force") {
+                eprintln!("frame: {} already exists; --force replaces it", out.display());
+                return 2;
+            }
+            // the shown target of the design (D9): its frame formats and versions come with frame-format-variants and
+            // edit-versions, not built yet — said, never ignored
+            if let Some(f) = args.iter().find(|a| *a == "--format" || *a == "--version") {
+                eprintln!("frame: {f} needs frame formats and edit versions, which this build has not; the project's own raster is saved");
+                return 2;
+            }
+            let project = match load_project_resolved(input) {
+                Ok(p) => p,
+                Err(code) => return code,
+            };
+            let (pw, ph) = (project.settings.width, project.settings.height);
+            let size = match args.iter().position(|a| a == "--size").and_then(|i| args.get(i + 1)) {
+                None => (pw, ph),
+                Some(s) => {
+                    let Some((w, h)) = s.split_once('x').and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))) else {
+                        eprintln!("frame: --size is WxH\n{usage}");
+                        return 2;
+                    };
+                    // the project's proportions within a pixel: another shape is a frame format of its own
+                    if w == 0 || h == 0 || ((w as f64 * ph as f64 / pw as f64) - h as f64).abs() > 1.0 {
+                        eprintln!("frame: {w}x{h} is not the project's {pw}x{ph} proportions; another shape is a frame format (--format)");
+                        return 2;
+                    }
+                    (w, h)
+                }
+            };
+            let allow_missing = args.iter().any(|a| a == "--allow-missing");
+            let mut sources: Vec<(kt_model::MediaId, Box<dyn kt_media::MediaSource>)> = Vec::new();
+            for m in &project.media {
+                let mut idx_db = media_store(input);
+                match kt_media::factory::open_source(&m.path, idx_db.as_mut(), kt_media::factory::Purpose::Export) {
+                    Ok(src) => sources.push((m.id, src)),
+                    // the render's rule (t389): a missing file is a refusal unless asked for its placeholder
+                    Err(_) if allow_missing => {
+                        let name = std::path::Path::new(&m.path).file_name().map_or(m.path.clone(), |n| n.to_string_lossy().into_owned());
+                        sources.push((m.id, Box::new(kt_media::placeholder::PlaceholderSource::new(name))));
+                    }
+                    Err(e) => {
+                        eprintln!("{}: {e}; --allow-missing draws its placeholder", m.path);
+                        return 1;
+                    }
+                }
+            }
+            // one device: a still is one frame (the export's set opens one per core on a software adapter)
+            let video_gpu = match kt_gpu::export_engine() {
+                Ok(e) => Some(e as std::sync::Arc<dyn kt_engine::VideoGpuExec>),
+                Err(err) => {
+                    eprintln!("no video device: {err}");
+                    return 1;
+                }
+            };
+            let backends = kt_engine::ExportBackends { video_gpu, ..Default::default() };
+            let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let target = kt_media::Quality { width: size.0, height: size.1 };
+            let still = match kt_engine::still::render_still(&project, sources, target, kt_time::Tick::from_secs_f64(at), &backends, &cancel) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("frame: {e}");
+                    return 1;
+                }
+            };
+            let bytes = match kt_engine::still::encode_still(&still, kind) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("frame: {e}");
+                    return 1;
+                }
+            };
+            if let Err(e) = kt_engine::still::write_atomic(out, &bytes) {
+                eprintln!("frame: {}: {e}", out.display());
+                return 1;
+            }
+            println!("{}x{} {} {}", still.w, still.h, bytes.len(), out.display());
+            0
+        }
         Some("export") => {
             let (Some(input), Some(output)) = (args.get(1), args.get(2)) else {
                 eprintln!(
@@ -2252,6 +2351,20 @@ fn run(args: &[String]) -> i32 {
                     return 2;
                 }
             };
+            // the render's own normalization (program-loudness-levels D8): measured over the range first
+            let mut opts = opts;
+            if let Some(to) = opts.normalize_to {
+                let (target, ceiling) = to.numbers(&project);
+                let off = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let mut open = |_: &kt_model::Project| open_all(kt_media::factory::Purpose::Facts).unwrap_or_default();
+                match kt_engine::program::normalize_step(&project, range, target, ceiling, &mut open, &off, &mut |_, _| {}) {
+                    Ok(step) => opts.normalize = step,
+                    Err(e) => {
+                        eprintln!("normalization: {e}");
+                        return 1;
+                    }
+                }
+            }
             // on a card the stream's pictures stay on the compute device and the export composes there
             // (stream-picture-stays D4); a software adapter keeps its several devices
             kt_gpu::compute::hold_pictures_for_export();
@@ -2311,6 +2424,9 @@ fn run(args: &[String]) -> i32 {
                         for line in kt_engine::export::loudness_lines(l, &project.loudness, stats.program.as_ref()) {
                             eprintln!("  {line}");
                         }
+                    }
+                    if let Some(n) = &stats.normalized {
+                        eprintln!("  {}", kt_engine::export::normalize_line(n));
                     }
                     eprintln!("{}", stats.stages);
                     if let Some(p) = &profile {
@@ -2501,7 +2617,7 @@ mod graph_tests {
             kt_model::FxInstance::Merge { mode: kt_model::MergeMode::default(), mix: 1.0 },
         ];
         let src = SlotInputs { main: FxIn::Source, ..Default::default() };
-        c.fx_in = vec![SlotInputs::default(), src, src, SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, source: None }];
+        c.fx_in = vec![SlotInputs::default(), src, src, SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, ..Default::default() }];
         assert_eq!(
             super::graph_lines(&c.fx, &c.fx_in),
             [

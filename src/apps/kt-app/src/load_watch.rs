@@ -4,7 +4,8 @@
 //! the telemetry journal and the structured trace. The machine's facts the load report's header
 //! carried go into the trace at the start (`app::run`, `kt_gpu::trace_machine`).
 //!
-//! At rest it parks after [`PARK_AFTER`] quiet seconds until a work counter moves: no read, no write
+//! At rest it parks after [`PARK_AFTER`] quiet seconds until a work counter moves (never while Diagnostics is open:
+//! it reads what that window shows without a counter, `may_park`): no read, no write
 //! (t1839). It never
 //! touches the UI thread, and the UI only reads the last sample.
 //!
@@ -75,6 +76,11 @@ pub struct PlayerProbe {
     pub cache: std::sync::Arc<kt_cache::BurstCache>,
     pub transport: std::sync::Arc<kt_engine::transport::Transport>,
     pub offline: std::sync::Arc<Mutex<std::collections::HashSet<kt_model::MediaId>>>,
+    /// What Diagnostics shows besides counted work (hover-rest-2): the flight ring's underruns, the device's latency,
+    /// callback and underruns, the video backend's state.
+    pub underruns: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    pub audio: Option<std::sync::Arc<kt_engine::AudioShared>>,
+    pub backend: Box<dyn Fn() -> u8 + Send + Sync>,
 }
 
 /// A spike of evictions: this many per second.
@@ -92,6 +98,88 @@ pub(crate) struct NoteState {
 }
 
 static LAST: Mutex<Option<Sample>> = Mutex::new(None);
+
+/// Diagnostics stands open, and the context its frames are asked of (hover-rest-2, the orchestrator's decision: a
+/// live instrument moves only with what it shows). The watch asks a frame when work the graphs count moved in its
+/// period, and once more after, so the graphs record the drop to zero; a still program asks none.
+static DIAG: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static DIAG_CTX: std::sync::OnceLock<eframe::egui::Context> = std::sync::OnceLock::new();
+
+/// Diagnostics opened or closed (each frame it is drawn says it; a cheap store).
+pub fn diag_open(ctx: &eframe::egui::Context, open: bool) {
+    let _ = DIAG_CTX.set(ctx.clone());
+    DIAG.store(open, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// What Diagnostics shows that no `Work` row counts, as one number (hover-rest-2, spec-features' B1), at the
+/// granularity it is shown: the cache's bytes (MB), bound and counters; the process's memory and the caches' ledger
+/// (MB); the underruns of the flight ring and the device; the latency (ms) and the callback's frames; the video backend;
+/// what decodes the open files; the telemetry journal's generation (its tail). The rows the counted work drives (the
+/// three graphs' decode, the load section, the frame costs) need no place here.
+/// The journal records the watch wrote itself (its second's load): a frame Diagnostics asks makes the watch's next
+/// second busy, and counting that record would ask the next frame (live `idle`: the generation rose one a period).
+static OWN_RECORDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// The process's memory as the signature takes it: moved only by 2 MB or more, as a frame's own allocations sit on a
+/// megabyte's edge (live `idle`: 1799 ↔ 1800 MB a period).
+static SHOWN_RSS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn diag_signature(p: Option<&PlayerProbe>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    let mb = |b: u64| b >> 20;
+    if let Some(p) = p {
+        mb(p.cache.video_bytes() as u64).hash(&mut h);
+        (p.cache.max_video_bytes() as u64).hash(&mut h);
+        let st = p.cache.stats();
+        (st.audio_hits, st.audio_misses, st.video_hits, st.video_misses, st.evictions, st.unused_evictions).hash(&mut h);
+        p.underruns.load(Relaxed).hash(&mut h);
+        if let Some(a) = &p.audio {
+            a.callback_underruns.load(Relaxed).hash(&mut h);
+            (a.latency_smooth.load(Relaxed) * 1000 / 48_000).hash(&mut h);
+            a.callback_frames.load(Relaxed).hash(&mut h);
+        }
+        (p.backend)().hash(&mut h);
+    }
+    if let Some(rss) = kt_time::mem::resident().map(mb) {
+        let shown = SHOWN_RSS.load(Relaxed);
+        if rss.abs_diff(shown) >= 2 {
+            SHOWN_RSS.store(rss, Relaxed);
+        }
+    }
+    SHOWN_RSS.load(Relaxed).hash(&mut h);
+    mb(kt_time::mem::snapshot().used.iter().sum::<u64>()).hash(&mut h);
+    kt_media::ffmpeg::decoding_now().hash(&mut h);
+    crate::tele_journal::current().map(|j| j.generation().saturating_sub(OWN_RECORDS.load(Relaxed))).hash(&mut h);
+    h.finish()
+}
+
+/// Whether the watch may park until work moves: after `PARK_AFTER` quiet periods, and never while Diagnostics is open
+/// (spec-features' B1b): what it shows without a counter (memory freed at rest, a device lost, the latency) is read
+/// only by the watch's period, and a parked watch reads nothing. Open, it reads once a period — microseconds — and
+/// asks a frame only when something moved.
+pub(crate) fn may_park(quiet: u32, diag_open: bool) -> bool {
+    quiet >= PARK_AFTER && !diag_open
+}
+
+/// One period of the watch for Diagnostics: whether to ask a frame. It asks when counted work moved or a shown value
+/// changed, and once more the period after (the graphs record the drop to zero); a still program asks nothing.
+pub(crate) fn diag_step(work_moved: bool, sig: u64, last: &mut Option<u64>, tail: &mut bool) -> bool {
+    let moved = work_moved || last.is_some_and(|l| l != sig);
+    *last = Some(sig);
+    let ask = moved || *tail;
+    *tail = moved;
+    ask
+}
+
+/// Work moved that a UI frame does not do itself: a frame Diagnostics asks lays the timeline out and counts itself,
+/// and counting those would keep it asking for ever.
+pub(crate) fn graphs_moved(totals: &[u64], was: &[u64]) -> bool {
+    work::Work::ALL
+        .iter()
+        .zip(totals.iter().zip(was))
+        .any(|(w, (a, b))| !matches!(w, work::Work::UiFrame | work::Work::EventPass) && a != b)
+}
 static PROBE: Mutex<Option<PlayerProbe>> = Mutex::new(None);
 
 /// The player the notes watch from now on (a new project builds a new one).
@@ -254,8 +342,15 @@ pub(crate) fn journal_second(j: &crate::tele_journal::Journal, at: crate::tele_j
 
 /// The counters a live scenario reads at rest, when no frame writes the geometry dump.
 fn bench_dump(path: &str, totals: &[u64], ticks: &std::collections::BTreeMap<String, u64>) {
-    let work: Vec<String> =
+    let mut work: Vec<String> =
         Work::ALL.iter().zip(totals).map(|(w, n)| format!("\"{}\":{n}", w.name())).collect();
+    // the frames the vendored eframe did not paint (found-defects 847): a hover over a static place
+    work.push(format!("\"frames_unpainted\":{}", eframe::still_frame::skipped()));
+    // what the vendored check costs: the skippable frames' shape comparisons and their time (spec-engine's C1)
+    let (compared, compare_ns) = eframe::still_frame::check_cost();
+    work.push(format!("\"frames_compared\":{compared},\"compare_ns\":{compare_ns}"));
+    let [other, late, delta, touched, differs] = eframe::still_frame::paint_reasons();
+    work.push(format!("\"painted_other\":{other},\"painted_late\":{late},\"painted_delta\":{delta},\"painted_touched\":{touched},\"painted_differs\":{differs}"));
     let threads: Vec<String> = ticks.iter().map(|(n, t)| format!("\"{n}\":{t}")).collect();
     // the frames' cost by stage (ui-frame-cost): frames measured and nanoseconds per stage
     let (frames, ns) = crate::frame_cost::totals();
@@ -301,8 +396,11 @@ pub fn start() {
         let mut t0 = Instant::now();
         let (mut busy, mut notes) = (false, NoteState::default());
         let mut quiet = 0u32;
+        // a frame for Diagnostics is due one period after the work stopped: the graphs' drop to zero
+        let mut diag_tail = false;
+        let mut diag_last: Option<u64> = None;
         loop {
-            if bench.is_none() && quiet >= PARK_AFTER {
+            if bench.is_none() && may_park(quiet, DIAG.load(std::sync::atomic::Ordering::Relaxed)) {
                 work::park_until_work();
                 quiet = 0;
                 // the parked stretch is not a sample: the next second is measured from now
@@ -326,10 +424,24 @@ pub fn start() {
             // the device's passes of the same second: a lock and a swap, nothing when nothing composed
             s.gpu = kt_gpu::pass_time::take();
             cost_was = cost;
+            if DIAG.load(std::sync::atomic::Ordering::Relaxed) {
+                let sig = diag_signature(PROBE.lock().unwrap_or_else(|e| e.into_inner()).as_ref());
+                if diag_step(graphs_moved(&totals, &was), sig, &mut diag_last, &mut diag_tail)
+                    && let Some(ctx) = DIAG_CTX.get()
+                {
+                    // the root: a detached Diagnostics follows it by its stamp (`Shell::stamp`, the samples)
+                    ctx.request_repaint();
+                }
+            } else {
+                diag_last = None;
+                diag_tail = false;
+            }
             before = ticks;
             was = totals;
             if let (Some(j), Some(at)) = (&journal, at) {
+                let made = j.generation();
                 busy = journal_second(j, at, &s, busy);
+                OWN_RECORDS.fetch_add(j.generation().saturating_sub(made), std::sync::atomic::Ordering::Relaxed);
                 if let Some(p) = PROBE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
                     for n in probe_notes(p, &mut notes, dt) {
                         j.record_at(at, crate::tele_journal::Kind::Note, &n);
@@ -398,6 +510,9 @@ mod tests {
             })),
             transport: std::sync::Arc::new(kt_engine::transport::Transport::new()),
             offline: Default::default(),
+            underruns: Default::default(),
+            audio: None,
+            backend: Box::new(|| 0),
         }
     }
 

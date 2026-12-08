@@ -1518,6 +1518,14 @@ class Live:
         subprocess.run(["convert", "xwd:-", path], input=xwd, check=True)
         return path
 
+    def ctrl_wheel(self, x, y, ticks=1):
+        """Ctrl+wheel over a point (ticks < 0 — up, a zoom in), the modifier held in its own frames."""
+        self._mods(["ctrl"], True)
+        try:
+            self.wheel(x, y, ticks)
+        finally:
+            self._mods(["ctrl"], False)
+
     def wheel(self, x, y, ticks=3):
         """Mouse wheel over a point (ticks > 0 — down). XTest: buttons 4/5."""
         self.raise_once()
@@ -1932,6 +1940,11 @@ def _cli(*args):
 def project_kt_path(otio_path):
     """Name of the PROJECT file next to the scenario’s exchange file: `x.otio` → `x.kt`."""
     return os.path.splitext(otio_path)[0] + PROJECT_EXT
+
+
+def cache_dir(project):
+    """The project's own cache folder beside it (found-defects 1154): `x.ktren` (or `x.otio`) → `x.kinetren-cache`."""
+    return os.path.splitext(project)[0] + ".kinetren-cache"
 
 
 def import_project(src, dest=None):

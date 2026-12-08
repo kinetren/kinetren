@@ -30,7 +30,7 @@ fn project(fx: Vec<FxInstance>, auto: Vec<Vec<ParamCurve>>, reversed: bool) -> P
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:clicks"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_auto: Vec::new(),
         gen_source: None,
@@ -182,6 +182,13 @@ fn t322_audio_registry_contract() {
                 ("eq", "high_freq_hz") => {
                     let mut e = (*f).clone();
                     e.set_param("high_gain_db", -12.0);
+                    e
+                }
+                // the crossover (fx-graph-outputs): the top frequency splits only four bands; the line output (the
+                // low band) hears it through the all-pass that keeps the bands' phase
+                ("band_split", "high_hz") => {
+                    let mut e = (*f).clone();
+                    e.set_param("bands", 4.0);
                     e
                 }
                 // the VHS deck's sound (sim-audio-pairs): the play drum's heads play only with two
@@ -534,7 +541,7 @@ fn t327_print_dense_chain_cost() {
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:clicks"));
     for i in 0..7 {
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,
@@ -618,7 +625,7 @@ fn bench_pitch_cost() {
             settings_explicit: false,
         });
         p.media.push(MediaRef::new(MediaId(1), "synth:clicks"));
-        p.clips.push(ClipEvent {
+        p.clips.push(ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

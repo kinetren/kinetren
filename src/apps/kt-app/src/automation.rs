@@ -106,8 +106,9 @@ pub struct AutoView {
     /// parameters; exactly one selected formula segment shows its formula field (R.67).
     pub seg_sel: SegSel,
     /// A sweep over empty space in progress: where it started and what was selected
-    /// before it (with Ctrl the sweep ADDS to that).
-    pub sweep: Option<(f32, Vec<Tick>)>,
+    /// before it (with Ctrl the sweep ADDS to that). The start is a TICK, not a pixel: a wheel
+    /// zoom or pan in the middle of the sweep keeps it on the moment it began at (kkt-26.12.07 J1).
+    pub sweep: Option<(Tick, Vec<Tick>)>,
     /// The segment under the pointer — its shape-parameter handle is drawn.
     pub hover_seg: Option<(usize, usize)>,
     /// Drag of the shape-PARAMETER HANDLE of the segment (R.67): vertical — the main
@@ -118,6 +119,14 @@ pub struct AutoView {
     pub seg_marks: Vec<(usize, egui::Pos2)>,
     /// A joint drag of several selected keys in progress (curve-key-selection).
     pub key_drag: Option<KeyDrag>,
+    /// The unlinked time axis as the shared canvas (canvas-view D4): Ctrl+wheel eases about the pointer, a middle drag
+    /// pans, the fit button frames the carrier, eased. `win` is what it shows, written back every frame; a window set
+    /// from outside (the lock released, a test) is taken over by a jump.
+    pub cv: crate::canvas_view::CanvasView,
+    /// The window `cv` last wrote into `win`.
+    pub cv_win: Option<(i64, i64)>,
+    /// The fit button was pressed: framed at the next draw, eased.
+    pub fit_ask: bool,
 }
 
 /// Selected segments of ONE curve (segment-shape-fields), each by the TIME of its left key:
@@ -836,9 +845,28 @@ fn toolbar(
         .clicked()
         {
             out.set_linked = Some(false);
-            view.win = None;
+            view.fit_ask = true;
         }
     });
+}
+
+/// The unlinked time axis as a canvas: the carrier's range in ticks across, the graph's height down; the zoom from the
+/// whole carrier to one frame across the graph.
+fn auto_canvas(rect: egui::Rect, ctx: &AutoCtx<'_>) -> (crate::canvas_view::DRect, crate::canvas_view::CanvasOpts) {
+    let (r0, r1) = (ctx.range.0.0 as f64, ctx.range.1.0.max(ctx.range.0.0 + 1) as f64);
+    let w = rect.width().max(1.0) as f64;
+    let content = crate::canvas_view::DRect::new(crate::canvas_view::D2::new(r0, 0.0), crate::canvas_view::D2::new(r1, rect.height() as f64));
+    let opts = crate::canvas_view::CanvasOpts {
+        axes: crate::canvas_view::Axes::X,
+        zoom: (w / (r1 - r0), w / ctx.frame_step.max(1) as f64),
+        plain_wheel: crate::canvas_view::PlainWheel::Parent,
+        pad: 0.0,
+        middle_pans: true,
+        double_frames: false,
+        fit_max: f64::INFINITY,
+        center: false,
+    };
+    (content, opts)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -861,12 +889,31 @@ fn graph(
 
     // the X axis — the VISIBLE window (the timeline's lock or its own); the ruler and snap
     // are taken from the project timeline
+    // unlinked, the time axis is the shared canvas (canvas-view D4): it takes Ctrl+wheel and the middle drag, eases
+    // the zoom about the pointer and frames the carrier; the window it shows is the graph's own
+    if !ctx.linked {
+        let w = rect.width().max(1.0) as f64;
+        let (content, opts) = auto_canvas(rect, ctx);
+        if view.fit_ask || view.win.is_none() && view.cv_win.is_none() {
+            view.cv.frame_all(rect, content, &opts, view.fit_ask);
+            view.fit_ask = false;
+        } else if view.win != view.cv_win
+            && let Some((a, b)) = view.win
+        {
+            view.cv.jump_to(crate::canvas_view::D2::new(w / (b - a).max(1) as f64, 1.0), crate::canvas_view::D2::new(a as f64, 0.0));
+        }
+        view.cv.show(ui, egui::Id::new((_id, "auto_canvas")), rect, content, &opts);
+        let a = view.cv.pan.x;
+        let shown = (a.round() as i64, (a + w / view.cv.zoom.x).round() as i64);
+        view.win = Some(shown);
+        view.cv_win = Some(shown);
+    }
     let (m0, m1) = view.axis(ctx);
     let tpp = (m1 - m0) as f64 / rect.width().max(1.0) as f64;
 
     // the wheel over the graph: scroll — pan, Ctrl — zoom anchored under the
     // pointer. The same gestures as on the main timeline (rule 17: paired
-    // methods behave identically), and any of them releases the lock.
+    // methods behave identically), and any of them releases the lock. Unlinked, the canvas above has taken Ctrl+wheel.
     if resp.hovered() {
         let (scroll, zoom) = ui.input(|i| {
             let mut dx = 0.0f32;
@@ -899,8 +946,12 @@ fn graph(
                 // even scrolling the FX window itself with the wheel over the
                 // graph released it: “the little lock does not fully work”.
                 out.set_view = Some(((ctx.to_timeline)(Tick(na)), (ctx.to_timeline)(Tick(nb))));
-            } else {
-                view.win = Some((na, nb));
+            } else if scroll != 0.0 {
+                view.cv.pan_by(egui::vec2((-shift / tpp) as f32, 0.0), &auto_canvas(rect, ctx).1);
+                let a = view.cv.pan.x;
+                let shown = (a.round() as i64, (a + rect.width().max(1.0) as f64 / view.cv.zoom.x).round() as i64);
+                view.win = Some(shown);
+                view.cv_win = Some(shown);
             }
         }
     }
@@ -962,7 +1013,9 @@ fn graph(
         }
     }
 
-    // the main timeline cursor in material coordinates
+    // the main timeline cursor in material coordinates; a detached window that shows it follows the playhead
+    // (detached-windows D2)
+    crate::window_shell::shows_time();
     let ph_mat = (ctx.to_curve)(playhead);
     if ph_mat.0 >= m0 && ph_mat.0 <= m1 {
         let x = x_of(ph_mat.0);
@@ -1384,6 +1437,11 @@ fn graph(
         }
     }
 
+    // the middle button is the canvas's pan (canvas-view D4): a middle drag is no sweep, no key drag and no scrub (it
+    // selected segments under it, and their row grew the window under the hand)
+    if ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle) || i.pointer.button_released(egui::PointerButton::Middle)) {
+        return;
+    }
     let Some(pos) = resp.interact_pointer_pos() else { return };
     // the gesture's zone is where it was PRESSED (curve-key-selection): a key pulled up past the
     // plot's top used to drop the key and scrub the playhead instead
@@ -1519,14 +1577,15 @@ fn graph(
             view.seg_sel.off.clear();
         }
         let base = if adds { view.seg_sel.left.clone() } else { Vec::new() };
-        view.sweep = Some((press.x, base));
+        view.sweep = Some((Tick(t_of(press.x)), base));
     }
     if resp.dragged()
-        && let Some((x0, base)) = &view.sweep
+        && let Some((t0, base)) = &view.sweep
         && let Some(c) = curves.get(view.active)
     {
-        let (xa, xb) = (x0.min(pos.x), x0.max(pos.x));
-        let (ta, tb) = (t_of(xa), t_of(xb));
+        let t1 = t_of(pos.x);
+        let (ta, tb) = (t0.0.min(t1), t0.0.max(t1));
+        let (xa, xb) = (x_of(ta), x_of(tb));
         let mut ticks = base.clone();
         ticks.extend(c.keys.windows(2).filter(|w| w[0].t.0 < tb && w[1].t.0 > ta).map(|w| w[0].t));
         view.seg_sel.set_many(view.active, ticks);

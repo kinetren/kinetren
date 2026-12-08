@@ -46,7 +46,7 @@ fn t3639_the_render_thread_says_the_region_it_starts_with() {
         settings_explicit: false,
     });
     p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
-    p.clips.push(ClipEvent {
+    p.clips.push(ClipEvent { holds: Vec::new(),
         r#gen: None,
         gen_source: None,
         gen_auto: Vec::new(),

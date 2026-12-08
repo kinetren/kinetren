@@ -29,7 +29,8 @@ fn names(ops: &[PlanOp]) -> Vec<String> {
             PlanOp::PointRun { i, j, res_scale } => format!("run{i}..{j}@{res_scale}"),
             PlanOp::Snapshot => "snap".into(),
             PlanOp::Mix { idx } => format!("mix{idx}"),
-            PlanOp::Hold { reg, at } => format!("hold{reg}@{at}"),
+            PlanOp::Hold { reg, at, out: 0 } => format!("hold{reg}@{at}"),
+            PlanOp::Hold { reg, at, out } => format!("hold{reg}@{at}:{out}"),
             PlanOp::Load { reg, at } => format!("load{reg}@{at}"),
             PlanOp::Merge { idx, fg, .. } => format!("merge{idx}<{fg}"),
             PlanOp::Input { k, at } => format!("read{k}@{at}"),
@@ -56,7 +57,7 @@ fn t3203_a_graph_lowers_to_a_straight_program() {
         SlotInputs::default(),
         main(FxIn::Slot(0)),
         SlotInputs::default(),
-        SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Prev), matte: None, source: None },
+        SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Prev), matte: None, ..Default::default() },
     ];
     assert_eq!(
         graph_ops(&fx, &fx_in),

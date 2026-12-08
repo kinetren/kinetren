@@ -235,7 +235,8 @@ const ALLOWED_FIXED: &[(&str, &str, &str)] = &[
     ("app.rs", "set_max_width(440.0)", "the question on close is a modal (egui's Modal has no resize): its text wraps at a reading width"),
     ("app.rs", "desired_width(180.0)", "the paste-prefix field shares its row with the side switch after it; an endless field would push the switch out"),
     ("automation.rs", "desired_width(220.0)", "the formula field shares its row with its marks; R.67 item 3 was fields growing past the window"),
-    ("timeline.rs", "desired_width(260.0)", "a marker's note field is a popup at its flag (no window to fill): a reading width, and an endless field would cover the ruler"),
+    ("timeline.rs", "desired_width(320.0)", "a marker's note field is a popup at its flag (no window to fill): a reading width, and an endless field would cover the ruler"),
+    ("timeline.rs", "set_max_width(360.0)", "a hovered marker's note, read beside its flag (H18): a reading width; a popup has no window to fill"),
     ("bin_panel.rs", "desired_width(150.0)", "the media bin's search: a panel whose width the owner set (R.13), not a window"),
     ("pubparam.rs", "desired_width(180.0)", "a handle's name in the author's list shares its row with the move buttons and the default"),
     ("pubparam.rs", "desired_width(200.0)", "a text value in a parameter grid: egui's Grid sizes a column by its widest cell, an endless field takes the row"),
@@ -624,4 +625,144 @@ fn t3938_the_wheel_slides_a_narrow_toolbar() {
         h.step();
     }
     assert_eq!(h.state().tb_scroll, 0.0, "a row that fits does not stay slid");
+}
+
+/// Test t3902 (detached-windows D1, D3, D4): every window that may stand outside fills its OS window there as it
+/// fills its frame inside — at two sizes of the OS window its body takes the width and the height, its title row
+/// (title, dock, the cross a progress window has not) above it; and the size the system gives it is kept per machine.
+/// - **PATH** open each window the owner let stand outside → click its detach button → it is a window of its own →
+///   pull its edge larger, then smaller → its content follows the edge both times
+#[test]
+fn t3902_a_detached_window_fills_its_own_window() {
+    let mut problems: Vec<String> = Vec::new();
+    let mut checked = 0;
+    for (id, how, closes) in window_openers() {
+        if !crate::reach_tests::DETACHABLE.contains(&id) {
+            continue;
+        }
+        let OpenWin::By(open) = how else { continue };
+        let mut h = harness_sized(1920.0, 1200.0);
+        let layers = opened_layers(&mut h, open);
+        let Some(&layer) = layers.iter().find(|l| l.order == egui::Order::Middle) else {
+            problems.push(format!("“{id}”: the opener drew no window"));
+            continue;
+        };
+        let target = layer.id;
+        let child = egui::Context::default();
+        // the main pass marked it out (one context in the program): the child pass keeps a place only for a window
+        // that is out, or a late pass after a dock would put it back out
+        crate::window_shell::testing_mark_out(&child, target);
+        let out = egui::LayerId::new(egui::Order::Background, target.with("kt_out"));
+        for (w, hgt) in [(1200.0f32, 800.0f32), (640.0, 420.0)] {
+            let inner = egui::Rect::from_min_size(egui::pos2(300.0, 200.0), egui::vec2(w, hgt));
+            for _ in 0..3 {
+                let mut raw = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, inner.size())),
+                    ..Default::default()
+                };
+                let info = raw.viewports.entry(egui::ViewportId::ROOT).or_default();
+                info.inner_rect = Some(inner);
+                info.outer_rect = Some(inner);
+                child.run_ui(raw, |ui| h.state_mut().draw_detached(ui, target, id)).textures_delta.clear();
+            }
+            let Some(body) = crate::widgets::fill_probe::get(&child, out) else {
+                problems.push(format!("“{id}” at {w}×{hgt}: its OS window drew no filling body"));
+                continue;
+            };
+            let actions = matches!(closes, crate::reach_tests::Closes::Action);
+            let slack = if actions { 34.0 + 30.0 } else { 30.0 };
+            if body.bottom() < hgt - slack || body.width() < w - 40.0 {
+                problems.push(format!("“{id}” at {w}×{hgt}: the body is {:.0}×{:.0} to {:.0} — it does not fill", body.width(), body.height(), body.bottom()));
+            }
+            let kept = crate::window_shell::placement(&child, id);
+            if kept.size != Some([w, hgt]) {
+                problems.push(format!("“{id}”: the size {w}×{hgt} was not kept ({kept:?})"));
+            }
+        }
+        checked += 1;
+    }
+    // the render's progress opens only on a running export (t779's PROGRESS_WINDOWS): the live `detached` and the
+    // shell's one body cover it
+    let without = crate::reach_tests::DETACHABLE.iter().filter(|k| crate::reach_tests::PROGRESS_WINDOWS.contains(k)).count();
+    assert_eq!(checked, crate::reach_tests::DETACHABLE.len() - without, "a detachable window has no opener: {problems:?}");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Test t3754 (UI checklist item 30, the owner's H15 of kkt-26.12.05: "rendersettings окно несдвигаемо.. я не могу
+/// смотреть маркеры комплаенса"): EVERY window of the registry moves when its title is dragged — a window the program
+/// placed (an anchor) is placed there first, never pinned.
+/// - **PATH** File › Render… → drag the settings window by its title to the side → it moves, the timeline's compliance
+///   markers show beside it; the same for every other window
+#[test]
+fn t3754_every_window_moves_by_its_title() {
+    let mut problems: Vec<String> = Vec::new();
+    let mut checked = 0;
+    for (id, how, _) in window_openers() {
+        let OpenWin::By(open) = how else { continue };
+        if MODAL.iter().any(|(m, _)| *m == id) {
+            continue;
+        }
+        let mut h = harness_sized(1920.0, 1200.0);
+        let layers = opened_layers(&mut h, open);
+        for _ in 0..3 {
+            h.step();
+        }
+        let Some(&layer) = layers.iter().find(|l| l.order == egui::Order::Middle) else {
+            problems.push(format!("“{id}”: the opener drew no window"));
+            continue;
+        };
+        let r0 = window_rect(&h, layer);
+        // the title row: a little right of the window's left edge, half a line below its top
+        let from = egui::pos2(r0.left() + 40.0, r0.top() + 10.0);
+        // toward the screen's middle: egui keeps a window inside the screen
+        let c = h.ctx.content_rect().center();
+        let way = egui::vec2(160.0_f32.copysign(c.x - r0.center().x), 100.0_f32.copysign(c.y - r0.center().y));
+        let to = from + way;
+        drag_corner(&mut h, from, to);
+        let r1 = window_rect(&h, layer);
+        let moved = r1.min - r0.min;
+        // a pinned window does not move at all; half the way is enough
+        if moved.x * way.x.signum() < 80.0 || moved.y * way.y.signum() < 40.0 {
+            problems.push(format!("“{id}”: dragged by its title by {:?}, the window moved by {moved:?}", to - from));
+        }
+        checked += 1;
+    }
+    assert!(checked >= 20, "the walk checked {checked} windows");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Test t4509 (UI checklist items 15 and 30; spec-features' B1 of program-loudness-levels: the Loudness panel opened
+/// with its title over File/Edit/View/Help and the whole bin hidden): EVERY window of the registry first appears clear
+/// of the menu bar — a window the site gives no place stood at the screen's top-left, where the menu is.
+/// - **PATH** click the readout under the meters → the Loudness panel opens beside the meters column → the menu bar
+///   above stays clickable; the same for every other window
+#[test]
+fn t4509_no_window_first_covers_the_menu_bar() {
+    let mut problems: Vec<String> = Vec::new();
+    let mut checked = 0;
+    for (id, how, _) in window_openers() {
+        let OpenWin::By(open) = how else { continue };
+        let mut h = harness_sized(1920.0, 1200.0);
+        h.step();
+        let menu = ["menu.file", "menu.edit", "menu.view", "menu.help"]
+            .iter()
+            .map(|p| crate::widgets::field_probe::rect_of(p).unwrap_or_else(|| panic!("the menu has no “{p}”")))
+            .reduce(|a, b| a.union(b))
+            .unwrap();
+        let layers = opened_layers(&mut h, open);
+        for _ in 0..3 {
+            h.step();
+        }
+        let Some(&layer) = layers.iter().find(|l| matches!(l.order, egui::Order::Middle | egui::Order::Foreground)) else {
+            problems.push(format!("“{id}”: the opener drew no window"));
+            continue;
+        };
+        let r = window_rect(&h, layer);
+        if r.intersects(menu) {
+            problems.push(format!("“{id}”: first stands at {r:?}, over the menu bar {menu:?}"));
+        }
+        checked += 1;
+    }
+    assert!(checked >= 20, "the walk checked {checked} windows");
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

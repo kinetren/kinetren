@@ -180,6 +180,81 @@ never changes, an OPTIONAL synced still, synced automatically or by hand; and no
 - In the file: `still_of` by content (the next free version only when a card has it); OTIO: a picture media, the origin in
   `metadata["kt"]`.
 
+## Applied (stage A, 2026-12-06, branch `save-frame`)
+
+- `kt_engine::still`: `render_still` keeps the FIRST frame of the export's serial pass over `[at, at + 1)` (the frame at
+  `align_floor(at)`); `encode_still` writes RGB (the alpha dropped: black where nothing covers, G21); `write_atomic` is
+  the tmp + rename of the poster. The `image` crate (png, jpeg) is now a kt-engine dependency, as D11 said.
+- `kt-cli frame`: `--size` within a pixel of the project's proportions, else exit 2 naming `--format`. `--format` and
+  `--version` exit 2 saying this build has no frame formats or edit versions yet (`frame-format-variants`,
+  `edit-versions` are not built): the project's raster is what is saved. A missing source is the render's rule of kt-cli
+  (t389): a refusal naming the file, or its placeholder with `--allow-missing`.
+
+## Applied (stage B, 2026-12-06)
+
+- One body `KtApp::save_frame(size)` (`save_frame.rs`); the sizes' submenu `frame_sizes_menu` is shared by the preview's
+  menu and File › Export; `Cmd::SaveFrame = 44`, Ctrl+Shift+E in our style and Premiere's (no other style binds it).
+- What the press took — the shown project (`player_project`), the displayed frame on its grid, the size — is kept
+  (`PressedFrame`) across the save dialog and the question, so another name or Replace saves that frame, not the one the
+  playhead moved to since.
+- The question is the render's `Ask` surface (`Ask::OverwriteFrame`), its own "where the name is chosen again" line.
+- The job is a thread of its own (`BgJob::spawn`), not a `Visible` lane job as D8 said: a lane of that class pauses
+  while the project plays, and D2 saves the frame pressed during a play beside the play (rule 2). It opens the project's
+  sources (`open_all`, placeholders for missing files, named after the save), its own export device, and closes them.
+- The last size and folder live in the workspace file (`frame_size`, `frame_dir`): the next press's and the next
+  session's. The type follows the name's extension; the dialog offers both.
+- The name has no version or format part yet: those come with `edit-versions` and `frame-format-variants`.
+
+## Applied (stage C, 2026-12-06)
+
+- `MediaRef.still_of: Option<StillOrigin { at, reel, size, key, sync }>`, `StillSync::{Off, Hand, Auto}`;
+  `Command::SetStillOrigin` (the sync, and the key after an update — one undo step each); format 18 by content
+  (`PROJECT_FILE_VERSION_STILLS`); the OTIO export carries `stills` in the timeline's `metadata["kt"]` ("What OTIO export
+  loses"). The target is the composition the frame was taken inside (`reel`); the version and frame format parts wait
+  on their changes.
+- "Into the bin" ends the sizes' submenu: the frame at full size into `<project> frames/` (a free name, never another
+  card's file), the card added with its origin in one step. An untitled project is refused in the error style: its
+  frames folder lies beside the project file.
+- The key is `Player::moment_key_at(at, size)` = `moment_key` of the build's probe plan (`still::still_key`): no frame
+  composed, nothing decoded. A generator's VALUES are its source's (law P), so the bare renderer's key does not see them;
+  the player's adopted sources name them. The cards' states are laid out once per (revision, build, context), and a
+  card of another composition is not judged (its moment is not what the player builds).
+- A card that stands inside its own moment (`still::still_in_own_moment`, over its reel's effective events) does not
+  update and says why (the card's mark and hint, the menu's line).
+- Automatic runs at rest only: after `AUTO_REST` (1.5 s) with no input, never during a play, a render or another
+  frame's job; a touch cancels a running automatic update, the next rest runs it again; `rest_wake` asks the frame that
+  starts it. An updated picture is opened anew on the media lane (`reopen_media`) and its thumbnails dropped.
+- The card's sign is drawn only for a still (the states' map answers before any walk of the media, ui-frame-cost).
+
+## Review fixes (spec-features on c3cbae8c)
+
+- B1: the key's last size not offered for this frame (1280×720 in a vertical or square one) saves at the full size and
+  says so in a warning; never a silent return.
+- B2: the key's chord stands on the row of the size it saves at (`frame_sizes_menu(…, last, key)`), in both submenus;
+  the hint adds "<key> saves again at the size marked with it"; a style with no binding shows none.
+- B3 (checklist 35): a running save is a strip at the preview's bottom left — "saving the frame <tc>…" and ✕ — drawn
+  over the picture, where no hover hint covers it (the status line puts a hover above a notice); ✕ cancels the job, the
+  file is written whole or not at all, and the stop is said. t4359b holds a waiting job to test the strip and the
+  cancel; the live scenario shows the strip. A second press while a save runs is refused in the error style (A2).
+- A1: a still opened the export's whole device set (`export_engines`: one per core on a software adapter) for one
+  frame; it opens ONE (`kt_gpu::export_engine`), kt-cli `frame` too. Live `save_frame`: eight saves 911 → 912 MB
+  (689 → 1480 MB over three before).
+
+## Review fixes, stage C (spec-features on 3ca60b6f)
+
+- C1: an update writes a NEW file named by the moment's key (`<name>@<key>.png`, `keyed_path`) and never the old one.
+  By hand, `SetMediaPath` + `SetStillOrigin` in one undo step: its undo names the old file again, which still lies there.
+  Automatic: `TimelineModel::note_still_rendered` — outside undo (a fact found at rest, like a measured length), path and
+  key together, the revision moved so the file remembers it; an undo of the person's edit brings back the snapshot that
+  names the older file, so the card and its picture never part.
+- C2: a failed update is remembered with its key (`FrameSave.failed`); the rest does not run it again for that key, the
+  card wears the warning and its hint says why; a new moment or Update the frame tries again.
+- C3: the new path reopens the source and the card's thumbnail through the media sync (the rewrite in place did not).
+- C4: inside its own moment a card does not follow: its sync is kept, By hand and Automatic are offered disabled with the
+  reason under them (the spec said "turns Off", which would switch a person's choice off by itself — rule 20).
+- A1 the changed sign wears a dot; A2 a card of another composition says so in its hint; A3 the first frame after an
+  opening is no rest; A5 is found-defects 848's (branch `bin-card-names`).
+
 ## What's new (planned line)
 
 "Save the frame under the playhead as a PNG or JPEG picture — at the full size of the video or a

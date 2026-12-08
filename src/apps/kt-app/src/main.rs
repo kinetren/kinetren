@@ -11,6 +11,8 @@
 mod alone;
 mod analysis;
 mod app;
+mod ripple_ui;
+mod save_frame;
 mod source_ui;
 mod audio_out;
 mod listen;
@@ -36,6 +38,8 @@ mod disk;
 mod disk_tests;
 #[cfg(test)]
 mod idle_tests;
+#[cfg(test)]
+mod canvas_view_tests;
 #[cfg(test)]
 mod ui_wait_tests;
 #[cfg(test)]
@@ -82,11 +86,15 @@ mod key_analyze;
 mod program_ui;
 #[cfg(test)]
 mod program_tests;
+#[cfg(test)]
+mod save_frame_tests;
 mod project_lock;
 mod plugins;
 mod pubparam;
 #[cfg(test)]
 mod reach_tests;
+#[cfg(test)]
+mod ripple_ui_tests;
 #[cfg(test)]
 mod gen_audio_tests;
 #[cfg(test)]
@@ -122,6 +130,7 @@ mod user_store;
 mod welcome;
 mod util;
 mod viewer;
+mod canvas_view;
 mod widgets;
 mod wake;
 mod window_frame;

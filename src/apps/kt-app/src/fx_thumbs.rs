@@ -998,7 +998,7 @@ fn pump(shared: &Arc<Shared>, ctx: &kt_time::sched::Ctx) -> kt_time::sched::Pump
                     lane.is_cancelled()
                         || own.is_cancelled()
                         || sh.generation.load(Ordering::Relaxed) > generation
-                        || (class.pausable() && kt_time::sched::paused() != 0)
+                        || kt_time::sched::class_paused(class)
                 };
                 let mut at = shared.scene.lock().unwrap_or_else(|e| e.into_inner());
                 let out = crate::bg::caught(|| {
@@ -1287,7 +1287,7 @@ mod tests {
     // ---- scene cells (chain-everywhere) ------------------------------------------------------
 
     fn clip_at(id: u64, media: u64, lane: u32, start: i64, dur: i64, fx: Vec<FxInstance>) -> kt_model::ClipEvent {
-        kt_model::ClipEvent {
+        kt_model::ClipEvent { holds: Vec::new(),
             r#gen: None,
             gen_auto: Vec::new(),
             gen_source: None,

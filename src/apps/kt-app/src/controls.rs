@@ -69,6 +69,22 @@ pub enum Cmd {
     ScaleReset = 41,
     /// preview-canvas-and-gizmos D1: the preview back to Fit.
     PreviewFit = 42,
+    /// frame-hold-kinds (checklist 41): hold the frame at the playhead on the selected events.
+    HoldFrame = 43,
+    /// save-frame D5: the frame shown as a picture, at the last size used.
+    SaveFrame = 44,
+    /// kkt-26.12.07 J3 (F-TL-018): one frame back or forward, dragging the region's edge at the playhead.
+    FrameRegionPrev = 45,
+    FrameRegionNext = 46,
+    /// ripple-and-trim-modes D2: ripple by what the last edit freed or took — on the tracks it touched, with the
+    /// markers and areas too, or on every track.
+    RippleTracks = 47,
+    RippleTracksRefs = 48,
+    RippleAll = 49,
+    /// D3: the auto-ripple mode's next position (off → tracks → tracks and markers → all).
+    AutoRipple = 50,
+    /// D6 (F-TL-008): the selected events close the gaps before them.
+    CloseGaps = 51,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -105,13 +121,21 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::ProjectEnd, Group::Transport, k::controls::cmd::PROJECT_END),
     (Cmd::FramePrev, Group::Transport, k::controls::cmd::FRAME_PREV),
     (Cmd::FrameNext, Group::Transport, k::controls::cmd::FRAME_NEXT),
+    (Cmd::FrameRegionPrev, Group::Region, k::controls::cmd::FRAME_REGION_PREV),
+    (Cmd::FrameRegionNext, Group::Region, k::controls::cmd::FRAME_REGION_NEXT),
     (Cmd::ShuttleBack, Group::Transport, k::controls::cmd::SHUTTLE_BACK),
     (Cmd::ShuttleStop, Group::Transport, k::controls::cmd::SHUTTLE_STOP),
     (Cmd::ShuttleForward, Group::Transport, k::controls::cmd::SHUTTLE_FORWARD),
     (Cmd::GotoTimecode, Group::Transport, k::controls::cmd::GOTO_TIMECODE),
     (Cmd::Split, Group::Edit, k::controls::cmd::SPLIT),
+    (Cmd::HoldFrame, Group::Edit, k::controls::cmd::HOLD_FRAME),
     (Cmd::Delete, Group::Edit, k::controls::cmd::DELETE),
     (Cmd::Cut, Group::Edit, k::controls::cmd::CUT),
+    (Cmd::RippleTracks, Group::Edit, k::controls::cmd::RIPPLE_TRACKS),
+    (Cmd::RippleTracksRefs, Group::Edit, k::controls::cmd::RIPPLE_TRACKS_REFS),
+    (Cmd::RippleAll, Group::Edit, k::controls::cmd::RIPPLE_ALL),
+    (Cmd::AutoRipple, Group::Edit, k::controls::cmd::AUTO_RIPPLE),
+    (Cmd::CloseGaps, Group::Edit, k::controls::cmd::CLOSE_GAPS),
     (Cmd::Copy, Group::Edit, k::controls::cmd::COPY),
     (Cmd::Paste, Group::Edit, k::controls::cmd::PASTE),
     (Cmd::Undo, Group::Edit, k::controls::cmd::UNDO),
@@ -138,13 +162,14 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::PreviewFit, Group::View, k::controls::cmd::PREVIEW_FIT),
     (Cmd::Save, Group::File, k::controls::cmd::SAVE),
     (Cmd::SaveAs, Group::File, k::controls::cmd::SAVE_AS),
+    (Cmd::SaveFrame, Group::File, k::controls::cmd::SAVE_FRAME),
     (Cmd::NewProject, Group::File, k::controls::cmd::NEW_PROJECT),
     (Cmd::OpenProject, Group::File, k::controls::cmd::OPEN_PROJECT),
     (Cmd::Render, Group::File, k::controls::cmd::RENDER),
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 43;
+pub(crate) const CMD_COUNT: usize = 52;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)
@@ -451,8 +476,13 @@ const OWN: &[(Cmd, &[Chord])] = &[
     (Cmd::NavNext, &[p(Key::D), p(Key::End)]),
     (Cmd::ProjectStart, &[s(Key::Home)]),
     (Cmd::ProjectEnd, &[s(Key::End)]),
-    (Cmd::FramePrev, &[p(Key::ArrowLeft)]),
-    (Cmd::FrameNext, &[p(Key::ArrowRight)]),
+    // Ctrl+A / Ctrl+D: a frame, as the Back/Forward buttons' Ctrl+click (kkt-26.12.07 J3: "не работает ctrl+a ctrl+d
+    // когда хочешь покадрово пройтись - работает только ctrl+мышкой_по_кнопке")
+    (Cmd::FramePrev, &[p(Key::ArrowLeft), c(Key::A)]),
+    (Cmd::FrameNext, &[p(Key::ArrowRight), c(Key::D)]),
+    // the same steps with Shift drag the region (F-TL-018), as Shift+A / Shift+D do by stop points
+    (Cmd::FrameRegionPrev, &[s(Key::ArrowLeft), cs(Key::A)]),
+    (Cmd::FrameRegionNext, &[s(Key::ArrowRight), cs(Key::D)]),
     (Cmd::GotoTimecode, &[c(Key::L)]),
     (Cmd::Split, &[p(Key::S)]),
     (Cmd::Delete, &[p(Key::Delete), p(Key::Backspace)]),
@@ -470,6 +500,11 @@ const OWN: &[(Cmd, &[Chord])] = &[
     // the owner's key (`v26.10` line 35: "cut(ножницы) региона … кнопка "C" свободна?"); the other
     // styles bind C to a razor/blade tool we do not have, so it stays unbound there
     (Cmd::PunchOut, &[p(Key::C)]),
+    // H for Hold, free in our style (frame-hold-kinds, checklist 41: a simple action is a key at the playhead); the
+    // other styles bind no hold by default, so it stays unbound there
+    (Cmd::HoldFrame, &[p(Key::H)]),
+    // Premiere's Export Frame chord, free in ours (save-frame D5)
+    (Cmd::SaveFrame, &[cs(Key::E)]),
     (Cmd::RegionPrev, &[s(Key::A)]),
     (Cmd::RegionNext, &[s(Key::D)]),
     (Cmd::Loop, &[p(Key::L)]),
@@ -478,6 +513,9 @@ const OWN: &[(Cmd, &[Chord])] = &[
     (Cmd::ScaleDown, &[c(Key::Minus)]),
     (Cmd::ScaleReset, &[c(Key::Num0)]),
     (Cmd::PreviewFit, &[s(Key::Num0)]),
+    // VEGAS's post-edit ripple keys (ripple-and-trim-modes 2.1), free in ours: F the affected tracks, Ctrl+Shift+F all
+    (Cmd::RippleTracks, &[p(Key::F)]),
+    (Cmd::RippleAll, &[cs(Key::F)]),
 ];
 
 /// VEGAS Pro's keys over ours (D2): what VEGAS's own list gives a key we have a command for. Its J,
@@ -515,6 +553,10 @@ const VEGAS: &[(Cmd, &[Chord])] = &[
     (Cmd::RegionOut, &[p(Key::O)]),
     (Cmd::Loop, &[p(Key::Q)]),
     (Cmd::Marker, &[p(Key::M)]),
+    // VEGAS's post-edit ripple and its auto-ripple toggle; its Ctrl+F (affected tracks and markers) stays our Find
+    (Cmd::RippleTracks, &[p(Key::F)]),
+    (Cmd::RippleAll, &[cs(Key::F)]),
+    (Cmd::AutoRipple, &[c(Key::L)]),
     (Cmd::ZoomIn, &[p(Key::ArrowUp)]),
     (Cmd::ZoomOut, &[p(Key::ArrowDown)]),
     (Cmd::ZoomFit, &[p(Key::Backtick)]),
@@ -562,6 +604,8 @@ const PREMIERE: &[(Cmd, &[Chord])] = &[
     (Cmd::ScaleDown, &[c(Key::Minus)]),
     (Cmd::ScaleReset, &[c(Key::Num0)]),
     (Cmd::PreviewFit, &[s(Key::Num0)]),
+    // Export Frame (save-frame D5)
+    (Cmd::SaveFrame, &[cs(Key::E)]),
 ];
 
 const RESOLVE: &[(Cmd, &[Chord])] = &[
@@ -1081,9 +1125,12 @@ impl Controls {
             && !self.map.contains_key(&c(Key::Plus))
     }
 
-    /// Who owns exactly this chord. The transport machine owns Ctrl+its key too (reverse hold).
+    /// Who owns exactly this chord. The transport machine owns Ctrl+its key (the reverse hold) and Shift+its key (the
+    /// steady hold) too.
     pub fn holder(&self, chord: Chord) -> Option<Cmd> {
-        if self.play_key == Some(chord.key) && !chord.shift && !chord.alt {
+        // the transport machine owns the play key with Ctrl (the reverse hold) and with Shift (the steady hold,
+        // space-hold-steady D3) in every style: the key dialog shows them as taken
+        if self.play_key == Some(chord.key) && !chord.alt {
             return Some(Cmd::PlayPause);
         }
         self.map.get(&chord).copied()
@@ -1120,7 +1167,9 @@ impl Controls {
                 // what was held when THIS key went down: `i.modifiers` is the state at the end of
                 // the frame's input, and on a stalled frame that read Ctrl down, S down and Ctrl
                 // up together it made Ctrl+S a bare S, a split (test-stability, t1672)
-                egui::Event::Key { key, pressed: true, modifiers, .. } => Chord::of(*key, *modifiers),
+                egui::Event::Key { key, physical_key, pressed: true, modifiers, .. } => {
+                    Chord::of(numpad_digit(*key, *physical_key), *modifiers)
+                }
                 egui::Event::Copy => c(Key::C),
                 egui::Event::Cut => c(Key::X),
                 egui::Event::Paste(_) => c(Key::V),
@@ -1131,6 +1180,24 @@ impl Controls {
             }
         }
         set
+    }
+}
+
+/// The key a person pressed when Shift turned a numpad digit into a navigation key (canvas-view-and-pick D4; the
+/// owner's з6: "shift+0 на нумпаде не работает"). With NumLock on, Shift inverts it: Shift+KP0 arrives as KP_Insert, so
+/// the logical key is Insert and the table's Shift+0 never matched; the physical key is still the digit.
+pub fn numpad_digit(key: Key, physical: Option<Key>) -> Key {
+    let nav = matches!(
+        key,
+        Key::Insert | Key::End | Key::ArrowDown | Key::PageDown | Key::ArrowLeft | Key::ArrowRight | Key::Home | Key::ArrowUp | Key::PageUp | Key::Delete
+    );
+    match physical {
+        Some(d @ (Key::Num0 | Key::Num1 | Key::Num2 | Key::Num3 | Key::Num4 | Key::Num5 | Key::Num6 | Key::Num7 | Key::Num8 | Key::Num9))
+            if nav =>
+        {
+            d
+        }
+        _ => key,
     }
 }
 

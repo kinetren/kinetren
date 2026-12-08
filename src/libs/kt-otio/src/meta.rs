@@ -15,7 +15,7 @@ pub const KT_NS: &str = "kt";
 /// it is v=1, byte-stable, and opens in old builds.
 /// One Pan3d does NOT bump the version: an unknown effect
 /// degrades into foreign-passthrough.
-pub const KT_META_VERSION: u32 = 20;
+pub const KT_META_VERSION: u32 = 21;
 pub const KT_META_V1: u32 = 1;
 /// Cameras and camera tracks (R.29).
 pub const KT_META_V2: u32 = 2;
@@ -104,6 +104,10 @@ pub const KT_META_V18: u32 = 18;
 pub const KT_META_V19: u32 = 19;
 /// chroma-key-upgrade: a greenscreen's rows of the new model. An old build would drop them.
 pub const KT_META_V20: u32 = 20;
+/// fx-graph-outputs: a wire from an effect's extra output (`{"out": [n, k]}` in an effect's `in`) — a band of a
+/// split, a key's matte. An old build cannot read the wire and would refuse the effect's envelope or drop it on
+/// rewrite. Raised ONLY by content.
+pub const KT_META_V21: u32 = 21;
 
 // ---- typed metadata.kt envelopes (otio-types approach) -----------------
 // Structurally small things get OWN types (model evolution does not silently move the file schema);
@@ -199,6 +203,12 @@ pub struct KtTimelineMeta {
     pub loudness: kt_model::LoudnessTarget,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub program: Option<kt_model::ProgramStage>,
+    /// The loudness-match marks (program-loudness-levels D7): carried, not understood by an OTIO reader.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub matched: Vec<kt_model::MatchMark>,
+    /// Saved frames' origins and sync, by media (save-frame D13): carried, not understood by an OTIO reader.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stills: Vec<(u64, kt_model::StillOrigin)>,
     /// Forward mercy toward future versions (R.29): unknown kt fields
     /// of v3+ are carried through passthrough — the next additions will not require
     /// a hard refusal, if the old reader loses none of them.
@@ -456,6 +466,10 @@ pub struct KtClipMeta {
     /// Masks of the picture and of the effect slots (shape-masks, v14).
     #[serde(default, skip_serializing_if = "kt_model::EventMasks::is_empty")]
     pub masks: kt_model::EventMasks,
+    /// Synced frame holds (frame-hold-kinds D5): only ours to read — another reader plays the event without its pauses
+    /// ("What OTIO export loses"); an older build of ours keeps them as an unknown field.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holds: Vec<kt_model::Hold>,
     /// Forward mercy (R.29): unknown kt fields of future versions.
     #[serde(default, flatten)]
     pub extra: Map<String, Value>,
