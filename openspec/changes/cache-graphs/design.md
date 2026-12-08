@@ -46,6 +46,10 @@ and concludes it does nothing.** Places walked:
 | M-miss | blocks the planner wanted and the disk does not hold, once per context and block until the store forgets (new, at the reads) |
 | Read / Write | MB/s read from and written to the folder (new byte counters in the frames reader and `mix_disk`; writes from `wrote`) |
 
+The five counts are the graph's series; Read and Write are the graph's LINE ("read 1.2 MB/s, written 3.4 MB/s"): seven
+pinned legends do not fit a graph at its floor (`graphs.rs` holds five, the v1 bound), and the live `diagnostics` screenshot showed
+three of them drawn over each other.
+
 **Its text:**
 - occupancy per tenant against the cap (`known_sizes`);
 - drops since open (`counts`);
@@ -88,7 +92,7 @@ and concludes it does nothing.** Places walked:
 
 ## Rejected
 
-- **A graph per tenant.** Six graphs for one subject. One graph with six series, plus the text, is enough to answer "is it
+- **A graph per tenant.** Six graphs for one subject. One graph with five series, plus the text, is enough to answer "is it
   working".
 - **Counting the prerender's compose time as V-enc.** `SegmentBuild.cost` is the device compose time. The owner asked for the encode.
 
@@ -99,7 +103,7 @@ and concludes it does nothing.** Places walked:
   - a restore adds hits and read bytes;
   - a lookup of an absent moment adds a miss;
   - the mix's restore and miss counters move the same way.
-- **t4521.** The Disk cache graph appears in Diagnostics with its six series and its text; with the panel closed nothing samples
+- **t4521.** The Disk cache graph appears in Diagnostics with its five series and its text; with the panel closed nothing samples
   (layout harness).
 - **t4522.** The Persistent cache control shows its states, from the processor encoder writing during a play, the fake driver's, off, and a kept
   store. A narrow row shows the icon and the hover.

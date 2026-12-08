@@ -11813,7 +11813,7 @@ impl PerfState {
                 ],
             ),
             // the disk tiers (cache-graphs D2): frames and mix restored and missed per second, the prerender's encode in ms
-            // a frame, the folder's MB/s read and written
+            // a frame. Five series, a graph's pinned legends at its floor: the folder's MB/s read and written are in its line
             disk: RollingGraph::new(
                 k::perf::GRAPH_DISK,
                 Axis::LinearAuto,
@@ -11823,8 +11823,6 @@ impl PerfState {
                     ("V-enc", egui::Color32::from_rgb(255, 145, 80), 40.0),
                     ("M-hit", egui::Color32::from_rgb(114, 214, 255), 60.0),
                     ("M-miss", egui::Color32::from_rgb(130, 173, 255), 60.0),
-                    ("Read", egui::Color32::from_rgb(95, 209, 155), 50.0),
-                    ("Write", egui::Color32::from_rgb(244, 99, 99), 50.0),
                 ],
             ),
             last_disk: Default::default(),
@@ -12549,9 +12547,8 @@ impl KtApp {
             v_enc,
             per_s(now.m_hit, was.m_hit),
             per_s(now.m_miss, was.m_miss),
-            per_s(now.read_bytes, was.read_bytes) / mb,
-            per_s(now.write_bytes, was.write_bytes) / mb,
         ];
+        let io = (per_s(now.read_bytes, was.read_bytes) / mb, per_s(now.write_bytes, was.write_bytes) / mb);
         if !self.perf.disk.is_last(&disk) {
             if self.perf.disk_push.is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(1500)) {
                 self.perf.disk.push_gap();
@@ -12559,7 +12556,7 @@ impl KtApp {
             self.perf.disk_push = Some(std::time::Instant::now());
             self.perf.disk.push(&disk);
         }
-        self.perf.disk_text = self.disk_cache_text();
+        self.perf.disk_text = self.disk_cache_text(io);
     }
 
     /// The load watch's last second: who held the processor, what ran, and the file with the

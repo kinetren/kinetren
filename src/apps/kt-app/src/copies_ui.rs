@@ -264,8 +264,8 @@ impl KtApp {
     }
 
     /// The disk graph's line (cache-graphs D2): what each tier holds against the folder's cap, what the cycle dropped in
-    /// this process, and what the frames tier does now. Made at the graph's sample, never per frame.
-    pub(crate) fn disk_cache_text(&self) -> String {
+    /// this process, what the frames tier does now, and the folder's MB/s read and written this second. Made at the graph's sample, never per frame.
+    pub(crate) fn disk_cache_text(&self, (read, written): (f32, f32)) -> String {
         let folder = self.cache_folder().and_then(|r| Folder::peek(&r));
         let sizes = folder.as_ref().map(|f| f.known_sizes()).unwrap_or_default();
         let mb = |b: u64| format!("{}", b >> 20);
@@ -279,7 +279,8 @@ impl KtApp {
             Some(Ok(enc)) if rc.writing() => crate::tf!(k::perf::DISK_WRITING, enc),
             Some(Ok(_)) => tr(k::perf::DISK_IDLE).to_string(),
         };
-        crate::tf!(k::perf::DISK_TEXT, held(Tenant::Frames), held(Tenant::Mix), held(Tenant::Copy), cap, drops, state)
+        let io = crate::tf!(k::perf::DISK_IO, format!("{read:.1}"), format!("{written:.1}"));
+        crate::tf!(k::perf::DISK_TEXT, held(Tenant::Frames), held(Tenant::Mix), held(Tenant::Copy), cap, drops, state, io)
     }
 
     /// The persistent cache in the Diagnostics window: the two kinds the store has, in one row, with a

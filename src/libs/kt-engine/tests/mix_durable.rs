@@ -366,6 +366,8 @@ fn rc_player(p: &Project, root: &std::path::Path) -> (kt_engine::Player, rtrb::C
 /// folder restores it before it plays — the kept band shows it — and plays it with no live render.
 #[test]
 fn t3351_a_restart_shows_and_plays_the_kept_range_from_disk() {
+    // it counts the process's audio renders: a neighbour rendering at the same time (t4520's mix) is counted with them
+    alone::own_process!();
     use kt_engine::preview_bench::{BenchOptions, play_range};
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("cache");

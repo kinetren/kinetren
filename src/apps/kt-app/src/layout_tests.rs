@@ -24695,7 +24695,7 @@ fn t4521_the_disk_cache_graph_and_its_text() {
     let disk = &h.state().perf.disk;
     assert!(disk.series.iter().all(|s| s.data.is_empty()), "the closed window sampled the disk graph");
     assert!(h.state().perf.disk_text.is_empty(), "the closed window made the disk line");
-    // open: its seven series sample, the line says what the folder holds and that the tier is off here
+    // open: its five series sample, the line says what the folder holds and that the tier is off here
     h.state_mut().perf.diag_open = true;
     let deadline = kt_time::test_deadline();
     while h.state().perf.disk.series[0].data.is_empty() {
@@ -24704,7 +24704,8 @@ fn t4521_the_disk_cache_graph_and_its_text() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     let names: Vec<&str> = h.state().perf.disk.series.iter().map(|s| s.name).collect();
-    assert_eq!(names, ["F-hit", "F-miss", "V-enc", "M-hit", "M-miss", "Read", "Write"]);
+    // five pinned legends fit a graph's floor: the folder's MB/s read and written stand in its line
+    assert_eq!(names, ["F-hit", "F-miss", "V-enc", "M-hit", "M-miss"]);
     h.step();
     let graph = crate::widgets::field_probe::rect_of("diag.graph.disk").expect("the disk graph is drawn");
     let text = crate::widgets::field_probe::rect_of("diag.disk.text").expect("its line is drawn");
