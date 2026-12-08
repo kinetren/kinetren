@@ -38,7 +38,10 @@ UID_GID="$(id -u):$(id -g)"
 REGISTRY="$(scripts/cargo-registry.sh "$IMAGE")"
 # the repository at /kt and the build in /kt/src, as for the Windows tests: tests that reach
 # the repository root (../../..) find it
-docker run --rm --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
+# the system's Docker runs the container outside the user slice (found-defects 849, the review's F1): bounded by its
+# own --memory, and the heavy slice gives that much up while it runs
+CMAX="${KT_SESSION_MAX:-14G}"
+"$(dirname "$0")/heavy.sh" --yield "$CMAX" docker run --rm --memory="$CMAX" --memory-swap="$CMAX" --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
     -v "$REGISTRY:/usr/local/cargo/registry" \
     -e CARGO_TARGET_DIR=/kt/src/target/ffmpeg-test-container -e RUSTFLAGS= \
     -e CARGO_INCREMENTAL -e HOME=/tmp -e KT_REQUIRE_GPU \

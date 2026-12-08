@@ -1765,6 +1765,19 @@ fn t3685_heavy_scripts_run_inside_the_memory_bound() {
         assert!(heavy.contains(must), "heavy.sh lost `{must}`");
     }
     assert!(!heavy.contains(".config"), "heavy.sh writes into ~/.config: runtime properties only");
+    // the system's Docker runs a container outside the user slice (the review's F1): each docker run is bounded by its
+    // own --memory and --memory-swap, and the heavy slice gives that much up while it runs
+    for name in ["ffmpeg-test.sh", "windows-test.sh"] {
+        let text = std::fs::read_to_string(scripts.join(name)).unwrap();
+        for (n, l) in text.lines().enumerate().filter(|(_, l)| l.contains("docker run")) {
+            assert!(
+                l.contains("--yield \"$CMAX\" docker run"),
+                "{name}:{}: a docker run outside heavy.sh --yield",
+                n + 1
+            );
+            assert!(l.contains("--memory=\"$CMAX\"") && l.contains("--memory-swap=\"$CMAX\""), "{name}:{}: a docker run with no memory bound", n + 1);
+        }
+    }
 }
 
 /// t3686 (found-defects 850, the owner's kkt-26.12.09 K3: "этапы делают тестирование но при этом не падают а в ci

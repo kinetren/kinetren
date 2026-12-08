@@ -35,7 +35,10 @@ REGISTRY="$(scripts/cargo-registry.sh "$IMAGE")"
 # (env!("CARGO_MANIFEST_DIR")) become /kt/src/…, so tests reaching the repository root
 # (../../..) find it, and on the Windows CI runner a junction D:\kt → the checkout makes the
 # same paths valid there.
-docker run --rm --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
+# the system's Docker runs the container outside the user slice (found-defects 849, the review's F1): bounded by its
+# own --memory, and the heavy slice gives that much up while it runs
+CMAX="${KT_SESSION_MAX:-14G}"
+"$(dirname "$0")/heavy.sh" --yield "$CMAX" docker run --rm --memory="$CMAX" --memory-swap="$CMAX" --network=host -u "$UID_GID" -v "$PWD/..:/kt" -w /kt/src \
     -v "$REGISTRY:/usr/local/cargo/registry" \
     -e CARGO_TARGET_DIR=/kt/src/target/win-container -e RUSTFLAGS= \
     -e WINEPREFIX=/kt/src/target/wineprefix -e HOME=/tmp \
