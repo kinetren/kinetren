@@ -68,7 +68,10 @@ it, as the wand promised.
 
 - **Key**: the media identity at the analysis decode size (the leaf the wand reads), or the sub-plan key for a track
   or composition (`plan_key`), plus the seed's reference key (tick, x, y), the tolerance, the space, the half-span's
-  direction and end tick, and `FOLLOW_REV`. It holds nothing that does not determine the result (the owner's cache
+  direction and `FOLLOW_REV` — NOT its end tick (S3, 2026-12-08): a follow from one reference is the same samples however
+  far it goes, so the store keeps the longest path of a key and a span is known when that path reaches its length. With
+  the end in the key, a key added at frame 50 cut frame 30's forward span shorter, changed its key and read frames 30–40
+  again, against "frames 0–39 come from the cache". It holds nothing that does not determine the result (the owner's cache
   rule).
 - **Value**: per material frame, (x, y, conf) as two f32 and a u8. A 10-minute event at 30 fps is 162 KB per seed.
 - **Tiers**: the in-memory memo, bounded by bytes on the ledger (`Tenant::Contours`'s neighbour, a tenant `WandPaths`),

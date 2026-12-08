@@ -8,7 +8,10 @@
 //!   the midpoint; before the first key backward to the event's material start, after the last forward to its end. A key
 //!   changed re-lays its two half-spans only: every other span keeps its key, so its path comes from the store.
 //! - **The key** holds only what determines the path: the media's identity at the analysis size, the reference (tick,
-//!   x, y), the wand's tolerance, space and range, the direction, the span's last tick, the frame step and `FOLLOW_REV`.
+//!   x, y), the wand's tolerance, space and range, the direction, the frame step and `FOLLOW_REV` — not the span's end:
+//!   a follow from one reference is the same samples however far it goes, so a span cut shorter by a new key (frame 30's
+//!   forward span when a key comes at frame 50) is read from the path laid before, and only the new key's spans are
+//!   laid. The store keeps the longest path of a key; a span is known when it reaches the span's length.
 //! - **The store** keeps paths by key, bounded by bytes on the ledger (`Tenant::WandPaths`); at rest a known path costs a
 //!   binary search per seed per frame (invariant 12).
 
@@ -119,10 +122,10 @@ impl WandFacts {
     }
 }
 
-/// The key of a half-span's path: the media's identity at the analysis size, the span, the wand's facts, the step and
-/// `FOLLOW_REV` — nothing else.
+/// The key of a half-span's path: the media's identity at the analysis size, the span's reference and direction, the
+/// wand's facts, the step and `FOLLOW_REV` — nothing else (not the span's end, see the module's note).
 pub fn path_key(ident: u64, analysis: (u32, u32), span: &HalfSpan, w: WandFacts, step: i64) -> u64 {
-    let words: [u64; 12] = [
+    let words: [u64; 11] = [
         FOLLOW_REV,
         ident,
         analysis.0 as u64,
@@ -131,7 +134,6 @@ pub fn path_key(ident: u64, analysis: (u32, u32), span: &HalfSpan, w: WandFacts,
         span.x.to_bits(),
         span.y.to_bits(),
         span.dir as u64,
-        span.end as u64,
         w.tol.to_bits(),
         (w.space as u64) << 1 | w.range as u64,
         step as u64,
@@ -173,12 +175,17 @@ impl WandPaths {
         self.inner.lock().unwrap().map.get(&key).cloned()
     }
 
-    pub fn contains(&self, key: u64) -> bool {
-        self.inner.lock().unwrap().map.contains_key(&key)
+    /// Whether the store holds the path of `key` at least `len` samples long.
+    pub fn holds(&self, key: u64, len: usize) -> bool {
+        self.inner.lock().unwrap().map.get(&key).is_some_and(|p| p.len() >= len)
     }
 
+    /// Keep `path` under `key`, unless a longer one is there (a follow from one reference is the same samples).
     pub fn put(&self, key: u64, path: Path) {
         let mut s = self.inner.lock().unwrap();
+        if s.map.get(&key).is_some_and(|p| p.len() >= path.len()) {
+            return;
+        }
         s.bytes += bytes_of(&path);
         if let Some(old) = s.map.insert(key, path) {
             s.bytes -= bytes_of(&old);
@@ -211,7 +218,8 @@ pub fn seed_at(spans: &[HalfSpan], t: i64, step: i64, paths: &WandPaths, key: im
     let span = spans.iter().find(|s| s.covers(t))?;
     let Some(path) = paths.get(key(span)) else { return Some(None) };
     let i = ((t - span.at).abs() / step.max(1)) as usize;
-    Some(path.get(i.min(path.len().saturating_sub(1))).copied())
+    // a path shorter than the span is not known there (laid for a shorter span, or stopped)
+    Some(path.get(i).copied())
 }
 
 #[cfg(test)]
@@ -236,15 +244,22 @@ mod tests {
         }
     }
 
-    /// A key added at frame 50 re-lays only the half-spans around it: the backward span of frame 30 keeps its key, the
-    /// forward one is cut at the midpoint, and frame 50 lays its own two (wand-follow D2).
+    /// A key added at frame 50 lays only its own two half-spans: frame 30's spans keep their keys (its forward one, cut
+    /// at the midpoint, reads the start of the path laid before), and every frame stays in one span (wand-follow D2).
     #[test]
     fn a_new_key_re_lays_only_its_neighbours() {
         let key = |s: &HalfSpan| path_key(7, (640, 360), s, facts(), STEP);
         let before = half_spans(1, &[(30 * STEP, 0.5, 0.5)], 0, 60 * STEP, STEP);
         let after = half_spans(1, &[(30 * STEP, 0.5, 0.5), (50 * STEP, 0.7, 0.5)], 0, 60 * STEP, STEP);
-        let kept: Vec<u64> = before.iter().map(key).filter(|k| after.iter().map(key).any(|a| a == *k)).collect();
-        assert_eq!(kept, vec![key(&before[0])], "only the backward span of frame 30 should stay");
+        let new: Vec<&HalfSpan> = after.iter().filter(|a| !before.iter().any(|b| key(b) == key(a))).collect();
+        assert_eq!(new.len(), 2, "only the new key's spans are new: {new:?}");
+        assert!(new.iter().all(|s| s.at == 50 * STEP));
+        // the store: frame 30's forward path, laid to frame 59, holds the shortened span too
+        let paths = WandPaths::default();
+        let long: Path = (0..30).map(|i| Sample { x: i as f64, y: 0.0, conf: 80.0, lost: false }).collect();
+        paths.put(key(&before[1]), long);
+        let f30 = after.iter().find(|s| s.at == 30 * STEP && s.dir == 1).unwrap();
+        assert!(paths.holds(key(f30), f30.len(STEP)), "the cut span is not read from the longer path");
         // the midpoint: frame 30's forward span ends at 40, frame 50's backward one at 41
         let f30 = after.iter().find(|s| s.at == 30 * STEP && s.dir == 1).unwrap();
         let b50 = after.iter().find(|s| s.at == 50 * STEP && s.dir == -1).unwrap();
@@ -266,5 +281,9 @@ mod tests {
         paths.put(key(&spans[0]), back);
         assert_eq!(seed_at(&spans, 10 * STEP, STEP, &paths, key).flatten().map(|s| s.x), Some(20.0));
         assert_eq!(seed_at(&spans, 45 * STEP, STEP, &paths, key), Some(None), "the forward span is not known");
+        // a path shorter than its span is not known past its end
+        paths.put(key(&spans[1]), (0..5).map(|i| Sample { x: i as f64, y: 1.0, conf: 80.0, lost: false }).collect());
+        assert!(seed_at(&spans, 33 * STEP, STEP, &paths, key).flatten().is_some());
+        assert_eq!(seed_at(&spans, 45 * STEP, STEP, &paths, key), Some(None), "past a short path's end");
     }
 }
