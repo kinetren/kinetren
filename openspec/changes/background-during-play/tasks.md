@@ -1,6 +1,6 @@
 # Tasks: background-during-play
 
-> DESIGN (spec-engine, 2026-12-08). Tests t4532–t4539 (t4538–t4539 spare). Areas: kt-time `sched` (reasons, the lowered
+> DESIGN (spec-engine, 2026-12-08). Tests t4532–t4539 (t4539 spare). Areas: kt-time `sched` (reasons, the lowered
 > pool), kt-engine `player` (the pressure vote), kt-app (the bar, Diagnostics' line, the lanes' walk), live scenarios.
 > Read: design D1–D7, one-scheduler D1–D3, disk-cache-during-play D1, deadline-thread-priority, kt-time and kt-app
 > `CLAUDE.md`.
@@ -18,6 +18,8 @@
       read where each is already known; t4534
 - [ ] 2.2 The inversion walk of D6 in code: every lane's job reaches a play-path lock only through an aside or the arbiter;
       t4535
+- [ ] 2.3 Checkpoints at most ~50 ms of work apart in every pausable lane's job (the poster's passes, a thumbnail's
+      packets, an analysis' blocks, a strip's frames, a copy's frames; found-defects 1183); t4538
 
 ## 3. What is said
 
