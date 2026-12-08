@@ -232,7 +232,7 @@ through a surface that does not say what it is, and a stale value gives no sign 
 ## Revision of 2026-12-09: computed levels and the person's corrections (kkt-26.12.09 K4)
 
 > DESIGN (spec-features, 2026-12-09, orch `0f1ea4a5`). It supersedes D3 (the track match) and D7 (the mark), and it narrows
-> D9's rejected "re-matching". Tests t4540–t4549.
+> D9's rejected "re-matching". Tests t4540–t4550.
 
 The owner's answer to C23, verbatim (`docs/ktprompts/kkt-26.12.09.txt`, row K4):
 
@@ -300,8 +300,9 @@ walked:
              aim_lufs: f64,           // what it aimed at
              sound: u64,              // the target's own sound as measured, the person's part left out (D15)
              held: bool }             // the computed gain reached its limit short of the aim
+  Project.auto_level: bool            // the explicit switch (D12); off: nothing computed is heard
   ```
-- **One door adds them.** `Project::resolve_reel` (and so `effective_clips`, the engine, `sound_bytes`, the meters and the
+- **One door adds them, only while the project's auto-level is on (D12).** `Project::resolve_reel` (and so `effective_clips`, the engine, `sound_bytes`, the meters and the
   export) gives each audio event `add_event_gain(gain_db, computed.db)`, held at the event's top (+6.02 dB).
   - A mute stays a mute: the person's floor wins, as in a nested event's sum.
   - A track's level is read through `Project::track_gain(id)`, which is `gain_db + computed.db` held in
@@ -353,28 +354,44 @@ walked:
 
   A muted event is still leveled, so that unmuting it gives its level.
 
-### D12. When the computed layer is computed
+### D12. Auto-level is switched on by one explicit action; re-analysis is on request
 
-- **On request, as often as he likes.** One action, "Level loudness", stands:
-  - in the Loudness panel, as its first button;
-  - in the Edit menu;
-  - with a selection, also in the event and track menus.
+The owner's follow-up of the same day (`kkt-26.12.09.txt` line 14), verbatim: "не надо прям совсем автоматом делать - сделай
+чтобы явное действие было для включения автоподгонки..". The computed layer never appears by itself: the person turns
+auto-leveling on, and only then does the program set the levels everywhere.
 
-  It levels every target whose computed part is missing or stale: no part yet, or its `sound` or `aim_lufs` changed (D15).
-  Then it levels the program stage.
-- **An unchanged target is not measured again.** It would give the same number: the pass is deterministic, invariant 11.
-  So the hundredth press is as cheap as what changed since the ninety-ninth. "Level again" on a selection forces its
-  targets.
-- **One undo step.** It writes the list (`SetLevels`) and nothing else. The person's fields are untouched by construction,
-  so no command of his can be in that step.
-- **The panel counts what waits.** For example: "12 events and 1 track not leveled or changed since". A play does not
-  run the job: the analysis lane is `Background`, as D5 says.
-- **Not in the background by itself.** D9's reason stands: a level that moves by itself after an edit changes the mix
-  under his hands. Example: he adds a reverb to make a line bigger, and an automatic re-level pulls it back down. His
-  "алгоритмы проставляли выравнивания везде" is answered by one press that reaches everywhere, plus a count that says
-  what a press would do.
-  - If he wants new events leveled as they arrive, that is a question for him, not a guess. It goes to the
-    orchestrator's checks list, and it does not block this.
+- **The switch.** `Project.auto_level: bool`, off by default, one per project. It covers the root and every reel inside,
+  and it is not a button per track. It is a check item "Auto-level loudness", which stands:
+  - at the top of the Loudness panel;
+  - in the Edit menu.
+
+  A project that was never switched on sounds exactly as today.
+- **Turning it on** is one explicit action and one undo step.
+  - It sets the switch and starts the leveling job: every event not marked "Not leveled" on every track whose aim is not
+    Off, the staged tracks, then the program stage when the stage is on (D11).
+  - The job's list (`SetLevels`) lands in the same undo step while nothing else happened since (`amend_batch`), otherwise
+    as a step of its own. One Undo then turns it off with its levels.
+  - A play holds the job, as D5 says: it runs on the `Background` lane.
+- **While on: re-analysis on request, any number of times.** "Level again" stands in the panel beside the switch, and in
+  the event and track menus for a selection.
+  - It measures only what has no computed part or a stale one (D15). An unchanged target would give the same number
+    (invariant 11), so a press after nothing changed measures nothing and adds no undo step.
+  - On a selection it forces its targets.
+  - The panel counts what waits, for example "3 events new or changed since leveled".
+  - Nothing re-levels by itself after an edit: "не надо прям совсем автоматом", and D9's reason (an edit's own loudness
+    change pulled back under his hands).
+  - New events wait in the count until the next "Level again".
+- **Turning it off** is one undo step, and it changes the computed layer only.
+  - The computed parts are no longer heard: the door adds them only while the switch is on (D10), and the stage plays
+    its trim alone.
+  - They stay in the file, so turning it on again is heard at once. That press measures only what is missing or stale.
+  - His corrections and his "Not leveled" marks are not touched. With it off, what is heard is his parts alone: the
+    project as it was before auto-leveling, plus whatever he set since.
+  - Dropping the computed parts when it is turned off was rejected. It would make "on again" a full re-analysis, and the
+    file loses nothing by keeping them while they are not heard.
+- **While off,** "Level again" and the menu items are greyed. Their hover says "Auto-level loudness is off: turn it on in
+  the Loudness panel" (checklist: a disabled control says why). The chips and the level line's tick are not drawn,
+  because nothing computed is heard.
 
 ### D13. The program stage: computed gain and the person's trim
 
@@ -396,7 +413,7 @@ walked:
     amber with a dot when stale.
   - **The hover:** "Leveled −6.2 dB by the program, +2.0 dB yours: −4.2 dB heard".
   - **The menu:**
-    - "Level loudness" (the selection, D12);
+    - "Level again" (the selection, D12; greyed with its reason while auto-level is off);
     - "Remove my correction": the person's part to 0, one step;
     - a check item "Leveled by the program". Unchecked, it is "Not leveled": the computed part goes, the person's stays,
       and the state outlives every re-analysis. Rule 20: nothing grows back.
@@ -404,16 +421,16 @@ walked:
   - **The header's fader** is the person's, as today.
   - **The Loudness panel's track row** shows the aim (a choice: Dialogue, Music, Effects, a number, Off), the stage's
     computed part when there is one ("stage −3.1 dB"), the fader as "yours", and the stale dot.
-  - **The track menu** has the same aim choice under "Level loudness".
-- **The program stage.** Its panel row shows "computed +5.4 dB · yours +0.5 dB", the trim editable, and "Level loudness"
-  as above. "Match the program" becomes that button; it is not a second one (rule 24).
+  - **The track menu** has the same aim choice under "Loudness aim", and "Level again".
+- **The program stage.** Its panel row shows "computed +5.4 dB · yours +0.5 dB" and the trim, editable. "Match the
+  program" becomes the panel's switch and "Level again"; it is not a second button (rule 24).
 - **Removed from the interface:**
   - the "Match loudness…" window: its target and presets are now the track's aim;
   - the track row's "Match";
   - "Clear match", which became "Remove my correction" and "Not leveled".
 
   One action, one place each. Rule 9: no two controls of one meaning.
-- **Texts.** "Level loudness" is the industry word for "make loudness even", and the guide says it is not a leveler (no
+- **Texts.** "Auto-level loudness" and "Level again": "level" is the industry word for "make loudness even", and the guide says it is not a leveler (no
   change inside an event). The five catalogs carry every new line.
 
 ### D15. Stale: what "changed since" means now
@@ -425,24 +442,26 @@ walked:
   - An effect, a curve, a trim, a new source or a layer over it does make it stale.
 - `aim_lufs` differing from today's aim (another target, another track aim, the event moved to a track of another aim)
   makes it stale too.
-- A stale computed part keeps playing as it was until the next "Level loudness". The chip says so.
+- A stale computed part keeps playing as it was until the next "Level again". The chip says so.
 - The interface lays the stale signs out once per model revision, as D7 does.
 
 ### D16. The file, the import door, the OTIO export
 
-- **The file.** `levels` is written only when not empty, and `trim_db` only when not 0. The version is raised by content
-  when either is present: the next free number at the merge, 20 after wand-follow's 19.
+- **The file.** `levels` is written only when not empty, `auto_level` only when on, and `trim_db` only when not 0. The
+  version is raised by content when any of them is present: the next free number at the merge, 20 after wand-follow's 19.
 - **An older file** with `matched` (format 15–19) or with `program.gain_db` is refused by the plain Open, naming "Import
   older Kinetren project…" (R.67). Two `KT_FIXES` rows turn it into the new form:
   - each mark becomes `computed.db = gain_db − gain_before`, and the event's or track's `gain_db` goes back to
     `gain_before`. The mark existed only while the gain was the match's, so the person's earlier level is his part again
     and nothing heard changes;
-  - the stage becomes `trim_db = gain_db − measured.gain_db`, or all of `gain_db` when nothing was measured.
+  - the stage becomes `trim_db = gain_db − measured.gain_db`, or all of `gain_db` when nothing was measured;
+  - a file with any mark gets `auto_level = true`, because its matched levels were asked for explicitly and must stay
+    heard. The import runs no job: the other events wait in the count until "Level again".
 - **OTIO.** The export writes the HEARD gain into the clip's and the track's gain, so a foreign editor hears what we hear.
   The two layers go into `metadata["kt"]["levels"]`. Our import reads them back from there; a foreign file's gain is the
   person's part with no computed one. The row in "What OTIO export loses" is rewritten.
 
-### D17. Tests t4540–t4549
+### D17. Tests t4540–t4550
 
 - **t4540.** Two layers in the model:
   - the door adds them, a mute stays a mute, a sum over +6.02 is held;
@@ -454,7 +473,7 @@ walked:
   - done five times in a loop, the same.
 - **t4542.** Everywhere:
   - three tracks (aims 0, −8, Off) with events of different loudness, one with a stage, and a reel placed twice;
-  - one "Level loudness" levels every event on the first two tracks to their aims (±0.3 LU, measured alone);
+  - turning auto-level on levels every event on the first two tracks to their aims (±0.3 LU, measured alone);
   - nothing on the Off track is leveled;
   - the stage's compensation equals its gain change (±0.3);
   - the reel's insides are leveled once, the placements once;
@@ -463,7 +482,7 @@ walked:
   undo step). One changed event is the only one measured.
 - **t4544.** Stale: a correction does not make it stale; an effect edit, a trim, a move to a track of another aim do.
 - **t4545.** "Not leveled": it survives a re-analysis, Undo, and the file.
-- **t4546.** Program stage: the trim survives "Level loudness" and "Use this play", and only the computed part moves.
+- **t4546.** Program stage: the trim survives "Level again" and "Use this play", and only the computed part moves.
 - **t4547.** The file and the import door: an older file with marks and a stage is refused by Open with the import's name,
   and imported with the same heard levels (every event's resolved gain equal) and the layers split as D16 says. The new
   file round-trips byte for byte.
@@ -471,6 +490,13 @@ walked:
 - **t4548.** UI: drag the level line on a leveled event; the hover shows both parts; "Remove my correction"; the chip's
   correction sign; the panel's count and its one button. Its PATH is in the ui-reach delta; the live scenario
   `loudness_levels` is to be written with it.
+- **t4550.** The switch (line 14):
+  - a fresh project has it off, and "Level again" is greyed with its reason;
+  - turning it on levels everywhere in one undo step, and Undo turns it off with its levels;
+  - turning it off makes the heard levels equal his parts alone (each event's resolved gain equals its `gain_db`) and
+    keeps the list and his corrections;
+  - on again is heard at once and measures nothing unchanged;
+  - no edit while on levels anything by itself.
 - **t4549.** Rest cost: the panel open with its count, on the heavy showcase, paused. No repaint and no work: the count is
   laid out once per revision.
 
@@ -478,8 +504,8 @@ walked:
 
 - **Re-matching automatically as the edit changes.** It changes the mix under the person's hands. No surveyed program does it. A
   stale mark is shown instead, and a clean play refreshes the reading for free (D4). The revision keeps this refusal for the
-  BACKGROUND (D12). What the owner asked for is the on-request re-analysis that keeps his corrections, which the revision
-  builds.
+  BACKGROUND (D12). What the owner asked for is an explicit switch, then re-analysis on request that keeps his corrections
+  (line 14: "не надо прям совсем автоматом").
 - **The computed value in the old field, and the person's part in a new one** (revision). Every existing hand level would
   read as "computed" and be overwritten by the first analysis (D10).
 - **Deriving the correction as heard − computed, with only the heard level stored** (revision). A sum held at the event's

@@ -67,8 +67,8 @@ a true-peak limiter.
   - Resolve's Normalize Audio Levels and Audition's Match Loudness write the result into the clip's own level, so a re-run
     overwrites a hand tweak.
   - The owner asked for the first behaviour: "пересчет … 100500раз и коррекции все равно оставались пользовательские".
-  - Our levels keep the computed part in a list of their own and the person's in the field he edits. "Level loudness"
-    re-computes only what changed since (design D10–D12).
+  - Our levels keep the computed part in a list of their own and the person's in the field he edits. "Level again"
+    re-computes only what changed since, once the person has switched auto-leveling on (design D10–D12).
 
 ## Pros
 

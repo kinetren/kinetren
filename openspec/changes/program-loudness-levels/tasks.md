@@ -40,26 +40,27 @@
 ## 5. The revision of 2026-12-09: computed levels and the person's corrections (kkt-26.12.09 K4)
 
 > DESIGN (spec-features, 2026-12-09, orch `0f1ea4a5`). Read design D10–D17 and the deltas' new requirements (audio-render,
-> ui-reach, project-format). Tests t4540–t4549. By the owner's K4, t4502 and t4503/t4503b/t4503c are retired: their
+> ui-reach, project-format). Tests t4540–t4550. By the owner's K4, t4502 and t4503/t4503b/t4503c are retired: their
 > assertions ("a hand edit drops the mark", "Clear match restores the gain before", "a track's stem matched to its target")
 > are the behaviour he refused. Their places are t4540, t4542, t4545 and t4547b.
 
 - [ ] 5.1 kt-model: `Level`/`LevelTarget`/`Computed`, `Project.levels` and `Sequence.levels` (swapped by `swap_reel`),
-      `SetLevels`, the door (`resolve_reel` adds `add_event_gain(gain_db, computed.db)` held at +6.02 dB;
+      `SetLevels`, `Project.auto_level`, the door (only while on: `resolve_reel` adds `add_event_gain(gain_db, computed.db)` held at +6.02 dB;
       `Project::track_gain`), `reconcile_levels` at every root and reel, `ProgramStage.trim_db`. `SetGain` and
       `SetTrackProps` no longer touch the list. Remove `matched`, `MatchMark`, `SetMatchMarks`. Format by content (D16);
       t4540, t4545
 - [ ] 5.2 kt-engine: the audio builder and the probe read `track_gain`; `program::level` (events, where an equal sound is
       measured once, short ones with their like; staged tracks' compensation; reels bottom-up; the program stage last;
-      only what is missing or stale); `clip_sound`/`track_sound` with the person's part at 0; the stage plays computed +
+      only what is missing or stale); the switch's job and its undo (t4550); `clip_sound`/`track_sound` with the person's part at 0; the stage plays computed +
       trim. `match_clips` and `match_tracks` become its parts; t4541–t4544, t4546
 - [ ] 5.3 kt-otio: two `KT_FIXES` rows (marks → computed parts, the stage's total → trim), the reader's refusal of the old
       keys naming the import item; the export's heard gain and `metadata["kt"]["levels"]`; t4547, t4547b. Rewrite the
       "What OTIO export loses" row
-- [ ] 5.4 kt-app: "Level loudness" (panel, Edit menu, event and track menus), the panel's count, the track rows' aim and
+- [ ] 5.4 kt-app: the "Auto-level loudness" switch (panel top, Edit menu; on = one undo step with its job's levels) and
+      "Level again" (panel, event and track menus; greyed with its reason while off), the panel's count, the track rows' aim and
       stage part, the program row's computed gain and trim; the level line's tick, the chip with the correction, the hover;
       "Remove my correction", "Leveled by the program"; remove the "Match loudness…" window, the track row's Match and
       "Clear match"; five catalogs; t4548, t4549, the t4508 path as rewritten; live `loudness_levels` with a screenshot per
       step
-- [ ] 5.5 Guide (`docs/guide/export.md` Loudness: the two parts, "not a leveler") and a What's new line in human words. The
-      owner's open question for the orchestrator's checks list: should new events be leveled as they arrive (D12)?
+- [ ] 5.5 Guide (`docs/guide/export.md` Loudness: the two parts, "not a leveler") and a What's new line in human words. Line 14 answered the
+      open question: nothing levels by itself; an explicit switch turns auto-level on.
