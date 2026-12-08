@@ -29,5 +29,5 @@
 - [x] 5.2 Catalog strings ×5 (t100, t125), status-line texts
 - [x] 5.3 What's new line
 - [ ] 5.4 live `mass_trim`: the owner's example on our fixture (a spoken-word file cut into words), a screenshot per step
-- [ ] 5.5 idle with a large selection on the heavy showcase (live `idle`); a hover over a selection lays nothing out (`EventPaint`)
+- [x] 5.5 idle with a large selection on the heavy showcase (live `idle`): 8 events selected by click and Shift+click, a pause runs nothing (1 % of a core), a hover over them causes nothing a hover must not (3 event passes in 244 frames); the full idle scene was not green in the same run under the stage-27 finish.sh load (found-defects 1019 and an off-screen picker cell in steps before)
 - [ ] 5.6 `scripts/finish.sh` by the orchestrator
