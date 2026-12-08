@@ -328,8 +328,8 @@ t4438–t4447 (`canvas-view`), t4455–t4457 (`space-hold-steady`),
 t4458–t4469 (`edge-rate-stretch`), t4470–t4481 (`mass-edge-edits`, 2026-12-07), t4482–t4489 (`partial-repaint`); free t4309, t4410,
 t4411, t4448–t4454 (`wand-follow` moved to t4620–t4629), t4418, t4419, t4428, t4429, t4490–t4499. The next block after them is t4500 (spec-engine's, 2026-12-06), then t4600.
 Block t4600–t4619 is fx-graph's (the orchestrator, 2026-12-07): used t4600–t4602 (`hover-rest-2`), t4603
-(`stage27-reds-a`). fx-graph-outputs keeps the change's own t4304–t4309 with suffixed cases (t4304b, t4306d–e, t4307b,
-t4308b–d).
+(`stage27-reds-a`), t4604–t4605 (`partial-repaint`), t4606 (`window-fold-guard`). fx-graph-outputs keeps the change's
+own t4304–t4309 with suffixed cases (t4304b, t4306d–e, t4307b, t4308b–d).
 Block t4620–t4639 is features-slow's (the orchestrator, 2026-12-08): `wand-follow` takes t4620–t4629 (moved from t4448–t4454,
 which go back to spec-features' free list; its stage S3b, the track and the composition, t4627–t4629).
 

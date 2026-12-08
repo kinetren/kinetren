@@ -105,6 +105,14 @@ struct View {
     /// The layout's size at scale 1 last frame: a fitted view takes this frame's fit BEFORE the layout is laid out at its
     /// zoom (a window opening grows over frames, and a fit taken after the layout drew one frame behind it).
     content1: Option<(f32, f32)>,
+    /// The banded overview's scale: 1, or less while its bands would stand taller than `DETAIL_SHARE` of the window
+    /// (found-defects 937's class walk: the morpher's patch chain pushed its curve graph under the fold). It steps
+    /// down by `BAND_Z_STEP` a frame until the bands fit (their height falls as the scale does, more chips a band), so
+    /// it settles on the largest step that fits and cannot flip between two layouts; it is 1 again when the bands go
+    /// or the room they were fitted to changes.
+    band_z: f32,
+    /// The room (width, height) `band_z` was fitted to.
+    band_room: (f32, f32),
 }
 
 /// A graph's level of detail by its zoom (canvas-view D2.4): the nodes with their widgets from `WIDGETS_Z`, the same
@@ -141,7 +149,7 @@ enum Ask {
 
 impl Default for View {
     fn default() -> View {
-        View { cv: crate::canvas_view::CanvasView::default(), lod: Lod::Widgets, ask: None, banded: false, content1: None }
+        View { cv: crate::canvas_view::CanvasView::default(), lod: Lod::Widgets, ask: None, banded: false, content1: None, band_z: 1.0, band_room: (0.0, 0.0) }
     }
 }
 
@@ -150,9 +158,9 @@ impl View {
         self.ask = Some(Ask::Frame);
     }
 
-    /// The scale shown, as the layout's multiplier (the banded overview is at its natural size).
+    /// The scale shown, as the layout's multiplier (the banded overview at its own scale, 1 unless bounded).
     fn z(&self) -> f32 {
-        if self.banded { 1.0 } else { self.cv.zoom.x as f32 }
+        if self.banded { self.band_z } else { self.cv.zoom.x as f32 }
     }
 }
 
@@ -196,6 +204,9 @@ const Z_MAX: f32 = 2.0;
 const WIDGETS_Z: f32 = 0.75;
 const CHIP_Z: f32 = 0.45;
 const LOD_HYST: f32 = 0.03;
+/// The smallest scale the banded overview is drawn at to keep within its share of the window, and its step.
+const BAND_Z_MIN: f32 = 0.5;
+const BAND_Z_STEP: f32 = 0.1;
 /// Below this Frame all's scale, the one row gives way to the banded overview (canvas-view D2.5).
 const BAND_Z: f32 = 0.45;
 
@@ -915,8 +926,27 @@ pub fn chain_graph(
     // the canvas is a viewport of its own: the layout's height at scale 1, bounded by the share of the window the
     // form below keeps (live `formula`, `vhs_sound`); zooming does not grow the window
     let (w1, h1) = (detail_w / z, content_h / z);
-    // the overview shows every band, as the banded fit always did (no scroll for a long chain)
-    let height = if view.banded { h1.max(CHIP_H * 2.0) } else { viewport_h(h1, room_h) };
+    // the overview shows every band, as the banded fit always did (no scroll for a long chain), and no taller than the
+    // share of the window the form below keeps: past it the bands are drawn smaller, to half their size at most
+    let height = if view.banded {
+        let cap = (room_h * DETAIL_SHARE).max(CHIP_H * 2.0);
+        if view.band_room != (aw, room_h) {
+            view.band_room = (aw, room_h);
+            if view.band_z < 1.0 {
+                view.band_z = 1.0;
+                ui.ctx().request_repaint();
+            }
+        } else if content_h > cap && view.band_z > BAND_Z_MIN + 0.001 {
+            view.band_z = (view.band_z - BAND_Z_STEP).max(BAND_Z_MIN);
+            ui.ctx().request_repaint();
+        }
+        // this frame's layout was made at this frame's scale: its height is the layout's; a smaller scale is the next
+        // frame's
+        content_h.max(CHIP_H * 2.0)
+    } else {
+        view.band_z = 1.0;
+        viewport_h(h1, room_h)
+    };
     let (canvas, _) = ui.allocate_exact_size(egui::vec2(aw, height), egui::Sense::hover());
     // the shared canvas (canvas-view D1, D2.7): Ctrl+wheel and a pinch anywhere over the canvas, nodes included (the
     // former `hovered()` of the background made it work only "aimed into emptiness"), eased about the pointer; a middle

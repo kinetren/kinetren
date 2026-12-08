@@ -1776,6 +1776,12 @@ Why: the owner, 2026-11-07: "половина ширины этой портян
 - **PATH** double-click an event with a Geometry effect and a curve → its effects window → In → Geometry → Out on one short row, the Geometry fields under it → the curve's graph with its keys inside the window → a right click on a segment opens the shape menu
 - **TEST** t4603 (`src/apps/kt-app/src/layout_tests.rs`), live scenarios `curves`, `formula`, `segfields`, `nestparam`, `masks`
 
+#### Scenario: Every window shows its sections at the stand's size
+- **WHEN** every registry window, and every window that hosts a curve's graph with a curve (an event's effects, a title, a transition, a camera; the morpher's patch is the registry's scene), is opened at the live stand's size (1440×860)
+- **THEN** each section's head (a form group's header whole, the curve's graph down to 70 % of its height) stands in the window's body above the action row; a window that cannot is listed with a reason of at least 25 characters describing its layout, and the wheel over its body brings each hidden head into view; every host shows its graph; the windows measured and skipped add up to those given, each skipped one named with its reason; a long chain's banded overview stays within its share of the window (smaller chips), so the morpher's curve graph stands above the fold
+- **PATH** open each window at the program's default size → each section's header and the curve's graph stand above Done → a hidden one comes into view by the wheel over the body
+- **TEST** t4606 (`src/apps/kt-app/src/window_fill_tests.rs`)
+
 ### Requirement: An event window says which event it edits
 The effects window SHALL be titled by the event's name (a title's first words, a generator's kind, a reel's name, a
 file's base name) and the window's kind, the transition window by the events it joins, the morpher window by its row and
