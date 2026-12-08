@@ -519,6 +519,7 @@ datamosh = "datamosh mosh glitch codec i-frame bloom compression"
 glow = "glow bloom"
 eventgrid = "grid mosaic tiles"
 gain = "volume gain db loudness"
+slowed = "slowed speed rate stretch varispeed"
 slowedreverb = "slowed reverb warp speed echo"
 filter = "filter lowpass highpass cutoff"
 eq = "equalizer eq bands shelf"
@@ -2407,6 +2408,7 @@ ripple_tracks_refs = "Ripple after the edit: the affected tracks, markers and ar
 ripple_all = "Ripple after the edit: all tracks, markers and areas"
 auto_ripple = "Auto-ripple: the next mode"
 close_gaps = "Close the gaps before the selected events"
+extend_to_playhead = "Extend to playhead: the nearer edge of each selected event"
 
 [controls.layout]
 classic = "Bin on the left, timeline across the bottom"
@@ -2763,3 +2765,19 @@ block_in_span = "Cannot ripple: a morph block or camera event at {0} lies in the
 marker_in_span = "Cannot ripple: the marker at {0} lies in the time the ripple removes; move or delete it first"
 area_in_span = "Cannot ripple: the area “{0}” starts or ends in the time the ripple removes"
 no_roll = "No plain cut here (no event butt-joined to this edge, or a transition at it): an ordinary trim, not a roll"
+
+[mass]
+extend = "Extend to playhead"
+trimming = "Trimming events: {0} · {1} s · on a material cut: {2} of {0}"
+unreached = "The playhead does not reach: {0} of {1}"
+selected = "Selected: {0}"
+stepped = "Edges that stepped: {0} of {1} · cuts of their own material stepped: {2}"
+filled = "Edges filled: {0} · out of material first: {1} · already touching or at a transition: {2}"
+outward_no_ripple = "Auto-ripple does not open time for several edges at once: trim them outward one by one, or turn auto-ripple off"
+
+[stretch]
+chip_freeze = "×0 freeze"
+frozen = "A frozen frame has no speed to change: trimmed"
+limit = "The speed limit is {0}×: the event cannot stretch further"
+too_short = "The event cannot be shorter"
+speed = "Speed {0}× (was {1}×) · {2} s"

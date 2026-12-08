@@ -22829,13 +22829,15 @@ fn t3107_render_loudness_values_stand_against_their_norms() {
     assert!(crate::widgets::field_probe::rect_of("render.loud.bad").is_some(), "a bad value is marked as one");
 }
 
-/// Test t3631 (found-defects 987, kkt-26.11.29 F7): the region and the loop belong to their timeline. Inside a
-/// composition the player loops the composition's region or none; left by Esc, it loops the project's again, and
-/// the composition's own comes back when it is entered again.
+/// Test t3631 (found-defects 987, kkt-26.11.29 F7; kkt-26.12.05 H24, found-defects 1174): the region and the loop
+/// belong to their timeline. A project region that crosses the composition comes inside translated to its time, with
+/// its loop; a region set inside does not take the project's away: left by Esc, the player loops the project's region
+/// again; with a project region that does not cross it, the composition's own comes back when it is entered again.
 ///
-/// - **PATH** set a loop region over the project's second clip, turn Loop on → Enter twice on the composition: no
-///   loop region is drawn inside, Play runs on → set a region inside and turn Loop on → Esc leaves the composition:
-///   the project's region is drawn and Play loops it → Enter twice again: the composition's region is back
+/// - **PATH** set a loop region over the project's second clip, turn Loop on → Enter twice on the composition: the
+///   region is drawn inside over the same frames and Play loops it → set another region inside → Esc leaves the
+///   composition: the project's region is drawn and Play loops it → a region over the first clip, Enter twice again:
+///   the composition's region is back
 #[test]
 fn t3631_the_loop_belongs_to_its_timeline() {
     use kt_model::Region;
@@ -22856,12 +22858,18 @@ fn t3631_the_loop_belongs_to_its_timeline() {
 
     h.state_mut().enter_nest(inst);
     h.step();
-    assert_eq!(h.state().model.project().region, None);
-    assert_eq!(held(&h), None, "inside, the project's region was looped in the composition's time");
+    // the instance stands at 100_000 for 50_000 with its material from 0: the project's 90_000..180_000, cut to the
+    // instance, is 0..50_000 inside
+    let carried = Region { start: Tick(0), end: Tick(50_000) };
+    assert_eq!(h.state().model.project().region, Some(carried), "the project's region was not carried inside");
+    assert!(h.state().model.project().loop_enabled, "the loop was not carried inside");
+    // the player holds the region in audio frames: 50_000 ticks is no whole frame count, one tick may round away
+    let (got, want) = (held(&h).unwrap(), near(as_range(carried)).unwrap());
+    assert!((got.0 - want.0).abs() <= 1 && (got.1 - want.1).abs() <= 1, "inside, the player loops {got:?}, not the carried {want:?}");
     let inner = Region { start: Tick(9_000), end: Tick(27_000) };
     let app = h.state_mut();
     app.model.set_region(Some(inner));
-    app.toggle_loop();
+    app.on_region_changed();
     h.step();
     assert_eq!(held(&h), near(as_range(inner)));
     // the person leaves by Esc: the first clears the region inside, the second leaves the composition
@@ -22875,6 +22883,12 @@ fn t3631_the_loop_belongs_to_its_timeline() {
     assert!(h.state().model.project().loop_enabled);
     assert_eq!(held(&h), near(as_range(root)), "back in the project, Play ran through its loop region");
 
+    // a project region that does not cross the composition: the composition's own is what comes in
+    let first = Region { start: Tick(0), end: Tick(50_000) };
+    let app = h.state_mut();
+    app.model.set_region(Some(first));
+    app.on_region_changed();
+    h.step();
     h.state_mut().enter_nest(inst);
     h.step();
     assert_eq!(held(&h), None, "Esc cleared the composition's region before it left: none comes back");

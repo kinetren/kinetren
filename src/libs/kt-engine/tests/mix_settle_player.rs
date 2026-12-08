@@ -90,6 +90,21 @@ fn device(
     })
 }
 
+/// The playhead once a pause has settled: the pause may still step it back to what the device heard.
+fn settled_head(player: &Player) -> i64 {
+    let mut last = player.transport.playhead_frames();
+    let deadline = kt_time::test_deadline();
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let now = player.transport.playhead_frames();
+        if now == last {
+            return now;
+        }
+        assert!(std::time::Instant::now() < deadline, "the paused playhead kept moving");
+        last = now;
+    }
+}
+
 fn wait(what: &str, mut ok: impl FnMut() -> bool) {
     let deadline = kt_time::test_deadline();
     while !ok() {
@@ -167,4 +182,127 @@ fn t2374_a_short_loop_start_is_heard_as_the_continuous_play() {
         assert!(lap(&heard, k) == lap(&heard, 3), "lap {k} is the kept lap");
         assert!(head(k) >= 0.5 * head(1), "lap {k} starts hollow: {} against {}", head(k), head(1));
     }
+}
+
+/// Test t3665 (the owner's kkt-26.12.05 H31: "a loop region played, paused, its right edge extended, played again: it plays
+/// shifted forward"): what the device hears after the region's end moved on a pause goes on from where the play
+/// paused, sample after sample, past the former end up to the new one.
+#[test]
+fn t3665_a_region_extended_on_a_pause_plays_on_from_the_pause() {
+    let mut p = project();
+    p.clips.edit_all().for_each(|c| c.fx = Vec::new());
+    let ramp = || Box::new(SyntheticSource::new(Tick(90_000 * 600), AudioPattern::Ramp)) as Box<dyn kt_media::MediaSource>;
+    let (player, mut ring) = Player::new(p, vec![(MediaId(1), ramp())]);
+    // the device: a quantum a few milliseconds, while playing; what it heard, frame by frame
+    let (stop, heard) = (Arc::new(AtomicBool::new(false)), Arc::new(std::sync::Mutex::new(Vec::<i64>::new())));
+    let dev = {
+        let (shared, transport, stop, heard) = (player.shared.clone(), player.transport.clone(), stop.clone(), heard.clone());
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Acquire) {
+                if shared.flush.swap(false, Ordering::AcqRel) {
+                    while ring.pop().is_ok() {}
+                }
+                if !transport.is_playing() || ring.slots() < QUANTUM * CH {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    continue;
+                }
+                let mut h = heard.lock().unwrap();
+                for k in 0..QUANTUM * CH {
+                    let v = ring.pop().unwrap();
+                    if k % CH == 0 {
+                        h.push((v as f64 / 1e-6).round() as i64);
+                    }
+                }
+                drop(h);
+                shared.consumed_frames.fetch_add(QUANTUM as i64, Ordering::AcqRel);
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        })
+    };
+    let region = |end: i64| Some(kt_time::TickRange { start: Tick::from_audio_frames(SEC), end: Tick::from_audio_frames(end) });
+    let last = || heard.lock().unwrap().last().copied();
+    player.set_loop_region(region(3 * SEC));
+    player.pause();
+    player.seek(Tick::from_audio_frames(SEC));
+    wait("the seek reached the device", || !player.shared.flush.load(Ordering::Acquire));
+    player.play();
+    // paused 0.2 s before the former end: the sound rendered ahead crosses it
+    wait("the play reached 2.8 s", || last().is_some_and(|f| (3 * SEC - SEC / 5..3 * SEC).contains(&f)));
+    player.pause();
+    let before = heard.lock().unwrap().len();
+    let paused_at = last().unwrap();
+    player.set_loop_region(region(4 * SEC));
+    player.play();
+    wait("the device heard the new end", || heard.lock().unwrap().iter().skip(before).any(|&f| f >= 4 * SEC - QUANTUM as i64));
+    player.pause();
+    stop.store(true, Ordering::Release);
+    dev.join().unwrap();
+    let heard = heard.lock().unwrap().clone();
+    let after = &heard[before..];
+    assert!((after[0] - paused_at - 1).abs() <= QUANTUM as i64, "the Play went on from {}, the play paused at {paused_at}", after[0]);
+    let to_end = after.iter().position(|&f| f >= 4 * SEC - 1).unwrap_or(after.len() - 1);
+    for w in after[..to_end].windows(2) {
+        assert_eq!(w[1], w[0] + 1, "the sound jumped from {} to {} before the new end", w[0], w[1]);
+    }
+}
+
+/// Test t3666 (the owner's kkt-26.12.05 H31: "moving the edges live must not restart the region's playback"): while the
+/// loop plays, an end moved far past the sound rendered ahead changes nothing of the play; one moved into it renders
+/// again from the playhead, which does not move.
+#[test]
+fn t3666_moving_an_edge_while_playing_does_not_restart_the_loop() {
+    let (player, ring) = Player::new(project(), vec![(MediaId(1), source())]);
+    let (listen, stop) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let dev = device(&player, ring, listen.clone(), stop.clone());
+    let region = |end: i64| Some(kt_time::TickRange { start: Tick::from_audio_frames(SEC), end: Tick::from_audio_frames(end) });
+    player.set_loop_region(region(5 * SEC));
+    player.pause();
+    player.seek(Tick::from_audio_frames(SEC));
+    wait("the seek reached the device", || !player.shared.flush.load(Ordering::Acquire));
+    player.play();
+    wait("the loop plays", || player.transport.playhead_frames() > SEC + SEC / 10);
+    player.pause();
+    let head = settled_head(&player);
+    let generation = player.transport.generation();
+    // far past what is rendered ahead: nothing of the play changes
+    player.set_loop_region(region(5 * SEC + SEC / 2));
+    assert_eq!(player.transport.generation(), generation, "an end moved far ahead restarted the play");
+    // into it, on the pause: rendered again at once from where the play stands
+    player.set_loop_region(region(head + BURST));
+    assert_eq!(player.transport.generation(), generation + 1, "an end moved into the rendered sound kept the former wrap");
+    assert_eq!(player.transport.playhead_frames(), head, "the playhead moved");
+    stop.store(true, Ordering::Release);
+    dev.join().unwrap();
+}
+
+
+/// Test t3668 (spec-engine's F2 of H31): an end dragged through the sound rendered ahead (thirty steps, a frame apart, as
+/// a drag sends them) renders it again once, when the end stops, never at each step: each one flushed the ring and cut
+/// the effects' tails, a stutter for as long as the edge was dragged near the playhead.
+#[test]
+fn t3668_an_edge_dragged_near_the_playhead_renders_again_once() {
+    let (player, ring) = Player::new(project(), vec![(MediaId(1), source())]);
+    let (listen, stop) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let dev = device(&player, ring, listen.clone(), stop.clone());
+    let region = |end: i64| Some(kt_time::TickRange { start: Tick::from_audio_frames(SEC), end: Tick::from_audio_frames(end) });
+    player.set_loop_region(region(5 * SEC));
+    player.pause();
+    player.seek(Tick::from_audio_frames(SEC));
+    wait("the seek reached the device", || !player.shared.flush.load(Ordering::Acquire));
+    player.play();
+    wait("the loop plays", || player.transport.playhead_frames() > SEC + SEC / 10);
+    // the drag while it plays: thirty steps a frame apart, each into the sound rendered ahead
+    let generation = player.transport.generation();
+    for k in 0..30 {
+        let head = player.transport.playhead_frames();
+        player.set_loop_region(region(head + BURST + k * BURST / 8));
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(player.transport.generation(), generation, "the drag rendered again while it moved");
+    wait("the end stood still and nothing was rendered again", || player.transport.generation() > generation);
+    wait("the settle is not done", || player.shared.region_due.lock().unwrap().is_none());
+    assert_eq!(player.transport.generation(), generation + 1, "rendered again more than once");
+    player.pause();
+    stop.store(true, Ordering::Release);
+    dev.join().unwrap();
 }

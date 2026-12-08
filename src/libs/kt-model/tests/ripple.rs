@@ -429,6 +429,16 @@ fn t3428_slide_trims_only_butt_joined_neighbours() {
     let (cmds, _) = slide_batch(m.project(), ClipId(5), Tick(S / 2)).unwrap();
     m.apply_batch(cmds).unwrap();
     assert_eq!((span(&m, 4), span(&m, 5)), ((0, S), (5 * S / 2, S)), "a non-touching neighbour was trimmed");
+    // a linked partner that is not butt-joined on its own row stops at its neighbour there (N4)
+    let mut p = base();
+    p.clips.push(clip(11, ClipKind::Video, 0, 0, 2 * S, None));
+    p.clips.push(clip(12, ClipKind::Video, 0, 2 * S, 2 * S, Some(7)));
+    p.clips.push(clip(13, ClipKind::Video, 0, 4 * S, 2 * S, None));
+    p.clips.push(clip(14, ClipKind::Audio, 0, 2 * S, 2 * S, Some(7)));
+    p.clips.push(clip(15, ClipKind::Audio, 0, 4 * S + S / 4, S, None));
+    p.validate().unwrap();
+    let (_, took) = slide_batch(&p, ClipId(12), Tick(S)).unwrap();
+    assert_eq!(took, Tick(S / 4), "the audio partner ran over the next audio event");
 }
 
 /// t3429 (D5): a roll at a plain cut trims both events by the same amount; past the right event's material start it is

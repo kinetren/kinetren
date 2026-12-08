@@ -36,6 +36,16 @@ ENGINE_LIMIT_PERCENT = 5.0
 UNCOUNTED_PERCENT = 10.0
 
 
+def trace_written(app, meter, out):
+    """The trace's size once every record taken so far is in the file (found-defects 1172): its writer is a lowered
+    thread, and on a loaded machine it wrote records of before a window inside it, which read as recording at rest."""
+    caught_up = lambda: meter.read().get("trace_unwritten", 0) == 0  # noqa: E731
+    app.until(caught_up, timeout=QUIET_LIMIT_S)
+    if not caught_up():
+        raise Failure(f"the trace's writer did not catch up in {QUIET_LIMIT_S:.0f} s")
+    return trace_bytes(out)
+
+
 def trace_bytes(out):
     """What the structured trace holds on disk (structured-telemetry): at rest it must not grow."""
     d = os.path.join(out, "xdg", "kinetren", "trace")
@@ -233,9 +243,9 @@ def main(out):
         # a screenshot's wait pokes the stand for a frame: that is the scenario's own work
         wait_quiet(meter, "after the screenshot")
 
-        t0, w0 = trace_bytes(out), wakes(app)
+        t0, w0 = trace_written(app, meter, out), wakes(app)
         work, cpu = meter.over(5.0)
-        grew = trace_bytes(out) - t0
+        grew = trace_written(app, meter, out) - t0
         print(f"   pause: {work}, {cpu:.0f} % of a core, threads {meter.threads}, trace +{grew} bytes")
         app.expect(not work, f"a pause runs nothing, ran {work}; frames with no input were asked by: {woke(app, w0)}")
         app.expect(grew == 0, f"a pause records nothing in the trace: +{grew} bytes")
@@ -248,6 +258,20 @@ def main(out):
         ours = {k: v for k, v in woken.items() if k.split("#")[0].startswith(NO_WAKE_THREADS)}
         app.expect(not ours, f"a pause wakes our threads on a clock: {ours}")
         app.expect(not meter.uncounted(work), f"a pause holds a thread no counter sees: {meter.uncounted(work)}")
+
+        # auto-ripple armed (ripple-and-trim-modes D7): its red is a static colour and its line stands when its note
+        # expires; after that one frame the pause runs nothing. Off again before the rest, which edits nothing it changes
+        app.click_probe("tb.auto_ripple", "the auto-ripple button")
+        wait_quiet(meter, "after arming auto-ripple")
+        app.step("ripple-armed", "auto-ripple armed: the selection outline and the playhead red, the status line says it")
+        wait_quiet(meter, "after the armed screenshot")
+        work, cpu = meter.over(5.0)
+        print(f"   pause, auto-ripple armed: {work}, {cpu:.0f} % of a core")
+        app.expect(not work, f"armed, a pause runs nothing, ran {work}")
+        for _ in range(3):
+            app.click_probe("tb.auto_ripple", "the auto-ripple button")
+        wait_quiet(meter, "after turning auto-ripple off")
+
 
         # a play, then a pause: the device closes after its rest and nothing of the sound wakes
         h0 = app.playhead()
@@ -323,9 +347,9 @@ def main(out):
         app.click_probe("tl.fx", "item “Effects…” of the event")
         app.step("fx-open", "the effects window of the composition is open")
         wait_quiet(meter, "with the effects window open")
-        t0 = trace_bytes(out)
+        t0 = trace_written(app, meter, out)
         work, cpu = meter.over(5.0)
-        grew = trace_bytes(out) - t0
+        grew = trace_written(app, meter, out) - t0
         print(f"   effects window, pause: {work}, {cpu:.0f} % of a core, trace +{grew} bytes")
         app.expect(not work, f"an open effects window runs nothing, ran {work}")
         app.expect(grew == 0, f"an open effects window records nothing in the trace: +{grew} bytes")
@@ -542,9 +566,35 @@ def main(out):
                    "the trace names every adapter, the monitors' cards, the power choice and the clock")
         app.expect(not os.path.exists(os.path.join(data, "load-report.txt")), "no load-report.txt is written")
         opened = os.path.join(out, "opened.txt")
-        asked = open(opened).read().split("\n") if os.path.exists(opened) else []
-        app.expect(os.path.join(data, "trace") in asked, f"the button asked to open the trace folder: {asked}")
+
+        def asked():
+            return open(opened).read().split("\n") if os.path.exists(opened) else []
+        # the folder is opened off the UI thread: its answer is read once it came (found-defects 1172, a loaded machine)
+        app.until(lambda: os.path.join(data, "trace") in asked(), timeout=30.0)
+        app.expect(os.path.join(data, "trace") in asked(), f"the button asked to open the trace folder: {asked()}")
         app.step("trace-folder", "Diagnostics shows the load; its button opens the trace folder, whose run names the machine")
+        # a large selection (mass-edge-edits 5.5): a click on the first video row and a Shift+click far along it select
+        # a run of the dense edit; a pause runs nothing, and a hover over the selection causes nothing a hover must not
+        g = app.geom()
+        tl, v0, tpp = g["timeline"], int(g["view_start"]), g["ticks_per_px"]
+        vy = app.lane_y("video", 0, frac=0.6)
+        t_a, t_b = v0 + int(60 * tpp), v0 + int((tl["right"] - tl["left"] - 60) * tpp)
+        app.click(app.x_at(t_a), vy)
+        app.click(app.x_at(t_b), vy, mods=("shift",))
+        app.until(lambda: app.geom().get("selected", 0) >= 5, timeout=20.0)
+        n = app.geom().get("selected", 0)
+        app.expect(n >= 5, f"the Shift+click selected a run of the first row in view: {n}")
+        wait_quiet(meter, "after the selection")
+        app.step("selected", f"a run of {n} events selected by a click and a Shift+click")
+        wait_quiet(meter, "after the selection's screenshot")
+        work, cpu = meter.over(5.0)
+        print(f"   pause, {n} events selected: {work}, {cpu:.0f} % of a core")
+        app.expect(not work, f"a pause with a large selection runs nothing, ran {work}")
+        a, b = (app.x_at(t_a + int(150 * tpp)), vy), (app.x_at(t_a + int(350 * tpp)), vy)
+        work, cpu = meter.over(3.0, sweep(app, a, b))
+        bad = {k: v for k, v in work.items() if k in NOT_ON_HOVER}
+        print(f"   over the selection: {work}, {cpu:.0f} % of a core, {work.get('event_passes', 0)} event passes")
+        app.expect(not bad, f"over a large selection: a static hover caused {bad}")
         return app.done()
 
 

@@ -55,17 +55,22 @@ Read on `03e2d016`:
 1. Let `free = duration − holds_len()` (the time the event actually plays its material) and `free'` the same after the
    edge moves (`to` sets `start` or the end). `k = free' / free` (rational in ticks, no float drift: computed as i128).
 2. **The rate.** The event's own warp slot (`warps_time`, not in an arm) gets `rate' = rate / k` on its base, and every
-   key value of its `rate` curve is divided by `k`. With no warp slot, a `slowed` slot (D4) is inserted at index 0,
+   key value of its `rate` curve is divided by `k`. With no warp slot, a `slowed` slot (D4) is inserted where the model adds a time kind — at the end of a line, at the end of the trunk of a branched chain (`add_time_slot`; spec-engine's review M4),
    with `rate = 1/k` and `frames` = nearest. The slot vectors (`fx_bypass`, `fx_auto`, `fx_in`, masks) shift by the
    graph's own insertion (`fx_strip`), never by hand.
 3. **The axis.** Every key time on the event's own axis (`fx_auto`, `gen_auto`, `geometry_auto`, the mask curves) and
-   every `Hold.at` maps `a ↦ source_in + (a − source_in)·k`, where `a` lies in the played (unheld) time. A key under
-   a hold keeps its place relative to the hold's start. This keeps every key over the same frame of the picture: the
-   key at the event's middle stays at its middle. Holds keep their `len`, so a pause stays as long as it was.
+   every `Hold.at` maps `a ↦ source_in + (a − source_in)·k`. This is exact: the keys and `Hold.at` lie on the axis
+   WITHOUT holds (`expand_holds` cuts the unheld view and freezes the curves at the hold's moment), so there is no key
+   "under" a hold, the unheld time scales by exactly `k`, and the holds keep their `len`, so a pause stays as long as it
+   was (spec-engine's review). A reversed event's axis reads `si + d − frame_step − u`, so its keys take
+   `+ (k − 1)·frame_step` as well. Two keys a squeeze brings onto one tick stay one tick apart.
 4. **`source_in` does not change.** The left edge's stretch moves `start` and keeps the end, the right edge's keeps the
    start. A reversed event mirrors on the same axis, and the map in (3) is symmetric about `source_in`, so it holds.
-5. **The pair.** `sync_warp_to_link_group` already copies the rate and the rate curve. `StretchClip` also applies the
-   same `start`/`duration` and the same axis map to each partner, so a pair never parts in time. A partner on a locked
+5. **The pair: one `k`** (spec-engine's review S1). The named event's `k` is the group's: every member's speed and
+   speed keys are divided by it, and each member's two edges map around the named event's fixed edge `E` (its start for
+   the end's stretch, its end for the start's), `t ↦ E + k·(t − E)`, `source_in` unchanged. So an L-cut's tail and a
+   J-cut's lead scale with the picture, and the material under the video's last frame is the audio's there too. Every
+   member is checked at that `k`. A partner on a locked
    track refuses the batch, as for any trim (`check_on`).
 6. **Validation**: |rate| in [0.01, 32] on the base and on every key; else `CommandError::RateOutOfRange`. A freeze is
    refused as `NothingToStretch`, and the app turns that gesture into a trim before it gets there.

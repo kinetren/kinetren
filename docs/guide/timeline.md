@@ -29,14 +29,23 @@ instead (**Alt+Shift**: its end).
 | Gesture | Result |
 |---|---|
 | drag the body | move (hold **Ctrl** to switch the magnet off) |
-| drag an edge | trim |
-| click / **Ctrl+click** | select / add to the selection |
+| drag an edge | trim (on a selected event: every selected event's same edge) |
+| double-click an edge | grow it to the neighbour, or to the end of its material |
+| click / **Ctrl+click** / **Shift+click** | select / add to the selection / select the run up to it on its track |
 | **Ctrl+drag** on empty space | rubber-band selection |
 | double-click | the effects window |
 | triple-click | region over this event and its linked partners (also **Shift+double-click**) |
 | right-click | the event menu: split, reverse, fades, **Hold frame at playhead**, transitions, sync, **Match loudness…**, link/unlink… |
 | drag a top corner | fade in or out at that edge |
 | drag the level line | video opacity or audio gain down to mute (double-click resets it); a level other than the default is written after the event's name |
+
+**Many events at once.** Select them (Ctrl+click, Shift+click or a rubber band) and drag
+one edge: the same edge of every selected event moves. Each edge also catches the places
+where its own file was cut, shown as a green line, and when the edge you drag lands on such
+a cut, every other edge steps over the same number of cuts of its own file — so copies of
+different words each turn into the word before them in one drag. The event that cannot go
+further stops the others and turns red. **Trim start / end to playhead** and **Extend to
+playhead** (Edit menu) act on the whole selection and say how many the playhead does not reach.
 
 Linked audio and video move together. The filmstrip and the waveform always show the
 material that actually plays — slowed, reversed or warped.

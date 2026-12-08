@@ -11,6 +11,8 @@
 mod alone;
 mod analysis;
 mod app;
+mod mass_edges;
+mod stretch_ui;
 mod ripple_ui;
 mod save_frame;
 mod source_ui;
@@ -95,6 +97,10 @@ mod pubparam;
 mod reach_tests;
 #[cfg(test)]
 mod ripple_ui_tests;
+#[cfg(test)]
+mod mass_edges_tests;
+#[cfg(test)]
+mod stretch_ui_tests;
 #[cfg(test)]
 mod gen_audio_tests;
 #[cfg(test)]

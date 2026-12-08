@@ -541,6 +541,12 @@ pub struct KtApp {
     /// (R.49, item 351).
     pub recovery_written: Option<PathBuf>,
     pub snap_line: Option<i64>,
+    /// The material cuts the edges of a drag sit on this frame (mass-edge-edits D2): (tick, kind, lane).
+    pub cut_lines: Vec<(i64, kt_model::ClipKind, u32)>,
+    /// The last event clicked or Ctrl+clicked: where a Shift+click's run starts (mass-edge-edits D3). A convenience.
+    pub click_anchor: Option<ClipId>,
+    /// The selection a click replaced, for the double click that may follow (mass-edge-edits D4).
+    pub click_prev: Option<std::collections::BTreeSet<ClipId>>,
     /// (transport generation, display lap) on the previous frame of the
     /// preview. A change of either is a legitimate reason for the display key to go back:
     /// seek bumps the generation, while loop-wrap deliberately does NOT bump it (audio
@@ -1236,6 +1242,9 @@ impl KtApp {
             save_hint: None,
             save_from: None,
             snap_line: None,
+            cut_lines: Vec::new(),
+            click_anchor: None,
+            click_prev: None,
             preview_gen: (0, 0),
             snap_off: false,
             play_dir_back: false,
@@ -1649,6 +1658,9 @@ impl KtApp {
             save_hint: None,
             save_from: None,
             snap_line: None,
+            cut_lines: Vec::new(),
+            click_anchor: None,
+            click_prev: None,
             preview_gen: (0, 0),
             snap_off: false,
             play_dir_back: false,
@@ -4685,10 +4697,19 @@ impl KtApp {
         if let Some(inst) = self.reel_bands.get(&seq.0).copied() {
             self.model.expand_band(inst);
         }
-        // the region and the loop live in the TIME AXIS of the reel, and outside they were in the root’s axis:
-        // carrying them inside would cover the wrong place. The reel's own come back, and the player is told
-        // (found-defects 987: it kept the region it had, and after the way back played through the loop)
-        let (region, loop_on) = self.reel_regions.get(&seq.0).copied().unwrap_or((None, false));
+        // the region and the loop live in the TIME AXIS of the reel: a region outside that crosses the instance comes in
+        // TRANSLATED by the cursor's rule and cut to the instance, with its loop (the owner's kkt-26.12.05 H24: "the
+        // region is not selected inside the composition"); one that does not cross it leaves the reel's own. The player
+        // is told (found-defects 987). Leaving brings the outer region and loop back from the step
+        let outer = self.model.project().region.and_then(|r| {
+            let (s, e) = (r.start.max(c.start), r.end.min(c.start + c.duration));
+            kt_model::Region::normalized(c.source_in + (s - c.start), c.source_in + (e - c.start)).filter(|_| e > s)
+        });
+        let outer_loop = self.model.project().loop_enabled;
+        let (region, loop_on) = match outer {
+            Some(r) => (Some(r), outer_loop),
+            None => self.reel_regions.get(&seq.0).copied().unwrap_or((None, false)),
+        };
         self.model.set_region(region);
         self.model.set_loop_enabled(loop_on);
         self.on_region_changed();
@@ -6982,6 +7003,10 @@ impl KtApp {
     }
 
     pub fn trim_selected_start_to_cursor(&mut self) {
+        // a selection of several: every selected event the playhead crosses (mass-edge-edits D4)
+        if self.selected_one().is_none() && !self.selected.is_empty() {
+            return self.edges_to_playhead(crate::mass_edges::EdgeWhich::Start);
+        }
         let Some(sel) = self.require_one_selected() else { return };
         let at = self.player.transport.playhead();
         let cmds = kt_model::ops::trim_group_start_to(self.model.project(), sel, at);
@@ -6999,6 +7024,10 @@ impl KtApp {
     }
 
     pub fn trim_selected_end_to_cursor(&mut self) {
+        // a selection of several: every selected event the playhead crosses (mass-edge-edits D4)
+        if self.selected_one().is_none() && !self.selected.is_empty() {
+            return self.edges_to_playhead(crate::mass_edges::EdgeWhich::End);
+        }
         let Some(sel) = self.require_one_selected() else { return };
         let at = self.player.transport.playhead();
         let cmds = kt_model::ops::trim_group_end_to(self.model.project(), sel, at);
@@ -7709,7 +7738,26 @@ impl KtApp {
     /// of the window — there is no fade: the corner is pushed back, and the transition is removed. Otherwise
     /// we create/edit a fade lying ENTIRELY INSIDE the event (external offset
     /// zero) — exactly as in Vegas, with no second event next to it.
+    /// A fade drag's release: the fade on `id`'s edge, and on a selected event the same fade length on every selected
+    /// event's same edge (mass-edge-edits 4.1, D6), each within its own body; one batch, one undo step.
     pub(crate) fn commit_fade_handle(&mut self, id: ClipId, left: bool, len: i64) {
+        let mut ids = vec![id];
+        if self.is_selected(id) {
+            ids.extend(self.edge_carried(id));
+        }
+        let mut next = self.next_transition_id();
+        let mut cmds = Vec::new();
+        for i in ids {
+            let body = self.model.clip(i).map_or(len, |c| c.duration.0);
+            cmds.extend(self.fade_cmds(i, left, len.min(body), &mut next));
+        }
+        if !cmds.is_empty() {
+            self.apply_batch(cmds);
+        }
+    }
+
+    /// The commands that set `id`'s fade at its `left` or right edge to `len` (none, or a removal, below the minimum).
+    fn fade_cmds(&self, id: ClipId, left: bool, len: i64, next_tid: &mut u64) -> Vec<Command> {
         let existing = self
             .model
             .project()
@@ -7725,10 +7773,7 @@ impl KtApp {
             })
             .cloned();
         if len < kt_model::MIN_TRANSITION_DURATION.0 {
-            if let Some(t) = existing {
-                self.apply(Command::RemoveTransition { id: t.id });
-            }
-            return;
+            return existing.map(|t| Command::RemoveTransition { id: t.id }).into_iter().collect();
         }
         let (a, b) = if left { (None, Some(id)) } else { (Some(id), None) };
         let (in_offset, out_offset) =
@@ -7745,7 +7790,10 @@ impl KtApp {
                 t
             }
             None => TransitionEvent {
-                id: TransitionId(self.next_transition_id()),
+                id: TransitionId({
+                    *next_tid += 1;
+                    *next_tid - 1
+                }),
                 a,
                 b,
                 in_offset,
@@ -7756,7 +7804,7 @@ impl KtApp {
                 invert: false,
             },
         };
-        self.apply(if had { Command::SetTransition(ev) } else { Command::AddTransition(ev) });
+        vec![if had { Command::SetTransition(ev) } else { Command::AddTransition(ev) }]
     }
 
     pub fn next_transition_id(&self) -> u64 {
@@ -9750,6 +9798,7 @@ impl KtApp {
                 }
                 Cmd::AutoRipple => self.cycle_ripple_mode(),
                 Cmd::CloseGaps => self.close_gaps_action(),
+                Cmd::ExtendToPlayhead => self.edges_to_playhead(crate::mass_edges::EdgeWhich::Nearest),
                 Cmd::SaveFrame => self.save_frame(self.last_frame_size()),
                 Cmd::HoldFrame => self.hold_frame_action(),
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
@@ -10214,6 +10263,9 @@ pub struct EventIndex {
     reach: Vec<i64>,
     /// per event: its place in the composition's draw order (a later one lies on top)
     rank: Vec<u32>,
+    /// per media: the material ticks where any event of it starts or ends, in the root and every reel, sorted (the
+    /// material cuts an edge drag snaps to, mass-edge-edits D2)
+    pub cuts: HashMap<MediaId, Vec<i64>>,
 }
 
 impl EventIndex {
@@ -10249,7 +10301,16 @@ impl EventIndex {
                 *x = r as u32;
             }
         }
-        EventIndex { tails, by_id, by_start, reach, rank }
+        let mut cuts: HashMap<MediaId, Vec<i64>> = HashMap::new();
+        for c in p.clips.iter().chain(p.sequences.iter().flat_map(|s| s.clips.iter())) {
+            let (a, b) = crate::mass_edges::edge_material(c);
+            cuts.entry(c.media).or_default().extend([a, b]);
+        }
+        for v in cuts.values_mut() {
+            v.sort_unstable();
+            v.dedup();
+        }
+        EventIndex { tails, by_id, by_start, reach, rank, cuts }
     }
 
     /// The events whose body meets the ticks `t0..=t1`, in no order.

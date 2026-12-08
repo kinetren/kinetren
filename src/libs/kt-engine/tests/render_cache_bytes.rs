@@ -91,6 +91,8 @@ fn t3663_one_moment_under_two_keys_is_read_once() {
     let Some((b, _)) = player(root.path()) else { return };
     b.render_cache().set_heavy_for_tests(Some(u64::MAX));
     let reads = || b.render_cache().counts().1;
+    // nothing of this player asks for `t` before the first restore below: it is not played, shown or prerendered (the
+    // prerender is held by an unreachable heavy bound), so the first read is this test's own
     let before = reads();
     let first = b.restore_as_for_tests(t, 0, None).expect("the moment was not restored");
     assert_eq!(reads() - before, 1, "the first key did not read the store");
