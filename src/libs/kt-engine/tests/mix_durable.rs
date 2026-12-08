@@ -668,6 +668,11 @@ fn t4520_the_mix_tiers_counters_move_with_the_work() {
     // ahead of a playhead past the written range nothing is on disk: each block asked is a miss
     let c = tier(&folder, 60, 7);
     assert!(restore(&c, &r, 2000..2100, None).is_empty());
-    assert!(l(&c.missed) >= 1, "blocks asked and not on disk are misses");
+    let missed = l(&c.missed);
+    assert!(missed >= 1, "blocks asked and not on disk are misses");
     assert_eq!((l(&c.restored), l(&c.read_bytes)), (0, 0), "a miss reads no samples");
+    // planned again under another build: the same blocks are not counted twice (spec-engine's F1)
+    c.plan(&r, 2, 2000 * U, None, &Default::default(), || {});
+    wait("the reads ended", || c.reads_done.load(Ordering::Acquire) >= c.reads_posted.load(Ordering::Acquire));
+    assert_eq!(l(&c.missed), missed, "a block missed again counted again");
 }

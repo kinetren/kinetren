@@ -40,10 +40,10 @@ and concludes it does nothing.** Places walked:
 | Series | Source |
 |---|---|
 | F-hit | frames restored from disk per second (`RenderCache.restores` delta) |
-| F-miss | moments asked of the disk tier and not found (new counter at `may_hold`/`get`) |
-| V-enc | ms per frame of the prerender's encode: a timer around `push`, plus `finish` spread over the segment's frames (new) |
+| F-miss | moments the tier should hold — kept by the display, or measured heavy at the preview's size — asked and not found, once per moment and state (spec-engine's F1: every frame and every moment ahead is asked each lap, and a light one never was the tier's) |
+| V-enc | ms per frame of the prerender's encode AND write: a timer around `push`, plus the commit (the encoder's `finish`, the segment's file, the lowered writer waiting under load) spread over the segment's frames (new; spec-engine's N1: named so, not "encode" alone) |
 | M-hit | mix bursts restored per second (`mix_disk.restored`) |
-| M-miss | blocks asked and not on disk (new, at `plan`) |
+| M-miss | blocks the planner wanted and the disk does not hold, once per context and block until the store forgets (new, at the reads) |
 | Read / Write | MB/s read from and written to the folder (new byte counters in the frames reader and `mix_disk`; writes from `wrote`) |
 
 **Its text:**

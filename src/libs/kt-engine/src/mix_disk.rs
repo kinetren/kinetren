@@ -240,6 +240,8 @@ pub struct MixDisk {
     pub restored: std::sync::atomic::AtomicU64,
     /// Blocks asked that were not on disk, and the bytes read and written (cache-graphs D2: Diagnostics graphs them).
     pub missed: std::sync::atomic::AtomicU64,
+    /// The blocks counted as missed since the store last forgot (spec-engine's F1: a block once per context).
+    missed_blocks: Mutex<HashSet<(MixCtx, i64)>>,
     pub read_bytes: std::sync::atomic::AtomicU64,
     pub write_bytes: std::sync::atomic::AtomicU64,
     /// Read jobs posted and ended (tests wait for the lane by them).
@@ -268,6 +270,7 @@ impl Default for MixDisk {
             written: Default::default(),
             restored: Default::default(),
             missed: Default::default(),
+            missed_blocks: Default::default(),
             read_bytes: Default::default(),
             write_bytes: Default::default(),
             reads_posted: Default::default(),
@@ -359,7 +362,16 @@ impl MixDisk {
                 if ctx.cancelled() {
                     break;
                 }
-                let missed = || me.missed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                // a block the plan wanted and the disk does not hold, once per context and block (spec-engine's F1)
+                let missed = || {
+                    let mut seen = me.missed_blocks.lock().unwrap();
+                    if seen.len() >= ASKED_MAX {
+                        seen.clear();
+                    }
+                    if seen.insert((a.ctx, a.block)) {
+                        me.missed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                };
                 let Some(man) = read_manifest(&folder, a.ctx, a.block) else {
                     missed();
                     continue;
@@ -415,6 +427,7 @@ impl MixDisk {
     /// The store forgot what it held: every block may be asked again, and the planner plans anew.
     pub fn forget_asked(&self) {
         self.asked.lock().unwrap().clear();
+        self.missed_blocks.lock().unwrap().clear();
         *self.planned.lock().unwrap() = None;
         self.forgets.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     }
