@@ -4,6 +4,9 @@
 //! One test process per test (nextest): the shared device is the process's. Without a wgpu adapter:
 //! skip.
 
+// the trace and the counters are the process's, and `cargo test` runs this file's tests in one
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
 use std::sync::Arc;
 
 use kt_engine::VideoGpuExec;
@@ -93,6 +96,7 @@ fn t3815_the_planes_pass_is_the_processors_conversion() {
 /// Test t3816: an engine on another device reads the held planes back and gives the same composite.
 #[test]
 fn t3816_another_device_reads_the_planes_back() {
+    alone::own_process!();
     let Some(_ctx) = shared() else { return };
     let Ok(other) = kt_gpu::GpuContext::new_headless() else { return };
     let e = kt_gpu::GpuFxEngine::new(other).unwrap();

@@ -1,6 +1,9 @@
 //! play-start-and-prefetch: a start's pass waits for the consumer's drain of a seek's flush, and Play's
 //! first sound is measured. t2641, t2645.
 
+// the trace and the counters are the process's, and `cargo test` runs this file's tests in one
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
 use kt_engine::Player;
 use kt_engine::preview_bench::{BenchOptions, play_range};
 use kt_media::synthetic::{AudioPattern, SyntheticSource};
@@ -100,6 +103,7 @@ fn t2641_a_start_waits_for_the_drain_of_its_flush() {
 /// `first_sound`).
 #[test]
 fn t2645_the_first_sound_waits_for_the_device_and_is_reported() {
+    alone::own_process!();
     let (player, ring) = player();
     let open = Duration::from_millis(150);
     let mut r = None;

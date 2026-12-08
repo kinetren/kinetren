@@ -3,6 +3,9 @@
 //! back), t2352 (the vector edit on the device is the CPU's), t2353 (a re-walk is bounded by the
 //! checkpoint stride), t2363 (a walk is its batches in the trace).
 
+// the trace and the counters are the process's, and `cargo test` runs this file's tests in one
+#[path = "../../../apps/kt-app/src/alone.rs"]
+mod alone;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::Arc;
@@ -407,6 +410,7 @@ fn t2353_a_re_walk_is_bounded_by_the_checkpoint_stride() {
 /// Test t2363: a cold 40-position walk is `stream_walk` records whose positions sum to 40.
 #[test]
 fn t2363_a_walk_is_its_batches_in_the_trace() {
+    alone::own_process!();
     let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     if no_device() {
         return;

@@ -33,6 +33,10 @@ mod gpushare;
 mod showcase;
 mod streamcost;
 mod trace_query;
+// a test that reads what the process has one of (the trace, the ledger) runs in a process of its own
+#[cfg(test)]
+#[path = "../../kt-app/src/alone.rs"]
+mod alone;
 mod wav;
 
 use kt_engine::{AudioRenderer, DirectFetcher};
