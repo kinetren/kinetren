@@ -109,9 +109,9 @@ struct View {
     /// (found-defects 937's class walk: the morpher's patch chain pushed its curve graph under the fold). It steps
     /// down by `BAND_Z_STEP` a frame until the bands fit (their height falls as the scale does, more chips a band), so
     /// it settles on the largest step that fits and cannot flip between two layouts; it is 1 again when the bands go
-    /// or the room they were fitted to changes.
+    /// or the room grows past the one the fit started in (a smaller room keeps stepping down from where it is).
     band_z: f32,
-    /// The room (width, height) `band_z` was fitted to.
+    /// The room (width, height) the fit started in, from full size.
     band_room: (f32, f32),
 }
 
@@ -930,12 +930,17 @@ pub fn chain_graph(
     // share of the window the form below keeps: past it the bands are drawn smaller, to half their size at most
     let height = if view.banded {
         let cap = (room_h * DETAIL_SHARE).max(CHIP_H * 2.0);
-        if view.band_room != (aw, room_h) {
+        // the fit starts over from full size only in a room larger than the one it started in; a smaller room keeps
+        // stepping down from where it is, so dragging the window's edge (whose width egui dips for a frame of the
+        // resize) does not make the bands jump to full size (spec-features' advisory on window-fold-guard; t4607)
+        if view.band_z >= 1.0 {
             view.band_room = (aw, room_h);
-            if view.band_z < 1.0 {
-                view.band_z = 1.0;
-                ui.ctx().request_repaint();
-            }
+        }
+        let grew = aw > view.band_room.0 + 0.5 || room_h > view.band_room.1 + 0.5;
+        if grew && view.band_z < 1.0 {
+            view.band_z = 1.0;
+            view.band_room = (aw, room_h);
+            ui.ctx().request_repaint();
         } else if content_h > cap && view.band_z > BAND_Z_MIN + 0.001 {
             view.band_z = (view.band_z - BAND_Z_STEP).max(BAND_Z_MIN);
             ui.ctx().request_repaint();

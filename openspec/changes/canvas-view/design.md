@@ -123,7 +123,9 @@ are: they become CANVAS UNITS. What changes is the origin, the paint, and the fe
    - At the window's first frame the graph's viewport takes the framed content's height, bounded by
      DETAIL_SHARE × the window's visible height, with no floor above the content; the banded overview is bounded too, by
      drawing its bands smaller in steps of 0.1 down to half (found-defects 937's walk: the morpher's twelve-chip patch
-     stood 432 pt tall in its narrow window and pushed the curve graph under the fold; t4606) (found-defects 937: the floor of
+     stood 432 pt tall in its narrow window and pushed the curve graph under the fold; t4606). The fit starts over from
+     full size only in a room larger than the one it started in; a smaller room keeps stepping down from where it is,
+     so dragging a window's edge never shows the bands at full size again for a frame (t4607) (found-defects 937: the floor of
      four chip rows for a chain of one row pushed the form and its curve graph under the window's fold; t4603).
    - After that the height stays until Frame all or a change of the chain's row count (no per-frame growth: checklist
      3).
