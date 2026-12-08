@@ -1677,9 +1677,25 @@ pub mod still_frame {
         pub screenshot: bool,
     }
 
+    /// Why damages were `Full`, in the process: [no last frame, a new size/scale/clear/options, a touch, a screenshot,
+    /// a paint callback, a whole atlas upload, the sum past `FULL_SHARE`].
+    static FULL_WHY: [std::sync::atomic::AtomicU64; 7] = [const { std::sync::atomic::AtomicU64::new(0) }; 7];
+
+    /// [no last frame, new size/scale/clear/options, touch, screenshot, callback, whole atlas, sum past the share].
+    pub fn full_reasons() -> [u64; 7] {
+        FULL_WHY.each_ref().map(|a| a.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    fn full(k: usize) -> Damage {
+        FULL_WHY[k].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Damage::Full
+    }
+
     /// The sum of the damage's areas past this share of the window paints it all.
     pub const FULL_SHARE: f32 = 0.6;
-    /// The most rectangles a damage keeps.
+    /// How far ahead the damage's walk looks for a shape inserted or removed.
+    const LOOK: usize = 32;
+    /// The most rectangles a damage keeps before their overlaps are cut away.
     pub const MAX_RECTS: usize = 4;
 
     /// The damage of `cur` over the frame last painted, `prev` (D1): a pure function of the two frames and the
@@ -1687,20 +1703,22 @@ pub mod still_frame {
     /// shape's grown rectangle; textures: a managed texture's delta damages the shapes naming it, a whole atlas
     /// upload paints everything; then merged disjoint, to four, and a sum past `FULL_SHARE` of the window is `Full`.
     pub fn damage(prev: Option<&Frame<'_>>, cur: &Frame<'_>, asks: &Asks<'_>) -> Damage {
-        let Some(prev) = prev else { return Damage::Full };
-        if prev.size != cur.size
-            || prev.ppp != cur.ppp
-            || prev.clear != cur.clear
-            || prev.tess != cur.tess
-            || asks.touched
-            || asks.screenshot
-            || cur.shapes.iter().any(|s| has_callback(&s.shape))
-        {
-            return Damage::Full;
+        let Some(prev) = prev else { return full(0) };
+        if prev.size != cur.size || prev.ppp != cur.ppp || prev.clear != cur.clear || prev.tess != cur.tess {
+            return full(1);
+        }
+        if asks.touched {
+            return full(2);
+        }
+        if asks.screenshot {
+            return full(3);
+        }
+        if cur.shapes.iter().any(|s| has_callback(&s.shape)) {
+            return full(4);
         }
         let atlas = egui::TextureId::default();
         if asks.deltas.set.get(&atlas).is_some_and(|d| d.iter().any(|d| d.pos.is_none())) {
-            return Damage::Full;
+            return full(5);
         }
         let feather = cur.tess.feathering_size_in_pixels;
         let mut rects = Vec::new();
@@ -1708,9 +1726,30 @@ pub mod still_frame {
         let same = |x: &ClippedShape, y: &ClippedShape| x.clip_rect == y.clip_rect && same_shape(&x.shape, &y.shape);
         let pre = a.iter().zip(b).take_while(|(x, y)| same(x, y)).count();
         let suf = a[pre..].iter().rev().zip(b[pre..].iter().rev()).take_while(|(x, y)| same(x, y)).count();
-        for s in a[pre..a.len() - suf].iter().chain(&b[pre..b.len() - suf]) {
-            rects.extend(crate::native::partial::grown(s, feather, cur.ppp));
+        // the middle by a greedy walk: a shape equal on both sides at the walk's place is kept; a block inserted or
+        // removed within `LOOK` shapes is damaged alone. A change early and one late in the list (the timeline's row
+        // count and the meters, during play) no longer damage every panel between them
+        let (am, bm) = (&a[pre..a.len() - suf], &b[pre..b.len() - suf]);
+        let mut grow = |s: &ClippedShape| rects.extend(crate::native::partial::grown(s, feather, cur.ppp));
+        let (mut i, mut j) = (0, 0);
+        while i < am.len() && j < bm.len() {
+            if same(&am[i], &bm[j]) {
+                i += 1;
+                j += 1;
+            } else if let Some(k) = (i + 1..(i + LOOK).min(am.len())).find(|&k| same(&am[k], &bm[j])) {
+                am[i..k].iter().for_each(&mut grow);
+                i = k;
+            } else if let Some(k) = (j + 1..(j + LOOK).min(bm.len())).find(|&k| same(&am[i], &bm[k])) {
+                bm[j..k].iter().for_each(&mut grow);
+                j = k;
+            } else {
+                grow(&am[i]);
+                grow(&bm[j]);
+                i += 1;
+                j += 1;
+            }
         }
+        am[i..].iter().chain(&bm[j..]).for_each(&mut grow);
         let changed: Vec<egui::TextureId> = asks
             .deltas
             .set
@@ -1734,7 +1773,16 @@ pub mod still_frame {
         if rects.is_empty() {
             return Damage::None;
         }
-        crate::native::partial::disjoint(&mut rects);
+        // a rectangle inside another adds nothing
+        let mut k = 0;
+        while k < rects.len() {
+            let r = rects[k];
+            if rects.iter().enumerate().any(|(m, o)| m != k && o.contains_rect(r) && (*o != r || m < k)) {
+                rects.swap_remove(k);
+            } else {
+                k += 1;
+            }
+        }
         while rects.len() > MAX_RECTS {
             let mut best = (0, 1, f32::INFINITY);
             for i in 0..rects.len() {
@@ -1748,10 +1796,12 @@ pub mod still_frame {
             let u = rects[best.0].union(rects[best.1]);
             rects[best.0] = u;
             rects.swap_remove(best.1);
-            crate::native::partial::disjoint(&mut rects);
+            rects.retain(|r| r == &u || !u.contains_rect(*r));
         }
+        // then cut each rectangle's overlap with those before it away: disjoint, so no pixel is blended twice
+        crate::native::partial::disjoint(&mut rects);
         if rects.iter().map(|r| r.area()).sum::<f32>() > FULL_SHARE * window.area() {
-            return Damage::Full;
+            return full(6);
         }
         Damage::Rects(rects)
     }

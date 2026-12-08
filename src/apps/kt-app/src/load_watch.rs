@@ -354,6 +354,8 @@ fn bench_dump(path: &str, totals: &[u64], ticks: &std::collections::BTreeMap<Str
     // what the partial paint drew (partial-repaint D5): full frames, partial ones and their damaged pixels, quad-only
     let [full, partial, quad, damage_px] = eframe::partial::counts();
     work.push(format!("\"painted_full\":{full},\"painted_partial\":{partial},\"painted_quad\":{quad},\"damage_px\":{damage_px}"));
+    let [first, frame, touch, shot, callback, atlas, share] = eframe::still_frame::full_reasons();
+    work.push(format!("\"full_first\":{first},\"full_frame\":{frame},\"full_touch\":{touch},\"full_shot\":{shot},\"full_callback\":{callback},\"full_atlas\":{atlas},\"full_share\":{share}"));
     let threads: Vec<String> = ticks.iter().map(|(n, t)| format!("\"{n}\":{t}")).collect();
     // the frames' cost by stage (ui-frame-cost): frames measured and nanoseconds per stage
     let (frames, ns) = crate::frame_cost::totals();

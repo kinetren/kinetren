@@ -46,12 +46,13 @@ wgpu gives no buffer age and an acquired surface texture holds undefined content
 KEPT TARGET per viewport (`partial::Kept`: the surface's size and format, `Nearest`, made lazily on the viewport's first
 painted frame, re-created and the old id freed on a new size or format, freed when the viewport closes).
 
-- `still_frame::damage` is a pure function of the last painted frame, this frame and its asks: the differing middle
-  of both shape lists past their common prefix and suffix, each shape's GROWN rectangle (`partial::grown`: visual
+- `still_frame::damage` is a pure function of the last painted frame, this frame and its asks: past the two shape
+  lists' common prefix and suffix, the middle walked greedily (a shape equal on both sides kept, a block inserted or
+  removed within 32 shapes damaged alone), each damaged shape's GROWN rectangle (`partial::grown`: visual
   bounds met with the clip, a path, line or curve grown by its FULL stroke width, then the options' feathering plus a
   pixel, rounded out); a managed texture's delta and `touch_texture(id)` damage the shapes naming that id (into
-  `Shape::Vec`); then merged disjoint (overlapping or touching rectangles first), to four by the least added area, and a
-  sum past 60 % of the window is `Full`. `Full` also for: a new size, scale, clear colour or tessellation options, no
+  `Shape::Vec`); then a rectangle inside another dropped, to four by the least added area, each one's overlap with those
+  before it CUT away (disjoint, not their union), and a sum past 60 % of the window is `Full`. `Full` also for: a new size, scale, clear colour or tessellation options, no
   last frame, a whole font-atlas upload, a paint callback, a screenshot, plain `touch()`, `KT_FULL_PAINT=1`.
 - A painted frame on the path (`partial::paint`): this frame's texture `set` deltas applied first; the shapes whose
   grown rectangle meets the damage tessellated WITH THEIR OWN CLIPS (never narrow a shape's clip before tessellating:
@@ -126,7 +127,7 @@ llvmpipe (~100 ms of its threads a frame); painting only the changed part is a f
 ## Rules
 
 - **Re-apply or drop on every eframe upgrade.** Copy the new published crate here, apply `KINETREN.patch` (regenerate it
-  with `diff -ruN a/ b/ -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x .cargo-ok -x .cargo_vcs_info.json`, `a` the registry copy, `b` this one; `-N` takes the new `partial.rs`), build, run kt-app's t4391, t4482, t4482b and t4483–t4488 and the
+  with `diff -ruN a/ b/ -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x .cargo-ok -x .cargo_vcs_info.json`, `a` the registry copy, `b` this one; `-N` takes the new `partial.rs`), build, run kt-app's t4391, t4482, t4482b, t4483–t4488, t4604 and t4605 and the
   live `idle`. If upstream gained an equivalent, drop the vendored copy and the `[patch]` line.
 - Keep the diff as small as it is: no other change goes into this copy. The one addition besides the patch is the
   licence: `LICENSE-MIT` and `LICENSE-APACHE` from egui's tag 0.36.1 (eframe is MIT OR Apache-2.0, and the published

@@ -43,8 +43,11 @@ The rules:
    - plain `touch()` was called;
    - the MSAA sample count is above 1 (kt-app runs 1; with more, the partial path is off, D2).
 2. **Shapes.** Take the longest common prefix and the longest common suffix of the two lists (shape equality as
-   `same_shape` today, `Arc` first, then value, with the clip rectangle). The differing middle of BOTH lists is damaged:
-   the old shapes' area must be painted over, the new ones' painted.
+   `same_shape` today, `Arc` first, then value, with the clip rectangle). The middle of both lists is walked greedily
+   (implementation, 2026-12-08): a shape equal on both sides at the walk's place is kept, a block inserted or removed
+   within 32 shapes is damaged alone, any other pair damages both. The old shapes' area must be painted over, the new
+   ones' painted. (The first cut damaged the whole middle: during play the timeline's row count and the meters
+   changed at both ends of the list, every panel between them was damaged, and every frame was `Full`; t4605.)
    - Each shape's rectangle is `visual_bounding_rect()` met with its clip rectangle, grown by the feathering READ
      FROM THE OPTIONS each frame (`tessellation_options().feathering_size_in_pixels`; a change of it is `Full`, rule 1),
      and rounded out to whole physical pixels. A path or a line segment is grown by its FULL stroke width, not
@@ -58,11 +61,12 @@ The rules:
      texture id.
    - A partial atlas delta damages nothing by itself: new glyphs are new shapes, and old UVs did not move.
    - `touch_texture(id)` (new, D4) damages every shape naming that native texture id.
-4. **Merging.** Any two rectangles that overlap or touch, after rounding to pixels, are merged first, so the rectangles
-   are DISJOINT: a translucent primitive drawn once per rectangle is then blended once per pixel, as in a full paint
-   (P4). Then, while there are more than four, the two whose union adds the least area merge (and the overlap rule runs
-   again). When the SUM of the remaining rectangles' areas exceeds 60 % of the window, the frame is `Full`, which is no
-   worse than today.
+4. **Merging.** A rectangle inside another is dropped; while there are more than four, the two whose union adds the
+   least area merge. Then each rectangle's overlap with those before it is CUT away (implementation, 2026-12-08: the
+   first cut merged overlapping rectangles into their union, and the playhead's thin column over the toolbar's
+   full-width strip became a third of the window; t4605), so the rectangles are DISJOINT: a translucent primitive drawn
+   once per rectangle is then blended once per pixel, as in a full paint (P4). When the SUM of their areas exceeds 60 %
+   of the window, the frame is `Full`, which is no worse than today.
 5. **The skip stays as it is.** A frame started by pointer moves only, or an empty frame within `AFTER_MOVE`, with
    `None` damage and no present owed, is not painted and not presented.
 6. **A frame that is not skippable but has no damage presents the kept target alone** (P7): the quad, nothing drawn
@@ -226,8 +230,16 @@ frame left on llvmpipe's threads: the render dialog 127 ms → 26 ms (a mean dam
 (the surface's clear, the full-window quad and the present's copy to the X server, ~5 MB a frame at 1440×860), and the
 places that miss are those where many frames still differ (the deck 55, the render dialog 84, Diagnostics 90 in 3–4 s).
 The next lever there is fewer painted frames (847's leads: what differs frame to frame under a hover), not a smaller
-damage; the strict per-place check stays a printout (`painted_full`, `painted_partial`, `painted_quad`, `damage_px`)
-until those are cut.
+damage; the strict per-place check stays a printout (`painted_full`, `painted_partial`, `painted_quad`, `damage_px`,
+`full_*` — why a damage was `Full`) until those are cut.
+
+After the greedy walk and the cut (t4605), the same run: the bin cards 57, Diagnostics 124, the deck 66, the effects
+window 49, the track graph 27, the render dialog 91 (126 frames differing in 4 s against 84: a cheaper frame lets the
+hover's frames come faster), the status bar 15, the preview 19. **Playback (task 5.2, live `cached_range`, the heavy
+showcase's covered loop):** before (`KT_FULL_PAINT=1`) 451 % of a core at 26.7 V-fps, every frame `Full`; with the
+first cut 442 % at 26.3, 237 of 243 frames still `Full` (the sum past 60 %: the panels between the timeline's and the
+meters' changes, the playhead's column merged with the toolbar's strip); after the walk and the cut 442 % at 28.8
+V-fps, all 748 frames partial (the UI loop paints three times as many frames for the same load). No regression.
 
 Each target is a ceiling for live `idle`'s strict check, set from the measured "before" and the expected share of the
 window. The implementation records the "after" numbers in this table and in 847's row. If a place misses its target,

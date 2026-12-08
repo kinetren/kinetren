@@ -196,25 +196,38 @@ pub fn subset(shapes: &[ClippedShape], damage: &[PxRect], feathering_px: f32, pp
         .collect()
 }
 
-/// Merge the rectangles that overlap or touch until none do (D1.4): a translucent primitive drawn once per rectangle is
-/// then blended once per pixel, as in a full paint.
+/// Make the rectangles disjoint by cutting from each its overlap with those before it (D1.4): a translucent primitive
+/// drawn once per rectangle is then blended once per pixel, as in a full paint. Cutting, not merging: a thin column
+/// over a full-width strip stays a column and a strip, not their bounding box.
 pub fn disjoint(rects: &mut Vec<PxRect>) {
-    let meet = |a: &PxRect, b: &PxRect| a.min.x <= b.max.x && b.min.x <= a.max.x && a.min.y <= b.max.y && b.min.y <= a.max.y;
-    let mut merged = true;
-    while merged {
-        merged = false;
-        'outer: for i in 0..rects.len() {
-            for j in i + 1..rects.len() {
-                if meet(&rects[i], &rects[j]) {
-                    let u = rects[i].union(rects[j]);
-                    rects[i] = u;
-                    rects.swap_remove(j);
-                    merged = true;
-                    break 'outer;
-                }
-            }
+    let mut out: Vec<PxRect> = Vec::with_capacity(rects.len());
+    for &r in rects.iter() {
+        let mut pieces = vec![r];
+        for o in &out {
+            pieces = pieces.into_iter().flat_map(|p| minus(p, *o)).collect();
         }
+        out.extend(pieces);
     }
+    *rects = out;
+}
+
+/// `a` without `b`: up to four rectangles (above, below, left, right of the overlap).
+fn minus(a: PxRect, b: PxRect) -> Vec<PxRect> {
+    let o = a.intersect(b);
+    if !o.is_positive() {
+        return vec![a];
+    }
+    let mut v = Vec::with_capacity(4);
+    let mut push = |r: PxRect| {
+        if r.is_positive() {
+            v.push(r);
+        }
+    };
+    push(Rect::from_min_max(a.min, egui::pos2(a.max.x, o.min.y)));
+    push(Rect::from_min_max(egui::pos2(a.min.x, o.max.y), a.max));
+    push(Rect::from_min_max(egui::pos2(a.min.x, o.min.y), egui::pos2(o.min.x, o.max.y)));
+    push(Rect::from_min_max(egui::pos2(o.max.x, o.min.y), egui::pos2(a.max.x, o.max.y)));
+    v
 }
 
 // ---- the window's side: one kept target per viewport, the preconditions, the owed present ----

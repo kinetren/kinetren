@@ -1827,10 +1827,15 @@ fn t4482_a_partial_frame_presents_the_bytes_of_a_full_one() {
                 damage.extend(partial::grown(y, feather, ppp));
             }
         }
-        let before = damage.len();
+        let met = damage.iter().enumerate().any(|(i, x)| damage[i + 1..].iter().any(|y| x.intersects(*y)));
+        assert!(met, "scene guard: no two damages met at {ppp}");
         partial::disjoint(&mut damage);
-        assert!(damage.len() < before, "scene guard: no two damages met at {ppp}");
         assert!(damage.len() >= 2, "scene guard: the damage is one rectangle at {ppp}");
+        for (i, x) in damage.iter().enumerate() {
+            for y in &damage[i + 1..] {
+                assert!(!x.intersect(*y).is_positive(), "the damage is not disjoint at {ppp}: {x:?} {y:?}");
+            }
+        }
         let full_b = partial::Kept::new(&gpu.device, &mut r, size, format);
         let pb = ctx.tessellate(b.shapes.clone(), ppp);
         partial::draw(&gpu.device, &gpu.queue, &mut r, &full_b, &pb, None, clear, ppp);
@@ -2087,5 +2092,51 @@ fn t4604_the_window_s_clear_colour_is_opaque() {
     for v in [egui::Visuals::dark(), egui::Visuals::light()] {
         let c = eframe::App::clear_color(&shared, &v);
         assert_eq!(c[3], 1.0, "the window's clear colour is not opaque: {c:?}");
+    }
+}
+
+/// t4605 (partial-repaint D1.2, D1.4; measured in live `cached_range`): a shape changed early in the list and one late,
+/// with a block of shapes inserted between and a large panel unchanged among them, damage the two changes and the
+/// block, not the panel; a thin column changed over a changed full-width strip stays a column and a strip, cut
+/// disjoint, not their bounding box. During play every frame was `Full`: the timeline's row count and the meters
+/// changed at both ends of the list, and the playhead's column merged with the toolbar's strip into a third of the
+/// window.
+/// - **PATH** play → the playhead, the timecode, the meters and the preview's picture change → only they are drawn,
+///   not the panels around them
+#[test]
+fn t4605_far_changes_and_a_column_over_a_strip_damage_themselves() {
+    use eframe::still_frame::{Damage, damage};
+    let grey = egui::Color32::from_gray(60);
+    let lit = egui::Color32::from_gray(200);
+    let panel = dmg_rect(0.0, 0.0, 800.0, 400.0, egui::Color32::from_gray(30));
+    let first = |c| dmg_rect(10.0, 450.0, 40.0, 470.0, c);
+    let last = |c| dmg_rect(700.0, 560.0, 760.0, 580.0, c);
+    let a = vec![first(grey), panel.clone(), dmg_rect(100.0, 100.0, 120.0, 120.0, grey), last(grey)];
+    let inserted: Vec<_> = (0..5).map(|k| dmg_rect(300.0 + 10.0 * k as f32, 450.0, 308.0 + 10.0 * k as f32, 458.0, lit)).collect();
+    let mut b = vec![first(lit), panel.clone()];
+    b.extend(inserted.iter().cloned());
+    b.push(dmg_rect(100.0, 100.0, 120.0, 120.0, grey));
+    b.push(last(lit));
+    let none = egui::TexturesDelta::default();
+    let Damage::Rects(r) = damage(Some(&dmg_frame(&a)), &dmg_frame(&b), &dmg_asks(&none)) else { panic!("not rectangles") };
+    let area: f32 = r.iter().map(|x| x.area()).sum();
+    assert!(area < 0.1 * dmg_grown(&panel).area(), "the unchanged panel was damaged: {r:?}");
+    for s in [&b[0], &b[b.len() - 1]] {
+        let g = dmg_grown(s);
+        assert!(r.iter().any(|x| x.intersects(g)), "{g:?} left out: {r:?}");
+    }
+    // a column over a strip
+    let strip = |c| dmg_rect(0.0, 540.0, 800.0, 570.0, c);
+    let column = |c| dmg_rect(400.0, 300.0, 404.0, 560.0, c);
+    let a = vec![panel.clone(), strip(grey), column(grey)];
+    let b = vec![panel.clone(), strip(lit), column(lit)];
+    let Damage::Rects(r) = damage(Some(&dmg_frame(&a)), &dmg_frame(&b), &dmg_asks(&none)) else { panic!("not rectangles") };
+    let area: f32 = r.iter().map(|x| x.area()).sum();
+    let parts = dmg_grown(&b[1]).area() + dmg_grown(&b[2]).area();
+    assert!(area <= parts, "the column and the strip became their bounding box: {area} > {parts}: {r:?}");
+    for (i, x) in r.iter().enumerate() {
+        for y in &r[i + 1..] {
+            assert!(!x.intersect(*y).is_positive(), "{x:?} and {y:?} overlap");
+        }
     }
 }
