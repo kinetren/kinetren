@@ -1,20 +1,20 @@
 ---
 id: F-TL-002
 title: Slip and slide — trims that do not change length
-status: candidate
+status: done
 priority: B
 cost: S
 category: timeline/trimming
 editors: [vegas-pro-2026, premiere-26, resolve-21, fcp-12, after-effects-26]
-we_have: partial
+we_have: yes
 crates: [kt-model, kt-app]
 invariants: [4, 5, 8]
 ui_rules: [1, 13, 16, 17, 20]
 round: null
-point: null
-tests: []
+point: change ripple-and-trim-modes
+tests: [t3426, t3427, t3428, t3429, t4242]
 depends_on: [F-AUT-002]
-checked: 2026-11-20
+checked: 2026-12-08
 ---
 
 # F-TL-002 — Slip and slide — trims that do not change length
@@ -207,136 +207,9 @@ About the fact that in AE slip is done with the "wrong" tool and the keys stay i
 
 ## How it fits Kinotrain
 
-### Since 2026-11-20
+CAPABILITY: openspec/specs/ui-timeline/
 
-The owner's ★1 (2026-11-01) names roll, slip and slide with ripple; they are designed together in the
-OpenSpec change `ripple-and-trim-modes` (slip as `Command::Slip` on `src/libs/kt-model/src/model.rs`,
-the stop from `MediaRef.duration`). CAPABILITY: openspec/specs/ui-timeline/
-
-### What already exists
-
-**The model is ready in full; the GESTURE is not.** This is the main conclusion of the section, and it is verified
-by the code, not by feeling.
-
-- `ClipEvent` (`src/libs/kt-model/src/project.rs`) holds `start`,
-  `duration` and `source_in` as three independent fields. **Slip is an edit of
-  ONE field, `source_in`, with `start` and `duration` unchanged.** No other
-  structure is needed for it.
-- The conversion "timeline tick → material tick" exists in exactly one place —
-  `clip_material_at`, and the paired `clip_timeline_at` next to it — and both
-  take `source_in` as a parameter. Neither the render, nor the prefetch, nor the preview knows anything about
-  `source_in` beyond this, so a change of the field reaches all consumers automatically
-  and correctly (invariant No. 7: the composition code is one).
-- The project format is NOT TOUCHED by slip: `source_in` goes into OTIO as the start of the
-  `source_range` (`src/libs/kt-otio/src/convert.rs`), and automation keys since v3 are stored
-  in material ticks — the way of writing does not depend on slip, and the file version is not raised.
-- **Roll is already implemented with us and shows the form in which slide is done:**
-  `Drag::TransitionBody` on release sends the batch
-  `[TrimEnd{a}, TrimStart{b}]` (`src/apps/kt-app/src/timeline.rs`).
-  Slide is the same batch plus moving the middle:
-  `[TrimEnd{left neighbour}, MoveClip{event}, TrimStart{right neighbour}]`,
-  **all three commands already exist** (`src/libs/kt-model/src/model.rs`).
-  `TimelineModel::simulate` checks overlaps ONCE on the result of the batch, and `reconcile_transitions` is also called once — so
-  the intermediate states of a slide are legitimate in exactly the same way as for roll.
-- The arithmetic of neighbours for slide is already written: `room_left` / `room_right` /
-  `obstacles` in `src/libs/kt-model/src/ops.rs` compute how far one can move without
-  touching someone else's, taking into account the whole link group and foreign
-  placeholders. The same are used by `restore_handles` — a precedent for an operation that
-  hands out material to neighbours according to the rules.
-- **Slip is already present with us — but as a LAYER, not as a gesture.** `MorphPatch`
-  (`src/libs/kt-model/src/project.rs`) carries the fields `source_in_delta` and
-  `absolute_source_in`, and `apply_to` writes `c.source_in` to the targets of the morpher
-  in `Project::effective_clips()` with them. That is, the morpher can **non-destructively
-  slip a whole named area** (time × tracks), cumulatively,
-  through undo, with `BakeMorpher` to write the result in. Moreover: a partially covered target is CUT,
-  therefore the morpher slips a PIECE of an event without an explicit cut — none of the five has this. What the morpher does not have is the
-  gesture "drag with the mouse" and feedback: the value is typed as a number in
-  `src/apps/kt-app/src/morpher_editor.rs`.
-- The keyframe domain of automation with us is the MATERIAL tick (`AutoKey.t`,
-  F-AUT-002), and the axis of the automation window is `range = (source_in, source_in +
-  duration)` (`clip_ctx` in `src/apps/kt-app/src/automation.rs`). So
-  on slip the window will move, while the keys stay on their frames: **the Premiere behaviour — the animation moves along with the picture — comes out by itself, without a single line of code.**
-  Exactly what F-AUT-002 predicted in item 3 of "The trick behind it".
-- A precedent for the "tool toggle in the toolbar" already exists: `sel_tool` in
-  `src/apps/kt-app/src/toolbar.rs` ("as in vegas — toggle-button",
-  R.33 item 7). For slip/slide this is a ready-made form that does not require inventing a palette of tools.
-
-### What is missing
-
-- **A command that writes only `source_in`.** Today `source_in` is changed only by
-  `TrimStart`/`TrimEnd` (and then in conjunction with `start`/`duration`, with a
-  mirrored branch for `reversed`) and `clip_slice`. Formally, slip is
-  expressible today as a batch of three existing commands ("extend right, trim left, put back in place"), and `simulate` will let it pass —
-  but this is a trick: it goes through the clamps of `MIN_CLIP_DURATION`, drags
-  the whole link group along twice, and leaves one record in undo with an
-  unclear meaning. The honest form is one command with a `delta`.
-- **Not a single gesture exists.** All 14 variants of `Drag` in
-  `src/apps/kt-app/src/timeline.rs` — `Clip(DragState{Move|TrimStart|
-  TrimEnd})`, `Fade`, `Level`, `LaneRow`, `Scrub`, `Region`, `Rubber`,
-  `RegionEdge`, `Marker`, `MarkerEdge`, `TransitionEdge`,
-  `TransitionBody`, `Morph`, `Camera` — and not one of them moves the material.
-- **The model does not know the length of the source.** `MediaRef` is `{id, path}` and
-  nothing more, so there is NOTHING to check "ran into the end of the file" with in `check_on`: the only guard is `source_in >= 0`, that is, only the left edge.
-  The UI knows the length, and asynchronously at that:
-  `ThumbService::duration_or_probe` (`src/apps/kt-app/src/thumbs.rs`)
-  returns `Option<Tick>` and queues a request to the worker if it does not know yet.
-  Beyond the right edge of the material the engine behaves as at EOF — a negative cache and
-  a frozen last frame / silence, without an error. That is, today we have the Premiere variant "silently", and even without stopping the gesture.
-- There is no two-up display during a trim, and nothing close to it: the preview is one
-  (`src/apps/kt-app/src/app.rs`), a "two frames" mode does not exist.
-
-### What gets in the way
-
-- **Room for the gesture.** The top strip of the event `top_strip_h` (35% of the row height, at most 12 px) is occupied by the fade handles and the level line at the direct
-  request of the user (R.28 item 12, `docs/user-feedback.md`) — it must not be touched. The middle is occupied by `Move`, the edges by trims, the transition windows lie
-  INSIDE the clip bodies and have priority over the clip zones. Free are:
-  the **Alt modifier** (grep over `src/apps/kt-app/src/timeline.rs` — `modifiers.alt` does not occur even once; `Ctrl` is taken for disabling the magnet and
-  building a selection, `Shift` — for the region on double-click) and the **middle mouse button** (not used in the application code). The Vegas layout
-  Alt = slip, Ctrl+Alt = slide fits us without a single conflict; but
-  in it Ctrl means "plus one more modifier", while with us Ctrl already means
-  "magnet off", and the combination will have to be declared explicitly.
-- **Magnet.** The question "does slip snap" has no obvious answer:
-  `snap_targets` (`src/apps/kt-app/src/timeline.rs`) collects the boundaries of other
-  clips, markers, the boundaries of the region, the playhead and zero — all of these are marks
-  of the TIMELINE, while slip moves the material, which has no marks on the timeline. A straightforward
-  "snap it like everything else" will give a gesture that jumps to other
-  boundaries for no reason at all. There are exactly two meaningful stops — the ends
-  of the margin — and under rule No. 16 of the checklist they must be an ERROR (highlighting the
-  cause), not a silent stop; rule No. 4, meanwhile, requires
-  that the useful behaviour be the default, and a modifier turn it off.
-- **Slide against rule No. 20** ("nothing grows back or gets cut off by itself"). Slide by definition changes the length of two events that
-  the user did not drag. This is not a prohibition — it is a requirement: slide must be an EXPLICITLY
-  chosen mode or modifier, never the default of a drag, and must show which exact neighbours will move (rule No. 16 — the obstacle is highlighted).
-- **Slide and transitions.** `reconcile_transitions`
-  (`src/libs/kt-model/src/model.rs`) after the batch clamps `in_offset` and
-  `out_offset` to the durations of the sides and KILLS a transition whose sides have
-  stopped being butt-joined. A slide of an event that has a crossfade with its neighbour shortens the neighbour — and will silently trim the transition window. This is
-  rule No. 20 again, and it is not a hypothesis: the same machinery already works for roll.
-- **A live slip preview is the first gesture that, during a drag, asks for NEW material.** With slip the cursor usually sits inside the event, so
-  at each step of the drag the displayed frame is different, that is, decoding is required.
-  Invariant No. 8 ("scroll/zoom does not generate decode requests") is formally about scrolling, but its spirit is the same, and invariant No. 5 requires that the requests go
-  through the priority queue of MediaWorker with generation-cancellation, not directly. The warmth of the strips must at the same time be computed by the cache
-  (invariant No. 4), not by separate bookkeeping: a slip shifts the window of the needed
-  material as a whole, and the old coverage instantly stops being correct.
-- **The morpher layer does not save you from "slip carries the keys away".** The standard
-  Adobe workaround — put the effect on an adjustment layer and slip the clip under it — does not work for us: `MorphPatch` has `video_fx`/`audio_fx`, but NO
-  `fx_auto` field (F-MPH-008), that is, there is nothing to animate the layer's effects with. If "slip without moving the keys" is ever needed, there will be no
-  workaround through the morpher — one will need either a modifier on slip itself, or
-  curves on the layer.
-
-### Which invariants it touches
-
-The root `CLAUDE.md`: **No. 4** (after a slip the warmth is counted by the cache; do not create separate bookkeeping), **No. 5** (frames for the live preview — only through
-the MediaWorker queue with generation-cancellation), **No. 8** (in spirit: the gesture must not turn into a stream of decode requests). Invariants No. 7 and No. 11 are NOT touched, and this
-matters: slip does not add a second path of composition and does not change a single reference — `GOLDEN_AUDIO`/`GOLDEN_VIDEO` remain untouched, because
-only the model field changes.
-
-The checklist of `src/apps/kt-app/CLAUDE.md`: **No. 1** (hitting a 12-pixel strip with the mouse — if we go the Resolve way with strips by height, this is the main
-risk), **No. 13** (do not create a new strip for the sake of a gesture — put it on an already
-occupied place with a modifier), **No. 16** (a push against the end of the material is shown
-as an ERROR with the cause highlighted, not with silence and not with a faded hint), **No. 17** (paired ways: the gesture and the item of the event's context menu behave
-identically; the clip menu already exists in `timeline.rs` and contains Copy/Paste/
-Delete/Split/FX/Reverse — slip/slide fit there), **No. 20** (slide touches the neighbours — only by an explicit mode).
+Done as `Command::Slip` and the roll and slide batches, chosen by the modifiers held at the press (Shift/Alt on the body: slip, with Ctrl: slide, on a plain cut's edge: roll), frame-rounded, stopped red at the material's ends.
 
 ## Estimate
 

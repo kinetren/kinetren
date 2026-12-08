@@ -36,8 +36,10 @@ With the loop on, it starts from the region start when the playhead is outside t
 | <kbd>H</kbd> | hold the frame at the playhead: each selected event the playhead crosses, and its linked partners, stands on that frame for 2 s and keeps its length; nothing after it moves (in our style; the others leave it unbound) |
 | <kbd>Delete</kbd> / <kbd>Backspace</kbd> | delete the selected morphers and cameras; otherwise every event crossing the region; otherwise the selected events |
 | <kbd>Ctrl</kbd>+<kbd>C</kbd> | copy what was pointed at last: a region set after the selection is copied with its events, cropped to it; an event clicked after the region is copied with its linked partners, whole, or its part under a region that crops it; with no region, the selected events. The status line says which was copied |
-| <kbd>Ctrl</kbd>+<kbd>X</kbd> | cut: copy as <kbd>Ctrl</kbd>+<kbd>C</kbd> does, then remove what it took — the region's interior on every track, the event's part, or the selected events; nothing after it moves. <kbd>Ctrl</kbd>+<kbd>V</kbd> puts it at the playhead |
+| <kbd>Ctrl</kbd>+<kbd>X</kbd> | cut: copy as <kbd>Ctrl</kbd>+<kbd>C</kbd> does, then remove what it took — the region's interior on every track, the event's part, or the selected events; nothing after it moves unless the toolbar's auto-ripple button is armed. <kbd>Ctrl</kbd>+<kbd>V</kbd> puts it at the playhead |
 | <kbd>Ctrl</kbd>+<kbd>V</kbd> | paste at the playhead, on the track under the mouse; the playhead moves to the end of the pasted block, so pasting again chains copies |
+| <kbd>F</kbd> | ripple after the edit, on the tracks it touched: what the last delete, cut, region cut, edge trim or paste freed closes up (or what it took opens), in the same undo step; refused with the reason when something else was done after it (also **Edit › Ripple after the edit**, with the markers-and-areas scope too) |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | the same ripple on every track, with the markers and areas |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | undo |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | redo |
 | <kbd>Ctrl</kbd>+<kbd>S</kbd> | save |
@@ -56,7 +58,7 @@ in the menu of a track's empty space.
 |---|---|
 | <kbd>I</kbd> / <kbd>O</kbd> | region start / end at the playhead; with no region, <kbd>I</kbd> starts a one-second region |
 | <kbd>Shift</kbd>+<kbd>A</kbd> / <kbd>Shift</kbd>+<kbd>D</kbd> | jump back / forward and drag the left / right region edge along; with no region, select the stretch just jumped over |
-| <kbd>C</kbd> | cut out the region's interior from every track it crosses; the rest stays in place (also **Edit › Cut out the region interior**) |
+| <kbd>C</kbd> | cut out the region's interior from every track it crosses; the rest stays in place (with auto-ripple armed the tail closes the hole, and the cut events keep their identities) (also **Edit › Cut out the region interior**) |
 | <kbd>L</kbd> | loop the region on / off |
 | <kbd>M</kbd> | add a marker at the playhead, or remove the one next to it; with the playhead inside the region, add or remove a range marker over the region |
 | click a marker on the ruler | move the playhead onto it (a range marker's flags only drag) |
@@ -254,6 +256,8 @@ The keys that differ from the program's own:
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | save as |
 | <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>Ctrl</kbd>+<kbd>O</kbd> | new / open a project |
 | <kbd>Ctrl</kbd>+<kbd>M</kbd> | render |
+| <kbd>F</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | ripple after the edit: the affected tracks / every track with the markers and areas |
+| <kbd>Ctrl</kbd>+<kbd>L</kbd> | the auto-ripple button's next mode: off, affected tracks, with markers and areas, all tracks |
 
 ### Like Premiere Pro
 

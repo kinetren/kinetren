@@ -2623,6 +2623,13 @@ pub fn material_end_on_timeline(c: &ClipEvent, media_len: Option<Tick>) -> Optio
 /// (at rate 0.5 a second of material is two seconds on the timeline), and
 /// a sped-up one earlier — the warp map is queried by the same function as for
 /// the left edge.
+/// A slip (ripple-and-trim-modes D5): the entry point moves along the material by `delta` material ticks, the event's
+/// place and length stay. It lives beside the slice's rule (t273): the one other writer of `source_in`. The keys are
+/// glued to the material and are not touched.
+pub fn slip_entry(c: &mut ClipEvent, delta: Tick) {
+    c.source_in = c.source_in + delta;
+}
+
 pub fn trim_max_end_in(c: &ClipEvent, media_len: Option<Tick>) -> Tick {
     let by_material = || -> Tick {
         let Some(len) = media_len.filter(|l| l.0 > 0) else {
