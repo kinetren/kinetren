@@ -75,6 +75,10 @@ fi
 
 mkdir -p "$out"
 rm -rf "$out/verdicts"
+# THE SECOND-TRY JOURNAL (the orchestrator's step 2 of stage 28): every scenario green only on its lone retry is written
+# here, and finish.sh fails while one of them has no found-defects row naming it. The retry stays; an unrecorded
+# first-try red no longer passes in silence. Also appended to target/second-tries.log, the history across runs
+: > "$out/second-tries.txt"
 
 want=("$@")
 # ALONE AFTER THE SET (spec-engine C1): scenarios that meet the user's sound server. The parallel stands run on the
@@ -194,7 +198,12 @@ done
 for name in "${reds[@]}"; do
     case " ${again[*]} " in
         *" $name "*) ;;
-        *) echo "PASSED ON THE SECOND TRY (alone): $name — analyze the scenario (first try: $out/$name/first-try)" ;;
+        *)
+            echo "PASSED ON THE SECOND TRY (alone): $name — analyze the scenario (first try: $out/$name/first-try)"
+            line="$name	$(date -u +%Y-%m-%dT%H:%M:%SZ)	$(git -C "$root" rev-parse --short HEAD 2> /dev/null || echo ?)	$out/$name/first-try"
+            echo "$line" >> "$out/second-tries.txt"
+            echo "$line" >> "$root/target/second-tries.log"
+            ;;
     esac
 done
 
