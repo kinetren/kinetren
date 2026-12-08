@@ -115,9 +115,14 @@ in the menu of a track's empty space.
 | <kbd>Ctrl</kbd>+drag on empty space | rubber-band selection |
 | click an event | select it and move the playhead there |
 | <kbd>Ctrl</kbd>+click an event | add it to the selection or take it out; the playhead stays |
+| <kbd>Shift</kbd>+click an event | select the run from the last clicked event to it on its track; the status line says how many |
 | drag an event | move it, the selection moves together; drop it over a neighbour for a crossfade |
 | <kbd>Ctrl</kbd> while dragging | switch the magnet off |
-| drag an event's edge | trim |
+| drag an event's edge | trim; on a selected event, the same edge of every selected event moves with it. Each edge also catches the places where its source was cut (where any event of the same file starts or ends), drawn as a green line; when the dragged edge lands on such a cut, every other edge steps over as many cuts of its own file. The event that cannot go further stops the others and turns red |
+| double-click an event's edge | grow it to the neighbour on its track, or to the end of its material; on a selected event, every selected event's same edge; the status line says what ran out of material |
+| <kbd>Shift</kbd> or <kbd>Alt</kbd>+drag an event's body | slip: the material moves under the event, its place and length stay; it stops, red, at the material's ends |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd> or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+drag an event's body | slide: the event moves and its butt-joined neighbours give way; the ends of the run stay |
+| <kbd>Shift</kbd> or <kbd>Alt</kbd>+drag the edge between two butt-joined events | roll: the cut moves, both events trim by the same amount |
 | drag a top corner of an event | fade at that edge |
 | drag the level line | opacity (video) / gain (audio), down to mute at the bottom; on a low row or a short event the same press moves the event, and the level is in the right-click menu |
 | double-click the level line | full opacity / 0 dB |

@@ -218,6 +218,13 @@ impl KtApp {
             self.close_gaps_action();
             ui.close();
         }
+        // the selection's edges to the playhead (mass-edge-edits D4): the same body as the key
+        let r = crate::widgets::menu_button(ui, tr(k::mass::EXTEND), self.start.controls.label(Cmd::ExtendToPlayhead));
+        crate::widgets::field_probe::note("menu.extend_to_playhead", r.rect);
+        if r.clicked() {
+            self.edges_to_playhead(crate::mass_edges::EdgeWhich::Nearest);
+            ui.close();
+        }
     }
 
     /// The toolbar's auto-ripple button (D3): the mode's glyph in red while armed, muted while off, one fixed width
@@ -356,13 +363,30 @@ impl KtApp {
             .collect();
         let (d, stop) = match mode {
             DragMode::Slip => {
-                // the material's start and its known end, for every event of the pair
-                let lo = group.iter().map(|c| -c.source_in.0).max().unwrap_or(0);
-                let hi = group.iter().filter_map(|c| room_after(p, c)).min().unwrap_or(i64::MAX);
+                // a slip of a selected event slips the selection (mass-edge-edits 3.4): one per link group
+                let carried: Vec<ClipId> = if self.is_selected(orig.id) { self.edge_carried(orig.id) } else { Vec::new() };
+                let all: Vec<&kt_model::ClipEvent> = p
+                    .clips
+                    .iter()
+                    .filter(|c| {
+                        let mine = |id: ClipId| {
+                            p.clips.iter().find(|x| x.id == id).is_some_and(|x| {
+                                x.id == c.id || (x.link_group.is_some() && x.link_group == c.link_group)
+                            })
+                        };
+                        group.iter().any(|m| m.id == c.id) || carried.iter().any(|id| mine(*id))
+                    })
+                    .collect();
+                // the material's start and its known end, for every event that slips
+                let lo = all.iter().map(|c| -c.source_in.0).max().unwrap_or(0);
+                let hi = all.iter().filter_map(|c| room_after(p, c)).min().unwrap_or(i64::MAX);
                 let d = want.clamp(lo, hi);
                 let stop = (d != want).then(|| if d == hi { orig.start.0 + orig.duration.0 } else { orig.start.0 });
                 if d != 0 {
-                    g.cmds = vec![Command::Slip { id: orig.id, delta: Tick(d) }];
+                    g.cmds = std::iter::once(orig.id)
+                        .chain(carried.iter().copied())
+                        .map(|id| Command::Slip { id, delta: Tick(d) })
+                        .collect();
                 }
                 (d, stop)
             }
