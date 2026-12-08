@@ -653,6 +653,16 @@ on the owner's project, ~12 ms after builder-cost-guard).
 - **THEN** no renderer is built and the project version stands
 - **TEST** t2002 (`src/libs/kt-engine/tests/shared_build.rs`)
 
+#### Scenario: An end moved on a pause plays on from the pause
+- **WHEN** a loop [1 s, 3 s) plays, pauses 0.2 s before its end (the sound rendered ahead crosses it), the end moves to 4 s and Play is pressed (the owner's kkt-26.12.05 H31)
+- **THEN** the device plays on from the pause sample after sample past 3 s up to 4 s; before, it played the former wrap back to 1 s while the cursor went on. The sound rendered ahead is rendered again from the playhead, which does not move, whenever the former or the new end lies within two rings of it
+- **TEST** t3665 (`src/libs/kt-engine/tests/mix_settle_player.rs`)
+
+#### Scenario: Moving an edge while the loop plays does not restart it
+- **WHEN** a loop plays and its end is moved far past the sound rendered ahead, then into it
+- **THEN** the far move changes nothing of the play (the transport's generation stands); the near one renders again from the playhead, which does not move
+- **TEST** t3666 (`src/libs/kt-engine/tests/mix_settle_player.rs`)
+
 ### Requirement: A frame is composed by the renderer of its state
 A preview composite (and the recheck of the kept moments) SHALL use the build of the newest state
 handed over; when that build has not landed, the compose thread SHALL wait for it, never the UI

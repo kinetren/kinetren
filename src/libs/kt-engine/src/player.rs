@@ -980,7 +980,19 @@ impl Player {
     /// the builder thread when a new version lands.
     pub fn set_loop_region(&self, region: Option<TickRange>) {
         let frames = region.map(|r| (r.start.to_audio_frames(), r.end.to_audio_frames()));
-        *self.loop_region.lock().unwrap() = frames;
+        let former = std::mem::replace(&mut *self.loop_region.lock().unwrap(), frames);
+        // the sound rendered ahead of the playhead wrapped at the former end: when the former or the new end lies in
+        // it, it is rendered again from the playhead, which does not move (the owner's kkt-26.12.05 H31: an end moved
+        // on a pause played the former region's wrap, "shifted"). An end moved further than the ring reaches costs
+        // nothing, so dragging an edge while the loop plays does not restart it
+        if former != frames {
+            let head = self.transport.playhead_frames();
+            let ahead = 2 * RING_CAPACITY_FRAMES as i64;
+            let near = |r: Option<(i64, i64)>| r.is_some_and(|(_, end)| end >= head && end <= head + ahead);
+            if near(former) || near(frames) {
+                self.seek(Tick::from_audio_frames(head));
+            }
+        }
         self.cache.unpin_all();
         if let Some((s, _)) = frames {
             let built = self.builds.latest();
