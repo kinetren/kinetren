@@ -27,7 +27,7 @@
 
 ## 4. Rest
 
-- [ ] 4.1 The writers end when drained; t4529, live `idle` on the heavy showcase; What's new; the guide's cache paragraph
+- [x] 4.1 The writers end when drained; t4529, live `idle` on the heavy showcase; What's new; the guide's cache paragraph
 
 ## 5. Before archive (spec-engine's review of 112b0a93)
 
@@ -74,4 +74,4 @@
   everywhere, V-fps within the spread, all kept moments written while playing.
 - D5's "writing": the Persistent cache control says "Writing to disk (<encoder>)" while the writer has work (probe
   `diag.pcache.writing`).
-- Open: 4.1's live `idle` on the heavy showcase.
+- 4.1: the live `idle` on the heavy showcase green twice (2026-12-08), once its reads waited for the trace's writer and the opener (found-defects 1172).

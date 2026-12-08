@@ -1407,6 +1407,13 @@ pub fn uninstall() {
 /// How long [`flush`] waits at most: a panic hook must not hold a dying process longer.
 pub const FLUSH_LIMIT: Duration = Duration::from_secs(2);
 
+/// How many records are taken and not yet written: the writer is a lowered thread, and on a loaded machine it writes
+/// earlier records seconds later (found-defects 1172: the live `idle` read their late write as recording at rest).
+pub fn unwritten() -> u64 {
+    let texts = TEXTS_PUSHED.load(Ordering::Acquire).saturating_sub(TEXTS_DONE.load(Ordering::Acquire));
+    HEAD.load(Ordering::Acquire).saturating_sub(DRAINED.load(Ordering::Acquire)) + texts
+}
+
 /// Wait until everything recorded so far is in the file (a panic hook, a close), at most
 /// [`FLUSH_LIMIT`]. `false` — the writer stands (a busy disk) and the tail is not there yet.
 #[must_use = "false: the records are not in the file yet"]

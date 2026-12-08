@@ -355,9 +355,9 @@ Why: "the current reel" across sixty command call sites — one missed call site
 - **TEST** t456 (`src/apps/kt-app/src/layout_tests.rs`), t553 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: The loop belongs to its timeline
-- **PATH** set a loop region over the project's second clip, turn Loop on → Enter twice on the composition: no loop region is drawn inside, Play runs on → set a region inside and turn Loop on → Esc leaves the composition: the project's region is drawn and Play loops it → Enter twice again: the composition's region is back
-- **WHEN** a loop region is set in the project, a composition is entered, a region is set there, and Esc leaves
-- **THEN** inside, the player loops the composition's region or none; outside, the project's again; the composition's comes back on entering (found-defects 987, kkt-26.11.29 F7)
+- **PATH** set a loop region over the project's second clip, turn Loop on → Enter twice on the composition: the region is drawn inside over the same frames and Play loops it → set another region inside → Esc leaves the composition: the project's region is drawn and Play loops it → a region over the first clip, Enter twice again: the composition's region is back
+- **WHEN** a loop region is set in the project over the composition, the composition is entered, another region is set there, Esc leaves; then a project region that does not cross the composition, and it is entered again
+- **THEN** inside, the project's region comes translated to the composition's time and cut to the instance, with its loop (kkt-26.12.05 H24); a region set inside does not take the project's away: outside, the project's region and loop again (found-defects 987, kkt-26.11.29 F7); with a project region that does not cross it, the composition's own comes back on entering; a crossing project region wins over the composition's remembered one (found-defects 1174)
 - **TEST** t3631 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: Markers belong to their timeline

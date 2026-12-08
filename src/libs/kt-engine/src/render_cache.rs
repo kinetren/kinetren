@@ -912,10 +912,10 @@ pub fn candidates(
         }
         // the unmeasured moments around it, up to `RUN_REACH` on each side (found-defects 826): with one
         // neighbour, a run whose costs arrived one at a time (the playhead stepping, a scrub) grew a
-        // moment a pass, each a segment of its own — a segment goes on only forward. A moment the preview
-        // measured (heavy: its own entry; light: the run's end) or one with no picture ends the reach; one done
-        // already is passed over: the costs are the preview's alone, so the reach stays within `RUN_REACH` of what
-        // the person saw (found-defects 1019)
+        // moment a pass, each a segment of its own — a segment goes on only forward. A measured moment
+        // (the preview's heavy: its own entry; any light one: the run's end) or one with no picture ends the reach; one
+        // done already is passed over: the prerender's heavy measurements are not in the costs, so the reach stays within
+        // `RUN_REACH` of what the person saw (found-defects 1019)
         for dir in [-1i64, 1] {
             for k in 1..=RUN_REACH {
                 let n = t + dir * k * step;
@@ -1584,9 +1584,9 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
         }
             continue;
         }
-        // planned from what the person's preview measured: the prerender's own measurements seed no reach (found-defects
-        // 1019); a moment it composed is done, so it is no candidate either
-        let costs = parts.preview_costs.lock().unwrap().seen_at_size((q.width, q.height));
+        // planned from what the person's preview measured and what the prerender measured light: the prerender's own
+        // heavy measurements seed no reach (found-defects 1019); a light one still ends it (826, spec-engine's F1)
+        let costs = parts.preview_costs.lock().unwrap().planned_at_size((q.width, q.height), rc.heavy(step));
         let kept = parts.kept_moments(q);
         let list = candidates(
             &costs,
@@ -2401,7 +2401,7 @@ mod tests {
             let mut done: BTreeSet<i64> = BTreeSet::new();
             let none = BTreeSet::new();
             for _ in 0..10_000 {
-                let plan = if seed_composed { costs.at_size(size) } else { costs.seen_at_size(size) };
+                let plan = if seed_composed { costs.at_size(size) } else { costs.planned_at_size(size, heavy) };
                 let list = candidates(&plan, step, heavy, (&none, false), |t| done.contains(&t), |t| t >= 0 && t < 10_000 * step, None, 0);
                 let Some(&t) = list.first() else { break };
                 done.insert(t);
@@ -2415,6 +2415,24 @@ mod tests {
         };
         assert!(walk(true) > 1000, "the former recording no longer walks: the test would prove nothing");
         assert_eq!(walk(false), 1 + 2 * RUN_REACH as usize, "the prerender's own measurements seeded its reach");
+        // spec-engine's F1: neighbours the prerender measures LIGHT end the reach (found-defects 826). A run is taken from
+        // its start (776), so before the seed the far end comes first and the run is composed whole; after it the first
+        // light neighbour ends it: RUN_REACH + 1, as before 1019. Once the knowledge of what it did is gone (an edit), the
+        // light ones end the reach on both sides and none is composed again
+        let mut costs = PreviewCosts::default();
+        costs.note(kt_time::Tick(100 * step), 2 * heavy, size);
+        let none = BTreeSet::new();
+        let mut done: BTreeSet<i64> = BTreeSet::new();
+        for _ in 0..100 {
+            let list = candidates(&costs.planned_at_size(size, heavy), step, heavy, (&none, false), |t| done.contains(&t), |t| t >= 0, None, 0);
+            let Some(&t) = list.iter().find(|t| **t != 100 * step) else { break };
+            done.insert(t);
+            costs.note_composed(kt_time::Tick(t), heavy / 2, size);
+        }
+        assert_eq!(done.len(), RUN_REACH as usize + 1, "light neighbours did not end the reach: {done:?}");
+        done.clear();
+        let again = candidates(&costs.planned_at_size(size, heavy), step, heavy, (&none, false), |t| done.contains(&t), |t| t >= 0, None, 0);
+        assert!(again.iter().all(|t| *t == 100 * step), "light neighbours were composed again after the edit: {again:?}");
     }
 
     /// Test t3653 (found-defects 1160): one read of a moment from disk at a time — a second asker waits for the first

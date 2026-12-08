@@ -366,10 +366,11 @@ fn bench_dump(path: &str, totals: &[u64], ticks: &std::collections::BTreeMap<Str
     // who of the program is not at rest, by its own word (rest-is-said D1): empty is rest
     let rest: Vec<String> = kt_time::rest::busy().iter().map(|b| format!("\"{}\"", b.name)).collect();
     let json = format!(
-        "{{\"work\":{{{}}},\"ticks\":{{{}}},\"rest\":[{}],\"frame\":{{\"frames\":{frames},\"ns\":{{{}}}}},\"sched\":{{\"paused\":{},\"running\":{},\"waiting\":{},\"classes\":{{{}}}}},\"block\":{{\"ui\":{},\"render\":{}}}}}\n",
+        "{{\"work\":{{{}}},\"ticks\":{{{}}},\"rest\":[{}],\"trace_unwritten\":{},\"frame\":{{\"frames\":{frames},\"ns\":{{{}}}}},\"sched\":{{\"paused\":{},\"running\":{},\"waiting\":{},\"classes\":{{{}}}}},\"block\":{{\"ui\":{},\"render\":{}}}}}\n",
         work.join(","),
         threads.join(","),
         rest.join(","),
+        kt_time::trace::unwritten(),
         stages.join(","),
         st.paused,
         st.running,

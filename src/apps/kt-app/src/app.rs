@@ -4697,10 +4697,19 @@ impl KtApp {
         if let Some(inst) = self.reel_bands.get(&seq.0).copied() {
             self.model.expand_band(inst);
         }
-        // the region and the loop live in the TIME AXIS of the reel, and outside they were in the root’s axis:
-        // carrying them inside would cover the wrong place. The reel's own come back, and the player is told
-        // (found-defects 987: it kept the region it had, and after the way back played through the loop)
-        let (region, loop_on) = self.reel_regions.get(&seq.0).copied().unwrap_or((None, false));
+        // the region and the loop live in the TIME AXIS of the reel: a region outside that crosses the instance comes in
+        // TRANSLATED by the cursor's rule and cut to the instance, with its loop (the owner's kkt-26.12.05 H24: "the
+        // region is not selected inside the composition"); one that does not cross it leaves the reel's own. The player
+        // is told (found-defects 987). Leaving brings the outer region and loop back from the step
+        let outer = self.model.project().region.and_then(|r| {
+            let (s, e) = (r.start.max(c.start), r.end.min(c.start + c.duration));
+            kt_model::Region::normalized(c.source_in + (s - c.start), c.source_in + (e - c.start)).filter(|_| e > s)
+        });
+        let outer_loop = self.model.project().loop_enabled;
+        let (region, loop_on) = match outer {
+            Some(r) => (Some(r), outer_loop),
+            None => self.reel_regions.get(&seq.0).copied().unwrap_or((None, false)),
+        };
         self.model.set_region(region);
         self.model.set_loop_enabled(loop_on);
         self.on_region_changed();
