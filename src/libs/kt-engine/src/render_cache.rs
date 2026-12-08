@@ -912,15 +912,19 @@ pub fn candidates(
         }
         // the unmeasured moments around it, up to `RUN_REACH` on each side (found-defects 826): with one
         // neighbour, a run whose costs arrived one at a time (the playhead stepping, a scrub) grew a
-        // moment a pass, each a segment of its own — a segment goes on only forward. A measured moment
-        // (heavy: its own entry; light: the run's end), one on disk or one with no picture ends the reach
+        // moment a pass, each a segment of its own — a segment goes on only forward. A moment the preview
+        // measured (heavy: its own entry; light: the run's end) or one with no picture ends the reach; one done
+        // already is passed over: the costs are the preview's alone, so the reach stays within `RUN_REACH` of what
+        // the person saw (found-defects 1019)
         for dir in [-1i64, 1] {
             for k in 1..=RUN_REACH {
                 let n = t + dir * k * step;
-                if n < 0 || costs.contains_key(&n) || done(n) || !has_layer(n) {
+                if n < 0 || costs.contains_key(&n) || !has_layer(n) {
                     break;
                 }
-                out.insert(n);
+                if !done(n) {
+                    out.insert(n);
+                }
             }
         }
     }
@@ -1580,7 +1584,9 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
         }
             continue;
         }
-        let costs = parts.preview_costs.lock().unwrap().at_size((q.width, q.height));
+        // planned from what the person's preview measured: the prerender's own measurements seed no reach (found-defects
+        // 1019); a moment it composed is done, so it is no candidate either
+        let costs = parts.preview_costs.lock().unwrap().seen_at_size((q.width, q.height));
         let kept = parts.kept_moments(q);
         let list = candidates(
             &costs,
@@ -2121,7 +2127,7 @@ fn one(
     };
     let dev = exec.last_device_ns();
     let ns = if dev > 0 { dev } else { at.elapsed().as_nanos() as u64 };
-    parts.preview_costs.lock().unwrap().note(Tick(t), ns, (w, h));
+    parts.preview_costs.lock().unwrap().note_composed(Tick(t), ns, (w, h));
     span.b(ns);
     let step = video.grid.frame_step();
     let light = ns < rc.heavy(step);
@@ -2379,6 +2385,36 @@ mod tests {
         let reads = warm.2.lock().unwrap().clone();
         assert_eq!(reads, vec![false], "read while the device warmed, or more than once: {reads:?}");
         assert!(warm.1.load(Ordering::Acquire) > LOOKS, "the writer did not look at the device until it warmed");
+    }
+
+    /// Test t3662 (found-defects 1019): the disk prerender's reach comes from what the person's preview measured. Each
+    /// moment it composes is measured heavy (a heavy project); with its own measurements seeding the reach it walked the
+    /// whole timeline at rest for minutes after an edit. Now one seen heavy moment brings at most `RUN_REACH` moments on
+    /// each side, and the passes end.
+    #[test]
+    fn t3662_the_prerender_reach_comes_from_the_preview_only() {
+        use crate::preview_cost::PreviewCosts;
+        let (step, heavy, size) = (3600i64, 1_000_000u64, (160u32, 90u32));
+        let walk = |seed_composed: bool| {
+            let mut costs = PreviewCosts::default();
+            costs.note(kt_time::Tick(100 * step), 2 * heavy, size);
+            let mut done: BTreeSet<i64> = BTreeSet::new();
+            let none = BTreeSet::new();
+            for _ in 0..10_000 {
+                let plan = if seed_composed { costs.at_size(size) } else { costs.seen_at_size(size) };
+                let list = candidates(&plan, step, heavy, (&none, false), |t| done.contains(&t), |t| t >= 0 && t < 10_000 * step, None, 0);
+                let Some(&t) = list.first() else { break };
+                done.insert(t);
+                if seed_composed {
+                    costs.note(kt_time::Tick(t), 2 * heavy, size);
+                } else {
+                    costs.note_composed(kt_time::Tick(t), 2 * heavy, size);
+                }
+            }
+            done.len()
+        };
+        assert!(walk(true) > 1000, "the former recording no longer walks: the test would prove nothing");
+        assert_eq!(walk(false), 1 + 2 * RUN_REACH as usize, "the prerender's own measurements seeded its reach");
     }
 
     /// Test t3653 (found-defects 1160): one read of a moment from disk at a time — a second asker waits for the first
