@@ -66,6 +66,10 @@ Read and Write did. Not done ahead of that.
 - **The Persistent cache control** (beside the preview quality) carries a short state after its label:
   - "kept 340 MB";
   - "writing" (while the writer has moments to write: during play too, disk-cache-during-play);
+  - "kept N MB" is the folder's count when the state was last remade (a write, a restore, a change of writing or of
+    the encoder): a shared folder's cycle dropping this project's frames for another, or a lower cap, shows on the next
+    of those, not at once. The folder keeps no generation of its sizes to key it by (spec-engine's M1 on 2.x); Delete
+    reopens the store, which remakes it.
   - nothing when the switch is Off or the tier is not running: the switch's own value says Off, and a state "Off" beside "Auto" would contradict it (spec-features' B1 on 2.x, checklist 33);
   - the encoder in its hover, "processor encoder" said in the control where no hardware one opens (the owner's I2: the
     preview is always encoded).
