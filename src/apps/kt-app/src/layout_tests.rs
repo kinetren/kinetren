@@ -24885,3 +24885,42 @@ fn t4522_the_cache_switch_says_the_tiers_state() {
     h.state().player.set_render_cache(None);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// t4605b (found-defects 940's walk, spec-features' B2 on fx-graph-outputs 4.1): the curves' unlinked time axis of an
+/// event shorter than one frame opens, fits and zooms with no panic. Its canvas's zoom bounds were the carrier's
+/// width and a frame's; a carrier narrower than a frame crossed them and `f64::clamp` panicked on the fit.
+/// - **PATH** an event of a few ticks with a curve → its effects window → unlink the curves' time axis → the graph
+///   shows the whole event → Ctrl+wheel over it → it zooms within its bounds
+#[test]
+fn t4605b_a_sub_frame_event_s_unlinked_curve_axis_fits_and_zooms() {
+    let mut h = harness_with_fx_window();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        let c = &mut p.clips[0];
+        c.duration = kt_model::MIN_CLIP_DURATION;
+        c.fx_auto = vec![vec![kt_model::ParamCurve {
+            param: "radius".into(),
+            keys: kt_model::AutoKey::linear(vec![
+                kt_model::AutoKey::at(c.source_in, 1.0),
+                kt_model::AutoKey::at(kt_time::Tick(c.source_in.0 + 60), 48.0),
+            ]),
+            source: Default::default(),
+        }]];
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.auto_axis_linked = false;
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    let g = crate::widgets::field_probe::rect_of("auto.graph").expect("the graph of a sub-frame event");
+    h.hover_at(g.center());
+    h.step();
+    for d in [3.0, -6.0] {
+        h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Line, delta: egui::vec2(0.0, d), modifiers: egui::Modifiers::CTRL, phase: egui::TouchPhase::Move });
+        h.step();
+        h.step();
+    }
+    assert!(crate::widgets::field_probe::rect_of("auto.graph").is_some(), "the graph went away");
+}

@@ -2125,13 +2125,21 @@ fn t4308f_crowded_or_disordered_crossovers_drag_without_a_panic() {
         let xs = || (0..3).map(|i| at(&format!("band_graph.cross.{i}")).x).collect::<Vec<_>>();
         let drawn = xs();
         assert!(drawn.windows(2).all(|w| w[0] < w[1]), "{what}: the lines are not drawn in the played order: {drawn:?}");
+        let played_now = |h: &Harness<'_, KtApp>| {
+            let c = event(h);
+            fx_audio_tone::band_freqs(["low_hz", "mid_hz", "high_hz"].map(|n| c.fx[0].get_param(n).expect("a crossover") as f32))
+        };
+        // a line with room follows the drag: the highest dragged right (spec-features' advisory: the order alone holds
+        // by `band_freqs` whatever the view does)
+        let before = played_now(&h)[2];
+        let from = at("band_graph.cross.2");
+        drag(&mut h, from, from + egui::vec2(80.0, 0.0));
+        assert!(played_now(&h)[2] > before * 1.1, "{what}: the highest line dragged right did not move: {before} → {}", played_now(&h)[2]);
         for i in 0..3 {
             for dx in [80.0, -80.0] {
                 let from = at(&format!("band_graph.cross.{i}"));
                 drag(&mut h, from, from + egui::vec2(dx, 0.0));
-                let c = event(&h);
-                let raw = ["low_hz", "mid_hz", "high_hz"].map(|n| c.fx[0].get_param(n).expect("a crossover") as f32);
-                let played = fx_audio_tone::band_freqs(raw);
+                let played = played_now(&h);
                 assert!(played.windows(2).all(|w| w[1] >= w[0] * 1.05 - 0.5), "{what}: line {i} by {dx}: the played crossovers left their order: {played:?}");
                 let drawn = xs();
                 assert!(drawn.windows(2).all(|w| w[0] < w[1]), "{what}: line {i} by {dx}: the lines crossed on screen: {drawn:?}");
