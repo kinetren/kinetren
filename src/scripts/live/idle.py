@@ -262,6 +262,7 @@ def main(out):
             app.click_probe("tb.auto_ripple", "the auto-ripple button")
         wait_quiet(meter, "after turning auto-ripple off")
 
+
         # a play, then a pause: the device closes after its rest and nothing of the sound wakes
         h0 = app.playhead()
         app.key("space")
@@ -558,6 +559,28 @@ def main(out):
         asked = open(opened).read().split("\n") if os.path.exists(opened) else []
         app.expect(os.path.join(data, "trace") in asked, f"the button asked to open the trace folder: {asked}")
         app.step("trace-folder", "Diagnostics shows the load; its button opens the trace folder, whose run names the machine")
+        # a large selection (mass-edge-edits 5.5): a click on the first video row and a Shift+click far along it select
+        # a run of the dense edit; a pause runs nothing, and a hover over the selection causes nothing a hover must not
+        g = app.geom()
+        tl, v0, tpp = g["timeline"], int(g["view_start"]), g["ticks_per_px"]
+        vy = app.lane_y("video", 0, frac=0.6)
+        t_a, t_b = v0 + int(60 * tpp), v0 + int((tl["right"] - tl["left"] - 60) * tpp)
+        app.click(app.x_at(t_a), vy)
+        app.click(app.x_at(t_b), vy, mods=("shift",))
+        app.until(lambda: app.geom().get("selected", 0) >= 10, timeout=20.0)
+        n = app.geom().get("selected", 0)
+        app.expect(n >= 10, f"the Shift+click selected a large run: {n}")
+        wait_quiet(meter, "after the selection")
+        app.step("selected", f"a run of {n} events selected by a click and a Shift+click")
+        wait_quiet(meter, "after the selection's screenshot")
+        work, cpu = meter.over(5.0)
+        print(f"   pause, {n} events selected: {work}, {cpu:.0f} % of a core")
+        app.expect(not work, f"a pause with a large selection runs nothing, ran {work}")
+        a, b = (app.x_at(t_a + int(150 * tpp)), vy), (app.x_at(t_a + int(350 * tpp)), vy)
+        work, cpu = meter.over(3.0, sweep(app, a, b))
+        bad = {k: v for k, v in work.items() if k in NOT_ON_HOVER}
+        print(f"   over the selection: {work}, {cpu:.0f} % of a core, {work.get('event_passes', 0)} event passes")
+        app.expect(not bad, f"over a large selection: a static hover caused {bad}")
         return app.done()
 
 

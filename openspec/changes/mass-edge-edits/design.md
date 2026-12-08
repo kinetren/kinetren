@@ -49,6 +49,11 @@ first (checklist 41). Every item names its own use in D9.
   crossfade on release, per event).
 - **Ctrl at the press** makes it a stretch of all of them (`edge-rate-stretch` D1). **Shift or Alt** is
   `ripple-and-trim-modes`' roll, which takes a joint, not a selection: a roll on a selected joint stays one joint.
+- **With auto-ripple armed** (`ripple-and-trim-modes` D3; spec-features' review B1): a selection's inward trims close up
+  after each edge, as one event's trim does (every freed span in one batch, `apply_freeing`); an outward one, which
+  would have to open time at several points, is refused in the error style with its reason, never left silently
+  un-rippled. The same holds for D4's trims and Extend to the playhead; the double-click fill grows into gaps and
+  opens nothing.
 - Live: every selected event's edge is drawn at its live place, and the status line says "trimming 6 events · −0.42 s".
 
 ## D2. Each edge snaps to its own material cuts

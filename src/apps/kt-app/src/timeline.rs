@@ -1409,7 +1409,7 @@ impl KtApp {
         let json = format!(
             "{{\"frame\":{},\"meter_db\":[{:.1},{:.1}],\"input\":{},\"bench_done\":{},\"windows\":{},\"project\":\"{}\",\
              \"playhead\":{},\"playing\":{},\"base_rate\":{:.3},\"fields\":[{}],\"clips\":[{}],\"markers\":[{}],\
-             \"nest\":{},\"clipboard\":{},\"region\":{},\"status\":\"{}\",\
+             \"nest\":{},\"clipboard\":{},\"selected\":{},\"region\":{},\"status\":\"{}\",\
              \"underruns\":{},\"callback_underruns\":{},\"dirty\":{},\"keys_gated\":{},\"double_click_s\":{:.3},\"rest_wakes\":\"{}\",\"rest\":[{}],\"sound_paused\":{},\"sound_callbacks\":{},\"posters_busy\":{},\"small_files\":{},\"rc_settled\":{},\"final_ticks\":[{},{}],\"rest_clock_ms\":{},\"analysis\":{},\"morphers\":{},\"detached_passes\":{},\
              \"compose\":{{\"ms\":{:.2},\"avg\":{:.2},\"gpu\":{},\"subsamples\":{},\
              \"on_display\":{},\"ui_only\":{},\"picture\":{},\"current\":{},\"complete_taken\":{},\"shown\":{},\"skipped\":{},\"last_ms\":[{:.2},{:.2},{:.2},{:.2},{:.2}]}},\
@@ -1440,6 +1440,8 @@ impl KtApp {
             markers,
             nest,
             self.clipboard.clips.len(),
+            // the selected events' count (mass-edge-edits 5.5): a selection is a convenience, not in the file
+            self.selected.len(),
             // the region as [start, end] or null (kkt-26.12.07 J3): a convenience, so Ctrl+S does not
             // write it alone, and a scenario reading the file would read the region before the gesture
             self.model.project().region.map_or("null".to_string(), |r| format!("[{},{}]", r.start.0, r.end.0)),
