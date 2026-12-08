@@ -14,7 +14,7 @@ round: null
 point: null
 tests: []
 depends_on: [F-AUD-005]
-checked: 2026-12-05
+checked: 2026-12-09
 ---
 
 # F-AUD-015 — Loudness at every level — a live meter, scoped measurement, visible corrections
@@ -60,6 +60,15 @@ a true-peak limiter.
   playing. One straight 1× play through a range is already a full integrated measurement of that range, but only if nothing
   starved, sought or changed the sound during it. No program offers to keep that play's measurement. That is the cheap move for us
   (design D4).
+
+- **A computed level and the person's correction are two numbers, not one (added 2026-12-09, the owner's K4).**
+  - Premiere's Essential Sound Auto-Match applies its gain apart from the clip's Volume, which stays the person's
+    fine-tune. A second Auto-Match changes its own gain only.
+  - Resolve's Normalize Audio Levels and Audition's Match Loudness write the result into the clip's own level, so a re-run
+    overwrites a hand tweak.
+  - The owner asked for the first behaviour: "пересчет … 100500раз и коррекции все равно оставались пользовательские".
+  - Our levels keep the computed part in a list of their own and the person's in the field he edits. "Level loudness"
+    re-computes only what changed since (design D10–D12).
 
 ## Pros
 
@@ -123,6 +132,8 @@ that is what a programme's loudness is. What changes is that every level is visi
 can be switched off and re-measured where it lives.
 
 ## Sources
+
+- https://community.adobe.com/t5/premiere-pro-discussions/premiere-pro-does-not-automatch-loudness-correctly/m-p/14748427 (search snippet, 2026-12-09: Auto-Match, then fine-tune with Clip Volume)
 
 - https://cdn.borisfx.com/borisfx/Documentation/vegas/2026/en/content/topics/9-audio/loudness.htm (access date 2026-12-05)
 - https://cdn.borisfx.com/borisfx/Documentation/vegas/2026/en/content/topics/9-audio/loudness_meters.htm (access date 2026-12-05)
