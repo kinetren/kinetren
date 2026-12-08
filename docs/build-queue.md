@@ -331,7 +331,7 @@ Block t4600–t4619 is fx-graph's (the orchestrator, 2026-12-07): used t4600–t
 (`stage27-reds-a`), t4604–t4605 (`partial-repaint`), t4606 (`window-fold-guard`). fx-graph-outputs keeps the change's
 own t4304–t4309 with suffixed cases (t4304b, t4306d–e, t4307b, t4308b–d).
 Block t4620–t4639 is features-slow's (the orchestrator, 2026-12-08): `wand-follow` takes t4620–t4629 (moved from t4448–t4454,
-which go back to spec-features' free list; its stage S3b, the track and the composition, t4627–t4629).
+which go back to spec-features' free list; its stage S3b, the track and the composition, t4627–t4629). t4630: the process-trace guard (found-defects 1022, branch `stream-stage-own-process`).
 
 Designed 2026-12-05 from the owner's kkt-26.12.05 (spec session): `wand-follow` (H23, M; after `magic-wand-mask`, shares
 `point-tracker` D3's matcher), `frame-hold-kinds` (H30, M; the picture kind and Copy frame after `save-frame` D1/D8/D13),

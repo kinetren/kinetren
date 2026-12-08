@@ -12,16 +12,19 @@
 ## 2. The path
 - [x] 2.1 kt-model: `Seed.follow` (default true, written when false), the creation key (D2), the format by content; t4621
   (`src/libs/kt-model/tests/masks.rs`)
-- [ ] 2.2 kt-engine: half-spans from the keys (D2), the path cache with its key, the byte bound on the ledger
-  (`WandPaths`) and the disk tier (D3); the seeds at a frame read the path; t4622 (`src/libs/kt-engine/tests/wand_follow.rs`)
-- [ ] 2.3 the pass: a Background job with its own offline source, at-rest start, cancel and restart on an edit, the
-  wait while playing said, the order and coverage, the export's wait and progress (D4); t4623, t4624
+- [x] 2.2 kt-engine: half-spans from the keys (D2), the path cache with its key, the byte bound on the ledger
+  (`WandPaths`) and the disk tier (D3, the folder's `Paths` tenant); the seeds at a frame read the path; t4622, t4622b
+  (`src/libs/kt-engine/tests/wand_follow.rs`)
+- [x] 2.3 the pass: a Background job with its own offline source, at-rest start, cancel and restart on an edit, the
+  wait while playing said, the order and coverage, the export's wait and progress (D4); t4623, t4624, t4624b
+  (the export: t4624b, the window's phase t4631)
 - [ ] 2.4 S3b: a track's and a composition's wand follow — each frame of the pass composes the sub-composite and reads it
   back once (the offline executor); measured on the heavy showcase (the pass's time per frame, the composites it adds);
   t4627–t4629 (`src/libs/kt-engine/tests/wand_follow.rs`)
 
 ## 3. Interface and close
-- [ ] 3.1 the row's switch, progress and lost mark, the seed path on the paused preview, i18n ×5; t4625
+- [ ] 3.1 the row's switch, progress and lost mark (its hint says what to do: a key where the light changed, or a wider
+  tolerance — spec-engine's N1 on S2: past the tolerance the colour takes no region and the seed is lost by D1.4), the seed path on the paused preview, i18n ×5; t4625
   (`src/apps/kt-app/src/maskctl_tests.rs`, PATH); live step in `wand`
 - [ ] 3.2 idle check on the heavy showcase with a following wand on an event and on a track; t4626
 - [ ] 3.3 What's new; F-MSK-010 verdict; kkt-26.12.05 H23 row; the OTIO lost-list row

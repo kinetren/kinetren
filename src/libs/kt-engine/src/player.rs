@@ -299,6 +299,9 @@ pub struct Player {
     /// The copies of heavy sources (persistent-cache).
     copies: Arc<crate::copies::Copies>,
     copies_thread: Option<std::thread::JoinHandle<()>>,
+    /// The follow pass (wand-follow D4) and its thread.
+    wand: Arc<crate::wand_follow::WandFollow>,
+    wand_thread: Option<std::thread::JoinHandle<()>>,
 }
 
 /// State of the preview GPU executor (R.29).
@@ -410,6 +413,8 @@ impl Player {
         let content_version = Arc::new(AtomicU64::new(0));
         let worker_spawns = Arc::new(AtomicU64::new(0));
         let copies = Arc::new(crate::copies::Copies::default());
+        // the follow pass and the store of its paths, which every preview renderer reads (wand-follow D3, D4)
+        let wand = Arc::new(crate::wand_follow::WandFollow::default());
         let media = Arc::new(MediaParts {
             workers: workers.clone(),
             natives: natives.clone(),
@@ -422,6 +427,7 @@ impl Player {
             gen_lock: Mutex::new(()),
             raised: Mutex::default(),
             copies: copies.clone(),
+            wand_paths: wand.paths.clone(),
             sounds: Mutex::new(sounds),
         });
         // The opening builds once, here; every later version is built on `engine-build`. The
@@ -570,6 +576,15 @@ impl Player {
                 .spawn(move || crate::mix_disk::run_writer(disk, builds, transport, stop, me))
                 .expect("spawn mix-disk")
         };
+        let wand_thread = {
+            let (f, parts, stop) = (wand.clone(), parts.clone(), stop.clone());
+            let me = kt_time::rest::Actor::new("wand-follow");
+            f.wake.heard_by(&me);
+            std::thread::Builder::new()
+                .name("wand-follow".into())
+                .spawn(move || crate::wand_follow::run(f, parts, stop, me))
+                .expect("spawn wand-follow")
+        };
         let copies_thread = {
             let (c, parts, media, stop) = (copies.clone(), parts.clone(), media.clone(), stop.clone());
             let me = kt_time::rest::Actor::new("source-copies");
@@ -626,6 +641,7 @@ impl Player {
                 wake: wake.clone(),
                 composer: composer.clone(),
                 render_cache: render_cache.clone(),
+                wand: wand.clone(),
                 memo,
                 me: kt_time::rest::Actor::new("engine-build"),
             };
@@ -680,6 +696,8 @@ impl Player {
             render_cache_writer: Some(render_cache_writer),
             copies,
             copies_thread: Some(copies_thread),
+            wand,
+            wand_thread: Some(wand_thread),
         };
         if deferred {
             player.set_project(project);
@@ -873,6 +891,11 @@ impl Player {
     }
 
     /// The copies of heavy sources.
+    /// The follow pass of wand seeds (wand-follow D4): its configuration, progress and paths.
+    pub fn wand_follow(&self) -> Arc<crate::wand_follow::WandFollow> {
+        self.wand.clone()
+    }
+
     pub fn copies(&self) -> Arc<crate::copies::Copies> {
         self.copies.clone()
     }
@@ -970,6 +993,7 @@ impl Player {
         self.wake.notify();
         self.render_cache.wake.notify();
         self.copies.wake.notify();
+        self.wand.wake.notify();
         // the frame on screen is the producer's first moment (render-ahead D2)
         self.ahead.kick();
     }
@@ -981,6 +1005,8 @@ impl Player {
         self.wake.notify();
         self.render_cache.wake.notify();
         self.copies.kick();
+        // a span waiting for the play goes on at the pause (wand-follow D4)
+        self.wand.wake.notify();
     }
 
     /// Preview master volume (linear; mute = 0).
@@ -1717,6 +1743,13 @@ pub(crate) struct PreviewParts {
 }
 
 impl PreviewParts {
+    /// What a frame shows changed with no edit (a followed seed's path laid, wand-follow D4): the preview composes again,
+    /// as after a source's retune.
+    pub(crate) fn content_moved(&self) {
+        self.content_version.fetch_add(1, Ordering::AcqRel);
+        self.wake.notify();
+    }
+
     pub(crate) fn compose(
         &self,
         t: Tick,
@@ -2500,6 +2533,7 @@ impl Drop for Player {
         self.mix_coverage.disk.wake.notify();
         self.render_cache.write_wake.notify();
         self.copies.wake.notify();
+        self.wand.wake.notify();
         // Every join is BOUNDED (close-while-busy, kkt-26.11.18 T1): a prefetch pass walking a
         // Datamosh history ran 37 s on the owner's iGPU, and the close waited for it until he
         // killed the process. Each thread sees the stop at its next check (the history walk at its
@@ -2532,6 +2566,10 @@ impl Drop for Player {
         // a copy job stops before its next frame
         if let Some(t) = self.copies_thread.take() {
             kt_time::shutdown::join("source-copies", t, until);
+        }
+        // a span stops before its next frame
+        if let Some(t) = self.wand_thread.take() {
+            kt_time::shutdown::join("wand-follow", t, until);
         }
         // The render/prefetch threads are finished (or left behind); the preview's thread may still
         // hold the map
@@ -2714,6 +2752,8 @@ pub(crate) struct MediaParts {
     /// to a raise.
     raised: Mutex<HashMap<MediaId, u64>>,
     copies: Arc<crate::copies::Copies>,
+    /// The followed wand seeds' paths (wand-follow D3): every preview renderer of a build reads them.
+    wand_paths: Arc<crate::wand_paths::WandPaths>,
     /// What each media's SOUND is, taken at its raise (durable-history-and-mix D5): a picture swapped for
     /// a copy keeps it, a retuned generator loses it (its sound moved with values the raise did not
     /// name). A media without one keeps no mix on disk.
@@ -2960,7 +3000,7 @@ fn build_version(
             // a whole-project build behind a read guard
             let facts = media.natives.read().unwrap().clone();
             let audio = Arc::new(AudioRenderer::new(project));
-            let video = Arc::new(preview_video(project, &facts, cache));
+            let video = Arc::new(preview_video(project, &facts, cache, &media.wand_paths));
             let sound = project.program.map(|_| crate::program::sound(project));
             crate::builds::Built { seq, version, project: project.clone(), audio, video, sound, cost: Default::default() }
         })
@@ -2982,13 +3022,15 @@ struct BuildCtx {
     wake: Arc<Wake>,
     composer: Arc<crate::compose_queue::Composer>,
     render_cache: Arc<crate::render_cache::RenderCache>,
+    /// The follow pass: a build may hold seeds whose paths are not laid (wand-follow D4).
+    wand: Arc<crate::wand_follow::WandFollow>,
     memo: crate::incremental::BuildMemo,
 }
 
 /// The `engine-build` thread: the newest want, built once and published; the probe's states
 /// synced and the loop's head pinned with the new renderer; the render thread and the UI woken.
 fn build_loop(ctx: BuildCtx) {
-    let BuildCtx { builds, media, cache, probe, loop_region, wake, composer, render_cache, mut memo, me } = ctx;
+    let BuildCtx { builds, media, cache, probe, loop_region, wake, composer, render_cache, wand, mut memo, me } = ctx;
     let mut done = builds.built_seq();
     while builds.next_want(done, &me).is_some() {
         builds.wait_gate();
@@ -3034,6 +3076,8 @@ fn build_loop(ctx: BuildCtx) {
         // the moments of it that lie on disk (found-defects 974): nothing else tells the tier of an edit
         // that leaves the picture on screen as it is
         render_cache.wake.notify();
+        // a key put, moved or a tolerance edited: the follow pass lays what the store lacks (wand-follow D4)
+        wand.wake.notify();
         composer.wake_ui();
     }
 }
@@ -4084,7 +4128,7 @@ pub fn stream_far_frames(video: &VideoRenderer, t: Tick, q: Quality, region: Opt
 }
 
 /// The live preview's renderer: its stream stages paced to the player's cache (decode-request-storm).
-fn preview_video(p: &Project, facts: &crate::SourceFacts, cache: &Arc<BurstCache>) -> VideoRenderer {
+fn preview_video(p: &Project, facts: &crate::SourceFacts, cache: &Arc<BurstCache>, wand: &Arc<crate::wand_paths::WandPaths>) -> VideoRenderer {
     let mut vr = VideoRenderer::new_with_facts(p, facts);
     // the GPU rings bound what stands in front of the display by this project's frame (gpu-arbiter D3)
     kt_time::sched::set_frame_period_ns(vr.grid.frame_step().max(1) as u64 * 1_000_000_000 / kt_time::TICK_HZ as u64);
@@ -4092,6 +4136,7 @@ fn preview_video(p: &Project, facts: &crate::SourceFacts, cache: &Arc<BurstCache
     // the cap the memory ledger moves after this build (frames-cache-growth)
     vr.set_stream_cap(cache.video_cap_reader());
     vr.set_source_idents(cache.ident_reader());
+    vr.set_wand_paths(Some(wand.clone()));
     vr
 }
 

@@ -772,6 +772,8 @@ pub struct VideoRenderer {
     /// What its player's sources decode (durable-moment-key D3): a stream's order names its history as its
     /// plans do. `None` — a private cache's renderer.
     idents: Option<kt_cache::IdentReader>,
+    /// The paths of followed wand seeds (wand-follow D3), set by the player; `None` — seeds stand at their keys.
+    wand_paths: Option<Arc<crate::wand_paths::WandPaths>>,
     /// The time index of `clips` (frame-work-by-edit): every per-frame question asks it.
     index: LayerIndex,
     /// The reel instances among `clips` (the coverage bars ask them, not every event).
@@ -1759,6 +1761,7 @@ impl VideoRenderer {
             stream_pacing: None,
             stream_cap: None,
             idents: None,
+            wand_paths: None,
             index,
             placements,
         }
@@ -1815,6 +1818,12 @@ impl VideoRenderer {
             sub.set_source_idents(idents.clone());
         }
         self.idents = Some(idents);
+    }
+
+    /// The followed seeds' paths (wand-follow D3): with them a wand seed takes its position from its path, and a frame
+    /// whose path is not known yet is incomplete. The reels keep their seeds at their keys until wand-follow S3b.
+    pub fn set_wand_paths(&mut self, paths: Option<Arc<crate::wand_paths::WandPaths>>) {
+        self.wand_paths = paths;
     }
 
     fn ident_look(&self) -> impl Fn(&[SourceId]) -> Vec<Option<kt_cache::SourceIdent>> + '_ {
@@ -2517,6 +2526,7 @@ impl VideoRenderer {
             stream_view: self.stream_view.load(std::sync::atomic::Ordering::Relaxed),
             stream_pacing: self.pacing(),
             blend_footage: false,
+            wand_paths: self.wand_paths.as_deref(),
         };
         if !probe {
             STREAM_SHORT.with(|h| h.set(0));
@@ -2565,6 +2575,8 @@ struct PlanCtx<'a> {
     /// The most positions a stream layer of the plan lacks (the root renderer's counter).
     /// A key-only plan (`probe_plan`): stream stages are keyed, not run.
     probe: bool,
+    /// The followed seeds' paths (wand-follow D3); `None` — seeds stand at their keys.
+    wand_paths: Option<&'a crate::wand_paths::WandPaths>,
 }
 
 /// The chain's camera: pinned by id, otherwise the active one by `t`, otherwise the default
@@ -2781,6 +2793,8 @@ fn layer_src<'a>(
                 stream_pacing: ctx.stream_pacing,
                 probe: ctx.probe,
                 blend_footage: blend,
+                // a reel's seeds stand at their keys until wand-follow S3b
+                wand_paths: None,
             };
             // The sub-plan is assembled at S×Quality (R.50, B5): the chain on the
             // nesting zooms the ASSEMBLED picture, and without headroom it would be
@@ -2846,6 +2860,14 @@ fn layer_src<'a>(
             o.pixels = Some(pic.clone());
         }
     }
+    // the followed seeds take their positions from their paths (wand-follow D2, D3); a path not known yet makes the frame
+    // incomplete, as a frame not decoded does (no-partial-picture)
+    let input = match ctx.wand_paths.filter(|p| p.is_active()) {
+        Some(paths) if follow_seeds(clip, &mut masks, ctx, cache, source, mat, paths) == Followed::Unknown => {
+            crate::video_plan::LayerInput::Frame(None)
+        }
+        _ => input,
+    };
     LayerSrc {
         source,
         cache_idx,
@@ -2869,6 +2891,71 @@ fn layer_src<'a>(
         lead: clip.lead,
         masks,
     }
+}
+
+/// What following did to a layer's wand seeds.
+#[derive(PartialEq, Eq)]
+enum Followed {
+    /// No following seed, or every one took its path's position.
+    Known,
+    /// A following seed's path is not known yet.
+    Unknown,
+}
+
+/// The material span an event's paths are laid over (its body on the linear material axis), `lo..hi`.
+fn material_span(clip: &VideoClip, step: i64) -> (i64, i64) {
+    crate::wand_paths::material_range(clip.source_in, clip.start, clip.end - clip.start, clip.reversed, step)
+}
+
+/// Put each following seed of the layer's wands at its path's position at `mat` (wand-follow D2, D3). The original masks
+/// carry the keys (`MasksPlan::at` drops them): the ops are the slots' lists in order, then the picture's. A warped
+/// event, a source with no identity or no native size: its seeds stand at their keys.
+#[allow(clippy::too_many_arguments)]
+fn follow_seeds(
+    clip: &VideoClip,
+    ops: &mut [kt_fx::mask::MaskOp],
+    ctx: &PlanCtx<'_>,
+    cache: &BurstCache,
+    source: SourceId,
+    mat: Tick,
+    paths: &crate::wand_paths::WandPaths,
+) -> Followed {
+    use crate::wand_paths::{WandFacts, half_spans, path_key, refs, seed_at};
+    let Some(plan) = clip.masks.as_deref() else { return Followed::Known };
+    if clip.warp.is_some() || !plan.has_wand() {
+        return Followed::Known;
+    }
+    let (Some(native), Some(Some(ident))) = (clip.native, cache.idents(&[source]).into_iter().next()) else {
+        return Followed::Known;
+    };
+    let analysis = kt_fx::wand::analysis_size(native.0, native.1);
+    let step = ctx.grid.frame_step();
+    let (lo, hi) = material_span(clip, step);
+    let originals = plan.slots.iter().map(|s| &s.1).chain(plan.picture.iter().map(|p| &p.1));
+    let mut unknown = false;
+    for (op, orig) in ops.iter_mut().zip(originals) {
+        if !op.masks.iter().any(|m| m.shape.is_wand()) {
+            continue;
+        }
+        let list = Arc::make_mut(&mut op.masks);
+        for (m, o) in list.iter_mut().zip(orig.iter()) {
+            let Some(facts) = WandFacts::of(&o.shape) else { continue };
+            let (kt_model::MaskShape::Wand { seeds, .. }, kt_model::MaskShape::Wand { seeds: keyed, .. }) = (&mut m.shape, &o.shape) else {
+                continue;
+            };
+            for s in seeds.iter_mut() {
+                let Some(k) = keyed.iter().find(|k| k.id == s.id) else { continue };
+                let Some(r) = refs(o, k) else { continue };
+                let spans = half_spans(k.id, &r, lo, hi, step);
+                match seed_at(&spans, mat.0, step, paths, |sp| path_key(ident.key, analysis, sp, facts, step)) {
+                    Some(Some(at)) => (s.x, s.y) = (at.x, at.y),
+                    Some(None) => unknown = true,
+                    None => {}
+                }
+            }
+        }
+    }
+    if unknown { Followed::Unknown } else { Followed::Known }
 }
 
 /// A decoded frame's bytes as a wand reads them, shared with the plan (no copy).
@@ -2910,6 +2997,7 @@ fn track_stage_layer<'a>(
         stream_view: ctx.stream_view,
         stream_pacing: ctx.stream_pacing,
         probe: ctx.probe,
+        wand_paths: ctx.wand_paths,
     };
     let plan = build_plan(clips, &st.index, &sub_ctx, cache, t, quality);
     // revision of the sub-composite: the track's properties plus the contents of its events,

@@ -19750,6 +19750,7 @@ fn render_step(app: &mut KtApp, at: f64, frames: u64, total: u64, phase: kt_engi
         // 250 000 video bytes per second of output at 30 fps — 2.0 Mbit/s
         video_bytes: frames * 250_000 / 30,
         audio_bytes: frames * 24_000 / 30,
+        ..Default::default()
     })));
 }
 
@@ -24884,4 +24885,36 @@ fn t4522_the_cache_switch_says_the_tiers_state() {
     assert!(narrow_switch <= wide_switch + 0.5, "the switch grew in the narrow row: {wide_switch} → {narrow_switch}");
     h.state().player.set_render_cache(None);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Test t4631 (wand-follow D4, checklist 35): while an export lays the wand's paths before its first frame, the render
+/// window's phase says so with its percentage, then the video phase follows; the log names the phase too.
+#[test]
+fn t4631_the_render_window_says_it_follows_the_wand() {
+    use crate::render_dialog::RenderMsg;
+    use kt_engine::export::{ExportEvent, ExportLog, ExportPhase, ExportProgress};
+    let mut h = harness_lang(Lang::En);
+    scripted_render(h.state_mut());
+    {
+        let job = h.state_mut().render_job.as_mut().unwrap();
+        job.on_msg(RenderMsg::Engine(ExportEvent::Log(ExportLog::Phase(ExportPhase::Follow))));
+        job.on_msg(RenderMsg::Engine(ExportEvent::Progress(ExportProgress {
+            follow_frames: 40,
+            total_follow_frames: 100,
+            total_video_frames: 120,
+            phase: ExportPhase::Follow,
+            ..Default::default()
+        })));
+    }
+    h.step();
+    h.step();
+    let texts = shown_texts(&h);
+    let want = crate::tf!(k::render::PHASE_FOLLOW_PCT, 40);
+    assert!(texts.contains(&want), "the window does not say it follows the wand: {texts:?}");
+    render_step(h.state_mut(), 1.0, 30, 120, ExportPhase::Video);
+    h.step();
+    h.step();
+    let texts = shown_texts(&h);
+    assert!(!texts.contains(&want), "the follow's line stayed in the video phase: {texts:?}");
+    assert!(texts.iter().any(|t| t == tr(k::render::PHASE_VIDEO)), "the video phase is not said: {texts:?}");
 }
