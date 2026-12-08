@@ -4807,7 +4807,7 @@ impl KtApp {
                     // the edge trims ripple with the mode on (ripple-and-trim-modes D3)
                     // a selection's edges: one batch, one undo step (mass-edge-edits D1)
                     DragMode::TrimStart | DragMode::TrimEnd if d.live.cmds.len() > 1 => {
-                        self.apply_batch_restoring(d.live.cmds);
+                        self.apply_selection_trims(d.live.cmds);
                     }
                     DragMode::TrimStart => {
                         self.apply_trim(d.id, true, Tick(d.cur_start));

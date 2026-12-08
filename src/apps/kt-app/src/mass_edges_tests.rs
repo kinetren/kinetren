@@ -420,3 +420,30 @@ fn t4477_a_slip_of_a_selected_event_slips_the_selection() {
     assert!(d1 < 0 && d1 == d2, "the selection did not slip together: {d1} {d2}");
     assert_eq!(si(&h, 3), t(0.3), "an unselected event slipped");
 }
+
+#[test]
+fn t4480_with_auto_ripple_armed_a_selection_trim_ripples_or_says_why_not() {
+    // a gap after each first event: the edge pressed is its own, not a joint's
+    let mut h = scene(vec![ev(1, 0, 0.0, 1.0, 0.0), ev(2, 0, 1.2, 1.0, 1.0), ev(3, 1, 0.0, 1.0, 2.0), ev(4, 1, 1.2, 1.0, 3.0)], 10.0, 0.0);
+    h.state_mut().start.ripple = crate::ripple_ui::RippleMode::Tracks;
+    h.state_mut().select_only(ClipId(1));
+    h.state_mut().toggle_selected(ClipId(3));
+    // both ends 0.4 s inward: each track closes up after its edge
+    let from = edge_at(&h, t(1.0), 0, -2.0);
+    let to = edge_at(&h, t(0.6), 0, -2.0);
+    drag(&mut h, from, to, egui::Modifiers::NONE);
+    release(&mut h, to);
+    let end = span(&h, 1).1;
+    assert!(end < t(0.8) && span(&h, 3).1 == end, "the ends did not trim together");
+    let closed = t(1.2) - (t(1.0) - end);
+    assert_eq!((span(&h, 2).0, span(&h, 4).0), (closed, closed), "armed, the events after the edges did not close up by the trim");
+    // outward: refused with its reason, nothing changed
+    let depth = h.state().model.undo_depth();
+    let from = edge_at(&h, end, 0, -2.0);
+    let to = edge_at(&h, end + t(0.2), 0, -2.0);
+    drag(&mut h, from, to, egui::Modifiers::NONE);
+    release(&mut h, to);
+    assert_eq!(h.state().model.undo_depth(), depth, "an outward selection trim changed the project while armed");
+    let said = h.state().error_status.as_ref().map(|e| e.0.clone()).unwrap_or_default();
+    assert_eq!(said, crate::i18n::tr(crate::i18n::k::mass::OUTWARD_NO_RIPPLE), "the refusal does not say why");
+}

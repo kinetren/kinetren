@@ -316,7 +316,8 @@ impl KtApp {
             let (lo, hi) = self.edge_bounds(&c, start_edge);
             if start_edge {
                 let prev = p.clips.iter().filter(same_row).map(|x| x.start + x.duration).filter(|t| *t <= s).max();
-                let joined = prev.is_some_and(|t| t == s) || p.transitions.iter().any(|t| t.b == Some(c.id));
+                // a joint's transition stops it; a fade on the free edge does not (A1)
+                let joined = prev.is_some_and(|t| t == s) || p.transitions.iter().any(|t| t.b == Some(c.id) && t.a.is_some());
                 let want = prev.map_or(s.0 + lo, |t| t.0.max(s.0 + lo));
                 if joined || want >= s.0 {
                     stayed += 1;
@@ -328,7 +329,7 @@ impl KtApp {
                 cmds.push(Command::TrimStart { id, new_start: Tick(want) });
             } else {
                 let next = p.clips.iter().filter(same_row).map(|x| x.start).filter(|t| *t >= e).min();
-                let joined = next.is_some_and(|t| t == e) || p.transitions.iter().any(|t| t.a == Some(c.id));
+                let joined = next.is_some_and(|t| t == e) || p.transitions.iter().any(|t| t.a == Some(c.id) && t.b.is_some());
                 let want = next.map_or(e.0 + hi, |t| t.0.min(e.0 + hi));
                 if joined || want <= e.0 {
                     stayed += 1;
@@ -378,6 +379,41 @@ impl KtApp {
         }
     }
 
+    /// A selection's trims (`TrimStart`/`TrimEnd` per event, one per link group) as one batch. With auto-ripple armed an
+    /// inward trim closes up what follows each edge, as a single trim does (`apply_freeing` with every freed span); an
+    /// outward one is refused with its reason rather than silently not rippling (spec-features B1). Off: the batch.
+    pub(crate) fn apply_selection_trims(&mut self, cmds: Vec<Command>) -> bool {
+        if !self.start.ripple.on() {
+            return self.apply_batch_restoring(cmds);
+        }
+        let mut spans = Vec::new();
+        let mut ids = Vec::new();
+        for c in &cmds {
+            let (id, freed) = match c {
+                Command::TrimStart { id, new_start } => {
+                    let Some(e) = self.model.clip(*id) else { continue };
+                    (*id, (*new_start > e.start).then_some((e.start, *new_start)))
+                }
+                Command::TrimEnd { id, new_end } => {
+                    let Some(e) = self.model.clip(*id) else { continue };
+                    let end = e.start + e.duration;
+                    (*id, (*new_end < end).then_some((*new_end, end)))
+                }
+                _ => continue,
+            };
+            match freed {
+                Some(span) => spans.push(span),
+                None => {
+                    self.refuse(tr(k::mass::OUTWARD_NO_RIPPLE));
+                    return false;
+                }
+            }
+            ids.push(id);
+        }
+        let rows = self.rows_of(&ids);
+        self.apply_freeing(cmds, spans, rows)
+    }
+
     /// Trims to the playhead for the selection (D4): `which` the start, the end, or the nearer edge of each event; the
     /// events the playhead does not reach are counted and said, not refused.
     pub fn edges_to_playhead(&mut self, which: EdgeWhich) {
@@ -419,7 +455,7 @@ impl KtApp {
             self.note(tr(k::msg::CURSOR_OUTSIDE));
             return;
         }
-        if self.apply_batch_restoring(cmds) && unreached > 0 {
+        if self.apply_selection_trims(cmds) && unreached > 0 {
             self.note(crate::tf!(k::mass::UNREACHED, unreached, ids.len()));
         }
     }
