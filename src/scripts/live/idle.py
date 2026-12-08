@@ -81,6 +81,18 @@ def sound_stands(pid, window=0.5):
     return all(b[k] == a.get(k, b[k]) for k in b)
 
 
+def device_measured(pid):
+    """Which sound device the program opened, by the threads it brought (spec-engine C1): the stand's wall-clock
+    one (`audio-wall`, found-defects 1176) or the system's (cpal's ALSA worker, PipeWire's loop). A report of the
+    pause after a play names it, so a run on the wall device is not read as the real device's measure."""
+    names = {k.split("#")[0] for k in thread_wakes(pid)}
+    if any(n.startswith("audio-wall") for n in names):
+        return "wall"
+    if any(n.startswith(("cpal_alsa_out", "pw-data-loop", "alsa-pipewire")) for n in names):
+        return "system"
+    return "none"
+
+
 def editor_pid(app):
     """The editor process: the child of the supervisor this scenario started."""
     p = app.proc.pid
@@ -281,6 +293,10 @@ def main(out):
         app.key("space")
         app.until(lambda: not app.playing(), timeout=10.0)
         app.step("played", "played a moment and paused: the sound device pauses after a second")
+        device = device_measured(pid)
+        asked = "system" if os.environ.get("KT_LIVE_REAL_AUDIO") else "wall"
+        print(f"   sound device measured: {device} (asked: {asked})")
+        app.expect(device == asked, f"the play opened the {device} sound device, the run asked for the {asked} one")
         # the device pauses a second after the pause: the program says when it did (its callbacks seen
         # to stand), and only then is the sound judged — a quiet half second under load came before the
         # pause, and the pause's own wakes landed in the measure (found-defects 764)
