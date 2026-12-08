@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.12
 
+- **A region comes with you into a composition.** A loop region you set over a composition is shown inside it over the same frames, with its loop; a region you set inside no longer loses the loop of the project, which is back when you leave.
 - **Moving a loop's end no longer throws the sound back.** Extending or shortening a loop region on a pause, then playing, goes on from where you paused; moving an edge while the loop plays does not restart it.
 - **A selection moves everything it caught.** A Ctrl+frame that took events and the morph or camera blocks over them now moves all of it together, whether you grab an event or a block, and one Undo puts it all back; before, the blocks stayed behind. A frame you are still drawing keeps its corner on the moment you started it at while the wheel scrolls or zooms the timeline, and a sweep over curve segments does the same.
 - **Ctrl+A and Ctrl+D step a frame.** They now work from the keyboard, as Ctrl+click on the Back and Forward buttons did. With Shift (Shift+← / Shift+→, Ctrl+Shift+A / Ctrl+Shift+D, Ctrl+Shift+click on the buttons) the frame steps draw the region: it grows from where you started, a step back shortens it, and stepping back to its start clears it.
