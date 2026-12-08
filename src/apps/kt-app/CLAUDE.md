@@ -19,11 +19,13 @@ UI invariants earned through the rounds 4–5 (details and test numbers — item
   `src/vendor/eframe/KINETREN.md`): llvmpipe painted the whole window on every pointer move and on the empty frames
   after it, ~400 % of a core for a hover over a static place; now ~30 %. An empty frame within
   `eframe::still_frame::AFTER_MOVE` of a move belongs to it — the timeline's `EventPaint` uses the same window. A look that follows the pointer (a hover tint, a jump
-  zone's gradient, a hint) still paints, since its frame differs. **A texture this program draws into itself**
-  (`register_native_texture`: the preview's display and glow) calls `eframe::still_frame::touch()` whenever it holds a
-  new picture or is registered again (`PreviewDisplay::sync`), or a pointer move over the preview during playback would
-  leave the old frame on screen; a new such texture does the same, and only in the ROOT viewport (one flag for the
-  process; a deferred viewport needs its own). t4391 walks the timeline, the status bar, the preview, the bin and the
+  zone's gradient, a hint) still paints, since its frame differs. **A painted frame costs its damage** (partial-repaint):
+  the vendored eframe draws only the shapes that differ from the last painted frame into a kept texture of the window's
+  size (one per painted viewport) and presents it whole. **A texture this program draws into itself**
+  (`register_native_texture`: the preview's display and glow) calls `eframe::still_frame::touch_texture(id)` with its
+  id whenever its pixels change or it is registered again (`PreviewDisplay::sync`, a composite taken), or the kept
+  window keeps the old picture there; a new such texture does the same. Plain `touch()` repaints every viewport in
+  full. The clear colour stays opaque (`App::clear_color`): the partial path needs it. t4391 walks the timeline, the status bar, the preview, the bin and the
   effect graph on the frames' own clock. What still paints under a hover is legitimate change, each frame a whole window
   on llvmpipe (found-defects 847, open: painting only the changed part).
 - **A look (or a key) that answers the pointer asks by LAYER** (`ui.rect_contains_pointer`, `ctx.layer_id_at`), never by

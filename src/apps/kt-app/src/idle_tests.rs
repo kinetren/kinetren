@@ -302,7 +302,9 @@ fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
     h.step();
     let compared = check_cost().0;
     assert!(paint(&h, Start::Other), "a frame of other input stood unpainted");
-    assert_eq!(check_cost().0, compared, "a frame that cannot be skipped was compared (spec-engine's C1)");
+    // every painted frame is compared now, once: its damage is what it draws (partial-repaint D1, which replaces
+    // spec-engine's C1 "a frame that cannot be skipped is not compared")
+    assert_eq!(check_cost().0, compared + 1, "a painted frame was not compared once (partial-repaint D1)");
     assert!(paint(&h, Start::Empty), "an empty frame after other input stood unpainted (it may be an exposure)");
     // past the window of a move an empty frame paints (the frames' clock, not the wall's)
     h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x + 1.0, y)));
@@ -1727,4 +1729,465 @@ fn t4602_an_open_diagnostics_window_stands_still_at_rest() {
     let account = kt_time::mem::open(kt_time::mem::Tenant::Transient, 0);
     account.set(account.held() + (8 << 20));
     assert_ne!(crate::load_watch::diag_signature(None), before, "the caches' memory moved and the signature did not");
+}
+
+/// One frame of t4482's scene at `ppp`: `b` changes a tint in place, a sharp polyline and a label; a circle whose
+/// feather crosses into the tint's damage, a translucent rectangle over the damage's edge and a still label stay.
+fn t4482_frame(ctx: &egui::Context, size: [u32; 2], ppp: f32, b: bool) -> egui::FullOutput {
+    let mut raw = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size[0] as f32, size[1] as f32) / ppp)),
+        ..Default::default()
+    };
+    raw.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(ppp);
+    ctx.run_ui(raw, |ui| {
+        let p = ui.ctx().layer_painter(egui::LayerId::background());
+        let tint = if b { egui::Color32::from_rgb(90, 140, 220) } else { egui::Color32::from_rgb(60, 60, 70) };
+        p.rect_filled(egui::Rect::from_min_max(egui::pos2(40.3, 40.6), egui::pos2(140.2, 80.4)), 4.0, tint);
+        p.circle_filled(egui::pos2(151.0, 60.0), 11.5, egui::Color32::from_rgb(200, 120, 40));
+        let bend = if b { 30.0 } else { 70.0 };
+        p.add(egui::Shape::line(
+            vec![egui::pos2(60.0, 200.0), egui::pos2(120.0, 200.0 - bend), egui::pos2(124.0, 210.0), egui::pos2(200.0, 150.0)],
+            egui::Stroke::new(6.0, egui::Color32::from_rgb(230, 230, 90)),
+        ));
+        p.rect_filled(egui::Rect::from_min_max(egui::pos2(100.0, 70.0), egui::pos2(220.0, 125.0)), 0.0, egui::Color32::from_rgba_unmultiplied(40, 200, 120, 128));
+        p.text(egui::pos2(240.0, 60.0), egui::Align2::LEFT_TOP, if b { "Hover!" } else { "Hover" }, egui::FontId::proportional(14.0), egui::Color32::WHITE);
+        p.text(egui::pos2(240.0, 120.0), egui::Align2::LEFT_TOP, "still", egui::FontId::proportional(14.0), egui::Color32::LIGHT_GRAY);
+        // glyphs that reach past their galley (spec-engine's N3): Arabic and CJK labels changed in place
+        p.text(egui::pos2(240.0, 160.0), egui::Align2::LEFT_TOP, if b { "مرحبا بالعالم" } else { "مرحبا" }, egui::FontId::proportional(15.0), egui::Color32::WHITE);
+        p.text(egui::pos2(240.0, 200.0), egui::Align2::LEFT_TOP, if b { "坦克 相位" } else { "坦克" }, egui::FontId::proportional(15.0), egui::Color32::WHITE);
+    })
+}
+
+fn t4482_read(gpu: &kt_gpu::GpuContext, tex: &eframe::wgpu::Texture, size: [u32; 2]) -> Vec<u8> {
+    use eframe::wgpu;
+    let row = (size[0] * 4).div_ceil(256) * 256;
+    let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("t4482"),
+        size: (row * size[1]) as u64,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut enc = gpu.device.create_command_encoder(&Default::default());
+    enc.copy_texture_to_buffer(
+        tex.as_image_copy(),
+        wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None } },
+        wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
+    );
+    gpu.queue.submit([enc.finish()]);
+    let slice = buf.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |_| {});
+    gpu.device.poll(wgpu::PollType::wait_indefinitely()).expect("poll");
+    let data = slice.get_mapped_range().expect("mapped");
+    let mut out = Vec::with_capacity((size[0] * size[1] * 4) as usize);
+    for y in 0..size[1] as usize {
+        out.extend_from_slice(&data[y * row as usize..y * row as usize + size[0] as usize * 4]);
+    }
+    out
+}
+
+/// t4482 (partial-repaint D2, D6; the gate before anything else is built): with the app's renderer options (dithering
+/// on, hardware sampling), a gamma surface format, `Nearest` and an opaque clear, frame A painted in full into the kept
+/// target, then frame B painted only on its damage (the shapes whose grown rectangle meets it, tessellated with their
+/// own clips) and presented through the kept target's quad, equals B painted in full, byte for byte, at 1.0, 1.25 and
+/// 1.5 points per pixel. B changes a tint in place beside a circle whose feather crosses into the damage, a sharp
+/// polyline, a label and Arabic and CJK labels with the program's fonts (glyphs past their galley); a translucent rectangle stands over the damage's edge; the tint's and the polyline's damages
+/// touch and are merged.
+#[test]
+fn t4482_a_partial_frame_presents_the_bytes_of_a_full_one() {
+    use eframe::egui_wgpu;
+    use eframe::partial;
+    let Ok(gpu) = kt_gpu::GpuContext::new_headless() else {
+        assert!(std::env::var_os("KT_REQUIRE_GPU").is_none(), "t4482: no device");
+        eprintln!("t4482: no device, skipped");
+        return;
+    };
+    let format = eframe::wgpu::TextureFormat::Rgba8Unorm;
+    println!("t4482: surface format {format:?}");
+    let size = [400u32, 260];
+    let clear = egui::Color32::from_rgb(27, 27, 27).to_normalized_gamma_f32();
+    for ppp in [1.0f32, 1.25, 1.5] {
+        let ctx = egui::Context::default();
+        crate::icons::install_fonts(&ctx);
+        let mut r = egui_wgpu::Renderer::new(&gpu.device, format, egui_wgpu::RendererOptions::default());
+        let apply = |d: &mut egui::TexturesDelta, r: &mut egui_wgpu::Renderer| {
+            for (id, deltas) in &d.set {
+                for delta in deltas {
+                    r.update_texture(&gpu.device, &gpu.queue, *id, delta);
+                }
+            }
+            d.clear();
+        };
+        let mut a = t4482_frame(&ctx, size, ppp, false);
+        apply(&mut a.textures_delta, &mut r);
+        let mut b = t4482_frame(&ctx, size, ppp, true);
+        apply(&mut b.textures_delta, &mut r);
+        assert_eq!(a.shapes.len(), b.shapes.len(), "the scene's shapes are one list");
+        let feather = ctx.tessellation_options(|o| o.feathering_size_in_pixels);
+        // the damage: what differs, old and new, grown
+        let mut damage = Vec::new();
+        for (x, y) in a.shapes.iter().zip(&b.shapes) {
+            if x != y {
+                damage.extend(partial::grown(x, feather, ppp));
+                damage.extend(partial::grown(y, feather, ppp));
+            }
+        }
+        let met = damage.iter().enumerate().any(|(i, x)| damage[i + 1..].iter().any(|y| x.intersects(*y)));
+        assert!(met, "scene guard: no two damages met at {ppp}");
+        partial::disjoint(&mut damage);
+        assert!(damage.len() >= 2, "scene guard: the damage is one rectangle at {ppp}");
+        for (i, x) in damage.iter().enumerate() {
+            for y in &damage[i + 1..] {
+                assert!(!x.intersect(*y).is_positive(), "the damage is not disjoint at {ppp}: {x:?} {y:?}");
+            }
+        }
+        let full_b = partial::Kept::new(&gpu.device, &mut r, size, format);
+        let pb = ctx.tessellate(b.shapes.clone(), ppp);
+        partial::draw(&gpu.device, &gpu.queue, &mut r, &full_b, &pb, None, clear, ppp);
+        let kept = partial::Kept::new(&gpu.device, &mut r, size, format);
+        let pa = ctx.tessellate(a.shapes.clone(), ppp);
+        partial::draw(&gpu.device, &gpu.queue, &mut r, &kept, &pa, None, clear, ppp);
+        let sub = partial::subset(&b.shapes, &damage, feather, ppp);
+        assert!(sub.len() < b.shapes.len(), "scene guard: the subset is every shape at {ppp}");
+        let ps = ctx.tessellate(sub, ppp);
+        partial::draw(&gpu.device, &gpu.queue, &mut r, &kept, &ps, Some(&damage), clear, ppp);
+        let surface = partial::Kept::new(&gpu.device, &mut r, size, format);
+        partial::draw(&gpu.device, &gpu.queue, &mut r, &surface, &[partial::quad(&kept, ppp)], None, clear, ppp);
+        let want = t4482_read(&gpu, full_b.texture(), size);
+        let got = t4482_read(&gpu, surface.texture(), size);
+        let differ = want.chunks(4).zip(got.chunks(4)).filter(|(w, g)| w != g).count();
+        let first = want.chunks(4).zip(got.chunks(4)).position(|(w, g)| w != g).map(|i| (i % size[0] as usize, i / size[0] as usize));
+        assert_eq!(differ, 0, "at {ppp} the partial frame's present differs from the full paint in {differ} pixels, first at {first:?}");
+        // and the kept target itself holds B
+        assert!(t4482_read(&gpu, kept.texture(), size) == want, "at {ppp} the kept target is not B");
+    }
+    // task 1.2: what the present's quad costs at 1920×1080 on this device (a printout, not a check)
+    let ctx = egui::Context::default();
+    let mut r = egui_wgpu::Renderer::new(&gpu.device, format, egui_wgpu::RendererOptions::default());
+    let big = [1920u32, 1080];
+    let kept = partial::Kept::new(&gpu.device, &mut r, big, format);
+    let surface = partial::Kept::new(&gpu.device, &mut r, big, format);
+    let mut f = t4482_frame(&ctx, big, 1.0, false);
+    f.textures_delta.clear();
+    let quad = [partial::quad(&kept, 1.0)];
+    let mut times = Vec::new();
+    for _ in 0..12 {
+        let t0 = std::time::Instant::now();
+        partial::draw(&gpu.device, &gpu.queue, &mut r, &surface, &quad, None, clear, 1.0);
+        gpu.device.poll(eframe::wgpu::PollType::wait_indefinitely()).expect("poll");
+        times.push(t0.elapsed().as_secs_f64() * 1000.0);
+    }
+    times.sort_by(f64::total_cmp);
+    println!("t4482: the present's quad at 1920x1080 on {:?}: median {:.2} ms", gpu.adapter_info.name, times[times.len() / 2]);
+}
+
+/// t4483–t4488's scene: a filled rectangle as a clipped shape.
+fn dmg_rect(x0: f32, y0: f32, x1: f32, y1: f32, c: egui::Color32) -> egui::epaint::ClippedShape {
+    egui::epaint::ClippedShape {
+        clip_rect: egui::Rect::EVERYTHING,
+        shape: egui::Shape::rect_filled(egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1)), 0.0, c),
+    }
+}
+
+/// A mesh drawing texture `id` over a rectangle.
+fn dmg_mesh(id: egui::TextureId, x0: f32, y0: f32, x1: f32, y1: f32) -> egui::epaint::ClippedShape {
+    let mut m = egui::epaint::Mesh::with_texture(id);
+    m.add_rect_with_uv(
+        egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1)),
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        egui::Color32::WHITE,
+    );
+    egui::epaint::ClippedShape { clip_rect: egui::Rect::EVERYTHING, shape: egui::Shape::mesh(m) }
+}
+
+fn dmg_frame(shapes: &[egui::epaint::ClippedShape]) -> eframe::still_frame::Frame<'_> {
+    eframe::still_frame::Frame {
+        size: [800, 600],
+        ppp: 1.0,
+        clear: [0.1, 0.1, 0.1, 1.0],
+        tess: egui::epaint::TessellationOptions::default(),
+        shapes,
+    }
+}
+
+fn dmg_asks(deltas: &egui::TexturesDelta) -> eframe::still_frame::Asks<'_> {
+    eframe::still_frame::Asks { deltas, touched: false, touched_textures: &[], screenshot: false }
+}
+
+/// The grown rectangle of `s` at the scene's scale, as the damage takes it.
+fn dmg_grown(s: &egui::epaint::ClippedShape) -> egui::Rect {
+    let feather = egui::epaint::TessellationOptions::default().feathering_size_in_pixels;
+    eframe::partial::grown(s, feather, 1.0).expect("the shape draws")
+}
+
+/// t4483 (partial-repaint D1.2): one shape changed in place damages its rectangle, grown by the feathering and rounded
+/// out to whole pixels, and nothing else; equal frames damage nothing.
+/// - **PATH** hover a button → its tint changes → only the button's rectangle is drawn again
+#[test]
+fn t4483_a_shape_changed_in_place_damages_its_rectangle() {
+    use eframe::still_frame::{Damage, damage};
+    let grey = egui::Color32::from_gray(60);
+    let a = vec![dmg_rect(10.0, 10.0, 100.0, 40.0, grey), dmg_rect(200.3, 50.6, 260.2, 80.4, grey), dmg_rect(400.0, 300.0, 500.0, 340.0, grey)];
+    let mut b = a.clone();
+    b[1] = dmg_rect(200.3, 50.6, 260.2, 80.4, egui::Color32::from_rgb(90, 140, 220));
+    let none = egui::TexturesDelta::default();
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&a), &dmg_asks(&none)), Damage::None, "equal frames damage something");
+    let d = damage(Some(&dmg_frame(&a)), &dmg_frame(&b), &dmg_asks(&none));
+    let want = dmg_grown(&b[1]);
+    assert_eq!(d, Damage::Rects(vec![want]), "the tint's damage");
+    assert!(want.min.x == want.min.x.floor() && want.max.y == want.max.y.ceil(), "not whole pixels: {want:?}");
+    assert!(want.contains_rect(egui::Rect::from_min_max(egui::pos2(199.3, 49.6), egui::pos2(261.2, 81.4))), "not grown by the feathering: {want:?}");
+}
+
+/// t4484 (partial-repaint D1.2): a shape appended (a tooltip) damages it alone; a shape inserted in the middle damages
+/// only the middle by the common prefix and suffix; one removed damages its old place.
+/// - **PATH** rest the pointer on a button → its tooltip appears → only the tooltip's rectangle is drawn
+#[test]
+fn t4484_appended_and_inserted_shapes_damage_themselves() {
+    use eframe::still_frame::{Damage, damage};
+    let grey = egui::Color32::from_gray(60);
+    let a = vec![dmg_rect(10.0, 10.0, 100.0, 40.0, grey), dmg_rect(200.0, 50.0, 260.0, 80.0, grey), dmg_rect(400.0, 300.0, 500.0, 340.0, grey)];
+    let none = egui::TexturesDelta::default();
+    let tip = dmg_rect(600.0, 500.0, 700.0, 520.0, egui::Color32::BLACK);
+    let mut b = a.clone();
+    b.push(tip.clone());
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&b), &dmg_asks(&none)), Damage::Rects(vec![dmg_grown(&tip)]), "the tooltip");
+    let mut c = a.clone();
+    c.insert(1, tip.clone());
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&c), &dmg_asks(&none)), Damage::Rects(vec![dmg_grown(&tip)]), "the middle");
+    assert_eq!(damage(Some(&dmg_frame(&b)), &dmg_frame(&a), &dmg_asks(&none)), Damage::Rects(vec![dmg_grown(&tip)]), "the removed tooltip");
+}
+
+/// t4485 (partial-repaint D1.3): a managed texture's delta damages the shapes naming it; a whole font-atlas upload is
+/// Full; a partial atlas delta damages nothing by itself.
+/// - **PATH** scrub a media bin card → its picture's texture changes → only the card is drawn again
+#[test]
+fn t4485_texture_deltas_damage_the_shapes_naming_them() {
+    use eframe::still_frame::{Damage, damage};
+    let thumb = egui::TextureId::Managed(7);
+    let a = vec![dmg_rect(10.0, 10.0, 100.0, 40.0, egui::Color32::from_gray(60)), dmg_mesh(thumb, 300.0, 200.0, 420.0, 268.0)];
+    let img = || egui::ColorImage::filled([2, 2], egui::Color32::RED);
+    let mut d = egui::TexturesDelta::default();
+    d.set.insert(thumb, [egui::epaint::ImageDelta::partial([0, 0], img(), Default::default())].into_iter().collect());
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&a), &dmg_asks(&d)), Damage::Rects(vec![dmg_grown(&a[1])]), "the card's texture");
+    d.clear();
+    d.set.insert(egui::TextureId::default(), [egui::epaint::ImageDelta::full(img(), Default::default())].into_iter().collect());
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&a), &dmg_asks(&d)), Damage::Full, "a whole atlas upload");
+    d.clear();
+    d.set.insert(egui::TextureId::default(), [egui::epaint::ImageDelta::partial([4, 4], img(), Default::default())].into_iter().collect());
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&a), &dmg_asks(&d)), Damage::None, "a partial atlas delta");
+    d.clear();
+}
+
+/// t4486 (partial-repaint D1.1): a size, scale, clear-colour or tessellation-options change is Full; the first frame
+/// is Full; a paint callback is Full; a screenshot is Full.
+/// - **PATH** resize the window → the whole window is drawn again
+#[test]
+fn t4486_what_paints_everything() {
+    use eframe::still_frame::{Asks, Damage, damage};
+    let a = vec![dmg_rect(10.0, 10.0, 100.0, 40.0, egui::Color32::from_gray(60))];
+    let none = egui::TexturesDelta::default();
+    let prev = dmg_frame(&a);
+    assert_eq!(damage(None, &prev, &dmg_asks(&none)), Damage::Full, "the first frame");
+    let full = |f: eframe::still_frame::Frame<'_>, what: &str| assert_eq!(damage(Some(&prev), &f, &dmg_asks(&none)), Damage::Full, "{what}");
+    full(eframe::still_frame::Frame { size: [801, 600], ..dmg_frame(&a) }, "a size");
+    full(eframe::still_frame::Frame { ppp: 1.25, ..dmg_frame(&a) }, "a scale");
+    full(eframe::still_frame::Frame { clear: [0.2, 0.1, 0.1, 1.0], ..dmg_frame(&a) }, "a clear colour");
+    let tess = egui::epaint::TessellationOptions { feathering_size_in_pixels: 2.0, ..Default::default() };
+    full(eframe::still_frame::Frame { tess, ..dmg_frame(&a) }, "the tessellation options");
+    let cb = egui::epaint::ClippedShape {
+        clip_rect: egui::Rect::EVERYTHING,
+        shape: egui::Shape::Callback(egui::epaint::PaintCallback { rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(10.0, 10.0)), callback: std::sync::Arc::new(()) }),
+    };
+    let with_cb = vec![a[0].clone(), cb];
+    full(dmg_frame(&with_cb), "a paint callback");
+    let shot = Asks { screenshot: true, ..dmg_asks(&none) };
+    assert_eq!(damage(Some(&prev), &prev, &shot), Damage::Full, "a screenshot");
+}
+
+/// t4487 (partial-repaint D1.3, D4): `touch_texture(id)` damages the shapes naming id only; plain `touch()` is Full.
+/// - **PATH** play → the preview's picture changes → only the preview's rectangle is drawn again
+#[test]
+fn t4487_a_touched_texture_damages_its_shapes() {
+    use eframe::still_frame::{Asks, Damage, damage};
+    let preview = egui::TextureId::User(9);
+    let other = egui::TextureId::User(11);
+    let a = vec![dmg_mesh(preview, 100.0, 100.0, 420.0, 280.0), dmg_mesh(other, 500.0, 100.0, 600.0, 160.0)];
+    let none = egui::TexturesDelta::default();
+    let one = [preview];
+    let touched = Asks { touched_textures: &one, ..dmg_asks(&none) };
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&a), &touched), Damage::Rects(vec![dmg_grown(&a[0])]), "the preview alone");
+    let all = Asks { touched: true, ..dmg_asks(&none) };
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&a), &all), Damage::Full, "a plain touch");
+}
+
+/// t4488 (partial-repaint D1.4): more than four damages merge to four by the least added area and stay disjoint; a sum
+/// past 60 % of the window is Full.
+/// - **PATH** play with the meters, the timecode, the playhead and two hints changing → four rectangles are drawn
+#[test]
+fn t4488_damages_merge_to_four_and_a_large_sum_is_full() {
+    use eframe::still_frame::{Damage, MAX_RECTS, damage};
+    let grey = egui::Color32::from_gray(60);
+    let lit = egui::Color32::from_gray(200);
+    let spots = [(10.0, 10.0), (40.0, 10.0), (700.0, 10.0), (10.0, 550.0), (700.0, 550.0), (400.0, 300.0)];
+    let a: Vec<_> = spots.iter().map(|&(x, y)| dmg_rect(x, y, x + 20.0, y + 20.0, grey)).collect();
+    let b: Vec<_> = spots.iter().map(|&(x, y)| dmg_rect(x, y, x + 20.0, y + 20.0, lit)).collect();
+    let none = egui::TexturesDelta::default();
+    let Damage::Rects(r) = damage(Some(&dmg_frame(&a)), &dmg_frame(&b), &dmg_asks(&none)) else { panic!("six small changes are not rectangles") };
+    assert!(r.len() <= MAX_RECTS, "{} rectangles", r.len());
+    for (i, x) in r.iter().enumerate() {
+        for y in &r[i + 1..] {
+            assert!(!x.intersects(*y), "{x:?} and {y:?} overlap");
+        }
+    }
+    for s in &b {
+        let g = dmg_grown(s);
+        assert!(r.iter().any(|x| x.contains_rect(g)), "{g:?} left out");
+    }
+    // the least added area first: the two neighbours at the top left share a rectangle, the centre stands alone
+    assert_eq!(r.len(), MAX_RECTS, "{r:?}");
+    let (tl, tl2, centre) = (dmg_grown(&b[0]), dmg_grown(&b[1]), dmg_grown(&b[5]));
+    assert!(r.iter().any(|x| x.contains_rect(tl) && x.contains_rect(tl2)), "the neighbours were not merged: {r:?}");
+    assert!(r.contains(&centre), "the centre was merged into another: {r:?}");
+    let big_a = vec![dmg_rect(0.0, 0.0, 800.0, 400.0, grey)];
+    let big_b = vec![dmg_rect(0.0, 0.0, 800.0, 400.0, lit)];
+    assert_eq!(damage(Some(&dmg_frame(&big_a)), &dmg_frame(&big_b), &dmg_asks(&none)), Damage::Full, "two thirds of the window");
+}
+
+/// t4482b (partial-repaint D3, P6; hover-rest-2's H3): a present that failed (the surface hook answers `SkipFrame` while
+/// a viewport presents) owes that viewport a present: the next identical pointer-only frame is not skipped but
+/// presents the kept target alone (damage `None`); a present that goes through pays the debt, and the frame after
+/// is skipped again.
+/// - **PATH** the window is covered while a frame presents → the pointer moves over it → the window shows the frame
+///   the failed present held
+#[test]
+fn t4482b_a_failed_present_is_owed() {
+    use eframe::partial;
+    use eframe::still_frame::{Damage, Start, frame};
+    let v = egui::ViewportId::from_hash_of("t4482b");
+    let mut cfg = eframe::egui_wgpu::WgpuConfiguration {
+        on_surface_status: std::sync::Arc::new(|_| eframe::egui_wgpu::SurfaceErrorAction::SkipFrame),
+        ..Default::default()
+    };
+    partial::watch_status(&mut cfg);
+    let shapes = vec![dmg_rect(10.0, 10.0, 100.0, 40.0, egui::Color32::from_gray(60))];
+    let none = egui::TexturesDelta::default();
+    let t0 = std::time::Instant::now();
+    let tess = egui::epaint::TessellationOptions::default();
+    let run = |n: u64, owed: bool| frame(v, Start::Moves, t0 + Duration::from_millis(n), [800, 600], 1.0, [0.1, 0.1, 0.1, 1.0], tess, &shapes, &none, false, owed);
+    assert!(run(0, false).is_some(), "the first frame paints");
+    // its present fails: the hook runs inside the viewport's present
+    partial::presenting(v, || (cfg.on_surface_status)(&eframe::wgpu::CurrentSurfaceTexture::Timeout));
+    assert!(partial::owed(v), "a failed present owes nothing");
+    assert_eq!(run(10, partial::owed(v)), Some(Damage::None), "the owed frame was skipped or drew");
+    partial::presenting(v, || ());
+    assert!(!partial::owed(v), "a present made did not pay the debt");
+    assert_eq!(run(20, partial::owed(v)), None, "the frame after the paid debt was not skipped");
+}
+
+/// t4604 (partial-repaint D4, P3): the clear colour of the app the WINDOW runs (`SharedApp`, the wrapper a detached
+/// window's pass shares) is opaque, as the partial path needs; the wrapper forwarded only some of KtApp's methods,
+/// and eframe's default (alpha 180) turned the path off in the real window while every headless test passed.
+/// - **PATH** start the program → move the mouse over a button → only the button's area is drawn again
+#[test]
+fn t4604_the_window_s_clear_colour_is_opaque() {
+    let mut app = KtApp::new_empty(None);
+    app.recovery_on_drop = false;
+    let shared = crate::app::SharedApp(Arc::new(std::sync::Mutex::new(app)));
+    for v in [egui::Visuals::dark(), egui::Visuals::light()] {
+        let c = eframe::App::clear_color(&shared, &v);
+        assert_eq!(c[3], 1.0, "the window's clear colour is not opaque: {c:?}");
+    }
+    // the class (spec-engine's review): the wrapper forwards EVERY method KtApp overrides, read from the source
+    let src = include_str!("app.rs");
+    let methods = |head: &str| -> Vec<String> {
+        let at = src.find(head).unwrap_or_else(|| panic!("{head} is not in app.rs"));
+        let body = &src[at..at + src[at..].find("\n}\n").expect("the impl's end")];
+        body.lines().filter_map(|l| l.strip_prefix("    fn ")).map(|l| l.split('(').next().unwrap_or("").to_string()).collect()
+    };
+    let own = methods("impl eframe::App for KtApp {");
+    let wrapped = methods("impl eframe::App for SharedApp {");
+    assert!(own.len() >= 4, "scene guard: KtApp's App methods were not read: {own:?}");
+    let lost: Vec<&String> = own.iter().filter(|m| !wrapped.contains(m)).collect();
+    assert!(lost.is_empty(), "SharedApp does not forward {lost:?}: the window would run eframe's default");
+}
+
+/// t4605 (partial-repaint D1.2, D1.4; measured in live `cached_range`): a shape changed early in the list and one late,
+/// with a block of shapes inserted between and a large panel unchanged among them, damage the two changes and the
+/// block, not the panel; a thin column changed over a changed full-width strip stays a column and a strip, cut
+/// disjoint, not their bounding box. During play every frame was `Full`: the timeline's row count and the meters
+/// changed at both ends of the list, and the playhead's column merged with the toolbar's strip into a third of the
+/// window.
+/// - **PATH** play → the playhead, the timecode, the meters and the preview's picture change → only they are drawn,
+///   not the panels around them
+#[test]
+fn t4605_far_changes_and_a_column_over_a_strip_damage_themselves() {
+    use eframe::still_frame::{Damage, damage};
+    let grey = egui::Color32::from_gray(60);
+    let lit = egui::Color32::from_gray(200);
+    let panel = dmg_rect(0.0, 0.0, 800.0, 400.0, egui::Color32::from_gray(30));
+    let first = |c| dmg_rect(10.0, 450.0, 40.0, 470.0, c);
+    let last = |c| dmg_rect(700.0, 560.0, 760.0, 580.0, c);
+    let a = vec![first(grey), panel.clone(), dmg_rect(100.0, 100.0, 120.0, 120.0, grey), last(grey)];
+    let inserted: Vec<_> = (0..5).map(|k| dmg_rect(300.0 + 10.0 * k as f32, 450.0, 308.0 + 10.0 * k as f32, 458.0, lit)).collect();
+    let mut b = vec![first(lit), panel.clone()];
+    b.extend(inserted.iter().cloned());
+    b.push(dmg_rect(100.0, 100.0, 120.0, 120.0, grey));
+    b.push(last(lit));
+    let none = egui::TexturesDelta::default();
+    let Damage::Rects(r) = damage(Some(&dmg_frame(&a)), &dmg_frame(&b), &dmg_asks(&none)) else { panic!("not rectangles") };
+    let area: f32 = r.iter().map(|x| x.area()).sum();
+    assert!(area < 0.1 * dmg_grown(&panel).area(), "the unchanged panel was damaged: {r:?}");
+    for s in [&b[0], &b[b.len() - 1]] {
+        let g = dmg_grown(s);
+        assert!(r.iter().any(|x| x.intersects(g)), "{g:?} left out: {r:?}");
+    }
+    // a column over a strip
+    let strip = |c| dmg_rect(0.0, 540.0, 800.0, 570.0, c);
+    let column = |c| dmg_rect(400.0, 300.0, 404.0, 560.0, c);
+    let a = vec![panel.clone(), strip(grey), column(grey)];
+    let b = vec![panel.clone(), strip(lit), column(lit)];
+    let Damage::Rects(r) = damage(Some(&dmg_frame(&a)), &dmg_frame(&b), &dmg_asks(&none)) else { panic!("not rectangles") };
+    let area: f32 = r.iter().map(|x| x.area()).sum();
+    let parts = dmg_grown(&b[1]).area() + dmg_grown(&b[2]).area();
+    assert!(area <= parts, "the column and the strip became their bounding box: {area} > {parts}: {r:?}");
+    for (i, x) in r.iter().enumerate() {
+        for y in &r[i + 1..] {
+            assert!(!x.intersect(*y).is_positive(), "{x:?} and {y:?} overlap");
+        }
+    }
+}
+
+/// t4482c (partial-repaint D2, spec-engine's F1): after a lost device the new renderer counts its user texture ids from
+/// 0 again; a kept target of the old device, freed then, must not unregister the id the new renderer already gave
+/// another texture (the preview's): only the renderer of its own device unregisters it.
+/// - **PATH** the graphics device is lost and recreated while the preview shows a picture → the window repaints → the
+///   preview still shows its picture
+#[test]
+fn t4482c_a_lost_device_s_kept_target_frees_nothing_of_the_new_renderer() {
+    use eframe::egui_wgpu;
+    use eframe::partial;
+    let (Ok(old), Ok(new)) = (kt_gpu::GpuContext::new_headless(), kt_gpu::GpuContext::new_headless()) else {
+        assert!(std::env::var_os("KT_REQUIRE_GPU").is_none(), "t4482c: no device");
+        eprintln!("t4482c: no device, skipped");
+        return;
+    };
+    let format = eframe::wgpu::TextureFormat::Rgba8Unorm;
+    let mut r_old = egui_wgpu::Renderer::new(&old.device, format, egui_wgpu::RendererOptions::default());
+    let kept = partial::Kept::new(&old.device, &mut r_old, [64, 64], format);
+    // the new device's renderer registers the preview first: it gets the same user id the old kept target had
+    let mut r_new = egui_wgpu::Renderer::new(&new.device, format, egui_wgpu::RendererOptions::default());
+    let tex = new.device.create_texture(&eframe::wgpu::TextureDescriptor {
+        label: Some("t4482c"),
+        size: eframe::wgpu::Extent3d { width: 8, height: 8, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: eframe::wgpu::TextureDimension::D2,
+        format,
+        usage: eframe::wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let preview = r_new.register_native_texture(&new.device, &tex.create_view(&Default::default()), eframe::wgpu::FilterMode::Linear);
+    assert_eq!(preview, kept.id, "scene guard: the new renderer's first id is not the old kept target's");
+    kept.free(&mut r_new, &new.device);
+    assert!(r_new.texture(&preview).is_some(), "the old device's kept target unregistered the new renderer's preview");
 }
