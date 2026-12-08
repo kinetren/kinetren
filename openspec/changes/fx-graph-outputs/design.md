@@ -206,10 +206,8 @@ its 6-point grab by that, and the EQ graph's points took the same fix (t4308e, l
     code and hands both executors its bytes as the layer's pre-FX frame; outputs exist on barrier graphs and taps
     only. A vectors output needs the stream stage to hand a second frame (the motion field it already computes), a
     change of the stream contract.
-  - the vignette's mask: its next step is D12's form B (spec-engine's N1 on c399edd9): the slot stays a tap, fused as
-    now, and runs a barrier graph only while a wire reads its mask; the stored-frame cycles then see the tap they
-    always did, and the barrier's line output is held to the tap byte for byte by a test of its own. Not 938 as a
-    wall: the form that keeps the class out.
+  - the vignette's mask: BUILT in D12's form B (the slot stays a fused tap and runs its barrier only while a wire reads
+    the mask; t4307h).
 
 ## D12. An output's barrier inside the stored-frame cycles (found-defects 938's class)
 
@@ -218,7 +216,17 @@ for its mask puts a NEW barrier kind into t1052's loop ("every registered barrie
 t329 runs for it, and both hold every kind to the deleted CPU composite's frames, stored in the registry's order: a
 new barrier takes the next kind's frame (938). The same holds for any tap kind that gains an output.
 
-Options, for the owner's or the orchestrator's word:
+**Decision (the orchestrator, 2026-12-08, on spec-engine's N1): B**, built:
+- `Decl::barrier_for_outputs` (kt-plugin-api), refused by the registry on a kind that is not a tap with a barrier and
+  outputs. Such a kind still fuses in point-wise runs (`fuses_in_runs`) and geometry windows: its line is its tap's.
+- The host runs its barrier graph only while a wire reads an output (kt-gpu's barrier arm); a slot whose extra output
+  a wire reads is a cut of the lowered graph (`Lowered::cuts`), so no run or window takes it in and loses the output.
+- The stored-frame cycles leave such kinds (t1052's loop; t329 sees the tap, as always).
+- Its own test holds the barrier's line to the tap's byte for byte and checks the output (t4307h for the vignette's
+  mask: `255·(1 − strength·smoothstep)` within one code value).
+- **The rule for every future output on a tap kind**: this form, never a barrier that runs always.
+
+The options weighed:
 - **A. Store its frames.** Not possible as the cycles stand: the frames are the deleted CPU composite's, there is
   nothing to re-store them from; a GPU frame stored as the reference is a reference of the code under test.
 - **B. The barrier runs only for its outputs** (recommended). A `Decl` flag (`barrier_for_outputs`) says the kind's

@@ -805,6 +805,38 @@ fn t4307g_a_tape_s_luma_and_chroma_are_outputs() {
     assert!(chroma.chunks(4).any(|p| p[0].abs_diff(p[2]) > 8), "scene guard: the chroma output carries no colour");
 }
 
+/// t4307h (fx-graph-outputs D12, found-defects 938's class): a vignette's mask is an output from a barrier that runs only
+/// while a wire reads it. With the mask read, the line (now the barrier's) is the tap's line byte for byte — read by a
+/// channel join's red beside the mask in its green — and the mask is `255·(1 − strength·smoothstep)` at every pixel
+/// within one code value; with nothing read the slot is the tap it always was.
+#[test]
+fn t4307h_a_vignette_s_mask_is_an_output_beside_its_tap() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    let vignette = || FxInstance::plugin("vignette").expect("vignette");
+    let join = || FxInstance::plugin("channels_merge").expect("channels_merge");
+    let tap = compose(&project(vec![clip(1, 0, vec![duotone(), vignette()], vec![], BlendMode::Normal)]), t);
+    let fx = vec![duotone(), vignette(), join()];
+    let w = vec![SlotInputs::default(), SlotInputs::default(), SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Out(1, 1)), ..Default::default() }];
+    let both = compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t);
+    let worst = tap.chunks(4).zip(both.chunks(4)).map(|(a, b)| a[0].abs_diff(b[0])).max().unwrap_or(0);
+    assert_eq!(worst, 0, "with its mask read, the vignette's line is not the tap's");
+    let (st, ra, so) = (0.5f32, 0.7f32, 0.45f32);
+    let mut dark = 0;
+    for (i, p) in both.chunks(4).enumerate() {
+        let (x, y) = ((i as u32 % W) as f32, (i as u32 / W) as f32);
+        let (dx, dy) = ((x + 0.5) / W as f32 - 0.5, (y + 0.5) / H as f32 - 0.5);
+        let r = ((2.0 * dx).powi(2) + (2.0 * dy).powi(2)).sqrt() / 2f32.sqrt();
+        let tt = ((r - ra) / so).clamp(0.0, 1.0);
+        let want = (255.0 * (1.0 - st * tt * tt * (3.0 - 2.0 * tt))).round() as u8;
+        assert!(p[1].abs_diff(want) <= 1, "the mask at ({x}, {y}) is {} against {want}", p[1]);
+        dark += usize::from(want < 250);
+    }
+    assert!(dark > 0, "scene guard: the vignette darkens nothing");
+}
+
 /// t4307b (fx-graph-outputs D4, D11): a channel split's outputs joined back by a channel join — red into its main
 /// input, green, blue and alpha into its further ones — compose the same frame as the chain without them, byte for
 /// byte; an opaque picture joins back without its alpha wire; a channel left out of the join changes the frame.

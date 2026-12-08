@@ -2749,6 +2749,7 @@ spill = "Derrame"
 edges = "Bordes"
 bloom = "Resplandor"
 chroma = "Croma"
+mask = "Máscara"
 
 [frame]
 menu = "Guardar fotograma como imagen"

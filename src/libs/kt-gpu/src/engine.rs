@@ -816,7 +816,11 @@ fn chain_ops(
                 ops.push(FxOp::TapRun { stages, pieces: Vec::new() });
             }
             kt_fx::plan::PlanOp::Barrier { idx, res_scale } => match &fx[idx] {
-                f @ FxInstance::Plugin(slot) if kt_fx::video::plugin_barrier(f).is_some() => {
+                // a barrier for outputs only (fx-graph-outputs D12) runs while a wire reads an output; else its tap
+                f @ FxInstance::Plugin(slot)
+                    if kt_fx::video::plugin_barrier(f).is_some()
+                        && (!slot.manifest().decl.barrier_for_outputs || wanted.get(&idx).copied().unwrap_or(0) != 0) =>
+                {
                     // a barrier plugin (plugin-api-barriers): its graph against the frame here; an empty
                     // graph is a passthrough (drop_shadow on an opaque frame)
                     let (b, values) = kt_fx::video::plugin_barrier(f).expect("checked");

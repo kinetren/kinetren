@@ -12,7 +12,7 @@
 
 ## 3. Picture
 - [x] 3.1 a second target per extra output of a pass; the greenscreen's matte and spill, `channels` and `channels_merge`; t4307 (`src/libs/kt-engine/tests/fx_graph_render.rs`) — the second target (`barrier::Node::Out`, `GpuCtx.outputs`) and the greenscreen's matte done (D8); `channels`/`channels_merge` done (D11: named picture inputs, `Slot::In`, t4307b byte for byte, t4308d by mouse); the spill output (t4307c) and the Y/Cb/Cr split and join (t4307d) done
-- [ ] 3.2 the rest of D4's picture rows — `edges` (t4307e), `glow` (t4307f) and `vhs_tape`'s luma and chroma (t4307g) done; `camera_isp`'s stages and `datamosh`'s vectors need their own design (D11, why); the vignette's mask waits for D12's choice
+- [ ] 3.2 the rest of D4's picture rows — `edges` (t4307e), `glow` (t4307f), `vhs_tape`'s luma and chroma (t4307g) and the vignette's mask by D12's form B (t4307h) done; `camera_isp`'s stages and `datamosh`'s vectors need their own design (D11, why)
 
 ## 4. Interface and close
 - [x] 4.1 the dots, their names, the kind colours, the crossover's band view; t4308 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH); live step — the dots, their names, a matte output's colour (dot and wire) and the live scenario `node_graph_outputs` done; the crossover's band view (frequencies dragged on a spectrum) done (t4308e, live step `crossover`)
