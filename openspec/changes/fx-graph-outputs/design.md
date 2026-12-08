@@ -224,6 +224,10 @@ new barrier takes the next kind's frame (938). The same holds for any tap kind t
 - The stored-frame cycles leave such kinds (t1052's loop; t329 sees the tap, as always).
 - Its own test holds the barrier's line to the tap's byte for byte and checks the output (t4307h for the vignette's
   mask: `255·(1 − strength·smoothstep)` within one code value).
+- **The choice is in the key** (spec-engine's check on 947ddc1c): tap or barrier follows only whether a wire reads an
+  output, that is the slot's wiring, and a clip's wiring joins its layer key (`kt-engine` `video.rs`, "the wiring joins
+  the key only when present"): a wire added or removed is another key, so a composite kept in the tap's form is never
+  handed out for the barrier's, nor back.
 - **The rule for every future output on a tap kind**: this form, never a barrier that runs always.
 
 The options weighed:
