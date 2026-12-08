@@ -35,10 +35,10 @@ env:
   # src/.cargo/config.toml links with mold, which the runner does not have;
   # an empty RUSTFLAGS overrides it, exactly as in the build container
   RUSTFLAGS: ""
-  # debuginfo only: the dev profile keeps opt-level, overflow checks and
-  # debug_assert!, which the tests are written against; full debuginfo would
-  # not fit the runner's disk
-  CARGO_PROFILE_DEV_DEBUG: "0"
+  # no CARGO_PROFILE_DEV_DEBUG: the dev profile's `debug = 1` (line tables and
+  # function names, not full debuginfo) is what the crash-report tests read
+  # (t1072, t2080, t2082, t2084); "0" made them red here and green in the stage
+  # (found-defects 850 a)
   CARGO_INCREMENTAL: "0"
   CARGO_TERM_COLOR: always
 
@@ -187,6 +187,10 @@ jobs:
     timeout-minutes: 90
     env:
       KT_EXPECT_FFMPEG_MAJOR: "9"
+      # the image carries a software Vulkan (mesa-vulkan-drivers): the FFmpeg 9 job runs the
+      # export and probe paths, which need a video device, and a missing one is a red, not a
+      # skip (found-defects 850 b)
+      KT_REQUIRE_GPU: "1"
     steps:
       - uses: actions/checkout@v4
 
