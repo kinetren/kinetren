@@ -33,6 +33,12 @@ owner's "ОНО ТАМ ЧЕ, БИТКОИНЫ БЛЯДЬ СЧИТАЕТ ЧТО �
 - **PATH** leave the program with nothing moving → the window stands and draws nothing; press Play → the picture and the meters move at full rate; press Pause → the meters fall and stop
 - **TEST** t20 (`src/apps/kt-app/src/app.rs`), t1833 (`src/apps/kt-app/src/idle_tests.rs`), t20 (`src/libs/kt-engine/tests/player_dynamic.rs`)
 
+#### Scenario: A warm run is drawn over the frames that show it
+- **WHEN** an event is reversed, stretched by a speed, or both, and part of its source is warm in the cache
+- **THEN** the cache is asked about the material the event reads (`clip_material_window`: under a speed its span) and each warm run is drawn where the event shows that material (`clip_timeline_span`: reversed mirrored, a speed's span laid over the event); before, the forward line drew a reversed event's bars mirrored and a stretched one's unstretched (found-defects 1180, invariant 4)
+- **PATH** reverse a video event → play its first moments of source → its green coverage bar stands at the event's right end, over the frames that show that material
+- **TEST** t3680 (`src/libs/kt-model/tests/nest.rs`), t3681 (`src/apps/kt-app/src/layout_tests.rs`)
+
 #### Scenario: While playing the UI draws at the cadence, not once per wake
 - **WHEN** the program plays, its threads compose pictures, the timeline's ease follows the playhead and a detached window follows the time
 - **THEN** no UI frame begins sooner than 16 ms (33 ms in the economy mode) after the previous one BEGAN for anything the program asks itself: a wake (`wake::now`, `soon`, `later`), a frame's own repaint (`wake::repaint`: the preview texture filled, a canvas or timeline ease) and a detached window's ask for the main one (`wake::repaint_root`) wait for the next frame of the cadence; only input starts a frame earlier. On a screen with no vsync the UI drew one frame per composed picture on top of the cadence, ~110 frames a second at a normal load and ~460 under a full live run, and llvmpipe held about 9 cores drawing them (found-defects 1177)

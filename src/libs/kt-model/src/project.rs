@@ -5381,6 +5381,42 @@ pub fn clip_inner_edge(c: &ClipEvent, t: Tick) -> Tick {
     }
 }
 
+/// The material an event reads, as absolute source ticks `[from, to)`: `source_in` and the event's length, or under a
+/// speed's warp the warp's span (R.57: a signed speed may read before `source_in`). What the coverage bars ask the
+/// cache about (found-defects 1180).
+pub fn clip_material_window(c: &ClipEvent) -> (Tick, Tick) {
+    match crate::clip_warp(c) {
+        Some(w) => {
+            let (a, b) = w.span();
+            (c.source_in + Tick(a), c.source_in + Tick(b.max(a + 1)))
+        }
+        None => (c.source_in, c.source_in + c.duration),
+    }
+}
+
+/// Where on the timeline the event `c` shows the material `[m0, m1)` (absolute source ticks), as edges: the inverse of
+/// [`clip_inner_edge`] (found-defects 1180: a warm run of the source was drawn by the forward line, mirrored on a
+/// reversed event and unstretched on a stretched one). Exact forward and reversed; under a warp the span is laid
+/// linearly over the event, mirrored when reversed: exact for a constant speed, a curve's bars approximate.
+pub fn clip_timeline_span(c: &ClipEvent, m0: Tick, m1: Tick) -> (Tick, Tick) {
+    let (s, d) = (c.start.0, c.duration.0.max(1));
+    let (p0, p1) = ((m0 - c.source_in).0, (m1 - c.source_in).0);
+    let (a, b) = match crate::clip_warp(c) {
+        Some(w) => {
+            let (lo, hi) = w.span();
+            let len = (hi - lo).max(1) as i128;
+            let at = |p: i64| -> i64 {
+                let f = if c.reversed { hi - p } else { p - lo };
+                s + (f as i128 * d as i128 / len) as i64
+            };
+            (at(p0), at(p1))
+        }
+        None if c.reversed => (s + d - p0, s + d - p1),
+        None => (s + p0, s + p1),
+    };
+    (Tick(a.min(b)), Tick(a.max(b)))
+}
+
 /// The reel moment an instance shows at the timeline moment `t` (the cursor carried inside, found-defects 1178): the
 /// edge of the frame `t` starts — forward the edge at `t`, reversed the edge one frame later (the frame shown over
 /// `[t, t + frame_step)` begins in the reel at the edge of `t + frame_step`).

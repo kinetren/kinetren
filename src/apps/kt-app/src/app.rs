@@ -10703,22 +10703,36 @@ impl KtApp {
                 // One rule for the program — the request, the read and the strip must
                 // all ask `clip_source_addr` (invariant 4).
                 let src = kt_engine::clip_source_addr(c);
-                let runs = match c.kind {
+                // the material the event reads, and each warm run of it put where the event SHOWS it: a reversed event
+                // mirrors it, a stretched one spreads it (found-defects 1180). The runs are kept in timeline ticks
+                let (m0, m1) = kt_model::clip_material_window(c);
+                let on_timeline = |a: Tick, b: Tick| {
+                    let (t0, t1) = kt_model::clip_timeline_span(c, a, b);
+                    t0.0..t1.0
+                };
+                let runs: Vec<std::ops::Range<i64>> = match c.kind {
                     ClipKind::Audio => {
-                        let f0 = c.source_in.to_audio_frames();
-                        let f1 = (c.source_in + c.duration).to_audio_frames();
-                        self.player.cache.coverage(
-                            kt_engine::source_id(src),
-                            kt_cache::BurstKind::Audio,
-                            f0.div_euclid(AUDIO_BURST_FRAMES as i64)
-                                ..((f1 - 1).div_euclid(AUDIO_BURST_FRAMES as i64) + 1),
-                        )
+                        let f0 = m0.to_audio_frames();
+                        let f1 = m1.to_audio_frames();
+                        let burst = |k: i64| Tick::from_audio_frames(k * AUDIO_BURST_FRAMES as i64);
+                        self.player
+                            .cache
+                            .coverage(
+                                kt_engine::source_id(src),
+                                kt_cache::BurstKind::Audio,
+                                f0.div_euclid(AUDIO_BURST_FRAMES as i64)
+                                    ..((f1 - 1).div_euclid(AUDIO_BURST_FRAMES as i64) + 1),
+                            )
+                            .into_iter()
+                            .map(|r| on_timeline(burst(r.start), burst(r.end)))
+                            .collect()
                     }
                     ClipKind::Video if nest_cov.contains_key(&c.id) => {
-                        nest_cov.get(&c.id).cloned().unwrap_or_default()
+                        // a nested item's content runs, in the reel's time from its `source_in`
+                        nest_cov.get(&c.id).into_iter().flatten().map(|r| on_timeline(Tick(r.start), Tick(r.end))).collect()
                     }
                     ClipKind::Video => {
-                        let (b0, b1) = (c.source_in.0, c.source_in.0 + c.duration.0);
+                        let (b0, b1) = (m0.0, m1.0);
                         let mut qs: Vec<kt_media::Quality> = decode_q.get(&c.id).cloned().unwrap_or_default();
                         qs.sort();
                         qs.dedup();
@@ -10733,7 +10747,7 @@ impl KtApp {
                                 b0..b1.max(b0 + 1),
                             ));
                         }
-                        merge_runs(runs)
+                        merge_runs(runs).into_iter().map(|r| on_timeline(Tick(r.start), Tick(r.end))).collect()
                     }
                 };
                 per_clip.insert(c.id, runs);
