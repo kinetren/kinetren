@@ -882,6 +882,18 @@ impl Player {
         self.render_cache.clone()
     }
 
+    /// Both disk tiers' work so far (cache-graphs D2): the frames' and the kept mix's.
+    pub fn disk_counts(&self) -> crate::render_cache::DiskCounts {
+        let mut c = self.render_cache.disk_counts();
+        let d = &self.mix_coverage.disk;
+        let l = |a: &std::sync::atomic::AtomicU64| a.load(Ordering::Relaxed);
+        c.m_hit = l(&d.restored);
+        c.m_miss = l(&d.missed);
+        c.read_bytes += l(&d.read_bytes);
+        c.write_bytes += l(&d.write_bytes);
+        c
+    }
+
     /// What the disk tier holds for the moment `t` of the current build at the preview's quality, on
     /// the display's device (diagnostics, tests); `None` — nothing, or the tier is off.
     pub fn disk_picture(&self, t: Tick) -> Option<crate::render_cache::Picture> {
@@ -2124,6 +2136,7 @@ impl PreviewParts {
         use kt_time::trace::{self, render_cache as k, Ev};
         let store = self.rc.store(display.info())?;
         if !store.contains(r.disk) {
+            self.rc.note_miss();
             return None;
         }
         // one read of a moment at a time: the displayed frame and the render-ahead producer may ask it at once, and the
@@ -2160,8 +2173,10 @@ impl PreviewParts {
         let pic = store.get(r.disk);
         let Some(pic) = pic.filter(|p| (p.w, p.h) == r.size) else {
             span.cancel();
+            self.rc.note_miss();
             return None;
         };
+        self.rc.note_read(store.frame_bytes(pic.w, pic.h));
         display.keep(r.key, pic.w, pic.h, &pic.rgba);
         if !display.holds(r.key) {
             span.cancel();
