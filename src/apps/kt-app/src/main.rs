@@ -52,6 +52,7 @@ mod frame_cost_tests;
 mod envclip;
 mod exit_watch;
 mod deck_face;
+mod band_graph;
 mod eq_graph;
 mod ffmpeg_setup;
 #[cfg(test)]

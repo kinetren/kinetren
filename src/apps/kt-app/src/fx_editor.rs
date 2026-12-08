@@ -2377,6 +2377,10 @@ pub(crate) fn draw_video_fx_params(
     if f.tag() == "eq" {
         ch |= crate::eq_graph::draw(ui, f, bind.as_deref_mut(), hover);
     }
+    // the crossover's band view: its frequencies dragged on the spectrum, through the same write (fx-graph-outputs D5)
+    if crate::band_graph::is_band_split(f) {
+        ch |= crate::band_graph::draw(ui, f, bind.as_deref_mut(), hover);
+    }
     // the deck face of the VHS tape simulation: its switches, drums and heads (D11)
     if crate::deck_face::is_deck(f) {
         ch |= crate::deck_face::draw(ui, f, bind.as_deref_mut(), pubc);

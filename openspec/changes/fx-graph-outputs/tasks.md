@@ -15,5 +15,5 @@
 - [ ] 3.2 the rest of D4's picture rows — `edges` (the map, t4307e) and `glow` (the bloom, t4307f) done; the vignette's mask, `vhs_tape`, `camera_isp` and `datamosh` not yet (design D11, why)
 
 ## 4. Interface and close
-- [ ] 4.1 the dots, their names, the kind colours, the crossover's band view; t4308 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH); live step — the dots, their names, a matte output's colour (dot and wire) and the live scenario `node_graph_outputs` done; the crossover's band view (frequencies dragged on a spectrum) not yet
+- [x] 4.1 the dots, their names, the kind colours, the crossover's band view; t4308 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH); live step — the dots, their names, a matte output's colour (dot and wire) and the live scenario `node_graph_outputs` done; the crossover's band view (frequencies dragged on a spectrum) done (t4308e, live step `crossover`)
 - [x] 4.2 format by content, OTIO row; What's new; F-CMP-007 verdict; registry F10 — done: the project file by content (`has_outputs`), the OTIO envelope v21 by content (t4309), the row in "What OTIO export loses", What's new, F-CMP-007 in progress, F10 partial

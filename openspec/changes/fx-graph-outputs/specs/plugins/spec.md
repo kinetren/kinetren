@@ -110,3 +110,9 @@ Why: D4's row "a channel join puts them back" — processing one channel apart n
 - **THEN** the sockets are named Green and Blue, Blue appears once Green is wired, and the join reads the three
 - **PATH** an event with a Channel split and a Channel join → hover the join's second socket → "Green" in the status line → drag the split's green dot onto it → a "Blue" socket appears → drag the split's blue dot onto it → the join reads red, green and blue
 - **TEST** t4308d (`src/apps/kt-app/src/node_editor_tests.rs`)
+
+#### Scenario: The crossover is dragged on its band view
+- **WHEN** a Band split's form is open and its first crossover line is dragged right, then on past the second line
+- **THEN** the band view shows a line per crossover the bands count has; the first drag raises the low crossover in the model and leaves the others; the second stops before its neighbour
+- **PATH** effects window of an audio event with a Band split → a strip of three tinted bands over the spectrum with two lines → drag the first line to the right → the low band grows and the number field shows the new frequency → drag it on past the second line → it stops just before it
+- **TEST** t4308e (`src/apps/kt-app/src/node_editor_tests.rs`), live scenario `node_graph_outputs`

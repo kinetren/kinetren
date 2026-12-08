@@ -53,6 +53,12 @@ across branches is fx-graph-dag's rule).
 A node shows its extra outputs as dots on its right edge under the main one, each with its name on hover; a wire from one is
 coloured by its kind (picture, matte, sound). Pull an output to empty space: the picker opens, as from the main output.
 The crossover's form has a band view with the frequencies dragged on the spectrum (the EQ graph's widget).
+Built (4.1, 2026-12-08, `band_graph.rs`): a strip of the bands tinted on the EQ graph's log axis (`hz_to_u`), a line at
+each crossover the bands count shows; a line follows the pointer within its row's range and stops 5 % short of its
+neighbour, so the bands keep their order; it writes where the number field writes (`eq_graph::write`, the base or the
+selected key). A line is grabbed by the PRESS, not where egui calls it a drag (past its threshold): the first cut missed
+its 6-point grab by that, and the EQ graph's points took the same fix (t4308e, live `node_graph_outputs` step
+"crossover").
 
 ## D6. Format and OTIO
 

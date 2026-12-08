@@ -2050,3 +2050,44 @@ fn t4308d_a_channel_join_is_wired_by_mouse() {
     let s = kt_model::fx_graph::inputs(&event(&h).fx_in, 1);
     assert_eq!((s.main, s.second, s.more), (FxIn::Out(0, 1), Some(FxIn::Out(0, 2)), kt_model::More::of(&[FxIn::Out(0, 3)])), "the join does not read red, green and blue");
 }
+
+/// t4308e (fx-graph-outputs D5, 4.1): the crossover's band view. Band split's form shows its bands on the audible range
+/// with a line at each crossover; a line dragged by the mouse moves that crossover in the model (through the same write
+/// as the number field), and it stops short of its neighbour, so the bands keep their order.
+/// - **PATH** effects window of an audio event with a Band split → a strip of three tinted bands over the spectrum with
+///   two lines → drag the first line to the right → the low band grows and the number field shows the new frequency →
+///   drag it on past the second line → it stops just before it
+#[test]
+fn t4308e_the_crossover_is_dragged_on_its_band_view() {
+    crate::plugins::install();
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+        let mut c = clip(1, ClipKind::Audio, vec![FxInstance::plugin("band_split").expect("band_split")]);
+        c.link_group = None;
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.open_fx_editor(ClipId(1));
+    }
+    for _ in 0..3 {
+        h.step();
+    }
+    let param = |h: &Harness<'_, KtApp>, n: &str| event(h).fx[0].get_param(n).expect("a band_split row");
+    assert!(crate::widgets::field_probe::rect_of("band_graph").is_some(), "Band split's form shows no band view");
+    assert!(crate::widgets::field_probe::rect_of("band_graph.cross.1").is_some(), "three bands show no second crossover line");
+    assert!(crate::widgets::field_probe::rect_of("band_graph.cross.2").is_none(), "three bands show a third crossover line");
+    let (low0, mid0) = (param(&h, "low_hz"), param(&h, "mid_hz"));
+    let from = at("band_graph.cross.0");
+    drag(&mut h, from, from + egui::vec2(40.0, 0.0));
+    let low1 = param(&h, "low_hz");
+    assert!(low1 > low0 * 1.2, "the first line dragged right did not raise the crossover: {low0} → {low1}");
+    assert_eq!(param(&h, "mid_hz"), mid0, "the drag moved the other crossover");
+    let from = at("band_graph.cross.0");
+    let past = at("band_graph.cross.1") + egui::vec2(60.0, 0.0);
+    drag(&mut h, from, egui::pos2(past.x, from.y));
+    let low2 = param(&h, "low_hz");
+    assert!(low2 < mid0 && low2 > low1, "the crossover passed its neighbour or did not follow: {low1} → {low2} against {mid0}");
+}
