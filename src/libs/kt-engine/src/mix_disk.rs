@@ -88,6 +88,11 @@ fn read_samples(folder: &Folder, ctx: MixCtx, block: i64) -> Option<Vec<f32>> {
 /// Write `units` (slot, durable scene, samples) into the block, over what it held: the samples first, the
 /// manifest last. `false` — the folder had no room, or the disk refused.
 pub fn write_block(folder: &Folder, ctx: MixCtx, block: i64, units: &[(usize, u64, Arc<[f32]>)], cost_us: u64) -> bool {
+    write_block_bytes(folder, ctx, block, units, cost_us).is_some()
+}
+
+/// `write_block` with the bytes it wrote (0 — nothing moved); `None` — no room, or the disk refused.
+fn write_block_bytes(folder: &Folder, ctx: MixCtx, block: i64, units: &[(usize, u64, Arc<[f32]>)], cost_us: u64) -> Option<u64> {
     let (mut man, mut samples) = match (read_manifest(folder, ctx, block), read_samples(folder, ctx, block)) {
         (Some(m), Some(s)) => (m, s),
         _ => (vec![0u64; BLOCK as usize], vec![0f32; BLOCK as usize * UNIT_SAMPLES]),
@@ -106,12 +111,12 @@ pub fn write_block(folder: &Folder, ctx: MixCtx, block: i64, units: &[(usize, u6
         moved = true;
     }
     if !moved {
-        return true;
+        return Some(0);
     }
     let blk: Vec<u8> = samples.iter().flat_map(|v| v.to_le_bytes()).collect();
     let mb: Vec<u8> = man.iter().flat_map(|v| v.to_le_bytes()).collect();
     if !folder.ask_room((blk.len() + mb.len()) as u64) {
-        return false;
+        return None;
     }
     // never removed: the two files are one entry of the folder, and a removal told to it would take the
     // samples' bytes out of its count too (spec-engine R1). Each write counts its own file's change.
@@ -122,7 +127,7 @@ pub fn write_block(folder: &Folder, ctx: MixCtx, block: i64, units: &[(usize, u6
     // the writes counted their bytes; a render cost would be told with `wrote` and the bytes the file holds
     // (D11 M2: none is carried yet — `wrote(rel, 0, …)` set the entry's bytes to nothing)
     let _ = cost_us;
-    ok
+    ok.then_some((blk.len() + 2 * mb.len()) as u64)
 }
 
 /// A block's slots to write: (slot, durable scene, samples).
@@ -233,6 +238,10 @@ pub struct MixDisk {
     /// Bursts written and restored so far (tests, the trace).
     pub written: std::sync::atomic::AtomicU64,
     pub restored: std::sync::atomic::AtomicU64,
+    /// Blocks asked that were not on disk, and the bytes read and written (cache-graphs D2: Diagnostics graphs them).
+    pub missed: std::sync::atomic::AtomicU64,
+    pub read_bytes: std::sync::atomic::AtomicU64,
+    pub write_bytes: std::sync::atomic::AtomicU64,
     /// Read jobs posted and ended (tests wait for the lane by them).
     pub reads_posted: std::sync::atomic::AtomicU64,
     pub reads_done: std::sync::atomic::AtomicU64,
@@ -258,6 +267,9 @@ impl Default for MixDisk {
             reads: Mutex::default(),
             written: Default::default(),
             restored: Default::default(),
+            missed: Default::default(),
+            read_bytes: Default::default(),
+            write_bytes: Default::default(),
             reads_posted: Default::default(),
             reads_done: Default::default(),
             wake: Default::default(),
@@ -347,11 +359,21 @@ impl MixDisk {
                 if ctx.cancelled() {
                     break;
                 }
-                let Some(man) = read_manifest(&folder, a.ctx, a.block) else { continue };
+                let missed = || me.missed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(man) = read_manifest(&folder, a.ctx, a.block) else {
+                    missed();
+                    continue;
+                };
                 if !a.want.iter().any(|(s, _, d)| man[*s] == *d) {
+                    missed();
                     continue;
                 }
-                let Some(samples) = read_samples(&folder, a.ctx, a.block) else { continue };
+                let Some(samples) = read_samples(&folder, a.ctx, a.block) else {
+                    missed();
+                    continue;
+                };
+                // the manifest twice and the samples (a block is read whole)
+                me.read_bytes.fetch_add((samples.len() * 4 + 2 * man.len() * 8) as u64, std::sync::atomic::Ordering::Relaxed);
                 // a block rewritten between the two reads: its manifest moved, and what was read is not it
                 if read_manifest(&folder, a.ctx, a.block).as_deref() != Some(&man[..]) {
                     continue;
@@ -451,8 +473,10 @@ impl MixDisk {
     /// Write one gathered block now, on the calling thread. `false` — the folder had no room, or the disk refused.
     fn write_now(&self, folder: &Folder, (c, b): (MixCtx, i64), units: BTreeMap<usize, (u64, Arc<[f32]>)>) -> bool {
         let units: Slots = units.into_iter().map(|(slot, (d, data))| (slot, d, data)).collect();
-        let ok = write_block(folder, c, b, &units, 0);
-        if ok {
+        let wrote = write_block_bytes(folder, c, b, &units, 0);
+        let ok = wrote.is_some();
+        if let Some(bytes) = wrote {
+            self.write_bytes.fetch_add(bytes, std::sync::atomic::Ordering::Relaxed);
             self.written.fetch_add(units.len() as u64, std::sync::atomic::Ordering::Relaxed);
             self.asked.lock().unwrap().retain(|(ac, ab, _)| !(*ac == c && *ab == b));
         }

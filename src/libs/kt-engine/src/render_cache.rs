@@ -212,6 +212,23 @@ pub struct DiskStore {
     read_ns: Arc<Mutex<VecDeque<u64>>>,
 }
 
+/// The disk tiers' work so far, as counts that only grow (cache-graphs D2): Diagnostics graphs their deltas a second.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DiskCounts {
+    /// Frames written to disk, restored from it, and moments asked of it that it did not hold.
+    pub f_stored: u64,
+    pub f_hit: u64,
+    pub f_miss: u64,
+    /// The prerender's time in the encoder, ns (V-enc: over `f_stored`, per frame).
+    pub enc_ns: u64,
+    /// Mix bursts restored, and blocks asked that were not on disk.
+    pub m_hit: u64,
+    pub m_miss: u64,
+    /// Bytes read from and written to the cache folder by both tiers.
+    pub read_bytes: u64,
+    pub write_bytes: u64,
+}
+
 /// Why a write kept nothing.
 #[derive(Debug, PartialEq, Eq)]
 pub enum PutError {
@@ -992,6 +1009,14 @@ pub struct RenderCache {
     /// Writes and restores so far (tests, the bench).
     pub(crate) stores: AtomicU64,
     pub(crate) restores: AtomicU64,
+    /// Moments asked of the tier it did not hold (cache-graphs D2).
+    misses: AtomicU64,
+    /// The prerender's time in the encoder, ns: each frame's push and a segment's finish (cache-graphs D2). The clock
+    /// only measures here, it steers nothing.
+    enc_ns: AtomicU64,
+    /// Bytes read from and written to the cache folder by the frames tier (cache-graphs D2).
+    read_bytes: AtomicU64,
+    write_bytes: AtomicU64,
     /// The prerender is working on a moment now (tests).
     pub(crate) busy: AtomicBool,
     /// The writer has work (the Persistent cache's "writing", disk-cache-during-play D5).
@@ -1157,7 +1182,11 @@ impl RenderCache {
         }
         let id = device_id(device);
         let store = self.store.lock().unwrap().as_ref().filter(|(d, _)| *d == id).map(|(_, s)| s.clone());
-        store.is_none_or(|s| s.indexed(key))
+        let held = store.is_none_or(|s| s.indexed(key));
+        if !held {
+            self.note_miss();
+        }
+        held
     }
 
     /// Run `read` on the reads' lane and wait for it at most `bound`; a read that takes longer ends by
@@ -1267,6 +1296,29 @@ impl RenderCache {
     /// Writes and restores so far.
     pub fn counts(&self) -> (u64, u64) {
         (self.stores.load(Ordering::Relaxed), self.restores.load(Ordering::Relaxed))
+    }
+
+    /// The frames tier's part of [`DiskCounts`] (cache-graphs D2); the player adds the mix's.
+    pub fn disk_counts(&self) -> DiskCounts {
+        let l = |a: &AtomicU64| a.load(Ordering::Relaxed);
+        DiskCounts {
+            f_stored: l(&self.stores),
+            f_hit: l(&self.restores),
+            f_miss: l(&self.misses),
+            enc_ns: l(&self.enc_ns),
+            read_bytes: l(&self.read_bytes),
+            write_bytes: l(&self.write_bytes),
+            ..DiskCounts::default()
+        }
+    }
+
+    pub(crate) fn note_miss(&self) {
+        self.misses.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// A frame read back from disk: `bytes` of its segment's (the segment's mean per frame).
+    pub(crate) fn note_read(&self, bytes: u64) {
+        self.read_bytes.fetch_add(bytes, Ordering::Relaxed);
     }
 
     /// What the tier does on this machine, for the person (Diagnostics) and the bench: `None` — off
@@ -1396,8 +1448,13 @@ fn commit(rc: &RenderCache, seg: &mut Option<OpenSeg>) {
     drop(s.way);
     let encoder = s.build.encoder().to_string();
     let n = s.moments.len();
-    match s.store.commit(s.build, false) {
+    // the encoder's flush is part of its cost: timed with the commit's write, spread over the segment's frames by V-enc
+    let t0 = std::time::Instant::now();
+    let done = s.store.commit(s.build, false);
+    rc.enc_ns.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    match done {
         Ok(bytes) if n > 0 => {
+            rc.write_bytes.fetch_add(bytes, Ordering::Relaxed);
             let id = trace::name(&encoder) as u64;
             trace::ev(Ev::RenderCache).aux(rc::STORE).id(id).a(n as u64).b(bytes).c(s.moments[0].0 as u64).emit();
             if s.playing > 0 {
@@ -1733,11 +1790,13 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                     trace::ev(Ev::RenderCache).aux(rc::STOPPED).b(rc::why::CAP).emit();
                     continue;
                 }
+                let t0 = std::time::Instant::now();
                 let pushed = match (content, layout) {
                     (Content::Surface(held), _) => s.build.push_surface(dk, held),
                     (Content::Bytes(planes), Some(_)) => s.build.push_planes(dk, &planes),
                     (Content::Bytes(rgba), None) => s.build.push(dk, &rgba),
                 };
+                rc.enc_ns.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
                 if pushed.is_ok() {
                     s.build.cost(ns);
                     s.moments.push((t, dk));
@@ -1989,7 +2048,10 @@ pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::Atom
             trace::ev(Ev::RenderCache).aux(rc::STOPPED).b(rc::why::CAP).emit();
             continue;
         }
-        if s.build.push(o.dk, &buf).is_err() {
+        let t0 = std::time::Instant::now();
+        let pushed = s.build.push(o.dk, &buf);
+        rc.enc_ns.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        if pushed.is_err() {
             // a frame the encoder refused: the segment ends there (found-defects 1152)
             commit(&rc, &mut seg);
             continue;
