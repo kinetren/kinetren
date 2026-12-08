@@ -1639,6 +1639,7 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("kt-poster-load", "background"),
         ("mix-disk", "background"),
         ("render-cache-write", "background"),
+        ("wand-follow", "background"),
         ("front-prewarm", "unchanged: it may make a device, whose driver threads inherit its priority and serve the preview"),
         ("pipeline-warm", "unchanged: a driver compiles on it and may start threads that inherit its priority"),
         ("pass-times", "unchanged: it times the display device's passes; a lowered one would time the wrong device"),
