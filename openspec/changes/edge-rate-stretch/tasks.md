@@ -17,7 +17,7 @@
 
 ## 3. Texts and close
 
-- [x] 3.1 `docs/guide/shortcuts.md` (the timeline mouse table: "<kbd>Ctrl</kbd>+drag an event's edge — stretch: the speed follows the length"; the Ctrl-while-dragging row says "after the press"); the effects guide's Time stretch line
+- [x] 3.1 `docs/guide/shortcuts.md` (the timeline mouse table: "<kbd>Ctrl</kbd>+drag an event's edge — stretch: the speed follows the length"; the Ctrl-while-dragging row says "after the drag starts"); the effects guide's Time stretch line
 - [x] 3.2 What's new line
 - [x] 3.3 live `edge_stretch`: Ctrl-drag an edge, the chip, Ctrl+Z; a screenshot per step
 - [x] 3.4 idle on the heavy showcase with a stretched event (live `idle`): its slowed events wear the speed chip; every pause runs nothing (1 % of a core)
