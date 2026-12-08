@@ -192,6 +192,9 @@ pub enum DragMode {
     Slip,
     Slide,
     Roll,
+    /// edge-rate-stretch D1, Ctrl at the press on an edge: the edge moves and the speed follows the length.
+    StretchStart,
+    StretchEnd,
 }
 
 /// The line of an edge caught by its material's cut (mass-edge-edits D2): the magnet's yellow turned toward the level
@@ -4260,6 +4263,19 @@ impl KtApp {
                                         self.note(tr(k::ripple::NO_ROLL));
                                         if zone == ClipZone::TrimStart { DragMode::TrimStart } else { DragMode::TrimEnd }
                                     }
+                                    // Ctrl alone at the press on an edge stretches (edge-rate-stretch D1); a frozen frame has no
+                                    // speed to change, so it trims and says why
+                                    ClipZone::TrimStart | ClipZone::TrimEnd if m.ctrl && !slip_key => {
+                                        let start = zone == ClipZone::TrimStart;
+                                        if kt_model::stretch::is_frozen(&orig) {
+                                            self.note(tr(k::stretch::FROZEN));
+                                            if start { DragMode::TrimStart } else { DragMode::TrimEnd }
+                                        } else if start {
+                                            DragMode::StretchStart
+                                        } else {
+                                            DragMode::StretchEnd
+                                        }
+                                    }
                                     ClipZone::TrimStart => DragMode::TrimStart,
                                     ClipZone::TrimEnd => DragMode::TrimEnd,
                                     _ if slip_key && m.ctrl => DragMode::Slide,
@@ -4451,6 +4467,20 @@ impl KtApp {
                                     lane: d.cur_lane,
                                 });
                             }
+                        }
+                        DragMode::StretchStart | DragMode::StretchEnd => {
+                            // the magnet stays on (Ctrl is the stretch's, D1): the edge snaps whatever Ctrl does now
+                            let raw = x_to_tick(pos.x);
+                            let targets = self.snap_targets(Some(d.id));
+                            let edge = match snap_point(raw, &targets, snap_threshold(self.ticks_per_px)) {
+                                Some(t) => {
+                                    self.snap_line = Some(t);
+                                    t
+                                }
+                                None => raw,
+                            };
+                            let start = d.mode == DragMode::StretchStart;
+                            self.stretch_frame(&mut d, start, edge);
                         }
                         DragMode::Slip | DragMode::Slide | DragMode::Roll => {
                             // the requested shift: the pointer from where it took the event; a roll and a slide snap
@@ -4798,6 +4828,12 @@ impl KtApp {
                                     new_lane: d.cur_lane,
                                 }]);
                             }
+                        }
+                    }
+                    // one batch, one undo step (edge-rate-stretch D1)
+                    DragMode::StretchStart | DragMode::StretchEnd => {
+                        if !d.live.cmds.is_empty() {
+                            self.apply_stretches(d.live.cmds);
                         }
                     }
                     // one undo step each (D5); nothing moved, nothing sent
@@ -5590,7 +5626,25 @@ impl KtApp {
                 let room = clip_rect.right().min(rect.right()) - left - 2.0;
                 // a matched level says so (program-loudness-levels D7): "≈−14", a dot when its sound moved since
                 let mark = self.clip_mark(c.id);
-                let chip = match (level_chip(c.kind, gain, opacity), mark) {
+                // the speed chip (edge-rate-stretch D5) joins the level's in the same cube
+                // during a stretch the chip shows the speed the release will set (edge-rate-stretch D1)
+                let speed = match &self.drag {
+                    Some(Drag::Clip(d)) if matches!(d.mode, DragMode::StretchStart | DragMode::StretchEnd) => d.live.at(c.id).and_then(|l| {
+                        let (edge, to) = if d.mode == DragMode::StretchStart {
+                            (kt_model::StretchEdge::Start, l.start)
+                        } else {
+                            (kt_model::StretchEdge::End, l.end)
+                        };
+                        kt_model::stretch::speed_after(c, edge, Tick(to)).map(|r| format!("×{r:.2}"))
+                    }),
+                    _ => None,
+                }
+                .or_else(|| crate::stretch_ui::speed_chip(c));
+                let level = match (level_chip(c.kind, gain, opacity), speed) {
+                    (Some(l), Some(s)) => Some(format!("{l} {s}")),
+                    (l, s) => l.or(s),
+                };
+                let chip = match (level, mark) {
                     (t, Some((target, stale))) => {
                         let m = format!("{}\u{2248}{target:.0}", if stale { "\u{2022}" } else { "" });
                         Some(t.map_or(m.clone(), |t| format!("{t} {m}")))

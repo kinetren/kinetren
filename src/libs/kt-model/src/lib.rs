@@ -25,6 +25,7 @@ pub mod project;
 pub mod project_file;
 pub mod published;
 pub mod ripple;
+pub mod stretch;
 pub mod shared;
 pub mod sources;
 pub mod slot_addr;
@@ -40,6 +41,7 @@ pub use links::{LinkCtx, LinkPath, derived_at, formula_preview, read_link, resol
 pub use model::*;
 pub use plugin_slot::{MissingSlot, PluginSlot};
 pub use project::*;
+pub use stretch::StretchEdge;
 pub use ripple::{RipplePlan, RippleRefusal, RippleScope, RippleTracks, close_gaps, moves_row, ripple_plan, rippled_delete, rippled_spans, rippled_region_cut, roll_batch, slide_batch};
 pub use published::*;
 pub use warp::*;
