@@ -21,7 +21,8 @@
   t4627–t4629 (`src/libs/kt-engine/tests/wand_follow.rs`)
 
 ## 3. Interface and close
-- [ ] 3.1 the row's switch, progress and lost mark, the seed path on the paused preview, i18n ×5; t4625
+- [ ] 3.1 the row's switch, progress and lost mark (its hint says what to do: a key where the light changed, or a wider
+  tolerance — spec-engine's N1 on S2: past the tolerance the colour takes no region and the seed is lost by D1.4), the seed path on the paused preview, i18n ×5; t4625
   (`src/apps/kt-app/src/maskctl_tests.rs`, PATH); live step in `wand`
 - [ ] 3.2 idle check on the heavy showcase with a following wand on an event and on a track; t4626
 - [ ] 3.3 What's new; F-MSK-010 verdict; kkt-26.12.05 H23 row; the OTIO lost-list row
