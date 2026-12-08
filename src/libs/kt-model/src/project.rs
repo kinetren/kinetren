@@ -2623,6 +2623,13 @@ pub fn material_end_on_timeline(c: &ClipEvent, media_len: Option<Tick>) -> Optio
 /// (at rate 0.5 a second of material is two seconds on the timeline), and
 /// a sped-up one earlier — the warp map is queried by the same function as for
 /// the left edge.
+/// A slip (ripple-and-trim-modes D5): the entry point moves along the material by `delta` material ticks, the event's
+/// place and length stay. It lives beside the slice's rule (t273): the one other writer of `source_in`. The keys are
+/// glued to the material and are not touched.
+pub fn slip_entry(c: &mut ClipEvent, delta: Tick) {
+    c.source_in = c.source_in + delta;
+}
+
 pub fn trim_max_end_in(c: &ClipEvent, media_len: Option<Tick>) -> Tick {
     let by_material = || -> Tick {
         let Some(len) = media_len.filter(|l| l.0 > 0) else {
@@ -5361,6 +5368,107 @@ pub fn clip_material_at(
     }
 }
 
+/// A moment of an INSTANCE's reel, as a boundary (found-defects 1178): what the reel's axis holds at the timeline moment
+/// `t` of the instance `c`, counted as an edge, not a frame — forward `source_in + (t − start)`, reversed the mirror
+/// `source_in + (end − t)`; under a speed warp the material the warp has eaten by then, WARP THEN MIRROR (R.37 item 247),
+/// as the renderer reads it. A region's two ends map through this and swap when the instance is reversed.
+pub fn clip_inner_edge(c: &ClipEvent, t: Tick) -> Tick {
+    let tl = (t - c.start).0.clamp(0, c.duration.0);
+    match crate::clip_warp(c) {
+        Some(w) => c.source_in + Tick(w.material_off(c.duration, c.reversed, tl)),
+        None if c.reversed => c.source_in + Tick(c.duration.0 - tl),
+        None => c.source_in + Tick(tl),
+    }
+}
+
+/// The material an event reads, as absolute source ticks `[from, to)`: `source_in` and the event's length, or under a
+/// speed's warp the warp's span (R.57: a signed speed may read before `source_in`). What the coverage bars ask the
+/// cache about (found-defects 1180).
+pub fn clip_material_window(c: &ClipEvent) -> (Tick, Tick) {
+    match crate::clip_warp(c) {
+        Some(w) => {
+            let (a, b) = w.span();
+            (c.source_in + Tick(a), c.source_in + Tick(b.max(a + 1)))
+        }
+        None => (c.source_in, c.source_in + c.duration),
+    }
+}
+
+/// Where on the timeline the event `c` shows the material `[m0, m1)` (absolute source ticks), as edges: the inverse of
+/// [`clip_inner_edge`] (found-defects 1180: a warm run of the source was drawn by the forward line, mirrored on a
+/// reversed event and unstretched on a stretched one). Exact forward and reversed; under a warp the span is laid
+/// linearly over the event, mirrored when reversed: exact for a constant speed, a curve's bars approximate.
+pub fn clip_timeline_span(c: &ClipEvent, m0: Tick, m1: Tick) -> (Tick, Tick) {
+    let (s, d) = (c.start.0, c.duration.0.max(1));
+    let (p0, p1) = ((m0 - c.source_in).0, (m1 - c.source_in).0);
+    let (a, b) = match crate::clip_warp(c) {
+        Some(w) => {
+            let (lo, hi) = w.span();
+            let len = (hi - lo).max(1) as i128;
+            let at = |p: i64| -> i64 {
+                let f = if c.reversed { hi - p } else { p - lo };
+                s + (f as i128 * d as i128 / len) as i64
+            };
+            (at(p0), at(p1))
+        }
+        None if c.reversed => (s + d - p0, s + d - p1),
+        None => (s + p0, s + p1),
+    };
+    (Tick(a.min(b)), Tick(a.max(b)))
+}
+
+/// The reel moment an instance shows at the timeline moment `t` (the cursor carried inside, found-defects 1178): the
+/// edge of the frame `t` starts — forward the edge at `t`, reversed the edge one frame later (the frame shown over
+/// `[t, t + frame_step)` begins in the reel at the edge of `t + frame_step`).
+pub fn clip_inner_at(c: &ClipEvent, frame_step: i64, t: Tick) -> Tick {
+    if c.reversed { clip_inner_edge(c, t + Tick(frame_step)) } else { clip_inner_edge(c, t) }
+}
+
+/// The timeline moment at which the instance `c` shows the reel moment `inner` (the cursor carried out): the inverse of
+/// [`clip_inner_at`]. With no warp it is exact and goes on past the instance's edges as the line does (a cursor left
+/// outside the shown window comes out beside the instance, where that moment would be). Under a warp, on the frame
+/// grid within the instance: a speed that never goes backward is monotone and is inverted by bisection, a zero's run
+/// of frames that hold one moment giving the frame nearest `near` (the cursor's place when it went in); a signed speed
+/// (R.57) may cross zero and come back, showing one moment at several places, and every frame is looked at — the one
+/// nearest `inner`, and of those the one nearest `near` (spec-engine's N1 and M1 on 1178).
+pub fn clip_outer_at(c: &ClipEvent, frame_step: i64, inner: Tick, near: Tick) -> Tick {
+    let step = frame_step.max(1);
+    if crate::clip_warp(c).is_none() {
+        return if c.reversed {
+            Tick(c.start.0 + (c.source_in.0 + c.duration.0 - step - inner.0))
+        } else {
+            Tick(c.start.0 + (inner.0 - c.source_in.0))
+        };
+    }
+    let frames = (c.duration.0 / step).max(1);
+    let at = |k: i64| c.start + Tick(k * step);
+    let shown = |k: i64| clip_inner_at(c, step, at(k));
+    let signed = crate::clip_warp(c).is_some_and(|w| crate::warp::rate_signed(w.base(), w.prof()));
+    if signed {
+        // a speed that goes backward somewhere: every frame (spec-engine's N1); only such a curve pays for it
+        let k = (0..frames).min_by_key(|&k| ((shown(k) - inner).0.abs(), (at(k) - near).0.abs())).unwrap_or(0);
+        return at(k);
+    }
+    // a speed that never goes backward is monotone: bisection, as the line's inverse (spec-engine's M1 on 562e9a2e: a
+    // full look was 108 000 frames an hour on the UI thread); forward the reel rises, reversed it falls
+    let reached = |k: i64| if c.reversed { shown(k) <= inner } else { shown(k) > inner };
+    let (mut lo, mut hi) = (0i64, frames);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        if reached(mid) { hi = mid } else { lo = mid + 1 }
+    }
+    let k = (if c.reversed { lo } else { lo - 1 }).clamp(0, frames - 1);
+    // a zero speed holds one moment over many frames: of that run, the frame nearest where the cursor went in
+    let (mut a, mut b) = (k, k);
+    while a > 0 && shown(a - 1) == shown(k) {
+        a -= 1;
+    }
+    while b + 1 < frames && shown(b + 1) == shown(k) {
+        b += 1;
+    }
+    at(((near - c.start).0.div_euclid(step)).clamp(a, b))
+}
+
 /// The inverse of `clip_material_at`: the timeline moment at which the event
 /// plays the material position `mat`. The pair must live NEXT TO each other — they are correct
 /// only together, and `clip_material_at` also clamps the edges.
@@ -5754,6 +5862,29 @@ impl FxInstance {
         matches!(self, FxInstance::Merge { .. })
     }
 
+    /// How many further inputs the kind takes past its second (fx-graph-outputs D9): a sound Sum layers up
+    /// to `MAX_MORE` more; a blend or a crossfade has two sides.
+    pub fn more_inputs(&self) -> usize {
+        match self {
+            FxInstance::Merge { mode: crate::fx_graph::MergeMode::Sum, .. } => crate::fx_graph::MAX_MORE,
+            _ => self.picture_inputs().len().saturating_sub(1),
+        }
+    }
+
+    /// The named picture inputs a plugin takes past its main one (`Decl.inputs`, fx-graph-outputs D11): the first is
+    /// its second socket, the rest its further ones.
+    pub fn picture_inputs(&self) -> &'static [&'static str] {
+        match self {
+            FxInstance::Plugin(p) => p.plugin().map(|pl| pl.manifest().decl.inputs).unwrap_or(&[]),
+            _ => &[],
+        }
+    }
+
+    /// The slot takes a second input: a Merge's Foreground, a key, a plugin's first named input.
+    pub fn takes_second(&self) -> bool {
+        self.is_merge() || self.has_key_socket() || !self.picture_inputs().is_empty()
+    }
+
     /// A TIME kind (fx-graph-dag D2): it decides how the layer READS its source — the warp, a stream
     /// stage, a reading across the event's edges. In an arm it opens a second read of the layer.
     pub fn is_time_kind(&self) -> bool {
@@ -5796,11 +5927,14 @@ impl FxInstance {
                 FxInstance::LayerMix { amount: 1.0, from: 0 },
                 FxInstance::Merge { mode: crate::fx_graph::MergeMode::default(), mix: 1.0 },
                 FxInstance::slowed_reverb(0.85, 0.35, 100.0),
+                // the warp alone (edge-rate-stretch D4): a kind of the picker, so a kind of the registry
+                FxInstance::builtin("slowed"),
                 FxInstance::builtin("filter"),
                 FxInstance::builtin("eq"),
                 FxInstance::builtin("distortion"),
                 FxInstance::builtin("bitcrusher"),
                 FxInstance::builtin("stereo_width"),
+                FxInstance::builtin("band_split"),
                 FxInstance::builtin("tremolo"),
                 FxInstance::builtin("auto_pan"),
                 FxInstance::builtin("vibrato"),
@@ -5816,6 +5950,10 @@ impl FxInstance {
                 FxInstance::builtin("duotone"),
                 FxInstance::builtin("posterize"),
                 FxInstance::builtin("vignette"),
+                FxInstance::builtin("channels"),
+                FxInstance::builtin("channels_merge"),
+                FxInstance::builtin("channels_ycc"),
+                FxInstance::builtin("channels_ycc_merge"),
                 FxInstance::builtin("corner_pin"),
                 FxInstance::builtin("sharpen"),
                 FxInstance::builtin("pixelate"),
@@ -6481,6 +6619,31 @@ impl FxInstance {
     /// The effect has a key input — its kind takes a SOUND source (second-source-input; the compressor's key):
     /// the key is the slot's source (`key_sources`), and its second socket may take an arm of its own chain
     /// (fx-graph-dag D4), as a Merge's Foreground.
+    /// The kind's outputs beyond its line output (fx-graph-outputs D1): `FxIn::Out(slot, k)` reads `outputs()[k − 1]`.
+    pub fn outputs(&self) -> &'static [kt_plugin_api::OutputDecl] {
+        match self {
+            FxInstance::Plugin(p) => p.plugin().map(|pl| pl.manifest().decl.outputs).unwrap_or(&[]),
+            _ => &[],
+        }
+    }
+
+    /// The outputs the slot's values use (`Decl.outputs_used`): what the graph offers as dots and joins back.
+    pub fn outputs_in_use(&self) -> &'static [kt_plugin_api::OutputDecl] {
+        let all = self.outputs();
+        match self {
+            FxInstance::Plugin(p) => match p.plugin().and_then(|pl| pl.manifest().decl.outputs_used) {
+                Some(used) => &all[..used(&kt_plugin_api::ParamValues(p.values.clone())).min(all.len())],
+                None => all,
+            },
+            _ => all,
+        }
+    }
+
+    /// The kind's line output and outputs in use sum back to its input (`Decl.joins_back`, a crossover).
+    pub fn joins_back(&self) -> bool {
+        matches!(self, FxInstance::Plugin(p) if p.plugin().is_some_and(|pl| pl.manifest().decl.joins_back))
+    }
+
     pub fn has_key_socket(&self) -> bool {
         match self {
             FxInstance::Plugin(p) => {
@@ -7119,6 +7282,26 @@ impl Project {
             clips.iter().any(|c| c.gen_source.is_some() || c.fx_in.iter().any(|i| i.source.is_some()))
         };
         reel(&self.clips) || self.sequences.iter().any(|s| reel(&s.clips))
+    }
+
+    /// A wire from an effect's extra output, or a node's further input (fx-graph-outputs D6, D9), on any chain of the
+    /// project and its reels.
+    pub fn has_outputs(&self) -> bool {
+        use crate::fx_graph::FxIn;
+        let wired = |w: &[crate::fx_graph::SlotInputs]| {
+            w.iter().any(|s| {
+                // a further input (a Sum of N, D9) is the same format's content
+                !s.more.is_empty()
+                    || [Some(s.main), s.second, s.matte.map(|m| m.from)].into_iter().flatten().any(|x| matches!(x, FxIn::Out(..)))
+            })
+        };
+        let reel = |clips: &Events<ClipEvent>, tracks: &[Track], morphers: &Events<MorpherEvent>| {
+            clips.iter().any(|c| wired(&c.fx_in))
+                || tracks.iter().any(|t| wired(&t.fx_in))
+                || morphers.iter().any(|m| wired(&m.patch.video_in) || wired(&m.patch.audio_in))
+        };
+        reel(&self.clips, &self.tracks, &self.morphers)
+            || self.sequences.iter().any(|s| reel(&s.clips, &s.tracks, &s.morphers))
     }
 
     pub fn has_fx_graph(&self) -> bool {

@@ -406,6 +406,11 @@ class Live:
         env["DBUS_SESSION_BUS_ADDRESS"] = "disabled:"
         env.pop("WAYLAND_DISPLAY", None)
         env["KT_OPEN_LOG"] = os.path.join(self.out, "opened.txt")
+        # the stand's own sound device, paced by the wall clock (found-defects 1176): every live run, four in parallel,
+        # opened the user's one sound server, which under a full run answered an open after 49 s, and the program's
+        # time rightly stood before its first callback. KT_LIVE_REAL_AUDIO=1 opens the system's device again
+        if not os.environ.get("KT_LIVE_REAL_AUDIO"):
+            env["KT_AUDIO_DEVICE"] = "wall"
         if self.autoplay:
             env["KT_AUTOPLAY"] = "1"
         log = open(os.path.join(self.out, "kt-app.log"), "w")
@@ -421,6 +426,7 @@ class Live:
             self.__exit__(None, None, None)
             raise
         _CURRENT[0] = self
+        self._play_base = self._play_frames()
         return self
 
     def _attach_bench(self):
@@ -488,6 +494,7 @@ class Live:
             self.wait_frame(3, what="relayout after the window geometry is restored", soft=True)
             self.settle()
         _CURRENT[0] = self
+        self._play_base = self._play_frames()
         return self
 
     def wait_loaded(self, timeout=30.0):
@@ -1924,8 +1931,28 @@ class Live:
     def near(self, got, want, tol, what):
         self.expect(abs(got - want) <= tol, f"{what}: {got} ≈ {want} (±{tol})")
 
+    def _play_frames(self):
+        """The program's seconds of play whose UI drew above the cadence with no input (`ui_play_over`, the load
+        watch's dump), the most frames one second had, and who asked the frames (`ui_causes`)."""
+        try:
+            with open(self.geom_path + ".load.json") as f:
+                d = json.load(f)
+        except (OSError, ValueError, AttributeError):
+            return None
+        w = d.get("work", {})
+        return w.get("ui_play_over", 0), w.get("ui_play_most", 0), d.get("ui_causes", {}), w.get("ui_extra_passes", 0), w.get("ui_play_quick", 0)
+
     def done(self):
         self._reported = True
+        # EVERY scenario that plays: while playing the UI draws at the cadence, not once per wake (found-defects 1177,
+        # spec-engine's N1: the ~460 frames a second were seen under a full run in `journal`, `space_hold`, `detached`).
+        # On a red the causes since the scenario began name who asked the frames
+        base, now = getattr(self, "_play_base", None), self._play_frames()
+        if base is not None and now is not None and now[0] > base[0]:
+            causes = sorted(((k, v - base[2].get(k, 0)) for k, v in now[2].items() if v > base[2].get(k, 0)), key=lambda kv: -kv[1])
+            self.expect(False, f"while playing the UI drew above the cadence in {now[0] - base[0]} second(s), at most "
+                               f"{now[1]} frames in one ({now[4] - base[4]} within 8 ms of the one before, {now[3] - base[3]} egui extra "
+                               f"passes); asked by {causes[:8]}")
         if self.problems:
             for p in self.problems:
                 print(f"   mismatch: {p}", file=sys.stderr)

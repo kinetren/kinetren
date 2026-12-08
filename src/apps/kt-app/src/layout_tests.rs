@@ -2861,6 +2861,7 @@ fn t169_preview_material_shifts_only_on_trim_start() {
             cur_end,
             cur_lane: 0,
             moved: true,
+            live: Default::default(),
         })
     };
 
@@ -21502,6 +21503,42 @@ fn t2415_loading_names_the_catch_up_where_it_is_written() {
     assert!(!texts(&h).iter().any(|t| t.src == loading || t.src == catching), "a complete frame has no scrim");
 }
 
+/// t3673 (found-defects 1176 P1): a Play whose sound device stands in its open says so where Loading is, after two
+/// seconds of the wait, and the text goes when the wait ends. Before, the program said nothing while the time stood,
+/// and a second later the bell said "Playback froze … picture or sound did not arrive in time".
+/// - **PATH** press Play on a machine whose sound server is slow to open a stream → the picture stands; two seconds
+///   later "Waiting for the sound device…" in the preview's centre, where Loading is written → the device opens → the
+///   text goes and the play runs; Stop works all along
+#[test]
+fn t3673_a_play_waiting_for_the_device_says_so_where_loading_is() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, _clip) = harness_geom_ctl();
+    assert!(h.state().texture.is_some() || h.state().preview_on_display, "scene guard: a picture came");
+    let waiting = tr(k::perf::WAITING_SOUND_DEVICE).to_string();
+    let texts = |h: &Harness<'static, KtApp>| crate::reach_tests::painted_texts(h);
+    let ord = std::sync::atomic::Ordering::Release;
+    // a Play whose device has stood in its open for a second: not said yet
+    h.state().player.shared.device_waiting.store(true, ord);
+    h.state().player.transport.set_playing(true);
+    h.state_mut().device_wait_since = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    h.step();
+    assert!(!texts(&h).iter().any(|t| t.src == waiting), "a short open is said too early");
+    // three seconds: said, in Loading's place
+    h.state_mut().device_wait_since = Some(std::time::Instant::now() - std::time::Duration::from_secs(3));
+    h.step();
+    let img = h.state().preview_img_rect;
+    let at = texts(&h).into_iter().find(|t| t.src == waiting).expect("the preview says it waits for the sound device");
+    assert!((at.rect.center() - img.center()).length() < 4.0, "written where Loading is, the picture's centre");
+    // the device opened: the text goes
+    h.state().player.shared.device_waiting.store(false, ord);
+    h.step();
+    assert!(!texts(&h).iter().any(|t| t.src == waiting), "the text stayed after the device opened");
+    assert_eq!(h.state().device_wait_since, None);
+    h.state().player.transport.set_playing(false);
+}
+
 /// Test t2533 (no-partial-picture, kkt-26.11.14 M1): a preview that has no complete picture yet shows
 /// its place empty under Loading — the scrim and its text stand in the frame's place with no picture
 /// under them; before, the scrim was drawn only over a picture, so the first (partial) composite was
@@ -22828,13 +22865,92 @@ fn t3107_render_loudness_values_stand_against_their_norms() {
     assert!(crate::widgets::field_probe::rect_of("render.loud.bad").is_some(), "a bad value is marked as one");
 }
 
-/// Test t3631 (found-defects 987, kkt-26.11.29 F7): the region and the loop belong to their timeline. Inside a
-/// composition the player loops the composition's region or none; left by Esc, it loops the project's again, and
-/// the composition's own comes back when it is entered again.
+/// t3681 (found-defects 1180, spec-engine's N2 on 5a779b27): the decoded-cache bar of a REVERSED event stands over the
+/// frames that show the warm material. The first 30 000 ticks of its source warm: the event shows them at its END, and
+/// the bar is drawn there, not at its start as the forward line put it.
+/// - **PATH** reverse a video event → play its first frames' worth of source (they warm in the cache) → the event's
+///   green coverage bar stands at its right end, over the frames that show that material
+#[test]
+fn t3681_a_reversed_events_warm_material_is_drawn_where_it_is_shown() {
+    use kt_model::ClipKind;
+    use kt_time::Tick;
+    let (mut h, _g) = harness_three_clips_dt(Some(0.02));
+    let c = h.state().model.project().clips.iter().find(|c| c.kind == ClipKind::Video).cloned().expect("a video event");
+    h.state_mut().model.apply(kt_model::Command::SetReversed { id: c.id, reversed: true }).unwrap();
+    h.step();
+    let c = h.state().model.clip(c.id).cloned().unwrap();
+    let src = kt_engine::source_id(kt_engine::clip_source_addr(&c));
+    let app = h.state();
+    let mut qs: Vec<kt_media::Quality> =
+        app.player.video_decode_qualities().into_iter().filter(|(id, _)| *id == c.id).map(|(_, q)| q).collect();
+    qs.push(app.player.preview_quality());
+    let frame = std::sync::Arc::new(kt_media::VideoFrame { pts: c.source_in, width: 2, height: 2, rgba: vec![0; 16].into(), has_alpha: false });
+    for q in qs {
+        app.player.cache.insert_video_span(src, Some(q), c.source_in.0, 30_000, frame.clone());
+    }
+    let end = c.start.0 + c.duration.0;
+    let deadline = kt_time::test_deadline();
+    let runs = loop {
+        h.step();
+        let runs = h.state().coverage_cache.per_clip.get(&c.id).cloned().unwrap_or_default();
+        if !runs.is_empty() {
+            break runs;
+        }
+        assert!(std::time::Instant::now() < deadline, "the warm material never showed in the event's bar");
+    };
+    assert!(
+        runs.iter().any(|r| r.end == end && r.start == end - 30_000),
+        "the warm start of the material is not drawn at the reversed event's end ({}..{}): {runs:?}",
+        end - 30_000,
+        end
+    );
+    assert!(!runs.iter().any(|r| r.start == c.start.0), "drawn at the event's start, as the forward line put it: {runs:?}");
+}
+
+/// t3678 (found-defects 1178, spec-engine's N1 on H24): inside a REVERSED instance the cursor lands on the frame the
+/// instance shows under it and a carried region's ends swap; the cursor carried back out lands where it came in from.
+/// Before, both took the forward rule (`source_in + (t − start)`) and landed mirrored.
+/// - **PATH** reverse a composition's instance → put the cursor on its first frame and a region over its first part →
+///   Enter → the reel's cursor stands on its LAST frame (the one the reversed instance shows first) and its region
+///   covers the reel's last part → Esc twice → the cursor is back on the instance's first frame
+#[test]
+fn t3678_a_reversed_instance_carries_the_cursor_and_region_mirrored() {
+    use kt_model::Region;
+    use kt_time::Tick;
+    let (mut h, _g, seq) = harness_with_nest();
+    let inst = h.state().model.project().clips.iter().find(|c| c.media == seq).unwrap().clone();
+    // the instance stands at 100_000 for 50_000 with its material from 0 (t3631's scene)
+    assert_eq!((inst.start, inst.duration, inst.source_in), (Tick(100_000), Tick(50_000), Tick(0)), "scene");
+    h.state_mut().model.apply(kt_model::Command::SetReversed { id: inst.id, reversed: true }).unwrap();
+    let step = 90_000 / h.state().model.project().settings.fps as i64;
+    let app = h.state_mut();
+    app.model.set_region(Some(Region { start: Tick(110_000), end: Tick(130_000) }));
+    app.on_region_changed();
+    app.player.seek(Tick(100_000));
+    h.step();
+    h.state_mut().enter_nest(inst.id);
+    h.step();
+    // 110_000..130_000 of a reversed 100_000..150_000 is the reel's 20_000..40_000
+    assert_eq!(h.state().model.project().region, Some(Region { start: Tick(20_000), end: Tick(40_000) }), "the region came in unmirrored");
+    // the player holds the playhead in audio frames: a tick may round away (as in t3631)
+    let near = |got: Tick, want: i64| (got.0 - want).abs() <= 2;
+    let head = h.state().player.transport.playhead();
+    assert!(near(head, 50_000 - step), "the cursor is not on the frame the instance shows first: {head:?}");
+    h.state_mut().leave_nest();
+    h.step();
+    let head = h.state().player.transport.playhead();
+    assert!(near(head, 100_000), "the cursor came out elsewhere than it went in: {head:?}");
+}
+
+/// Test t3631 (found-defects 987, kkt-26.11.29 F7; kkt-26.12.05 H24, found-defects 1174): the region and the loop
+/// belong to their timeline. A project region that crosses the composition comes inside translated to its time, with
+/// its loop; a region set inside does not take the project's away: left by Esc, the player loops the project's region
+/// again; with a project region that does not cross it, the composition's own comes back when it is entered again.
 ///
-/// - **PATH** set a loop region over the project's second clip, turn Loop on → Enter twice on the composition: no
-///   loop region is drawn inside, Play runs on → set a region inside and turn Loop on → Esc leaves the composition:
-///   the project's region is drawn and Play loops it → Enter twice again: the composition's region is back
+/// - **PATH** set a loop region over the project's second clip, turn Loop on → Enter twice on the composition: the
+///   region is drawn inside over the same frames and Play loops it → set another region inside → Esc leaves the
+///   composition: the project's region is drawn and Play loops it → a region over the first clip, Enter twice again:
+///   the composition's region is back
 #[test]
 fn t3631_the_loop_belongs_to_its_timeline() {
     use kt_model::Region;
@@ -22855,12 +22971,18 @@ fn t3631_the_loop_belongs_to_its_timeline() {
 
     h.state_mut().enter_nest(inst);
     h.step();
-    assert_eq!(h.state().model.project().region, None);
-    assert_eq!(held(&h), None, "inside, the project's region was looped in the composition's time");
+    // the instance stands at 100_000 for 50_000 with its material from 0: the project's 90_000..180_000, cut to the
+    // instance, is 0..50_000 inside
+    let carried = Region { start: Tick(0), end: Tick(50_000) };
+    assert_eq!(h.state().model.project().region, Some(carried), "the project's region was not carried inside");
+    assert!(h.state().model.project().loop_enabled, "the loop was not carried inside");
+    // the player holds the region in audio frames: 50_000 ticks is no whole frame count, one tick may round away
+    let (got, want) = (held(&h).unwrap(), near(as_range(carried)).unwrap());
+    assert!((got.0 - want.0).abs() <= 1 && (got.1 - want.1).abs() <= 1, "inside, the player loops {got:?}, not the carried {want:?}");
     let inner = Region { start: Tick(9_000), end: Tick(27_000) };
     let app = h.state_mut();
     app.model.set_region(Some(inner));
-    app.toggle_loop();
+    app.on_region_changed();
     h.step();
     assert_eq!(held(&h), near(as_range(inner)));
     // the person leaves by Esc: the first clears the region inside, the second leaves the composition
@@ -22874,6 +22996,12 @@ fn t3631_the_loop_belongs_to_its_timeline() {
     assert!(h.state().model.project().loop_enabled);
     assert_eq!(held(&h), near(as_range(root)), "back in the project, Play ran through its loop region");
 
+    // a project region that does not cross the composition: the composition's own is what comes in
+    let first = Region { start: Tick(0), end: Tick(50_000) };
+    let app = h.state_mut();
+    app.model.set_region(Some(first));
+    app.on_region_changed();
+    h.step();
     h.state_mut().enter_nest(inst);
     h.step();
     assert_eq!(held(&h), None, "Esc cleared the composition's region before it left: none comes back");
@@ -24624,4 +24752,136 @@ fn t4603_one_row_chain_leaves_the_curve_graph_in_view() {
     assert!(graph.height() >= 40.0, "the graph is a sliver: {graph:?}");
     let band = graph.top() + graph.height() * 0.7;
     assert!(band <= done.top(), "the curve graph's working band runs under the window's fold: graph {graph:?}, Done {done:?}");
+}
+
+/// t4521 (cache-graphs D2): Diagnostics draws the Disk cache graph — frames restored and missed, the prerender's encode,
+/// the mix restored and missed, the folder's reads and writes — with its line of what the folder holds and what the
+/// frames tier does; with the window closed a second of the program samples nothing into it.
+#[test]
+fn t4521_the_disk_cache_graph_and_its_text() {
+    let mut h = harness();
+    // closed: seconds pass, the disk graph takes no column
+    let wait_a_sample = |h: &mut Harness<'static, KtApp>| {
+        let t0 = std::time::Instant::now();
+        while t0.elapsed() < std::time::Duration::from_millis(600) {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    };
+    wait_a_sample(&mut h);
+    let disk = &h.state().perf.disk;
+    assert!(disk.series.iter().all(|s| s.data.is_empty()), "the closed window sampled the disk graph");
+    assert!(h.state().perf.disk_text.is_empty(), "the closed window made the disk line");
+    // open: its five series sample, the line says what the folder holds and that the tier is off here
+    h.state_mut().perf.diag_open = true;
+    let deadline = kt_time::test_deadline();
+    while h.state().perf.disk.series[0].data.is_empty() {
+        assert!(std::time::Instant::now() < deadline, "the open window never sampled the disk graph");
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let names: Vec<&str> = h.state().perf.disk.series.iter().map(|s| s.name).collect();
+    // five pinned legends fit a graph's floor: the folder's MB/s read and written stand in its line
+    assert_eq!(names, ["F-hit", "F-miss", "V-enc", "M-hit", "M-miss"]);
+    h.step();
+    let graph = crate::widgets::field_probe::rect_of("diag.graph.disk").expect("the disk graph is drawn");
+    let text = crate::widgets::field_probe::rect_of("diag.disk.text").expect("its line is drawn");
+    assert!(text.top() >= graph.bottom() - 1.0, "the line stands under its graph: {graph:?} {text:?}");
+    let line = h.state().perf.disk_text.clone();
+    assert!(line.contains(tr(k::perf::DISK_OFF)), "the line names the tier's state: {line}");
+}
+
+/// t4523 (cache-graphs D3): the rendered-run bar draws a moment the disk tier keeps in the darker band, and a moment kept
+/// in memory only in the plain bright one — what survives a restart is seen as such.
+#[test]
+fn t4523_disk_kept_moments_draw_the_darker_band() {
+    use crate::timeline::{FINAL_VIDEO, FINAL_VIDEO_DISK};
+    let (mut h, g) = harness_three_clips_dt(Some(0.02));
+    let span = h.state().model.project().clips.iter().map(|c| (c.start + c.duration).0).max().unwrap_or(0);
+    let half = span / 2;
+    h.state_mut().coverage_cache.final_runs = std::sync::Arc::new(crate::app::FinalRuns {
+        video: std::iter::once(0..span).collect(),
+        audio: Vec::new(),
+        disk: std::iter::once(0..half).collect(),
+    });
+    h.step();
+    let rects = |col: egui::Color32| -> Vec<egui::Rect> {
+        fn walk(s: &egui::epaint::Shape, col: egui::Color32, out: &mut Vec<egui::Rect>) {
+            match s {
+                egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| walk(s, col, out)),
+                egui::epaint::Shape::Rect(r) if r.fill == col => out.push(r.rect),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for cs in &h.output().shapes {
+            walk(&cs.shape, col, &mut out);
+        }
+        out
+    };
+    let (disk, plain) = (rects(FINAL_VIDEO_DISK), rects(FINAL_VIDEO));
+    let x_half = g.tick_to_x(half);
+    assert!(!disk.is_empty(), "the disk-kept run draws no darker band");
+    assert!(disk.iter().all(|r| r.right() <= x_half + 1.0), "the darker band reaches past what the disk keeps: {disk:?} (half at {x_half})");
+    assert!(plain.iter().any(|r| r.right() > x_half + 5.0), "the memory-only part lost its plain band: {plain:?}");
+    // the darker band stands where the plain one is: the same row
+    let (d, p) = (disk[0], plain[0]);
+    assert!((d.top() - p.top()).abs() < 0.5 && (d.height() - p.height()).abs() < 0.5, "another row: {d:?} {p:?}");
+}
+
+/// t4522 (cache-graphs D3): the Persistent cache switch says the frames tier's state after its value — writing with the
+/// processor encoder named, writing with a card's, kept, writes nothing, off — and the folder and encoder in its hover;
+/// a narrow row shows the state's icon instead, the control no longer than before.
+#[test]
+fn t4522_the_cache_switch_says_the_tiers_state() {
+    use egui_kittest::kittest::Queryable;
+    let dir = std::env::temp_dir().join(format!("kt-t4522-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = harness_sized(1600.0, 900.0);
+    h.step();
+    let shown = |h: &mut Harness<'static, KtApp>| {
+        h.step();
+        h.step();
+        h.state().copies_ui.state.text.clone()
+    };
+    // no tier running: nothing beside the switch's own value (it would read "Auto Off", spec-features' B1)
+    assert_eq!(shown(&mut h), "", "a tier that is not on says nothing");
+    assert!(crate::widgets::field_probe::rect_of("pcache.state").is_none(), "an empty state is drawn");
+    h.state().player.set_render_cache(Some(kt_engine::render_cache::Config {
+        codec: std::sync::Arc::new(kt_engine::render_cache::RawSegments),
+        root: dir.clone(),
+        made: kt_engine::render_cache::Made::of(60),
+        cap: None,
+    }));
+    let rc = h.state().player.render_cache();
+    rc.set_state_for_tests(true, Some("libx264"), None);
+    assert_eq!(shown(&mut h), tr(k::pcache::STATE_WRITING_CPU), "the processor encoder writing is named");
+    assert!(h.query_by_label(tr(k::pcache::STATE_WRITING_CPU)).is_some(), "the words are drawn after the switch");
+    let state = crate::widgets::field_probe::rect_of("pcache.state").expect("the state is drawn");
+    let switch = crate::widgets::field_probe::rect_of("pcache.switch").expect("the switch is drawn");
+    assert!(state.left() >= switch.right() - 1.0 && (state.center().y - switch.center().y).abs() < switch.height(), "after the switch, on its row");
+    // its hover names the folder and the encoder in the status line
+    h.hover_at(state.center());
+    h.step();
+    h.step();
+    let hint = h.state().hover_hint.clone().unwrap_or_default();
+    assert!(hint.contains("libx264"), "the hover names the encoder: {hint}");
+    rc.set_state_for_tests(true, Some("h264_vaapi"), None);
+    assert_eq!(shown(&mut h), tr(k::pcache::STATE_WRITING), "a card's encoder writing");
+    rc.set_state_for_tests(false, Some("h264_vaapi"), None);
+    assert_eq!(shown(&mut h), crate::tf!(k::pcache::STATE_KEPT, 0), "at rest it says what it keeps");
+    rc.set_state_for_tests(false, None, Some("no H.264 encoder"));
+    assert_eq!(shown(&mut h), tr(k::pcache::STATE_NOTHING), "no encoder: writes nothing");
+    // a narrow window: the icon, not the words, and the switch is no wider than in the wide row
+    rc.set_state_for_tests(true, Some("libx264"), None);
+    let wide_switch = switch.width();
+    h.set_size(egui::vec2(760.0, 900.0));
+    let _ = shown(&mut h);
+    h.step();
+    assert!(h.query_by_label(tr(k::pcache::STATE_WRITING_CPU)).is_none(), "the narrow row still spells the state out");
+    assert!(h.query_by_label(crate::icons::SAVE).is_some(), "the narrow row shows the state's icon");
+    let narrow_switch = crate::widgets::field_probe::rect_of("pcache.switch").unwrap().width();
+    assert!(narrow_switch <= wide_switch + 0.5, "the switch grew in the narrow row: {wide_switch} → {narrow_switch}");
+    h.state().player.set_render_cache(None);
+    let _ = std::fs::remove_dir_all(&dir);
 }

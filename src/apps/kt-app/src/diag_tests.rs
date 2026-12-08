@@ -139,7 +139,7 @@ fn t1146_diagnostics_carries_every_line_and_three_graphs() {
     let win = diag_rect(&h).expect("the Diagnostics window is drawn");
     let inside = texts_in(&h, win);
     let has = |prefix: &str| inside.iter().any(|(t, _)| t.starts_with(prefix));
-    for key in [k::perf::GRAPH_QUALITY, k::perf::GRAPH_DECODE, k::perf::GRAPH_CHURN, k::perf::TITLE] {
+    for key in [k::perf::GRAPH_QUALITY, k::perf::GRAPH_DECODE, k::perf::GRAPH_CHURN, k::perf::GRAPH_DISK, k::perf::TITLE] {
         assert!(has(tr(key)), "the window lacks “{}”: {inside:?}", tr(key));
     }
     let tops = graph_tops(&h);
@@ -228,6 +228,9 @@ fn t1147_graphs_grow_with_the_window() {
     // the window's height starts from its rows, and some are the process's (threads, memory)
     crate::alone::own_process!();
     let mut h = crate::layout_tests::harness();
+    // a screen with room under the window: four graphs at their floor (cache-graphs D2) reach a small one's bottom
+    h.set_size(egui::vec2(1440.0, 1100.0));
+    h.step();
     h.state_mut().perf.diag_open = true;
     // samples, so the graphs draw lines and not the empty state
     for v in [10.0, 40.0, 25.0] {
@@ -499,21 +502,23 @@ fn t2304_diagnostics_opens_at_its_floors() {
         h.step();
     }
     let win = diag_rect(&h).expect("the Diagnostics window is drawn");
-    let churn = probe("diag.graph.churn");
+    let last = probe("diag.graph.disk");
     let mark = probe("diag.mark");
     assert!(
-        churn.bottom() < mark.top(),
-        "the third graph opens under the fold: graph {churn:?}, journal head {mark:?}, window {win:?}"
+        last.bottom() < mark.top(),
+        "the last graph opens under the fold: graph {last:?}, journal head {mark:?}, window {win:?}"
     );
     assert!(win.bottom() <= 1100.0, "the window leaves the screen: {win:?}");
-    let before: Vec<f32> = ["diag.graph.quality", "diag.graph.decode", "diag.graph.churn"].iter().map(|g| probe(g).height()).collect();
+    let graphs = ["diag.graph.quality", "diag.graph.decode", "diag.graph.churn", "diag.graph.disk"];
+    let before: Vec<f32> = graphs.iter().map(|g| probe(g).height()).collect();
     drag_corner(&mut h, egui::vec2(100.0, 100.0));
     let after_win = diag_rect(&h).unwrap();
     let grown = after_win.height() - win.height();
     assert!(grown > 60.0, "the corner drag did not enlarge the window: {win:?} → {after_win:?}");
-    for (i, g) in ["diag.graph.quality", "diag.graph.decode", "diag.graph.churn"].iter().enumerate() {
+    for (i, g) in graphs.iter().enumerate() {
         let d = probe(g).height() - before[i];
-        assert!(d >= 0.25 * grown - 2.0, "{g} took {d:.1} of {grown:.1}: a graph takes a quarter of the growth");
+        // the graphs share three quarters of the growth (cache-graphs D2 added the fourth)
+        assert!(d >= 0.75 / 4.0 * grown - 2.0, "{g} took {d:.1} of {grown:.1}: a graph takes its share of the growth");
     }
 }
 

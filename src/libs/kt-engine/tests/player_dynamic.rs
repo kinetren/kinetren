@@ -808,3 +808,26 @@ fn t3658_a_paused_prefetch_passes_after_the_kept_mix_forgot() {
     assert_eq!(passes(), p2, "the prefetch kept passing after the cache's drop");
     assert_eq!(rest.still(), Ok(()));
 }
+
+/// t3671 (found-defects 1176 P1): a Play whose sound device is still opening is no freeze. The head stands before the
+/// device's first frame by design (invariant 6), and the open may take seconds in a busy sound server (49 s on the
+/// live stand), so the watch counted "playback froze: picture or sound did not arrive in time" for the device's own
+/// wait. Here nothing consumes the ring, so the head stands: while `device_waiting` holds no episode is counted, and
+/// once it clears the same standing is one.
+#[test]
+fn t3671_a_device_still_opening_is_no_freeze() {
+    use std::sync::atomic::Ordering;
+    let (player, _ring) = Player::new(base_project(), vec![(MediaId(1), synth())]);
+    player.shared.device_waiting.store(true, Ordering::Release);
+    player.play();
+    // longer than the watch's second: the check is that nothing was counted in it
+    std::thread::sleep(std::time::Duration::from_millis(1_600));
+    assert_eq!(player.flight.stalls().0, 0, "the device's open was counted as a freeze");
+    // the device gave up waiting with the head still standing: that is a freeze, and the watch was running
+    player.shared.device_waiting.store(false, Ordering::Release);
+    let deadline = kt_time::test_deadline();
+    while player.flight.stalls().0 == 0 {
+        assert!(std::time::Instant::now() < deadline, "a head standing after the device's wait never counted");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}

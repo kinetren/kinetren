@@ -1425,6 +1425,26 @@ fn t3640_the_drivers_bound_counts_from_the_trials_start() {
     assert!(all.contains("encoder: h264_vaapi (hardware, nv12)"), "{all}");
 }
 
+/// t3660 (found-defects 1168): loading FFmpeg in the trial process is its start, not the driver's answer. On a loaded
+/// machine the libraries alone took longer than t3640's driver bound of 1 s, and the hardware encoder was skipped with
+/// "the driver did not answer". A load that takes longer than the driver may still meets a healthy driver.
+#[test]
+fn t3660_loading_ffmpeg_is_not_counted_against_the_driver() {
+    let Some(fake) = FakeVa::new("t3660") else { return };
+    let out = fake.out("slow-load.mp4");
+    let r = fake
+        .command("")
+        .env("KT_HW_TRIAL_TIMEOUT_MS", "1000")
+        .env("KT_HW_TRIAL_LOAD_DELAY_MS", "2500")
+        .args(["export", &fake.project(), &out])
+        .output()
+        .unwrap();
+    let all = format!("{}{}", String::from_utf8_lossy(&r.stdout), String::from_utf8_lossy(&r.stderr));
+    assert!(r.status.success(), "{all}");
+    assert!(!all.contains("did not answer"), "the load was counted against the driver: {all}");
+    assert!(all.contains("encoder: h264_vaapi (hardware, nv12)"), "{all}");
+}
+
 /// t1554 (the export spec's cancel-and-error scenario on a hardware encoder): a driver that passes
 /// the trial and fails in the MIDDLE of the render is a clear error, with no partial file — the
 /// frames of a stream cannot move to another encoder half way.
@@ -1924,8 +1944,8 @@ fn t4368_chapters_are_printed_and_written() {
     p.media.push(kt_model::MediaRef::new(kt_model::MediaId(1), "synth:ramp"));
     p.clips.push(kt_model::ClipEvent { holds: Vec::new(),
         r#gen: None,
-        gen_source: None,
         gen_auto: Vec::new(),
+        gen_source: None,
         overrides: Vec::new(),
         geometry: Default::default(),
         geometry_pos: 0,

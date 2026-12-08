@@ -24,15 +24,15 @@ fn settled(mut s: Strip) -> (Strip, Vec<usize>) {
 fn t3296_the_strip_s_gestures_and_their_order() {
     // lead(0) blur(1): an arm from the lead, a Merge before Out, the arm into its Foreground
     let mut s = line(2);
-    let arm = s.branch(0, Node::Slot(0));
+    let arm = s.branch(0, Node::Slot(0, 0));
     let (mut s, from) = settled(s);
     assert_eq!(from, vec![0, 2, 1], "the arm's slot {arm} stands before the Output");
     assert_eq!(s.out[0], Some(2));
     assert_eq!(s.wiring(0), vec![SlotInputs::default(), SlotInputs::default(), SlotInputs { main: FxIn::Slot(0), ..Default::default() }]);
     assert_eq!(s.live(0), vec![true, false, true], "an unmerged arm reaches nothing");
-    let m = s.merge(0, Node::Slot(2));
-    assert_eq!((s.links[m].main, s.links[m].second), (Node::Slot(2), None), "from the Output: the Background only");
-    s.connect(m, Socket::Matte, Node::Slot(1));
+    let m = s.merge(0, Node::Slot(2, 0));
+    assert_eq!((s.links[m].main, s.links[m].second), (Node::Slot(2, 0), None), "from the Output: the Background only");
+    s.connect(m, Socket::Matte, Node::Slot(1, 0));
     let (s, _) = settled(s);
     assert_eq!(s.live(0), vec![true; 4]);
     let w = s.wiring(0);
@@ -46,7 +46,7 @@ fn t3296_the_strip_s_gestures_and_their_order() {
     assert_eq!((r.out[0], r.live(0)), (Some(2), vec![true, false, true]));
     // …and when the arm stands right before the Merge, the Background moves to the end
     let lane = vec![0u8; 3];
-    let w = vec![SlotInputs::default(), SlotInputs { main: FxIn::Source, ..Default::default() }, SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, source: None }];
+    let w = vec![SlotInputs::default(), SlotInputs { main: FxIn::Source, ..Default::default() }, SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, ..Default::default() }];
     let mut r = Strip::new(&links_of(&w, 3, 0), &lane);
     r.remove(2);
     let (r, from) = settled(r);
@@ -54,7 +54,7 @@ fn t3296_the_strip_s_gestures_and_their_order() {
 
     // a loop and a reader of the Output are refused and change nothing
     let mut l = s.clone();
-    l.connect(1, Socket::Main, Node::Slot(3));
+    l.connect(1, Socket::Main, Node::Slot(3, 0));
     let was = l.clone();
     assert_eq!(l.settle(), Err(GraphWhy::Forward));
     assert_eq!(l, was);
@@ -91,7 +91,7 @@ fn t3296_the_strip_s_gestures_and_their_order() {
     // two lanes interleaved: each keeps its places and its own wiring
     let lane = vec![0u8, 1, 0, 1];
     let mut t = Strip::new(&line_links(&lane), &lane);
-    t.branch(0, Node::Slot(0));
+    t.branch(0, Node::Slot(0, 0));
     let (t, _) = settled(t);
     assert!(t.wiring(1).is_empty() && !t.wiring(0).is_empty());
     assert_eq!(t.lane.iter().filter(|l| **l == 0).count(), 3);
@@ -107,14 +107,14 @@ fn t3297_the_lead_stands_before_every_branch() {
         SlotInputs::default(),
         SlotInputs::default(),
         SlotInputs { main: FxIn::Slot(0), ..Default::default() },
-        SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Prev), matte: None, source: None },
+        SlotInputs { main: FxIn::Slot(1), second: Some(FxIn::Prev), matte: None, ..Default::default() },
     ];
     let mut with = w.clone();
     fx_graph::insert_lead(&mut with, 4, 1);
     assert_eq!(with[3].main, FxIn::Slot(1), "the second reader of the blur skips the lead: {with:?}");
     assert_eq!(without_lead(&with, 5, 1), Ok(w.clone()), "taken off, the wiring is not what it was");
     // pos 0: the Source's readers read the lead
-    let src = vec![SlotInputs::default(), SlotInputs { main: FxIn::Source, ..Default::default() }, SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, source: None }];
+    let src = vec![SlotInputs::default(), SlotInputs { main: FxIn::Source, ..Default::default() }, SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Prev), matte: None, ..Default::default() }];
     let mut with = src.clone();
     fx_graph::insert_lead(&mut with, 3, 0);
     assert_eq!(without_lead(&with, 4, 0), Ok(src));

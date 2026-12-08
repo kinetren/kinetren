@@ -197,6 +197,8 @@ pub use native::macos::WindowChromeMetrics;
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg(feature = "wgpu_no_default_features")]
 pub use native::wgpu_integration::still_frame;
+#[cfg(feature = "wgpu_no_default_features")]
+pub use native::partial;
 
 #[cfg(not(target_arch = "wasm32"))]
 #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]

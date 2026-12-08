@@ -61,6 +61,17 @@ fn find_row(h: &mut Harness<'static, KtApp>, cmd: Cmd) {
     for _ in 0..3 {
         h.step();
     }
+    // the row may stand under the body's fold (the look rows above it): the wheel over the window brings it up, as a
+    // person scrolls
+    let cap = format!("controls.key.{}.0", cmd as u8);
+    let deadline = kt_time::test_deadline();
+    while probe(&cap).bottom() >= probe("controls.close").top() - 4.0 {
+        assert!(std::time::Instant::now() < deadline, "the wheel never brought the row of {cap} up");
+        h.hover_at(probe("controls.window").center());
+        h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -60.0), modifiers: Modifiers::NONE, phase: egui::TouchPhase::Move });
+        h.step();
+        h.step();
+    }
 }
 
 fn clips_scene() -> Harness<'static, KtApp> {
@@ -105,6 +116,9 @@ fn t1700_our_style_keeps_every_key_of_the_old_handler() {
         (chord(Key::L, false, false, false), Some(Cmd::Loop)),
         (chord(Key::L, true, false, false), Some(Cmd::GotoTimecode)),
         (chord(Key::F, true, false, false), Some(Cmd::Find)),
+        // ripple-and-trim-modes 2.1: VEGAS's post-edit ripple keys, free in ours
+        (chord(Key::F, false, false, false), Some(Cmd::RippleTracks)),
+        (chord(Key::F, true, true, false), Some(Cmd::RippleAll)),
         (chord(Key::Z, true, false, false), Some(Cmd::Undo)),
         (chord(Key::Z, true, true, false), Some(Cmd::Redo)),
         (chord(Key::Y, true, false, false), Some(Cmd::Redo)),
@@ -860,4 +874,312 @@ fn t4258_the_interface_scale_always_has_a_key() {
         }
         assert_eq!(c.ui_zoom_keys_free(), !matches!(s, Style::Resolve | Style::FinalCut), "{s:?}");
     }
+}
+
+/// t4430 (controls-preset-look D1, D2): each tile carries its program's look and habits; ours, Final Cut's and After
+/// Effects' are exactly today's.
+#[test]
+fn t4430_each_tile_gives_its_look_ours_is_unchanged() {
+    use crate::controls::{RowNames, Strip};
+    let own = Choice::default();
+    assert!(!own.look.rectified && !own.look.summed && !own.look.wave_gain, "ours changed its waveform");
+    assert_eq!((own.look.strip, own.look.names), (Strip::Continuous, RowNames::Own), "ours changed its filmstrip or names");
+    assert!(!own.habits.empty_clears_only && !own.habits.bin_double_click && !own.habits.place_on_selected, "ours changed a habit");
+    for s in [Style::FinalCut, Style::AfterEffects] {
+        assert_eq!((s.look(), s.habits()), (Style::Own.look(), Style::Own.habits()), "{s:?} is not as ours");
+    }
+    let p = Style::Premiere;
+    assert!(p.look().rectified && p.look().strip == Strip::HeadTail && p.look().names == RowNames::Prefixed, "Premiere's look");
+    assert!(p.habits().empty_clears_only && p.habits().bin_double_click && p.habits().place_on_selected, "Premiere's habits");
+    let v = Style::Vegas;
+    assert!(!v.look().rectified && v.look().strip == Strip::HeadCenterTail && v.look().names == RowNames::Numbers, "VEGAS's look");
+    assert!(!v.habits().empty_clears_only && v.habits().bin_double_click, "VEGAS's habits");
+    let r = Style::Resolve;
+    assert!(r.look().rectified && r.look().strip == Strip::Continuous && r.look().names == RowNames::Prefixed, "Resolve's look");
+    // no tile turns the dynamic waveform on (F-UI-013: disputed by Premiere's own users)
+    assert!(Style::ALL.iter().all(|s| !s.look().wave_gain), "a tile turns the dynamic waveform on");
+    // picking a tile sets them all, and that is factory
+    for s in Style::ALL {
+        let c = Choice::of(s);
+        assert!(c.is_factory() && c.look == s.look() && c.habits == s.habits(), "{s:?}");
+    }
+}
+
+/// t4437 (D3): every tile's code round-trips, with its look and habits as they come and with one of them changed; a
+/// tile's unchanged code keeps its old version, so a code given before still reads the same.
+#[test]
+fn t4437_the_settings_code_round_trips_every_tile_with_its_look() {
+    for s in Style::ALL {
+        let mut c = Choice::of(s);
+        assert_eq!(Choice::from_code(&c.to_code()).unwrap(), c, "{s:?} as it comes");
+        c.look.rectified = !c.look.rectified;
+        c.look.wave_gain = true;
+        c.habits.empty_clears_only = !c.habits.empty_clears_only;
+        let code = c.to_code();
+        let back = Choice::from_code(&code).unwrap();
+        assert_eq!(back, c, "{s:?} with a changed look: {code}");
+        assert!(!back.is_factory(), "{s:?}: a changed look reads as factory");
+    }
+    // the frozen codes did not move (t1702 holds them as literals)
+    assert_eq!(Choice::default().to_code(), FROZEN_OWN);
+}
+
+/// A press and a release at `pos`, as a person clicks (its own frame for each).
+fn click_once(h: &mut Harness<'static, KtApp>, pos: egui::Pos2) {
+    h.hover_at(pos);
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+    }
+    h.step();
+    h.step();
+}
+
+/// Two clicks inside egui's double-click window, after the last gesture's window expired.
+fn double_click(h: &mut Harness<'static, KtApp>, pos: egui::Pos2) {
+    for _ in 0..25 {
+        h.step();
+    }
+    h.hover_at(pos);
+    h.step();
+    for _ in 0..2 {
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        }
+    }
+    h.step();
+    h.step();
+}
+
+/// Three events of media 1 on V1 (0–50k, 100k–150k, 200k–250k ticks), a second video track, a style, the view from 0.
+fn habit_scene(style: Style) -> Harness<'static, KtApp> {
+    let (mut h, _) = crate::layout_tests::harness_three_clips_dt(Some(0.02));
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.ensure_tracks(kt_model::LaneKind::Video, 2);
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.model_rev += 1;
+        app.view_start = 0.0;
+        app.ticks_per_px = 1000.0;
+        app.start.controls = Controls::new(Choice::of(style));
+        // a generator: its passport answers at once (a `synth:` file opens on no lane in a test); it is media 4, its
+        // creation event and window go
+        app.create_generator(kt_model::GeneratorKind::solid(255, 136, 0));
+    }
+    for _ in 0..4 {
+        h.step();
+    }
+    {
+        let app = h.state_mut();
+        app.fx_editors.clear();
+        let mut p = app.model.project().clone();
+        let gen_media = p.media.last().unwrap().id;
+        p.clips.retain(|c| c.media != gen_media);
+        p.validate().unwrap();
+        app.model = kt_model::TimelineModel::new(p);
+        app.model_rev += 1;
+        app.selected.clear();
+        app.bin_sel.clear();
+    }
+    h.step();
+    h.step();
+    h
+}
+
+/// The generator media of `habit_scene`.
+fn gen_media(h: &Harness<'static, KtApp>) -> kt_model::MediaId {
+    h.state().model.project().media.last().unwrap().id
+}
+
+/// The events placed from the generator card.
+fn placed(h: &Harness<'static, KtApp>) -> Vec<kt_model::ClipEvent> {
+    let m = gen_media(h);
+    h.state().model.project().clips.iter().filter(|c| c.media == m).cloned().collect()
+}
+
+/// t4433 (controls-preset-look D2): under Premiere an empty-lane click clears the selection and leaves the playhead,
+/// a header click targets its track, a card's click only selects and its double click places at the playhead on that
+/// track; ours moves the playhead, does not target and places by one click on the first track, as before.
+#[test]
+fn t4433_the_habits_follow_the_tile() {
+    use kt_model::{ClipId, ClipKind, LaneKind};
+    for style in [Style::Own, Style::Premiere] {
+        let mut h = habit_scene(style);
+        let theirs = style == Style::Premiere;
+        let g = h.state().tl_geom.clone().expect("geometry");
+        // an empty spot of V1, well inside the view
+        let x = g.tick_to_x(600_000);
+        assert!(g.x_to_tick(x) > 250_000 && x < g.rect.right() - 120.0, "the spot is not empty or not in view");
+        let v1 = g.rows.iter().position(|r| *r == (LaneKind::Video, 0)).unwrap();
+        h.state_mut().select_only(ClipId(2));
+        h.state_mut().player.seek(kt_time::Tick(120_000));
+        h.step();
+        click_once(&mut h, egui::pos2(x, g.row_center_y(v1)));
+        assert!(h.state().selected.is_empty(), "{style:?}: the empty click left the selection");
+        let head = h.state().player.transport.playhead().0;
+        if theirs {
+            assert_eq!(head, 120_000, "Premiere: the empty click moved the playhead");
+        } else {
+            assert!((head - 600_000).abs() < 2_000, "ours: the empty click did not place the playhead: {head}");
+        }
+        // the header of V2: Premiere targets it, ours jumps as before
+        h.state_mut().player.seek(kt_time::Tick(120_000));
+        h.step();
+        let g = h.state().tl_geom.clone().expect("geometry");
+        let v2 = g.rows.iter().position(|r| *r == (LaneKind::Video, 1)).unwrap();
+        let name = egui::pos2(g.rect.left() - crate::timeline::GUTTER_W * 0.5, g.row_top(v2) + g.row_h(v2) * 0.3);
+        click_once(&mut h, name);
+        assert_eq!(h.state().target_row(), theirs.then_some((LaneKind::Video, 1)), "{style:?}: the header's target");
+        h.state_mut().player.seek(kt_time::Tick(120_000));
+        h.step();
+        h.step();
+        // a card's click
+        let m = gen_media(&h);
+        let card = h.state().bin_card_rect(m).expect("the card is drawn");
+        click_once(&mut h, card.center());
+        if theirs {
+            assert!(placed(&h).is_empty(), "Premiere: a card's click placed");
+            assert!(h.state().bin_sel.contains(&m), "Premiere: the click did not select the card");
+            double_click(&mut h, card.center());
+            let v: Vec<_> = placed(&h).into_iter().filter(|c| c.kind == ClipKind::Video).collect();
+            assert_eq!(v.len(), 1, "Premiere: the double click placed {} video events", v.len());
+            assert_eq!((v[0].start.0, v[0].lane), (120_000, 1), "Premiere: not at the playhead on the targeted V2");
+            assert!(h.state().fx_editors.is_empty(), "Premiere: the double click opened the generator's window");
+        } else {
+            let v: Vec<_> = placed(&h).into_iter().filter(|c| c.kind == ClipKind::Video).collect();
+            assert_eq!(v.len(), 1, "ours: a card's click did not place");
+            assert_eq!((v[0].start.0, v[0].lane), (120_000, 0), "ours: not at the playhead on V1");
+        }
+    }
+}
+
+/// t4434 (D2): the place commands are one implementation behind each tile's keys: Premiere's "." overwrites on the
+/// targeted track, Resolve's F9 inserts (the event across the playhead is cut, the tail moves right by the file's
+/// length) and F12 places on a new top track, VEGAS's Shift+A ends the file at the playhead.
+#[test]
+fn t4434_the_place_commands_per_tile() {
+    use kt_model::{ClipId, ClipKind, LaneKind};
+    let press = |h: &mut Harness<'static, KtApp>, key: Key, mods: Modifiers| {
+        h.event(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: mods });
+        h.event(egui::Event::Key { key, physical_key: None, pressed: false, repeat: false, modifiers: mods });
+        h.step();
+        h.step();
+    };
+    let ready = |style: Style| {
+        let mut h = habit_scene(style);
+        let m = gen_media(&h);
+        h.state_mut().bin_sel = [m].into_iter().collect();
+        h.state_mut().player.seek(kt_time::Tick(120_000));
+        h.step();
+        h
+    };
+    let new_video = |h: &Harness<'static, KtApp>| {
+        let v: Vec<_> = placed(h).into_iter().filter(|c| c.kind == ClipKind::Video).collect();
+        assert_eq!(v.len(), 1, "one placed video event, got {}", v.len());
+        v[0].clone()
+    };
+
+    // Premiere ".": on the targeted V1, what lies under the file's span is cut away
+    let mut h = ready(Style::Premiere);
+    let v1 = h.state().model.project().track_at(LaneKind::Video, 0).map(|t| t.id);
+    h.state_mut().target_track = v1;
+    press(&mut h, Key::Period, Modifiers::NONE);
+    let n = new_video(&h);
+    assert_eq!((n.start.0, n.lane), (120_000, 0), "overwrite: not at the playhead on V1");
+    let end = n.start + n.duration;
+    let p = h.state().model.project();
+    assert!(
+        p.clips.iter().filter(|c| c.kind == ClipKind::Video && c.lane == 0 && c.id != n.id).all(|c| c.start + c.duration <= n.start || c.start >= end),
+        "overwrite: something still lies under the file on V1"
+    );
+    // the remainder is a new event (a punch-out re-creates it): its span is what counts
+    assert!(
+        p.clips.iter().any(|c| c.media == kt_model::MediaId(1) && c.lane == 0 && (c.start.0, c.duration.0) == (100_000, 20_000)),
+        "overwrite: the event under the playhead was not cut at it"
+    );
+
+    // Resolve F9: insert, the tail moves right by the file's length
+    let mut h = ready(Style::Resolve);
+    let v1 = h.state().model.project().track_at(LaneKind::Video, 0).map(|t| t.id);
+    h.state_mut().target_track = v1;
+    press(&mut h, Key::F9, Modifiers::NONE);
+    let n = new_video(&h);
+    let len = n.duration.0;
+    assert_eq!((n.start.0, n.lane), (120_000, 0), "insert: not at the playhead on V1");
+    let p = h.state().model.project();
+    assert_eq!(h.state().model.clip(ClipId(2)).map(|c| c.start.0 + c.duration.0), Some(120_000), "insert: the event across the playhead was not cut");
+    assert!(p.clips.iter().any(|c| c.media == kt_model::MediaId(1) && c.start.0 == 120_000 + len), "insert: the right half did not move past the file");
+    assert_eq!(h.state().model.clip(ClipId(3)).map(|c| c.start.0), Some(200_000 + len), "insert: the tail did not move by the file's length");
+    // one Ctrl+Z takes the whole insert back
+    h.state_mut().undo();
+    h.step();
+    assert_eq!(h.state().model.clip(ClipId(3)).map(|c| c.start.0), Some(200_000), "insert: one undo did not take it back");
+
+    // Resolve F12: V1 is busy at the playhead, so a new top track takes the file
+    let mut h = ready(Style::Resolve);
+    let lanes = h.state().model.project().lanes(LaneKind::Video);
+    press(&mut h, Key::F12, Modifiers::NONE);
+    let n = new_video(&h);
+    assert_eq!(n.lane, 0, "on top: not on the top track");
+    assert_eq!(h.state().model.project().lanes(LaneKind::Video), lanes + 1, "on top: no new track");
+    assert_eq!(h.state().model.clip(ClipId(2)).map(|c| c.lane), Some(1), "on top: the old events did not stay under it");
+
+    // VEGAS Shift+A: the file ends at the playhead (from zero when it is longer than the time before it)
+    let mut h = ready(Style::Vegas);
+    h.state_mut().player.seek(kt_time::Tick(900_000));
+    h.step();
+    press(&mut h, Key::A, Modifiers::SHIFT);
+    let n = new_video(&h);
+    assert_eq!(n.start.0 + n.duration.0, 900_000.max(n.duration.0), "ending: the file does not end at the playhead");
+
+    // with no card or several selected nothing is placed, and it is said
+    let mut h = ready(Style::Premiere);
+    h.state_mut().bin_sel.clear();
+    press(&mut h, Key::Period, Modifiers::NONE);
+    assert!(placed(&h).is_empty(), "placed with no card selected");
+}
+
+
+/// t4435 (controls-preset-look D3): under Resolve "Rectified waveforms" unticked in the window is remembered alone —
+/// the tile says "changed", the next start reads it, every other row keeps Resolve's, and the tile picked again
+/// brings it back.
+#[test]
+fn t4435_a_row_changed_alone_is_remembered() {
+    let dir = std::env::temp_dir().join(format!("kt-ctl-look-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = harness_sized(1440.0, 860.0);
+    h.state_mut().start.store = crate::user_store::StartStore::at(Some(dir.clone()));
+    h.state_mut().load_controls(false);
+    h.state_mut().pick_style(Style::Resolve);
+    open_window(&mut h);
+    let changed = tr(k::controls::look::CHANGED);
+    assert!(h.query_by_label(changed).is_none(), "Resolve as it comes says changed");
+    assert!(h.state().start.controls.choice.look.rectified, "Resolve's waveforms are rectified");
+    click(&mut h, "controls.look.rectified");
+    let c = h.state().start.controls.choice.clone();
+    let resolve = Choice::of(Style::Resolve);
+    assert!(!c.look.rectified, "the row did not untick");
+    assert_eq!(
+        (c.style, c.look.summed, c.look.strip, c.look.names, c.habits, c.layout, c.wheel),
+        (Style::Resolve, resolve.look.summed, resolve.look.strip, resolve.look.names, resolve.habits, resolve.layout, resolve.wheel),
+        "another row moved with it"
+    );
+    assert!(!c.is_factory(), "the changed row counts as no change");
+    // the tile says so: the label is painted, so the text is looked for among the painted shapes
+    let painted = h.output().shapes.iter().any(|s| format!("{:?}", s.shape).contains(changed));
+    assert!(painted, "the tile does not say changed");
+    // the next start reads the same
+    let mut again = harness_sized(1440.0, 860.0);
+    again.state_mut().start.store = crate::user_store::StartStore::at(Some(dir.clone()));
+    again.state_mut().load_controls(false);
+    assert_eq!(again.state().start.controls.choice, c, "the row did not survive a restart");
+    // away to ours and back: the tile keeps its row (rule 23)
+    h.state_mut().pick_style(Style::Own);
+    assert_eq!(h.state().start.controls.choice.look, Choice::of(Style::Own).look);
+    h.state_mut().pick_style(Style::Resolve);
+    assert!(!h.state().start.controls.choice.look.rectified, "the tile forgot its row");
+    let _ = std::fs::remove_dir_all(&dir);
 }

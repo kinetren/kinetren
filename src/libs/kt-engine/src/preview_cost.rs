@@ -23,6 +23,9 @@ struct Sample {
     /// The order of the record: the newest names the preview's size.
     seq: u64,
     ns: u64,
+    /// Measured by the person's preview (a play, a scrub, a pause), not by the disk prerender composing it: only such a
+    /// moment seeds the prerender's reach (found-defects 1019).
+    seen: bool,
 }
 
 /// The preview's measured cost over a range.
@@ -45,13 +48,26 @@ impl PreviewCost {
 
 impl PreviewCosts {
     /// The composite of the aligned moment `t` at `w`×`h` took `ns` of device time.
-    pub fn note(&mut self, t: Tick, ns: u64, (w, h): (u32, u32)) {
+    pub fn note(&mut self, t: Tick, ns: u64, size: (u32, u32)) {
+        self.record(t, ns, size, true);
+    }
+
+    /// The same, measured by the disk prerender as it composed the moment: a cost the bars and the planner read, never a
+    /// seed of the prerender's own reach (found-defects 1019: each composed neighbour, measured heavy, made its own
+    /// neighbours candidates, and the rest walked the whole heavy project for minutes). A moment the preview measured
+    /// stays seen.
+    pub fn note_composed(&mut self, t: Tick, ns: u64, size: (u32, u32)) {
+        let seen = self.at.get(&(t.0, size.0, size.1)).is_some_and(|s| s.seen);
+        self.record(t, ns, size, seen);
+    }
+
+    fn record(&mut self, t: Tick, ns: u64, (w, h): (u32, u32), seen: bool) {
         if ns == 0 || w == 0 || h == 0 {
             return;
         }
         self.seq += 1;
         let k = (t.0, w, h);
-        if self.at.insert(k, Sample { seq: self.seq, ns }).is_none() {
+        if self.at.insert(k, Sample { seq: self.seq, ns, seen }).is_none() {
             self.order.push_back(k);
             if self.order.len() > MAX_MOMENTS
                 && let Some(old) = self.order.pop_front()
@@ -64,11 +80,25 @@ impl PreviewCosts {
     /// Every measured moment's device ns at `w`×`h` (the disk prerender's choice, render-cache-disk D4):
     /// its time at that size, else its time at the size nearest by pixels, scaled by them
     /// (persistent-cache D8) — a moment light at a small preview is not light at a large one.
-    pub fn at_size(&self, (w, h): (u32, u32)) -> BTreeMap<i64, u64> {
+    pub fn at_size(&self, size: (u32, u32)) -> BTreeMap<i64, u64> {
+        self.at_size_where(size, |_| true)
+    }
+
+    /// [`Self::at_size`] as the disk prerender plans from it: every moment the person's preview measured, and every
+    /// moment the prerender measured LIGHT (it ends a run's reach, found-defects 826); only the prerender's own heavy
+    /// measurements are left out, so they seed no reach (found-defects 1019, spec-engine's F1).
+    pub fn planned_at_size(&self, size: (u32, u32), heavy_ns: u64) -> BTreeMap<i64, u64> {
+        let seen: std::collections::BTreeSet<i64> = self.at.iter().filter(|(_, s)| s.seen).map(|(k, _)| k.0).collect();
+        let mut all = self.at_size(size);
+        all.retain(|t, ns| seen.contains(t) || *ns < heavy_ns);
+        all
+    }
+
+    fn at_size_where(&self, (w, h): (u32, u32), keep: impl Fn(i64) -> bool) -> BTreeMap<i64, u64> {
         let want = (w as f64 * h as f64).max(1.0);
         let mut out: BTreeMap<i64, u64> = BTreeMap::new();
         let mut best = (i64::MIN, f64::MAX);
-        for (&(t, sw, sh), s) in &self.at {
+        for (&(t, sw, sh), s) in self.at.iter().filter(|((t, _, _), _)| keep(*t)) {
             let px = sw as f64 * sh as f64;
             let far = if (sw, sh) == (w, h) { -1.0 } else { (px / want).max(want / px) };
             if best.0 == t && far >= best.1 {
@@ -79,6 +109,22 @@ impl PreviewCosts {
             out.insert(t, ns);
         }
         out
+    }
+
+    /// Whether the moment `t` was measured at least `heavy_ns` at `w`×`h` (at its own size, or scaled from the nearest
+    /// as `at_size` does): a moment the disk tier should hold (cache-graphs D2). Looks at `t`'s own records only.
+    pub fn heavy_at(&self, t: Tick, (w, h): (u32, u32), heavy_ns: u64) -> bool {
+        let want = (w as f64 * h as f64).max(1.0);
+        let mut best: Option<(f64, u64)> = None;
+        for (&(_, sw, sh), s) in self.at.range((t.0, 0, 0)..=(t.0, u32::MAX, u32::MAX)) {
+            let px = sw as f64 * sh as f64;
+            let far = if (sw, sh) == (w, h) { -1.0 } else { (px / want).max(want / px) };
+            if best.is_none_or(|b| far < b.0) {
+                let ns = if far < 0.0 { s.ns } else { (s.ns as f64 * want / px) as u64 };
+                best = Some((far, ns));
+            }
+        }
+        best.is_some_and(|(_, ns)| ns >= heavy_ns)
     }
 
     /// The cost over `[a, b)`, or `None` when no moment there was measured.

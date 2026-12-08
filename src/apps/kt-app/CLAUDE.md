@@ -11,6 +11,7 @@ UI invariants earned through the rounds 4–5 (details and test numbers — item
 ## Redraw and frame cost (items 38–40, 53, 57)
 
 - **At rest no frame is asked for at all** (idle-cpu; the tick of 4 Hz is gone). A background thread that has something to show calls `wake::now()` or, for a stream of small results, `wake::soon()`; a state on a clock adds its moment to `KtApp::rest_wake`. New code that polls a result inside the frame with neither of these shows it only when the mouse moves. The Diagnostics window alone samples on a clock, twice a second.
+- **While something moves, the cadence is a ceiling** (found-defects 1177). A frame's own "draw again" (an ease, a texture just filled) is `wake::repaint(ctx)` and a detached window's ask for the main one `wake::repaint_root(ctx)`, not `ctx.request_repaint()`: both land on the next frame of the play's 16 ms cadence instead of starting one. On a screen with no vsync an immediate ask is a whole frame more; one per composed picture drew ~460 frames a second. The live dump's `ui_causes` names who asked each frame. **A short delayed repaint goes through `wake::after`**: egui takes its predicted frame time (1/60 s) off every `request_repaint_after`, so a 16 ms ask is a frame at once and a cadence built on it runs back to back (~460 frames a second, found-defects 1177).
 - **The work counters are the verdict, not percent** (`kt_time::work`, read by the load watch and the live scenario `idle`). This machine rasterizes in software: most of the UI thread's frame goes to the driver's queue submit, which a card does not have. A new kind of work gets a `Work` row. `wake::news()` answers 0 under `cfg!(test)`: the harness's apps share a process.
 - **A hover frame does not lay the events out** (`EventPaint`). Frames with only pointer motion replay the events as meshes until the set of rectangles under the pointer changes; any other frame drops them, so its stamp has to name only what changes between two hover frames: a wake, the cache's epoch, the revision, the view.
 - **A frame costs what is visible, not the project** (ui-frame-cost, t1912–t1914, live `ui_frame`). A drawing path never calls `model.document()` (a copy of the whole project): it reads `model.doc()`, or `model.doc_arc()` when it keeps it across its own `&mut` drawing. A per-event question goes to the per-state index (`KtApp::tl_facts()` → `EventIndex`: `hits(t0, t1)`, `in_draw_order`, `by_id`, `tails`), never to a walk of `clips`; a per-media one to `media_uses()`/`bin_list`. The bin draws only the cards its scroll shows. `frame_cost` measures each stage on the UI thread's own clock (Diagnostics "UI frame", the journal's LOAD record, `<dump>.load.json` `frame`): read it before and after a change to a draw path.
@@ -18,11 +19,13 @@ UI invariants earned through the rounds 4–5 (details and test numbers — item
   `src/vendor/eframe/KINETREN.md`): llvmpipe painted the whole window on every pointer move and on the empty frames
   after it, ~400 % of a core for a hover over a static place; now ~30 %. An empty frame within
   `eframe::still_frame::AFTER_MOVE` of a move belongs to it — the timeline's `EventPaint` uses the same window. A look that follows the pointer (a hover tint, a jump
-  zone's gradient, a hint) still paints, since its frame differs. **A texture this program draws into itself**
-  (`register_native_texture`: the preview's display and glow) calls `eframe::still_frame::touch()` whenever it holds a
-  new picture or is registered again (`PreviewDisplay::sync`), or a pointer move over the preview during playback would
-  leave the old frame on screen; a new such texture does the same, and only in the ROOT viewport (one flag for the
-  process; a deferred viewport needs its own). t4391 walks the timeline, the status bar, the preview, the bin and the
+  zone's gradient, a hint) still paints, since its frame differs. **A painted frame costs its damage** (partial-repaint):
+  the vendored eframe draws only the shapes that differ from the last painted frame into a kept texture of the window's
+  size (one per painted viewport) and presents it whole. **A texture this program draws into itself**
+  (`register_native_texture`: the preview's display and glow) calls `eframe::still_frame::touch_texture(id)` with its
+  id whenever its pixels change or it is registered again (`PreviewDisplay::sync`, a composite taken), or the kept
+  window keeps the old picture there; a new such texture does the same. Plain `touch()` repaints every viewport in
+  full. The clear colour stays opaque (`App::clear_color`): the partial path needs it. t4391 walks the timeline, the status bar, the preview, the bin and the
   effect graph on the frames' own clock. What still paints under a hover is legitimate change, each frame a whole window
   on llvmpipe (found-defects 847, open: painting only the changed part).
 - **A look (or a key) that answers the pointer asks by LAYER** (`ui.rect_contains_pointer`, `ctx.layer_id_at`), never by

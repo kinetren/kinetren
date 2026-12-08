@@ -27,6 +27,11 @@ pub const REGION_OUT: &str = "\u{E862}"; // brackets-angle
 pub const CLEAR: &str = "\u{E4F6}"; // x
 pub const LOOP: &str = "\u{E3F6}"; // repeat
 pub const SELECTION: &str = "\u{E69A}"; // selection (event selection outline)
+/// The auto-ripple button (ripple-and-trim-modes D3), one glyph a position, more arrows closing in as more follows:
+/// the affected tracks, with their markers and areas, everything.
+pub const RIPPLE_TRACKS: &str = "\u{E530}"; // arrows-in-line-horizontal
+pub const RIPPLE_TRACKS_REFS: &str = "\u{E09E}"; // arrows-in-simple
+pub const RIPPLE_ALL: &str = "\u{E09A}"; // arrows-in
 pub const TIMER: &str = "\u{E492}"; // timer: the stopwatch of a mask path (shape-masks)
 pub const AREA_SAVE: &str = "\u{E69C}"; // selection-plus (keep the region, R.35)
 pub const UNDO: &str = "\u{E08A}"; // arrow-u-up-left

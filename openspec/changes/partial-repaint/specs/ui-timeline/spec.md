@@ -32,6 +32,24 @@ the program at rest costs nothing, and it is tested.
 - **PATH** hover the effects window's nodes one after another → the window looks exactly as before, pixel for pixel, while only the hovered parts are painted
 - **TEST** t4482 (`src/apps/kt-app/src/idle_tests.rs`)
 
+#### Scenario: A failed present is owed
+- **WHEN** a frame's present fails (the surface times out or is occluded) and the next frame is a pointer move over a still place
+- **THEN** that frame is not skipped but presents the kept target; a present that goes through pays the debt, and the frame after is skipped again
+- **PATH** the window is covered while a frame presents → the mouse moves over it → the window shows the frame the failed present held
+- **TEST** t4482b (`src/apps/kt-app/src/idle_tests.rs`)
+
+#### Scenario: The window's clear colour is opaque
+- **WHEN** the app the window runs (the wrapper a detached window's pass shares) is asked its clear colour, in the dark and the light look
+- **THEN** its alpha is 1, so the partial paint runs in the real window
+- **PATH** start the program → move the mouse over a button → only the button's area is drawn again
+- **TEST** t4604 (`src/apps/kt-app/src/idle_tests.rs`)
+
+#### Scenario: Far changes damage themselves, a column over a strip stays two
+- **WHEN** a shape changes early in the list and one late, a block is inserted between them and a large panel stands unchanged among them; and a thin column changes over a changed full-width strip
+- **THEN** the damage holds the two changes and the block, not the panel; the column and the strip are cut disjoint, their area no more than their own, not their bounding box
+- **PATH** play → the playhead, the timecode, the meters and the preview's picture change → only they are drawn, not the panels around them
+- **TEST** t4605 (`src/apps/kt-app/src/idle_tests.rs`)
+
 #### Scenario: A hover over each place costs its target
 - **WHEN** live `idle` moves the mouse slowly over the deck panel, the effects window, the render dialog, Diagnostics, the track window's graph, the timeline, the status bar and a bin card on the heavy showcase; then again with `KT_FULL_PAINT=1`
 - **THEN** each place stays under its target (deck panel ≤ 40 %, effects window ≤ 30 %, render dialog ≤ 30 %, Diagnostics ≤ 40 %, the graph ≤ 25 %, the timeline ≤ 20 %, the status bar ≤ 10 %, a bin card ≤ 25 %); the full-paint run gives the "before" figures; the painted frames' damage area is printed per place

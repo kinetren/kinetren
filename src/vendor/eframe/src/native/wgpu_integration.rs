@@ -216,6 +216,13 @@ impl<'app> WgpuWinitApp<'app> {
         // Inject the display handle into the wgpu setup so that wgpu can create
         // surfaces on platforms that require it (e.g. GLES on Wayland).
         let mut wgpu_options = self.native_options.wgpu_options.clone();
+        // kinetren patch (partial-repaint D2, D3): a failed acquire owes a present; the path's preconditions
+        crate::native::partial::watch_status(&mut wgpu_options);
+        crate::native::partial::allow(
+            self.native_options.multisampling.into(),
+            self.native_options.depth_buffer > 0 || self.native_options.stencil_buffer > 0,
+            self.native_options.viewport.transparent.unwrap_or(false),
+        );
         if let egui_wgpu::WgpuSetup::CreateNew(ref mut create_new) = wgpu_options.wgpu_setup
             && create_new.display_handle.is_none()
         {
@@ -809,34 +816,57 @@ impl WgpuWinitRunning<'_> {
             });
             let clear_color = app.clear_color(&egui_ctx.global_style().visuals);
             // kinetren patch: a pointer move (or egui's empty frame after one) that drew exactly what is on screen
-            // is neither tessellated nor painted again
-            let unchanged = still_frame::unchanged(
+            // is neither tessellated nor painted again; a frame that paints draws only its damage into the
+            // viewport's kept target and presents it whole (partial-repaint)
+            let size = {
+                let size = window.inner_size();
+                [size.width, size.height]
+            };
+            let decision = still_frame::frame(
                 viewport_id,
                 started_by,
                 std::time::Instant::now(),
-                {
-                    let size = window.inner_size();
-                    [size.width, size.height]
-                },
+                size,
                 pixels_per_point,
                 clear_color,
                 egui_ctx.tessellation_options(|o| *o),
                 &shapes,
-                pending_deltas.is_empty() && screenshot_commands.is_empty(),
+                pending_deltas,
+                !screenshot_commands.is_empty(),
+                crate::native::partial::owed(viewport_id),
             );
-            let vsync_secs = if unchanged {
-                0.0
-            } else {
-                let clipped_primitives = egui_ctx.tessellate(shapes, pixels_per_point);
-                painter.paint_and_update_textures(
+            let partial_on = painter
+                .render_state()
+                .is_some_and(|rs| crate::native::partial::on(rs.target_format, clear_color));
+            let vsync_secs = match decision {
+                None => 0.0,
+                Some(damage) if partial_on => crate::native::partial::paint(
+                    painter,
                     viewport_id,
+                    egui_ctx,
+                    shapes,
+                    damage,
                     pixels_per_point,
                     clear_color,
-                    &clipped_primitives,
                     pending_deltas,
                     screenshot_commands,
                     window,
-                )
+                    size,
+                ),
+                Some(_) => {
+                    let clipped_primitives = egui_ctx.tessellate(shapes, pixels_per_point);
+                    crate::native::partial::presenting(viewport_id, || {
+                        painter.paint_and_update_textures(
+                            viewport_id,
+                            pixels_per_point,
+                            clear_color,
+                            &clipped_primitives,
+                            pending_deltas,
+                            screenshot_commands,
+                            window,
+                        )
+                    })
+                }
             };
 
             for action in viewport.actions_requested.drain(..) {
@@ -885,6 +915,9 @@ impl WgpuWinitRunning<'_> {
         viewports.retain(|id, _| active_viewports_ids.contains(id));
         viewport_from_window.retain(|_, id| active_viewports_ids.contains(id));
         painter.gc_viewports(&active_viewports_ids);
+        if let Some(rs) = painter.render_state() {
+            crate::native::partial::gc(&mut rs.renderer.write(), &rs.device, &active_viewports_ids);
+        }
 
         let window = viewport_from_window
             .get(&window_id)
@@ -1289,6 +1322,9 @@ pub(crate) fn remove_viewports_not_in(
     viewports.retain(|id, _| active_viewports_ids.contains(id));
     viewport_from_window.retain(|_, id| active_viewports_ids.contains(id));
     painter.gc_viewports(&active_viewports_ids);
+    if let Some(rs) = painter.render_state() {
+        crate::native::partial::gc(&mut rs.renderer.write(), &rs.device, &active_viewports_ids);
+    }
 }
 
 /// Add new viewports, and update existing ones:
@@ -1461,9 +1497,33 @@ pub mod still_frame {
     /// paints whatever its primitives are.
     static TOUCHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-    /// Say that a texture the app registered itself (`register_native_texture`) holds a new picture.
+    /// Say that a texture the app registered itself (`register_native_texture`) holds a new picture: the next frame
+    /// of every viewport paints in full. Prefer [`touch_texture`], which damages only what draws that texture.
     pub fn touch() {
         TOUCHED.store(true, std::sync::atomic::Ordering::Release);
+    }
+
+    /// The native textures said to hold new pictures (partial-repaint D4), until a frame that draws them takes them.
+    static TOUCHED_TEXTURES: std::sync::Mutex<Vec<egui::TextureId>> = std::sync::Mutex::new(Vec::new());
+
+    /// Say that native texture `id` holds a new picture: the next frame that draws it damages the shapes naming it,
+    /// and only those. A detached window that does not draw it does not take the touch from the window that does.
+    pub fn touch_texture(id: egui::TextureId) {
+        let mut t = TOUCHED_TEXTURES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !t.contains(&id) {
+            t.push(id);
+        }
+    }
+
+    /// The touched ids this frame's shapes draw, taken off the list.
+    fn take_touched(shapes: &[ClippedShape]) -> Vec<egui::TextureId> {
+        let mut t = TOUCHED_TEXTURES.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if t.is_empty() {
+            return Vec::new();
+        }
+        let (mine, rest): (Vec<_>, Vec<_>) = t.iter().partition(|id| shapes.iter().any(|s| names(&s.shape, **id)));
+        *t = rest;
+        mine
     }
 
     thread_local! {
@@ -1500,10 +1560,8 @@ pub mod still_frame {
         (COMPARED.load(std::sync::atomic::Ordering::Relaxed), COMPARE_NS.load(std::sync::atomic::Ordering::Relaxed))
     }
 
-    /// Whether this frame may stand unpainted — then it is not tessellated either; keeps the shapes of a frame that
-    /// paints. `now` is the frame's time (eframe passes `Instant::now()`, a test its own instants). Only a frame that
-    /// could be skipped is compared and kept: any other forgets the last frame, so playback and other input pay
-    /// nothing for the check, and the first move after them paints once and keeps its shapes.
+    /// Whether this frame may stand unpainted — then it is not tessellated either. A wrapper of [`frame`] for a
+    /// frame whose only other asks are "something else" (`!nothing_else` paints it in full).
     #[allow(clippy::too_many_arguments)]
     pub fn unchanged(
         viewport: egui::ViewportId,
@@ -1516,7 +1574,31 @@ pub mod still_frame {
         shapes: &[ClippedShape],
         nothing_else: bool,
     ) -> bool {
+        let none = egui::TexturesDelta::default();
+        frame(viewport, start, now, size, pixels_per_point, clear, tess, shapes, &none, !nothing_else, false).is_none()
+    }
+
+    /// What this frame does (partial-repaint D1): `None` — it stands unpainted (a pointer move, or the empty frame
+    /// after one, that damages nothing, carries no texture delta or screenshot and owes no present); else the damage
+    /// to draw, `Damage::None` meaning the kept target presents alone. Every painted frame keeps its shapes for the
+    /// next one's damage. `now` is the frame's time (eframe passes `Instant::now()`, a test its own instants);
+    /// `owed`: a present failed after the last painted frame (D3).
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame(
+        viewport: egui::ViewportId,
+        start: Start,
+        now: std::time::Instant,
+        size: [u32; 2],
+        pixels_per_point: f32,
+        clear: [f32; 4],
+        tess: egui::epaint::TessellationOptions,
+        shapes: &[ClippedShape],
+        deltas: &egui::TexturesDelta,
+        screenshot: bool,
+        owed: bool,
+    ) -> Option<Damage> {
         let touched = TOUCHED.swap(false, std::sync::atomic::Ordering::AcqRel);
+        let touched_textures = take_touched(shapes);
         LAST.with(|m| {
             let mut m = m.borrow_mut();
             let last = m.entry(viewport).or_default();
@@ -1530,30 +1612,208 @@ pub mod still_frame {
                 Start::Other => last.moved_at = None,
                 Start::Empty => {}
             }
-            if !eligible {
-                why(if start == Start::Other { 0 } else { 1 });
-                last.painted = None;
-                return false;
-            }
             let t0 = std::time::Instant::now();
-            // a paint callback draws what no shape says: such a frame always paints and is not kept
-            let callback = shapes.iter().any(|s| has_callback(&s.shape));
-            let same = nothing_else
-                && !touched
-                && !callback
-                && last.painted.as_ref().is_some_and(|(sz, ppp, cl, opts, prev)| {
-                    *sz == size && *ppp == pixels_per_point && *cl == clear && *opts == tess && same_shapes(prev, shapes)
-                });
-            if same {
-                SKIPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            } else {
-                why(if !nothing_else { 2 } else if touched || callback { 3 } else { 4 });
-                last.painted = (!callback).then(|| (size, pixels_per_point, clear, tess, shapes.to_vec()));
-            }
+            let cur = Frame { size, ppp: pixels_per_point, clear, tess, shapes };
+            let prev = last.painted.as_ref().map(|(sz, ppp, cl, opts, prev)| Frame { size: *sz, ppp: *ppp, clear: *cl, tess: *opts, shapes: prev });
+            let asks = Asks { deltas, touched, touched_textures: &touched_textures, screenshot };
+            let d = damage(prev.as_ref(), &cur, &asks);
             COMPARED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             COMPARE_NS.fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
-            same
+            let quiet = deltas.is_empty() && !screenshot;
+            if eligible && quiet && !owed && d == Damage::None {
+                SKIPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                return None;
+            }
+            let callback = shapes.iter().any(|s| has_callback(&s.shape));
+            why(if !eligible {
+                if start == Start::Other { 0 } else { 1 }
+            } else if !quiet {
+                2
+            } else if touched || callback || !touched_textures.is_empty() {
+                3
+            } else {
+                4
+            });
+            last.painted = Some((size, pixels_per_point, clear, tess, shapes.to_vec()));
+            Some(d)
         })
+    }
+
+    /// What a painted frame must draw (partial-repaint D1): nothing new (the kept target presents alone), these
+    /// disjoint rectangles in whole pixels (at most four), or the whole window.
+    #[derive(Clone, Debug, PartialEq)]
+    pub enum Damage {
+        /// Nothing differs.
+        None,
+        /// The rectangles to draw, disjoint, in physical pixels.
+        Rects(Vec<egui::Rect>),
+        /// Everything.
+        Full,
+    }
+
+    /// One frame as the damage reads it.
+    pub struct Frame<'a> {
+        /// The surface's size in pixels.
+        pub size: [u32; 2],
+        /// Points per pixel.
+        pub ppp: f32,
+        /// The clear colour.
+        pub clear: [f32; 4],
+        /// `ctx.tessellation_options()`.
+        pub tess: egui::epaint::TessellationOptions,
+        /// The frame's shapes.
+        pub shapes: &'a [ClippedShape],
+    }
+
+    /// What else a frame carries that can change pixels.
+    pub struct Asks<'a> {
+        /// The frame's texture deltas.
+        pub deltas: &'a egui::TexturesDelta,
+        /// Plain `touch()`: every native texture may have changed.
+        pub touched: bool,
+        /// `touch_texture(id)`: these native textures hold new pictures.
+        pub touched_textures: &'a [egui::TextureId],
+        /// A screenshot is asked.
+        pub screenshot: bool,
+    }
+
+    /// Why damages were `Full`, in the process: [no last frame, a new size/scale/clear/options, a touch, a screenshot,
+    /// a paint callback, a whole atlas upload, the sum past `FULL_SHARE`].
+    static FULL_WHY: [std::sync::atomic::AtomicU64; 7] = [const { std::sync::atomic::AtomicU64::new(0) }; 7];
+
+    /// [no last frame, new size/scale/clear/options, touch, screenshot, callback, whole atlas, sum past the share].
+    pub fn full_reasons() -> [u64; 7] {
+        FULL_WHY.each_ref().map(|a| a.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    fn full(k: usize) -> Damage {
+        FULL_WHY[k].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Damage::Full
+    }
+
+    /// The sum of the damage's areas past this share of the window paints it all.
+    pub const FULL_SHARE: f32 = 0.6;
+    /// How far ahead the damage's walk looks for a shape inserted or removed.
+    const LOOK: usize = 32;
+    /// The most rectangles a damage keeps before their overlaps are cut away.
+    pub const MAX_RECTS: usize = 4;
+
+    /// The damage of `cur` over the frame last painted, `prev` (D1): a pure function of the two frames and the
+    /// frame's other asks. Shapes: the differing middle of both lists past their common prefix and suffix, each
+    /// shape's grown rectangle; textures: a managed texture's delta damages the shapes naming it, a whole atlas
+    /// upload paints everything; then merged disjoint, to four, and a sum past `FULL_SHARE` of the window is `Full`.
+    pub fn damage(prev: Option<&Frame<'_>>, cur: &Frame<'_>, asks: &Asks<'_>) -> Damage {
+        let Some(prev) = prev else { return full(0) };
+        if prev.size != cur.size || prev.ppp != cur.ppp || prev.clear != cur.clear || prev.tess != cur.tess {
+            return full(1);
+        }
+        if asks.touched {
+            return full(2);
+        }
+        if asks.screenshot {
+            return full(3);
+        }
+        if cur.shapes.iter().any(|s| has_callback(&s.shape)) {
+            return full(4);
+        }
+        let atlas = egui::TextureId::default();
+        if asks.deltas.set.get(&atlas).is_some_and(|d| d.iter().any(|d| d.pos.is_none())) {
+            return full(5);
+        }
+        let feather = cur.tess.feathering_size_in_pixels;
+        let mut rects = Vec::new();
+        let (a, b) = (prev.shapes, cur.shapes);
+        let same = |x: &ClippedShape, y: &ClippedShape| x.clip_rect == y.clip_rect && same_shape(&x.shape, &y.shape);
+        let pre = a.iter().zip(b).take_while(|(x, y)| same(x, y)).count();
+        let suf = a[pre..].iter().rev().zip(b[pre..].iter().rev()).take_while(|(x, y)| same(x, y)).count();
+        // the middle by a greedy walk: a shape equal on both sides at the walk's place is kept; a block inserted or
+        // removed within `LOOK` shapes is damaged alone. A change early and one late in the list (the timeline's row
+        // count and the meters, during play) no longer damage every panel between them
+        let (am, bm) = (&a[pre..a.len() - suf], &b[pre..b.len() - suf]);
+        let mut grow = |s: &ClippedShape| rects.extend(crate::native::partial::grown(s, feather, cur.ppp));
+        let (mut i, mut j) = (0, 0);
+        while i < am.len() && j < bm.len() {
+            if same(&am[i], &bm[j]) {
+                i += 1;
+                j += 1;
+            } else if let Some(k) = (i + 1..(i + LOOK).min(am.len())).find(|&k| same(&am[k], &bm[j])) {
+                am[i..k].iter().for_each(&mut grow);
+                i = k;
+            } else if let Some(k) = (j + 1..(j + LOOK).min(bm.len())).find(|&k| same(&am[i], &bm[k])) {
+                bm[j..k].iter().for_each(&mut grow);
+                j = k;
+            } else {
+                grow(&am[i]);
+                grow(&bm[j]);
+                i += 1;
+                j += 1;
+            }
+        }
+        am[i..].iter().chain(&bm[j..]).for_each(&mut grow);
+        let changed: Vec<egui::TextureId> = asks
+            .deltas
+            .set
+            .keys()
+            .copied()
+            .filter(|id| *id != atlas)
+            .chain(asks.touched_textures.iter().copied())
+            .collect();
+        if !changed.is_empty() {
+            for s in b {
+                if changed.iter().any(|id| names(&s.shape, *id)) {
+                    rects.extend(crate::native::partial::grown(s, feather, cur.ppp));
+                }
+            }
+        }
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(cur.size[0] as f32, cur.size[1] as f32));
+        rects.retain_mut(|r| {
+            *r = r.intersect(window);
+            r.is_positive()
+        });
+        if rects.is_empty() {
+            return Damage::None;
+        }
+        // a rectangle inside another adds nothing
+        let mut k = 0;
+        while k < rects.len() {
+            let r = rects[k];
+            if rects.iter().enumerate().any(|(m, o)| m != k && o.contains_rect(r) && (*o != r || m < k)) {
+                rects.swap_remove(k);
+            } else {
+                k += 1;
+            }
+        }
+        while rects.len() > MAX_RECTS {
+            let mut best = (0, 1, f32::INFINITY);
+            for i in 0..rects.len() {
+                for j in i + 1..rects.len() {
+                    let added = rects[i].union(rects[j]).area() - rects[i].area() - rects[j].area();
+                    if added < best.2 {
+                        best = (i, j, added);
+                    }
+                }
+            }
+            let u = rects[best.0].union(rects[best.1]);
+            rects[best.0] = u;
+            rects.swap_remove(best.1);
+            rects.retain(|r| r == &u || !u.contains_rect(*r));
+        }
+        // then cut each rectangle's overlap with those before it away: disjoint, so no pixel is blended twice
+        crate::native::partial::disjoint(&mut rects);
+        if rects.iter().map(|r| r.area()).sum::<f32>() > FULL_SHARE * window.area() {
+            return full(6);
+        }
+        Damage::Rects(rects)
+    }
+
+    /// Whether a shape draws texture `id` (a mesh's, a rectangle's brush), looking into `Shape::Vec`.
+    fn names(s: &Shape, id: egui::TextureId) -> bool {
+        match s {
+            Shape::Vec(v) => v.iter().any(|s| names(s, id)),
+            Shape::Mesh(m) => m.texture_id == id,
+            Shape::Rect(r) => r.fill_texture_id() == id,
+            _ => false,
+        }
     }
 
     fn has_callback(s: &Shape) -> bool {
@@ -1564,14 +1824,10 @@ pub mod still_frame {
         }
     }
 
-    /// Two frames' shapes are the same drawing: equal clip rectangles and shapes, a text's galley or a mesh the same
-    /// `Arc` or an equal value (egui's layout cache hands the same `Arc` back for an unchanged text, so a still frame
-    /// compares pointers, not glyphs). Equal shapes tessellate to equal primitives: the tessellator reads only them,
-    /// the scale and the font atlas, and an atlas change comes as a texture delta, which paints.
-    fn same_shapes(a: &[ClippedShape], b: &[ClippedShape]) -> bool {
-        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.clip_rect == y.clip_rect && same_shape(&x.shape, &y.shape))
-    }
-
+    /// Two shapes are the same drawing: equal shapes, a text's galley or a mesh the same `Arc` or an equal value (egui's
+    /// layout cache hands the same `Arc` back for an unchanged text, so a still frame compares pointers, not glyphs).
+    /// Equal shapes tessellate to equal primitives: the tessellator reads only them, the scale, the options and the
+    /// font atlas, and an atlas change comes as a texture delta.
     fn same_shape(a: &Shape, b: &Shape) -> bool {
         match (a, b) {
             (Shape::Vec(x), Shape::Vec(y)) => x.len() == y.len() && x.iter().zip(y).all(|(p, q)| same_shape(p, q)),

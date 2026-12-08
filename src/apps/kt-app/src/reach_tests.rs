@@ -164,9 +164,13 @@ fn constructs(hay: &str, name: &str) -> bool {
 
 /// Top-level elements of `ops.rs`: (function name, body).
 fn ops_items() -> Vec<(String, String)> {
-    let path = workspace_root().join("libs/kt-model/src/ops.rs");
-    let src =
-        strip_comments(&std::fs::read_to_string(&path).expect("no libs/kt-model/src/ops.rs"));
+    module_items("libs/kt-model/src/ops.rs")
+}
+
+/// Top-level functions of a kt-model module: (function name, body).
+fn module_items(rel: &str) -> Vec<(String, String)> {
+    let path = workspace_root().join(rel);
+    let src = strip_comments(&std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("no {rel}")));
     let mut out = Vec::new();
     let mut starts: Vec<usize> = Vec::new();
     for (off, line) in src.match_indices('\n') {
@@ -197,6 +201,12 @@ fn production_corpus() -> Vec<(String, String)> {
     for (name, body) in ops_items() {
         if app.contains(&format!("ops::{name}")) {
             out.push((format!("kt-model/ops.rs::{name}"), body));
+        }
+    }
+    // the ripple's plans (ripple-and-trim-modes): the app calls them by their re-export, `kt_model::ripple_plan`
+    for (name, body) in module_items("libs/kt-model/src/ripple.rs") {
+        if app.contains(&format!("kt_model::{name}(")) {
+            out.push((format!("kt-model/ripple.rs::{name}"), body));
         }
     }
     out

@@ -156,6 +156,10 @@ if [ -z "${NO_LIVE:-}" ] && command -v Xvfb > /dev/null; then
         echo "LIVE SCENARIOS FAILED (screenshots: target/live-out)" >&2
         LIVE_FAILED=1
     fi
+    # a scenario green only on its lone retry needs its found-defects row (stage 28's second-try journal)
+    if ! python3 scripts/second-tries.py "${KT_LIVE_OUT:-target/live-out}/second-tries.txt"; then
+        LIVE_FAILED=1
+    fi
 elif [ -z "${NO_LIVE:-}" ]; then
     echo "live scenarios skipped: no Xvfb (sudo apt install xvfb openbox)"
 fi

@@ -1259,6 +1259,11 @@ user's folder (project-cache-folder D1–D5). kkt-26.11.20b line 2 ("СУТЬ �
 - **THEN** the registry lists the three folders with their projects and sizes, and the third folder carries the "do not sync" attribute
 - **TEST** t3827, t3828 (`src/libs/kt-media/tests/cache_folder.rs`)
 
+#### Scenario: Delete while the media are indexed leaves the folder empty
+- **WHEN** the person presses Delete in Preferences (or `kt-cli cache clear` runs) while a job is computing for the folder: an index of a file, a thumbnail, a series of a file, a proxy copy
+- **THEN** what that job computed is not written into the cleared folder: a job begun before the clear (`cache_folder::job`, a copy's `Folder::cleared_since`) writes nothing there, by `write` or `append`, and a copy stops and drops its file; a job begun after the clear writes as before (found-defects 1171)
+- **TEST** t3679 (`src/libs/kt-media/tests/cache_folder.rs`)
+
 #### Scenario: An old sidecar is imported once
 - **WHEN** a project with a `.ktindex.db` from the former build is opened, and separately one with a locked and one with a garbage sidecar
 - **THEN** the peaks, packet index, thumbnails (those of this build's pixels alone), loudness, sync offsets and reel previews are read from the new folder without decoding, and the three sidecar files are gone; the locked one is kept for the next open, the garbage one is deleted, and nothing waited for the import
@@ -1604,3 +1609,17 @@ others (device-decode-sources D6).
 - **WHEN** the preview, the render window's source list, kt-cli `export` and kt-cli `probe --time` open the same fake-driver file, and a facts query and the audio-reactive series open it too
 - **THEN** each source names the same decoder kind and reason, the render window's source reads the packet index instead of scanning the file, and the last two open no device decoder
 - **TEST** t4102 (`src/libs/kt-media/tests/segment.rs`)
+
+### Requirement: The disk frames tier says its state where the person looks
+The Persistent cache control SHALL name the frames tier's state: what it keeps, writing, off, and which encoder writes
+(the processor's where no hardware encoder opens, said as such); a narrow row SHALL show the state as an icon with the reason in its hover, never a
+longer control. The timeline's rendered-run bar SHALL draw moments kept on disk in a darker band of the colour of moments
+kept in memory.
+Why: the owner, kkt-26.12.05 з3 (H13) — the frames folder stayed empty after rendering regions and "в ui я вообще нигде следов
+render cache не нашел"; з4 — an over-long control in the same row. cache-graphs D3.
+
+#### Scenario: The four states and the band
+- **WHEN** the tier writes a heavy loop while it plays with no hardware encoder, then with the fake VA driver, then is switched off, in a wide and a narrow row
+- **THEN** the control reads "writing — processor encoder" while playing, then what it keeps; with the driver it names the hardware encoder; switched off, nothing stands beside the switch's own "Off"; the narrow row shows an icon with the same words in its hover; the kept moments draw in the darker band
+- **PATH** open a heavy project with a loop over the heavy events → Play → after a few laps the control beside the preview quality reads "Persistent cache: writing" and the rendered bar over the heavy events turns the darker band while it plays → Pause → it reads "kept 12 MB" → hover the control → the status line names the folder and the encoder
+- **TEST** t4522 (`src/apps/kt-app/src/layout_tests.rs`), t4523 (`src/apps/kt-app/src/layout_tests.rs`)

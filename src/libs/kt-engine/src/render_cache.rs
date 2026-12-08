@@ -212,6 +212,23 @@ pub struct DiskStore {
     read_ns: Arc<Mutex<VecDeque<u64>>>,
 }
 
+/// The disk tiers' work so far, as counts that only grow (cache-graphs D2): Diagnostics graphs their deltas a second.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DiskCounts {
+    /// Frames written to disk, restored from it, and moments asked of it that it did not hold.
+    pub f_stored: u64,
+    pub f_hit: u64,
+    pub f_miss: u64,
+    /// The prerender's time in the encoder, ns (V-enc: over `f_stored`, per frame).
+    pub enc_ns: u64,
+    /// Mix bursts restored, and blocks asked that were not on disk.
+    pub m_hit: u64,
+    pub m_miss: u64,
+    /// Bytes read from and written to the cache folder by both tiers.
+    pub read_bytes: u64,
+    pub write_bytes: u64,
+}
+
 /// Why a write kept nothing.
 #[derive(Debug, PartialEq, Eq)]
 pub enum PutError {
@@ -913,14 +930,18 @@ pub fn candidates(
         // the unmeasured moments around it, up to `RUN_REACH` on each side (found-defects 826): with one
         // neighbour, a run whose costs arrived one at a time (the playhead stepping, a scrub) grew a
         // moment a pass, each a segment of its own — a segment goes on only forward. A measured moment
-        // (heavy: its own entry; light: the run's end), one on disk or one with no picture ends the reach
+        // (the preview's heavy: its own entry; any light one: the run's end) or one with no picture ends the reach; one
+        // done already is passed over: the prerender's heavy measurements are not in the costs, so the reach stays within
+        // `RUN_REACH` of what the person saw (found-defects 1019)
         for dir in [-1i64, 1] {
             for k in 1..=RUN_REACH {
                 let n = t + dir * k * step;
-                if n < 0 || costs.contains_key(&n) || done(n) || !has_layer(n) {
+                if n < 0 || costs.contains_key(&n) || !has_layer(n) {
                     break;
                 }
-                out.insert(n);
+                if !done(n) {
+                    out.insert(n);
+                }
             }
         }
     }
@@ -988,6 +1009,15 @@ pub struct RenderCache {
     /// Writes and restores so far (tests, the bench).
     pub(crate) stores: AtomicU64,
     pub(crate) restores: AtomicU64,
+    /// Moments the tier should hold and did not, asked (cache-graphs D2); `missed` names each once per state.
+    misses: AtomicU64,
+    missed: Mutex<((u64, u64), std::collections::HashSet<i64>)>,
+    /// The prerender's time in the encoder, ns: each frame's push and a segment's finish (cache-graphs D2). The clock
+    /// only measures here, it steers nothing.
+    enc_ns: AtomicU64,
+    /// Bytes read from and written to the cache folder by the frames tier (cache-graphs D2).
+    read_bytes: AtomicU64,
+    write_bytes: AtomicU64,
     /// The prerender is working on a moment now (tests).
     pub(crate) busy: AtomicBool,
     /// The writer has work (the Persistent cache's "writing", disk-cache-during-play D5).
@@ -1010,8 +1040,15 @@ pub struct RenderCache {
     unavailable: Mutex<Option<String>>,
     /// Moments of a segment that found no room, to be taken again.
     lost: Mutex<Vec<i64>>,
+    /// Kept moments the display no longer holds, with the key they were kept under: read back, they gave nothing
+    /// (found-defects 1175: handed back as lost, they were offered again at once, and the writer read the same gone
+    /// composites ~930 times a second for minutes after an edit).
+    gone: Mutex<Vec<(i64, u64)>>,
     /// The encoder the last segment was written with.
     encoder: Mutex<Option<String>>,
+    /// Moves when the encoder or the reason it writes nothing changes: what the interface says of the tier is made again
+    /// only then (cache-graphs D3).
+    said_gen: AtomicU64,
     /// The displayed frame's reads (gpu-waits-named): its thread waits for an answer, never for the disk.
     reads: OnceLock<LaneRef>,
     /// The writer's reads of kept composites: on a scheduler worker, never on the lowered writer itself (found-defects
@@ -1026,6 +1063,10 @@ pub struct RenderCache {
     /// The moments being read from disk now, by their disk key: a second asker of one waits for that read and takes
     /// its result (found-defects 1160: the displayed frame and the render-ahead producer each read the same moment).
     restoring: Mutex<std::collections::HashSet<u64>>,
+    /// Under which present key the display was given each moment read from disk, by its disk key (found-defects 1162):
+    /// the same moment planned another way (the opening's frame before its sources decoded, then while playing) is
+    /// copied in the display's memo, not read from disk again. Bounded: past `RESTORED_KEYS` the memory starts again.
+    restored_as: Mutex<HashMap<u64, u64>>,
     restored_one: std::sync::Condvar,
 }
 
@@ -1053,7 +1094,24 @@ fn device_id(device: &crate::video_plan::GpuBackendInfo) -> String {
 const READ_WAIT_PLAYING: Duration = Duration::from_millis(250);
 const READ_WAIT_AT_REST: Duration = Duration::from_secs(2);
 
+/// How many disk keys the tier remembers the present key of (a few minutes of a loop at 60 fps).
+const RESTORED_KEYS: usize = 16_384;
+
 impl RenderCache {
+    /// The present key the display was given the moment `disk` under, if it was read from disk.
+    pub(crate) fn restored_as(&self, disk: u64) -> Option<u64> {
+        self.restored_as.lock().unwrap().get(&disk).copied()
+    }
+
+    /// The moment `disk` is in the display's memo under `key`.
+    pub(crate) fn note_restored(&self, disk: u64, key: u64) {
+        let mut m = self.restored_as.lock().unwrap();
+        if m.len() >= RESTORED_KEYS {
+            m.clear();
+        }
+        m.insert(disk, key);
+    }
+
     /// Claim the read of the moment `disk` from disk: `Some` — this caller reads it; `None` — another read of it stood,
     /// and it has ended now (the caller looks at what it left in the display's memo).
     pub(crate) fn claim_restore(&self, disk: u64) -> Option<RestoreClaim<'_>> {
@@ -1082,6 +1140,7 @@ impl RenderCache {
             self.closes.get_or_init(|| Lane::open("render-cache-close", Class::Answer)).post(move |_| drop(old));
         }
         *self.unavailable.lock().unwrap() = None;
+        self.said_gen.fetch_add(1, Ordering::Relaxed);
         self.on_disk.lock().unwrap().clear();
         self.disk_gen.fetch_add(1, Ordering::Relaxed);
         self.news.store(true, Ordering::Release);
@@ -1240,6 +1299,37 @@ impl RenderCache {
         (self.stores.load(Ordering::Relaxed), self.restores.load(Ordering::Relaxed))
     }
 
+    /// The frames tier's part of [`DiskCounts`] (cache-graphs D2); the player adds the mix's.
+    pub fn disk_counts(&self) -> DiskCounts {
+        let l = |a: &AtomicU64| a.load(Ordering::Relaxed);
+        DiskCounts {
+            f_stored: l(&self.stores),
+            f_hit: l(&self.restores),
+            f_miss: l(&self.misses),
+            enc_ns: l(&self.enc_ns),
+            read_bytes: l(&self.read_bytes),
+            write_bytes: l(&self.write_bytes),
+            ..DiskCounts::default()
+        }
+    }
+
+    /// A miss of the moment `t` in `state`, counted once (spec-engine's F1); a new state starts the set again, and it is
+    /// bounded as `restored_as` is.
+    pub(crate) fn note_miss_once(&self, t: i64, state: (u64, u64)) {
+        let mut m = self.missed.lock().unwrap();
+        if m.0 != state || m.1.len() >= RESTORED_KEYS {
+            *m = (state, Default::default());
+        }
+        if m.1.insert(t) {
+            self.misses.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    /// A frame read back from disk: `bytes` of its segment's (the segment's mean per frame).
+    pub(crate) fn note_read(&self, bytes: u64) {
+        self.read_bytes.fetch_add(bytes, Ordering::Relaxed);
+    }
+
     /// What the tier does on this machine, for the person (Diagnostics) and the bench: `None` — off
     /// (no folder set); `Some(Err(why))` — it reads but writes nothing (no encoder of the cascade opens);
     /// `Some(Ok(encoder))` — the encoder of the segment being written or of the last one, empty before the first.
@@ -1286,6 +1376,22 @@ impl RenderCache {
     /// Set the quiet (`None` — `QUIET`), for tests.
     pub fn set_quiet_for_tests(&self, quiet: Option<Duration>) {
         self.quiet_for_tests.store(quiet.map_or(0, |q| (q.as_nanos() as u64).max(1)), Ordering::Release);
+    }
+
+    /// What the tier says of itself, set by a test (cache-graphs t4522): writing or not, the encoder of the last segment,
+    /// why no encoder opens. The interface's control reads only these.
+    pub fn set_state_for_tests(&self, writing: bool, encoder: Option<&str>, unavailable: Option<&str>) {
+        self.writing.store(writing, Ordering::Release);
+        *self.encoder.lock().unwrap() = encoder.map(str::to_string);
+        self.said_gen.fetch_add(1, Ordering::Relaxed);
+        *self.unavailable.lock().unwrap() = unavailable.map(str::to_string);
+        self.said_gen.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// A generation of what the tier says of itself (its encoder, why it writes nothing): an atomic the interface reads
+    /// per frame, the strings only when it moved.
+    pub fn said_gen(&self) -> u64 {
+        self.said_gen.load(Ordering::Relaxed)
     }
 
     pub fn set_heavy_for_tests(&self, ns: Option<u64>) {
@@ -1367,8 +1473,13 @@ fn commit(rc: &RenderCache, seg: &mut Option<OpenSeg>) {
     drop(s.way);
     let encoder = s.build.encoder().to_string();
     let n = s.moments.len();
-    match s.store.commit(s.build, false) {
+    // the encoder's flush is part of its cost: timed with the commit's write, spread over the segment's frames by V-enc
+    let t0 = std::time::Instant::now();
+    let done = s.store.commit(s.build, false);
+    rc.enc_ns.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    match done {
         Ok(bytes) if n > 0 => {
+            rc.write_bytes.fetch_add(bytes, Ordering::Relaxed);
             let id = trace::name(&encoder) as u64;
             trace::ev(Ev::RenderCache).aux(rc::STORE).id(id).a(n as u64).b(bytes).c(s.moments[0].0 as u64).emit();
             if s.playing > 0 {
@@ -1380,6 +1491,7 @@ fn commit(rc: &RenderCache, seg: &mut Option<OpenSeg>) {
             }
             rc.tell();
             *rc.encoder.lock().unwrap() = Some(encoder);
+            rc.said_gen.fetch_add(1, Ordering::Relaxed);
         }
         Ok(_) => {}
         Err(e) => {
@@ -1459,6 +1571,12 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
         }
         rc.news.store(false, Ordering::Release);
         for t in std::mem::take(&mut *rc.lost.lock().unwrap()) {
+            done.remove(&t);
+        }
+        // a kept moment the display let go leaves the kept set: it is offered again only once the display keeps it again
+        // (`note_kept`), never at once (found-defects 1175)
+        for (t, key) in std::mem::take(&mut *rc.gone.lock().unwrap()) {
+            parts.forget_kept(t, key);
             done.remove(&t);
         }
         let playing = parts.transport.is_playing();
@@ -1559,7 +1677,9 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
         }
             continue;
         }
-        let costs = parts.preview_costs.lock().unwrap().at_size((q.width, q.height));
+        // planned from what the person's preview measured and what the prerender measured light: the prerender's own
+        // heavy measurements seed no reach (found-defects 1019); a light one still ends it (826, spec-engine's F1)
+        let costs = parts.preview_costs.lock().unwrap().planned_at_size((q.width, q.height), rc.heavy(step));
         let kept = parts.kept_moments(q);
         let list = candidates(
             &costs,
@@ -1647,6 +1767,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                 Err(PutError::NoEncoder(why)) => {
                     trace::ev(Ev::RenderCache).aux(rc::STOPPED).id(trace::name(&why) as u64).b(rc::why::NO_ENCODER).emit();
                     *rc.unavailable.lock().unwrap() = Some(why);
+                    rc.said_gen.fetch_add(1, Ordering::Relaxed);
                     continue;
                 }
                 Err(_) => {}
@@ -1682,6 +1803,7 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                             // not even the cascade's processor steps open: the tier writes nothing here, and says why
                             trace::ev(Ev::RenderCache).aux(rc::STOPPED).id(trace::name(&why) as u64).b(rc::why::NO_ENCODER).emit();
                             *rc.unavailable.lock().unwrap() = Some(why);
+                            rc.said_gen.fetch_add(1, Ordering::Relaxed);
                             worked = false;
                             continue;
                         }
@@ -1696,11 +1818,13 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
                     trace::ev(Ev::RenderCache).aux(rc::STOPPED).b(rc::why::CAP).emit();
                     continue;
                 }
+                let t0 = std::time::Instant::now();
                 let pushed = match (content, layout) {
                     (Content::Surface(held), _) => s.build.push_surface(dk, held),
                     (Content::Bytes(planes), Some(_)) => s.build.push_planes(dk, &planes),
                     (Content::Bytes(rgba), None) => s.build.push(dk, &rgba),
                 };
+                rc.enc_ns.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
                 if pushed.is_ok() {
                     s.build.cost(ns);
                     s.moments.push((t, dk));
@@ -1864,9 +1988,9 @@ fn read_kept_aside(rc: &RenderCache, display: &Arc<dyn crate::video_plan::VideoG
 /// The player's `render-cache-write` thread (disk-cache-during-play D1): a lowered leaf (it starts no thread). It takes
 /// the offers in order, reads each kept composite back from the display's executor at class `background`, and feeds the
 /// segment's muxer; consecutive moments of one state form a segment, which closes at a gap, at its length, at a new
-/// state, or after [`SEGMENT_IDLE`] with no offer. A composite gone before it is read is handed back as lost (the next
-/// lap keeps it again). With nothing offered it parks with no clock; the display, the render thread and the device
-/// callback never wait on it. The process's end leaves its open segment (found-defects 972).
+/// state, or after [`SEGMENT_IDLE`] with no offer. A composite gone before it is read is reported gone: it leaves the
+/// kept set until the display keeps it again (found-defects 1175). With nothing offered it parks with no clock; the
+/// display, the render thread and the device callback never wait on it. The process's end leaves its open segment (found-defects 972).
 pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::AtomicBool>, me: kt_time::rest::Actor) {
     let _ = kt_time::prio::ask(kt_time::prio::Want::Background);
     let mut seg: Option<OpenSeg> = None;
@@ -1923,7 +2047,8 @@ pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::Atom
         let at = std::time::Instant::now();
         let got = read_kept_aside(&rc, &o.display, o.key, &mut buf);
         let Some((w, h)) = got else {
-            rc.lost.lock().unwrap().push(o.t);
+            // not held any more: no longer a kept moment, until the display keeps it again (found-defects 1175)
+            rc.gone.lock().unwrap().push((o.t, o.key));
             rc.wake.notify();
             continue;
         };
@@ -1936,6 +2061,7 @@ pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::Atom
                 Err(PutError::NoEncoder(why)) => {
                     trace::ev(Ev::RenderCache).aux(rc::STOPPED).id(trace::name(&why) as u64).b(rc::why::NO_ENCODER).emit();
                     *rc.unavailable.lock().unwrap() = Some(why);
+                    rc.said_gen.fetch_add(1, Ordering::Relaxed);
                     continue;
                 }
                 Err(_) => continue,
@@ -1945,13 +2071,17 @@ pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::Atom
         // "writing" is said with the encoder of the segment being written, never before it opened (found-defects 1156:
         // the first segment of a run said "Writing to disk (…)", its encoder named only once it was finished)
         *rc.encoder.lock().unwrap() = Some(s.build.encoder().to_string());
+        rc.said_gen.fetch_add(1, Ordering::Relaxed);
         rc.writing.store(true, Ordering::Release);
         if !s.store.room_for(s.build.len() + 1, w, h) {
             commit(&rc, &mut seg);
             trace::ev(Ev::RenderCache).aux(rc::STOPPED).b(rc::why::CAP).emit();
             continue;
         }
-        if s.build.push(o.dk, &buf).is_err() {
+        let t0 = std::time::Instant::now();
+        let pushed = s.build.push(o.dk, &buf);
+        rc.enc_ns.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        if pushed.is_err() {
             // a frame the encoder refused: the segment ends there (found-defects 1152)
             commit(&rc, &mut seg);
             continue;
@@ -2100,7 +2230,7 @@ fn one(
     };
     let dev = exec.last_device_ns();
     let ns = if dev > 0 { dev } else { at.elapsed().as_nanos() as u64 };
-    parts.preview_costs.lock().unwrap().note(Tick(t), ns, (w, h));
+    parts.preview_costs.lock().unwrap().note_composed(Tick(t), ns, (w, h));
     span.b(ns);
     let step = video.grid.frame_step();
     let light = ns < rc.heavy(step);
@@ -2289,6 +2419,22 @@ mod tests {
         assert_eq!(seen[0].1, kt_time::sched::Class::Background, "the read did not go behind the presents");
     }
 
+    /// Test t3661 (found-defects 1162): the tier remembers under which present key each moment read from disk went into
+    /// the display's memo, the newest key of a moment replacing the older, bounded.
+    #[test]
+    fn t3661_a_restored_moment_is_found_under_its_former_key() {
+        let rc = RenderCache::default();
+        assert_eq!(rc.restored_as(7), None);
+        rc.note_restored(7, 70);
+        assert_eq!(rc.restored_as(7), Some(70), "the moment read from disk is not remembered");
+        rc.note_restored(7, 71);
+        assert_eq!(rc.restored_as(7), Some(71), "the newer key does not replace the older");
+        for d in 0..RESTORED_KEYS as u64 + 10 {
+            rc.note_restored(1000 + d, d);
+        }
+        assert!(rc.restored_as.lock().unwrap().len() <= RESTORED_KEYS, "the memory is not bounded");
+    }
+
     /// Test t3659 (found-defects 1165, spec-engine's T2): while the device still compiles pipelines the writer reads
     /// nothing: the offer waits at the queue's head, and once the device has warmed the moment is read once and written.
     #[test]
@@ -2342,6 +2488,101 @@ mod tests {
         let reads = warm.2.lock().unwrap().clone();
         assert_eq!(reads, vec![false], "read while the device warmed, or more than once: {reads:?}");
         assert!(warm.1.load(Ordering::Acquire) > LOOKS, "the writer did not look at the device until it warmed");
+    }
+
+    /// Test t3662 (found-defects 1019): the disk prerender's reach comes from what the person's preview measured. Each
+    /// moment it composes is measured heavy (a heavy project); with its own measurements seeding the reach it walked the
+    /// whole timeline at rest for minutes after an edit. Now one seen heavy moment brings at most `RUN_REACH` moments on
+    /// each side, and the passes end.
+    #[test]
+    fn t3662_the_prerender_reach_comes_from_the_preview_only() {
+        use crate::preview_cost::PreviewCosts;
+        let (step, heavy, size) = (3600i64, 1_000_000u64, (160u32, 90u32));
+        let walk = |seed_composed: bool| {
+            let mut costs = PreviewCosts::default();
+            costs.note(kt_time::Tick(100 * step), 2 * heavy, size);
+            let mut done: BTreeSet<i64> = BTreeSet::new();
+            let none = BTreeSet::new();
+            for _ in 0..10_000 {
+                let plan = if seed_composed { costs.at_size(size) } else { costs.planned_at_size(size, heavy) };
+                let list = candidates(&plan, step, heavy, (&none, false), |t| done.contains(&t), |t| t >= 0 && t < 10_000 * step, None, 0);
+                let Some(&t) = list.first() else { break };
+                done.insert(t);
+                if seed_composed {
+                    costs.note(kt_time::Tick(t), 2 * heavy, size);
+                } else {
+                    costs.note_composed(kt_time::Tick(t), 2 * heavy, size);
+                }
+            }
+            done.len()
+        };
+        assert!(walk(true) > 1000, "the former recording no longer walks: the test would prove nothing");
+        assert_eq!(walk(false), 1 + 2 * RUN_REACH as usize, "the prerender's own measurements seeded its reach");
+        // spec-engine's F1: neighbours the prerender measures LIGHT end the reach (found-defects 826). A run is taken from
+        // its start (776), so before the seed the far end comes first and the run is composed whole; after it the first
+        // light neighbour ends it: RUN_REACH + 1, as before 1019. Once the knowledge of what it did is gone (an edit), the
+        // light ones end the reach on both sides and none is composed again
+        let mut costs = PreviewCosts::default();
+        costs.note(kt_time::Tick(100 * step), 2 * heavy, size);
+        let none = BTreeSet::new();
+        let mut done: BTreeSet<i64> = BTreeSet::new();
+        for _ in 0..100 {
+            let list = candidates(&costs.planned_at_size(size, heavy), step, heavy, (&none, false), |t| done.contains(&t), |t| t >= 0, None, 0);
+            let Some(&t) = list.iter().find(|t| **t != 100 * step) else { break };
+            done.insert(t);
+            costs.note_composed(kt_time::Tick(t), heavy / 2, size);
+        }
+        assert_eq!(done.len(), RUN_REACH as usize + 1, "light neighbours did not end the reach: {done:?}");
+        done.clear();
+        let again = candidates(&costs.planned_at_size(size, heavy), step, heavy, (&none, false), |t| done.contains(&t), |t| t >= 0, None, 0);
+        assert!(again.iter().all(|t| *t == 100 * step), "light neighbours were composed again after the edit: {again:?}");
+    }
+
+    /// Test t3667 (found-defects 1175): a kept moment whose composite the display no longer holds is reported gone, with
+    /// the key it was kept under, so the prerender takes it out of the kept set; it is not handed back as lost, which
+    /// offered it again at once and spun the writer for minutes.
+    #[test]
+    fn t3667_a_composite_the_display_let_go_is_gone_not_lost() {
+        use crate::video_plan::{FramePlan, GpuBackendInfo, GpuExecError, VideoGpuExec};
+        struct Empty(GpuBackendInfo, std::sync::atomic::AtomicUsize);
+        impl VideoGpuExec for Empty {
+            fn execute_into(&self, _: &FramePlan<'_>, _: &mut Vec<u8>) -> Result<bool, GpuExecError> {
+                Ok(false)
+            }
+            fn info(&self) -> &GpuBackendInfo {
+                &self.0
+            }
+            fn read_kept(&self, _: u64, _: &mut Vec<u8>) -> Option<(u32, u32)> {
+                self.1.fetch_add(1, Ordering::AcqRel);
+                None
+            }
+        }
+        let info = GpuBackendInfo { name: "empty".into(), backend: "test".into(), software: true, driver: "0".into() };
+        let empty = Arc::new(Empty(info, std::sync::atomic::AtomicUsize::new(0)));
+        let display: Arc<dyn VideoGpuExec> = empty.clone();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = Folder::open(&dir.path().join("kinetren-cache")).unwrap();
+        let store = Arc::new(DiskStore::open(folder, "empty|test", None, Arc::new(RawSegments)).unwrap());
+        let rc = Arc::new(RenderCache::default());
+        let state: StateKey = (1, (1, 1), kt_media::Quality { width: 32, height: 16 }, None);
+        rc.offers.lock().unwrap().push_back(Offer { t: 7200, dk: DiskKey { key: 9, salt: 7 }, key: 90, step: 3600, state, store, display, playing: true });
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let writer = {
+            let (rc, stop) = (rc.clone(), stop.clone());
+            std::thread::spawn(move || run_writer(rc, stop, kt_time::rest::Actor::new("t3667-writer")))
+        };
+        rc.write_wake.notify();
+        let deadline = kt_time::test_deadline();
+        while rc.gone.lock().unwrap().is_empty() {
+            assert!(std::time::Instant::now() < deadline, "the gone composite was never reported");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        stop.store(true, Ordering::Release);
+        rc.write_wake.notify();
+        writer.join().unwrap();
+        assert_eq!(*rc.gone.lock().unwrap(), vec![(7200, 90)], "not reported gone with its key");
+        assert!(rc.lost.lock().unwrap().is_empty(), "handed back as lost: it would be offered again at once");
+        assert_eq!(empty.1.load(Ordering::Acquire), 1, "read more than once");
     }
 
     /// Test t3653 (found-defects 1160): one read of a moment from disk at a time — a second asker waits for the first

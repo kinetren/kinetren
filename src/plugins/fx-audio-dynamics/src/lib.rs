@@ -22,6 +22,11 @@ pub fn plugins() -> Vec<Arc<dyn Plugin>> {
 }
 
 /// A numeric row of a moved kind: an `f32` field, written always or omitted at its default.
+/// The dynamics' extra output (fx-graph-outputs D4): the gain the node puts on each frame (0..1, the makeup left
+/// out) as a sound — to drive another node by its key.
+pub const GAIN_OUTPUT: &[kt_plugin_api::OutputDecl] =
+    &[kt_plugin_api::OutputDecl { name_key: "fxout.gain", kind: kt_plugin_api::OutputKind::Sound }];
+
 fn row(omit_default: bool) -> RowDecl {
     RowDecl { store: Store::F32, omit_default }
 }
@@ -228,7 +233,7 @@ impl Gate {
                     smooth("release_ms", 5.0, 1000.0, 100.0, 1.0, ParamUnit::Ms),
                 ],
                 rows: vec![row(false), row(false), row(false), row(false)],
-                decl: Decl { state: true, ..Decl::default() },
+                decl: Decl { state: true, outputs: GAIN_OUTPUT, ..Decl::default() },
                 ui: UiDecl { name: "Gate", category_key: "fxreg.cat.dynamics", keywords_key: "fxreg.kw.gate", ..UiDecl::default() },
             },
         }
@@ -291,33 +296,14 @@ impl AudioState for GateNode {
 
     fn process(&mut self, buf: &mut [f32], _pos: i64, _key: Option<&[f32]>) {
         // at the CPU's level, the same bytes (audio-fx-cost, `kt_plugin_api::cpu`)
-        kt_plugin_api::fast!({
-            let sr = AUDIO_SAMPLE_RATE as f32;
-            let att_step = 1.0 / (self.attack_ms / 1000.0 * sr).max(1.0);
-            let rel_step = 1.0 / (self.release_ms / 1000.0 * sr).max(1.0);
-            for fr in buf.chunks_exact_mut(CH) {
-                let thr_db = self.threshold_db.tick();
-                // hysteresis: closing at 6 dB below opening
-                let (open_thr, close_thr) =
-                    self.thr_lin.get(thr_db, |t| (10f32.fpowf(t / 20.0), 10f32.fpowf((t - 6.0) / 20.0)));
-                let peak = fr.iter().fold(0f32, |m, s| m.max(s.abs()));
-                let env = self.env.tick(peak);
-                if env >= open_thr {
-                    self.open = true;
-                    self.hold_left = self.hold_frames;
-                } else if env < close_thr {
-                    if self.hold_left > 0 {
-                        self.hold_left -= 1;
-                    } else {
-                        self.open = false;
-                    }
-                }
-                self.gain = if self.open { (self.gain + att_step).min(1.0) } else { (self.gain - rel_step).max(0.0) };
-                for s in fr.iter_mut() {
-                    *s *= self.gain;
-                }
-            }
-        })
+        kt_plugin_api::fast!(self.run::<false>(buf, &mut []))
+    }
+
+    fn process_split(&mut self, buf: &mut [f32], pos: i64, key: Option<&[f32]>, outs: &mut [Option<&mut [f32]>]) {
+        match outs.first_mut() {
+            Some(Some(o)) => kt_plugin_api::fast!(self.run::<true>(buf, o)),
+            _ => self.process(buf, pos, key),
+        }
     }
 
     fn reset(&mut self) {
@@ -326,6 +312,42 @@ impl AudioState for GateNode {
         self.hold_left = 0;
         self.gain = 0.0;
         self.threshold_db.reset_to_target();
+    }
+}
+
+impl GateNode {
+    /// The block of `process`; with `GAIN` the gain it puts on each frame into `gain` too — the "gain" output
+    /// (fx-graph-outputs D4), a sound of 0..1 to drive another node by its key.
+    #[inline(always)]
+    fn run<const GAIN: bool>(&mut self, buf: &mut [f32], gain: &mut [f32]) {
+        let sr = AUDIO_SAMPLE_RATE as f32;
+        let att_step = 1.0 / (self.attack_ms / 1000.0 * sr).max(1.0);
+        let rel_step = 1.0 / (self.release_ms / 1000.0 * sr).max(1.0);
+        for (i, fr) in buf.chunks_exact_mut(CH).enumerate() {
+            let thr_db = self.threshold_db.tick();
+            // hysteresis: closing at 6 dB below opening
+            let (open_thr, close_thr) =
+                self.thr_lin.get(thr_db, |t| (10f32.fpowf(t / 20.0), 10f32.fpowf((t - 6.0) / 20.0)));
+            let peak = fr.iter().fold(0f32, |m, s| m.max(s.abs()));
+            let env = self.env.tick(peak);
+            if env >= open_thr {
+                self.open = true;
+                self.hold_left = self.hold_frames;
+            } else if env < close_thr {
+                if self.hold_left > 0 {
+                    self.hold_left -= 1;
+                } else {
+                    self.open = false;
+                }
+            }
+            self.gain = if self.open { (self.gain + att_step).min(1.0) } else { (self.gain - rel_step).max(0.0) };
+            for s in fr.iter_mut() {
+                *s *= self.gain;
+            }
+            if GAIN {
+                gain[i * CH..i * CH + CH].fill(self.gain);
+            }
+        }
     }
 }
 
@@ -364,7 +386,7 @@ impl Limiter {
                     smooth("release_ms", 5.0, 1000.0, 80.0, 1.0, ParamUnit::Ms),
                 ],
                 rows: vec![row(false), row(false), row(false), row(false)],
-                decl: Decl { state: true, lookahead: Some(limiter_lookahead), ..Decl::default() },
+                decl: Decl { state: true, lookahead: Some(limiter_lookahead), outputs: GAIN_OUTPUT, ..Decl::default() },
                 ui: UiDecl { name: "Limiter", category_key: "fxreg.cat.dynamics", keywords_key: "fxreg.kw.limiter", ..UiDecl::default() },
             },
         }
@@ -445,55 +467,14 @@ impl AudioState for LimiterNode {
 
     fn process(&mut self, buf: &mut [f32], _pos: i64, _key: Option<&[f32]>) {
         // at the CPU's level, the same bytes (audio-fx-cost, `kt_plugin_api::cpu`)
-        kt_plugin_api::fast!({
-            if self.la <= 0 {
-                return;
-            }
-            let rel_coef = 1.0 - (-1.0 / (self.release_ms / 1000.0 * 48_000.0)).fexp();
-            for fr in buf.chunks_exact_mut(CH) {
-                let thr = self.thr_lin.get(self.threshold_db.tick(), |t| 10f32.fpowf(t / 20.0));
-                let ceil = self.ceil_lin.get(self.ceiling_db.tick(), |c| 10f32.fpowf(c / 20.0));
-                // the INCOMING frame goes into the window (position t + La)
-                let peak = fr.iter().fold(0f32, |m, v| m.max(v.abs()));
-                while let Some(&(_, v)) = self.win.back() {
-                    if v <= peak {
-                        self.win.pop_back();
-                    } else {
-                        break;
-                    }
-                }
-                self.win.push_back((self.fed, peak));
-                let cutoff = self.fed - self.la;
-                while let Some(&(age, _)) = self.win.front() {
-                    if age < cutoff {
-                        self.win.pop_front();
-                    } else {
-                        break;
-                    }
-                }
-                self.fed += 1;
-                // the output — the frame delayed by La (position t)
-                for v in fr.iter_mut() {
-                    std::mem::swap(&mut self.ring[self.pos], v);
-                    self.pos += 1;
-                }
-                if self.pos >= self.ring.len() {
-                    self.pos = 0;
-                }
-                // the maximum over [t, t+La] — including the output frame itself, therefore
-                // out = wmax * g ≤ ceiling strictly
-                let wmax = self.win.front().map(|&(_, v)| v).unwrap_or(0.0);
-                let target = (thr / wmax.max(thr)) * (ceil / thr);
-                if target < self.gain {
-                    self.gain = target;
-                } else {
-                    self.gain += (target - self.gain) * rel_coef;
-                }
-                for v in fr.iter_mut() {
-                    *v *= self.gain;
-                }
-            }
-        })
+        kt_plugin_api::fast!(self.run::<false>(buf, &mut []))
+    }
+
+    fn process_split(&mut self, buf: &mut [f32], pos: i64, key: Option<&[f32]>, outs: &mut [Option<&mut [f32]>]) {
+        match outs.first_mut() {
+            Some(Some(o)) => kt_plugin_api::fast!(self.run::<true>(buf, o)),
+            _ => self.process(buf, pos, key),
+        }
     }
 
     fn lookahead(&self) -> i64 {
@@ -508,6 +489,65 @@ impl AudioState for LimiterNode {
         self.gain = 1.0;
         self.threshold_db.reset_to_target();
         self.ceiling_db.reset_to_target();
+    }
+}
+
+impl LimiterNode {
+    /// The block of `process`; with `GAIN` the gain it puts on each frame into `gain` too — the "gain" output
+    /// (fx-graph-outputs D4), a sound of 0..1 to drive another node by its key.
+    #[inline(always)]
+    fn run<const GAIN: bool>(&mut self, buf: &mut [f32], gain: &mut [f32]) {
+        if self.la <= 0 {
+            gain.fill(1.0);
+            return;
+        }
+        let rel_coef = 1.0 - (-1.0 / (self.release_ms / 1000.0 * 48_000.0)).fexp();
+        for (i, fr) in buf.chunks_exact_mut(CH).enumerate() {
+            let thr = self.thr_lin.get(self.threshold_db.tick(), |t| 10f32.fpowf(t / 20.0));
+            let ceil = self.ceil_lin.get(self.ceiling_db.tick(), |c| 10f32.fpowf(c / 20.0));
+            // the INCOMING frame goes into the window (position t + La)
+            let peak = fr.iter().fold(0f32, |m, v| m.max(v.abs()));
+            while let Some(&(_, v)) = self.win.back() {
+                if v <= peak {
+                    self.win.pop_back();
+                } else {
+                    break;
+                }
+            }
+            self.win.push_back((self.fed, peak));
+            let cutoff = self.fed - self.la;
+            while let Some(&(age, _)) = self.win.front() {
+                if age < cutoff {
+                    self.win.pop_front();
+                } else {
+                    break;
+                }
+            }
+            self.fed += 1;
+            // the output — the frame delayed by La (position t)
+            for v in fr.iter_mut() {
+                std::mem::swap(&mut self.ring[self.pos], v);
+                self.pos += 1;
+            }
+            if self.pos >= self.ring.len() {
+                self.pos = 0;
+            }
+            // the maximum over [t, t+La] — including the output frame itself, therefore
+            // out = wmax * g ≤ ceiling strictly
+            let wmax = self.win.front().map(|&(_, v)| v).unwrap_or(0.0);
+            let target = (thr / wmax.max(thr)) * (ceil / thr);
+            if target < self.gain {
+                self.gain = target;
+            } else {
+                self.gain += (target - self.gain) * rel_coef;
+            }
+            for v in fr.iter_mut() {
+                *v *= self.gain;
+            }
+            if GAIN {
+                gain[i * CH..i * CH + CH].fill(self.gain);
+            }
+        }
     }
 }
 
@@ -546,6 +586,7 @@ impl Compressor {
                     sources: &[SourceDecl { name_key: "fxsrc.key", kind: SourceKind::Sound }],
                     // the former key row: a track id, now the slot's source (the import door's)
                     gone_rows: &["key"],
+                    outputs: GAIN_OUTPUT,
                     ..Decl::default()
                 },
                 ui: UiDecl { name: "Compressor", category_key: "fxreg.cat.dynamics", keywords_key: "fxreg.kw.compressor", ..UiDecl::default() },
@@ -621,32 +662,14 @@ impl AudioState for CompNode {
     /// “the key is silent”, not a panic.
     fn process(&mut self, buf: &mut [f32], _pos: i64, key: Option<&[f32]>) {
         // at the CPU's level, the same bytes (audio-fx-cost, `kt_plugin_api::cpu`)
-        kt_plugin_api::fast!({
-            let spec = kt_plugin_api::cpu::specialized();
-            for (i, fr) in buf.chunks_exact_mut(CH).enumerate() {
-                let thr = self.threshold_db.tick();
-                let ratio = self.ratio.tick().max(1.0);
-                let makeup = self.makeup_lin.get(self.makeup_db.tick(), |m| 10f32.fpowf(m / 20.0));
-                let peak = match key {
-                    None => fr.iter().fold(0f32, |m, s| m.max(s.abs())),
-                    Some(k) => k
-                        .get(i * CH..i * CH + CH)
-                        .map_or(0.0, |kf| kf.iter().fold(0f32, |m, s| m.max(s.abs()))),
-                };
-                let env = self.env.tick(peak).max(1e-6);
-                let g = if spec && env < self.below.get(thr, below_threshold) {
-                    makeup
-                } else {
-                    let env_db = 20.0 * env.flog10();
-                    let over = (env_db - thr).max(0.0);
-                    let gr_db = over * (1.0 - 1.0 / ratio);
-                    kt_plugin_api::math::exp10f(-gr_db / 20.0) * makeup
-                };
-                for s in fr.iter_mut() {
-                    *s *= g;
-                }
-            }
-        })
+        kt_plugin_api::fast!(self.run::<false>(buf, key, &mut []))
+    }
+
+    fn process_split(&mut self, buf: &mut [f32], pos: i64, key: Option<&[f32]>, outs: &mut [Option<&mut [f32]>]) {
+        match outs.first_mut() {
+            Some(Some(o)) => kt_plugin_api::fast!(self.run::<true>(buf, key, o)),
+            _ => self.process(buf, pos, key),
+        }
     }
 
     fn reset(&mut self) {
@@ -654,5 +677,40 @@ impl AudioState for CompNode {
         self.threshold_db.reset_to_target();
         self.ratio.reset_to_target();
         self.makeup_db.reset_to_target();
+    }
+}
+
+impl CompNode {
+    /// The block of `process`; with `GAIN` the gain it puts on each frame into `gain` too — the "gain" output
+    /// (fx-graph-outputs D4), a sound of 0..1 to drive another node by its key.
+    #[inline(always)]
+    fn run<const GAIN: bool>(&mut self, buf: &mut [f32], key: Option<&[f32]>, gain: &mut [f32]) {
+        let spec = kt_plugin_api::cpu::specialized();
+        for (i, fr) in buf.chunks_exact_mut(CH).enumerate() {
+            let thr = self.threshold_db.tick();
+            let ratio = self.ratio.tick().max(1.0);
+            let makeup = self.makeup_lin.get(self.makeup_db.tick(), |m| 10f32.fpowf(m / 20.0));
+            let peak = match key {
+                None => fr.iter().fold(0f32, |m, s| m.max(s.abs())),
+                Some(k) => k
+                    .get(i * CH..i * CH + CH)
+                    .map_or(0.0, |kf| kf.iter().fold(0f32, |m, s| m.max(s.abs()))),
+            };
+            let env = self.env.tick(peak).max(1e-6);
+            let g = if spec && env < self.below.get(thr, below_threshold) {
+                makeup
+            } else {
+                let env_db = 20.0 * env.flog10();
+                let over = (env_db - thr).max(0.0);
+                let gr_db = over * (1.0 - 1.0 / ratio);
+                kt_plugin_api::math::exp10f(-gr_db / 20.0) * makeup
+            };
+            for s in fr.iter_mut() {
+                *s *= g;
+            }
+            if GAIN {
+                gain[i * CH..i * CH + CH].fill(g / makeup);
+            }
+        }
     }
 }

@@ -692,14 +692,19 @@ fn pump(shared: &Shared, st: &mut WorkerState, ctx: &kt_time::sched::Ctx) -> kt_
             remember_colour(shared, key.media, &**src);
             let mut ok = false;
             let tq = thumb_quality(src.info().view_size());
-            if let Ok(frame) = src.read_video_frame(Tick(key.t), Some(tq))
-                && let Some(buf) = encode_thumb_jpeg(frame.width, frame.height, frame.rgba.into())
-            {
+            // one job of the folder's writers: a Delete in Preferences while it decodes drops what it writes
+            // (found-defects 1171)
+            let made = kt_media::cache_folder::job(|| {
+                let frame = src.read_video_frame(Tick(key.t), Some(tq)).ok()?;
+                let buf = encode_thumb_jpeg(frame.width, frame.height, frame.rgba.into())?;
                 if let (Some(db), Some(&Some(db_id))) = (&mut db, db_ids.get(&key.media)) {
                     // the size first: it drops thumbs of an older pixel version (t2894)
                     let _ = db.put_thumb_size(db_id, frame.width, frame.height);
                     let _ = db.put_thumbnail(db_id, key.t, &buf);
                 }
+                Some(buf)
+            });
+            if let Some(buf) = made {
                 jpeg = Some(buf);
                 ok = true;
             }

@@ -16,7 +16,8 @@ use kt_plugin_api::{
 pub fn plugins() -> Vec<Arc<dyn Plugin>> {
     vec![
         Arc::new(Filter::new()),
-        Arc::new(Eq::new()), Arc::new(Distortion::new()), Arc::new(Bitcrusher::new()), Arc::new(StereoWidth::new())]
+        Arc::new(Eq::new()), Arc::new(Distortion::new()), Arc::new(Bitcrusher::new()), Arc::new(StereoWidth::new()),
+        Arc::new(BandSplit::new())]
 }
 
 /// Stereo width m/s (R.47): 0 — mono, 1 — as recorded, 2 — wider.
@@ -33,7 +34,7 @@ impl StereoWidth {
                 // the variant's field: `width: f32`, default 1.0, always written
                 passport: vec![ParamSpec::num("width", 0.0, 2.0, 1.0, 0.01, ParamUnit::Ratio, ParamKind::Smooth)],
                 rows: vec![RowDecl { store: Store::F32, omit_default: false }],
-                decl: Decl { state: true, ..Decl::default() },
+                decl: Decl { state: true, outputs: WIDTH_OUTPUTS, ..Decl::default() },
                 ui: UiDecl {
                     name: "Stereo Width",
                     category_key: "fxreg.cat.stereo",
@@ -59,6 +60,13 @@ impl Plugin for StereoWidth {
         Some(self)
     }
 }
+
+/// Stereo width's extra outputs (fx-graph-outputs D4): the mid of what it gives in both channels and its side as
+/// (S, −S), so a Sum of the two is the line output again.
+pub const WIDTH_OUTPUTS: &[kt_plugin_api::OutputDecl] = &[
+    kt_plugin_api::OutputDecl { name_key: "fxout.ms_mid", kind: kt_plugin_api::OutputKind::Sound },
+    kt_plugin_api::OutputDecl { name_key: "fxout.ms_side", kind: kt_plugin_api::OutputKind::Sound },
+];
 
 impl AudioKernel for StereoWidth {
     fn build(&self, _opts: &HostOpts) -> Box<dyn AudioState> {
@@ -105,6 +113,19 @@ impl AudioState for WidthNode {
                 apply_width(fr, w);
             }
         })
+    }
+
+    fn process_split(&mut self, buf: &mut [f32], pos: i64, key: Option<&[f32]>, outs: &mut [Option<&mut [f32]>]) {
+        self.process(buf, pos, key);
+        for (i, fr) in buf.chunks_exact(CH).enumerate() {
+            let (m, s) = ((fr[0] + fr[1]) * 0.5, (fr[0] - fr[1]) * 0.5);
+            for (k, o) in outs.iter_mut().enumerate().take(2) {
+                if let Some(o) = o {
+                    let v = if k == 0 { [m, m] } else { [s, -s] };
+                    o[i * CH..i * CH + CH].copy_from_slice(&v);
+                }
+            }
+        }
     }
 
     fn reset(&mut self) {
@@ -587,7 +608,7 @@ impl Filter {
                 ],
                 vec![RowDecl { store: Store::Choice(FILTER_MODES), omit_default: false }, row(false), row(false)],
                 UiDecl { name: "Filter", category_key: "fxreg.cat.filter", keywords_key: "fxreg.kw.filter", ..UiDecl::default() },
-                Decl { state: true, tail: Some(filter_tail), ..Decl::default() },
+                Decl { state: true, tail: Some(filter_tail), outputs: FILTER_OUTPUTS, ..Decl::default() },
             ),
         }
     }
@@ -607,6 +628,11 @@ impl Plugin for Filter {
         Some(self)
     }
 }
+
+/// The filter's extra output (fx-graph-outputs D4): what it takes away — the input less what it passes (the line
+/// output), so a Sum of the two is the input exactly.
+pub const FILTER_OUTPUTS: &[kt_plugin_api::OutputDecl] =
+    &[kt_plugin_api::OutputDecl { name_key: "fxout.reject", kind: kt_plugin_api::OutputKind::Sound }];
 
 impl AudioKernel for Filter {
     fn build(&self, _opts: &HostOpts) -> Box<dyn AudioState> {
@@ -690,6 +716,18 @@ impl AudioState for FilterNode {
         })
     }
 
+    fn process_split(&mut self, buf: &mut [f32], pos: i64, key: Option<&[f32]>, outs: &mut [Option<&mut [f32]>]) {
+        if let Some(Some(o)) = outs.first_mut() {
+            o.copy_from_slice(buf);
+        }
+        self.process(buf, pos, key);
+        if let Some(Some(o)) = outs.first_mut() {
+            for (r, p) in o.iter_mut().zip(buf.iter()) {
+                *r -= *p;
+            }
+        }
+    }
+
     fn tail(&self) -> Tick {
         // resonance ringing: t60 = 6.9·Q/(π·f0)
         let f0 = self.cutoff.value().max(20.0);
@@ -705,4 +743,470 @@ impl AudioState for FilterNode {
         self.cutoff.reset_to_target();
         self.q.reset_to_target();
     }
+}
+
+
+/// The crossover's extra outputs (fx-graph-outputs): the bands above the low one, which is the line output.
+pub const BAND_OUTPUTS: &[kt_plugin_api::OutputDecl] = &[
+    kt_plugin_api::OutputDecl { name_key: "fxout.mid", kind: kt_plugin_api::OutputKind::Sound },
+    kt_plugin_api::OutputDecl { name_key: "fxout.high", kind: kt_plugin_api::OutputKind::Sound },
+    kt_plugin_api::OutputDecl { name_key: "fxout.top", kind: kt_plugin_api::OutputKind::Sound },
+];
+
+/// The crossover's phase (fx-graph-outputs D10): Linkwitz–Riley (no delay, the bands sum flat in magnitude) or
+/// linear phase (FIR bands that sum to the input exactly, `LIN_LATENCY` frames late).
+pub const PHASES: &[&str] = &["minimum", "linear"];
+
+/// The linear-phase crossover's lowpass length (odd, so its delay is a whole frame), its block and its FFT: a block
+/// of `LIN_BLOCK` frames is convolved at once, so the delay is the filter's half length plus one block — under the
+/// host's pre-roll (`MIN_PREROLL_FRAMES`, 100 ms).
+const LIN_TAPS: usize = 4095;
+const LIN_BLOCK: usize = 2048;
+const LIN_FFT: usize = 8192;
+pub const LIN_LATENCY: i64 = ((LIN_TAPS - 1) / 2 + LIN_BLOCK) as i64;
+const _: () = assert!(LIN_TAPS + LIN_BLOCK - 1 <= LIN_FFT);
+const _: () = assert!(LIN_LATENCY < kt_plugin_api::MIN_PREROLL_FRAMES);
+
+fn band_lookahead(p: &ParamValues, _c: &dyn SlotCurves) -> i64 {
+    if p.get(4).round() as usize == 1 { LIN_LATENCY } else { 0 }
+}
+
+/// The extra outputs a crossover of `bands` bands gives: one fewer than its bands (the low one is the line output).
+fn bands_used(p: &ParamValues) -> usize {
+    (p.get(0).round() as usize).clamp(2, 4) - 1
+}
+
+/// The crossover (fx-graph-outputs, the owner's band-split example, `kkt-26.11.29` line 20): two to four bands
+/// split at movable frequencies. The low band is the line output, the others the extra outputs. Minimum phase:
+/// Linkwitz–Riley 4th-order filters, merged by Sum they give back the input in magnitude (each lower band passes
+/// the higher crossovers' all-pass, so every band carries the same phase). Linear phase (D10): windowed-sinc
+/// lowpasses `h1 < h2 < h3`, the bands `h1`, `h2 − h1`, `h3 − h2`, `δ − h3` — they sum to the input delayed by
+/// `LIN_LATENCY`, exactly up to rounding, and no band shifts the phase of another.
+pub struct BandSplit {
+    m: Manifest,
+}
+
+impl BandSplit {
+    pub fn new() -> BandSplit {
+        let f = |n, lo, hi, d| ParamSpec::num(n, lo, hi, d, 1.0, ParamUnit::Hz, ParamKind::Smooth);
+        BandSplit {
+            m: audio_manifest(
+                "band_split",
+                vec![
+                    ParamSpec::num("bands", 2.0, 4.0, 3.0, 1.0, ParamUnit::None, ParamKind::Structural),
+                    f("low_hz", 40.0, 2_000.0, 200.0),
+                    f("mid_hz", 200.0, 8_000.0, 2_000.0),
+                    f("high_hz", 1_000.0, 16_000.0, 8_000.0),
+                    ParamSpec::choice_row("phase", PHASES, 0),
+                ],
+                vec![row(false), row(false), row(false), row(false), RowDecl { store: Store::Choice(PHASES), omit_default: true }],
+                UiDecl {
+                    name: "Band split",
+                    category_key: "fxreg.cat.filter",
+                    keywords_key: "fxreg.kw.filter",
+                    ..UiDecl::default()
+                },
+                Decl {
+                    state: true,
+                    lookahead: Some(band_lookahead),
+                    outputs: BAND_OUTPUTS,
+                    outputs_used: Some(bands_used),
+                    joins_back: true,
+                    ..Decl::default()
+                },
+            ),
+        }
+    }
+}
+
+impl Default for BandSplit {
+    fn default() -> BandSplit {
+        BandSplit::new()
+    }
+}
+
+impl Plugin for BandSplit {
+    fn manifest(&self) -> &Manifest {
+        &self.m
+    }
+    fn audio(&self) -> Option<&dyn AudioKernel> {
+        Some(self)
+    }
+}
+
+impl AudioKernel for BandSplit {
+    fn build(&self, _opts: &HostOpts) -> Box<dyn AudioState> {
+        let freqs = [200.0, 2_000.0, 8_000.0];
+        Box::new(BandSplitNode { bands: 3, base: freqs, freqs, tuned: None, ch: Default::default(), lin: None })
+    }
+}
+
+/// A Linkwitz–Riley 4th-order low- and high-pass at one frequency: two Butterworth sections each.
+#[derive(Clone, Copy, Default)]
+struct Lr4 {
+    lp: [Biquad; 2],
+    hp: [Biquad; 2],
+}
+
+impl Lr4 {
+    fn tune(&mut self, f: f32) {
+        let q = std::f32::consts::FRAC_1_SQRT_2;
+        for b in &mut self.lp {
+            b.tune(&BiquadKind::Lowpass, f, q, 0.0);
+        }
+        for b in &mut self.hp {
+            b.tune(&BiquadKind::Highpass, f, q, 0.0);
+        }
+    }
+
+    /// (low, high) of `x`.
+    #[inline]
+    fn split(&mut self, x: f32) -> (f32, f32) {
+        let lo = self.lp[0].process(x);
+        let lo = self.lp[1].process(lo);
+        let hi = self.hp[0].process(x);
+        let hi = self.hp[1].process(hi);
+        (lo, hi)
+    }
+
+    /// The crossover's all-pass at its frequency: the sum of its two halves (what a band below it must
+    /// pass so its phase is that of the bands above, which went through this split).
+    #[inline]
+    fn allpass(&mut self, x: f32) -> f32 {
+        let (lo, hi) = self.split(x);
+        lo + hi
+    }
+}
+
+/// One channel of the crossover: the split at each frequency and the compensating all-passes.
+#[derive(Clone, Copy, Default)]
+struct BandChannel {
+    split: [Lr4; 3],
+    /// The low band through the 2nd and 3rd crossovers' all-pass; the 2nd band through the 3rd's.
+    ap_low: [Lr4; 2],
+    ap_mid: Lr4,
+}
+
+#[derive(Clone)]
+struct BandSplitNode {
+    bands: usize,
+    /// The rows' values: what a curve-less frequency stays at.
+    base: [f32; 3],
+    freqs: [f32; 3],
+    tuned: Option<[u32; 3]>,
+    ch: [BandChannel; CH],
+    /// The linear-phase convolver, when that phase is chosen (D10).
+    lin: Option<Box<LinSplit>>,
+}
+
+impl BandSplitNode {
+    /// The frequencies in order (each at least a little above the one below), the filters tuned for them.
+    fn set_freqs(&mut self, [f1, f2, f3]: [f32; 3]) {
+        let f2 = f2.max(f1 * 1.05);
+        let f3 = f3.max(f2 * 1.05);
+        self.freqs = [f1, f2, f3];
+        self.retune();
+    }
+
+    fn retune(&mut self) {
+        let key = self.freqs.map(f32::to_bits);
+        if self.tuned == Some(key) {
+            return;
+        }
+        self.tuned = Some(key);
+        if let Some(l) = self.lin.as_mut() {
+            l.design(self.bands, self.freqs);
+            return;
+        }
+        let [f1, f2, f3] = self.freqs;
+        for c in &mut self.ch {
+            c.split[0].tune(f1);
+            c.split[1].tune(f2);
+            c.split[2].tune(f3);
+            c.ap_low[0].tune(f2);
+            c.ap_low[1].tune(f3);
+            c.ap_mid.tune(f3);
+        }
+    }
+
+    /// The bands of one sample of channel `c`: [low, b2, b3, b4] (the bands past `bands` are silent).
+    #[inline]
+    fn bands_of(&mut self, c: usize, x: f32) -> [f32; 4] {
+        let n = self.bands;
+        let ch = &mut self.ch[c];
+        let (mut low, rest) = ch.split[0].split(x);
+        if n == 2 {
+            return [low, rest, 0.0, 0.0];
+        }
+        let (mut b2, rest) = ch.split[1].split(rest);
+        low = ch.ap_low[0].allpass(low);
+        if n == 3 {
+            return [low, b2, rest, 0.0];
+        }
+        let (b3, b4) = ch.split[2].split(rest);
+        low = ch.ap_low[1].allpass(low);
+        b2 = ch.ap_mid.allpass(b2);
+        [low, b2, b3, b4]
+    }
+}
+
+impl AudioState for BandSplitNode {
+    fn apply(&mut self, k: &[f64], _structural: bool) {
+        let bands = (k[0].round() as usize).clamp(2, 4);
+        let linear = k.get(4).is_some_and(|p| p.round() as usize == 1);
+        if linear != self.lin.is_some() || bands != self.bands {
+            // the phase or the band count is structural: the convolver is built (or dropped) here, and designed again
+            self.lin = linear.then(|| Box::new(LinSplit::new()));
+            self.tuned = None;
+        }
+        self.bands = bands;
+        // the frequencies stand in order: each at least a little above the one below
+        self.base = [k[1] as f32, k[2] as f32, k[3] as f32];
+        self.set_freqs(self.base);
+    }
+
+    fn set_targets(&mut self, c: &dyn SlotCurves, s: f64) {
+        // a frequency's curve moves the split once a chunk; the filters re-tune only when a bit moved
+        let at = |name, base: f32| c.value(name, base as f64, s) as f32;
+        let [b1, b2, b3] = self.base;
+        self.set_freqs([at("low_hz", b1), at("mid_hz", b2), at("high_hz", b3)]);
+    }
+
+    fn process(&mut self, buf: &mut [f32], _pos: i64, _key: Option<&[f32]>) {
+        if let Some(l) = self.lin.as_mut() {
+            l.run(buf, &mut []);
+            return;
+        }
+        kt_plugin_api::fast!({
+            for (i, v) in buf.iter_mut().enumerate() {
+                *v = self.bands_of(i % CH, *v)[0];
+            }
+        });
+    }
+
+    fn process_split(&mut self, buf: &mut [f32], _pos: i64, _key: Option<&[f32]>, outs: &mut [Option<&mut [f32]>]) {
+        if let Some(l) = self.lin.as_mut() {
+            l.run(buf, outs);
+            return;
+        }
+        for i in 0..buf.len() {
+            let b = self.bands_of(i % CH, buf[i]);
+            buf[i] = b[0];
+            for (k, o) in outs.iter_mut().enumerate().take(3) {
+                if let Some(o) = o {
+                    o[i] = b[k + 1];
+                }
+            }
+        }
+    }
+
+    fn lookahead(&self) -> i64 {
+        if self.lin.is_some() { LIN_LATENCY } else { 0 }
+    }
+
+    fn reset(&mut self) {
+        let tuned = self.tuned.take();
+        for c in &mut self.ch {
+            *c = BandChannel::default();
+        }
+        if let Some(l) = self.lin.as_mut() {
+            l.clear();
+        }
+        // the coefficients again, the state zeroed
+        let _ = tuned;
+        self.retune();
+    }
+
+    fn fork(&self) -> Option<Box<dyn AudioState>> {
+        Some(Box::new(self.clone()))
+    }
+}
+
+/// The linear-phase crossover (fx-graph-outputs D10): each band is an FIR of `LIN_TAPS` taps, convolved block by
+/// block by FFT (overlap-add). The input of a block is gathered while the previous block's bands are handed out, so
+/// a frame leaves `LIN_LATENCY` frames after it came in. All buffers are made at build; a chunk allocates nothing.
+struct LinSplit {
+    fwd: Arc<dyn realfft::RealToComplex<f32>>,
+    inv: Arc<dyn realfft::ComplexToReal<f32>>,
+    /// The bands' spectra (`bands` of them, the unused ones silent).
+    kernels: [Vec<realfft::num_complex::Complex<f32>>; 4],
+    bands: usize,
+    /// Per channel: the block being gathered, the bands of the block before (handed out now) and their tails.
+    gather: [Vec<f32>; CH],
+    ready: [[Vec<f32>; 4]; CH],
+    tail: [[Vec<f32>; 4]; CH],
+    /// The frame within the block.
+    at: usize,
+    time: Vec<f32>,
+    spec: Vec<realfft::num_complex::Complex<f32>>,
+    prod: Vec<realfft::num_complex::Complex<f32>>,
+    scratch_f: Vec<realfft::num_complex::Complex<f32>>,
+    scratch_i: Vec<realfft::num_complex::Complex<f32>>,
+}
+
+impl Clone for LinSplit {
+    fn clone(&self) -> LinSplit {
+        LinSplit {
+            fwd: self.fwd.clone(),
+            inv: self.inv.clone(),
+            kernels: self.kernels.clone(),
+            bands: self.bands,
+            gather: self.gather.clone(),
+            ready: self.ready.clone(),
+            tail: self.tail.clone(),
+            at: self.at,
+            time: self.time.clone(),
+            spec: self.spec.clone(),
+            prod: self.prod.clone(),
+            scratch_f: self.scratch_f.clone(),
+            scratch_i: self.scratch_i.clone(),
+        }
+    }
+}
+
+impl LinSplit {
+    fn new() -> LinSplit {
+        let mut planner = realfft::RealFftPlanner::<f32>::new();
+        let fwd = planner.plan_fft_forward(LIN_FFT);
+        let inv = planner.plan_fft_inverse(LIN_FFT);
+        let bins = LIN_FFT / 2 + 1;
+        let zero = realfft::num_complex::Complex::new(0.0, 0.0);
+        LinSplit {
+            scratch_f: fwd.make_scratch_vec(),
+            scratch_i: inv.make_scratch_vec(),
+            fwd,
+            inv,
+            kernels: std::array::from_fn(|_| vec![zero; bins]),
+            bands: 0,
+            gather: std::array::from_fn(|_| vec![0.0; LIN_BLOCK]),
+            ready: std::array::from_fn(|_| std::array::from_fn(|_| vec![0.0; LIN_BLOCK])),
+            tail: std::array::from_fn(|_| std::array::from_fn(|_| vec![0.0; LIN_TAPS - 1])),
+            at: 0,
+            time: vec![0.0; LIN_FFT],
+            spec: vec![zero; bins],
+            prod: vec![zero; bins],
+        }
+    }
+
+    /// The bands' kernels for `bands` bands at `freqs` (the lowest `bands − 1` of them).
+    fn design(&mut self, bands: usize, freqs: [f32; 3]) {
+        self.bands = bands;
+        let lows: Vec<Vec<f64>> = freqs[..bands - 1].iter().map(|f| lowpass(*f as f64)).collect();
+        let mid = (LIN_TAPS - 1) / 2;
+        for b in 0..4 {
+            let mut taps = vec![0.0f64; LIN_TAPS];
+            if b < bands {
+                for (n, t) in taps.iter_mut().enumerate() {
+                    let below = if b == 0 { 0.0 } else { lows[b - 1][n] };
+                    let at = if b + 1 == bands { if n == mid { 1.0 } else { 0.0 } } else { lows[b][n] };
+                    *t = at - below;
+                }
+            }
+            self.time.fill(0.0);
+            for (d, t) in self.time.iter_mut().zip(&taps) {
+                // the inverse FFT is not scaled: the kernel carries 1/N
+                *d = (*t / LIN_FFT as f64) as f32;
+            }
+            let _ = self.fwd.process_with_scratch(&mut self.time, &mut self.kernels[b], &mut self.scratch_f);
+        }
+    }
+
+    fn clear(&mut self) {
+        for c in 0..CH {
+            self.gather[c].fill(0.0);
+            for b in 0..4 {
+                self.ready[c][b].fill(0.0);
+                self.tail[c][b].fill(0.0);
+            }
+        }
+        self.at = 0;
+    }
+
+    /// One chunk in place: the low band into `buf`, band k into `outs[k − 1]` where asked.
+    fn run(&mut self, buf: &mut [f32], outs: &mut [Option<&mut [f32]>]) {
+        let frames = buf.len() / CH;
+        for f in 0..frames {
+            for c in 0..CH {
+                let i = f * CH + c;
+                self.gather[c][self.at] = buf[i];
+                buf[i] = self.ready[c][0][self.at];
+                for (k, o) in outs.iter_mut().enumerate().take(3) {
+                    if let Some(o) = o {
+                        o[i] = self.ready[c][k + 1][self.at];
+                    }
+                }
+            }
+            self.at += 1;
+            if self.at == LIN_BLOCK {
+                self.at = 0;
+                for c in 0..CH {
+                    self.block(c);
+                }
+            }
+        }
+    }
+
+    /// Convolve the gathered block of channel `c` with every band: its first `LIN_BLOCK` frames plus the tail
+    /// carried from the block before are what is handed out next; the rest is the new tail.
+    fn block(&mut self, c: usize) {
+        self.time[..LIN_BLOCK].copy_from_slice(&self.gather[c]);
+        self.time[LIN_BLOCK..].fill(0.0);
+        let _ = self.fwd.process_with_scratch(&mut self.time, &mut self.spec, &mut self.scratch_f);
+        for b in 0..4 {
+            if b >= self.bands {
+                self.ready[c][b].fill(0.0);
+                continue;
+            }
+            for ((p, s), k) in self.prod.iter_mut().zip(&self.spec).zip(&self.kernels[b]) {
+                *p = s * k;
+            }
+            // a real signal's spectrum has no imaginary part at DC and Nyquist; rounding left one
+            let last = self.prod.len() - 1;
+            self.prod[0].im = 0.0;
+            self.prod[last].im = 0.0;
+            let _ = self.inv.process_with_scratch(&mut self.prod, &mut self.time, &mut self.scratch_i);
+            let (ready, tail) = (&mut self.ready[c][b], &mut self.tail[c][b]);
+            for n in 0..LIN_BLOCK {
+                ready[n] = self.time[n] + if n < tail.len() { tail[n] } else { 0.0 };
+            }
+            // the new tail: what spills past this block, plus the old tail's part past it
+            let spill = LIN_TAPS - 1;
+            for n in 0..spill {
+                let old = if n + LIN_BLOCK < spill { tail[n + LIN_BLOCK] } else { 0.0 };
+                tail[n] = self.time[LIN_BLOCK + n] + old;
+            }
+        }
+    }
+}
+
+/// A linear-phase lowpass at `fc` Hz: a Kaiser-windowed sinc of `LIN_TAPS` taps, its DC gain exactly 1.
+fn lowpass(fc: f64) -> Vec<f64> {
+    let mid = ((LIN_TAPS - 1) / 2) as f64;
+    let w = 2.0 * fc / AUDIO_SAMPLE_RATE as f64;
+    let beta = 6.5;
+    let i0b = bessel_i0(beta);
+    let mut h: Vec<f64> = (0..LIN_TAPS)
+        .map(|n| {
+            let x = n as f64 - mid;
+            let sinc = if x == 0.0 { w } else { (std::f64::consts::PI * w * x).sin() / (std::f64::consts::PI * x) };
+            let r = x / mid;
+            sinc * bessel_i0(beta * (1.0 - r * r).max(0.0).sqrt()) / i0b
+        })
+        .collect();
+    let dc: f64 = h.iter().sum();
+    for v in &mut h {
+        *v /= dc;
+    }
+    h
+}
+
+/// The modified Bessel function of order 0 (its series; the Kaiser window's).
+fn bessel_i0(x: f64) -> f64 {
+    let (mut sum, mut term, mut k) = (1.0, 1.0, 1.0);
+    while term > 1e-12 * sum {
+        term *= (x / (2.0 * k)) * (x / (2.0 * k));
+        sum += term;
+        k += 1.0;
+    }
+    sum
 }

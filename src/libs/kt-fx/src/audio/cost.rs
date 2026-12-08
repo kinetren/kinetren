@@ -198,6 +198,7 @@ pub fn heavy(fx: &FxInstance) -> Option<FxInstance> {
         "datamosh_sound" => &[("audio_predict", 1.0), ("loss", 0.5)],
         "delay" => &[("time_ms", 2000.0), ("feedback", 0.95)],
         "chorus" => &[("voices", 4.0)],
+        "band_split" => &[("bands", 4.0)],
         "pitch_shift" => &[("semitones", -12.0)],
         "compressor" => &[("attack_ms", 0.1), ("threshold_db", -40.0)],
         "limiter" => &[("lookahead_ms", 20.0)],

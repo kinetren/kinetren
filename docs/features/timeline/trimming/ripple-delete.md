@@ -1,20 +1,20 @@
 ---
 id: F-TL-001
 title: Ripple — an edit that shifts everything to the right
-status: candidate
+status: done
 priority: A
 cost: L
 category: timeline/trimming
 editors: [vegas-pro-2026, premiere-26, resolve-21, fcp-12, after-effects-26]
-we_have: no
+we_have: yes
 crates: [kt-model, kt-app]
 invariants: [3]
 ui_rules: [4, 13, 16, 17, 19, 20]
 round: null
-point: null
-tests: []
+point: change ripple-and-trim-modes
+tests: [t3415, t3416, t3417, t3418, t3419, t3420, t3421, t3422, t3423, t3424, t3431, t4239, t4240, t4241]
 depends_on: []
-checked: 2026-11-20
+checked: 2026-12-08
 ---
 
 # F-TL-001 — Ripple — an edit that shifts everything to the right
@@ -155,166 +155,9 @@ specific, known class of errors that the manufacturer is aware of.
 
 ## How it fits Kinotrain
 
-### Since 2026-11-20
+CAPABILITY: openspec/specs/ui-timeline/
 
-- `C` (region-cut-key, F-TL-015) now cuts a region's interior through `ops::punch_out_region`
-  (`src/libs/kt-model/src/ops.rs`), which re-creates both remainders with new ids — a ripple built on it
-  would reset their effect state (invariant 3); the design keeps ids by `Split` + `TrimEnd`.
-- The material's length is known once opened (`MediaRef.duration`, R.63), so a trim stop is computable.
-- The owner took this as candidate ★1 (2026-11-01, "auto-ripple кнопкой … с красным индикатором,
-  ripple-delete, roll, slip, slide"); the design is the OpenSpec change `ripple-and-trim-modes`.
-- CAPABILITY: openspec/specs/ui-timeline/
-
-### What already exists
-
-- **A direct marking of "this is missing".** `src/libs/kt-model/src/ops.rs`,
-  doc comment of `punch_out_region`: "the right remainder keeps the source alignment. **No ripple**".
-  This is the only mention of the word in the whole
-  code base, checked by grep over `src/`.
-- **Both halves of the operation are already written separately.** `ops::delete_region`
-  (delete the clips intersecting the region together with their link partners) and
-  `ops::punch_out_region` (cut out the interior of the region from each intersecting
-  clip, the remainders get new ids) are exactly "ripple delete without the shift".
-  Both are called from `src/apps/kt-app/src/app.rs` (`delete_action`,
-  `punch_out_action`) via `apply_batch_restoring`.
-- **Atomicity of a gesture is free.** `TimelineModel::apply_batch`
-  (`src/libs/kt-model/src/model.rs`) validates the WHOLE series on a clone and
-  writes one undo snapshot; `apply_coalesced` keeps a live drag as one history step by its gesture token. Shifting a hundred events is one batch, not
-  a hundred undo steps.
-- **Almost everything that must move is already addressable by commands.** Clips —
-  `MoveClip`; morphers — `SetMorpher` (a full replacement of the event); cameras —
-  `SetCamera`; named areas — `SetAreaRange`; markers — `MoveMarker`.
-  No new command types are needed for them.
-- **Transitions move by themselves.** `TransitionEvent` does not store absolute time:
-  only `a`/`b` (clip ids) and `in_offset`/`out_offset` from the cut
-  (`src/libs/kt-model/src/project.rs`). Shift both neighbours by the same
-  delta, and the transition moves with them, and `reconcile_transitions` does not touch it.
-- **A precedent for a three-position toolbar button already exists.**
-  `src/apps/kt-app/src/toolbar.rs`: loop is drawn in three states
-  (off / on with a region / ARMED without a region: a muted icon plus its own
-  tooltip), and `sel_tool` is Vegas's "toggle-button" of the selection mode. Vegas's three-valued ripple button fits this same code.
-- **There is room for a mode flag, and the format does not break.** `UiState`
-  (`src/libs/kt-model/src/project.rs`) lives OUTSIDE undo, is written to the file, and
-  is almost entirely marked `skip_serializing_if` — a new ripple mode flag and
-  the per-track "sync lock" fit there, and old files stay byte-stable.
-  The ordering of lines from `UiState` into the model was moved precisely because it affects
-  the PICTURE; the ripple mode does not affect the picture — so it stays in
-  `UiState`, next to `region` and `loop_enabled`.
-
-### What is missing
-
-1. **The shift operation itself.** Neither `MoveClipsAfter`, nor a ripple flag on
-   `delete_region`/`punch_out_region`/`paste_block` exists. Insertion today is
-   always "over" (overwrite): `ops::paste_block` puts the block at the position and
-   nothing makes room.
-2. **The concept of a "gap" as an object.** The model has no gaps at all: a track is a
-   sparse list of clips with `start`/`duration`, and `Gap` exists only
-   in the OTIO wire format (`src/libs/kt-otio/src/convert.rs` synthesizes it when writing).
-   For shifting this is good (nothing to recalculate), but it kills the most
-   common gesture of competitors — "double-click on the gap → Delete". For us, one has to place a region at that
-   spot, and `Del` with a region already does this.
-3. **Commands for two things that MUST move but are not addressable.**
-   `Project.foreign` (placeholders for foreign OTIO constructs) and
-   `Project.timeline_end` (the editorial length of a foreign file) are not edited by ANY
-   command — checked by grep over `src/libs/kt-model/src/model.rs`.
-4. **A distinction between "to the right on the track" and "to the right in the project".** Today there is no such
-   concept in the code in any form; `ops::obstacles`/`room_right`
-   count neighbours strictly within a single `(kind, lane)`.
-
-### What gets in the way
-
-- **Our overlaps are LEGAL, while ripple assumes butt-joined clips.** `overlap_layers`
-  is enabled by default at the user's direct request (item 9 of R.24), and
-  `plan_move` returns `MovePlan::Free` with it on — a drag cuts NOTHING.
-  Inside a block that has moved entirely by one delta, overlaps are preserved
-  (mutual distances do not change) — only the BOUNDARY breaks: by closing
-  the gap, ripple can slide the first surviving clip into the clip on the left. With overlap-layering on, this will silently
-  create a NEW automatic crossfade ("the one that started later is on top"), that is, sound and picture
-  change where the user touched nothing; with it off, `validate()` returns
-  `ClipOverlap`, and the atomic batch rolls back the WHOLE gesture. Both branches are the user's decision,
-  not ours: one violates rule 20, the other makes ripple
-  non-functional exactly where it is needed.
-- **Ripple and the return of crossfade "handles" compete for the same space.**
-  `ops::restore_handles` returns the material that was cut off when the crossfade was created, when the transition dies, and CLAMPS
-  the gift by the freed space: `gap = b.start − (a.start + a.duration)`, and when `gap == 0` zero is returned.
-  Ripple closes exactly this gap — so deleting IN RIPPLE MODE will
-  keep LESS material than the same deletion without it. The order is also a trap: `apply_batch_restoring` computes `restore_handles` from the `preview`
-  of the main batch, so the shift delta must be computed AFTER the handles are returned, otherwise the clips will
-  drift apart by exactly the length of the gift.
-- **The morpher layer addresses targets BY NAME, and this is the least obvious consequence.**
-  In the `MorphTargets::Marks`/`Areas` modes the action window is taken not from the morpher block
-  but from the named range-marker or area:
-  `MorpherEvent::ref_windows` (`src/libs/kt-model/src/project.rs`) resolves
-  `p.named_range(n)` and `p.area(n)` and intersects them with the clip body. So a
-  ripple that shifted the clips but did not shift the markers and areas will BREAK the layer
-  from its targets: the name remains alive, the window moves away, and the patch lands on someone else's piece or on nothing at all.
-  The same dependency exists for the `Below` mode, only along a different axis — it looks at the ORDER of ROWS (`rows()`), which ripple does not touch, so the spatial part stays intact, while the temporal one (`timed`, the block window `start`/`duration`) must move together with the targets. Conclusion: for us
-  "ripple markers and regions" is not a third state of the button to choose from, as in
-  Vegas, but a CONDITION OF CORRECTNESS of the morpher layer. This must be decided explicitly: either
-  the reference windows always move, or the layer must notice the drift and say
-  so (rule 16).
-- **Markers are identified by tick, and a mass shift trips over this.**
-  `Command::MoveMarker { from, to }` is rejected with `MarkerExists` if someone already stands at `to` (`check_on` in `src/libs/kt-model/src/model.rs`).
-  When shifting a batch to the left, the traversal order must be ascending (otherwise a marker will run into a neighbour that has not moved yet), and a marker that arrives at the tick of a marker to the LEFT of the edit point — which does not move at all — will bring down the whole
-  atomic batch. The model does not allow merging two markers into one: a marker has no
-  id; its address is its `t`.
-- **Foreign placeholders are a hard obstacle that layering does not remove.** In `Project::validate()`, overlap of `Clip`×`Foreign` is always forbidden
-  (`ProjectError::ForeignOverlap`), because the raw material is written back
-  to OTIO, where the track is strictly sequential. A ripple along a track with foreign
-  constructs will either be rejected entirely, or must move them too — and there is no
-  command for that (see "What is missing", item 3).
-- **Rule 20 against ripple is so by definition, not in a detail.**
-  "Nothing grows back or gets cut off by itself… smart logic that 'fixes up' the neighbours for the user is a defect, not a convenience"
-  (`src/apps/kt-app/CLAUDE.md`), the primary source is item 6 of
-  `docs/user-feedback.md`: "let it be exactly as much as it was and must remain… where the 'paired' event was, there it stays and goes nowhere and
-  is not cut off. NOTHING ANYWHERE SHOULD GROW BACK / BE CUT OFF". Ripple changes
-  exactly what the user did not touch, so the only form in which it does not violate the rule is an EXPLICIT intent. And here the reconnaissance gives
-  a ready answer rather than a guess: Vegas has two such forms, and both are explicit —
-  the retroactive command `F`/`Ctrl+F`/`Ctrl+Shift+F` (the edit has done its job,
-  the shift is a separate press) and a mode with a MANDATORY visible indicator
-  (a red event outline and a red cursor). The first form does not contradict rule 20 at all: it does not "fix up", it carries out a command given.
-  The second passes only together with the indicator, and under rule 13 the indicator
-  must sit on the ALREADY occupied place — the cursor and the selection outline, as in
-  Vegas, rather than a new strip. The default under rule 4 is: the mode is off;
-  "a useful mode is on by default" does not apply here, because the usefulness of the mode depends on the task, and the price of a mistake is the whole tail of the film.
-- **Showing a consequence outside the view requires rule 16.** It already obliges us to say "WHERE to look if the cause is outside the view"
-  (the reference is `t172` "an obstacle as an error"). Ripple is the mirror case:
-  the cause is visible, but the CONSEQUENCE is outside the view. Mike Kujbida's complaint
-  ("you can't see what's happening further down") is exactly this, and our checklist
-  already requires us to answer it.
-- **In our system the sync of an A/V pair is kept not by a lock but by a link group — and `MoveClip`
-  moves the whole group.** `Command::MoveClip` in `mutate_on` shifts the partners
-  "by the same offset", therefore a naive ripple that issues `MoveClip` for both the video and the audio of the pair would shift it TWICE. On the other hand, the Sync Lock mechanism is
-  almost unnecessary for us: the pair moves together by construction, and "the music bed
-  does not move" is expressed by the scope of action (our analogue of "Affected Tracks").
-
-### Which invariants it touches
-
-**Invariant 3** ("a model edit does not destroy FX state") is the only one of the twelve that is touched, and touched for real: the diff of chains goes BY CLIP ID,
-so ripple MUST MOVE the clips (`MoveClip`), not recreate them with
-new ids. Today's `punch_out_region` does exactly that recreation (the remainders get
-fresh ids and lose the link group) — the ripple version of delete would inherit this and
-break the reverb tails of the remainders, unless the shift is made a separate phase
-of the batch. The other eleven are not touched: ripple lives entirely in the model,
-does not produce decode (No. 8), changes neither the audio path (No. 1, No. 2), nor the composition
-code (No. 7), nor determinism (No. 11).
-
-UI rules: **20** (the central one — the analysis above), **4** (the default is off),
-**13** (the indicator on an already occupied place: the cursor and the selection outline), **16**
-(a consequence outside the view is shown as a warning, not as a grey hover),
-**17** (`Del` with a region, the menu item and the edge gesture must take the mode into account
-in the same way — the reference failure "M versus Marker here" is exactly about this), **19** (the badge about the enabled mode must say where to turn it off).
-
-The project format does not change: the mode flag and the scope live in `UiState`
-under `skip_serializing_if`, and everything that ripple moves is already serialized
-as ticks.
-
-Related notes: **F-SPD-001** (there ripple is analysed as a switch of the MODEL
-of a speed change — "Ripple Edit, Shifting Trailing Clips" in Premiere, "Ripple
-Sequence" in Resolve; the speed operation MUST use the same mode
-as this note, otherwise there will be two ripples with different rules),
-**F-AUT-002** (the keyframe domain is the material tick, therefore the shift of an event does not
-touch the curves — we do not have this pain by construction), **F-AUT-003** (track-level envelopes: we do not have them, while Vegas moves exactly them in the "…Bus Tracks…" modes).
+Done as `kt_model::ripple_plan` (one boundary tick on every track, one reel, identities kept) behind the post-edit ripple (Edit › Ripple after the edit, F, Ctrl+Shift+F) and the auto-ripple toolbar button (off → affected tracks → with markers and areas → all), red while armed; a move never ripples.
 
 ## Estimate
 

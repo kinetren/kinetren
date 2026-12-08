@@ -248,7 +248,7 @@ impl KtApp {
         let card_w = ui.available_width().clamp(56.0, PREVIEW_W);
         let card_h = card_w * PREVIEW_H / PREVIEW_W;
         let row_h = card_h + 18.0;
-        let mut to_place: Option<MediaId> = None;
+        let mut to_place: Option<(MediaId, crate::place_ui::PlaceHow)> = None;
         let mut to_measure: Option<MediaId> = None;
         let mut to_gen: Option<MediaId> = None;
         // a change of the generator KIND from the card (R.59, stage 2)
@@ -276,7 +276,9 @@ impl KtApp {
                     }
                     let taken = |at: egui::Pos2, layout: &crate::app::BinLayout| {
                         let r = egui::Rect::from_min_size(at, size).shrink(1.0);
-                        layout.values().any(|p| egui::Rect::from_min_size(egui::pos2(p.x.min(max_x), p.y), size).intersects(r))
+                        // an empty bin takes no place: the first card goes to the first cell with no walk
+                        !layout.is_empty()
+                            && layout.values().any(|p| egui::Rect::from_min_size(egui::pos2(p.x.min(max_x), p.y), size).intersects(r))
                     };
                     let free = (0..).map(cell).find(|at| !taken(*at, &self.bin_layout)).unwrap_or_default();
                     self.bin_layout.insert(*id, free);
@@ -624,8 +626,8 @@ impl KtApp {
             let cmds = self.gen_kind_switch_cmds(id, &kd);
             self.apply_batch(cmds);
         }
-        if let Some(id) = to_place {
-            self.place_media_at_cursor(id);
+        if let Some((id, how)) = to_place {
+            self.place_card(id, how);
         }
         // A free strip at the bottom: a place where one can always drop a file and
         // always right-click. Without it the “bin background” on a
@@ -904,7 +906,7 @@ impl KtApp {
         // their verbs are their own (R.55, C6).
         reels: &std::collections::HashSet<MediaId>,
         pending: &mut bool,
-        to_place: &mut Option<MediaId>,
+        to_place: &mut Option<(MediaId, crate::place_ui::PlaceHow)>,
         to_measure: &mut Option<MediaId>,
         to_gen: &mut Option<MediaId>,
         to_kind: &mut Option<(MediaId, kt_model::GeneratorKind)>,
@@ -1142,6 +1144,9 @@ impl KtApp {
         // first click) and opens the parameters window — the same verb
         // “open” as the menu item and as the double-click on an event
         // (rule 17).
+        // A style that places by double click (controls-preset-look D2): the click only selects, the double click
+        // places and opens nothing (a generator's form stays in the card's menu).
+        let by_double = self.start.controls.choice.habits.bin_double_click;
         if resp.clicked() && !crate::clicks::double(&resp) {
             let add = ui.input(|i| i.modifiers.shift || i.modifiers.command || i.modifiers.ctrl);
             if add {
@@ -1151,11 +1156,17 @@ impl KtApp {
             } else {
                 self.bin_sel.clear();
                 self.bin_sel.insert(id);
-                *to_place = Some(id);
+                if !by_double {
+                    *to_place = Some((id, crate::place_ui::PlaceHow::At));
+                }
             }
         }
-        if crate::clicks::double(&resp) && gen_kind.is_some() {
-            *to_gen = Some(id);
+        if crate::clicks::double(&resp) {
+            if by_double {
+                *to_place = Some((id, crate::place_ui::PlaceHow::At));
+            } else if gen_kind.is_some() {
+                *to_gen = Some(id);
+            }
         }
         let sel_n = self.bin_sel.len();
         let group_of = self.bin_group_of(id);
@@ -1163,12 +1174,17 @@ impl KtApp {
         let mut ungroup: Option<usize> = None;
         let mut lock_toggle: Option<usize> = None;
         let mut reel_verb: Option<ReelVerb> = None;
+        // the place commands, each with its key where the style has one (D2: a key, the menu and a card's click are one
+        // implementation); the labels are read when the menu is open, never laid out per card per frame
         resp.clone().context_menu(|ui| {
-            let r = ui.button(tr(k::bin::menu::PLACE));
-            crate::widgets::field_probe::note("bin.place", r.rect);
-            if r.clicked() {
-                *to_place = Some(id);
-                ui.close();
+            for (how, cmd, name) in crate::place_ui::PlaceHow::MENU {
+                let text = if how == crate::place_ui::PlaceHow::At { tr(k::bin::menu::PLACE) } else { tr(name) };
+                let r = crate::widgets::menu_button(ui, text, self.start.controls.label(cmd));
+                crate::widgets::field_probe::note(how.probe(), r.rect);
+                if r.clicked() {
+                    *to_place = Some((id, how));
+                    ui.close();
+                }
             }
             // REEL VERBS (R.55, C6). Previously there were none at all: a reel
             // was not shown in the bin whatsoever, and “can be created, cannot be controlled”
