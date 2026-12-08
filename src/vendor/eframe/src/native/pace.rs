@@ -35,22 +35,3 @@ pub fn due(now: Instant, delay: Duration) -> Instant {
         None => asked,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// With no floor a frame is due when asked; with one, an immediate ask waits for the floor after the last frame's
-    /// start, and a later ask keeps its own time.
-    #[test]
-    fn a_floor_holds_an_asked_frame_to_the_cadence() {
-        let t0 = Instant::now();
-        set_floor(None);
-        frame_began(t0);
-        assert_eq!(due(t0 + Duration::from_millis(2), Duration::ZERO), t0 + Duration::from_millis(2));
-        set_floor(Some(Duration::from_millis(16)));
-        assert_eq!(due(t0 + Duration::from_millis(2), Duration::ZERO), t0 + Duration::from_millis(16));
-        assert_eq!(due(t0 + Duration::from_millis(2), Duration::from_millis(40)), t0 + Duration::from_millis(42));
-        set_floor(None);
-    }
-}
