@@ -1725,3 +1725,22 @@ fn t3675_a_second_try_without_its_found_defects_row_fails_the_check() {
     assert!(run("", old).status.success(), "an empty journal failed");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// t3683 (found-defects 1161, spec-engine's M1 on d28cc2d0): `live-check.sh` warns when the disk is under the cache
+/// folders' reserve by the same rule the folder keeps (`RESERVE` and a fiftieth of the disk in kt-media
+/// `cache_folder.rs`): a change of either without the other would make the warning silently wrong.
+#[test]
+fn t3683_live_check_warns_by_the_folders_own_reserve() {
+    let src = std::fs::read_to_string(repo().join("src/libs/kt-media/src/cache_folder.rs")).unwrap();
+    let script = std::fs::read_to_string(repo().join("src/scripts/live-check.sh")).unwrap();
+    let reserve = src
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("const RESERVE: u64 = ").map(|v| v.trim_end_matches(';').replace('_', "")))
+        .expect("RESERVE in cache_folder.rs");
+    assert!(src.contains("RESERVE.max(total / 50)"), "the folder's rule changed: a fiftieth of the disk is gone; update live-check.sh");
+    assert!(script.contains("reserve=$((size / 50))"), "live-check.sh no longer takes a fiftieth of the disk");
+    assert!(
+        script.contains(&format!("[ \"$reserve\" -lt {reserve} ] && reserve={reserve}")),
+        "live-check.sh's floor is not the folder's RESERVE ({reserve})"
+    );
+}
