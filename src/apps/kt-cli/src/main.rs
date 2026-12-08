@@ -1123,6 +1123,7 @@ fn pause_scan(
     }
     let end = to.unwrap_or(kt_engine::export::project_range(project).0 as f64 / kt_time::TICK_HZ as f64);
     let (player, _ring) = kt_engine::Player::new(project.clone(), sources);
+    player.wand_follow().set_config(Some(wand_config(path)));
     let q = size.unwrap_or(kt_media::Quality {
         width: project.settings.width,
         height: project.settings.height,
@@ -1246,6 +1247,7 @@ fn preview_run(
         }
     }
     let (player, ring) = kt_engine::Player::new(project.clone(), sources);
+    player.wand_follow().set_config(Some(wand_config(path)));
     let q = size.unwrap_or(kt_media::Quality {
         width: project.settings.width,
         height: project.settings.height,
@@ -1666,6 +1668,27 @@ fn media_store(project: &str) -> Option<kt_media::index::MediaStore> {
 
 /// `--cache-dir DIR` of this run.
 static CACHE_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// The wand's follow as the editor sets it (wand-follow D4's walk): its own sources through the project's index, its
+/// paths kept in the project's cache folder. A following seed is laid and read as in the editor, so a file the CLI
+/// writes equals the app's (invariant 7). The paths of a loaded project are resolved already.
+fn wand_config(project_path: &str) -> kt_engine::wand_follow::Config {
+    let path = project_path.to_string();
+    kt_engine::wand_follow::Config {
+        open: std::sync::Arc::new(move |p| {
+            let mut db = media_store(&path);
+            kt_media::factory::open_source(p, db.as_mut(), kt_media::factory::Purpose::Facts).ok()
+        }),
+        root: Some(cache_dir(project_path)),
+    }
+}
+
+/// A follow of its own for an export (no player): it lays what the range lacks before the first frame.
+fn wand_follow(project_path: &str) -> std::sync::Arc<kt_engine::wand_follow::WandFollow> {
+    let w = std::sync::Arc::new(kt_engine::wand_follow::WandFollow::default());
+    w.set_config(Some(wand_config(project_path)));
+    w
+}
 
 fn cache_dir(project: &str) -> std::path::PathBuf {
     CACHE_DIR.get().cloned().unwrap_or_else(|| kt_media::cache_folder::beside(std::path::Path::new(project)))
@@ -2238,7 +2261,7 @@ fn run(args: &[String]) -> i32 {
                     return 1;
                 }
             };
-            let backends = kt_engine::ExportBackends { video_gpu, ..Default::default() };
+            let backends = kt_engine::ExportBackends { video_gpu, wand: Some(wand_follow(input)), ..Default::default() };
             let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
             let target = kt_media::Quality { width: size.0, height: size.1 };
             let still = match kt_engine::still::render_still(&project, sources, target, kt_time::Tick::from_secs_f64(at), &backends, &cancel) {
@@ -2389,7 +2412,7 @@ fn run(args: &[String]) -> i32 {
                 output,
                 range,
                 &opts,
-                &kt_engine::ExportBackends { video_gpu, video_gpu_more: engines, ..Default::default() },
+                &kt_engine::ExportBackends { video_gpu, video_gpu_more: engines, wand: Some(wand_follow(input)), ..Default::default() },
                 &std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
                 &std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
                 // the log facts, in English, on stderr (render-window-v1-parity, D1)

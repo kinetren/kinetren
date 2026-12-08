@@ -105,8 +105,9 @@ impl KtApp {
         MODES.into_iter().find(|m| Some(code(*m)) == kept).unwrap_or_default()
     }
 
-    /// Keep the preview's frames and the copies of heavy sources in the project's cache folder, as the
-    /// switch says. "Off" reads and writes neither; a copy that plays gives its place to the original.
+    /// Keep the preview's frames, the copies of heavy sources and the wand's paths in the project's cache folder, as
+    /// the switch says. "Off" reads and writes neither (the wand's paths stay in memory); a copy that plays gives its
+    /// place to the original.
     pub(crate) fn set_persistent_cache(&self) {
         let mode = self.cache_mode();
         let root = self.cache_folder();
@@ -118,6 +119,16 @@ impl KtApp {
             cap: kt_engine::render_cache::cap_from_env(),
         }));
         let base = self.project_path.as_deref().and_then(|p| p.parent().map(PathBuf::from));
+        // the wand's follow (wand-follow 3.0): its own sources through the project's index, its paths kept in the
+        // folder unless the switch is Off (then in memory only); the following itself does not depend on the switch
+        let (index, wand_base) = (root.clone(), base.clone());
+        self.player.wand_follow().set_config(Some(kt_engine::wand_follow::Config {
+            open: Arc::new(move |p| {
+                let p = crate::util::resolve_media_path(wand_base.as_deref(), p);
+                crate::util::open_source_indexed(&p, index.as_deref()).ok()
+            }),
+            root: root.clone().filter(|_| mode != CopyMode::Off),
+        }));
         self.player.render_cache().set_notify(crate::wake::soon);
         let copies = self.player.copies();
         copies.set_mode(mode);

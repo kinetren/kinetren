@@ -345,6 +345,8 @@ mod single_tests {
     /// before). At rest the double repaint stays.
     #[test]
     fn t3684_a_frame_at_once_while_playing_is_one_frame() {
+        // the pace is the process's (and the vendored eframe's floor with it): t3670 and t4632 set it too
+        crate::alone::own_process!();
         let pass = |ctx: &egui::Context| ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
         let ctx = egui::Context::default();
         for _ in 0..3 {

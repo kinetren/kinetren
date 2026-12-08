@@ -150,7 +150,9 @@ it, as the wand promised.
     stand at their keys until a sub-plan reads the store.
   - **kt-cli**: `export`/`render` and `preview`/`pause-scan` hand the CLI's opener (`kt_media::factory`), as the app
     does, so the file a CLI writes equals the app's (invariant 7); the cost tools (`probe`, `framecost`, `gpushare`,
-    `editcost`, `streamcost`) measure builds and plans, and their seeds stand at their keys by design.
+    `editcost`, `streamcost`) measure builds and plans, and their seeds stand at their keys by design — so their numbers
+    leave out the cost of following, and a measure of a project with following wands is not the whole cost
+    (spec-engine's note on 6ca17aee).
   - Tests and offline tools with no follow: the keys, as a preview with no opener.
 
 ## D5. The interface

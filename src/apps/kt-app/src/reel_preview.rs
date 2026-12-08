@@ -810,6 +810,7 @@ pub fn render_poster(
     p: &Project,
     base: Option<&std::path::Path>,
     at: Tick,
+    wand: Option<Arc<kt_engine::wand_paths::WandPaths>>,
 ) -> Option<Vec<u8>> {
     let mut facts = kt_engine::video::SourceFacts::default();
     let mut src: HashMap<MediaId, Box<dyn kt_media::MediaSource>> = HashMap::new();
@@ -841,6 +842,8 @@ pub fn render_poster(
     }));
     let mut video = offline_renderer(p, &facts);
     kt_engine::export::adopt_sources(&cache, &mut video, src.iter().map(|(m, s)| (*m, s.as_ref())));
+    // a following wand seed reads the player's path, as the preview does (wand-follow D4's walk)
+    video.set_wand_paths(wand);
     let q = Quality { width: POSTER_W, height: POSTER_H };
     let t = video.grid.align_floor(at);
     let mut buf = Vec::new();
@@ -917,7 +920,7 @@ mod tests {
         assert!(buf.is_empty(), "a frame lacking its layer left a picture ({} bytes)", buf.len());
 
         let missing = one_clip("/nonexistent/kt-t2419/missing.mp4");
-        let px = super::render_poster(&ctl, &missing, None, Tick(45_000)).expect("a poster of a project with a missing file");
+        let px = super::render_poster(&ctl, &missing, None, Tick(45_000), None).expect("a poster of a project with a missing file");
         let colours = px.chunks(4).map(|c| (c[0], c[1], c[2])).collect::<std::collections::HashSet<_>>().len();
         assert!(colours > 2, "the poster is flat ({colours} colours): the placeholder was not composed");
     }

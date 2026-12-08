@@ -6591,6 +6591,7 @@ fn t3642_a_poster_is_skipped_while_pipelines_warm() {
         base: Some(projects.clone()),
         at: kt_time::Tick(90_000),
         kept: None,
+        wand: None,
     };
     kt_gpu::hold_warming_for_tests(true);
     crate::welcome::request_poster(job());
@@ -6655,6 +6656,7 @@ fn t986_welcome_window_templates_recent_whats_new_and_the_switch() {
         base: Some(projects.clone()),
         at: kt_time::Tick(90_000),
         kept: None,
+        wand: None,
     });
     drop(app);
     assert!(crate::welcome::wait_posters(kt_time::TEST_WAIT), "the poster job hung");

@@ -207,6 +207,7 @@ impl KtApp {
             t: start,
             base: self.project_path.as_ref().and_then(|p| p.parent()).map(|p| p.to_path_buf()),
             index_db: self.cache_folder(),
+            wand: Some(self.player.wand_follow().paths.clone()),
         };
         let rev = self.model_rev;
         self.analysis.request_with(AnalysisKind::Key(owner), rev, true, move |ctl, send| {

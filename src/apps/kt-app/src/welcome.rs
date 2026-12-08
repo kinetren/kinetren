@@ -295,6 +295,9 @@ pub struct PosterJob {
     /// poster of a moment the person just looked at composes nothing — a Datamosh's history was walked
     /// again for 22 s of a software device after every Ctrl+S.
     pub kept: Option<kt_engine::KeptReader>,
+    /// The player's wand paths (wand-follow D4's walk): read, never laid; a seed whose path is not known makes the
+    /// frame incomplete, and an incomplete poster is not kept (the previous one stays).
+    pub wand: Option<std::sync::Arc<kt_engine::wand_paths::WandPaths>>,
 }
 
 #[derive(Default)]
@@ -414,7 +417,7 @@ fn poster_pump(ctx: &kt_time::sched::Ctx) -> kt_time::sched::Pump {
                     crate::journal::log("POSTER", "poster skipped: pipelines warming");
                     return None;
                 }
-                crate::reel_preview::render_poster(&ctl, &job.project, job.base.as_deref(), job.at)
+                crate::reel_preview::render_poster(&ctl, &job.project, job.base.as_deref(), job.at, job.wand.clone())
             });
             if let Some(rgba) = rgba {
                 write_poster(&job.out, rgba);
@@ -1070,7 +1073,8 @@ impl crate::app::KtApp {
         let at = crate::reel_preview::poster_moment(&project, self.player.transport.playhead());
         // the reader waits for the device: it runs on the posters' lane, never here
         let kept = Some(self.player.poster_picture_reader(at));
-        request_poster(PosterJob { out, project, base: path.parent().map(|p| p.to_path_buf()), at, kept });
+        let wand = Some(self.player.wand_follow().paths.clone());
+        request_poster(PosterJob { out, project, base: path.parent().map(|p| p.to_path_buf()), at, kept, wand });
     }
 }
 
@@ -1187,7 +1191,7 @@ mod tests {
         let mut colors = 0;
         for _ in 0..5 {
             let t0 = std::time::Instant::now();
-            let px = crate::reel_preview::render_poster(&ctl, &p, None, at).expect("a poster");
+            let px = crate::reel_preview::render_poster(&ctl, &p, None, at, None).expect("a poster");
             let dt = t0.elapsed();
             cold.get_or_insert(dt);
             best = best.min(dt);
