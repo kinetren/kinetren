@@ -2192,6 +2192,16 @@ impl PreviewParts {
     }
 
     /// The moment `t` at the quality `q` is kept under `key` (cached-range-plays): the bars show it.
+    /// The display no longer holds the composite of `t` kept under `key`: it leaves the kept set, unless it was kept
+    /// again under another key since (found-defects 1175).
+    pub(crate) fn forget_kept(&self, t: i64, key: u64) {
+        let mut shown = self.shown.lock().unwrap();
+        if shown.get(&t).is_some_and(|e| e.0 == key) {
+            shown.remove(&t);
+            self.shown_gen.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
     pub(crate) fn note_kept(&self, t: Tick, key: u64, q: Quality) {
         let state = self.kept_state(q);
         let entry = (key, state.0, state.1);

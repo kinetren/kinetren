@@ -1014,6 +1014,10 @@ pub struct RenderCache {
     unavailable: Mutex<Option<String>>,
     /// Moments of a segment that found no room, to be taken again.
     lost: Mutex<Vec<i64>>,
+    /// Kept moments the display no longer holds, with the key they were kept under: read back, they gave nothing
+    /// (found-defects 1175: handed back as lost, they were offered again at once, and the writer read the same gone
+    /// composites ~930 times a second for minutes after an edit).
+    gone: Mutex<Vec<(i64, u64)>>,
     /// The encoder the last segment was written with.
     encoder: Mutex<Option<String>>,
     /// The displayed frame's reads (gpu-waits-named): its thread waits for an answer, never for the disk.
@@ -1486,6 +1490,12 @@ pub(crate) fn run_prerender(parts: crate::player::PreviewParts, stop: Arc<std::s
         for t in std::mem::take(&mut *rc.lost.lock().unwrap()) {
             done.remove(&t);
         }
+        // a kept moment the display let go leaves the kept set: it is offered again only once the display keeps it again
+        // (`note_kept`), never at once (found-defects 1175)
+        for (t, key) in std::mem::take(&mut *rc.gone.lock().unwrap()) {
+            parts.forget_kept(t, key);
+            done.remove(&t);
+        }
         let playing = parts.transport.is_playing();
         played |= playing;
         // a play no longer stops the tier: what the play keeps is written while it plays (disk-cache-during-play D1,
@@ -1950,7 +1960,8 @@ pub(crate) fn run_writer(rc: Arc<RenderCache>, stop: Arc<std::sync::atomic::Atom
         let at = std::time::Instant::now();
         let got = read_kept_aside(&rc, &o.display, o.key, &mut buf);
         let Some((w, h)) = got else {
-            rc.lost.lock().unwrap().push(o.t);
+            // not held any more: no longer a kept moment, until the display keeps it again (found-defects 1175)
+            rc.gone.lock().unwrap().push((o.t, o.key));
             rc.wake.notify();
             continue;
         };
@@ -2415,6 +2426,53 @@ mod tests {
         };
         assert!(walk(true) > 1000, "the former recording no longer walks: the test would prove nothing");
         assert_eq!(walk(false), 1 + 2 * RUN_REACH as usize, "the prerender's own measurements seeded its reach");
+    }
+
+    /// Test t3667 (found-defects 1175): a kept moment whose composite the display no longer holds is reported gone, with
+    /// the key it was kept under, so the prerender takes it out of the kept set; it is not handed back as lost, which
+    /// offered it again at once and spun the writer for minutes.
+    #[test]
+    fn t3667_a_composite_the_display_let_go_is_gone_not_lost() {
+        use crate::video_plan::{FramePlan, GpuBackendInfo, GpuExecError, VideoGpuExec};
+        struct Empty(GpuBackendInfo, std::sync::atomic::AtomicUsize);
+        impl VideoGpuExec for Empty {
+            fn execute_into(&self, _: &FramePlan<'_>, _: &mut Vec<u8>) -> Result<bool, GpuExecError> {
+                Ok(false)
+            }
+            fn info(&self) -> &GpuBackendInfo {
+                &self.0
+            }
+            fn read_kept(&self, _: u64, _: &mut Vec<u8>) -> Option<(u32, u32)> {
+                self.1.fetch_add(1, Ordering::AcqRel);
+                None
+            }
+        }
+        let info = GpuBackendInfo { name: "empty".into(), backend: "test".into(), software: true, driver: "0".into() };
+        let empty = Arc::new(Empty(info, std::sync::atomic::AtomicUsize::new(0)));
+        let display: Arc<dyn VideoGpuExec> = empty.clone();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = Folder::open(&dir.path().join("kinetren-cache")).unwrap();
+        let store = Arc::new(DiskStore::open(folder, "empty|test", None, Arc::new(RawSegments)).unwrap());
+        let rc = Arc::new(RenderCache::default());
+        let state: StateKey = (1, (1, 1), kt_media::Quality { width: 32, height: 16 }, None);
+        rc.offers.lock().unwrap().push_back(Offer { t: 7200, dk: DiskKey { key: 9, salt: 7 }, key: 90, step: 3600, state, store, display, playing: true });
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let writer = {
+            let (rc, stop) = (rc.clone(), stop.clone());
+            std::thread::spawn(move || run_writer(rc, stop, kt_time::rest::Actor::new("t3667-writer")))
+        };
+        rc.write_wake.notify();
+        let deadline = kt_time::test_deadline();
+        while rc.gone.lock().unwrap().is_empty() {
+            assert!(std::time::Instant::now() < deadline, "the gone composite was never reported");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        stop.store(true, Ordering::Release);
+        rc.write_wake.notify();
+        writer.join().unwrap();
+        assert_eq!(*rc.gone.lock().unwrap(), vec![(7200, 90)], "not reported gone with its key");
+        assert!(rc.lost.lock().unwrap().is_empty(), "handed back as lost: it would be offered again at once");
+        assert_eq!(empty.1.load(Ordering::Acquire), 1, "read more than once");
     }
 
     /// Test t3653 (found-defects 1160): one read of a moment from disk at a time — a second asker waits for the first
