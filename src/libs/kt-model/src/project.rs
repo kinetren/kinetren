@@ -5826,6 +5826,8 @@ impl FxInstance {
                 FxInstance::LayerMix { amount: 1.0, from: 0 },
                 FxInstance::Merge { mode: crate::fx_graph::MergeMode::default(), mix: 1.0 },
                 FxInstance::slowed_reverb(0.85, 0.35, 100.0),
+                // the warp alone (edge-rate-stretch D4): a kind of the picker, so a kind of the registry
+                FxInstance::builtin("slowed"),
                 FxInstance::builtin("filter"),
                 FxInstance::builtin("eq"),
                 FxInstance::builtin("distortion"),

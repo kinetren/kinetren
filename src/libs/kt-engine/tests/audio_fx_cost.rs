@@ -76,6 +76,8 @@ fn t1981_the_optimised_kernels_keep_their_bytes_on_both_paths() {
 const BOUNDS: &[(&str, f64, f64)] = &[
     ("gain", 1.0, 0.0),
     ("slowed_reverb", 4.0, 4.0),
+    // the warp alone: its kernel passes the sound through (edge-rate-stretch D4)
+    ("slowed", 1.0, 0.0),
     ("filter", 1.0, 0.0),
     ("eq", 1.0, 2.0),
     ("distortion", 1.0, 0.0),
