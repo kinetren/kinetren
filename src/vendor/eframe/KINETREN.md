@@ -1,4 +1,4 @@
-# eframe 0.36.1, vendored with one patch (the still frame and the partial paint)
+# eframe 0.36.1, vendored with one patch (the still frame, the partial paint and the pace floor)
 
 Upstream: `eframe` 0.36.1 from crates.io (https://github.com/emilk/egui, tag 0.36.1), copied as it was published, then
 patched. `src/Cargo.toml` points `eframe` here through `[patch.crates-io]`. The other egui crates (egui, egui-winit,
@@ -133,3 +133,16 @@ llvmpipe (~100 ms of its threads a frame); painting only the changed part is a f
   licence: `LICENSE-MIT` and `LICENSE-APACHE` from egui's tag 0.36.1 (eframe is MIT OR Apache-2.0, and the published
   crate carries no licence file; the repository now redistributes its source).
 - Nothing goes upstream without the owner's word (a PR of the same skip may be made later from this patch).
+
+## The pace floor (found-defects 1028, `src/native/pace.rs`)
+
+egui's own animations ask a frame at once on every frame they run (`animate_bool` → `request_repaint`): a floating
+scroll bar's fade under a hover gave ~40 frames back to back while playing, past the app's 16 ms cadence (the live
+`render_cache`, stage 28). kt-app paces its own asks (found-defects 1177, `wake::after`), but egui's are not its.
+`pace::set_floor(period)` and `pace::frame_began(at)` (kt-app's `wake::pace` and `wake::frame_began` call them every
+frame) make the repaint callback of both integrations schedule an asked frame no earlier than the last frame's start
+plus the floor (`pace::due`). Input reaches the window by its own events and is never held; with no floor (at rest)
+the callback is upstream's.
+
+The files: `src/native/pace.rs` (new), `src/native/mod.rs` (`pub mod pace`), `src/lib.rs` (re-exports `pace`), the
+callbacks in `src/native/wgpu_integration.rs` and `src/native/glow_integration.rs`.

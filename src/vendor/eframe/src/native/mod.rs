@@ -21,3 +21,5 @@ pub(crate) mod wgpu_integration;
 /// kinetren patch (partial-repaint): the kept target and the partial paint.
 #[cfg(feature = "wgpu_no_default_features")]
 pub mod partial;
+/// kinetren patch (`KINETREN.md`): a floor between asked frames.
+pub mod pace;

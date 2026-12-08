@@ -1955,7 +1955,8 @@ class Live:
         except (OSError, ValueError, AttributeError):
             return None
         w = d.get("work", {})
-        return w.get("ui_play_over", 0), w.get("ui_play_most", 0), d.get("ui_causes", {}), w.get("ui_extra_passes", 0), w.get("ui_play_quick", 0)
+        return (w.get("ui_play_over", 0), w.get("ui_play_most", 0), d.get("ui_causes", {}), w.get("ui_extra_passes", 0),
+                w.get("ui_play_quick", 0), d.get("ui_play_worst", {}))
 
     def cache_skipped(self):
         """The program's cache writes skipped for lack of room so far (`cache_skipped`, found-defects 1161): a check that
@@ -1981,7 +1982,7 @@ class Live:
             causes = sorted(((k, v - base[2].get(k, 0)) for k, v in now[2].items() if v > base[2].get(k, 0)), key=lambda kv: -kv[1])
             self.expect(False, f"while playing the UI drew above the cadence in {now[0] - base[0]} second(s), at most "
                                f"{now[1]} frames in one ({now[4] - base[4]} within 8 ms of the one before, {now[3] - base[3]} egui extra "
-                               f"passes); asked by {causes[:8]}")
+                               f"passes); asked by {causes[:8]}; the worst second's askers {sorted(now[5].items(), key=lambda kv: -kv[1])[:8]}")
         if self.problems:
             for p in self.problems:
                 print(f"   mismatch: {p}", file=sys.stderr)
