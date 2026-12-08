@@ -3222,3 +3222,6 @@ Variant A (one programme stage, levels on tracks and events) is enough; no level
 выравнивал": the algorithms set the levels everywhere, he only corrects them, and "пересчет сделать 100500раз и коррекции
 все равно оставались пользовательские (а не «запекались»)". Rule: a computed level and the person's correction are kept
 apart; a re-analysis replaces only what the program computed, never what he set.
+
+Follow-up (line 14): "не надо прям совсем автоматом делать - сделай чтобы явное действие было для включения
+автоподгонки". The automatic levels start only after an explicit action of his; nothing is leveled by itself.
