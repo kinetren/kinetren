@@ -38,7 +38,7 @@ across branches is fx-graph-dag's rule).
 | `compressor`, `gate`, `limiter` | the gain reduction | "gain" (as a sound of the gain curve, 0..1) to drive another node by its Key | a key output, not a picture |
 | `slowed_reverb`, `delay` | dry, wet | "dry", "wet" | the wet alone is the tail to process apart |
 | `stereo_width` | mid, side | "mid", "side" | sum back by the inverse matrix |
-| `greenscreen` | matte, despilled picture, spill amount | "matte" (Matte), "spill" (Matte) | the pro keyer's outputs follow the same rule |
+| `greenscreen` | matte, despilled picture, spill amount | "matte" (Matte), "spill" (Matte) | the pro keyer's outputs follow the same rule; the spill is NOT premultiplied with the keyed alpha: it is the excess of the picture as it came in, opaque where the screen is keyed out too |
 | a channel split (new `channels`) | R, G, B, A or Y, Cb, Cr | each as a grey picture | a channel join (`channels_merge`) puts them back |
 | `vhs_tape` | luma, chroma after the tape | "luma", "chroma" | a simulation's internals as real signals |
 | `camera_isp` | stage pictures (its View) | each stage as an output | the View stays the in-node preview |
@@ -172,7 +172,10 @@ The crossover's form has a band view with the frequencies dragged on the spectru
 - **The greenscreen's spill** (2026-12-08): output 2, a matte of the key colour's excess in the picture as it came
   into the key (`key_spill`, the same excess the despill takes from at full strength), read from the barrier's
   `Slot::Src`, so it is the spill before the despill and whatever the Spill slider says; 0 in the neutral branch
-  (a key colour with no leading channel has nothing to despill). t4307c.
+  (a key colour with no leading channel has nothing to despill). Not premultiplied with the keyed alpha (spec-features'
+  A2): where the key takes the screen away the spill matte is still the screen's excess, so a grade limited by it
+  reaches the keyed-out area too, which the key's own alpha then hides. t4307c, for a green key at the auto balance
+  and a blue one at 0.3 (A1).
 - **The registry-wide cycles** (found-defects 938): t1052 and t329 hold every barrier kind to the deleted CPU
   composite's stored frames in the registry's order; the split and join kinds (`kt_plugins_builtin::CHANNEL_ROUTING`)
   are routing and stand out of them, held by t4307b and t4307d.

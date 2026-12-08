@@ -657,27 +657,40 @@ fn t4307_a_key_s_matte_is_an_output() {
 /// t4307c (fx-graph-outputs D4): a greenscreen's spill output is the key colour's excess in the picture as it came
 /// into the key (its leading channel over the balance of the other two, 0 where it leads nothing), in every channel:
 /// read by a channel join's red over a duotone, the frame's red is that excess of the duotone's own frame, pixel by
-/// pixel.
+/// pixel — for the default green key with its auto balance and for a blue key at a balance of 0.3 (the permutation of
+/// the channels and `w`).
 #[test]
 fn t4307c_a_key_s_spill_is_an_output() {
     if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
         return;
     }
     let t = Tick(0);
-    let key = || FxInstance::plugin("greenscreen").expect("greenscreen");
     let join = || FxInstance::plugin("channels_merge").expect("channels_merge");
     let input = compose(&project(vec![clip(1, 0, vec![duotone()], vec![], BlendMode::Normal)]), t);
-    let fx = vec![duotone(), key(), join()];
-    let w = vec![SlotInputs::default(), SlotInputs::default(), SlotInputs { main: FxIn::Out(1, 2), ..Default::default() }];
-    let spill = compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t);
+    // the key, its leading channel and the other two with the balance between them (the first of the two by `w`)
+    let check = |key: FxInstance, lead: usize, a: usize, b: usize, w: f32, what: &str| {
+        let fx = vec![duotone(), key, join()];
+        let wired = vec![SlotInputs::default(), SlotInputs::default(), SlotInputs { main: FxIn::Out(1, 2), ..Default::default() }];
+        let spill = compose(&project(vec![clip(1, 0, fx, wired, BlendMode::Normal)]), t);
+        let want: Vec<u8> = input
+            .chunks(4)
+            .map(|p| (p[lead] as f32 - w * p[a] as f32 - (1.0 - w) * p[b] as f32).clamp(0.0, 255.0).round() as u8)
+            .collect();
+        let got: Vec<u8> = spill.chunks(4).map(|p| p[0]).collect();
+        assert!(want.iter().any(|&v| v > 8), "scene guard ({what}): the duotone has no key colour to spill");
+        assert!(want.iter().any(|&v| v == 0), "scene guard ({what}): the duotone is the key colour everywhere");
+        let worst = want.iter().zip(&got).map(|(x, y)| x.abs_diff(*y)).max().unwrap_or(0);
+        assert!(worst <= 1, "{what}: the spill output is not the key colour's excess of the input: off by {worst}");
+        assert!(spill.chunks(4).all(|p| p[1] == 0 && p[2] == 0 && p[3] == 255), "{what}: the join's unwired channels are not 0 and opaque");
+    };
     // the defaults: a green key, the balance auto (0.5 between red and blue)
-    let want: Vec<u8> = input.chunks(4).map(|p| (p[1] as f32 - 0.5 * p[0] as f32 - 0.5 * p[2] as f32).clamp(0.0, 255.0).round() as u8).collect();
-    let got: Vec<u8> = spill.chunks(4).map(|p| p[0]).collect();
-    assert!(want.iter().any(|&v| v > 8), "scene guard: the duotone has no green to spill");
-    assert!(want.iter().any(|&v| v == 0), "scene guard: the duotone is green everywhere");
-    let worst = want.iter().zip(&got).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
-    assert!(worst <= 1, "the spill output is not the key colour's excess of the input: off by {worst}");
-    assert!(spill.chunks(4).all(|p| p[1] == 0 && p[2] == 0 && p[3] == 255), "the join's unwired channels are not 0 and opaque");
+    check(FxInstance::plugin("greenscreen").expect("greenscreen"), 1, 0, 2, 0.5, "green, auto");
+    // a blue key at a set balance: blue leads, green and red share 0.3 / 0.7 (the permutation and `w`, spec-features' A1)
+    let mut blue = FxInstance::plugin("greenscreen").expect("greenscreen");
+    for (n, v) in [("key_r", 0.0), ("key_g", 0.0), ("key_b", 255.0), ("balance_auto", 0.0), ("balance", 0.3)] {
+        assert!(blue.set_param(n, v), "the greenscreen has no {n}");
+    }
+    check(blue, 2, 1, 0, 0.3, "blue, balance 0.3");
 }
 
 /// t4307d (fx-graph-outputs D11): a Y/Cb/Cr split joined back by a Y/Cb/Cr join composes the chain's frame within
