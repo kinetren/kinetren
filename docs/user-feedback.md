@@ -3215,3 +3215,10 @@ adds must stand on a use of its own. The orchestrator checks a design for such c
 3. **"как так получается что у нас этапы делают тестирование но при этом не падают а в ci падают"**: a stage that is
    green while the CI is red is a defect of the stage check (found-defects 850). Rule: the stage's check runs what the
    CI runs, in the CI's configuration, or names each difference with its reason.
+
+## 2026-12-09 — answer on C23, loudness (verbatim: `docs/ktprompts/kkt-26.12.09.txt` line 9, row K4)
+
+Variant A (one programme stage, levels on tracks and events) is enough; no leveler. But "я против чтобы я полностью всё
+выравнивал": the algorithms set the levels everywhere, he only corrects them, and "пересчет сделать 100500раз и коррекции
+все равно оставались пользовательские (а не «запекались»)". Rule: a computed level and the person's correction are kept
+apart; a re-analysis replaces only what the program computed, never what he set.
