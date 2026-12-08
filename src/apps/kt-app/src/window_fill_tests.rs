@@ -766,3 +766,111 @@ fn t4509_no_window_first_covers_the_menu_bar() {
     assert!(checked >= 20, "the walk checked {checked} windows");
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+/// The live stand's window (the size `scripts/live` opens the program at).
+const STAND: (f32, f32) = (1440.0, 860.0);
+
+/// Windows whose sections cannot all stand above the action row at the stand's size, and whose live scenarios scroll a
+/// section into view before they press it (`scroll_probe_into_view`), with the reason (≥ 25 characters).
+const SCROLLED: &[(&str, &str)] = &[
+    ("kt_render_settings", "the Compliance card stands under the format and sound groups; live `compliance` scrolls it into view by `render.check.flashing` before it presses"),
+    ("morph", "the patch's curve graph stands under the morpher's targets and patch form; no live scenario presses it, one that will scrolls it into view first"),
+];
+
+/// The effects window of an event with a Geometry effect and one curve: the scene of found-defects 904 and 937.
+fn open_fx_with_curve(h: &mut Harness<'static, KtApp>) {
+    use kt_model::*;
+    let app = h.state_mut();
+    let mut p = app.model.project().clone();
+    p.media.push(MediaRef::new(MediaId(1), "synth:ramp"));
+    let mut c = crate::layout_tests::sample_clip(ClipId(1));
+    c.duration = kt_time::Tick(900_000);
+    c.fx = vec![FxInstance::geometry_at(0.0, 0.0, 1.18)];
+    c.fx_bypass = vec![false];
+    c.fx_auto = vec![vec![ParamCurve {
+        param: "crop_l".into(),
+        keys: AutoKey::linear(vec![AutoKey::at(kt_time::Tick(180_000), 0.0), AutoKey::at(kt_time::Tick(720_000), 0.2)]),
+        source: Default::default(),
+    }]];
+    p.clips.push(c);
+    p.validate().unwrap();
+    app.model = TimelineModel::new(p);
+    app.open_fx_editor(ClipId(1));
+}
+
+/// Test 4606 (found-defects 904, 937, the class): every registry window, and the effects window with a curve, opened
+/// at the live stand's size shows the head of each of its sections (a form group's header whole, the curve's graph to
+/// 70 % of its height, where keys and segments are pressed) inside its body above the action row; a window listed in `SCROLLED` brings each hidden one into its body with the wheel.
+/// Twice a form above the curve's graph grew (one field a row, then the chain graph's floor) and pushed the graph under
+/// the fold, where the live scenarios' presses fell outside the window: each was fixed alone, the class came back.
+/// - **PATH** open each window at the program's default size → each section's header and the curve's graph stand in
+///   the window's body above Done → a hidden one comes into view by the wheel over the body
+#[test]
+fn t4606_every_window_shows_its_sections_at_the_stand_size() {
+    for (id, why) in SCROLLED {
+        assert!(why.chars().count() >= 25, "“{id}”: the reason “{why}” is too short");
+    }
+    let mut scenes: Vec<(&str, fn(&mut Harness<'static, KtApp>))> = window_openers()
+        .into_iter()
+        .filter_map(|(id, how, _)| match how {
+            OpenWin::By(open) => Some((id, open)),
+            OpenWin::Cant(_) => None,
+        })
+        .collect();
+    scenes.push(("fx+curve", open_fx_with_curve));
+    let mut problems: Vec<String> = Vec::new();
+    let mut sections = 0;
+    let mut curve_seen = false;
+    for (id, open) in scenes {
+        let mut h = harness_sized(STAND.0, STAND.1);
+        crate::widgets::field_probe::clear_seen();
+        let layers = opened_layers(&mut h, open);
+        for _ in 0..4 {
+            h.step();
+        }
+        let Some(&layer) = layers.iter().find(|l| l.order == egui::Order::Middle) else { continue };
+        let Some(win) = egui::AreaState::load(&h.ctx, layer.id).map(|s| s.rect()) else { continue };
+        let Some(body) = crate::widgets::fill_probe::get(&h.ctx, layer) else { continue };
+        let heads: Vec<(String, egui::Rect)> = crate::widgets::field_probe::seen()
+            .into_iter()
+            .filter(|(n, r)| (n.starts_with("grp.") || n == "auto.graph") && win.x_range().contains(r.center().x) && r.top() >= win.top())
+            .collect();
+        // a group's header whole; the curve's graph down to 70 % of its height, where keys and segments are pressed
+        let shows = |n: &str, r: egui::Rect| {
+            let need = if n == "auto.graph" { r.height() * 0.7 } else { r.height() };
+            r.top() >= body.top() - 1.0 && r.top() + need <= body.bottom() + 1.0
+        };
+        let hidden: Vec<String> = heads.iter().filter(|(n, r)| !shows(n, *r)).map(|(n, _)| n.clone()).collect();
+        sections += heads.len();
+        curve_seen |= id == "fx+curve" && heads.iter().any(|(n, _)| n == "auto.graph");
+        if hidden.is_empty() {
+            continue;
+        }
+        if !SCROLLED.iter().any(|(s, _)| *s == id) {
+            problems.push(format!("“{id}”: at {}×{} {hidden:?} stand below the body's bottom y={:.0} (body {body:?})", STAND.0, STAND.1, body.bottom()));
+            continue;
+        }
+        // a listed window: the wheel over its body brings each hidden section into view
+        let mut found: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for _ in 0..60 {
+            h.hover_at(body.center());
+            h.event(egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, -40.0), modifiers: egui::Modifiers::NONE, phase: egui::TouchPhase::Move });
+            h.step();
+            for n in &hidden {
+                if crate::widgets::field_probe::rect_of(n).is_some_and(|r| shows(n, r)) {
+                    found.insert(n.clone());
+                }
+            }
+            if found.len() == hidden.len() {
+                break;
+            }
+        }
+        let lost: Vec<&String> = hidden.iter().filter(|n| !found.contains(*n)).collect();
+        if !lost.is_empty() {
+            problems.push(format!("“{id}”: {lost:?} never came into the body by the wheel"));
+        }
+    }
+    assert!(curve_seen, "scene guard: the effects window with a curve showed no graph");
+    assert!(sections >= 10, "only {sections} section heads were seen — the probes were lost");
+    assert!(problems.is_empty(), "sections under the fold at the stand's size:\n  {}", problems.join("\n  "));
+}
