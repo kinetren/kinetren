@@ -183,6 +183,49 @@ fn t4460c_l_and_j_cuts_keep_sync_under_one_speed() {
     assert_eq!((speed(&v), speed(&a)), (0.5, 0.5));
 }
 
+/// spec-engine's S1b, N1, N2: a pair whose halves both hold a second ends together after a stretch, each hold a second
+/// long; a reversed event's hold maps with no frame step; two keys on one tick on purpose (a step) stay on one tick.
+#[test]
+fn t4460d_holds_in_a_pair_reversed_holds_and_steps() {
+    kt_plugins_builtin::install();
+    let mut p = base();
+    for (id, kind) in [(1, ClipKind::Video), (2, ClipKind::Audio)] {
+        let mut c = clip(id, kind, 0, 5 * S, 0, Some(1));
+        c.holds = vec![Hold { at: Tick(2 * S), len: Tick(S) }];
+        p.clips.push(c);
+    }
+    p.validate().unwrap();
+    let mut m = TimelineModel::new(p);
+    // 4 s played + 1 s held, stretched to 9 s: 8 s played (k = 2) + the same second
+    m.apply(Command::StretchClip { id: ClipId(1), edge: StretchEdge::End, to: Tick(9 * S) }).expect("refused");
+    let (v, a) = (ev(&m, 1), ev(&m, 2));
+    assert_eq!((v.start, v.duration), (Tick(0), Tick(9 * S)));
+    assert_eq!((a.start, a.duration), (Tick(0), Tick(9 * S)), "the audio half's hold was scaled with its played time");
+    assert_eq!((speed(&v), speed(&a)), (0.5, 0.5));
+    assert_eq!((v.holds[0].len, a.holds[0].len), (Tick(S), Tick(S)), "a hold changed its length");
+
+    // a reversed event: its hold's place takes no frame step; a step (two keys on one tick) stays a step
+    let mut p = base();
+    let mut r = clip(3, ClipKind::Video, 0, 5 * S, 2 * S, None);
+    r.reversed = true;
+    r.holds = vec![Hold { at: Tick(3 * S), len: Tick(S) }];
+    r.fx = vec![FxInstance::plugin("blur").expect("blur")];
+    r.fx_auto = vec![vec![ParamCurve {
+        param: "radius".into(),
+        keys: AutoKey::linear(vec![AutoKey::at(Tick(3 * S), 1.0), AutoKey::at(Tick(3 * S), 5.0)]),
+        source: Default::default(),
+    }]];
+    p.clips.push(r);
+    p.validate().unwrap();
+    let mut m = TimelineModel::new(p);
+    m.apply(Command::StretchClip { id: ClipId(3), edge: StretchEdge::End, to: Tick(9 * S) }).expect("refused");
+    let r = ev(&m, 3);
+    assert_eq!(r.holds[0].at, Tick(4 * S), "the reversed hold's place took a frame step");
+    let blur = r.fx.iter().position(|f| f.warp_rate().is_none()).expect("blur");
+    let keys = &r.fx_auto[blur][0].keys;
+    assert_eq!(keys[0].t, keys[1].t, "a step's two keys were pulled apart");
+}
+
 /// t4462's model half and the limits: past 32× or below 0.01× is refused; a frozen frame has no speed to change.
 #[test]
 fn t4460b_the_limits_and_a_frozen_frame_are_refused() {

@@ -73,11 +73,25 @@ fn scaled(x: i128, num: i128, den: i128) -> i128 {
     if y >= 0 { (y + den / 2) / den } else { (y - den / 2) / den }
 }
 
-/// A link partner's (start, duration) under the named event's stretch (S1): both its edges map around the named event's
-/// fixed edge `fixed` by the one `k`, so an L-cut's tail and a J-cut's lead scale with the picture and the pair keeps sync.
+/// A link partner's (start, duration) under the named event's stretch (S1, S1b): each of its edges moves from the named
+/// event's fixed edge `fixed` by `k` times its distance from it in PLAYED time, plus the partner's own holds between
+/// `fixed` and the edge, which keep their length — so a pair whose halves both hold a second ends together, and an
+/// L-cut's tail and a J-cut's lead scale with the picture.
 pub fn member_span(m: &ClipEvent, fixed: Tick, num: i128, den: i128) -> (Tick, Tick) {
     let f = fixed.0 as i128;
-    let map = |t: Tick| (f + scaled(t.0 as i128 - f, num, den)) as i64;
+    // the partner's holds as windows on the timeline
+    let holds: Vec<(i128, i128)> = crate::hold_windows(m)
+        .into_iter()
+        .map(|(_, x, len)| ((m.start.0 + x) as i128, (m.start.0 + x + len) as i128))
+        .collect();
+    let map = |t: Tick| -> i64 {
+        let t = t.0 as i128;
+        let (lo, hi) = if t >= f { (f, t) } else { (t, f) };
+        let held: i128 = holds.iter().map(|(a, b)| (hi.min(*b) - lo.max(*a)).max(0)).sum();
+        let sign = if t >= f { 1 } else { -1 };
+        let played = (t - f) - sign * held;
+        (f + scaled(played, num, den) + sign * held) as i64
+    };
     let (s, e) = (map(m.start), map(m.start + m.duration));
     (Tick(s), Tick(e - s))
 }
@@ -148,27 +162,34 @@ pub fn speed_after(c: &ClipEvent, edge: StretchEdge, to: Tick) -> Option<f64> {
 /// The stretch's mutation on one member (the caller checked it): its new place `(start, duration)`, its speed and its
 /// speed curve's values divided by `k = num/den`, the axis of its own curves and holds mapped `a ↦ si + (a − si)·k` — exact,
 /// as both lie on the axis without holds (`expand_holds`), which scales by exactly `k` while the holds keep their length
-/// — plus `(k − 1)·frame_step` on a reversed event, whose axis reads `si + d − frame_step − u`. A slot it inserted is
+/// — plus `(k − 1)·frame_step` for the keys of a reversed event, whose curve axis reads `si + d − frame_step − u` (its
+/// holds' places, `hold_offset`, have no frame step). A slot it inserted is
 /// returned.
 pub(crate) fn apply_member(c: &mut ClipEvent, num: i128, den: i128, place: (Tick, Tick), frame_step: i64) -> Option<usize> {
     let si = c.source_in.0 as i128;
     let rev = if c.reversed { scaled(frame_step as i128, num - den, den) } else { 0 };
-    let map = |a: Tick| -> Tick { Tick((si + scaled(a.0 as i128 - si, num, den) + rev) as i64) };
+    let axis = |a: Tick| -> Tick { Tick((si + scaled(a.0 as i128 - si, num, den)) as i64) };
     for cu in c.curves_mut() {
-        let mut prev: Option<Tick> = None;
+        // (original tick, new tick) of the key before
+        let mut prev: Option<(Tick, Tick)> = None;
         for k in cu.keys.iter_mut() {
-            k.t = map(k.t);
-            // a squeeze can bring two keys onto one tick: they stay one tick apart, in order (M3)
-            if let Some(p) = prev
-                && k.t <= p
-            {
-                k.t = p + Tick(1);
+            let was = k.t;
+            k.t = axis(k.t) + Tick(rev as i64);
+            // a squeeze can bring two keys that stood apart onto one tick: they stay one tick apart, in order (M3);
+            // keys that stood on one tick on purpose (a step) stay together (N2)
+            if let Some((pw, pn)) = prev {
+                if was == pw {
+                    k.t = pn;
+                } else if k.t <= pn {
+                    k.t = pn + Tick(1);
+                }
             }
-            prev = Some(k.t);
+            prev = Some((was, k.t));
         }
     }
+    // a hold's place on the axis has no frame step, reversed or not (`hold_offset`, N1)
     for h in c.holds.iter_mut() {
-        h.at = map(h.at);
+        h.at = axis(h.at);
     }
     let scale = den as f64 / num as f64;
     let added = match crate::fx_graph::own_warp(&c.fx, &c.fx_in) {
