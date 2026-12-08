@@ -327,7 +327,7 @@ impl KtApp {
         self.note(tr(k::frame::SAVING));
         crate::tele_journal::project_act("frame saved", Some(&path));
         self.frame_save.running_at = Some(pressed.at);
-        self.frame_save.job = Some(spawn_frame_job(project, db_path, pressed.at, pressed.size, path, kind, false));
+        self.frame_save.job = Some(spawn_frame_job(project, db_path, pressed.at, pressed.size, path, kind, false, self.player.wand_follow()));
     }
 
     /// Save frame as image ▸ Into the bin (D13): the frame shown, at full size, into `<project> frames/` beside the
@@ -356,7 +356,7 @@ impl KtApp {
         self.note(tr(k::frame::SAVING));
         self.frame_save.running_at = Some(at);
         // the folder and a free name are the job's to find: the disk is not asked on this thread
-        self.frame_save.job = Some(spawn_frame_job(project, self.cache_folder(), at, size, dir.join(name), kt_engine::still::StillKind::Png, true));
+        self.frame_save.job = Some(spawn_frame_job(project, self.cache_folder(), at, size, dir.join(name), kt_engine::still::StillKind::Png, true, self.player.wand_follow()));
     }
 
     /// A still card's sync (D13): Off, By hand, Automatic — one undo step.
@@ -384,7 +384,7 @@ impl KtApp {
         let path = std::path::PathBuf::from(crate::util::resolve_media_path(base.as_deref(), &doc_path));
         let project = crate::render_dialog::resolved(self.player_project(), base.as_deref());
         let Some(kind) = kt_engine::still::StillKind::of_path(&path) else { return };
-        let job = spawn_frame_job(project, self.cache_folder(), origin.at, origin.size, path, kind, false);
+        let job = spawn_frame_job(project, self.cache_folder(), origin.at, origin.size, path, kind, false, self.player.wand_follow());
         self.frame_save.running_at = Some(origin.at);
         self.frame_save.update = Some(StillUpdate { media, auto, key, doc_path, job });
     }
@@ -720,6 +720,7 @@ fn spawn_frame_job(
     path: std::path::PathBuf,
     kind: kt_engine::still::StillKind,
     bin: bool,
+    wand: std::sync::Arc<kt_engine::wand_follow::WandFollow>,
 ) -> crate::bg::BgJob<(), Saved> {
     crate::bg::BgJob::spawn("export-frame", move |ctl, _send| -> Saved {
         let mut path = path;
@@ -734,7 +735,8 @@ fn spawn_frame_job(
         // ONE device: a still is one frame, and the export's set on a software adapter opens one per core — each a
         // device of its own that a single frame never uses (spec-features' A1: memory rose by hundreds of MB a save)
         let engine = kt_gpu::export_engine()? as std::sync::Arc<dyn kt_engine::VideoGpuExec>;
-        let backends = kt_engine::ExportBackends { video_gpu: Some(engine), ..Default::default() };
+        // the frame's wand paths are laid first, as a render's (wand-follow D4): the file is the preview's picture
+        let backends = kt_engine::ExportBackends { video_gpu: Some(engine), wand: Some(wand), ..Default::default() };
         let target = kt_media::Quality { width: w, height: h };
         let still =
             kt_engine::still::render_still(&project, sources, target, at, &backends, ctl.cancel_flag()).map_err(|e| e.to_string())?;

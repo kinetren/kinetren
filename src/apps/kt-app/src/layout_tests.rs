@@ -24923,3 +24923,24 @@ fn t4631_the_render_window_says_it_follows_the_wand() {
     let left = crate::render_dialog::clock_text(std::time::Duration::from_secs(3));
     assert!(texts.contains(&left), "the estimate counts the tracking as video time: {texts:?}");
 }
+
+/// Test t4633 (wand-follow 3.0, D4's walk): the editor hands the follow pass its opener where it sets the persistent
+/// cache — the store becomes active (a following seed reads its path) and the paths are kept in the project's cache
+/// folder; with the switch Off the following goes on and its paths stay in memory only.
+#[test]
+fn t4633_the_editor_hands_the_follow_its_opener() {
+    let mut h = harness();
+    h.step();
+    let wand = h.state().player.wand_follow();
+    assert!(!wand.paths.is_active(), "scene guard: the harness's player has no opener before it is handed one");
+    h.state_mut().start.store.set_persistent_cache("preview");
+    h.state().set_persistent_cache();
+    assert!(wand.paths.is_active(), "the editor did not hand the follow its opener");
+    assert_eq!(wand.folder(), h.state().cache_folder(), "the paths are not kept in the project's cache folder");
+    h.state_mut().start.store.set_persistent_cache("off");
+    h.state().set_persistent_cache();
+    assert!(wand.paths.is_active(), "the switch Off stopped the following");
+    assert_eq!(wand.folder(), None, "with the switch Off the paths went to the folder");
+    h.state().player.set_render_cache(None);
+    h.state().player.copies().set_config(None);
+}

@@ -978,6 +978,8 @@ impl KtApp {
         let mut opts_thread = opts.clone();
         let out_path_thread = out_path.clone();
         let db_path = self.cache_folder();
+        // the wand's paths the range lacks are laid before the first frame, into the player's store (wand-follow D4)
+        let wand = self.player.wand_follow();
         let job = crate::bg::BgJob::spawn("render", move |ctl, send| {
             // an export pauses the background classes while it runs (one-scheduler): its vote is
             // down when the body returns, whatever the window does after
@@ -1033,7 +1035,7 @@ impl KtApp {
                 }
             };
             let video_gpu = (!engines.is_empty()).then(|| engines.remove(0));
-            let backends = kt_engine::ExportBackends { video_gpu, video_gpu_more: engines, ..Default::default() };
+            let backends = kt_engine::ExportBackends { video_gpu, video_gpu_more: engines, wand: Some(wand), ..Default::default() };
             // the render's own normalization (D8): measured over the range after the program stage, before the
             // export; the window says "measuring the sound" with its bar
             if let Some(to) = opts_thread.normalize_to {
