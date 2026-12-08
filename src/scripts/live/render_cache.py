@@ -84,7 +84,7 @@ def main(out):
         want = fps * 3 // 4
         app.until(lambda: cache_files(out) >= want, timeout=600)
         written = cache_files(out)
-        app.expect(written >= want, f"the loop's moments reached the disk while it played: {written} of {fps}")
+        app.expect_on_disk(written >= want, f"the loop's moments reached the disk while it played: {written} of {fps}")
         app.expect(app.playing(), "the play still runs: nothing waited for a rest")
         app.step("playing", f"the loop plays; {written} of its moments are on disk already")
         # closed while playing

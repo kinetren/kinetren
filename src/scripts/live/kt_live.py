@@ -1942,6 +1942,20 @@ class Live:
         w = d.get("work", {})
         return w.get("ui_play_over", 0), w.get("ui_play_most", 0), d.get("ui_causes", {}), w.get("ui_extra_passes", 0), w.get("ui_play_quick", 0)
 
+    def cache_skipped(self):
+        """The program's cache writes skipped for lack of room so far (`cache_skipped`, found-defects 1161): a check that
+        needs the disk names them on red, so a full disk is not taken for a defect of the code."""
+        try:
+            with open(self.geom_path + ".load.json") as f:
+                return json.load(f).get("work", {}).get("cache_skipped", 0)
+        except (OSError, ValueError, AttributeError):
+            return 0
+
+    def expect_on_disk(self, ok, what):
+        """`expect` for a check that needs the cache folder's disk: a red names the writes skipped for lack of room."""
+        n = self.cache_skipped()
+        self.expect(ok, what if ok or not n else f"{what} — {n} cache writes were skipped: the disk is under the folder's reserve")
+
     def done(self):
         self._reported = True
         # EVERY scenario that plays: while playing the UI draws at the cadence, not once per wake (found-defects 1177,

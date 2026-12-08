@@ -79,6 +79,16 @@ rm -rf "$out/verdicts"
 # here, and finish.sh fails while one of them has no found-defects row naming it. The retry stays; an unrecorded
 # first-try red no longer passes in silence. Also appended to target/second-tries.log, the history across runs
 : > "$out/second-tries.txt"
+# THE DISK BEFORE THE RUN (found-defects 1161): a cache folder keeps the larger of 2 GB and a fiftieth of its disk free
+# (kt-media `cache_folder.rs`, RESERVE), and under it every write is skipped. Ten runs went red on "nothing kept" while
+# other sessions filled the disk; the scenarios' verdicts now name the skipped writes, and the run says it up front
+if read -r avail size < <(df -B1 --output=avail,size "$out" 2> /dev/null | tail -1); then
+    reserve=$((size / 50))
+    [ "$reserve" -lt 2000000000 ] && reserve=2000000000
+    if [ "$avail" -lt "$reserve" ]; then
+        echo "DISK UNDER THE CACHE RESERVE: $((avail / 1000000000)) GB free, the cache folders keep $((reserve / 1000000000)) GB: scenarios that write the cache will find no room" >&2
+    fi
+fi
 
 want=("$@")
 # ALONE AFTER THE SET (spec-engine C1): scenarios that meet the user's sound server. The parallel stands run on the

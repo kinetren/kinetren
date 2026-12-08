@@ -787,3 +787,19 @@ fn t3679_a_job_begun_before_a_clear_does_not_refill_the_folder() {
     f.write("media/plain/e", b"TEST", 1, b"plain").unwrap();
     assert!(f.read("media/plain/e", b"TEST", 1).is_some());
 }
+
+/// t3682 (found-defects 1161): a write skipped for lack of room is counted for the whole process too
+/// (`cache_folder::skipped_total`, the live bench's `cache_skipped`), so a live scenario that finds no entry says the disk
+/// was under the folder's reserve instead of naming only what was missing.
+#[test]
+fn t3682_a_skipped_write_is_counted_for_the_process() {
+    data();
+    let dir = tempfile::tempdir().unwrap();
+    let f = Folder::open(&dir.path().join(DIR_NAME)).unwrap();
+    let before = cache_folder::skipped_total();
+    // no free space at all and nothing to drop: the write is skipped
+    f.set_free_for_tests(Some(0));
+    assert!(f.write("media/x/peaks", b"TEST", 1, &[0; 1000]).is_err(), "no room is no write");
+    assert!(f.skipped() >= 1, "scene: the folder counted its skip");
+    assert!(cache_folder::skipped_total() > before, "the process's count did not move");
+}

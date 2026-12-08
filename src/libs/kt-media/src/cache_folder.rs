@@ -338,6 +338,15 @@ struct Inner {
 /// A temporary name of this process's writes.
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
+/// Writes of any folder skipped for lack of room in this process (found-defects 1161: a live scenario that found no
+/// entry said what was missing, not that the disk was under the reserve).
+static SKIPPED: AtomicU64 = AtomicU64::new(0);
+
+/// Writes skipped for lack of room in every folder of this process (the live bench's dump).
+pub fn skipped_total() -> u64 {
+    SKIPPED.load(Ordering::Relaxed)
+}
+
 /// The clears of any folder so far (found-defects 1171): a job takes this number at its start ([`job`]), and a folder
 /// cleared after that number drops the job's writes, so Delete leaves the folder empty of what was being computed when
 /// it was pressed.
@@ -680,6 +689,7 @@ impl Folder {
 
     fn skip(&self, bytes: u64) {
         lock(&self.inner).skipped += 1;
+        SKIPPED.fetch_add(1, Ordering::Relaxed);
         trace::ev(Ev::CacheFolder).aux(cf::SKIPPED).b(bytes).emit();
     }
 
