@@ -379,6 +379,8 @@ fn make(
 ) {
     let rel = f.copy_rel(size);
     let dest = folder.root().join(&rel);
+    // a Delete in Preferences while the copy is made: it stops, and what it made is not kept (found-defects 1171)
+    let began = kt_media::cache_folder::clears();
     // about what an all-intra picture takes at the quality asked: the room is asked before the bytes come
     let bytes = size.0 as u64 * size.1 as u64 / 8 * f.frames.max(1);
     if !folder.ask_room(bytes) {
@@ -395,7 +397,12 @@ fn make(
     let _class = kt_time::sched::with_class(kt_time::sched::Class::Background);
     let r = cfg.maker.make(path, &tmp, size, &mut |n| {
         // what it makes is for this quality, mode and file
-        if stop.load(Ordering::Acquire) || c.mode() != mode || parts.quality() != q || media.raised(id) != raised {
+        if stop.load(Ordering::Acquire)
+            || c.mode() != mode
+            || parts.quality() != q
+            || media.raised(id) != raised
+            || folder.cleared_since(began)
+        {
             return Go::Stop;
         }
         if n % 16 == 0 {
@@ -405,6 +412,9 @@ fn make(
     });
     let mut failed = None;
     match r {
+        Ok(_) if folder.cleared_since(began) => {
+            let _ = std::fs::remove_file(&tmp);
+        }
         Ok(done) => match std::fs::rename(&tmp, &dest) {
             Ok(()) => {
                 let len = std::fs::metadata(&dest).map_or(0, |m| m.len());

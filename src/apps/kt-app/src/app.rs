@@ -4833,11 +4833,13 @@ impl KtApp {
         // the cursor is translated back by the SAME rule; the event could have
         // moved or vanished under undo — then we return to where they stood
         // before entering
+        let step_cursor = step.cursor;
         let back = match self.model.clip(step.inst).cloned() {
             // the inverse of the rule the cursor came in by: a reversed or stretched instance too (found-defects 1178)
             Some(c) => {
                 let step = 90_000 / self.model.project().settings.fps.max(1) as i64;
-                kt_model::clip_outer_at(&c, step, inner).max(Tick::ZERO)
+                // near where it went in: a signed speed may show the moment at several places (spec-engine's N1)
+                kt_model::clip_outer_at(&c, step, inner, step_cursor).max(Tick::ZERO)
             }
             None => step.cursor,
         };

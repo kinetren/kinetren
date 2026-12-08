@@ -70,6 +70,9 @@ Media sources: the trait `MediaSource`, `SyntheticSource` (tests), `FfmpegSource
   - **An entry is a file that appears by a rename**, under a 32-byte header (kind, the kind's version,
     length, checksum): what does not verify is a miss and is removed, its neighbours untouched. A kind's
     version replaces the schema bump, which wiped every media's index.
+  - **A job of the folder's writers runs inside `cache_folder::job`** (found-defects 1171, t3679): a Delete while it
+    computes drops what it writes afterwards; an owner of its own files takes `clears()` at its start and asks
+    `cleared_since` before it keeps what it made. A new writer of computed results goes through one of them.
   - **No lock stands between a lane and an entry** (t1460, t1171). The folder's one lock is for the
     cycle's drops and the map's compaction, and it is only TRIED.
   - **Room is asked before the bytes** (`ask_room`, or `with_room` inside `write`/`append`); an owner that

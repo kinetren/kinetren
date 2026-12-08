@@ -338,6 +338,32 @@ struct Inner {
 /// A temporary name of this process's writes.
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
+/// The clears of any folder so far (found-defects 1171): a job takes this number at its start ([`job`]), and a folder
+/// cleared after that number drops the job's writes, so Delete leaves the folder empty of what was being computed when
+/// it was pressed.
+static CLEARS: AtomicU64 = AtomicU64::new(0);
+
+thread_local! {
+    /// The clears that had happened when the job on this thread began; `None` — no job marked (a write is kept).
+    static JOB: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
+}
+
+/// The clears of any folder so far: an owner that writes its own files takes it at its job's start and asks
+/// [`Folder::cleared_since`] before it keeps what it made.
+pub fn clears() -> u64 {
+    CLEARS.load(Ordering::Acquire)
+}
+
+/// Run `f` as one job of the folder's writers (an index of a file, a thumbnail, a series of a file): what it writes
+/// into a folder that is cleared while it runs is dropped, not left to refill the folder after Delete (found-defects
+/// 1171: an index job under way finished and wrote after the person's Delete).
+pub fn job<R>(f: impl FnOnce() -> R) -> R {
+    let was = JOB.with(|j| j.replace(Some(CLEARS.load(Ordering::Acquire))));
+    let r = f();
+    JOB.with(|j| j.set(was));
+    r
+}
+
 pub struct Folder {
     root: PathBuf,
     base: Option<PathBuf>,
@@ -348,6 +374,8 @@ pub struct Folder {
     /// The untitled folder's owner lock, held for the process's life.
     _owner: Option<std::fs::File>,
     seams: Mutex<Seams>,
+    /// The process-wide clear number of this folder's last clear (0 — never): a job begun before it writes nothing here.
+    cleared: AtomicU64,
 }
 
 /// What a test sets.
@@ -443,6 +471,7 @@ impl Folder {
             paths: Mutex::default(),
             _owner: owner,
             seams: Mutex::default(),
+            cleared: AtomicU64::new(0),
         };
         f.mark();
         f.load_stamps();
@@ -532,6 +561,9 @@ impl Folder {
     /// Write the entry file `rel` whole, under a temporary name and a rename. No room is an error the
     /// caller takes as "not kept".
     pub fn write(&self, rel: &str, kind: &[u8; 4], version: u32, payload: &[u8]) -> std::io::Result<()> {
+        if self.stale() {
+            return Ok(());
+        }
         let len = (HEADER + payload.len()) as u64;
         let before = self.with_room(len, || {
             let p = self.root.join(rel);
@@ -556,12 +588,36 @@ impl Folder {
             Ok(before)
         })?;
         self.count_write(rel, len, before, 0);
+        self.unless_cleared(rel);
         Ok(())
+    }
+
+    /// The folder was cleared after `began` (a number of [`clears`] taken at a job's start): an owner that writes its
+    /// own files (a proxy copy) drops what it made (found-defects 1171).
+    pub fn cleared_since(&self, began: u64) -> bool {
+        self.cleared.load(Ordering::Acquire) > began
+    }
+
+    /// The job on this thread began before this folder's last clear: what it computed belongs to the cleared folder.
+    fn stale(&self) -> bool {
+        let cleared = self.cleared.load(Ordering::Acquire);
+        cleared > 0 && JOB.with(|j| j.get()).is_some_and(|began| began < cleared)
+    }
+
+    /// A clear that came while the write ran (its check passed just before): the entry it left goes too.
+    fn unless_cleared(&self, rel: &str) {
+        if self.stale() {
+            let _ = std::fs::remove_file(self.root.join(rel));
+            self.gone(rel);
+        }
     }
 
     /// Append `bytes` to the file `rel`, made with a header of `kind` and `version` when it is not
     /// there: a file of records, each with its own check. One write call per append.
     pub fn append(&self, rel: &str, kind: &[u8; 4], version: u32, bytes: &[u8]) -> std::io::Result<()> {
+        if self.stale() {
+            return Ok(());
+        }
         let wrote = self.with_room(bytes.len() as u64, || {
             let p = self.root.join(rel);
             self.made(p.parent().unwrap_or(&self.root))?;
@@ -575,6 +631,7 @@ impl Folder {
             Ok(buf.len() as u64)
         })?;
         self.count_write(rel, wrote, 0, 0);
+        self.unless_cleared(rel);
         Ok(())
     }
 
@@ -838,6 +895,8 @@ impl Folder {
     /// Drop everything, or everything of one tenant (Preferences' Delete, `kt-cli cache clear`): the
     /// bytes freed.
     pub fn clear(&self, only: Option<Tenant>) -> u64 {
+        // first: a job under way from now on writes nothing here (found-defects 1171)
+        self.cleared.store(CLEARS.fetch_add(1, Ordering::AcqRel) + 1, Ordering::Release);
         self.recount(Some(Duration::ZERO));
         let list: Vec<(Tenant, String, u64)> = lock(&self.inner)
             .entries

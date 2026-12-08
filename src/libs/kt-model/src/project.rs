@@ -5390,10 +5390,12 @@ pub fn clip_inner_at(c: &ClipEvent, frame_step: i64, t: Tick) -> Tick {
 
 /// The timeline moment at which the instance `c` shows the reel moment `inner` (the cursor carried out): the inverse of
 /// [`clip_inner_at`]. With no warp it is exact and goes on past the instance's edges as the line does (a cursor left
-/// outside the shown window comes out beside the instance, where that moment would be); under a warp, on the frame grid
-/// of `frame_step` within the instance, by bisection (a warp's speed keeps its sign along an event, so the map is
-/// monotone), a moment outside the window landing on its nearer edge.
-pub fn clip_outer_at(c: &ClipEvent, frame_step: i64, inner: Tick) -> Tick {
+/// outside the shown window comes out beside the instance, where that moment would be). Under a warp the map need not
+/// be monotone: a signed speed (R.57) may cross zero and come back, and a zero holds one moment over many frames, so
+/// one reel moment can be shown at several places. Every frame of the instance is looked at: the one that shows the
+/// moment nearest `inner`, and of those the one nearest `near` (the cursor's place when it went in), so a cursor that
+/// goes in and out again comes back where it was (spec-engine's N1 on 1178).
+pub fn clip_outer_at(c: &ClipEvent, frame_step: i64, inner: Tick, near: Tick) -> Tick {
     let step = frame_step.max(1);
     if crate::clip_warp(c).is_none() {
         return if c.reversed {
@@ -5403,17 +5405,11 @@ pub fn clip_outer_at(c: &ClipEvent, frame_step: i64, inner: Tick) -> Tick {
         };
     }
     let frames = (c.duration.0 / step).max(1);
-    let at = |k: i64| clip_inner_at(c, step, c.start + Tick(k * step));
-    // "shown at or before `inner`" along the play order: forward the reel rises, reversed it falls
-    let reached = |k: i64| if c.reversed { at(k) <= inner } else { at(k) > inner };
-    let (mut lo, mut hi) = (0i64, frames);
-    while lo < hi {
-        let mid = (lo + hi) / 2;
-        if reached(mid) { hi = mid } else { lo = mid + 1 }
-    }
-    // forward: the last frame not past `inner`; reversed: the first frame at or below it
-    let k = if c.reversed { lo } else { lo - 1 };
-    c.start + Tick(k.clamp(0, frames - 1) * step)
+    let at = |k: i64| c.start + Tick(k * step);
+    let k = (0..frames)
+        .min_by_key(|&k| ((clip_inner_at(c, step, at(k)) - inner).0.abs(), (at(k) - near).0.abs()))
+        .unwrap_or(0);
+    at(k)
 }
 
 /// The inverse of `clip_material_at`: the timeline moment at which the event
