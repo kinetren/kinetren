@@ -921,14 +921,29 @@ class Live:
         return bool(self.geom().get("playing", False))
 
     def wait_playhead(self, pred, what, timeout=8.0):
-        """Waits until the cursor satisfies the condition; returns the history."""
-        deadline = time.time() + stretched(timeout)
+        """Waits until the cursor satisfies the condition; returns the history.
+
+        Every call waits for what MUST happen (the play moves, a click lands), so the wait is the test's guard
+        (`TEST_DEADLINE`) while the program lives, not `timeout` (found-defects 1183): a limit stretched by the frame
+        time does not stretch for a slow decode, and the live `loop` went red under the stage-28 finish's load when
+        its frame at 2 s waited 124 s for decoded frames behind six busy background workers. `timeout` is kept for the
+        calls and read as the place where a slow wait is said."""
+        deadline = time.time() + TEST_DEADLINE
+        slow = time.time() + stretched(timeout)
+        said = False
         seen = []
         while time.time() < deadline:
+            if self.proc is not None and self.proc.poll() is not None:
+                break
             t = self.playhead()
             seen.append(t)
             if pred(t):
+                if said:
+                    print(f"   slow: {what} took {time.time() - (slow - stretched(timeout)):.0f} s")
                 return seen
+            if not said and time.time() > slow:
+                said = True
+                print(f"   still waiting: {what} (the cursor went: {seen[-8:]})")
             _poll(0.05)
         self.expect(False, f"{what} (the cursor went: {seen[-8:]})")
         return seen

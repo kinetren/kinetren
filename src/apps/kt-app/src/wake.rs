@@ -86,7 +86,12 @@ fn ask(c: &egui::Context, d: Duration) {
 /// prediction is added back, so the frame begins `d` from now.
 #[track_caller]
 pub fn after(ctx: &egui::Context, d: Duration) {
-    if d.is_zero() {
+    // At rest a frame at once is egui's double repaint ("each request results in two repaints, just to give some things
+    // time to settle"). While something moves the next frame of the cadence is enough: a zero there (a frame longer than
+    // the period) drew one more frame right behind each, ~30 of 80 a second within 8 ms of the one before under a
+    // writing loop (found-defects 1182). A delayed ask sets no second repaint, and with the prediction added back it is
+    // a frame at once.
+    if d.is_zero() && PACE_NS.load(Ordering::Relaxed) == 0 {
         ctx.request_repaint()
     } else {
         ctx.request_repaint_after(d + predicted(ctx))
@@ -115,7 +120,7 @@ pub fn repaint(ctx: &egui::Context) {
 #[track_caller]
 pub fn repaint_root(ctx: &egui::Context) {
     let d = paced(Duration::ZERO);
-    if d.is_zero() {
+    if d.is_zero() && PACE_NS.load(Ordering::Relaxed) == 0 {
         ctx.request_repaint_of(egui::ViewportId::ROOT)
     } else {
         ctx.request_repaint_after_for(d + predicted(ctx), egui::ViewportId::ROOT)
@@ -290,5 +295,37 @@ mod after_tests {
         after(&ctx, ask);
         let got = told.lock().unwrap().last().copied().expect("egui told the window");
         assert!(got.abs_diff(ask) < Duration::from_millis(1), "a 16 ms ask reached the window as {got:?}");
+    }
+}
+
+#[cfg(test)]
+mod single_tests {
+    use super::*;
+
+    /// t3684 (found-defects 1182): while something moves, a frame asked at once is ONE frame. egui answers an immediate ask
+    /// with two repaints; at the play's cadence a frame longer than the period asked a zero every frame, and each drew a
+    /// second frame right behind it (the finish of stage 28: 80 frames in a second, 30 of them within 8 ms of the one
+    /// before). At rest the double repaint stays.
+    #[test]
+    fn t3684_a_frame_at_once_while_playing_is_one_frame() {
+        let pass = |ctx: &egui::Context| ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            pass(&ctx);
+        }
+        // at rest: the second repaint is still asked after the first pass
+        after(&ctx, Duration::ZERO);
+        pass(&ctx);
+        assert!(ctx.has_requested_repaint(), "scene guard: at rest egui repaints twice");
+        for _ in 0..3 {
+            pass(&ctx);
+        }
+        // at the cadence: one frame, nothing asked after it
+        pace(Some(Duration::from_millis(16)));
+        after(&ctx, Duration::ZERO);
+        pace(None);
+        assert!(ctx.has_requested_repaint(), "the frame was not asked");
+        pass(&ctx);
+        assert!(!ctx.has_requested_repaint(), "a frame at once while playing drew a second frame behind it");
     }
 }
