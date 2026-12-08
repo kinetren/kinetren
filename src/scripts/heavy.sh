@@ -38,9 +38,21 @@ fi
 # sessions' own processes and the system's Docker (the review's defaults)
 total_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
 total_g=$((total_kb / 1024 / 1024))
+# a virtual machine whose host takes memory back (virtio_balloon): MemTotal is what is left now, and it may shrink under
+# a run already started, which no slice can bound (found-defects 849: 16.6 GB ballooned away on 2026-12-09). Said, so
+# a red under a small machine is read as the host's, not the code's
+balloon_kb=$(awk '/^Balloon:/ {print $2}' /proc/meminfo)
+if [ "${balloon_kb:-0}" -gt $((1024 * 1024)) ] && [ -z "${KT_HEAVY_INSIDE:-}" ]; then
+    echo "heavy.sh: the host's balloon holds $((balloon_kb / 1024 / 1024)) GB of this machine; ${total_g} GB are left, the ceilings follow them" >&2
+fi
 heavy_g="${KT_HEAVY_MAX_G:-$((total_g > 16 ? total_g - 10 : total_g / 2))}"
 session_max="${KT_SESSION_MAX:-14G}"
 session_g="${session_max%G}"
+# what is free now, against the session's bound: a smaller machine than assumed is said at once, before the run
+avail_g=$(( $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo) / 1024 / 1024 ))
+if [ "$avail_g" -lt "$session_g" ] && [ -z "${KT_HEAVY_INSIDE:-}" ]; then
+    echo "heavy.sh: only ${avail_g} GB are free now, under the session's ${session_g} GB: the run may be killed for memory" >&2
+fi
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-$((session_g * 2 / 3 > 1 ? session_g * 2 / 3 : 1))}"
 export NEXTEST_TEST_THREADS="${NEXTEST_TEST_THREADS:-$CARGO_BUILD_JOBS}"
 has_systemd() {
@@ -52,7 +64,32 @@ if [ "$1" = "--yield" ]; then
     size="${2%G}"
     shift 2
     if has_systemd; then
-        systemctl --user set-property --runtime kinetren-heavy.slice MemoryMax="$((heavy_g > size + 2 ? heavy_g - size : 2))G" MemorySwapMax=0
+        # one container at a time on the machine (the review's N1 on 779fcd20): two yields did not add up, and the
+        # first to end gave the whole ceiling back while the second still ran
+        lock="${XDG_RUNTIME_DIR:-/tmp}/kinetren-heavy-yield.lock"
+        exec 8> "$lock"
+        if ! flock -n 8; then
+            echo "heavy.sh: another container stage holds the machine's container slot; waiting for it" >&2
+            flock 8
+        fi
+        target=$((heavy_g > size + 2 ? heavy_g - size : 2))
+        # the slice's work must fit under the lowered ceiling first (F2): lowered at once, the kernel would take the
+        # difference from the other sessions' builds and the OOM killer would end one of them, a red that looks like a
+        # defect. Waited for, bounded: past the bound the ceiling is lowered anyway, and said
+        waited=0
+        while :; do
+            now=$(systemctl --user show kinetren-heavy.slice -p MemoryCurrent --value 2> /dev/null || echo 0)
+            [[ "$now" =~ ^[0-9]+$ ]] || now=0
+            [ "$now" -lt $((target * 1024 * 1024 * 1024)) ] && break
+            if [ "$waited" -ge 600 ]; then
+                echo "heavy.sh: the slice still holds $((now / 1024 / 1024 / 1024)) GB after 10 min; lowering it to ${target} GB anyway" >&2
+                break
+            fi
+            [ $((waited % 60)) -eq 0 ] && echo "heavy.sh: waiting for the slice's work ($((now / 1024 / 1024 / 1024)) GB) to fit under ${target} GB before the container" >&2
+            sleep 5
+            waited=$((waited + 5))
+        done
+        systemctl --user set-property --runtime kinetren-heavy.slice MemoryMax="${target}G" MemorySwapMax=0
         trap 'systemctl --user set-property --runtime kinetren-heavy.slice MemoryMax="${heavy_g}G" MemorySwapMax=0' EXIT
     fi
     "$@"

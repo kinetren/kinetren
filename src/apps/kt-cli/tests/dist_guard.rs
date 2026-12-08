@@ -1794,6 +1794,8 @@ fn t3686_the_cis_configuration_differs_from_the_stage_only_by_named_reasons() {
         ("CARGO_TERM_COLOR", "the log's colours only"),
         ("CARGO_TARGET_DIR", "the containers build into their own target beside the host's"),
         ("HOME", "the containers run as the host's user with no home of their own"),
+        ("CARGO_BUILD_JOBS", "the container's jobs follow the session's memory bound, as heavy.sh sets them on the host (the review's F3)"),
+        ("NEXTEST_TEST_THREADS", "the container's test threads follow the session's memory bound, as on the host (the review's F3)"),
         ("KT_REQUIRE_GPU", "a missing video device is a red, not a skip; the stage's machine has its device"),
         ("KT_EXPECT_FFMPEG_MAJOR", "the FFmpeg 9 job checks that 9 is what loaded (t865); the stage loads the system's"),
         ("KT_FFMPEG_TEST_IMAGE_READY", "the CI loaded the image from its cache; the stage builds or reuses it"),
