@@ -172,18 +172,28 @@ fi
 # found there. They run in Docker images cached by the Dockerfile's hash; without Docker they are said skipped.
 # NO_CONTAINER_TESTS=1 skips them on purpose (a loop of finish.sh runs, say).
 if [ -z "${NO_CONTAINER_TESTS:-}" ] && command -v docker > /dev/null; then
-    if stage "FFmpeg 9 tests (the CI's ffmpeg9 job)" ./scripts/ffmpeg-test.sh; then
-        echo "FFmpeg 9 tests: ok"
-    else
-        echo "FFMPEG 9 TESTS FAILED" >&2
-        FFMPEG9_FAILED=1
-    fi
-    if stage "Windows tests under wine (the CI's windows job)" ./scripts/windows-test.sh; then
-        echo "Windows tests: ok"
-    else
-        echo "WINDOWS TESTS FAILED" >&2
-        WINDOWS_FAILED=1
-    fi
+    # exit 75 is heavy.sh's "no room": the container could not get its memory beside the other sessions' work without
+    # killing it (found-defects 849), so the job was NOT RUN, which is not a red test
+    for job in "ffmpeg9 FFmpeg 9 tests (the CI's ffmpeg9 job) ffmpeg-test.sh" "windows Windows tests under wine (the CI's windows job) windows-test.sh"; do
+        key=${job%% *}
+        script=${job##* }
+        what=${job#* }
+        what=${what% *}
+        rc=0
+        stage "$what" "./scripts/$script" || rc=$?
+        case "$rc" in
+            0) echo "$what: ok" ;;
+            75)
+                echo "$what: NOT RUN — no room beside the other sessions' work (see heavy.sh's line above)" >&2
+                NOT_RUN="${NOT_RUN:-} $key"
+                ;;
+            *)
+                echo "${what^^}: FAILED" >&2
+                [ "$key" = ffmpeg9 ] && FFMPEG9_FAILED=1
+                [ "$key" = windows ] && WINDOWS_FAILED=1
+                ;;
+        esac
+    done
 elif [ -z "${NO_CONTAINER_TESTS:-}" ]; then
     echo "container tests skipped: no docker (the CI's ffmpeg9 and windows jobs are not reproduced here)"
 fi
@@ -223,6 +233,7 @@ echo
 [ -n "${REBUILD_FAILED:-}" ] && echo "WARNING: rebuild check red (t977) — a plugin edit recompiled a core crate"
 [ -n "${FFMPEG9_FAILED:-}" ] && echo "WARNING: FFmpeg 9 tests red — the CI's ffmpeg9 job"
 [ -n "${WINDOWS_FAILED:-}" ] && echo "WARNING: Windows tests red — the CI's windows job"
+[ -n "${NOT_RUN:-}" ] && echo "WARNING: the CI's${NOT_RUN} job(s) NOT reproduced in this stage: no memory for the container beside the other sessions' work"
 echo "VERSION: $FULL$DIRTY"
 echo "run: $(pwd)/target/debug/kinetren"
 
