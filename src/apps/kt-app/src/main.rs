@@ -13,6 +13,7 @@ mod analysis;
 mod app;
 mod mass_edges;
 mod stretch_ui;
+mod place_ui;
 mod ripple_ui;
 mod save_frame;
 mod source_ui;

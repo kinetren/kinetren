@@ -26,3 +26,9 @@ Why: the owner, kkt-26.12.05 H35; F-UI-013; UI rules 4, 21, 23, 27.
 - **THEN** the waveform is centred, the tile says "changed", and every other row keeps Resolve's value
 - **PATH** Preferences → Controls → the Resolve tile is lit → untick "Rectified waveforms" → the timeline's waveforms turn centred, the tile reads "Resolve — changed" → reopen the program → the same
 - **TEST** t4435 (`src/apps/kt-app/src/controls_tests.rs`)
+
+#### Scenario: A look costs a frame nothing the project can grow
+- **WHEN** a timeline with events in view and 2000 more outside it is drawn under each tile's look, and under every look row on
+- **THEN** a frame visits what it visits under ours, and the events outside the view add nothing to it
+- **PATH** Preferences → Controls → the Premiere tile → close → the timeline of a long project scrolls and the pointer moves over it as smoothly as under ours
+- **TEST** t4436 (`src/apps/kt-app/src/frame_cost_tests.rs`)

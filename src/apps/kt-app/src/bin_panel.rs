@@ -1144,6 +1144,9 @@ impl KtApp {
         // first click) and opens the parameters window — the same verb
         // “open” as the menu item and as the double-click on an event
         // (rule 17).
+        // A style that places by double click (controls-preset-look D2): the click only selects, the double click
+        // places and opens nothing (a generator's form stays in the card's menu).
+        let by_double = self.start.controls.choice.habits.bin_double_click;
         if resp.clicked() && !crate::clicks::double(&resp) {
             let add = ui.input(|i| i.modifiers.shift || i.modifiers.command || i.modifiers.ctrl);
             if add {
@@ -1153,11 +1156,17 @@ impl KtApp {
             } else {
                 self.bin_sel.clear();
                 self.bin_sel.insert(id);
-                *to_place = Some(id);
+                if !by_double {
+                    *to_place = Some(id);
+                }
             }
         }
-        if crate::clicks::double(&resp) && gen_kind.is_some() {
-            *to_gen = Some(id);
+        if crate::clicks::double(&resp) {
+            if by_double {
+                *to_place = Some(id);
+            } else if gen_kind.is_some() {
+                *to_gen = Some(id);
+            }
         }
         let sel_n = self.bin_sel.len();
         let group_of = self.bin_group_of(id);

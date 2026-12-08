@@ -205,3 +205,32 @@ fn t1914_an_open_window_does_not_follow_the_project() {
         a as f64 / 1e6
     );
 }
+
+/// Test t4436 (controls-preset-look 3.2): a look costs a frame nothing the project could grow. Under each tile's look
+/// (rectified, summed, dynamic, the head-and-tail strips, the numbered names) a frame visits what ours visits, and
+/// 2000 events outside the view add nothing to it. The look reads the event's own level and the cell's place, never a
+/// walk.
+#[test]
+fn t4436_a_look_adds_no_work_to_a_frame() {
+    use crate::controls::{Choice, Controls, Style};
+    crate::alone::own_process!();
+    let mut small = scene(0, 30);
+    let mut big = scene(2000, 30);
+    let ours = visits_per_frame(&mut small);
+    // ours with only the look of a tile: the tiles' panels would change what the bin shows, not what a look costs
+    let look_of = |s: Style| Choice { look: Choice::of(s).look, ..Choice::default() };
+    let mut every = look_of(Style::Resolve);
+    every.look.summed = true;
+    every.look.wave_gain = true;
+    for c in [look_of(Style::Vegas), look_of(Style::Premiere), every] {
+        for h in [&mut small, &mut big] {
+            h.state_mut().start.controls = Controls::new(c.clone());
+            for _ in 0..4 {
+                h.step();
+            }
+        }
+        let (a, b) = (visits_per_frame(&mut small), visits_per_frame(&mut big));
+        assert_eq!(a, ours, "{:?}: the look changed a frame's work", c.look);
+        assert_eq!(a, b, "{:?}: 2000 events outside the view changed a frame's work under the look", c.look);
+    }
+}

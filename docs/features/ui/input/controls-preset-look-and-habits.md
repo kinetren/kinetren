@@ -1,18 +1,18 @@
 ---
 id: F-UI-013
 title: A controls preset changes what you see and how the timeline answers, not only the keys
-status: candidate
+status: done
 priority: B
 cost: M
 category: ui/input
 editors: [vegas-pro-2026, premiere-26, resolve-21]
-we_have: partial
+we_have: yes
+tests: [t4430, t4431, t4432, t4433, t4434, t4435, t4436, t4437]
 crates: [kt-app]
 invariants: [8, 12]
 ui_rules: [4, 21, 27]
 round: kkt-26.12.05
 point: H35
-tests: []
 depends_on: [F-UI-010]
 checked: 2026-12-05
 ---
@@ -68,10 +68,7 @@ it's breaking music editing" (src 2), seen as a title, not read whole.
 ## How it fits Kinotrain
 
 CAPABILITY: openspec/specs/ui-controls/
-- The preset: `src/apps/kt-app/src/controls.rs` (`Style`, `Arrangement`, `WheelAct`, frozen codes, `CODE_VERSION`).
-- The waveform: `src/apps/kt-app/src/timeline.rs` ~5010, a centred stereo mesh (L above, R below the middle) from the
-  peak pyramid (invariant 8: no decode on scroll or zoom); invariant 12: a look is chosen once, nothing per frame.
-- UI rules 4 and 27: our look stays our tile's default; rule 21: industry names for the switches.
+A style carries a `Look` and `Habits` (`controls.rs`), drawn by the timeline and the bin, each row changeable in the style window.
 
 ## Estimate
 
@@ -86,9 +83,7 @@ CAPABILITY: openspec/specs/ui-controls/
 
 ## Verdict
 
-Candidate, designed as `controls-preset-look` (2026-12-05): a style carries a LOOK (the waveform shape and its scale,
-the filmstrip mode, track names) and HABITS (the wheel, the empty-space click, placing from the bin), each changeable by
-itself in Preferences; ours stays exactly as it is.
+Taken (`controls-preset-look`, kkt-26.12.05 H35). Each tile carries a look (the waveform centred or rectified, split or summed, optionally following the event's level; the filmstrip continuous, head-tail or head-centre-tail; track names ours, V1/A1 or numbered) and habits (an empty click moves the playhead or only clears; the bin places by click or double click, on the first or the selected track; the place commands: VEGAS A / Shift+A, Premiere `,` `.`, Resolve F9, F10, F12). Every row changes alone in the style window and travels in the code (version 3). Ours, Final Cut and After Effects look as before. Not taken: the wheel's per-style feel beyond the existing table; three-point editing with source in/out (no source monitor here).
 
 ## Sources
 

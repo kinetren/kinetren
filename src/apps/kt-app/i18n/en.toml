@@ -156,6 +156,7 @@ lane_free = "{0}: LMB — playhead, drag — region, Ctrl+drag — select; RMB �
 morph_lane = "Morph track: RMB — add a morpher here; a morpher layer edits everything on the tracks below"
 camera_lane = "Camera track: RMB — add a camera here; the camera views 3D layers on the tracks below"
 empty = "LMB — playhead, drag — region, Ctrl+drag — select events; {0}"
+empty_clears = "LMB — clear the selection (the playhead moves from the ruler), drag — region, Ctrl+drag — select events; {0}"
 
 # Timeline: labels on morph events.
 [tl.morph]
@@ -1042,6 +1043,7 @@ clip_at = "{0} @ {1}s"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+place_one_card = "Select one file in the bin to place it"
 chapters_copied = "Chapter list copied — chapters: {0}"
 chapters_empty = "no chapter markers: make one with Kind › Chapter in a marker’s menu"
 cache_folder_full = "The cache of “{0}” is full ({1}): the oldest results are replaced"
@@ -2348,6 +2350,30 @@ taken = "{0} is already on: {1}"
 take_it = "Take it from there"
 keep_it = "Leave it there"
 
+[controls.look]
+section = "Look and habits"
+rectified = "Rectified waveforms"
+summed = "Channels summed into one waveform"
+dynamic = "Dynamic waveforms (follow the event's level)"
+thumbs = "Thumbnails"
+strip_continuous = "Along the whole event"
+strip_head_tail = "Head and tail"
+strip_head_center_tail = "Head, centre and tail"
+names = "Track names"
+names_own = "The given name, or V1 and A1"
+names_prefixed = "V1 and A1, then the given name"
+names_numbers = "1, 2, 3 over all tracks, then the given name"
+empty_click = "Click on empty space"
+empty_moves = "Moves the playhead"
+empty_clears = "Clears the selection"
+bin_place = "Place from the bin"
+bin_click = "By a click"
+bin_double = "By a double click"
+place_on = "The bin's file lands on"
+place_first = "The first track"
+place_selected = "The selected track"
+changed = "changed"
+
 [controls.group]
 transport = "Transport"
 edit = "Editing"
@@ -2409,6 +2435,11 @@ ripple_all = "Ripple after the edit: all tracks, markers and areas"
 auto_ripple = "Auto-ripple: the next mode"
 close_gaps = "Close the gaps before the selected events"
 extend_to_playhead = "Extend to playhead: the nearer edge of each selected event"
+place_at = "Place the bin's file at the playhead"
+place_ending = "Place the bin's file ending at the playhead"
+place_insert = "Insert the bin's file at the playhead"
+place_overwrite = "Overwrite with the bin's file at the playhead"
+place_on_top = "Place the bin's file on top"
 
 [controls.layout]
 classic = "Bin on the left, timeline across the bottom"

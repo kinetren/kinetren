@@ -87,6 +87,16 @@ pub enum Cmd {
     CloseGaps = 51,
     /// mass-edge-edits D4: the nearer edge of every selected event to the playhead, by trim or by extend (unbound).
     ExtendToPlayhead = 52,
+    /// controls-preset-look D2: the bin's selected file at the playhead on the selected track, over what is there.
+    PlaceAt = 53,
+    /// Its end at the playhead.
+    PlaceEnding = 54,
+    /// Inserted at the playhead: the tail ripples by its length.
+    PlaceInsert = 55,
+    /// Overwriting what lies under its span.
+    PlaceOverwrite = 56,
+    /// On the top track, or a new one above it.
+    PlaceOnTop = 57,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -139,6 +149,11 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::AutoRipple, Group::Edit, k::controls::cmd::AUTO_RIPPLE),
     (Cmd::CloseGaps, Group::Edit, k::controls::cmd::CLOSE_GAPS),
     (Cmd::ExtendToPlayhead, Group::Edit, k::controls::cmd::EXTEND_TO_PLAYHEAD),
+    (Cmd::PlaceAt, Group::Edit, k::controls::cmd::PLACE_AT),
+    (Cmd::PlaceEnding, Group::Edit, k::controls::cmd::PLACE_ENDING),
+    (Cmd::PlaceInsert, Group::Edit, k::controls::cmd::PLACE_INSERT),
+    (Cmd::PlaceOverwrite, Group::Edit, k::controls::cmd::PLACE_OVERWRITE),
+    (Cmd::PlaceOnTop, Group::Edit, k::controls::cmd::PLACE_ON_TOP),
     (Cmd::Copy, Group::Edit, k::controls::cmd::COPY),
     (Cmd::Paste, Group::Edit, k::controls::cmd::PASTE),
     (Cmd::Undo, Group::Edit, k::controls::cmd::UNDO),
@@ -172,7 +187,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 53;
+pub(crate) const CMD_COUNT: usize = 58;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)
@@ -579,6 +594,9 @@ const VEGAS: &[(Cmd, &[Chord])] = &[
     (Cmd::RippleTracks, &[p(Key::F)]),
     (Cmd::RippleAll, &[cs(Key::F)]),
     (Cmd::AutoRipple, &[c(Key::L)]),
+    // VEGAS's "add media from the cursor" / "… up to the cursor" (controls-preset-look D2)
+    (Cmd::PlaceAt, &[p(Key::A)]),
+    (Cmd::PlaceEnding, &[s(Key::A)]),
     (Cmd::ZoomIn, &[p(Key::ArrowUp)]),
     (Cmd::ZoomOut, &[p(Key::ArrowDown)]),
     (Cmd::ZoomFit, &[p(Key::Backtick)]),
@@ -628,6 +646,9 @@ const PREMIERE: &[(Cmd, &[Chord])] = &[
     (Cmd::PreviewFit, &[s(Key::Num0)]),
     // Export Frame (save-frame D5)
     (Cmd::SaveFrame, &[cs(Key::E)]),
+    // Insert and Overwrite at the playhead (controls-preset-look D2)
+    (Cmd::PlaceInsert, &[p(Key::Comma)]),
+    (Cmd::PlaceOverwrite, &[p(Key::Period)]),
 ];
 
 const RESOLVE: &[(Cmd, &[Chord])] = &[
@@ -665,6 +686,10 @@ const RESOLVE: &[(Cmd, &[Chord])] = &[
     (Cmd::ScaleDown, &[ca(Key::Minus)]),
     (Cmd::ScaleReset, &[ca(Key::Num0)]),
     (Cmd::PreviewFit, &[s(Key::Num0)]),
+    // Insert, Overwrite and Place on Top (controls-preset-look D2)
+    (Cmd::PlaceInsert, &[p(Key::F9)]),
+    (Cmd::PlaceOverwrite, &[p(Key::F10)]),
+    (Cmd::PlaceOnTop, &[p(Key::F12)]),
 ];
 
 const FINAL_CUT: &[(Cmd, &[Chord])] = &[

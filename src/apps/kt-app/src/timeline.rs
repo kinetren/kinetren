@@ -3102,6 +3102,7 @@ impl KtApp {
         // (label, row center, row top) — the top is needed so that a long
         // label lands UNDER the clip name, not over it
         let mut gutter_labels: Vec<(String, f32, f32, f32)> = Vec::with_capacity(geom.rows.len());
+        let target = self.target_row();
         for (row, &(kind, lane)) in geom.rows.iter().enumerate() {
             let y = geom.row_top(row);
             // height of THIS row: service ones are a third lower (R.35 item 1)
@@ -3143,6 +3144,11 @@ impl KtApp {
             // must be distinguishable, otherwise a person edits not what he thinks
             if band.is_some() {
                 painter.rect_filled(lane_rect, 0.0, crate::theme::BAND_TINT);
+            }
+            // the targeted track (controls-preset-look D2): its header outlined as a selected event is
+            if target == Some((kind, lane)) {
+                let head = egui::Rect::from_min_max(lane_rect.min, egui::pos2(rect.left(), lane_rect.max.y));
+                painter.rect_stroke(head, 2.0, egui::Stroke::new(2.0, egui::Color32::WHITE), egui::StrokeKind::Inside);
             }
             gutter_labels.push((label, y + rh * 0.5, y, rh));
         }
@@ -3271,6 +3277,18 @@ impl KtApp {
             // gradient has run through the gutter to the panel edge since item 20 of round 6,
             // and the R.62 badges nearly doubled the gutter, so half of what the zone
             // shows answered nothing. A click on the header's free part is that hot end.
+            // a style that places on the selected track (controls-preset-look D2): the header click targets its
+            // track instead of jumping — a jump would move the playhead the file lands at
+            else if gutter_resp.clicked()
+                && self.lane_edit.is_none()
+                && self.start.controls.choice.habits.place_on_selected
+                && let Some(pos) = gutter_resp.interact_pointer_pos()
+                && let Some((kind, lane)) = geom.key_at_y(pos.y)
+                && matches!(kind, LaneKind::Video | LaneKind::Audio)
+            {
+                let id = self.model.project().track_at(kind, lane).map(|t| t.id);
+                self.target_track = if self.target_track == id { None } else { id };
+            }
             else if gutter_resp.clicked()
                 && self.lane_edit.is_none()
                 && gutter_resp.interact_pointer_pos().is_some()
@@ -3830,7 +3848,12 @@ impl KtApp {
                             } else if geom.camera_lane_at_y(pos.y).is_some() {
                                 tr(k::tl::hint::CAMERA_LANE)
                             } else {
-                                hint_owned = Some(crate::tf!(k::tl::hint::EMPTY, self.start.controls.choice.wheel.hint()));
+                                let wheel = self.start.controls.choice.wheel.hint();
+                                hint_owned = Some(if self.start.controls.choice.habits.empty_clears_only {
+                                    crate::tf!(k::tl::hint::EMPTY_CLEARS, wheel)
+                                } else {
+                                    crate::tf!(k::tl::hint::EMPTY, wheel)
+                                });
                                 ""
                             },
                         );
@@ -4372,8 +4395,12 @@ impl KtApp {
                 }
             } else {
                 self.selected.clear();
-                let t = self.snap(x_to_tick(pos.x).max(CURSOR_FLOOR), None);
-                self.player.seek(Tick(t.max(CURSOR_FLOOR)));
+                // a style's habit (controls-preset-look D2): Premiere and Resolve clear only; the playhead
+                // moves from the ruler there
+                if !self.start.controls.choice.habits.empty_clears_only {
+                    let t = self.snap(x_to_tick(pos.x).max(CURSOR_FLOOR), None);
+                    self.player.seek(Tick(t.max(CURSOR_FLOOR)));
+                }
             }
         }
 

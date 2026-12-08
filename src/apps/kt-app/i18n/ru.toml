@@ -156,6 +156,7 @@ lane_free = "{0}: ЛКМ — курсор, драг — регион, Ctrl+др�
 morph_lane = "Морф-дорожка: ПКМ — добавить сюда морфер; слой правит всё, что на дорожках ниже"
 camera_lane = "Камерная дорожка: ПКМ — добавить сюда камеру; камера смотрит на 3D-слои дорожек ниже"
 empty = "ЛКМ — курсор, драг — регион, Ctrl+драг — выделить события; {0}"
+empty_clears = "ЛКМ — снять выделение (курсор ставится с линейки), драг — регион, Ctrl+драг — выделить события; {0}"
 
 # Timeline: labels on morph events.
 [tl.morph]
@@ -1042,6 +1043,7 @@ clip_at = "{0} @ {1}с"
 # One-off messages note()/warn(). There is NO agreement with the number:
 # we write “noun: N” (rule R.19, see README).
 [msg]
+place_one_card = "Выдели в корзине один файл, чтобы поставить его"
 chapters_copied = "Список глав скопирован — глав: {0}"
 chapters_empty = "нет маркеров глав: сделайте главу через Вид › Глава в меню маркера"
 cache_folder_full = "Кэш «{0}» полон ({1}): самые старые результаты заменяются"
@@ -2343,6 +2345,30 @@ taken = "{0} уже занята: {1}"
 take_it = "Забрать оттуда"
 keep_it = "Оставить там"
 
+[controls.look]
+section = "Вид и привычки"
+rectified = "Выпрямленные волны (Rectified)"
+summed = "Каналы сложены в одну волну"
+dynamic = "Динамические волны (по уровню события)"
+thumbs = "Миниатюры"
+strip_continuous = "По всему событию"
+strip_head_tail = "Начало и конец"
+strip_head_center_tail = "Начало, середина и конец"
+names = "Имена дорожек"
+names_own = "Данное имя или V1 и A1"
+names_prefixed = "V1 и A1, затем данное имя"
+names_numbers = "1, 2, 3 по всем дорожкам, затем данное имя"
+empty_click = "Клик по пустому месту"
+empty_moves = "Ставит курсор"
+empty_clears = "Снимает выделение"
+bin_place = "Постановка из корзины"
+bin_click = "Кликом"
+bin_double = "Двойным кликом"
+place_on = "Файл из корзины встаёт на"
+place_first = "Первую дорожку"
+place_selected = "Выделенную дорожку"
+changed = "изменён"
+
 [controls.group]
 transport = "Транспорт"
 edit = "Монтаж"
@@ -2404,6 +2430,11 @@ ripple_all = "Ripple после правки: все дорожки, марке�
 auto_ripple = "Авто-ripple: следующий режим"
 close_gaps = "Закрыть промежутки перед выделенными событиями"
 extend_to_playhead = "Край к курсору: ближний край каждого выделенного события"
+place_at = "Поставить файл из корзины на курсор"
+place_ending = "Поставить файл из корзины концом на курсор"
+place_insert = "Вставить файл из корзины на курсор (Insert)"
+place_overwrite = "Записать поверх файлом из корзины (Overwrite)"
+place_on_top = "Поставить файл из корзины сверху (Place on Top)"
 
 [controls.layout]
 classic = "Бин слева, лента внизу во всю ширину"
