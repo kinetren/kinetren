@@ -68,6 +68,9 @@ Between samples linear; outside the nearest; below the threshold the last good s
 
 ## D3. The matcher
 
+> Built by `wand-follow` S1 (2026-12-08) in kt-fx `track.rs` — the luma pyramid, the ZNCC step coarse to fine, the parabola
+> and the template adaptation below — with the API this change calls (`Matcher::step`). It is not built again here.
+
 Per run: an offline source of the event's media opened at the native size; for each frame in the run's
 direction: luma (integer Rec.709) → a 3-level pyramid (2× box) → ZNCC of the feature template over the
 search box, coarse to fine (search ±r at the top level, ±2 px below), sub-pixel by fitting a parabola
