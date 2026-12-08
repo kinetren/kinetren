@@ -360,6 +360,12 @@ Why: "the current reel" across sixty command call sites — one missed call site
 - **THEN** inside, the project's region comes translated to the composition's time and cut to the instance, with its loop (kkt-26.12.05 H24); a region set inside does not take the project's away: outside, the project's region and loop again (found-defects 987, kkt-26.11.29 F7); with a project region that does not cross it, the composition's own comes back on entering; a crossing project region wins over the composition's remembered one (found-defects 1174)
 - **TEST** t3631 (`src/apps/kt-app/src/layout_tests.rs`)
 
+#### Scenario: A reversed or stretched instance carries the cursor and the region by its own time
+- **PATH** reverse a composition's instance → put the cursor on its first frame and a region over its first part → Enter → the reel's cursor stands on its LAST frame and its region covers the reel's last part → Esc twice → the cursor is back on the instance's first frame
+- **WHEN** the composition is entered through an instance that is reversed, stretched by a speed, or both
+- **THEN** the cursor lands on the frame the instance shows under it and a region's ends map by the same rule (`kt_model::clip_inner_edge` / `clip_inner_at`: forward the line, reversed the mirror `source_in + (end − t)`, a speed's warp then the mirror, as the renderer reads it), a reversed instance's ends swapping; leaving, the cursor goes back by the inverse (`clip_outer_at`) to where it came in from (found-defects 1178, spec-engine's N1 on H24)
+- **TEST** t3677 (`src/libs/kt-model/tests/nest.rs`), t3678 (`src/apps/kt-app/src/layout_tests.rs`)
+
 #### Scenario: Markers belong to their timeline
 - **PATH** M at 1 s in the project: a marker on the ruler → Enter twice on the composition: the ruler inside has no marker → M at 0.1 s inside: a marker there → Esc twice: the project's ruler shows only its marker at 1 s → Enter twice: the composition's marker at 0.1 s is there
 - **WHEN** markers and named areas are set in the project and inside a composition, the file is written and read

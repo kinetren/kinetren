@@ -4756,9 +4756,11 @@ impl KtApp {
         // TRANSLATED by the cursor's rule and cut to the instance, with its loop (the owner's kkt-26.12.05 H24: "the
         // region is not selected inside the composition"); one that does not cross it leaves the reel's own. The player
         // is told (found-defects 987). Leaving brings the outer region and loop back from the step
+        // a reversed instance's ends swap, a stretched one's follow its speed: the one rule of the instance's time
+        // (`clip_inner_edge`, found-defects 1178), as the cursor's below
         let outer = self.model.project().region.and_then(|r| {
             let (s, e) = (r.start.max(c.start), r.end.min(c.start + c.duration));
-            kt_model::Region::normalized(c.source_in + (s - c.start), c.source_in + (e - c.start)).filter(|_| e > s)
+            kt_model::Region::normalized(kt_model::clip_inner_edge(&c, s), kt_model::clip_inner_edge(&c, e)).filter(|_| e > s)
         });
         let outer_loop = self.model.project().loop_enabled;
         let (region, loop_on) = match outer {
@@ -4788,7 +4790,9 @@ impl KtApp {
             .map(|x| x.start + x.duration)
             .max()
             .unwrap_or(c.duration);
-        let inner = (c.source_in + (here - c.start)).clamp(Tick::ZERO, end.max(Tick::ZERO));
+        // the frame the instance shows under the cursor, reversed or stretched as it plays (found-defects 1178)
+        let step = 90_000 / self.model.project().settings.fps.max(1) as i64;
+        let inner = kt_model::clip_inner_at(&c, step, here).clamp(Tick::ZERO, end.max(Tick::ZERO));
         self.on_context_changed(inner);
         // The VIEW is brought to the translated cursor. Without this the scroll
         // stayed in the ROOT’s axis: entering a nested item sitting at the tenth
@@ -4830,7 +4834,11 @@ impl KtApp {
         // moved or vanished under undo — then we return to where they stood
         // before entering
         let back = match self.model.clip(step.inst).cloned() {
-            Some(c) => (c.start + (inner - c.source_in)).max(Tick::ZERO),
+            // the inverse of the rule the cursor came in by: a reversed or stretched instance too (found-defects 1178)
+            Some(c) => {
+                let step = 90_000 / self.model.project().settings.fps.max(1) as i64;
+                kt_model::clip_outer_at(&c, step, inner).max(Tick::ZERO)
+            }
             None => step.cursor,
         };
         self.on_context_changed(back);
