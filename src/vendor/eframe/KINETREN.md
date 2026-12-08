@@ -1,4 +1,4 @@
-# eframe 0.36.1, vendored with one patch
+# eframe 0.36.1, vendored with one patch (the still frame and the partial paint)
 
 Upstream: `eframe` 0.36.1 from crates.io (https://github.com/emilk/egui, tag 0.36.1), copied as it was published, then
 patched. `src/Cargo.toml` points `eframe` here through `[patch.crates-io]`. The other egui crates (egui, egui-winit,
@@ -30,17 +30,62 @@ these hold:
 - no `still_frame::touch()` since the last paint: an app that draws into a texture it registered itself
   (`register_native_texture`) calls it when that texture holds a new picture (kt-app: when a composite is taken).
 
-Only a frame that could be skipped is compared: any other forgets the frame last painted, so playback and other input
-pay nothing for the check, and the first move after them paints once and keeps its shapes (a clone of the list: `Arc`s
-for texts and meshes). The first version hashed the tessellated primitives: ~1.1 ms a frame on the heavy showcase's
+Since partial-repaint EVERY painted frame is compared (`still_frame::frame`), because its damage is what it draws; it
+keeps its shapes (a clone of the list: `Arc`s for texts and meshes) for the next frame's damage. `unchanged` stays as a
+wrapper of `frame` for the tests. The first version hashed the tessellated primitives: ~1.1 ms a frame on the heavy showcase's
 window plus a tessellation of every skipped frame (~2.5 ms over the effects window); comparing shapes costs ~0.04 ms
 and skips the tessellation (hover-rest-2). The frame's
 time is a parameter of `unchanged` (eframe passes `Instant::now()`), so a test judges the window on its own clock.
 
-Any other frame paints as upstream does: other input, an empty frame past the window (it may be an exposure), a resize,
-a scale change, a changed texture, a screenshot. The pass itself (the app's logic) always runs. Also: `native/mod.rs`
-makes `wgpu_integration` `pub(crate)`, and `lib.rs` re-exports `still_frame` (`touch`, `unchanged`, `skipped`,
-`check_cost`, `paint_reasons`, `Start`, `AFTER_MOVE`) for the app, its tests and its live counters.
+Any other frame paints: other input, an empty frame past the window (it may be an exposure), a resize, a scale change,
+a changed texture, a screenshot, a present owed after a failed acquire. The pass itself (the app's logic) always runs.
+
+## The partial paint (partial-repaint, `src/native/partial.rs`)
+
+wgpu gives no buffer age and an acquired surface texture holds undefined contents, so the window's picture lives in a
+KEPT TARGET per viewport (`partial::Kept`: the surface's size and format, `Nearest`, made lazily on the viewport's first
+painted frame, re-created and the old id freed on a new size or format, freed when the viewport closes).
+
+- `still_frame::damage` is a pure function of the last painted frame, this frame and its asks: the differing middle
+  of both shape lists past their common prefix and suffix, each shape's GROWN rectangle (`partial::grown`: visual
+  bounds met with the clip, a path, line or curve grown by its FULL stroke width, then the options' feathering plus a
+  pixel, rounded out); a managed texture's delta and `touch_texture(id)` damage the shapes naming that id (into
+  `Shape::Vec`); then merged disjoint (overlapping or touching rectangles first), to four by the least added area, and a
+  sum past 60 % of the window is `Full`. `Full` also for: a new size, scale, clear colour or tessellation options, no
+  last frame, a whole font-atlas upload, a paint callback, a screenshot, plain `touch()`, `KT_FULL_PAINT=1`.
+- A painted frame on the path (`partial::paint`): this frame's texture `set` deltas applied first; the shapes whose
+  grown rectangle meets the damage tessellated WITH THEIR OWN CLIPS (never narrow a shape's clip before tessellating:
+  `coarse_tessellation_culling` would drop what the full frame draws); per damage rectangle a clear-colour rectangle,
+  then every primitive clipped to it, in one `LoadOp::Load` pass on the kept target, SUBMITTED before the painter is
+  called (`update_buffers` writes the shared buffers from offset 0 through queued writes); then
+  `paint_and_update_textures` with ONE primitive, the kept target's full-window quad, and the deltas' `free` list.
+  A `Full` frame draws everything into the kept target (a pass that clears) and presents the same way; a frame that
+  must present with no damage (an owed present, an empty frame past the window) presents the quad alone.
+- **The path runs only** with one sample and no depth or stencil buffer, a window that is not transparent (read once,
+  `partial::allow`), a GAMMA surface format (`Rgba8Unorm`, `Bgra8Unorm`) and an OPAQUE clear colour (egui's blend is
+  `One, OneMinusSrcAlpha`: a clear rectangle clears only at alpha 1; kt-app's `App::clear_color` is opaque). Otherwise
+  every frame paints as upstream.
+- **An owed present** (also hover-rest-2's H3): `partial::watch_status` wraps `WgpuConfiguration::on_surface_status`;
+  a failed acquire inside `partial::presenting(viewport, …)` marks the viewport, and its next frame presents even when
+  it would be skipped. A present that goes through pays the debt.
+- **Exactness**: the present equals a full paint byte for byte (t4482, at 1.0/1.25/1.5 points per pixel on llvmpipe):
+  eframe's `RendererOptions` default to dithering on and hardware sampling; `Nearest` reads each stored texel at its
+  pixel centre, the dither moves it under half a step, and every texel's alpha is 1.
+- **Cost**: the quad is 1.73 ms at 1920×1080 on llvmpipe (against ~100 ms of a full repaint), the kept target one
+  surface-sized texture per painted viewport.
+
+The files: `src/native/wgpu_integration.rs` (`still_frame`, the call site, the painter's options), `src/native/partial.rs`
+(new), `src/native/mod.rs` (`pub(crate) mod wgpu_integration`, `pub mod partial`), `src/lib.rs` (re-exports
+`still_frame` — `touch`, `touch_texture`, `frame`, `unchanged`, `damage`, `Damage`, `Frame`, `Asks`, `skipped`,
+`check_cost`, `paint_reasons`, `Start`, `AFTER_MOVE` — and `partial`).
+
+What the patch relies on in published egui-wgpu 0.36.1 (an egui bump that changes one is re-read first):
+`Renderer::{update_texture, update_buffers, render, register_native_texture_with_sampler_options, free_texture}` and
+that `update_buffers` writes the shared buffers from offset 0 through queued writes (`renderer.rs`); the
+`RendererOptions` defaults eframe takes (`dithering`, `predictable_texture_filtering`); the pipeline's blend state
+(`renderer.rs`); the gamma fragment entry and `preferred_framebuffer_format` (`egui.wgsl`, `lib.rs`);
+`WgpuConfiguration::on_surface_status` and the early returns of `paint_and_update_textures` (`winit.rs`); the scissor's
+rounding from a clip in points (`ScissorRect::new`); epaint's per-shape tessellation (the subset rule).
 
 What is not patched, and must stay so on an upgrade:
 
@@ -69,20 +114,19 @@ llvmpipe (~100 ms of its threads a frame); painting only the changed part is a f
 
 ## Known limits
 
-- **`TOUCHED` is one flag for the process**: the first viewport whose check runs after a `touch()` consumes it. Today
-  that is safe — kt-app touches in the root viewport's own pass (a composite taken, the display texture registered
-  again), the detached preview is immediate (unpatched), and the deferred viewports show no native texture. A native
-  texture shown in a DEFERRED viewport needs a touch of its own viewport before it may be added.
+- **`TOUCHED` is one flag for the process**: the first viewport whose check runs after a `touch()` consumes it. kt-app
+  calls `touch_texture(id)` instead, whose ids only a frame that draws them takes, so a detached window cannot eat the
+  main window's touch. A native texture that changes pixels without `touch_texture` stays stale in the kept target.
 - **An exposure on X11 with no compositor**: an expose comes as an empty frame; within 50 ms of a pointer move, with
-  unchanged primitives, it is skipped, and the uncovered part stays stale until the next painted frame (a popup of
-  another program closing while the mouse moves over the window). A composited desktop (Wayland, Windows, most X11
-  desktops) keeps the presented image, so it does not apply there. A possible cure: a winit `RedrawRequested` eframe did
-  not ask for itself counts as other input.
+  unchanged shapes, it is skipped, and the uncovered part stays stale until the next painted frame (a popup of another
+  program closing while the mouse moves over the window). Past the 50 ms the empty frame presents the kept target whole,
+  which cures it. A composited desktop (Wayland, Windows, most X11 desktops) keeps the presented image, so it does not
+  apply there. Partial paint adds no staleness: the surface is always written whole.
 
 ## Rules
 
 - **Re-apply or drop on every eframe upgrade.** Copy the new published crate here, apply `KINETREN.patch` (regenerate it
-  with `diff -ru <registry copy> src/vendor/eframe -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE`), build, run kt-app's t4391 and the
+  with `diff -ruN a/ b/ -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x .cargo-ok -x .cargo_vcs_info.json`, `a` the registry copy, `b` this one; `-N` takes the new `partial.rs`), build, run kt-app's t4391, t4482, t4482b and t4483–t4488 and the
   live `idle`. If upstream gained an equivalent, drop the vendored copy and the `[patch]` line.
 - Keep the diff as small as it is: no other change goes into this copy. The one addition besides the patch is the
   licence: `LICENSE-MIT` and `LICENSE-APACHE` from egui's tag 0.36.1 (eframe is MIT OR Apache-2.0, and the published

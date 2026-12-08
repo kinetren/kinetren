@@ -19,6 +19,8 @@ pub struct Kept {
     pub size: [u32; 2],
     /// Its format: the surface's.
     pub format: wgpu::TextureFormat,
+    /// The device it lives on: a lost device's replacement re-creates it.
+    device: wgpu::Device,
 }
 
 impl Kept {
@@ -46,7 +48,7 @@ impl Kept {
                 ..Default::default()
             },
         );
-        Kept { texture, view, id, size, format }
+        Kept { texture, view, id, size, format, device: device.clone() }
     }
 
     /// Unregister and destroy: on a re-create and when the viewport closes, so a resize leaks nothing.
@@ -213,4 +215,166 @@ pub fn disjoint(rects: &mut Vec<PxRect>) {
             }
         }
     }
+}
+
+// ---- the window's side: one kept target per viewport, the preconditions, the owed present ----
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+
+thread_local! {
+    static KEPT: RefCell<HashMap<egui::ViewportId, Kept>> = RefCell::new(HashMap::new());
+    /// The viewport whose present is being made: the surface-status hook reads it.
+    static CURRENT: Cell<Option<egui::ViewportId>> = const { Cell::new(None) };
+}
+
+/// The viewports whose last present failed (a timeout, an occluded, outdated or lost surface): the next frame presents
+/// even when it would be skipped (D3, P6; also hover-rest-2's H3).
+static OWED: std::sync::Mutex<Vec<egui::ViewportId>> = std::sync::Mutex::new(Vec::new());
+
+/// What the partial path painted, in the process: [full frames, partial frames, frames that presented the kept target
+/// alone, damaged pixels of the partial frames]. A live check reads them beside the frames left unpainted.
+static COUNTS: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
+
+/// [full frames, partial frames, quad-only frames, damaged pixels of the partial frames].
+pub fn counts() -> [u64; 4] {
+    COUNTS.each_ref().map(|a| a.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn count(k: usize, n: u64) {
+    COUNTS[k].fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The renderer's options allow the path: one sample, no depth or stencil, an opaque window (read once at start).
+static ALLOWED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Set once, where the painter is made: the path runs only with one sample, no depth or stencil buffer and a window
+/// that is not transparent (D2, P3, P8).
+pub fn allow(msaa_samples: u32, depth_or_stencil: bool, transparent: bool) {
+    ALLOWED.store(msaa_samples <= 1 && !depth_or_stencil && !transparent, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// `KT_FULL_PAINT=1`: every painted frame is `Full`, for diagnosis (a "before" measurement).
+pub fn forced_full() -> bool {
+    static F: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *F.get_or_init(|| std::env::var("KT_FULL_PAINT").is_ok_and(|v| v == "1"))
+}
+
+/// Whether a frame takes the partial path: the options allowed it, the surface is a gamma (non-sRGB) format, the clear
+/// colour is opaque. Otherwise the frame paints as upstream.
+pub fn on(format: wgpu::TextureFormat, clear: [f32; 4]) -> bool {
+    ALLOWED.load(std::sync::atomic::Ordering::Relaxed)
+        && matches!(format, wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Bgra8Unorm)
+        && clear[3] >= 1.0
+}
+
+/// Wrap the configuration's surface-status hook: a failed acquire owes the viewport being painted a present.
+pub fn watch_status(cfg: &mut egui_wgpu::WgpuConfiguration) {
+    let inner = cfg.on_surface_status.clone();
+    cfg.on_surface_status = std::sync::Arc::new(move |status| {
+        if let Some(v) = CURRENT.with(Cell::get) {
+            let mut o = OWED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !o.contains(&v) {
+                o.push(v);
+            }
+        }
+        inner(status)
+    });
+}
+
+/// Whether `viewport` owes a present; a present made pays it.
+pub fn owed(viewport: egui::ViewportId) -> bool {
+    OWED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(&viewport)
+}
+
+/// Run a painter call for `viewport`, so the status hook knows whose present failed; a present that did not fail
+/// pays the debt.
+pub fn presenting<R>(viewport: egui::ViewportId, f: impl FnOnce() -> R) -> R {
+    OWED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|v| *v != viewport);
+    CURRENT.with(|c| c.set(Some(viewport)));
+    let r = f();
+    CURRENT.with(|c| c.set(None));
+    r
+}
+
+/// Free the kept targets of viewports that closed.
+pub fn gc(renderer: &mut egui_wgpu::Renderer, active: &egui::ViewportIdSet) {
+    KEPT.with(|m| {
+        let mut m = m.borrow_mut();
+        let gone: Vec<_> = m.keys().copied().filter(|v| !active.contains(v)).collect();
+        for v in gone {
+            if let Some(k) = m.remove(&v) {
+                k.free(renderer);
+            }
+        }
+    });
+    OWED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|v| active.contains(v));
+}
+
+/// A painted frame on the partial path: this frame's texture `set` deltas first, then the damage drawn into the
+/// viewport's kept target (re-created, and the frame `Full`, on a new size or format), then the present through
+/// `paint_and_update_textures` with one quad and the deltas' `free` list.
+#[allow(clippy::too_many_arguments)]
+pub fn paint(
+    painter: &mut egui_wgpu::winit::Painter,
+    viewport: egui::ViewportId,
+    ctx: &egui::Context,
+    shapes: Vec<ClippedShape>,
+    damage: crate::native::wgpu_integration::still_frame::Damage,
+    pixels_per_point: f32,
+    clear: [f32; 4],
+    deltas: &mut egui::TexturesDelta,
+    screenshots: Vec<egui::UserData>,
+    window: &std::sync::Arc<winit::window::Window>,
+    size: [u32; 2],
+) -> f32 {
+    use crate::native::wgpu_integration::still_frame::Damage;
+    let Some(rs) = painter.render_state() else { return 0.0 };
+    let quad = {
+        let mut r = rs.renderer.write();
+        for (id, ds) in deltas.set.drain() {
+            for d in ds {
+                r.update_texture(&rs.device, &rs.queue, id, &d);
+            }
+        }
+        KEPT.with(|m| {
+            let mut m = m.borrow_mut();
+            let stale = m.get(&viewport).is_none_or(|k| k.size != size || k.format != rs.target_format || k.device != rs.device);
+            let damage = if stale {
+                if let Some(k) = m.remove(&viewport) {
+                    k.free(&mut r);
+                }
+                m.insert(viewport, Kept::new(&rs.device, &mut r, size, rs.target_format));
+                Damage::Full
+            } else if forced_full() && damage != Damage::None {
+                Damage::Full
+            } else {
+                damage
+            };
+            let k = &m[&viewport];
+            match &damage {
+                Damage::Full => count(0, 1),
+                Damage::Rects(rects) => {
+                    count(1, 1);
+                    count(3, rects.iter().map(|r| r.area() as u64).sum());
+                }
+                Damage::None => count(2, 1),
+            }
+            match damage {
+                Damage::Full => {
+                    let prims = ctx.tessellate(shapes, pixels_per_point);
+                    draw(&rs.device, &rs.queue, &mut r, k, &prims, None, clear, pixels_per_point);
+                }
+                Damage::Rects(rects) => {
+                    let feather = ctx.tessellation_options(|o| o.feathering_size_in_pixels);
+                    let sub = subset(&shapes, &rects, feather, pixels_per_point);
+                    let prims = ctx.tessellate(sub, pixels_per_point);
+                    draw(&rs.device, &rs.queue, &mut r, k, &prims, Some(&rects), clear, pixels_per_point);
+                }
+                Damage::None => {}
+            }
+            quad(k, pixels_per_point)
+        })
+    };
+    presenting(viewport, || painter.paint_and_update_textures(viewport, pixels_per_point, clear, &[quad], deltas, screenshots, window))
 }

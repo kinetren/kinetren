@@ -32,6 +32,12 @@ the program at rest costs nothing, and it is tested.
 - **PATH** hover the effects window's nodes one after another → the window looks exactly as before, pixel for pixel, while only the hovered parts are painted
 - **TEST** t4482 (`src/apps/kt-app/src/idle_tests.rs`)
 
+#### Scenario: A failed present is owed
+- **WHEN** a frame's present fails (the surface times out or is occluded) and the next frame is a pointer move over a still place
+- **THEN** that frame is not skipped but presents the kept target; a present that goes through pays the debt, and the frame after is skipped again
+- **PATH** the window is covered while a frame presents → the mouse moves over it → the window shows the frame the failed present held
+- **TEST** t4482b (`src/apps/kt-app/src/idle_tests.rs`)
+
 #### Scenario: A hover over each place costs its target
 - **WHEN** live `idle` moves the mouse slowly over the deck panel, the effects window, the render dialog, Diagnostics, the track window's graph, the timeline, the status bar and a bin card on the heavy showcase; then again with `KT_FULL_PAINT=1`
 - **THEN** each place stays under its target (deck panel ≤ 40 %, effects window ≤ 30 %, render dialog ≤ 30 %, Diagnostics ≤ 40 %, the graph ≤ 25 %, the timeline ≤ 20 %, the status bar ≤ 10 %, a bin card ≤ 25 %); the full-paint run gives the "before" figures; the painted frames' damage area is printed per place

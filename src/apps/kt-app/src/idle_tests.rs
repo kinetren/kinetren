@@ -302,7 +302,9 @@ fn t4391_a_pointer_move_over_a_static_place_paints_nothing() {
     h.step();
     let compared = check_cost().0;
     assert!(paint(&h, Start::Other), "a frame of other input stood unpainted");
-    assert_eq!(check_cost().0, compared, "a frame that cannot be skipped was compared (spec-engine's C1)");
+    // every painted frame is compared now, once: its damage is what it draws (partial-repaint D1, which replaces
+    // spec-engine's C1 "a frame that cannot be skipped is not compared")
+    assert_eq!(check_cost().0, compared + 1, "a painted frame was not compared once (partial-repaint D1)");
     assert!(paint(&h, Start::Empty), "an empty frame after other input stood unpainted (it may be an exposure)");
     // past the window of a move an empty frame paints (the frames' clock, not the wall's)
     h.input_mut().events.push(egui::Event::PointerMoved(egui::pos2(x + 1.0, y)));
@@ -1867,4 +1869,208 @@ fn t4482_a_partial_frame_presents_the_bytes_of_a_full_one() {
     }
     times.sort_by(f64::total_cmp);
     println!("t4482: the present's quad at 1920x1080 on {:?}: median {:.2} ms", gpu.adapter_info.name, times[times.len() / 2]);
+}
+
+/// t4483–t4488's scene: a filled rectangle as a clipped shape.
+fn dmg_rect(x0: f32, y0: f32, x1: f32, y1: f32, c: egui::Color32) -> egui::epaint::ClippedShape {
+    egui::epaint::ClippedShape {
+        clip_rect: egui::Rect::EVERYTHING,
+        shape: egui::Shape::rect_filled(egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1)), 0.0, c),
+    }
+}
+
+/// A mesh drawing texture `id` over a rectangle.
+fn dmg_mesh(id: egui::TextureId, x0: f32, y0: f32, x1: f32, y1: f32) -> egui::epaint::ClippedShape {
+    let mut m = egui::epaint::Mesh::with_texture(id);
+    m.add_rect_with_uv(
+        egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1)),
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        egui::Color32::WHITE,
+    );
+    egui::epaint::ClippedShape { clip_rect: egui::Rect::EVERYTHING, shape: egui::Shape::mesh(m) }
+}
+
+fn dmg_frame(shapes: &[egui::epaint::ClippedShape]) -> eframe::still_frame::Frame<'_> {
+    eframe::still_frame::Frame {
+        size: [800, 600],
+        ppp: 1.0,
+        clear: [0.1, 0.1, 0.1, 1.0],
+        tess: egui::epaint::TessellationOptions::default(),
+        shapes,
+    }
+}
+
+fn dmg_asks(deltas: &egui::TexturesDelta) -> eframe::still_frame::Asks<'_> {
+    eframe::still_frame::Asks { deltas, touched: false, touched_textures: &[], screenshot: false }
+}
+
+/// The grown rectangle of `s` at the scene's scale, as the damage takes it.
+fn dmg_grown(s: &egui::epaint::ClippedShape) -> egui::Rect {
+    let feather = egui::epaint::TessellationOptions::default().feathering_size_in_pixels;
+    eframe::partial::grown(s, feather, 1.0).expect("the shape draws")
+}
+
+/// t4483 (partial-repaint D1.2): one shape changed in place damages its rectangle, grown by the feathering and rounded
+/// out to whole pixels, and nothing else; equal frames damage nothing.
+/// - **PATH** hover a button → its tint changes → only the button's rectangle is drawn again
+#[test]
+fn t4483_a_shape_changed_in_place_damages_its_rectangle() {
+    use eframe::still_frame::{Damage, damage};
+    let grey = egui::Color32::from_gray(60);
+    let a = vec![dmg_rect(10.0, 10.0, 100.0, 40.0, grey), dmg_rect(200.3, 50.6, 260.2, 80.4, grey), dmg_rect(400.0, 300.0, 500.0, 340.0, grey)];
+    let mut b = a.clone();
+    b[1] = dmg_rect(200.3, 50.6, 260.2, 80.4, egui::Color32::from_rgb(90, 140, 220));
+    let none = egui::TexturesDelta::default();
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&a), &dmg_asks(&none)), Damage::None, "equal frames damage something");
+    let d = damage(Some(&dmg_frame(&a)), &dmg_frame(&b), &dmg_asks(&none));
+    let want = dmg_grown(&b[1]);
+    assert_eq!(d, Damage::Rects(vec![want]), "the tint's damage");
+    assert!(want.min.x == want.min.x.floor() && want.max.y == want.max.y.ceil(), "not whole pixels: {want:?}");
+    assert!(want.contains_rect(egui::Rect::from_min_max(egui::pos2(199.3, 49.6), egui::pos2(261.2, 81.4))), "not grown by the feathering: {want:?}");
+}
+
+/// t4484 (partial-repaint D1.2): a shape appended (a tooltip) damages it alone; a shape inserted in the middle damages
+/// only the middle by the common prefix and suffix; one removed damages its old place.
+/// - **PATH** rest the pointer on a button → its tooltip appears → only the tooltip's rectangle is drawn
+#[test]
+fn t4484_appended_and_inserted_shapes_damage_themselves() {
+    use eframe::still_frame::{Damage, damage};
+    let grey = egui::Color32::from_gray(60);
+    let a = vec![dmg_rect(10.0, 10.0, 100.0, 40.0, grey), dmg_rect(200.0, 50.0, 260.0, 80.0, grey), dmg_rect(400.0, 300.0, 500.0, 340.0, grey)];
+    let none = egui::TexturesDelta::default();
+    let tip = dmg_rect(600.0, 500.0, 700.0, 520.0, egui::Color32::BLACK);
+    let mut b = a.clone();
+    b.push(tip.clone());
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&b), &dmg_asks(&none)), Damage::Rects(vec![dmg_grown(&tip)]), "the tooltip");
+    let mut c = a.clone();
+    c.insert(1, tip.clone());
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&c), &dmg_asks(&none)), Damage::Rects(vec![dmg_grown(&tip)]), "the middle");
+    assert_eq!(damage(Some(&dmg_frame(&b)), &dmg_frame(&a), &dmg_asks(&none)), Damage::Rects(vec![dmg_grown(&tip)]), "the removed tooltip");
+}
+
+/// t4485 (partial-repaint D1.3): a managed texture's delta damages the shapes naming it; a whole font-atlas upload is
+/// Full; a partial atlas delta damages nothing by itself.
+/// - **PATH** scrub a media bin card → its picture's texture changes → only the card is drawn again
+#[test]
+fn t4485_texture_deltas_damage_the_shapes_naming_them() {
+    use eframe::still_frame::{Damage, damage};
+    let thumb = egui::TextureId::Managed(7);
+    let a = vec![dmg_rect(10.0, 10.0, 100.0, 40.0, egui::Color32::from_gray(60)), dmg_mesh(thumb, 300.0, 200.0, 420.0, 268.0)];
+    let img = || egui::ColorImage::filled([2, 2], egui::Color32::RED);
+    let mut d = egui::TexturesDelta::default();
+    d.set.insert(thumb, [egui::epaint::ImageDelta::partial([0, 0], img(), Default::default())].into_iter().collect());
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&a), &dmg_asks(&d)), Damage::Rects(vec![dmg_grown(&a[1])]), "the card's texture");
+    d.clear();
+    d.set.insert(egui::TextureId::default(), [egui::epaint::ImageDelta::full(img(), Default::default())].into_iter().collect());
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&a), &dmg_asks(&d)), Damage::Full, "a whole atlas upload");
+    d.clear();
+    d.set.insert(egui::TextureId::default(), [egui::epaint::ImageDelta::partial([4, 4], img(), Default::default())].into_iter().collect());
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&a), &dmg_asks(&d)), Damage::None, "a partial atlas delta");
+    d.clear();
+}
+
+/// t4486 (partial-repaint D1.1): a size, scale, clear-colour or tessellation-options change is Full; the first frame
+/// is Full; a paint callback is Full; a screenshot is Full.
+/// - **PATH** resize the window → the whole window is drawn again
+#[test]
+fn t4486_what_paints_everything() {
+    use eframe::still_frame::{Asks, Damage, damage};
+    let a = vec![dmg_rect(10.0, 10.0, 100.0, 40.0, egui::Color32::from_gray(60))];
+    let none = egui::TexturesDelta::default();
+    let prev = dmg_frame(&a);
+    assert_eq!(damage(None, &prev, &dmg_asks(&none)), Damage::Full, "the first frame");
+    let full = |f: eframe::still_frame::Frame<'_>, what: &str| assert_eq!(damage(Some(&prev), &f, &dmg_asks(&none)), Damage::Full, "{what}");
+    full(eframe::still_frame::Frame { size: [801, 600], ..dmg_frame(&a) }, "a size");
+    full(eframe::still_frame::Frame { ppp: 1.25, ..dmg_frame(&a) }, "a scale");
+    full(eframe::still_frame::Frame { clear: [0.2, 0.1, 0.1, 1.0], ..dmg_frame(&a) }, "a clear colour");
+    let tess = egui::epaint::TessellationOptions { feathering_size_in_pixels: 2.0, ..Default::default() };
+    full(eframe::still_frame::Frame { tess, ..dmg_frame(&a) }, "the tessellation options");
+    let cb = egui::epaint::ClippedShape {
+        clip_rect: egui::Rect::EVERYTHING,
+        shape: egui::Shape::Callback(egui::epaint::PaintCallback { rect: egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(10.0, 10.0)), callback: std::sync::Arc::new(()) }),
+    };
+    let with_cb = vec![a[0].clone(), cb];
+    full(dmg_frame(&with_cb), "a paint callback");
+    let shot = Asks { screenshot: true, ..dmg_asks(&none) };
+    assert_eq!(damage(Some(&prev), &prev, &shot), Damage::Full, "a screenshot");
+}
+
+/// t4487 (partial-repaint D1.3, D4): `touch_texture(id)` damages the shapes naming id only; plain `touch()` is Full.
+/// - **PATH** play → the preview's picture changes → only the preview's rectangle is drawn again
+#[test]
+fn t4487_a_touched_texture_damages_its_shapes() {
+    use eframe::still_frame::{Asks, Damage, damage};
+    let preview = egui::TextureId::User(9);
+    let other = egui::TextureId::User(11);
+    let a = vec![dmg_mesh(preview, 100.0, 100.0, 420.0, 280.0), dmg_mesh(other, 500.0, 100.0, 600.0, 160.0)];
+    let none = egui::TexturesDelta::default();
+    let one = [preview];
+    let touched = Asks { touched_textures: &one, ..dmg_asks(&none) };
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&a), &touched), Damage::Rects(vec![dmg_grown(&a[0])]), "the preview alone");
+    let all = Asks { touched: true, ..dmg_asks(&none) };
+    assert_eq!(damage(Some(&dmg_frame(&a)), &dmg_frame(&a), &all), Damage::Full, "a plain touch");
+}
+
+/// t4488 (partial-repaint D1.4): more than four damages merge to four by the least added area and stay disjoint; a sum
+/// past 60 % of the window is Full.
+/// - **PATH** play with the meters, the timecode, the playhead and two hints changing → four rectangles are drawn
+#[test]
+fn t4488_damages_merge_to_four_and_a_large_sum_is_full() {
+    use eframe::still_frame::{Damage, MAX_RECTS, damage};
+    let grey = egui::Color32::from_gray(60);
+    let lit = egui::Color32::from_gray(200);
+    let spots = [(10.0, 10.0), (40.0, 10.0), (700.0, 10.0), (10.0, 550.0), (700.0, 550.0), (400.0, 300.0)];
+    let a: Vec<_> = spots.iter().map(|&(x, y)| dmg_rect(x, y, x + 20.0, y + 20.0, grey)).collect();
+    let b: Vec<_> = spots.iter().map(|&(x, y)| dmg_rect(x, y, x + 20.0, y + 20.0, lit)).collect();
+    let none = egui::TexturesDelta::default();
+    let Damage::Rects(r) = damage(Some(&dmg_frame(&a)), &dmg_frame(&b), &dmg_asks(&none)) else { panic!("six small changes are not rectangles") };
+    assert!(r.len() <= MAX_RECTS, "{} rectangles", r.len());
+    for (i, x) in r.iter().enumerate() {
+        for y in &r[i + 1..] {
+            assert!(!x.intersects(*y), "{x:?} and {y:?} overlap");
+        }
+    }
+    for s in &b {
+        let g = dmg_grown(s);
+        assert!(r.iter().any(|x| x.contains_rect(g)), "{g:?} left out");
+    }
+    // the least added area first: the two neighbours at the top left share a rectangle, the centre stands alone
+    assert_eq!(r.len(), MAX_RECTS, "{r:?}");
+    let (tl, tl2, centre) = (dmg_grown(&b[0]), dmg_grown(&b[1]), dmg_grown(&b[5]));
+    assert!(r.iter().any(|x| x.contains_rect(tl) && x.contains_rect(tl2)), "the neighbours were not merged: {r:?}");
+    assert!(r.contains(&centre), "the centre was merged into another: {r:?}");
+    let big_a = vec![dmg_rect(0.0, 0.0, 800.0, 400.0, grey)];
+    let big_b = vec![dmg_rect(0.0, 0.0, 800.0, 400.0, lit)];
+    assert_eq!(damage(Some(&dmg_frame(&big_a)), &dmg_frame(&big_b), &dmg_asks(&none)), Damage::Full, "two thirds of the window");
+}
+
+/// t4482b (partial-repaint D3, P6; hover-rest-2's H3): a present that failed (the surface hook answers `SkipFrame` while
+/// a viewport presents) owes that viewport a present: the next identical pointer-only frame is not skipped but
+/// presents the kept target alone (damage `None`); a present that goes through pays the debt, and the frame after
+/// is skipped again.
+/// - **PATH** the window is covered while a frame presents → the pointer moves over it → the window shows the frame
+///   the failed present held
+#[test]
+fn t4482b_a_failed_present_is_owed() {
+    use eframe::partial;
+    use eframe::still_frame::{Damage, Start, frame};
+    let v = egui::ViewportId::from_hash_of("t4482b");
+    let mut cfg = eframe::egui_wgpu::WgpuConfiguration {
+        on_surface_status: std::sync::Arc::new(|_| eframe::egui_wgpu::SurfaceErrorAction::SkipFrame),
+        ..Default::default()
+    };
+    partial::watch_status(&mut cfg);
+    let shapes = vec![dmg_rect(10.0, 10.0, 100.0, 40.0, egui::Color32::from_gray(60))];
+    let none = egui::TexturesDelta::default();
+    let t0 = std::time::Instant::now();
+    let tess = egui::epaint::TessellationOptions::default();
+    let run = |n: u64, owed: bool| frame(v, Start::Moves, t0 + Duration::from_millis(n), [800, 600], 1.0, [0.1, 0.1, 0.1, 1.0], tess, &shapes, &none, false, owed);
+    assert!(run(0, false).is_some(), "the first frame paints");
+    // its present fails: the hook runs inside the viewport's present
+    partial::presenting(v, || (cfg.on_surface_status)(&eframe::wgpu::CurrentSurfaceTexture::Timeout));
+    assert!(partial::owed(v), "a failed present owes nothing");
+    assert_eq!(run(10, partial::owed(v)), Some(Damage::None), "the owed frame was skipped or drew");
+    partial::presenting(v, || ());
+    assert!(!partial::owed(v), "a present made did not pay the debt");
+    assert_eq!(run(20, partial::owed(v)), None, "the frame after the paid debt was not skipped");
 }
