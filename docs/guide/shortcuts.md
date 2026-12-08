@@ -117,8 +117,9 @@ in the menu of a track's empty space.
 | <kbd>Ctrl</kbd>+click an event | add it to the selection or take it out; the playhead stays |
 | <kbd>Shift</kbd>+click an event | select the run from the last clicked event to it on its track; the status line says how many |
 | drag an event | move it, the selection moves together; drop it over a neighbour for a crossfade |
-| <kbd>Ctrl</kbd> while dragging | switch the magnet off |
+| <kbd>Ctrl</kbd> while dragging (pressed after the press) | switch the magnet off |
 | drag an event's edge | trim; on a selected event, the same edge of every selected event moves with it. Each edge also catches the places where its source was cut (where any event of the same file starts or ends), drawn as a green line; when the dragged edge lands on such a cut, every other edge steps over as many cuts of its own file. The event that cannot go further stops the others and turns red |
+| <kbd>Ctrl</kbd>+drag an event's edge | stretch: the event keeps showing the same material, its speed follows the length (a Slowed slot is added where there is none); the magnet stays on; on a selected event every selected event's same edge; it stops, red, at 32× and 0.01×; a frozen frame trims instead |
 | double-click an event's edge | grow it to the neighbour on its track, or to the end of its material; on a selected event, every selected event's same edge; the status line says what ran out of material |
 | <kbd>Shift</kbd> or <kbd>Alt</kbd>+drag an event's body | slip: the material moves under the event, its place and length stay; it stops, red, at the material's ends |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd> or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+drag an event's body | slide: the event moves and its butt-joined neighbours give way; the ends of the run stay |

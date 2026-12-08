@@ -9,16 +9,16 @@
 
 ## 2. Gesture
 
-- [ ] 2.1 `DragMode::StretchStart/End` from the press's Ctrl (ripple-and-trim-modes' press-modifier read); magnet on; the clamps drawn red with the error hint; a freeze becomes a trim and says why (D1)
-- [ ] 2.2 A selection stretches by the same delta (the `mass-edge-edits` D1 batch, shared)
-- [ ] 2.3 The speed chip and its hint (D5); the live speed in the status line
-- [ ] 2.4 Ripple hook when auto-ripple exists (D3)
-- [ ] 2.5 t4458, t4461, t4462, t4463 (red on the old code: Ctrl+edge trims)
+- [x] 2.1 `DragMode::StretchStart/End` from the press's Ctrl (ripple-and-trim-modes' press-modifier read); magnet on; the clamps drawn red with the error hint; a freeze becomes a trim and says why (D1)
+- [x] 2.2 A selection stretches by the same delta (the `mass-edge-edits` D1 batch, shared)
+- [x] 2.3 The speed chip and its hint (D5); the live speed in the status line
+- [x] 2.4 Ripple hook when auto-ripple exists (D3)
+- [x] 2.5 t4458, t4461, t4462, t4463 (red on the old code: Ctrl+edge trims)
 
 ## 3. Texts and close
 
-- [ ] 3.1 `docs/guide/shortcuts.md` (the timeline mouse table: "<kbd>Ctrl</kbd>+drag an event's edge — stretch: the speed follows the length"; the Ctrl-while-dragging row says "after the press"); the effects guide's Time stretch line
-- [ ] 3.2 What's new line
+- [x] 3.1 `docs/guide/shortcuts.md` (the timeline mouse table: "<kbd>Ctrl</kbd>+drag an event's edge — stretch: the speed follows the length"; the Ctrl-while-dragging row says "after the press"); the effects guide's Time stretch line
+- [x] 3.2 What's new line
 - [ ] 3.3 live `edge_stretch`: Ctrl-drag an edge, the chip, Ctrl+Z; a screenshot per step
 - [ ] 3.4 idle on the heavy showcase with a stretched event (live `idle`)
 - [ ] 3.5 `scripts/finish.sh` by the orchestrator

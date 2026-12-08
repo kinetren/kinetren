@@ -20,22 +20,22 @@ by hand.
 - **WHEN** a 4 s event of a 10 s file (source_in 2 s), with a blur key at its middle and no speed slot, gets its right edge Ctrl-dragged to 8 s
 - **THEN** one undo step: the event is 8 s long, starts where it did, has a Slowed slot at its head with rate 0.5, still shows the file's 2–6 s, and the blur key stands at its new middle (4 s into it); the chip reads ×0.50; Ctrl+Z gives back the 4 s event with no slot
 - **PATH** hold Ctrl, press the event's right edge → drag right → the status line reads "Speed 0.50×" → release → the event is twice as long, the chip ×0.50 after its name, the filmstrip shows the same frames spread out
-- **TEST** t4458 (`src/apps/kt-app/src/layout_tests.rs`), t4459 (`src/libs/kt-model/tests/stretch.rs`)
+- **TEST** t4458 (`src/apps/kt-app/src/stretch_ui_tests.rs`), t4459 (`src/libs/kt-model/tests/stretch.rs`)
 
 #### Scenario: The left edge keeps the end; the pair stretches together
 - **WHEN** a linked video+audio pair at 10–14 s with Slowed+Reverb at rate 1 gets its LEFT edge Ctrl-dragged to 12 s
 - **THEN** both events are 12–14 s, both slots read rate 2 (the reverb rows untouched), the audio partner kept one length with the video; a hold at the event's middle kept its length and stands at the new middle
 - **PATH** hold Ctrl, press the left edge of the video → drag right to 0:12 → release → both rows are half as long, ending where they did, chips ×2.00
-- **TEST** t4460 (`src/libs/kt-model/tests/stretch.rs`), t4461 (`src/apps/kt-app/src/layout_tests.rs`)
+- **TEST** t4460 (`src/libs/kt-model/tests/stretch.rs`), t4461 (`src/apps/kt-app/src/stretch_ui_tests.rs`)
 
 #### Scenario: The limits are said, a freeze is trimmed, Ctrl later is the magnet
 - **WHEN** an event at rate 8 is Ctrl-stretched to a fifth of its length; separately a freeze-frame event (rate 0) is Ctrl-dragged; separately a plain edge drag has Ctrl pressed after it began
 - **THEN** the first stops at rate 32 with its edge drawn red and an error-style hint naming 32×; the second is a plain trim and the status line says a frozen frame has no speed to change; the third is a trim with the magnet off, as before
 - **PATH** hold Ctrl, press an edge → drag far in → the edge stops, red, "the speed limit is 32×" → release; a frozen event → hold Ctrl, drag its edge → it trims, the status line says why
-- **TEST** t4462 (`src/apps/kt-app/src/layout_tests.rs`)
+- **TEST** t4462 (`src/apps/kt-app/src/stretch_ui_tests.rs`)
 
 #### Scenario: A selection stretches together, each by the same edge delta
 - **WHEN** three selected events of 2 s, 3 s and 4 s (rate 1) get the right edge of the first Ctrl-dragged by +1 s
 - **THEN** one undo step: they are 3 s, 4 s and 5 s, with rates 2/3, 3/4 and 4/5; their starts unchanged
 - **PATH** Ctrl+click three events → hold Ctrl, press the first one's right edge → drag right a second → all three right edges move together → release
-- **TEST** t4463 (`src/apps/kt-app/src/layout_tests.rs`)
+- **TEST** t4463 (`src/apps/kt-app/src/stretch_ui_tests.rs`)

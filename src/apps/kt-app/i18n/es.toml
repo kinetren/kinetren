@@ -2769,3 +2769,10 @@ selected = "Seleccionados: {0}"
 stepped = "Bordes que avanzaron: {0} de {1} · cortes de su propio material: {2}"
 filled = "Bordes rellenados: {0} · sin material antes: {1} · ya tocan o en una transición: {2}"
 outward_no_ripple = "El ripple automático no abre tiempo para varios bordes a la vez: alárguelos uno a uno o desactive el ripple automático"
+
+[stretch]
+chip_freeze = "×0 congelado"
+frozen = "Un fotograma congelado no tiene velocidad que cambiar: recortado"
+limit = "El límite de velocidad es {0}×: el evento no puede estirarse más"
+too_short = "El evento no puede ser más corto"
+speed = "Velocidad {0}× (era {1}×) · {2} s"

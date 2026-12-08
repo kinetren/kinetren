@@ -76,6 +76,34 @@ pub fn check(c: &ClipEvent, edge: StretchEdge, to: Tick) -> Result<(), Refused> 
     Ok(())
 }
 
+/// Whether the event is a frozen frame: its own speed is 0 and no key of its speed curve moves it.
+pub fn is_frozen(c: &ClipEvent) -> bool {
+    let (_, base, curve) = own_speed(c);
+    base == 0.0 && curve.is_none_or(|cu| cu.keys.iter().all(|k| k.v == 0.0))
+}
+
+/// The event's own speed for display: its base and whether a curve moves it.
+pub fn speed_of(c: &ClipEvent) -> (f64, bool) {
+    let (_, base, curve) = own_speed(c);
+    (base, curve.is_some_and(|cu| !cu.keys.is_empty()))
+}
+
+/// The bounds of the played length a stretch may give `c` (the speed limits on the base and every non-zero key):
+/// `(least, most)` in ticks of played time.
+pub fn played_bounds(c: &ClipEvent) -> (i64, i64) {
+    let (_, base, curve) = own_speed(c);
+    let free = (c.duration.0 - c.holds_len().0).max(1) as f64;
+    let vals: Vec<f64> =
+        std::iter::once(base).chain(curve.into_iter().flat_map(|cu| cu.keys.iter().map(|k| k.v))).map(f64::abs).filter(|v| *v > 0.0).collect();
+    let hi = vals.iter().cloned().fold(0.0, f64::max);
+    let lo = vals.iter().cloned().fold(f64::INFINITY, f64::min);
+    if vals.is_empty() {
+        return (0, i64::MAX / 4);
+    }
+    // speed' = v·free/L'  ⇒  L' ≥ v_max·free/32 and L' ≤ v_min·free/0.01
+    ((hi * free / RATE_MAX).ceil() as i64, (lo * free / RATE_MIN).floor() as i64)
+}
+
 /// The stretch's new base speed for `c` (what the live gesture shows), `None` when it cannot be made.
 pub fn speed_after(c: &ClipEvent, edge: StretchEdge, to: Tick) -> Option<f64> {
     let (num, den) = ratio(c, edge, to).ok()?;
