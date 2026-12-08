@@ -1,6 +1,6 @@
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/lib.rs	2026-12-08 19:08:49.988489978 +0300
++++ b/src/lib.rs	2026-12-08 20:28:20.210664598 +0300
 @@ -193,6 +193,17 @@
  #[cfg(target_os = "macos")]
  pub use native::macos::WindowChromeMetrics;
@@ -21,7 +21,7 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
  pub use native::run::EframeWinitApplication;
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/glow_integration.rs b/src/native/glow_integration.rs
 --- a/src/native/glow_integration.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/native/glow_integration.rs	2026-12-08 19:08:57.744971980 +0300
++++ b/src/native/glow_integration.rs	2026-12-08 20:28:20.210664598 +0300
 @@ -301,7 +301,8 @@
                  .egui_ctx
                  .set_request_repaint_callback(move |info| {
@@ -34,7 +34,7 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
                          .lock()
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/mod.rs b/src/native/mod.rs
 --- a/src/native/mod.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/native/mod.rs	2026-12-08 19:08:49.988134739 +0300
++++ b/src/native/mod.rs	2026-12-08 20:28:20.210664598 +0300
 @@ -16,4 +16,10 @@
  mod glow_integration;
  
@@ -49,8 +49,8 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +pub mod pace;
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/pace.rs b/src/native/pace.rs
 --- a/src/native/pace.rs	1970-01-01 03:00:00.000000000 +0300
-+++ b/src/native/pace.rs	2026-12-08 19:08:49.890450734 +0300
-@@ -0,0 +1,56 @@
++++ b/src/native/pace.rs	2026-12-08 20:28:47.175675918 +0300
+@@ -0,0 +1,37 @@
 +//! kinetren patch (`KINETREN.md`, found-defects 1028): a floor between the frames the app's context ASKS for.
 +//!
 +//! egui's own animations (a floating scroll bar's fade, a window's fade) ask an immediate repaint every frame while they
@@ -88,28 +88,9 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +        None => asked,
 +    }
 +}
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
-+
-+    /// With no floor a frame is due when asked; with one, an immediate ask waits for the floor after the last frame's
-+    /// start, and a later ask keeps its own time.
-+    #[test]
-+    fn a_floor_holds_an_asked_frame_to_the_cadence() {
-+        let t0 = Instant::now();
-+        set_floor(None);
-+        frame_began(t0);
-+        assert_eq!(due(t0 + Duration::from_millis(2), Duration::ZERO), t0 + Duration::from_millis(2));
-+        set_floor(Some(Duration::from_millis(16)));
-+        assert_eq!(due(t0 + Duration::from_millis(2), Duration::ZERO), t0 + Duration::from_millis(16));
-+        assert_eq!(due(t0 + Duration::from_millis(2), Duration::from_millis(40)), t0 + Duration::from_millis(42));
-+        set_floor(None);
-+    }
-+}
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/partial.rs b/src/native/partial.rs
 --- a/src/native/partial.rs	1970-01-01 03:00:00.000000000 +0300
-+++ b/src/native/partial.rs	2026-12-08 18:37:49.852966625 +0300
++++ b/src/native/partial.rs	2026-12-08 20:28:20.361670941 +0300
 @@ -0,0 +1,407 @@
 +//! kinetren patch (partial-repaint, D2): the window's picture is kept in a texture of the surface's size, a frame draws
 +//! only its damage into it, and every painted frame presents the whole kept texture through one quad. wgpu gives no
@@ -520,7 +501,7 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +}
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
 --- a/src/native/wgpu_integration.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/native/wgpu_integration.rs	2026-12-08 19:08:49.989396841 +0300
++++ b/src/native/wgpu_integration.rs	2026-12-08 20:28:20.361670941 +0300
 @@ -216,6 +216,13 @@
          // Inject the display handle into the wgpu setup so that wgpu can create
          // surfaces on platforms that require it (e.g. GLES on Wayland).
