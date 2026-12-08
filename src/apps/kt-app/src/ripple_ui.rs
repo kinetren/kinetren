@@ -405,8 +405,8 @@ impl KtApp {
     pub fn cycle_ripple_mode(&mut self) {
         self.start.ripple = self.start.ripple.next();
         crate::tele_journal::record(crate::tele_journal::Kind::Act, &format!("auto-ripple {:?}", self.start.ripple));
-        // said once as it changes, with where it is turned off (rule 19); the armed state itself stays visible in red
-        // (the outline, the playhead, the button), so no line holds the status line while it is on (spec-features B1)
+        // said as it changes, with where it is turned off (rule 19); while armed the same line stands in the mode slot
+        // whenever no message is live (`draw_status_hint`), and the red outline, playhead and button show it
         let name = tr(self.start.ripple.name());
         if self.start.ripple.on() {
             self.note(crate::tf!(k::ripple::MODE_ON, name));

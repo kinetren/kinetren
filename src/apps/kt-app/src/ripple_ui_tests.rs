@@ -106,6 +106,14 @@ fn t3423_the_armed_mode_is_visible_and_ripples_a_region_cut() {
         crate::reach_tests::painted_texts(&h).iter().any(|t| t.src.starts_with(head)),
         "armed, the status line does not say what the ripple moved"
     );
+    // ... and when that message has expired the armed line comes back
+    h.state_mut().status = None;
+    h.hover_at(egui::pos2(2.0, 1.0));
+    h.step();
+    assert!(
+        crate::reach_tests::painted_texts(&h).iter().any(|t| t.src == said),
+        "the armed line did not come back after the message expired"
+    );
     // three more presses: all modes, then off
     for want in [RippleMode::TracksRefs, RippleMode::All, RippleMode::Off] {
         let button = crate::widgets::field_probe::rect_of("tb.auto_ripple").expect("the button");

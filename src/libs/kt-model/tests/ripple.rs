@@ -474,6 +474,15 @@ fn t3429_roll_at_a_plain_cut() {
     let (cmds, took) = roll_batch(m.project(), ClipId(1), Tick(S)).unwrap();
     assert_eq!(took, Tick(S / 2), "the roll was not stopped at the partner's material end");
     m.apply_batch(cmds).expect("the clamped roll is legal");
+    // an L-cut (N3): the left event's audio partner has the next audio event 0.25 s after its end — the roll stops there
+    let mut p = base();
+    p.clips.push(clip(1, ClipKind::Video, 0, 0, 2 * S, Some(1)));
+    p.clips.push(clip(3, ClipKind::Audio, 0, 0, 2 * S, Some(1)));
+    p.clips.push(clip(4, ClipKind::Audio, 0, 2 * S + S / 4, S, None));
+    p.clips.push(clip(2, ClipKind::Video, 0, 2 * S, 2 * S, None));
+    p.validate().unwrap();
+    let (_, took) = roll_batch(&p, ClipId(1), Tick(S)).unwrap();
+    assert_eq!(took, Tick(S / 4), "the partner ran over the next audio event");
 }
 
 /// t3430 (D6): the gaps between three selected events close from the first one's start; another track does not move;
@@ -656,6 +665,21 @@ fn t3416b_a_partner_out_of_scope_does_not_land_over_a_neighbour() {
     assert!(ripple_plan(m.project(), Tick(3 * S), Tick(-S), &video, None, m.bands()).is_ok());
 }
 
+/// A camera event on camera track 0 over `[start, start + dur)`.
+fn p_cam(start: Tick, dur: Tick) -> CameraEvent {
+    CameraEvent {
+        ease: true,
+        id: CameraId(2),
+        lane: 0,
+        start,
+        duration: dur,
+        name: String::new(),
+        cam: CameraParams::default(),
+        keyframes: vec![],
+        auto: vec![],
+    }
+}
+
 /// t3418b (review R3): what lies inside the time a ripple to the left removes — a camera event, a marker, an area —
 /// refuses it naming the obstacle; one spanning the whole removed time shrinks.
 #[test]
@@ -686,6 +710,18 @@ fn t3418b_what_lies_in_the_removed_time_refuses_the_ripple() {
     p.cameras.push(cam);
     let ok = plan(&p).expect("a camera event over the whole removed time refused the ripple");
     assert!(ok.cmds.iter().any(|c| matches!(c, Command::SetCamera(n) if n.duration == Tick(2 * S))), "it did not shrink");
+    // one covering it from the left and ending AT the point (trimmed to the deleted event's end) shrinks to the tail's
+    // landing (N1); one that is exactly the removed time refuses
+    let mut p = scene.clone();
+    let mut c = p_cam(Tick(S), Tick(3 * S));
+    p.cameras.push(c.clone());
+    let ok = plan(&p).expect("a camera event ending at the point refused the ripple");
+    assert!(ok.cmds.iter().any(|x| matches!(x, Command::SetCamera(n) if n.start == Tick(S) && n.duration == Tick(S))), "it did not shrink to [1 s, 2 s)");
+    let mut p = scene.clone();
+    c.start = Tick(2 * S);
+    c.duration = Tick(2 * S);
+    p.cameras.push(c);
+    assert_eq!(plan(&p), Err(RippleRefusal::BlockInSpan { kind: LaneKind::Camera, start: Tick(2 * S) }));
     let mut p = scene.clone();
     p.markers.push(Marker::at(Tick(3 * S)));
     assert_eq!(plan(&p), Err(RippleRefusal::MarkerInSpan { at: Tick(3 * S) }));

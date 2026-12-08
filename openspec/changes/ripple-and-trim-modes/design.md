@@ -79,7 +79,9 @@ RippleScope = { tracks: Affected | All, refs: bool }      // refs = markers + na
 - **What lies in the removed time** (`delta < 0` removes `[at + delta, at)`, review R3): a morph block or camera event
   that starts or ends inside it refuses (`BlockInSpan`), a marker strictly inside it or a range marker with an end
   inside it refuses (`MarkerInSpan`), an area likewise (`AreaInSpan`) — the obstacle named, as a clip's (Q1 a); one
-  spanning the whole removed time shrinks by it. A point marker at `at + delta` stays: the tail comes up to it. Nothing
+  covering the whole removed time, from `at + delta` or before to `at` or after with something left, shrinks by it (one
+ending exactly at `at`, as a camera event trimmed to the deleted event's end, included; N1); one that IS the removed
+time refuses. A point marker at `at + delta` stays: the tail comes up to it. Nothing
   is clamped or removed silently: a marker pointing at other material is the drift F-TL-001 names.
 - **Reference-mode layers** (`MorphTargets::Marks`/`Areas`): if `refs` is false and a layer's targets
   move while its referenced window does not, refuse with `LayerDetached { morpher }`. The modes (G7): `Tracks` → `refs` false; `TracksAndRefs` and `All` → `refs` true.
@@ -114,6 +116,28 @@ outline and the playhead are drawn red (the already occupied places, UI rule 13)
 hint says where to turn it off (rule 19). Triggers: Delete, Cut, region cut `C`, paste/insert, edge
 trims; a move never does (the owner's G8, "Перенос есть перенос"). Each trigger builds its normal batch and appends `ripple_plan` in the same
 batch — one undo step.
+
+### The armed line and the messages (spec-features B1, a class)
+
+The armed mode's line ("Auto-ripple: … — the button turns it off") stands in the status line's mode slot, and
+`status_line` puts the mode above a message (t78, rule 10). A mode that stands for minutes would then hide every note:
+"Rippled events: N, the farthest ends at …" (D8: the tail is off the screen), "Locked tracks stayed", the program's own.
+So the armed line takes the slot only while no message is live (`draw_status_hint`): a note wins while it lives, and the
+line comes back when it expires (t3423). The armed state stays visible meanwhile in red: the selection's outline, the
+playhead, the button.
+
+The class walk — every line that can stand in the mode slot, and the states that might:
+
+| Line or state | Where | Masks notes? |
+|---|---|---|
+| auto-ripple armed | `draw_status_hint`, `MODE_ON` | was: yes, for as long as armed; now yields to a live note |
+| a file dragged over the window (`DROP_HERE`) | `dnd_hover` | only while the drag hovers: a gesture, seconds; kept over a note (it says what the release does) |
+| a project being read (`OPENING`) | `self.opening` | only while the media lane reads the file; kept |
+| loop, punch-out (`C`), the selection tool, Space's hold | the button's highlight, not the status line | no line, nothing to mask |
+| recording, any other armed tool | none exists in the program today | — |
+
+The order of `status_line` itself (hover → mode → message, t78) is not changed: it is the owner's (rule 10), and the
+gesture-bound modes are right to win over a note; a standing armed mode is the one kind that must not.
 
 ## D4. Identity-keeping ripple variants (invariant 3)
 

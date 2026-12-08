@@ -96,9 +96,13 @@ pub fn ripple_plan(
     let end_of = |s: Tick, d: Tick| s + d;
     let far = |t: Tick, plan: &mut RipplePlan| plan.farthest = plan.farthest.max(t);
     let lands = at + delta;
-    // a ripple to the left removes `[lands, at)`: what starts or ends inside it is an obstacle; what spans the whole of
-    // it shrinks (R3)
-    let in_freed = |s: Tick, e: Tick| delta.0 < 0 && s < at && e > lands && !(s <= lands && e > at);
+    // a ripple to the left removes `[lands, at)`: what starts or ends strictly inside it, or is exactly it, is an obstacle;
+    // what covers it from `lands` or before to `at` or after, with something left, shrinks by it (R3, N1: a camera event
+    // trimmed to the deleted event's end ends AT `at` and shrinks)
+    let covers = |s: Tick, e: Tick| delta.0 < 0 && s <= lands && e >= at && (e - s).0 > -delta.0;
+    let in_freed = |s: Tick, e: Tick| delta.0 < 0 && s < at && e > lands && !covers(s, e);
+    // the end moves with the tail: past the point, or at it when the ripple removes time
+    let shrinks = |e: Tick| e > at || (delta.0 < 0 && e == at);
 
     // one pass lays the link groups out (a per-group scan of the project is a cost per event, builder-cost-guard)
     let mut groups: std::collections::HashMap<GroupId, Vec<&ClipEvent>> = std::collections::HashMap::new();
@@ -168,7 +172,7 @@ pub fn ripple_plan(
             n.start = m.start + delta;
         } else if in_freed(m.start, end) {
             return Err(RippleRefusal::BlockInSpan { kind: LaneKind::Morph, start: m.start });
-        } else if end > at {
+        } else if shrinks(end) {
             n.duration = Tick((m.duration.0 + delta.0).max(MIN_CLIP_DURATION.0));
         } else {
             continue;
@@ -183,7 +187,7 @@ pub fn ripple_plan(
             n.start = c.start + delta;
         } else if in_freed(c.start, end) {
             return Err(RippleRefusal::BlockInSpan { kind: LaneKind::Camera, start: c.start });
-        } else if end > at {
+        } else if shrinks(end) {
             n.duration = Tick((c.duration.0 + delta.0).max(MIN_CLIP_DURATION.0));
         } else {
             continue;
@@ -230,7 +234,7 @@ pub fn ripple_plan(
             far(end_of(to, m.duration), &mut plan);
         }
         // a range over the point keeps covering the same material: its end moves
-        for m in p.markers.iter().filter(|m| m.t < at && end_of(m.t, m.duration) > at) {
+        for m in p.markers.iter().filter(|m| m.t < at && m.duration.0 > 0 && shrinks(end_of(m.t, m.duration))) {
             plan.cmds.push(Command::SetMarkerDuration { at: m.t, duration: Tick((m.duration.0 + delta.0).max(0)) });
         }
         for a in &p.areas {
@@ -239,7 +243,7 @@ pub fn ripple_plan(
                 (a.start + delta, a.duration)
             } else if in_freed(a.start, end) {
                 return Err(RippleRefusal::AreaInSpan { name: a.name.clone() });
-            } else if end > at {
+            } else if shrinks(end) {
                 (a.start, Tick((a.duration.0 + delta.0).max(MIN_CLIP_DURATION.0)))
             } else {
                 continue;
@@ -452,29 +456,58 @@ fn group_of<'a>(p: &'a Project, c: &'a ClipEvent) -> Vec<&'a ClipEvent> {
     }
 }
 
-/// How far the start of `c`'s whole link group may move by `d` (`start_room` over every member).
-fn group_start_room(p: &Project, c: &ClipEvent, d: i64) -> i64 {
-    group_of(p, c).into_iter().fold(d, |d, m| start_room(m, d))
+/// How far the start of `c`'s whole link group may move by `d` (`start_room` over every member); going left, also up to
+/// the end of the event before each member on its own row (N3: an L-cut's partner must not run over its neighbour), the
+/// events of `with` (the other side of the gesture, which moves with it) aside.
+fn group_start_room(p: &Project, c: &ClipEvent, d: i64, with: &[ClipId]) -> i64 {
+    group_of(p, c).into_iter().fold(d, |d, m| {
+        let d = start_room(m, d);
+        if d >= 0 {
+            return d;
+        }
+        let before = p
+            .clips
+            .iter()
+            .filter(|x| x.kind == m.kind && x.lane == m.lane && !with.contains(&x.id) && x.link_group.is_none_or(|g| Some(g) != m.link_group))
+            .filter(|x| x.id != m.id && x.start + x.duration <= m.start)
+            .map(|x| (x.start + x.duration).0)
+            .max();
+        before.map_or(d, |e| d.max(e - m.start.0))
+    })
 }
 
 /// How far the end of `c`'s whole link group may move right by `d`: every member's material end (`trim_max_end_in`, the
-/// trim's own limit; a member with no known length has no stop) and minimum length going left.
-fn group_end_room(p: &Project, c: &ClipEvent, d: i64) -> i64 {
+/// trim's own limit; a member with no known length has no stop), the start of the event after each member on its own row
+/// (N3), the events of `with` aside, and the minimum length going left.
+fn group_end_room(p: &Project, c: &ClipEvent, d: i64, with: &[ClipId]) -> i64 {
     group_of(p, c).into_iter().fold(d, |d, m| {
         let end = (m.start + m.duration).0;
         if d >= 0 {
             let max = trim_max_end_in(m, p.media_duration(m.media)).0.max(end);
-            d.min(max - end)
+            let next = p
+                .clips
+                .iter()
+                .filter(|x| x.kind == m.kind && x.lane == m.lane && !with.contains(&x.id) && x.link_group.is_none_or(|g| Some(g) != m.link_group))
+                .filter(|x| x.id != m.id && x.start.0 >= end)
+                .map(|x| x.start.0)
+                .min()
+                .unwrap_or(i64::MAX);
+            d.min(max - end).min(next - end)
         } else {
             d.max(MIN_CLIP_DURATION.0 - m.duration.0)
         }
     })
 }
 
-/// A roll at the plain cut after `a` (D5): `a`'s end and the next event's start move together by `d`, clamped by both
-/// events' minimum length and the right event's material start (the left event's material end is the caller's, it
-/// knows the source). `None`: no butt-joined neighbour, or a transition lives at the joint. Returns the batch and the
-/// `d` it took.
+/// The ids of `c`'s link group.
+fn group_ids(p: &Project, c: &ClipEvent) -> Vec<ClipId> {
+    group_of(p, c).into_iter().map(|m| m.id).collect()
+}
+
+/// A roll at the plain cut after `a` (D5): `a`'s end and the next event's start move together by `d`, clamped for every
+/// member of both link groups by its minimum length, its material (the left side's end, the right side's start) and its
+/// own neighbour on its row. `None`: no butt-joined neighbour, or a transition lives at the joint. Returns the batch and
+/// the `d` it took.
 pub fn roll_batch(p: &Project, a: ClipId, d: Tick) -> Option<(Vec<Command>, Tick)> {
     let ca = p.clips.iter().find(|c| c.id == a)?;
     let (_, right) = butt_neighbours(p, ca);
@@ -483,9 +516,9 @@ pub fn roll_batch(p: &Project, a: ClipId, d: Tick) -> Option<(Vec<Command>, Tick
         return None;
     }
     let joint = cb.start;
-    // both materials and both minimums, for every member of both link groups (D5)
-    let d = group_end_room(p, ca, d.0);
-    let d = group_start_room(p, cb, d);
+    // both materials, both minimums and each member's own neighbour, for every member of both link groups (D5, N3)
+    let d = group_end_room(p, ca, d.0, &group_ids(p, cb));
+    let d = group_start_room(p, cb, d, &group_ids(p, ca));
     if d == 0 {
         return Some((Vec::new(), Tick::ZERO));
     }
@@ -506,11 +539,13 @@ pub fn slide_batch(p: &Project, id: ClipId, d: Tick) -> Option<(Vec<Command>, Ti
     let c = p.clips.iter().find(|c| c.id == id)?;
     let (left, right) = butt_neighbours(p, c);
     let mut d = d.0;
+    // the sliding event's group moves with the gesture: it is no neighbour of the trimmed ones
+    let moving = group_ids(p, c);
     if let Some(l) = left {
-        d = group_end_room(p, l, d);
+        d = group_end_room(p, l, d, &moving);
     }
     if let Some(r) = right {
-        d = group_start_room(p, r, d);
+        d = group_start_room(p, r, d, &moving);
     }
     if d == 0 {
         return Some((Vec::new(), Tick::ZERO));

@@ -3155,9 +3155,19 @@ impl KtApp {
         let opening = self.opening.as_ref().map(|o| {
             crate::tf!(k::hint::OPENING, o.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
         });
-        let mode = if self.dnd_hover.is_some() { Some(tr(k::hint::DROP_HERE)) } else { opening.as_deref() };
         let status =
             self.status.as_ref().map(|(m, at)| (m.as_str(), at.elapsed().as_millis() as u64));
+        // an ARMED mode stands for minutes (ripple-and-trim-modes D3): its line takes the mode slot only while no message
+        // is live, so a note ("Rippled events: …", the tail off the screen) wins and the line comes back when it expires
+        // (spec-features B1). The gesture-bound mode lines (a drop hovering, a file being read) keep the slot over a note.
+        let message_live = status.is_some_and(|(_, age)| age < STATUS_TTL_MS);
+        let armed = (self.start.ripple.on() && !message_live)
+            .then(|| crate::tf!(k::ripple::MODE_ON, tr(self.start.ripple.name())));
+        let mode = if self.dnd_hover.is_some() {
+            Some(tr(k::hint::DROP_HERE))
+        } else {
+            opening.as_deref().or(armed.as_deref())
+        };
         let blocked = self
             .gesture_stop
             .clone()
