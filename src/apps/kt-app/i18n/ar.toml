@@ -1201,6 +1201,7 @@ save_project = "حفظ المشروع"
 [perf]
 loading = "جارٍ التحميل…"
 loading_catching_up = "جارٍ التحميل — يلحق: {0}"
+waiting_sound_device = "في انتظار جهاز الصوت…"
 smoothing = "تنعيم"
 title = "الأداء"
 cache_mb = "البرنامج {0} MB · الباقي {1}"

@@ -21503,6 +21503,42 @@ fn t2415_loading_names_the_catch_up_where_it_is_written() {
     assert!(!texts(&h).iter().any(|t| t.src == loading || t.src == catching), "a complete frame has no scrim");
 }
 
+/// t3673 (found-defects 1176 P1): a Play whose sound device stands in its open says so where Loading is, after two
+/// seconds of the wait, and the text goes when the wait ends. Before, the program said nothing while the time stood,
+/// and a second later the bell said "Playback froze … picture or sound did not arrive in time".
+/// - **PATH** press Play on a machine whose sound server is slow to open a stream → the picture stands; two seconds
+///   later "Waiting for the sound device…" in the preview's centre, where Loading is written → the device opens → the
+///   text goes and the play runs; Stop works all along
+#[test]
+fn t3673_a_play_waiting_for_the_device_says_so_where_loading_is() {
+    if crate::layout_tests::no_device() {
+        return;
+    }
+    let (mut h, _clip) = harness_geom_ctl();
+    assert!(h.state().texture.is_some() || h.state().preview_on_display, "scene guard: a picture came");
+    let waiting = tr(k::perf::WAITING_SOUND_DEVICE).to_string();
+    let texts = |h: &Harness<'static, KtApp>| crate::reach_tests::painted_texts(h);
+    let ord = std::sync::atomic::Ordering::Release;
+    // a Play whose device has stood in its open for a second: not said yet
+    h.state().player.shared.device_waiting.store(true, ord);
+    h.state().player.transport.set_playing(true);
+    h.state_mut().device_wait_since = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    h.step();
+    assert!(!texts(&h).iter().any(|t| t.src == waiting), "a short open is said too early");
+    // three seconds: said, in Loading's place
+    h.state_mut().device_wait_since = Some(std::time::Instant::now() - std::time::Duration::from_secs(3));
+    h.step();
+    let img = h.state().preview_img_rect;
+    let at = texts(&h).into_iter().find(|t| t.src == waiting).expect("the preview says it waits for the sound device");
+    assert!((at.rect.center() - img.center()).length() < 4.0, "written where Loading is, the picture's centre");
+    // the device opened: the text goes
+    h.state().player.shared.device_waiting.store(false, ord);
+    h.step();
+    assert!(!texts(&h).iter().any(|t| t.src == waiting), "the text stayed after the device opened");
+    assert_eq!(h.state().device_wait_since, None);
+    h.state().player.transport.set_playing(false);
+}
+
 /// Test t2533 (no-partial-picture, kkt-26.11.14 M1): a preview that has no complete picture yet shows
 /// its place empty under Loading — the scrim and its text stand in the frame's place with no picture
 /// under them; before, the scrim was drawn only over a picture, so the first (partial) composite was

@@ -1201,6 +1201,7 @@ save_project = "保存项目"
 [perf]
 loading = "加载中…"
 loading_catching_up = "加载中 — 正在追赶：{0}"
+waiting_sound_device = "正在等待音频设备…"
 smoothing = "平滑"
 title = "性能"
 cache_mb = "程序 {0} MB · 其余 {1}"

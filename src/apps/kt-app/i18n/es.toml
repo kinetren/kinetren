@@ -1201,6 +1201,7 @@ save_project = "Guardar proyecto"
 [perf]
 loading = "Cargando…"
 loading_catching_up = "Cargando — poniéndose al día: {0}"
+waiting_sound_device = "Esperando al dispositivo de sonido…"
 smoothing = "Suavizado"
 title = "Rendimiento"
 cache_mb = "Programa {0} MB · resto {1}"

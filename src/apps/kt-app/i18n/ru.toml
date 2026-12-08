@@ -1201,6 +1201,7 @@ save_project = "Сохранить проект"
 [perf]
 loading = "Загрузка…"
 loading_catching_up = "Загрузка — догоняет: {0}"
+waiting_sound_device = "Ждём звуковое устройство…"
 smoothing = "Сглаживание"
 title = "Производительность"
 cache_mb = "Память {0} МБ · прочее {1}"

@@ -414,6 +414,23 @@ pub fn start_with<D: Device>(
     AudioOutput { ctl, wake, thread: Some(thread) }
 }
 
+/// `AudioShared::device_waiting` while an open or a resume of this Play and its first callback are awaited (P1): every
+/// way out of the wait clears it, an error and a `continue` among them.
+struct DeviceWait<'a>(&'a AudioShared);
+
+impl<'a> DeviceWait<'a> {
+    fn new(shared: &'a AudioShared) -> Self {
+        shared.device_waiting.store(true, Ordering::Release);
+        DeviceWait(shared)
+    }
+}
+
+impl Drop for DeviceWait<'_> {
+    fn drop(&mut self) {
+        self.0.device_waiting.store(false, Ordering::Release);
+    }
+}
+
 /// How long a paused stream is watched for callbacks that keep coming (a backend whose pause does
 /// not stop them is closed, as before play-start-and-prefetch).
 const PAUSE_CHECK: std::time::Duration = std::time::Duration::from_millis(300);
@@ -506,6 +523,7 @@ fn output_loop<D: Device>(
             let plays = shared.plays.load(Ordering::Acquire);
             if let Some(h) = stream.as_mut().filter(|h| h.paused.is_some()) {
                 mark(&first);
+                let _waiting = DeviceWait::new(&shared);
                 let t = Instant::now();
                 match h.s.resume() {
                     Ok(()) => {
@@ -533,6 +551,8 @@ fn output_loop<D: Device>(
                     continue;
                 };
                 mark(&first);
+                // the open may stand in the sound server for seconds (found-defects 1176: 49 s): the program says so
+                let _waiting = DeviceWait::new(&shared);
                 // a new stream is a new thread of the library's: its first callback says which
                 ctl.callback_tid.store(0, Ordering::Release);
                 asked_tid = 0;
@@ -1194,6 +1214,41 @@ mod tests {
         // quiet is measured once they are done (found-defects 782)
         assert!(parked(&out, Duration::from_millis(300)), "the output thread wakes on a pause after a play");
         assert_eq!(ctl.opens.load(Ordering::Relaxed), 1);
+    }
+
+    /// A device whose open stands in the sound server until the test lets it go.
+    struct SlowOpen {
+        inner: Double,
+        go: Arc<AtomicBool>,
+    }
+
+    impl Device for SlowOpen {
+        fn open(&mut self, sink: Sink, ctl: &Arc<OutputCtl>) -> Result<Box<dyn Stream>, String> {
+            while !self.go.load(Ordering::Acquire) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            self.inner.open(sink, ctl)
+        }
+    }
+
+    /// t3672 (found-defects 1176 P1): while a Play's device stands in its open, the program knows it waits for the device
+    /// (`device_waiting`, which the preview says after two seconds and the stall watch does not count), Stop is taken at
+    /// once though the open still stands, and the wait ends with the open.
+    #[test]
+    fn t3672_a_play_waits_for_the_device_and_stop_is_taken_meanwhile() {
+        let go = Arc::new(AtomicBool::new(false));
+        let (player, out) = player_with(SlowOpen { inner: Double::default(), go: go.clone() }, Duration::from_millis(150));
+        let ctl = out.ctl();
+        player.play();
+        wait("the Play waits for the device", || player.shared.device_waiting.load(Ordering::Acquire));
+        let head = player.transport.playhead_frames();
+        assert!(!ctl.open.load(Ordering::Acquire), "the device opened while its open stands");
+        // Stop on the UI thread does not wait for the device's thread
+        player.pause();
+        assert!(!player.transport.is_playing(), "Stop was not taken while the device opened");
+        assert_eq!(player.transport.playhead_frames(), head, "the time ran before the device's first frame");
+        go.store(true, Ordering::Release);
+        wait("the wait ends with the open", || !player.shared.device_waiting.load(Ordering::Acquire));
     }
 
     /// t3669 (found-defects 1176): the wall-clock device of the live stand opens on Play with no sound server behind it,
