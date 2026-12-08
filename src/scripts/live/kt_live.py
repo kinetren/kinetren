@@ -406,6 +406,11 @@ class Live:
         env["DBUS_SESSION_BUS_ADDRESS"] = "disabled:"
         env.pop("WAYLAND_DISPLAY", None)
         env["KT_OPEN_LOG"] = os.path.join(self.out, "opened.txt")
+        # the stand's own sound device, paced by the wall clock (found-defects 1176): every live run, four in parallel,
+        # opened the user's one sound server, which under a full run answered an open after 49 s, and the program's
+        # time rightly stood before its first callback. KT_LIVE_REAL_AUDIO=1 opens the system's device again
+        if not os.environ.get("KT_LIVE_REAL_AUDIO"):
+            env["KT_AUDIO_DEVICE"] = "wall"
         if self.autoplay:
             env["KT_AUTOPLAY"] = "1"
         log = open(os.path.join(self.out, "kt-app.log"), "w")

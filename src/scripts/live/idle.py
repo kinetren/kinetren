@@ -56,7 +56,7 @@ NO_WAKE_THREADS = (
 # instead of opening), so on a pause after a play neither it nor what the device brings into the
 # process (cpal's ALSA worker, PipeWire's data loop) wakes; before, the open device woke ~24 and ~48
 # times a second handing out silence
-AUDIO_THREADS = ("audio-output", "cpal_alsa_out", "pw-data-loop", "alsa-pipewire")
+AUDIO_THREADS = ("audio-output", "audio-wall", "cpal_alsa_out", "pw-data-loop", "alsa-pipewire")
 # the sound server client's protocol loop: it answers the server's broadcasts to every client
 SERVER_CLIENT = "alsa-pipewire"
 
