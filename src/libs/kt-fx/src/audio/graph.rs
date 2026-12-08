@@ -15,7 +15,7 @@
 //! An empty graph is the line: the processors keep their former pass for it, byte for byte.
 
 use kt_model::FxInstance;
-use kt_model::fx_graph::{self, Node, SlotInputs};
+use kt_model::fx_graph::{self, FxIn, MAX_MORE, Node, SlotInputs};
 
 /// A sound chain's wiring as its processor runs it. Empty — the line.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
@@ -76,11 +76,12 @@ fn takes_second(f: &FxInstance) -> bool {
     f.is_merge() || f.has_key_socket()
 }
 
-/// A value of the pass: the chain's input or a step's output (by slot).
+/// A value of the pass: the chain's input or a step's output (by slot, and the output's number: 0 the
+/// working buffer, k ≥ 1 a declared extra output, fx-graph-outputs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Val {
     Src,
-    Out(usize),
+    Out(usize, u8),
 }
 
 /// The value standing at `node`: a slot without a step passes its main input.
@@ -89,28 +90,47 @@ fn value(fx: &[FxInstance], graph: &ChainGraph, node: Node) -> Val {
     loop {
         match node {
             Node::Source => return Val::Src,
-            Node::Slot(j) if is_step(fx, graph, j) => return Val::Out(j),
-            Node::Slot(j) => node = fx_graph::resolve(j, fx_graph::inputs(&graph.fx_in, j).main),
+            Node::Slot(j, out) if is_step(fx, graph, j) => return Val::Out(j, out),
+            // a slot without a step passes its main input (it has no outputs of its own)
+            Node::Slot(j, _) => node = fx_graph::resolve(j, fx_graph::inputs(&graph.fx_in, j).main),
         }
     }
 }
 
-/// A step's (main, second) inputs; a read's step takes none.
-fn step_inputs(fx: &[FxInstance], graph: &ChainGraph, i: usize) -> (Option<Val>, Option<Val>) {
+/// A step's inputs: main, second and the further ones (a Sum's, fx-graph-outputs D9); a read's step takes none.
+#[derive(Debug, Clone, Copy, Default)]
+struct Ins {
+    main: Option<Val>,
+    second: Option<Val>,
+    more: [Option<Val>; MAX_MORE],
+}
+
+impl Ins {
+    fn all(self) -> impl Iterator<Item = Val> {
+        self.main.into_iter().chain(self.second).chain(self.more.into_iter().flatten())
+    }
+}
+
+fn step_inputs(fx: &[FxInstance], graph: &ChainGraph, i: usize) -> Ins {
     if graph.reads.contains(&i) {
-        return (None, None);
+        return Ins::default();
     }
     let s = fx_graph::inputs(&graph.fx_in, i);
-    let main = value(fx, graph, fx_graph::resolve(i, s.main));
-    let second = s.second.filter(|_| takes_second(&fx[i])).map(|x| value(fx, graph, fx_graph::resolve(i, x)));
-    (Some(main), second)
+    let v = |x: FxIn| value(fx, graph, fx_graph::resolve(i, x));
+    let main = v(s.main);
+    let second = s.second.filter(|_| takes_second(&fx[i])).map(v);
+    let mut more = [None; MAX_MORE];
+    for (k, d) in more.iter_mut().enumerate().take(fx[i].more_inputs()) {
+        *d = s.more.get(k).map(v);
+    }
+    Ins { main: Some(main), second, more }
 }
 
 /// The Output's value (the last slot's).
 fn output(fx: &[FxInstance], graph: &ChainGraph) -> Val {
     match fx.len() {
         0 => Val::Src,
-        n => value(fx, graph, Node::Slot(n - 1)),
+        n => value(fx, graph, Node::Slot(n - 1, 0)),
     }
 }
 
@@ -119,7 +139,7 @@ fn live_slots(fx: &[FxInstance], graph: &ChainGraph) -> Vec<bool> {
     let n = fx.len();
     let mut live = vec![false; n];
     let mark = |v: Val, live: &mut Vec<bool>| {
-        if let Val::Out(j) = v {
+        if let Val::Out(j, _) = v {
             live[j] = true;
         }
     };
@@ -128,8 +148,7 @@ fn live_slots(fx: &[FxInstance], graph: &ChainGraph) -> Vec<bool> {
         if !live[i] {
             continue;
         }
-        let (m, s) = step_inputs(fx, graph, i);
-        for v in m.into_iter().chain(s) {
+        for v in step_inputs(fx, graph, i).all() {
             mark(v, &mut live);
         }
     }
@@ -150,8 +169,14 @@ pub(crate) struct Step {
     /// The alignment delays of the main and the second input (frames).
     pub d_main: i64,
     pub d_second: i64,
+    /// The further inputs (a Sum's, D9) from these registers, with their alignment delays.
+    pub more: [Option<usize>; MAX_MORE],
+    pub d_more: [i64; MAX_MORE],
     /// The look-ahead of the step's input path (after alignment).
     pub lat_in: i64,
+    /// The extra outputs a later step (or the Output) reads, each written into its register in the step's
+    /// own call (fx-graph-outputs D2, D3): (output, register). Empty — `process` as before.
+    pub extra: Vec<(u8, usize)>,
 }
 
 /// The plan of a graph pass over the processor's nodes.
@@ -172,27 +197,30 @@ impl GraphPlan {
         let live = live_slots(fx, graph);
         let idx = |slot: usize| slots.iter().position(|s| *s == slot);
         let n = slots.len();
-        let inputs: Vec<(Option<Val>, Option<Val>)> = slots.iter().map(|&s| step_inputs(fx, graph, s)).collect();
+        let inputs: Vec<Ins> = slots.iter().map(|&s| step_inputs(fx, graph, s)).collect();
         let out = output(fx, graph);
         // look-ahead of every value along the live steps
         let mut lat_out = vec![0i64; n];
         let lat = |v: Val, lat_out: &[i64]| match v {
             Val::Src => 0,
-            Val::Out(s) => idx(s).map_or(0, |k| lat_out[k]),
+            // every output of a node has the node's look-ahead (D3): parallel paths stay aligned
+            Val::Out(s, _) => idx(s).map_or(0, |k| lat_out[k]),
         };
         let mut steps: Vec<Step> = (0..n).map(|_| Step::default()).collect();
         for k in 0..n {
             if !live[slots[k]] {
                 continue;
             }
-            let (m, s) = inputs[k];
-            let lm = m.map_or(0, |v| lat(v, &lat_out));
-            let ls = s.map(|v| lat(v, &lat_out));
-            let lin = lm.max(ls.unwrap_or(0));
+            let ins = inputs[k];
+            let lm = ins.main.map_or(0, |v| lat(v, &lat_out));
+            let ls = ins.second.map(|v| lat(v, &lat_out));
+            let lmore = ins.more.map(|x| x.map(|v| lat(v, &lat_out)));
+            let lin = lm.max(ls.unwrap_or(0)).max(lmore.into_iter().flatten().max().unwrap_or(0));
             steps[k].live = true;
             steps[k].lat_in = lin;
             steps[k].d_main = lin - lm;
             steps[k].d_second = ls.map_or(0, |l| lin - l);
+            steps[k].d_more = lmore.map(|l| l.map_or(0, |l| lin - l));
             lat_out[k] = lin + la(k);
         }
         let la_out = lat(out, &lat_out);
@@ -200,8 +228,7 @@ impl GraphPlan {
         let mut uses: Vec<(usize, Val)> = Vec::new();
         for (k, st) in steps.iter().enumerate() {
             if st.live {
-                let (m, s) = inputs[k];
-                uses.extend(m.into_iter().chain(s).map(|v| (k, v)));
+                uses.extend(inputs[k].all().map(|v| (k, v)));
             }
         }
         uses.push((n, out));
@@ -214,7 +241,7 @@ impl GraphPlan {
             if !steps[k].live {
                 continue;
             }
-            let (m, s) = inputs[k];
+            let Ins { main: m, second: s, more } = inputs[k];
             let in_place = m == Some(cur);
             let later = reads_from(cur, k) - usize::from(in_place);
             if later > 0 && !reg_of.iter().any(|(v, _)| *v == cur) {
@@ -231,7 +258,30 @@ impl GraphPlan {
                 steps[k].second = reg(s);
                 debug_assert!(steps[k].second.is_some(), "a second input not held");
             }
-            cur = Val::Out(slots[k]);
+            for (d, v) in steps[k].more.iter_mut().zip(more) {
+                if let Some(v) = v {
+                    *d = reg(v);
+                    debug_assert!(d.is_some(), "a further input not held");
+                }
+            }
+            // the extra outputs read later: a register each, written by this step's call (D2: an output
+            // nobody reads is not asked for)
+            let mut outs: Vec<u8> = uses
+                .iter()
+                .filter(|(at, _)| *at > k)
+                .filter_map(|(_, v)| match *v {
+                    Val::Out(s, o) if s == slots[k] && o > 0 => Some(o),
+                    _ => None,
+                })
+                .collect();
+            outs.sort_unstable();
+            outs.dedup();
+            for o in outs {
+                reg_of.push((Val::Out(slots[k], o), regs));
+                steps[k].extra.push((o, regs));
+                regs += 1;
+            }
+            cur = Val::Out(slots[k], 0);
         }
         let out_load = (out != cur).then(|| reg_of.iter().find(|(u, _)| *u == out).map(|(_, r)| *r)).flatten();
         GraphPlan { steps, out_load, regs, la: la_out }
@@ -296,6 +346,9 @@ pub(crate) struct GraphState {
     pub second: Vec<f32>,
     pub ring_main: Vec<Option<super::DryRing>>,
     pub ring_second: Vec<Option<super::DryRing>>,
+    /// A Sum's further inputs, aligned (D9).
+    pub more: [Vec<f32>; MAX_MORE],
+    pub ring_more: Vec<[Option<super::DryRing>; MAX_MORE]>,
 }
 
 impl GraphState {
@@ -306,11 +359,16 @@ impl GraphState {
             second: Vec::new(),
             ring_main: plan.steps.iter().map(|s| ring(s.d_main)).collect(),
             ring_second: plan.steps.iter().map(|s| ring(s.d_second)).collect(),
+            more: Default::default(),
+            ring_more: plan.steps.iter().map(|s| s.d_more.map(ring)).collect(),
         }
     }
 
     pub fn reset(&mut self) {
         for r in self.ring_main.iter_mut().chain(self.ring_second.iter_mut()).flatten() {
+            r.reset();
+        }
+        for r in self.ring_more.iter_mut().flatten().flatten() {
             r.reset();
         }
     }
@@ -328,6 +386,16 @@ impl GraphState {
         }
         if let Some(ring) = self.ring_main[k].as_mut() {
             ring.run(sub);
+        }
+        // a Sum's further inputs: copied out of their registers and aligned (D9)
+        for (j, r) in st.more.iter().enumerate() {
+            if let Some(r) = *r {
+                let v = std::mem::take(&mut self.more[j]);
+                self.more[j] = super::copy_into(v, &self.regs[r][..sub.len()]);
+                if let Some(ring) = self.ring_more[k][j].as_mut() {
+                    ring.run(&mut self.more[j]);
+                }
+            }
         }
         match (st.second, self.ring_second[k].as_mut()) {
             (Some(r), Some(ring)) => {
@@ -348,6 +416,48 @@ impl GraphState {
         plan.steps[k].second.map(|r| &self.regs[r][..len])
     }
 
+    /// Step `k`'s further inputs after `enter`, packed (D9).
+    pub fn more<'a>(&'a self, plan: &GraphPlan, k: usize, len: usize) -> [Option<&'a [f32]>; MAX_MORE] {
+        let mut out = [None; MAX_MORE];
+        for (j, r) in plan.steps[k].more.iter().enumerate() {
+            if r.is_some() {
+                out[j] = Some(&self.more[j][..len]);
+            }
+        }
+        out
+    }
+
+    /// Run step `k` with its extra outputs (fx-graph-outputs D3): `run` gets the working buffer, the second input
+    /// and a slot per output (`Some` for each the plan reads), each a register of this chunk's length. The second
+    /// input is copied into the pass's own buffer first, so the registers can be lent out at once.
+    pub fn split(
+        &mut self,
+        plan: &GraphPlan,
+        k: usize,
+        delayed: bool,
+        sub: &mut [f32],
+        run: impl FnOnce(&mut [f32], Option<&[f32]>, &mut [Option<&mut [f32]>]),
+    ) {
+        let st = &plan.steps[k];
+        let len = sub.len();
+        if !delayed && let Some(r) = st.second {
+            let v = std::mem::take(&mut self.second);
+            self.second = super::copy_into(v, &self.regs[r][..len]);
+        }
+        let has_second = st.second.is_some();
+        let mut outs: [Option<&mut [f32]>; kt_plugin_api::MAX_OUTPUTS] = Default::default();
+        let GraphState { regs, second, .. } = self;
+        for (r, buf) in regs.iter_mut().enumerate() {
+            if let Some(&(out, _)) = st.extra.iter().find(|(_, x)| *x == r) {
+                if buf.len() < len {
+                    buf.resize(len, 0.0);
+                }
+                outs[usize::from(out) - 1] = Some(&mut buf[..len]);
+            }
+        }
+        run(sub, has_second.then(|| &second[..len]), &mut outs);
+    }
+
     /// After the last step: the Output into `sub`.
     pub fn leave(&self, plan: &GraphPlan, sub: &mut [f32]) {
         if let Some(r) = plan.out_load {
@@ -357,9 +467,12 @@ impl GraphState {
 }
 
 /// A Merge over the working buffer (the Background): the sum order is fixed, frame by frame —
-/// Background, then Foreground × gain (invariant 11).
-pub(crate) fn merge(sub: &mut [f32], fg: Option<&[f32]>, crossfade: bool, k: f32) {
-    let Some(fg) = fg else { return };
+/// Background, then Foreground × gain, then each further input × gain in its order (invariant 11, D9).
+pub(crate) fn merge(sub: &mut [f32], fg: Option<&[f32]>, more: [Option<&[f32]>; MAX_MORE], crossfade: bool, k: f32) {
+    let Some(fg) = fg else {
+        sum_more(sub, more, crossfade, k);
+        return;
+    };
     if crossfade {
         let ik = 1.0 - k;
         for (v, f) in sub.iter_mut().zip(fg) {
@@ -368,6 +481,19 @@ pub(crate) fn merge(sub: &mut [f32], fg: Option<&[f32]>, crossfade: bool, k: f32
     } else {
         for (v, f) in sub.iter_mut().zip(fg) {
             *v += *f * k;
+        }
+    }
+    sum_more(sub, more, crossfade, k);
+}
+
+/// A Sum's further inputs (a crossfade takes none: the model refuses them there).
+fn sum_more(sub: &mut [f32], more: [Option<&[f32]>; MAX_MORE], crossfade: bool, k: f32) {
+    if crossfade {
+        return;
+    }
+    for f in more.into_iter().flatten() {
+        for (v, x) in sub.iter_mut().zip(f) {
+            *v += *x * k;
         }
     }
 }

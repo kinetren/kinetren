@@ -227,7 +227,7 @@ fn t2684_a_warm_render_allocates_nothing() {
 fn t3292_a_warm_graph_allocates_nothing() {
     use kt_model::fx_graph::{FxIn, MergeMode, SlotInputs};
     kt_plugins_builtin::install();
-    let wire = |main: FxIn, second: Option<FxIn>| SlotInputs { main, second, matte: None, source: None };
+    let wire = |main: FxIn, second: Option<FxIn>| SlotInputs { main, second, matte: None, ..Default::default() };
     let sum = || FxInstance::Merge { mode: MergeMode::Sum, mix: 0.5 };
     let mut p = project();
     // 0 slowed (arm, a read) ; 1 limiter (arm) ; 2 compressor of the Source keyed by 1 ; 3 2+0 ; 4 3+1

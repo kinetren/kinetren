@@ -260,7 +260,7 @@ fn t996_a_declared_time_warp_drives_the_source_like_the_variant() {
     let mut m = TimelineModel::new(project(vec![], vec![], false, PitchEngine::Wsola));
     let two = vec![FxInstance::slowed_reverb(0.7, 0.0, 60.0), FxInstance::plugin("warp_echo").unwrap()];
     assert!(
-        matches!(m.apply(Command::SetFx { id: ClipId(1), fx: two }), Err(CommandError::TwoTimeWarps(ClipId(1)))),
+        matches!(m.apply(Command::SetFx { id: ClipId(1), fx: two }), Err(CommandError::TwoTimeWarps(ClipId(1), _))),
         "a second warp slot in one chain was accepted"
     );
 }

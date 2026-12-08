@@ -541,6 +541,12 @@ pub struct KtApp {
     /// (R.49, item 351).
     pub recovery_written: Option<PathBuf>,
     pub snap_line: Option<i64>,
+    /// The material cuts the edges of a drag sit on this frame (mass-edge-edits D2): (tick, kind, lane).
+    pub cut_lines: Vec<(i64, kt_model::ClipKind, u32)>,
+    /// The last event clicked or Ctrl+clicked: where a Shift+click's run starts (mass-edge-edits D3). A convenience.
+    pub click_anchor: Option<ClipId>,
+    /// The selection a click replaced, for the double click that may follow (mass-edge-edits D4).
+    pub click_prev: Option<std::collections::BTreeSet<ClipId>>,
     /// (transport generation, display lap) on the previous frame of the
     /// preview. A change of either is a legitimate reason for the display key to go back:
     /// seek bumps the generation, while loop-wrap deliberately does NOT bump it (audio
@@ -697,6 +703,15 @@ pub struct KtApp {
     /// It lives as long as the refusal text in the status line
     /// (`STATUS_TTL_MS`).
     pub blocked_track: Option<(kt_model::TrackId, std::time::Instant)>,
+    /// What a refused ripple ran into (ripple-and-trim-modes, rule 16): drawn as a gesture's obstacle for as long as
+    /// the refusal's line lives — a key or a menu item has no gesture to keep it.
+    pub refused_obstacle: Option<(crate::timeline::Blocked, std::time::Instant)>,
+    /// A slip, slide or roll that ran into its material's end (D5): the status line's error, one frame, as `blocked`.
+    pub gesture_stop: Option<String>,
+    /// The modifiers held at the last press on the timeline: a slip, slide or roll is chosen by them (D5).
+    pub press_mods: egui::Modifiers,
+    /// What the last edit freed or took (ripple-and-trim-modes D2): the post-edit ripple's footprint.
+    pub last_edit: Option<crate::ripple_ui::EditFootprint>,
     /// The last selection frame in the MODEL DOMAIN (time × track keys)
     /// — from it a named area is made (R.35 item 2). Session-only:
     /// it has no need to survive a restart.
@@ -1227,6 +1242,9 @@ impl KtApp {
             save_hint: None,
             save_from: None,
             snap_line: None,
+            cut_lines: Vec::new(),
+            click_anchor: None,
+            click_prev: None,
             preview_gen: (0, 0),
             snap_off: false,
             play_dir_back: false,
@@ -1296,6 +1314,10 @@ impl KtApp {
             blocked: None,
             blocked_material: None,
             blocked_track: None,
+            refused_obstacle: None,
+            gesture_stop: None,
+            press_mods: egui::Modifiers::NONE,
+            last_edit: None,
             last_band: None,
             paste_names: None,
             tl_hover_row: None,
@@ -1636,6 +1658,9 @@ impl KtApp {
             save_hint: None,
             save_from: None,
             snap_line: None,
+            cut_lines: Vec::new(),
+            click_anchor: None,
+            click_prev: None,
             preview_gen: (0, 0),
             snap_off: false,
             play_dir_back: false,
@@ -1705,6 +1730,10 @@ impl KtApp {
             blocked: None,
             blocked_material: None,
             blocked_track: None,
+            refused_obstacle: None,
+            gesture_stop: None,
+            press_mods: egui::Modifiers::NONE,
+            last_edit: None,
             last_band: None,
             paste_names: None,
             tl_hover_row: None,
@@ -3075,6 +3104,7 @@ impl KtApp {
         wake.extend(self.status.iter().map(|(_, at)| plus(left(*at, ttl))));
         wake.extend(self.error_status.iter().map(|(_, at)| plus(left(*at, ttl))));
         wake.extend(self.blocked_track.iter().map(|(_, at)| plus(left(*at, ttl))));
+        wake.extend(self.refused_obstacle.iter().map(|(_, at)| plus(left(*at, ttl))));
         // an incomplete frame: its scrim, then its next try with nothing new in the cache
         if let Some(t0) = self.incomplete_since {
             if t0.elapsed() < LOADING_SCRIM {
@@ -3137,12 +3167,23 @@ impl KtApp {
         let opening = self.opening.as_ref().map(|o| {
             crate::tf!(k::hint::OPENING, o.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())
         });
-        let mode = if self.dnd_hover.is_some() { Some(tr(k::hint::DROP_HERE)) } else { opening.as_deref() };
         let status =
             self.status.as_ref().map(|(m, at)| (m.as_str(), at.elapsed().as_millis() as u64));
+        // an ARMED mode stands for minutes (ripple-and-trim-modes D3): its line takes the mode slot only while no message
+        // is live, so a note ("Rippled events: …", the tail off the screen) wins and the line comes back when it expires
+        // (spec-features B1). The gesture-bound mode lines (a drop hovering, a file being read) keep the slot over a note.
+        let message_live = status.is_some_and(|(_, age)| age < STATUS_TTL_MS);
+        let armed = (self.start.ripple.on() && !message_live)
+            .then(|| crate::tf!(k::ripple::MODE_ON, tr(self.start.ripple.name())));
+        let mode = if self.dnd_hover.is_some() {
+            Some(tr(k::hint::DROP_HERE))
+        } else {
+            opening.as_deref().or(armed.as_deref())
+        };
         let blocked = self
-            .blocked
-            .map(|b| self.blocked_text(b))
+            .gesture_stop
+            .clone()
+            .or_else(|| self.blocked.map(|b| self.blocked_text(b)))
             .or_else(|| {
                 self.blocked_material
                     .map(|t| crate::tf!(k::tl::hint::TRIM_MATERIAL_END, format!("{:.1}", t as f64 / 90_000.0)))
@@ -3179,6 +3220,9 @@ impl KtApp {
         }
         if self.blocked_track.as_ref().is_some_and(|(_, at)| expired(at)) {
             self.blocked_track = None;
+        }
+        if self.refused_obstacle.as_ref().is_some_and(|(_, at)| expired(at)) {
+            self.refused_obstacle = None;
         }
         let col = match kind {
             HintKind::Error => HINT_ERROR,
@@ -5505,10 +5549,20 @@ impl KtApp {
 
     /// A command batch = one undo snapshot per gesture (atomic).
     pub fn apply_batch(&mut self, cmds: Vec<Command>) -> bool {
+        self.apply_batch_as(cmds, None)
+    }
+
+    /// `apply_batch`, or with `amend` the batch joins the undo step of the edit made at that revision
+    /// (`TimelineModel::amend_batch`: the post-edit ripple, ripple-and-trim-modes D2).
+    pub(crate) fn apply_batch_as(&mut self, cmds: Vec<Command>, amend: Option<u64>) -> bool {
         self.warn_shared_band(&cmds);
         crate::telemetry::signal(crate::telemetry::Signal::Commands(&cmds, &self.model));
         let was = self.model.revision();
-        match self.model.apply_batch(cmds) {
+        let result = match amend {
+            Some(rev) => self.model.amend_batch(cmds, rev),
+            None => self.model.apply_batch(cmds),
+        };
+        match result {
             Ok(_) if self.model.revision() == was => true,
             Ok(births) => {
                 self.model_rev += 1;
@@ -6284,13 +6338,17 @@ impl KtApp {
     pub fn cut_selection(&mut self) {
         let Some(took) = self.copy_selection() else { return };
         let mut next = self.next_clip_id();
-        let cmds = match took {
-            Took::Region(r) => kt_model::ops::punch_out_region(self.model.project(), r, &mut next),
-            Took::Part(ids, r) => kt_model::ops::punch_out_of(self.model.project(), r, &ids, &mut next),
+        // the region and the part free their span, the events theirs (ripple-and-trim-modes D2, D3)
+        let landed = match took {
+            Took::Region(r) => self.apply_region_cut(r),
+            Took::Part(ids, r) => {
+                let cmds = kt_model::ops::punch_out_of(self.model.project(), r, &ids, &mut next);
+                let rows = self.rows_of(&ids);
+                !cmds.is_empty() && self.apply_freeing(cmds, vec![(r.start, r.end)], rows)
+            }
             Took::Events => return self.delete_selected(),
         };
-        if !cmds.is_empty() {
-            self.apply_batch_restoring(cmds);
+        if landed {
             self.selected.clear();
         }
     }
@@ -6797,10 +6855,44 @@ impl KtApp {
             Command::AddClip(ev) => Some(ev.id),
             _ => None,
         });
+        // what the paste takes (ripple-and-trim-modes D3, D4: an insert): with the mode on the tail opens by the
+        // block's length first, in the same batch; off, the footprint for the post-edit ripple
+        let placed: Vec<(ClipId, (LaneKind, u32))> = cmds
+            .iter()
+            .filter_map(|c| match c {
+                Command::AddClip(ev) => Some((ev.id, (kt_model::lane_key_of(ev.kind), ev.lane))),
+                _ => None,
+            })
+            .collect();
+        let mut rows: Vec<(LaneKind, u32)> = placed.iter().map(|p| p.1).collect();
+        rows.sort_by_key(|r| (r.0 as u8, r.1));
+        rows.dedup();
+        let len = end - at;
+        let ripple = match self.auto_ripple(&rows) {
+            Some((scope, band)) => {
+                match kt_model::ripple_plan(self.model.project(), at, len, &scope, band.as_ref(), self.model.bands()) {
+                    Ok(plan) => Some(plan),
+                    Err(r) => return self.ripple_refused(&r),
+                }
+            }
+            None => None,
+        };
+        let said = ripple.as_ref().filter(|p| p.moved > 0).map(|p| self.ripple_said(p));
         // tracks are created BEFORE the content and in the same batch — one history
         // step for the whole paste
-        let cmds = grow.into_iter().chain(cmds).collect::<Vec<_>>();
+        let opened = ripple.map(|p| p.cmds).unwrap_or_default();
+        let cmds = grow.into_iter().chain(opened).chain(cmds).collect::<Vec<_>>();
         if self.apply_batch(cmds) {
+            match said {
+                Some(said) => self.note(said),
+                None if !self.start.ripple.on() => {
+                    self.mark_edit(
+                        crate::ripple_ui::Freed::Took { at, len, placed: placed.iter().map(|p| p.0).collect() },
+                        rows,
+                    )
+                }
+                None => {}
+            }
             match first {
                 Some(id) => self.select_only(id),
                 None => self.selected.clear(),
@@ -6867,15 +6959,10 @@ impl KtApp {
             self.note(tr(k::msg::PUNCH_OUT_NO_REGION));
             return;
         }
-        if let Some(r) = self.model.project().region {
-            let mut next = self.next_clip_id();
-            let cmds = kt_model::ops::punch_out_region(self.model.project(), r, &mut next);
-            if cmds.is_empty() {
-                self.note(tr(k::msg::REGION_MISSES));
-            } else {
-                self.apply_batch_restoring(cmds);
-                self.selected.clear();
-            }
+        if let Some(r) = self.model.project().region
+            && self.apply_region_cut(r)
+        {
+            self.selected.clear();
         }
     }
 
@@ -6903,8 +6990,12 @@ impl KtApp {
             if cmds.is_empty() {
                 self.note(tr(k::msg::REGION_MISSES));
             } else {
-                self.apply_batch_restoring(cmds);
-                self.selected.clear();
+                let ids: Vec<ClipId> =
+                    cmds.iter().filter_map(|c| if let Command::RemoveClip { id } = c { Some(*id) } else { None }).collect();
+                let (spans, rows) = (self.spans_of(&ids), self.rows_of(&ids));
+                if self.apply_freeing(cmds, spans, rows) {
+                    self.selected.clear();
+                }
             }
         } else {
             self.delete_selected();
@@ -6912,24 +7003,44 @@ impl KtApp {
     }
 
     pub fn trim_selected_start_to_cursor(&mut self) {
+        // a selection of several: every selected event the playhead crosses (mass-edge-edits D4)
+        if self.selected_one().is_none() && !self.selected.is_empty() {
+            return self.edges_to_playhead(crate::mass_edges::EdgeWhich::Start);
+        }
         let Some(sel) = self.require_one_selected() else { return };
         let at = self.player.transport.playhead();
         let cmds = kt_model::ops::trim_group_start_to(self.model.project(), sel, at);
-        if cmds.is_empty() {
-            self.note(tr(k::msg::CURSOR_OUTSIDE));
-        } else {
-            self.apply_batch(cmds);
+        // one trim of the group (the model's command trims the partners): the edge trim's body, so it ripples too
+        match cmds.as_slice() {
+            [] => self.note(tr(k::msg::CURSOR_OUTSIDE)),
+            [Command::TrimStart { id, new_start }] => {
+                let (id, to) = (*id, *new_start);
+                self.apply_trim(id, true, to);
+            }
+            _ => {
+                self.apply_batch(cmds);
+            }
         }
     }
 
     pub fn trim_selected_end_to_cursor(&mut self) {
+        // a selection of several: every selected event the playhead crosses (mass-edge-edits D4)
+        if self.selected_one().is_none() && !self.selected.is_empty() {
+            return self.edges_to_playhead(crate::mass_edges::EdgeWhich::End);
+        }
         let Some(sel) = self.require_one_selected() else { return };
         let at = self.player.transport.playhead();
         let cmds = kt_model::ops::trim_group_end_to(self.model.project(), sel, at);
-        if cmds.is_empty() {
-            self.note(tr(k::msg::CURSOR_OUTSIDE));
-        } else {
-            self.apply_batch(cmds);
+        // one trim of the group (the model's command trims the partners): the edge trim's body, so it ripples too
+        match cmds.as_slice() {
+            [] => self.note(tr(k::msg::CURSOR_OUTSIDE)),
+            [Command::TrimEnd { id, new_end }] => {
+                let (id, to) = (*id, *new_end);
+                self.apply_trim(id, false, to);
+            }
+            _ => {
+                self.apply_batch(cmds);
+            }
         }
     }
 
@@ -7259,6 +7370,8 @@ impl KtApp {
                 if self.model_rev == rev {
                     self.drop_own_recovery();
                 }
+                // the updated stills' old pictures nothing names any more (save-frame A6)
+                self.collect_stills_after_save();
                 // what waited for this write goes on now. Through the guard again: an edit
                 // made while the file was written is unsaved, and that is asked about
                 if let Some(p) = self.after_save.take()
@@ -7625,7 +7738,26 @@ impl KtApp {
     /// of the window — there is no fade: the corner is pushed back, and the transition is removed. Otherwise
     /// we create/edit a fade lying ENTIRELY INSIDE the event (external offset
     /// zero) — exactly as in Vegas, with no second event next to it.
+    /// A fade drag's release: the fade on `id`'s edge, and on a selected event the same fade length on every selected
+    /// event's same edge (mass-edge-edits 4.1, D6), each within its own body; one batch, one undo step.
     pub(crate) fn commit_fade_handle(&mut self, id: ClipId, left: bool, len: i64) {
+        let mut ids = vec![id];
+        if self.is_selected(id) {
+            ids.extend(self.edge_carried(id));
+        }
+        let mut next = self.next_transition_id();
+        let mut cmds = Vec::new();
+        for i in ids {
+            let body = self.model.clip(i).map_or(len, |c| c.duration.0);
+            cmds.extend(self.fade_cmds(i, left, len.min(body), &mut next));
+        }
+        if !cmds.is_empty() {
+            self.apply_batch(cmds);
+        }
+    }
+
+    /// The commands that set `id`'s fade at its `left` or right edge to `len` (none, or a removal, below the minimum).
+    fn fade_cmds(&self, id: ClipId, left: bool, len: i64, next_tid: &mut u64) -> Vec<Command> {
         let existing = self
             .model
             .project()
@@ -7641,10 +7773,7 @@ impl KtApp {
             })
             .cloned();
         if len < kt_model::MIN_TRANSITION_DURATION.0 {
-            if let Some(t) = existing {
-                self.apply(Command::RemoveTransition { id: t.id });
-            }
-            return;
+            return existing.map(|t| Command::RemoveTransition { id: t.id }).into_iter().collect();
         }
         let (a, b) = if left { (None, Some(id)) } else { (Some(id), None) };
         let (in_offset, out_offset) =
@@ -7661,7 +7790,10 @@ impl KtApp {
                 t
             }
             None => TransitionEvent {
-                id: TransitionId(self.next_transition_id()),
+                id: TransitionId({
+                    *next_tid += 1;
+                    *next_tid - 1
+                }),
                 a,
                 b,
                 in_offset,
@@ -7672,7 +7804,7 @@ impl KtApp {
                 invert: false,
             },
         };
-        self.apply(if had { Command::SetTransition(ev) } else { Command::AddTransition(ev) });
+        vec![if had { Command::SetTransition(ev) } else { Command::AddTransition(ev) }]
     }
 
     pub fn next_transition_id(&self) -> u64 {
@@ -7781,8 +7913,11 @@ impl KtApp {
         if ids.is_empty() {
             return;
         }
-        self.apply_batch_restoring(ids.into_iter().map(|id| Command::RemoveClip { id }).collect());
-        self.selected.clear();
+        let ids: Vec<ClipId> = ids.into_iter().collect();
+        let (spans, rows) = (self.spans_of(&ids), self.rows_of(&ids));
+        if self.apply_freeing(ids.iter().map(|id| Command::RemoveClip { id: *id }).collect(), spans, rows) {
+            self.selected.clear();
+        }
     }
 
     pub fn add_media_clip(&mut self, path: &str) {
@@ -9658,6 +9793,12 @@ impl KtApp {
                 Cmd::Paste => self.paste_at_cursor(),
                 Cmd::RegionClear => self.clear_region(),
                 Cmd::PunchOut => self.punch_out_action(),
+                Cmd::RippleTracks | Cmd::RippleTracksRefs | Cmd::RippleAll => {
+                    self.ripple_after_edit(crate::ripple_ui::post_edit_mode(cmd))
+                }
+                Cmd::AutoRipple => self.cycle_ripple_mode(),
+                Cmd::CloseGaps => self.close_gaps_action(),
+                Cmd::ExtendToPlayhead => self.edges_to_playhead(crate::mass_edges::EdgeWhich::Nearest),
                 Cmd::SaveFrame => self.save_frame(self.last_frame_size()),
                 Cmd::HoldFrame => self.hold_frame_action(),
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
@@ -10122,6 +10263,9 @@ pub struct EventIndex {
     reach: Vec<i64>,
     /// per event: its place in the composition's draw order (a later one lies on top)
     rank: Vec<u32>,
+    /// per media: the material ticks where any event of it starts or ends, in the root and every reel, sorted (the
+    /// material cuts an edge drag snaps to, mass-edge-edits D2)
+    pub cuts: HashMap<MediaId, Vec<i64>>,
 }
 
 impl EventIndex {
@@ -10157,7 +10301,16 @@ impl EventIndex {
                 *x = r as u32;
             }
         }
-        EventIndex { tails, by_id, by_start, reach, rank }
+        let mut cuts: HashMap<MediaId, Vec<i64>> = HashMap::new();
+        for c in p.clips.iter().chain(p.sequences.iter().flat_map(|s| s.clips.iter())) {
+            let (a, b) = crate::mass_edges::edge_material(c);
+            cuts.entry(c.media).or_default().extend([a, b]);
+        }
+        for v in cuts.values_mut() {
+            v.sort_unstable();
+            v.dedup();
+        }
+        EventIndex { tails, by_id, by_start, reach, rank, cuts }
     }
 
     /// The events whose body meets the ticks `t0..=t1`, in no order.
@@ -12901,6 +13054,15 @@ impl eframe::App for KtApp {
             close_write("recovery-removed", CLOSE_WAIT, move || {
                 let _ = std::fs::remove_file(p);
             });
+        }
+        // a clean exit: the file holds what the document holds and the history goes with the app, so the keyed
+        // pictures it does not name go too (save-frame A6). With unsaved work the recovery names the newer ones and
+        // the saved file the older: nothing is collected, the next save does it
+        if !(self.dirty_content || self.dirty_ui) {
+            let gone = self.stills_unnamed(false);
+            if !gone.is_empty() {
+                close_write("stills", CLOSE_WAIT, move || crate::save_frame::remove_stills(gone));
+            }
         }
         // what the person saved beside the project (a preset, the render settings): as a Ctrl+S, and what
         // still did not land is in the journal (found-defects 1002)

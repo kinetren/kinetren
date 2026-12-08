@@ -24,13 +24,15 @@ pub mod ops;
 pub mod project;
 pub mod project_file;
 pub mod published;
+pub mod ripple;
+pub mod stretch;
 pub mod shared;
 pub mod sources;
 pub mod slot_addr;
 pub mod warp;
 
 pub use autoplan::*;
-pub use fx_graph::{FxIn, Matte, MatteFrom, MergeMode, SlotInputs};
+pub use fx_graph::{FxIn, Matte, MatteFrom, MergeMode, More, SlotInputs};
 pub use formula::{Formula, FormulaError, FormulaErrorKind};
 pub use genmedia::*;
 pub use loudness::*;
@@ -39,5 +41,7 @@ pub use links::{LinkCtx, LinkPath, derived_at, formula_preview, read_link, resol
 pub use model::*;
 pub use plugin_slot::{MissingSlot, PluginSlot};
 pub use project::*;
+pub use stretch::StretchEdge;
+pub use ripple::{RipplePlan, RippleRefusal, RippleScope, RippleTracks, close_gaps, moves_row, ripple_plan, rippled_delete, rippled_spans, rippled_region_cut, roll_batch, slide_batch};
 pub use published::*;
 pub use warp::*;

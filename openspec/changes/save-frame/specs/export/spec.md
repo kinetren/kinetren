@@ -81,3 +81,8 @@ Why: the owner, 2026-11-30 (`kkt-26.11.30.txt` lines 25–26): a synced still be
 - **WHEN** a synced card is placed on the timeline at the moment it captures
 - **THEN** it does not update while it stands there, its sync is kept with By hand and Automatic offered disabled, and the card says the frame stands inside its own moment
 - **TEST** t4394 (`src/libs/kt-engine/tests/still.rs`), t4394b (`src/libs/kt-otio/tests/convert.rs`), t4394c (`src/apps/kt-app/src/save_frame_tests.rs`)
+
+#### Scenario: The old pictures of updated stills are collected
+- **WHEN** this session's updates wrote three keyed pictures of a still (the card names the second, an undo step the first, nothing the third), the folder also holds a keyed picture another project or an earlier session wrote, an automatic update is running and has written its picture, and the project is saved; then the update lands and the project is saved again
+- **THEN** after the first save only the third picture is gone; the card's first picture, the two the document and its history name, the other project's, the running update's and a person's own file stay; after the second save the landed update's picture and the other project's still stay; at a clean exit this session's pictures the document does not name go too, and with unsaved work nothing is collected (spec-features' A6, B1, B2)
+- **TEST** t4392e (`src/apps/kt-app/src/save_frame_tests.rs`)

@@ -119,7 +119,9 @@ fn graph_lines(fx: &[kt_model::FxInstance], fx_in: &[kt_model::fx_graph::SlotInp
     use kt_model::fx_graph::{self, Node, Socket};
     let name = |n: Node| match n {
         Node::Source => "source".to_string(),
-        Node::Slot(j) => format!("{j}:{}", fx[j].tag()),
+        Node::Slot(j, 0) => format!("{j}:{}", fx[j].tag()),
+        // an extra output (fx-graph-outputs): the slot and the output's number
+        Node::Slot(j, k) => format!("{j}:{}.{k}", fx[j].tag()),
     };
     let live = fx_graph::reaches_output(fx_in, fx.len());
     let mut out: Vec<String> = (0..fx.len())
@@ -129,6 +131,7 @@ fn graph_lines(fx: &[kt_model::FxInstance], fx_in: &[kt_model::fx_graph::SlotInp
                     Socket::Main => name(n),
                     Socket::Second => format!("foreground {}", name(n)),
                     Socket::Matte => format!("matte {}", name(n)),
+                    Socket::More(k) => format!("input {} {}", usize::from(k) + 3, name(n)),
                 })
                 .collect();
             format!("graph {i}:{} <- {}{}", fx[i].tag(), ins.join(", "), if live[i] { "" } else { "  (dangles)" })
@@ -2614,7 +2617,7 @@ mod graph_tests {
             kt_model::FxInstance::Merge { mode: kt_model::MergeMode::default(), mix: 1.0 },
         ];
         let src = SlotInputs { main: FxIn::Source, ..Default::default() };
-        c.fx_in = vec![SlotInputs::default(), src, src, SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, source: None }];
+        c.fx_in = vec![SlotInputs::default(), src, src, SlotInputs { main: FxIn::Prev, second: Some(FxIn::Slot(0)), matte: None, ..Default::default() }];
         assert_eq!(
             super::graph_lines(&c.fx, &c.fx_in),
             [

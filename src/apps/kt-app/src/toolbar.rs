@@ -612,6 +612,8 @@ impl KtApp {
                 self.punch_out_action();
                 ui.close();
             }
+            // the post-edit ripple and close gaps: the event menu's body (rule 17)
+            self.ripple_menu_items(ui);
             // The option “trim stretches the animation together with the event”
             // (R.40). It lives in the EDIT menu, not the view: it changes the
             // result of editing, not how it is shown.
@@ -1060,6 +1062,7 @@ impl KtApp {
                 if self.tb_key(ui, crate::icons::TRASH, k::tb::DELETE, Cmd::Delete) {
                     self.delete_action();
                 }
+                self.ripple_mode_button(ui);
                 if self.tb(ui, crate::icons::TRIM_START, tr(k::tb::TRIM_START)) {
                     self.trim_selected_start_to_cursor();
                 }

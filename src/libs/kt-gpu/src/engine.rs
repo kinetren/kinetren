@@ -350,6 +350,10 @@ enum FxOp {
         /// of host nodes alone, blur, has no pipe of its own to name it by).
         owner: usize,
         nodes: Vec<kt_plugin_api::barrier::Node>,
+        /// The extra outputs its `Out` nodes give and the registers that keep them (fx-graph-outputs D2).
+        keep: Vec<(u8, usize)>,
+        /// The registers its further picture inputs are held in, by `Slot::In(k)` (fx-graph-outputs D11).
+        ins: kt_fx::plan::PicIns,
     },
     /// A point-wise PLUGIN at the barrier position (plugin-api-stage1, D5): its own generated pass,
     /// `idx` — into `Inner::plugin_pipes`; `f` — `P.f0`/`P.f1` = (unused, a.yzw, b.xyzw).
@@ -618,7 +622,31 @@ fn chain_ops(
     // open snapshots: (op position, frame size there) — for the strength-0 skip below
     // (op index, size, the alpha fold at the snapshot)
     let mut snaps: Vec<(usize, u32, u32, Option<bool>)> = Vec::new();
+    // the extra outputs each slot gives (fx-graph-outputs D2): a `Hold { out }` keeps one of the slot op just before it
+    let mut wanted: std::collections::HashMap<usize, u8> = std::collections::HashMap::new();
+    {
+        let mut slot = None;
+        for op in &plan.ops {
+            match op {
+                kt_fx::plan::PlanOp::Barrier { idx, .. } => slot = Some(*idx),
+                kt_fx::plan::PlanOp::Hold { out, .. } if *out > 0 => {
+                    if let Some(i) = slot {
+                        *wanted.entry(i).or_default() |= 1 << (*out - 1);
+                    }
+                }
+                kt_fx::plan::PlanOp::Hold { .. } | kt_fx::plan::PlanOp::Load { .. } | kt_fx::plan::PlanOp::Snapshot => {}
+                _ => slot = None,
+            }
+        }
+    }
+    // the plugin barrier op of the slot just made, which a `Hold { out }` attaches its register to
+    let mut last_barrier: Option<usize> = None;
+    // each slot's further picture inputs (D11)
+    let pins = plan.ins.clone();
     for op in plan.ops {
+        if !matches!(op, kt_fx::plan::PlanOp::Hold { .. } | kt_fx::plan::PlanOp::Load { .. } | kt_fx::plan::PlanOp::Snapshot) {
+            last_barrier = None;
+        }
         // where this op starts in the chain; the mask points standing there come first
         let span = match &op {
             kt_fx::plan::PlanOp::Run { i, j, .. } | kt_fx::plan::PlanOp::PointRun { i, j, .. } => Some((*i, *j)),
@@ -654,6 +682,14 @@ fn chain_ops(
             }
         }
         match op {
+            kt_fx::plan::PlanOp::Hold { reg, out, .. } if out > 0 => {
+                // an extra output: the barrier op just made gives it at the frame size, alpha in it (a matte)
+                regs[reg] = (w, h, true, true);
+                match last_barrier.and_then(|k| ops.get_mut(k)) {
+                    Some(FxOp::PluginBarrier { keep, .. }) => keep.push((out, reg)),
+                    _ => debug_assert!(false, "an extra output held after no barrier"),
+                }
+            }
             kt_fx::plan::PlanOp::Hold { reg, .. } => {
                 regs[reg] = (w, h, has_alpha_known, has_alpha);
                 ops.push(FxOp::Hold { reg });
@@ -784,6 +820,7 @@ fn chain_ops(
                     // a barrier plugin (plugin-api-barriers): its graph against the frame here; an empty
                     // graph is a passthrough (drop_shadow on an opaque frame)
                     let (b, values) = kt_fx::video::plugin_barrier(f).expect("checked");
+                    let ins = pins.get(idx).copied().unwrap_or_default();
                     let g = kt_plugin_api::barrier::GpuCtx {
                         w,
                         h,
@@ -791,6 +828,8 @@ fn chain_ops(
                         alpha: has_alpha_known.then_some(has_alpha),
                         src_has_alpha,
                         burst_index: t.0,
+                        outputs: wanted.get(&idx).copied().unwrap_or(0),
+                        inputs: ins.iter().enumerate().filter(|(_, r)| r.is_some()).fold(0u8, |m, (k, _)| m | 1 << k),
                     };
                     let mut nodes = Vec::new();
                     b.gpu_values(values, &g, &mut nodes);
@@ -811,7 +850,8 @@ fn chain_ops(
                     if !nodes.is_empty() {
                         let id = &slot.manifest().id;
                         let owner = plugin_barriers().iter().position(|(p, ..)| *p == &**id).expect("assembled at engine creation");
-                        ops.push(FxOp::PluginBarrier { base: barrier_pipe_base(id), owner, nodes });
+                        last_barrier = Some(ops.len());
+                        ops.push(FxOp::PluginBarrier { base: barrier_pipe_base(id), owner, nodes, keep: Vec::new(), ins });
                     }
                     // the alpha rule (R.53, item 417): declared by the step, not matched by kind
                     match slot.manifest().decl.alpha {
@@ -4410,9 +4450,28 @@ impl Inner {
                     view = dst.view.clone();
                     owned = Some(dst);
                 }
-                FxOp::PluginBarrier { base, owner, nodes } => {
+                FxOp::PluginBarrier { base, owner, nodes, keep, ins } => {
                     use kt_plugin_api::barrier::{Node, Slot};
                     self.host_owner = Some(*owner);
+                    // its further picture inputs (D11), fitted to the frame here as a Merge's Foreground is
+                    let mut in_views: [Option<wgpu::TextureView>; 4] = Default::default();
+                    for (k, r) in ins.iter().enumerate() {
+                        let Some(Some((v, iw, ih))) = r.and_then(|r| held.get(r).cloned()) else { continue };
+                        in_views[k] = Some(if (iw, ih) == (w, h) {
+                            v
+                        } else {
+                            let t = self.pool.acquire(&self.device, w, h);
+                            let u = UniformData {
+                                u: [w, h, iw, ih, 0, 0, 0, 0],
+                                f: [0.0, 0.0, iw as f32, ih as f32, 0.0, 0.0, 0.0, 0.0],
+                                ..Default::default()
+                            };
+                            self.pass(enc, Pipe::Resample, &t.view, &v, &dummy, &dummy, u);
+                            let out = t.view.clone();
+                            retired.push(t);
+                            out
+                        });
+                    }
                     // `src` — the barrier's input, `prev` — the last node's output, `saved` — kept ones;
                     // textures the graph made are released when nothing reads them any more
                     let src = view.clone();
@@ -4420,18 +4479,29 @@ impl Inner {
                     let mut prev = view.clone();
                     let mut prev_tex: Option<Tex> = None;
                     let mut saved: Vec<(u8, wgpu::TextureView, Option<Tex>)> = Vec::new();
+                    // the extra outputs its `Out` nodes gave (fx-graph-outputs D2)
+                    let mut outs: Vec<(u8, Tex)> = Vec::new();
                     for n in nodes.iter() {
                         let pick = |s: &Slot, prev: &wgpu::TextureView| -> wgpu::TextureView {
                             match s {
                                 Slot::Src => src.clone(),
                                 Slot::Prev => prev.clone(),
                                 Slot::Saved(i) => saved.iter().find(|(k, ..)| k == i).expect("checked graph").1.clone(),
+                                Slot::In(k) => in_views.get(*k as usize).cloned().flatten().unwrap_or_else(|| dummy.clone()),
                                 Slot::None => dummy.clone(),
                             }
                         };
                         let (tw, th, which, t0, t1, t2, u) = match n {
                             Node::Save(i) => {
                                 saved.push((*i, prev.clone(), prev_tex.take()));
+                                continue;
+                            }
+                            Node::Out { out, shader, inputs, u, f } => {
+                                let i = *base + *shader as usize;
+                                let dst = self.pool.acquire_as(&self.device, w, h, if self.c.plugin_word[i] { WORD_FORMAT } else { FORMAT });
+                                let (a, b, c) = (pick(&inputs[0], &prev), pick(&inputs[1], &prev), pick(&inputs[2], &prev));
+                                self.pass_which(enc, Which::Plugin(i), &dst.view, &a, &b, &c, UniformData { u: *u, f: *f, ..Default::default() });
+                                outs.push((*out, dst));
                                 continue;
                             }
                             Node::Premul => (pw, ph, Which::Fixed(Pipe::Premul), prev.clone(), dummy.clone(), dummy.clone(), UniformData::default()),
@@ -4478,6 +4548,26 @@ impl Inner {
                     }
                     self.host_owner = None;
                     debug_assert_eq!((pw, ph), (w, h), "a barrier graph ends off the frame size");
+                    // each kept output goes into its register, as a `Hold` keeps the current frame
+                    for (out, tex) in outs {
+                        let Some(&(_, reg)) = keep.iter().find(|(k, _)| *k == out) else {
+                            self.pool.release(tex);
+                            continue;
+                        };
+                        if held.len() <= reg {
+                            held.resize(reg + 1, None);
+                            held_tex.resize_with(reg + 1, || None);
+                        }
+                        if let Some(old) = held_tex[reg].take() {
+                            if snap.is_some() || msnap.is_some() || shared {
+                                retired.push(old);
+                            } else {
+                                self.pool.release(old);
+                            }
+                        }
+                        held[reg] = Some((tex.view.clone(), w, h));
+                        held_tex[reg] = Some(tex);
+                    }
                     for (_, _, t) in saved {
                         if let Some(t) = t {
                             self.pool.release(t);

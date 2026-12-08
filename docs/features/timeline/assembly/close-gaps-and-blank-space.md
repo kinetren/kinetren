@@ -1,21 +1,21 @@
 ---
 id: F-TL-008
 title: Closing gaps on a track — one, the whole track, the whole project
-status: candidate
+status: done
 priority: B
 cost: M
 category: timeline/assembly
 editors: [vegas-pro-2026, premiere-26, resolve-21, fcp-12, after-effects-26, kdenlive-26.08]
-we_have: no
+we_have: yes
 crates: [kt-model, kt-app]
 invariants: [3]
 ui_rules: [16, 17, 20]
 round: null
-point: null
-tests: []
+point: change ripple-and-trim-modes
+tests: [t3430]
 depends_on: [F-TL-001]
 trackers: [kde-bugzilla, kde-invent, otio, pitivi, shotcut, olive]
-checked: 2026-11-20
+checked: 2026-12-08
 ---
 
 # F-TL-008 — Closing gaps on a track — one, the whole track, the whole project
@@ -173,111 +173,10 @@ the price of the decision "the hole is an entity" is visible on the bare format,
 
 ## How it fits Kinotrain
 
-### Since 2026-11-20
+CAPABILITY: openspec/specs/ui-timeline/
 
-The owner's ★1 (2026-11-01) asks for "закрыть все дыры на треке"; designed by selection (a track =
-an empty selection) in the OpenSpec change `ripple-and-trim-modes`, `ops::close_gaps` beside
-`src/libs/kt-model/src/ops.rs`. CAPABILITY: openspec/specs/ui-timeline/
-
-### What already exists
-
-- **Both operations that PRODUCE a void are written, and not one closing operation exists.**
-  `ops::delete_region` (`src/libs/kt-model/src/ops.rs`) removes all clips
-  crossing the region, together with their link partners; `ops::punch_out_region`
-  cuts the region's interior out of every crossing clip, and the remainders get
-  new ids and lose their link group. Both leave exactly the gap the region was in place,
-  and both state this honestly: the doc comment of `punch_out_region` ends with the words "Without ripple".
-  They are called from `src/apps/kt-app/src/app.rs` — `delete_action` and `punch_out_action`.
-- **Half of the future operation already exists and is already covered by a test.**
-  `timeline::plan_move_block` (`src/apps/kt-app/src/timeline.rs`) computes the COMMON shift
-  of the selected clip batch, clamps it against the first obstacle on its track, and returns `blocker` — the coordinates, kind and track number of the culprit.
-  Test t204 (`src/apps/kt-app/src/layout_tests.rs`) pins down that the mutual distances inside the block do not change and that the whole move is ONE undo step.
-  "Closing the gap" is exactly `plan_move_block` with a negative delta; only a way to put "everything to the right on this track" into the block is missing.
-- **Free space is computed with the same geometry.** The private `room_left`,
-  `room_right` and `obstacles` in `ops.rs` give the distance to the nearest neighbour of
-  its own `(kind, lane)`, taking into account foreign placeholders `Project.foreign`.
-- **A region for us is PURE TIME, without tracks.** `pub struct Region { start,
-  end }` (`src/libs/kt-model/src/project.rs`), and `intersects_clip` looks
-  only at time. Therefore our `Del` with a region already means "in all tracks",
-  and an operation "on this track only" does not exist for us in any form.
-- **A named area is the opposite — time × TRACKS.** `MarkedArea` carries
-  `lanes: Vec<(LaneKind, u32)>` and `covers_lane()` (an empty list = all), and the keys
-  are semantic, not row numbers. So a ready address type for a "track-wise"
-  scope of action already exists for us — it is simply not in `Region`.
-- **Multi-selection, the frame and operations over the whole selection exist** (t202/t203,
-  t205), so the Vegas-style form "close the gaps between the selected events" fits onto the existing
-  organs rather than requiring new ones.
-
-### What is missing
-
-1. **The concept of a "gap".** It does not exist in the model: a track is a sparse list of clips with
-   `start`/`duration`, and a `Gap` is synthesized only when writing to OTIO
-   (`src/libs/kt-otio/src/convert.rs`) and is read back as emptiness. The same
-   is noted in F-TL-001, "What is missing" item 2 — but there it got in the way of the
-   "double-click on the gap" gesture, while here it directly deprives us of the sign "intentional".
-2. **Selection of "everything to the right on THIS track".** `plan_move_block` takes a ready
-   list of `ClipId`, and nobody collects it: `Region` does not know tracks, and the frame
-   selection works by pixels.
-3. **Track addressing for the region** — either `Region` learns to carry `lanes` like `MarkedArea`,
-   or the operation takes the track from the selection.
-
-### What gets in the way
-
-- **In the project's default mode the block does not brake against a neighbour at all.**
-  `plan_move_block` begins with `if p.overlap_layers && !foreign { continue; }`:
-  with layer overlap enabled (and it is enabled by default, at the owner's direct request,
-  item 9 of R.24), the ONLY obstacles remaining are foreign placeholders.
-  So "driving left until the stop" for us will not stop at anything, and closing a gap
-  must compute the target delta itself — from the neighbour's geometry, not by moving until a collision. Otherwise the command will overlay clips on each other and silently
-  generate a new auto-crossfade.
-- **Shifting ONE side of a joint silently kills the transition.**
-  `TimelineModel::reconcile_transitions` (`src/libs/kt-model/src/model.rs`)
-  drops a transition if after the edit `a.start + a.duration != b.start`.
-  Closing a gap moves the right neighbour and does not move the left one — so every crossfade
-  at the BOUNDARY of the operation dies. Next, `ops::restore_handles` comes into play: it returns the material
-  that was trimmed when the crossfade was created and clamps the gift by the freed space
-  (`gap = b.start − (a.start + a.duration)`), while the operation is precisely the one that consumes this gap.
-  The result depends on the order of phases inside the batch — `apply_batch_restoring`
-  computes the return from the `preview` of the main batch, so the shift delta must
-  be computed AFTER the return of the handles. The very same trap is described for F-TL-001, and
-  this is an argument for doing both features with one mechanism, not two.
-- **Named areas and mark ranges will not move, and the morpher addresses its targets through them.**
-  `MorpherEvent::ref_windows` (`src/libs/kt-model/src/project.rs`)
-  in the `MorphTargets::Marks`/`Areas` modes resolves `p.named_range(n)` and
-  `p.area(n)` by NAME and intersects the window with the body of the clip. We closed the gaps on one
-  track: the clips moved, the name is alive, the window stands at the old ticks — the patch lands on
-  someone else's material or on nothing. In Premiere, in the same scenario, the adjustment layer
-  DID move and frightened the user with it (quote TK - JV); for us, on the contrary, it will NOT move and will stay silent — which is worse, because there is nothing to notice.
-- **The morpher in `Below` mode holds onto the order of rows, and in time onto its own block.** `MorpherEvent::row_in`/`Project::rows()` give the spatial part,
-  and the operation does not touch it; but the morpher's temporal window is the `start`/`duration`
-  of its own block, and closing gaps under it will desync the patch with its targets
-  in time, leaving the spatial binding intact. A desync of exactly half is the worst kind:
-  the layer keeps working, but not where it should.
-- **A mark has no id — its address is its `t`.** `Command::MoveMarker { from, to }`
-  is rejected with `MarkerExists` if someone already stands at `to` (`check_on` in
-  `src/libs/kt-model/src/model.rs`). A mass shift to the left must go strictly in ascending order, and a mark that arrives at the tick of an edit point to the left of the point (that one does not move at all) will bring down the whole atomic batch.
-- **Foreign placeholders are a hard wall.** `Project::validate()` forbids the overlap `Clip`×`Foreign` always (`ProjectError::ForeignOverlap`), and there are no commands in the model that edit `Project.foreign` and `Project.timeline_end`. Closing gaps on a track with foreign constructions must either honestly refuse, or move them too — a second mechanism does not yet exist.
-- **Rule 20 ("nothing grows back and nothing gets cut off by itself").** The wall is the same as for
-  F-TL-001, but it is passed more easily here and for a different reason: this is ONE explicit command,
-  not a mode, so it does not "fix up the neighbours on the user's behalf" but carries out what was given. The Vegas-style form — by selection — does not contradict the rule at all; the form "across the whole project", chosen by one menu item without a selection, contradicts it literally, and it is precisely this form that the trackers show as the source of the pain.
-- **Rule 16 (impossibility = an ERROR).** An abort on an obstacle must be a message naming where to look, not a silent under-move: in Premiere this knowledge lives on a forum. The material is already there — `BlockPlan.blocker` carries the `((start, end), kind, lane)` of the culprit, and the reference for the presentation is t172, "obstacle as an error".
-- **Rule 17 (one behaviour for all inputs).** Kdenlive #557 is the reference failure of
-  this rule: the main-menu item, the context-menu item and the hotkey do different things under one name. For us this is caught the same way as "M versus Marker here": one body of the operation per gesture, menu and key.
-
-### Which invariants it touches
-
-**Invariant 3** ("editing the model does not destroy FX state") — the only one, and for the same reason as with ripple: the chain diff goes BY the clip ID, so the operation
-must move clips with `MoveClip`, not recreate them. The neighbourhood here is dangerous:
-gaps most often remain after `punch_out_region`, which precisely RECREATES
-the remainders with new ids — so "cut out and close up" in one gesture will break the reverb
-tails, if the shift is not done as a separate phase of the batch.
-
-The other eleven are not touched: the operation lives entirely in the model, produces no decode (No. 8), does not concern the audio path (No. 1, No. 2), the composition code (No. 7), or determinism (No. 11). The project format does not change — everything the operation moves is already serialized in ticks.
-
-Related notes: **F-TL-001** — ripple as a MODE that changes any edit; this note is about a SPECIFIC operation without state and with an explicit scope, and what they share is only the shift mechanism, which must be written once. **F-TL-002** (slip/slide)
-— operations that do not change track length, that is, that neither produce nor close gaps.
-
-ADDRESS: src/libs/kt-model/project.rs — the class "an edit moved clips out of a named area's window, and the morpher did not notice" is possible for us, and nothing catches it: `Project::validate()` checks overlaps, `ForeignOverlap` and boundaries, but NONE of the checks looks at whether the windows of `MorpherEvent::ref_windows` remain non-empty after an edit; today the class does not manifest only because none of our commands moves clips under a stationary area — and closing gaps will do exactly that.
+Done as `kt_model::close_gaps` by the selection (Edit and the event's menu, Close gaps before the selected events); no project-wide tidy: that is the ripple over all tracks.
+ADDRESS: src/libs/kt-model/src/ripple.rs — a layer in reference mode whose targets would leave a stationary area refuses the ripple (`RippleRefusal::LayerDetached`, t3432); `close_gaps` moves only selected events and does not ask yet — open.
 
 ## Estimate
 

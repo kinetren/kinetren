@@ -21,7 +21,7 @@ fn sum() -> FxInstance {
 }
 
 fn wire(main: FxIn, second: Option<FxIn>) -> SlotInputs {
-    SlotInputs { main, second, matte: None, source: None }
+    SlotInputs { main, second, matte: None, ..Default::default() }
 }
 
 /// A tone with a click: a loud single frame at `click`.

@@ -40,7 +40,7 @@ impl AudioTol {
 pub fn audio_class(tag: &str) -> Option<AudioTol> {
     Some(match tag {
         // linear, or smooth where a last bit cannot flip anything
-        "gain" | "slowed_reverb" | "filter" | "eq" | "distortion" | "stereo_width" | "tremolo" | "auto_pan" | "vibrato"
+        "gain" | "slowed_reverb" | "filter" | "eq" | "distortion" | "stereo_width" | "band_split" | "tremolo" | "auto_pan" | "vibrato"
         | "chorus" | "flanger" | "phaser" | "delay" => AudioTol::CLOSE,
         // a threshold, a quantiser, a pitch tracker, a simulated device's noise and decisions
         "bitcrusher" | "compressor" | "gate" | "limiter" | "pitch_shift" | "vhs_tape_sound" | "datamosh_sound"

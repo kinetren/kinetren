@@ -1770,6 +1770,12 @@ Why: the owner, 2026-11-07: "половина ширины этой портян
 - **PATH** double-click an event → its effects window at its default size → the Geometry fields stand two a row → "+ curve" → a parameter → its graph stands inside the window → clicks on it place keys → a right click on a segment opens the shape menu
 - **TEST** t3290 (`src/apps/kt-app/src/form_width_tests.rs`), live scenarios `curves`, `formula`, `segfields`
 
+#### Scenario: A chain of one row keeps its graph's height
+- **WHEN** an event with a Geometry effect and one curve opens its effects window at the live stand's size (1440×860)
+- **THEN** the chain graph's viewport is as tall as its content (bounded by its share of the window), not four chip rows, so the automation graph's working band (30–70 % of its height) stands above Done; on the code before (a four-row floor) the band runs under the window's fold
+- **PATH** double-click an event with a Geometry effect and a curve → its effects window → In → Geometry → Out on one short row, the Geometry fields under it → the curve's graph with its keys inside the window → a right click on a segment opens the shape menu
+- **TEST** t4603 (`src/apps/kt-app/src/layout_tests.rs`), live scenarios `curves`, `formula`, `segfields`, `nestparam`, `masks`
+
 ### Requirement: An event window says which event it edits
 The effects window SHALL be titled by the event's name (a title's first words, a generator's kind, a reel's name, a
 file's base name) and the window's kind, the transition window by the events it joins, the morpher window by its row and
@@ -2083,3 +2089,35 @@ Why: UI rules 13, 17, 22 — the masks' place and gestures.
 - **THEN** a mask with one seed appears and its outline runs along the horizon; the tolerance row and the outline grow while dragging; the cloud leaves the region; undo brings it back; the whole gesture never waits for a picture
 - **PATH** right click on the sky → "Mask" → "Magic wand" → the cursor is the tool's → click on the sky → an outline along the horizon, a seed with a ring → drag the ring outward → the outline grows into the haze, "Tolerance" follows in the mask's row → Ctrl+click a cloud → the outline goes round it → Ctrl+Z → the cloud is back inside
 - **TEST** t3539 (`src/apps/kt-app/src/mask_tests.rs`), t3540 (live scenario `wand`)
+
+### Requirement: A source is picked on the timeline
+A node with a source input SHALL show a source dot; dragging from it onto an event, a track header, an expanded composition or a
+composition's bin card SHALL set the source in one undo step; the graph SHALL show the source as a box with "as made / raw", "this
+event / this place" and a cross; every place that read another source before (Datamosh, the compressor's key, the sound-reactive
+generators, a track's device sound) SHALL use it.
+Why: the owner's G1 — option (a) of Q82.
+
+#### Scenario: Vectors from the drummer
+- **WHEN** the person drags Datamosh's source dot onto an event on another track and switches the box to Raw
+- **THEN** the mosh moves by that event's motion; Ctrl+Z restores the former source
+- **PATH** double click an event with Datamosh → the graph shows the node with a small dot "Vectors" under its input → drag from the dot onto the drum event on track 3 → the event is outlined while the pointer is over it, the status line names it → release → a box "Source: drums.mp4 #12" wired into the dot → click "Raw" in the box → the preview's mosh follows the drums' motion → Ctrl+Z → the box says "Raw" off again
+- **TEST** t4398 (`src/apps/kt-app/src/node_editor_tests.rs`)
+
+#### Scenario: Every former place uses the source
+- **WHEN** the compressor's key, a waveform generator's hearing and a video track's device sound are set by the pick gesture
+- **THEN** each shows its source (the key and the hearing in a box; the device's sound track by the dot's name and the Device sound row, the owner's field `Track.sound` kept), none shows a former track number row, and a composition's bin card gives its one instance on this timeline or is refused with why (none, or "stands here N times")
+- **PATH** open the music track's window → the compressor node shows a "Key" dot → drag it onto the speech track's header → a box "Source: Speech" → open a waveform generator's window → drag its "Hears" dot onto the music event → a box "Source: music.wav #4" → open a video track's window with VHS Tape → drag its sound half's "Sounds on" dot onto audio track 2's header → the dot and the Device sound row name it; no window shows a track number row
+- **TEST** t4399 (`src/apps/kt-app/src/gen_audio_tests.rs`, `src/apps/kt-app/src/node_editor_tests.rs`)
+
+### Requirement: Every ripple and trim command has its menu, toolbar and key
+Post-edit ripple (each of its three scopes), the auto-ripple mode, close gaps, and the roll, slip and slide modifiers
+SHALL be reachable from the Edit menu and the event's right-click menu, the mode from the toolbar, and
+each SHALL be a row of the controls table with a key in every style that has one (ours: F and Ctrl+Shift+F for
+the post-edit ripple), the menu printing the key from the table.
+Why: UI rule 17 — one command, one behaviour from every entry; t1715 — no literal key strings.
+
+#### Scenario: The commands are found in every entry and layout
+- **WHEN** each layout of the controls table is selected and the Edit menu, the event's right-click menu and the toolbar are scanned
+- **THEN** every ripple command is present with the key its layout gives, no two commands share a key in one layout, the menu label comes from the table
+- **PATH** click "Edit" → "Ripple after the edit" with three scopes and their keys; right click on an event → the same items; the toolbar → the auto-ripple button with its hint key
+- **TEST** t3431 (`src/apps/kt-app/src/ripple_ui_tests.rs`)

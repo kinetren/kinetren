@@ -62,7 +62,7 @@ and Slowed+Reverb, which slows the picture too.
 Every colour field has a **pipette**: press it and click a colour anywhere in the program. An
 effect with a centre (Radial Blur) shows a crosshair on the preview to drag.
 
-**Audio:** Gain, Slowed+Reverb, Pitch Shift, Filter, EQ, Distortion, Bitcrusher, Tremolo,
+**Audio:** Gain, Slowed, Slowed+Reverb, Pitch Shift, Filter, EQ, Distortion, Bitcrusher, Tremolo,
 AutoPan, Vibrato, Chorus, Flanger, Phaser, Delay, Compressor, Gate, Limiter, Stereo
 Width. Effects that look ahead (the limiter, pitch shift) are latency-compensated, so
 the sound stays in sync with the picture.
@@ -88,6 +88,13 @@ To see what the key leaves, Ctrl+Shift+click its node: the badge over the previe
 *Composite*, *Matte* (the transparency as grey), *Status* (what is almost black or almost white is
 tinted, so that dirt shows) and *Screen* (what the key takes for its screen). Every video node
 has the first three. Esc ends it; a render never holds it.
+
+## Slowed
+
+**Slowed** is the event's speed alone, with no reverb: the pitch follows the speed, as a record played
+slower. Ctrl+drag an event's edge on the timeline to set it by the length; the effect holds the speed,
+and a speed chip after the event's name shows it. An event has one speed: Slowed and Slowed+Reverb do
+not sit on one event together.
 
 ## Slowed+Reverb
 

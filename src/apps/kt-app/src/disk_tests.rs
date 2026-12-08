@@ -64,6 +64,7 @@ const ELSEWHERE: &[(&str, &str, &str)] = &[
     ("ffmpeg_setup.rs", "read_choice", "asked on the disk lane (`search`)"),
     ("ffmpeg_setup.rs", "search", "asked on the disk lane"),
     ("save_frame.rs", "free_name", "the saved frame's job (`spawn_frame_job`)"),
+    ("save_frame.rs", "remove_stills", "the save lane after a save landed, and the close's bounded `close_write` thread (save-frame A6)"),
     ("reel_preview.rs", "media_fingerprint", "the reel preview's job (`strip_key`)"),
     ("reel_preview.rs", "render_reel_preview", "the reel preview's job"),
     ("render_dialog.rs", "on_result", "a test's script"),
