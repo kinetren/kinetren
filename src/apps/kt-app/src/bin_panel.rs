@@ -1175,18 +1175,14 @@ impl KtApp {
         let mut lock_toggle: Option<usize> = None;
         let mut reel_verb: Option<ReelVerb> = None;
         // the place commands, each with its key where the style has one (D2: a key, the menu and a card's click are one
-        // implementation)
-        let ways = crate::place_ui::PlaceHow::MENU.map(|(how, cmd, name)| (how, tr(name), self.start.controls.label(cmd).to_string()));
+        // implementation); the labels are read when the menu is open, never laid out per card per frame
         resp.clone().context_menu(|ui| {
-            let r = crate::widgets::menu_button(ui, tr(k::bin::menu::PLACE), &ways[0].2);
-            crate::widgets::field_probe::note("bin.place", r.rect);
-            if r.clicked() {
-                *to_place = Some((id, crate::place_ui::PlaceHow::At));
-                ui.close();
-            }
-            for (how, name, key) in &ways[1..] {
-                if crate::widgets::menu_button(ui, name, key).clicked() {
-                    *to_place = Some((id, *how));
+            for (how, cmd, name) in crate::place_ui::PlaceHow::MENU {
+                let text = if how == crate::place_ui::PlaceHow::At { tr(k::bin::menu::PLACE) } else { tr(name) };
+                let r = crate::widgets::menu_button(ui, text, self.start.controls.label(cmd));
+                crate::widgets::field_probe::note(how.probe(), r.rect);
+                if r.clicked() {
+                    *to_place = Some((id, how));
                     ui.close();
                 }
             }

@@ -27,6 +27,17 @@ pub enum PlaceHow {
 }
 
 impl PlaceHow {
+    /// The card menu item's published place (live scenarios and tests press it by this name).
+    pub fn probe(self) -> &'static str {
+        match self {
+            PlaceHow::At => "bin.place",
+            PlaceHow::Ending => "bin.place.ending",
+            PlaceHow::Insert => "bin.place.insert",
+            PlaceHow::Overwrite => "bin.place.overwrite",
+            PlaceHow::OnTop => "bin.place.on_top",
+        }
+    }
+
     /// The ways as the card's menu lists them: the command each is and its name.
     pub const MENU: [(PlaceHow, Cmd, crate::i18n::Key); 5] = [
         (PlaceHow::At, Cmd::PlaceAt, k::controls::cmd::PLACE_AT),
