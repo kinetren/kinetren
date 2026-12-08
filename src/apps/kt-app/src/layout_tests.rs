@@ -22865,6 +22865,48 @@ fn t3107_render_loudness_values_stand_against_their_norms() {
     assert!(crate::widgets::field_probe::rect_of("render.loud.bad").is_some(), "a bad value is marked as one");
 }
 
+/// t3681 (found-defects 1180, spec-engine's N2 on 5a779b27): the decoded-cache bar of a REVERSED event stands over the
+/// frames that show the warm material. The first 30 000 ticks of its source warm: the event shows them at its END, and
+/// the bar is drawn there, not at its start as the forward line put it.
+/// - **PATH** reverse a video event → play its first frames' worth of source (they warm in the cache) → the event's
+///   green coverage bar stands at its right end, over the frames that show that material
+#[test]
+fn t3681_a_reversed_events_warm_material_is_drawn_where_it_is_shown() {
+    use kt_model::ClipKind;
+    use kt_time::Tick;
+    let (mut h, _g) = harness_three_clips_dt(Some(0.02));
+    let c = h.state().model.project().clips.iter().find(|c| c.kind == ClipKind::Video).cloned().expect("a video event");
+    h.state_mut().model.apply(kt_model::Command::SetReversed { id: c.id, reversed: true }).unwrap();
+    h.step();
+    let c = h.state().model.clip(c.id).cloned().unwrap();
+    let src = kt_engine::source_id(kt_engine::clip_source_addr(&c));
+    let app = h.state();
+    let mut qs: Vec<kt_media::Quality> =
+        app.player.video_decode_qualities().into_iter().filter(|(id, _)| *id == c.id).map(|(_, q)| q).collect();
+    qs.push(app.player.preview_quality());
+    let frame = std::sync::Arc::new(kt_media::VideoFrame { pts: c.source_in, width: 2, height: 2, rgba: vec![0; 16].into(), has_alpha: false });
+    for q in qs {
+        app.player.cache.insert_video_span(src, Some(q), c.source_in.0, 30_000, frame.clone());
+    }
+    let end = c.start.0 + c.duration.0;
+    let deadline = kt_time::test_deadline();
+    let runs = loop {
+        h.step();
+        let runs = h.state().coverage_cache.per_clip.get(&c.id).cloned().unwrap_or_default();
+        if !runs.is_empty() {
+            break runs;
+        }
+        assert!(std::time::Instant::now() < deadline, "the warm material never showed in the event's bar");
+    };
+    assert!(
+        runs.iter().any(|r| r.end == end && r.start == end - 30_000),
+        "the warm start of the material is not drawn at the reversed event's end ({}..{}): {runs:?}",
+        end - 30_000,
+        end
+    );
+    assert!(!runs.iter().any(|r| r.start == c.start.0), "drawn at the event's start, as the forward line put it: {runs:?}");
+}
+
 /// t3678 (found-defects 1178, spec-engine's N1 on H24): inside a REVERSED instance the cursor lands on the frame the
 /// instance shows under it and a carried region's ends swap; the cursor carried back out lands where it came in from.
 /// Before, both took the forward rule (`source_in + (t − start)`) and landed mirrored.

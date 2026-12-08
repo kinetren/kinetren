@@ -2911,26 +2911,8 @@ impl KtApp {
                 };
                 let _ = (kind, b0, b1);
                 for run in coverage_snapshot.get(&c.id).map(|v| v.as_slice()).unwrap_or(&[]) {
-                    let (t0, t1) = match c.kind {
-                        ClipKind::Audio => (
-                            c.start.0
-                                + Tick::from_audio_frames(
-                                    run.start * AUDIO_BURST_FRAMES as i64
-                                        - c.source_in.to_audio_frames(),
-                                )
-                                .0,
-                            c.start.0
-                                + Tick::from_audio_frames(
-                                    run.end * AUDIO_BURST_FRAMES as i64
-                                        - c.source_in.to_audio_frames(),
-                                )
-                                .0,
-                        ),
-                        ClipKind::Video => (
-                            c.start.0 + run.start - c.source_in.0,
-                            c.start.0 + run.end - c.source_in.0,
-                        ),
-                    };
+                    // already where the event shows that material (`coverage_runs`, found-defects 1180)
+                    let (t0, t1) = (run.start, run.end);
                     // the strip goes left under the name strip, like the tracks
                     // (item 3 round 8) — the gradient on top of it shows through
                     let x0 = tick_to_x(t0).max(full.left());
@@ -5803,24 +5785,8 @@ impl KtApp {
             };
             let _ = (cov_kind, b0, b1);
             for run in coverage_snapshot.get(&c.id).map(|v| v.as_slice()).unwrap_or(&[]) {
-                let (t0, t1) = match c.kind {
-                    ClipKind::Audio => (
-                        c.start.0
-                            + Tick::from_audio_frames(
-                                run.start * AUDIO_BURST_FRAMES as i64
-                                    - c.source_in.to_audio_frames(),
-                            )
-                            .0,
-                        c.start.0
-                            + Tick::from_audio_frames(
-                                run.end * AUDIO_BURST_FRAMES as i64 - c.source_in.to_audio_frames(),
-                            )
-                            .0,
-                    ),
-                    ClipKind::Video => {
-                        (c.start.0 + run.start - c.source_in.0, c.start.0 + run.end - c.source_in.0)
-                    }
-                };
+                // already where the event shows that material (`coverage_runs`, found-defects 1180)
+                let (t0, t1) = (run.start, run.end);
                 painter.line_segment(
                     [
                         egui::pos2(tick_to_x(t0).max(clip_rect.left()), clip_rect.bottom() - 1.5),

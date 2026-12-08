@@ -1734,7 +1734,7 @@ fn t3677_the_instance_time_rule_reverses_and_stretches() {
         source: CurveSource::Keys,
     }]];
     let w = kt_model::clip_warp(&c).expect("scene guard: a signed speed warps");
-    assert!(w.span().0 < w.span().1, "scene guard: the warp has a span");
+    assert!(kt_model::warp::rate_signed(w.base(), w.prof()), "scene guard: the speed goes backward somewhere");
     let (early, late) = (Tick(930_000), Tick(1_170_000));
     for t in [early, late, Tick(1_050_000)] {
         let inner = clip_inner_at(&c, step, t);
@@ -1747,4 +1747,36 @@ fn t3677_the_instance_time_rule_reverses_and_stretches() {
         let inner = clip_inner_at(&c, step, Tick(t));
         assert_eq!(clip_outer_at(&c, step, inner, Tick(t)), Tick(t), "stretched and reversed: out where it came in from ({t})");
     }
+}
+
+/// t3680 (found-defects 1180): a warm run of an event's source is drawn where the event SHOWS that material. Forward
+/// the line; reversed the mirror (the material's start is at the event's end); at half speed the event reads half its
+/// length of material, spread over all of it. The cache is asked about the material the event reads
+/// (`clip_material_window`), a stretched event's span, not `source_in + duration`.
+#[test]
+fn t3680_a_warm_run_is_drawn_over_the_frames_that_show_it() {
+    kt_plugins_builtin::install();
+    let mut c = clip(1, 1, Tick(900_000), Tick(300_000));
+    c.source_in = Tick(60_000);
+    // forward: the first 100_000 of the material over the first 100_000 of the event
+    assert_eq!(clip_material_window(&c), (Tick(60_000), Tick(360_000)));
+    assert_eq!(clip_timeline_span(&c, Tick(60_000), Tick(160_000)), (Tick(900_000), Tick(1_000_000)));
+    // reversed: the same material is shown over the LAST 100_000 of the event
+    c.reversed = true;
+    assert_eq!(clip_timeline_span(&c, Tick(60_000), Tick(160_000)), (Tick(1_100_000), Tick(1_200_000)));
+    // and it agrees with the edges the event shows: the edge at the bar's start reads the run's end
+    assert_eq!(clip_inner_edge(&c, Tick(1_100_000)), Tick(160_000));
+    // half speed: 150_000 of material over the 300_000 of the event; its first half over the event's first half
+    c.reversed = false;
+    c.fx = vec![FxInstance::slowed_reverb(0.5, 0.0, 85.0)];
+    c.fx_bypass = vec![false];
+    let (m0, m1) = clip_material_window(&c);
+    assert_eq!(m0, Tick(60_000), "the window starts at source_in");
+    assert!((m1.0 - (60_000 + 150_000)).abs() <= 3_000, "half speed reads half the length: {m1:?}");
+    let (t0, t1) = clip_timeline_span(&c, Tick(60_000), Tick(60_000 + 75_000));
+    assert!(t0 == Tick(900_000) && (t1.0 - 1_050_000).abs() <= 3_000, "the first half of the material over the first half: {t0:?}..{t1:?}");
+    // half speed reversed: the first half of the material over the event's second half
+    c.reversed = true;
+    let (t0, t1) = clip_timeline_span(&c, Tick(60_000), Tick(60_000 + 75_000));
+    assert!((t0.0 - 1_050_000).abs() <= 3_000 && t1 == Tick(1_200_000), "mirrored at half speed: {t0:?}..{t1:?}");
 }
