@@ -11729,6 +11729,13 @@ impl PerfState {
         moment && complete
     }
 
+    /// No new picture since the last V-fps second and that second said 0: the status bar's V-fps stands still (a
+    /// test that compares frames waits for it: a composite taken late moves the reading, found-defects 939).
+    #[cfg(test)]
+    pub(crate) fn video_still(&self) -> bool {
+        self.vfps == 0.0 && self.video_frames_shown == self.last_video_shown
+    }
+
     /// The video counters' second: V-fps (new pictures shown) over `dt`.
     pub fn video_second(&mut self, dt: f32) -> f32 {
         self.vfps = self.video_frames_shown.saturating_sub(self.last_video_shown) as f32 / dt;
