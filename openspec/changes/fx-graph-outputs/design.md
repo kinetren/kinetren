@@ -54,8 +54,9 @@ A node shows its extra outputs as dots on its right edge under the main one, eac
 coloured by its kind (picture, matte, sound). Pull an output to empty space: the picker opens, as from the main output.
 The crossover's form has a band view with the frequencies dragged on the spectrum (the EQ graph's widget).
 Built (4.1, 2026-12-08, `band_graph.rs`): a strip of the bands tinted on the EQ graph's log axis (`hz_to_u`), a line at
-each crossover the bands count shows; a line follows the pointer within its row's range and stops 5 % short of its
-neighbour, so the bands keep their order; it writes where the number field writes (`eq_graph::write`, the base or the
+each crossover the bands count shows, at the frequencies the kernel PLAYS (`fx_audio_tone::band_freqs`, shared with
+`set_freqs`: the stored rows may overlap or stand out of order); a line follows the pointer within its row's range and
+stops 5 % short of its neighbour, and with no room it stays (found-defects 940, t4308f), so the bands keep their order; it writes where the number field writes (`eq_graph::write`, the base or the
 selected key). A line is grabbed by the PRESS, not where egui calls it a drag (past its threshold): the first cut missed
 its 6-point grab by that, and the EQ graph's points took the same fix (t4308e, live `node_graph_outputs` step
 "crossover").
@@ -205,7 +206,10 @@ its 6-point grab by that, and the EQ graph's points took the same fix (t4308e, l
     code and hands both executors its bytes as the layer's pre-FX frame; outputs exist on barrier graphs and taps
     only. A vectors output needs the stream stage to hand a second frame (the motion field it already computes), a
     change of the stream contract.
-  - the vignette's mask: the class below (D12).
+  - the vignette's mask: its next step is D12's form B (spec-engine's N1 on c399edd9): the slot stays a tap, fused as
+    now, and runs a barrier graph only while a wire reads its mask; the stored-frame cycles then see the tap they
+    always did, and the barrier's line output is held to the tap byte for byte by a test of its own. Not 938 as a
+    wall: the form that keeps the class out.
 
 ## D12. An output's barrier inside the stored-frame cycles (found-defects 938's class)
 

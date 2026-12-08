@@ -24,8 +24,14 @@ const BAND_COLORS: [egui::Color32; 4] = [
     egui::Color32::from_rgb(90, 167, 232),
     egui::Color32::from_rgb(190, 130, 230),
 ];
-/// The narrowest a band may be between two crossovers, as a ratio of their frequencies.
-const MIN_RATIO: f64 = 1.05;
+/// The narrowest a band may be between two crossovers, as a ratio of their frequencies: the kernel's own.
+const MIN_RATIO: f64 = fx_audio_tone::BAND_GAP as f64;
+
+/// `v` held to `[lo, hi]`, or `None` when the range is empty (the neighbours leave the line no room): never
+/// `f64::clamp` over bounds that come from values (it panics on `lo > hi`).
+pub(crate) fn within(v: f64, lo: f64, hi: f64) -> Option<f64> {
+    (lo <= hi).then(|| v.max(lo).min(hi))
+}
 
 /// Whether `f` takes this view.
 pub(crate) fn is_band_split(f: &FxInstance) -> bool {
@@ -54,7 +60,10 @@ pub fn draw(
     };
     let bands = (shown("bands").round() as usize).clamp(2, 4);
     let n = bands - 1;
-    let hz: Vec<f64> = CROSS[..n].iter().map(|c| shown(c)).collect();
+    // the frequencies the kernel PLAYS (`fx_audio_tone::band_freqs`): the stored rows may overlap or stand out of
+    // order (each field writes alone), and the view draws and bounds what is heard
+    let played = fx_audio_tone::band_freqs([shown(CROSS[0]) as f32, shown(CROSS[1]) as f32, shown(CROSS[2]) as f32]);
+    let hz: Vec<f64> = played[..n].iter().map(|f| *f as f64).collect();
 
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 2.0, egui::Color32::from_gray(18));
@@ -106,9 +115,10 @@ pub fn draw(
         };
         let below = if i > 0 { hz[i - 1] * MIN_RATIO } else { lo };
         let above = if i + 1 < n { hz[i + 1] / MIN_RATIO } else { hi };
-        let v = u_to_hz((pos.x - plot.left()) / plot.width()).clamp(lo.max(below), hi.min(above)).round();
+        // no room between the neighbours: the line stays where it plays
+        let v = within(u_to_hz((pos.x - plot.left()) / plot.width()), lo.max(below).ceil(), hi.min(above).floor()).unwrap_or(hz[i]);
         if (v - hz[i]).abs() >= 0.5 {
-            ch |= crate::eq_graph::write(f, &mut bind, name, v);
+            ch |= crate::eq_graph::write(f, &mut bind, name, v.round());
         }
         p.text(egui::pos2(x_of(v) + 6.0, plot.top() + 2.0), egui::Align2::LEFT_TOP, crate::eq_graph::fmt_hz(v), egui::FontId::proportional(11.0), egui::Color32::WHITE);
     }

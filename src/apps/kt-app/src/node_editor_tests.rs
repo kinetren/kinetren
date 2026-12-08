@@ -2091,3 +2091,51 @@ fn t4308e_the_crossover_is_dragged_on_its_band_view() {
     let low2 = param(&h, "low_hz");
     assert!(low2 < mid0 && low2 > low1, "the crossover passed its neighbour or did not follow: {low1} → {low2} against {mid0}");
 }
+
+/// t4308f (fx-graph-outputs 4.1, spec-features' B1): the band view draws and bounds the crossovers the kernel plays
+/// (`fx_audio_tone::band_freqs`), not the stored rows: with the three set within 5 % of each other, or out of order,
+/// each line is drawn in the played order, and dragging each line either way never panics (the bounds of a line
+/// with no room between its neighbours used to cross) and leaves the played crossovers in order.
+/// - **PATH** effects window of an audio event with a Band split whose three crossovers stand at 1000, 1050 and
+///   1100 Hz → three lines close together in order → drag each line right, then left → each stops at its neighbour
+#[test]
+fn t4308f_crowded_or_disordered_crossovers_drag_without_a_panic() {
+    crate::plugins::install();
+    for (what, set) in [("crowded", [1000.0, 1050.0, 1100.0]), ("disordered", [1500.0, 500.0, 300.0])] {
+        let mut h = harness();
+        {
+            let app = h.state_mut();
+            let mut p = app.model.project().clone();
+            p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+            let mut split = FxInstance::plugin("band_split").expect("band_split");
+            assert!(split.set_param("bands", 4.0));
+            for (n, v) in ["low_hz", "mid_hz", "high_hz"].iter().zip(set) {
+                assert!(split.set_param(n, v), "{what}: {n}");
+            }
+            let mut c = clip(1, ClipKind::Audio, vec![split]);
+            c.link_group = None;
+            p.clips.push(c);
+            p.validate().unwrap();
+            app.model = TimelineModel::new(p);
+            app.open_fx_editor(ClipId(1));
+        }
+        for _ in 0..3 {
+            h.step();
+        }
+        let xs = || (0..3).map(|i| at(&format!("band_graph.cross.{i}")).x).collect::<Vec<_>>();
+        let drawn = xs();
+        assert!(drawn.windows(2).all(|w| w[0] < w[1]), "{what}: the lines are not drawn in the played order: {drawn:?}");
+        for i in 0..3 {
+            for dx in [80.0, -80.0] {
+                let from = at(&format!("band_graph.cross.{i}"));
+                drag(&mut h, from, from + egui::vec2(dx, 0.0));
+                let c = event(&h);
+                let raw = ["low_hz", "mid_hz", "high_hz"].map(|n| c.fx[0].get_param(n).expect("a crossover") as f32);
+                let played = fx_audio_tone::band_freqs(raw);
+                assert!(played.windows(2).all(|w| w[1] >= w[0] * 1.05 - 0.5), "{what}: line {i} by {dx}: the played crossovers left their order: {played:?}");
+                let drawn = xs();
+                assert!(drawn.windows(2).all(|w| w[0] < w[1]), "{what}: line {i} by {dx}: the lines crossed on screen: {drawn:?}");
+            }
+        }
+    }
+}
