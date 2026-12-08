@@ -24748,3 +24748,98 @@ fn t4521_the_disk_cache_graph_and_its_text() {
     let line = h.state().perf.disk_text.clone();
     assert!(line.contains(tr(k::perf::DISK_OFF)), "the line names the tier's state: {line}");
 }
+
+/// t4523 (cache-graphs D3): the rendered-run bar draws a moment the disk tier keeps in the darker band, and a moment kept
+/// in memory only in the plain bright one — what survives a restart is seen as such.
+#[test]
+fn t4523_disk_kept_moments_draw_the_darker_band() {
+    use crate::timeline::{FINAL_VIDEO, FINAL_VIDEO_DISK};
+    let (mut h, g) = harness_three_clips_dt(Some(0.02));
+    let span = h.state().model.project().clips.iter().map(|c| (c.start + c.duration).0).max().unwrap_or(0);
+    let half = span / 2;
+    h.state_mut().coverage_cache.final_runs = std::sync::Arc::new(crate::app::FinalRuns {
+        video: std::iter::once(0..span).collect(),
+        audio: Vec::new(),
+        disk: std::iter::once(0..half).collect(),
+    });
+    h.step();
+    let rects = |col: egui::Color32| -> Vec<egui::Rect> {
+        fn walk(s: &egui::epaint::Shape, col: egui::Color32, out: &mut Vec<egui::Rect>) {
+            match s {
+                egui::epaint::Shape::Vec(v) => v.iter().for_each(|s| walk(s, col, out)),
+                egui::epaint::Shape::Rect(r) if r.fill == col => out.push(r.rect),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for cs in &h.output().shapes {
+            walk(&cs.shape, col, &mut out);
+        }
+        out
+    };
+    let (disk, plain) = (rects(FINAL_VIDEO_DISK), rects(FINAL_VIDEO));
+    let x_half = g.tick_to_x(half);
+    assert!(!disk.is_empty(), "the disk-kept run draws no darker band");
+    assert!(disk.iter().all(|r| r.right() <= x_half + 1.0), "the darker band reaches past what the disk keeps: {disk:?} (half at {x_half})");
+    assert!(plain.iter().any(|r| r.right() > x_half + 5.0), "the memory-only part lost its plain band: {plain:?}");
+    // the darker band stands where the plain one is: the same row
+    let (d, p) = (disk[0], plain[0]);
+    assert!((d.top() - p.top()).abs() < 0.5 && (d.height() - p.height()).abs() < 0.5, "another row: {d:?} {p:?}");
+}
+
+/// t4522 (cache-graphs D3): the Persistent cache switch says the frames tier's state after its value — writing with the
+/// processor encoder named, writing with a card's, kept, writes nothing, off — and the folder and encoder in its hover;
+/// a narrow row shows the state's icon instead, the control no longer than before.
+#[test]
+fn t4522_the_cache_switch_says_the_tiers_state() {
+    use egui_kittest::kittest::Queryable;
+    let dir = std::env::temp_dir().join(format!("kt-t4522-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut h = harness_sized(1600.0, 900.0);
+    h.step();
+    let shown = |h: &mut Harness<'static, KtApp>| {
+        h.step();
+        h.step();
+        h.state().copies_ui.state.text.clone()
+    };
+    // no tier running: nothing beside the switch's own value (it would read "Auto Off", spec-features' B1)
+    assert_eq!(shown(&mut h), "", "a tier that is not on says nothing");
+    assert!(crate::widgets::field_probe::rect_of("pcache.state").is_none(), "an empty state is drawn");
+    h.state().player.set_render_cache(Some(kt_engine::render_cache::Config {
+        codec: std::sync::Arc::new(kt_engine::render_cache::RawSegments),
+        root: dir.clone(),
+        made: kt_engine::render_cache::Made::of(60),
+        cap: None,
+    }));
+    let rc = h.state().player.render_cache();
+    rc.set_state_for_tests(true, Some("libx264"), None);
+    assert_eq!(shown(&mut h), tr(k::pcache::STATE_WRITING_CPU), "the processor encoder writing is named");
+    assert!(h.query_by_label(tr(k::pcache::STATE_WRITING_CPU)).is_some(), "the words are drawn after the switch");
+    let state = crate::widgets::field_probe::rect_of("pcache.state").expect("the state is drawn");
+    let switch = crate::widgets::field_probe::rect_of("pcache.switch").expect("the switch is drawn");
+    assert!(state.left() >= switch.right() - 1.0 && (state.center().y - switch.center().y).abs() < switch.height(), "after the switch, on its row");
+    // its hover names the folder and the encoder in the status line
+    h.hover_at(state.center());
+    h.step();
+    h.step();
+    let hint = h.state().hover_hint.clone().unwrap_or_default();
+    assert!(hint.contains("libx264"), "the hover names the encoder: {hint}");
+    rc.set_state_for_tests(true, Some("h264_vaapi"), None);
+    assert_eq!(shown(&mut h), tr(k::pcache::STATE_WRITING), "a card's encoder writing");
+    rc.set_state_for_tests(false, Some("h264_vaapi"), None);
+    assert_eq!(shown(&mut h), crate::tf!(k::pcache::STATE_KEPT, 0), "at rest it says what it keeps");
+    rc.set_state_for_tests(false, None, Some("no H.264 encoder"));
+    assert_eq!(shown(&mut h), tr(k::pcache::STATE_NOTHING), "no encoder: writes nothing");
+    // a narrow window: the icon, not the words, and the switch is no wider than in the wide row
+    rc.set_state_for_tests(true, Some("libx264"), None);
+    let wide_switch = switch.width();
+    h.set_size(egui::vec2(760.0, 900.0));
+    let _ = shown(&mut h);
+    h.step();
+    assert!(h.query_by_label(tr(k::pcache::STATE_WRITING_CPU)).is_none(), "the narrow row still spells the state out");
+    assert!(h.query_by_label(crate::icons::SAVE).is_some(), "the narrow row shows the state's icon");
+    let narrow_switch = crate::widgets::field_probe::rect_of("pcache.switch").unwrap().width();
+    assert!(narrow_switch <= wide_switch + 0.5, "the switch grew in the narrow row: {wide_switch} → {narrow_switch}");
+    h.state().player.set_render_cache(None);
+    let _ = std::fs::remove_dir_all(&dir);
+}

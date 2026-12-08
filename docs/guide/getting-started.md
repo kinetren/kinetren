@@ -90,8 +90,11 @@ copy by itself while the program rests, at the size the preview plays; its card 
 A copy needs a hardware video encoder. **Use a camera's copy…** in the card's menu takes the small
 file a camera wrote beside the big one. A render always reads the originals.
 
-**A place too heavy to draw is kept on disk** once you stop and leave the mouse for a moment: next
-time it plays, and after a restart, its frames come from the disk, compressed by your card's encoder.
+**A place too heavy to draw is kept on disk**: the moments worth keeping — the heavy ones and what the preview
+already holds — at the preview's size, written while you play and at rest, by your card's encoder or, without one, the
+processor's. Next time they play, and after a restart, their frames come from the disk; the rendered strip over the events
+shows them in a darker green. An export neither reads nor fills it, and reusing earlier renders for an export is not built
+yet.
 
 The **persistent cache** switch beside the preview quality sets the size (as in the preview, 1/2 or
 1/4 of the file) or turns both off.
@@ -104,8 +107,9 @@ the playhead, **Alt+Shift** — its end at the playhead, on the track under the 
 
 When playback stutters, **View → Diagnostics…** (or the gauge button on the toolbar) shows
 the Performance numbers — cache, underruns, shown video frames, decoding, the backend
-(the GPU in use) — and three graphs on one time axis: **Quality (FPS / hit%)**, **FFmpeg
-activity (/s)** and **Cache churn (/s)**. **Save the playback journal** writes the recent
+(the GPU in use) — and four graphs: **Quality (FPS / hit%)**, **FFmpeg activity (/s)**, **Cache churn (/s)** on
+one time axis, and **Disk cache**, sampled while the window is open: frames and mix restored from disk and missed, and
+the time to encode and write a frame, with a line of what the folder holds and how fast it is read and written. **Save the playback journal** writes the recent
 playback events and counters to a file. **Open the trace folder** opens the structured trace of
 this run and the previous ones: that folder is what to send with a complaint; nothing leaves the
 computer until you send it. The **Telemetry journal** under them lists what happened, with

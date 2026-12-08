@@ -145,7 +145,7 @@ fn t1938_a_hover_over_kept_ranges_does_not_lay_out_the_events() {
     let span = h.state().model.project().clips.iter().map(|c| (c.start + c.duration).0).max().unwrap_or(0);
     let kept: Vec<std::ops::Range<i64>> = std::iter::once(0..span).collect();
     h.state_mut().coverage_cache.final_runs =
-        std::sync::Arc::new(crate::app::FinalRuns { video: kept.clone(), audio: kept });
+        std::sync::Arc::new(crate::app::FinalRuns { video: kept.clone(), audio: kept, disk: Vec::new() });
     let hover = |h: &mut Harness<'_, KtApp>, p: egui::Pos2| {
         h.input_mut().events.push(egui::Event::PointerMoved(p));
         h.step();
