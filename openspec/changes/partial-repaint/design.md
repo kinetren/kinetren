@@ -118,7 +118,9 @@ A painted frame with `Rects` damage goes like this:
 A `Full` frame draws every primitive into the kept target (one pass that clears) and presents the same way, so a full
 and a partial frame take one path. A frame with no damage that must present (D1.6) does step 6 alone.
 
-**Exactness (the gate before anything else is built, task 1.1).** eframe takes `RendererOptions::default()`:
+**Exactness (the gate before anything else is built, task 1.1). Passed on llvmpipe (2026-12-08):** t4482 is byte for
+byte at 1.0, 1.25 and 1.5 on `Rgba8Unorm`, and red (1813 pixels) with the clear-colour rectangles left out; option B
+is not needed. eframe takes `RendererOptions::default()`:
 `predictable_texture_filtering: false` and `dithering: true`. So the present samples with HARDWARE `textureSample`
 through the kept target's sampler, not with the four `textureLoad` taps of `RendererOptions::PREDICTABLE` (revision 1
 cited those, wrongly; P1). With `Nearest`, any drift of the interpolated UV under half a texel reads the stored texel.
@@ -141,8 +143,9 @@ It would be a second vendored crate with its own `KINETREN.md`, chosen only on a
 **The copy's cost.**
 - A painted frame now costs the damaged part drawn into the kept target, plus one full-window textured quad, plus the
   surface's clear.
-- On llvmpipe the quad is one opaque layer, cheaper than the panel fills a full paint already draws. A few ms of its
-  threads at 1080p is the estimate against ~100 ms of a full repaint; task 1.2 measures it and records it here.
+- On llvmpipe the quad is one opaque layer, cheaper than the panel fills a full paint already draws. Measured (task
+  1.2, t4482's printout, 2026-12-08): 1.73 ms median at 1920×1080 on llvmpipe (LLVM 20.1.2, 256 bits), against ~100 ms
+  of a full repaint. The card's number comes from the owner's finish.sh run.
 - A `Full` frame pays today's paint plus the quad. During playback a frame whose damage passes 60 % does, so task 5.2
   records the share of `Full` frames during play beside the load.
 - On a real GPU it is well under 0.1 ms, plus the kept texture's memory.

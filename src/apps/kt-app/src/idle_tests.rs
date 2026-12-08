@@ -1728,3 +1728,143 @@ fn t4602_an_open_diagnostics_window_stands_still_at_rest() {
     account.set(account.held() + (8 << 20));
     assert_ne!(crate::load_watch::diag_signature(None), before, "the caches' memory moved and the signature did not");
 }
+
+/// One frame of t4482's scene at `ppp`: `b` changes a tint in place, a sharp polyline and a label; a circle whose
+/// feather crosses into the tint's damage, a translucent rectangle over the damage's edge and a still label stay.
+fn t4482_frame(ctx: &egui::Context, size: [u32; 2], ppp: f32, b: bool) -> egui::FullOutput {
+    let mut raw = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size[0] as f32, size[1] as f32) / ppp)),
+        ..Default::default()
+    };
+    raw.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(ppp);
+    ctx.run_ui(raw, |ui| {
+        let p = ui.ctx().layer_painter(egui::LayerId::background());
+        let tint = if b { egui::Color32::from_rgb(90, 140, 220) } else { egui::Color32::from_rgb(60, 60, 70) };
+        p.rect_filled(egui::Rect::from_min_max(egui::pos2(40.3, 40.6), egui::pos2(140.2, 80.4)), 4.0, tint);
+        p.circle_filled(egui::pos2(151.0, 60.0), 11.5, egui::Color32::from_rgb(200, 120, 40));
+        let bend = if b { 30.0 } else { 70.0 };
+        p.add(egui::Shape::line(
+            vec![egui::pos2(60.0, 200.0), egui::pos2(120.0, 200.0 - bend), egui::pos2(124.0, 210.0), egui::pos2(200.0, 150.0)],
+            egui::Stroke::new(6.0, egui::Color32::from_rgb(230, 230, 90)),
+        ));
+        p.rect_filled(egui::Rect::from_min_max(egui::pos2(100.0, 70.0), egui::pos2(220.0, 125.0)), 0.0, egui::Color32::from_rgba_unmultiplied(40, 200, 120, 128));
+        p.text(egui::pos2(240.0, 60.0), egui::Align2::LEFT_TOP, if b { "Hover!" } else { "Hover" }, egui::FontId::proportional(14.0), egui::Color32::WHITE);
+        p.text(egui::pos2(240.0, 120.0), egui::Align2::LEFT_TOP, "still", egui::FontId::proportional(14.0), egui::Color32::LIGHT_GRAY);
+    })
+}
+
+fn t4482_read(gpu: &kt_gpu::GpuContext, tex: &eframe::wgpu::Texture, size: [u32; 2]) -> Vec<u8> {
+    use eframe::wgpu;
+    let row = (size[0] * 4).div_ceil(256) * 256;
+    let buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("t4482"),
+        size: (row * size[1]) as u64,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut enc = gpu.device.create_command_encoder(&Default::default());
+    enc.copy_texture_to_buffer(
+        tex.as_image_copy(),
+        wgpu::TexelCopyBufferInfo { buffer: &buf, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: None } },
+        wgpu::Extent3d { width: size[0], height: size[1], depth_or_array_layers: 1 },
+    );
+    gpu.queue.submit([enc.finish()]);
+    let slice = buf.slice(..);
+    slice.map_async(wgpu::MapMode::Read, |_| {});
+    gpu.device.poll(wgpu::PollType::wait_indefinitely()).expect("poll");
+    let data = slice.get_mapped_range().expect("mapped");
+    let mut out = Vec::with_capacity((size[0] * size[1] * 4) as usize);
+    for y in 0..size[1] as usize {
+        out.extend_from_slice(&data[y * row as usize..y * row as usize + size[0] as usize * 4]);
+    }
+    out
+}
+
+/// t4482 (partial-repaint D2, D6; the gate before anything else is built): with the app's renderer options (dithering
+/// on, hardware sampling), a gamma surface format, `Nearest` and an opaque clear, frame A painted in full into the kept
+/// target, then frame B painted only on its damage (the shapes whose grown rectangle meets it, tessellated with their
+/// own clips) and presented through the kept target's quad, equals B painted in full, byte for byte, at 1.0, 1.25 and
+/// 1.5 points per pixel. B changes a tint in place beside a circle whose feather crosses into the damage, a sharp
+/// polyline and a label; a translucent rectangle stands over the damage's edge; the tint's and the polyline's damages
+/// touch and are merged.
+#[test]
+fn t4482_a_partial_frame_presents_the_bytes_of_a_full_one() {
+    use eframe::egui_wgpu;
+    use eframe::partial;
+    let Ok(gpu) = kt_gpu::GpuContext::new_headless() else {
+        assert!(std::env::var_os("KT_REQUIRE_GPU").is_none(), "t4482: no device");
+        eprintln!("t4482: no device, skipped");
+        return;
+    };
+    let format = eframe::wgpu::TextureFormat::Rgba8Unorm;
+    println!("t4482: surface format {format:?}");
+    let size = [400u32, 260];
+    let clear = egui::Color32::from_rgb(27, 27, 27).to_normalized_gamma_f32();
+    for ppp in [1.0f32, 1.25, 1.5] {
+        let ctx = egui::Context::default();
+        let mut r = egui_wgpu::Renderer::new(&gpu.device, format, egui_wgpu::RendererOptions::default());
+        let apply = |d: &mut egui::TexturesDelta, r: &mut egui_wgpu::Renderer| {
+            for (id, deltas) in &d.set {
+                for delta in deltas {
+                    r.update_texture(&gpu.device, &gpu.queue, *id, delta);
+                }
+            }
+            d.clear();
+        };
+        let mut a = t4482_frame(&ctx, size, ppp, false);
+        apply(&mut a.textures_delta, &mut r);
+        let mut b = t4482_frame(&ctx, size, ppp, true);
+        apply(&mut b.textures_delta, &mut r);
+        assert_eq!(a.shapes.len(), b.shapes.len(), "the scene's shapes are one list");
+        let feather = ctx.tessellation_options(|o| o.feathering_size_in_pixels);
+        // the damage: what differs, old and new, grown
+        let mut damage = Vec::new();
+        for (x, y) in a.shapes.iter().zip(&b.shapes) {
+            if x != y {
+                damage.extend(partial::grown(x, feather, ppp));
+                damage.extend(partial::grown(y, feather, ppp));
+            }
+        }
+        let before = damage.len();
+        partial::disjoint(&mut damage);
+        assert!(damage.len() < before, "scene guard: no two damages met at {ppp}");
+        assert!(damage.len() >= 2, "scene guard: the damage is one rectangle at {ppp}");
+        let full_b = partial::Kept::new(&gpu.device, &mut r, size, format);
+        let pb = ctx.tessellate(b.shapes.clone(), ppp);
+        partial::draw(&gpu.device, &gpu.queue, &mut r, &full_b, &pb, None, clear, ppp);
+        let kept = partial::Kept::new(&gpu.device, &mut r, size, format);
+        let pa = ctx.tessellate(a.shapes.clone(), ppp);
+        partial::draw(&gpu.device, &gpu.queue, &mut r, &kept, &pa, None, clear, ppp);
+        let sub = partial::subset(&b.shapes, &damage, feather, ppp);
+        assert!(sub.len() < b.shapes.len(), "scene guard: the subset is every shape at {ppp}");
+        let ps = ctx.tessellate(sub, ppp);
+        partial::draw(&gpu.device, &gpu.queue, &mut r, &kept, &ps, Some(&damage), clear, ppp);
+        let surface = partial::Kept::new(&gpu.device, &mut r, size, format);
+        partial::draw(&gpu.device, &gpu.queue, &mut r, &surface, &[partial::quad(&kept, ppp)], None, clear, ppp);
+        let want = t4482_read(&gpu, full_b.texture(), size);
+        let got = t4482_read(&gpu, surface.texture(), size);
+        let differ = want.chunks(4).zip(got.chunks(4)).filter(|(w, g)| w != g).count();
+        let first = want.chunks(4).zip(got.chunks(4)).position(|(w, g)| w != g).map(|i| (i % size[0] as usize, i / size[0] as usize));
+        assert_eq!(differ, 0, "at {ppp} the partial frame's present differs from the full paint in {differ} pixels, first at {first:?}");
+        // and the kept target itself holds B
+        assert!(t4482_read(&gpu, kept.texture(), size) == want, "at {ppp} the kept target is not B");
+    }
+    // task 1.2: what the present's quad costs at 1920×1080 on this device (a printout, not a check)
+    let ctx = egui::Context::default();
+    let mut r = egui_wgpu::Renderer::new(&gpu.device, format, egui_wgpu::RendererOptions::default());
+    let big = [1920u32, 1080];
+    let kept = partial::Kept::new(&gpu.device, &mut r, big, format);
+    let surface = partial::Kept::new(&gpu.device, &mut r, big, format);
+    let mut f = t4482_frame(&ctx, big, 1.0, false);
+    f.textures_delta.clear();
+    let quad = [partial::quad(&kept, 1.0)];
+    let mut times = Vec::new();
+    for _ in 0..12 {
+        let t0 = std::time::Instant::now();
+        partial::draw(&gpu.device, &gpu.queue, &mut r, &surface, &quad, None, clear, 1.0);
+        gpu.device.poll(eframe::wgpu::PollType::wait_indefinitely()).expect("poll");
+        times.push(t0.elapsed().as_secs_f64() * 1000.0);
+    }
+    times.sort_by(f64::total_cmp);
+    println!("t4482: the present's quad at 1920x1080 on {:?}: median {:.2} ms", gpu.adapter_info.name, times[times.len() / 2]);
+}

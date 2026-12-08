@@ -1556,6 +1556,133 @@ pub mod still_frame {
         })
     }
 
+    /// What a painted frame must draw (partial-repaint D1): nothing new (the kept target presents alone), these
+    /// disjoint rectangles in whole pixels (at most four), or the whole window.
+    #[derive(Clone, Debug, PartialEq)]
+    pub enum Damage {
+        /// Nothing differs.
+        None,
+        /// The rectangles to draw, disjoint, in physical pixels.
+        Rects(Vec<egui::Rect>),
+        /// Everything.
+        Full,
+    }
+
+    /// One frame as the damage reads it.
+    pub struct Frame<'a> {
+        /// The surface's size in pixels.
+        pub size: [u32; 2],
+        /// Points per pixel.
+        pub ppp: f32,
+        /// The clear colour.
+        pub clear: [f32; 4],
+        /// `ctx.tessellation_options()`.
+        pub tess: egui::epaint::TessellationOptions,
+        /// The frame's shapes.
+        pub shapes: &'a [ClippedShape],
+    }
+
+    /// What else a frame carries that can change pixels.
+    pub struct Asks<'a> {
+        /// The frame's texture deltas.
+        pub deltas: &'a egui::TexturesDelta,
+        /// Plain `touch()`: every native texture may have changed.
+        pub touched: bool,
+        /// `touch_texture(id)`: these native textures hold new pictures.
+        pub touched_textures: &'a [egui::TextureId],
+        /// A screenshot is asked.
+        pub screenshot: bool,
+    }
+
+    /// The sum of the damage's areas past this share of the window paints it all.
+    pub const FULL_SHARE: f32 = 0.6;
+    /// The most rectangles a damage keeps.
+    pub const MAX_RECTS: usize = 4;
+
+    /// The damage of `cur` over the frame last painted, `prev` (D1): a pure function of the two frames and the
+    /// frame's other asks. Shapes: the differing middle of both lists past their common prefix and suffix, each
+    /// shape's grown rectangle; textures: a managed texture's delta damages the shapes naming it, a whole atlas
+    /// upload paints everything; then merged disjoint, to four, and a sum past `FULL_SHARE` of the window is `Full`.
+    pub fn damage(prev: Option<&Frame<'_>>, cur: &Frame<'_>, asks: &Asks<'_>) -> Damage {
+        let Some(prev) = prev else { return Damage::Full };
+        if prev.size != cur.size
+            || prev.ppp != cur.ppp
+            || prev.clear != cur.clear
+            || prev.tess != cur.tess
+            || asks.touched
+            || asks.screenshot
+            || cur.shapes.iter().any(|s| has_callback(&s.shape))
+        {
+            return Damage::Full;
+        }
+        let atlas = egui::TextureId::default();
+        if asks.deltas.set.get(&atlas).is_some_and(|d| d.iter().any(|d| d.pos.is_none())) {
+            return Damage::Full;
+        }
+        let feather = cur.tess.feathering_size_in_pixels;
+        let mut rects = Vec::new();
+        let (a, b) = (prev.shapes, cur.shapes);
+        let same = |x: &ClippedShape, y: &ClippedShape| x.clip_rect == y.clip_rect && same_shape(&x.shape, &y.shape);
+        let pre = a.iter().zip(b).take_while(|(x, y)| same(x, y)).count();
+        let suf = a[pre..].iter().rev().zip(b[pre..].iter().rev()).take_while(|(x, y)| same(x, y)).count();
+        for s in a[pre..a.len() - suf].iter().chain(&b[pre..b.len() - suf]) {
+            rects.extend(crate::native::partial::grown(s, feather, cur.ppp));
+        }
+        let changed: Vec<egui::TextureId> = asks
+            .deltas
+            .set
+            .keys()
+            .copied()
+            .filter(|id| *id != atlas)
+            .chain(asks.touched_textures.iter().copied())
+            .collect();
+        if !changed.is_empty() {
+            for s in b {
+                if changed.iter().any(|id| names(&s.shape, *id)) {
+                    rects.extend(crate::native::partial::grown(s, feather, cur.ppp));
+                }
+            }
+        }
+        let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(cur.size[0] as f32, cur.size[1] as f32));
+        rects.retain_mut(|r| {
+            *r = r.intersect(window);
+            r.is_positive()
+        });
+        if rects.is_empty() {
+            return Damage::None;
+        }
+        crate::native::partial::disjoint(&mut rects);
+        while rects.len() > MAX_RECTS {
+            let mut best = (0, 1, f32::INFINITY);
+            for i in 0..rects.len() {
+                for j in i + 1..rects.len() {
+                    let added = rects[i].union(rects[j]).area() - rects[i].area() - rects[j].area();
+                    if added < best.2 {
+                        best = (i, j, added);
+                    }
+                }
+            }
+            let u = rects[best.0].union(rects[best.1]);
+            rects[best.0] = u;
+            rects.swap_remove(best.1);
+            crate::native::partial::disjoint(&mut rects);
+        }
+        if rects.iter().map(|r| r.area()).sum::<f32>() > FULL_SHARE * window.area() {
+            return Damage::Full;
+        }
+        Damage::Rects(rects)
+    }
+
+    /// Whether a shape draws texture `id` (a mesh's, a rectangle's brush), looking into `Shape::Vec`.
+    fn names(s: &Shape, id: egui::TextureId) -> bool {
+        match s {
+            Shape::Vec(v) => v.iter().any(|s| names(s, id)),
+            Shape::Mesh(m) => m.texture_id == id,
+            Shape::Rect(r) => r.fill_texture_id() == id,
+            _ => false,
+        }
+    }
+
     fn has_callback(s: &Shape) -> bool {
         match s {
             Shape::Callback(_) => true,

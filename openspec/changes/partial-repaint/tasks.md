@@ -1,8 +1,8 @@
 ## 1. The gate: exactness and cost
 
 - [ ] 1.0 The preconditions (D2): a gamma surface format, one sample, no depth, an opaque clear (kt-app's `App::clear_color`); read once, else the path is off
-- [ ] 1.1 t4482 headless (D6's list: scales 1.0/1.25/1.5, a feather across a damage edge, a sharp polyline, touching rectangles, a translucent shape, the owed present): frame B painted partially over A and presented through the kept target's quad equals B painted in full, byte for byte; on llvmpipe and a real device. If not exact, stop and take option B (design D2) with a `KINETREN.md` for vendored egui-wgpu
-- [ ] 1.2 Measure the present's quad on llvmpipe at 1920×1080 and on a card; record both in design D2
+- [x] 1.1 t4482 headless (D6's list: scales 1.0/1.25/1.5, a feather across a damage edge, a sharp polyline, touching rectangles, a translucent shape, the owed present): frame B painted partially over A and presented through the kept target's quad equals B painted in full, byte for byte; on llvmpipe and a real device. If not exact, stop and take option B (design D2) with a `KINETREN.md` for vendored egui-wgpu — exact on llvmpipe (2026-12-08); the owed present's part comes with 3.2, the real device with the owner's finish.sh
+- [x] 1.2 Measure the present's quad on llvmpipe at 1920×1080 and on a card; record both in design D2 — llvmpipe 1.73 ms; the card from finish.sh
 
 ## 2. The damage (vendored eframe)
 
