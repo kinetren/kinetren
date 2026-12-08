@@ -2390,6 +2390,7 @@ ripple_tracks_refs = "Ripple tras la edición: las pistas afectadas, marcadores 
 ripple_all = "Ripple tras la edición: todas las pistas, marcadores y áreas"
 auto_ripple = "Ripple automático: el modo siguiente"
 close_gaps = "Cerrar los huecos antes de los eventos seleccionados"
+extend_to_playhead = "Extender al cursor: el borde más cercano de cada evento seleccionado"
 
 [controls.layout]
 classic = "Bandeja a la izquierda, línea de tiempo abajo"
@@ -2723,3 +2724,11 @@ block_in_span = "No se puede desplazar: un bloque de morfer o de cámara en {0} 
 marker_in_span = "No se puede desplazar: el marcador en {0} está en el tiempo que el desplazamiento elimina; muévalo o bórrelo antes"
 area_in_span = "No se puede desplazar: el área «{0}» empieza o termina en el tiempo que el desplazamiento elimina"
 no_roll = "Aquí no hay un corte simple (ningún evento junto a este borde, o hay una transición): un recorte normal, no un roll"
+
+[mass]
+extend = "Extender al cursor"
+trimming = "Recortando eventos: {0} · {1} s · en un corte del material: {2} de {0}"
+unreached = "El cursor no alcanza: {0} de {1}"
+selected = "Seleccionados: {0}"
+stepped = "Bordes que avanzaron: {0} de {1} · cortes de su propio material: {2}"
+filled = "Bordes rellenados: {0} · sin material antes: {1} · ya tocan o en una transición: {2}"

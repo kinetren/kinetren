@@ -85,6 +85,8 @@ pub enum Cmd {
     AutoRipple = 50,
     /// D6 (F-TL-008): the selected events close the gaps before them.
     CloseGaps = 51,
+    /// mass-edge-edits D4: the nearer edge of every selected event to the playhead, by trim or by extend (unbound).
+    ExtendToPlayhead = 52,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -136,6 +138,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::RippleAll, Group::Edit, k::controls::cmd::RIPPLE_ALL),
     (Cmd::AutoRipple, Group::Edit, k::controls::cmd::AUTO_RIPPLE),
     (Cmd::CloseGaps, Group::Edit, k::controls::cmd::CLOSE_GAPS),
+    (Cmd::ExtendToPlayhead, Group::Edit, k::controls::cmd::EXTEND_TO_PLAYHEAD),
     (Cmd::Copy, Group::Edit, k::controls::cmd::COPY),
     (Cmd::Paste, Group::Edit, k::controls::cmd::PASTE),
     (Cmd::Undo, Group::Edit, k::controls::cmd::UNDO),
@@ -169,7 +172,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 52;
+pub(crate) const CMD_COUNT: usize = 53;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)

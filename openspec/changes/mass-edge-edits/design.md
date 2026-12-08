@@ -1,6 +1,8 @@
 # Design: mass-edge-edits
 
 > DESIGN ONLY (spec-features, 2026-12-07, base orch `03e2d016`; revision 2 after the owner's J8, base `0eeb74e3`).
+> Revision 3 (2026-12-08, at implementation, agreed by spec-features): D2's shared drag steps CUTS, not a delta — one delta
+> with a 0.1 s threshold cannot land edges 0.2 s apart.
 > Feature note F-TL-017. Implementation-ready, after `ripple-and-trim-modes` (it reads the press's modifiers the way that
 > change sets up; it does not wait for its ripple).
 
@@ -62,9 +64,20 @@ this event's timeline through its own map.
   revision in the per-state index (`EventIndex`, ui-frame-cost) and holds no per-frame allocation.
 - For event `e` the targets are `clip_timeline_at(e, m)` for each cut `m` inside the material `e` could reach on that
   side. The same one map (`ClipWarp`) is used, so a stretched or reversed event snaps right.
-- **Per-event snapping inside a shared drag.** The pointer gives a shared delta `d`. Each edge first takes `start + d`,
-  then snaps alone to its nearest material cut within the magnet's threshold (`snap_threshold`). The snapped edges no
-  longer share one delta, and that is the point: words of different lengths each land on their own boundary.
+- **Per-event landing inside a shared drag (revision 3).** One delta with a 0.1 s threshold cannot land edges 0.2 s
+  apart: in the example's second drag the copies' right edges need −0.9 s and −1.1 s. So the drag steps CUTS:
+  - **What n counts.** When the dragged edge sits on a cut of its own material, `n` is the number of its cut places
+    strictly after its edge's starting place, up to and including the landing one. Each event's own current edges (its
+    `source_in` and its out) are not its targets — they are where it stands — or `n` is off by one.
+  - **Direction.** Each other edge steps over `n` of ITS OWN cuts the same TIMELINE way. A cut's place is mapped through
+    the event's own `ClipWarp`, so a reversed event's left edge going left walks its material forward.
+  - **Running short.** A member with fewer than `n` cuts within its bounds (its material end, `MIN_CLIP_DURATION`, the
+    time floor) stops the whole gesture at the most every member reaches, the dragged edge stepping back with them; that
+    member is drawn red with the error hint (D1's clamp rule). No member stays behind alone.
+  - **Between cuts.** When the dragged edge is not on a cut: one delta for all (D1's clamps), then each edge snaps alone
+    to its nearest cut within the magnet's threshold (`snap_threshold`). Ctrl turns all snapping off: a pure delta.
+  - The status line names which: "Edges that stepped: 2 of 2 · cuts of their own material stepped: 1" against "on a
+    material cut: 1 of 2".
 - The magnet line is drawn per snapped edge, in the material-cut colour (the snap line's colour with the level chip's
   hue). The status line names the count: "6 of 6 edges on a cut".
 - Ctrl while dragging still turns ALL snapping off (D1 reads Ctrl at the press only for the stretch). The magnet button
@@ -170,7 +183,7 @@ command. The walk below takes every item of revision 1 and asks where it came fr
 | Item | Its use, without the example |
 |---|---|
 | D1: a selection's edges trim together | any batch of events that share a cut point: tightening every shot of a montage by a few frames, opening the heads of all takes on a track. Premiere's and Resolve's multi-edit-point trims exist for this, and Vegas users group to get it |
-| D2: each edge snaps to its own material cuts | trimming any event, alone or in a batch, back to where its source was cut before: a copy, a re-used take, a piece moved away from its neighbours. The magnet did not know the material, so the old cut was lost once the piece moved |
+| D2: each edge snaps to its own material cuts | trimming a batch by whole source cuts; trimming any event, alone or in a batch, back to where its source was cut before: a copy, a re-used take, a piece moved away from its neighbours. The magnet did not know the material, so the old cut was lost once the piece moved |
 | D3: Shift+click selects a run | the same gesture as in the bin and the curves (checklist 17) |
 | D4: double-click an edge fills to the neighbour | closing gaps by growing, not moving: the sync of what follows stays (F-TL-008's "close" moves it). Asked in Premiere's forum ("Extend Edit until next clip") |
 | D4: trims and Extend to the playhead act on the selection | the existing single-event commands answered "choose one event" for a selection (`require_one_selected`); every verb of a selection acts on the whole selection, as Split and Hold already do |

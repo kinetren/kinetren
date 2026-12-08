@@ -194,6 +194,10 @@ pub enum DragMode {
     Roll,
 }
 
+/// The line of an edge caught by its material's cut (mass-edge-edits D2): the magnet's yellow turned toward the level
+/// chip's green, so it reads as a snap of another kind.
+pub(crate) const MATERIAL_CUT: egui::Color32 = egui::Color32::from_rgb(170, 235, 120);
+
 /// Result of a Move drag (R.24, item 139). A pure function — test 139.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum MovePlan {
@@ -3451,6 +3455,7 @@ impl KtApp {
         self.blocked = None;
         self.blocked_material = None;
         self.gesture_stop = None;
+        self.cut_lines.clear();
         // the magnet is always on; Ctrl turns it off (item 2 round 11). The same Ctrl,
         // pressed BEFORE grabbing empty space, starts a selection frame
         // (R.33 item 7) — on moving an event the magnet does not suffer from this
@@ -4126,12 +4131,24 @@ impl KtApp {
                     self.selected_morph.clear();
                     self.selected_camera.clear();
                 }
-                if ctrl_held && response.clicked() {
+                let anchor = self.click_anchor.filter(|a| *a != id && self.model.clip(*a).is_some());
+                if shift_held && !ctrl_held && response.clicked() && let Some(a) = anchor {
+                    // Shift+click: the run from the last clicked event to this one on this track, as in the bin and the
+                    // curves (mass-edge-edits D3); the anchor stays, the cursor stays
+                    self.select_run(a, id);
+                } else if ctrl_held && response.clicked() {
                     // Ctrl+click builds up the selection: the cursor stays in
                     // place, otherwise building the group would drag the playhead along
                     self.toggle_selected(id);
+                    self.click_anchor = Some(id);
                 } else if response.clicked() {
+                    // a double click's first click keeps the selection it replaced: the second one, on an edge,
+                    // fills every selected edge (mass-edge-edits D4)
+                    if !crate::clicks::double(&response) {
+                        self.click_prev = (self.is_selected(id) && self.selected.len() > 1).then(|| self.selected.clone());
+                    }
                     self.select_only(id);
+                    self.click_anchor = Some(id);
                     // a click on an EVENT also places the cursor (v1, item 7)
                     let t = self.snap(x_to_tick(pos.x).max(CURSOR_FLOOR), None);
                     self.player.seek(Tick(t.max(CURSOR_FLOOR)));
@@ -4148,6 +4165,12 @@ impl KtApp {
                     self.pending_double = None;
                     if shift_held {
                         self.region_from_event(id);
+                    } else if matches!(zone, ClipZone::TrimStart | ClipZone::TrimEnd) {
+                        // the edge zone's double click fills to the neighbour (D4); the body keeps the FX window
+                        if let Some(prev) = self.click_prev.take().filter(|p| p.contains(&id)) {
+                            self.selected = prev;
+                        }
+                        self.fill_edges(id, zone == ClipZone::TrimStart);
                     } else if zone == ClipZone::Level {
                         // …but ON THE LEVEL LINE it resets the level (R.49,
                         // item 362). The hint promised this from the start
@@ -4460,6 +4483,7 @@ impl KtApp {
                             let max_start = d.cur_end - MIN_CLIP_DURATION.0;
                             let min_start = d.orig.start.0 - d.orig.source_in.0;
                             d.cur_start = snapped.clamp(min_start, max_start);
+                            self.edge_drag_frame(&mut d, true, min_start, max_start);
                         }
                         DragMode::TrimEnd => {
                             let raw = x_to_tick(pos.x);
@@ -4487,6 +4511,8 @@ impl KtApp {
                                 }
                                 _ => want,
                             };
+                            let lo = d.cur_start + MIN_CLIP_DURATION.0;
+                            self.edge_drag_frame(&mut d, false, lo, limit.unwrap_or(i64::MAX / 4));
                         }
                     }
                     self.drag = Some(Drag::Clip(d));
@@ -4683,7 +4709,7 @@ impl KtApp {
             match self.drag.take() {
                 // group: a common shift in one batch, no crossfades from an
                 // overlap — the block moves as it is (R.33 item 7)
-                Some(Drag::Clip(d)) if d.moved && d.is_block() => {
+                Some(Drag::Clip(d)) if d.moved && d.is_block() && d.mode == DragMode::Move => {
                     let delta = d.delta();
                     if delta != 0 || d.cur_lane != d.orig.lane {
                         let shift = d.cur_lane as i64 - d.orig.lane as i64;
@@ -4779,6 +4805,10 @@ impl KtApp {
                         }
                     }
                     // the edge trims ripple with the mode on (ripple-and-trim-modes D3)
+                    // a selection's edges: one batch, one undo step (mass-edge-edits D1)
+                    DragMode::TrimStart | DragMode::TrimEnd if d.live.cmds.len() > 1 => {
+                        self.apply_batch_restoring(d.live.cmds);
+                    }
                     DragMode::TrimStart => {
                         self.apply_trim(d.id, true, Tick(d.cur_start));
                     }
@@ -4842,12 +4872,7 @@ impl KtApp {
                 }
                 Some(Drag::Level { id, moved }) => {
                     if moved {
-                        if let Some((oid, op)) = self.live_opacity.take_if(|(o, _)| *o == id) {
-                            self.apply(Command::SetOpacity { id: oid, opacity: op });
-                        }
-                        if let Some((gid, gain)) = self.live_gain.take_if(|(g, _)| *g == id) {
-                            self.apply(Command::SetGain { id: gid, gain_db: gain });
-                        }
+                        self.commit_level(id);
                     }
                 }
                 Some(Drag::Rubber { anchor, add }) => {
@@ -5059,7 +5084,7 @@ impl KtApp {
                 }
                 Some(Drag::Clip(d)) if d.id == c.id => (d.cur_start, d.cur_end, d.cur_lane),
                 // the other events of the group move by the same shift (R.33 item 7)
-                Some(Drag::Clip(d)) if d.extra.iter().any(|(id, _)| *id == c.id) => {
+                Some(Drag::Clip(d)) if d.mode == DragMode::Move && d.extra.iter().any(|(id, _)| *id == c.id) => {
                     let delta = d.cur_start - d.orig.start.0;
                     let lane = block_lane(d, d.cur_lane as i64 - d.orig.lane as i64, c);
                     (c.start.0 + delta, c.start.0 + c.duration.0 + delta, lane)
@@ -7016,6 +7041,18 @@ impl KtApp {
                         egui::Stroke::NONE,
                     ));
                 }
+            }
+        }
+
+        // ---- the material cuts the edges sit on (mass-edge-edits D2): a line over each one's own row -------------
+        for &(t, kind, lane) in &self.cut_lines {
+            let x = tick_to_x(t);
+            if x >= rect.left() && x <= rect.right() {
+                let top = lane_top(kind, lane);
+                full_painter.line_segment(
+                    [egui::pos2(x, top - 4.0), egui::pos2(x, top + lane_h_at(kind, lane) + 2.0)],
+                    egui::Stroke::new(2.0, MATERIAL_CUT),
+                );
             }
         }
 
