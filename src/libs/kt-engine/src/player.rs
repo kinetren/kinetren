@@ -907,6 +907,24 @@ impl Player {
         Box::new(move || parts.kept_picture(t, want, false))
     }
 
+    /// Tests (found-defects 1162, spec-engine's T1): restore the moment `t` from disk as a plan whose present key is its
+    /// own xor `salt` and whose size is `size` (its own when `None`) would: the same moment planned another way. `Some` —
+    /// the key the display now holds it under.
+    #[doc(hidden)]
+    pub fn restore_as_for_tests(&self, t: Tick, salt: u64, size: Option<(u32, u32)>) -> Option<u64> {
+        let parts = self.preview_parts();
+        let display = parts.display_exec()?;
+        let built = parts.builds.latest();
+        let video = &*built.video;
+        let q = parts.quality();
+        let mut r = parts.restorable(&display, video, video.grid.align_floor(t), q)?;
+        r.key ^= salt;
+        if let Some(sz) = size {
+            r.size = sz;
+        }
+        parts.restore(&display, r)
+    }
+
     /// [`Self::kept_picture_reader`] for a close's or a save's poster: while the display device still compiles
     /// pipelines it gives nothing at once instead of waiting on the device (found-defects 1151).
     pub fn poster_picture_reader(&self, t: Tick) -> KeptReader {
@@ -2096,6 +2114,21 @@ impl PreviewParts {
             self.note_kept(r.t, r.key, r.q);
             return Some(r.key);
         }
+        // the same picture already in the display's memo under another plan's key (the opening's frame planned before its
+        // sources decoded, then while playing): copied there, not read from disk again (found-defects 1162)
+        if let Some(was) = self.rc.restored_as(r.disk.id()).filter(|was| *was != r.key && display.holds(*was)) {
+            let mut rgba = Vec::new();
+            if let Some((w, h)) = display.read_kept(was, &mut rgba).filter(|s| *s == r.size) {
+                display.keep(r.key, w, h, &rgba);
+                if display.holds(r.key) {
+                    self.rc.note_restored(r.disk.id(), r.key);
+                    if self.kept_state(r.q) == r.state {
+                        self.note_kept(r.t, r.key, r.q);
+                    }
+                    return Some(r.key);
+                }
+            }
+        }
         let mut span = trace::span(Ev::RenderCache);
         let pic = store.get(r.disk);
         let Some(pic) = pic.filter(|p| (p.w, p.h) == r.size) else {
@@ -2110,6 +2143,7 @@ impl PreviewParts {
         span.aux(k::RESTORE).a(r.t.0 as u64).b(pic.rgba.len() as u64).c(r.disk.id());
         drop(span);
         self.rc.restores.fetch_add(1, Ordering::Relaxed);
+        self.rc.note_restored(r.disk.id(), r.key);
         // read late, after an edit: kept under its key all the same, shown only if a plan asks for it; and
         // the moment's newer state, already looked up, is not written over (found-defects 979)
         if self.kept_state(r.q) == r.state {

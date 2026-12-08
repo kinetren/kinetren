@@ -31,7 +31,7 @@ const ROWS: [&str; 6] = ["key_r", "key_g", "key_b", "tolerance", "softness", "sp
 fn before(fx_in: &[SlotInputs], slot: usize) -> Vec<usize> {
     match resolve(slot, inputs(fx_in, slot).main) {
         Node::Source => Vec::new(),
-        Node::Slot(j) => ancestors(fx_in, j),
+        Node::Slot(j, _) => ancestors(fx_in, j),
     }
 }
 

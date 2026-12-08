@@ -499,6 +499,10 @@ is no picture, and an export refuses.
   makes the Merge law hold byte for byte (t3204). A matte: `matte.wgsl` makes the coverage
   (alpha/luma, inverted, × mix) and `layer_mix.wgsl`'s coverage branch mixes the merge with the
   Background (t3202).
+- **An extra output is a register its barrier fills** (fx-graph-outputs D8): a `PlanOp::Hold { out > 0 }` after a
+  slot's barrier op names the output; `chain_ops` sets `GpuCtx.outputs` from those holds before it asks the graph and
+  attaches the registers to the op (`FxOp::PluginBarrier.keep`); the executor puts each `Node::Out` texture into its
+  register. A new executor op that can give an output does the same, or the hold reads nothing.
 - **Mask points split around a graph step**: the masks that complete the slot before the position
   close first (a Hold keeps the masked frame), the next slot's snapshot opens after a Load.
 - The moment's key (kt-engine `moment_key.rs`; `plan_key` adds the run forms' revision) hashes the wiring when present; a line adds nothing.

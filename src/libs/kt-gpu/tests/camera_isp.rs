@@ -363,7 +363,7 @@ fn t2310_the_sensor_grid_form_is_the_frame_grid_forms_bytes() {
     }
     // the sensor graph renders its sensor passes at ⌈frame/K⌉, and only the last at the frame
     let mut nodes = Vec::new();
-    let g = kt_plugin_api::barrier::GpuCtx { w: 194, h: 110, res_scale: 4, alpha: None, src_has_alpha: false, burst_index: 0 };
+    let g = kt_plugin_api::barrier::GpuCtx { w: 194, h: 110, res_scale: 4, alpha: None, src_has_alpha: false, burst_index: 0, outputs: 0, inputs: 0 };
     cam.barrier().expect("a barrier").gpu_values(&defaults, &g, &mut nodes);
     let at: Vec<(u32, u32)> =
         nodes.iter().filter_map(|n| if let kt_plugin_api::barrier::Node::PassAt { w, h, .. } = n { Some((*w, *h)) } else { None }).collect();
@@ -464,7 +464,7 @@ fn t2683_the_curve_table_is_the_per_tap_forms_bytes() {
     let defaults = kt_plugin_api::ParamValues::defaults(&m.passport).0;
     let row = |n: &str| m.passport.iter().position(|s| s.name == n).expect("a row");
     // the table is in the graph only with defocus and a non-linear source
-    let g = kt_plugin_api::barrier::GpuCtx { w: 96, h: 54, res_scale: 1, alpha: None, src_has_alpha: false, burst_index: 0 };
+    let g = kt_plugin_api::barrier::GpuCtx { w: 96, h: 54, res_scale: 1, alpha: None, src_has_alpha: false, burst_index: 0, outputs: 0, inputs: 0 };
     let tables = |vals: &[f64]| {
         let mut nodes = Vec::new();
         cam.barrier().expect("a barrier").gpu_values(vals, &g, &mut nodes);

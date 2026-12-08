@@ -25,8 +25,8 @@ pub(crate) const TRIAL_SINK: &str = "/dev/null";
 const ENCODER_TIMEOUT: Duration = Duration::from_secs(20);
 /// A device's trial opens the device only (`available_encoders`, `hw_report`, a decode node's verdict).
 const DEVICE_TIMEOUT: Duration = Duration::from_secs(5);
-/// The bounds above are the DRIVER's: they count from the trial's `started` word, printed before FFmpeg or the driver is
-/// touched. Starting the process itself — a debug binary of hundreds of megabytes on a loaded machine — has this bound of
+/// The bounds above are the DRIVER's: they count from the trial's `started` word, printed once FFmpeg is loaded and
+/// before the driver is touched. Starting the process itself — a debug binary of hundreds of megabytes on a loaded machine — has this bound of
 /// its own; counted together, the driver "did not answer in 20 s" while the process was still loading (stage 26's live
 /// `hwencode`, found-defects 999).
 const START_TIMEOUT: Duration = Duration::from_secs(120);
@@ -76,6 +76,13 @@ pub fn serve_with(host: Option<Host>) {
     if let Some(ms) = std::env::var("KT_HW_TRIAL_START_DELAY_MS").ok().and_then(|v| v.parse().ok()) {
         std::thread::sleep(Duration::from_millis(ms));
     }
+    // loading FFmpeg is the process's start too, not the driver's answer: on a loaded machine the libraries alone took
+    // longer than a test's bound (found-defects 1168: t3640 read "the driver did not answer in 1 s"). A test stands for a
+    // slow load (t3660)
+    if let Some(ms) = std::env::var("KT_HW_TRIAL_LOAD_DELAY_MS").ok().and_then(|v| v.parse().ok()) {
+        std::thread::sleep(Duration::from_millis(ms));
+    }
+    let _ = crate::init();
     // the parent's driver bound counts from here, not from the spawn
     println!("{ANSWER}{STARTED}");
     let _ = std::io::Write::flush(&mut std::io::stdout());

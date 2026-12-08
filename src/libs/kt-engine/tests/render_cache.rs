@@ -657,8 +657,11 @@ fn t4526_what_the_play_keeps_is_written_while_it_plays() {
     for t in &moments {
         p.note_preview_cost(*t, 1_000_000_000, (160, 90));
     }
-    // the quiet never comes: the rest's prerender must not be what writes
+    // the quiet never comes: the rest's prerender must not be what writes. An input starts the quiet now: with none
+    // before the Play the rest counted as reached, and a pass that read "not playing" just before the Play began to
+    // compose (found-defects 1170, t4526 under load: "the tier composed moments while playing")
     rc.set_quiet_for_tests(Some(Duration::from_secs(600)));
+    p.note_input();
     // the play loops over the moments from just before them, as the owner's region loop (I2): the render-ahead producer
     // keeps what is ahead of the playhead, and a composite the lowered writer could not read before the display dropped
     // it (a busy machine: found-defects 1156) is kept and offered again on the next lap

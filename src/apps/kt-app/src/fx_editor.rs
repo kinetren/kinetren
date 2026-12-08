@@ -1906,6 +1906,31 @@ pub(crate) fn pitch_echo_row(ui: &mut egui::Ui, p: &mut kt_model::PluginSlot) ->
     v != before
 }
 
+/// The crossover's phase row (fx-graph-outputs D10), as the pitch's echo row: a combo, its hint in the status line.
+pub(crate) fn band_phase_row(ui: &mut egui::Ui, p: &mut kt_model::PluginSlot) -> bool {
+    use crate::i18n::{k, tr};
+    let labels = [tr(k::fx::PHASE_MIN), tr(k::fx::PHASE_LIN)];
+    let hint = tr(k::fx::PHASE_HINT);
+    let mut v = (p.get("phase").unwrap_or(0.0) as usize).min(1);
+    let before = v;
+    ui.horizontal(|ui| {
+        let l = ui.label(tr(k::fx::PHASE));
+        crate::widgets::hint(&l, hint);
+        let r = egui::ComboBox::from_id_salt("bandphase").selected_text(labels[v]).show_ui(ui, |ui| {
+            for (i, l) in labels.iter().enumerate() {
+                let item = ui.selectable_value(&mut v, i, *l);
+                crate::widgets::field_probe::note(&format!("fx.phase.{i}"), item.rect);
+            }
+        });
+        crate::widgets::hint(&r.response, hint);
+        crate::widgets::field_probe::note("fx.phase", r.response.rect);
+    });
+    if v != before {
+        p.set("phase", v as f64);
+    }
+    v != before
+}
+
 /// Video FX templates with the v1 defaults (the “+ video FX…” button).
 pub(crate) fn video_fx_templates() -> Vec<(&'static str, FxInstance)> {
     vec![
@@ -2075,6 +2100,13 @@ pub(crate) fn draw_video_fx_params(
         // slot's choice row holds the index of the file key (`fx_audio_modulation::ECHO_BEFORE`)
         FxInstance::Plugin(p) if p.id == "pitch_shift" => {
             if pitch_echo_row(ui, p) {
+                ch.base = true;
+            }
+        }
+        // the crossover's phase (fx-graph-outputs D10): the slot's choice row holds the index of the file key
+        // (`fx_audio_tone::PHASES`: minimum, linear); the delay is named in the caption, the trade in the hint
+        FxInstance::Plugin(p) if p.id == "band_split" => {
+            if band_phase_row(ui, p) {
                 ch.base = true;
             }
         }
@@ -2586,7 +2618,7 @@ fn lead_of(c: &kt_model::ClipEvent) -> Option<usize> {
 /// The event's chain cut to a node of its strip (the Viewer's cut), or to its Source.
 pub(crate) fn cut_to(c: &mut kt_model::ClipEvent, from: kt_model::fx_graph::Node) {
     let v = match from {
-        kt_model::fx_graph::Node::Slot(i) => viewer_of(c, i, lead_of(c)),
+        kt_model::fx_graph::Node::Slot(i, _) => viewer_of(c, i, lead_of(c)),
         kt_model::fx_graph::Node::Source => crate::node_editor::Viewer { clip: c.id, keep: Vec::new(), lead_on: true, name: String::new(), view: Default::default(), views: &[] },
     };
     v.cut_event(c);

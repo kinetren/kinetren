@@ -1519,6 +1519,7 @@ name = "fx-audio-tone"
 version = "0.1.0"
 dependencies = [
  "kt-plugin-api",
+ "realfft",
 ]
 
 [[package]]

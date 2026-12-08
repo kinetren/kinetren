@@ -63,3 +63,117 @@ The crossover's form has a band view with the frequencies dragged on the spectru
 - **A "multiband compressor" kind** — the owner's line is about the BUILD of effects: a crossover with outputs makes any
   effect multiband.
 - **Duplicating a node to get a part** (After Effects' way) — two computations drift apart.
+
+## D7. What the first stage decided (2026-12-01)
+
+- **The address**: in the file `FxIn::Slot(n)` stays output 0 (every file keeps its text) and `FxIn::Out(n, k)`, written
+  `{"out": [n, k]}`, is an extra output; in memory `Node::Slot(slot, out)` carries the output everywhere, so every
+  site that reads a slot address had to decide: renumbering keeps the output (remove, insert, splice, derive, the
+  strip's settle), liveness and ancestry take any output, a new line wire is output 0. Removing a slot re-routes the
+  readers of its extra outputs to its main input, as those of its line output; moving it keeps them.
+- **The checks**: the registry refuses a picture or matte output on a sound kind, a sound output on a picture kind,
+  more than `MAX_OUTPUTS` (8); the model refuses a wire from an output the kind does not declare (`NoSuchOutput`).
+  A file with such a wire is project format 16 by content (15 went to program-loudness-levels, merged first), the OTIO envelope v21.
+- **Sound** (D3): a value of the plan is `(slot, output)`; a step whose extra outputs a later step (or the Output) reads
+  gets a register per output and writes them in its own call (`AudioState::process_split`, default: `process` and
+  silence), with the step's latency. A step read only through an extra output still runs.
+- **`band_split`**: Linkwitz–Riley 4th order; a lower band passes the higher crossovers' all-pass, so the bands sum to
+  `AP1·AP2·AP3` — flat in magnitude. The low band is the line output, so the node alone is a low-pass; the linear-phase
+  choice is not in yet.
+- **Not yet**: the picture planner's extra outputs (1.2, 3.1: a second target), Merge of N (two Sums merge three bands
+  today), the dots in the graph (4.1).
+
+## D8. The picture's outputs (2026-12-06)
+
+- **The planner** (`kt_fx::plan::lower_with`): a value is `(slot, output)`; an extra output is never the current
+  frame, so a wire from it always holds it, right after its slot (`GraphStep::Hold { out }` →
+  `PlanOp::Hold { reg, at, out }`, among the holds before the next live slot). With no such wire every value is a
+  line output and the program is today's op for op (t4305). Every graph position is already a stop, so the producing
+  slot runs as its own barrier op.
+- **The second target**: a barrier's graph gives an extra output by `Node::Out { out, shader, inputs, … }`, a pass at
+  the frame size whose target is the output, `Prev` untouched. `GpuCtx.outputs` names the outputs a wire reads (bit
+  `k − 1`): the graph emits `Out` for those only, and `check_graph` refuses an `Out` nobody reads and a read output
+  the graph does not give. kt-gpu's `chain_ops` learns the bits from the `Hold { out }` ops after the slot's barrier
+  op and attaches each register to that op (`FxOp::PluginBarrier.keep`); the executor puts the output's texture in
+  the register as a `Hold` keeps the current frame. A picture kind's output on a kind with no barrier graph is
+  refused at registration (t4304).
+- **The greenscreen's matte**: output 1, `Matte`, the keyed picture's alpha in every channel (`matte_out.wgsl`), so a
+  Merge's Matte reads it by luma or by alpha alike (t4307: by luma equals the key's own alpha).
+- **Not yet**: the spill amount (a second key output), `channels`/`channels_merge` — a join of R, G and B needs three
+  picture inputs, and a node has a main input, a second and a matte; the join waits for an input list (a node with N
+  inputs, which Merge of N for the sound also wants).
+
+## D9. A node's further inputs (2026-12-06)
+
+- **The list**: `SlotInputs.more` — up to `MAX_MORE` (3) inputs past the second, packed from the first, written as a
+  list `"more"` and absent when empty (every file without one keeps its text; a file with one is format 16 by
+  content, the OTIO envelope v21). A fixed array, not a `Vec`: `SlotInputs` stays `Copy`, and five inputs (four bands
+  and a dry, or R, G, B, A) are the most a node of the D4 walk needs. Every rule that maps wires goes through
+  `SlotInputs::map`, so a renumbering, a removal, a splice, a derivation and the lead's insertion carry them as they
+  carry the other sockets (`Socket::More(k)`).
+- **Who takes them**: `FxInstance::more_inputs` — a sound Sum takes `MAX_MORE`; a crossfade and a picture blend have
+  two sides and take none (`SocketOnPlain`). The channel join (3.1) is the next kind to declare them.
+- **Sound**: a Sum adds Background, Foreground × gain, then each further input × gain in its order (invariant 11);
+  every input is aligned to the latest path's look-ahead, as a second input is (t4306d: one Sum of four bands, a
+  limiter on one, is the cascade of three Sums sample for sample).
+- **Interface**: a Sum shows its wired further inputs and, once its Foreground is wired, one free socket ("Input
+  N"); a wire let go on the node goes to the first free socket; one dragged off takes it off and the later ones move
+  up. A crossover picked fresh is joined back by ONE Sum (t4308).
+- **Found on the way** (the class walk of D5's join): the fresh pick joined EVERY sound kind with outputs back to its
+  line — a filter's reject undid the filter, an echo's and a reverb's dry and wet doubled the sound, a compressor's
+  gain curve was summed as sound. Only a kind whose line and outputs are parts of its input joins back
+  (`Decl.joins_back`, the crossover); t4308b picks the others and finds no Sum.
+
+## D10. The linear-phase crossover (2026-12-06)
+
+- **A choice row `phase`** (`minimum` / `linear`), structural, omitted at its default: a file of a minimum-phase
+  crossover keeps its text. The window draws it as the pitch's echo row (a combo, the trade in the status line hint);
+  the node shows its caption.
+- **The bands are complementary FIRs**: Kaiser-windowed sinc lowpasses (β 6.5, 4095 taps, DC gain exactly 1)
+  `h1 < h2 < h3`; the bands are `h1`, `h2 − h1`, `h3 − h2` and `δ − h_last`, designed in f64. They sum to `δ` shifted by
+  the half length by construction, so a Sum of them is the input up to rounding (t4306e: < 1e-4 at every tested
+  frequency, three and four bands) and no band shifts another's phase. The low crossover's transition is about 50 Hz
+  wide at 40 Hz — the price of a delay under the pre-roll; the sum stays exact whatever the slopes.
+- **Convolution by FFT, overlap-add**: blocks of 2048 frames, an FFT of 8192, all buffers made at build (a chunk
+  allocates nothing; invariant 6 is the callback's, this is the render thread's, but the same discipline). The delay
+  is the half length plus one block, `LIN_LATENCY` = 4095 frames (85 ms), under `MIN_PREROLL_FRAMES` (100 ms) — the
+  registry refuses a look-ahead that reaches it. The node reports it as its look-ahead (`Decl.lookahead`, the state's
+  `lookahead()` the same number), so the host aligns the other paths as for the limiter (PDC, R.48).
+- **A moving frequency** re-designs the kernels at the next chunk when a bit moved (as the minimum phase re-tunes);
+  the blocks already convolved keep their kernels, so the sum stays exact through a change, the bands' edges step.
+- **At rest it costs nothing**: the node runs only when the sound is rendered. Its cost in the debug build: the
+  fourteen 0.85 s renders of t4306e take 0.11 s together.
+
+## D11. A picture node's named inputs; the channel split and join (2026-12-06)
+
+- **The contract**: `Decl.inputs` names the picture inputs a barrier kind takes past its main one (`main_input` names
+  the main one); the first is the slot's second socket, the rest its further ones (`SlotInputs.more`, D9). The graph
+  reads them as `barrier::Slot::In(k)`, and only those `GpuCtx.inputs` says are wired (`check_graph` refuses another).
+  The registry refuses inputs on a kind with no picture barrier graph, and more than the model's `MAX_MORE` + 1.
+- **The plan**: the lowering holds every value a named input reads and gives the slot its registers
+  (`Lowered::ins`, by `Slot::In(k)`); `ChainPlan.ins` carries them to the executor, which binds each register's
+  texture (fitted to the frame as a Merge's Foreground is) to the barrier's graph. No new plan op: the barrier op is
+  the slot's, its inputs a side table by slot.
+- **`channels`**: the line output is the picture as it came (no pass); red, green and blue are outputs as opaque grey
+  pictures, the alpha a matte (its value in every channel). A pass per output a wire reads (D2). The registry's
+  "an empty graph" refusal spares a splitter with nothing read (its line is its input) and checks it with its outputs
+  read.
+- **`channels_merge`**: red from the main input, green, blue and alpha from the named ones, each read from its red (a
+  split's grey picture holds it there); an unwired colour is 0, an unwired alpha opaque; the alpha is a second pass
+  when wired. A split joined back is the picture byte for byte (t4307b).
+- **Order**: the further inputs are a packed list, so the join's alpha is offered only after its blue is wired — the
+  editor grows a named kind's sockets as it grows a Sum's (t4308d). A join of red, green and alpha without blue is not
+  expressible; a black blue (a generator) stands in.
+- **The Y, Cb, Cr split and join** (2026-12-08): kinds of their own, `channels_ycc` and `channels_ycc_merge`, on the
+  same passes with a mode bit, not a choice row of the split: an output's name is the kind's declaration, and a row
+  would have left the dots saying Red over a luma. BT.709, full range, Cb and Cr centred on 128; the join's unwired Cb
+  or Cr is 128 (no colour), so luma alone joins to the picture's grey. Two 8-bit conversions round: joined back
+  within two code values (t4307d), not byte for byte as RGB.
+- **The greenscreen's spill** (2026-12-08): output 2, a matte of the key colour's excess in the picture as it came
+  into the key (`key_spill`, the same excess the despill takes from at full strength), read from the barrier's
+  `Slot::Src`, so it is the spill before the despill and whatever the Spill slider says; 0 in the neutral branch
+  (a key colour with no leading channel has nothing to despill). t4307c.
+- **The registry-wide cycles** (found-defects 938): t1052 and t329 hold every barrier kind to the deleted CPU
+  composite's stored frames in the registry's order; the split and join kinds (`kt_plugins_builtin::CHANNEL_ROUTING`)
+  are routing and stand out of them, held by t4307b and t4307d.
+- **Not yet**: the rest of D4's picture rows (3.2).

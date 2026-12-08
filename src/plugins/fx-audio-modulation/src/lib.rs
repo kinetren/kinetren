@@ -1269,13 +1269,50 @@ impl Delay {
                 vec![f32_row(), f32_row(), f32_row(), RowDecl { store: Store::Bool, omit_default: true }],
                 "Delay",
                 "fxreg.kw.delay",
-                Decl { state: true, tail: Some(delay_tail), ..Decl::default() },
+                Decl { state: true, tail: Some(delay_tail), outputs: DRY_WET, ..Decl::default() },
             ),
         }
     }
 }
 
 plugin_boilerplate!(Delay);
+
+/// The extra outputs of an echo and a reverb (fx-graph-outputs D4): the dry and the wet PART of what the slot gives —
+/// each as the mix weighs it, so a Sum of the two is the line output; the wet is the tail to process apart.
+pub const DRY_WET: &[kt_plugin_api::OutputDecl] = &[
+    kt_plugin_api::OutputDecl { name_key: "fxout.dry", kind: kt_plugin_api::OutputKind::Sound },
+    kt_plugin_api::OutputDecl { name_key: "fxout.wet", kind: kt_plugin_api::OutputKind::Sound },
+];
+
+/// The wet part from the dry one and the line output: `outs[1] = buf − dry`, the dry kept in `outs[0]` when read.
+/// The dry part was written into whichever of the two is lent (`dry_buf`). `outs` is the host's array of every output a
+/// kind may have (`MAX_OUTPUTS`), not only these two.
+fn wet_from_dry(buf: &[f32], outs: &mut [Option<&mut [f32]>]) {
+    let [d, w, ..] = outs else { return };
+    let Some(w) = w else { return };
+    match d {
+        Some(d) => {
+            for ((w, d), b) in w.iter_mut().zip(d.iter()).zip(buf) {
+                *w = *b - *d;
+            }
+        }
+        None => {
+            for (w, b) in w.iter_mut().zip(buf) {
+                *w = *b - *w;
+            }
+        }
+    }
+}
+
+/// The buffer to write the dry part into: the dry output when read, else the wet one (turned into the wet part by
+/// `wet_from_dry`); `None` when neither is read.
+fn dry_buf<'a>(outs: &'a mut [Option<&mut [f32]>]) -> Option<&'a mut [f32]> {
+    match outs {
+        [Some(d), ..] => Some(&mut **d),
+        [None, Some(w), ..] => Some(&mut **w),
+        _ => None,
+    }
+}
 
 impl AudioKernel for Delay {
     fn build(&self, _opts: &HostOpts) -> Box<dyn AudioState> {
@@ -1346,6 +1383,22 @@ impl AudioState for DelayNode {
                 }
             }
         })
+    }
+
+    fn process_split(&mut self, buf: &mut [f32], pos: i64, key: Option<&[f32]>, outs: &mut [Option<&mut [f32]>]) {
+        let Some(d) = dry_buf(outs) else {
+            return self.process(buf, pos, key);
+        };
+        // the dry part needs the mix of each frame: the mix's smoother is stepped the same way as `process` steps it
+        let mut mix = self.mix;
+        for (d, fr) in d.chunks_exact_mut(CH).zip(buf.chunks_exact(CH)) {
+            let k = mix.tick().clamp(0.0, 1.0);
+            for ch in 0..CH {
+                d[ch] = fr[ch] * (1.0 - k);
+            }
+        }
+        self.process(buf, pos, key);
+        wet_from_dry(buf, outs);
     }
 
     /// The built state always rings out (the static formula gates it by the mix).
@@ -1433,6 +1486,7 @@ impl SlowedReverb {
                         time_warp: Some(TimeWarp { rate_row: 0, frames_row: Some(7) }),
                         // the pre-R.33 keyframes: `migrate_legacy_slowed` turns them into curves
                         legacy_fields: &["automation"],
+                        outputs: DRY_WET,
                         ..Decl::default()
                     },
                 ),
@@ -1485,6 +1539,14 @@ impl AudioState for ReverbNode {
         kt_plugin_api::fast!({
             self.rv.process(buf);
         })
+    }
+
+    fn process_split(&mut self, buf: &mut [f32], pos: i64, key: Option<&[f32]>, outs: &mut [Option<&mut [f32]>]) {
+        let Some(d) = dry_buf(outs) else {
+            return self.process(buf, pos, key);
+        };
+        self.rv.process_parts(buf, d);
+        wet_from_dry(buf, outs);
     }
 
     fn tail(&self) -> Tick {

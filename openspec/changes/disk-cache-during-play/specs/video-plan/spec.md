@@ -133,8 +133,13 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 
 #### Scenario: A run known by one moment is one segment
 - **WHEN** one moment in the middle of a heavy run is measured (its costs arrive one at a time, as when the playhead steps) and the tier prerenders
-- **THEN** the candidates take the unmeasured moments up to `RUN_REACH` (8) on each side of a heavy moment, stopping at a measured, stored or pictureless moment, and the whole run lies in one segment that starts before its first moment (found-defects 826)
+- **THEN** the candidates take the unmeasured moments up to `RUN_REACH` (8) on each side of a heavy moment, stopping at a moment the preview measured or a pictureless one and passing over a stored one, and the whole run lies in one segment that starts before its first moment (found-defects 826)
 - **TEST** t3600 (`src/libs/kt-engine/tests/render_cache.rs`), t2983
+
+#### Scenario: The prerender's reach comes from what the person saw
+- **WHEN** one moment the preview measured is heavy, and every moment the prerender composes is measured heavy too (a heavy project), pass after pass until none is left
+- **THEN** the prerender composes that moment and at most `RUN_REACH` on each side, then rests: its own measurements are costs for the bars and the planner, never seeds of its reach. Recorded as seeds, they walked the whole timeline: after an edit on the heavy showcase the rest composed 440 moments for five minutes (found-defects 1019)
+- **TEST** t3662 (`src/libs/kt-engine/src/render_cache.rs`)
 
 #### Scenario: The prerender yields to the person
 <!-- the name is kept for the archive; since disk-cache-during-play:  The prerender yields to the person, the writer does not wait for rest -->
@@ -165,6 +170,11 @@ so one heavy project no longer evicts another's loop (project-cache-folder D3).
 - **WHEN** the displayed frame and the render-ahead producer ask the same moment of the disk at once, as on the first lap after a restart
 - **THEN** one of them reads it and the other waits for that read and takes what it kept; another moment is read alongside; a later ask reads it again
 - **TEST** t3653 (`src/libs/kt-engine/src/render_cache.rs`)
+
+#### Scenario: One moment under two keys is read from disk once
+- **WHEN** after a restart a moment the store holds is restored under its present key, then the same moment is asked under another present key of the same size (the opening's frame planned before its sources decoded, then while playing), then at another size
+- **THEN** the store is read once: the second key gets a copy of the picture in the display's memo; at another size no copy is given. One disk key is one picture, so the copy is never less right than the read it replaces (found-defects 1162)
+- **TEST** t3663 (`src/libs/kt-engine/tests/render_cache_bytes.rs`), t3661 (`src/libs/kt-engine/src/render_cache.rs`)
 
 #### Scenario: The writer never holds the device
 - **WHEN** the lowered writer reads a kept composite back, and while the device still compiles pipelines

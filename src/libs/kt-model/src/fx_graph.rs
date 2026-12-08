@@ -18,6 +18,9 @@ pub const MAX_HELD: usize = 4;
 /// The most reads of its source one layer makes (design D2): each read is a decode and a cache
 /// footprint, the cost the owner accepted for a time kind in a branch.
 pub const MAX_READS: usize = 4;
+/// The most inputs a node takes past its main and second ones (fx-graph-outputs D9): a Sum of five
+/// (four bands and a dry), a channel join of four.
+pub const MAX_MORE: usize = 3;
 
 /// Where a slot takes an input from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -30,6 +33,9 @@ pub enum FxIn {
     Source,
     /// An earlier slot's output.
     Slot(u32),
+    /// An earlier slot's EXTRA output `k` ≥ 1 (fx-graph-outputs D1): `Decl.outputs[k − 1]` — a band, a matte, a wet.
+    /// Output 0 is written `Slot(n)`, so every file without extra outputs keeps its text.
+    Out(u32, u8),
 }
 
 /// How a matte input becomes a coverage.
@@ -49,7 +55,76 @@ pub struct Matte {
     pub by: MatteFrom,
 }
 
-/// One slot's inputs: `main` (a Merge's Background), `second` (a Merge's Foreground), `matte`.
+/// A node's inputs past its second one (fx-graph-outputs D9), packed from the first: a Sum's further
+/// layers. Written as a list, absent when empty, so every file without them keeps its text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct More([Option<FxIn>; MAX_MORE]);
+
+impl More {
+    pub const NONE: More = More([None; MAX_MORE]);
+
+    /// The first `MAX_MORE` of `ins`.
+    pub fn of(ins: &[FxIn]) -> More {
+        let mut m = More::NONE;
+        for (d, x) in m.0.iter_mut().zip(ins) {
+            *d = Some(*x);
+        }
+        m
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0[0].is_none()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.iter().take_while(|x| x.is_some()).count()
+    }
+
+    pub fn get(&self, k: usize) -> Option<FxIn> {
+        self.0.get(k).copied().flatten()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = FxIn> + '_ {
+        self.0.iter().map_while(|x| *x)
+    }
+
+    /// Every input mapped.
+    pub fn map(self, f: impl Fn(FxIn) -> FxIn) -> More {
+        More(self.0.map(|x| x.map(&f)))
+    }
+
+    /// Input `k` set (`None` removes it and packs the rest); past the packed end it is appended.
+    pub fn set(&mut self, k: usize, x: Option<FxIn>) {
+        let mut v: Vec<FxIn> = self.iter().collect();
+        match x {
+            Some(x) if k < v.len() => v[k] = x,
+            Some(x) => v.push(x),
+            None if k < v.len() => {
+                v.remove(k);
+            }
+            None => {}
+        }
+        *self = More::of(&v);
+    }
+}
+
+impl Serialize for More {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(self.iter())
+    }
+}
+
+impl<'de> Deserialize<'de> for More {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<More, D::Error> {
+        let v = Vec::<FxIn>::deserialize(d)?;
+        if v.len() > MAX_MORE {
+            return Err(serde::de::Error::custom(format!("more than {MAX_MORE} further inputs")));
+        }
+        Ok(More::of(&v))
+    }
+}
+
+/// One slot's inputs: `main` (a Merge's Background), `second` (a Merge's Foreground), `matte`, `more`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub struct SlotInputs {
     #[serde(default, skip_serializing_if = "is_prev")]
@@ -62,6 +137,9 @@ pub struct SlotInputs {
     /// kind reads (`kt_plugin_api::Decl::sources`, its first).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<crate::sources::SourceRef>,
+    /// Further inputs (fx-graph-outputs D9): a Sum's further layers.
+    #[serde(default, skip_serializing_if = "More::is_empty")]
+    pub more: More,
 }
 
 fn is_prev(i: &FxIn) -> bool {
@@ -72,6 +150,17 @@ impl SlotInputs {
     /// The line's entry: the slot before, nothing else.
     pub fn is_line(&self) -> bool {
         *self == SlotInputs::default()
+    }
+
+    /// Every wire mapped (main, second, matte, more); the source stays.
+    pub fn map(self, f: impl Fn(FxIn) -> FxIn) -> SlotInputs {
+        SlotInputs {
+            main: f(self.main),
+            second: self.second.map(&f),
+            matte: self.matte.map(|m| Matte { from: f(m.from), by: m.by }),
+            source: self.source,
+            more: self.more.map(&f),
+        }
     }
 }
 
@@ -102,7 +191,8 @@ impl Default for MergeMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Node {
     Source,
-    Slot(usize),
+    /// A slot's output: 0 its line output, k ≥ 1 its declared output `k − 1` (fx-graph-outputs).
+    Slot(usize, u8),
 }
 
 impl Node {
@@ -110,7 +200,7 @@ impl Node {
     fn pos(self) -> isize {
         match self {
             Node::Source => -1,
-            Node::Slot(j) => j as isize,
+            Node::Slot(j, _) => j as isize,
         }
     }
 }
@@ -124,9 +214,10 @@ pub fn inputs(fx_in: &[SlotInputs], i: usize) -> SlotInputs {
 pub fn resolve(i: usize, input: FxIn) -> Node {
     match input {
         FxIn::Prev if i == 0 => Node::Source,
-        FxIn::Prev => Node::Slot(i - 1),
+        FxIn::Prev => Node::Slot(i - 1, 0),
         FxIn::Source => Node::Source,
-        FxIn::Slot(j) => Node::Slot(j as usize),
+        FxIn::Slot(j) => Node::Slot(j as usize, 0),
+        FxIn::Out(j, k) => Node::Slot(j as usize, k),
     }
 }
 
@@ -135,8 +226,9 @@ pub fn encode(i: usize, node: Node) -> FxIn {
     match node {
         Node::Source if i == 0 => FxIn::Prev,
         Node::Source => FxIn::Source,
-        Node::Slot(j) if j + 1 == i => FxIn::Prev,
-        Node::Slot(j) => FxIn::Slot(j as u32),
+        Node::Slot(j, 0) if j + 1 == i => FxIn::Prev,
+        Node::Slot(j, 0) => FxIn::Slot(j as u32),
+        Node::Slot(j, k) => FxIn::Out(j as u32, k),
     }
 }
 
@@ -146,6 +238,7 @@ pub fn reads_of(fx_in: &[SlotInputs], i: usize) -> impl Iterator<Item = (Node, S
     std::iter::once((resolve(i, s.main), Socket::Main))
         .chain(s.second.map(|x| (resolve(i, x), Socket::Second)))
         .chain(s.matte.map(|m| (resolve(i, m.from), Socket::Matte)))
+        .chain((0..s.more.len()).map(move |k| (resolve(i, s.more.get(k).unwrap_or_default()), Socket::More(k as u8))))
 }
 
 /// A slot's input socket.
@@ -154,6 +247,8 @@ pub enum Socket {
     Main,
     Second,
     Matte,
+    /// Further input `k` (fx-graph-outputs D9).
+    More(u8),
 }
 
 /// The canonical list: every entry re-encoded (`Slot(i-1)` is `Prev`), the line's tail dropped, so
@@ -161,13 +256,7 @@ pub enum Socket {
 pub fn canonical(fx_in: &mut Vec<SlotInputs>, n: usize) {
     fx_in.truncate(n);
     for (i, s) in fx_in.iter_mut().enumerate() {
-        s.main = encode(i, resolve(i, s.main));
-        if let Some(x) = s.second.as_mut() {
-            *x = encode(i, resolve(i, *x));
-        }
-        if let Some(m) = s.matte.as_mut() {
-            m.from = encode(i, resolve(i, m.from));
-        }
+        *s = s.map(|x| encode(i, resolve(i, x)));
     }
     while fx_in.last().is_some_and(SlotInputs::is_line) {
         fx_in.pop();
@@ -204,6 +293,8 @@ pub enum GraphWhy {
     ModeOnLane,
     /// The wiring list is longer than the chain.
     TooLong,
+    /// A wire from an output the slot's kind does not declare (fx-graph-outputs D1).
+    NoSuchOutput,
 }
 
 /// A refusal with the slot's address.
@@ -240,9 +331,19 @@ pub fn check(fx: &[FxInstance], fx_in: &[SlotInputs], lead: usize) -> Result<(),
             if node.pos() >= i as isize {
                 return Err(GraphError { slot: i, why: GraphWhy::Forward });
             }
+            if let Node::Slot(j, k) = node
+                && k > 0
+                && fx.get(j).is_none_or(|f| f.outputs().len() < k as usize)
+            {
+                return Err(GraphError { slot: i, why: GraphWhy::NoSuchOutput });
+            }
         }
-        // a second input on a Merge (its Foreground) or on a keyed effect (its key, design D4)
-        if (s.second.is_some() && !f.is_merge() && !f.has_key_socket()) || (s.matte.is_some() && !f.is_merge()) {
+        // a second input on a Merge (its Foreground), a keyed effect (its key, design D4) or a kind's named input
+        // further inputs on a node that takes them (a Sum, design D9)
+        if (s.second.is_some() && !f.takes_second())
+            || (s.matte.is_some() && !f.is_merge())
+            || s.more.len() > f.more_inputs()
+        {
             return Err(GraphError { slot: i, why: GraphWhy::SocketOnPlain });
         }
     }
@@ -291,7 +392,7 @@ pub fn reaches_output(fx_in: &[SlotInputs], n: usize) -> Vec<bool> {
             continue;
         }
         for (node, _) in reads_of(fx_in, i) {
-            if let Node::Slot(j) = node {
+            if let Node::Slot(j, _) = node {
                 live[j] = true;
             }
         }
@@ -351,7 +452,7 @@ pub fn ancestors(fx_in: &[SlotInputs], t: usize) -> Vec<usize> {
             continue;
         }
         for (node, _) in reads_of(fx_in, i) {
-            if let Node::Slot(j) = node {
+            if let Node::Slot(j, _) = node {
                 keep[j] = true;
             }
         }
@@ -365,7 +466,7 @@ pub fn derive(fx_in: &[SlotInputs], keep: &[usize]) -> Vec<SlotInputs> {
     let at = |node: Node, i: usize| -> FxIn {
         let n = match node {
             Node::Source => Node::Source,
-            Node::Slot(j) => keep.iter().position(|k| *k == j).map_or(Node::Source, Node::Slot),
+            Node::Slot(j, out) => keep.iter().position(|k| *k == j).map_or(Node::Source, |p| Node::Slot(p, out)),
         };
         encode(i, n)
     };
@@ -373,13 +474,7 @@ pub fn derive(fx_in: &[SlotInputs], keep: &[usize]) -> Vec<SlotInputs> {
         .iter()
         .enumerate()
         .map(|(i, &k)| {
-            let s = inputs(fx_in, k);
-            SlotInputs {
-                main: at(resolve(k, s.main), i),
-                second: s.second.map(|x| at(resolve(k, x), i)),
-                matte: s.matte.map(|m| Matte { from: at(resolve(k, m.from), i), by: m.by }),
-                source: s.source,
-            }
+            inputs(fx_in, k).map(|x| at(resolve(k, x), i))
         })
         .collect();
     canonical(&mut out, keep.len());
@@ -456,21 +551,16 @@ pub fn remove_slot(fx_in: &mut Vec<SlotInputs>, n: usize, i: usize) {
     let gone = resolve(i, inputs(fx_in, i).main);
     let fix = |node: Node| -> Node {
         match node {
-            Node::Slot(j) if j == i => gone,
-            Node::Slot(j) if j > i => Node::Slot(j - 1),
+            // a reader of the removed slot, of any of its outputs, reads its main input instead
+            Node::Slot(j, _) if j == i => gone,
+            Node::Slot(j, out) if j > i => Node::Slot(j - 1, out),
             other => other,
         }
     };
     let mut out = Vec::with_capacity(n - 1);
     for k in (0..n).filter(|k| *k != i) {
-        let s = inputs(fx_in, k);
         let at = out.len();
-        out.push(SlotInputs {
-            main: encode(at, fix(resolve(k, s.main))),
-            second: s.second.map(|x| encode(at, fix(resolve(k, x)))),
-            matte: s.matte.map(|m| Matte { from: encode(at, fix(resolve(k, m.from))), by: m.by }),
-            source: s.source,
-        });
+        out.push(inputs(fx_in, k).map(|x| encode(at, fix(resolve(k, x)))));
     }
     canonical(&mut out, n - 1);
     *fx_in = out;
@@ -486,7 +576,7 @@ pub fn insert_slot(fx_in: &mut Vec<SlotInputs>, n: usize, i: usize) {
     let i = i.min(n);
     let up = |node: Node| -> Node {
         match node {
-            Node::Slot(j) if j >= i => Node::Slot(j + 1),
+            Node::Slot(j, out) if j >= i => Node::Slot(j + 1, out),
             other => other,
         }
     };
@@ -495,18 +585,13 @@ pub fn insert_slot(fx_in: &mut Vec<SlotInputs>, n: usize, i: usize) {
         let at = k;
         if k == i {
             let main = if i < n { resolve(i, inputs(fx_in, i).main) } else { resolve(i, FxIn::Prev) };
-            out.push(SlotInputs { main: encode(at, up(main)), second: None, matte: None, source: None });
+            out.push(SlotInputs { main: encode(at, up(main)), ..Default::default() });
             continue;
         }
         let o = if k < i { k } else { k - 1 };
         let s = inputs(fx_in, o);
-        let main = if o == i { Node::Slot(i) } else { up(resolve(o, s.main)) };
-        out.push(SlotInputs {
-            main: encode(at, main),
-            second: s.second.map(|x| encode(at, up(resolve(o, x)))),
-            matte: s.matte.map(|m| Matte { from: encode(at, up(resolve(o, m.from))), by: m.by }),
-            source: s.source,
-        });
+        let main = if o == i { Node::Slot(i, 0) } else { up(resolve(o, s.main)) };
+        out.push(SlotInputs { main: encode(at, main), ..s.map(|x| encode(at, up(resolve(o, x)))) });
     }
     canonical(&mut out, n + 1);
     *fx_in = out;
@@ -570,20 +655,14 @@ pub fn splice(target: &mut Vec<SlotInputs>, n0: usize, patch: &[SlotInputs], m: 
     let out_of = |node: Node| -> Node {
         match node {
             Node::Source if n0 == 0 => Node::Source,
-            Node::Source => Node::Slot(n0 - 1),
-            Node::Slot(j) => Node::Slot(n0 + j),
+            Node::Source => Node::Slot(n0 - 1, 0),
+            Node::Slot(j, out) => Node::Slot(n0 + j, out),
         }
     };
     target.resize(n0, SlotInputs::default());
     for j in 0..m {
-        let s = inputs(patch, j);
         let at = n0 + j;
-        target.push(SlotInputs {
-            main: encode(at, out_of(resolve(j, s.main))),
-            second: s.second.map(|x| encode(at, out_of(resolve(j, x)))),
-            matte: s.matte.map(|mt| Matte { from: encode(at, out_of(resolve(j, mt.from))), by: mt.by }),
-            source: s.source,
-        });
+        target.push(inputs(patch, j).map(|x| encode(at, out_of(resolve(j, x)))));
     }
     canonical(target, n0 + m);
 }
@@ -600,13 +679,9 @@ pub fn insert_lead(fx_in: &mut Vec<SlotInputs>, n: usize, pos: usize) {
     let pos = pos.min(n);
     let before = resolve(pos, inputs(fx_in, pos).main);
     fx_in.resize(n + 1, SlotInputs::default());
-    let lead = |i: usize, x: FxIn| if resolve(i, x) == before { encode(i, Node::Slot(pos)) } else { x };
+    let lead = |i: usize, x: FxIn| if resolve(i, x) == before { encode(i, Node::Slot(pos, 0)) } else { x };
     for (i, s) in fx_in.iter_mut().enumerate().skip(pos + 1) {
-        s.main = lead(i, s.main);
-        s.second = s.second.map(|x| lead(i, x));
-        if let Some(m) = s.matte.as_mut() {
-            m.from = lead(i, m.from);
-        }
+        *s = s.map(|x| lead(i, x));
     }
     canonical(fx_in, n + 1);
 }

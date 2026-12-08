@@ -113,6 +113,10 @@ keyed by `(Family, id)`. Depends on kt-time and serde ONLY (libm only as t4181's
   (fused-pointwise-runs): `PointWise`, `Gpu::Wgsl`, no barrier kernel. A point-wise tap is pasted
   into generated passes, so `register` refuses a WGSL without `fn tap_<id>(` or one that reads a
   texture or the host's `P` (`impure_tap`, t2194); t2195 pins the built-in list.
+- **A kind's extra outputs are declared and computed only when read** (fx-graph-outputs D1, D2, D8): `Decl.outputs`;
+  a sound kind fills them in `AudioState::process_split`, a picture kind in its barrier graph by `Node::Out` for the
+  bits of `GpuCtx.outputs` — never an `Out` nobody reads (`check_graph` refuses both ways; the registry checks the
+  graph with none and all of them read). A picture output on a kind with no barrier graph is refused (t4304).
 - The module is `generator`, not `gen`: `gen` is a reserved keyword in Rust 2024.
 - **A node shows at most three main rows** (fx-graph D4a): `UiDecl.main` names them (a number or a
   choice of the passport), `main_rows` falls back to the first numeric smooth rows; `register`

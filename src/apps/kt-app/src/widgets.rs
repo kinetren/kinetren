@@ -400,6 +400,11 @@ pub fn param_label(name: &str) -> String {
         "wet_gain" => tr(k::fxp::WET_GAIN),
         // R.47 audio effects (Ka2)
         "cutoff_hz" => tr(k::fxp::CUTOFF_HZ),
+        // the crossover (fx-graph-outputs)
+        "bands" => tr(k::fxp::BANDS),
+        "low_hz" => tr(k::fxp::LOW_HZ),
+        "mid_hz" => tr(k::fxp::MID_HZ),
+        "high_hz" => tr(k::fxp::HIGH_HZ),
         "resonance" => tr(k::fxp::RESONANCE),
         "low_gain_db" => tr(k::fxp::LOW_GAIN_DB),
         "low_freq_hz" => tr(k::fxp::LOW_FREQ_HZ),

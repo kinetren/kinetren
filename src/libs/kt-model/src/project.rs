@@ -5761,6 +5761,29 @@ impl FxInstance {
         matches!(self, FxInstance::Merge { .. })
     }
 
+    /// How many further inputs the kind takes past its second (fx-graph-outputs D9): a sound Sum layers up
+    /// to `MAX_MORE` more; a blend or a crossfade has two sides.
+    pub fn more_inputs(&self) -> usize {
+        match self {
+            FxInstance::Merge { mode: crate::fx_graph::MergeMode::Sum, .. } => crate::fx_graph::MAX_MORE,
+            _ => self.picture_inputs().len().saturating_sub(1),
+        }
+    }
+
+    /// The named picture inputs a plugin takes past its main one (`Decl.inputs`, fx-graph-outputs D11): the first is
+    /// its second socket, the rest its further ones.
+    pub fn picture_inputs(&self) -> &'static [&'static str] {
+        match self {
+            FxInstance::Plugin(p) => p.plugin().map(|pl| pl.manifest().decl.inputs).unwrap_or(&[]),
+            _ => &[],
+        }
+    }
+
+    /// The slot takes a second input: a Merge's Foreground, a key, a plugin's first named input.
+    pub fn takes_second(&self) -> bool {
+        self.is_merge() || self.has_key_socket() || !self.picture_inputs().is_empty()
+    }
+
     /// A TIME kind (fx-graph-dag D2): it decides how the layer READS its source — the warp, a stream
     /// stage, a reading across the event's edges. In an arm it opens a second read of the layer.
     pub fn is_time_kind(&self) -> bool {
@@ -5808,6 +5831,7 @@ impl FxInstance {
                 FxInstance::builtin("distortion"),
                 FxInstance::builtin("bitcrusher"),
                 FxInstance::builtin("stereo_width"),
+                FxInstance::builtin("band_split"),
                 FxInstance::builtin("tremolo"),
                 FxInstance::builtin("auto_pan"),
                 FxInstance::builtin("vibrato"),
@@ -5823,6 +5847,10 @@ impl FxInstance {
                 FxInstance::builtin("duotone"),
                 FxInstance::builtin("posterize"),
                 FxInstance::builtin("vignette"),
+                FxInstance::builtin("channels"),
+                FxInstance::builtin("channels_merge"),
+                FxInstance::builtin("channels_ycc"),
+                FxInstance::builtin("channels_ycc_merge"),
                 FxInstance::builtin("corner_pin"),
                 FxInstance::builtin("sharpen"),
                 FxInstance::builtin("pixelate"),
@@ -6488,6 +6516,31 @@ impl FxInstance {
     /// The effect has a key input — its kind takes a SOUND source (second-source-input; the compressor's key):
     /// the key is the slot's source (`key_sources`), and its second socket may take an arm of its own chain
     /// (fx-graph-dag D4), as a Merge's Foreground.
+    /// The kind's outputs beyond its line output (fx-graph-outputs D1): `FxIn::Out(slot, k)` reads `outputs()[k − 1]`.
+    pub fn outputs(&self) -> &'static [kt_plugin_api::OutputDecl] {
+        match self {
+            FxInstance::Plugin(p) => p.plugin().map(|pl| pl.manifest().decl.outputs).unwrap_or(&[]),
+            _ => &[],
+        }
+    }
+
+    /// The outputs the slot's values use (`Decl.outputs_used`): what the graph offers as dots and joins back.
+    pub fn outputs_in_use(&self) -> &'static [kt_plugin_api::OutputDecl] {
+        let all = self.outputs();
+        match self {
+            FxInstance::Plugin(p) => match p.plugin().and_then(|pl| pl.manifest().decl.outputs_used) {
+                Some(used) => &all[..used(&kt_plugin_api::ParamValues(p.values.clone())).min(all.len())],
+                None => all,
+            },
+            _ => all,
+        }
+    }
+
+    /// The kind's line output and outputs in use sum back to its input (`Decl.joins_back`, a crossover).
+    pub fn joins_back(&self) -> bool {
+        matches!(self, FxInstance::Plugin(p) if p.plugin().is_some_and(|pl| pl.manifest().decl.joins_back))
+    }
+
     pub fn has_key_socket(&self) -> bool {
         match self {
             FxInstance::Plugin(p) => {
@@ -7126,6 +7179,26 @@ impl Project {
             clips.iter().any(|c| c.gen_source.is_some() || c.fx_in.iter().any(|i| i.source.is_some()))
         };
         reel(&self.clips) || self.sequences.iter().any(|s| reel(&s.clips))
+    }
+
+    /// A wire from an effect's extra output, or a node's further input (fx-graph-outputs D6, D9), on any chain of the
+    /// project and its reels.
+    pub fn has_outputs(&self) -> bool {
+        use crate::fx_graph::FxIn;
+        let wired = |w: &[crate::fx_graph::SlotInputs]| {
+            w.iter().any(|s| {
+                // a further input (a Sum of N, D9) is the same format's content
+                !s.more.is_empty()
+                    || [Some(s.main), s.second, s.matte.map(|m| m.from)].into_iter().flatten().any(|x| matches!(x, FxIn::Out(..)))
+            })
+        };
+        let reel = |clips: &Events<ClipEvent>, tracks: &[Track], morphers: &Events<MorpherEvent>| {
+            clips.iter().any(|c| wired(&c.fx_in))
+                || tracks.iter().any(|t| wired(&t.fx_in))
+                || morphers.iter().any(|m| wired(&m.patch.video_in) || wired(&m.patch.audio_in))
+        };
+        reel(&self.clips, &self.tracks, &self.morphers)
+            || self.sequences.iter().any(|s| reel(&s.clips, &s.tracks, &s.morphers))
     }
 
     pub fn has_fx_graph(&self) -> bool {
