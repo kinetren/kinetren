@@ -153,7 +153,11 @@ impl Glow {
                     row(Store::U8, true),
                     row(Store::U8, true),
                 ],
-                decl: decl(),
+                decl: Decl {
+                    // the light it adds as a wire of its own (fx-graph-outputs D4)
+                    outputs: &[kt_plugin_api::OutputDecl { name_key: "fxout.bloom", kind: kt_plugin_api::OutputKind::Picture }],
+                    ..decl()
+                },
                 ui: UiDecl { name: "Glow", category_key: "fxreg.cat.glow", keywords_key: "fxreg.kw.glow", variants: GLOW_VARIANTS, ..UiDecl::default() },
             },
         }
@@ -185,7 +189,9 @@ impl BarrierKernel for Glow {
     /// [premul copy], the mip down and up, then the addition over the straight source (T0) with
     /// the upscaled mip (T1): `u0.x` = threshold, `f0` = (s, tint).
     fn gpu(&self, k: &Cooked, g: &GpuCtx, out: &mut Vec<Node>) {
-        if k[0] <= 0.0 {
+        let bloom = g.outputs & 1 != 0;
+        // no glow at all is no pass, unless a wire reads the light (then it is black)
+        if k[0] <= 0.0 && !bloom {
             return;
         }
         let r = k[1] as u32 * g.res_scale;
@@ -194,12 +200,15 @@ impl BarrierKernel for Glow {
         }
         out.push(Node::Resample { w: (g.w / r).max(1), h: (g.h / r).max(1) });
         out.push(Node::Resample { w: g.w, h: g.h });
-        out.push(pass(
-            0,
-            [Slot::Src, Slot::Prev, Slot::None],
-            [k[2] as u32, 0, 0, 0, 0, 0, 0, 0],
-            [k[0] as f32, k[3] as f32, k[4] as f32, k[5] as f32, 0.0, 0.0, 0.0, 0.0],
-        ));
+        if bloom {
+            out.push(Node::Save(0));
+        }
+        let f = [k[0] as f32, k[3] as f32, k[4] as f32, k[5] as f32, 0.0, 0.0, 0.0, 0.0];
+        out.push(pass(0, [Slot::Src, Slot::Prev, Slot::None], [k[2] as u32, 0, 0, 0, 0, 0, 0, 0], f));
+        // the light alone, when a wire reads it
+        if bloom {
+            out.push(Node::Out { out: 1, shader: 0, inputs: [Slot::Src, Slot::Saved(0), Slot::None], u: [k[2] as u32, 1, 0, 0, 0, 0, 0, 0], f });
+        }
     }
 }
 

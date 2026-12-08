@@ -2750,6 +2750,8 @@ wet = "Wet"
 gain = "Gain"
 matte = "Matte"
 spill = "Spill"
+edges = "Edges"
+bloom = "Bloom"
 
 [frame]
 menu = "Save frame as image"

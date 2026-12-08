@@ -722,6 +722,54 @@ fn t4307d_split_ycbcr_join_back() {
     }
 }
 
+/// t4307e (fx-graph-outputs D4, 3.2): an edge detector's map is an output: read by a channel join's red, it is the
+/// lines' strength the detector's own line output draws in white over an opaque picture, pixel for pixel.
+#[test]
+fn t4307e_the_edges_map_is_an_output() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    let edges = || FxInstance::plugin("edges").expect("edges");
+    let join = || FxInstance::plugin("channels_merge").expect("channels_merge");
+    let line = compose(&project(vec![clip(1, 0, vec![duotone(), edges()], vec![], BlendMode::Normal)]), t);
+    let wired = vec![SlotInputs::default(), SlotInputs::default(), SlotInputs { main: FxIn::Out(1, 1), ..Default::default() }];
+    let map = compose(&project(vec![clip(1, 0, vec![duotone(), edges(), join()], wired, BlendMode::Normal)]), t);
+    assert!(line.chunks(4).any(|p| p[0] > 40), "scene guard: the duotone has no edges");
+    let worst = line.chunks(4).zip(map.chunks(4)).map(|(a, b)| a[0].abs_diff(b[0])).max().unwrap_or(0);
+    assert_eq!(worst, 0, "the edge map is not the lines' strength");
+}
+
+/// t4307f (fx-graph-outputs D4, 3.2): a glow's bloom is an output: the picture plus the bloom (an Add merge) is the
+/// glow's line output within one code value (the light truncated apart from the sum), and the bloom is black with the
+/// glow's strength at 0.
+#[test]
+fn t4307f_a_glow_s_bloom_is_an_output() {
+    if kt_gpu::testkit::no_gpu(kt_plugins_builtin::install) {
+        return;
+    }
+    let t = Tick(0);
+    let glow = |strength: f64| {
+        let mut g = FxInstance::plugin("glow").expect("glow");
+        assert!(g.set_param("strength", strength), "the glow has no strength");
+        g
+    };
+    let line = compose(&project(vec![clip(1, 0, vec![duotone(), glow(0.6)], vec![], BlendMode::Normal)]), t);
+    let plain = compose(&project(vec![clip(1, 0, vec![duotone()], vec![], BlendMode::Normal)]), t);
+    let summed = |strength: f64| {
+        let fx = vec![duotone(), glow(strength), merge(BlendMode::Add, 1.0)];
+        let w = vec![SlotInputs::default(), SlotInputs::default(), SlotInputs { main: FxIn::Slot(0), second: Some(FxIn::Out(1, 1)), ..Default::default() }];
+        compose(&project(vec![clip(1, 0, fx, w, BlendMode::Normal)]), t)
+    };
+    let sum = summed(0.6);
+    assert!(line != plain, "scene guard: the glow changes nothing");
+    let worst = line.chunks(4).zip(sum.chunks(4)).map(|(a, b)| (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0)).max().unwrap_or(0);
+    assert!(worst <= 1, "the picture plus its bloom is not the glow: off by {worst}");
+    let dark = summed(0.0);
+    let worst0 = plain.chunks(4).zip(dark.chunks(4)).map(|(a, b)| (0..3).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0)).max().unwrap_or(0);
+    assert_eq!(worst0, 0, "a glow of strength 0 gave light");
+}
+
 /// t4307b (fx-graph-outputs D4, D11): a channel split's outputs joined back by a channel join — red into its main
 /// input, green, blue and alpha into its further ones — compose the same frame as the chain without them, byte for
 /// byte; an opaque picture joins back without its alpha wire; a channel left out of the join changes the frame.

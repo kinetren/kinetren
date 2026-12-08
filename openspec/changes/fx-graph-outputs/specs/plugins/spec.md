@@ -95,6 +95,11 @@ Why: D4's row "a channel join puts them back" — processing one channel apart n
 - **THEN** the frame's red is the key colour's excess of the picture as it came into the key, pixel by pixel, within one code value
 - **TEST** t4307c (`src/libs/kt-engine/tests/fx_graph_render.rs`)
 
+#### Scenario: An edge map and a bloom as outputs
+- **WHEN** an edge detector's map is read by a channel join's red, and a glow's bloom is added back to the picture by an Add merge, at the glow's strength and at 0
+- **THEN** the map is the line strength the detector draws in white; the picture plus the bloom is the glow within one code value; at strength 0 the bloom is black
+- **TEST** t4307e, t4307f (`src/libs/kt-engine/tests/fx_graph_render.rs`)
+
 #### Scenario: A Y/Cb/Cr split joined back
 - **WHEN** a picture is split into Y, Cb and Cr and joined back, and joined with only its luma wired
 - **THEN** the joined picture equals the picture within two code values; with only luma it is the picture's BT.709 grey

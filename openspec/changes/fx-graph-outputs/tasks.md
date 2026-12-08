@@ -12,7 +12,7 @@
 
 ## 3. Picture
 - [x] 3.1 a second target per extra output of a pass; the greenscreen's matte and spill, `channels` and `channels_merge`; t4307 (`src/libs/kt-engine/tests/fx_graph_render.rs`) — the second target (`barrier::Node::Out`, `GpuCtx.outputs`) and the greenscreen's matte done (D8); `channels`/`channels_merge` done (D11: named picture inputs, `Slot::In`, t4307b byte for byte, t4308d by mouse); the spill output (t4307c) and the Y/Cb/Cr split and join (t4307d) done
-- [ ] 3.2 the rest of D4's picture rows
+- [ ] 3.2 the rest of D4's picture rows — `edges` (the map, t4307e) and `glow` (the bloom, t4307f) done; the vignette's mask, `vhs_tape`, `camera_isp` and `datamosh` not yet (design D11, why)
 
 ## 4. Interface and close
 - [ ] 4.1 the dots, their names, the kind colours, the crossover's band view; t4308 (`src/apps/kt-app/src/node_editor_tests.rs`, PATH); live step — the dots, their names, a matte output's colour (dot and wire) and the live scenario `node_graph_outputs` done; the crossover's band view (frequencies dragged on a spectrum) not yet

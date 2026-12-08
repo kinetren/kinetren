@@ -2745,6 +2745,8 @@ wet = "Efecto"
 gain = "Ganancia"
 matte = "Máscara"
 spill = "Derrame"
+edges = "Bordes"
+bloom = "Resplandor"
 
 [frame]
 menu = "Guardar fotograma como imagen"

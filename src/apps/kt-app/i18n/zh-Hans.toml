@@ -2745,6 +2745,8 @@ wet = "湿声"
 gain = "增益"
 matte = "遮罩"
 spill = "溢色"
+edges = "边缘"
+bloom = "光晕"
 
 [frame]
 menu = "将帧保存为图像"

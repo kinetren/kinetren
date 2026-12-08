@@ -179,4 +179,13 @@ The crossover's form has a band view with the frequencies dragged on the spectru
 - **The registry-wide cycles** (found-defects 938): t1052 and t329 hold every barrier kind to the deleted CPU
   composite's stored frames in the registry's order; the split and join kinds (`kt_plugins_builtin::CHANNEL_ROUTING`)
   are routing and stand out of them, held by t4307b and t4307d.
-- **Not yet**: the rest of D4's picture rows (3.2).
+- **3.2, first part (2026-12-08)**: `edges` gives its map as a matte (the line strength past the threshold,
+  uncoloured, in every channel; its own pass in a matte mode over the barrier's input; t4307e: it is the strength the
+  line output draws in white); `glow` gives its bloom as an opaque picture (the light it adds, truncated as the sum
+  is; the upscaled mip kept by `Save(0)`; t4307f: the picture plus the bloom by an Add merge is the glow within one
+  code value, and a glow of strength 0 with the wire read gives black).
+- **Not yet (3.2's rest)**: the vignette's mask (the vignette is a tap with no barrier graph; a barrier for its output
+  enters the registry-wide cycles held to stored frames, t1052 and t329, found-defects 938's class: its frames must
+  be stored or its standing out argued, with its line output held to the tap's), `vhs_tape`'s luma and chroma,
+  `camera_isp`'s stage pictures and `datamosh`'s vectors (each a simulation's internal signal, read where the
+  simulation keeps it: a change of its own per device).
