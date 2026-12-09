@@ -80,7 +80,8 @@ seven timers at rest; a filmstrip wider than its cap ordered its own pictures ro
 - **TEST** t2238 (`src/apps/kt-app/src/thumbs.rs`)
 
 #### Scenario: A person plays while thumbnails and waveforms are pending
-- **WHEN** the heavy showcase project has just opened (its files being indexed, its filmstrips ordered), Space starts playback; then pressure is forced; then it drops, and Space stops
-- **THEN** while playing the filmstrips and waveforms keep filling in; under the forced pressure no visible or background job starts and the analysis bar says it waits; after it, they fill in again; no callback underrun is counted and V-skipped stays within the bound measured with background work off
-- **PATH** open the heavy project → the filmstrips and waveforms start filling in; press Space → it plays, and they keep filling in; the pressure is forced → the filling stops, the bar says it waits while the play needs the machine; the pressure drops → the filling goes on; press Space → playback stops
+<!-- the showcase, not the heavy one: on the live stand (llvmpipe) the heavy one plays at a few frames a second, every skipped frame raises the pressure and its background rightly waits the whole play (D5) -->
+- **WHEN** the showcase project has just opened (its files being indexed, its filmstrips ordered) and loops, Space starts playback and the timeline zooms; then pressure is forced and the timeline zooms again; then it drops
+- **THEN** while playing, visible and background jobs start; under the forced pressure none starts and the new thumbnails wait; after it they start again and the pending work drains while the play goes on; no callback underrun is counted; a stop after it draws no frame
+- **PATH** open the project → the filmstrips and waveforms start filling in; press Space → it plays, and they keep filling in; the pressure is forced → the filling stops, the new thumbnails wait; the pressure drops → the filling goes on and finishes while it plays; press Space → playback stops and nothing more is drawn
 - **TEST** live `sched_pause` (`src/scripts/live/sched_pause.py`), t4537 (`src/libs/kt-engine/tests/player_dynamic.rs`)

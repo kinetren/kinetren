@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Live scenario one-scheduler: background work pauses while playing and resumes on a pause.
+"""Live scenario background-during-play (formerly one-scheduler's pause): background work goes on while playing, and
+the play's pressure stops it.
 
-The owner agreed (kkt-26.11.08 H15, "Da" — yes) that thumbnails, analysis and the index pause during
-playback. The project is ours (`kt-cli showcase --heavy`): on opening its files are indexed (peaks)
-and its filmstrips ordered, so background work is pending when Space is pressed. A zoom during
-playback orders more thumbnails. The verdict is the scheduler's own counters, which the load watch
-writes into `<dump>.load.json` four times a second: no visible or background job starts while
-playing, work waits, and it all runs after the pause.
+The owner (2026-12-06): "мы делаем кэширование даже НЕ В ПОКОЕ". The project is ours (`kt-cli showcase`): on opening
+its files are indexed (peaks) and its filmstrips ordered, so background work is pending when Space is pressed at
+once, and a zoom while playing orders more thumbnails. The plain showcase, not the heavy one: on this stand
+(llvmpipe) the heavy one plays at a few frames a second, every skipped frame raises the pressure, and its background
+rightly waits the whole play (D5's measurement); a play that keeps up is the case where the work must go on. The
+pressure is forced through the bench's `press` seam (D4). The verdict is the scheduler's own counters (the load
+watch's `<dump>.load.json`) and the device's: jobs start while playing, none under the pressure, they go on after it,
+and no callback underrun is counted.
 """
 import json
 import os
@@ -22,7 +25,7 @@ from readme_shots import fixture_sources  # noqa: E402
 OWN_PROCESS = True
 # the limit IS the check here: background work that has not finished by then never will
 DRAIN_LIMIT_S = 300.0
-PLAYING = 1
+PRESSED = 16
 
 
 def load(app, part="sched"):
@@ -42,64 +45,104 @@ def started(s):
     return s["classes"]["visible"][1] + s["classes"]["background"][1]
 
 
+def held(s):
+    """Pausable jobs started and not done, plus the queued: the work the pressure holds."""
+    return s["waiting"] + sum(s["classes"][k][1] - s["classes"][k][2] for k in ("visible", "background"))
+
+
+def zoom(app):
+    """Ctrl+wheel over the middle of the shown timeline: it zooms, and the new filmstrip cells order thumbnails. Not over
+    the playhead: after one zoom it may stand off screen (a first try's wheel went past the window)."""
+    g = app.geom()
+    mid = g["view_start"] + g["ticks_per_px"] * (g["timeline"]["right"] - g["timeline"]["left"]) / 2
+    x, y = app.x_at(mid), app.lane_y("video", 0)
+    app._mods(["ctrl"], True)
+    app.wheel(x, y, -3)
+    app._mods(["ctrl"], False)
+
+
+def drained(app):
+    t0 = time.time()
+    while time.time() - t0 < DRAIN_LIMIT_S:
+        c = load(app)
+        if c["waiting"] == 0 and c["running"] == 0:
+            return c
+        kt_live._poll(0.5)
+    return load(app)
+
+
+def loop_all(path):
+    """A loop over the whole edit: the play outlasts the steps (the showcase is shorter than a slow stand's scenario)."""
+    with open(path) as f:
+        doc = json.load(f)
+    p = doc["project"]
+    end = max(c["start"] + c["duration"] for c in p["clips"])
+    p["region"] = {"start": 0, "end": end}
+    p["loop_enabled"] = True
+    with open(path, "w") as f:
+        json.dump(doc, f)
+
+
 def main(out):
     require_tools()
     sources = fixture_sources(os.path.join(out, "sources"))
-    proj = os.path.join(out, "heavy.ktren")
+    proj = os.path.join(out, "showcase.ktren")
     subprocess.run(
-        [kt_live.KT_CLI, "showcase", proj, "--sources", sources, "--heavy", "--force"],
+        [kt_live.KT_CLI, "showcase", proj, "--sources", sources, "--force"],
         check=True, capture_output=True,
     )
+    loop_all(proj)
     with Live("sched_pause", out, project=proj, own_process=True) as app:
-        app.step("open", "the heavy project is open; its filmstrips and waveforms start filling in")
-        s = load(app)
-        print(f"   after opening: {s}")
-
+        app.step("open", "the project is open; its filmstrips and waveforms start filling in")
+        u0 = app.geom()["callback_underruns"]
+        a = load(app)
         app.key("space")
         app.until(lambda: app.playing(), timeout=20.0)
         app.expect(app.playing(), "Space started playback")
-        app.until(lambda: load(app)["paused"] & PLAYING, timeout=10.0)
-        app.expect(load(app)["paused"] & PLAYING, "playing paused the background classes")
-        app.step("playing", "it plays; the filmstrips stop filling in")
+        zoom(app)
+        app.until(lambda: started(load(app)) > started(a), timeout=30.0)
+        b = load(app)
+        print(f"   while playing: {a} → {b}")
+        app.expect(app.playing(), "it still plays")
+        app.expect(started(b) > started(a), f"no visible or background job started while playing: {a} → {b}")
+        app.step("playing", "it plays, and the filmstrips and waveforms keep filling in")
 
-        # more thumbnails are ordered while playing: the timeline zooms under the pointer
-        x, y = app.x_at(app.playhead()), app.lane_y("video", 0)
-        app._mods(["ctrl"], True)
-        app.wheel(x, y, -3)
-        app._mods(["ctrl"], False)
-        app.step("zoomed", "Ctrl+wheel zoomed the timeline; the new thumbnails wait")
-
-        a = load(app)
-        waited = a["waiting"]
+        # the play's pressure: nothing pausable starts while it is up, the work waits
+        app._wait_ctl(app._ctl("press", "1"))
+        app.until(lambda: load(app)["paused"] & PRESSED, timeout=10.0)
+        app.expect(load(app)["paused"] & PRESSED, "the pressure paused the background classes")
+        # a job running when the vote went up stops at its next checkpoint (2.3) and stays started, not done: a pump's
+        # new requests (the zoom's thumbnails) wait in its own queue behind it, not in the scheduler's
+        zoom(app)
+        c = load(app)
+        waited = held(c)
         t0 = time.time()
         while time.time() - t0 < 3.0:
             kt_live._poll(0.25)
-            waited = max(waited, load(app)["waiting"])
-        b = load(app)
-        print(f"   while playing: {a} → {b}, waiting at most {waited}")
-        app.expect(app.playing(), "it still plays")
-        app.expect(started(b) == started(a), f"a visible or background job started while playing: {a} → {b}")
-        app.expect(waited > 0, "nothing waited while playing, so this proves nothing")
+            waited = max(waited, held(load(app)))
+        d = load(app)
+        print(f"   under the pressure: {c} → {d}, held at most {waited}")
+        app.expect(started(d) == started(c), f"a visible or background job started under the pressure: {c} → {d}")
+        app.expect(waited > 0, "nothing was held under the pressure, so this proves nothing")
+        app.step("pressed", "the pressure is up: the filling stops, the new thumbnails wait")
+
+        app._wait_ctl(app._ctl("press", "0"))
+        app.until(lambda: not load(app)["paused"] & PRESSED, timeout=10.0)
+        app.until(lambda: started(load(app)) > started(d), timeout=30.0)
+        app.expect(started(load(app)) > started(d), "nothing resumed after the pressure dropped")
+        app.expect(app.playing(), "it still plays after the pressure")
+        e = drained(app)
+        print(f"   after the pressure, still playing: {e}")
+        app.expect(e["waiting"] == 0 and e["running"] == 0, f"background work never drained during the play: {e}")
+        app.expect(app.playing(), "the work drained only after the play")
+        underruns = app.geom()["callback_underruns"] - u0
+        app.expect(underruns == 0, f"the background work cost the device {underruns} callback underruns")
+        app.step("drained", "still playing: the waiting thumbnails and waveforms filled in")
 
         app.key("space")
         app.until(lambda: not app.playing(), timeout=20.0)
-        app.until(lambda: load(app)["paused"] == 0, timeout=10.0)
-        app.expect(load(app)["paused"] == 0, "the pause resumed the background classes")
-        app.until(lambda: started(load(app)) > started(b), timeout=30.0)
-        app.expect(started(load(app)) > started(b), "nothing resumed after the pause")
-        t0 = time.time()
-        while time.time() - t0 < DRAIN_LIMIT_S:
-            c = load(app)
-            if c["waiting"] == 0 and c["running"] == 0:
-                break
-            kt_live._poll(0.5)
-        c = load(app)
-        print(f"   after the pause: {c}")
-        app.expect(c["waiting"] == 0 and c["running"] == 0, f"background work never drained: {c}")
-        app.step("paused", "stopped; the waiting thumbnails and waveforms filled in")
-
-        # found-defects row 140: after a pause the bench once repainted ~70 times a second with
-        # nothing composing. Once the work above drained, a pause draws no frame.
+        # found-defects row 140: after a pause the bench once repainted ~70 times a second with nothing composing.
+        # The work drained above, so a pause draws no frame.
         t0 = time.time()
         while time.time() - t0 < 30.0:
             w0 = load(app, "work").get("ui_frames", 0)
@@ -109,6 +152,7 @@ def main(out):
                 break
         print(f"   UI frames over 3 s of a settled pause: {frames}")
         app.expect(frames == 0, f"a settled pause after playing still draws: {frames} frames in 3 s")
+        app.step("paused", "stopped; nothing more to do")
         return app.done()
 
 

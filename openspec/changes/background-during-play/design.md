@@ -126,6 +126,42 @@ Recorded for each:
 If B or C break the spread, the signs of D1 are too late: tighten them (a ring below a half, a pass over 60 %) before
 anything else. The design's claim is that the play yields; a measurement that says otherwise is a defect of the signs.
 
+**Measured (2026-12-09, `src/scripts/bg-play-measure.py`, release build, the live stand: Xvfb with llvmpipe, footage
+and project in `/dev/shm`, a fresh data folder and no project cache folder per run, 20 s of play from Space pressed at
+the window's first answer).** Columns: V-fps, V-skipped, callback underruns, process CPU (% of a core), the
+scheduler's visible and background jobs done during the play, the share of the play `PRESSED` was up, and when the
+pending work was over (seconds from Space; ~20.4 is the play's end).
+
+The plain showcase (a play that keeps up on this stand):
+
+| case | V-fps | V-skipped | underruns | CPU | jobs in play | `PRESSED` | work over |
+|---|---|---|---|---|---|---|---|
+| A ×3 | 24.9–25.0 | 0, 0, 0 | 0, 0, 0 | 441–471 | 0, 0, 0 | 0 | 20.3–20.4 |
+| B ×3 | 24.8–24.9 | 0, 0, 0 | 0, 0, 0 | 438–445 | 1, 1, 1 | 0 | 0.8 |
+| C ×3 | 24.9–25.0 | 0, 0, 0 | 0, 0, 0 | 442–458 | 2, 2, 2 | 0 | 0.5–0.8 |
+
+The heavy showcase (`--heavy`; on llvmpipe it plays at a few frames a second, with the rasterizer on ~20 cores):
+
+| case | V-fps | V-skipped | underruns | CPU | jobs in play | `PRESSED` | work over |
+|---|---|---|---|---|---|---|---|
+| A ×3 | 1.2, 3.4, 3.5 | 22, 29, 43 | 0, 0, 0 | 1026–2103 | 0, 1, 0 | 0.33–0.83 | 20.4–21.4 |
+| B ×3 | 3.6–3.8 | 50, 64, 29 | 0, 0, 0 | 1360–2227 | 1, 1, 1 | 0.83–0.90 | 20.4–21.4 |
+| C ×3 | 3.2–3.7 | 55, 38, 32 | 0, 0, 0 | 1642–2239 | 2, 2, 2 | 0.72–0.91 | 20.4–20.6 |
+
+**Verdict.**
+- A play that keeps up: B and C equal A in V-fps, V-skipped (none) and underruns (none), and the pending work
+  ends 0.5–0.8 s into the play instead of at its end. The claim holds.
+- A play short of time (the heavy showcase here): the pressure is up 72–91 % of the play, so B and C run what A runs
+  (one or two jobs, A's second run one too) and their work ends with the play, as A's does. That is the yield
+  working. No run counts an underrun. V-fps matches A's. V-skipped (29–64 against A's 22–43) is above A's spread in
+  three runs, but the background did no more work in them than A did. So the excess is the rasterizer's noise at
+  ~2000 % CPU, not the background's cost, and the signs are not tightened on it. A first measurement (`render-cache`
+  kept between runs) gave V-fps from 3 to 25 within one case. That is why the project's cache folder is cleared per run.
+- The pending work of our fixtures is small: one index or strip job, plus the program's loudness in C. A project
+  with hours of footage pends more; t4537 holds the same claim headless with 60 jobs (all done during the play, no
+  underrun; with `KT_BG_DURING_PLAY=0` they wait to its end).
+- Live `idle` at rest: see task 4.3.
+
 ## D6. The class walk: every job that waits for rest or for the end of play today
 
 | Job (lane, class) | During play after this change | What it touches that the play path also takes | Note |

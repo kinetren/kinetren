@@ -31,7 +31,9 @@
 
 ## 4. Measured
 
-- [ ] 4.1 Live `sched_pause` rewritten (D4): filling during play, the test seam's pressure stops it; no underrun
-- [ ] 4.2 D5's three cases ×3 on the heavy showcase (release, `/dev/shm`): V-fps, V-skipped, underruns, CPU, jobs run
+- [x] 4.1 Live `sched_pause` rewritten (D4): filling during play, the test seam's pressure stops it; no underrun
+- [x] 4.2 D5's three cases ×3 on the heavy showcase (release, `/dev/shm`): V-fps, V-skipped, underruns, CPU, jobs run
       during play, the share of `PRESSED`; written into D5 with the verdict; t4537
-- [ ] 4.3 Live `idle` at rest unchanged; What's new ("Thumbnails, waveforms and analyses keep going while you play")
+- [x] 4.3 Live `idle` at rest unchanged; What's new ("Thumbnails, waveforms and analyses keep going while you play")
+      (done: 4.1 on the plain showcase looped, see the spec scenario's note; 4.2 the tables and the verdict in D5,
+      `src/scripts/bg-play-measure.py`; 4.3 live `idle` green on this tree, the What's new line in kt26.12)
