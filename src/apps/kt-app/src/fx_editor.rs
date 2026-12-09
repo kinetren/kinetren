@@ -336,6 +336,8 @@ impl KtApp {
             _ => crate::tf!(k::fx::TITLE_GROUP, name),
         };
         let playhead = self.player.transport.playhead();
+        let wand_follow = self.player.wand_follow();
+        let project_fps = self.model.project().settings.fps;
         // the buffers live in the application; we hand them to the window for the duration of the frame,
         // so as not to hold &mut self inside the ui closure
         // a press of “paste envelope”: the target address is put here
@@ -1199,6 +1201,8 @@ impl KtApp {
                                         editing,
                                         auto: Some(&actx),
                                         playhead,
+                                        follow: Some(&wand_follow),
+                                        fps: project_fps,
                                     };
                                     let vkey = match owner {
                                         crate::maskctl::MaskOwner::Slot(_, i) => i,

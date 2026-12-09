@@ -10,7 +10,9 @@ PATH (ui-reach "Select the sky by mouse", on bars instead of a sky):
 2. click in a bar: the picture outside that bar is gone, an outline runs along its edges;
 3. drag the tolerance ring outward: the file's tolerance grows;
 4. Ctrl+click in another place: the file holds a subtract seed;
-5. Ctrl+Z: the subtract seed is gone; Esc ends the tool.
+5. Ctrl+Z: the subtract seed is gone; the seed's path stands over the paused frame; Esc ends the tool;
+6. the Geometry node's Masks: the wand's row ticks every matching pixel and fill holes;
+7. the row's "Track its region" unticked: the file says every seed stands at its keys (wand-follow D5, t4625).
 """
 import json
 import os
@@ -107,6 +109,9 @@ def main(out):
         app.step("subtract", "Ctrl+click: a subtract seed takes its region away")
         app.key("ctrl+z")
         app.expect(app.until(lambda: len(subs()) == 0), "Ctrl+Z took the subtract seed back")
+        # the seed's path over the paused picture once the follow pass has laid it (wand-follow D5)
+        app.expect(app.until(lambda: app.has_probe("mask.path.0", tries=1)), "the seed's path is drawn over the paused frame")
+        app.hover_probe("mask.path.0", "the seed's path")
         app.key("Escape")
         app.step("undo", "Ctrl+Z: the subtract seed is gone; Esc ends the tool")
 
@@ -126,6 +131,16 @@ def main(out):
         app.click_probe("masks.row.0.fill", "Fill holes")
         app.expect(app.until(lambda: (wand_in(app.saved_text()) or {}).get("fill") is True), "the file says fill holes")
         app.step("row", "the wand's row: every matching pixel and fill holes ticked")
+
+        # following (wand-follow D2, D5): the seed was keyed on the frame it was put on, and the row's "Track its region"
+        # switch, ticked by default, turns following off for every seed in one step
+        keyed = lambda: '"s0.x"' in json.dumps(wand_in(app.saved_text()) or {})  # noqa: E731
+        app.expect(keyed(), f"the seed is keyed where it was put: {wand_in(app.saved_text())}")
+        app.scroll_probe_into_view("masks.row.0.follow", "grp.masks", "the wand's follow switch", below="fx.done")
+        app.click_probe("masks.row.0.follow", "Track its region")
+        stood = lambda: all(s.get("follow") is False for s in (wand_in(app.saved_text()) or {}).get("seeds", [{}]))  # noqa: E731
+        app.expect(app.until(stood), f"the file says the seeds stand at their keys: {wand_in(app.saved_text())}")
+        app.step("follow", "\"Track its region\" unticked: every seed stands where it was put")
         app.scroll_probe_into_view("masks.tool.wand", "grp.masks", "the mask tools", below="fx.done")
         app.click_probe("masks.tool.wand", "Magic wand in the Masks group")
         app.click_probe("fx.done", "Done")

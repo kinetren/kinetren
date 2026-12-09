@@ -543,7 +543,10 @@ opening. This is not a regression — the key is a function of the model, not of
   both ask `wand_paths::material_range` and `path_key`, never a range of their own. **An offline path that builds a
   renderer calls `export::follow_wands`** after it adopts its sources (both export bodies do), or its seeds stand at
   their keys while the preview shows them following. The pass lays under its `lane`: a new caller of the laying goes
-  through `WandFollow::lay_for`. t4622–t4624b.
+  through `WandFollow::lay_for`. The interface asks what the pass published (`mask_state`: laid, the first lost frame;
+  `seed_paths` over the sources the pass opened), never a source of its own; `WandPaths::generation` moves with
+  every path kept, for a reader that keeps a result made before a path was known (the effect cells). A path passes
+  through its key exactly (the key's sub-pixel offset rides on every sample, found-defects 1029). t4622–t4624b.
 
 ## One build per project version, shared (edit-without-rebuild)
 

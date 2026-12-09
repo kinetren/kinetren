@@ -191,6 +191,10 @@ fn t4622_the_pass_lays_a_path_and_a_new_key_lays_only_its_own() {
         let (px, py) = (s.x * W as f64, s.y * H as f64);
         assert!(!s.lost && (px - cx).hypot(py - cy) <= R, "frame {k}: the seed at ({px:.1}, {py:.1}) is off the disc at ({cx:.1}, {cy:.1}): {s:?}");
     }
+    // at its key the path is the key itself, not the analysis pixel it starts on
+    let (kx, ky) = across(30);
+    let s30 = at(&pl, &p, 30).unwrap();
+    assert_eq!((s30.x, s30.y), (kx / W as f64, ky / H as f64), "the path does not pass through its key");
     let before: Vec<_> = (0..=40).map(|k| at(&pl, &p, k)).collect();
     let read = pl.wand_follow().frames_read();
     let recorded = pl.wand_follow().ticks_recorded();
@@ -213,7 +217,8 @@ fn t4622_the_pass_lays_a_path_and_a_new_key_lays_only_its_own() {
 }
 
 /// Test t4623 (wand-follow D1.4, D5): a disc that leaves the picture on the right makes the seed lost there; after it the
-/// seed holds its last position.
+/// seed holds its last position. The row's state says the frame (`mask_state`), and the preview's path has every frame
+/// of the event with the key as its one reference (`seed_paths`).
 #[test]
 fn t4623_a_seed_is_lost_where_the_disc_leaves() {
     alone::own_process!();
@@ -228,6 +233,26 @@ fn t4623_a_seed_is_lost_where_the_disc_leaves() {
         let s = at(&pl, &p, j).unwrap();
         assert!(s.lost && (s.x, s.y) == (held.x, held.y), "frame {j}: the lost seed moved: {s:?}");
     }
+    let f = pl.wand_follow();
+    let at_mask = (ClipId(1), None, 1);
+    let deadline = kt_time::test_deadline();
+    let st = loop {
+        match f.mask_state(at_mask) {
+            Some(st) if st.laid => break st,
+            st => assert!(std::time::Instant::now() < deadline, "the row's state never said laid: {st:?}"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    // walked back from the key the disc leaves on the left too: the row says the earlier of the two onsets
+    let back = (0..30).rev().find(|&j| at(&pl, &p, j).is_some_and(|s| s.lost)).expect("the disc leaves on the left too");
+    assert_eq!(st.lost_at, Some(Tick(back.min(k) * STEP)), "the row says another frame than the paths (lost at {back} and {k})");
+    assert_eq!(f.mask_state((ClipId(1), Some(0), 1)), None, "a slot's list holds no wand");
+    let paths = f.seed_paths(&p, STEP, at_mask);
+    assert_eq!(paths.len(), 1, "one following seed");
+    assert_eq!(paths[0].refs, vec![Tick(30 * STEP)]);
+    let ticks: Vec<i64> = paths[0].frames.iter().map(|(t, _)| t.0 / STEP).collect();
+    assert_eq!(ticks, (0..60).collect::<Vec<_>>(), "every frame of the event once");
+    assert_eq!(paths[0].frames[k as usize].1, at(&pl, &p, k).unwrap(), "the preview's path is the plan's");
 }
 
 /// Test t4624 (wand-follow D4, spec-engine's F1 on S3), the play's half: a seed keyed at frames 10 and 50, put while a

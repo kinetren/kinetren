@@ -157,9 +157,32 @@ it, as the wand promised.
 
 ## D5. The interface
 
-- **Nothing new to do by default**: a seed follows (rule 4, rule 27). The mask row gets one switch, "Follow the
-  picture", on, beside "every matching pixel". Off writes `follow: false` on every seed of that wand; the seeds then
-  stand as keyed.
+- **Nothing new to do by default**: a seed follows (rule 4, rule 27). The mask row gets one switch, "Track its
+  region" (spec-features' A2: the render window's phase says "Magic wand: tracking its region", one word for one
+  thing), on, beside "every matching pixel". Off writes `follow: false` on every seed of that wand (one step); the
+  seeds then stand as keyed. On again keys a seed with no key at the cursor (the switch is the person's gesture, rule
+  25). A track's masks are static (no keys), so a track's wand row has no switch and nothing follows there.
+- **Where the row reads it** (S4 3.1): the pass publishes a state per wand (`WandFollow::mask_state`, keyed by the
+  event, the list — the picture's or a slot's — and the mask): `laid` when every span of its seeds is known,
+  `lost_at` the earliest timeline frame where a span is lost, each span walked from its key (the onset, not the
+  first frame of a lost run: a backward span lost at frame 15 is lost from 15 down to 0, and the row says 15). It is
+  computed on the pass's thread after each look and each pass, from the sources the pass opened; the interface opens
+  nothing. The percentage is the pass's `Progress`, shown only while the wand is not laid, and the row is drawn again
+  four times a second only then (root rule 12).
+- **The overlay puts a following seed on its path** at the frame on screen: its handle, its region's outline (the
+  contour memo is keyed by the seed positions the plan used) and a drag's start. A drag writes a key for the moved
+  seed only: before `write_gesture` every other seed still on its path goes back to its keyed value, or each seed's
+  followed position would differ from its curve and be keyed too. The paths come from `WandFollow::seed_paths`, asked
+  once per model revision and store generation (`KtApp::wand_paths_of`), never per frame.
+- **A path passes through its key exactly** (found in t4625): the follow stands on analysis pixels, and its first
+  sample is the centre of the pixel the key falls in, up to half an analysis pixel off (7 screen px at the harness's
+  preview). The pass adds the key's offset from that sample to every sample of the span, so the handle stays where
+  the person put it; `FOLLOW_REV` 2 lays every stored path again.
+- **The effect cells** (spec-engine's note on 3.0): a scene cell whose frame waits for a path is incomplete and is not
+  asked again under its key. The key takes the path store's generation (`WandPaths::generation`, moved by every path
+  kept), so a cell is asked again once a path lands. The generation moves only where wands follow; a per-cell bit of
+  "its seeds' paths are known at its frame" would need the cell's path keys (the sources' identities) on the
+  interface thread, and the generation is exact enough: a pass keeps a path per span, not per frame.
 - **The paused preview** draws each seed's path ±1 s as a thin line. Lost frames are red, and the reference frames are
   dots; this is one mesh per revision (rule 12 of the root: no allocation in draw paths).
 - **Correcting** is the existing seed drag: at a frame it writes a key there (a reference frame), and the pass

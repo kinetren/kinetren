@@ -1247,6 +1247,12 @@ Where to look in the code: `track_window.rs` (the ducking section), `pubparam.rs
   holding the menu a right click over an event opened nothing (found by t1276).
 - `font_tests::sources()` cuts every file at its FIRST `#[cfg(test)]`: UI code appended after a test
   module is invisible to t100/t125 (the menu body was, and t125 called its keys unused).
+- **A following wand seed stands on its path** (wand-follow D5): `mask_controls` puts each following seed of the
+  owner's wands at the path's sample of the frame on screen (`KtApp::wand_paths_of`, asked once per model revision and
+  store generation), so the handle, the contour (the contour memo is keyed by the plan's seed positions) and a drag's
+  start agree with the picture; `write_mask_gesture` puts every seed the gesture did not move back on its keys
+  first. A new gesture on a wand goes through it, or every seed is keyed at the frame. The row reads
+  `WandFollow::mask_state` and `progress`; it opens no source. t4625.
 
 ## The effect chain is a node editor (fx-graph v1b)
 
