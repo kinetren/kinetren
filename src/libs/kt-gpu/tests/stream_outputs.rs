@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use kt_cache::SourceId;
 use kt_engine::video_plan::LayerInput;
-use kt_engine::{FramePlan, LayerSrc, PlanLayer, VideoGpuExec};
+use kt_engine::{FramePlan, LayerSrc, PlanLayer};
 use kt_media::VideoFrame;
 use kt_model::{BlendMode, FxIn, FxInstance, MergeMode, SlotInputs};
 use kt_plugin_api::stream::{ExtraPic, StreamExtra};
@@ -24,6 +24,7 @@ fn run(engine: &kt_gpu::GpuFxEngine, id: u64, fx: &[FxInstance], fx_in: &[SlotIn
         input,
         fx: kt_engine::LayerChain::Borrowed(fx),
         fx_hash: id,
+        event: 0,
         u: 0.5,
         cam3d: None,
         blend: None,

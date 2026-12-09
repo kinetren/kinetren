@@ -2759,6 +2759,7 @@ not_picture = "{0} has no picture to read"
 not_sound = "{0} has no sound to read"
 
 [fxout]
+vectors = "Motion vectors (applied)"
 scene = "Scene light"
 sensor = "Sensor well (photo-electrons)"
 readout = "Readout (ADC numbers)"
