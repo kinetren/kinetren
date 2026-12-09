@@ -1781,8 +1781,7 @@ fn t3685_heavy_scripts_run_inside_the_memory_bound() {
     }
 }
 
-/// t3686 (found-defects 850, the owner's kkt-26.12.09 K3: "этапы делают тестирование но при этом не падают а в ci
-/// падают"): every environment variable the CI's jobs set, and every one the container scripts pass in, is named here
+/// t3686 (found-defects 850, the owner's kkt-26.12.09 K3: the stages' tests pass and the CI's fail): every environment variable the CI's jobs set, and every one the container scripts pass in, is named here
 /// with the reason it differs from the stage's finish.sh, or is the same. A `CARGO_PROFILE_*` is never one of them: the
 /// CI built another profile (`debug = 0`) and the crash-report tests were red there and green here.
 #[test]
