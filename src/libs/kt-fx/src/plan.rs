@@ -711,7 +711,10 @@ fn op_start(o: &PlanOp) -> Option<usize> {
     }
 }
 
-/// Two ops the same by value: a geometry run by its slots, its kind of execution and the frame it makes.
+/// Two ops the same by value: a geometry run by its slots, its kind of execution and the frame it makes. A run is NOT
+/// compared whole: its program is a function of its slots and of the frame it reads, and with the ops before it equal
+/// that frame is equal too (by induction from the chain's input), so equal slots, kind and output size mean an equal
+/// run; the program holds f64 numbers and no comparison of its own, and an equality over them would add nothing.
 fn same_op(a: &PlanOp, b: &PlanOp) -> bool {
     let made = |e: &GeomExec| match e {
         GeomExec::Fused(p) => Some((p.out_w, p.out_h)),
