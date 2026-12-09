@@ -12,11 +12,13 @@ pub mod api;
 pub mod colour;
 pub mod encoders;
 pub mod format;
+pub mod gop;
 pub mod hdr;
 pub mod hw_trial;
 pub mod layout;
 pub mod surface;
 pub mod loader;
+pub mod nal;
 pub mod search;
 
 /// The process-wide threads of a video decoder opened from now on: 0 asks libavcodec's auto
