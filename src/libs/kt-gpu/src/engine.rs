@@ -624,12 +624,14 @@ fn chain_ops(
     // (op index, size, the alpha fold at the snapshot)
     let mut snaps: Vec<(usize, u32, u32, Option<bool>)> = Vec::new();
     // the extra outputs each slot gives (fx-graph-outputs D2): a `Hold { out }` keeps one of the slot op just before it
+    // keyed by the op's place in the plan, not by its slot: the same slot can stand twice, its output made by a side
+    // program and its line by the whole plan (fx-graph-outputs D12, D13.5), and only the op a hold follows gives it
     let mut wanted: std::collections::HashMap<usize, u8> = std::collections::HashMap::new();
     {
         let mut slot = None;
-        for op in &plan.ops {
+        for (at, op) in plan.ops.iter().enumerate() {
             match op {
-                kt_fx::plan::PlanOp::Barrier { idx, .. } => slot = Some(*idx),
+                kt_fx::plan::PlanOp::Barrier { .. } => slot = Some(at),
                 kt_fx::plan::PlanOp::Hold { out, .. } if *out > 0 => {
                     if let Some(i) = slot {
                         *wanted.entry(i).or_default() |= 1 << (*out - 1);
@@ -644,7 +646,7 @@ fn chain_ops(
     let mut last_barrier: Option<usize> = None;
     // each slot's further picture inputs (D11)
     let pins = plan.ins.clone();
-    for op in plan.ops {
+    for (op_at, op) in plan.ops.into_iter().enumerate() {
         if !matches!(op, kt_fx::plan::PlanOp::Hold { .. } | kt_fx::plan::PlanOp::Load { .. } | kt_fx::plan::PlanOp::Snapshot) {
             last_barrier = None;
         }
@@ -820,7 +822,7 @@ fn chain_ops(
                 // a barrier for outputs only (fx-graph-outputs D12) runs while a wire reads an output; else its tap
                 f @ FxInstance::Plugin(slot)
                     if kt_fx::video::plugin_barrier(f).is_some()
-                        && (!slot.manifest().decl.barrier_for_outputs || wanted.get(&idx).copied().unwrap_or(0) != 0) =>
+                        && (!slot.manifest().decl.barrier_for_outputs || wanted.get(&op_at).copied().unwrap_or(0) != 0) =>
                 {
                     // a barrier plugin (plugin-api-barriers): its graph against the frame here; an empty
                     // graph is a passthrough (drop_shadow on an opaque frame)
@@ -833,7 +835,7 @@ fn chain_ops(
                         alpha: has_alpha_known.then_some(has_alpha),
                         src_has_alpha,
                         burst_index: t.0,
-                        outputs: wanted.get(&idx).copied().unwrap_or(0),
+                        outputs: wanted.get(&op_at).copied().unwrap_or(0),
                         inputs: ins.iter().enumerate().filter(|(_, r)| r.is_some()).fold(0u8, |m, (k, _)| m | 1 << k),
                     };
                     let mut nodes = Vec::new();
