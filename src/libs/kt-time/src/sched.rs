@@ -112,8 +112,20 @@ pub mod why {
 }
 
 /// Whether `class` is paused under the `why` mask `mask`.
-pub const fn paused_under(class: Class, mask: u32) -> bool {
-    mask & why::pausing(class) != 0
+pub fn paused_under(class: Class, mask: u32) -> bool {
+    let mut pausing = why::pausing(class);
+    // the measurement's case A (background-during-play D5): a play pauses the background again, as before the change
+    if pausing != 0 && play_pauses_for_measure() {
+        pausing |= why::PLAYING;
+    }
+    mask & pausing != 0
+}
+
+/// `KT_BG_DURING_PLAY=0`, read once: background-during-play D5's measurement switch (the `KT_FULL_PAINT` precedent), not a
+/// setting — case A of the measurement, where a play holds the pausable classes as one-scheduler did.
+fn play_pauses_for_measure() -> bool {
+    static OFF: OnceLock<bool> = OnceLock::new();
+    *OFF.get_or_init(|| std::env::var("KT_BG_DURING_PLAY").as_deref() == Ok("0"))
 }
 
 /// Whether `class` is paused now.

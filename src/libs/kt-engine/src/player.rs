@@ -123,11 +123,21 @@ pub struct Pressure {
     last_ns: AtomicU64,
     /// Signs seen so far, by kind ([`press_sign`]): the test and the trace read them.
     signs: [AtomicU64; 3],
+    /// When the vote last went up (`now_ns`, 0 while down), and the time it was up before: the measurement's share of
+    /// `PRESSED` (background-during-play D5).
+    up_at: AtomicU64,
+    up_ns: AtomicU64,
 }
 
 impl Default for Pressure {
     fn default() -> Self {
-        Pressure { vote: kt_time::sched::Vote::new(kt_time::sched::why::PRESSED), last_ns: AtomicU64::new(0), signs: Default::default() }
+        Pressure {
+            vote: kt_time::sched::Vote::new(kt_time::sched::why::PRESSED),
+            last_ns: AtomicU64::new(0),
+            signs: Default::default(),
+            up_at: AtomicU64::new(0),
+            up_ns: AtomicU64::new(0),
+        }
     }
 }
 
@@ -137,6 +147,7 @@ impl Pressure {
         self.last_ns.store(kt_time::trace::now_ns().max(1), Ordering::Release);
         self.signs[kind].fetch_add(1, Ordering::Relaxed);
         if !self.vote.is_up() {
+            self.up_at.store(kt_time::trace::now_ns().max(1), Ordering::Release);
             self.vote.set(true);
             kt_time::trace::ev(kt_time::trace::Ev::Play).aux(kt_time::trace::play::PRESSED).a(kind as u64).emit();
         }
@@ -147,14 +158,29 @@ impl Pressure {
         if self.vote.is_up() {
             let last = self.last_ns.load(Ordering::Acquire);
             if kt_time::trace::now_ns().saturating_sub(last) >= PRESS_HOLD.as_nanos() as u64 {
-                self.vote.set(false);
+                self.down();
             }
         }
     }
 
     /// Down at once (a pause, a stop).
     pub fn release(&self) {
+        self.down();
+    }
+
+    fn down(&self) {
+        let at = self.up_at.swap(0, Ordering::AcqRel);
+        if at != 0 {
+            self.up_ns.fetch_add(kt_time::trace::now_ns().saturating_sub(at), Ordering::Relaxed);
+        }
         self.vote.set(false);
+    }
+
+    /// How long the vote has been up so far, in ms (the measurement's share of `PRESSED`).
+    pub fn up_ms(&self) -> u64 {
+        let at = self.up_at.load(Ordering::Acquire);
+        let now = if at != 0 { kt_time::trace::now_ns().saturating_sub(at) } else { 0 };
+        (self.up_ns.load(Ordering::Relaxed) + now) / 1_000_000
     }
 
     pub fn is_up(&self) -> bool {
