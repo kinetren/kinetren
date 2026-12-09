@@ -453,7 +453,7 @@ fn t3256_the_models_own_slot_joins_the_trunk() {
     after(&m, "datamosh");
     // a frame hold: the held piece stands, its arm with it
     let mut m = TimelineModel::new(scene());
-    m.apply(Command::AddHold { id: ClipId(10), at: Tick(450_000), len: Tick(450_000) })
+    m.apply(Command::AddHold { id: ClipId(10), at: Tick(450_000), len: Tick(450_000), insert: false })
         .expect("the hold was refused");
     // the engine's piece of the hold (frame-hold-kinds D1): the event cut around it, the held piece standing
     let held_piece = |m: &TimelineModel| {
@@ -472,7 +472,7 @@ fn t3256_the_models_own_slot_joins_the_trunk() {
     p.clips[0].masks = Default::default();
     p.clips[0].fx_auto.clear();
     let mut m = TimelineModel::new(p);
-    m.apply(Command::AddHold { id: ClipId(10), at: Tick(450_000), len: Tick(450_000) })
+    m.apply(Command::AddHold { id: ClipId(10), at: Tick(450_000), len: Tick(450_000), insert: false })
         .unwrap();
     let held = held_piece(&m);
     assert_eq!(held.fx.iter().filter(|f| f.warps_time()).count(), 1, "one warp slot per chain");

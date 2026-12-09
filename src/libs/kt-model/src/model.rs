@@ -622,14 +622,16 @@ pub enum Command {
         new_id: ClipId,
         new_group: Option<GroupId>,
     },
-    /// “Hold frame at playhead ▸ Synced” (frame-hold-kinds D1, D3 with ripple off): the event stands on the frame it shows at
-    /// the timeline moment `at` for `len`, with no copy (`ClipEvent.holds`), and keeps its length: the hold takes the
-    /// next `len` of the event, its last `len` of material no longer plays. A hold at the place of one already there
-    /// lengthens it.
+    /// “Hold frame at playhead ▸ Synced” (frame-hold-kinds D1, D3): the event stands on the frame it shows at the timeline
+    /// moment `at` for `len`, with no copy (`ClipEvent.holds`). Ripple off (`insert: false`): it keeps its length, the hold
+    /// takes the next `len` of the event, and its last `len` of material no longer plays. Ripple on (`insert: true`): the
+    /// hold is inserted and the event grows by `len` (the ripple's own commands move what follows). A hold at the place
+    /// of one already there lengthens it.
     AddHold {
         id: ClipId,
         at: Tick,
         len: Tick,
+        insert: bool,
     },
     /// The option “trim stretches the animation together with the event” (R.40).
     /// Off by default: the key stays on its frame of the material,
@@ -2416,11 +2418,11 @@ impl TimelineModel {
                     return Err(CommandError::SplitOutside);
                 }
             }
-            Command::AddHold { id, at, len } => {
+            Command::AddHold { id, at, len, insert } => {
                 let c = find(*id)?;
                 let r = Self::clip_range(c);
-                // the hold takes the event's next `len`: the moment stays inside what is left of it
-                if len.0 <= 0 || !r.contains(*at) || *at > r.end - *len {
+                // the hold takes the event's next `len` (unless inserted): the moment stays inside what is left of it
+                if len.0 <= 0 || !r.contains(*at) || (!*insert && *at > r.end - *len) {
                     return Err(CommandError::SplitOutside);
                 }
                 // a moment inside a hold already there is that hold's frame: the edit lengthens it
@@ -3094,12 +3096,13 @@ impl TimelineModel {
                 p.clips.push(right);
                 Self::after_cut(p, id, &[new_id], new_id);
             }
-            Command::AddHold { id, at, len } => {
+            Command::AddHold { id, at, len, insert } => {
                 let c = Self::clip_mut_on(p, id).clone();
                 let body = TickRange::new(c.start, c.start + c.duration);
                 // ripple off: the event's last `len` goes (its holds and material as a trim takes them), then the hold
-                // stands at `at` and the event is as long as before
-                let mut held = clip_slice(&c, TickRange::new(body.start, body.end - len), id);
+                // stands at `at` and the event is as long as before; inserted, the event grows by the hold
+                let kept = if insert { body.end } else { body.end - len };
+                let mut held = clip_slice(&c, TickRange::new(body.start, kept), id);
                 crate::add_hold(&mut held, at, len);
                 *Self::clip_mut_on(p, id) = held;
             }

@@ -7888,34 +7888,6 @@ impl KtApp {
             + 1
     }
 
-    /// “Hold frame at playhead” (frame-hold-kinds D1, D3 with ripple off; the owner's H30): each of `ids` the playhead crosses,
-    /// and its linked partners it crosses, stands on the frame at the playhead for 2 s with no copy, so every later edit
-    /// of it reaches the held frame. Each keeps its length (the hold takes its next 2 s, less where its end is nearer),
-    /// nothing else moves (rule 20), and one undo takes it all back.
-    pub fn hold_frame(&mut self, ids: &[ClipId]) {
-        let at = self.player.video_grid().align_floor(self.player.transport.playhead());
-        let targets: Vec<(ClipId, Tick)> = {
-            let p = self.model.project();
-            let groups: Vec<GroupId> =
-                p.clips.iter().filter(|c| ids.contains(&c.id)).filter_map(|c| c.link_group).collect();
-            p.clips
-                .iter()
-                .filter(|c| ids.contains(&c.id) || c.link_group.is_some_and(|g| groups.contains(&g)))
-                .filter(|c| at >= c.start && at < c.start + c.duration)
-                .map(|c| (c.id, c.start + c.duration))
-                .collect()
-        };
-        if !targets.iter().any(|(c, _)| ids.contains(c)) {
-            self.note(tr(k::msg::CURSOR_OUTSIDE));
-            return;
-        }
-        let cmds: Vec<Command> = targets
-            .into_iter()
-            .map(|(id, end)| Command::AddHold { id, at, len: FRAME_HOLD.min(end - at) })
-            .collect();
-        self.apply_batch(cmds);
-    }
-
     /// The hold's key at the playhead (checklist 41): the selected events the playhead crosses, as the split key takes
     /// them.
     pub fn hold_frame_action(&mut self) {
@@ -9930,6 +9902,7 @@ impl KtApp {
                 Cmd::PlaceOnTop => self.place_selected_card(crate::place_ui::PlaceHow::OnTop),
                 Cmd::SaveFrame => self.save_frame(self.last_frame_size()),
                 Cmd::HoldFrame => self.hold_frame_action(),
+                Cmd::CopyFrame => self.copy_frame(),
                 Cmd::ZoomIn => self.zoom_at_playhead(0.8),
                 Cmd::ZoomOut => self.zoom_at_playhead(1.25),
                 Cmd::ZoomFit => self.zoom_fit(),
@@ -13980,13 +13953,17 @@ pub(crate) struct PreviewMenuPick {
     key: String,
     hint: String,
     save_frame: Option<crate::save_frame::FramePick>,
+    /// Copy frame's key (frame-hold-kinds D4) and whether it was picked.
+    copy_key: String,
+    copy_frame: bool,
 }
 
 impl KtApp {
     /// A pick for the preview's menu: the shown raster, the last size and its key for "Save frame as image".
     pub(crate) fn preview_pick(&self) -> PreviewMenuPick {
         let key = self.start.controls.label(crate::controls::Cmd::SaveFrame).to_string();
-        PreviewMenuPick { raster: self.shown_raster(), last: self.last_frame_size(), hint: self.frame_hint(&key), key, ..Default::default() }
+        let copy_key = self.start.controls.label(crate::controls::Cmd::CopyFrame).to_string();
+        PreviewMenuPick { raster: self.shown_raster(), last: self.last_frame_size(), hint: self.frame_hint(&key), key, copy_key, ..Default::default() }
     }
 }
 
@@ -14042,6 +14019,14 @@ impl KtApp {
         });
         crate::widgets::field_probe::note("preview.save_frame", fr.response.rect);
         crate::widgets::hint(&fr.response, &pick.hint);
+        // Copy frame (frame-hold-kinds D4): one body with the event's menu item
+        let r = crate::widgets::menu_button(ui, tr(k::tl::menu::COPY_FRAME), &pick.copy_key);
+        crate::widgets::field_probe::note("preview.copy_frame", r.rect);
+        crate::widgets::hint(&r, tr(k::tl::menu::COPY_FRAME_HINT));
+        if r.clicked() {
+            pick.copy_frame = true;
+            ui.close();
+        }
         ui.separator();
         let label = if detached {
             tr(k::menu::view::ATTACH_PREVIEW)
@@ -14070,6 +14055,9 @@ impl KtApp {
         }
         if let Some(p) = pick.save_frame {
             self.frame_pick(p);
+        }
+        if pick.copy_frame {
+            self.copy_frame();
         }
         if pick.toggle {
             self.preview_detached = !self.preview_detached;

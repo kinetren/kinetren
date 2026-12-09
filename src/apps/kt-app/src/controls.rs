@@ -97,6 +97,8 @@ pub enum Cmd {
     PlaceOverwrite = 56,
     /// On the top track, or a new one above it.
     PlaceOnTop = 57,
+    /// frame-hold-kinds D4: the frame shown as a still card, and a 2 s event of it on the clipboard.
+    CopyFrame = 58,
 }
 
 /// The groups of the key list, in the order a person reads them.
@@ -155,6 +157,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
     (Cmd::PlaceOverwrite, Group::Edit, k::controls::cmd::PLACE_OVERWRITE),
     (Cmd::PlaceOnTop, Group::Edit, k::controls::cmd::PLACE_ON_TOP),
     (Cmd::Copy, Group::Edit, k::controls::cmd::COPY),
+    (Cmd::CopyFrame, Group::Edit, k::controls::cmd::COPY_FRAME),
     (Cmd::Paste, Group::Edit, k::controls::cmd::PASTE),
     (Cmd::Undo, Group::Edit, k::controls::cmd::UNDO),
     (Cmd::Redo, Group::Edit, k::controls::cmd::REDO),
@@ -187,7 +190,7 @@ pub const COMMANDS: &[(Cmd, Group, Text)] = &[
 ];
 
 /// The number of commands: one past the highest frozen number.
-pub(crate) const CMD_COUNT: usize = 58;
+pub(crate) const CMD_COUNT: usize = 59;
 
 fn cmd_from(code: u8) -> Option<Cmd> {
     COMMANDS.iter().map(|c| c.0).find(|c| *c as u8 == code)
@@ -542,6 +545,9 @@ const OWN: &[(Cmd, &[Chord])] = &[
     (Cmd::HoldFrame, &[p(Key::H)]),
     // Premiere's Export Frame chord, free in ours (save-frame D5)
     (Cmd::SaveFrame, &[cs(Key::E)]),
+    // Copy frame (frame-hold-kinds D4), free in ours; the other styles' own lists are not checked for it, so it stays
+    // unbound there and a person binds it
+    (Cmd::CopyFrame, &[ca(Key::C)]),
     (Cmd::RegionPrev, &[s(Key::A)]),
     (Cmd::RegionNext, &[s(Key::D)]),
     (Cmd::Loop, &[p(Key::L)]),

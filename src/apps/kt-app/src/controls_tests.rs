@@ -146,6 +146,8 @@ fn t1700_our_style_keeps_every_key_of_the_old_handler() {
         (chord(Key::Backspace, false, false, false), Some(Cmd::Delete)),
         (chord(Key::C, true, false, false), Some(Cmd::Copy)),
         (chord(Key::V, true, false, false), Some(Cmd::Paste)),
+        // frame-hold-kinds D4: Copy frame, free in ours
+        (chord(Key::C, true, false, true), Some(Cmd::CopyFrame)),
         (chord(Key::J, false, false, false), None), // free, as they were
         (chord(Key::K, false, false, false), None),
         (chord(Key::ArrowUp, false, false, false), None),

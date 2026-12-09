@@ -23,3 +23,5 @@ pub(crate) mod wgpu_integration;
 pub mod partial;
 /// kinetren patch (`KINETREN.md`): a floor between asked frames.
 pub mod pace;
+
+mod paste_key;

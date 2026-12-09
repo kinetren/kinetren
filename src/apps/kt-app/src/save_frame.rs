@@ -195,6 +195,10 @@ pub struct FrameSave {
     /// collection may remove. A running update's file is not here yet (a save during it keeps it, spec-features' B1),
     /// and another project's or an earlier session's file never is (frames folders are shared after Save as, B2).
     pub written: std::collections::HashSet<std::path::PathBuf>,
+    /// A picture hold waiting for its frame (frame-hold-kinds D2): applied when the picture lands.
+    pub hold: Option<crate::frame_hold::PendingHold>,
+    /// Copy frame (D4): the card that lands goes onto the clipboard as a 2 s event.
+    pub copy: bool,
 }
 
 impl KtApp {
@@ -327,7 +331,7 @@ impl KtApp {
         self.note(tr(k::frame::SAVING));
         crate::tele_journal::project_act("frame saved", Some(&path));
         self.frame_save.running_at = Some(pressed.at);
-        self.frame_save.job = Some(spawn_frame_job(project, db_path, pressed.at, pressed.size, path, kind, false, self.player.wand_follow()));
+        self.frame_save.job = Some(spawn_frame_job(project, db_path, pressed.at, pressed.size, path, kind, false, false, self.player.wand_follow()));
     }
 
     /// Save frame as image ▸ Into the bin (D13): the frame shown, at full size, into `<project> frames/` beside the
@@ -356,7 +360,7 @@ impl KtApp {
         self.note(tr(k::frame::SAVING));
         self.frame_save.running_at = Some(at);
         // the folder and a free name are the job's to find: the disk is not asked on this thread
-        self.frame_save.job = Some(spawn_frame_job(project, self.cache_folder(), at, size, dir.join(name), kt_engine::still::StillKind::Png, true, self.player.wand_follow()));
+        self.frame_save.job = Some(spawn_frame_job(project, self.cache_folder(), at, size, dir.join(name), kt_engine::still::StillKind::Png, true, false, self.player.wand_follow()));
     }
 
     /// A still card's sync (D13): Off, By hand, Automatic — one undo step.
@@ -384,7 +388,7 @@ impl KtApp {
         let path = std::path::PathBuf::from(crate::util::resolve_media_path(base.as_deref(), &doc_path));
         let project = crate::render_dialog::resolved(self.player_project(), base.as_deref());
         let Some(kind) = kt_engine::still::StillKind::of_path(&path) else { return };
-        let job = spawn_frame_job(project, self.cache_folder(), origin.at, origin.size, path, kind, false, self.player.wand_follow());
+        let job = spawn_frame_job(project, self.cache_folder(), origin.at, origin.size, path, kind, false, false, self.player.wand_follow());
         self.frame_save.running_at = Some(origin.at);
         self.frame_save.update = Some(StillUpdate { media, auto, key, doc_path, job });
     }
@@ -538,6 +542,8 @@ impl KtApp {
             u.job.cancel();
         }
         self.frame_save.into_bin = None;
+        self.frame_save.hold = None;
+        self.frame_save.copy = false;
         self.frame_save.running_at = None;
         self.note(tr(k::frame::CANCELLED));
     }
@@ -551,13 +557,23 @@ impl KtApp {
         match done {
             Ok((path, w, h, bytes, missing)) => {
                 let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                // a picture hold (frame-hold-kinds D2): the picture and the hold, one undo step
+                if let Some(hold) = self.frame_save.hold.take() {
+                    self.land_picture_hold(hold, path);
+                    return;
+                }
                 // into the bin: the card and its origin, one undo step (D13)
                 if let Some(origin) = self.frame_save.into_bin.take() {
                     let id = kt_model::MediaId(self.next_media_id());
-                    self.apply_batch(vec![
+                    let added = self.apply_batch(vec![
                         kt_model::Command::AddMedia { id, path: path.to_string_lossy().into_owned() },
                         kt_model::Command::SetStillOrigin { id, origin: Some(origin) },
                     ]);
+                    // Copy frame (D4): the card's 2 s event onto the clipboard, said instead of the save
+                    if std::mem::take(&mut self.frame_save.copy) && added {
+                        self.land_copy_frame(id);
+                        return;
+                    }
                 }
                 self.note(crate::tf!(k::frame::SAVED, name, w, h, crate::render_dialog::size_text(bytes as u64)));
                 if !missing.is_empty() {
@@ -566,6 +582,8 @@ impl KtApp {
             }
             Err(why) => {
                 self.frame_save.into_bin = None;
+                self.frame_save.hold = None;
+                self.frame_save.copy = false;
                 self.refuse(crate::tf!(k::frame::FAILED, why))
             }
         }
@@ -711,8 +729,10 @@ fn free_name(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
 
 /// Render the frame at `at` of `project` at `size` into `path` (D8): a job of its own thread, beside a play; its own
 /// sources and device, closed when it ends; the file whole or not at all. `bin`: the frames folder of the bin is made
-/// and a free name beside `path`'s is taken (never another card's file).
-fn spawn_frame_job(
+/// and a free name beside `path`'s is taken (never another card's file). `alpha`: the picture keeps its transparency (a
+/// picture hold, frame-hold-kinds D2), PNG only.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn spawn_frame_job(
     project: Project,
     db_path: Option<std::path::PathBuf>,
     at: Tick,
@@ -720,6 +740,7 @@ fn spawn_frame_job(
     path: std::path::PathBuf,
     kind: kt_engine::still::StillKind,
     bin: bool,
+    alpha: bool,
     wand: std::sync::Arc<kt_engine::wand_follow::WandFollow>,
 ) -> crate::bg::BgJob<(), Saved> {
     crate::bg::BgJob::spawn("export-frame", move |ctl, _send| -> Saved {
@@ -740,7 +761,8 @@ fn spawn_frame_job(
         let target = kt_media::Quality { width: w, height: h };
         let still =
             kt_engine::still::render_still(&project, sources, target, at, &backends, ctl.cancel_flag()).map_err(|e| e.to_string())?;
-        let bytes = kt_engine::still::encode_still(&still, kind).map_err(|e| e.to_string())?;
+        let bytes = if alpha { kt_engine::still::encode_still_alpha(&still) } else { kt_engine::still::encode_still(&still, kind) };
+        let bytes = bytes.map_err(|e| e.to_string())?;
         kt_engine::still::write_atomic(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok((path, still.w, still.h, bytes.len(), missing))
     })

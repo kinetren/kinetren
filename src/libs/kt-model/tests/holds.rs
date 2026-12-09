@@ -89,8 +89,8 @@ fn t4420_a_synced_hold_follows_its_event() {
     let mut m = TimelineModel::new(project());
     // the playhead at 6 s: material 5 s
     m.apply_batch(vec![
-        Command::AddHold { id: ClipId(10), at: Tick(6 * S), len: Tick(2 * S) },
-        Command::AddHold { id: ClipId(11), at: Tick(6 * S), len: Tick(2 * S) },
+        Command::AddHold { id: ClipId(10), at: Tick(6 * S), len: Tick(2 * S), insert: false },
+        Command::AddHold { id: ClipId(11), at: Tick(6 * S), len: Tick(2 * S), insert: false },
     ])
     .expect("the hold was refused");
     let v = get(&m, 10);
@@ -138,7 +138,7 @@ fn t4420_a_synced_hold_follows_its_event() {
 
     // a reverse: the hold stands on the same frame, mirrored in time
     let mut m = TimelineModel::new(project());
-    m.apply(Command::AddHold { id: ClipId(10), at: Tick(4 * S), len: Tick(2 * S) }).unwrap();
+    m.apply(Command::AddHold { id: ClipId(10), at: Tick(4 * S), len: Tick(2 * S), insert: false }).unwrap();
     m.apply(Command::SetReversed { id: ClipId(10), reversed: true }).unwrap();
     let v = get(&m, 10);
     assert!(holds_valid(&v));
@@ -159,7 +159,7 @@ fn t4420_a_synced_hold_follows_its_event() {
     p.clips = vec![inst].into();
     p.validate().unwrap();
     let mut m = TimelineModel::new(p);
-    m.apply(Command::AddHold { id: ClipId(40), at: Tick(5 * S), len: Tick(S) }).unwrap();
+    m.apply(Command::AddHold { id: ClipId(40), at: Tick(5 * S), len: Tick(S), insert: false }).unwrap();
     let h = &held(m.project(), 40);
     assert_eq!(h.len(), 1, "the composition does not hold");
     assert_eq!((h[0].media, h[0].source_in), (seq, Tick(3 * S)), "the instance stands on its reel time");
@@ -174,7 +174,7 @@ fn t4422_holds_in_the_project_file() {
     assert!(project_file::version_for(&p) < project_file::PROJECT_FILE_VERSION_HOLDS);
     assert!(!project_file::to_text(&p, None).contains("\"holds\""), "no hold, no field");
     let mut m = TimelineModel::new(p);
-    m.apply(Command::AddHold { id: ClipId(10), at: Tick(6 * S), len: Tick(2 * S) }).unwrap();
+    m.apply(Command::AddHold { id: ClipId(10), at: Tick(6 * S), len: Tick(2 * S), insert: false }).unwrap();
     let p = m.project().clone();
     assert_eq!(project_file::version_for(&p), project_file::PROJECT_FILE_VERSION_HOLDS);
     let text = project_file::to_text(&p, None);

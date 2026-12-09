@@ -128,7 +128,7 @@ llvmpipe (~100 ms of its threads a frame); painting only the changed part is a f
 
 - **Re-apply or drop on every eframe upgrade.** Copy the new published crate here, apply `KINETREN.patch` (regenerate it
   with `diff -ruN a/ b/ -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x .cargo-ok -x .cargo_vcs_info.json`, `a` the registry copy, `b` this one; `-N` takes the new `partial.rs`), build, run kt-app's t4391, t4482, t4482b, t4483–t4488, t4604 and t4605, the
-  pace floor's t4632 with t3670 and t3684 (the app's own pacing beside it), and the live `idle` and `render_cache`. If upstream gained an equivalent, drop the vendored copy and the `[patch]` line.
+  pace floor's t4632 with t3670 and t3684 (the app's own pacing beside it), and the live `idle`, `render_cache` and `freeze_frame` (the paste key). If upstream gained an equivalent, drop the vendored copy and the `[patch]` line.
 - Keep the diff as small as it is: no other change goes into this copy. The one addition besides the patch is the
   licence: `LICENSE-MIT` and `LICENSE-APACHE` from egui's tag 0.36.1 (eframe is MIT OR Apache-2.0, and the published
   crate carries no licence file; the repository now redistributes its source).
@@ -152,3 +152,14 @@ Tests: kt-app's t4632 (the floor, egui's fade held to it), t3670 and t3684 (the 
 
 The files: `src/native/pace.rs` (new), `src/native/mod.rs` (`pub mod pace`), `src/lib.rs` (re-exports `pace`), the
 callbacks in `src/native/wgpu_integration.rs` and `src/native/glow_integration.rs`.
+
+## The paste key with an empty clipboard (found-defects 942, `src/native/paste_key.rs`)
+
+egui-winit 0.36.1 turns Ctrl+V into `Event::Paste(text)` only when the system clipboard holds text, and returns before
+the key event otherwise: with nothing in the clipboard (a fresh X session, an image copied elsewhere) the key never
+reaches the app. kt-app's own clipboard of events is pasted by that key (`controls` reads `Event::Paste(_)` as Ctrl+V),
+so Ctrl+V of events did nothing. `EpiIntegration::on_window_event` pushes an empty `Event::Paste` when the paste key
+went down and egui-winit pushed none (a text field inserts nothing). Test: live `freeze_frame` (step `pasted`, in a
+fresh Xvfb whose clipboard is empty; red on the old code).
+
+The files: `src/native/paste_key.rs` (new), `src/native/mod.rs` (`mod paste_key`), `src/native/epi_integration.rs`.

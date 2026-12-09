@@ -259,7 +259,15 @@ impl EpiIntegration {
             self.can_drag_window = true;
         }
 
-        egui_winit.on_window_event(window, event)
+        // Ctrl+V with no text in the system clipboard (found-defects 942): egui-winit pushes neither the paste nor the
+        // key, so an app's own paste (kt-app's events) never hears it; an empty `Paste` says the key was pressed
+        let pastes = |s: &egui_winit::State| s.egui_input().events.iter().filter(|e| matches!(e, egui::Event::Paste(_))).count();
+        let before = pastes(egui_winit);
+        let response = egui_winit.on_window_event(window, event);
+        if super::paste_key::is_paste(event) && pastes(egui_winit) == before {
+            egui_winit.egui_input_mut().events.push(egui::Event::Paste(String::new()));
+        }
+        response
     }
 
     pub fn pre_update(&mut self) {
