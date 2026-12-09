@@ -2755,20 +2755,23 @@ fn fold_consumed(shared: &AudioShared, transport: &Transport, (dir, region): (i6
 fn seek_where_it_stands(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake) {
     let fold = shared.fold.lock().unwrap();
     fold_consumed(shared, transport, *fold);
-    seek_all(shared, transport, workers, wake, Tick::from_audio_frames(transport.playhead_frames()));
-    shared.in_place_gen.store(transport.generation(), Ordering::Release);
+    // the generation THIS seek made: a plain seek (it takes no fold) may come between, and its place is its own
+    // (spec-engine's R1)
+    let made = seek_all(shared, transport, workers, wake, Tick::from_audio_frames(transport.playhead_frames()));
+    shared.in_place_gen.store(made, Ordering::Release);
 }
 
 /// A seek: the flush BEFORE the generation, so a render thread that sees the new generation sees the flush and holds the
 /// start's pass until the consumer drained it (D3); the workers drop requests of older generations.
-fn seek_all(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake, t: Tick) {
+fn seek_all(shared: &AudioShared, transport: &Transport, workers: &Workers, wake: &Wake, t: Tick) -> u64 {
     shared.flush.store(true, Ordering::Release);
-    transport.seek(t);
+    let made = transport.seek(t);
     let generation = transport.generation();
     for w in workers.read().unwrap().values() {
         w.cancel_generations_below(generation);
     }
     wake.notify();
+    made
 }
 /// Facts about open sources (R.46 item 321 — native, R.56 item 448 —
 /// proceduralness): only the open source knows them, and the renderer needs them

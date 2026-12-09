@@ -277,7 +277,9 @@ fn t4610_a_render_from_where_the_play_stands_counts_the_last_quantum() {
     assert_eq!(player.transport.generation(), generation + 1, "scene guard: the end moved into the rendered sound");
     assert_eq!(player.transport.playhead_frames(), head + QUANTUM as i64, "the play stood back by the device's last quantum");
     // a callback in flight through the seek counts after its fold, before or after the render thread meets the
-    // generation: the same place, it counts (spec-engine's F1 on 946)
+    // generation: the same place, it counts (spec-engine's F1 on 946). This half races the render thread: when it meets
+    // the generation before the count, the old code is green too (it was red on 7db129b5 on the first of 30 runs); only
+    // a seam holding the render thread would make it deterministic
     player.shared.consumed_frames.fetch_add(QUANTUM as i64, Ordering::AcqRel);
     player.wake().notify();
     wait("the render thread counted the quantum in flight", || player.shared.consumed_frames.load(Ordering::Acquire) == 0);
