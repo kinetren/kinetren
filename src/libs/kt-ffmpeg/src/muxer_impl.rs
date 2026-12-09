@@ -179,6 +179,10 @@ pub fn read_gops(api: &'static Api, path: &str) -> Result<crate::gop::FileGops, 
         out.by_index = frame > 0;
         while let Some((pts, data)) = next.take() {
             let idx = crate::gop::read_index(codec, &crate::gop::as_annexb(&data));
+            // a file whose first GOP carries no index of ours is no cached render: one key packet read, nothing more
+            if idx.is_none() && found.is_empty() {
+                break;
+            }
             let step = idx.as_ref().map(|i| i.ids.len() as i64);
             found.push((pts, data));
             next = match step {

@@ -725,6 +725,12 @@ fn t3329_a_partial_or_foreign_match_is_rendered() {
     let (spans, why) = reuse(&gops, &ids, &ours, &[partial, whole]);
     assert_eq!(spans, vec![Span::Copy { file: 1, their_first: 0, frames: 0..20 }]);
     assert_eq!(why, vec![(0, Refusal::PartialGop)]);
+    // a rate buffer (CBR, or a maximum bitrate) copies nothing, and names why (3.1 review R1)
+    for (k, v) in [("rate_mode", "cbr"), ("max_bitrate", "16000000")] {
+        let buffered = format!("{ours}{k}={v}\n");
+        let same = Candidate { path: "c.mkv".into(), fingerprint: buffered.clone(), gops: vec![gop(0, ids[..10].to_vec())] };
+        assert_eq!(reuse(&gops, &ids, &buffered, &[same]), (vec![Span::Render(0..20)], vec![(0, Refusal::RateBuffer)]), "{k}");
+    }
     // a frame with no picture key never matches
     let mut unnamed = ids.clone();
     unnamed[12] = FrameId::NONE;
