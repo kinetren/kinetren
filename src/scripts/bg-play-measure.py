@@ -39,6 +39,11 @@ def sched_busy(sample):
     return s.get("running", 0) + s.get("waiting", 0)
 
 
+def low_ticks(sample):
+    """The lowered workers' processor ticks (1/100 s): what the background really ran, as the load watch groups threads."""
+    return sum(v for k, v in sample["ticks"].items() if k in ("sched-low", "copy-make"))
+
+
 def jobs_done(sample):
     cl = sample.get("sched", {}).get("classes", {})
     return sum(v[2] for k, v in cl.items() if k in BACKGROUND)
@@ -105,6 +110,7 @@ def one(case, run, out, proj, play_s):
             "pending_at_space": pending0,
             "busy_at_space": ",".join(busy0),
             "jobs_in_play": jobs_done(s1) - jobs_done(s0),
+            "low_cpu_ms": (low_ticks(s1) - low_ticks(s0)) * 10,
             "pressed_share": round((g1["pressed_ms"] - g0["pressed_ms"]) / (dt * 1000), 3),
             "work_over_s": None if over_at is None else round(over_at, 1),
         }
@@ -132,7 +138,7 @@ def main():
                    check=True, capture_output=True)
     with Screen(a.display, a.out):
         rows = [one(c, r, a.out, proj, a.play) for r in range(1, a.runs + 1) for c in a.cases]
-    keys = ["case", "run", "vfps", "skipped", "underruns", "cpu", "pending_at_space", "busy_at_space", "jobs_in_play",
+    keys = ["case", "run", "vfps", "skipped", "underruns", "cpu", "pending_at_space", "busy_at_space", "jobs_in_play", "low_cpu_ms",
             "pressed_share", "work_over_s"]
     print("| " + " | ".join(keys) + " |")
     print("|" + "---|" * len(keys))
