@@ -11,6 +11,27 @@ use crate::MuxConfig;
 const AVFMT_GLOBALHEADER: c_int = 0x0040;
 const AVIO_FLAG_WRITE: c_int = 2;
 const AV_CODEC_FLAG_GLOBAL_HEADER: c_int = 1 << 22;
+/// `AV_CODEC_FLAG_CLOSED_GOP` (1U << 31).
+const AV_CODEC_FLAG_CLOSED_GOP: c_int = i32::MIN;
+const AV_PICTURE_TYPE_NONE: ffi::AVPictureType = 0;
+const AV_PICTURE_TYPE_I: ffi::AVPictureType = 1;
+
+/// A cached render's options of an encoder (D4): an I picture asked at a planned start becomes an IDR, and the encoder
+/// places no keyframe of its own on a scene cut. VAAPI takes an I picture as an IDR and has neither option.
+fn gop_options(name: &str) -> Vec<(&'static str, String)> {
+    let mut o = Vec::new();
+    if name.starts_with("libx264") || name.starts_with("libx265") || name.contains("nvenc") {
+        o.push(("forced-idr", "1".to_string()));
+    } else if name.contains("qsv") || name.contains("amf") {
+        o.push(("forced_idr", "1".to_string()));
+    }
+    if name.starts_with("libx264") {
+        o.push(("sc_threshold", "0".to_string()));
+    } else if name.starts_with("libx265") {
+        o.push(("x265-params", "scenecut=0:open-gop=0".to_string()));
+    }
+    o
+}
 
 /// The cascade of `codec` on this OS.
 fn video_encoders(codec: crate::format::VideoCodec) -> Vec<crate::encoders::EncoderSpec> {
@@ -404,18 +425,35 @@ pub struct Muxer {
     broken: Option<String>,
     /// The seam's failing send (found-defects 1152).
     send_fails: Option<usize>,
+    /// A cached render's plan and the writer of its GOPs (cached-final-render D5); `None` — packets go straight on.
+    gops: Option<(crate::gop::GopPlan, crate::gop::GopWriter)>,
 }
 
 unsafe impl Send for Muxer {}
 
 impl Muxer {
     pub fn open(api: &'static Api, cfg: &MuxConfig) -> Result<Muxer, FfError> {
+        Self::open_with(api, cfg, None)
+    }
+
+    /// `open`, for a cached render with its GOP plan (cached-final-render D4).
+    pub fn open_with(api: &'static Api, cfg: &MuxConfig, plan: Option<crate::gop::GopPlan>) -> Result<Muxer, FfError> {
         let path = CString::new(cfg.path.as_str())
             .map_err(|_| FfError::Av("path contains NUL".into()))?;
         let form = &cfg.format;
         // a container that cannot hold the asked codecs is refused before a file exists (D2)
         if let Some(why) = form.refusal() {
             return Err(FfError::Av(why));
+        }
+        if let Some(p) = &plan {
+            let codec = match form.video {
+                crate::format::VideoCodec::H264 => crate::nal::Codec::H264,
+                crate::format::VideoCodec::H265 => crate::nal::Codec::Hevc,
+                _ => return Err(FfError::Av("a cached render needs H.264 or H.265".into())),
+            };
+            if codec != p.codec || p.ids.len() != p.gops.iter().map(|g| g.1 as usize).sum::<usize>() {
+                return Err(FfError::Av("a cached render's plan does not fit its codec or its frames".into()));
+            }
         }
         let mut fmt: *mut ffi::AVFormatContext = core::ptr::null_mut();
         let cname = CString::new(form.container.av_name()).unwrap();
@@ -568,6 +606,11 @@ impl Muxer {
                 }
                 // the keyframe interval and the B-frames asked (D1); intra-only: every frame a key
                 (*ctx).gop_size = if intra { 1 } else { form.gop_frames(cfg.frame_rate.rounded()) as c_int };
+                // a cached render's GOPs are the plan's (D4): closed, and no keyframe of the encoder's own inside one
+                if let Some(p) = &plan {
+                    (*ctx).gop_size = p.longest() as c_int;
+                    (*ctx).flags |= AV_CODEC_FLAG_CLOSED_GOP;
+                }
                 (*ctx).max_b_frames = if intra { 0 } else { form.b_frames as c_int };
                 // the tags state the conversion (D6), the chroma's place too (export-host-copy D2: the
                 // conversion sites it left, as a player assumes of an untagged stream)
@@ -597,6 +640,9 @@ impl Muxer {
             // encoder size itself; a device encoder ignores it.
             let mut opts = opts;
             opts.push(("threads", if cfg.threads == 0 { "auto".to_string() } else { cfg.threads.to_string() }));
+            if plan.is_some() {
+                opts.extend(gop_options(name));
+            }
             for (k, v) in &opts {
                 set(&mut vopts, k, v);
             }
@@ -696,6 +742,11 @@ impl Muxer {
             {
                 (*(*vst).codecpar).codec_tag = u32::from_le_bytes(*b"hvc1");
             }
+            // a cached render's parameter sets stand in the stream before every IDR (D5): the sample entries that say so
+            if plan.is_some() && matches!(form.container, crate::format::Container::Mp4 | crate::format::Container::Mov) {
+                let tag = if form.video == crate::format::VideoCodec::H265 { b"hev1" } else { b"avc3" };
+                (*(*vst).codecpar).codec_tag = u32::from_le_bytes(*tag);
+            }
             if !ast.is_null() {
                 (*ast).time_base = tb(1, AUDIO_SAMPLE_RATE as c_int);
                 (api.avcodec_parameters_from_context)((*ast).codecpar, aenc);
@@ -779,6 +830,16 @@ impl Muxer {
         };
         let colour = (form.matrix_at(width as u32, height as u32), form.range);
         let conv = VideoConverter::new(api, width, height, vpix, colour)?;
+        // the encoder's parameter sets, for an IDR that carries none of its own (D5 step 2)
+        let gops = plan.map(|p| {
+            let mut w = crate::gop::GopWriter::new(p.codec, p.fingerprint.clone());
+            unsafe {
+                if !(*venc).extradata.is_null() && (*venc).extradata_size > 0 {
+                    w.set_params(std::slice::from_raw_parts((*venc).extradata, (*venc).extradata_size as usize));
+                }
+            }
+            (p, w)
+        });
         Ok(Muxer {
             api,
             fmt,
@@ -814,6 +875,7 @@ impl Muxer {
             sent: [0, 0],
             broken: None,
             send_fails: crate::hw_seam::get().send_fails,
+            gops,
         })
     }
 
@@ -910,6 +972,11 @@ impl Muxer {
         }
         self.video_pts += self.frame_ticks;
         let f = if self.hw.is_some() { self.hwframe } else { frame };
+        // a planned GOP start is an I picture, which the forced-IDR option makes an IDR (D4)
+        if let Some((p, _)) = &self.gops {
+            let at = self.sent[0] as u32;
+            unsafe { (*f).pict_type = if p.starting_at(at).is_some() { AV_PICTURE_TYPE_I } else { AV_PICTURE_TYPE_NONE } };
+        }
         self.encode(f, true)
     }
 
@@ -1048,6 +1115,10 @@ impl Muxer {
             if r < 0 {
                 return Err(averr(api, "encoder receive", r));
             }
+            if stream_idx == self.vstream_idx && self.gops.is_some() {
+                self.through_gops()?;
+                continue;
+            }
             unsafe {
                 // an encoder that does not carry the frame's duration over (delayed ones may
                 // not) still writes a packet that lasts one frame — see `encode`
@@ -1068,6 +1139,78 @@ impl Muxer {
                 }
             }
         }
+    }
+
+    /// A video packet of a cached render, taken out of `pkt`: a planned start's IDR begins its GOP, the GOP closed
+    /// before goes to the file with its SEI (D5). A GOP that cannot be indexed ends the mode, named in the report.
+    fn through_gops(&mut self) -> Result<(), FfError> {
+        let api = self.api;
+        let packet = unsafe {
+            let data = if (*self.pkt).data.is_null() { &[][..] } else { std::slice::from_raw_parts((*self.pkt).data, (*self.pkt).size.max(0) as usize) };
+            let data = if data.starts_with(&[0, 0, 1]) || data.starts_with(&[0, 0, 0, 1]) {
+                data.to_vec()
+            } else {
+                crate::nal::to_annexb(crate::nal::split_prefixed(data, 4).unwrap_or_default())
+            };
+            let p = crate::gop::Packet { data, pts: (*self.pkt).pts, dts: (*self.pkt).dts, key: (*self.pkt).flags & 1 != 0 };
+            (api.av_packet_unref)(self.pkt);
+            p
+        };
+        let Some((plan, mut w)) = self.gops.take() else { return Ok(()) };
+        let mut out = Vec::new();
+        let at = (packet.pts / self.frame_ticks.max(1)) as u32;
+        let begun = match plan.starting_at(at) {
+            Some(n) if packet.key => w.begin(at, plan.ids[at as usize..(at + n) as usize].to_vec(), &mut |p| out.push(p)),
+            _ => Ok(()),
+        };
+        let r = begun.and_then(|()| w.push(packet.clone()));
+        match r {
+            Ok(()) => self.gops = Some((plan, w)),
+            Err(e) => {
+                // the GOP refused is written as the encoder gave it, and so is everything after
+                if matches!(e, crate::gop::GopError::NotIdr(_)) {
+                    out.push(packet);
+                }
+                self.report.gops_off = Some(e.to_string());
+            }
+        }
+        out.into_iter().try_for_each(|p| self.write_video_packet(p))
+    }
+
+    /// The GOP a cached render holds, to the file (the end of the video).
+    fn close_gops(&mut self) -> Result<(), FfError> {
+        let Some((_, mut w)) = self.gops.take() else { return Ok(()) };
+        let mut out = Vec::new();
+        if let Err(e) = w.close(&mut |p| out.push(p)) {
+            self.report.gops_off = Some(e.to_string());
+        }
+        out.into_iter().try_for_each(|p| self.write_video_packet(p))
+    }
+
+    /// A packet the GOP writer hands on, written as `drain` writes one.
+    fn write_video_packet(&mut self, p: crate::gop::Packet) -> Result<(), FfError> {
+        let api = self.api;
+        unsafe {
+            let r = (api.av_new_packet)(self.pkt, p.data.len() as c_int);
+            if r < 0 {
+                return Err(averr(api, "allocating a packet", r));
+            }
+            core::ptr::copy_nonoverlapping(p.data.as_ptr(), (*self.pkt).data, p.data.len());
+            (*self.pkt).pts = p.pts;
+            (*self.pkt).dts = p.dts;
+            (*self.pkt).duration = self.frame_ticks;
+            (*self.pkt).flags = p.key as c_int;
+            let st = &**(*self.fmt).streams.add(self.vstream_idx as usize);
+            (api.av_packet_rescale_ts)(self.pkt, self.vtb, st.time_base);
+            (*self.pkt).stream_index = self.vstream_idx;
+            self.bytes[0] += p.data.len() as u64;
+            let r = (api.av_interleaved_write_frame)(self.fmt, self.pkt);
+            (api.av_packet_unref)(self.pkt);
+            if r < 0 {
+                return Err(averr(api, "writing packet", r));
+            }
+        }
+        Ok(())
     }
 
     /// `finish`, and the encoded video bytes in the end.
@@ -1101,6 +1244,7 @@ impl Muxer {
             unsafe { (api.avcodec_send_frame)(self.venc, core::ptr::null()) };
             self.drain(self.venc, self.vstream_idx, self.vtb)?;
         }
+        self.close_gops()?;
         if !self.aenc.is_null() && self.sent[1] > 0 {
             crate::hw_seam::flushed();
             unsafe { (api.avcodec_send_frame)(self.aenc, core::ptr::null()) };

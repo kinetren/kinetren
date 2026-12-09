@@ -45,6 +45,28 @@ pub struct Packet {
     pub key: bool,
 }
 
+/// What a cached render asks of its muxer (D4): the codec, each planned GOP as (first frame, frames), every frame's id
+/// and the fingerprint's text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GopPlan {
+    pub codec: Codec,
+    pub gops: Vec<(u32, u32)>,
+    pub ids: Vec<FrameId>,
+    pub fingerprint: String,
+}
+
+impl GopPlan {
+    /// The planned GOP that starts at frame `i`: its length.
+    pub fn starting_at(&self, i: u32) -> Option<u32> {
+        self.gops.binary_search_by_key(&i, |g| g.0).ok().map(|k| self.gops[k].1)
+    }
+
+    /// The longest planned GOP: the encoder's own keyframe interval, so it never places one inside a GOP.
+    pub fn longest(&self) -> u32 {
+        self.gops.iter().map(|g| g.1).max().unwrap_or(1)
+    }
+}
+
 /// Why a GOP could not be written in this mode.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum GopError {
@@ -262,12 +284,17 @@ impl GopWriter {
         }
         self.open = false;
         let mut held = std::mem::take(&mut self.held);
+        // a GOP that cannot be indexed is still written, as the encoder gave it: the mode ends, never the render
+        let raw = |held: Vec<Packet>, sink: &mut dyn FnMut(Packet)| held.into_iter().for_each(&mut *sink);
         if held.len() != self.ids.len() {
-            return Err(GopError::Count { planned: self.ids.len(), got: held.len() });
+            let e = GopError::Count { planned: self.ids.len(), got: held.len() };
+            raw(held, sink);
+            return Err(e);
         }
         let Some(head) = held.first_mut() else { return Ok(()) };
         let own = nal::split_annexb(&head.data).iter().any(|u| nal::is_param_set(self.codec, u));
         if !own && self.params.is_empty() {
+            raw(held, sink);
             return Err(GopError::NoParamSets(self.first));
         }
         // the parameter sets first, so the hash covers the GOP as written
