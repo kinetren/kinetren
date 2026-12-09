@@ -470,6 +470,8 @@ fn t2453_closing_while_playing_lets_the_close_jobs_run() {
     h.step();
     let app = h.state_mut();
     app.player.play();
+    // the play short of time: its pressure holds the background (background-during-play D1)
+    app.player.shared.pressure.raise(kt_engine::player::press_sign::SKIP);
     app.last_autosave = std::time::Instant::now() - Duration::from_secs(10 * app.autosave_secs.max(1));
     h.step();
     assert!(h.state().autosave_rx.is_some(), "scene guard: the insurance autosave was posted while playing");
@@ -492,10 +494,10 @@ fn until_autosaved(h: &mut Harness<'static, KtApp>) -> usize {
     media_on_disk(&rec)
 }
 
-/// Test t2495 (stream-memo-budget, durability, found-defects 513): the insurance autosave — due after
-/// two intervals of playback — reaches the recovery file WHILE playing, and an autosave posted on a
-/// pause that a playback then holds is taken by the insurance lane after another interval. It was
-/// posted on the Background lane, which the player's vote holds, so nothing was written until a pause.
+/// Test t2495 (stream-memo-budget, durability, found-defects 513; rewritten by background-during-play D4): the
+/// insurance autosave — due after two intervals of playback — reaches the recovery file while a play's PRESSURE holds
+/// the Background lane, and an autosave posted on a pause that the pressure then holds is taken by the insurance lane
+/// after another interval. A play alone no longer holds the lane: then the regular autosave writes.
 ///
 /// - **PATH** an edited project playing for over a minute → the recovery file holds the edit, the
 ///   playback goes on
@@ -508,18 +510,23 @@ fn t2495_the_insurance_autosave_writes_while_playing() {
     h.step();
     let app = h.state_mut();
     app.player.play();
+    // the background held by a play's PRESSURE (background-during-play D4: a play alone holds nothing, and then the
+    // regular autosave writes); a vote of the test's own, so its one-second hold does not end the scene
+    let pressed = kt_time::sched::Vote::new(kt_time::sched::why::PRESSED);
+    pressed.set(true);
     app.last_autosave = std::time::Instant::now() - Duration::from_secs(10 * app.autosave_secs.max(1));
     h.step();
     assert!(h.state().autosave_rx.is_some(), "scene guard: the insurance autosave was posted while playing");
     assert_eq!(until_autosaved(&mut h), 1, "the recovery file lacks the edit");
-    assert!(h.state().player.holds_background(), "scene guard: written while the vote was up");
+    assert!(pressed.is_up(), "scene guard: written while the pressure was up");
+    drop(pressed);
     h.state_mut().player.pause();
     h.step();
 
     // posted on a pause, then held by a playback's vote: another interval moves it to the insurance lane
     let mut h = dirty_named(&dir.join("b.ktren"));
     h.step();
-    let vote = kt_time::sched::Vote::new(kt_time::sched::why::PLAYING);
+    let vote = kt_time::sched::Vote::new(kt_time::sched::why::PRESSED);
     vote.set(true);
     let app = h.state_mut();
     app.last_autosave = std::time::Instant::now() - Duration::from_secs(app.autosave_secs.max(1));

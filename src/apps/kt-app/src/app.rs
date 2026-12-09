@@ -321,6 +321,8 @@ pub struct KtApp {
     pub seen_stalls: u64,
     /// Since when a Play has waited for its sound device to open (P1): `None` while it plays or rests.
     pub device_wait_since: Option<std::time::Instant>,
+    /// The live bench's pressure seam (`press 1`): a held pressure vote (background-during-play D4).
+    pub bench_press: Option<kt_time::sched::Vote>,
     /// What a click on a track header's free area jumped from: its double click is a rename,
     /// and the rename gives the view back (the same way as the triple click on an event).
     pub gutter_jump_from: Option<(f64, i64)>,
@@ -1157,6 +1159,7 @@ impl KtApp {
             paused_at: None,
             seen_stalls: 0,
             device_wait_since: None,
+            bench_press: None,
             gutter_jump_from: None,
             target_track: None,
             marker_edge_from: 0,
@@ -1575,6 +1578,7 @@ impl KtApp {
             paused_at: None,
             seen_stalls: 0,
             device_wait_since: None,
+            bench_press: None,
             gutter_jump_from: None,
             target_track: None,
             marker_edge_from: 0,
@@ -2972,11 +2976,12 @@ impl KtApp {
     }
 
     pub(crate) fn analysis_held(&self) -> Option<crate::i18n::Key> {
-        // a job on the lane, waiting or working (a lane paused by the play holds it before it starts)
+        // a job on the lane, waiting or working: a play alone holds it no longer, its pressure does
+        // (background-during-play D3; the owner's H28: "анализ не завершится пока я не остановлю проигрывание")
         self.analysis.current()?;
         if self.render_job.as_ref().is_some_and(|j| j.is_running()) {
             Some(k::win::ANALYSIS_PAUSED_RENDER)
-        } else if self.player.transport.is_playing() {
+        } else if self.player.transport.is_playing() && self.player.shared.pressure.is_up() {
             Some(k::win::ANALYSIS_PAUSED_PLAY)
         } else {
             None
@@ -3866,6 +3871,8 @@ impl KtApp {
         let waiting = self.player.transport.is_playing()
             && self.player.shared.device_waiting.load(std::sync::atomic::Ordering::Acquire);
         self.device_wait_since = waiting.then(|| self.device_wait_since.unwrap_or(self.key_clock.frame_at));
+        // the play's pressure goes down a second after its last sign, also when the render thread rests (D1)
+        self.player.shared.pressure.relax();
     }
 
     /// The preview says "Waiting for the sound device…": a Play's device has stood in its open this long.
@@ -8523,6 +8530,10 @@ impl KtApp {
         );
         self.preview_gen = tgen;
         self.perf.video_cells_skipped += skipped;
+        // a skipped frame is the play short of time: its pressure holds the background a while (background-during-play D1)
+        if skipped > 0 && self.player.transport.is_playing() {
+            self.player.shared.pressure.raise(kt_engine::player::press_sign::SKIP);
+        }
         if rolled {
             self.perf.video_rollbacks += 1;
         }
@@ -12832,6 +12843,15 @@ impl KtApp {
                     .max_height(top_h)
                     .show(ui, |ui| {
                     let top = ui.cursor().top();
+                    // the play's pressure holds the background (background-during-play D3): said, and since when
+                    // any pressure vote (the player's, or the live bench's seam)
+                    let pressure = &self.player.shared.pressure;
+                    if kt_time::sched::paused() & kt_time::sched::why::PRESSED != 0 {
+                        let last = pressure.last_ns();
+                        let since = if last == 0 { 0.0 } else { kt_time::trace::now_ns().saturating_sub(last) as f64 / 1e9 };
+                        let r = ui.weak(crate::tf!(k::perf::PRESSED_SINCE, format!("{since:.1}")));
+                        crate::widgets::field_probe::note("diag.pressed", r.rect);
+                    }
                     // Edit › Check the edit (picture-check D3): a section of this window, not a window (UI rule 22)
                     if self.edit_check_open {
                         let rows = self.edit_check_rows();
@@ -13093,6 +13113,13 @@ impl eframe::App for KtApp {
                     }
                 }
                 crate::bench::Cmd::UiStall(ms) => std::thread::sleep(std::time::Duration::from_millis(ms)),
+                crate::bench::Cmd::Press(on) => {
+                    self.bench_press = on.then(|| {
+                        let v = kt_time::sched::Vote::new(kt_time::sched::why::PRESSED);
+                        v.set(true);
+                        v
+                    });
+                }
                 crate::bench::Cmd::GpuBusy(count) => {
                     // on GL the window's device is the UI thread's alone (gl-context-holder): nothing of
                     // the program submits there off it, so there is nothing to stand in for

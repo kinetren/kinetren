@@ -583,6 +583,9 @@ pub mod play {
     /// render's start (ticks), `b` the frames run through the stages and discarded, `c` µs it took.
     /// Written by the render thread and an offline render, never the callback.
     pub const STAGE_PREROLL: u32 = 19;
+    /// The play's pressure went up (background-during-play D1): `a` the sign (0 the ring, 1 a skipped frame, 2 a slow
+    /// pass). Its fall is not written: it follows a second after the last sign.
+    pub const PRESSED: u32 = 20;
 }
 
 /// `MixChunk.aux`.

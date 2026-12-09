@@ -7,26 +7,26 @@
 
 ## 1. The scheduler
 
-- [ ] 1.1 `why::PRESSED`; `pausing()` drops `PLAYING` and takes `PRESSED` for `visible` and `background`; t4533 (t2231's
+- [x] 1.1 `why::PRESSED`; `pausing()` drops `PLAYING` and takes `PRESSED` for `visible` and `background`; t4533 (t2231's
       play case rewritten by this request)
-- [ ] 1.2 The lowered pool `sched-low-<i>` (a quarter of the cores, 1 to 3): lowered CPU and idle I/O at each worker's
+- [x] 1.2 The lowered pool `sched-low-<i>` (a quarter of the cores, 1 to 3): lowered CPU and idle I/O at each worker's
       start, leaves; `visible` and `background` run there; t4532
 
 ## 2. The pressure vote
 
-- [ ] 2.1 The player raises `PRESSED` on a starved ring, a skipped frame or a slow pass, held `PRESS_HOLD` after the last;
+- [x] 2.1 The player raises `PRESSED` on a starved ring, a skipped frame or a slow pass, held `PRESS_HOLD` after the last;
       read where each is already known; t4534
-- [ ] 2.2 The inversion walk of D6 in code: every lane's job reaches a play-path lock only through an aside or the arbiter;
+- [x] 2.2 (`sched::note_play_lock` from `kt_gpu::holds::lock` for the window's and the preview's device records any play-path lock a `sched-low` worker takes; t4535 runs the effect cells of a heavy event while playing and finds none; t4535b the control. Walked: the lanes render on the offline engine (headless role, no play-path lock); the copies' lowered `make` holds its own state, a constant-time read of `raised`, its own source, encoder and file, and the cache folder's lock only tried) The inversion walk of D6 in code: every lane's job reaches a play-path lock only through an aside or the arbiter;
       t4535
-- [ ] 2.3 Checkpoints at most ~50 ms of work apart in every pausable lane's job (the poster's passes, a thumbnail's
+- [ ] 2.3 (in part: `sched::checkpoint_here` and the per-class stretch; the decoders' packet loops, the offline render's frame and block loops, the copies held by pressure, not by the play; t4538 at the scheduler) Checkpoints at most ~50 ms of work apart in every pausable lane's job (the poster's passes, a thumbnail's
       packets, an analysis' blocks, a strip's frames, a copy's frames; found-defects 1183); t4538
 
 ## 3. What is said
 
-- [ ] 3.1 Diagnostics' scheduler line names `PRESSED` and since when
-- [ ] 3.2 The analysis bar: moves while playing, says it waits only under `PRESSED`; `ui-classes-12-05`'s bar requirement
+- [x] 3.1 Diagnostics' scheduler line names `PRESSED` and since when
+- [x] 3.2 The analysis bar: moves while playing, says it waits only under `PRESSED`; `ui-classes-12-05`'s bar requirement
       edited in place (or MODIFIED here if archived first); t3756 rewritten, t4536
-- [ ] 3.3 t2238 and t2495 rewritten by this request (D4)
+- [x] 3.3 t2238 and t2495 rewritten by this request (D4)
 
 ## 4. Measured
 

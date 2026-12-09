@@ -74,7 +74,8 @@ impl Class {
         matches!(self, Class::Visible | Class::Background)
     }
 
-    /// Held to all workers but one: the person's answer always finds a worker.
+    /// Held to all workers but one: the person's answer always finds a worker. Of the normal pool only (`offline`): the
+    /// pausable classes run on the lowered pool (background-during-play D2).
     const fn capped(self) -> bool {
         matches!(self, Class::Visible | Class::Background | Class::Offline)
     }
@@ -82,7 +83,9 @@ impl Class {
 
 /// Why the pausable classes pause (`Vote` reasons, the `SchedPause.a` mask).
 pub mod why {
-    /// A player is playing.
+    /// A player is playing. Said (the trace, the bar, Diagnostics), and it pauses NOTHING since background-during-play
+    /// D1 (the owner's 2026-12-06 rule: caches fill during play, "иначе оно в регион-лупе вообще никогда не построит
+    /// кеш"): the play's pressure does, [`PRESSED`].
     pub const PLAYING: u32 = 1;
     /// An export is running.
     pub const EXPORT: u32 = 2;
@@ -92,13 +95,17 @@ pub mod why {
     /// playing vote down the work it had paused (reel strips, effect cells, thumbnails) started inside the bounded exit and
     /// took the device the close's poster renders on; the poster's lane (`Background`) runs on.
     pub const CLOSING: u32 = 8;
-    pub(super) const ALL: [u32; 4] = [PLAYING, EXPORT, HELD, CLOSING];
+    /// A play is short of time (background-during-play D1): its ring starved, a preview frame was skipped or an audio
+    /// pass took most of its time. The player raises it on a sign and holds it a second after the last; it pauses the
+    /// `visible` and `background` classes as the playing vote did.
+    pub const PRESSED: u32 = 16;
+    pub(super) const ALL: [u32; 5] = [PLAYING, EXPORT, HELD, CLOSING, PRESSED];
 
-    /// The reasons that pause `class` (`CLOSING` pauses only `Visible`).
+    /// The reasons that pause `class` (`CLOSING` pauses only `Visible`; `PLAYING` pauses nothing).
     pub const fn pausing(class: super::Class) -> u32 {
         match class {
-            super::Class::Visible => PLAYING | EXPORT | HELD | CLOSING,
-            super::Class::Background => PLAYING | EXPORT | HELD,
+            super::Class::Visible => PRESSED | EXPORT | HELD | CLOSING,
+            super::Class::Background => PRESSED | EXPORT | HELD,
             _ => 0,
         }
     }
@@ -118,6 +125,8 @@ pub fn class_paused(class: Class) -> bool {
 pub mod why_cancel {
     /// The lane's owner closed it (a service dropped with its project).
     pub const CLOSED: u32 = 1;
+    /// Not a cancel: a lowered worker took a play-path lock (background-during-play D2, t4535), `a` the lock's name.
+    pub const LOW_PLAY_LOCK: u32 = 9;
     /// A newer job replaced it.
     pub const SUPERSEDED: u32 = 2;
     /// Its token was cancelled by whoever posted it.
@@ -216,6 +225,7 @@ impl Drop for ClassGuard {
 }
 
 /// What a running job sees.
+#[derive(Clone)]
 pub struct Ctx {
     id: u64,
     class: Class,
@@ -252,6 +262,14 @@ impl Ctx {
     /// "Is it time to stop?" — and while its class is paused, WAITS (a condvar, no clock) until
     /// it resumes or the job is cancelled. `true` = stop.
     pub fn checkpoint(&self) -> bool {
+        // the stretch of work since the last checkpoint, for the bound a pause waits at most (2.3, t4538)
+        note_stretch(self.class);
+        let r = self.checkpoint_inner();
+        LAST_CHECK.with(|l| l.set(Some(Instant::now())));
+        r
+    }
+
+    fn checkpoint_inner(&self) -> bool {
         if self.cancelled() {
             return true;
         }
@@ -272,6 +290,81 @@ impl Ctx {
     pub fn tokens(&self) -> (Token, Token) {
         (self.lane.clone(), self.job.clone())
     }
+}
+
+thread_local! {
+    /// The job this worker runs now: deep code with no `Ctx` (a decoder's packet loop, a render's passes) reaches its
+    /// checkpoint through [`checkpoint_here`].
+    static CURRENT: std::cell::RefCell<Option<Ctx>> = const { std::cell::RefCell::new(None) };
+}
+
+thread_local! {
+    /// This thread is a worker of the lowered pool (background-during-play D2).
+    static IN_LOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The play-path locks a lowered pool's worker took, `"<lock> by <thread>"` (t4535 reads them).
+static LOW_PLAY_LOCKS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Whether this thread is a worker of the lowered pool.
+pub fn in_lowered_pool() -> bool {
+    IN_LOW.with(|l| l.get())
+}
+
+/// A lock the play's path takes (the preview's or the window's device: its engine, its GL gate, its frame state) is
+/// being taken by this thread. The rule against inversion (background-during-play D2, found-defects 1165's class): a
+/// lowered worker SHALL NOT hold one, or the render waits behind a thread the system runs last; it goes through an
+/// aside or the arbiter. A taking by a lowered worker is recorded and traced, and t4535 requires none.
+pub fn note_play_lock(what: &str) {
+    if in_lowered_pool() {
+        let who = std::thread::current().name().unwrap_or("?").to_string();
+        trace::ev(Ev::SchedCancel).aux(why_cancel::LOW_PLAY_LOCK).a(trace::name(what) as u64).emit();
+        LOW_PLAY_LOCKS.lock().unwrap_or_else(|e| e.into_inner()).push(format!("{what} by {who}"));
+    }
+}
+
+/// The play-path locks lowered workers took so far.
+pub fn play_locks_taken_lowered() -> Vec<String> {
+    LOW_PLAY_LOCKS.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The longest stretch between two checkpoints of a job so far, in µs, by class (background-during-play 2.3): the bound
+/// a pressure vote waits at most before a running job of the class stops (t4538 reads it).
+static LONGEST_STRETCH_US: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+
+thread_local! {
+    /// When this worker's job last reached a checkpoint (or began).
+    static LAST_CHECK: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// A checkpoint of the job this thread runs, if it runs one (background-during-play D1, 2.3): a pausable class waits here
+/// while it is paused, and `true` says the job was cancelled. Deep code calls it between its steps — a decoder between
+/// packets, a render between passes, an analysis between blocks, a strip or a copy between frames — so a pressure vote
+/// stops a long job within about 50 ms of its own work, not at its end (found-defects 1183: a poster ran 43 s and a
+/// thumbnail 16 s with no checkpoint inside). Outside a job it costs a thread-local read.
+pub fn checkpoint_here() -> bool {
+    CURRENT.with(|c| match c.borrow().as_ref() {
+        Some(ctx) => ctx.checkpoint(),
+        None => false,
+    })
+}
+
+fn note_stretch(class: Class) {
+    LAST_CHECK.with(|l| {
+        if let Some(t) = l.get() {
+            LONGEST_STRETCH_US[class as usize].fetch_max(t.elapsed().as_micros() as u64, Ordering::Relaxed);
+        }
+    });
+}
+
+/// The longest stretch between two checkpoints of a job of `class` so far, and a reset (t4538).
+pub fn longest_stretch(class: Class) -> Duration {
+    Duration::from_micros(LONGEST_STRETCH_US[class as usize].load(Ordering::Relaxed))
+}
+
+#[doc(hidden)]
+pub fn reset_longest_stretch_for_tests() {
+    LONGEST_STRETCH_US.iter().for_each(|a| a.store(0, Ordering::Relaxed));
 }
 
 type OnceFn = Box<dyn FnOnce(&Ctx) + Send>;
@@ -510,13 +603,17 @@ struct St {
 
 struct Sched {
     st: Mutex<St>,
-    /// Workers wait here for runnable work.
+    /// The normal pool's workers wait here for runnable work.
     work: Condvar,
+    /// The lowered pool's workers wait here (background-during-play D2): the pausable classes run there.
+    work_low: Condvar,
     /// Checkpoints wait here for a resume or a cancel.
     gate: Condvar,
     /// The `why` mask of the votes up now.
     paused: AtomicU32,
     workers: usize,
+    /// The lowered pool's size ([`low_workers`]).
+    low: usize,
     /// Per class: queued, started, done, cancelled.
     counts: [[AtomicU64; 4]; 6],
     /// The ready queue as an actor (rest-is-said, the review's finding 1): working while a runnable lane waits for a
@@ -535,9 +632,11 @@ fn sched() -> &'static Sched {
             spawned: false,
         }),
         work: Condvar::new(),
+        work_low: Condvar::new(),
         gate: Condvar::new(),
         paused: AtomicU32::new(0),
         workers: workers(),
+        low: low_workers(),
         counts: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU64::new(0))),
         queue: crate::rest::Actor::new("sched-queue"),
     })
@@ -561,6 +660,15 @@ pub fn workers() -> usize {
     (cores / 4).clamp(3, 6)
 }
 
+/// The lowered pool's size (background-during-play D2): a quarter of the cores, one to three. Its workers lower their
+/// CPU and I/O priority first (`prio::Want::Pool`) and run the pausable classes (`visible`, `background`) only, so a
+/// thumbnail, an index or an analysis loses to the play under contention and costs nothing at rest; the normal pool
+/// keeps `now`, `answer`, `near` and `offline`, so the person's answers always find a worker of their own.
+pub fn low_workers() -> usize {
+    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    (cores / 4).clamp(1, 3)
+}
+
 impl Sched {
     fn lock(&self) -> MutexGuard<'_, St> {
         self.st.lock().unwrap_or_else(|e| e.into_inner())
@@ -571,7 +679,16 @@ impl Sched {
         if !st.spawned {
             st.spawned = true;
             for i in 0..self.workers {
-                let _ = std::thread::Builder::new().name(format!("sched-{i}")).spawn(move || self.worker(i));
+                let _ = std::thread::Builder::new().name(format!("sched-{i}")).spawn(move || self.worker(i, false));
+            }
+            // the lowered pool's workers are leaves: each lowers itself first, and a lowered thread creates no thread
+            // (it would inherit the nice and could not raise it back, deadline-thread-priority)
+            for i in 0..self.low {
+                let _ = std::thread::Builder::new().name(format!("sched-low-{i}")).spawn(move || {
+                    IN_LOW.with(|l| l.set(true));
+                    let _ = crate::prio::ask(crate::prio::Want::Pool);
+                    self.worker(i, true)
+                });
             }
         }
     }
@@ -579,24 +696,32 @@ impl Sched {
     fn ready(&'static self, lane: Arc<Lane>) {
         let mut st = self.lock();
         self.spawn_once(&mut st);
+        let low = lane.class.pausable();
         st.ready[lane.class as usize].push_back(lane);
         self.queue.working("a lane ready");
         drop(st);
-        self.work.notify_one();
+        self.pool(low).notify_one();
     }
 
-    /// The highest runnable lane, under the lock.
-    fn pick(&self, st: &mut St) -> Option<Arc<Lane>> {
+    /// The condvar of the normal pool (`false`) or the lowered one (`true`).
+    fn pool(&self, low: bool) -> &Condvar {
+        if low { &self.work_low } else { &self.work }
+    }
+
+    /// The highest runnable lane of this worker's pool, under the lock: the lowered pool takes the pausable classes,
+    /// the normal one the rest (background-during-play D2).
+    fn pick(&self, st: &mut St, low: bool) -> Option<Arc<Lane>> {
         let mask = self.paused.load(Ordering::Acquire);
         for c in Class::ALL {
-            if paused_under(c, mask) {
+            if c.pausable() != low || paused_under(c, mask) {
                 continue;
             }
-            if c.capped() && st.capped_running + 1 >= self.workers {
+            // the cap keeps one normal worker for the person's answers; the lowered pool has none of them to keep
+            if !low && c.capped() && st.capped_running + 1 >= self.workers {
                 continue;
             }
             if let Some(l) = st.ready[c as usize].pop_front() {
-                if c.capped() {
+                if c.capped() && !low {
                     st.capped_running += 1;
                 }
                 st.running += 1;
@@ -606,13 +731,13 @@ impl Sched {
         None
     }
 
-    fn worker(&'static self, i: usize) {
-        let me = crate::rest::Actor::new(&format!("sched-{i}"));
+    fn worker(&'static self, i: usize, low: bool) {
+        let me = if low { crate::rest::Actor::new(&format!("sched-low-{i}")) } else { crate::rest::Actor::new(&format!("sched-{i}")) };
         loop {
             let lane = {
                 let mut st = self.lock();
                 loop {
-                    if let Some(l) = self.pick(&mut st) {
+                    if let Some(l) = self.pick(&mut st, low) {
                         me.working("a job");
                         break l;
                     }
@@ -620,7 +745,7 @@ impl Sched {
                     // resume, which notifies), and this worker parks after the counters of the job before, under
                     // the lock a post takes
                     self.queue.quiet();
-                    st = me.park_wait(&self.work, st);
+                    st = me.park_wait(self.pool(low), st);
                 }
             };
             self.run(&lane);
@@ -634,7 +759,7 @@ impl Sched {
             lane.idle.notify_all();
             let mut st = self.lock();
             st.running -= 1;
-            if lane.class.capped() {
+            if lane.class.capped() && !lane.class.pausable() {
                 st.capped_running -= 1;
             }
             if again {
@@ -642,8 +767,8 @@ impl Sched {
                 self.queue.working("a lane ready");
             }
             drop(st);
-            // a capped slot came free, or the lane has more: another worker may take it
-            self.work.notify_one();
+            // a capped slot came free, or the lane has more: another worker of this pool may take it
+            self.pool(low).notify_one();
         }
     }
 
@@ -683,6 +808,17 @@ impl Sched {
         counts[1].fetch_add(1, Ordering::Relaxed);
         work::bump(Work::SchedJob);
         let ctx = Ctx { id, class: lane.class, lane: lane.token.clone(), job };
+        // the job is this thread's current one for its deep checkpoints (2.3), cleared when it ends
+        struct Current;
+        impl Drop for Current {
+            fn drop(&mut self) {
+                CURRENT.with(|c| *c.borrow_mut() = None);
+                LAST_CHECK.with(|l| l.set(None));
+            }
+        }
+        CURRENT.with(|c| *c.borrow_mut() = Some(ctx.clone()));
+        LAST_CHECK.with(|l| l.set(Some(Instant::now())));
+        let _current = Current;
         let mut span = trace::span(Ev::SchedRun);
         span.id(id)
             .aux(lane.class as u32)
@@ -765,6 +901,7 @@ impl Sched {
         drop(st);
         if freed {
             self.work.notify_all();
+            self.work_low.notify_all();
             self.gate.notify_all();
         }
         if was & !mask != 0 {

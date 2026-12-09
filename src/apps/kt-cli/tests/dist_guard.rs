@@ -1523,6 +1523,7 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
     const NOT_ACTORS: &[(&str, &str)] = &[
         ("trace-writer", "recording is not work: the trace's own state, outside the rest's epoch"),
         ("audio-wall", "the live stand's sound device (found-defects 1176): a device's callback, asleep with no clock on a pause"),
+        ("copy-make", "a lowered leaf of source-copies for one copy's make (background-during-play D6): its parent's actor says the work, and it ends with it"),
         ("load-watch", "its second is its design; it records nothing at rest"),
         ("audio-drop", "a drop handed off the render thread; it ends"),
         ("app-drop", "a closed project's drop; it ends"),
@@ -1625,7 +1626,8 @@ fn t4117_every_named_thread_is_an_actor_or_says_why_not() {
         ("audio-output", "unchanged: it opens the device and asks real time for the callback's thread (Want::Device)"),
         ("prefetch", "unchanged: it feeds the render; raised, it would compete with what it feeds"),
         ("media-worker-", "unchanged: one thread serves playback and background requests alike"),
-        ("sched-", "unchanged: one pool runs every class; its pausable classes stop while a player plays"),
+        ("sched-", "unchanged: the normal pool runs now, answer, near and offline (background-during-play D2)"),
+        ("sched-low-", "lowered by Want::Pool (CPU and idle I/O) at each worker's start: the pausable classes run there (background-during-play D2)"),
         ("sched-queue", "unchanged: a queue, no thread"),
         ("preview-compose", "unchanged: a late frame is skipped, the sound is not (the owner's rule)"),
         ("engine-build", "unchanged: an edit's build, off the UI"),

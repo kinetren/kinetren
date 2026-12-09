@@ -362,6 +362,9 @@ pub fn render_raw_audio_normalized(
     let mut deepest = 0f64;
     let mut norm = normalize.map(NormTail::new);
     while head < end_frame {
+        // a pausable lane's job (a poster, an analysis, a strip) stops here while the play needs the machine
+        // (background-during-play 2.3); an export on its own thread has no job, and goes on
+        kt_time::sched::checkpoint_here();
         if cancel.load(Ordering::Acquire) {
             return Err(std::io::Error::other("cancelled"));
         }
@@ -591,6 +594,9 @@ fn render_raw_video_planes(
     );
     let mut frame_buf = Vec::new();
     while t < end {
+        // a pausable lane's job (a poster, an analysis, a strip) stops here while the play needs the machine
+        // (background-during-play 2.3); an export on its own thread has no job, and goes on
+        kt_time::sched::checkpoint_here();
         if cancel.load(Ordering::Acquire) {
             return Err(std::io::Error::other("cancelled"));
         }
@@ -607,6 +613,9 @@ fn render_raw_video_planes(
         }
         ExportProfile::add(profile.map(|p| &p.decode_ns), mark);
         while t < chunk_end {
+            // a pausable lane's job (a poster, an analysis, a strip) stops here while the play needs the machine
+            // (background-during-play 2.3); an export on its own thread has no job, and goes on
+            kt_time::sched::checkpoint_here();
             if cancel.load(Ordering::Acquire) {
                 return Err(std::io::Error::other("cancelled"));
             }
@@ -1172,6 +1181,9 @@ pub fn export_mp4_with_backends(
                 }));
             }
         });
+        // a pausable lane's job (a poster, an analysis, a strip) stops here while the play needs the machine
+        // (background-during-play 2.3); an export on its own thread has no job, and goes on
+        kt_time::sched::checkpoint_here();
         if cancel.load(Ordering::Acquire) {
             return Err(cleanup_on_err(ExportError::Cancelled));
         }

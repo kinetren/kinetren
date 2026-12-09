@@ -95,6 +95,81 @@ pub struct AudioShared {
     /// the picture or the sound — the stall watch does not count it, and the UI says what it waits for. Set and
     /// cleared by the device's owner (the app's output thread); a test that pops the ring by hand leaves it unset.
     pub device_waiting: AtomicBool,
+    /// The play's pressure (background-during-play D1): raised on a sign that the play is short of time, it holds the
+    /// `visible` and `background` classes a second after the last sign. A play alone holds nothing.
+    pub pressure: Pressure,
+}
+
+/// The burst of a pass from which its slowness is judged (background-during-play D1, the review's S1).
+const SLOW_FROM_BURSTS: usize = 4;
+
+/// How long the pressure holds after its last sign: the background stops for a while instead of flapping.
+pub const PRESS_HOLD: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The signs that a play is short of time (background-during-play D1), each read where it is already known.
+pub mod press_sign {
+    /// The output ring fell below a third of its room at a render pass.
+    pub const RING: usize = 0;
+    /// The display skipped a preview frame (what V-skipped counts).
+    pub const SKIP: usize = 1;
+    /// An audio pass took more than 75 % of the time its bursts cover.
+    pub const SLOW: usize = 2;
+}
+
+/// The pressure vote and when it was last raised. Raised by the render thread (the ring, a slow pass) and by the
+/// display (a skipped frame); relaxed by the render thread's passes once [`PRESS_HOLD`] has gone by, and at a pause.
+pub struct Pressure {
+    vote: kt_time::sched::Vote,
+    last_ns: AtomicU64,
+    /// Signs seen so far, by kind ([`press_sign`]): the test and the trace read them.
+    signs: [AtomicU64; 3],
+}
+
+impl Default for Pressure {
+    fn default() -> Self {
+        Pressure { vote: kt_time::sched::Vote::new(kt_time::sched::why::PRESSED), last_ns: AtomicU64::new(0), signs: Default::default() }
+    }
+}
+
+impl Pressure {
+    /// A sign of `kind`: the vote goes up (or stays up) for [`PRESS_HOLD`] from now.
+    pub fn raise(&self, kind: usize) {
+        self.last_ns.store(kt_time::trace::now_ns().max(1), Ordering::Release);
+        self.signs[kind].fetch_add(1, Ordering::Relaxed);
+        if !self.vote.is_up() {
+            self.vote.set(true);
+            kt_time::trace::ev(kt_time::trace::Ev::Play).aux(kt_time::trace::play::PRESSED).a(kind as u64).emit();
+        }
+    }
+
+    /// The hold is over since the last sign: the vote goes down.
+    pub fn relax(&self) {
+        if self.vote.is_up() {
+            let last = self.last_ns.load(Ordering::Acquire);
+            if kt_time::trace::now_ns().saturating_sub(last) >= PRESS_HOLD.as_nanos() as u64 {
+                self.vote.set(false);
+            }
+        }
+    }
+
+    /// Down at once (a pause, a stop).
+    pub fn release(&self) {
+        self.vote.set(false);
+    }
+
+    pub fn is_up(&self) -> bool {
+        self.vote.is_up()
+    }
+
+    /// When the vote was last raised (`kt_time::trace::now_ns`), 0 — never.
+    pub fn last_ns(&self) -> u64 {
+        self.last_ns.load(Ordering::Acquire)
+    }
+
+    /// Signs seen so far of `kind`.
+    pub fn signs(&self, kind: usize) -> u64 {
+        self.signs[kind].load(Ordering::Relaxed)
+    }
 }
 
 /// Peak levels of what goes into the ring (f32 bits; the UI does dB,
@@ -382,6 +457,7 @@ impl Player {
             play_at_ns: AtomicU64::new(0),
             first_sound_us: AtomicU64::new(0),
             device_waiting: AtomicBool::new(false),
+            pressure: Pressure::default(),
         });
         let meters = Arc::new(Meters { peak_l: AtomicU32::new(0), peak_r: AtomicU32::new(0) });
         let master_gain = Arc::new(AtomicU32::new(1.0f32.to_bits()));
@@ -1002,6 +1078,8 @@ impl Player {
         self.flight.push(crate::flight::Ev::Pause, self.transport.playhead_frames(), 0);
         self.transport.set_playing(false);
         self.bg_pause.set(false);
+        // the play's pressure goes with it (background-during-play D1)
+        self.shared.pressure.release();
         self.wake.notify();
         self.render_cache.wake.notify();
         self.copies.kick();
@@ -1605,8 +1683,10 @@ impl Player {
     }
 
     /// This player's playing holds the background work (its own vote, not the process's mask).
+    /// The background classes are held by this player: its play's pressure is up (background-during-play D1; a play
+    /// alone holds nothing).
     pub fn holds_background(&self) -> bool {
-        self.bg_pause.is_up()
+        self.shared.pressure.is_up()
     }
 
     /// Record a moment's cost as the preview would (a test of the render window).
@@ -2706,6 +2786,16 @@ pub fn hold_start_bursts_for_tests(ms: u64) {
     START_BURST_HOLD_MS.store(ms, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// How long the render thread stands after each burst of a pass that is not a start's (tests only, t4534): a slow pass
+/// made to happen on any machine. Zero in the product.
+static PASS_BURST_HOLD_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Hold the render thread by `ms` after each burst of a running play's pass (tests only).
+#[doc(hidden)]
+pub fn hold_pass_bursts_for_tests(ms: u64) {
+    PASS_BURST_HOLD_MS.store(ms, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The sources the player raised and what it knows of them, shared by the UI thread (a file
 /// added, replaced, retuned) and the builder thread (the generator sources of a version).
 /// See [`Player::sources`].
@@ -3571,6 +3661,15 @@ fn audio_render_loop(ctx: RenderCtx) {
             // render_looped_with (the wrap does NOT bump the generation — FX live)
             let mut room = producer.slots();
             let mut pass_bursts = 0;
+            // the play's pressure (background-during-play D1): the ring below a third of its room once the sound runs,
+            // read here where the pass sees it; never in the callback (invariant 6)
+            let sounding = transport.is_playing() && !hold && shared.first_sound_us.load(Ordering::Acquire) != 0;
+            let cap = producer.buffer().capacity();
+            if sounding && cap.saturating_sub(room) < cap / 3 {
+                shared.pressure.raise(press_sign::RING);
+            }
+            shared.pressure.relax();
+            let pass_began = std::time::Instant::now();
             while !hold && room >= chunk.len() {
                 let stats = if dir < 0 {
                     kt_time::work::bump(kt_time::work::Work::AudioRender);
@@ -3649,11 +3748,28 @@ fn audio_render_loop(ctx: RenderCtx) {
                 pass_bursts += 1;
                 let held_ms = if whole_pass && pass_bursts <= RING_CAPACITY_FRAMES / AUDIO_BURST_FRAMES {
                     START_BURST_HOLD_MS.load(Ordering::Relaxed)
+                } else if !whole_pass {
+                    PASS_BURST_HOLD_MS.load(Ordering::Relaxed)
                 } else {
                     0
                 };
                 if held_ms > 0 {
                     std::thread::sleep(std::time::Duration::from_millis(held_ms));
+                }
+                // an audio pass taking more than 75 % of the time its bursts cover, judged at each burst: a render slower
+                // than the device never ends its pass (the device frees room as fast as it is filled), so a check at the
+                // pass's end would never come (the start's whole pass aside: it fills the ring before the first sound)
+                if sounding && !whole_pass {
+                    let covered = pass_bursts as f64 * AUDIO_BURST_FRAMES as f64 / AUDIO_SAMPLE_RATE as f64;
+                    // judged from the fourth burst (~85 ms covered): one slow burst for its own reason (a reverb's first
+                    // block after a seek, a chain rebuilt) is no play short of time (the review's S1 on 63926330)
+                    if pass_bursts >= SLOW_FROM_BURSTS && pass_began.elapsed().as_secs_f64() > 0.75 * covered {
+                        shared.pressure.raise(press_sign::SLOW);
+                    }
+                    // and the ring, at each burst too: a pass that never ends drains it without another pass's start
+                    if cap.saturating_sub(producer.slots()) < cap / 3 {
+                        shared.pressure.raise(press_sign::RING);
+                    }
                 }
                 if whole_pass {
                     start_pass.extend_from_slice(&chunk);

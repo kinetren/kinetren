@@ -69,7 +69,12 @@ owner's H13 rule is "no tuning to one machine". Pressure is what the play itself
   - Where a job must touch one of them, it does so through a normal-priority aside, as `read_kept_aside` does, or
     through the arbiter, which holds no lock across a wait.
   - D6's walk names, for each lane, what it touches.
-  - t4535 guards the rule by the trace: no play-path lock is waited on while a `sched-low` thread holds it.
+  - t4535 guards the rule at the taker: `kt_time::sched::note_play_lock`, called by `kt_gpu::holds::lock` for the
+    window's and the preview's device (the engine, the GL gate, the frame state), records any such lock a `sched-low`
+    worker takes, and a play with the lanes working must record none (t4535b is the detector's control).
+  - Outside that check, on purpose: the burst cache's insert lock and the ledger's lock, because a lowered worker holds
+    them for a constant time only (a map insert, a counter). Whoever puts longer work under either of them moves it
+    under `holds::lock`'s check first, or the render will wait behind a thread the system runs last.
 
 ## D3. What is said
 
@@ -134,7 +139,7 @@ anything else. The design's claim is that the play yields; a measurement that sa
 | posters (`posters`, background) | runs, lowered | the GPU at class `background` | runs on save or close only |
 | analyses (`analysis`, background): loudness, program, clips, tracks, reading, key | run, lowered | their own sources | the program loudness keeps "a clean play stands in for the pass" (program-loudness-levels D5): a play over the whole program finishes it at once |
 | the regular autosave (`autosave`, background) | runs, lowered | the project's text (a snapshot), the disk | the insurance autosave keeps its own unpaused lane (durability) |
-| proxy copies (`copies.rs`, background) | runs, lowered | its own source and encoder | 1171's clear generation applies |
+| proxy copies (`copies.rs`, background) | runs; each copy's make on a lowered leaf (`copy-make`, the encoder's threads inherit it), held by pressure between frames; the copies' own thread keeps its priority for the swap, which starts a media worker | its own source and encoder | 1171's clear generation applies; the review's C1 on 63926330 |
 | the disk prerender's COMPOSING (`render-cache`, its own thread; quiet and not playing) | unchanged: composes new moments only at rest | the device at full rate | disk-cache-during-play D4: composing competes with the preview for the device; what the play keeps is written during play already |
 | the kept mix's disk writer | unchanged: writes during play (disk-cache-during-play D3) | | |
 | the wand follow pass (`wand-follow` D4, the player's `wand-follow` thread, device class background) | runs during play, lowered (its thread asks `prio::ask(Want::Background)` at its start and is a leaf of the program's; FFmpeg's own decoder threads inherit the lowered priority, which is right), yields to `PRESSED` between frames; spans nearest the playhead first | its own source at the analysis size, the cache folder (`cache_folder::job`), the shared `WandPaths` (constant-time put) | added 2026-12-08 (spec-engine's review of wand-follow S3): its D4 waited for the end of play while the plan starved the masked layer until its path was known, so a seed added during a region loop showed Loading for the whole loop — the owner's 2026-12-06 rule. The plan's starve stays (no-partial-picture); the pass is what must not wait |

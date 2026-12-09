@@ -62,6 +62,15 @@ def main(out):
         app.hover_probe("diag.graph.disk", "the Disk cache graph")
         app.step("diagnostics-open", "Diagnostics: Performance rows, occupancy, four graphs (the Disk cache one with its line), the log")
 
+        # the play's pressure holds the background work (background-during-play D3): Diagnostics says so while it is up.
+        # The bench's seam holds the vote, as a play short of time would
+        app._wait_ctl(app._ctl("press", "1"))
+        app.expect(app.until(lambda: app.has_probe("diag.pressed", tries=2)), "Diagnostics says the background waits under the pressure")
+        app.hover_probe("diag.pressed", "the pressure's line")
+        app.step("diagnostics-pressed", "the pressure up: Diagnostics says the background work waits")
+        app._wait_ctl(app._ctl("press", "0"))
+        app.expect(app.wait_gone("diag.pressed"), "the pressure's line went with the vote")
+
         # --- 2b. the memory numbers say what they count (frames-cache-growth, found-defects 397):
         # the status bar's frames against their bound and the program's memory, each with its hint;
         # Diagnostics names the whole process under the caches' line ----------------------------
