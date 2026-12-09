@@ -96,12 +96,19 @@ owner's H13 rule is "no tuning to one machine". Pressure is what the play itself
 | live `sched_pause` | Space stops the strips and waveforms filling in | see below |
 
 **The live `sched_pause`, rewritten.**
-- The heavy showcase has just opened: files are being indexed and strips ordered. Space plays.
-- The strips and waveforms keep filling in while it plays, and the dump counts jobs run under `PLAYING`.
-- Then the scenario raises pressure through a test seam (`KT_PRESS_FOR_TESTS=1`, a forced `PRESSED` vote). The filling
-  stops, the bar says it waits, and nothing starts.
-- The seam drops, the filling goes on, and Space stops.
-- No callback underrun is counted. V-skipped stays within the bound of D5.
+- The plain showcase, looped over the whole edit, has just opened: files are being indexed and strips ordered. Space
+  plays, and the timeline zooms so new thumbnails are ordered.
+  - Not the heavy one: on the live stand (llvmpipe) it plays at a few frames a second. Every skipped frame raises the
+    pressure, so its background rightly waits the whole play (D5's heavy table), and the step would prove nothing.
+- Visible and background jobs start while it plays (the load watch's scheduler counters).
+- Then the scenario raises pressure through the bench's `press 1` seam (a forced `PRESSED` vote) and zooms again.
+  - Nothing pausable starts.
+  - The work is held: a running job stands at its checkpoint (started, not done), and a pump's new requests wait in
+    its own queue, not in the scheduler's.
+- `press 0`: jobs start again and the pending work drains while the play goes on.
+- No callback underrun is counted, and a stop after it draws no frame.
+- V-skipped is not a live step: one run on a shared llvmpipe stand has no spread, and a bound of 0 goes red under load.
+  D5's measurement holds it.
 
 ## D5. The measurement, judged (task 4)
 
@@ -125,6 +132,61 @@ Recorded for each:
 
 If B or C break the spread, the signs of D1 are too late: tighten them (a ring below a half, a pass over 60 %) before
 anything else. The design's claim is that the play yields; a measurement that says otherwise is a defect of the signs.
+
+**Measured (2026-12-09, `src/scripts/bg-play-measure.py`, release build, the live stand: Xvfb with llvmpipe, footage
+and project in `/dev/shm`, a fresh data folder and no project cache folder per run, 20 s of play from Space pressed at
+the window's first answer).** Columns: V-fps, V-skipped, callback underruns, process CPU (% of a core), the
+scheduler's visible and background jobs done during the play, the share of the play `PRESSED` was up, and when the
+pending work was over (seconds from Space; ~20.4 is the play's end).
+
+The plain showcase (a play that keeps up on this stand):
+
+| case | V-fps | V-skipped | underruns | CPU | jobs in play | `PRESSED` | work over |
+|---|---|---|---|---|---|---|---|
+| A ×3 | 24.9–25.0 | 0, 0, 0 | 0, 0, 0 | 441–471 | 0, 0, 0 | 0 | 20.3–20.4 |
+| B ×3 | 24.8–24.9 | 0, 0, 0 | 0, 0, 0 | 438–445 | 1, 1, 1 | 0 | 0.8 |
+| C ×3 | 24.9–25.0 | 0, 0, 0 | 0, 0, 0 | 442–458 | 2, 2, 2 | 0 | 0.5–0.8 |
+
+The heavy showcase (`--heavy`; on llvmpipe it plays at a few frames a second, with the rasterizer on ~20 cores).
+"Lowered CPU" is what the background really ran during the play: the processor time of the lowered workers'
+threads (`sched-low-*`, `copy-make`) from the load watch's per-thread ticks (10 ms each). An FFmpeg decoder's own
+frame threads, started by a lowered job, count under the `av:*` group with the play's and are not in it; a
+thumbnail's decode here is one frame's worth.
+
+| case | V-fps | V-skipped | underruns | CPU | jobs in play | lowered CPU, ms | `PRESSED` | work over |
+|---|---|---|---|---|---|---|---|---|
+| A ×3 | 3.5, 3.8, 3.7 | 36, 29, 53 | 0, 0, 0 | 1854–2107 | 0, 0, 0 | 0, 0, 0 | 0.72–0.94 | 20.7–20.9 |
+| B ×3 | 3.5, 3.2, 3.0 | 53, 57, 48 | 0, 0, 0 | 1866–2023 | 1, 1, 1 | 0, 0, 0 | 0.89–0.91 | 20.4–20.6 |
+| C ×3 | 3.6, 3.1, 3.5 | 27, 58, 43 | 0, 0, 0 | 1825–2176 | 2, 1, 2 | 770, 460, 770 | 0.71–0.98 | 20.6–20.9 |
+
+An earlier heavy set, without the column, gave the same picture: V-skipped A 22–43, B 29–64, C 32–55, and no
+underrun.
+
+**Verdict.**
+- A play that keeps up: B and C equal A in V-fps, V-skipped (none) and underruns (none), and the pending work
+  ends 0.5–0.8 s into the play instead of at its end. The claim holds.
+- A play short of time (the heavy showcase here): the pressure is up 71–98 % of the play, and B's and C's work
+  ends with the play, as A's does. That is the yield working.
+  - No run counts an underrun, and V-fps matches A's.
+  - V-skipped is above A's spread (29–53) in two runs (B 57, C 58), so by this section's own rule the signs would be
+    tightened. The lowered CPU column says the background is not the cause. B ran no measurable processor time
+    (0 ms) and still skipped 48–57. Its one job in the play is the `media-watch` lane's pump (class Background):
+    the play's start pokes it, and it runs a few `exists()` calls over the project's files. A rerun of B with the
+    per-class counts and every thread group's time showed background 1 queued, 1 started, 1 done, with no lowered
+    tick. A lane has no thread of its own (its pump runs on a pool worker), so the job ran under one 10 ms tick and the
+    column saw everything there was. C's background ran 460–770 ms over ~20 s: 2–4 % of one core against the
+    process's ~2000 %. Its most active runs (770 ms) skipped 27 and 43. Under `PRESSED` the lowered thread stands at
+    its checkpoint, and running it has nice +10 against llvmpipe's ~20 threads at nice 0.
+  - So the excess is the rasterizer's own noise, and the signs are not tightened on it. A play where the background
+    did run measurably and V-skipped moved with it would be a defect of the signs.
+  - A first measurement kept the project's `render-cache` folder between runs and gave V-fps from 3 to 25 within one
+    case. That is why the folder is cleared per run.
+- The pending work of our fixtures is small: one index or strip job, plus the program's loudness in C. A project
+  with hours of footage pends more; t4537 holds the same claim headless with 60 jobs (all done during the play, no
+  underrun; with `KT_BG_DURING_PLAY=0` they wait to its end).
+  - t4537's "no underrun" runs beside a whole `cargo test`, the class of found-defects 1185. If it goes red under
+    load, look for the neighbours first, not the lowered pool.
+- Live `idle` at rest: see task 4.3.
 
 ## D6. The class walk: every job that waits for rest or for the end of play today
 

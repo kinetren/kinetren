@@ -916,3 +916,74 @@ fn t4534_the_play_raises_its_pressure_on_its_signs_and_only_then() {
     q.relax();
     assert!(!q.is_up(), "the pressure held past its hold");
 }
+
+/// t4537 (background-during-play D5): a play with background work pending finishes that work during the play, and its
+/// device is never short of sound. The work is the lowered pool's (jobs of the background class that check in at
+/// their checkpoints); the device takes a quantum whenever one is there, and a take that finds less is an underrun.
+#[test]
+fn t4537_a_play_with_pending_background_finishes_it_with_no_underrun() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use kt_time::sched::{Class, Lane};
+    const QUANTUM: usize = 1024;
+    const JOBS: u64 = 60;
+    // a long event: the play lasts past the work, and "during the play" is a play still going when the work ends
+    let mut project = base_project();
+    project.clips[0].duration = Tick(90_000 * 50);
+    let (player, mut ring) = Player::new(project, vec![(MediaId(1), synth())]);
+    let shared = player.shared.clone();
+    // the pending work: each job spins ~10 ms of processor and checks in every millisecond, as the real lanes do
+    let lane = Lane::open("t4537", Class::Background);
+    let done = Arc::new(AtomicU64::new(0));
+    for _ in 0..JOBS {
+        let done = done.clone();
+        lane.post(move |ctx| {
+            for _ in 0..10 {
+                let t = std::time::Instant::now();
+                while t.elapsed() < std::time::Duration::from_millis(1) {
+                    std::hint::spin_loop();
+                }
+                ctx.checkpoint();
+            }
+            done.fetch_add(1, Ordering::AcqRel);
+        });
+    }
+    player.play();
+    let stop = Arc::new(AtomicBool::new(false));
+    let underruns = Arc::new(AtomicU64::new(0));
+    let feeder = {
+        let (stop, shared, transport, underruns) = (stop.clone(), shared.clone(), player.transport.clone(), underruns.clone());
+        let wake = player.wake();
+        std::thread::spawn(move || {
+            // counted from the ring's first fill: before the first sound the device waits by design (invariant 6)
+            let mut filled = false;
+            while !stop.load(Ordering::Acquire) {
+                if transport.is_playing() {
+                    if ring.slots() >= QUANTUM * 2 {
+                        filled = true;
+                        for _ in 0..QUANTUM * 2 {
+                            let _ = ring.pop();
+                        }
+                        shared.consumed_frames.fetch_add(QUANTUM as i64, Ordering::AcqRel);
+                    } else if filled {
+                        underruns.fetch_add(1, Ordering::Relaxed);
+                    }
+                    wake.notify();
+                }
+                std::thread::sleep(std::time::Duration::from_millis(21));
+            }
+        })
+    };
+    let deadline = kt_time::test_deadline();
+    while done.load(Ordering::Acquire) < JOBS {
+        assert!(std::time::Instant::now() < deadline, "the pending work did not finish: {} of {JOBS}", done.load(Ordering::Acquire));
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(player.transport.is_playing(), "the work finished only after the play");
+    // a second of play after the work: the pressure's hold is over and the ring keeps up
+    std::thread::sleep(std::time::Duration::from_millis(1000));
+    player.pause();
+    stop.store(true, Ordering::Release);
+    feeder.join().unwrap();
+    assert_eq!(underruns.load(Ordering::Relaxed), 0, "the device was short of sound while the background worked");
+}

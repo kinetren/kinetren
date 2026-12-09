@@ -10385,3 +10385,43 @@ fn t4630_a_test_that_reads_the_process_trace_runs_alone() {
     assert!(finish.contains("capture-guard.py"), "the capture guard is not called from finish.sh");
 }
 
+
+/// Test t4538c (background-during-play 2.3, found-defects 1183): the program's loudness, measured in the background,
+/// reaches its lane's checkpoint between its chunks, so a pressure vote stops it within a chunk, not at its end
+/// (the scheduler's t4538). Counted, not timed: the checkpoints the job reached.
+/// - **PATH** File › Program loudness › Match the program on a 20 s edit: the analysis runs in the background, its bar
+///   moving, and a play short of time holds it between chunks
+#[test]
+fn t4538c_an_analysis_reaches_checkpoints_between_its_chunks() {
+    // the analysis lane is the process's one: no other test's analysis may count here
+    crate::alone::own_process!();
+    use kt_model::*;
+    crate::plugins::install();
+    let mut h = crate::layout_tests::harness();
+    {
+        let app = h.state_mut();
+        let mut p = app.model.project().clone();
+        p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
+        let mut c = crate::node_editor_tests::clip(1, ClipKind::Audio, vec![]);
+        (c.link_group, c.start, c.duration) = (None, kt_time::Tick(0), kt_time::Tick(20 * 90_000));
+        p.clips.push(c);
+        p.validate().unwrap();
+        app.model = TimelineModel::new(p);
+        app.push_project_to_player();
+    }
+    h.step();
+    // the analysis lane's own count: the app's index, posters and strips of the same class count elsewhere
+    let before = crate::analysis::lane().checkpoints();
+    h.state_mut().match_program();
+    let deadline = kt_time::test_deadline();
+    loop {
+        h.step();
+        if h.state().analysis.current().is_none() {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "the program's loudness never finished");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let reached = crate::analysis::lane().checkpoints() - before;
+    assert!(reached >= 5, "the program's loudness reached {reached} checkpoints: not one between its chunks");
+}

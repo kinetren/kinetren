@@ -132,6 +132,9 @@ pub(crate) enum Cmd {
     /// Hold the play's pressure vote up (`press 1`) or let it go (`press 0`): the test seam of background-during-play
     /// D4, so a live scenario sees what the pressure does with no play short of time.
     Press(bool),
+    /// Start the loudness reading of the panel's scope (`measure`), as its button does: the background work of
+    /// background-during-play D5's case C.
+    Measure,
     /// Do nothing — needed so that the harness can wait for a frame and
     /// make sure the program is alive and listening.
     Noop,
@@ -253,6 +256,7 @@ pub(crate) fn poll() -> Option<(u64, Cmd)> {
         "open" => Cmd::Open(PathBuf::from(it.next()?.trim())),
         "store" => Cmd::Store(PathBuf::from(it.next()?.trim())),
         "noop" => Cmd::Noop,
+        "measure" => Cmd::Measure,
         "press" => Cmd::Press(it.next()?.trim() == "1"),
         "crash" => Cmd::Crash,
         "fault" => Cmd::Fault,

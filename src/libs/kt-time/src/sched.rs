@@ -112,8 +112,20 @@ pub mod why {
 }
 
 /// Whether `class` is paused under the `why` mask `mask`.
-pub const fn paused_under(class: Class, mask: u32) -> bool {
-    mask & why::pausing(class) != 0
+pub fn paused_under(class: Class, mask: u32) -> bool {
+    let mut pausing = why::pausing(class);
+    // the measurement's case A (background-during-play D5): a play pauses the background again, as before the change
+    if pausing != 0 && play_pauses_for_measure() {
+        pausing |= why::PLAYING;
+    }
+    mask & pausing != 0
+}
+
+/// `KT_BG_DURING_PLAY=0`, read once: background-during-play D5's measurement switch (the `KT_FULL_PAINT` precedent), not a
+/// setting — case A of the measurement, where a play holds the pausable classes as one-scheduler did.
+fn play_pauses_for_measure() -> bool {
+    static OFF: OnceLock<bool> = OnceLock::new();
+    *OFF.get_or_init(|| std::env::var("KT_BG_DURING_PLAY").as_deref() == Ok("0"))
 }
 
 /// Whether `class` is paused now.
@@ -231,6 +243,8 @@ pub struct Ctx {
     class: Class,
     lane: Token,
     job: Token,
+    /// Its lane's checkpoint count ([`Lane::checkpoints`]).
+    checks: Arc<AtomicU64>,
 }
 
 impl Ctx {
@@ -264,6 +278,7 @@ impl Ctx {
     pub fn checkpoint(&self) -> bool {
         // the stretch of work since the last checkpoint, for the bound a pause waits at most (2.3, t4538)
         note_stretch(self.class);
+        self.checks.fetch_add(1, Ordering::Relaxed);
         let r = self.checkpoint_inner();
         LAST_CHECK.with(|l| l.set(Some(Instant::now())));
         r
@@ -406,6 +421,9 @@ pub struct Lane {
     token: Token,
     st: Mutex<LaneSt>,
     idle: Condvar,
+    /// The checkpoints its jobs reached so far: a lane's own, so a test counts its job's and not a neighbour's of the
+    /// same class (a count per class grew with every test of the process, found-defects 1022's class).
+    checks: Arc<AtomicU64>,
 }
 
 /// The owner's handle of a lane: dropping it closes the lane (its queued jobs are cancelled, its
@@ -498,6 +516,7 @@ impl Lane {
             token: Token::new(),
             st: Mutex::new(LaneSt::default()),
             idle: Condvar::new(),
+            checks: Arc::new(AtomicU64::new(0)),
         }))
     }
 
@@ -506,6 +525,11 @@ impl Lane {
         let l = Lane::open(name, class);
         l.st().pump = Some(Arc::new(pump));
         l
+    }
+
+    /// The checkpoints this lane's jobs reached so far (t4538b, t4538c).
+    pub fn checkpoints(&self) -> u64 {
+        self.checks.load(Ordering::Relaxed)
     }
 
     pub fn name(&self) -> &'static str {
@@ -807,7 +831,7 @@ impl Sched {
         }
         counts[1].fetch_add(1, Ordering::Relaxed);
         work::bump(Work::SchedJob);
-        let ctx = Ctx { id, class: lane.class, lane: lane.token.clone(), job };
+        let ctx = Ctx { id, class: lane.class, lane: lane.token.clone(), job, checks: lane.checks.clone() };
         // the job is this thread's current one for its deep checkpoints (2.3), cleared when it ends
         struct Current;
         impl Drop for Current {

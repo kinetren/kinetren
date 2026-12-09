@@ -18,8 +18,9 @@
       read where each is already known; t4534
 - [x] 2.2 (`sched::note_play_lock` from `kt_gpu::holds::lock` for the window's and the preview's device records any play-path lock a `sched-low` worker takes; t4535 runs the effect cells of a heavy event while playing and finds none; t4535b the control. Walked: the lanes render on the offline engine (headless role, no play-path lock); the copies' lowered `make` holds its own state, a constant-time read of `raised`, its own source, encoder and file, and the cache folder's lock only tried) The inversion walk of D6 in code: every lane's job reaches a play-path lock only through an aside or the arbiter;
       t4535
-- [ ] 2.3 (in part: `sched::checkpoint_here` and the per-class stretch; the decoders' packet loops, the offline render's frame and block loops, the copies held by pressure, not by the play; t4538 at the scheduler) Checkpoints at most ~50 ms of work apart in every pausable lane's job (the poster's passes, a thumbnail's
+- [x] 2.3 Checkpoints at most ~50 ms of work apart in every pausable lane's job (the poster's passes, a thumbnail's
       packets, an analysis' blocks, a strip's frames, a copy's frames; found-defects 1183); t4538
+      (done: `sched::checkpoint_here`, counted per lane (`Lane::checkpoints`: a count per class took the neighbours' jobs, the class of found-defects 1022); the decoders between packets, a thumbnail between its open, decode and encode, the offline render between frames and blocks (strips, posters), an analysis between chunks through `BgCtl::should_stop`; copies held by pressure, each make on a lowered leaf. t4538 at the scheduler (stops within a step), t4538b a real thumbnail's decode (hundreds of checkpoints), t4538c the program's loudness (one per chunk). The step with none inside: the open of an FFmpeg source, ~40 ms in debug)
 
 ## 3. What is said
 
@@ -30,7 +31,9 @@
 
 ## 4. Measured
 
-- [ ] 4.1 Live `sched_pause` rewritten (D4): filling during play, the test seam's pressure stops it; no underrun
-- [ ] 4.2 D5's three cases ×3 on the heavy showcase (release, `/dev/shm`): V-fps, V-skipped, underruns, CPU, jobs run
+- [x] 4.1 Live `sched_pause` rewritten (D4): filling during play, the test seam's pressure stops it; no underrun
+- [x] 4.2 D5's three cases ×3 on the heavy showcase (release, `/dev/shm`): V-fps, V-skipped, underruns, CPU, jobs run
       during play, the share of `PRESSED`; written into D5 with the verdict; t4537
-- [ ] 4.3 Live `idle` at rest unchanged; What's new ("Thumbnails, waveforms and analyses keep going while you play")
+- [x] 4.3 Live `idle` at rest unchanged; What's new ("Thumbnails, waveforms and analyses keep going while you play")
+      (done: 4.1 on the plain showcase looped, see the spec scenario's note; 4.2 the tables and the verdict in D5,
+      `src/scripts/bg-play-measure.py`; 4.3 live `idle` green on this tree, the What's new line in kt26.12)

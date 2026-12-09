@@ -675,6 +675,8 @@ fn pump(shared: &Shared, st: &mut WorkerState, ctx: &kt_time::sched::Ctx) -> kt_
                     }
                 }
             }
+            // between the job's steps too: the open above, the decode, the encode below (background-during-play 2.3)
+            kt_time::sched::checkpoint_here();
             let src = sources.get_mut(key.media).expect("source just inserted");
             // Duration AND LOOK of the media: the source is open, both come
             // for free. Only the probe branch published the look, and it skips itself
@@ -696,6 +698,7 @@ fn pump(shared: &Shared, st: &mut WorkerState, ctx: &kt_time::sched::Ctx) -> kt_
             // (found-defects 1171)
             let made = kt_media::cache_folder::job(|| {
                 let frame = src.read_video_frame(Tick(key.t), Some(tq)).ok()?;
+                kt_time::sched::checkpoint_here();
                 let buf = encode_thumb_jpeg(frame.width, frame.height, frame.rgba.into())?;
                 if let (Some(db), Some(&Some(db_id))) = (&mut db, db_ids.get(&key.media)) {
                     // the size first: it drops thumbs of an older pixel version (t2894)
@@ -1095,6 +1098,43 @@ mod key_tests {
             let comm = std::fs::read_to_string(e.path().join("comm")).unwrap_or_default();
             assert_ne!(comm.trim(), "thumbs", "a thumbnail thread of its own is back");
         }
+    }
+
+    /// t4538b (background-during-play 2.3, found-defects 1183: a thumbnail ran 16 s with no checkpoint inside): a real
+    /// thumbnail's decode — a 12 s mp4 read up to its 11th second — reaches its lane's checkpoint between its packets, so
+    /// a pressure vote stops it within a step (the scheduler's t4538), not at its end. Counted, not timed: the number of
+    /// checkpoints the job reached.
+    #[test]
+    fn t4538b_a_thumbnails_decode_reaches_checkpoints_between_packets() {
+        crate::plugins::install();
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/out/testsrc_12s.mp4");
+        if !file.exists() {
+            eprintln!("skipped: no fixture {}", file.display());
+            return;
+        }
+        let mut project = kt_model::Project::new(kt_model::ProjectSettings {
+            fps: 30,
+            width: 640,
+            height: 360,
+            sample_rate: 48000,
+            pitch_engine: Default::default(),
+            default_shape: Default::default(),
+            conform: Default::default(),
+            settings_explicit: false,
+        });
+        let id = MediaId(1);
+        project.media.push(kt_model::MediaRef::new(id, file.to_string_lossy()));
+        let svc = ThumbService::start(&project, None);
+        // the service's own lane counts (a count per class took every neighbour's thumbnails, strips and cells too)
+        let before = svc.lane.checkpoints();
+        let key = ThumbKey { media: id, t: 11 * 90_000 };
+        svc.request(key);
+        assert!(svc.wait_idle(), "the thumbnail's lane never ran");
+        assert!(matches!(svc.state(&key), ThumbState::Ready(_)), "scene guard: the thumbnail was made");
+        // 11 s of a 30 fps file read from its keyframe: a checkpoint per packet is hundreds; the open of the source is
+        // its one step with none inside (an FFmpeg call), and the kt-time half (t4538) proves a vote stops at the next
+        let reached = svc.lane.checkpoints() - before;
+        assert!(reached >= 30, "the thumbnail's decode reached {reached} checkpoints: not one between its packets");
     }
 
     #[test]

@@ -89,6 +89,8 @@ impl BgCtl {
     /// a stop, and the one asking about cancellation must still respect it. The wait is the
     /// scheduler's gate (a condvar): it polled every 30 ms before one-scheduler.
     pub fn should_stop(&self) -> bool {
+        // the scheduled job's own checkpoint (background-during-play 2.3): counted, and held while its class is paused
+        kt_time::sched::checkpoint_here();
         if self.held() {
             kt_time::sched::wait_gate(|| self.held());
         }
