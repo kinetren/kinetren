@@ -35,6 +35,15 @@ pub fn row_label(name: &str) -> String {
     }
 }
 
+/// A wand's place for the follow pass: its event and list; `None` — a track's (static, nothing follows).
+fn wand_at(owner: MaskOwner, id: MaskId) -> Option<kt_engine::wand_follow::MaskAt> {
+    match owner {
+        MaskOwner::Picture(c) => Some((c, None, id)),
+        MaskOwner::Slot(c, i) => Some((c, Some(i), id)),
+        MaskOwner::Track(_) => None,
+    }
+}
+
 fn mode_name(m: MaskMode) -> &'static str {
     match m {
         MaskMode::Add => tr(k::masks::MODE_ADD),
@@ -67,6 +76,10 @@ pub struct ListCtx<'a> {
     /// The curve widget's context (`None` — a track: its masks are static).
     pub auto: Option<&'a crate::automation::AutoCtx<'a>>,
     pub playhead: Tick,
+    /// The player's follow pass (wand-follow D5): a wand's row reads its progress and where a seed is lost.
+    pub follow: Option<&'a kt_engine::wand_follow::WandFollow>,
+    /// The project's frame rate: the row writes a time as the timecode.
+    pub fps: u32,
 }
 
 /// What happened in the list.
@@ -154,7 +167,9 @@ pub fn mask_list(
                     crate::widgets::field_probe::note(&format!("masks.row.{i}.key"), r.rect);
                     if crate::app::hint_into(hover, r, tr(k::masks::PATH_KEY_HINT)).clicked() {
                         if animated {
-                            m.auto.retain(|c| !kt_model::is_shape_row(&c.param));
+                            // a wand seed's keys are its reference frames, not the path's animation: they stay
+                            let probe = kt_model::Mask { auto: Vec::new(), ..m.clone() };
+                            m.auto.retain(|c| !kt_model::is_shape_row(&c.param) || kt_model::is_reference_row(&probe, &c.param));
                         } else {
                             let now = m.at(cx.at);
                             m.key_path(cx.at, &now, cx.default_shape);
@@ -228,6 +243,43 @@ pub fn mask_list(
                     }
                 });
             }
+            // following (wand-follow D5): one switch for every seed, the pass's progress, where a seed is lost; a
+            // track's masks are static, nothing follows there
+            if let (kt_model::MaskShape::Wand { seeds, .. }, Some(at)) = (&m.shape, wand_at(cx.owner, m.id)) {
+                let mut on = seeds.iter().all(|s| s.follow);
+                let was = on;
+                ui.horizontal_wrapped(|ui| {
+                    let r = ui.checkbox(&mut on, tr(k::masks::FOLLOW));
+                    crate::widgets::field_probe::note(&format!("masks.row.{i}.follow"), r.rect);
+                    crate::app::hint_into(hover, r, tr(k::masks::FOLLOW_HINT));
+                    let Some(f) = cx.follow.filter(|_| was) else { return };
+                    let st = f.mask_state(at);
+                    let p = f.progress();
+                    if st.is_none_or(|s| !s.laid) && p.of > 0 && p.done < p.of {
+                        ui.label(crate::tf!(k::masks::FOLLOW_PCT, p.done * 100 / p.of));
+                        // the count moves while the pass lays: drawn again a few times a second, only then
+                        crate::wake::after(ui.ctx(), std::time::Duration::from_millis(250));
+                    }
+                    if let Some(t) = st.and_then(|s| s.lost_at) {
+                        let text = crate::tf!(k::masks::FOLLOW_LOST, crate::util::format_timecode(t, cx.fps));
+                        let r = ui.add(egui::Label::new(egui::RichText::new(text).color(crate::app::HINT_ERROR)).sense(egui::Sense::click()));
+                        if crate::app::hint_into(hover, r, tr(k::masks::FOLLOW_LOST_HINT)).clicked() {
+                            out.seek = Some(t);
+                        }
+                    }
+                });
+                if on != was {
+                    let ids: Vec<u32> = seeds.iter().map(|s| s.id).collect();
+                    if let kt_model::MaskShape::Wand { seeds, .. } = &mut m.shape {
+                        seeds.iter_mut().for_each(|s| s.follow = on);
+                    }
+                    // switched on, a seed with no key follows from the cursor (the switch is the person's gesture)
+                    if on {
+                        ids.into_iter().for_each(|id| m.key_new_seed(id, cx.at, cx.default_shape));
+                    }
+                    out.changed = true;
+                }
+            }
         });
     }
     if let Some((a, b)) = swap {
@@ -266,7 +318,8 @@ pub fn mask_list(
         if r.changed {
             out.changed = true;
         }
-        out.seek = r.seek;
+        // a row's lost mark may have asked a seek already
+        out.seek = r.seek.or(out.seek);
         if let Some(e) = r.error {
             out.refused = Some(e);
         }

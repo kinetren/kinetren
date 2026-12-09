@@ -29,9 +29,9 @@ Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand котор
 
 #### Scenario: Loss is said, at its time
 - **WHEN** the disc crosses the picture's right edge, from frame 39 (its edge reaches the picture's) to frame 41 (gone)
-- **THEN** the seed is lost at a frame of 39–42 and holds its last position after it; the mask row says "lost at" with that frame's time in the error style, and a click on that time moves the playhead there
-- **PATH** open the event's mask row after the pass → the row reads "lost at" and the loss frame's time in red → click the time → the playhead jumps to that frame, the outline stands where the disc last was
-- **TEST** t4623 (`src/libs/kt-engine/tests/wand_follow.rs`), t4625 (`src/apps/kt-app/src/maskctl_tests.rs`)
+- **THEN** the seed is lost at a frame of 39–42 and holds its last position after it; the pass's row state names the earliest frame where a span of the wand is lost (walked from its key), the mask row says "Lost at" with that frame's time in the error style, its hint says what to do (a key where the light changed, or a wider tolerance), and a click on that time moves the playhead there
+- **PATH** open the event's mask row after the pass → the row reads "Lost at" and the loss frame's time in red → hover it → the status line says to put a key where the light changed or widen the tolerance → click the time → the playhead jumps to that frame, the outline stands where the disc last was
+- **TEST** t4623 (`src/libs/kt-engine/tests/wand_follow.rs`), t4625 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: The pass runs while a loop plays; the export lays first
 - **WHEN** a seed keyed at frames 10 and 50 is put while a loop over frames 45–55 plays; then a render of the event starts before the path is complete
@@ -40,10 +40,10 @@ Why: the owner, kkt-26.12.05 H23 — "нормальный magic wand котор
 - **TEST** t4624, t4624b (`src/libs/kt-engine/tests/wand_follow.rs`), t4631 (`src/apps/kt-app/src/layout_tests.rs`)
 
 #### Scenario: The row, the path and the switch
-- **WHEN** a wand is made on the moving disc in the preview, the paused frame is moved through the event, and "Follow the picture" is switched off
-- **THEN** the region stays on the disc at every frame visited, the seed's path ±1 s is drawn with its reference dot; off, the seed stands at its key and the file holds `follow: false`
-- **PATH** pause on the moving disc → right click → Mask → Magic wand → click the disc → the outline appears and the row says "Following… N %" then nothing → drag the playhead → the outline stays on the disc, a thin path line with a dot at the click → untick "Follow the picture" in the row → the outline falls off the disc on other frames
-- **TEST** t4625 (`src/apps/kt-app/src/maskctl_tests.rs`)
+- **WHEN** a wand is made on a disc in the preview, the paused frame is moved through the event, and "Track its region" is switched off
+- **THEN** the click keys the seed on that frame; the seed's handle and its region's outline stand where the path has it on the frame on screen; the seed's path ±1 s is drawn with its reference dot and passes through the key exactly; off is one step, and every seed stands at its keys with the file holding `follow: false`
+- **PATH** pause on the disc → right click → Mask → Magic wand → click the disc → the outline appears and the row says "Tracking its region: N %" then nothing → drag the playhead → the outline stays on the disc, a thin path line with a dot at the click → untick "Track its region" in the row → the outline falls off the disc on other frames
+- **TEST** t4625 (`src/apps/kt-app/src/mask_tests.rs`)
 
 #### Scenario: Rest costs nothing
 - **WHEN** the heavy showcase holds a following wand on an event and one on a track, the path is known, the program is paused, the mouse moves over a static place, and the mask row is open

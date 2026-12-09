@@ -22,7 +22,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 /// The follow's code version: a change of the matcher or the step moves it, and every stored path is laid again.
-pub const FOLLOW_REV: u64 = 1;
+pub const FOLLOW_REV: u64 = 2;
 
 /// The memory the store keeps (bytes); past it the oldest path goes.
 pub const STORE_BYTES: u64 = 64 << 20;
@@ -166,6 +166,9 @@ pub struct WandPaths {
     /// A pass is configured to lay what is missing: only then is a frame whose path is not known incomplete. With none
     /// (the CLI, a player whose host gave no opener) seeds stand at their keys, as before following.
     active: std::sync::atomic::AtomicBool,
+    /// Moves with every path kept: a reader that keeps a result made while a path was not known keys it by this
+    /// (the effect cells, spec-engine's note on S4 3.0).
+    generation: std::sync::atomic::AtomicU64,
 }
 
 struct Store {
@@ -184,6 +187,7 @@ impl Default for WandPaths {
         WandPaths {
             inner: Mutex::new(Store { map: HashMap::new(), order: VecDeque::new(), bytes: 0, account: None }),
             active: Default::default(),
+            generation: Default::default(),
         }
     }
 }
@@ -195,6 +199,11 @@ impl WandPaths {
 
     pub fn is_active(&self) -> bool {
         self.active.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// How many paths were kept so far (see the field).
+    pub fn generation(&self) -> u64 {
+        self.generation.load(std::sync::atomic::Ordering::Acquire)
     }
 
     pub fn get(&self, key: u64) -> Option<Path> {
@@ -224,6 +233,7 @@ impl WandPaths {
                 s.bytes -= bytes_of(&p);
             }
         }
+        self.generation.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         let b = s.bytes;
         s.account.get_or_insert_with(|| kt_time::mem::open(kt_time::mem::Tenant::WandPaths, 0)).set(b);
     }

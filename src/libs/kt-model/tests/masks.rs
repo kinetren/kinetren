@@ -513,4 +513,18 @@ fn t4621_a_seed_follows_unless_turned_off_and_is_keyed_where_it_was_put() {
     }
     still.key_new_seed(0, Tick(SEC), SegShape::default());
     assert!(still.auto.is_empty(), "a seed that does not follow was keyed");
+
+    // a seed's keys are its reference frames, not the path's animation (found in t3539): a gesture on a wand whose seed
+    // is keyed leaves its tolerance static and keys no seed it did not move
+    let mut two = wand(4, &[(0, 0.25, 0.75, false), (1, 0.5, 0.5, false)]);
+    two.key_new_seed(0, Tick(3 * SEC), SegShape::default());
+    assert!(!two.path_animated(), "a seed's reference key counts as the path's animation");
+    let mut edited = two.at(Tick(4 * SEC));
+    if let MaskShape::Wand { tol, .. } = &mut edited.shape {
+        *tol = 40.0;
+    }
+    two.write_gesture(Tick(4 * SEC), &edited, SegShape::default());
+    assert!(matches!(two.shape, MaskShape::Wand { tol, .. } if tol == 40.0), "the tolerance was keyed, not set: {:?}", two.auto);
+    assert_eq!(key(&two, "s0.x"), Some(vec![(Tick(3 * SEC), 0.25)]), "a seed the gesture did not move was keyed");
+    assert_eq!(key(&two, "s1.x"), None, "an unkeyed seed the gesture did not move was keyed");
 }
