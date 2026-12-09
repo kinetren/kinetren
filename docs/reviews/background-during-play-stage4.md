@@ -56,4 +56,4 @@ I would take (b). A bound of 0 on a shared stand is the kind of check that goes 
 - t4537 asserts no underrun from a feeder thread that sleeps 21 ms per quantum, while a parallel `cargo test` runs
   beside it. Its render thread has to produce sound in real time against the neighbours' load. found-defects 1185
   (t3826 under load) is the same class. If t4537 goes red under load, the cause to look for is the neighbours, not the
-  lowered pool. The scenario's PATH says what it checks, so the class is recorded there.
+  lowered pool.
