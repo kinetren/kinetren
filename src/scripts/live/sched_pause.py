@@ -2,14 +2,14 @@
 """Live scenario background-during-play (formerly one-scheduler's pause): background work goes on while playing, and
 the play's pressure stops it.
 
-The owner (2026-12-06): "мы делаем кэширование даже НЕ В ПОКОЕ". The project is ours (`kt-cli showcase`): on opening
-its files are indexed (peaks) and its filmstrips ordered, so background work is pending when Space is pressed at
-once, and a zoom while playing orders more thumbnails. The plain showcase, not the heavy one: on this stand
-(llvmpipe) the heavy one plays at a few frames a second, every skipped frame raises the pressure, and its background
-rightly waits the whole play (D5's measurement); a play that keeps up is the case where the work must go on. The
-pressure is forced through the bench's `press` seam (D4). The verdict is the scheduler's own counters (the load
-watch's `<dump>.load.json`) and the device's: jobs start while playing, none under the pressure, they go on after it,
-and no callback underrun is counted.
+The owner (2026-12-06): caching goes on during play, not at rest only (`docs/user-feedback.md`, the round of
+2026-12-06, item 3). The project is ours (`kt-cli showcase`): on opening its files are indexed (peaks) and its
+filmstrips ordered, so background work is pending when Space is pressed at once, and a zoom while playing orders more
+thumbnails. The plain showcase, not the heavy one: on this stand (llvmpipe) the heavy one plays at a few frames a
+second, every skipped frame raises the pressure, and its background rightly waits the whole play (D5's measurement); a
+play that keeps up is the case where the work must go on. The pressure is forced through the bench's `press` seam
+(D4). The verdict is the scheduler's own counters (the load watch's `<dump>.load.json`) and the device's: jobs start
+while playing, none under the pressure, they go on after it, and no callback underrun is counted.
 """
 import json
 import os
