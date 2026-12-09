@@ -1,5 +1,5 @@
-//! The program stage under the meters and "Match loudness…" (loudness-norms): the project's loudness
-//! target is in Project settings; here the person matches the mix, or the chosen events, to it.
+//! The program stage under the meters and the Loudness panel (loudness-norms): the project's loudness
+//! target is in Project settings; here the person matches the mix to it (the owner's K5 took "Match loudness…" away).
 
 use crate::analysis::{AnalysisKind, AnalysisOut};
 use crate::app::KtApp;
@@ -28,9 +28,6 @@ enum PanelAct {
     Measure,
     MatchProgram,
     UsePlay,
-    MatchTrack(kt_model::TrackId),
-    MatchEvents(Vec<ClipId>),
-    Clear(Vec<kt_model::MarkTarget>),
     Close,
 }
 
@@ -56,31 +53,6 @@ pub struct LoudPanel {
 fn time(frames: i64) -> String {
     let s = frames.max(0) / kt_time::AUDIO_SAMPLE_RATE as i64;
     format!("{}:{:02}", s / 60, s % 60)
-}
-
-/// What "Match loudness…" asks.
-pub struct MatchWin {
-    pub ids: Vec<ClipId>,
-    /// "Match track loudness": the tracks instead of the events (D3).
-    pub tracks: Vec<kt_model::TrackId>,
-    /// 0 — dialogue (the project's target), 1 — music, 2 — effects, 3 — a number.
-    pub pick: usize,
-    pub number: f64,
-}
-
-/// LU under the project's target for music and for effects.
-const MUSIC_UNDER: f64 = 8.0;
-const EFFECTS_UNDER: f64 = 4.0;
-
-impl MatchWin {
-    pub fn target(&self, t: &LoudnessTarget) -> f64 {
-        match self.pick {
-            0 => t.target_lufs,
-            1 => t.target_lufs - MUSIC_UNDER,
-            2 => t.target_lufs - EFFECTS_UNDER,
-            _ => self.number,
-        }
-    }
 }
 
 /// The sources the sound of `p` needs: no picture is opened. The names of those that did not open.
@@ -218,7 +190,7 @@ impl KtApp {
         let mut act = PanelAct::None;
         let mut edit = false;
         let stand = stand(&g, &target, self.heard_now());
-        let busy_kinds = [AnalysisKind::Program, AnalysisKind::Tracks, AnalysisKind::Reading, AnalysisKind::Clips];
+        let busy_kinds = [AnalysisKind::Program, AnalysisKind::Reading];
         let busy = busy_kinds.iter().any(|k| self.analysis.current() == Some(*k) || self.analysis.waits(*k));
         let held = self.analysis_held();
         let live = self.player.live.read();
@@ -393,7 +365,7 @@ impl KtApp {
                     }
                 }
                 ui.separator();
-                // 5. the tracks: their gain, their mark, Match (D3)
+                // 5. the tracks: their gain and their mark (K5: no Match here, the "Auto-level loudness" switch replaces it)
                 ui.label(egui::RichText::new(tr(k::loudness::TRACKS)).strong());
                 for (i, (id, name, gain)) in tracks.iter().enumerate() {
                     ui.horizontal(|ui| {
@@ -405,42 +377,8 @@ impl KtApp {
                             let r = ui.colored_label(if stale { AMBER } else { GREEN }, text);
                             crate::widgets::field_probe::note(&format!("loud.track.{i}.mark"), r.rect);
                         }
-                        let r = ui.add_enabled(!busy, egui::Button::new(tr(k::loudness::MATCH_TRACK)));
-                        crate::widgets::field_probe::note(&format!("loud.track.{i}.match"), r.rect);
-                        if r.clicked() {
-                            act = PanelAct::MatchTrack(*id);
-                        }
-                        if mark.is_some() {
-                            let r = ui.button(tr(k::loudness::CLEAR_MATCH));
-                            crate::widgets::field_probe::note(&format!("loud.track.{i}.clear"), r.rect);
-                            if r.clicked() {
-                                act = PanelAct::Clear(vec![kt_model::MarkTarget::Track(*id)]);
-                            }
-                        }
                     });
                 }
-                ui.separator();
-                // 6. the selected events
-                ui.label(egui::RichText::new(crate::tf!(k::loudness::SELECTION, selected.len())).strong());
-                ui.horizontal(|ui| {
-                    let r = ui.add_enabled(!selected.is_empty() && !busy, egui::Button::new(tr(k::loudness::MATCH_EVENTS)));
-                    crate::widgets::field_probe::note("loud.sel.match", r.rect);
-                    if r.clicked() {
-                        act = PanelAct::MatchEvents(selected.clone());
-                    }
-                    let marked: Vec<kt_model::MarkTarget> = selected
-                        .iter()
-                        .map(|id| kt_model::MarkTarget::Clip(*id))
-                        .filter(|t| marks.contains_key(t))
-                        .collect();
-                    if !marked.is_empty() {
-                        let r = ui.button(tr(k::loudness::CLEAR_MATCH));
-                        crate::widgets::field_probe::note("loud.sel.clear", r.rect);
-                        if r.clicked() {
-                            act = PanelAct::Clear(marked);
-                        }
-                    }
-                });
                 ui.label(egui::RichText::new(tr(k::loudness::PROGRAM_NOTE)).weak().small());
             });
             crate::widgets::window_actions(ui, |ui| {
@@ -462,9 +400,6 @@ impl KtApp {
             PanelAct::Measure => self.measure_scope(),
             PanelAct::MatchProgram => self.match_program(),
             PanelAct::UsePlay => self.use_play(),
-            PanelAct::MatchTrack(id) => self.open_match_tracks(vec![id]),
-            PanelAct::MatchEvents(ids) => self.open_match(ids),
-            PanelAct::Clear(targets) => self.clear_match(&targets),
             PanelAct::Close => self.program_win = false,
         }
         if win.closed() {
@@ -499,124 +434,6 @@ impl KtApp {
         });
     }
 
-    /// "Match loudness…" on events of the reel at hand.
-    pub(crate) fn open_match(&mut self, ids: Vec<ClipId>) {
-        let ids: Vec<ClipId> = {
-            let doc = self.model.project();
-            ids.into_iter().filter(|id| doc.clips.iter().any(|c| c.id == *id && c.kind == ClipKind::Audio)).collect()
-        };
-        if ids.is_empty() {
-            self.refuse(tr(k::loudness::NO_EVENTS));
-            return;
-        }
-        let (pick, number) = self.start.store.start.match_pick.unwrap_or((0, -14.0));
-        self.match_win = Some(MatchWin { ids, tracks: Vec::new(), pick: (pick as usize).min(3), number });
-    }
-
-    /// The audio events of a track, for its menu.
-    pub(crate) fn audio_events_of(&self, lane: u32) -> Vec<ClipId> {
-        let p = self.model.project();
-        p.clips.iter().filter(|c| c.kind == ClipKind::Audio && c.lane == lane).map(|c| c.id).collect()
-    }
-
-    pub(crate) fn draw_match_window(&mut self, ctx: &egui::Context) {
-        let Some(mut w) = self.match_win.take() else { return };
-        let target = self.model.doc().loudness;
-        let (mut go, mut cancel) = (false, false);
-        let win = crate::window_shell::Shell::new(
-            egui::Id::new("kt_match_loudness"),
-            tr(k::loudness::MATCH_TITLE),
-            crate::window_shell::Kind::Dialog,
-        )
-        .width(360.0, [300.0, 160.0])
-        .show(ctx, |ui| {
-            crate::widgets::window_body(ui, |ui| {
-                if w.tracks.is_empty() {
-                    ui.label(crate::tf!(k::loudness::MATCH_N, w.ids.len()));
-                } else {
-                    ui.label(crate::tf!(k::loudness::MATCH_TRACKS_N, w.tracks.len()));
-                }
-                let rows = [
-                    (k::loudness::MATCH_DIALOGUE, target.target_lufs, "match.dialogue"),
-                    (k::loudness::MATCH_MUSIC, target.target_lufs - MUSIC_UNDER, "match.music"),
-                    (k::loudness::MATCH_EFFECTS, target.target_lufs - EFFECTS_UNDER, "match.effects"),
-                ];
-                for (i, (label, lufs, probe)) in rows.into_iter().enumerate() {
-                    let r = ui.radio_value(&mut w.pick, i, crate::tf!(label, format!("{lufs:.1}")));
-                    crate::widgets::field_probe::note(probe, r.rect);
-                }
-                ui.horizontal(|ui| {
-                    let r = ui.radio_value(&mut w.pick, 3, tr(k::loudness::MATCH_NUMBER));
-                    crate::widgets::field_probe::note("match.number", r.rect);
-                    let row = crate::widgets::NumRow {
-                        label: "",
-                        probe: "match.number_value",
-                        unit: kt_model::ParamUnit::None,
-                        min: *kt_model::TARGET_LUFS.start(),
-                        max: *kt_model::TARGET_LUFS.end(),
-                        step: 0.5,
-                        slider: None,
-                    };
-                    if crate::widgets::plain_row(ui, &row, &mut w.number).changed() {
-                        w.pick = 3;
-                    }
-                    ui.label("LUFS");
-                });
-                ui.label(egui::RichText::new(tr(k::loudness::MATCH_NOTE)).weak().small());
-            });
-            crate::widgets::window_actions(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let r = ui.button(tr(k::loudness::MATCH_GO));
-                    crate::widgets::field_probe::note("match.go", r.rect);
-                    go = r.clicked();
-                    cancel = ui.button(tr(k::settings::CANCEL)).clicked();
-                });
-            });
-        });
-        if go {
-            self.start.store.set_match_pick(w.pick as u8, w.number);
-            if w.tracks.is_empty() {
-                self.match_events(&w.ids, w.target(&target));
-            } else {
-                self.match_tracks(&w.tracks, w.target(&target));
-            }
-        } else if !cancel && !win.closed() {
-            self.match_win = Some(w);
-        }
-    }
-
-    /// The chosen events are measured in the background; their levels move when it answers, in one step.
-    pub(crate) fn match_events(&mut self, ids: &[ClipId], target: f64) {
-        let p = match self.model.editing() {
-            Some(_) => std::sync::Arc::new(self.model.reel_document()),
-            None => self.model.doc_arc(),
-        };
-        let base = self.project_path.as_deref().and_then(|p| p.parent().map(|b| b.to_path_buf()));
-        let ids = ids.to_vec();
-        let sound = kt_engine::program::sound(&p);
-        self.analysis.request_with(AnalysisKind::Clips, self.model_rev, true, move |ctl, send| {
-            let mut missing = Vec::new();
-            let mut open = |q: &Project| {
-                let (s, m) = open_heard(q, base.as_deref());
-                missing.extend(m);
-                s
-            };
-            let cancel = ctl.cancel_flag().clone();
-            let r = kt_engine::program::match_clips(&p, &ids, target, &mut open, &cancel, &mut |done, all| {
-                let _ = ctl.should_stop();
-                send.send(done as f32 / all.max(1) as f32);
-            });
-            if ctl.should_stop() {
-                return Err("cancelled".into());
-            }
-            if !missing.is_empty() {
-                missing.dedup();
-                return Err(missing.join(", "));
-            }
-            r.map(|m| AnalysisOut::Clips { matched: m, sound }).map_err(|e| e.to_string())
-        });
-    }
-
     /// The program was measured: the stage lands if the sound is still the one measured.
     pub(crate) fn on_program_matched(&mut self, found: Option<ProgramStage>) {
         let Some(g) = found else {
@@ -644,74 +461,6 @@ impl KtApp {
         ));
     }
 
-    /// The events were measured: their levels move in one undo step.
-    pub(crate) fn on_clips_matched(&mut self, m: kt_engine::program::Matched, sound: u64) {
-        let now = match self.model.editing() {
-            Some(_) => kt_engine::program::sound(&self.model.reel_document()),
-            None => kt_engine::program::sound(self.model.doc()),
-        };
-        if now != sound {
-            self.warn(tr(k::loudness::SOUND_CHANGED));
-            return;
-        }
-        let name = |app: &KtApp, id: &ClipId| {
-            let p = app.model.project();
-            // the event's source from its one home (t426b): a reel instance is named by its reel, a file by its label
-            let label = match p.clips.iter().find(|c| c.id == *id).and_then(|c| p.source(c.media)) {
-                Some(kt_model::Source::File(m)) => crate::util::media_label(&m.path),
-                Some(kt_model::Source::Seq(s)) => s.name.clone(),
-                None => String::new(),
-            };
-            format!("{label} #{}", id.0)
-        };
-        let list = |app: &KtApp, ids: &[ClipId]| ids.iter().map(|id| name(app, id)).collect::<Vec<_>>().join(", ");
-        let (silent, held) = (list(self, &m.silent), list(self, &m.held));
-        let n = m.gains.len();
-        // the marks: at the root only (the document's list; a reel's events are matched without one)
-        let marks = if self.model.editing().is_none() {
-            let doc = self.model.doc();
-            let mut marks: Vec<kt_model::MatchMark> = doc.matched.iter().copied().filter(|k| !m.gains.iter().any(|(id, _)| k.target == kt_model::MarkTarget::Clip(*id))).collect();
-            for (id, _) in &m.gains {
-                let Some(c) = doc.clips.iter().find(|c| c.id == *id) else { continue };
-                let measured = m.measured.iter().find(|(i, _)| i == id).map(|(_, l)| *l).unwrap_or(m.target);
-                marks.push(kt_model::MatchMark {
-                    target: kt_model::MarkTarget::Clip(*id),
-                    target_lufs: m.target,
-                    measured_lufs: measured,
-                    gain_before: c.gain_db as f64,
-                    sound: 0,
-                });
-            }
-            Some(marks)
-        } else {
-            None
-        };
-        let mut cmds: Vec<Command> = m.gains.into_iter().map(|(id, gain_db)| Command::SetGain { id, gain_db }).collect();
-        if let Some(mut marks) = marks {
-            // the fingerprint of each event's own sound AFTER its new gain: what the stale sign compares with
-            let after = self.model.preview(&cmds).ok();
-            for k in &mut marks {
-                if let (kt_model::MarkTarget::Clip(id), Some(p)) = (k.target, after.as_ref())
-                    && k.sound == 0
-                {
-                    k.sound = kt_engine::program::clip_sound(p, id);
-                }
-            }
-            cmds.push(Command::SetMatchMarks { marks });
-        }
-        if n > 0 && !self.apply_batch(cmds) {
-            return;
-        }
-        if !m.silent.is_empty() {
-            self.warn(crate::tf!(k::loudness::MATCH_SILENT, silent));
-        }
-        if !m.held.is_empty() {
-            self.warn(crate::tf!(k::loudness::MATCH_HELD, held));
-        }
-        if n > 0 {
-            self.note(crate::tf!(k::loudness::MATCH_DONE, n));
-        }
-    }
 }
 
 impl KtApp {
@@ -840,112 +589,4 @@ impl KtApp {
         self.note(crate::tf!(k::loudness::READING, lufs.map(|l| format!("{l:.1}")).unwrap_or_else(|| "—".into()), format!("{dbtp:.1}")));
     }
 
-    /// "Match track loudness…": the match window with its targets, for tracks (D3).
-    pub(crate) fn open_match_tracks(&mut self, tracks: Vec<kt_model::TrackId>) {
-        if self.model.editing().is_some() || tracks.is_empty() {
-            return;
-        }
-        let (pick, number) = self.start.store.start.match_pick.unwrap_or((0, -14.0));
-        self.match_win = Some(MatchWin { ids: Vec::new(), tracks, pick: (pick as usize).min(3), number });
-    }
-
-    /// The tracks' stems are measured in the background; their gains move when it answers, in one step.
-    pub(crate) fn match_tracks(&mut self, tracks: &[kt_model::TrackId], target: f64) {
-        let p = self.model.doc_arc();
-        let base = self.project_path.as_deref().and_then(|p| p.parent().map(|b| b.to_path_buf()));
-        let want: Vec<(kt_model::TrackId, f64)> = tracks.iter().map(|t| (*t, target)).collect();
-        let sound = kt_engine::program::sound(&p);
-        self.analysis.request_with(AnalysisKind::Tracks, self.model_rev, true, move |ctl, send| {
-            let mut missing = Vec::new();
-            let mut open = |q: &Project| {
-                let (s, m) = open_heard(q, base.as_deref());
-                missing.extend(m);
-                s
-            };
-            let cancel = ctl.cancel_flag().clone();
-            let r = kt_engine::program::match_tracks(&p, &want, &mut open, &cancel, &mut |done, all| {
-                let _ = ctl.should_stop();
-                send.send(done as f32 / all.max(1) as f32);
-            });
-            if ctl.should_stop() {
-                return Err("cancelled".into());
-            }
-            if !missing.is_empty() {
-                missing.dedup();
-                return Err(missing.join(", "));
-            }
-            r.map(|m| AnalysisOut::Tracks { matched: m, target, sound }).map_err(|e| e.to_string())
-        });
-    }
-
-    /// The tracks were measured: their gains move and their marks are left, in one undo step.
-    pub(crate) fn on_tracks_matched(&mut self, m: kt_engine::program::TracksMatched, target: f64, sound: u64) {
-        if kt_engine::program::sound(self.model.doc()) != sound || self.model.editing().is_some() {
-            self.warn(tr(k::loudness::SOUND_CHANGED));
-            return;
-        }
-        let doc = self.model.doc_arc();
-        let mut cmds = Vec::new();
-        let mut marks: Vec<kt_model::MatchMark> =
-            doc.matched.iter().copied().filter(|k| !m.gains.iter().any(|(id, ..)| k.target == kt_model::MarkTarget::Track(*id))).collect();
-        for (id, gain, measured, _) in &m.gains {
-            let Some(t) = doc.track(*id) else { continue };
-            let mut props = t.props();
-            props.gain_db = *gain;
-            cmds.push(Command::SetTrackProps { id: *id, props });
-            marks.push(kt_model::MatchMark {
-                target: kt_model::MarkTarget::Track(*id),
-                target_lufs: target,
-                measured_lufs: *measured,
-                gain_before: t.gain_db,
-                sound: 0,
-            });
-        }
-        if let Ok(after) = self.model.preview(&cmds) {
-            for k in &mut marks {
-                if let kt_model::MarkTarget::Track(id) = k.target
-                    && k.sound == 0
-                {
-                    k.sound = kt_engine::program::track_sound(&after, id);
-                }
-            }
-        }
-        let n = m.gains.len();
-        cmds.push(Command::SetMatchMarks { marks });
-        if n > 0 && !self.apply_batch(cmds) {
-            return;
-        }
-        if !m.silent.is_empty() {
-            self.warn(tr(k::loudness::TRACK_SILENT));
-        }
-        if !m.held.is_empty() {
-            self.warn(tr(k::loudness::TRACK_HELD));
-        }
-        if n > 0 {
-            self.note(crate::tf!(k::loudness::TRACKS_DONE, n));
-        }
-    }
-
-    /// "Clear match": the gains from before the match, the marks gone, one undo step (D7).
-    pub(crate) fn clear_match(&mut self, targets: &[kt_model::MarkTarget]) {
-        let doc = self.model.doc_arc();
-        let mut cmds = Vec::new();
-        for m in doc.matched.iter().filter(|m| targets.contains(&m.target)) {
-            match m.target {
-                kt_model::MarkTarget::Clip(id) => cmds.push(Command::SetGain { id, gain_db: m.gain_before as f32 }),
-                kt_model::MarkTarget::Track(id) => {
-                    let Some(t) = doc.track(id) else { continue };
-                    let mut props = t.props();
-                    props.gain_db = m.gain_before;
-                    cmds.push(Command::SetTrackProps { id, props });
-                }
-            }
-        }
-        if cmds.is_empty() {
-            return;
-        }
-        let left: Vec<kt_model::MatchMark> = doc.matched.iter().copied().filter(|m| !targets.contains(&m.target)).collect();
-        cmds.push(Command::SetMatchMarks { marks: left });
-        self.apply_batch(cmds);
-    }
 }

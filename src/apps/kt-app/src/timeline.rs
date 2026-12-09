@@ -2278,31 +2278,6 @@ impl KtApp {
                 ui.close();
             }
         }
-        if lk == LaneKind::Audio {
-            let r = ui.button(tr(k::loudness::MENU_MATCH));
-            crate::widgets::field_probe::note("track.menu.match", r.rect);
-            if r.clicked() {
-                self.open_match(self.audio_events_of(lane));
-                ui.close();
-            }
-            // the track's own level (program-loudness-levels D3): its stem alone, its gain
-            if self.model.editing().is_none() {
-                let r = ui.button(tr(k::loudness::MENU_MATCH_TRACK));
-                crate::widgets::field_probe::note("track.menu.match_track", r.rect);
-                if r.clicked() {
-                    self.open_match_tracks(vec![id]);
-                    ui.close();
-                }
-                if self.loud.marks.contains_key(&kt_model::MarkTarget::Track(id)) {
-                    let r = ui.button(tr(k::loudness::CLEAR_MATCH));
-                    crate::widgets::field_probe::note("track.menu.clear_match", r.rect);
-                    if r.clicked() {
-                        self.clear_match(&[kt_model::MarkTarget::Track(id)]);
-                        ui.close();
-                    }
-                }
-            }
-        }
     }
 
     /// The CLIP row menu — one for the row header and for the track itself
@@ -7546,30 +7521,6 @@ impl KtApp {
                         self.open_track_window(tid);
                     }
                     ui.close();
-                }
-                if is_audio {
-                    let r = ui.button(tr(k::loudness::MENU_MATCH));
-                    crate::widgets::field_probe::note("clip.menu.match", r.rect);
-                    if r.clicked() {
-                        if !self.is_selected(id) {
-                            self.select_only(id);
-                        }
-                        self.open_match(self.selected.iter().copied().collect());
-                        ui.close();
-                    }
-                }
-                if is_audio && self.clip_mark(id).is_some() {
-                    let r = ui.button(tr(k::loudness::CLEAR_MATCH));
-                    crate::widgets::field_probe::note("clip.menu.clear_match", r.rect);
-                    if r.clicked() {
-                        let targets: Vec<kt_model::MarkTarget> = if self.is_selected(id) {
-                            self.selected.iter().map(|c| kt_model::MarkTarget::Clip(*c)).collect()
-                        } else {
-                            vec![kt_model::MarkTarget::Clip(id)]
-                        };
-                        self.clear_match(&targets);
-                        ui.close();
-                    }
                 }
                 if is_audio {
                     let r = ui.button(tr(k::tl::menu::RESET_GAIN));

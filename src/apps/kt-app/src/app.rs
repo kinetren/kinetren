@@ -739,8 +739,6 @@ pub struct KtApp {
     /// The program stage's window and its light (loudness-norms).
     pub program_win: bool,
     pub program_lit: Option<std::time::Instant>,
-    /// "Match loudness…".
-    pub match_win: Option<crate::program_ui::MatchWin>,
     /// The Loudness panel's state (program-loudness-levels D6).
     pub loud: crate::program_ui::LoudPanel,
     /// TRACK window (R.62): properties and chain. One per program — like the
@@ -1339,7 +1337,6 @@ impl KtApp {
             settings_win: None,
             program_win: false,
             program_lit: None,
-            match_win: None,
             loud: Default::default(),
             track_win: None,
             seq_name: None,
@@ -1759,7 +1756,6 @@ impl KtApp {
             settings_win: None,
             program_win: false,
             program_lit: None,
-            match_win: None,
             loud: Default::default(),
             track_win: None,
             seq_name: None,
@@ -2890,7 +2886,6 @@ impl KtApp {
         self.draw_preset_save(ctx);
         self.draw_settings_window(ctx);
         self.draw_program_window(ctx);
-        self.draw_match_window(ctx);
         self.draw_prefs_window(ctx);
         self.draw_controls_window(ctx);
         self.draw_track_window(ctx);
@@ -6778,8 +6773,6 @@ impl KtApp {
                 }
             }
             (_, O::Program(found)) => self.on_program_matched(found),
-            (_, O::Clips { matched, sound }) => self.on_clips_matched(matched, sound),
-            (_, O::Tracks { matched, target, sound }) => self.on_tracks_matched(matched, target, sound),
             (_, O::Reading { scope, range, lufs, dbtp }) => self.on_reading(scope, range, lufs, dbtp),
             (_, O::Key { owner, found, rev }) => self.on_key_found(owner, found, rev),
         }

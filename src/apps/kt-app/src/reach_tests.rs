@@ -3077,9 +3077,6 @@ pub(crate) fn window_openers() -> Vec<(&'static str, OpenWin, Closes)> {
         }), Closes::Action),
         ("project_settings", OpenWin::By(|h| h.state_mut().open_project_settings()), Closes::Action),
         ("kt_program", OpenWin::By(|h| h.state_mut().program_win = true), Closes::Action),
-        ("kt_match_loudness", OpenWin::By(|h| {
-            h.state_mut().match_win = Some(crate::program_ui::MatchWin { ids: vec![ClipId(1)], tracks: Vec::new(), pick: 0, number: -14.0 });
-        }), Closes::Action),
         ("kt_notices", OpenWin::By(|h| h.state_mut().notices_open = true), Closes::Titlebar { title: || crate::i18n::tr(crate::i18n::k::win::NOTICES_TITLE).to_string(), why: "the message log is closed by the title cross: the list has no action of its own" }),
         ("kt_search", OpenWin::By(|h| h.state_mut().search_open = true), Closes::Titlebar { title: || crate::i18n::tr(crate::i18n::k::win::SEARCH_TITLE).to_string(), why: "search is closed by the title cross: the list of finds lives as long as one walks through it" }),
         ("kt_diag", OpenWin::By(|h| h.state_mut().perf.diag_open = true), Closes::Titlebar { title: || crate::i18n::tr(crate::i18n::k::win::DIAG_TITLE).to_string(), why: "diagnostics is closed by the title cross: it is a developer window with no actions" }),

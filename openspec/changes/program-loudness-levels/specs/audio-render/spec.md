@@ -125,3 +125,25 @@ program-loudness-levels D15.
 - **WHEN** a leveled event is corrected by hand; another has an effect edited; another is trimmed; another is moved to a track of another aim
 - **THEN** the first is not stale; the other three are
 - **TEST** t4544 (`src/libs/kt-engine/tests/program_loudness.rs`)
+
+## MODIFIED Requirements
+
+### Requirement: Clips are matched to a target, short clips measured together
+Matching chosen events to a target (the engine's `match_clips`, a part of the leveling job since the revision of
+2026-12-09; its "Match loudness…" window is removed by the owner's K5) SHALL set each event's gain so that its own
+integrated loudness through its chain reaches the chosen target; events shorter than 3 s on one track from one source
+SHALL be measured as one material and get one correction; an event with no loudness SHALL be left and named; one whose
+level ends at its largest (+6.02 dB) short of the target SHALL be named; the whole match SHALL be one undo step of
+ordinary gains.
+Why: Premiere's Auto-Match and Resolve's Normalize Audio Levels; Premiere's flaw with short clips.
+
+#### Scenario: Dialogue lines of different loudness and a short one
+- **WHEN** five dialogue events of different loudness, two 1 s lines 10 dB apart of one track and source and an event of silence are matched to −14, and a music event to −22
+- **THEN** each long line measures −14.0 (±0.3), the music −22.0 (±0.3); the two short lines take one correction, neither its own; the silence is left and named; one Undo restores every gain
+- **TEST** t3920 (`src/libs/kt-engine/tests/program_loudness.rs`)
+
+#### Scenario: The measuring jobs yield to playback and to edits
+<!-- the name is kept for the archive; since background-during-play the play's pressure holds the jobs, a play alone does not -->
+- **WHEN** "Match the program" runs while the play is short of time (its pressure vote), then the pressure drops, then an event's level changes before the job ends
+- **THEN** the job waits while the pressure is up and goes on after it; a play that keeps up holds nothing (background-during-play D3); its result is dropped with the notice that the sound changed; no gain is written
+- **TEST** t4203 (`src/apps/kt-app/src/program_tests.rs`)

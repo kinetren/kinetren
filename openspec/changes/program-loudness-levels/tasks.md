@@ -62,5 +62,13 @@
       "Remove my correction", "Leveled by the program"; remove the "Match loudness…" window, the track row's Match and
       "Clear match"; five catalogs; t4548, t4549, the t4508 path as rewritten; live `loudness_levels` with a screenshot per
       step
+- [x] 5.4a (the owner's K5, kkt-26.12.09 line 18 "Убрать старое", index row K5) the removal half of 5.4, ahead of the
+      switch: the "Match loudness…" window (events and the track header's menu), the track row's "Match…", "Clear match"
+      (the panel, the event and track menus) and the panel's selection section go, with their catalog keys ×5, the
+      remembered pick (`match_pick`), the windows-registry row and the live steps (`loudness_meter`, `render_norms`);
+      t4502, t4503, t4503b, t4503c are retired by K5; t3922 and t4508 lose their window parts (their program, play and
+      render parts stand); the main specs' requirements that offered the window are MODIFIED in the ui-reach and
+      audio-render deltas. The model's marks (`matched`, `MatchMark`, the event chip) stay for 5.1, the engine's
+      `match_clips`/`match_tracks` for 5.2
 - [ ] 5.5 Guide (`docs/guide/export.md` Loudness: the two parts, "not a leveler") and a What's new line in human words. Line 14 answered the
       open question: nothing levels by itself; an explicit switch turns auto-level on.

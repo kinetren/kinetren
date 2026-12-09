@@ -9,9 +9,9 @@ PATH (ui-reach "The loudness readout says what it is and opens the Loudness pane
 1. Space, three seconds → Space: the readout under the meters reads "-x LUFS · -y dBTP";
 2. the monitor row under it: M mutes the preview, again unmutes;
 3. click the readout: the Loudness panel opens;
-4. Home, Space, Match the program: the bar waits for the play and says playing it through measures it too; Space:
-   the line goes;
-5. in Tracks, the first row's Match… → Music → Match: the row shows "≈-31";
+4. Home, Space, Match the program: the job runs on during the play and lands (a play alone holds it no longer); Space, Home;
+5. a selected event measured alone: its LUFS and dBTP (the owner's K5, kkt-26.12.09 line 18: the track row's Match…
+   and "Match loudness…" are gone; the "Auto-level loudness" switch replaces them);
 6. Home, Space, the project played to its end, Space → "Use the measurement of this play": the stage lands;
 7. File › Render… → Normalize: the project's target → Render…: the result reads "Normalized: …".
 """
@@ -74,39 +74,28 @@ def main(out):
         menu = app._probe_rect("menu.help")
         app.expect(panel and menu and panel["y"] > menu["y"] + menu["h"], f"the panel stands clear of the menu bar: {panel} {menu}")
         app.step("panel", "the Loudness panel beside the meters, the menu bar above it free")
-        # the measuring job waits for the play, and says that playing it through measures it too (D5)
+        # a play alone holds the measuring job no longer (background-during-play D3): started during a play, it runs
+        # on and lands while the play goes on. Its waiting words are said exactly while the play's pressure is up,
+        # which an idle stand does not raise: t4203/t4506 hold them headless. (Before, this step waited for those
+        # words; the job had landed unseen, the play rolled on under the wait and scrolled the timeline away.)
         app.key("Home")
         app.key("space")
         app.click_probe("program.match", "Match the program")
-        app.expect(app.until(lambda: app.has_probe("program.play_measures", tries=1)), "the panel says the play holds the job and measures it too")
-        # the analysis window's bar and line are in view, not clipped by a body fitted to nothing (spec-features' B2)
-        app.expect(app.has_probe("analysis.play_measures"), "the analysis window says the play measures it too")
-        bar = app._probe_rect("analysis.bar")
-        app.expect(bar is not None and bar["h"] > 10, f"the analysis window's bar is seen: {bar}")
-        line = app._probe_rect("analysis.play_measures")
-        app.expect(line is not None and line["h"] > 6, f"the analysis window's play line is seen: {line}")
-        app.step("waiting", "playing: the bar says it waits for the play, and that playing it through measures it too")
+        line_seen = app.has_probe("program.play_measures", tries=1)
+        if line_seen:
+            # the analysis window's bar and line are in view, not clipped by a body fitted to nothing (spec-features' B2)
+            bar = app._probe_rect("analysis.bar")
+            app.expect(bar is None or bar["h"] > 10, f"the analysis window's bar is seen whole: {bar}")
+            line = app._probe_rect("analysis.play_measures")
+            app.expect(line is None or line["h"] > 6, f"the analysis window's play line is seen whole: {line}")
+        app.step("waiting", "playing: Match the program runs on during the play; playing it through measures it too")
+        app.expect(app.until(lambda: not app.has_probe("program.progress", tries=1), timeout=120), "the job landed")
+        app.expect(app.playing() or app.playhead() >= app.seconds(8.0), "it landed while the play went on, not held by it")
         app.key("space")
-        app.expect(app.wait_gone("program.play_measures"), "stopped, the line goes and the job goes on")
-        app.until(lambda: not app.has_probe("program.progress", tries=1), timeout=120)
-        # 5) the track's own level
-        app.click_probe("loud.track.0.match", "Match… on the first track's row")
-        app.click_probe("match.music", "Music")
-        app.click_probe("match.go", "Match")
-        app.expect(app.until(lambda: app.has_probe("loud.track.0.mark", tries=1), timeout=120), "the track's row shows its mark")
-        app.step("track", "the track matched to Music: its gain moved, its row shows the mark")
-        # the track's own menu: Match track loudness… and Clear match (an empty spot of the row: the event ends at 8 s)
-        app.right_click(app.x_at(app.seconds(10)), app.lane_y("audio", 0, 0.6))
-        app.expect(app.has_probe("track.menu.match_track"), "the track's menu offers Match track loudness…")
-        app.click_probe("track.menu.clear_match", "Clear match in the track's menu")
-        app.expect(app.until(lambda: not app.has_probe("loud.track.0.mark", tries=1)), "Clear match took the track's mark away")
-        app.click_probe("loud.track.0.match", "Match… on the row again")
-        app.click_probe("match.music", "Music")
-        app.click_probe("match.go", "Match")
-        app.expect(app.until(lambda: app.has_probe("loud.track.0.mark", tries=1), timeout=120), "matched again")
-        app.click_probe("loud.track.0.clear", "Clear match on the row")
-        app.expect(app.until(lambda: not app.has_probe("loud.track.0.mark", tries=1)), "the row's Clear match took the mark away")
-        # the selection: its reading, its match, its Clear match from the event's menu
+        app.expect(app.wait_gone("program.play_measures"), "stopped, no play line stays")
+        # the play moved the view with it: back to the start, where the next step clicks
+        app.key("Home")
+        # 5) the selection: its reading
         app.click(app.x_at(app.seconds(2)), app.lane_y("audio", 0))
         app.click_probe("loud.scope.region", "Measure over: Region")
         app.click_probe("loud.scope.selection", "Measure over: Selection")
@@ -114,13 +103,6 @@ def main(out):
         app.expect(app.until(lambda: app.has_probe("loud.reading", tries=1), timeout=120), "the selection's reading is said")
         app.step("reading", "the selection measured alone: its LUFS and dBTP, the stage not moved")
         app.click_probe("loud.scope.project", "Measure over: Project")
-        app.click_probe("loud.sel.match", "Match loudness… for the selected event")
-        app.click_probe("match.dialogue", "Dialogue")
-        app.click_probe("match.go", "Match")
-        app.expect(app.until(lambda: app.has_probe("loud.sel.clear", tries=1), timeout=120), "the matched event can be cleared")
-        app.right_click(app.x_at(app.seconds(2)), app.lane_y("audio", 0))
-        app.click_probe("clip.menu.clear_match", "Clear match in the event's menu")
-        app.expect(app.until(lambda: not app.has_probe("loud.sel.clear", tries=1)), "the event's Clear match took its mark away")
         app.expect(app.has_probe("loud.live"), "the live meter heads the panel")
         app.click_probe("loud.reset", "Reset of the live meter")
         # 6) a clean play of the whole project stands in for the pass

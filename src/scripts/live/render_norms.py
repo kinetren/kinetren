@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
 """Live scenario loudness-norms (kkt-26.11.20b B6, `v26.10` T14): the loudness target is the project's, the
-dialogue and the program are matched to it, and the render is judged by it.
+program is matched to it, and the render is judged by it.
 
 The project is OUR fixture: a picture and two dialogue lines of one tone 8 dB apart.
 
 PATH (ui-reach spec):
 1. File → Project settings → Audio → Loudness: "Streaming (−14 LUFS)" → Apply;
-2. right click a dialogue event → "Match loudness…" → Dialogue → Match: both lines' levels move, one Undo
-   step;
-3. the row under the meters → "Match the program" → the row shows the gain;
-4. the matched event gets its old level back → the row says "changed since measured" → "Match the program" → the mark goes;
-5. File → Render… → Render… → the result reads "Sound — 0 outside the norm".
+2. the row under the meters → "Match the program" → the row shows the gain;
+3. an event's level is reset → the row says "changed since measured" → "Match the program" → the mark goes;
+4. File → Render… → Render… → the result reads "Sound — 0 outside the norm".
+(The owner's K5, kkt-26.12.09 line 18: the "Match loudness…" window of the former step 2 is gone.)
 """
 import json
 import os
@@ -92,28 +91,7 @@ def main(out):
             app.click_probe("settings.apply", "Apply")
             app.expect(app.wait_gone("settings.apply"), "the settings window closed")
 
-            # 2) the dialogue
-            app.right_click(app.x_at(90000), app.lane_y("audio", 0, frac=0.6))
-            app.click_probe("clip.menu.match", "Match loudness… in the event's menu")
-            app.expect(app.has_probe("match.go"), "the window asks what the events are")
-            app.click_probe("match.music", "Music")
-            app.click_probe("match.effects", "Effects")
-            app.click_probe("match.number", "a number")
-            app.click_probe("match.number_value", "its value")
-            type_number(app, "-18")
-            app.step("match", "Match loudness: what the events are")
-            app.click_probe("match.dialogue", "Dialogue")
-            app.click_probe("match.go", "Match")
-            app.expect(app.until(lambda: not app.has_probe("match.go", tries=1), timeout=60), "the window closed")
-            app.step("matched", "the event's level moved")
-            # the same from the track's own menu; Esc leaves the levels
-            app.right_click(app.x_at(10 * 90000), app.lane_y("audio", 0, frac=0.6))
-            app.click_probe("track.menu.match", "Match loudness… in the track's menu")
-            app.expect(app.has_probe("match.go"), "the window asks about the track's events")
-            app.key("Escape")
-            app.expect(app.wait_gone("match.go"), "Esc closes it")
-
-            # 3) the program
+            # 2) the program
             app.click_probe("program.row", "the program row under the meters")
             app.click_probe("program.on", "the stage on")
             app.click_probe("program.on", "and off")
@@ -127,10 +105,10 @@ def main(out):
             app.expect(app.until(lambda: app.has_probe("program.gain", tries=1), timeout=120), "the stage has a gain")
             app.step("program", "the stage: its gain and what was measured")
 
-            # 4) an edit
+            # 3) an edit
             app.expect(not app.has_probe("program.changed", tries=1), "nothing changed yet")
             app.right_click(app.x_at(2 * 90000), app.lane_y("audio", 0, frac=0.6))
-            app.click_probe("clip.menu.reset_gain", "Reset gain in the matched event's menu")
+            app.click_probe("clip.menu.reset_gain", "Reset gain in the event's menu")
             app.expect(app.until(lambda: app.has_probe("program.changed", tries=1), timeout=30), "the row says it changed")
             app.expect(app.has_probe("program.win_changed"), "the window says it under the gain, with no scroll")
             app.step("changed", "changed since measured")
@@ -138,7 +116,7 @@ def main(out):
             app.expect(app.wait_gone("program.changed", timeout=120), "the mark went")
             app.step("again", "the stage is measured again")
 
-            # 5) the render
+            # 4) the render
             app.click_probe("program.row", "the stage's window closes")
             app.expect(app.wait_gone("program.match"), "it closed")
             app.click_probe("menu.file", "the File menu")

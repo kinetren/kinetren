@@ -79,3 +79,27 @@ kept apart. program-loudness-levels D14; the rest cost, the owner's rule of 2026
 - **THEN** no analysis work runs and the count and chips request no repaint of their own
 - **PATH** level the showcase → pause → the Loudness panel open beside the meters reads "everything is leveled" → move the mouse over the panel and the timeline → nothing on screen changes but the hover
 - **TEST** t4549 (`src/apps/kt-app/src/program_tests.rs`); live `idle` on the heavy showcase
+
+## MODIFIED Requirements
+
+### Requirement: The loudness target is the project's, and matching is reached where the person stands
+Project settings SHALL hold the loudness target (a standard or a number) and the ceiling; "Match the program" SHALL be
+on the program stage in the meters column, which shows its gain, the limiter's light and the measured value or "changed
+since measured"; the render report SHALL judge against the project's target. The events' and tracks' levels are reached
+by the "Auto-level loudness" switch (the revision of 2026-12-09); the "Match loudness…" window on selected events and a
+track header, the track row's "Match…" and "Clear match" are REMOVED by the owner's K5 (kkt-26.12.09 line 18, "Убрать
+старое"), with t4502, t4503, t4503b and t4503c.
+Why: the owner, B6 and T14; K4 and K5 of 2026-12-09.
+
+#### Scenario: Set the target, match the dialogue, match the program
+<!-- the name is kept for the archive; since the owner's K5 no dialogue is matched by a window: the switch levels it -->
+- **WHEN** the person sets Streaming in Project settings, presses "Match the program" and renders
+- **THEN** the program stage shows its gain and what was measured, and one Undo takes it away; the render report reads "Sound — 0 outside the norm" against −14 LUFS; no "Match loudness…" is offered in the event or track menus
+- **PATH** File → Project settings → Audio → Loudness → pick "Streaming (−14 LUFS)" → Apply → click the program row under the meters → "Match the program" → after the bar fills the row shows the gain → Render → the result reads "Sound — 0 outside the norm"
+- **TEST** t3922 (`src/apps/kt-app/src/program_tests.rs`), live `render_norms` (`src/scripts/live/render_norms.py`)
+
+#### Scenario: An edit marks the program as changed
+- **WHEN** after matching the program an event's level is raised
+- **THEN** the program stage shows "changed since measured" until "Match the program" is pressed again
+- **PATH** raise a music event's level line → the program stage under the meters shows "changed since measured" → click it → "Match the program" → the mark goes
+- **TEST** t3923 (`src/apps/kt-app/src/program_tests.rs`), live `render_norms`
