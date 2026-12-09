@@ -55,3 +55,15 @@ share, it is where a person waits before the first frame.
 
 - `follow_wands` runs twice, once in `plan_for` and once in the export. The second finds the paths laid.
 - The plan's cache holds 1 byte of each kind: keys only, no frames. Right.
+
+## Re-review: 13285912, 0dd9d3de (P1)
+
+P1 is closed.
+- `LayerSrc.event` is the event's chain hash before the stream's mix. A track stage uses its `content` and a single
+  frame its `fx_hash`, both the same on every frame. `shape` reads `event`, and its comment forbids any per-frame key.
+- The moment key still reads `fx_hash`, as it must.
+- t3325's moshed 2 s shot gives keyframes exactly at 0 and 30 under a 1 s rule. It is red with `fx_hash` in the shape,
+  which was checked.
+- The 27 `LayerSrc` literals have the new field, and `cargo check --workspace --all-targets` is clean.
+
+Verdict: **merge-ok once P2's number is in D4**, sent separately. Nothing else is open.
