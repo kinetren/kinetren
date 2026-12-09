@@ -72,3 +72,6 @@ Verdict: **merge-ok.** M1 and M2 are closed. One sentence is asked for below; it
 - One sentence for D5: B did one job in play with 0 ms of lowered CPU. Name that job's lane and the thread it ran on.
   If it finished within one 10 ms tick, the 0 is true. If it ran on a thread outside `sched-low-*`/`copy-make` (a
   pump's own thread), the column did not see it, and B's argument weakens. C's argument stands either way.
+- 18721974: the sentence is in. B's job is the `media-watch` pump, a few `exists()` calls. It ran on a pool worker
+  (sched-low) and finished within one tick. A rerun with per-class counts and every thread group's time shows that.
+  The column saw everything. Closed.
