@@ -858,11 +858,6 @@ pub enum Command {
     SetProgram {
         stage: Option<ProgramStage>,
     },
-    /// The document's loudness-match marks, the whole list (program-loudness-levels D7): a match sends its gains and
-    /// then this, Clear match the gains from before and this; a hand edit of a marked gain drops its mark by itself.
-    SetMatchMarks {
-        marks: Vec<crate::loudness::MatchMark>,
-    },
     /// Morpher (v1 port). Unlike v1, ALL operations are undo-able (defect D6).
     AddMorpher(MorpherEvent),
     RemoveMorpher {
@@ -1153,7 +1148,6 @@ impl Command {
             | Command::SetSettings { .. }
             | Command::SetLoudness { .. }
             | Command::SetProgram { .. }
-            | Command::SetMatchMarks { .. }
             | Command::SetTrimStretchesAuto { .. }
             | Command::AddMarker { .. }
             | Command::RemoveMarker { .. }
@@ -1249,7 +1243,6 @@ impl Command {
             | Command::SetSettings { .. }
             | Command::SetLoudness { .. }
             | Command::SetProgram { .. }
-            | Command::SetMatchMarks { .. }
             | Command::AddMorpher(_)
             | Command::RemoveMorpher { .. }
             | Command::SetMorpher(_)
@@ -1526,7 +1519,6 @@ impl Band {
                 | Command::SetSettings { .. }
                 | Command::SetLoudness { .. }
                 | Command::SetProgram { .. }
-                | Command::SetMatchMarks { .. }
                 | Command::AddMorpher(_)
                 | Command::RemoveMorpher { .. }
                 | Command::SetMorpher(_)
@@ -2758,11 +2750,6 @@ impl TimelineModel {
                     return Err(CommandError::InvalidClip(ProjectError::BadLoudness));
                 }
             }
-            Command::SetMatchMarks { marks } => {
-                if marks.iter().any(|m| !m.valid()) {
-                    return Err(CommandError::InvalidClip(ProjectError::BadLoudness));
-                }
-            }
             Command::SetSettings { settings } => {
                 if settings.fps == 0 || kt_time::TICK_HZ % settings.fps as i64 != 0 {
                     return Err(CommandError::InvalidClip(ProjectError::BadFps));
@@ -3379,7 +3366,6 @@ impl TimelineModel {
             Command::SetSettings { settings } => p.settings = settings,
             Command::SetLoudness { target } => p.loudness = target,
             Command::SetProgram { stage } => p.program = stage,
-            Command::SetMatchMarks { marks } => p.matched = marks,
             Command::AddMorpher(mut m) => {
                 p.ensure_tracks(LaneKind::Morph, m.lane + 1);
                 sync_pairs_in_patch(&mut m.patch, None);

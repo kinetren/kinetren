@@ -12890,8 +12890,10 @@ pub(crate) fn harness_news_template() -> (Harness<'static, KtApp>, NewsScene) {
 #[test]
 fn t680_reel_preview_keys_are_per_instance() {
     use kt_model::*;
-    // the previews' lane is held: both requests are seen queued, however soon a worker would take one
-    let held = kt_time::sched::Vote::new(kt_time::sched::why::PLAYING);
+    // the previews' lane is held: both requests are seen queued, however soon a worker would take one. By the play's
+    // pressure: a play alone holds nothing since background-during-play D1, and under the PLAYING vote the drawing's own
+    // request for the template's key ran and landed, so the test's second request for it was "already ready" (found-defects 1037)
+    let held = kt_time::sched::Vote::new(kt_time::sched::why::PRESSED);
     held.set(true);
     let (mut h, s) = harness_news_template();
 

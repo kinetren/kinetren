@@ -5,6 +5,7 @@ month, newest first.
 
 ## kt26.12
 
+- **Match loudness… is gone.** The old Match loudness… window, the Match… and Clear match buttons on the Loudness panel's track rows and the same items in the event and track menus are removed: one automatic loudness leveling is coming in their place. Match the program under the meters, the measurement of a play and a normalized render stay as they were; a gain an earlier match set stays where it is.
 - **Datamosh shows its motion.** The Datamosh node has a Motion vectors output: a picture of the motion its broken decoder applies, block by block, which you can wire into another node to see it or drive an effect with it. Reading it changes nothing in the moshed picture.
 - **Take a signal out of the Camera ISP.** In the effect graph the Camera ISP node now has an output for each point of its signal: the scene light, the sensor's wells, the ADC readout, the raw after white balance, the demosaiced RGB, the luma and the chroma. Wire one to another node to grade or key from that point of the camera, while the camera's own picture stays as it was.
 - **Thumbnails, waveforms and analyses keep going while you play.** Filmstrips, waveforms, the media index and a loudness measurement no longer wait for you to stop: they work at a lower priority beside the play and stop only while the play itself is short of time (a dropped frame or a starving sound buffer), then go on. The analysis bar and Diagnostics say when they wait for the play.

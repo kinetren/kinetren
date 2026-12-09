@@ -569,6 +569,10 @@ fn t4100_the_checkbox_turns_card_decoding_off_and_on() {
         return;
     };
     let dir = std::path::PathBuf::from(dir);
+    // room for the card's surfaces whatever memory is free: the bound is a quarter of what is available when a decoder
+    // opens, and in the full kt-app run, inside heavy.sh's slice and beside other sessions, that was 1 MB, so the card
+    // refused the file ("no room for its surfaces (2 MB of 1)"); this test is the checkbox's, not the bound's (found-defects 1038)
+    kt_time::mem::set_surfaces_bound_for_tests(Some(256 << 20));
     let file = dir.join("a.mkv");
     let codec = kt_media::segment::ffmpeg::FfmpegSegments { forced: Some("h264_vaapi".into()) };
     let Ok(mut w) = codec.writer(&file, 320, 180, 30) else {

@@ -245,6 +245,8 @@ fn t3129_segments_decode_on_the_device_the_processor_only_without_one() {
 /// The child of t3129, on the fake driver.
 fn t3129_child() {
     let dir = std::path::PathBuf::from(std::env::var("KT_T3129_CHILD").unwrap());
+    // room for the device's surfaces whatever memory is free (found-defects 1038)
+    kt_time::mem::set_surfaces_bound_for_tests(Some(256 << 20));
     let codec = FfmpegSegments { forced: Some("h264_vaapi".into()) };
     let path = dir.join("hw.mkv");
     let mut w = match codec.writer(&path, W, H, 25) {
@@ -288,6 +290,10 @@ const DEVICE_CHILD: &str = "KT_DEVICE_CHILD";
 /// is the child, or the machine cannot run it.
 fn on_fake_device(test: &str, env: &[(&str, &str)]) -> Option<(String, String)> {
     if std::env::var(DEVICE_CHILD).is_ok() {
+        // room for the device's surfaces whatever memory is free (found-defects 1038): the bound is a quarter of what is
+        // available when a decoder opens, and a loaded machine refused the device for the test's reason, not its own; a
+        // test of the bound sets its own after this
+        kt_time::mem::set_surfaces_bound_for_tests(Some(256 << 20));
         return None;
     }
     if !cfg!(target_os = "linux") || kt_ffmpeg::rescan().is_err() {

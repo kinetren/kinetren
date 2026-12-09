@@ -727,7 +727,8 @@ fn t3754_every_window_moves_by_its_title() {
         }
         checked += 1;
     }
-    assert!(checked >= 20, "the walk checked {checked} windows");
+    // 19 since the owner's K5 took the "Match loudness…" window away (kt_match_loudness)
+    assert!(checked >= 19, "the walk checked {checked} windows");
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 

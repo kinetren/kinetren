@@ -1,4 +1,4 @@
-//! loudness-norms in the interface: the target, "Match loudness…", the program stage, the report.
+//! loudness-norms in the interface: the target, the program stage, the report.
 
 use crate::app::KtApp;
 use crate::i18n::{Lang, k, tr};
@@ -85,13 +85,31 @@ fn fresh(h: &mut Harness<'static, KtApp>) {
     h.step();
 }
 
-/// t3922: Streaming is set in Project settings → the lines are matched from their track's menu window to
-/// the project's target in one undo step → the program is matched from the row under the meters: the
-/// stage has a gain, what was measured and reaches the target; the pick is remembered; inside a
-/// composition there is no row and no loudness in its settings.
+/// t3922: Streaming is set in Project settings → the program is matched from the row under the meters: the
+/// stage has a gain, what was measured and reaches the target, and one Undo takes it away. (The owner's K5,
+/// kkt-26.12.09 line 18: the "Match loudness…" window this test once matched the lines in is gone, with its
+/// remembered pick, and neither the event's menu nor the track's offers it; the "Auto-level loudness" switch replaces
+/// it, t4540–t4550.)
 #[test]
-fn t3922_the_target_the_match_and_the_program() {
+fn t3922_the_target_and_the_program() {
     let mut h = scene();
+    // no Match in the event's menu nor in the track's (K5): each menu is seen open, its Match items are not there
+    let g = h.state().tl_geom.clone().unwrap();
+    let y = g.lane_top(ClipKind::Audio, 0) + 20.0;
+    for (at, guard, gone) in [
+        (2 * S, "clip.menu.reset_gain", &["clip.menu.match", "clip.menu.clear_match"][..]),
+        (11 * S, "track.menu.props", &["track.menu.match", "track.menu.match_track", "track.menu.clear_match"][..]),
+    ] {
+        crate::widgets::field_probe::clear_seen();
+        crate::reach_tests::right_click(&mut h, egui::pos2(g.tick_to_x(at), y));
+        assert!(shown(guard), "scene guard: the menu at {at} did not open");
+        for probe in gone {
+            assert!(!shown(probe), "“{probe}” is offered again");
+        }
+        h.key_press(egui::Key::Escape);
+        h.step();
+        h.step();
+    }
     h.state_mut().open_project_settings();
     h.step();
     h.step();
@@ -99,21 +117,6 @@ fn t3922_the_target_the_match_and_the_program() {
     press(&mut h, "settings.loud.streaming");
     press(&mut h, "settings.apply");
     assert_eq!(h.state().model.doc().loudness, LoudnessTarget::of(LoudnessStandard::Streaming));
-
-    let ids = h.state().audio_events_of(0);
-    h.state_mut().open_match(ids);
-    h.step();
-    h.step();
-    press(&mut h, "match.dialogue");
-    press(&mut h, "match.go");
-    until(&mut h, "the match never answered", idle);
-    let gains: Vec<f32> = h.state().model.doc().clips.iter().map(|c| c.gain_db).collect();
-    // a 1 kHz tone of amplitude 0.5 in both channels is −6.0 LUFS at 0 dB
-    assert!(gains.iter().all(|g| (g + 8.0).abs() < 0.3), "both lines reach −14 LUFS: {gains:?}");
-    h.state_mut().undo();
-    h.step();
-    let back: Vec<f32> = h.state().model.doc().clips.iter().map(|c| c.gain_db).collect();
-    assert_eq!(back, [-18.0, -10.0], "one Undo restores both");
 
     press(&mut h, "program.row");
     assert!(h.state().program_win && shown("program.match"), "the row opens the stage's window");
@@ -127,18 +130,6 @@ fn t3922_the_target_the_match_and_the_program() {
     h.state_mut().undo();
     h.step();
     assert_eq!(h.state().model.doc().program, None, "one Undo takes the stage away");
-
-    // a number is remembered for the next time
-    h.state_mut().open_match(vec![ClipId(1)]);
-    h.state_mut().match_win.as_mut().unwrap().pick = 2;
-    h.step();
-    h.step();
-    press(&mut h, "match.go");
-    until(&mut h, "the second match never answered", idle);
-    h.state_mut().open_match(vec![ClipId(2)]);
-    assert_eq!(h.state().match_win.as_ref().unwrap().pick, 2, "the last pick stands");
-    h.state_mut().match_win = None;
-    assert_eq!(h.query_all_by_label(tr(k::loudness::MATCH_TITLE)).count(), 0);
 }
 
 /// t3923: after the program is matched an event's level is raised: the row and the window say "changed
@@ -380,37 +371,20 @@ fn t4507_the_readout_costs_nothing_at_rest() {
     assert_eq!(h.state().player.live.read().post, held, "the readout's value moved at rest");
 }
 
-/// t4508 (program-loudness-levels D3, D4, D6, D7, D8): the readout opens the Loudness panel; the track is matched to
-/// Music from its row, its gain moves in one step and the row shows its mark; a clean play of the project lands the
-/// program stage with what it measured; the render's settings take "the project's target" and the finished render
-/// says what its normalization did.
-/// - **PATH** click the readout → the Loudness panel → Tracks, the first row → Match… → Music → Match → the row shows
-///   "≈−31" → play the project through → "Use the measurement of this play" → Program stage: the gain and "Measured" →
-///   File › Render… → Sound → Normalize: "The project's target" → the render's result reads "Normalized: …"
+/// t4508 (program-loudness-levels D4, D6, D8): the readout opens the Loudness panel; a clean play of the project lands
+/// the program stage with what it measured; the render's settings take "the project's target" and the finished render
+/// says what its normalization did. (The owner's K5, kkt-26.12.09 line 18: the track row's Match… this test once
+/// matched a track with is gone; the "Auto-level loudness" switch replaces it, t4540–t4550, and 5.4 rewrites this path
+/// with it.)
+/// - **PATH** click the readout → the Loudness panel → play the project through → "Use the measurement of this play" →
+///   Program stage: the gain and "Measured" → File › Render… → Sound → Normalize: "The project's target" → the render's
+///   result reads "Normalized: …"
 #[test]
-fn t4508_measure_match_a_track_use_a_play_render_normalized() {
+fn t4508_measure_use_a_play_render_normalized() {
     crate::alone::own_process!();
     let mut h = scene();
     press(&mut h, "program.row");
-    assert!(shown("loud.live") && shown("loud.track.0.match"), "the readout does not open the Loudness panel");
-    // the track's own level: Match… → Music
-    let track = h.state().model.doc().track_at(LaneKind::Audio, 0).unwrap().id;
-    press(&mut h, "loud.track.0.match");
-    assert!(h.state().match_win.as_ref().is_some_and(|w| w.tracks == [track]), "Match… did not ask for the track");
-    press(&mut h, "match.music");
-    press(&mut h, "match.go");
-    until(&mut h, "the track match never answered", idle);
-    let gain = h.state().model.doc().track(track).unwrap().gain_db;
-    assert!(gain.abs() > 1.0, "the track's gain did not move: {gain}");
-    assert!(h.state().model.doc().matched.iter().any(|m| m.target == MarkTarget::Track(track)), "no mark on the track");
-    fresh(&mut h);
-    assert!(shown("loud.track.0.mark"), "the track's row does not show its mark");
-    h.state_mut().undo();
-    h.step();
-    assert_eq!(h.state().model.doc().track(track).unwrap().gain_db, 0.0, "one Undo restores the gain");
-    assert!(h.state().model.doc().matched.is_empty(), "one Undo takes the mark away");
-    h.state_mut().redo();
-    h.step();
+    assert!(shown("loud.live"), "the readout does not open the Loudness panel");
     // a clean play of the whole project (the harness has no sound device: the record the render thread publishes)
     let end = kt_engine::export::project_range(h.state().model.doc()).to_audio_frames();
     let r = kt_fx::audio::loudness::LiveReading { integrated: Some(-20.0), dbtp: -12.0, frames: end as u64, ..Default::default() };

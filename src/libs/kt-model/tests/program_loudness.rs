@@ -68,63 +68,45 @@ fn t3966_the_loudness_is_written_by_content() {
     assert_eq!(reels.reel_as_root(MediaId(7)).unwrap().program, None, "a reel is not the program");
 }
 
-/// t4503 (program-loudness-levels D7): a match leaves a mark on what it moved; a hand edit of that gain drops it; Clear
-/// match puts the gain from before back and drops the mark in one undo step; a removed event takes its mark; the marks
-/// raise the file to 15 by content and round trip.
+
+/// t4634 (program-loudness-levels 5.4a, spec-features' A2 on K5): until 5.1 removes them, the match marks a file carries
+/// round trip and raise the file to 15 by content; a hand edit of a marked gain drops its mark, a rename keeps it; a
+/// removed event or track takes its mark. (Nothing makes a mark since the owner's K5: t4503's match half is retired.)
 #[test]
-fn t4503_the_mark_follows_the_gain() {
+fn t4634_the_marks_a_file_carries() {
     kt_plugins_builtin::install();
     let mut p = project();
     p.media.push(MediaRef::new(MediaId(1), "synth:sine"));
-    p.ensure_tracks(LaneKind::Audio, 1);
+    p.ensure_tracks(LaneKind::Audio, 2);
     for (id, start) in [(1u64, 0i64), (2, 4)] {
-        let mut c: ClipEvent = serde_json::from_value(serde_json::json!({
+        let c: ClipEvent = serde_json::from_value(serde_json::json!({
             "id": id, "kind": "audio", "lane": 0, "start": start * 90_000, "duration": 3 * 90_000,
-            "source_in": 0, "media": 1, "gain_db": -2.0
+            "source_in": 0, "media": 1, "gain_db": 2.0
         }))
         .unwrap();
-        c.reversed = false;
         p.clips.push(c);
     }
     p.validate().unwrap();
-    let track = p.track_at(LaneKind::Audio, 0).unwrap().id;
-    let mark = |target, before| MatchMark { target, target_lufs: -14.0, measured_lufs: -18.0, gain_before: before, sound: 5 };
-    let mut m = TimelineModel::new(p.clone());
-    // the match: the gains, then the marks, one step
-    let mut props = p.track(track).unwrap().props();
-    props.gain_db = 4.0;
-    m.apply_batch(vec![
-        Command::SetGain { id: ClipId(1), gain_db: 2.0 },
-        Command::SetGain { id: ClipId(2), gain_db: 2.0 },
-        Command::SetTrackProps { id: track, props: props.clone() },
-        Command::SetMatchMarks {
-            marks: vec![mark(MarkTarget::Clip(ClipId(1)), -2.0), mark(MarkTarget::Clip(ClipId(2)), -2.0), mark(MarkTarget::Track(track), 0.0)],
-        },
-    ])
-    .unwrap();
-    assert_eq!(m.project().matched.len(), 3, "the match leaves its marks");
-    assert_eq!(project_file::version_for(m.project()), project_file::PROJECT_FILE_VERSION_MATCH_MARKS);
-    let t = text(m.project());
-    assert_eq!(project_file::from_text(&t).unwrap().project.matched, m.project().matched, "the file round trip");
+    let track = p.track_at(LaneKind::Audio, 1).unwrap().id;
+    let mark = |target| MatchMark { target, target_lufs: -14.0, measured_lufs: -18.0, gain_before: -2.0, sound: 5 };
+    p.matched = vec![mark(MarkTarget::Clip(ClipId(1))), mark(MarkTarget::Clip(ClipId(2))), mark(MarkTarget::Track(track))];
+    assert_eq!(project_file::version_for(&p), project_file::PROJECT_FILE_VERSION_MATCH_MARKS);
+    let t = text(&p);
+    assert_eq!(project_file::from_text(&t).unwrap().project.matched, p.matched, "the file round trip");
+    let mut m = TimelineModel::new(p);
+    let has = |m: &TimelineModel, target| m.project().matched.iter().any(|k| k.target == target);
     // a hand edit of a marked gain drops its mark, and only its
     m.apply(Command::SetGain { id: ClipId(1), gain_db: 0.5 }).unwrap();
-    assert!(!m.project().matched.iter().any(|k| k.target == MarkTarget::Clip(ClipId(1))), "a hand edit kept the mark");
+    assert!(!has(&m, MarkTarget::Clip(ClipId(1))), "a hand edit kept the mark");
     assert_eq!(m.project().matched.len(), 2);
-    // the track's name is no gain: its mark stays; its gain is
-    let mut named = props.clone();
+    // the track's name is no gain: its mark stays
+    let mut named = m.project().track(track).unwrap().props();
     named.name = "Music".into();
-    m.apply(Command::SetTrackProps { id: track, props: named.clone() }).unwrap();
-    assert!(m.project().matched.iter().any(|k| k.target == MarkTarget::Track(track)), "a rename dropped the track's mark");
-    // Clear match on the second event: its gain from before, its mark gone, one step
-    let left: Vec<MatchMark> = m.project().matched.iter().copied().filter(|k| k.target != MarkTarget::Clip(ClipId(2))).collect();
-    m.apply_batch(vec![Command::SetGain { id: ClipId(2), gain_db: -2.0 }, Command::SetMatchMarks { marks: left }]).unwrap();
-    let c2 = m.project().clips.iter().find(|c| c.id == ClipId(2)).unwrap().gain_db;
-    assert_eq!(c2, -2.0, "Clear match restores the gain");
-    assert!(!m.project().matched.iter().any(|k| k.target == MarkTarget::Clip(ClipId(2))));
-    m.undo().unwrap();
-    assert!(m.project().matched.iter().any(|k| k.target == MarkTarget::Clip(ClipId(2))), "one Undo brings the mark back");
-    // a removed event takes its mark
+    m.apply(Command::SetTrackProps { id: track, props: named }).unwrap();
+    assert!(has(&m, MarkTarget::Track(track)), "a rename dropped the track's mark");
+    // a removed event or track takes its mark
     m.apply(Command::RemoveClip { id: ClipId(2) }).unwrap();
-    assert!(!m.project().matched.iter().any(|k| k.target == MarkTarget::Clip(ClipId(2))), "a removed event kept its mark");
-    assert!(m.apply(Command::SetMatchMarks { marks: vec![MatchMark { target_lufs: f64::NAN, ..mark(MarkTarget::Track(track), 0.0) }] }).is_err());
+    assert!(!has(&m, MarkTarget::Clip(ClipId(2))), "a removed event kept its mark");
+    m.apply(Command::RemoveTrack { kind: LaneKind::Audio, at: 1 }).unwrap();
+    assert!(!has(&m, MarkTarget::Track(track)), "a removed track kept its mark");
 }
