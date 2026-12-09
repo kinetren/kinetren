@@ -82,3 +82,41 @@ Verdict: **merge-ok.**
 - Datamosh declares `fxout.vectors`. The registry now admits a picture output from a stream-class kind with a
   `stream()` kernel, not only from a barrier graph. The name is in all five catalogs.
 - Q2: the memo's account test is in task 3.2b.
+
+## Step B: b2cfa296
+
+Verdict: **merge-ok after S1, which is text in D14. S2 is one sentence.**
+
+- **The walk keeps the APPLIED `mv` of the frame asked** (after the edit, before decode and carry) beside it, under
+  `mosh::vectors_key` in the memo's own bound and account. Intra, refresh and base frames record `Intra`, a hold
+  records `Still`. `render_outputs` draws the block picture in one compute pass:
+  - by the carrier's rule (block map, `carry_scale` rounded half away from zero);
+  - with the clamp at ±127 flagged B = 128;
+  - at the layer's size;
+  - left on the device when held, bytes otherwise.
+
+  This is E3 and E4 as agreed: no readback when the device is shared.
+- **The sign is the decoder's,** where the block is taken from: a pan right by 4 reads dx = −4. That is the right
+  choice, because a displacement node that fetches by it repeats what the decoder did. D14.2 states it.
+- **The cost is stated:** every walked frame keeps its few KB of vectors on the device whether or not a wire reads
+  them. That is negligible against the frames in the same memo, and counted there (t4307q: a 96 KB memo filled by
+  wired frames stays within its cap).
+- **t4307p is now red on the old `put_src`:** "wired true, moment 2: the probe's key is not the built plan's". The
+  condition I set on step A is met.
+- t4307m covers vectors, a keyframe all intra, and the clamp. t4307n is mix 0 byte for byte, and mix 1 with B in
+  {0, 128, 255}. There is a What's new line and a spec scenario.
+
+**S1 — D14 still says the clamp happens at the layer's size, which the code shows it does not.** fx-graph found that
+the vector edit itself keeps vectors within ±127 codec pels. So at `vis/codec` = 1 nothing reaches past 127 layer
+pels, and the clamp needs a history smaller than the layer. t4307m was rebuilt on a half-size history for that
+reason (8 layer px = 4 codec px, ×16 = −64, ×2 = −128). But D14.2's "The clamp does happen: search up to 64 and
+`mv_scale` up to ×16 reach past it" and the t4307m paragraph ("with the history at the layer's size: 8 · 16 = 128")
+still describe the old scene.
+
+Rewrite both: the edit bounds the codec vector at ±127, so the clamp happens only where `vis/codec` > 1, a history at
+preview size. Name the half-size scene as the test's.
+
+**S2 — "a host that keeps nothing" needs its name.** Vectors are not kept on a compute host whose `keeps()` is false,
+and the output is then transparent. In the program the host is kt-gpu's, which keeps, so this is a test host or a
+future one. Say that in D14, so a person never meets a transparent vectors output in the product without a reason
+on the dot.
