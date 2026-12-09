@@ -59,3 +59,19 @@ One line in D6, one case in the test.
 - Seeking by time uses the frame computed from `r_frame_rate`/`time_base`. Our cached renders are constant-rate, and
   a file whose time does not land is read forward from wherever the seek put it, so the cost is only more packets.
 - t3328 waits for 3.2's spans, as tasks say.
+
+## Re-review: 975a064a (R1, R2)
+
+Verdict: **merge-ok.** One small tightening is suggested; it does not block.
+
+- R1, way (a): `Refusal::RateBuffer`. With `rate_mode=cbr` or a maximum set, `reuse` renders everything and refuses
+  every candidate with the reason, and quality mode copies. D7 has the paragraph with the cause. t3329 covers both
+  cases.
+- R2: a file with no index of ours reads as an empty `FileGops` after its first key packet, with no error, and D6
+  says "Look in folder…" lists it as "not a cached render". gop_mux has a plain MKV that reads empty with at most
+  2 packets.
+
+Suggested tightening: key the rule to the quality mode, not to the two VBV signs. `RateMode::Vbr` is "an average with
+a maximum", and its maximum is optional. With no maximum, x264 has no VBV, but nvenc, qsv, amf and VAAPI keep an HRD
+buffer by default in any bitrate mode. So "copy only when `rate_mode=quality`" is one line, says the same for every
+encoder, and needs no list of which encoders buffer.
