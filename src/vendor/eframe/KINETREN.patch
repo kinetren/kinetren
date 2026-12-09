@@ -1,7 +1,7 @@
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/lib.rs b/src/lib.rs
 --- a/src/lib.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/lib.rs	2026-12-09 02:21:58.823713781 +0300
-@@ -193,6 +193,17 @@
++++ b/src/lib.rs	2026-12-09 06:25:37.327647718 +0300
+@@ -193,6 +193,22 @@
  #[cfg(target_os = "macos")]
  pub use native::macos::WindowChromeMetrics;
  
@@ -16,12 +16,17 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
 +pub use native::pace;
 +
++/// kinetren patch (`KINETREN.md`): the paste key with an empty system clipboard.
++#[cfg(not(target_arch = "wasm32"))]
++#[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
++pub use native::paste_key;
++
  #[cfg(not(target_arch = "wasm32"))]
  #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
  pub use native::run::EframeWinitApplication;
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/epi_integration.rs b/src/native/epi_integration.rs
 --- a/src/native/epi_integration.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/native/epi_integration.rs	2026-12-09 05:55:48.453492325 +0300
++++ b/src/native/epi_integration.rs	2026-12-09 06:07:07.340212610 +0300
 @@ -259,7 +259,15 @@
              self.can_drag_window = true;
          }
@@ -54,8 +59,8 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
                          .lock()
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/mod.rs b/src/native/mod.rs
 --- a/src/native/mod.rs	2006-07-24 05:21:28.000000000 +0400
-+++ b/src/native/mod.rs	2026-12-09 05:55:14.244580781 +0300
-@@ -16,4 +16,12 @@
++++ b/src/native/mod.rs	2026-12-09 06:25:38.424707938 +0300
+@@ -16,4 +16,13 @@
  mod glow_integration;
  
  #[cfg(feature = "wgpu_no_default_features")]
@@ -68,7 +73,8 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +/// kinetren patch (`KINETREN.md`): a floor between asked frames.
 +pub mod pace;
 +
-+mod paste_key;
++/// kinetren patch (`KINETREN.md`): the paste key with an empty system clipboard.
++pub mod paste_key;
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/pace.rs b/src/native/pace.rs
 --- a/src/native/pace.rs	1970-01-01 03:00:00.000000000 +0300
 +++ b/src/native/pace.rs	2026-12-09 02:21:58.824112398 +0300
@@ -523,8 +529,8 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +}
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/paste_key.rs b/src/native/paste_key.rs
 --- a/src/native/paste_key.rs	1970-01-01 03:00:00.000000000 +0300
-+++ b/src/native/paste_key.rs	2026-12-09 05:57:19.388153449 +0300
-@@ -0,0 +1,34 @@
++++ b/src/native/paste_key.rs	2026-12-09 06:34:39.101840857 +0300
+@@ -0,0 +1,96 @@
 +//! The paste key with an empty system clipboard (Kinetren, found-defects 942; see `KINETREN.md`).
 +
 +use std::sync::atomic::{AtomicBool, Ordering};
@@ -536,10 +542,8 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +static COMMAND: AtomicBool = AtomicBool::new(false);
 +static SHIFT: AtomicBool = AtomicBool::new(false);
 +
-+/// Whether `event` is the paste command's key going down, as egui-winit reads it: the command modifier with V by its
-+/// letter or by its place on the keyboard (a layout with no Latin letters), Shift+Insert on Windows, or the Paste key
-+/// (egui-winit's `is_paste_command`). Every event passes
-+/// through here, so the modifier is followed too.
++/// Whether `event` is the paste command's key going down as egui-winit reads it (`is_paste_command`). Every event passes
++/// through here, so the modifiers are followed too.
 +pub(crate) fn is_paste(event: &WindowEvent) -> bool {
 +    match event {
 +        WindowEvent::ModifiersChanged(m) => {
@@ -548,16 +552,80 @@ diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x C
 +            SHIFT.store(s.shift_key(), Ordering::Relaxed);
 +            false
 +        }
-+        WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-+            let v = matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("v"))
-+                || event.physical_key == PhysicalKey::Code(KeyCode::KeyV);
-+            let insert = matches!(event.logical_key, Key::Named(NamedKey::Insert));
-+            matches!(event.logical_key, Key::Named(NamedKey::Paste))
-+                || (COMMAND.load(Ordering::Relaxed) && v)
-+                || (cfg!(target_os = "windows") && SHIFT.load(Ordering::Relaxed) && insert)
++        WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
++            let logical = match &event.logical_key {
++                Key::Character(c) => Logical::Char(c.as_str()),
++                Key::Named(NamedKey::Paste) => Logical::Paste,
++                Key::Named(NamedKey::Insert) => Logical::Insert,
++                Key::Named(_) => Logical::OtherNamed,
++                Key::Unidentified(_) | Key::Dead(_) => Logical::None,
++            };
++            let place = match event.physical_key {
++                PhysicalKey::Code(KeyCode::KeyV) => Place::V,
++                PhysicalKey::Code(KeyCode::Insert) => Place::Insert,
++                _ => Place::Other,
++            };
++            reads_as_paste(
++                logical,
++                place,
++                event.state == ElementState::Pressed,
++                *is_synthetic,
++                COMMAND.load(Ordering::Relaxed),
++                SHIFT.load(Ordering::Relaxed),
++            )
 +        }
 +        _ => false,
 +    }
++}
++
++/// The logical key as egui-winit reads it.
++#[derive(Clone, Copy, Debug)]
++pub enum Logical<'a> {
++    /// A character key, as egui names it.
++    Char(&'a str),
++    /// The Paste key.
++    Paste,
++    /// The Insert key.
++    Insert,
++    /// A named key that is neither (egui maps most of them: no paste key).
++    OtherNamed,
++    /// No logical key (unidentified, dead).
++    None,
++}
++
++/// The physical place of the key, where it matters to the paste command.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Place {
++    /// V's place on a Latin keyboard.
++    V,
++    /// Insert's place.
++    Insert,
++    /// Any other place.
++    Other,
++}
++
++/// egui-winit's reading of a key: a synthetic press (winit sends one per held key when the window gets the focus) is no
++/// press; the key is the LOGICAL one, and the physical place only when the logical key gives no egui key (a layout with
++/// no Latin letters); then the paste command is the command modifier with V, Shift+Insert on Windows, or Paste.
++pub fn reads_as_paste(logical: Logical<'_>, place: Place, pressed: bool, synthetic: bool, command: bool, shift: bool) -> bool {
++    if !pressed || synthetic {
++        return false;
++    }
++    let from_logical = match logical {
++        Logical::Char(c) => egui::Key::from_name(c),
++        Logical::Paste => Some(egui::Key::Paste),
++        Logical::Insert => Some(egui::Key::Insert),
++        Logical::OtherNamed => Some(egui::Key::Escape),
++        Logical::None => None,
++    };
++    let key = from_logical.or(match place {
++        Place::V => Some(egui::Key::V),
++        Place::Insert => Some(egui::Key::Insert),
++        Place::Other => None,
++    });
++    key == Some(egui::Key::Paste)
++        || (command && key == Some(egui::Key::V))
++        || (cfg!(target_os = "windows") && shift && key == Some(egui::Key::Insert))
 +}
 diff -ruN -x KINETREN.md -x KINETREN.patch -x LICENSE-MIT -x LICENSE-APACHE -x Cargo.lock -x .cargo-ok -x .cargo_vcs_info.json a/src/native/wgpu_integration.rs b/src/native/wgpu_integration.rs
 --- a/src/native/wgpu_integration.rs	2006-07-24 05:21:28.000000000 +0400

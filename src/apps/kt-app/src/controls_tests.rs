@@ -1185,3 +1185,21 @@ fn t4435_a_row_changed_alone_is_remembered() {
     assert!(!h.state().start.controls.choice.look.rectified, "the tile forgot its row");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// t4608 (found-defects 942; spec-engine's V1 and V2 on 77b3718b): the paste key the vendored eframe hands the app when
+/// the system clipboard holds no text is read as egui-winit reads it. Ctrl+V by its letter, or by its place on a layout
+/// with no Latin letters; a Dvorak "." on V's place is no paste, and the Dvorak V is; a synthetic press (winit's on
+/// focus) and a release are none; V alone is none; the Paste key is.
+#[test]
+fn t4608_the_paste_key_is_read_as_egui_winit_reads_it() {
+    use eframe::paste_key::{Logical, Place, reads_as_paste};
+    assert!(reads_as_paste(Logical::Char("v"), Place::V, true, false, true, false), "Ctrl+V");
+    assert!(reads_as_paste(Logical::Char("V"), Place::V, true, false, true, true), "Ctrl+Shift+V");
+    assert!(reads_as_paste(Logical::Char("м"), Place::V, true, false, true, false), "Ctrl+V on a Cyrillic layout, by its place");
+    assert!(!reads_as_paste(Logical::Char("."), Place::V, true, false, true, false), "Dvorak: Ctrl+. on V's place is no paste");
+    assert!(reads_as_paste(Logical::Char("v"), Place::Other, true, false, true, false), "Dvorak's V");
+    assert!(!reads_as_paste(Logical::Char("v"), Place::V, true, true, true, false), "a synthetic press on focus");
+    assert!(!reads_as_paste(Logical::Char("v"), Place::V, false, false, true, false), "a release");
+    assert!(!reads_as_paste(Logical::Char("v"), Place::V, true, false, false, false), "V alone");
+    assert!(reads_as_paste(Logical::Paste, Place::Other, true, false, false, false), "the Paste key");
+}

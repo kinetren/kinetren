@@ -159,7 +159,11 @@ egui-winit 0.36.1 turns Ctrl+V into `Event::Paste(text)` only when the system cl
 the key event otherwise: with nothing in the clipboard (a fresh X session, an image copied elsewhere) the key never
 reaches the app. kt-app's own clipboard of events is pasted by that key (`controls` reads `Event::Paste(_)` as Ctrl+V),
 so Ctrl+V of events did nothing. `EpiIntegration::on_window_event` pushes an empty `Event::Paste` when the paste key
-went down and egui-winit pushed none (a text field inserts nothing). Test: live `freeze_frame` (step `pasted`, in a
-fresh Xvfb whose clipboard is empty; red on the old code).
+went down and egui-winit pushed none (a text field inserts nothing). The key is read as egui-winit reads it
+(`paste_key::reads_as_paste`): a synthetic press (winit's, per held key, on focus) is none; the LOGICAL key first and the
+physical place only when the logical key gives no egui key, so a Dvorak "." on V's place is no paste (spec-engine's V1,
+V2 on 77b3718b). Tests: kt-app's t4608 (the reading), live `freeze_frame` (step `pasted`, in a fresh Xvfb whose
+clipboard is empty; red on the old code).
 
-The files: `src/native/paste_key.rs` (new), `src/native/mod.rs` (`mod paste_key`), `src/native/epi_integration.rs`.
+The files: `src/native/paste_key.rs` (new), `src/native/mod.rs` (`pub mod paste_key`), `src/lib.rs` (re-exports
+`paste_key`), `src/native/epi_integration.rs`.

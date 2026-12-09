@@ -24,4 +24,5 @@ pub mod partial;
 /// kinetren patch (`KINETREN.md`): a floor between asked frames.
 pub mod pace;
 
-mod paste_key;
+/// kinetren patch (`KINETREN.md`): the paste key with an empty system clipboard.
+pub mod paste_key;
