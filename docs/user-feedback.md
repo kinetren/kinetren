@@ -3225,3 +3225,10 @@ apart; a re-analysis replaces only what the program computed, never what he set.
 
 Follow-up (line 14): "не надо прям совсем автоматом делать - сделай чтобы явное действие было для включения
 автоподгонки". The automatic levels start only after an explicit action of his; nothing is leveled by itself.
+
+## 2026-12-09 — the balloon, and two answers (verbatim: `docs/ktprompts/kkt-26.12.09.txt`, rows K5, K6)
+
+He set the balloon on the host ("проставил баллон"): the machine keeps 36 GB. He asked for every open question at once,
+with options: what, where, when, why, consequences, short. Answers: the old "Match loudness…" window and the track's
+Match button are removed with their tests (one path, nothing baked); the heavy.sh rule goes into the root CLAUDE.md.
+

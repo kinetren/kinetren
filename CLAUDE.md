@@ -164,6 +164,13 @@ reasons and history are in the `design.md` next to it. Here — one line each, t
   master` reads one commit per change and the intermediate commits sit on the side loop. The merge
   itself is done or ordered by the orchestrating session or the owner. A commit made on `master`
   itself is a process defect.
+- **Every heavy command goes through `src/scripts/heavy.sh`** (owner, kkt-26.12.09 K1/K6; found-defects 849: the
+  machine went down out of memory three times, the third from a build run beside heavy.sh, which took the whole desktop
+  with it): `scripts/heavy.sh cargo nextest …`, `scripts/heavy.sh cargo build …`, `cargo check` and clippy too. It runs
+  the command in the user slice `kinetren-heavy.slice` (the machine's memory less 10 GB, no swap) and a slice per
+  session (14 GB), runtime properties only, with `oom_score_adj` 1000 so a global OOM ends heavy work, never the
+  desktop. finish.sh, live-check.sh, release-build.sh and the container tests enter it themselves (t3685).
+  CARGO_BUILD_JOBS and NEXTEST_TEST_THREADS follow the session's bound when unset.
 - **The disk is short** (owner, 2026-10-30 and 2026-11-01). A worktree's `target` is ~14 GB fresh
   and grows with every core edit. So:
   - `scripts/target-prune.py` runs after every committed stage;

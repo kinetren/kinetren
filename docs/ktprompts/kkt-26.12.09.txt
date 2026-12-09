@@ -12,3 +12,8 @@ The owner's follow-up of the same day, after hearing the revision would have the
 (verbatim):
 
 не надо прям совсем автоматом делать - сделай чтобы явное действие было для включения автоподгонки..
+
+The owner's answers of the same day to two questions put to him with options (2026-12-09, chosen options verbatim):
+
+Громкость (K4), what to do with the old "Match loudness…" window and the track's Match button: Убрать старое (Рекомендую)
+The heavy.sh rule in the root CLAUDE.md: Вписать (Рекомендую)
