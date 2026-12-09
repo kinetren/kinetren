@@ -1,0 +1,69 @@
+# Review: fx-graph-outputs 3.2a, camera_isp's stage outputs (03b557db, from orch d36c9a5c)
+
+Read only, against `plugins/fx-video-camera/src/{lib.rs,s11_view.wgsl}`, `kt-engine/tests/fx_graph_render.rs`
+(t4307k, t4307l) and D13 as revised (240de1b6). No build or run.
+
+Verdict: **merge after K1, which blocks. K2 is small.**
+
+## Against D13 and the owner's device rule
+
+- **The outputs are the device's signal points**, named as places on it:
+  - scene light;
+  - the sensor well (photo-electrons);
+  - the readout (ADC numbers);
+  - raw after white balance;
+  - demosaiced RGB;
+  - luma;
+  - chroma.
+
+  This holds the rule that a simulated device is a device: a wire reads a signal at a place on it, not a filter's
+  intermediate. The five new strings are in all five catalogs, and the font subset was regenerated.
+- **Every one of outputs 1–5 stands after a pass the line always runs.** UNPROCESS, PIXEL, READOUT, RAW_CORRECT and
+  DEMOSAIC are unconditional in `line_passes`, so a wired output always finds its pass.
+- **E1 and E2 are built as agreed.** Luma and chroma come after the YUV pass where the line writes YUV, otherwise
+  after the last RGB pass (`stage_out`: the last pass ≤ YUV). They are taken before CHROMA's subsampling. In s11,
+  formats 7 and 8 apply the YUV pass's own matrix, and chroma is quantised as s09 writes it, then decoded at
+  mid-grey as the chroma View shows it.
+- **t4307l's tolerance is explained.** Where P4 clips the RGB, the Y'CbCr of the clipped pixel is gone. Chroma is
+  within 2 in the picture: one Cb/Cr step times 2(1−Kb) ≈ 1.86. D13.3 now says so. My "within one code value" held
+  only without clipping, and the correction is right.
+- **D13.4 is built.** With a View that cuts the line before a wired stage, the passes run on to the farthest wired
+  stage. The viewed stage is kept in `Save(1)` (`Save(0)` stays the curve table), and the final VIEW reads
+  `Saved(1)`.
+- **t4307k** checks:
+  - each of outputs 1–5 equals the View on that stage;
+  - reading any of the seven does not change the line;
+  - with the View on the scene and demosaic wired, the line stays the scene's view and the output is demosaic's view.
+
+## Findings
+
+**K1 (blocks) — the sensor grid is never exercised, and one path is suspect there.** `sensor = c.k > 1 &&
+cpu::specialized()`. Every test runs at 64×36 with K = 1, so `SENSOR_IN`/`SENSOR_OUT`, the `on_sensor` change and
+`kept_sensor` are all false in every assertion. The new flag logic has no test that can fail.
+
+The suspect case is a View of a stage with no view format of its own (`u32::MAX`: View 8 demosaic, 9 lens
+correction) together with a later output wired. Before the change, that stage was the line's last pass and wrote
+the frame grid itself, since the last pass is never `on_sensor`. With `keep` it is no longer last:
+- it now writes the sensor grid (`on_sensor` true);
+- it goes into `Save(1)`;
+- it reaches the frame grid only through s11's format 6, which reads `at(p.x / k, p.y / k)`, a nearest copy.
+
+At K = 1 the two are the same bytes. At K > 1 the copy is a nearest upscale of the sensor grid, while the pass
+writing the frame grid directly may filter. Then the line changes as soon as luma is wired, which D12's rule
+forbids. Output 5 (demosaic through format 6) against View 8 is the same comparison.
+
+Fix: run t4307k once more at K = 2, at a size and settings where `c.k > 1` and `cpu::specialized()` hold, and add
+the case "View 8 or 9 plus luma wired equals View 8 or 9 alone". If it is red, the kept stage on the MAX path must
+write the frame grid as before. The simplest way is not to set `on_sensor` on the kept pass when the View has no
+view format, and to give the outputs after it `SENSOR_IN` according to what was actually written.
+
+**K2 — the MAX View case should be in t4307k at K = 1 too.** The test covers View on the scene with demosaic wired,
+but not View on demosaic or lens correction with luma or chroma wired, which goes through the `fmt::RGB` copy of
+format 6. It costs one more assertion and pins the format 6 copy.
+
+## Not findings
+
+- `order()` falls back to position 0 for a pass not in the line. With outputs 1–5 always present and luma and chroma
+  always finding a pass ≤ YUV, the fallback is never taken.
+- The paired sound is untouched, and right to be.
+- t933 is red from Cyrillic in orch that comes from elsewhere. Not this branch.
