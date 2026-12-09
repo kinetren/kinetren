@@ -31,6 +31,7 @@ fn plan<'a>(f: &Arc<VideoFrame>, fx: &'a [FxInstance]) -> FramePlan<'a> {
         src_scale: 1,
         input: kt_engine::video_plan::LayerInput::Frame(Some(f.clone())),
         fx: kt_engine::LayerChain::Borrowed(fx),
+        event: 0,
         fx_hash: 11,
         u: 0.5,
         cam3d: None,
