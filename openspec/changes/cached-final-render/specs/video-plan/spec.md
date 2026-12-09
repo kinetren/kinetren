@@ -4,13 +4,13 @@
 `picture_key` SHALL hash the frame's size, its layers' roles and weights, each leaf's name and source time, the chains as their curves
 resolved them with their wiring, the masks, cameras and leads as evaluated, and a subtree by its own plan. It SHALL hash the timeline tick only where a slot or a
 transition of the plan reads time, and the event's progress only where a slot reads progress; it SHALL hash neither an event's start, length or
-`source_in` nor a reel's revision. A plan with a leaf that has no durable name SHALL have no picture key. Whether a plugin reads time or
-progress is a fact of the plugin, yes unless it says no.
+`source_in` nor a reel's revision. A plan with a leaf that has no durable name SHALL have no picture key. Whether a plugin reads time is a fact
+of the plugin, yes unless it says no; the progress is keyed only where a core slot reads it (no plugin's kernel is given it).
 Why: cached-final-render D2 — the moment's key holds its place, so a trimmed event or a ripple renamed every frame after it and nothing of an earlier render could be used
 (`v26.10` X1: "мелкая оплошность (склейка кривая обнаружена)").
 
 #### Scenario: Every field that makes another picture moves the key
-- **WHEN** each field a kernel is given is changed alone on a plan of files, a title, a reel, a transition, masks, a camera and a graph, and each plugin that says it reads no time (no progress) is cooked at three ticks (three progresses) over its passport's corners
+- **WHEN** each field a kernel is given is changed alone on a plan of files, a title, a reel, a transition, masks, a camera and a graph, and each plugin that says it reads no time is cooked at three ticks over its passport's corners
 - **THEN** the key changes for every field; every such plugin's parameters, taps and primitives are byte-equal
 - **TEST** t3335 (`src/libs/kt-engine/tests/cached_render.rs`)
 

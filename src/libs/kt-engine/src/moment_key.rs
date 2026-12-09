@@ -206,16 +206,13 @@ pub fn picture_key(plan: &FramePlan<'_>) -> Option<u64> {
     Some(h.digest())
 }
 
-/// Whether a chain reads the timeline position and the event's progress: each slot's plugin says so
-/// (`Plugin::reads_time`, `reads_progress`; a plugin not installed is read as yes); of the core slots `CamMotion`
-/// reads progress and nothing reads time.
+/// Whether a chain reads the timeline position and the event's progress. The position: each slot's plugin says so
+/// (`Plugin::reads_time`; one not installed is read as yes). The progress reaches no plugin's kernel (review F1): of the
+/// core slots `CamMotion` reads it, and a slot nothing can run is read as reading both.
 pub fn chain_reads(fx: &[kt_model::FxInstance]) -> (bool, bool) {
     use kt_model::FxInstance as F;
     fx.iter().fold((false, false), |(t, u), f| match f {
-        F::Plugin(p) => match p.plugin() {
-            Some(pl) => (t || pl.reads_time(), u || pl.reads_progress()),
-            None => (true, true),
-        },
+        F::Plugin(p) => (t || p.plugin().is_none_or(|pl| pl.reads_time()), u),
         F::CamMotion { .. } => (t, true),
         F::LayerMix { .. } | F::Geometry { .. } | F::Merge { .. } => (t, u),
         F::Missing(_) => (true, true),
@@ -236,6 +233,7 @@ fn put_picture(h: &mut Xxh3, plan: &FramePlan<'_>) {
                         h.update(&[1u8, f.incoming as u8]);
                         h.update(&f.k.to_le_bytes());
                         put_mix(h, &f.mix);
+                        put_mix_time(h, &f.mix, plan);
                     }
                 }
                 put_src_picture(h, src, plan);
@@ -245,6 +243,7 @@ fn put_picture(h: &mut Xxh3, plan: &FramePlan<'_>) {
                 h.update(&k.to_le_bytes());
                 h.update(&alpha_k.to_le_bytes());
                 put_mix(h, mix);
+                put_mix_time(h, mix, plan);
                 put_src_picture(h, a, plan);
                 put_src_picture(h, b, plan);
             }
@@ -295,6 +294,17 @@ fn put_src_picture(h: &mut Xxh3, s: &LayerSrc<'_>, plan: &FramePlan<'_>) {
         h.update(&[2u8, n.blend as u8]);
         h.update(&n.nest_scale.to_le_bytes());
         put_picture(h, &n.plan);
+    }
+}
+
+/// The tick, where the transition's plugin reads time (review F2): none of ours does, their kernels are given no tick.
+fn put_mix_time(h: &mut Xxh3, m: &TransMix, plan: &FramePlan<'_>) {
+    let reads = crate::transitions::plugin_id(m.mode).is_some_and(|id| {
+        kt_model::plugin_slot::registry().get(kt_plugin_api::Family::Transition, id).is_none_or(|p| p.reads_time())
+    });
+    if reads {
+        h.update(b"t");
+        h.update(&plan.t.0.to_le_bytes());
     }
 }
 

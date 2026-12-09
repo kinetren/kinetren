@@ -321,6 +321,10 @@ fn t3335_every_field_that_makes_another_picture_moves_the_key() {
         checked += 1;
     }
     assert!(checked >= 12, "scene guard: the colour and geometry families answer false ({checked})");
+    // a transition's kernel is given its numbers and its progress, never the tick (review F2)
+    for pl in kt_model::plugin_slot::registry().plugins().filter(|p| p.trans().is_some()) {
+        assert!(!pl.reads_time(), "transition `{}` says it reads time, and its kernel is given none", pl.manifest().id);
+    }
     // the check has teeth: a plugin that reads time moves with it
     let noise = kt_model::plugin_slot::registry().get(kt_plugin_api::Family::Fx, "noise").expect("noise");
     assert!(noise.reads_time(), "noise reads time");
@@ -356,7 +360,11 @@ fn shots(trim: i64) -> Project {
     b.fx = vec![plugin("color_grade", &[]), plugin("noise", &[])];
     let mut c = ev(3, 0, 2 * SEC - trim, SEC, 3);
     c.r#gen = Some(title("MOVED"));
-    p.clips = vec![a, b, c].into();
+    // a blurred event above, its tail trimmed the same: its frames stay where they were, only its progress moved
+    p.ensure_tracks(LaneKind::Video, 2);
+    let mut d = ev(4, 1, 0, SEC - trim, 1);
+    d.fx = vec![plugin("blur", &[])];
+    p.clips = vec![a, b, c, d].into();
     p.normalize();
     p.validate().expect("the edit is valid");
     p
@@ -389,9 +397,9 @@ fn t4139_a_shot_that_moved_keeps_its_key() {
     let (vb, cb) = renderer(&before, &sb);
     let (va, ca) = renderer(&after, &sa);
     let key = |v: &VideoRenderer, c: &kt_cache::BurstCache, t: i64| picture_key(&v.probe_plan(c, Tick(t), Q)).expect("named");
-    // the trimmed shot where it stays
+    // the trimmed shot where it stays, with the blurred event over it (its length moved its progress, not its picture)
     for f in 0..(SEC - trim) / FRAME {
-        assert_eq!(key(&va, &ca, f * FRAME), key(&vb, &cb, f * FRAME), "frame {f} of the trimmed shot");
+        assert_eq!(key(&va, &ca, f * FRAME), key(&vb, &cb, f * FRAME), "frame {f} of the trimmed shot under the blurred event");
     }
     // the moved title, two frames earlier
     for f in 0..SEC / FRAME {

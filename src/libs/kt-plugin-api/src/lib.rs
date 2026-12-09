@@ -1658,10 +1658,8 @@ pub trait Plugin: Send + Sync {
     fn reads_time(&self) -> bool {
         true
     }
-    /// Whether a kernel reads the event's progress (0..1 over its length): the same rule as [`Plugin::reads_time`].
-    fn reads_progress(&self) -> bool {
-        true
-    }
+    // No `reads_progress`: no kernel's context carries the event's progress, so a plugin has nothing to answer
+    // (cached-final-render 1.2 review F1). It comes back, defaulting to `true`, with the first context that does.
 }
 
 /// The tail of an audio plugin in frames — ONE home of the formula: the registry, the static

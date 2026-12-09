@@ -33,14 +33,19 @@ whose media has the same id, or of the same one after its file was replaced, rea
 
 1. `out_w`, `out_h`; per layer its role, `alpha_k`, `scale_alpha`, fade (`k`, mix, incoming) or dissolve (`k`, mix): `put_mix` as today;
 2. per source: the leaf's key and `cache_idx` (the source's own time), the blend pair the same way; the RESOLVED chain (each slot's `Debug`: the
-   values the curves gave), the wiring, the reads recursively, the evaluated masks, `src_scale`, the lead, `cam3d`, `blend_mode`, the matte (track-stream-stage);
+   values the curves gave), the wiring, the reads recursively, the evaluated masks, `src_scale`, the lead, `cam3d`, `blend_mode`. The matte of track-stream-stage is not a field yet: it joins this list (and
+   `put_src_picture`) when `LayerSrc.matte` lands (1.2 review F3);
 3. a subtree: `blend`, `nest_scale`, its plan recursively. Not its `seq`, `content_hash`, `inner_t`;
-4. `u`, only where a slot of the chain reads progress; the plan's `t`, only where a slot or a transition reads time.
+4. `u`, only where a slot of the LAYER's chain reads progress — today only `CamMotion` (no plugin's kernel is given
+   the progress); the plan's `t` per LAYER, only where a slot of that layer's chain reads time, and per mix only where the
+   transition's plugin does (none of ours: their kernels are given no tick). A neighbour's grain does not rename a layer.
 
 Not hashed: `fx_hash`, the tick, start/length/`source_in`: what they decide is in 2 and 4 already.
 
-**Who reads time or progress** is a fact of the plugin: `Plugin::reads_time()` and `Plugin::reads_progress()`, both `true` by default (safe); a plugin whose kernel's parameters do not use `ctx.burst_index` / `u`
-answers `false`. Geometry and the colour families are `false`; noise, the camera, the tape, VHS stay `true` (the files that name `burst_index` today: `fx-video-camera`, `fx-video-stylize`,
+**Who reads time** is a fact of the plugin: `Plugin::reads_time()`, `true` by default (safe); a plugin whose kernels do not use
+`burst_index` answers `false`. There is no `reads_progress` (1.2 review F1): no kernel's context carries the progress, so a
+plugin has nothing to answer, and a default `true` would have keyed every chain by `u` and renamed a trimmed event's
+frames. Geometry and the colour families are `false`; noise, the camera, the tape, VHS stay `true` (the files that name `burst_index` today: `fx-video-camera`, `fx-video-stylize`,
 `fx-video-tape`). t3335 holds it: for every plugin that answers `false` the cooked parameters, taps and geometry primitives are byte-equal at three ticks and three progresses over
 the passport's corners. `CamMotion` (core) reads progress. A stream stage's key holds its absolute positions (its losses are seeded by them): it does not move, and that is said.
 

@@ -342,6 +342,10 @@ impl crate::Plugin for Kind {
     fn trans(&self) -> Option<&dyn crate::TransKernel> {
         Some(self)
     }
+    // a transition's kernel is given its numbers and its progress `k`, never the tick (`pack`, `ext`)
+    fn reads_time(&self) -> bool {
+        false
+    }
 }
 
 impl crate::TransKernel for Kind {

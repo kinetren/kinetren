@@ -138,11 +138,8 @@ impl Warp {
 }
 
 impl Plugin for Warp {
-    // a picture of its parameters only: no kernel reads the position or the progress (cached-final-render D2, t3335)
+    // a picture of its parameters only: no kernel reads the position (cached-final-render D2, t3335)
     fn reads_time(&self) -> bool {
-        false
-    }
-    fn reads_progress(&self) -> bool {
         false
     }
     fn manifest(&self) -> &Manifest {
@@ -276,11 +273,8 @@ impl Default for CornerPin {
 }
 
 impl Plugin for CornerPin {
-    // a picture of its parameters only: no kernel reads the position or the progress (cached-final-render D2, t3335)
+    // a picture of its parameters only: no kernel reads the position (cached-final-render D2, t3335)
     fn reads_time(&self) -> bool {
-        false
-    }
-    fn reads_progress(&self) -> bool {
         false
     }
     fn manifest(&self) -> &Manifest {
@@ -360,11 +354,8 @@ impl Default for Pan3d {
 }
 
 impl Plugin for Pan3d {
-    // a picture of its parameters only: no kernel reads the position or the progress (cached-final-render D2, t3335)
+    // a picture of its parameters only: no kernel reads the position (cached-final-render D2, t3335)
     fn reads_time(&self) -> bool {
-        false
-    }
-    fn reads_progress(&self) -> bool {
         false
     }
     fn manifest(&self) -> &Manifest {
@@ -442,11 +433,8 @@ impl HostStep {
 }
 
 impl Plugin for HostStep {
-    // a picture of its parameters only: no kernel reads the position or the progress (cached-final-render D2, t3335)
+    // a picture of its parameters only: no kernel reads the position (cached-final-render D2, t3335)
     fn reads_time(&self) -> bool {
-        false
-    }
-    fn reads_progress(&self) -> bool {
         false
     }
     fn manifest(&self) -> &Manifest {

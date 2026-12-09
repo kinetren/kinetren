@@ -14,6 +14,7 @@
 
 - [x] 1.1 (change-free branch `adopt-sources`, 2026-11-25) `adopt_sources` in every offline cache (D1); t4138 (red today: two exports of two projects with one media id and Posterize before Datamosh in one process); row 1068 closed; commit alone
 - [x] 1.2 `Plugin::{reads_time, reads_progress}`, the `false` answers; `picture_key`, `shape`; t3335, t4139; `cargo test -p kt-plugin-api -p kt-engine` and the plugin crates; commit
+      (review F1–F3: `reads_progress` removed — no kernel is given the progress; the tick per layer and per mix; transitions answer `false`; the matte joins when it exists)
 
 ## 2. The file
 
