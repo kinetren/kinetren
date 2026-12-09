@@ -89,3 +89,27 @@ format 6. It costs one more assertion and pins the format 6 copy.
 
   (a) is the consistent answer. (b) is acceptable if the difference is measured and small. What cannot stand is a
   wire that silently changes the camera's picture.
+
+## Re-review: de3ee950 (K3 by way (a))
+
+Verdict: **merge-ok.** K3 is closed. One point for the design, the cost, is not blocking.
+
+- **`outputs_beside` is generalised to the class, not to the camera.** Any slot whose read output changes the plan
+  before its op is covered: a window, a point-wise run or a K× stretch. The side program runs from the first op where
+  the cut and the whole plan part (`same_op`, the N1 rule) through the slot's barrier. If they do not part before
+  the barrier, the cut plan is the line and stays. The 1× restriction is gone, which was the cause. A decode step
+  stays on the cut form, as before. found-defects 945 records the K× axis next to 941's window axis: the same rule
+  broken in two axes, now one fix.
+- **The executor gives the outputs by the op's place in the plan, not by its slot.** The slot now stands twice: the
+  side program's copy makes the output, the line's copy makes the picture. Only the op a hold follows gets
+  `outputs`. Without this the line's barrier would also have been run as a reader.
+- **t4307k2:**
+  - the plan has the camera at K 1 beside and K 2 in the line;
+  - the frame with luma read equals the unread one byte for byte, on the GPU;
+  - no sensor-grid pass with outputs.
+
+**Cost, for D13.5 (not blocking):** with a stage read behind a K× chain, the camera runs twice per frame: at K 1
+beside the line and at K 2 in it. Camera ISP is one of the idle-load guard's heavy effects (the `showcase --heavy`
+project). So D13.5 should say that a wired camera output costs about one more camera run at the slot's K, and the
+node editor's hint for the dot can say the same. The rule that the program at rest costs nothing is not touched:
+the cost is per composed frame, not at rest.
