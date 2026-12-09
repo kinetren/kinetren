@@ -152,9 +152,10 @@ pub enum Refusal {
     Other(String, String, String),
     /// A GOP of it holds some of a planned GOP's frames, not all of them in its order.
     PartialGop,
-    /// Our render keeps a rate buffer (CBR, or a maximum bitrate: the encoder's VBV): a GOP coded against its own file's
-    /// buffer, spliced into ours behind a reopened encoder that starts its buffer anew, may break the stream's buffer
-    /// model at the joint (3.1 review R1). Nothing is copied in such a render; quality mode copies.
+    /// Our render's rate is not the quality mode: a target bitrate keeps a rate buffer (CBR, a maximum bitrate, and on the
+    /// device encoders any bitrate), and a GOP coded against its own file's buffer, spliced into ours behind a reopened
+    /// encoder that starts its buffer anew, may break the stream's buffer model at the joint (3.1 review R1). Only quality
+    /// mode (CRF/CQ) copies, for every encoder alike.
     RateBuffer,
 }
 
@@ -163,9 +164,9 @@ pub enum Refusal {
 /// [`Candidate::order`]; the first match wins; neighbouring copies of one file merge. The refusals name each candidate that
 /// gave nothing, with its reason, in the candidates' given order.
 pub fn reuse(gops: &[(u32, u32)], ids: &[FrameId], ours: &str, cands: &[Candidate]) -> (Vec<Span>, Vec<(usize, Refusal)>) {
-    // a rate buffer copies nothing: every candidate is refused for it (R1)
-    let line = |k: &str| ours.lines().find_map(|l| l.strip_prefix(k).and_then(|v| v.strip_prefix('=')));
-    if line("rate_mode") == Some("cbr") || line("max_bitrate").is_some_and(|m| m != "none") {
+    // only quality mode copies: any target bitrate may keep a rate buffer, every candidate is refused for it (R1)
+    let mode = ours.lines().find_map(|l| l.strip_prefix("rate_mode="));
+    if mode != Some("quality") {
         let all = gops.first().zip(gops.last()).map_or(0..0, |(a, b)| a.0..b.0 + b.1);
         return (if all.is_empty() { Vec::new() } else { vec![Span::Render(all)] }, (0..cands.len()).map(|c| (c, Refusal::RateBuffer)).collect());
     }

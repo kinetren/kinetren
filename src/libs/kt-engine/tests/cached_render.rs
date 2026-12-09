@@ -709,7 +709,9 @@ fn t3329_a_partial_or_foreign_match_is_rendered() {
     let id = |i: u64| FrameId { picture: 1000 + i, salt: 9 };
     let ids: Vec<FrameId> = (0..20).map(id).collect();
     let gops = vec![(0u32, 10u32), (10, 10)];
-    let text = |rate: &str| fingerprint_text(&[("codec", "h264".to_string()), ("rate_value", rate.to_string()), ("cached", "1".to_string())]);
+    let text = |rate: &str| {
+        fingerprint_text(&[("codec", "h264".to_string()), ("rate_mode", "quality".to_string()), ("rate_value", rate.to_string()), ("cached", "1".to_string())])
+    };
     let ours = text("8000");
     let gop = |first: u32, ids: Vec<FrameId>| (first as i64, GopIndex { first, ids, hash: 1, fingerprint: None });
     // all but one frame of the first GOP
@@ -725,11 +727,11 @@ fn t3329_a_partial_or_foreign_match_is_rendered() {
     let (spans, why) = reuse(&gops, &ids, &ours, &[partial, whole]);
     assert_eq!(spans, vec![Span::Copy { file: 1, their_first: 0, frames: 0..20 }]);
     assert_eq!(why, vec![(0, Refusal::PartialGop)]);
-    // a rate buffer (CBR, or a maximum bitrate) copies nothing, and names why (3.1 review R1)
-    for (k, v) in [("rate_mode", "cbr"), ("max_bitrate", "16000000")] {
-        let buffered = format!("{ours}{k}={v}\n");
+    // a target bitrate (CBR, VBR: a device encoder keeps a buffer in either) copies nothing, and names why (3.1 review R1)
+    for mode in ["cbr", "vbr"] {
+        let buffered = ours.replace("rate_mode=quality", &format!("rate_mode={mode}"));
         let same = Candidate { path: "c.mkv".into(), fingerprint: buffered.clone(), gops: vec![gop(0, ids[..10].to_vec())] };
-        assert_eq!(reuse(&gops, &ids, &buffered, &[same]), (vec![Span::Render(0..20)], vec![(0, Refusal::RateBuffer)]), "{k}");
+        assert_eq!(reuse(&gops, &ids, &buffered, &[same]), (vec![Span::Render(0..20)], vec![(0, Refusal::RateBuffer)]), "{mode}");
     }
     // a frame with no picture key never matches
     let mut unnamed = ids.clone();
